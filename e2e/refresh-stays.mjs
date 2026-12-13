@@ -1,8 +1,8 @@
-// Refresh keeps the list on screen (Jay's pick A, 2026-12-12; QA: rows slid
+// Refresh keeps the list on screen (QA 2026-12-12: rows slid
 // out like an archive, and the header and panel highlight went for ~1s while
 // the inbox pages were read). Every frame from the click until it is back:
 // the bundle's rows show, its header shows, its panel row stays highlighted,
-// and Gmail's refresh icon spins meanwhile (Jay's pick R1).
+// and Gmail's refresh icon spins meanwhile.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';

@@ -1,7 +1,7 @@
 /*
  * Options page. Gmail's own look: Gmail-grey page, left menu with the
  * sidebar's pill highlight, content on one white card. No borders or
- * divider lines anywhere (Jay's rule); spacing and fills separate things.
+ * divider lines anywhere; spacing and fills separate things.
  */
 
 :root {
@@ -24,7 +24,7 @@
 html, body { margin: 0; background: var(--page); }
 body { font: 14px/1.4 var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; color: inherit; }
-/* Keyboard focus is a fill, never an outline (Jay, 2026-12-07). */
+/* Keyboard focus is a fill, never an outline. */
 :focus, :focus-visible { outline: none; }
 .menu a:focus-visible, .btn.tonal:focus-visible, .ic:focus-visible, .seg button:focus-visible { background: #e1e3e1; }
 .btn.text:focus-visible { background: #e8f0fe; }

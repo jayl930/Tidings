@@ -19,7 +19,7 @@ await page.waitForTimeout(6000);
 await page.click('div[act="20"]');
 const pressed = [];
 for (let i = 0; i < 25; i++) {
-  // The list hides behind a note, or (Jay's pick A, 2026-12-12) stays frozen with body.gb-refreshing.
+  // The list hides behind a note, or stays frozen with body.gb-refreshing.
   const busy = await page.evaluate(() => !!document.getElementById('gb-arch-note') || document.body.classList.contains('gb-refreshing'));
   if (busy) { await page.evaluate(() => document.querySelector('tr.zA.btb')?.focus()); await page.keyboard.press('e'); pressed.push(i); }
   await page.waitForTimeout(150);

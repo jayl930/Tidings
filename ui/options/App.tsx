@@ -1,7 +1,6 @@
 /**
- * The extension's options page (Jay's picks, 2026-12-08): a left menu like
- * Gmail's sidebar (Q1 B), the label log as a table (Q2 A), opened from the
- * gear in the panel footer (Q3 A). It shows the Gmail account it was opened
+ * The extension's options page: a left menu like Gmail's sidebar, the label
+ * log as a table, opened from Settings in the panel footer. It shows the Gmail account it was opened
  * from; there is no account picker.
  */
 import type { ComponentChildren } from 'preact';

@@ -1,5 +1,5 @@
 // Closing an attachment preview (Gmail adds ?projector=… to the open thread's hash)
-// must not draw the bundle's row snapshot over the open email (Jay, 2026-12-09).
+// must not draw the bundle's row snapshot over the open email.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';

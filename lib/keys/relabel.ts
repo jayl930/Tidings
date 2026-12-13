@@ -1,6 +1,6 @@
 /*
- * Fill in a label on a whole conversation (Jay chose this over the
- * subject:"…" search, 2026-12-07).
+ * Fill in a label on a whole conversation (rather than search by
+ * subject:"…").
  *
  * Gmail's label search matches single emails. When some emails of a
  * conversation lack the label (often your own replies), label:X misses

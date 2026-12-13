@@ -6,7 +6,7 @@
   --bg-sunk: #f6f8fc;
   --bg-hover: #f1f3f4;
   --bg-sel: #e8f0fe;
-  --bg-cur: #e6ebf2; /* keyboard cursor: a fill, never an outline (Jay, 2026-12-07) */
+  --bg-cur: #e6ebf2; /* keyboard cursor: a fill, never an outline */
   --bg-sel-cur: #d3e3fd;
   --ink: #1f1f1f;
   --ink-2: #444746;

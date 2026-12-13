@@ -24,7 +24,7 @@ await page.goto('https://mail.google.com/mail/u/0/#inbox');
 await page.waitForTimeout(2500);
 const visual = () => page.evaluate(() => [...document.querySelectorAll('tr.zA')].filter(r => r.offsetParent).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(r => r.querySelector('.bog').textContent + (r.classList.contains('btb') ? '*' : '')));
 const cur = async () => (await visual()).find(v => v.endsWith('*'));
-// Into Home from the panel (a click, the way Jay does it).
+// Into Home from the panel (a click).
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')][0].click());
 await page.waitForTimeout(3800);
 const v = await visual();

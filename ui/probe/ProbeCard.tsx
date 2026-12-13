@@ -62,7 +62,7 @@ export function ProbeCard() {
 
   async function copy() {
     const report = {
-      probe: 'gmail-bundles milestone 1',
+      probe: 'tidings debug',
       version: browser.runtime.getManifest().version,
       at: new Date().toISOString(),
       findings,
@@ -85,7 +85,7 @@ export function ProbeCard() {
       <header>
         <div>
           <h1>Bundles probe</h1>
-          <p class="sub">Milestone 1 · checks only, nothing is changed in your mail</p>
+          <p class="sub">Debug · checks only, nothing is changed in your mail</p>
         </div>
         <button
           class="ghost"
