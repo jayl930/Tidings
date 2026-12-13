@@ -25,7 +25,8 @@ import '../../ui/header/header.css';
 import { checkShortcuts, shortcutsOff } from '../../lib/gmail-dom/shortcuts';
 
 const RAIL_W = 64;
-const SLIDE = 'flex-basis 160ms cubic-bezier(.2,0,0,1), width 160ms cubic-bezier(.2,0,0,1)';
+const SLIDE_MS = 160;
+const SLIDE = `flex-basis ${SLIDE_MS}ms cubic-bezier(.2,0,0,1), width ${SLIDE_MS}ms cubic-bezier(.2,0,0,1)`;
 const TOGGLE_KEY = '\\';
 
 export default defineContentScript({
@@ -44,7 +45,7 @@ export default defineContentScript({
     /* ---------- on/off ---------- */
     // The switch lives in Gmail's top bar whether bundles are on or off.
     ctx.onInvalidated(installOnOffButton());
-    let stop: (() => void) | null = null;
+    let stop: (() => Promise<void>) | null = null;
     // The page's first start paints at once; a turn-on from the button slides the panel in.
     let slide = false;
     let turning: Promise<void> = Promise.resolve();
@@ -57,7 +58,7 @@ export default defineContentScript({
           } else if (!on && stop) {
             const s = stop;
             stop = null;
-            s();
+            await s(); // the fold ends before a turn-on can start again
             slide = true;
           }
         })
@@ -67,7 +68,7 @@ export default defineContentScript({
     // Bundles off: plain Gmail, nothing to wait for (entrypoints/gmail-boot.content).
     if (!bundlesOn.peek()) markReady();
     ctx.onInvalidated(() => {
-      stop?.();
+      void stop?.();
       stop = null;
     });
 
@@ -103,7 +104,7 @@ type Ctx = Parameters<typeof createShadowRootUi>[0];
  * keys. Returns the way back to plain Gmail. `slide`: the panel grows in
  * from nothing (and shrinks away when turned off) instead of just appearing.
  */
-async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
+async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<void>> {
   const undo: (() => void)[] = [];
   // Callbacks already queued (a frame, a timer) find bundles gone and do nothing.
   let live = true;
@@ -218,20 +219,29 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
   const leftBefore = mainLeft();
   place();
   const gutter = !overlay && leftBefore !== null ? Math.max(0, Math.round(leftBefore - host.getBoundingClientRect().left)) : 0;
+  /*
+   * Turned on: the panel opens from the gutter's width, the way it folds when
+   * collapsed. It is held there while everything below is set up, and opens
+   * in frames of its own; Gmail is sent to Home only once it has opened.
+   * Started together, the setup and Gmail's navigation took 70-107ms frames
+   * and the panel jumped from 16px to 173px (QA 2026-12-13). Gmail's own
+   * menu folds the same way, smoothly, when nothing else runs.
+   */
+  let open: (() => void) | null = null;
   if (slide && !overlay) {
-    // Turned on: the panel opens from the gutter's width, the way it folds when collapsed.
     const s = host.style;
     const w = s.width;
     s.setProperty('transition', 'none');
     s.setProperty('flex', `0 0 ${gutter}px`);
     s.setProperty('width', `${gutter}px`);
     s.setProperty('opacity', '0');
-    void host.offsetWidth;
-    s.setProperty('transition', `${SLIDE}, opacity 200ms cubic-bezier(.2,0,0,1)`);
-    s.setProperty('flex', `0 0 ${w}`);
-    s.setProperty('width', w);
-    s.setProperty('opacity', '1');
-    setTimeout(nudgeGmailLayout, 180);
+    open = () => {
+      if (!live) return;
+      s.setProperty('transition', `${SLIDE}, opacity 200ms cubic-bezier(.2,0,0,1)`);
+      s.setProperty('flex', `0 0 ${w}`);
+      s.setProperty('width', w);
+      s.setProperty('opacity', '1');
+    };
   }
   every(place, 1500);
   window.addEventListener('resize', layout);
@@ -371,8 +381,21 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
   });
   undo.push(stopWatch);
   // Gmail opens on its plain inbox; land on Home instead.
-  // Turning bundles on from the plain inbox lands there too.
-  startOnHome();
+  // Turning bundles on from the plain inbox lands there too, once the panel has opened.
+  if (open) {
+    const opening = open;
+    // Two frames: the setup above lays out and paints first.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        opening();
+        setTimeout(() => {
+          if (!live) return;
+          nudgeGmailLayout();
+          startOnHome();
+        }, SLIDE_MS + 20);
+      }),
+    );
+  } else startOnHome();
   // The panel has its place now (and Home's start keeps the list hidden as
   // long as it needs): let Gmail's main area show.
   markReady();
@@ -388,41 +411,44 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
   undo.push(stopKeys);
   undo.push(hookGmailRefresh());
 
-  return () => {
-    // Newest first, then hand Gmail its plain page back.
-    live = false;
-    const inBundle = activeKey.peek() !== null;
-    for (const fn of undo.reverse()) fn();
-    dropSnapshot(false);
-    homeOff();
-    activeKey.value = null;
-    allKey.value = null;
-    setOnMutation(null);
-    header.remove();
-    if (host.isConnected && host.offsetWidth > 0) {
-      // Turned off: the panel folds away, then goes.
+  /*
+   * Turned off: the panel folds away first, with the page as it is, and only
+   * then does the page go back to plain Gmail and Gmail to its inbox. Started
+   * in the same frame as Gmail's navigation, the fold stood still for 117ms
+   * and jumped from 208px to 22px (QA 2026-12-13).
+   */
+  return () =>
+    new Promise<void>((resolve) => {
+      live = false;
+      const inBundle = activeKey.peek() !== null;
+      const finish = () => {
+        // Newest first, then hand Gmail its plain page back.
+        for (const fn of undo.reverse()) fn();
+        dropSnapshot(false);
+        homeOff();
+        activeKey.value = null;
+        allKey.value = null;
+        setOnMutation(null);
+        header.remove();
+        panel.remove();
+        host.remove();
+        hdrHost.remove();
+        stopParkWatch?.();
+        parking.remove();
+        clearPageMarks();
+        nudgeGmailLayout();
+        // A bundle is a search Gmail can't name: plain Gmail starts from its inbox.
+        if (inBundle && !emailOpen()) go('#inbox');
+        resolve();
+      };
+      if (!host.isConnected || host.offsetWidth === 0 || overlay) return finish();
       const st = host.style;
       st.setProperty('transition', `${SLIDE}, opacity 120ms linear`);
       st.setProperty('flex', `0 0 ${gutter}px`);
       st.setProperty('width', `${gutter}px`);
       st.setProperty('opacity', '0');
-      setTimeout(() => {
-        panel.remove();
-        host.remove();
-        nudgeGmailLayout();
-      }, 180);
-    } else {
-      panel.remove();
-      host.remove();
-    }
-    hdrHost.remove();
-    stopParkWatch?.();
-    parking.remove();
-    clearPageMarks();
-    nudgeGmailLayout();
-    // A bundle is a search Gmail can't name: plain Gmail starts from its inbox.
-    if (inBundle && !emailOpen()) go('#inbox');
-  };
+      setTimeout(finish, SLIDE_MS + 20);
+    });
 }
 
 function waitFor<T>(fn: () => T | null, timeout: number): Promise<T | null> {
