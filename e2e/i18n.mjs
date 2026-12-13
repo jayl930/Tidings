@@ -5,6 +5,7 @@
 // its place in the top bar.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2];
 let fixture = fs.readFileSync(process.argv[3], 'utf8');
 const INBOX = '받은편지함';
@@ -15,6 +16,7 @@ fixture = fixture
   .replace("['Stripe','Receipt',['Receipts'],0]", `['Stripe','Receipt',['Receipts','${INBOX}'],0]`);
 if (!fixture.includes('bGJ') || !fixture.includes(`'${INBOX}'],0]`)) { console.log('FAIL fixture edit did not apply'); process.exit(1); }
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: fixture }));
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
