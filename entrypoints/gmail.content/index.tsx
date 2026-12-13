@@ -274,10 +274,60 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   const parking = document.createElement('div');
   parking.className = 'gmail-bundles-header-parking';
   parking.style.cssText = 'position:fixed;z-index:4;margin:0;padding:0';
+  // Where the header last sat on a bundle's toolbar (fixed coordinates).
+  let lastBox: DOMRect | null = null;
+  /*
+   * While parked, look for Gmail's toolbar in every frame, just before it is
+   * painted (a ResizeObserver callback runs after all of the frame's other
+   * callbacks): Gmail can show its new toolbar by a change our page watcher
+   * doesn't see, and the toolbar then drew under the parked header for a
+   * frame (QA 2026-12-13, live on 1.0.152).
+   */
+  let stopParkWatch: (() => void) | null = null;
+  const watchParked = () => {
+    if (stopParkWatch) return;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:-9px;top:0;width:1px;height:1px;pointer-events:none';
+    document.documentElement.append(probe);
+    const until = Date.now() + 3000;
+    let n = 0;
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      if (live && hdrHost.parentElement === parking && Date.now() < until && toolbarAnchor()) placeHeader();
+      if (!live || hdrHost.parentElement !== parking || Date.now() >= until) stopParkWatch?.();
+    });
+    const tick = () => {
+      probe.style.width = `${1 + (++n % 2)}px`;
+      raf = requestAnimationFrame(tick);
+    };
+    stopParkWatch = () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      probe.remove();
+      stopParkWatch = null;
+    };
+    ro.observe(probe);
+    raf = requestAnimationFrame(tick);
+  };
+  const park = () => {
+    if (!lastBox) return false;
+    Object.assign(parking.style, { left: `${lastBox.left}px`, top: `${lastBox.top}px`, width: `${lastBox.width}px` });
+    if (!parking.isConnected) document.body.append(parking);
+    if (hdrHost.parentElement !== parking) parking.append(hdrHost);
+    watchParked();
+    return true;
+  };
   const placeHeader = () => {
     if (!live) return;
     const bar = toolbarAnchor();
     if (!bar && hdrHost.parentElement === parking && snapshotUp() && !emailOpen()) return; // parked: wait for Gmail's new toolbar
+    // No toolbar yet, but a snapshot already shows the bundle's rows (back from
+    // a search, say): the header shows with them, where it sits on a bundle,
+    // not a few frames later over an empty band (QA 2026-12-13).
+    if (!bar && shownKey.peek() !== null && snapshotUp() && !emailOpen() && park()) {
+      hdrHost.style.display = 'block';
+      return;
+    }
     // A pinned bundle's View all (allKey) keeps its header too.
     const show = !!bar && shownKey.peek() !== null && !(readerOpen.peek() && !splitView.peek());
     hdrHost.style.display = show ? 'block' : 'none';
@@ -299,7 +349,6 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   });
   every(placeHeader, 700);
   // Follow Gmail's container swap in the same frame: only when the header has dropped out of view.
-  let lastBox: DOMRect | null = null;
   setOnMutation(() => {
     if (hdrHost.style.display === 'none') return;
     // Parked, and Gmail's new toolbar is in: back onto it in this same frame.
@@ -313,11 +362,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     if (toolbarAnchor()) return placeHeader();
     // Only while a snapshot bridges a bundle switch. Opening an email also
     // hides the list, and the header must go then (it sat on the email's toolbar).
-    if (lastBox && shownKey.peek() !== null && snapshotUp() && !emailOpen()) {
-      Object.assign(parking.style, { left: `${lastBox.left}px`, top: `${lastBox.top}px`, width: `${lastBox.width}px` });
-      if (!parking.isConnected) document.body.append(parking);
-      parking.append(hdrHost);
-    }
+    if (shownKey.peek() !== null && snapshotUp() && !emailOpen()) park();
   });
   const stopWatch = watchGmail(() => {
     if (!live) return;
@@ -388,6 +433,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
         panel.remove();
         host.remove();
         hdrHost.remove();
+        stopParkWatch?.();
         parking.remove();
         clearPageMarks();
         nudgeGmailLayout();
