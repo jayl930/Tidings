@@ -20,14 +20,14 @@ import { toggleViewAll } from './viewAll';
 import { isOut, restoreRows, rowOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
 import { HOME_KEY } from '../bundles/group';
-import { isInboxView } from '../gmail-dom/watch';
+import { isInboxView, keyForHash } from '../gmail-dom/watch';
 import { inTrashOrSpam } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
 import { fillLabel } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
 import { restoreDropped } from '../gmail-dom/watch';
 import { homeCursorToTop, homeStep } from '../home/view';
-import { activeKey, bundles, expandPanel, focusPanel, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
+import { activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
 import type { Bundle } from '../bundles/group';
 
 const TYPING_ROLES = new Set(['textbox', 'combobox', 'searchbox', 'menu', 'menuitem', 'spinbutton', 'slider']);
@@ -452,6 +452,17 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    */
   const HOLD = new Set(['ArrowUp', 'ArrowDown', 'ArrowRight', 'Enter', 'j', 'k', 'o', 'x', 'e', 's', '#', 'E', 'D']);
   const held: { key: string; code: string; keyCode: number; shift: boolean; bundle: string | null }[] = [];
+  /*
+   * The bundle the user sees under the snapshot. A bundle clicked while Gmail
+   * loads another shows at once and waits its turn: Gmail's address (and so
+   * activeKey) is still on the other one. Right after a navigation, activeKey
+   * follows the address only on our next frame. Shift+E there named and
+   * cleared the wrong bundle, or nothing (QA 2026-12-13).
+   */
+  const keyOnScreen = () => {
+    const h = heldView.peek();
+    return h ? h.key : keyForHash();
+  };
   const onHold = (e: KeyboardEvent) => {
     if (!snapshotUp() || !e.isTrusted || !HOLD.has(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (isTypingTarget(e)) return;
@@ -460,11 +471,12 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     seen.add(e);
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (held.length < 8) held.push({ key: e.key, code: e.code, keyCode: e.keyCode, shift: e.shiftKey, bundle: activeKey.peek() });
+    const onScreen = keyOnScreen();
+    if (held.length < 8) held.push({ key: e.key, code: e.code, keyCode: e.keyCode, shift: e.shiftKey, bundle: onScreen });
     dbg('key', e.key, '→ held until the list loads');
     // Answer at once on the snapshot; Gmail's part runs when its list is in (replay).
     if (e.key === 'E' || e.key === 'D') {
-      const b = bundles.peek().find((x) => x.key === activeKey.peek());
+      const b = bundles.peek().find((x) => x.key === onScreen);
       if (b && b.kind !== 'home' && keyOn(e.key === 'D' ? 'trashBundle' : 'archiveBundle') && !held.slice(0, -1).some((k) => k.key === 'E' || k.key === 'D')) previewClear(b, e.key === 'D' ? 'delete' : 'archive');
     } else moveSnapshotCursor(e.key);
   };
