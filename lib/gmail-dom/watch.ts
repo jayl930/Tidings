@@ -17,6 +17,7 @@ import { activeKey, allKey, bundles, inboxRows, inboxSeenAt, inboxTotal, inboxUn
 import { HOME_KEY, NO_LABEL_KEY, type IncludedThread, type RowData } from '../bundles/group';
 
 import { listHash, threadInHash } from './hash';
+import { gmailMain } from './layout';
 import { isInboxName, navLink } from './system';
 
 export { listHash, threadInHash, viewHash } from './hash';
@@ -715,7 +716,8 @@ export function watchGmail(onChange?: () => void): () => void {
     schedule();
   });
   const attach = () => {
-    const main = document.querySelector('div[role="main"]');
+    // Never our snapshot (also role=main): watching its parents meant watching the whole page.
+    const main = gmailMain();
     if (main && main !== observed) {
       mo.disconnect();
       // Gmail keeps several views; watch their common parent so view switches are seen.
