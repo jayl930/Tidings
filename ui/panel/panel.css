@@ -113,7 +113,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 /* New mail: a small blue dot in one column just left of the count, on every
-   row (Jay's pick C, 2026-12-13; right after the name it sat at a different x
+   row (2026-12-13; right after the name it sat at a different x
    on each row). It gives way to the pin button on hover. */
 .new {
   position: absolute; right: 42px; top: 50%; margin-top: -3px;
