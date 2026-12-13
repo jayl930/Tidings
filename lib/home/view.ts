@@ -170,9 +170,13 @@ function threadKey(r: HTMLElement): string | null {
 function teardown() {
   if (!tbody) return;
   dbg('home sections off');
-  for (const r of document.querySelectorAll<HTMLElement>('tr.gbh-row')) clearRow(r);
-  for (const t of document.querySelectorAll('.gbh-tbody')) t.classList.remove('gbh-tbody');
-  for (const t of document.querySelectorAll('.gbh-table')) t.classList.remove('gbh-table');
+  // Gmail's list only: a snapshot copy of Home (#gb-snap, lib/gmail-dom/snapshot) keeps its
+  // sections. Refresh leaves Home for #inbox under that copy, and stripping it here showed
+  // Home's rows flat, newest first, while the inbox was read (QA 2026-12-13).
+  const own = ':not(#gb-snap *)';
+  for (const r of document.querySelectorAll<HTMLElement>(`tr.gbh-row${own}`)) clearRow(r);
+  for (const t of document.querySelectorAll(`.gbh-tbody${own}`)) t.classList.remove('gbh-tbody');
+  for (const t of document.querySelectorAll(`.gbh-table${own}`)) t.classList.remove('gbh-table');
   tbody = null;
   placed.clear();
   shown = [];
