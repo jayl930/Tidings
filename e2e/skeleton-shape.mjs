@@ -4,8 +4,10 @@
 // at the x Gmail uses (measured on real Gmail), relative to the list's left edge.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8'), out = process.argv[4];
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();
 // Like Gmail on a fresh load: the first Home search answers late.
