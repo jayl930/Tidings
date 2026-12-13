@@ -1,6 +1,7 @@
 // Home as section cards (0.2.23). Fixture rows get stars, importance and the Inbox chip.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2], out = process.argv[4];
 let fixture = fs.readFileSync(process.argv[3], 'utf8');
 // d[6] starred, d[7] important, d[8] in inbox
@@ -10,6 +11,7 @@ fixture = fixture
   .replace("['Stripe','Receipt',['Receipts'],0]", "['Stripe','Receipt',['Receipts'],0,0,0,1,1,1]")
   .replace('<td><div class="ar as">${d[2]', '<td class="apU"><span aria-label="${d[6]?\'Starred\':\'Not starred\'}"></span></td><td>${d[7]?\'<div class="pG" aria-label="Important because of the people in the conversation."></div>\':\'\'}<div class="ar as">${d[8]?\'<div class="at" title="Inbox">Inbox</div>\':\'\'}${d[2]');
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));

@@ -3,6 +3,7 @@
 // though Gmail moves its cursor a moment after each key.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2];
 let fixture = fs.readFileSync(process.argv[3], 'utf8');
 // Same rows as home.mjs: the newest row (Linear) is in a later section than Receipt.
@@ -15,6 +16,7 @@ fixture = fixture
   .replace("if(e.keyCode===74&&i<rows.length-1){rows[i].classList.remove('btb');rows[i+1].classList.add('btb');e.preventDefault()}", "if(e.keyCode===74||e.keyCode===75){e.preventDefault();const dd=e.keyCode===74?1:-1;setTimeout(()=>{const rs=[...document.querySelectorAll('tr.zA')];const j=rs.findIndex(r=>r.classList.contains('btb'));const n=j<0?0:j+dd;if(n<0||n>=rs.length)return;if(j>=0)rs[j].classList.remove('btb');rs[n].classList.add('btb')},40)}")
   .replace("if(e.keyCode===75&&i>0){rows[i].classList.remove('btb');rows[i-1].classList.add('btb');e.preventDefault()}", '');
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));

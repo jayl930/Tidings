@@ -7,7 +7,7 @@
  * show travel through storage (no tabs permission needed).
  */
 /** The welcome page, served from site/welcome by Vercel. */
-const WELCOME_URL = 'https://SITE_HOST/welcome';
+const WELCOME_URL = 'https://get-tidings.vercel.app/welcome';
 
 export default defineBackground(() => {
   // First install only (not updates): open the welcome page on the Tidings
