@@ -33,13 +33,13 @@ await page.evaluate(() => {
 await page.keyboard.press('e');
 await page.waitForTimeout(500);
 const s = await page.evaluate(() => window.__s);
-const gap = s.filter(([t, v]) => t > 420 && t < 680 && !v).length;
-const looked = s.filter(([t]) => t > 420 && t < 680).length;
+const gap = s.filter(([t, v]) => t > 240 && t < 680 && !v).length;
+const looked = s.filter(([t]) => t > 240 && t < 680).length;
 await page.keyboard.press('e');
 await page.waitForTimeout(2500);
 const rm = await page.evaluate(() => (window.__rm || []).map(i => '#thread-f:' + (1000 + i)));
 const after = await ids();
-console.log('cursor row', cursor0, 'rows', before.length, '->', after.length, 'frames 420-680ms without a cursor row', gap, 'of', looked, 'archived', JSON.stringify(rm), 'expected', JSON.stringify(before.slice(cursor0, cursor0 + 2)));
+console.log('cursor row', cursor0, 'rows', before.length, '->', after.length, 'frames 240-680ms without a cursor row', gap, 'of', looked, 'archived', JSON.stringify(rm), 'expected', JSON.stringify(before.slice(cursor0, cursor0 + 2)));
 if (looked < 5) console.log('FAIL sampler saw too few frames');
 if (gap) console.log('FAIL no row showed the cursor while Gmail was taking the archived row away');
 if (rm.length !== 2 || rm[0] !== before[cursor0] || rm[1] !== before[cursor0 + 1]) console.log('FAIL the second e did not archive the next row alone');

@@ -133,23 +133,23 @@ export function rowOut(row: HTMLElement, act: () => void) {
     const below = [...(tbody?.children ?? [])].filter(
       (r): r is HTMLElement => r !== row && r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top > top,
     );
+    // Gmail keeps its cursor on the row it is archiving until the row goes,
+    // ~0.7s after e: for that long no row showed the cursor and the next e
+    // found no row (QA 2026-12-13). The row has faded out: move Gmail's own
+    // cursor on now, to the row that takes its place (it carries the cursor
+    // up with it), or up when it was the last.
+    const a = document.activeElement;
+    const inList = !a || a === document.body || a === row || !!a.closest('div[role="main"]');
+    if (row.classList.contains('btb') && inList) {
+      if (below.length) sendPageKey('j', 'KeyJ', 74);
+      else sendPageKey('k', 'KeyK', 75);
+    }
     const done = () => {
       for (const r of below) {
         r.removeAttribute(CLOSE_ATTR);
         r.style.removeProperty('transform');
       }
-      if (!row.isConnected) return;
-      row.style.setProperty('display', 'none');
-      // Gmail keeps its cursor on the row it is archiving until the row goes,
-      // ~0.7s after e: for that long no row showed the cursor and the next e
-      // found no row (QA 2026-12-13). Move Gmail's own cursor on now, to the
-      // row that took this one's place, or up when it was the last.
-      const a = document.activeElement;
-      const inList = !a || a === document.body || a === row || !!a.closest('div[role="main"]');
-      if (row.classList.contains('btb') && inList) {
-        if (below.length) sendPageKey('j', 'KeyJ', 74);
-        else sendPageKey('k', 'KeyK', 75);
-      }
+      if (row.isConnected) row.style.setProperty('display', 'none');
     };
     if (reduced() || !below.length) return done();
     for (const r of below) {
