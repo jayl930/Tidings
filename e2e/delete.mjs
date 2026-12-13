@@ -10,8 +10,9 @@ const errs = []; page.on('pageerror', e => errs.push(String(e)));
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
 // The welcome tab (closed by closeWelcome) is not one d opened.
 const tabs = () => ctx.pages().filter((p) => !p.url().startsWith('https://get-tidings.vercel.app/')).length;
-const tabs0 = tabs();
+// Counted once the welcome tab is gone: it can still be a blank tab right after load.
 await page.waitForTimeout(2000);
+const tabs0 = tabs();
 const panel = () => page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].map(b => b.querySelector('.name').textContent + '=' + b.querySelector('.c').textContent).join(' '));
 console.log('start', await panel());
 // 1) e on a row in the list archives just that row

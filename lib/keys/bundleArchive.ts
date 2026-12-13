@@ -52,6 +52,12 @@ body.${OUT} div[role="main"]:not(#gb-snap) tr.zA {
 /* Gmail's ticks and blue selection never show: the rows just go: one motion, not select-then-act. */
 body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA [role="checkbox"][aria-checked="true"] { visibility: hidden !important; }
 body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA.x7, body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA.x7 > td, body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA.x7::after { background: transparent !important; }
+/* A bundle cleared while its rows are still the snapshot (the key came before Gmail's list): the copy goes the same way. */
+body.${OUT} #gb-snap tr.zA {
+  transition: opacity 160ms ease, transform 240ms cubic-bezier(.3,0,.8,.15);
+  opacity: 0 !important; transform: translateX(32px);
+}
+${Array.from({ length: 12 }, (_, i) => `body.${OUT} #gb-snap tr.zA:nth-child(${i + 1}){transition-delay:${i * 28}ms}`).join('\n')}
 body.${OUT} div[role="main"]:not(#gb-snap) td.TC,
 body.${OUT} [gh="tm"] > * { opacity: 0 !important; transition: opacity 120ms ease; }
 body.${IN} [gh="tm"] > * { transition: opacity 200ms ease; }
@@ -90,7 +96,10 @@ export async function rowsOut(rows: HTMLElement[]) {
  */
 let note: HTMLElement | null = null;
 export function showNote(text: string, markText = '✓') {
-  const main = document.querySelector<HTMLElement>('div[role="main"]');
+  // Already saying this (shown when the key came, before Gmail's list): no second fade.
+  if (note?.isConnected && note.querySelector('span')?.textContent === text) return;
+  // Gmail's list, or our snapshot while Gmail's is out of the page between lists.
+  const main = document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)') ?? document.getElementById('gb-snap');
   if (!main) return;
   const r = main.getBoundingClientRect();
   note?.remove();
@@ -135,14 +144,15 @@ export function handOffToSnapshot() {
   const off = onSwap(() => {
     off();
     clearRowStyles();
-    document.body.classList.remove(OUT);
+    // A Shift+E already came for the list that just arrived: its rows stay out.
+    if (!previewed) document.body.classList.remove(OUT);
   });
 }
 
 /** Finish a hand-off: Gmail's list is there, so the snapshot goes now if it hasn't. */
 export function endHandOff() {
   if (snapshotUp()) dropSnapshot(true);
-  else if (document.body.classList.contains(OUT)) rowsIn();
+  else if (document.body.classList.contains(OUT) && !previewed) rowsIn();
 }
 
 /** Let the next list rise in, then drop the classes. */
@@ -208,9 +218,62 @@ export const archiveBundle = (b: Bundle, opts: ClearOpts = {}) => clearBundle(b,
 /** Move every conversation in the bundle to Trash (Gmail's #). Undo works the same. */
 export const deleteBundle = (b: Bundle, opts: ClearOpts = {}) => clearBundle(b, 'delete', opts);
 
-async function clearBundle(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Promise<ArchiveResult | null> {
-  if (busy || b.kind === 'home') return null;
+const noteText = (b: Bundle, how: ClearAction) => `${b.name} ${how === 'delete' ? 'moved to Trash' : 'archived'}`;
+
+/*
+ * Shift+E (or Shift+D) pressed while the bundle's rows are still our snapshot
+ * (right after the previous bundle was cleared, Gmail takes ~1.3s to bring the
+ * next list). The rows go now, with the note, so the key answers at once;
+ * Gmail's part runs when its list is in (the key is replayed then).
+ */
+let previewed: string | null = null;
+let previewTimer: ReturnType<typeof setTimeout> | undefined;
+export function previewClear(b: Bundle, how: ClearAction) {
+  if (b.kind === 'home') return;
+  installStyle();
+  previewed = b.key;
+  document.body.classList.add(OUT);
+  showNote(noteText(b, how));
+  // Never leave a list hidden: if the clear hasn't started by now, it won't.
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => {
+    if (previewed === b.key && !busy) cancelPreview();
+  }, 10_000);
+}
+/** The replayed key didn't clear the bundle after all: show its rows again. */
+export function cancelPreview() {
+  if (!previewed) return;
+  previewed = null;
+  rowsIn();
+}
+
+/*
+ * One bundle at a time. A clear asked for while another runs (the replayed
+ * key, when the next bundle's list arrives a moment before the previous clear
+ * has finished) waits its turn instead of being dropped: it was dropped, and
+ * the user's Shift+E on the next bundle did nothing (QA 2026-12-13). It runs
+ * only if its bundle is still the one on screen.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function clearBundle(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Promise<ArchiveResult | null> {
+  if (b.kind === 'home') return Promise.resolve(null);
+  const waited = busy;
+  const run = queue.then(() => {
+    if (waited && activeKey.peek() !== b.key) {
+      if (previewed === b.key) cancelPreview();
+      return null;
+    }
+    return clearNow(b, how, opts);
+  });
+  queue = run.catch(() => null);
+  return run;
+}
+
+async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Promise<ArchiveResult | null> {
+  if (busy) return null;
   busy = true;
+  const wasPreviewed = previewed === b.key;
+  previewed = null;
   try {
     // The order as the user sees it now, to find "the next one" afterwards.
     const order = bundles.peek().map((x) => x.key);
@@ -219,11 +282,17 @@ async function clearBundle(b: Bundle, how: ClearAction, opts: ClearOpts = {}): P
     // In full view Gmail hides the list while an email is open: no rows show
     // until it closes (live check 2026-12-12: Shift+E there did nothing).
     const ready = await until(() => activeKey.peek() === b.key && !listLoading() && (visibleRows().length > 0 || emailOpen()), 6000);
-    if (!ready) return null;
+    if (!ready) {
+      if (wasPreviewed) rowsIn();
+      return null;
+    }
     if (emailOpen()) {
       sendPageKey('u', 'KeyU', 85, false, 'body');
       await until(() => !emailOpen(), 1500);
-      if (!(await until(() => visibleRows().length > 0, 3000))) return null;
+      if (!(await until(() => visibleRows().length > 0, 3000))) {
+        if (wasPreviewed) rowsIn();
+        return null;
+      }
     }
     const rows = visibleRows();
     const n = rows.length;
@@ -250,7 +319,7 @@ async function clearBundle(b: Bundle, how: ClearAction, opts: ClearOpts = {}): P
     const toastBefore = undoToast();
     if (how === 'delete') sendPageKey('#', 'Digit3', 51, true);
     else sendPageKey('e', 'KeyE', 69);
-    showNote(`${b.name} ${how === 'delete' ? 'moved to Trash' : 'archived'}`);
+    showNote(noteText(b, how));
     // One page is the whole bundle: move on as soon as Gmail has taken the
     // key (its Undo toast shows in ~30ms) rather than waiting for the list
     // to empty. With more pages, wait and see what is left.
