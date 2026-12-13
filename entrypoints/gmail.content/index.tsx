@@ -264,10 +264,26 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
   const parking = document.createElement('div');
   parking.className = 'gmail-bundles-header-parking';
   parking.style.cssText = 'position:fixed;z-index:4;margin:0;padding:0';
+  // Where the header last sat on a bundle's toolbar (fixed coordinates).
+  let lastBox: DOMRect | null = null;
+  const park = () => {
+    if (!lastBox) return false;
+    Object.assign(parking.style, { left: `${lastBox.left}px`, top: `${lastBox.top}px`, width: `${lastBox.width}px` });
+    if (!parking.isConnected) document.body.append(parking);
+    if (hdrHost.parentElement !== parking) parking.append(hdrHost);
+    return true;
+  };
   const placeHeader = () => {
     if (!live) return;
     const bar = toolbarAnchor();
     if (!bar && hdrHost.parentElement === parking && snapshotUp() && !emailOpen()) return; // parked: wait for Gmail's new toolbar
+    // No toolbar yet, but a snapshot already shows the bundle's rows (back from
+    // a search, say): the header shows with them, where it sits on a bundle,
+    // not a few frames later over an empty band (QA 2026-12-13).
+    if (!bar && shownKey.peek() !== null && snapshotUp() && !emailOpen() && park()) {
+      hdrHost.style.display = 'block';
+      return;
+    }
     // A pinned bundle's View all (allKey) keeps its header too.
     const show = !!bar && shownKey.peek() !== null && !(readerOpen.peek() && !splitView.peek());
     hdrHost.style.display = show ? 'block' : 'none';
@@ -289,7 +305,6 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
   });
   every(placeHeader, 700);
   // Follow Gmail's container swap in the same frame: only when the header has dropped out of view.
-  let lastBox: DOMRect | null = null;
   setOnMutation(() => {
     if (hdrHost.style.display === 'none') return;
     // Parked, and Gmail's new toolbar is in: back onto it in this same frame.
@@ -303,11 +318,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
     if (toolbarAnchor()) return placeHeader();
     // Only while a snapshot bridges a bundle switch. Opening an email also
     // hides the list, and the header must go then (it sat on the email's toolbar).
-    if (lastBox && shownKey.peek() !== null && snapshotUp() && !emailOpen()) {
-      Object.assign(parking.style, { left: `${lastBox.left}px`, top: `${lastBox.top}px`, width: `${lastBox.width}px` });
-      if (!parking.isConnected) document.body.append(parking);
-      parking.append(hdrHost);
-    }
+    if (shownKey.peek() !== null && snapshotUp() && !emailOpen()) park();
   });
   const stopWatch = watchGmail(() => {
     if (!live) return;
