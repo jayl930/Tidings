@@ -100,7 +100,7 @@ body.${IN_BUNDLE} div[role="main"] tr.zA .brd { display: none !important; }
 body.${IN_BUNDLE} form:has(input[name="q"]):not(:focus-within) input[name="q"] { color: transparent !important; }
 body.${IN_BUNDLE} form:has(input[name="q"]):not(:focus-within) > button:nth-last-of-type(2) { visibility: hidden !important; }
 body.${IN_BUNDLE} form:not(:focus-within) div:has(> input[name="q"]) { position: relative; }
-body.${IN_BUNDLE} form:not(:focus-within) div:has(> input[name="q"])::after { content: var(--gb-q-hint); position: absolute; inset: 0; display: flex; align-items: center; font: inherit; font-size: 16px; color: var(--gb-q-hint-c, #5e5e5e); pointer-events: none; white-space: nowrap; overflow: hidden; }
+body.${IN_BUNDLE} form:not(:focus-within) div:has(> input[name="q"])::after { content: var(--gb-q-hint); position: absolute; top: 0; left: 0; right: 0; height: var(--gb-q-hint-h, 20px); line-height: var(--gb-q-hint-h, 20px); font: inherit; font-size: 16px; color: var(--gb-q-hint-c, #5e5e5e); pointer-events: none; white-space: nowrap; overflow: hidden; } /* Gmail's input is absolute in a 0px-high box: size the hint like the input */
 /* Gmail's "Some messages in Trash or Spam match your search. View messages": not in our views.
    Hidden but still laid out: the watcher reads this cell as "search finished, nothing in the inbox". */
 body.${IN_BUNDLE} div[role="main"] tr.TD:has(td.TC .ahf) { visibility: hidden !important; }
@@ -155,6 +155,7 @@ export function clearPageMarks() {
   document.documentElement.style.removeProperty('--gb-panel-w');
   document.documentElement.style.removeProperty('--gb-q-hint');
   document.documentElement.style.removeProperty('--gb-q-hint-c');
+  document.documentElement.style.removeProperty('--gb-q-hint-h');
   const ours = (c: string) => c.startsWith('gb-') || c.startsWith('gbh-');
   for (const el of [document.body, ...document.querySelectorAll<HTMLElement>('[class*="gb-"], [class*="gbh-"]')]) {
     const drop = [...el.classList].filter(ours);
@@ -169,6 +170,8 @@ export function syncSearchHint() {
   const root = document.documentElement.style;
   const text = JSON.stringify(q.placeholder);
   if (root.getPropertyValue('--gb-q-hint') !== text) root.setProperty('--gb-q-hint', text);
+  const h = `${q.offsetHeight || 20}px`;
+  if (root.getPropertyValue('--gb-q-hint-h') !== h) root.setProperty('--gb-q-hint-h', h);
   const c = getComputedStyle(q, '::placeholder').color;
   if (c && root.getPropertyValue('--gb-q-hint-c') !== c) root.setProperty('--gb-q-hint-c', c);
 }
