@@ -31,6 +31,8 @@ let frame: { left: number; top: number; width: number; chain: HTMLElement[] } | 
 let toolbar: { el: HTMLElement; mainClass: string; left: number; top: number; width: number; height: number } | null = null;
 
 const MAX_ROWS = 50;
+/** Gmail's toolbar button states: hover, focus, pressed (verified live 2026-12-13). */
+const TOOLBAR_STATES = ['T-I-JW', 'T-I-JO', 'T-I-Zf-aw2'];
 const STYLE_ID = 'gmail-bundles-snap-style';
 
 const rowId = (r: Element) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? r.querySelector('[data-legacy-thread-id]')?.getAttribute('data-legacy-thread-id') ?? null;
@@ -106,6 +108,10 @@ function captureFrame(rows: HTMLElement[]) {
         x.removeAttribute('id');
         x.removeAttribute('gh');
         x.removeAttribute('tabindex');
+        // A button's hover, focus and pressed look is of the moment: Refresh
+        // copies the toolbar as its button is clicked, and the copy kept the
+        // grey hover circle, cut flat at the copy's top edge (QA 2026-12-13).
+        x.classList.remove(...TOOLBAR_STATES);
       }
       // The box includes the toolbar's margins (16px on the right), or its right side lands 16px short.
       const cs = getComputedStyle(tm);
