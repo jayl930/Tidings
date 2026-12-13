@@ -7,7 +7,7 @@ import { findSlot, nudgeGmailLayout } from '../../lib/gmail-dom/layout';
 import { go } from '../../lib/gmail-dom/nav';
 import { emailOpen, installPageStyle } from '../../lib/gmail-dom/reader';
 import { dropSnapshot, snapshotUp } from '../../lib/gmail-dom/snapshot';
-import { IN_BUNDLE, PANEL_FOCUS, SKIN, clearPageMarks, installSkin, listCard, setBodyClass, setBundleLabel, toolbarAnchor } from '../../lib/gmail-dom/skin';
+import { IN_BUNDLE, PANEL_FOCUS, SKIN, clearPageMarks, installSkin, listCard, setBodyClass, setBundleLabel, syncSearchHint, toolbarAnchor } from '../../lib/gmail-dom/skin';
 import { BundleHeader, shownBundle } from '../../ui/header/BundleHeader';
 import { setOnMutation, watchGmail } from '../../lib/gmail-dom/watch';
 import { startOnHome } from '../../lib/gmail-dom/startHome';
@@ -273,12 +273,14 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
     // Full-view email: Gmail reuses the toolbar block, so leave its page alone.
     const fullEmail = readerOpen.value && !splitView.value;
     setBodyClass(IN_BUNDLE, !!b && !fullEmail);
+    syncSearchHint();
     setBundleLabel(b?.kind === 'label' ? (b.label ?? null) : null);
     placeHeader();
   });
   fx(() => setBodyClass(PANEL_FOCUS, zone.value === 'panel'));
   fx(() => {
     header.shadowHost.dataset.theme = dark.value ? 'dark' : 'light';
+    syncSearchHint(); // Gmail's placeholder colour follows its theme
   });
   every(placeHeader, 700);
   // Follow Gmail's container swap in the same frame: only when the header has dropped out of view.

@@ -92,6 +92,13 @@ body.${IN_BUNDLE} div[role="main"] .G-atb .G6 { display: none !important; }
 body.${IN_BUNDLE} div[role="main"] .G-atb { height: auto !important; min-height: 0 !important; padding-top: 2px !important; padding-bottom: 16px !important; } /* air between the pager pill and the first row */
 body.${IN_BUNDLE} div[role="main"] tr.zA div.ar.as:has(> .at[title="Inbox"]) { display: none !important; }
 body.${IN_BUNDLE} div[role="main"] tr.zA .brd { display: none !important; }
+/* Gmail's search box shows the query behind a bundle; like Gmail's own label views it reads empty
+   ("Ask Gmail", Gmail's placeholder) until it is clicked, then the query is there to edit. The clear
+   button is the form's next-to-last button (localized label, so matched by place). */
+body.${IN_BUNDLE} form:has(input[name="q"]):not(:focus-within) input[name="q"] { color: transparent !important; }
+body.${IN_BUNDLE} form:has(input[name="q"]):not(:focus-within) > button:nth-last-of-type(2) { visibility: hidden !important; }
+body.${IN_BUNDLE} form:not(:focus-within) div:has(> input[name="q"]) { position: relative; }
+body.${IN_BUNDLE} form:not(:focus-within) div:has(> input[name="q"])::after { content: var(--gb-q-hint); position: absolute; inset: 0; display: flex; align-items: center; font: inherit; font-size: 16px; color: var(--gb-q-hint-c, #5e5e5e); pointer-events: none; white-space: nowrap; overflow: hidden; }
 /* Gmail's "Some messages in Trash or Spam match your search. View messages": not in our views.
    Hidden but still laid out: the watcher reads this cell as "search finished, nothing in the inbox". */
 body.${IN_BUNDLE} div[role="main"] tr.TD:has(td.TC .ahf) { visibility: hidden !important; }
@@ -145,11 +152,24 @@ export function clearPageMarks() {
   // First load's skeleton of Home (lib/gmail-dom/skeleton), if bundles go off while it is up.
   for (const el of document.querySelectorAll('#gb-skel, #gb-skel-out')) el.remove();
   document.documentElement.style.removeProperty('--gb-panel-w');
+  document.documentElement.style.removeProperty('--gb-q-hint');
+  document.documentElement.style.removeProperty('--gb-q-hint-c');
   const ours = (c: string) => c.startsWith('gb-') || c.startsWith('gbh-');
   for (const el of [document.body, ...document.querySelectorAll<HTMLElement>('[class*="gb-"], [class*="gbh-"]')]) {
     const drop = [...el.classList].filter(ours);
     if (drop.length) el.classList.remove(...drop);
   }
+}
+
+/** Gmail's own placeholder text and colour, for the empty-looking search box in a bundle. */
+export function syncSearchHint() {
+  const q = [...document.querySelectorAll<HTMLInputElement>('input[name="q"]')].find((i) => i.offsetParent !== null);
+  if (!q?.placeholder) return;
+  const root = document.documentElement.style;
+  const text = JSON.stringify(q.placeholder);
+  if (root.getPropertyValue('--gb-q-hint') !== text) root.setProperty('--gb-q-hint', text);
+  const c = getComputedStyle(q, '::placeholder').color;
+  if (c && root.getPropertyValue('--gb-q-hint-c') !== c) root.setProperty('--gb-q-hint-c', c);
 }
 
 export function setBodyClass(cls: string, on: boolean) {
