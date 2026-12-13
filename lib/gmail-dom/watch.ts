@@ -9,11 +9,11 @@ import { visibleRows } from './selectors';
 import { emailOpen, holdReader, readerRoot, splitPane, syncEmptyPane, watchPicks } from './reader';
 import { markReadOnOpen } from './markRead';
 import { syncHome, syncHomeIfMoved } from '../home/view';
-import { capture, captureSoon, checkSwap, noteFrame, showSnapshot, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, holdSnapshot, noteFrame, showSnapshot, snapshotUp } from './snapshot';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
-import { bundleQuery, go, listWidened, noteWidened, searchHash, setBeforeGo } from './nav';
-import { activeKey, allKey, bundles, inboxRows, inboxSeenAt, inboxTotal, inboxUnread, liveCounts, prefs, railOverride, readerOpen, settings, splitView } from '../state';
+import { bundleQuery, flushPending, go, listWidened, noteWidened, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
+import { activeKey, allKey, bundles, heldView, inboxRows, inboxSeenAt, inboxTotal, inboxUnread, liveCounts, prefs, railOverride, readerOpen, scanning, settings, splitView } from '../state';
 import { HOME_KEY, NO_LABEL_KEY, type IncludedThread, type RowData } from '../bundles/group';
 
 import { listHash, threadInHash } from './hash';
@@ -161,9 +161,17 @@ let navReady = false;
  * and Home's sections came a beat after its rows (2026-12-08). After every
  * navigation, look every 40ms until the new list is in (or 4s pass).
  */
+/** When Gmail was last sent to a list; it is loading it until the list is in (or LOAD_MS pass). */
+let navAt = 0;
+const LOAD_MS = 4000;
+function gmailLoading(): boolean {
+  return !navReady && Date.now() - navAt < LOAD_MS;
+}
+
 function pollAfterNav() {
   clearInterval(snapPoll);
   navReady = false;
+  navAt = Date.now();
   const end = Date.now() + 4000;
   snapPoll = setInterval(() => {
     if ((navReady && !snapshotUp()) || Date.now() > end) return clearInterval(snapPoll);
@@ -243,6 +251,14 @@ function read() {
   if (!(stale && key === HOME_KEY)) syncHome();
   const ready = !stale && (rowsVisible || open || gmailSaysNoResults());
   if (ready) navReady = true;
+  // Gmail has the list it was loading: on to a bundle clicked meanwhile.
+  if (pendingKey() && (ready || !gmailLoading())) {
+    flushPending();
+    // Its header and place in the panel stay on it: no frame of the list we passed through.
+    activeKey.value = keyForHash();
+    allKey.value = activeKey.peek() ? null : allKeyForHash();
+    return;
+  }
   // An open email is never under a snapshot: take one down at once, stale list or not.
   checkSwap(ready || open);
   if (ready && rowsVisible && !open) {
@@ -708,6 +724,25 @@ export function watchGmail(onChange?: () => void): () => void {
   };
   rescan = schedule;
   setBeforeGo((to) => markNav(to));
+  setNavHooks({
+    // Only a bundle switch waits: not during Refresh (it holds the view itself), not over an open email.
+    loading: () => !scanning.peek() && !emailOpen() && (!!pendingKey() || (!heldView.peek() && !!activeKey.peek() && gmailLoading())),
+    hold: (key, hash) => {
+      holdSnapshot(false);
+      if (!showSnapshot(key, listHash(hash))) return false;
+      holdSnapshot(true);
+      heldView.value = { key, all: null };
+      dbg('click waits for Gmail:', key);
+      // If Gmail never says it is done, go anyway once the wait runs out.
+      setTimeout(() => rescan(), Math.max(0, navAt + LOAD_MS - Date.now()) + 50);
+      rescan();
+      return true;
+    },
+    release: () => {
+      holdSnapshot(false);
+      if (heldView.peek()) heldView.value = null;
+    },
+  });
   let observed: Element | null = null;
   const mo = new MutationObserver(() => {
     syncHomeIfMoved();
@@ -745,6 +780,7 @@ export function watchGmail(onChange?: () => void): () => void {
   document.addEventListener('keydown', onWiden, true);
   const poll = setInterval(attach, 2000);
   return () => {
+    setNavHooks(null);
     cancelAnimationFrame(raf);
     raf = 0;
     rescan = () => {};
