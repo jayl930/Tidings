@@ -287,6 +287,10 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
   let lastBox: DOMRect | null = null;
   setOnMutation(() => {
     if (hdrHost.style.display === 'none') return;
+    // Parked, and Gmail's new toolbar is in: back onto it in this same frame.
+    // Left parked, the toolbar drew at the top of the list, under the parked
+    // header, until the next timed check (Home showed the two overlapping, 12-13).
+    if (hdrHost.parentElement === parking && toolbarAnchor()) return placeHeader();
     if (hdrHost.offsetHeight > 0) {
       if (hdrHost.parentElement !== parking) lastBox = hdrHost.getBoundingClientRect();
       return;
