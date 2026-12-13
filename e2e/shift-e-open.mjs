@@ -3,6 +3,7 @@
 // main area, and Gmail took Shift+E as a plain e on the open email).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2];
 // Like Gmail's full view: o hides the list while the email is open, u closes
 // the email and shows the list again (live check 2026-12-12: with the list
@@ -10,6 +11,7 @@ const ext = process.argv[2];
 const F = "document.querySelector('table.F').style.display";
 const fixture = fs.readFileSync(process.argv[3], 'utf8').replace("if(e.keyCode===79){", `if(e.keyCode===85){document.getElementById('rd').style.display='none';${F}=''}if(e.keyCode===79){${F}='none';`);
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
