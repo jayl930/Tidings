@@ -34,9 +34,7 @@ jobs:
         run: npm run e2e
 
   # Every push to main publishes its build as the release "main-latest".
-  # This zip is the only build that goes into the browser people test in,
-  # so the browser always runs main, never a branch.
-  publish:
+    publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: checks
     runs-on: ubuntu-latest
@@ -54,7 +52,7 @@ jobs:
       - run: npm run build
       - name: Zip the build
         run: |
-          (cd .output/chrome-mv3 && zip -qr ../../gmail-home-bundle-main.zip .)
+          (cd .output/chrome-mv3 && zip -qr ../../tidings-main.zip .)
           jq -r .version_name .output/chrome-mv3/manifest.json > version.txt
           cat version.txt
       - name: Publish as release main-latest
@@ -63,6 +61,6 @@ jobs:
         run: |
           git tag -f main-latest
           git push -f origin refs/tags/main-latest
-          gh release view main-latest >/dev/null 2>&1 || gh release create main-latest --prerelease --title "Latest main build" --notes "Rebuilt on every push to main."
-          gh release upload main-latest gmail-home-bundle-main.zip version.txt --clobber
+          gh release view main-latest >/dev/null 2>&1 || gh release create main-latest --prerelease --title "Development build" --notes "Rebuilt on every push to main."
+          gh release upload main-latest tidings-main.zip version.txt --clobber
           gh release edit main-latest --notes "Build of main: $(cat version.txt). Rebuilt on every push to main."

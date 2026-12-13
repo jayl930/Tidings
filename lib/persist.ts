@@ -20,7 +20,7 @@ export function accountKey(): string {
 /**
  * Reloading the extension leaves Gmail tabs that were already open running
  * the old script, whose storage calls then throw "Extension context
- * invalidated" (Jay saw these in the extension's error list, 2026-12-09).
+ * invalidated" (they show in the extension's error list).
  * Nothing can be saved from there any more, so drop the error quietly.
  */
 export function quiet(p: Promise<unknown>): void {

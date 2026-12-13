@@ -2,10 +2,10 @@
 
 :host([data-gb-header]) { display: block !important; }
 * { box-sizing: border-box; }
-/* One line: label dot, name, how many are new, then the bundle actions (Jay's pick, 2026-12-07). */
+/* One line: label dot, name, how many are new, then the bundle actions. */
 .bh {
   display: flex; align-items: center; gap: 10px;
-  /* Jay's pick A (2026-12-08): the icon sits in a 20px box centred on Gmail's
+  /* The icon sits in a 20px box centred on Gmail's
      checkbox column, and the title starts on the star column. 18px below leaves
      12px between the buttons and Gmail's "Showing most recent" pill. */
   min-height: 60px; padding: 14px 20px 18px 16px;

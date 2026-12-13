@@ -1,6 +1,5 @@
 /*
- * e and # on one row, as one motion (Jay, 2026-12-08: "selecting the mail
- * then doing action ... should be more as one"). Gmail's e needs the row
+ * e and # on one row, as one motion rather than select-then-act. Gmail's e needs the row
  * ticked, and Gmail keeps it ticked and blue for ~0.7s before it drops it.
  * So the row slides out at once, its tick and selection never show, the
  * rows below close up, and Gmail's own removal happens out of sight.
