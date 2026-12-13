@@ -81,7 +81,7 @@ export async function scanInbox(opts: { refresh?: boolean } = {}): Promise<numbe
     // Gmail redraws rows as the refresh button is pressed: sort Home's fresh rows
     // into their sections first, or the frozen copy shows one outside them (QA 2026-12-13).
     syncHome();
-    if (freezeList(shownKey.peek() ?? '__list', listHash(), !isInboxView())) {
+    if (freezeList(shownKey.peek() ?? '__list', listHash(), !isInboxView(), shownKey.peek() !== null)) {
       frozen = true;
       heldView.value = view;
       document.body.classList.add('gb-refreshing');
