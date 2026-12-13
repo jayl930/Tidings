@@ -14,11 +14,11 @@
  * with a skeleton of Home's cards in its place (lib/gmail-dom/skeleton).
  */
 import { HOME_KEY } from '../bundles/group';
-import { activeKey, bundles, inboxSeenAt } from '../state';
+import { bundles, inboxSeenAt } from '../state';
 import { dbg } from '../debug';
 import { go, searchHash } from './nav';
 import { setBodyClass } from './skin';
-import { listLoading, slowNextList } from './watch';
+import { keyForHash, listLoading, slowNextList } from './watch';
 import { visibleRows } from './selectors';
 import { homeActive, homeSectionsOn } from '../home/view';
 import { hideSkeleton, showSkeleton } from './skeleton';
@@ -66,14 +66,18 @@ export function startOnHome(): void {
     slowNextList(HOME_WAIT);
     go(hash);
     // Gmail can finish its own inbox load after ours and put #inbox back.
+    // Read the hash itself: activeKey follows it only on the watcher's next
+    // read, which waits for Gmail to change the page (a slow first search
+    // changed nothing for 2.5s, and Home was given up as "user moved").
     const check = () => {
-      if (activeKey.peek() === HOME_KEY) return dbg('start on Home: on Home', `${Date.now() - t0}ms`);
+      const key = keyForHash();
+      if (key === HOME_KEY) return dbg('start on Home: on Home', `${Date.now() - t0}ms`);
       if (isBareInbox(location.hash) && ++tries <= 3) {
         slowNextList(HOME_WAIT);
         go(hash);
         return setTimeout(check, 700);
       }
-      done(activeKey.peek() === null ? 'user moved' : 'gave up');
+      done(key === null ? 'user moved' : 'gave up');
     };
     setTimeout(check, 700);
     // Keep the list hidden until Home's own rows are in and laid out: on a
@@ -81,7 +85,7 @@ export function startOnHome(): void {
     const t1 = Date.now();
     const reveal = () => {
       if (!document.body.classList.contains(BOOT)) return;
-      const onHome = activeKey.peek() === HOME_KEY;
+      const onHome = keyForHash() === HOME_KEY;
       const rows = visibleRows().length > 0;
       const shown = homeSectionsOn() ? homeActive() : rows;
       const ready = onHome && !listLoading() && (shown || (!rows && noResults()));

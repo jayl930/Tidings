@@ -3,12 +3,14 @@
 // the query is there to edit.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2];
 let fixture = fs.readFileSync(process.argv[3], 'utf8');
 // Gmail's search form: back, advanced, clear, search buttons around the input.
 fixture = fixture.replace('<div class="top" style="display:flex;justify-content:flex-end;',
   '<div class="top" style="display:flex;justify-content:space-between;"><form id="qf" style="display:flex;align-items:center;gap:8px;font-family:sans-serif"><button type="button" aria-label="Go back" style="display:none">&lt;</button><div><div><input name="q" placeholder="Ask Gmail" value="(has:yellow-star) OR (label:invites)" style="font-size:16px;width:420px;border:0;line-height:20px"></div></div><button type="button" id="adv" aria-label="Advanced search options">≡</button><button type="button" id="clr" aria-label="Clear search">×</button><button type="button" aria-label="Search mail">⌕</button></form></div><div style="display:flex;justify-content:flex-end;');
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
