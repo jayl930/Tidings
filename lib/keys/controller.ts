@@ -17,7 +17,7 @@ import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { archiveBundle, cancelPreview, deleteBundle, previewClear, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
-import { restoreRows, rowOut } from './rowOut';
+import { isOut, restoreRows, rowOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
 import { HOME_KEY } from '../bundles/group';
 import { isInboxView } from '../gmail-dom/watch';
@@ -149,9 +149,11 @@ function archiveRemovesRow(): boolean {
 function targetRow(e: Event): HTMLElement | null {
   const t = e.composedPath()[0];
   const own = t instanceof Element ? (t.closest('tr.zA') as HTMLElement | null) : null;
-  if (own) return own;
-  if (t !== document.body && t !== document.documentElement) return null;
-  const row = visibleRows().find((r) => r.matches(SEL.cursorRow.join(','))) ?? null;
+  if (own && !isOut(own)) return own;
+  // Focus can stay on a row that slid out (Gmail takes it away ~0.7s later):
+  // the row for a key is then the one Gmail's cursor is on.
+  if (!own && t !== document.body && t !== document.documentElement) return null;
+  const row = visibleRows().find((r) => r.matches(SEL.cursorRow.join(',')) && !isOut(r)) ?? null;
   row?.focus({ preventScroll: true });
   return row;
 }
