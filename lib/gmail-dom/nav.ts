@@ -82,7 +82,65 @@ export function cleanHash(hash: string): string {
 
 export function go(hash: string): void {
   hash = cleanHash(hash);
+  // Any other navigation wins over a click still waiting its turn.
+  if (pending && pending.hash !== hash) dropPending();
   if (location.hash === hash) return;
   beforeGo?.(hash);
   location.hash = hash;
+}
+
+/*
+ * Clicks in a row (QA 2026-12-13). Gmail runs every search it is sent, one
+ * after the other: five quick clicks made the last bundle's mail come ~3s
+ * later instead of ~0.5s. So while Gmail is still loading a list, a bundle
+ * click doesn't send Gmail anywhere yet: the bundle shows at once (its
+ * snapshot, its header, its place in the panel), and Gmail is sent there when
+ * the list it is loading is in. Later clicks replace the waiting one.
+ */
+export interface NavHooks {
+  /** Gmail is still loading the list it was last sent to. */
+  loading: () => boolean;
+  /** Show `key` (whose list is at `hash`) while Gmail is busy; false if it can't be shown. */
+  hold: (key: string, hash: string) => boolean;
+  /** Stop showing the held bundle. */
+  release: () => void;
+}
+let hooks: NavHooks | null = null;
+let pending: { hash: string; key: string } | null = null;
+
+export function setNavHooks(h: NavHooks | null) {
+  if (!h) dropPending();
+  hooks = h;
+}
+
+function dropPending() {
+  if (!pending) return;
+  pending = null;
+  hooks?.release();
+}
+
+/** A bundle the user picked that Gmail hasn't been sent to yet. */
+export const pendingKey = () => pending?.key ?? null;
+
+/** Go to a bundle the user picked: now, or as soon as Gmail has the list it is loading. */
+export function goBundle(hash: string, key: string): void {
+  hash = cleanHash(hash);
+  if (pending?.hash === hash) return;
+  if (hooks && location.hash !== hash && hooks.loading()) {
+    dropPending();
+    // Only when the bundle can be shown meanwhile: never a header over another bundle's rows.
+    if (hooks.hold(key, hash)) {
+      pending = { hash, key };
+      return;
+    }
+  }
+  go(hash);
+}
+
+/** Gmail has the list it was loading: send it to the waiting bundle, if any. */
+export function flushPending() {
+  if (!pending) return;
+  const { hash } = pending;
+  dropPending();
+  go(hash);
 }
