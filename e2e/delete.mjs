@@ -1,12 +1,16 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
-const tabs0 = ctx.pages().length;
+// The welcome tab (closed by closeWelcome) is not one d opened.
+const tabs = () => ctx.pages().filter((p) => !p.url().startsWith('https://get-tidings.vercel.app/')).length;
+const tabs0 = tabs();
 await page.waitForTimeout(2000);
 const panel = () => page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].map(b => b.querySelector('.name').textContent + '=' + b.querySelector('.c').textContent).join(' '));
 console.log('start', await panel());
@@ -19,8 +23,8 @@ console.log('after e: rows', await page.evaluate(() => [...document.querySelecto
 // 1b) d does the same as #, and never opens Gmail's compose tab
 await page.keyboard.press('d');
 await page.waitForTimeout(1200);
-console.log('after d: rows', await page.evaluate(() => [...document.querySelectorAll('tr.zA')].map(r => r.querySelector('.bog').textContent)), await panel(), 'new tabs', ctx.pages().length - tabs0);
-if (ctx.pages().length !== tabs0) console.log('FAIL: d opened a new tab');
+console.log('after d: rows', await page.evaluate(() => [...document.querySelectorAll('tr.zA')].map(r => r.querySelector('.bog').textContent)), await panel(), 'new tabs', tabs() - tabs0);
+if (tabs() !== tabs0) console.log('FAIL: d opened a new tab');
 // 2) Shift+D archives the rest and moves on
 await page.keyboard.press('Shift+D');
 const samples = [];

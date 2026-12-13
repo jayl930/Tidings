@@ -24,6 +24,14 @@ export const DARK = 'gb-dark';
 /** Set while our bundles panel has keyboard focus: Gmail's list must not look like it has a cursor. */
 export const PANEL_FOCUS = 'gb-panel-focus';
 
+/**
+ * Google's indeterminate circular progress (Material 3): an arc that grows and
+ * shrinks while the whole turns. An SVG image animates on its own, so Gmail's
+ * icon element only swaps its picture. `color` is URL-encoded (%23 for #).
+ */
+const SPINNER = (color: string) =>
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cstyle%3Eg%7Btransform-origin:10px 10px;animation:r 1.4s linear infinite%7Dcircle%7Bfill:none;stroke:${color};stroke-width:2;stroke-linecap:round;stroke-dasharray:1 60;animation:d 1.4s ease-in-out infinite%7D@keyframes r%7Bto%7Btransform:rotate(360deg)%7D%7D@keyframes d%7B0%25%7Bstroke-dasharray:1 60;stroke-dashoffset:0%7D50%25%7Bstroke-dasharray:32 60;stroke-dashoffset:-8%7D100%25%7Bstroke-dasharray:32 60;stroke-dashoffset:-44%7D%7D@media (prefers-reduced-motion:reduce)%7Bg,circle%7Banimation-duration:4.2s%7D%7D%3C/style%3E%3Cg%3E%3Ccircle cx='10' cy='10' r='8'/%3E%3C/g%3E%3C/svg%3E")`;
+
 const CLIP =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7'/%3E%3C/svg%3E\")";
 
@@ -78,16 +86,10 @@ export function installSkin() {
   const st = document.createElement('style');
   st.id = STYLE_ID;
   st.textContent = `
-/* Refresh reads the inbox under a frozen list: Gmail's refresh icon spins. */
-body.gb-refreshing div[act="20"] { position: relative; }
-body.gb-refreshing div[act="20"] .asf { opacity: 0 !important; }
-body.gb-refreshing div[act="20"]::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; background: #e9eef6; }
-body.gb-refreshing div[act="20"]::after {
-  content: ""; position: absolute; inset: 2px; box-sizing: border-box; border-radius: 50%;
-  border: 2px solid #d3e3fd; border-top-color: #0b57d0; animation: gb-refresh-spin 800ms linear infinite;
-}
-@keyframes gb-refresh-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { body.gb-refreshing div[act="20"]::after { animation-duration: 2400ms; } }
+/* Refresh reads the inbox under a frozen list: Gmail's refresh icon becomes
+   Google's circular progress spinner in the same 20px box. Nothing is drawn
+   around the button, so it keeps Gmail's own look and hover. */
+body.gb-refreshing div[act="20"] .asf { background: ${SPINNER('%230b57d0')} center / 20px 20px no-repeat !important; }
 body.${IN_BUNDLE} div[role="main"] .G-atb .G6 { display: none !important; }
 body.${IN_BUNDLE} div[role="main"] .G-atb { height: auto !important; min-height: 0 !important; padding-top: 2px !important; padding-bottom: 16px !important; } /* air between the pager pill and the first row */
 body.${IN_BUNDLE} div[role="main"] tr.zA div.ar.as:has(> .at[title="Inbox"]) { display: none !important; }
@@ -116,8 +118,7 @@ div.Tm.aeJ:focus, div.Nu.S3:focus { outline: none !important; }
 ${ROWS[ROW_STYLE]}
 /* Gmail's dark themes (QA 2026-12-13): the same states as above, in Gmail's dark greys. */
 body.${DARK} div[role="main"] .Nr > .Nt { background: linear-gradient(#ffffff1f, #ffffff1f) center / 1px 100% no-repeat !important; }
-body.gb-refreshing.${DARK} div[act="20"]::before { background: #ffffff14; }
-body.gb-refreshing.${DARK} div[act="20"]::after { border-color: #a8c7fa4d; border-top-color: #a8c7fa; }
+body.gb-refreshing.${DARK} div[act="20"] .asf { background-image: ${SPINNER('%23a8c7fa')} !important; }
 ${MD} tr.zA:hover { background: #ffffff14 !important; }
 ${MD} tr.zA.btb { background: #ffffff1a !important; }
 ${MD} tr.zA.x7 { background: #a8c7fa3d !important; }
