@@ -702,6 +702,12 @@ export function watchGmail(onChange?: () => void): () => void {
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
+      // Follow Gmail's list to the container it is in now. Gmail draws some
+      // views (Home's search after a bundle) in a container outside the one
+      // we watched, and checked again only every 2s: changes there went
+      // unseen, and when Gmail rewrote Home's rows (it does when its cursor
+      // moves) they stayed flat, without their sections (QA 2026-12-13).
+      attach();
       read();
       onChange?.();
     });
@@ -715,11 +721,13 @@ export function watchGmail(onChange?: () => void): () => void {
     schedule();
   });
   const attach = () => {
-    const main = document.querySelector('div[role="main"]');
-    if (main && main !== observed) {
+    // Gmail's main area, never our snapshot of it (also role=main, at the end of the page).
+    const main = document.querySelector('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
+    // Gmail keeps several views; watch their common parent so view switches are seen.
+    const root = main ? (main.parentElement?.parentElement ?? main) : null;
+    if (root && root !== observed) {
       mo.disconnect();
-      // Gmail keeps several views; watch their common parent so view switches are seen.
-      observed = main.parentElement?.parentElement ?? main;
+      observed = root;
       mo.observe(observed, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
     }
   };
