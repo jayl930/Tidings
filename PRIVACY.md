@@ -1,6 +1,6 @@
 # Tidings for Gmail™ – Privacy Policy
 
-_Last updated: December 12, 2026_
+_Last updated: December 13, 2026_
 
 Tidings is a browser extension that adds a bundles panel inside Gmail in your browser. This policy explains what the extension reads, what it keeps, and where.
 
@@ -27,6 +27,10 @@ All of it stays on your computer, in your browser's own extension storage:
 - No data leaves your browser through Tidings. The extension makes no network requests of its own: no servers, no web fonts, no remote code.
 - We do not sell, share or transfer any data, and we do not use it for advertising, credit checks or any purpose other than showing your bundles.
 - No person, including the developer, can read your data.
+
+## Welcome page
+
+Once, right after you install it, Tidings opens its welcome page (https://get-tidings.vercel.app/welcome) in a new tab. It is a plain web page with no analytics, no cookies and no tracking, and Tidings sends it nothing. Like any website, its host (Vercel) keeps standard server logs of page requests.
 
 ## Permissions
 
