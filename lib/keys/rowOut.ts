@@ -5,6 +5,7 @@
  * rows below close up, and Gmail's own removal happens out of sight.
  */
 import { dbg } from '../debug';
+import { sendPageKey } from '../probe/observe';
 
 // Attributes, not classes: Gmail rewrites a row's className when it ticks it.
 const OUT = 'data-gb-out';
@@ -35,6 +36,9 @@ div.${GHOST} table { width: 100%; border-collapse: collapse; table-layout: fixed
 
 const pending = new Set<HTMLElement>();
 
+/** A row sliding out or slid out, that Gmail hasn't taken away yet. */
+export const isOut = (r: Element) => r.hasAttribute(OUT);
+
 /** Put rows Gmail kept (Undo, or an action that didn't take) back as they were. */
 export function restoreRows() {
   for (const r of pending) {
@@ -51,6 +55,12 @@ export function restoreRows() {
  */
 export function rowOut(row: HTMLElement, act: () => void) {
   installStyle();
+  // Gmail keeps a row it is archiving ticked until the row goes. An e on the
+  // next row before then would take that one along again (two in one action,
+  // and Undo brings both back): select none first.
+  const stillTicked = [...pending].some(
+    (r) => r !== row && r.isConnected && r.querySelector('[role="checkbox"][aria-checked="true"]'),
+  );
   row.setAttribute(OUT, '');
   pending.add(row);
   const tbody = row.parentElement;
@@ -104,6 +114,10 @@ export function rowOut(row: HTMLElement, act: () => void) {
     }, CLOSE + 20);
   });
   if (tbody) mo.observe(tbody, { childList: true });
+  if (stillTicked) {
+    sendPageKey('*', 'Digit8', 56, true);
+    sendPageKey('n', 'KeyN', 78);
+  }
   act();
   const close = () => {
     if (finished || !row.isConnected) {
@@ -119,6 +133,17 @@ export function rowOut(row: HTMLElement, act: () => void) {
     const below = [...(tbody?.children ?? [])].filter(
       (r): r is HTMLElement => r !== row && r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top > top,
     );
+    // Gmail keeps its cursor on the row it is archiving until the row goes,
+    // ~0.7s after e: for that long no row showed the cursor and the next e
+    // found no row (QA 2026-12-13). The row has faded out: move Gmail's own
+    // cursor on now, to the row that takes its place (it carries the cursor
+    // up with it), or up when it was the last.
+    const a = document.activeElement;
+    const inList = !a || a === document.body || a === row || !!a.closest('div[role="main"]');
+    if (row.classList.contains('btb') && inList) {
+      if (below.length) sendPageKey('j', 'KeyJ', 74);
+      else sendPageKey('k', 'KeyK', 75);
+    }
     const done = () => {
       for (const r of below) {
         r.removeAttribute(CLOSE_ATTR);
