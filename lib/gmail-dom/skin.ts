@@ -1,16 +1,16 @@
 import { cssString, localName } from './system';
 /**
  * Page styles that make Gmail's own list sit with our panel as one surface
- * (design picks, 2026-12-07). CSS only: nothing here runs per email.
+ * CSS only: nothing here runs per email.
  *
- * - Gmail's list card keeps its own rounding on both sides (Jay, 2026-12-07).
+ * - Gmail's list card keeps its own rounding on both sides.
  * - In a bundle (body.gb-in-bundle): Gmail's search chips row (.G6) hides,
  *   the toolbar block (.G-atb, fixed at 100px for the chips) shrinks to fit,
  *   the label chips of the open bundle and of Inbox hide on every row, and attachment
  *   chips (.brd) turn into a small clip after the subject.
  * - Right split: Gmail's pane divider (.Nt) becomes a straight 1px light line.
  *
- * Verified on Jay's Gmail 2026-12-07: list card = `.bkK > .nH` (white, 16px
+ * Verified on Gmail 2026-12-07: list card = `.bkK > .nH` (white, 16px
  * radius, 16px bottom margin); search chips = `.G6` inside `.G-atb`;
  * label chip = `div.ar.as > div.at[title="<label path>"]`; attachment chips =
  * `.brd` in the subject cell.
@@ -37,11 +37,11 @@ const CLIP =
 
 
 /**
- * Row style in a bundle (Jay to pick, 2026-12-07): A = Gmail's own rows (same as the inbox),
+ * Row style in a bundle: A = Gmail's own rows (same as the inbox),
  * B = soft rows (no borders, rounded inset pill cursor), C = Gmail's rows without the blue bar.
  */
 export type RowStyle = 'A' | 'B' | 'C';
-export const ROW_STYLE: RowStyle = 'B'; // Jay's pick, 2026-12-07
+export const ROW_STYLE: RowStyle = 'B';
 const M = `body.${IN_BUNDLE} div[role="main"]`;
 const PF = `body.${IN_BUNDLE}.${PANEL_FOCUS} div[role="main"]`;
 const MD = `body.${IN_BUNDLE}.${DARK} div[role="main"]`;
@@ -49,7 +49,7 @@ const PFD = `body.${IN_BUNDLE}.${PANEL_FOCUS}.${DARK} div[role="main"]`;
 const ROWS: Record<RowStyle, string> = {
   A: '',
   // Gmail's rows are flex boxes (tr display:flex, cells 20px tall), so the pill goes on the row
-  // itself: full 40px height, both ends rounded, inset 8px from the card (round 4 canvas, B).
+  // itself: full 40px height, both ends rounded, inset 8px from the card.
   B: `
 ${M} .G-atb { padding-left: 24px !important; padding-right: 24px !important; }
 ${M} table.F.cf.zt { margin: 0 8px; width: calc(100% - 16px) !important; }
@@ -87,14 +87,14 @@ export function installSkin() {
   st.id = STYLE_ID;
   st.textContent = `
 /* Refresh reads the inbox under a frozen list: Gmail's refresh icon becomes
-   Google's circular progress spinner, same 20px box, nothing else changes
-   (Jay's pick C, 2026-12-13; the grey disk + ring before looked like no Gmail part). */
+   Google's circular progress spinner in the same 20px box. Nothing is drawn
+   around the button, so it keeps Gmail's own look and hover. */
 body.gb-refreshing div[act="20"] .asf { background: ${SPINNER('%230b57d0')} center / 20px 20px no-repeat !important; }
 body.${IN_BUNDLE} div[role="main"] .G-atb .G6 { display: none !important; }
-body.${IN_BUNDLE} div[role="main"] .G-atb { height: auto !important; min-height: 0 !important; padding-top: 2px !important; padding-bottom: 16px !important; } /* air between the pager pill and the first row (Jay, 2026-12-08) */
+body.${IN_BUNDLE} div[role="main"] .G-atb { height: auto !important; min-height: 0 !important; padding-top: 2px !important; padding-bottom: 16px !important; } /* air between the pager pill and the first row */
 body.${IN_BUNDLE} div[role="main"] tr.zA div.ar.as:has(> .at[title="Inbox"]) { display: none !important; }
 body.${IN_BUNDLE} div[role="main"] tr.zA .brd { display: none !important; }
-/* Gmail's "Some messages in Trash or Spam match your search. View messages": not in our views (Jay, 2026-12-08).
+/* Gmail's "Some messages in Trash or Spam match your search. View messages": not in our views.
    Hidden but still laid out: the watcher reads this cell as "search finished, nothing in the inbox". */
 body.${IN_BUNDLE} div[role="main"] tr.TD:has(td.TC .ahf) { visibility: hidden !important; }
 body.${IN_BUNDLE} div[role="main"] td.TC:has(.ahf) { padding: 0 !important; height: 0 !important; line-height: 0 !important; font-size: 0 !important; }

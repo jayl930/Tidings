@@ -1,9 +1,8 @@
 /**
- * Bundles on or off (Jay, 2026-12-12: an on/off like inbundly's, so people
- * can fall back to plain Gmail while they get used to bundles). Off means
- * Gmail exactly as without the extension, except the switch itself in
- * Gmail's top bar. One switch for this browser: every Gmail tab and account
- * follows it at once.
+ * Bundles on or off, so people can fall back to plain Gmail while they get
+ * used to bundles. Off means Gmail exactly as without the extension, except
+ * the switch itself in Gmail's top bar. One switch for this browser: every
+ * Gmail tab and account follows it at once.
  */
 import { signal } from '@preact/signals';
 import { storage } from 'wxt/utils/storage';

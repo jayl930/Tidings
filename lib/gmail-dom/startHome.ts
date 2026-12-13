@@ -1,6 +1,6 @@
 /*
  * Gmail always opens on its plain inbox, while our panel shows Home as the
- * place you are (Jay, 2026-12-09: "always start on Home"). So a fresh load
+ * place you are. So a fresh load
  * on the inbox moves on to Home's search.
  *
  * Only the bare inbox counts: a link to an open email, a search, a label, a
@@ -48,7 +48,7 @@ export function startOnHome(): void {
     document.head.append(st);
   }
   setBodyClass(BOOT, true);
-  // Home's place meanwhile: a skeleton of its cards (Jay's pick B, 2026-12-12).
+  // Home's place meanwhile: a skeleton of its cards.
   if (homeSectionsOn()) showSkeleton();
   const t0 = Date.now();
   const seen0 = inboxSeenAt.peek();

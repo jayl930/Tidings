@@ -35,7 +35,7 @@ export function readerRoot(): HTMLElement | null {
 
 /*
  * Hide the split pane while it is empty, so the list gets the full width
- * (like closing Shortwave's reader). Gmail's own split stays on.
+ * (like closing a reader pane). Gmail's own split stays on.
  */
 const STYLE_ID = 'gmail-bundles-page-style';
 export const PANE_EMPTY_CLASS = 'gb-pane-empty';

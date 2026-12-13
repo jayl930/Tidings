@@ -1,6 +1,5 @@
 /*
- * Read every inbox page, on request (Jay chose an on-demand scan,
- * 2026-12-07). The panel only sees rows Gmail has on screen, one page of 50
+ * Read every inbox page, on request. The panel only sees rows Gmail has on screen, one page of 50
  * or 100. A hidden copy of Gmail can't do this: Gmail takes over the tab's
  * address from a frame, and refuses to run in a sandboxed one. So flip
  * through the pages in this tab behind a note, then go back.
@@ -71,8 +70,7 @@ export async function scanInbox(opts: { refresh?: boolean } = {}): Promise<numbe
   let handedOff = false;
   let frozen = false;
   // The list stays as it is while the pages are read under a copy of it,
-  // with the header and the panel highlight held on the same view (Jay's
-  // pick A, 2026-12-12). Only if it can't be copied do the rows go out
+  // with the header and the panel highlight held on the same view. Only if it can't be copied do the rows go out
   // behind a note, as before.
   const hide = async (text: string) => {
     if (frozen) return;
@@ -166,8 +164,8 @@ export async function scanInbox(opts: { refresh?: boolean } = {}): Promise<numbe
 export const refreshBundles = () => scanInbox({ refresh: true });
 
 /**
- * The panel has no refresh button of its own (Jay, 2026-12-09: the header
- * was cluttered, and Gmail's refresh sits right beside it). A real click on
+ * The panel has no refresh button of its own (the header
+ * would be cluttered, and Gmail's refresh sits right beside it). A real click on
  * Gmail's toolbar refresh also rebuilds the bundles: let Gmail answer
  * first, then run the same refresh as r. Our own synthetic clicks on that
  * button are not trusted, so they don't come back here.

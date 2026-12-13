@@ -7,6 +7,18 @@
 <p align="center"><b>Your Gmail inbox, bundled by label. Clear it with arrow keys.</b></p>
 
 <p align="center">
+  <a href="https://get-tidings.vercel.app">Website</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#keyboard-shortcuts">Shortcuts</a> ·
+  <a href="PRIVACY.md">Privacy</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/jayl930/Tidings/actions/workflows/ci.yml"><img src="https://github.com/jayl930/Tidings/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/shot-1-bundles.png" width="860" alt="Tidings adds a bundles panel inside Gmail: the inbox grouped by label">
 </p>
 
@@ -42,7 +54,7 @@ Runs entirely in your browser: no sign-up, no server, no Gmail API. [Privacy pol
 
 ## Install
 
-Tidings is coming to the Chrome Web Store. Until then, download `gmail-home-bundle-main.zip` from the
+Tidings is coming to the Chrome Web Store. Until then, download `tidings-main.zip` from the
 [latest release](https://github.com/jayl930/Tidings/releases/tag/main-latest), unzip it, and load it as shown in
 [Load a build by hand](#load-a-build-by-hand).
 
@@ -80,7 +92,7 @@ and `https://mail.google.com/*` only.
 ### Load a build by hand
 
 1. Get a build: either `npm run build` (output in `.output/chrome-mv3`) or
-   unzip `gmail-home-bundle-main.zip` from the
+   unzip `tidings-main.zip` from the
    [latest release](https://github.com/jayl930/Tidings/releases/tag/main-latest).
 2. Open `chrome://extensions`, turn on **Developer mode** (top right).
 3. Click **Load unpacked** and choose the `chrome-mv3` folder (or the unzipped
@@ -103,7 +115,6 @@ npm run check    # all of the above, what CI runs
 ```
 
 The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
-How changes land: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Layout
 
@@ -111,7 +122,7 @@ How changes land: [CONTRIBUTING.md](CONTRIBUTING.md).
 - `entrypoints/gmail-main.content.ts` — tiny page-world helper that sends
   keys to Gmail the way Gmail expects them.
 - `lib/gmail-dom/` — the only code that knows Gmail's markup.
-- `lib/probe/` — milestone 1 checks against real Gmail.
+- `lib/probe/` — debug checks against real Gmail (debug mode only).
 - `ui/` — Preact components and design tokens.
 
 ### Rules for the keyboard layer
@@ -135,6 +146,14 @@ goes to the console and a "Bundles probe" pill (checks, reload) appears.
 ### Label corrections log
 
 When you change a conversation's labels in Gmail (label menu, Move to, the chips on an open email), the panel records it: date, sender, subject, labels before and after, what was added and removed, and a link to the mail. Changes to one conversation within 5 minutes merge into one entry; one that is undone is dropped. The extension's own label fixes are not logged. `seen` is `live` when the change happened on screen, `later` when it was found changed since the last visit (phone, filter, another tab). Open it in Settings (panel footer ··· → Settings → Label log) and download CSV or JSON, or copy JSON. Stored on this computer, per Gmail account.
+
+## Contributing
+
+Issues and pull requests are welcome. Keep pull requests small and focused, and make sure `npm run check` passes.
+
+## License
+
+[MIT](LICENSE)
 
 ---
 

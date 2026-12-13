@@ -1,5 +1,5 @@
 /**
- * Sectioned Home (Jay's pick D, 2026-12-08): each Home section is a soft
+ * Sectioned Home: each Home section is a soft
  * tinted card holding Gmail's own rows, stacked like Multiple Inboxes.
  *
  * Gmail still runs the one combined Home search. We never move or copy its

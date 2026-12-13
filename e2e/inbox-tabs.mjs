@@ -1,4 +1,4 @@
-// Inbox category tabs (Jay, 2026-12-12: count mail in every tab). With tabs,
+// Inbox category tabs: count mail in every tab. With tabs,
 // #inbox lists only Primary, while a bundle's search covers all tabs. A
 // refresh reads the other tabs too, so the panel counts what the bundle shows.
 import { chromium } from 'playwright';

@@ -40,7 +40,7 @@ export const CATEGORY_TABS = ['social', 'promotions', 'updates', 'forums'] as co
  * Which part of the inbox a hash shows: '' for the inbox (or its Primary
  * tab), a category name for another tab (#category/social), null for
  * anything else. With tabs, each tab lists only its own mail, while bundle
- * searches (in:inbox) cover all of them, so every tab counts (Jay, 2026-12-12).
+ * searches (in:inbox) cover all of them, so every tab counts.
  */
 export function inboxTab(h = location.hash): string | null {
   const l = listHash(h);

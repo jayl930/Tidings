@@ -1,15 +1,8 @@
-## What changes for the user
+## Summary
 
-<!-- One or two plain sentences. -->
+<!-- What changes for the user, in a sentence or two. -->
 
-## How it was checked
+## Testing
 
-- [ ] Branched from the latest `main` (no stacked PRs)
-- [ ] `npm run check` passes (type check, unit tests, build, e2e)
-- [ ] Tried in the real browser with this build where the change is visible
-- [ ] No version edit in `package.json` (the build numbers itself)
-
-## Needs the owner?
-
-<!-- "No" for fixes and agreed work: merge once CI passes and the owner says merge.
-     "Yes: <question>" for design choices that are not agreed yet. -->
+- [ ] `npm run check` passes
+- [ ] Tried in Chrome on Gmail where the change is visible

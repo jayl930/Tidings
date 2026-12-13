@@ -1,5 +1,5 @@
 /**
- * Milestone 1 probe: checks on the user's real Gmail that the plan depends on.
+ * Debug probe: checks on the user's real Gmail that the plan depends on.
  * It reads markup and sends navigation keys only; it never archives, labels or
  * sends anything. The report holds counts, label names and Gmail class names,
  * never subjects, senders or addresses.
