@@ -11,6 +11,7 @@ import { activeKey, allKey, heldView, inboxTotal, scanning, shownKey } from '../
 import { endHandOff, handOffToSnapshot, rowsIn, rowsOut, setNoteText, showNote, until, wait } from './bundleArchive';
 import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 import { dbg } from '../debug';
+import { syncHome } from '../home/view';
 
 const MAX_PAGES = 20;
 
@@ -76,6 +77,9 @@ export async function scanInbox(opts: { refresh?: boolean } = {}): Promise<numbe
     if (frozen) return;
     if (hidden) return setNoteText(text);
     const view = { key: activeKey.peek(), all: allKey.peek() };
+    // Gmail redraws rows as the refresh button is pressed: sort Home's fresh rows
+    // into their sections first, or the frozen copy shows one outside them (QA 2026-12-13).
+    syncHome();
     if (freezeList(shownKey.peek() ?? '__list', listHash(), !isInboxView())) {
       frozen = true;
       heldView.value = view;

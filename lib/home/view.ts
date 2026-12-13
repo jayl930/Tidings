@@ -111,6 +111,8 @@ body.gb-panel-focus ${MD} tr.zA.gbh-row.btb:not(:hover):not(.x7)::after { backgr
 ${MD} tr.zA.gbh-row.x7::after { background: #a8c7fa3d; }
 ${MD} tr.zA.gbh-row.x7.btb::after { background: #a8c7fa52; }
 body.${HOME_ON} div[role="main"] .G-atb .ar5, body.${HOME_ON} div[role="main"] .G-atb .z57oXc { visibility: hidden !important; }
+/* The toolbar copy over Home's snapshot (Refresh leaves Home under it): Home's toolbar, no pager. */
+body:has(#gb-snap.gbh-snap) #gb-snap-tb .G-atb :is(.ar5, .z57oXc) { visibility: hidden !important; }
 `;
   document.head.append(st);
   // Heading positions follow the list's width.
