@@ -14,8 +14,19 @@ export interface Slot {
   row: HTMLElement;
 }
 
+/**
+ * Gmail's main area, never one of our copies of it: the snapshot of a list
+ * (#gb-snap) and of its toolbar (#gb-snap-tb) carry role=main too, for
+ * Gmail's styles. While Gmail swaps the list's container on a switch, its
+ * own main area is out of the page for a frame or two, and the copy was
+ * taken for it (QA 2026-12-13).
+ */
+export function gmailMain(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
+}
+
 export function findSlot(): Slot | null {
-  const main = document.querySelector<HTMLElement>('div[role="main"]');
+  const main = gmailMain();
   if (!main) return null;
   // Gmail's left nav. Some pages carry their own navigation inside the main
   // area (Settings' tab bar is a role=navigation), which is not the sidebar:
