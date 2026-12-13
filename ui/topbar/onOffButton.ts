@@ -1,6 +1,6 @@
 /**
- * The bundles on/off button in Gmail's top bar, left of Support (?):
- * Jay's pick C, 2026-12-12. A round icon button like Gmail's own there:
+ * The bundles on/off button in Gmail's top bar, left of Support (?).
+ * A round icon button like Gmail's own there:
  * filled and tinted while bundles are on, an outline while they are off.
  * It stays when bundles are off: it is how they come back.
  *

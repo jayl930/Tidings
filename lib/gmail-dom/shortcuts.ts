@@ -1,8 +1,8 @@
 /**
  * Gmail's keyboard shortcuts setting. Tidings drives Gmail with its own keys
  * (x, e, #, j/k, * a...), which do nothing while the setting is off, and the
- * setting is off by default for new accounts (final QA 2026-12-12). Jay's
- * pick: a card at the bottom of the panel with a button that turns it on.
+ * setting is off by default for new accounts. A card at the bottom of the
+ * panel says so, with a button that turns it on.
  *
  * Gmail draws its row cursor (tr.btb) only with shortcuts on, and j makes one
  * on a list that has none: if neither shows, the setting is off.

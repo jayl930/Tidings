@@ -7,7 +7,7 @@ import pkg from './package.json';
 // conflict). package.json holds only MAJOR.MINOR; the third number is the
 // count of commits on the branch that was built, so every build of main gets a
 // new, higher number. version_name adds the commit id, which Chrome shows on
-// the extension's card, so "is Dia running the latest main?" is one look.
+// the extension's card, so "which build is this?" is one look.
 function buildVersion(): { version: string; version_name: string } {
   const [major, minor] = pkg.version.split('.');
   try {

@@ -1,5 +1,5 @@
 /**
- * View all (Jay, 2026-12-12): a pinned bundle can show every conversation
+ * View all: a pinned bundle can show every conversation
  * with its label, archived ones too, as Gmail's own paged search without
  * in:inbox. The same button (or ⇧V) goes back to the inbox view.
  */

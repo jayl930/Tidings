@@ -6,7 +6,7 @@ const THREAD_ID = /^[A-Za-z0-9]{16,}$/;
  * (?projector=1&messagePartId=0.1), a compose window (?compose=new). Neither
  * changes the list. Taking them for a new list made closing an attachment
  * preview look like a navigation back to the bundle, and the bundle's row
- * snapshot was drawn over the open email (Jay, 2026-12-09).
+ * snapshot was drawn over the open email.
  */
 const GMAIL_STATE = /\?[A-Za-z]+=[^/]*$/;
 
