@@ -219,6 +219,9 @@ function installStyle() {
 body.gb-snap div[role="main"]:not(#gb-snap) tr.zA, body.gb-snap div[role="main"]:not(#gb-snap) td.TC { visibility: hidden !important; }
 #gb-snap-tb { position: fixed; z-index: 4; pointer-events: none; overflow: hidden; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
 body.gb-snap [gh="tm"] { visibility: hidden !important; }
+/* Gmail's own loading spinner (div.sq around .GOJTSe, verified 2026-12-13) shows in the middle of
+   the list when a search is slow: the snapshot already stands in for the list, so it doesn't. */
+body.gb-snap div.sq:has(.GOJTSe) { visibility: hidden !important; }
 #gb-snap.rise tr.zA { animation: gb-rise 260ms cubic-bezier(.2,0,0,1) both; }
 ${rise}
 @media (prefers-reduced-motion: reduce) { #gb-snap-tb { position: fixed; z-index: 4; pointer-events: none; overflow: hidden; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
