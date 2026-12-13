@@ -77,7 +77,7 @@ function place(el: HTMLElement) {
   return true;
 }
 
-let onResize: (() => void) | null = null;
+let follow = 0;
 
 export function showSkeleton(): void {
   if (document.getElementById(ID)) return;
@@ -129,15 +129,21 @@ export function showSkeleton(): void {
   }
   el.append(head, cards);
   document.body.append(el);
-  onResize = () => place(el);
-  window.addEventListener('resize', onResize);
+  // Follow Gmail's main area every frame, not only on resize: turning
+  // bundles on slides the panel in, which moves the list 200px right while
+  // the skeleton shows (it was left behind under the panel, QA 2026-12-13).
+  const tick = () => {
+    if (el.id !== ID) return;
+    place(el);
+    follow = requestAnimationFrame(tick);
+  };
+  follow = requestAnimationFrame(tick);
 }
 
 /** Fade the skeleton out over the list that is now showing (or at once). */
 export function hideSkeleton(fade = true): void {
   const el = document.getElementById(ID);
-  if (onResize) window.removeEventListener('resize', onResize);
-  onResize = null;
+  cancelAnimationFrame(follow);
   if (!el) return;
   el.id = `${ID}-out`;
   if (!fade || matchMedia('(prefers-reduced-motion: reduce)').matches) return el.remove();
