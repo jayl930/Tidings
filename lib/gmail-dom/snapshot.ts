@@ -1,5 +1,5 @@
 /*
- * Snapshot rows (Jay's pick, 2026-12-08). Gmail takes 0.5 to 1.3s to load a
+ * Snapshot rows. Gmail takes 0.5 to 1.3s to load a
  * bundle's search and doesn't cache searches, so the list sat blank on
  * every switch. We already read every inbox row, so keep a copy of Gmail's
  * own row markup and show the next bundle's rows at once, over the empty
@@ -25,7 +25,7 @@ const viewIds = new Map<string, string[]>();
 let frame: { left: number; top: number; width: number; chain: HTMLElement[] } | null = null;
 /*
  * Gmail's toolbar above the list (select, refresh, sort, pager) is empty
- * until the search loads too (~0.5s, Jay 2026-12-08). Keep a copy of it,
+ * until the search loads too (~0.5s). Keep a copy of it,
  * taken while nothing was ticked, and where it sat.
  */
 let toolbar: { el: HTMLElement; mainClass: string; left: number; top: number; width: number; height: number } | null = null;

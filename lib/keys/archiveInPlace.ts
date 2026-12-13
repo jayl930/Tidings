@@ -1,5 +1,5 @@
 /*
- * e on a row in Home (Jay, 2026-12-11): Home is a search that doesn't care
+ * e on a row in Home: Home is a search that doesn't care
  * whether a mail is in the inbox, and Gmail keeps an archived row in a
  * search list (only its Inbox chip goes, verified live). So the row stays
  * where it is: no slide-out (that hid the row, and it came back when Gmail

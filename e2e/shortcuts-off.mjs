@@ -1,9 +1,9 @@
 // Gmail's keyboard shortcuts off (new accounts' default): Tidings can't work,
 // so a card at the bottom of the panel says so and turns them on (final QA
-// 2026-12-12, Jay's pick B at the bottom). With shortcuts on: no card.
+// 2026-12-12). With shortcuts on: no card.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
-const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8'), out = process.argv[4];
+const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8'), out = process.argv[4] || '/tmp';
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();

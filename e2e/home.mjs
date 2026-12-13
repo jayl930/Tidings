@@ -1,7 +1,7 @@
 // Home as section cards (0.2.23). Fixture rows get stars, importance and the Inbox chip.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
-const ext = process.argv[2], out = process.argv[4];
+const ext = process.argv[2], out = process.argv[4] || '/tmp';
 let fixture = fs.readFileSync(process.argv[3], 'utf8');
 // d[6] starred, d[7] important, d[8] in inbox
 fixture = fixture

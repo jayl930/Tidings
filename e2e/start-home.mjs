@@ -1,4 +1,4 @@
-// A fresh load on the bare inbox lands on Home; a deep link stays (Jay, 2026-12-09).
+// A fresh load on the bare inbox lands on Home; a deep link stays.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
