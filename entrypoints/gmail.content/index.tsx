@@ -3,7 +3,7 @@ import { effect } from '@preact/signals';
 import { ProbeCard } from '../../ui/probe/ProbeCard';
 import { Panel } from '../../ui/panel/Panel';
 import { gmailIsDark } from '../../lib/gmail-dom/theme';
-import { findSlot, nudgeGmailLayout } from '../../lib/gmail-dom/layout';
+import { findSlot, gmailMain, nudgeGmailLayout } from '../../lib/gmail-dom/layout';
 import { go } from '../../lib/gmail-dom/nav';
 import { emailOpen, installPageStyle } from '../../lib/gmail-dom/reader';
 import { dropSnapshot, snapshotUp } from '../../lib/gmail-dom/snapshot';
@@ -149,6 +149,11 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
     if (slot) {
       overlay = false;
       if (host.parentElement !== slot.row || host.nextElementSibling !== slot.column) slot.row.insertBefore(host, slot.column);
+    } else if (!overlay && host.isConnected && host.parentElement !== document.body) {
+      // Gmail's main area is out of the page for a moment (it swaps the
+      // list's container on every switch): keep our place in the row. Going
+      // to the overlay then moved the panel and the list for up to 1.5s.
+      return;
     } else {
       overlay = true;
       if (host.parentElement !== document.body) document.body.append(host);
@@ -177,7 +182,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
     s.setProperty('width', `${w}px`);
     s.setProperty('overflow', 'hidden');
     if (overlay) {
-      const main = document.querySelector('div[role="main"]');
+      const main = gmailMain();
       const r = main?.getBoundingClientRect();
       s.setProperty('position', 'fixed');
       s.setProperty('z-index', '5');
@@ -209,7 +214,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
   // Gmail keeps a 16px gutter left of its list card that goes when our slot
   // stands between them (a sibling rule). Opening and folding start and end
   // at that width, or the list jumped 16px at the edges (QA 2026-12-12).
-  const mainLeft = () => document.querySelector('div[role="main"]')?.getBoundingClientRect().left ?? null;
+  const mainLeft = () => gmailMain()?.getBoundingClientRect().left ?? null;
   const leftBefore = mainLeft();
   place();
   const gutter = !overlay && leftBefore !== null ? Math.max(0, Math.round(leftBefore - host.getBoundingClientRect().left)) : 0;
@@ -287,6 +292,10 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
   let lastBox: DOMRect | null = null;
   setOnMutation(() => {
     if (hdrHost.style.display === 'none') return;
+    // Parked, and Gmail's new toolbar is in: back onto it in this same frame.
+    // Left parked, the toolbar drew at the top of the list, under the parked
+    // header, until the next timed check (Home showed the two overlapping, 12-13).
+    if (hdrHost.parentElement === parking && toolbarAnchor()) return placeHeader();
     if (hdrHost.offsetHeight > 0) {
       if (hdrHost.parentElement !== parking) lastBox = hdrHost.getBoundingClientRect();
       return;

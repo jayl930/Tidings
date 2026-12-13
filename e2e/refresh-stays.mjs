@@ -31,10 +31,10 @@ await page.evaluate(() => {
     const rows = (snap.length ? snap : real).map(r => r.querySelector('[name]')?.getAttribute('name'));
     const workOnly = rows.length > 0 && rows.every(n => n === 'Linear' || n === 'Priya');
     window.__n++;
-    // Gmail's icon shows Google's spinner in its own 20px box, nothing drawn around it.
+    // Google's spinner (#gb-spin) in place of Gmail's icon, nothing drawn around the button.
     if (document.body.classList.contains('gb-refreshing')) {
       const b = [...document.querySelectorAll('div[act="20"]')].find(e => e.offsetParent);
-      const ok = b && getComputedStyle(b.querySelector('.asf')).backgroundImage.includes('svg') && b.getBoundingClientRect().width === 20
+      const ok = b && !!document.getElementById('gb-spin') && getComputedStyle(b.querySelector('.asf')).backgroundImage === 'none' && b.getBoundingClientRect().width === 20
         && getComputedStyle(b, '::before').content === 'none' && getComputedStyle(b, '::after').content === 'none';
       window.__spin = (window.__spin || 0) + (ok ? 1 : 0);
     }

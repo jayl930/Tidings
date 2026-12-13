@@ -2,7 +2,7 @@ import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useSignal, useSignalEffect } from '@preact/signals';
 import type { Bundle } from '../../lib/bundles/group';
-import { go, searchHash } from '../../lib/gmail-dom/nav';
+import { go, goBundle, searchHash } from '../../lib/gmail-dom/nav';
 import { openCompose } from '../../lib/gmail-dom/compose';
 import { focusGmailList } from '../../lib/keys/controller';
 import { archiveBundle, deleteBundle } from '../../lib/keys/bundleArchive';
@@ -25,14 +25,14 @@ let settleTimer: ReturnType<typeof setTimeout> | undefined;
 function open(b: Bundle) {
   const hash = searchHash(b.query);
   dbg('open', b.key);
-  go(hash);
+  goBundle(hash, b.key);
   clearTimeout(settleTimer);
   let tries = 0;
   const check = () => {
     // Done, or the user went somewhere that is not a bundle: leave it.
     if (activeKey.peek() === b.key || activeKey.peek() === null) return;
     if (++tries > 3) return;
-    go(hash);
+    goBundle(hash, b.key);
     settleTimer = setTimeout(check, 700);
   };
   settleTimer = setTimeout(check, 700);

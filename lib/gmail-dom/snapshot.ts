@@ -31,6 +31,8 @@ let frame: { left: number; top: number; width: number; chain: HTMLElement[] } | 
 let toolbar: { el: HTMLElement; mainClass: string; left: number; top: number; width: number; height: number } | null = null;
 
 const MAX_ROWS = 50;
+/** Gmail's toolbar button states: hover, focus, pressed (verified live 2026-12-13). */
+const TOOLBAR_STATES = ['T-I-JW', 'T-I-JO', 'T-I-Zf-aw2'];
 const STYLE_ID = 'gmail-bundles-snap-style';
 
 const rowId = (r: Element) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? r.querySelector('[data-legacy-thread-id]')?.getAttribute('data-legacy-thread-id') ?? null;
@@ -106,6 +108,10 @@ function captureFrame(rows: HTMLElement[]) {
         x.removeAttribute('id');
         x.removeAttribute('gh');
         x.removeAttribute('tabindex');
+        // A button's hover, focus and pressed look is of the moment: Refresh
+        // copies the toolbar as its button is clicked, and the copy kept the
+        // grey hover circle, cut flat at the copy's top edge (QA 2026-12-13).
+        x.classList.remove(...TOOLBAR_STATES);
       }
       // The box includes the toolbar's margins (16px on the right), or its right side lands 16px short.
       const cs = getComputedStyle(tm);
@@ -213,6 +219,9 @@ function installStyle() {
 body.gb-snap div[role="main"]:not(#gb-snap) tr.zA, body.gb-snap div[role="main"]:not(#gb-snap) td.TC { visibility: hidden !important; }
 #gb-snap-tb { position: fixed; z-index: 4; pointer-events: none; overflow: hidden; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
 body.gb-snap [gh="tm"] { visibility: hidden !important; }
+/* Gmail's own loading spinner (div.sq around .GOJTSe, verified 2026-12-13) shows in the middle of
+   the list when a search is slow: the snapshot already stands in for the list, so it doesn't. */
+body.gb-snap div.sq:has(.GOJTSe) { visibility: hidden !important; }
 #gb-snap.rise tr.zA { animation: gb-rise 260ms cubic-bezier(.2,0,0,1) both; }
 ${rise}
 @media (prefers-reduced-motion: reduce) { #gb-snap-tb { position: fixed; z-index: 4; pointer-events: none; overflow: hidden; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
@@ -317,6 +326,23 @@ export function freezeList(key: string, hash: string, search: boolean): boolean 
   if (!ids?.length || !showSnapshot(key, hash, { ids })) return false;
   holdSnapshot(true);
   return true;
+}
+
+/*
+ * ↑ ↓ j k pressed while the snapshot stands in: they are held and replayed
+ * on Gmail's list when it comes, so its cursor ends up right. Move the
+ * snapshot's cursor now too, so the key shows at once. Not in Home's
+ * sections, where Gmail's own order differs from the order shown.
+ */
+export function moveSnapshotCursor(key: string) {
+  const dir = key === 'ArrowDown' || key === 'j' ? 1 : key === 'ArrowUp' || key === 'k' ? -1 : 0;
+  if (!dir || !overlay || overlay.classList.contains('gbh-snap')) return;
+  const rows = [...overlay.querySelectorAll<HTMLElement>('tr.zA')];
+  const i = rows.findIndex((r) => r.classList.contains('btb'));
+  const next = rows[Math.max(0, Math.min(rows.length - 1, (i < 0 ? 0 : i) + dir))];
+  if (!next || next === rows[i]) return;
+  rows[i]?.classList.remove('btb');
+  next.classList.add('btb');
 }
 
 /** Take the snapshot down; `swapped` when Gmail's real list is there. */

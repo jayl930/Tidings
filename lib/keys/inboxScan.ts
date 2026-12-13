@@ -10,6 +10,7 @@ import { CATEGORY_TABS, inboxHasTabs, inboxTab, isInboxView, listHash, listLoadi
 import { activeKey, allKey, heldView, inboxTotal, scanning, shownKey } from '../state';
 import { endHandOff, handOffToSnapshot, rowsIn, rowsOut, setNoteText, showNote, until, wait } from './bundleArchive';
 import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom/snapshot';
+import { refreshSpinner } from '../gmail-dom/spinner';
 import { dbg } from '../debug';
 import { syncHome } from '../home/view';
 
@@ -84,6 +85,7 @@ export async function scanInbox(opts: { refresh?: boolean } = {}): Promise<numbe
       frozen = true;
       heldView.value = view;
       document.body.classList.add('gb-refreshing');
+      refreshSpinner(true);
       return;
     }
     hidden = true;
@@ -159,6 +161,7 @@ export async function scanInbox(opts: { refresh?: boolean } = {}): Promise<numbe
       if (location.hash === back && !listLoading() && visibleRows().length > 0) dropSnapshot(true);
       heldView.value = null;
       document.body.classList.remove('gb-refreshing');
+      refreshSpinner(false);
     }
     scanning.value = false;
   }
