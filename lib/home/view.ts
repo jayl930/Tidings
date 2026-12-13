@@ -71,6 +71,7 @@ function installStyle() {
   st.id = STYLE_ID;
   // Gmail's list, or our snapshot of Home standing in for it while Gmail loads (lib/gmail-dom/snapshot).
   const M = `:is(body.${HOME_ON} div[role="main"]:not(#gb-snap), #gb-snap.gbh-snap)`;
+  const MD = `:is(body.${HOME_ON}.gb-dark div[role="main"]:not(#gb-snap), body.gb-dark #gb-snap.gbh-snap)`;
   st.textContent = `
 ${M} table.gbh-table { position: relative; z-index: 0; margin: 0 ${INSET + 8}px !important; width: calc(100% - ${2 * (INSET + 8)}px) !important; background: transparent !important; }
 ${M} tbody.gbh-tbody { display: flex !important; flex-direction: column; padding-bottom: ${PAD_B + GAP}px; }
@@ -100,6 +101,15 @@ ${M} tr.zA.gbh-row.btb::after { background: #e3e9f2; }
 body.gb-panel-focus ${M} tr.zA.gbh-row.btb:not(:hover):not(.x7)::after { background: transparent; }
 ${M} tr.zA.gbh-row.x7::after { background: #d3e3fd; }
 ${M} tr.zA.gbh-row.x7.btb::after { background: #c3d7fb; }
+/* Gmail's dark themes (QA 2026-12-13). */
+${MD} tr.zA.gbh-row::before { background: #ffffff0f; }
+${MD} tr.zA.gbh-first > td:first-child::before { color: #e3e3e3; }
+${MD} tr.zA.gbh-first > td:first-child::after { color: #c4c7c5; }
+${MD} tr.zA.gbh-row:hover::after { background: #ffffff14; }
+${MD} tr.zA.gbh-row.btb::after { background: #ffffff1a; }
+body.gb-panel-focus ${MD} tr.zA.gbh-row.btb:not(:hover):not(.x7)::after { background: transparent; }
+${MD} tr.zA.gbh-row.x7::after { background: #a8c7fa3d; }
+${MD} tr.zA.gbh-row.x7.btb::after { background: #a8c7fa52; }
 body.${HOME_ON} div[role="main"] .G-atb .ar5, body.${HOME_ON} div[role="main"] .G-atb .z57oXc { visibility: hidden !important; }
 `;
   document.head.append(st);

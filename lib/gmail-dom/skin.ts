@@ -19,6 +19,8 @@ const STYLE_ID = 'gmail-bundles-skin';
 const DYN_ID = 'gmail-bundles-skin-label';
 export const SKIN = 'gb-skin';
 export const IN_BUNDLE = 'gb-in-bundle';
+/** Gmail is in a dark theme (read from the page, lib/gmail-dom/theme). */
+export const DARK = 'gb-dark';
 /** Set while our bundles panel has keyboard focus: Gmail's list must not look like it has a cursor. */
 export const PANEL_FOCUS = 'gb-panel-focus';
 
@@ -34,6 +36,8 @@ export type RowStyle = 'A' | 'B' | 'C';
 export const ROW_STYLE: RowStyle = 'B'; // Jay's pick, 2026-12-07
 const M = `body.${IN_BUNDLE} div[role="main"]`;
 const PF = `body.${IN_BUNDLE}.${PANEL_FOCUS} div[role="main"]`;
+const MD = `body.${IN_BUNDLE}.${DARK} div[role="main"]`;
+const PFD = `body.${IN_BUNDLE}.${PANEL_FOCUS}.${DARK} div[role="main"]`;
 const ROWS: Record<RowStyle, string> = {
   A: '',
   // Gmail's rows are flex boxes (tr display:flex, cells 20px tall), so the pill goes on the row
@@ -85,7 +89,7 @@ body.gb-refreshing div[act="20"]::after {
 @keyframes gb-refresh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { body.gb-refreshing div[act="20"]::after { animation-duration: 2400ms; } }
 body.${IN_BUNDLE} div[role="main"] .G-atb .G6 { display: none !important; }
-body.${IN_BUNDLE} div[role="main"] .G-atb { height: auto !important; padding-top: 2px !important; padding-bottom: 16px !important; } /* air between the pager pill and the first row (Jay, 2026-12-08) */
+body.${IN_BUNDLE} div[role="main"] .G-atb { height: auto !important; min-height: 0 !important; padding-top: 2px !important; padding-bottom: 16px !important; } /* air between the pager pill and the first row (Jay, 2026-12-08) */
 body.${IN_BUNDLE} div[role="main"] tr.zA div.ar.as:has(> .at[title="Inbox"]) { display: none !important; }
 body.${IN_BUNDLE} div[role="main"] tr.zA .brd { display: none !important; }
 /* Gmail's "Some messages in Trash or Spam match your search. View messages": not in our views (Jay, 2026-12-08).
@@ -103,6 +107,17 @@ body.${SKIN} div[role="main"] .Nr > .Nt { background: linear-gradient(#e3e6ea, #
 /* We focus the open email's scroller so arrows scroll it; no browser focus ring on it. */
 div.Tm.aeJ:focus, div.Nu.S3:focus { outline: none !important; }
 ${ROWS[ROW_STYLE]}
+/* Gmail's dark themes (QA 2026-12-13): the same states as above, in Gmail's dark greys. */
+body.${DARK} div[role="main"] .Nr > .Nt { background: linear-gradient(#ffffff1f, #ffffff1f) center / 1px 100% no-repeat !important; }
+body.gb-refreshing.${DARK} div[act="20"]::before { background: #ffffff14; }
+body.gb-refreshing.${DARK} div[act="20"]::after { border-color: #a8c7fa4d; border-top-color: #a8c7fa; }
+${MD} tr.zA:hover { background: #ffffff14 !important; }
+${MD} tr.zA.btb { background: #ffffff1a !important; }
+${MD} tr.zA.x7 { background: #a8c7fa3d !important; }
+${MD} tr.zA.x7.btb { background: #a8c7fa52 !important; }
+${PFD} tr.zA.btb:not(:hover):not(.x7) { background: transparent !important; }
+${PFD} tr.zA.x7.btb { background: #a8c7fa3d !important; }
+${MD} tr.zA .y2 { color: #ffffff80 !important; }
 `;
   document.head.append(st);
 }

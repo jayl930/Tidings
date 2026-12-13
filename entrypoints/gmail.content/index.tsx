@@ -302,6 +302,14 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
     if (!live) return;
     const d = gmailIsDark();
     if (d !== dark.value) dark.value = d;
+    if (document.body.classList.contains('gb-dark') !== d) {
+      document.body.classList.toggle('gb-dark', d);
+      try {
+        localStorage.setItem('gb-dark', d ? '1' : '0'); // the first-load skeleton draws in this theme
+      } catch {
+        /* storage blocked */
+      }
+    }
     if (!host.isConnected) place();
     placeHeader();
   });
