@@ -98,8 +98,8 @@ export function termPred(raw: string): Pred | null {
       if (val === 'read') return (r) => !r.unread;
       return null;
     case 'has':
-      // A superstar: only rows showing that star (Jay's Home, 2026-12-08: red-bang
-      // and yellow-bang are separate sections).
+      // A superstar: only rows showing that star (red-bang and yellow-bang
+      // can be separate sections).
       if (/-star$|-bang$|-guillemet$|-check$|-info$|-question$/.test(val)) return (r) => r.starred && (r.star ?? 'yellow-star') === val;
       if (val === 'attachment') return (r) => r.attachment;
       if (val === 'userlabels') return (r) => r.labels.length > 0;

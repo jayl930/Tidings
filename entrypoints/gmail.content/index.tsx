@@ -41,7 +41,7 @@ export default defineContentScript({
     await persistLabelLog(accountKey());
     await loadOnOff();
 
-    /* ---------- on/off (Jay's pick C, 2026-12-12) ---------- */
+    /* ---------- on/off ---------- */
     // The switch lives in Gmail's top bar whether bundles are on or off.
     ctx.onInvalidated(installOnOffButton());
     let stop: (() => void) | null = null;
@@ -71,7 +71,7 @@ export default defineContentScript({
       stop = null;
     });
 
-    /* ---------- milestone 1 probe (dev only) ---------- */
+    /* ---------- debug probe (dev only) ---------- */
     // Only with localStorage 'gb-debug' = '1' (then reload the page): an
     // invisible pill in every user's Gmail caught clicks in the bottom-right
     // corner (QA 2026-12-11). The install loop turns debug on to use its Reload.
@@ -193,7 +193,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
       // Beside Gmail's list card (which keeps its own rounding): its bottom margin, our left rounding.
       const card = listCard();
       const cs = card ? getComputedStyle(card) : null;
-      // Same card, panel side faintly tinted (Jay's pick, round 1 option B).
+      // Same card, panel side faintly tinted.
       const cardBg = cs?.backgroundColor || '#ffffff';
       s.setProperty('background', `color-mix(in srgb, ${cardBg} 96%, #6f8fbf)`);
       s.setProperty('margin-bottom', cs?.marginBottom || '0px');
@@ -291,7 +291,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
     }
     if (toolbarAnchor()) return placeHeader();
     // Only while a snapshot bridges a bundle switch. Opening an email also
-    // hides the list, and the header must go then (Jay, 2026-12-08: it sat on the email's toolbar).
+    // hides the list, and the header must go then (it sat on the email's toolbar).
     if (lastBox && shownKey.peek() !== null && snapshotUp() && !emailOpen()) {
       Object.assign(parking.style, { left: `${lastBox.left}px`, top: `${lastBox.top}px`, width: `${lastBox.width}px` });
       if (!parking.isConnected) document.body.append(parking);
@@ -314,7 +314,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => void> {
     placeHeader();
   });
   undo.push(stopWatch);
-  // Gmail opens on its plain inbox; land on Home instead (Jay, 2026-12-09).
+  // Gmail opens on its plain inbox; land on Home instead.
   // Turning bundles on from the plain inbox lands there too.
   startOnHome();
   // The panel has its place now (and Home's start keeps the list hidden as

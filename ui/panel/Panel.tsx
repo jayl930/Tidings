@@ -429,8 +429,8 @@ const MORE_VIEWS: { hash: string; name: string; d: string }[] = [
 ];
 
 /**
- * ··· in the footer: Sent, Drafts, Spam and Trash (Jay's pick T3), then
- * Keyboard shortcuts and Settings (footer option B), all on 2026-12-08.
+ * ··· in the footer: Sent, Drafts, Spam and Trash, then Keyboard shortcuts
+ * and Settings.
  */
 function MoreButton(props: { open: boolean; onToggle: () => void; onClose: () => void; onKeys: () => void; onSettings: () => void }) {
   const { open, onToggle, onClose } = props;
@@ -590,7 +590,7 @@ function ResizeHandle() {
 
 /*
  * Gmail's keyboard shortcuts are off: Tidings' keys can't work. A card at
- * the bottom of the panel (Jay's pick, 2026-12-12) turns them on.
+ * the bottom of the panel turns them on.
  */
 function ShortcutsOff() {
   const [busy, setBusy] = useState(false);

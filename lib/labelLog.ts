@@ -1,9 +1,8 @@
 /*
- * Label corrections log (Jay, 2026-12-07). Whenever the user changes a
+ * Label corrections log. Whenever the user changes a
  * conversation's labels in Gmail (label menu, Move to, chips on an open
  * email), record the mail, its labels before and after. Later this is the
- * material for improving the labelling rules with AI, so Jay never has to
- * write it down by hand.
+ * material for improving labelling rules, with nothing written down by hand.
  *
  * How: Gmail redraws a row's label chips (and an open email's header
  * chips) the moment labels change, and Undo puts them back. So compare the

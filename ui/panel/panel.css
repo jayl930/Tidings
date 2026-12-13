@@ -15,7 +15,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /*
  * The panel shares Gmail's white list card, its side faintly tinted (set on
- * the slot in index.tsx), with no line between (Jay's picks, 2026-12-07).
+ * the slot in index.tsx), with no line between.
  */
 .panel {
   position: relative;
@@ -188,7 +188,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .coverage .tip:hover { text-decoration: underline; }
 
 
-/* ---- Gmail's keyboard shortcuts are off (Jay's pick B, at the bottom) ---- */
+/* ---- Gmail's keyboard shortcuts are off (card at the bottom) ---- */
 .shortcuts-off {
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
   margin: 0 10px 6px; padding: 10px 12px; border-radius: var(--r-m);

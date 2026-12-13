@@ -49,7 +49,7 @@ body.${OUT} div[role="main"]:not(#gb-snap) tr.zA {
   opacity: 0 !important; transform: translateX(32px);
   pointer-events: none;
 }
-/* Gmail's ticks and blue selection never show: the rows just go (Jay: one motion, not select-then-act). */
+/* Gmail's ticks and blue selection never show: the rows just go: one motion, not select-then-act. */
 body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA [role="checkbox"][aria-checked="true"] { visibility: hidden !important; }
 body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA.x7, body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA.x7 > td, body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA.x7::after { background: transparent !important; }
 body.${OUT} div[role="main"]:not(#gb-snap) td.TC,
