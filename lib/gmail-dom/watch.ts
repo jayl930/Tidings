@@ -79,6 +79,16 @@ export function keyForHash(h = location.hash): string | null {
   return null;
 }
 
+/** A list of ours (a bundle, its View all, Home), not one of Gmail's own. No side effects, unlike keyForHash. */
+export function ourList(h: string): boolean {
+  const l = normHash(listHash(h));
+  const is = (q: string) => {
+    const bh = normHash(searchHash(q));
+    return l === bh || l.startsWith(bh + '/p');
+  };
+  return bundles.value.some((b) => is(b.query) || (b.kind === 'label' && !!b.label && is(bundleQuery(b.label))) || (!!b.allQuery && is(b.allQuery)));
+}
+
 /** The label bundle whose View all search (no in:inbox) this hash shows, if any. */
 export function allKeyForHash(h = location.hash): string | null {
   if (listWidened(listHash(h))) return null;
@@ -129,7 +139,7 @@ function markNav(to = location.hash) {
   const here = listHash(to);
   if (here === lastList) return;
   // Keep a copy of the list we are leaving, unless Gmail never drew it.
-  if (staleSig === null && !emailOpen()) capture(lastList, !isInboxView(lastList));
+  if (staleSig === null && !emailOpen()) capture(lastList, !isInboxView(lastList), ourList(lastList));
   lastList = here;
   const key = keyForHash(to);
   // The snapshot stands in for a list. A hash that opens a conversation shows
@@ -264,7 +274,7 @@ function read() {
   checkSwap(ready || open);
   if (ready && rowsVisible && !open) {
     if (key) noteFrame();
-    captureSoon(listHash(), !isInboxView());
+    captureSoon(listHash(), !isInboxView(), ourList(listHash()));
   }
 }
 

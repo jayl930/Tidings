@@ -22,7 +22,10 @@ const fromHome = new Map<string, HTMLElement>();
 /** Ids in the order a view (list hash) last showed them. */
 const viewIds = new Map<string, string[]>();
 /** Where a bundle's list sits, and the ancestor chain its rows' styles hang on. */
-let frame: { left: number; top: number; width: number; chain: HTMLElement[] } | null = null;
+type Frame = { left: number; top: number; width: number; chain: HTMLElement[] };
+/** Where our views' list sits (a bundle, its View all, Home), and where Gmail's own lists do. */
+let ourFrame: Frame | null = null;
+let gmailFrame: Frame | null = null;
 /*
  * Gmail's toolbar above the list (select, refresh, sort, pager) is empty
  * until the search loads too (~0.5s). Keep a copy of it,
@@ -73,8 +76,14 @@ function boxOf(table: Element, outer: Element) {
   return { left: o.left, top: t.top - mt, width: o.width };
 }
 
-/** Remember what a list shows now. `hash` is the list it belongs to; `search` for a bundle search. */
-export function capture(hash: string, search: boolean): string[] | undefined {
+/**
+ * Remember what a list shows now. `hash` is the list it belongs to; `search`
+ * for a search. `ours`: one of our views (a bundle, its View all, Home), whose
+ * place on the page the snapshot takes. Gmail's own search page puts its list
+ * 2px lower: taken from there, the rows came back 2px low and jumped up when
+ * the real ones swapped in (QA 2026-12-13).
+ */
+export function capture(hash: string, search: boolean, ours = true): string[] | undefined {
   const rows = visibleRows();
   if (!rows.length) return;
   const ids: string[] = [];
@@ -86,11 +95,11 @@ export function capture(hash: string, search: boolean): string[] | undefined {
     into.set(id, cloneRow(r));
   }
   viewIds.set(hash, ids);
-  if (search) captureFrame(rows);
+  if (search) captureFrame(rows, ours);
   return ids;
 }
 
-function captureFrame(rows: HTMLElement[]) {
+function captureFrame(rows: HTMLElement[], ours: boolean) {
   {
     const table = rows[0]!.closest('table');
     const main = rows[0]!.closest<HTMLElement>('div[role="main"]');
@@ -98,7 +107,10 @@ function captureFrame(rows: HTMLElement[]) {
     const chain: HTMLElement[] = [];
     for (let el: HTMLElement | null = table; el && el !== main; el = el.parentElement) chain.unshift(el);
     const box = boxOf(table, chain[0]!);
-    if (box.top >= main.getBoundingClientRect().top) frame = { ...box, chain };
+    if (box.top >= main.getBoundingClientRect().top) {
+      if (ours || !ourFrame) ourFrame = { ...box, chain };
+      if (!ours) gmailFrame = { ...box, chain };
+    }
     const tm = [...main.querySelectorAll<HTMLElement>('[gh="tm"]')].find((e) => e.getBoundingClientRect().height > 0);
     const ticked = rows.some((r) => r.querySelector('[role="checkbox"][aria-checked="true"]'));
     if (tm && !ticked) {
@@ -130,10 +142,10 @@ function captureFrame(rows: HTMLElement[]) {
 
 const lastCapture = new Map<string, number>();
 /** Rows change often (read state, new mail): take a copy of a view at most once a second. */
-export function captureSoon(hash: string, search: boolean) {
+export function captureSoon(hash: string, search: boolean, ours = true) {
   if (Date.now() - (lastCapture.get(hash) ?? 0) < 1000) return;
   lastCapture.set(hash, Date.now());
-  capture(hash, search);
+  capture(hash, search, ours);
 }
 
 /** Thread ids the bundle should show, newest first, from what we know now. */
@@ -237,10 +249,12 @@ body.gb-snap [gh="tm"] { visibility: hidden !important; }
 export function showSnapshot(
   key: string,
   hash: string,
-  opts: { rise?: boolean; viewAll?: boolean; ids?: string[] } = {},
+  opts: { rise?: boolean; viewAll?: boolean; ids?: string[]; gmail?: boolean } = {},
 ): boolean {
   if (held) return true; // a frozen list stays until it is released
   dropSnapshot(false);
+  // A frozen copy of one of Gmail's own lists (gmail) goes where that list is.
+  const frame = (opts.gmail && gmailFrame) || ourFrame;
   if (!frame) return false;
   const main = document.querySelector<HTMLElement>('div[role="main"]');
   if (!main) return false;
@@ -321,9 +335,9 @@ export function holdSnapshot(on: boolean) {
 }
 
 /** Freeze the list on screen as it is now. False if it can't be copied. */
-export function freezeList(key: string, hash: string, search: boolean): boolean {
-  const ids = capture(hash, search);
-  if (!ids?.length || !showSnapshot(key, hash, { ids })) return false;
+export function freezeList(key: string, hash: string, search: boolean, ours = true): boolean {
+  const ids = capture(hash, search, ours);
+  if (!ids?.length || !showSnapshot(key, hash, { ids, gmail: !ours })) return false;
   holdSnapshot(true);
   return true;
 }
@@ -375,11 +389,11 @@ export function noteFrame() {
   const rows = visibleRows();
   const table = rows[0]?.closest('table');
   const main = table?.closest('div[role="main"]');
-  if (!frame || !table || !main) return;
+  if (!ourFrame || !table || !main) return;
   let outer: Element = table;
   while (outer.parentElement && outer.parentElement !== main) outer = outer.parentElement;
   const box = boxOf(table, outer);
   if (box.top < main.getBoundingClientRect().top) return; // scrolled
-  Object.assign(frame, box);
+  Object.assign(ourFrame, box);
 }
 
