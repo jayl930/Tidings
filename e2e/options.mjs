@@ -2,7 +2,7 @@
 // node e2e/options.mjs <ext dir> <fake-gmail.html> <out dir>
 import { chromium } from 'playwright';
 import fs from 'node:fs';
-const [ext, fx, out] = process.argv.slice(2);
+const [ext, fx, out = '/tmp'] = process.argv.slice(2);
 const fixture = fs.readFileSync(fx, 'utf8');
 const ctx = await chromium.launchPersistentContext('', { channel: 'chromium', headless: true, args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
 await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fixture }));

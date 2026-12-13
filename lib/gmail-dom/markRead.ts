@@ -2,7 +2,7 @@
  * Mark an email read as soon as it shows in the right split pane.
  *
  * In the reading pane Gmail waits about 3 seconds before it marks an email
- * read (measured on Jay's Gmail 2026-12-07: 3.2s), and it forgets if you
+ * read (measured 2026-12-07: 3.2s), and it forgets if you
  * open another one sooner. Clicking quickly through a bundle left every
  * email unread. We send Gmail's own Shift+I once, when a new unread email
  * opens. Full-view emails are left alone: Gmail marks those at once.

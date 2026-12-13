@@ -1,5 +1,5 @@
 /**
- * First load (Jay's pick B, 2026-12-12): while Gmail runs Home's first
+ * First load: while Gmail runs Home's first
  * search (3s and more after a fresh load) Home's place shows a skeleton of
  * its section cards: the "Home" heading, each card with its real name and
  * soft grey bars where the rows go, pulsing gently. When Home's rows are in

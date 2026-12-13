@@ -1,9 +1,9 @@
-// View all (Jay, 2026-12-12): a pinned bundle's header has "View all" before
+// View all: a pinned bundle's header has "View all" before
 // Archive all. It runs the label search without in:inbox, the header says
 // "All mail", hides Archive all / Trash all, and "Inbox only" (or ⇧V) goes back.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
-const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8'), out = process.argv[4];
+const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8'), out = process.argv[4] || '/tmp';
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();

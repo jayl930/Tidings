@@ -48,7 +48,7 @@ export const allKey = signal<string | null>(null);
 /**
  * While Refresh reads the inbox pages behind a frozen copy of the list, the
  * view the user was on: the panel highlight and the header stay on it
- * (Jay's pick A, 2026-12-12: the list stays put during a refresh).
+ * (the list stays put during a refresh).
  */
 export const heldView = signal<{ key: string | null; all: string | null } | null>(null);
 /** The bundle the user sees: the held one during a refresh, else Gmail's. */
