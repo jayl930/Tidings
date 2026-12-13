@@ -57,6 +57,12 @@ const CSS = `
 .gb-skel .s-bar { height: 10px; border-radius: 5px; background: #e1e5ea; animation: gb-skel-pulse 1.4s ease-in-out infinite; }
 .gb-skel .s-row:nth-child(even) .s-bar { animation-delay: .15s; }
 @keyframes gb-skel-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+/* Gmail's dark themes: the last theme seen on this account (localStorage gb-dark). */
+.gb-skel.dark .s-h { color: #e3e3e3; }
+.gb-skel.dark .s-h svg { color: #c4c7c5; }
+.gb-skel.dark .s-card { background: #ffffff0f; }
+.gb-skel.dark .s-name { color: #e3e3e3; }
+.gb-skel.dark .s-bar { background: #ffffff1f; }
 @media (prefers-reduced-motion: reduce) { .gb-skel .s-bar { animation: none; } .gb-skel { transition: none; } }
 `;
 
@@ -83,7 +89,7 @@ export function showSkeleton(): void {
   }
   const el = document.createElement('div');
   el.id = ID;
-  el.className = 'gb-skel';
+  el.className = localStorage.getItem('gb-dark') === '1' ? 'gb-skel dark' : 'gb-skel';
   el.setAttribute('aria-hidden', 'true');
   if (!place(el)) return;
   const head = document.createElement('div');
