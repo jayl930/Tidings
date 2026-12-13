@@ -3,6 +3,7 @@
 // refresh reads the other tabs too, so the panel counts what the bundle shows.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2];
 // TLDR (Newsletters) sits in Promotions, Linear (Work) in Updates.
 const fixture = fs.readFileSync(process.argv[3], 'utf8')
@@ -10,6 +11,7 @@ const fixture = fs.readFileSync(process.argv[3], 'utf8')
   .replace("['Linear','3 issues',['Work'],1,1]", "['Linear','3 issues',['Work'],1,1,0,'updates']");
 if (!fixture.includes("'promotions']")) { console.log('FAIL fixture edit did not apply'); process.exit(1); }
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 await ctx.addInitScript(() => localStorage.setItem('fake-tabs', '1'));
 const page = await ctx.newPage();

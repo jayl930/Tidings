@@ -5,8 +5,10 @@
 // and Gmail's refresh icon spins meanwhile.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 await ctx.addInitScript(() => localStorage.setItem('fake-page-size', '4'));
 const page = await ctx.newPage();
@@ -29,7 +31,13 @@ await page.evaluate(() => {
     const rows = (snap.length ? snap : real).map(r => r.querySelector('[name]')?.getAttribute('name'));
     const workOnly = rows.length > 0 && rows.every(n => n === 'Linear' || n === 'Priya');
     window.__n++;
-    if (document.body.classList.contains('gb-refreshing')) window.__spin = (window.__spin || 0) + ([...document.querySelectorAll('div[act="20"]')].some(b => getComputedStyle(b, '::after').animationName === 'gb-refresh-spin') ? 1 : 0);
+    // Gmail's icon shows Google's spinner in its own 20px box, nothing drawn around it.
+    if (document.body.classList.contains('gb-refreshing')) {
+      const b = [...document.querySelectorAll('div[act="20"]')].find(e => e.offsetParent);
+      const ok = b && getComputedStyle(b.querySelector('.asf')).backgroundImage.includes('svg') && b.getBoundingClientRect().width === 20
+        && getComputedStyle(b, '::before').content === 'none' && getComputedStyle(b, '::after').content === 'none';
+      window.__spin = (window.__spin || 0) + (ok ? 1 : 0);
+    }
     if (on !== 'Work' || hdr !== 'Work' || !workOnly) window.__bad.push(`${on}|${hdr}|${rows.join(',')}`);
     if (!window.__done) requestAnimationFrame(tick);
   };
