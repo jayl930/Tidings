@@ -34,7 +34,7 @@ jobs:
         run: npm run e2e
 
   # Every push to main publishes its build as the release "main-latest".
-    publish:
+  publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: checks
     runs-on: ubuntu-latest
@@ -63,4 +63,4 @@ jobs:
           git push -f origin refs/tags/main-latest
           gh release view main-latest >/dev/null 2>&1 || gh release create main-latest --prerelease --title "Development build" --notes "Rebuilt on every push to main."
           gh release upload main-latest tidings-main.zip version.txt --clobber
-          gh release edit main-latest --notes "Build of main: $(cat version.txt). Rebuilt on every push to main."
+          gh release edit main-latest --title "Development build" --notes "Build of main: $(cat version.txt). Rebuilt on every push to main."
