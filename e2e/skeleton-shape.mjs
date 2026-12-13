@@ -1,4 +1,4 @@
-// Home's skeleton (Jay's pick B, 2026-12-13): Gmail's own row parts in grey
+// Home's skeleton (2026-12-13): Gmail's own row parts in grey
 // where Gmail draws them (toolbar, each row's checkbox and star), soft bars
 // only where text goes, section counts, nothing pulsing. Checks the parts sit
 // at the x Gmail uses (measured on real Gmail), relative to the list's left edge.

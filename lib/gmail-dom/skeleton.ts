@@ -58,7 +58,7 @@ const ICON = {
 const TOOLBAR: [keyof typeof ICON, number][] = [['box', 24], ['caret', 44], ['refresh', 84], ['more', 124]];
 
 /*
- * Jay's pick B (2026-12-13): Gmail's own row parts (checkbox, star, the
+ * So nothing moves when the rows arrive: Gmail's own row parts (checkbox, star, the
  * toolbar) in light grey where Gmail draws them, soft bars only where text
  * will be, nothing pulsing. Measured on real Gmail (default density), x from
  * the list's left edge: toolbar icons at y 62; row checkbox 40, star 70,
