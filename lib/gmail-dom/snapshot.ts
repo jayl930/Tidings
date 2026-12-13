@@ -328,6 +328,23 @@ export function freezeList(key: string, hash: string, search: boolean): boolean 
   return true;
 }
 
+/*
+ * ↑ ↓ j k pressed while the snapshot stands in: they are held and replayed
+ * on Gmail's list when it comes, so its cursor ends up right. Move the
+ * snapshot's cursor now too, so the key shows at once. Not in Home's
+ * sections, where Gmail's own order differs from the order shown.
+ */
+export function moveSnapshotCursor(key: string) {
+  const dir = key === 'ArrowDown' || key === 'j' ? 1 : key === 'ArrowUp' || key === 'k' ? -1 : 0;
+  if (!dir || !overlay || overlay.classList.contains('gbh-snap')) return;
+  const rows = [...overlay.querySelectorAll<HTMLElement>('tr.zA')];
+  const i = rows.findIndex((r) => r.classList.contains('btb'));
+  const next = rows[Math.max(0, Math.min(rows.length - 1, (i < 0 ? 0 : i) + dir))];
+  if (!next || next === rows[i]) return;
+  rows[i]?.classList.remove('btb');
+  next.classList.add('btb');
+}
+
 /** Take the snapshot down; `swapped` when Gmail's real list is there. */
 export function dropSnapshot(swapped = true) {
   held = false;

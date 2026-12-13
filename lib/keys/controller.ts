@@ -15,14 +15,14 @@ import { keyOn } from './catalog';
 import { emailOpen, readerRoot, splitPane } from '../gmail-dom/reader';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
-import { archiveBundle, deleteBundle, untickOnReturn } from './bundleArchive';
+import { archiveBundle, cancelPreview, deleteBundle, previewClear, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { restoreRows, rowOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
 import { HOME_KEY } from '../bundles/group';
 import { isInboxView } from '../gmail-dom/watch';
 import { inTrashOrSpam } from '../gmail-dom/hash';
-import { onSwap, snapshotUp } from '../gmail-dom/snapshot';
+import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
 import { fillLabel } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
 import { restoreDropped } from '../gmail-dom/watch';
@@ -449,7 +449,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * keys that act on it are held, and replayed once the real rows are in.
    */
   const HOLD = new Set(['ArrowUp', 'ArrowDown', 'ArrowRight', 'Enter', 'j', 'k', 'o', 'x', 'e', 's', '#', 'E', 'D']);
-  const held: { key: string; code: string; keyCode: number; shift: boolean }[] = [];
+  const held: { key: string; code: string; keyCode: number; shift: boolean; bundle: string | null }[] = [];
   const onHold = (e: KeyboardEvent) => {
     if (!snapshotUp() || !e.isTrusted || !HOLD.has(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (isTypingTarget(e)) return;
@@ -458,16 +458,23 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     seen.add(e);
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (held.length < 8) held.push({ key: e.key, code: e.code, keyCode: e.keyCode, shift: e.shiftKey });
+    if (held.length < 8) held.push({ key: e.key, code: e.code, keyCode: e.keyCode, shift: e.shiftKey, bundle: activeKey.peek() });
     dbg('key', e.key, '→ held until the list loads');
+    // Answer at once on the snapshot; Gmail's part runs when its list is in (replay).
+    if (e.key === 'E' || e.key === 'D') {
+      const b = bundles.peek().find((x) => x.key === activeKey.peek());
+      if (b && b.kind !== 'home' && keyOn(e.key === 'D' ? 'trashBundle' : 'archiveBundle') && !held.slice(0, -1).some((k) => k.key === 'E' || k.key === 'D')) previewClear(b, e.key === 'D' ? 'delete' : 'archive');
+    } else moveSnapshotCursor(e.key);
   };
   const replay = () => {
     const keys = held.splice(0);
     if (keys.length) dbg('replaying held keys', keys.map((k) => k.key).join(' '));
     for (const k of keys) {
       if (k.key === 'E' || k.key === 'D') {
+        // Only the bundle it was pressed on: the snapshot can also go because the user went elsewhere.
         const b = bundles.peek().find((x) => x.key === activeKey.peek());
-        if (b && b.kind !== 'home' && keyOn(k.key === 'D' ? 'trashBundle' : 'archiveBundle')) void (k.key === 'D' ? deleteBundle(b) : archiveBundle(b));
+        if (b && b.key === k.bundle && b.kind !== 'home' && keyOn(k.key === 'D' ? 'trashBundle' : 'archiveBundle')) void (k.key === 'D' ? deleteBundle(b) : archiveBundle(b));
+        else cancelPreview();
         return; // anything after it belongs to the next bundle
       }
       if (!visibleRows().length) return;
