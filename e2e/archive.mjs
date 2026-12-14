@@ -17,15 +17,25 @@ await page.waitForTimeout(1500);
 await page.keyboard.press('e');
 await page.waitForTimeout(1200);
 console.log('after e: rows', await page.evaluate(() => [...document.querySelectorAll('tr.zA')].map(r => r.querySelector('.bog').textContent)), await panel());
-// 2) Shift+E archives the rest and moves on
+// 2) Shift+E is gone (Jay 12-14): in the list it does nothing at all
+const left = await page.evaluate(() => [...document.querySelectorAll('tr.zA')].map(r => r.querySelector('.bog').textContent));
 await page.keyboard.press('Shift+E');
-await page.waitForTimeout(3000);
-console.log('after Shift+E: hash', await page.evaluate(() => decodeURIComponent(location.hash)), await panel());
-// 3) from the panel: ← then Shift+E on the highlighted bundle
+await page.waitForTimeout(1500);
+const left2 = await page.evaluate(() => [...document.querySelectorAll('tr.zA')].map(r => r.querySelector('.bog').textContent));
+console.log('after Shift+E in the list: rows', left2);
+if (JSON.stringify(left) !== JSON.stringify(left2)) console.log('FAIL Shift+E in the list changed the rows');
+// 3) from the panel: ← then e archives the highlighted bundle and moves on
 await page.keyboard.press('ArrowLeft');
 await page.waitForTimeout(300);
-await page.keyboard.press('Shift+E');
+const h0 = await page.evaluate(() => location.hash);
+await page.keyboard.press('e');
 await page.waitForTimeout(3500);
-console.log('panel Shift+E: hash', await page.evaluate(() => decodeURIComponent(location.hash)), await panel(), 'focus', await page.evaluate(() => document.activeElement.tagName));
+console.log('panel e: hash', await page.evaluate(() => decodeURIComponent(location.hash)), await panel(), 'focus', await page.evaluate(() => document.activeElement.tagName));
+if (await page.evaluate((h) => location.hash === h, h0)) console.log('FAIL e in the panel did not clear the bundle');
+if (/Newsletters=/.test(await panel())) console.log('FAIL Newsletters still in the panel after e');
+// 4) e again, still in the panel: the next bundle goes too
+await page.keyboard.press('e');
+await page.waitForTimeout(3500);
+console.log('panel e again: hash', await page.evaluate(() => decodeURIComponent(location.hash)), await panel(), 'focus', await page.evaluate(() => document.activeElement.tagName));
 console.log('errors', errs);
 await ctx.close();

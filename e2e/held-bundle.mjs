@@ -1,4 +1,4 @@
-// Shift+E on a bundle's snapshot means the bundle the user sees, not the one
+// e in the panel on a bundle's snapshot means the bundle the user sees, not the one
 // Gmail's address is still on. A bundle clicked while Gmail loads another
 // shows at once and waits its turn (rapid-clicks): Shift+E there named and
 // cleared the bundle Gmail was loading, then gave up when the clicked one came
@@ -34,7 +34,8 @@ const shown = await page.evaluate(() => ({
 }));
 console.log('on screen while Gmail loads Work', JSON.stringify(shown));
 if (shown.header !== 'Newsletters') console.log('SETUP the clicked bundle did not show while Gmail loaded the other');
-await page.keyboard.press('Shift+E');
+await page.keyboard.press('ArrowLeft');
+await page.keyboard.press('e');
 await page.waitForTimeout(40);
 const n1 = await note();
 console.log('note 40ms after the key', JSON.stringify(n1));
@@ -42,8 +43,8 @@ if (!n1.includes('Newsletters')) console.log('FAIL the note named another bundle
 await page.waitForTimeout(4500);
 const a1 = await archived();
 console.log('archived', JSON.stringify(a1));
-if (!a1.includes('AI chips') || !a1.includes('Browsers')) console.log('FAIL Shift+E did not archive the bundle on screen');
-if (a1.includes('Roadmap')) console.log('FAIL Shift+E archived the bundle Gmail was loading');
+if (!a1.includes('AI chips') || !a1.includes('Browsers')) console.log('FAIL e did not archive the bundle on screen');
+if (a1.includes('Roadmap')) console.log('FAIL e archived the bundle Gmail was loading');
 
 console.log('errors', JSON.stringify(errs));
 await page.evaluate(() => localStorage.removeItem('fake-route-delay'));

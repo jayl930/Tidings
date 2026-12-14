@@ -105,7 +105,9 @@ export function Panel() {
   // The keyboard layer asks for focus (← from the list).
   useEffect(() => {
     registerPanelFocus(() => {
-      cursor.value = activeKey.peek() ?? cursor.peek() ?? bundles.peek()[0]?.key ?? null;
+      // The bundle on screen (a clicked one can show while Gmail still loads
+      // another), so e / d here act on what the user sees.
+      cursor.value = shownKey.peek() ?? cursor.peek() ?? bundles.peek()[0]?.key ?? null;
       dbg('panel focus requested, cursor', cursor.peek());
       listRef.current?.focus({ preventScroll: true });
     });
@@ -204,12 +206,15 @@ export function Panel() {
         return;
       }
       case 'E':
-      case 'e':
       case 'D':
-      case 'd': {
+        // Shift+E / Shift+D are gone: e and d here already clear the bundle.
         handled();
-        if (!e.shiftKey) return; // plain e: Gmail would act on its own cursor row
-        if (!keyOn(e.key.toLowerCase() === 'd' ? 'trashBundle' : 'archiveBundle')) return;
+        return;
+      case 'e':
+      case 'd': {
+        // In the panel, e and d act on the bundle under the cursor, as a whole.
+        handled();
+        if (!keyOn(e.key === 'd' ? 'trashBundle' : 'archiveBundle')) return;
         const b = list.find((x) => x.key === cursor.value);
         if (!b || b.kind === 'home') return;
         // Keep the keyboard here while Gmail re-renders, then follow to the next bundle.
@@ -218,7 +223,7 @@ export function Panel() {
         const onNext = (n: { key: string } | null) => {
           if (n) cursor.value = n.key;
         };
-        void (e.key.toLowerCase() === 'd' ? deleteBundle(b, { onNext }) : archiveBundle(b, { onNext })).then((r) => {
+        void (e.key === 'd' ? deleteBundle(b, { onNext }) : archiveBundle(b, { onNext })).then((r) => {
           if (r?.next) cursor.value = r.next.key;
           holdUntil.current = Date.now() + 2500;
         });
@@ -598,7 +603,7 @@ function ShortcutsOff() {
   return (
     <div class="shortcuts-off" role="status">
       <b>Keyboard shortcuts are off</b>
-      <span>Tidings keys (E, ⇧E, arrows) need Gmail's shortcuts on.</span>
+      <span>Tidings keys (e, d, arrows) need Gmail's shortcuts on.</span>
       <button
         type="button"
         class="turn-on"

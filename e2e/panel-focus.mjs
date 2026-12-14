@@ -1,5 +1,5 @@
 // The panel loses its focused look once focus has left it (QA 2026-12-11:
-// after Shift+E from the panel, a blur during the hold kept it "focused",
+// after Shift+E (now e) from the panel, a blur during the hold kept it "focused",
 // highlighting a bundle while the user was elsewhere).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -16,7 +16,7 @@ await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shad
 await page.waitForTimeout(3800);
 await page.keyboard.press('ArrowLeft');
 await page.waitForTimeout(300);
-await page.keyboard.press('Shift+E');
+await page.keyboard.press('e');
 await page.waitForTimeout(2500);
 // Focus drops to the page while the panel holds it (no focusin to take it back).
 await page.evaluate(() => document.activeElement && document.activeElement.blur());
