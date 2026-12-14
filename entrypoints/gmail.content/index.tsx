@@ -350,7 +350,12 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   every(placeHeader, 700);
   // Follow Gmail's container swap in the same frame: only when the header has dropped out of view.
   setOnMutation(() => {
-    if (hdrHost.style.display === 'none') return;
+    if (hdrHost.style.display === 'none') {
+      // Hidden while Gmail had no toolbar for the bundle on screen: back in the
+      // frame the toolbar shows, not at the next read (1 run in ~40, e2e back-header).
+      if (shownKey.peek() !== null && toolbarAnchor()) placeHeader();
+      return;
+    }
     // Parked, and Gmail's new toolbar is in: back onto it in this same frame.
     // Left parked, the toolbar drew at the top of the list, under the parked
     // header, until the next timed check (Home showed the two overlapping, 12-13).
