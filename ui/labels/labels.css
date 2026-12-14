@@ -4,7 +4,7 @@
 * { box-sizing: border-box; }
 .lp-wrap { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
 /* A light dim over Gmail, as in the picked mock: the box is what you're in now. */
-.lp-scrim { position: fixed; inset: 0; background: rgba(32, 33, 36, 0.12); animation: lp-fade 140ms var(--ease); }
+.lp-scrim { position: fixed; inset: 0; pointer-events: auto; background: rgba(32, 33, 36, 0.12); animation: lp-fade 140ms var(--ease); }
 :host([data-theme="dark"]) .lp-scrim { background: rgba(0, 0, 0, 0.32); }
 @keyframes lp-fade { from { opacity: 0; } }
 /* Gmail's popup surface: white card, its menu shadow, 16px corners like its dialogs. */
