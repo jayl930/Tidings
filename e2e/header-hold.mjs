@@ -1,6 +1,6 @@
 // The bundle header must not blink out while the emptied bundle is still on
 // screen (QA 2026-12-12: after Shift+E it vanished for a frame before the next
-// bundle's list arrived). Samples every frame from Shift+E until the hash moves.
+// bundle's list arrived). Samples every frame from e in the panel until the hash moves.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -26,8 +26,9 @@ await page.evaluate((start) => {
   };
   requestAnimationFrame(tick);
 }, start);
-await page.evaluate(() => document.body.focus());
-await page.keyboard.press('Shift+E');
+await page.keyboard.press('ArrowLeft');
+await page.waitForTimeout(300);
+await page.keyboard.press('e');
 await page.waitForTimeout(3800);
 const frames = await page.evaluate(() => window.__hh);
 const gaps = frames.filter((x) => !x).length;

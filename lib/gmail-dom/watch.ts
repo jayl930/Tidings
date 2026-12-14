@@ -6,7 +6,7 @@ import { dbg } from '../debug';
  */
 import { batch } from '@preact/signals';
 import { visibleRows } from './selectors';
-import { emailOpen, holdReader, readerRoot, splitPane, syncEmptyPane, watchPicks } from './reader';
+import { emailOpen, holdReader, paneHoldsEmail, readerRoot, splitPane, syncEmptyPane, watchPicks } from './reader';
 import { markReadOnOpen } from './markRead';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { capture, captureSoon, checkSwap, holdSnapshot, noteFrame, showSnapshot, snapshotUp } from './snapshot';
@@ -218,7 +218,8 @@ function viewIsStale(): boolean {
 }
 
 function read() {
-  const { open, held } = holdReader(emailOpen(), readerOpen.peek(), () => rescan());
+  // Pane, panel and list change together, in this frame (see paneHoldsEmail).
+  const { open, held } = holdReader(emailOpen() || paneHoldsEmail(), readerOpen.peek(), () => rescan());
   syncEmptyPane(prefs.peek().hideEmptyPane, held);
   trackOpenEmail();
   markReadOnOpen(prefs.peek().markReadOnOpen !== false);

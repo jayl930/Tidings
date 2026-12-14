@@ -8,10 +8,10 @@ import type { Bundle } from '../bundles/group';
 import { go, searchHash } from '../gmail-dom/nav';
 import { emailOpen } from '../gmail-dom/reader';
 import { visibleRows } from '../gmail-dom/selectors';
-import { listLoading, markArchived, undoToast } from '../gmail-dom/watch';
+import { keyForHash, listLoading, markArchived, undoToast } from '../gmail-dom/watch';
 import { readVisibleRows } from '../gmail-dom/rows';
 import { sendPageKey } from '../probe/observe';
-import { activeKey, bundles, leaving, prefs } from '../state';
+import { activeKey, bundles, heldView, leaving, prefs } from '../state';
 import { dbg } from '../debug';
 import { dropSnapshot, onSwap, riseSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 
@@ -221,10 +221,10 @@ export const deleteBundle = (b: Bundle, opts: ClearOpts = {}) => clearBundle(b, 
 const noteText = (b: Bundle, how: ClearAction) => `${b.name} ${how === 'delete' ? 'moved to Trash' : 'archived'}`;
 
 /*
- * Shift+E (or Shift+D) pressed while the bundle's rows are still our snapshot
- * (right after the previous bundle was cleared, Gmail takes ~1.3s to bring the
- * next list). The rows go now, with the note, so the key answers at once;
- * Gmail's part runs when its list is in (the key is replayed then).
+ * e (or d) on a bundle whose rows are still our snapshot (right after the
+ * previous bundle was cleared, Gmail takes ~1.3s to bring the next list). The
+ * rows go now, with the note, so the key answers at once; Gmail's part runs
+ * when its list is in (clearBundle's queue).
  */
 let previewed: string | null = null;
 let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -258,6 +258,10 @@ let queue: Promise<unknown> = Promise.resolve();
 function clearBundle(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Promise<ArchiveResult | null> {
   if (b.kind === 'home') return Promise.resolve(null);
   const waited = busy;
+  // The bundle on screen is still our snapshot, or waits for a clear to end:
+  // answer now on screen (the user sees which bundle that is: heldView first).
+  const onScreen = heldView.peek()?.key ?? keyForHash();
+  if ((waited || snapshotUp()) && onScreen === b.key && previewed !== b.key) previewClear(b, how);
   const run = queue.then(() => {
     if (waited && activeKey.peek() !== b.key) {
       if (previewed === b.key) cancelPreview();

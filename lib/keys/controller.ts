@@ -12,10 +12,10 @@
  */
 import { SEL, q, visibleRows } from '../gmail-dom/selectors';
 import { keyOn } from './catalog';
-import { emailOpen, readerRoot, splitPane } from '../gmail-dom/reader';
+import { emailOpen, noteClose, readerRoot, splitPane } from '../gmail-dom/reader';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
-import { archiveBundle, cancelPreview, deleteBundle, previewClear, untickOnReturn } from './bundleArchive';
+import { archiveBundle, deleteBundle, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { isOut, restoreRows, rowOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
@@ -66,6 +66,7 @@ function focusInReader(): boolean {
 
 /** Close the open email the way Gmail does (u): back to the list, or empty the split pane. */
 function closeEmail() {
+  noteClose();
   sendPageKey('u', 'KeyU', 85, false, 'body');
   zone.value = 'list';
   setTimeout(focusGmailList, 150);
@@ -293,31 +294,16 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       log(e, 'claimed before Gmail: view all');
       return;
     }
-    const bundleKey = /^[eEdD]$/.test(e.key) && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
-    if (bundleKey) {
-      // Shift+E in a bundle's list: archive the whole bundle. Shift+D: move it to Trash.
+    if ((e.key === 'E' || e.key === 'D') && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Shift+E / Shift+D are gone (Jay 2026-12-14: e and d are enough; in the
+      // panel they clear the bundle). Never let Gmail see a shifted e: some
+      // builds treat it as plain e and would archive the row by surprise.
       if (isTypingTarget(e)) return;
-      if (!keyOn(e.key.toLowerCase() === 'd' ? 'trashBundle' : 'archiveBundle')) return;
-      const t = e.composedPath()[0];
-      // The list, or an open email: in full view focus sits on Gmail's
-      // scroller around the main area (div.Tm.aeJ), not inside it. Missing
-      // that let Gmail take Shift+E as a plain e (QA 2026-12-11).
-      const inPanel = e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined);
-      const inReader = emailOpen() && !inPanel && t instanceof Element && !t.closest('[role="navigation"]') && (t.contains(readerRoot()) || !!readerRoot()?.contains(t) || !!readerScroller()?.contains(t));
-      const inList = t === document.body || (t instanceof Element && !!t.closest('div[role="main"]')) || inReader;
-      const b = bundles.peek().find((x) => x.key === activeKey.peek());
-      if (!inList) return;
+      if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return;
       seen.add(e);
       e.preventDefault();
       e.stopPropagation();
-      // Never let Gmail see a shifted e: some builds treat it as plain e.
-      if (!b || b.kind === 'home') return log(e, 'claimed: Shift+E outside a bundle, ignored');
-      seen.add(e);
-      e.preventDefault();
-      e.stopPropagation();
-      log(e, 'claimed before Gmail: clear bundle');
-      void (e.key.toLowerCase() === 'd' ? deleteBundle(b) : archiveBundle(b));
-      return;
+      return log(e, 'claimed: shifted e/d, ignored');
     }
     const plainD = e.key === 'd' && !e.shiftKey;
     if ((e.key === '#' || plainD) && inTrashOrSpam()) {
@@ -451,7 +437,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * While a snapshot stands in for Gmail's list, the list isn't there yet:
    * keys that act on it are held, and replayed once the real rows are in.
    */
-  const HOLD = new Set(['ArrowUp', 'ArrowDown', 'ArrowRight', 'Enter', 'j', 'k', 'o', 'x', 'e', 's', '#', 'E', 'D']);
+  const HOLD = new Set(['ArrowUp', 'ArrowDown', 'ArrowRight', 'Enter', 'j', 'k', 'o', 'x', 'e', 's', '#']);
   const held: { key: string; code: string; keyCode: number; shift: boolean; bundle: string | null }[] = [];
   /*
    * The bundle the user sees under the snapshot. A bundle clicked while Gmail
@@ -468,7 +454,6 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (!snapshotUp() || !e.isTrusted || !HOLD.has(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (isTypingTarget(e)) return;
     if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return; // our panel's own keys
-    if ((e.key === 'D' || e.key === 'E') && !e.shiftKey) return;
     seen.add(e);
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -476,22 +461,12 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (held.length < 8) held.push({ key: e.key, code: e.code, keyCode: e.keyCode, shift: e.shiftKey, bundle: onScreen });
     dbg('key', e.key, '→ held until the list loads');
     // Answer at once on the snapshot; Gmail's part runs when its list is in (replay).
-    if (e.key === 'E' || e.key === 'D') {
-      const b = bundles.peek().find((x) => x.key === onScreen);
-      if (b && b.kind !== 'home' && keyOn(e.key === 'D' ? 'trashBundle' : 'archiveBundle') && !held.slice(0, -1).some((k) => k.key === 'E' || k.key === 'D')) previewClear(b, e.key === 'D' ? 'delete' : 'archive');
-    } else moveSnapshotCursor(e.key);
+    moveSnapshotCursor(e.key);
   };
   const replay = () => {
     const keys = held.splice(0);
     if (keys.length) dbg('replaying held keys', keys.map((k) => k.key).join(' '));
     for (const k of keys) {
-      if (k.key === 'E' || k.key === 'D') {
-        // Only the bundle it was pressed on: the snapshot can also go because the user went elsewhere.
-        const b = bundles.peek().find((x) => x.key === activeKey.peek());
-        if (b && b.key === k.bundle && b.kind !== 'home' && keyOn(k.key === 'D' ? 'trashBundle' : 'archiveBundle')) void (k.key === 'D' ? deleteBundle(b) : archiveBundle(b));
-        else cancelPreview();
-        return; // anything after it belongs to the next bundle
-      }
       if (!visibleRows().length) return;
       if (k.key === 'ArrowDown') sendPageKey('j', 'KeyJ', 74, false, 'body');
       else if (k.key === 'ArrowUp') sendPageKey('k', 'KeyK', 75, false, 'body');

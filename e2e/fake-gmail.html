@@ -31,6 +31,15 @@ function route(){const h=decodeURIComponent(location.hash.replace(/\+/g,' '));
  const ch=+localStorage.getItem('fake-search-chips')||0;let fc=document.getElementById('fake-chips');if(!fc){fc=document.createElement('div');fc.id='fake-chips';document.querySelector('table.F').before(fc)}fc.style.height=(ch&&/^#search\//.test(h)&&!/label:/.test(h)?ch:0)+'px';
  setTimeout(()=>{const r=document.querySelector('tr.btb');if(r){r.tabIndex=-1;r.focus()}},120)}
 // localStorage fake-route-delay (ms): blank the list, then draw it late, like Gmail's search.
+// localStorage fake-split: Gmail's right split. A row [list .Nu.tf][divider .Nt][pane .Nu.S3] in a .Nr;
+// o / click fills the pane and u empties it, each ~40ms later (as live, 2026-12-14). Gmail sizes the
+// panes in its resize handler, synchronously; it is recorded in window.__resizes.
+if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F'),nr=document.createElement('div');nr.className='Nr';nr.style.cssText='display:flex;height:600px';nr.innerHTML='<div class="Nu tf" style="flex:1;min-width:0;overflow:auto"></div><div class="Nt" style="width:3px;background:#ddd"></div><div class="Nu S3" style="flex:1;min-width:0;overflow:auto;height:600px"><div class="emp">No conversations selected</div></div>';t.before(nr);nr.firstChild.append(t);
+ const pane=nr.querySelector('.S3');window.__resizes=0;addEventListener('resize',()=>{window.__resizes++;pane.dataset.w=pane.offsetWidth});
+ window.fakeOpen=()=>setTimeout(()=>{pane.innerHTML='<h2 class="hP">Subject</h2><div class="a3s" style="height:2000px">body</div>'},40);
+ window.fakeClose=()=>setTimeout(()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'},40);
+ document.addEventListener('click',e=>{if(e.target.closest('tr.zA'))fakeOpen()});
+ document.addEventListener('keydown',e=>{if(e.keyCode===79){fakeOpen();e.stopImmediatePropagation()}if(e.keyCode===85)fakeClose()},true);}
 addEventListener('hashchange',()=>{const d=+localStorage.getItem('fake-route-delay')||0;if(!d)return route();const tb=document.getElementById('tb');if(tb)tb.innerHTML='';setTimeout(route,d)});route();
 // Like Gmail, archiving leaves focus on the page (body), the cursor stays on a row.
 // Fake Gmail shortcuts: j/k move cursor, o opens reader. Uses keyCode like Gmail.
