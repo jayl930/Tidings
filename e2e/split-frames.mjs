@@ -33,9 +33,9 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
     const pane = document.querySelector('div[role=main] .Nu.S3');
     const shown = !!pane && pane.getBoundingClientRect().width > 0;
     const h2 = !!pane?.querySelector('h2.hP');
-    const s = { slot: Math.round(slot.getBoundingClientRect().width), pane: shown ? (h2 ? 'email' : 'blank') : 'none', sized: shown && pane.dataset.w === String(pane.getBoundingClientRect().width) };
+    const s = { slot: Math.round(slot.getBoundingClientRect().width), pane: shown ? (h2 ? 'email' : 'blank') : 'none', sized: shown && pane.dataset.w === String(pane.offsetWidth), col: Math.round(slot.nextElementSibling.getBoundingClientRect().left) };
     const p = f[f.length - 1];
-    if (!p || p.slot !== s.slot || p.pane !== s.pane || p.sized !== s.sized) f.push({ t: Math.round(performance.now() - t0), ...s });
+    if (!p || p.slot !== s.slot || p.pane !== s.pane || p.sized !== s.sized || p.col !== s.col) f.push({ t: Math.round(performance.now() - t0), ...s });
   });
   ro.observe(probe);
   let n = 0;
@@ -56,6 +56,17 @@ if (last.pane !== 'email' || last.slot >= wide) console.log('FAIL the email did 
 const mixed = open.filter((s) => !(s.pane === 'none' && s.slot === wide) && !(s.pane === 'email' && s.slot < wide && s.sized));
 if (mixed.length) console.log('FAIL open showed in-between frames', JSON.stringify(mixed));
 
+// The column then glides to its place in frames of its own, one way only.
+const glide = (frames, name) => {
+  const cols = frames.map((x) => x.col);
+  const end = cols[cols.length - 1];
+  const steps = new Set(cols.slice(1, -1).filter((c) => c !== end)).size;
+  const back = cols.slice(1).some((c, i) => Math.sign(c - cols[i]) && Math.sign(end - cols[0]) && Math.sign(c - cols[i]) !== Math.sign(end - cols[0]) && Math.abs(c - cols[i]) > 1);
+  console.log(name, 'column x', cols.join(' '));
+  if (steps < 4) console.log('FAIL', name, 'the list did not glide (', steps, 'steps)');
+  if (back) console.log('FAIL', name, 'the list moved back and forth');
+};
+glide(open, 'open');
 await page.waitForTimeout(600);
 const focusIn = await page.evaluate(() => !!document.activeElement?.closest('.Nu.S3'));
 console.log('focus in email', focusIn);
@@ -67,5 +78,6 @@ const end = close[close.length - 1];
 if (end.pane !== 'none' || end.slot !== wide) console.log('FAIL the email did not close back to the wide panel', JSON.stringify(end));
 const mixed2 = close.filter((s) => !(s.pane === 'none' && s.slot === wide) && !(s.pane === 'email' && s.slot < wide));
 if (mixed2.length) console.log('FAIL close showed in-between frames (blank pane or half layout)', JSON.stringify(mixed2));
+glide(close, 'close');
 console.log('errors', JSON.stringify(errs));
 await ctx.close(); process.exit(0);
