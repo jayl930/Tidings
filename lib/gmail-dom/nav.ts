@@ -126,7 +126,7 @@ export const pendingKey = () => pending?.key ?? null;
 export function goBundle(hash: string, key: string): void {
   hash = cleanHash(hash);
   if (pending?.hash === hash) return;
-  if (hooks && location.hash !== hash && hooks.loading()) {
+  if (hooks && location.hash !== hash && (paused || hooks.loading())) {
     dropPending();
     // Only when the bundle can be shown meanwhile: never a header over another bundle's rows.
     if (hooks.hold(key, hash)) {
@@ -137,9 +137,26 @@ export function goBundle(hash: string, key: string): void {
   go(hash);
 }
 
+/*
+ * A label fill (lib/keys/relabel) has Gmail's label menu open on ticked
+ * rows for a moment, under a copy of the list. A bundle picked meanwhile
+ * shows at once and waits its turn, as it does while Gmail loads: Gmail
+ * goes there once the fill is done, never halfway through taking a label
+ * off and putting it back.
+ */
+let paused = false;
+export function pauseNav(on: boolean): void {
+  paused = on;
+}
+
+/** The user went somewhere else themselves: a bundle waiting its turn no longer goes. */
+export function cancelPending(): void {
+  dropPending();
+}
+
 /** Gmail has the list it was loading: send it to the waiting bundle, if any. */
 export function flushPending() {
-  if (!pending) return;
+  if (!pending || paused) return;
   const { hash } = pending;
   dropPending();
   go(hash);

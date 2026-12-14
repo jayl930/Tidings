@@ -1,0 +1,94 @@
+// While a label is filled in (out of sight, under a second), the user can
+// still act (QA 2026-12-14: keys pressed then were lost). A key for the list
+// waits and runs once the fill is done; a bundle picked in the panel shows at
+// once, and Gmail goes there once the label is back on. The label is never
+// left off.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
+const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
+const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
+await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
+// Gmail's label menu comes 400ms after l here, so there is time to press a key meanwhile.
+await ctx.addInitScript(() => { try { localStorage.setItem('fake-label-menu', '1'); localStorage.setItem('fake-label-menu-delay', '400'); } catch {} });
+const page = await ctx.newPage();
+const errs = []; page.on('pageerror', e => errs.push(String(e)));
+let fail = false;
+const bad = (...m) => { console.log('FAIL', ...m); fail = true; };
+const center = (name) => page.evaluate((name) => { const r = [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes(name)).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, name);
+const fillStarts = () => page.waitForFunction(() => document.body.classList.contains('gb-relabel'), null, { timeout: 10000, polling: 'raf' }).then(() => true, () => false);
+const fillEnds = () => page.waitForFunction(() => !document.body.classList.contains('gb-relabel'), null, { timeout: 10000 }).then(() => true, () => false);
+const cursor = () => page.evaluate(() => [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].findIndex((r) => r.classList.contains('btb')));
+const header = () => page.evaluate(() => document.querySelector('gmail-bundles-header')?.shadowRoot?.querySelector('h1')?.textContent?.trim() ?? '');
+
+async function openWork() {
+  await page.goto('about:blank'); // a fresh Gmail page: another goto that only changes the hash wouldn't reload it
+  await page.goto('https://mail.google.com/mail/u/0/#inbox');
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => { location.hash = '#inbox'; });
+  await page.waitForTimeout(2500);
+  const at = await center('Work');
+  await page.mouse.click(at[0], at[1]);
+  await page.mouse.move(at[0] + 300, at[1] + 200);
+  return fillStarts();
+}
+
+// 1. j pressed while the label is being filled in: it runs after.
+if (!(await openWork())) bad('the fill never started (1)');
+else {
+  const before = await cursor();
+  await page.keyboard.press('j');
+  const mid = await page.evaluate(() => document.body.classList.contains('gb-relabel'));
+  await fillEnds();
+  await page.waitForTimeout(400);
+  const after = await cursor();
+  const r = await page.evaluate(() => ({ clicks: (window.__labelClicks || []).join(' '), d: data[2] }));
+  console.log('1. cursor', before, '->', after, '| key pressed during the fill', mid, '| label clicks', r.clicks);
+  if (!mid) bad('test setup: the key came after the fill');
+  if (after !== before + 1) bad('j pressed during the fill was lost');
+  if (r.clicks !== '-Work +Work' || !r.d[2].includes('Work')) bad('the Work label was not filled in (1)', r.clicks);
+}
+
+// 2. A bundle picked while the label is being filled in (Gmail's menu is on its way): shows at
+// once, Gmail goes there once the label is back on.
+if (!(await openWork())) bad('the fill never started (2)');
+else {
+  const at = await center('Newsletters');
+  await page.waitForTimeout(150);
+  // Every frame from the click: header, the rows on screen, Gmail's address, the fill.
+  await page.evaluate(() => {
+    window.__f = [];
+    window.addEventListener('pointerdown', () => { window.__t0 = performance.now(); }, { capture: true, once: true });
+    const tick = () => {
+      const snap = [...document.querySelectorAll('#gb-snap tr.zA')];
+      const real = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter((r) => r.offsetParent);
+      window.__f.push({ t: performance.now(), header: document.querySelector('gmail-bundles-header')?.shadowRoot?.querySelector('h1')?.textContent?.trim() ?? '', rows: (snap.length ? snap : real).map((r) => r.querySelector('.bog')?.textContent).sort().join('+'), hash: decodeURIComponent(location.hash), filling: document.body.classList.contains('gb-relabel') });
+      if (window.__f.length < 400) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.mouse.click(at[0], at[1]);
+  await fillEnds();
+  await page.waitForTimeout(1500);
+  const f = await page.evaluate(() => window.__f.filter((x) => x.t >= window.__t0).map((x) => ({ ...x, t: Math.round(x.t - window.__t0) })));
+  const first = f[0] ?? {};
+  const soon = f.find((x) => x.header === 'Newsletters') ?? {};
+  const went = f.find((x) => /label:newsletters/i.test(x.hash));
+  const fillEnd = f.find((x) => !x.filling);
+  const end = { header: await header(), hash: await page.evaluate(() => decodeURIComponent(location.hash)) };
+  const r = await page.evaluate(() => ({ clicks: (window.__labelClicks || []).join(' '), d: data[2] }));
+  console.log('2. header Newsletters at', soon.t, 'ms with rows', soon.rows, '| fill done at', fillEnd?.t, 'ms | Gmail sent there at', went?.t, 'ms | label clicks', r.clicks);
+  const mixed = f.filter((x) => x.header === 'Newsletters' && !/AI chips|Browsers/.test(x.rows));
+  if (mixed.length) bad('Newsletters header over other rows', mixed.length, 'frames', JSON.stringify(mixed[0]));
+  if (went && fillEnd && went.t < fillEnd.t) bad('Gmail went to the picked bundle before the fill was done');
+  if (soon.t === undefined || soon.t > 100) bad('the picked bundle did not show at once', soon.t);
+  soon.filling = first.filling;
+  if (!soon.filling) bad('test setup: the click came after the fill');
+  if (!/label:newsletters/i.test(end.hash) || end.header !== 'Newsletters') bad('Gmail did not go to the picked bundle after the fill', end.hash);
+  if (r.clicks !== '-Work +Work' || !r.d[2].includes('Work') || r.d[4]) bad('the Work label was left off or not filled in (2)', r.clicks);
+}
+console.log(fail ? '' : 'ok', 'errors', JSON.stringify(errs));
+if (errs.length) fail = true;
+await ctx.close();
+if (fail) process.exit(1);

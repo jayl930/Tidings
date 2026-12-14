@@ -23,7 +23,7 @@ import { HOME_KEY } from '../bundles/group';
 import { isInboxView, keyForHash } from '../gmail-dom/watch';
 import { inTrashOrSpam } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
-import { fillLabel } from './relabel';
+import { fillLabel, fillingLabel, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
 import { restoreDropped } from '../gmail-dom/watch';
 import { homeCursorToTop, homeStep } from '../home/view';
@@ -191,6 +191,7 @@ function lastOfBundle(): Bundle | null {
 }
 
 export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void }): () => void {
+  trackInput();
   setOnMissed(fillLabel);
   const seen = new WeakSet<Event>();
   const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', opts.toggleKey]);
@@ -513,6 +514,16 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (!scanning.peek() || !e.isTrusted || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Tab' || e.key === 'Shift' || e.key === 'Escape' || e.key.startsWith('F')) return;
     if (isTypingTarget(e)) return;
+    /*
+     * A label fill takes under a second and happens out of sight (QA
+     * 2026-12-14: keys pressed then were lost). Keys for the list wait on
+     * the copy of it (onHold) and run after; in the panel a bundle picked
+     * shows at once and Gmail goes there after. Not while the label is off.
+     */
+    if (fillingLabel() && !swappingLabel()) {
+      if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return;
+      if (snapshotUp() && HOLD.has(e.key) && !((e.key === 'D' || e.key === 'E') && !e.shiftKey)) return;
+    }
     seen.add(e);
     e.preventDefault();
     e.stopImmediatePropagation();

@@ -7,18 +7,116 @@
  * the conversation even though the inbox shows it with X. Gmail's label
  * menu shows X as already checked for such a conversation, and labels
  * apply to every email of a conversation, so the only way to fill it in
- * is: take the label off, then put it back. Both steps show Gmail's own
- * toast. If putting it back fails, try again; if that fails too, say so
- * and keep the subject search instead.
+ * is: take the label off, then put it back. If putting it back fails, try
+ * again; if that fails too, say so and keep the subject search instead.
+ *
+ * It runs out of sight (QA 2026-12-14): it ran the moment a bundle opened,
+ * while the user was going down the bundles. Gmail went to a subject search
+ * and back, so they saw the list go blank, Gmail's label menu open and close
+ * four times and its toasts, and their keys did nothing meanwhile. Now the
+ * bundle shows those conversations by subject at once, and the fill waits
+ * for a quiet moment (no keys, clicks or scrolling for a while) with them on
+ * screen. It works on that list, in place: the view stays as it was under a
+ * copy of itself (like Refresh), Gmail's label menu and toasts stay hidden,
+ * the label goes off and on in one opening of the menu, and Gmail goes
+ * nowhere. Keys pressed meanwhile wait and then run (lib/keys/controller).
  */
 import type { IncludedThread } from '../bundles/group';
-import { go, searchHash, subjectTerm } from '../gmail-dom/nav';
+import { cancelPending, flushPending, pauseNav, pendingKey } from '../gmail-dom/nav';
+import { emailOpen } from '../gmail-dom/reader';
 import { visibleRows } from '../gmail-dom/selectors';
-import { listLoading } from '../gmail-dom/watch';
+import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom/snapshot';
+import { isInboxView, listHash, listLoading } from '../gmail-dom/watch';
+import { syncHome } from '../home/view';
 import { sendPageKey } from '../probe/observe';
-import { scanning } from '../state';
-import { rowsIn, rowsOut, setNoteText, showNote, until, wait } from './bundleArchive';
+import { activeKey, allKey, heldView, scanning, shownKey } from '../state';
+import { rowsIn, rowsOut, showNote, until, wait } from './bundleArchive';
 import { dbg } from '../debug';
+
+/** Hides Gmail's label menu and its toasts while a label is filled in. */
+const QUIET = 'gb-relabel';
+const QUIET_TOAST = 'gb-relabel-toast';
+const STYLE_ID = 'gmail-bundles-relabel-style';
+function installStyle() {
+  if (document.getElementById(STYLE_ID)) return;
+  const st = document.createElement('style');
+  st.id = STYLE_ID;
+  // Gmail's label menu is a div[role=menu] on <body>; its toast is div[role=alert] (live, 2026-12-14).
+  // Clicks would go through the copy to Gmail's list underneath, which is the
+  // fill's search, not the view on screen: none land there meanwhile.
+  st.textContent = `
+body.${QUIET} > div[role="menu"] { visibility: hidden !important; }
+body.${QUIET} div[role="main"]:not(#gb-snap) { pointer-events: none !important; }
+body:is(.${QUIET}, .${QUIET_TOAST}) div[role="alert"] { visibility: hidden !important; }
+`;
+  document.head.append(st);
+}
+
+/*
+ * The user is busy while they press keys, click or scroll, and Gmail while
+ * it moves to another page. A label fill takes Gmail away for a couple of
+ * seconds, so it waits until both have been still for QUIET_MS.
+ */
+const QUIET_MS = 2000;
+let lastInput = 0;
+let tracking = false;
+export function trackInput() {
+  if (tracking) return;
+  tracking = true;
+  lastInput = Date.now();
+  const on = (e: Event) => {
+    if (e.isTrusted) lastInput = Date.now();
+  };
+  for (const type of ['keydown', 'pointerdown', 'wheel']) addEventListener(type, on, { capture: true, passive: true });
+  addEventListener('hashchange', () => (lastInput = Date.now()));
+}
+const still = () =>
+  Date.now() - lastInput >= QUIET_MS && !scanning.peek() && !emailOpen() && !listLoading() && !snapshotUp() && !menuOpen() && visibleRows().length > 0;
+async function quietMoment(ready: () => boolean, maxMs = 5 * 60_000): Promise<boolean> {
+  const end = Date.now() + maxMs;
+  while (Date.now() < end) {
+    if (still() && ready()) return true;
+    await wait(250);
+  }
+  return false;
+}
+
+/** A fill is under way (keys wait for it); `swapping` while the label is off. */
+let filling = false;
+let swapping = false;
+export const fillingLabel = () => filling;
+export const swappingLabel = () => swapping;
+
+/*
+ * While the label is off, nothing may take Gmail elsewhere: the label menu
+ * would close with the label still off. That is a fraction of a second, and
+ * a click then is dropped rather than risk it.
+ */
+const SHIELD = ['pointerdown', 'mousedown', 'mouseup', 'click'];
+const shield = (e: Event) => {
+  if (!e.isTrusted) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+};
+function shieldOn(on: boolean) {
+  swapping = on;
+  for (const t of SHIELD) (on ? addEventListener : removeEventListener)(t, shield, true);
+}
+
+const toastText = () => document.querySelector('div[role="alert"]')?.textContent ?? '';
+/** Keep Gmail's last toast of the fill hidden until it goes or another one comes. */
+function quietToastAfter() {
+  const text = toastText();
+  if (!text.trim()) return;
+  document.body.classList.add(QUIET_TOAST);
+  const end = Date.now() + 15_000;
+  const t = setInterval(() => {
+    const a = document.querySelector<HTMLElement>('div[role="alert"]');
+    if (Date.now() < end && a && a.getClientRects().length > 0 && toastText() === text) return;
+    clearInterval(t);
+    document.body.classList.remove(QUIET_TOAST);
+  }, 150);
+}
 
 const checkbox = (r: HTMLElement) => r.querySelector<HTMLElement>('[role="checkbox"]');
 const rowId = (r: HTMLElement) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? null;
@@ -34,7 +132,8 @@ const menuOpen = () => [...document.querySelectorAll('[role="menuitemcheckbox"]'
 /** Open Gmail's label menu (l) on the ticked rows and find the label in it. */
 async function openMenuItem(label: string): Promise<HTMLElement | null> {
   sendPageKey('l', 'KeyL', 76, false, 'body');
-  if (!(await until(menuOpen, 2000))) return null;
+  // Gmail opens it at once; with its shortcuts off it never comes, and the view waits meanwhile.
+  if (!(await until(menuOpen, 1000))) return null;
   let item = menuItem(label);
   if (!item) {
     // A long label list: type the name into the menu's filter box.
@@ -72,44 +171,128 @@ async function setLabel(label: string, on: boolean): Promise<boolean> {
   return ok;
 }
 
+/** Take the label off the ticked rows and put it back, in one opening of the menu. */
+async function swapLabel(label: string): Promise<{ removed: boolean; ok: boolean }> {
+  const item = await openMenuItem(label);
+  if (!item) {
+    await closeMenu();
+    return { removed: false, ok: false };
+  }
+  const state = () => menuItem(label)?.getAttribute('aria-checked');
+  shieldOn(true);
+  try {
+    if (state() === 'true') {
+      press(item);
+      if (!(await until(() => state() === 'false', 1500))) {
+        await closeMenu();
+        return { removed: false, ok: false };
+      }
+      await wait(120);
+    }
+    press(menuItem(label) ?? item);
+    await until(() => state() === 'true', 1500);
+  } finally {
+    shieldOn(false);
+  }
+  await wait(120);
+  await closeMenu();
+  // Read it back from a fresh menu.
+  const check = await openMenuItem(label);
+  const ok = check?.getAttribute('aria-checked') === 'true';
+  await closeMenu();
+  return { removed: true, ok };
+}
+
 export async function fillLabel(label: string, threads: IncludedThread[]): Promise<boolean> {
-  if (!threads.length || scanning.peek()) return false;
+  if (!threads.length) return false;
+  installStyle();
+  const ids = new Set(threads.map((t) => t.id));
+  const targets = () => visibleRows().filter((r) => ids.has(rowId(r) ?? ''));
+  // In the list on screen: the bundle shows them by subject meanwhile (includeMissed).
+  const here = () => targets().length === ids.size;
+  if (!(await quietMoment(here)) || scanning.peek()) return false;
+  // The view stays as it is, under a copy of itself, with its header and
+  // place in the panel; the ticks and Gmail's menu happen under it.
+  const view = { key: activeKey.peek(), all: allKey.peek() };
+  syncHome();
+  if (!freezeList(shownKey.peek() ?? '__list', listHash(), !isInboxView(), shownKey.peek() !== null)) return false;
+  heldView.value = view;
   scanning.value = true;
-  const back = location.hash;
+  filling = true;
+  pauseNav(true);
+  document.body.classList.add(QUIET);
+  const name = label.split('/').pop();
   let ok = false;
   let removed = false;
+  let frozen = true;
+  /*
+   * The user can still go somewhere. A bundle picked in the panel shows at
+   * once and Gmail goes there when the fill is done (pauseNav). Anywhere
+   * else (Gmail's sidebar, its search): the fill stops, unless the label is
+   * off already, and nobody is pulled back.
+   */
+  let away = false;
+  const onHash = () => {
+    if (away) return;
+    away = true;
+    // Before the watcher's own listener (capture runs first): the copy of
+    // the view goes, so the place the user went gets its usual snapshot.
+    frozen = false;
+    cancelPending();
+    holdSnapshot(false);
+    heldView.value = null;
+    dropSnapshot(false);
+    dbg('relabel: the user went elsewhere, stopping');
+  };
+  addEventListener('hashchange', onHash, true);
+  const picked = () => away || !!pendingKey();
   try {
-    await rowsOut(visibleRows());
-    showNote(`Fixing the ${label.split('/').pop()} label…`, '');
-    const q = `in:inbox (${threads.map((t) => subjectTerm(t.subject)).join(' OR ')})`;
-    go(searchHash(q));
-    const ids = new Set(threads.map((t) => t.id));
-    const targets = () => visibleRows().filter((r) => ids.has(rowId(r) ?? ''));
-    if (!(await until(() => !listLoading() && targets().length > 0, 6000))) return false;
     // Tick exactly these conversations.
     for (const r of visibleRows()) {
       const c = checkbox(r);
       const want = ids.has(rowId(r) ?? '');
       if (c && (c.getAttribute('aria-checked') === 'true') !== want) press(c);
     }
-    await wait(200);
-    if (!(await setLabel(label, false))) return false;
-    removed = true;
-    setNoteText(`Fixing the ${label.split('/').pop()} label…`);
-    ok = await setLabel(label, true);
-    if (!ok) ok = await setLabel(label, true); // once more: never leave it off
-    dbg('relabel', label, threads.length, ok);
-    if (!ok) showNote(`Couldn't put the ${label.split('/').pop()} label back. Please check those emails.`, '!');
-    for (const r of visibleRows()) {
-      const c = checkbox(r);
-      if (c?.getAttribute('aria-checked') === 'true') press(c);
+    await wait(60);
+    if (picked() || !here()) return false;
+    ({ removed, ok } = await swapLabel(label));
+    if (removed && !ok && !away) ok = await setLabel(label, true); // once more: never leave it off
+    dbg('relabel', label, threads.length, removed, ok);
+    if (removed && !ok && !away) {
+      frozen = false;
+      holdSnapshot(false);
+      heldView.value = null;
+      dropSnapshot(true);
+      await rowsOut(visibleRows());
+      showNote(`Couldn't put the ${name} label back. Please check those emails.`, '!');
+      setTimeout(rowsIn, 4000);
     }
     return ok;
   } finally {
-    if (location.hash !== back) go(back);
-    await until(() => !listLoading() && visibleRows().length > 0, 5000);
-    if (ok || !removed) rowsIn();
-    else setTimeout(rowsIn, 4000); // leave the warning up a moment
+    removeEventListener('hashchange', onHash, true);
+    if (!away) {
+      for (const r of visibleRows()) {
+        const c = checkbox(r);
+        if (c?.getAttribute('aria-checked') === 'true') press(c);
+      }
+    }
+    pauseNav(false);
+    // A bundle picked (or passed over with the arrow keys) meanwhile is on screen, under its own copy.
+    if (heldView.peek() !== view) frozen = false;
+    if (pendingKey()) {
+      // Gmail goes there now.
+      frozen = false;
+      flushPending();
+    }
+    if (frozen) {
+      // Gmail's list under the copy is the same one: it takes over.
+      holdSnapshot(false);
+      heldView.value = null;
+      dropSnapshot(true);
+    }
+    quietToastAfter();
+    document.body.classList.remove(QUIET);
+    filling = false;
     scanning.value = false;
   }
 }
