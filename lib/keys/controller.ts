@@ -15,6 +15,7 @@ import { keyOn } from './catalog';
 import { emailOpen, readerRoot, splitPane } from '../gmail-dom/reader';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
+import { openLabelPicker } from './labelPicker';
 import { archiveBundle, cancelPreview, deleteBundle, previewClear, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { isOut, restoreRows, rowOut } from './rowOut';
@@ -279,7 +280,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * - In an open email: ↑ ↓ scroll it, Esc closes it.
    * Never in fields, menus or dialogs, and never in Gmail's sidebar.
    */
-  const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'V']);
+  const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'V', 'l']);
   const onCapture = (e: KeyboardEvent) => {
     if (!CAPTURED.has(e.key) || !e.isTrusted || keyLayerPaused.value) return;
     if (e.key === 'V') {
@@ -369,6 +370,18 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       log(e, 'claimed before Gmail: ' + what);
     };
     const open = emailOpen();
+
+    if (e.key === 'l' && keyOn('label')) {
+      // Our label picker on the row under the cursor (no tick needed), the
+      // ticked rows, or the open email. Gmail's own l menu only on rows it
+      // can't see (none of those).
+      if (snapshotUp() || popupOpen()) return;
+      const row = open || anyRowChecked() ? null : targetRow(e);
+      if (!open && !row && !anyRowChecked()) return;
+      claim('label picker');
+      openLabelPicker(row as HTMLElement | null);
+      return;
+    }
 
     if (e.key === 'e' && keyOn('archiveRow') && !inTrashOrSpam()) {
       // Gmail's e in the list needs a selected row ("No conversations
