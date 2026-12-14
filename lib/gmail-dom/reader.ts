@@ -26,6 +26,18 @@ export function emailOpen(): boolean {
   return !!subject();
 }
 
+/**
+ * An email is in the split pane, even while the pane is still hidden by our
+ * empty-pane style (its heading has no size then, so emailOpen() says no).
+ * Read as closed, the pane was shown in one frame and the panel folded to
+ * its rail in a later one, after Gmail's 140ms frame: the list jumped twice
+ * (QA 2026-12-14).
+ */
+export function paneHoldsEmail(): boolean {
+  const pane = document.querySelector<HTMLElement>(`div[role="main"] ${SPLIT_PANE}`);
+  return !!pane?.parentElement?.classList.contains(PANE_EMPTY_CLASS) && !!pane.querySelector(SUBJECT);
+}
+
 /** The element that holds the open email (the split pane, or the main area in full view). */
 export function readerRoot(): HTMLElement | null {
   const s = subject();
@@ -74,7 +86,19 @@ const CLOSE_GRACE = 150;
 const PICK_GRACE = 1500;
 let emptySince: number | null = null;
 let pickAt = -Infinity;
+let closeAt = -Infinity;
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * The email is being closed on purpose (←, Esc, u): when the pane empties,
+ * no other email is coming, so the layout goes back in that same frame.
+ * Held for the grace, the pane stood blank for ~210ms and then everything
+ * snapped back at once (QA 2026-12-14).
+ */
+export function noteClose() {
+  closeAt = performance.now();
+  pickAt = -Infinity;
+}
 
 /** A row was clicked or opened with a key: an email is on its way. */
 export function notePick() {
@@ -96,6 +120,11 @@ export function holdReader(raw: boolean, wasOpen: boolean, wake: () => void): { 
     emptySince = null;
     return { open: false, held: false };
   }
+  // Closed on purpose, and no email picked since.
+  if (closeAt > pickAt && now - closeAt < 1500) {
+    emptySince = null;
+    return { open: false, held: false };
+  }
   emptySince ??= now;
   const until = Math.max(emptySince + CLOSE_GRACE, pickAt + PICK_GRACE);
   if (now >= until) {
@@ -114,6 +143,8 @@ export function watchPicks(): () => void {
   const onKey = (e: KeyboardEvent) => {
     // Closing or archiving on purpose: no reason to wait for another email.
     if (['Escape', 'ArrowLeft', 'u', 'e', 'E', '#', 'd', 'D'].includes(e.key)) pickAt = -Infinity;
+    // Gmail's own u (shortcuts on, focus on Gmail): closes the email.
+    if (e.key === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable="true"], [role="textbox"]')) noteClose();
     if ((e.key === 'Enter' || e.key === 'o' || e.key === 'ArrowRight') && (document.activeElement as Element | null)?.closest?.('tr.zA')) notePick();
   };
   window.addEventListener('mousedown', onDown, true);
