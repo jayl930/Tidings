@@ -295,7 +295,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       log(e, 'claimed before Gmail: view all');
       return;
     }
-    if ((e.key === 'E' || e.key === 'D') && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // Any case: with Caps Lock on, Shift+E arrives as a lower-case e with shiftKey,
+    // and Gmail then archived the open email (live, 2026-12-14).
+    if (/^[eEdD]$/.test(e.key) && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
       // Shift+E / Shift+D are gone (Jay 2026-12-14: e and d are enough; in the
       // panel they clear the bundle). Never let Gmail see a shifted e: some
       // builds treat it as plain e and would archive the row by surprise.

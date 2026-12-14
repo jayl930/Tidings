@@ -26,6 +26,9 @@ await page.waitForTimeout(400);
 await page.evaluate(() => { const c = document.querySelector('.col'); c.tabIndex = -1; c.focus(); });
 const before = await panel();
 await page.keyboard.press('Shift+E');
+// With Caps Lock on, Shift+E arrives as key "e" with shiftKey: Gmail took that as a plain e.
+const cdp = await ctx.newCDPSession(page);
+for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'e', code: 'KeyE', windowsVirtualKeyCode: 69, modifiers: 8, ...(type === 'keyDown' ? { text: 'e' } : {}) });
 await page.waitForTimeout(4500);
 const hash = await page.evaluate(() => decodeURIComponent(location.hash));
 const after = await panel();

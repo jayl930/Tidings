@@ -223,6 +223,7 @@ export function Panel() {
       case 'd': {
         // In the panel, e and d act on the bundle under the cursor, as a whole.
         handled();
+        if (e.shiftKey) return; // Shift+E with Caps Lock on comes as a shifted lower-case e
         if (!keyOn(e.key === 'd' ? 'trashBundle' : 'archiveBundle')) return;
         const b = list.find((x) => x.key === cursor.value);
         if (!b || b.kind === 'home') return;
