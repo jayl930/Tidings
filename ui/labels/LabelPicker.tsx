@@ -1,0 +1,232 @@
+/*
+ * The label picker (l on a mail row or an open email). Jay's pick B,
+ * 2026-12-14 (docs: /mnt/project-files/gmail-home-bundle/docs/labels-1214/B.png):
+ * a search box over the list, the conversation's labels first with a check,
+ * then the rest. Type to find, ↑ ↓ to move, Enter adds or takes off, Esc done.
+ * Rows never move between sections while it is open: what you just changed
+ * stays under your cursor.
+ */
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { gmailMain } from '../../lib/gmail-dom/layout';
+import { closeLabelPicker, picker, registerPickerInput, toggleLabel, type PickLabel } from '../../lib/keys/labelPicker';
+
+const CHECK = (
+  <svg class="lp-chk" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+);
+const SOME = (
+  <svg class="lp-chk" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+  </svg>
+);
+const TAG = (
+  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h11l5 7-5 7h-11A1.5 1.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+  </svg>
+);
+
+/** Where the box sits: over Gmail's list, near its top. */
+function place(): { left: number; top: number } {
+  const r = gmailMain()?.getBoundingClientRect();
+  const w = 460;
+  const left = r ? r.left + Math.max(16, (r.width - w) / 2) : Math.max(16, (innerWidth - w) / 2);
+  const top = r ? r.top + 56 : 120;
+  return { left: Math.round(left), top: Math.round(top) };
+}
+
+function Name({ name, q }: { name: string; q: string }) {
+  // A nested label shows its path quietly: Projects/ Atlas.
+  const cut = name.lastIndexOf('/');
+  const parent = cut >= 0 ? name.slice(0, cut + 1) : '';
+  const leaf = name.slice(cut + 1);
+  const mark = (t: string) => {
+    if (!q) return t;
+    const i = t.toLowerCase().indexOf(q.toLowerCase());
+    return i < 0 ? t : (
+      <>
+        {t.slice(0, i)}
+        <b>{t.slice(i, i + q.length)}</b>
+        {t.slice(i + q.length)}
+      </>
+    );
+  };
+  return (
+    <span class="lp-n">
+      {parent && <span class="lp-p">{mark(parent)}</span>}
+      {mark(leaf)}
+    </span>
+  );
+}
+
+export function LabelPicker() {
+  const p = picker.value;
+  const [q, setQ] = useState('');
+  const [hi, setHi] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState(place);
+  const open = !!p;
+
+  useEffect(() => {
+    if (!open) return;
+    setQ('');
+    setHi(0);
+    setPos(place());
+    const focus = () => input.current?.focus({ preventScroll: true });
+    focus();
+    registerPickerInput(focus);
+    // Gmail's hidden menu takes focus when it opens: bring it back here.
+    const onFocusIn = (e: FocusEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && t.closest?.('[data-gb-labels]')) return;
+      if (t?.matches?.('input.bqf')) requestAnimationFrame(focus);
+    };
+    document.addEventListener('focusin', onFocusIn, true);
+    const onDown = (e: PointerEvent) => {
+      if (!e.composedPath().some((n) => n instanceof HTMLElement && n.dataset?.gbLabels !== undefined)) void closeLabelPicker();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    // Keys typed here are ours alone. Gmail listens above us and sees our
+    // shadow host, not a text field: e or # would act on its list. The text
+    // still goes into the box (only propagation stops, not the default).
+    const mine = (e: Event) => e.composedPath().some((n) => n instanceof HTMLElement && n.dataset?.gbLabels !== undefined);
+    const onKeys = (e: KeyboardEvent) => {
+      if (!mine(e)) return;
+      e.stopImmediatePropagation();
+      if (e.type === 'keydown') keyRef.current?.(e);
+    };
+    for (const t of ['keydown', 'keypress', 'keyup'] as const) window.addEventListener(t, onKeys, true);
+    const onResize = () => setPos(place());
+    addEventListener('resize', onResize);
+    return () => {
+      registerPickerInput(null);
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('pointerdown', onDown, true);
+      removeEventListener('resize', onResize);
+      for (const t of ['keydown', 'keypress', 'keyup'] as const) window.removeEventListener(t, onKeys, true);
+    };
+  }, [open]);
+
+  const shown = useMemo(() => {
+    const all = p?.labels ?? [];
+    if (q) {
+      const s = q.toLowerCase();
+      const m = all.filter((l) => l.name.toLowerCase().includes(s));
+      // Names that start with it first, then the rest in Gmail's order.
+      const starts = (l: PickLabel) => (l.name.toLowerCase().startsWith(s) || l.name.toLowerCase().split('/').some((x) => x.startsWith(s)) ? 0 : 1);
+      return { flat: [...m].sort((a, b) => starts(a) - starts(b)), on: [] as PickLabel[], rest: [] as PickLabel[] };
+    }
+    return { flat: null, on: all.filter((l) => l.was !== 'off'), rest: all.filter((l) => l.was === 'off') };
+  }, [p?.labels, q]);
+  const order = shown.flat ?? [...shown.on, ...shown.rest];
+
+  useEffect(() => {
+    if (hi >= order.length) setHi(Math.max(0, order.length - 1));
+  }, [order.length]);
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>(`[data-i="${hi}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [hi]);
+
+  const keyRef = useRef<((e: KeyboardEvent) => void) | null>(null);
+  keyRef.current = p ? (e: KeyboardEvent) => onKey(e) : null;
+  if (!p) return null;
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.isComposing) return; // Korean input: Enter ends the syllable, not a pick
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHi((h) => Math.min(order.length - 1, h + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHi((h) => Math.max(0, h - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const l = order[hi];
+      if (l) toggleLabel(l.name);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      if (q) setQ('');
+      else void closeLabelPicker();
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+    }
+  };
+
+  const row = (l: PickLabel, i: number) => (
+    <div
+      key={l.name}
+      data-i={i}
+      class={`lp-i${i === hi ? ' hi' : ''}${l.state !== 'off' ? ' on' : ''}${l.pending ? ' pending' : ''}${l.failed ? ' failed' : ''}`}
+      role="option"
+      aria-selected={i === hi}
+      aria-checked={l.state === 'on' ? 'true' : l.state === 'some' ? 'mixed' : 'false'}
+      title={l.failed ? 'Gmail didn’t take this change. Try again.' : l.name}
+      onPointerMove={() => i !== hi && setHi(i)}
+      onClick={() => {
+        toggleLabel(l.name);
+        input.current?.focus({ preventScroll: true });
+      }}
+    >
+      <span class="lp-sq" style={l.color ? { background: l.color } : undefined} />
+      <Name name={l.name} q={q} />
+      {l.state === 'on' ? CHECK : l.state === 'some' ? SOME : null}
+    </div>
+  );
+
+  let i = 0;
+  const ctx = p.many > 1 ? `${p.many} conversations` : p.subject;
+  return (
+    <div class="lp-wrap">
+      <div class="lp-scrim" />
+      <div class="lp" role="dialog" aria-label="Labels" style={{ left: `${pos.left}px`, top: `${pos.top}px` }}>
+        <div class="lp-h">
+          {TAG}
+          <input
+            ref={input}
+            value={q}
+            placeholder="Add or remove labels"
+            spellcheck={false}
+            autocomplete="off"
+            aria-label="Find a label"
+            onInput={(e) => {
+              setQ((e.target as HTMLInputElement).value);
+              setHi(0);
+            }}
+          />
+        </div>
+        {(ctx || p.from) && (
+          <div class="lp-ctx">
+            {ctx}
+            {p.from && <span> · {p.from}</span>}
+          </div>
+        )}
+        <div class="lp-list" ref={listRef} role="listbox">
+          {p.error && <div class="lp-empty">{p.error}</div>}
+          {!p.labels && <div class="lp-loading" />}
+          {shown.flat && (shown.flat.length ? shown.flat.map((l) => row(l, i++)) : <div class="lp-empty">No label named “{q}”</div>)}
+          {!shown.flat && p.labels && (
+            <>
+              {shown.on.length > 0 && <div class="lp-sec">On this {p.many > 1 ? 'selection' : 'conversation'}</div>}
+              {shown.on.map((l) => row(l, i++))}
+              {shown.rest.length > 0 && <div class="lp-sec">{shown.on.length ? 'Add' : 'Labels'}</div>}
+              {shown.rest.map((l) => row(l, i++))}
+            </>
+          )}
+        </div>
+        <div class="lp-f">
+          <span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd> move
+          </span>
+          <span>
+            <kbd>Enter</kbd> add / remove
+          </span>
+          <span>
+            <kbd>Esc</kbd> done
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}

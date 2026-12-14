@@ -1,0 +1,46 @@
+@import "../tokens.css";
+
+:host([data-gb-labels]) { display: block !important; }
+* { box-sizing: border-box; }
+.lp-wrap { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+/* A light dim over Gmail, as in the picked mock: the box is what you're in now. */
+.lp-scrim { position: fixed; inset: 0; background: rgba(32, 33, 36, 0.12); animation: lp-fade 140ms var(--ease); }
+:host([data-theme="dark"]) .lp-scrim { background: rgba(0, 0, 0, 0.32); }
+@keyframes lp-fade { from { opacity: 0; } }
+/* Gmail's popup surface: white card, its menu shadow, 16px corners like its dialogs. */
+.lp {
+  position: fixed; width: 460px; pointer-events: auto;
+  background: var(--bg); color: var(--ink); border-radius: var(--r-l);
+  box-shadow: 0 4px 8px 3px rgba(60, 64, 67, 0.15), 0 1px 3px rgba(60, 64, 67, 0.3);
+  font: 14px/1.35 var(--font); -webkit-font-smoothing: antialiased; overflow: hidden;
+  transform-origin: 50% 0;
+  animation: lp-in 140ms var(--ease);
+}
+@keyframes lp-in { from { opacity: 0; transform: translateY(-4px) scale(0.985); } }
+.lp-h { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 20px; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+.lp-h input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0;
+  font: 16px var(--font); color: var(--ink);
+}
+.lp-h input::placeholder { color: var(--ink-3); }
+.lp-ctx { font-size: 12.5px; color: var(--ink-2); padding: 10px 20px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-ctx span { color: var(--ink-3); }
+.lp-list { max-height: min(360px, calc(100vh - 260px)); overflow-y: auto; padding-bottom: 6px; overscroll-behavior: contain; }
+.lp-sec { font-size: 12px; color: var(--ink-3); padding: 10px 20px 4px; }
+.lp-i { display: flex; align-items: center; gap: 14px; height: 36px; padding: 0 20px; cursor: pointer; }
+.lp-i.hi { background: var(--bg-sel); }
+.lp-sq { width: 10px; height: 10px; border-radius: 2px; flex: none; background: var(--ink-3); opacity: 0.55; }
+.lp-sq[style] { opacity: 1; }
+.lp-n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-n b { font-weight: 600; }
+.lp-p { color: var(--ink-3); }
+.lp-chk { color: var(--accent); flex: none; transition: opacity var(--t) var(--ease); }
+.lp-i.pending .lp-chk { opacity: 0.5; }
+.lp-i.failed .lp-n { color: var(--bad); }
+.lp-empty { padding: 14px 20px; color: var(--ink-3); }
+.lp-loading { height: 36px; }
+.lp-f { display: flex; gap: 18px; border-top: 1px solid var(--line); padding: 10px 20px; font-size: 12px; color: var(--ink-2); }
+kbd {
+  font: 500 11px/1 var(--font-num); border: 1px solid var(--line); border-radius: 4px;
+  padding: 2px 5px; margin-right: 3px; background: var(--bg); color: var(--ink-2);
+}
