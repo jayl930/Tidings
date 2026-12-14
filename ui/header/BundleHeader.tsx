@@ -7,7 +7,7 @@ import { ROW_STYLE } from '../../lib/gmail-dom/skin';
 
 /**
  * Above Gmail's list while a bundle is open: label square, name, counts,
- * and the bundle actions (same as ⇧E / ⇧D in the panel).
+ * and the bundle actions (same as e / d on the bundle in the panel).
  */
 /**
  * The bundle on screen. One just emptied (Shift+E, or e on its last mail)
@@ -58,10 +58,10 @@ export function BundleHeader() {
           {!b.done && !all && (
             <>
               <button class="bh-btn" title="Archive every conversation in this bundle" onClick={() => void archiveBundle(b)}>
-                Archive all <kbd>⇧E</kbd>
+                Archive all
               </button>
               <button class="bh-btn" title="Move every conversation in this bundle to Trash" onClick={() => void deleteBundle(b)}>
-                Trash all <kbd>⇧D</kbd>
+                Trash all
               </button>
             </>
           )}
