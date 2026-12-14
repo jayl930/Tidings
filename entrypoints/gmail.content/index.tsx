@@ -13,6 +13,7 @@ import { BundleHeader, shownBundle } from '../../ui/header/BundleHeader';
 import { setOnMutation, watchGmail } from '../../lib/gmail-dom/watch';
 import { startOnHome } from '../../lib/gmail-dom/startHome';
 import { installKeyLayer } from '../../lib/keys/controller';
+import { closeLabelPicker } from '../../lib/keys/labelPicker';
 import { hookGmailRefresh } from '../../lib/keys/inboxScan';
 import { accountKey, loadAndPersist } from '../../lib/persist';
 import { persistLabelLog } from '../../lib/labelLog';
@@ -23,6 +24,8 @@ import { activeKey, allKey, shownKey, autoRail, dark, prefs, railMode, readerOpe
 import '../../ui/probe/probe.css';
 import '../../ui/panel/panel.css';
 import '../../ui/header/header.css';
+import '../../ui/labels/labels.css';
+import { LabelPicker } from '../../ui/labels/LabelPicker';
 import { checkShortcuts, shortcutsOff } from '../../lib/gmail-dom/shortcuts';
 
 const RAIL_W = 64;
@@ -257,6 +260,35 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   installPageStyle();
   installSkin();
 
+  /* ---------- label picker (l on a mail) ---------- */
+  const lpHost = document.createElement('div');
+  lpHost.className = 'gmail-bundles-labels-slot';
+  document.body.append(lpHost);
+  const labels = await createShadowRootUi(ctx, {
+    name: 'gmail-bundles-labels',
+    position: 'inline',
+    anchor: lpHost,
+    append: 'first',
+    onMount(container, _shadow, h) {
+      h.dataset.gbLabels = '';
+      h.dataset.gbHost = '';
+      render(<LabelPicker />, container);
+      return container;
+    },
+    onRemove(container) {
+      if (container) render(null, container);
+    },
+  });
+  labels.mount();
+  fx(() => {
+    labels.shadowHost.dataset.theme = dark.value ? 'dark' : 'light';
+  });
+  undo.push(() => {
+    void closeLabelPicker();
+    labels.remove();
+    lpHost.remove();
+  });
+
   /* ---------- bundle header above Gmail's list ---------- */
   const hdrHost = document.createElement('div');
   hdrHost.className = 'gmail-bundles-header-slot';
@@ -357,7 +389,12 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   every(placeHeader, 700);
   // Follow Gmail's container swap in the same frame: only when the header has dropped out of view.
   setOnMutation(() => {
-    if (hdrHost.style.display === 'none') return;
+    if (hdrHost.style.display === 'none') {
+      // Hidden while Gmail had no toolbar for the bundle on screen: back in the
+      // frame the toolbar shows, not at the next read (1 run in ~40, e2e back-header).
+      if (shownKey.peek() !== null && toolbarAnchor()) placeHeader();
+      return;
+    }
     // Parked, and Gmail's new toolbar is in: back onto it in this same frame.
     // Left parked, the toolbar drew at the top of the list, under the parked
     // header, until the next timed check (Home showed the two overlapping, 12-13).

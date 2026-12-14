@@ -15,6 +15,7 @@ import { keyOn } from './catalog';
 import { emailOpen, noteClose, readerRoot, splitPane } from '../gmail-dom/reader';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
+import { openLabelPicker } from './labelPicker';
 import { archiveBundle, deleteBundle, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { isOut, restoreRows, rowOut } from './rowOut';
@@ -23,7 +24,7 @@ import { HOME_KEY } from '../bundles/group';
 import { isInboxView, keyForHash } from '../gmail-dom/watch';
 import { inTrashOrSpam } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
-import { fillLabel } from './relabel';
+import { fillDone, fillLabel, fillingLabel, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
 import { restoreDropped } from '../gmail-dom/watch';
 import { homeCursorToTop, homeStep } from '../home/view';
@@ -192,6 +193,7 @@ function lastOfBundle(): Bundle | null {
 }
 
 export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void }): () => void {
+  trackInput();
   setOnMissed(fillLabel);
   const seen = new WeakSet<Event>();
   const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', opts.toggleKey]);
@@ -280,7 +282,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * - In an open email: ↑ ↓ scroll it, Esc closes it.
    * Never in fields, menus or dialogs, and never in Gmail's sidebar.
    */
-  const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'V']);
+  const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'V', 'l']);
   const onCapture = (e: KeyboardEvent) => {
     if (!CAPTURED.has(e.key) || !e.isTrusted || keyLayerPaused.value) return;
     if (e.key === 'V') {
@@ -293,7 +295,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       log(e, 'claimed before Gmail: view all');
       return;
     }
-    if ((e.key === 'E' || e.key === 'D') && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // Any case: with Caps Lock on, Shift+E arrives as a lower-case e with shiftKey,
+    // and Gmail then archived the open email (live, 2026-12-14).
+    if (/^[eEdD]$/.test(e.key) && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
       // Shift+E / Shift+D are gone (Jay 2026-12-14: e and d are enough; in the
       // panel they clear the bundle). Never let Gmail see a shifted e: some
       // builds treat it as plain e and would archive the row by surprise.
@@ -355,6 +359,18 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       log(e, 'claimed before Gmail: ' + what);
     };
     const open = emailOpen();
+
+    if (e.key === 'l' && keyOn('label')) {
+      // Our label picker on the row under the cursor (no tick needed), the
+      // ticked rows, or the open email. Gmail's own l menu only on rows it
+      // can't see (none of those).
+      if (snapshotUp() || popupOpen()) return;
+      const row = open || anyRowChecked() ? null : targetRow(e);
+      if (!open && !row && !anyRowChecked()) return;
+      claim('label picker');
+      openLabelPicker(row as HTMLElement | null);
+      return;
+    }
 
     if (e.key === 'e' && keyOn('archiveRow') && !inTrashOrSpam()) {
       // Gmail's e in the list needs a selected row ("No conversations
@@ -486,8 +502,36 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    */
   const onBusy = (e: KeyboardEvent) => {
     if (!scanning.peek() || !e.isTrusted || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'Tab' || e.key === 'Shift' || e.key === 'Escape' || e.key.startsWith('F')) return;
-    if (isTypingTarget(e)) return;
+    // A fill has Gmail's label menu open, out of sight, with focus in its
+    // filter box: a key typed then would land there (and Esc would close it).
+    const inFillMenu = fillingLabel() && e.composedPath().some((n) => n instanceof HTMLElement && n.matches('body > div[role="menu"].J-M'));
+    if (!inFillMenu) {
+      if (e.key === 'Tab' || e.key === 'Shift' || e.key === 'Escape' || e.key.startsWith('F')) return;
+      if (isTypingTarget(e)) return;
+    }
+    if (fillingLabel() && e.key === 'l' && !e.shiftKey && keyOn('label')) {
+      // The label picker opens once the fill is done, on the row under the cursor.
+      seen.add(e);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      void fillDone().then(() => {
+        if (emailOpen()) return void openLabelPicker(null);
+        const row = visibleRows().find((r) => r.matches(SEL.cursorRow.join(',')) && !isOut(r)) ?? null;
+        if (row) openLabelPicker(row);
+      });
+      dbg('key l → label picker after the fill');
+      return;
+    }
+    /*
+     * A label fill takes under a second and happens out of sight (QA
+     * 2026-12-14: keys pressed then were lost). Keys for the list wait on
+     * the copy of it (onHold) and run after; in the panel a bundle picked
+     * shows at once and Gmail goes there after. Not while the label is off.
+     */
+    if (fillingLabel() && !swappingLabel()) {
+      if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return;
+      if (snapshotUp() && HOLD.has(e.key) && !((e.key === 'D' || e.key === 'E') && !e.shiftKey)) return;
+    }
     seen.add(e);
     e.preventDefault();
     e.stopImmediatePropagation();
