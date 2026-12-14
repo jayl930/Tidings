@@ -278,7 +278,9 @@ export async function fillLabel(label: string, threads: IncludedThread[]): Promi
     }
     pauseNav(false);
     // A bundle picked (or passed over with the arrow keys) meanwhile is on screen, under its own copy.
-    if (heldView.peek() !== view) frozen = false;
+    // (Passed back over this bundle: the preview let go, heldView is null, and this copy goes as usual.)
+    const nowHeld = heldView.peek();
+    if (nowHeld && nowHeld !== view) frozen = false;
     if (pendingKey()) {
       // Gmail goes there now.
       frozen = false;

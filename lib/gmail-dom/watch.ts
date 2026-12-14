@@ -12,7 +12,7 @@ import { syncHome, syncHomeIfMoved } from '../home/view';
 import { capture, captureSoon, checkSwap, holdSnapshot, noteFrame, showSnapshot, snapshotUp } from './snapshot';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
-import { bundleQuery, flushPending, go, labelTerm, listWidened, noteWidened, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
+import { bundleQuery, endPreview, flushPending, go, labelTerm, listWidened, noteWidened, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
 import { activeKey, allKey, bundles, heldView, inboxRows, inboxSeenAt, inboxTotal, inboxUnread, liveCounts, prefs, railOverride, readerOpen, scanning, settings, splitView } from '../state';
 import { HOME_KEY, NO_LABEL_KEY, type IncludedThread, type RowData } from '../bundles/group';
 
@@ -152,12 +152,19 @@ function markNav(to = location.hash) {
   // The snapshot stands in for a list. A hash that opens a conversation shows
   // the email (or a list we can't see under it): never draw rows over that.
   if (key && (threadInHash(to) || emailOpen())) dbg('no snapshot for', key, ': a conversation is open');
-  else if (key && showSnapshot(key, here)) dbg('snapshot for', key);
-  else if (key) dbg('no snapshot for', key);
+  else if (key && showSnapshot(key, here)) {
+    dbg('snapshot for', key);
+    // Its header and place in the panel change with its rows, in this frame:
+    // left to the next read, the header came a frame or two after the rows (live, QA 2026-12-14).
+    showView(key, null);
+  } else if (key) dbg('no snapshot for', key);
   else {
     // View all of a pinned bundle: keep a list on screen while Gmail searches.
     const all = allKeyForHash(to);
-    if (all && !threadInHash(to) && !emailOpen() && showSnapshot(all, here, { viewAll: true })) dbg('snapshot for view all', all);
+    if (all && !threadInHash(to) && !emailOpen() && showSnapshot(all, here, { viewAll: true })) {
+      dbg('snapshot for view all', all);
+      showView(null, all);
+    }
   }
   pollAfterNav();
   seenInView.clear();
@@ -170,6 +177,13 @@ function markNav(to = location.hash) {
 }
 
 let rescan: () => void = () => {};
+
+function showView(key: string | null, all: string | null) {
+  batch(() => {
+    activeKey.value = key;
+    allKey.value = all;
+  });
+}
 
 let snapPoll: ReturnType<typeof setInterval> | undefined;
 let navReady = false;
@@ -788,6 +802,8 @@ export function watchGmail(onChange?: () => void): () => void {
     }
   };
   const onHash = () => {
+    // Gmail went somewhere (a click in Gmail, Back): a bundle the user was passing over goes.
+    endPreview();
     markNav();
     attach();
     schedule();

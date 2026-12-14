@@ -32,11 +32,14 @@ await page.evaluate(() => {
   probe.style.cssText = 'position:fixed;left:-9px;top:0;width:1px;height:1px';
   document.documentElement.append(probe);
   const t0 = performance.now();
+  // history.back() changes the hash a frame before its hashchange event: rows then are still the search's.
+  let fired = false;
+  addEventListener('hashchange', () => (fired = true), { capture: true, once: true });
   new ResizeObserver(() => {
     const h = document.querySelector('.gmail-bundles-header-slot');
     const snapRows = document.querySelectorAll('#gb-snap tr.zA').length;
     const realRows = [...document.querySelectorAll('div[role="main"]:not(#gb-snap) tr.zA')].filter(r => r.getBoundingClientRect().height > 0 && getComputedStyle(r).visibility !== 'hidden').length;
-    window.__f.push({ t: Math.round(performance.now() - t0), hdr: !!h && h.offsetHeight > 0, snapRows, realRows, hash: location.hash });
+    window.__f.push({ fired, t: Math.round(performance.now() - t0), hdr: !!h && h.offsetHeight > 0, snapRows, realRows, hash: location.hash });
   }).observe(probe);
   let n = 0;
   const loop = () => { probe.style.width = (1 + (++n % 2)) + 'px'; if (performance.now() - t0 < 1500) requestAnimationFrame(loop); };
@@ -45,7 +48,7 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(1800);
 const f = await page.evaluate(() => window.__f);
-const bad = f.filter(x => (x.snapRows || x.realRows) && x.hash.includes('newsletters') && !x.hdr);
+const bad = f.filter(x => (x.snapRows || x.realRows) && x.fired && x.hash.includes('newsletters') && !x.hdr);
 const end = f[f.length - 1];
 console.log('header on the search page', hdrBefore, 'frames', f.length, 'end', JSON.stringify(end));
 console.log('frames with the bundle\'s rows but no header', JSON.stringify(bad.slice(0, 5)), bad.length);

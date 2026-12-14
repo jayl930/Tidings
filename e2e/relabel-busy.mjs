@@ -88,6 +88,50 @@ else {
   if (!/label:newsletters/i.test(end.hash) || end.header !== 'Newsletters') bad('Gmail did not go to the picked bundle after the fill', end.hash);
   if (r.clicks !== '-Work +Work' || !r.d[2].includes('Work') || r.d[4]) bad('the Work label was left off or not filled in (2)', r.clicks);
 }
+
+// 3. Arrow keys in the panel during the fill, away and straight back: the
+// bundle's rows stay up the whole time (Gmail's ticked rows never show),
+// Gmail stays where it is, and the label is filled in.
+{
+  // Into the panel first, then wait for the fill to start there.
+  await page.goto('about:blank');
+  await page.goto('https://mail.google.com/mail/u/0/#inbox');
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => { location.hash = '#inbox'; });
+  await page.waitForTimeout(2500);
+  const at = await center('Work');
+  await page.mouse.click(at[0], at[1]);
+  await page.mouse.move(at[0] + 300, at[1] + 200);
+  await page.waitForTimeout(600);
+  await page.keyboard.press('ArrowLeft');
+  if (!(await fillStarts())) bad('the fill never started (3)');
+  else {
+    await page.evaluate(() => {
+      window.__f = [];
+      const tick = () => {
+        const snap = document.querySelectorAll('#gb-snap tr.zA').length;
+        const ticked = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter((r) => r.offsetParent && getComputedStyle(r).visibility !== 'hidden' && r.querySelector('[role=checkbox][aria-checked=true]')).length;
+        window.__f.push({ snap, ticked, hash: decodeURIComponent(location.hash), filling: document.body.classList.contains('gb-relabel') });
+        if (window.__f.length < 300) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(60);
+    await page.keyboard.press('ArrowUp');
+    await fillEnds();
+    await page.waitForTimeout(1500);
+    const f = await page.evaluate(() => window.__f);
+    const shown = f.filter((x) => x.ticked && !x.snap);
+    const r = await page.evaluate(() => ({ clicks: (window.__labelClicks || []).join(' '), d: data[2] }));
+    const end = { header: await header(), hash: await page.evaluate(() => decodeURIComponent(location.hash)) };
+    console.log('3. frames', f.length, '| frames showing ticked rows', shown.length, '| end', JSON.stringify(end), '| label clicks', r.clicks);
+    if (shown.length) bad('Gmail\'s ticked rows showed while passing back over the bundle', JSON.stringify(shown[0]));
+    if (!/label:work/i.test(end.hash) || end.header !== 'Work') bad('did not stay on Work', JSON.stringify(end));
+    if (f.some((x) => !/label:work/i.test(x.hash))) bad('Gmail left Work during the fill');
+    if (r.clicks !== '-Work +Work' || !r.d[2].includes('Work')) bad('the Work label was not filled in (3)', r.clicks);
+  }
+}
 console.log(fail ? '' : 'ok', 'errors', JSON.stringify(errs));
 if (errs.length) fail = true;
 await ctx.close();
