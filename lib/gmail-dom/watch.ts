@@ -12,7 +12,7 @@ import { syncHome, syncHomeIfMoved } from '../home/view';
 import { capture, captureSoon, checkSwap, holdSnapshot, noteFrame, showSnapshot, snapshotUp } from './snapshot';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
-import { bundleQuery, flushPending, go, listWidened, noteWidened, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
+import { bundleQuery, endPreview, flushPending, go, labelTerm, listWidened, noteWidened, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
 import { activeKey, allKey, bundles, heldView, inboxRows, inboxSeenAt, inboxTotal, inboxUnread, liveCounts, prefs, railOverride, readerOpen, scanning, settings, splitView } from '../state';
 import { HOME_KEY, NO_LABEL_KEY, type IncludedThread, type RowData } from '../bundles/group';
 
@@ -66,17 +66,24 @@ export function keyForHash(h = location.hash): string | null {
     const bh = normHash(searchHash(b.query));
     if (l === bh || l.startsWith(bh + '/p')) return (seen = { key: b.key, hash: l, at: Date.now() }).key;
   }
-  // The plain label search (a bookmark, or before missed mail was added) is still that bundle.
+  // The plain label search (a bookmark, or before missed mail was added) is still that bundle,
+  // and so is its search with mail added by subject whose label was filled in since.
   for (const b of bundles.value) {
     if (b.kind !== 'label' || !b.label) continue;
-    const bh = normHash(searchHash(bundleQuery(b.label)));
-    if (l === bh || l.startsWith(bh + '/p')) return b.key;
+    if (labelSearch(l, b.label)) return b.key;
   }
   // A bundle just emptied (Shift+E, or e on its last mail) leaves the list
   // while its search is still on screen: it stays the active bundle until the
   // next list takes over, or the header blinked out for a few frames (QA 2026-12-12).
   if (seen && seen.hash === l && Date.now() - seen.at < 1500) return seen.key;
   return null;
+}
+
+/** `l` (normHash'd) is the label's bundle search: plain, or with conversations added by subject. */
+function labelSearch(l: string, label: string): boolean {
+  const bh = normHash(searchHash(bundleQuery(label)));
+  if (l === bh || l.startsWith(bh + '/p')) return true;
+  return l.startsWith(normHash(searchHash(`in:inbox (${labelTerm(label)} OR subject:`)));
 }
 
 /** A list of ours (a bundle, its View all, Home), not one of Gmail's own. No side effects, unlike keyForHash. */
@@ -86,7 +93,7 @@ export function ourList(h: string): boolean {
     const bh = normHash(searchHash(q));
     return l === bh || l.startsWith(bh + '/p');
   };
-  return bundles.value.some((b) => is(b.query) || (b.kind === 'label' && !!b.label && is(bundleQuery(b.label))) || (!!b.allQuery && is(b.allQuery)));
+  return bundles.value.some((b) => is(b.query) || (b.kind === 'label' && !!b.label && labelSearch(l, b.label)) || (!!b.allQuery && is(b.allQuery)));
 }
 
 /** The label bundle whose View all search (no in:inbox) this hash shows, if any. */
@@ -145,12 +152,19 @@ function markNav(to = location.hash) {
   // The snapshot stands in for a list. A hash that opens a conversation shows
   // the email (or a list we can't see under it): never draw rows over that.
   if (key && (threadInHash(to) || emailOpen())) dbg('no snapshot for', key, ': a conversation is open');
-  else if (key && showSnapshot(key, here)) dbg('snapshot for', key);
-  else if (key) dbg('no snapshot for', key);
+  else if (key && showSnapshot(key, here)) {
+    dbg('snapshot for', key);
+    // Its header and place in the panel change with its rows, in this frame:
+    // left to the next read, the header came a frame or two after the rows (live, QA 2026-12-14).
+    showView(key, null);
+  } else if (key) dbg('no snapshot for', key);
   else {
     // View all of a pinned bundle: keep a list on screen while Gmail searches.
     const all = allKeyForHash(to);
-    if (all && !threadInHash(to) && !emailOpen() && showSnapshot(all, here, { viewAll: true })) dbg('snapshot for view all', all);
+    if (all && !threadInHash(to) && !emailOpen() && showSnapshot(all, here, { viewAll: true })) {
+      dbg('snapshot for view all', all);
+      showView(null, all);
+    }
   }
   pollAfterNav();
   seenInView.clear();
@@ -163,6 +177,13 @@ function markNav(to = location.hash) {
 }
 
 let rescan: () => void = () => {};
+
+function showView(key: string | null, all: string | null) {
+  batch(() => {
+    activeKey.value = key;
+    allKey.value = all;
+  });
+}
 
 let snapPoll: ReturnType<typeof setInterval> | undefined;
 let navReady = false;
@@ -329,24 +350,26 @@ function includeMissed(key: string) {
   includeTried.add(tag);
   dbg('bundle search missed', label, missed.map((r) => r.subject));
   const next = [...have, ...missed.map((r) => ({ id: r.id!, subject: r.subject! }))];
-  const reopen = () => {
+  if (missed.length) {
+    // Show them now, by subject: search the bundle again.
+    settings.value = { ...s, include: { ...s.include, [label]: next } };
     const b = bundles.peek().find((x) => x.key === key);
     if (b) go(searchHash(b.query));
-  };
-  if (onMissed) {
-    // Fill the label in on those conversations, so plain label:X finds them.
-    void onMissed(label, next).then((ok) => {
-      const cur = settings.peek();
-      if (ok) {
-        const { [label]: _done, ...rest } = cur.include ?? {};
-        settings.value = { ...cur, include: rest };
-      } else settings.value = { ...cur, include: { ...cur.include, [label]: next } };
-      reopen();
-    });
-    return;
   }
-  settings.value = { ...s, include: { ...s.include, [label]: next } };
-  reopen();
+  /*
+   * Then fill the label in on those conversations, so plain label:X finds
+   * them. It waits for a quiet moment with them on screen and works in
+   * place (lib/keys/relabel): the list stays as it is, nothing searches again.
+   */
+  if (onMissed) {
+    void onMissed(label, next).then((ok) => {
+      if (!ok) return;
+      const cur = settings.peek();
+      const left = (cur.include?.[label] ?? []).filter((t) => !next.some((n) => n.id === t.id));
+      const { [label]: _done, ...rest } = cur.include ?? {};
+      settings.value = { ...cur, include: left.length ? { ...rest, [label]: left } : rest };
+    });
+  }
 }
 
 /*
@@ -779,6 +802,8 @@ export function watchGmail(onChange?: () => void): () => void {
     }
   };
   const onHash = () => {
+    // Gmail went somewhere (a click in Gmail, Back): a bundle the user was passing over goes.
+    endPreview();
     markNav();
     attach();
     schedule();
