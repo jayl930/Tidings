@@ -6,7 +6,7 @@ import { gmailIsDark } from '../../lib/gmail-dom/theme';
 import { findSlot, gmailMain, nudgeGmailLayout } from '../../lib/gmail-dom/layout';
 import { glideSplit } from '../../lib/gmail-dom/splitGlide';
 import { go } from '../../lib/gmail-dom/nav';
-import { emailOpen, installPageStyle, splitPane } from '../../lib/gmail-dom/reader';
+import { emailOpen, emailPane, installPageStyle } from '../../lib/gmail-dom/reader';
 import { dropSnapshot, snapshotUp } from '../../lib/gmail-dom/snapshot';
 import { IN_BUNDLE, PANEL_FOCUS, SKIN, clearPageMarks, installSkin, listCard, setBodyClass, setBundleLabel, syncSearchHint, toolbarAnchor } from '../../lib/gmail-dom/skin';
 import { BundleHeader, shownBundle } from '../../ui/header/BundleHeader';
@@ -191,7 +191,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     s.setProperty('width', `${w}px`);
     s.setProperty('overflow', 'hidden');
     // Opening or closing an email: the layout lands now, the motion follows (splitGlide).
-    if (instant && !overlay && was > 0 && was !== w) glideSplit(host, was, w, w < was ? splitPane() : null);
+    if (instant && !overlay && was > 0 && was !== w) glideSplit(host, was, w, w < was ? emailPane() : null);
     if (overlay) {
       const main = gmailMain();
       const r = main?.getBoundingClientRect();

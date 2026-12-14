@@ -33,9 +33,9 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
     const pane = document.querySelector('div[role=main] .Nu.S3');
     const shown = !!pane && pane.getBoundingClientRect().width > 0;
     const h2 = !!pane?.querySelector('h2.hP');
-    const s = { slot: Math.round(slot.getBoundingClientRect().width), pane: shown ? (h2 ? 'email' : 'blank') : 'none', sized: shown && pane.dataset.w === String(pane.offsetWidth), col: Math.round(slot.nextElementSibling.getBoundingClientRect().left) };
+    const s = { slot: Math.round(slot.getBoundingClientRect().width), pane: shown ? (h2 ? 'email' : 'blank') : 'none', sized: shown && pane.dataset.w === String(pane.offsetWidth), col: Math.round(slot.nextElementSibling.getBoundingClientRect().left), op: shown ? +(+getComputedStyle(pane).opacity).toFixed(2) : null };
     const p = f[f.length - 1];
-    if (!p || p.slot !== s.slot || p.pane !== s.pane || p.sized !== s.sized || p.col !== s.col) f.push({ t: Math.round(performance.now() - t0), ...s });
+    if (!p || p.slot !== s.slot || p.pane !== s.pane || p.sized !== s.sized || p.col !== s.col || p.op !== s.op) f.push({ t: Math.round(performance.now() - t0), ...s });
   });
   ro.observe(probe);
   let n = 0;
@@ -67,6 +67,8 @@ const glide = (frames, name) => {
   if (back) console.log('FAIL', name, 'the list moved back and forth');
 };
 glide(open, 'open');
+// The email fades in as the list glides (it was shown at once live, 2026-12-14: the pane had no width yet).
+if (!open.some((x) => x.pane === 'email' && x.op !== null && x.op < 0.5)) console.log('FAIL the email did not fade in', JSON.stringify(open.map((x) => x.op)));
 await page.waitForTimeout(600);
 const focusIn = await page.evaluate(() => !!document.activeElement?.closest('.Nu.S3'));
 console.log('focus in email', focusIn);
