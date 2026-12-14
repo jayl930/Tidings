@@ -17,6 +17,14 @@ export function splitPane(): HTMLElement | null {
   return p && isVisible(p) ? p : null;
 }
 
+/**
+ * The split pane holding an email, even before Gmail has sized it (in the
+ * frame it shows, its width can still be 0, so splitPane() says none).
+ */
+export function emailPane(): HTMLElement | null {
+  return [...document.querySelectorAll<HTMLElement>(`div[role="main"] ${SPLIT_PANE}`)].find((p) => !!p.querySelector(SUBJECT)) ?? null;
+}
+
 /** The visible subject heading of the open email, if any. */
 function subject(): HTMLElement | null {
   return [...document.querySelectorAll<HTMLElement>(`div[role="main"] ${SUBJECT}`)].find(isVisible) ?? null;
