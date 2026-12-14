@@ -4,8 +4,9 @@ import { ProbeCard } from '../../ui/probe/ProbeCard';
 import { Panel } from '../../ui/panel/Panel';
 import { gmailIsDark } from '../../lib/gmail-dom/theme';
 import { findSlot, gmailMain, nudgeGmailLayout } from '../../lib/gmail-dom/layout';
+import { glideSplit } from '../../lib/gmail-dom/splitGlide';
 import { go } from '../../lib/gmail-dom/nav';
-import { emailOpen, installPageStyle } from '../../lib/gmail-dom/reader';
+import { emailOpen, installPageStyle, splitPane } from '../../lib/gmail-dom/reader';
 import { dropSnapshot, snapshotUp } from '../../lib/gmail-dom/snapshot';
 import { IN_BUNDLE, PANEL_FOCUS, SKIN, clearPageMarks, installSkin, listCard, setBodyClass, setBundleLabel, syncSearchHint, toolbarAnchor } from '../../lib/gmail-dom/skin';
 import { BundleHeader, shownBundle } from '../../ui/header/BundleHeader';
@@ -163,15 +164,17 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   };
 
   let lastW = -1;
+  let lastGlideW = -1;
   let lastAuto = autoRail.peek();
   const layout = () => {
     if (!live) return;
     const w = railMode.value ? RAIL_W : prefs.value.width;
     const auto = autoRail.value;
     const s = host.style;
-    // Opening or closing an email moves the panel in one step: animating it
-    // made Gmail re-wrap the open email on every frame, which read as lag.
-    // Only a manual collapse or resize animates.
+    // Opening or closing an email moves the panel in one step (Gmail lays
+    // out once); glideSplit then moves it with transforms. Animating the
+    // width made Gmail re-wrap the open email on every frame, which read as
+    // lag. A manual collapse or resize animates the width.
     const instant = auto !== lastAuto;
     lastAuto = auto;
     s.setProperty('transition', instant ? 'none' : SLIDE);
@@ -179,9 +182,13 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
       if (lastW !== -1) nudgeGmailLayout();
       lastW = w;
     }
+    const was = lastGlideW;
+    lastGlideW = w;
     s.setProperty('flex', `0 0 ${w}px`);
     s.setProperty('width', `${w}px`);
     s.setProperty('overflow', 'hidden');
+    // Opening or closing an email: the layout lands now, the motion follows (splitGlide).
+    if (instant && !overlay && was > 0 && was !== w) glideSplit(host, was, w, w < was ? splitPane() : null);
     if (overlay) {
       const main = gmailMain();
       const r = main?.getBoundingClientRect();

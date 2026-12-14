@@ -12,7 +12,7 @@
  */
 import { SEL, q, visibleRows } from '../gmail-dom/selectors';
 import { keyOn } from './catalog';
-import { emailOpen, readerRoot, splitPane } from '../gmail-dom/reader';
+import { emailOpen, noteClose, readerRoot, splitPane } from '../gmail-dom/reader';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { archiveBundle, deleteBundle, untickOnReturn } from './bundleArchive';
@@ -66,6 +66,7 @@ function focusInReader(): boolean {
 
 /** Close the open email the way Gmail does (u): back to the list, or empty the split pane. */
 function closeEmail() {
+  noteClose();
   sendPageKey('u', 'KeyU', 85, false, 'body');
   zone.value = 'list';
   setTimeout(focusGmailList, 150);
