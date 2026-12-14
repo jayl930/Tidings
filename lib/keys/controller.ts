@@ -24,7 +24,7 @@ import { HOME_KEY } from '../bundles/group';
 import { isInboxView, keyForHash } from '../gmail-dom/watch';
 import { inTrashOrSpam } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
-import { fillLabel, fillingLabel, swappingLabel, trackInput } from './relabel';
+import { fillDone, fillLabel, fillingLabel, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
 import { restoreDropped } from '../gmail-dom/watch';
 import { homeCursorToTop, homeStep } from '../home/view';
@@ -500,8 +500,26 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    */
   const onBusy = (e: KeyboardEvent) => {
     if (!scanning.peek() || !e.isTrusted || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'Tab' || e.key === 'Shift' || e.key === 'Escape' || e.key.startsWith('F')) return;
-    if (isTypingTarget(e)) return;
+    // A fill has Gmail's label menu open, out of sight, with focus in its
+    // filter box: a key typed then would land there (and Esc would close it).
+    const inFillMenu = fillingLabel() && e.composedPath().some((n) => n instanceof HTMLElement && n.matches('body > div[role="menu"].J-M'));
+    if (!inFillMenu) {
+      if (e.key === 'Tab' || e.key === 'Shift' || e.key === 'Escape' || e.key.startsWith('F')) return;
+      if (isTypingTarget(e)) return;
+    }
+    if (fillingLabel() && e.key === 'l' && !e.shiftKey && keyOn('label')) {
+      // The label picker opens once the fill is done, on the row under the cursor.
+      seen.add(e);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      void fillDone().then(() => {
+        if (emailOpen()) return void openLabelPicker(null);
+        const row = visibleRows().find((r) => r.matches(SEL.cursorRow.join(',')) && !isOut(r)) ?? null;
+        if (row) openLabelPicker(row);
+      });
+      dbg('key l → label picker after the fill');
+      return;
+    }
     /*
      * A label fill takes under a second and happens out of sight (QA
      * 2026-12-14: keys pressed then were lost). Keys for the list wait on

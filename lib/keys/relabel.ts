@@ -85,6 +85,10 @@ async function quietMoment(ready: () => boolean, maxMs = 5 * 60_000): Promise<bo
 let filling = false;
 let swapping = false;
 export const fillingLabel = () => filling;
+let fillEnded: () => void = () => {};
+let fillEnd: Promise<void> = Promise.resolve();
+/** Resolves once the fill under way (if any) is done. */
+export const fillDone = () => (filling ? fillEnd : Promise.resolve());
 export const swappingLabel = () => swapping;
 
 /*
@@ -171,7 +175,12 @@ async function setLabel(label: string, on: boolean): Promise<boolean> {
   return ok;
 }
 
-/** Take the label off the ticked rows and put it back, in one opening of the menu. */
+/**
+ * Take the label off the ticked rows and put it back. Gmail applies a click
+ * at once and closes its menu (live, 2026-12-14): it is put back from the
+ * same menu if it is still open, else from a fresh one. `removed` says the
+ * label may be off, so it is never left that way unchecked.
+ */
 async function swapLabel(label: string): Promise<{ removed: boolean; ok: boolean }> {
   const item = await openMenuItem(label);
   if (!item) {
@@ -179,18 +188,23 @@ async function swapLabel(label: string): Promise<{ removed: boolean; ok: boolean
     return { removed: false, ok: false };
   }
   const state = () => menuItem(label)?.getAttribute('aria-checked');
+  let removed = false;
   shieldOn(true);
   try {
     if (state() === 'true') {
       press(item);
-      if (!(await until(() => state() === 'false', 1500))) {
-        await closeMenu();
-        return { removed: false, ok: false };
-      }
+      removed = true;
+      // Off in the menu, or the menu closed with the click.
+      await until(() => state() !== 'true', 1500);
       await wait(120);
     }
-    press(menuItem(label) ?? item);
-    await until(() => state() === 'true', 1500);
+    let again: HTMLElement | null = menuItem(label) ?? null;
+    if (!again) again = await openMenuItem(label);
+    if (again && again.getAttribute('aria-checked') !== 'true') {
+      press(again);
+      removed = true;
+      await until(() => state() !== 'false', 1500);
+    }
   } finally {
     shieldOn(false);
   }
@@ -200,7 +214,7 @@ async function swapLabel(label: string): Promise<{ removed: boolean; ok: boolean
   const check = await openMenuItem(label);
   const ok = check?.getAttribute('aria-checked') === 'true';
   await closeMenu();
-  return { removed: true, ok };
+  return { removed, ok };
 }
 
 export async function fillLabel(label: string, threads: IncludedThread[]): Promise<boolean> {
@@ -219,6 +233,7 @@ export async function fillLabel(label: string, threads: IncludedThread[]): Promi
   heldView.value = view;
   scanning.value = true;
   filling = true;
+  fillEnd = new Promise((res) => (fillEnded = res));
   pauseNav(true);
   document.body.classList.add(QUIET);
   const name = label.split('/').pop();
@@ -295,6 +310,7 @@ export async function fillLabel(label: string, threads: IncludedThread[]): Promi
     quietToastAfter();
     document.body.classList.remove(QUIET);
     filling = false;
+    fillEnded();
     scanning.value = false;
   }
 }
