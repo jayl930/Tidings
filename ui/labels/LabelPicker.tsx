@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { gmailMain } from '../../lib/gmail-dom/layout';
-import { closeLabelPicker, picker, registerPickerInput, toggleLabel, type PickLabel } from '../../lib/keys/labelPicker';
+import { closeLabelPicker, picker, registerPickerInput, registerPickerKeys, toggleLabel, type PickLabel } from '../../lib/keys/labelPicker';
 
 const CHECK = (
   <svg class="lp-chk" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -75,36 +75,22 @@ export function LabelPicker() {
     setPos(place());
     const focus = () => input.current?.focus({ preventScroll: true });
     focus();
+    // Focus that went to Gmail comes back here, and every key typed while
+    // the picker is open comes to onKey (lib/keys/labelPicker installPickerGuard).
     registerPickerInput(focus);
-    // Gmail's hidden menu takes focus when it opens: bring it back here.
-    const onFocusIn = (e: FocusEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && t.closest?.('[data-gb-labels]')) return;
-      if (t?.matches?.('input.bqf')) requestAnimationFrame(focus);
-    };
-    document.addEventListener('focusin', onFocusIn, true);
+    registerPickerKeys((e, inside) => keyRef.current?.(e, inside));
+    // Anything of Gmail's drawn above the dim (the scrim takes the rest): a press there closes.
     const onDown = (e: PointerEvent) => {
       if (!e.composedPath().some((n) => n instanceof HTMLElement && n.dataset?.gbLabels !== undefined)) void closeLabelPicker();
     };
     document.addEventListener('pointerdown', onDown, true);
-    // Keys typed here are ours alone. Gmail listens above us and sees our
-    // shadow host, not a text field: e or # would act on its list. The text
-    // still goes into the box (only propagation stops, not the default).
-    const mine = (e: Event) => e.composedPath().some((n) => n instanceof HTMLElement && n.dataset?.gbLabels !== undefined);
-    const onKeys = (e: KeyboardEvent) => {
-      if (!mine(e)) return;
-      e.stopImmediatePropagation();
-      if (e.type === 'keydown') keyRef.current?.(e);
-    };
-    for (const t of ['keydown', 'keypress', 'keyup'] as const) window.addEventListener(t, onKeys, true);
     const onResize = () => setPos(place());
     addEventListener('resize', onResize);
     return () => {
       registerPickerInput(null);
-      document.removeEventListener('focusin', onFocusIn, true);
+      registerPickerKeys(null);
       document.removeEventListener('pointerdown', onDown, true);
       removeEventListener('resize', onResize);
-      for (const t of ['keydown', 'keypress', 'keyup'] as const) window.removeEventListener(t, onKeys, true);
     };
   }, [open]);
 
@@ -128,12 +114,33 @@ export function LabelPicker() {
     listRef.current?.querySelector<HTMLElement>(`[data-i="${hi}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [hi]);
 
-  const keyRef = useRef<((e: KeyboardEvent) => void) | null>(null);
-  keyRef.current = p ? (e: KeyboardEvent) => onKey(e) : null;
+  const keyRef = useRef<((e: KeyboardEvent, inside: boolean) => void) | null>(null);
+  keyRef.current = p ? (e: KeyboardEvent, inside: boolean) => onKey(e, inside) : null;
   if (!p) return null;
 
-  const onKey = (e: KeyboardEvent) => {
+  const onKey = (e: KeyboardEvent, inside: boolean) => {
     if (e.isComposing) return; // Korean input: Enter ends the syllable, not a pick
+    if (!inside) {
+      // Focus was somewhere else for a moment (it is on its way back): the
+      // key still belongs here, never to the list behind.
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.length === 1) {
+        e.preventDefault();
+        setQ((v) => v + e.key);
+        setHi(0);
+        return;
+      }
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        setQ((v) => v.slice(0, -1));
+        setHi(0);
+        return;
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Enter', 'Escape', 'Tab'].includes(e.key)) {
+        e.preventDefault();
+        return;
+      }
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setHi((h) => Math.min(order.length - 1, h + 1));
@@ -178,7 +185,8 @@ export function LabelPicker() {
   const ctx = p.many > 1 ? `${p.many} conversations` : p.subject;
   return (
     <div class="lp-wrap">
-      <div class="lp-scrim" />
+      {/* The dim takes the pointer: a click on it closes the picker and never reaches the mail behind. */}
+      <div class="lp-scrim" onClick={() => void closeLabelPicker()} />
       <div class="lp" role="dialog" aria-label="Labels" style={{ left: `${pos.left}px`, top: `${pos.top}px` }}>
         <div class="lp-h">
           {TAG}

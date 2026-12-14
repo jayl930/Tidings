@@ -13,7 +13,7 @@ import { BundleHeader, shownBundle } from '../../ui/header/BundleHeader';
 import { setOnMutation, watchGmail } from '../../lib/gmail-dom/watch';
 import { startOnHome } from '../../lib/gmail-dom/startHome';
 import { installKeyLayer } from '../../lib/keys/controller';
-import { closeLabelPicker } from '../../lib/keys/labelPicker';
+import { closeLabelPicker, installPickerGuard } from '../../lib/keys/labelPicker';
 import { hookGmailRefresh } from '../../lib/keys/inboxScan';
 import { accountKey, loadAndPersist } from '../../lib/persist';
 import { persistLabelLog } from '../../lib/labelLog';
@@ -39,6 +39,8 @@ export default defineContentScript({
   runAt: 'document_idle',
 
   async main(ctx) {
+    // First of all our key listeners: while the label picker is open, every key is its own.
+    ctx.onInvalidated(installPickerGuard());
     // Gmail builds its UI after load; wait for the main area.
     await waitFor(() => document.querySelector('div[role="main"]'), 60000);
     await waitFor(() => (/@/.test(document.title) ? true : null), 5000);
