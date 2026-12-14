@@ -38,7 +38,7 @@ Runs entirely in your browser: no sign-up, no server, no Gmail API. [Privacy pol
 <td><b>Fly through mail with arrow keys.</b> Bundles, list and email, all without touching the mouse.</td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/shot-4-inbox-zero.png" alt="Inbox zero after clearing bundles with Shift+E"></td>
+<td><img src="docs/screenshots/shot-4-inbox-zero.png" alt="Inbox zero after clearing bundles with e"></td>
 <td><img src="docs/screenshots/shot-5-private.png" alt="Private by design: everything happens inside your Gmail tab"></td>
 </tr>
 <tr>
@@ -67,8 +67,8 @@ Tidings is coming to the Chrome Web Store. Until then, download `tidings-main.zi
 | List | ← | Go to the bundles panel |
 | List | e | Archive the email under the cursor (Gmail alone needs `x` first). In Home, a label or a search the row stays and only its Inbox chip goes |
 | List or open email | d / `#` | Move the email under the cursor (or the open one) to Trash. Gmail's own `d` (compose in a new tab) never runs |
-| List, open email or panel | Shift+E | Archive the whole bundle (one page, up to 50): its rows slide out, the bundle folds out of the panel, and the next bundle with mail rises in. Gmail's Undo / `z` brings it back |
-| List, open email or panel | Shift+D | Same, but moves the bundle's mail to Trash (for newsletters and ads). Undo / `z` brings it back |
+| Panel | e | Archive the whole bundle under the cursor (one page, up to 50): its rows slide out, the bundle folds out of the panel, and the next bundle with mail rises in. Gmail's Undo / `z` brings it back |
+| Panel | d | Same, but moves the bundle's mail to Trash (for newsletters and ads). Undo / `z` brings it back |
 | List or open email | l | Labels: a box opens over the list for the mail under the cursor (no tick needed), the ticked mails, or the open email. Type to find a label, Enter adds or takes it off at once, Esc closes |
 | Pinned bundle | Shift+V | View all: every conversation with the bundle's label, archived ones too, in Gmail's own pages. The header says "All mail" and hides Archive all / Trash all. Shift+V or "Inbox only" goes back |
 | Panel | r | Refresh: ask Gmail for new mail and re-read every inbox page. Gmail's own refresh button above the list does the same |
@@ -130,7 +130,7 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
 
 - Listen after Gmail (window, bubble phase). Claim a key in the capture phase
   only where Gmail would misuse it (← → ↑ ↓ Esc on the list and open email,
-  e, #, l, Shift+E and Shift+D in the list), never in fields, menus or dialogs.
+  e, d, # and l in the list; Shift+E / Shift+D are swallowed so Gmail never reads them as e), never in fields, menus or dialogs.
 - Never act inside text fields, compose, search, menus or dialogs.
 - Never reorder or hide Gmail's rows.
 

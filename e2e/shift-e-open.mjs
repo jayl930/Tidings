@@ -1,6 +1,6 @@
-// Shift+E with an email open archives the whole bundle and moves on
-// (QA 2026-12-11: in full view focus sits on Gmail's scroller around the
-// main area, and Gmail took Shift+E as a plain e on the open email).
+// Shift+E is gone (Jay 2026-12-14). With an email open it must do nothing:
+// no bundle cleared, and Gmail never sees it (QA 2026-12-11: in full view
+// focus sits on Gmail's scroller, and Gmail took Shift+E as a plain e).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -31,8 +31,8 @@ const hash = await page.evaluate(() => decodeURIComponent(location.hash));
 const after = await panel();
 const keys = await page.evaluate(() => (window.__keys || []).filter((k) => /^[eE]:69:true$/.test(k)).length);
 console.log('before', before, '| after', after, '| hash', hash, '| trusted e reached the page', keys);
-if (/Newsletters: [1-9]/.test(after)) console.log('FAIL Newsletters should be archived');
-if (hash.includes('newsletters')) console.log('FAIL should move on to the next bundle');
+if (before !== after) console.log('FAIL Shift+E changed the bundles');
+if (!hash.includes('newsletters')) console.log('FAIL Shift+E moved away from the bundle');
 if (keys) console.log('FAIL Gmail saw the Shift+E');
 console.log('errors', errs);
 await ctx.close();

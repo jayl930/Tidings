@@ -76,8 +76,22 @@ export function mainAncestry(): { el: string; display: string; dir: string; left
  * 160ms width transition.
  */
 let nudgeTimer: ReturnType<typeof setTimeout> | undefined;
+let nudgeQueued = false;
 export function nudgeGmailLayout() {
-  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  /*
+   * In this frame, before it paints: Gmail sizes its panes synchronously on
+   * resize. Sent a frame later (a rAF), the pane showed first at the old
+   * sizes and the email re-wrapped in the next frame, after a 140ms Gmail
+   * frame: two visible jumps for one open (QA 2026-12-14, right split).
+   * Several calls in one task send one resize.
+   */
+  if (!nudgeQueued) {
+    nudgeQueued = true;
+    queueMicrotask(() => {
+      nudgeQueued = false;
+      window.dispatchEvent(new Event('resize'));
+    });
+  }
   clearTimeout(nudgeTimer);
   nudgeTimer = setTimeout(() => window.dispatchEvent(new Event('resize')), 220);
 }
