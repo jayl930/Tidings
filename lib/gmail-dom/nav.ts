@@ -82,6 +82,7 @@ export function cleanHash(hash: string): string {
 
 export function go(hash: string): void {
   hash = cleanHash(hash);
+  endPreview();
   // Any other navigation wins over a click still waiting its turn.
   if (pending && pending.hash !== hash) dropPending();
   if (location.hash === hash) return;
@@ -125,6 +126,7 @@ export const pendingKey = () => pending?.key ?? null;
 /** Go to a bundle the user picked: now, or as soon as Gmail has the list it is loading. */
 export function goBundle(hash: string, key: string): void {
   hash = cleanHash(hash);
+  endPreview();
   if (pending?.hash === hash) return;
   if (hooks && location.hash !== hash && hooks.loading()) {
     dropPending();
@@ -135,6 +137,30 @@ export function goBundle(hash: string, key: string): void {
     }
   }
   go(hash);
+}
+
+/*
+ * Arrow keys in the panel (QA 2026-12-14). Gmail is sent to a bundle only
+ * once the user stops on it (200ms), or every step would run a search. The
+ * highlight moved at once, but the rows and header came with Gmail's list,
+ * ~225ms later: each step was two ticks. Now each step shows its bundle at
+ * once (its snapshot, its header), and Gmail follows when the user stops.
+ */
+let previewing = false;
+/** Show a bundle the user is passing over, without sending Gmail there. */
+export function previewBundle(hash: string, key: string): void {
+  hash = cleanHash(hash);
+  if (!hooks) return;
+  dropPending();
+  endPreview();
+  if (location.hash === hash) return; // its own list is on screen
+  previewing = hooks.hold(key, hash);
+}
+/** Stop showing a passed-over bundle (Gmail went somewhere, or the user picked one). */
+export function endPreview(): void {
+  if (!previewing) return;
+  previewing = false;
+  hooks?.release();
 }
 
 /** Gmail has the list it was loading: send it to the waiting bundle, if any. */
