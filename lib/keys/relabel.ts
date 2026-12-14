@@ -71,7 +71,7 @@ export function trackInput() {
   addEventListener('hashchange', () => (lastInput = Date.now()));
 }
 const still = () =>
-  Date.now() - lastInput >= QUIET_MS && !scanning.peek() && !emailOpen() && !listLoading() && !snapshotUp() && !menuOpen() && visibleRows().length > 0;
+  Date.now() - lastInput >= QUIET_MS && !scanning.peek() && !emailOpen() && !listLoading() && !snapshotUp() && !menuOpen() && !document.body.classList.contains('gb-lp') /* our label picker (l) is up */ && visibleRows().length > 0;
 async function quietMoment(ready: () => boolean, maxMs = 5 * 60_000): Promise<boolean> {
   const end = Date.now() + maxMs;
   while (Date.now() < end) {
