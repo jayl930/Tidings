@@ -2,7 +2,7 @@ import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useSignal, useSignalEffect } from '@preact/signals';
 import type { Bundle } from '../../lib/bundles/group';
-import { go, goBundle, searchHash } from '../../lib/gmail-dom/nav';
+import { endPreview, go, goBundle, previewBundle, searchHash } from '../../lib/gmail-dom/nav';
 import { openCompose } from '../../lib/gmail-dom/compose';
 import { focusGmailList } from '../../lib/keys/controller';
 import { archiveBundle, deleteBundle } from '../../lib/keys/bundleArchive';
@@ -77,7 +77,14 @@ export function Panel() {
    */
   const holdUntil = useRef(0);
   useEffect(() => {
-    const onPointer = () => (holdUntil.current = 0);
+    const onPointer = (e: PointerEvent) => {
+      holdUntil.current = 0;
+      // A click elsewhere while passing over bundles: stay where Gmail is, don't go on.
+      if (listRef.current && !e.composedPath().includes(listRef.current)) {
+        clearTimeout(navTimer.current);
+        endPreview();
+      }
+    };
     const onFocusIn = (e: FocusEvent) => {
       const list = listRef.current;
       if (!list || Date.now() > holdUntil.current) return;
@@ -130,6 +137,8 @@ export function Panel() {
     cursor.value = b.key;
     holdUntil.current = Date.now() + 2500;
     clearTimeout(navTimer.current);
+    // Its rows and header show now, with the highlight; Gmail follows when the user stops.
+    previewBundle(searchHash(b.query), b.key);
     navTimer.current = setTimeout(() => {
       holdUntil.current = Date.now() + 2500;
       open(b);

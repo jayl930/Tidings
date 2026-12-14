@@ -82,6 +82,7 @@ export function cleanHash(hash: string): string {
 
 export function go(hash: string): void {
   hash = cleanHash(hash);
+  endPreview();
   // Any other navigation wins over a click still waiting its turn.
   if (pending && pending.hash !== hash) dropPending();
   if (location.hash === hash) return;
@@ -125,8 +126,11 @@ export const pendingKey = () => pending?.key ?? null;
 /** Go to a bundle the user picked: now, or as soon as Gmail has the list it is loading. */
 export function goBundle(hash: string, key: string): void {
   hash = cleanHash(hash);
+  // Back on the list under a label fill: its copy stays up until the fill is done.
+  if (paused && previewing && previewHash === hash && location.hash === hash) return;
+  endPreview();
   if (pending?.hash === hash) return;
-  if (hooks && location.hash !== hash && hooks.loading()) {
+  if (hooks && location.hash !== hash && (paused || hooks.loading())) {
     dropPending();
     // Only when the bundle can be shown meanwhile: never a header over another bundle's rows.
     if (hooks.hold(key, hash)) {
@@ -137,9 +141,55 @@ export function goBundle(hash: string, key: string): void {
   go(hash);
 }
 
+/*
+ * Arrow keys in the panel (QA 2026-12-14). Gmail is sent to a bundle only
+ * once the user stops on it (200ms), or every step would run a search. The
+ * highlight moved at once, but the rows and header came with Gmail's list,
+ * ~225ms later: each step was two ticks. Now each step shows its bundle at
+ * once (its snapshot, its header), and Gmail follows when the user stops.
+ */
+let previewing = false;
+let previewHash = '';
+/** Show a bundle the user is passing over, without sending Gmail there. */
+export function previewBundle(hash: string, key: string): void {
+  hash = cleanHash(hash);
+  if (!hooks) return;
+  dropPending();
+  endPreview();
+  // Its own list is on screen, unless a label fill has rows ticked under a copy.
+  if (location.hash === hash && !paused) return;
+  previewHash = hash;
+  previewing = hooks.hold(key, hash);
+}
+/** Stop showing a passed-over bundle (Gmail went somewhere, or the user picked one). */
+export function endPreview(): void {
+  if (!previewing) return;
+  previewing = false;
+  hooks?.release();
+}
+
+/*
+ * A label fill (lib/keys/relabel) has Gmail's label menu open on ticked
+ * rows for a moment, under a copy of the list. A bundle picked meanwhile
+ * shows at once and waits its turn, as it does while Gmail loads: Gmail
+ * goes there once the fill is done, never halfway through taking a label
+ * off and putting it back.
+ */
+let paused = false;
+export function pauseNav(on: boolean): void {
+  paused = on;
+  // Passed back over the bundle Gmail is on: its list takes over again.
+  if (!on && previewing && previewHash === location.hash) endPreview();
+}
+
+/** The user went somewhere else themselves: a bundle waiting its turn no longer goes. */
+export function cancelPending(): void {
+  dropPending();
+}
+
 /** Gmail has the list it was loading: send it to the waiting bundle, if any. */
 export function flushPending() {
-  if (!pending) return;
+  if (!pending || paused) return;
   const { hash } = pending;
   dropPending();
   go(hash);
