@@ -67,6 +67,8 @@ export function Panel() {
   const cursor = useSignal<string | null>(activeKey.value);
   const listRef = useRef<HTMLDivElement>(null);
   const navTimer = useRef<ReturnType<typeof setTimeout>>();
+  // The bundle an arrow key moved to, until Gmail is sent there.
+  const navWaiting = useRef<Bundle | null>(null);
   const [focused, setFocused] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [more, setMore] = useState(false);
@@ -82,6 +84,7 @@ export function Panel() {
       // A click elsewhere while passing over bundles: stay where Gmail is, don't go on.
       if (listRef.current && !e.composedPath().includes(listRef.current)) {
         clearTimeout(navTimer.current);
+        navWaiting.current = null;
         endPreview();
       }
     };
@@ -137,9 +140,12 @@ export function Panel() {
     cursor.value = b.key;
     holdUntil.current = Date.now() + 2500;
     clearTimeout(navTimer.current);
+    navWaiting.current = null;
     // Its rows and header show now, with the highlight; Gmail follows when the user stops.
     previewBundle(searchHash(b.query), b.key);
+    navWaiting.current = b;
     navTimer.current = setTimeout(() => {
+      navWaiting.current = null;
       holdUntil.current = Date.now() + 2500;
       open(b);
     }, 200);
@@ -150,6 +156,7 @@ export function Panel() {
     dbg('enter', cursor.value, 'active', activeKey.value);
     if (!b) return;
     clearTimeout(navTimer.current);
+    navWaiting.current = null;
     holdUntil.current = 0;
     if (activeKey.value !== b.key) open(b);
     focusGmailList();
@@ -239,10 +246,20 @@ export function Panel() {
         });
         return;
       }
-      case 'r':
+      case 'r': {
         handled();
-        if (keyOn('refresh')) void refreshBundles();
+        if (!keyOn('refresh')) return;
+        // r right after an arrow key: go to that bundle now and refresh once it is in,
+        // or the bundle would go there halfway through the read (QA 2026-12-14, D49).
+        const waiting = navWaiting.current;
+        if (waiting) {
+          clearTimeout(navTimer.current);
+          navWaiting.current = null;
+          open(waiting);
+        }
+        void refreshBundles({ settle: !!waiting });
         return;
+      }
       case 'S':
       case 's':
         // Gmail would star its own cursor row while the user looks at the panel.
@@ -344,6 +361,7 @@ export function Panel() {
                 onClick={() => {
                   cursor.value = b.key;
                   clearTimeout(navTimer.current);
+                  navWaiting.current = null;
                   open(b);
                   focusGmailList();
                 }}

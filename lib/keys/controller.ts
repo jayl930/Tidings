@@ -500,6 +500,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * keys would navigate away mid-read (QA 2026-12-11). Drop shortcut keys
    * until it is done; it takes a few seconds and shows a note.
    */
+  const PANEL_MOVES = new Set(['ArrowUp', 'ArrowDown', 'j', 'k', 'Home', 'End']);
   const onBusy = (e: KeyboardEvent) => {
     if (!scanning.peek() || !e.isTrusted || e.ctrlKey || e.metaKey || e.altKey) return;
     // A fill has Gmail's label menu open, out of sight, with focus in its
@@ -528,6 +529,11 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
      * the copy of it (onHold) and run after; in the panel a bundle picked
      * shows at once and Gmail goes there after. Not while the label is off.
      */
+    /*
+     * Refresh: moving through the panel's bundles stops the read and shows
+     * the bundle, as a click does (QA 2026-12-14, D19: they were dropped).
+     */
+    if (!fillingLabel() && PANEL_MOVES.has(e.key) && e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return;
     if (fillingLabel() && !swappingLabel()) {
       if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return;
       if (snapshotUp() && HOLD.has(e.key) && !((e.key === 'D' || e.key === 'E') && !e.shiftKey)) return;
