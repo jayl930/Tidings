@@ -80,8 +80,30 @@ export function cleanHash(hash: string): string {
   return hash;
 }
 
+/*
+ * Refresh (lib/keys/inboxScan) reads the inbox pages under a frozen copy of
+ * the list. A bundle the user picks meanwhile, or passes over with the arrow
+ * keys, wins: the read stops where it is and the user's view shows (QA
+ * 2026-12-14, D46 D19: the click was overridden and the old copy stayed).
+ */
+let userNav: ((hash: string) => void) | null = null;
+let ownNav = false;
+export function onUserNav(fn: ((hash: string) => void) | null): void {
+  userNav = fn;
+}
+/** A navigation of the page read itself, which is not the user's. */
+export function goOwn(hash: string): void {
+  ownNav = true;
+  try {
+    go(hash);
+  } finally {
+    ownNav = false;
+  }
+}
+
 export function go(hash: string): void {
   hash = cleanHash(hash);
+  if (!ownNav) userNav?.(hash);
   endPreview();
   // Any other navigation wins over a click still waiting its turn.
   if (pending && pending.hash !== hash) dropPending();
@@ -126,6 +148,7 @@ export const pendingKey = () => pending?.key ?? null;
 /** Go to a bundle the user picked: now, or as soon as Gmail has the list it is loading. */
 export function goBundle(hash: string, key: string): void {
   hash = cleanHash(hash);
+  userNav?.(hash);
   // Back on the list under a label fill: its copy stays up until the fill is done.
   if (paused && previewing && previewHash === hash && location.hash === hash) return;
   endPreview();
@@ -154,6 +177,7 @@ let previewHash = '';
 export function previewBundle(hash: string, key: string): void {
   hash = cleanHash(hash);
   if (!hooks) return;
+  userNav?.(hash);
   dropPending();
   endPreview();
   // Its own list is on screen, unless a label fill has rows ticked under a copy.
