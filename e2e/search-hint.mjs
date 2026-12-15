@@ -40,5 +40,32 @@ if (focused.clear !== 'visible') console.log('FAIL the clear button should come 
 await page.evaluate(() => document.activeElement.blur());
 const back = await look();
 if (back.hint !== '"Ask Gmail"') console.log('FAIL the box should read empty again after leaving it');
+
+// First load (Jay, 2026-12-15): Gmail's top bar is laid out after the bundle opens.
+// The input is measured while still small, then takes its real size (46px, like
+// Gmail's): the hint must follow it, not keep the first size ("Ask Gmail" sat high).
+const late = fixture
+  .replace('style="position:absolute;top:0;left:0;height:20px;', 'id="qin" style="position:absolute;top:0;left:0;height:20px;')
+  .replace('</body>', '<script>setTimeout(() => { document.getElementById("qin").style.height = "46px"; }, 2500);</script></body>');
+await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: late }));
+const p2 = await ctx.newPage();
+p2.on('pageerror', e => errs.push(String(e)));
+await p2.goto('https://mail.google.com/mail/u/0/#inbox');
+await p2.waitForTimeout(2000);
+const geo = () => p2.evaluate(() => {
+  const q = document.querySelector('input[name="q"]');
+  const box = q.parentElement;
+  const a = getComputedStyle(box, '::after');
+  const qr = q.getBoundingClientRect(), br = box.getBoundingClientRect();
+  return { shown: q.offsetParent !== null, hint: a.content, hintTop: parseFloat(a.top) || 0, hintH: parseFloat(a.height) || 0, inputTop: Math.round(qr.top - br.top), inputH: q.offsetHeight };
+});
+const before = await geo();
+console.log('late before', JSON.stringify(before));
+await p2.waitForTimeout(2500);
+const after = await geo();
+console.log('late after', JSON.stringify(after));
+if (!after.shown) console.log('FAIL the late search box never showed');
+if (after.hint !== '"Ask Gmail"') console.log('FAIL the late box should read Gmail\'s placeholder');
+if (after.hintH !== after.inputH || after.hintTop !== after.inputTop) console.log('FAIL the hint must sit on the input once it is laid out (hint ' + after.hintTop + '+' + after.hintH + ', input ' + after.inputTop + '+' + after.inputH + ')');
 console.log('errors', errs);
 await ctx.close();

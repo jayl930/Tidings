@@ -386,9 +386,11 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   fx(() => setBodyClass(PANEL_FOCUS, zone.value === 'panel'));
   fx(() => {
     header.shadowHost.dataset.theme = dark.value ? 'dark' : 'light';
-    syncSearchHint(); // Gmail's placeholder colour follows its theme
+    syncSearchHint(true); // Gmail's placeholder colour follows its theme
   });
   every(placeHeader, 700);
+  // Gmail's search box settles late on first load: keep the hint on the input (see syncSearchHint).
+  every(() => { if (live && document.body.classList.contains(IN_BUNDLE)) syncSearchHint(); }, 700);
   // Follow Gmail's container swap in the same frame: only when the header has dropped out of view.
   setOnMutation(() => {
     if (hdrHost.style.display === 'none') {

@@ -92,7 +92,7 @@ body.${IN_BUNDLE} div[role="main"] tr.zA .brd { display: none !important; }
 body.${IN_BUNDLE} form:has(input[name="q"]):not(:focus-within) input[name="q"] { color: transparent !important; }
 body.${IN_BUNDLE} form:has(input[name="q"]):not(:focus-within) > button:nth-last-of-type(2) { visibility: hidden !important; }
 body.${IN_BUNDLE} form:not(:focus-within) div:has(> input[name="q"]) { position: relative; }
-body.${IN_BUNDLE} form:not(:focus-within) div:has(> input[name="q"])::after { content: var(--gb-q-hint); position: absolute; top: 0; left: 0; right: 0; height: var(--gb-q-hint-h, 20px); line-height: var(--gb-q-hint-h, 20px); font: inherit; font-size: 16px; color: var(--gb-q-hint-c, #5e5e5e); pointer-events: none; white-space: nowrap; overflow: hidden; } /* Gmail's input is absolute in a 0px-high box: size the hint like the input */
+body.${IN_BUNDLE} form:not(:focus-within) div:has(> input[name="q"])::after { content: var(--gb-q-hint); position: absolute; top: var(--gb-q-hint-y, 0px); left: 0; right: 0; height: var(--gb-q-hint-h); line-height: var(--gb-q-hint-h); font: inherit; font-size: 16px; color: var(--gb-q-hint-c, #5e5e5e); pointer-events: none; white-space: nowrap; overflow: hidden; } /* Gmail's input is absolute in a 0px-high box: the hint takes the input's own top and height, and shows only once they are measured */
 /* Gmail's "Some messages in Trash or Spam match your search. View messages": not in our views.
    Hidden but still laid out: the watcher reads this cell as "search finished, nothing in the inbox". */
 body.${IN_BUNDLE} div[role="main"] tr.TD:has(td.TC .ahf) { visibility: hidden !important; }
@@ -147,6 +147,7 @@ export function clearPageMarks() {
   document.documentElement.style.removeProperty('--gb-q-hint');
   document.documentElement.style.removeProperty('--gb-q-hint-c');
   document.documentElement.style.removeProperty('--gb-q-hint-h');
+  document.documentElement.style.removeProperty('--gb-q-hint-y');
   const ours = (c: string) => c.startsWith('gb-') || c.startsWith('gbh-');
   for (const el of [document.body, ...document.querySelectorAll<HTMLElement>('[class*="gb-"], [class*="gbh-"]')]) {
     const drop = [...el.classList].filter(ours);
@@ -154,17 +155,30 @@ export function clearPageMarks() {
   }
 }
 
-/** Gmail's own placeholder text and colour, for the empty-looking search box in a bundle. */
-export function syncSearchHint() {
+/**
+ * Gmail's own placeholder text and colour, for the empty-looking search box in a bundle.
+ * The hint copies the input's top and height. On first load Gmail's top bar is
+ * still being laid out when a bundle opens (the input is not there, or not yet
+ * its final size), and a guessed 20px drew "Ask Gmail" ~13px above the box's
+ * middle until the next bundle change (Jay, 2026-12-15). So the hint has no
+ * height, and shows nothing, until the input is measured, and the periodic
+ * check (index.tsx) measures again until the numbers hold.
+ */
+export function syncSearchHint(colour = false) {
   const q = [...document.querySelectorAll<HTMLInputElement>('input[name="q"]')].find((i) => i.offsetParent !== null);
-  if (!q?.placeholder) return;
+  if (!q?.placeholder || q.offsetHeight < 10) return;
   const root = document.documentElement.style;
+  const set = (k: string, v: string) => { if (root.getPropertyValue(k) !== v) root.setProperty(k, v); };
+  set('--gb-q-hint-h', `${q.offsetHeight}px`);
+  // The hint hangs on the input's parent box: its top relative to that box.
+  const box = q.parentElement;
+  if (box) set('--gb-q-hint-y', `${Math.round(q.getBoundingClientRect().top - box.getBoundingClientRect().top)}px`);
   const text = JSON.stringify(q.placeholder);
-  if (root.getPropertyValue('--gb-q-hint') !== text) root.setProperty('--gb-q-hint', text);
-  const h = `${q.offsetHeight || 20}px`;
-  if (root.getPropertyValue('--gb-q-hint-h') !== h) root.setProperty('--gb-q-hint-h', h);
-  const c = getComputedStyle(q, '::placeholder').color;
-  if (c && root.getPropertyValue('--gb-q-hint-c') !== c) root.setProperty('--gb-q-hint-c', c);
+  if (colour || root.getPropertyValue('--gb-q-hint') !== text) {
+    const c = getComputedStyle(q, '::placeholder').color;
+    if (c) set('--gb-q-hint-c', c);
+  }
+  set('--gb-q-hint', text);
 }
 
 export function setBodyClass(cls: string, on: boolean) {
