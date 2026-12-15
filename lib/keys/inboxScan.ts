@@ -4,7 +4,7 @@
  * address from a frame, and refuses to run in a sandboxed one. So flip
  * through the pages in this tab behind a note, then go back.
  */
-import { cleanHash, go } from '../gmail-dom/nav';
+import { cleanHash, goOwn, onUserNav, pendingKey } from '../gmail-dom/nav';
 import { visibleRows } from '../gmail-dom/selectors';
 import { CATEGORY_TABS, inboxHasTabs, inboxTab, isInboxView, listHash, listLoading } from '../gmail-dom/watch';
 import { activeKey, allKey, heldView, inboxTotal, scanning, shownKey } from '../state';
@@ -59,23 +59,72 @@ function syncAnswered() {
 
 const listSig = () => visibleRows().map((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') + (r.classList.contains('zE') ? 'u' : '')).join('|');
 
+/** A hash the page read goes to itself: the inbox pages and its tabs. */
+const scanHash = (h: string) => /^#inbox(\/p\d+)?$/.test(h) || /^#category\/[^/]+(\/p\d+)?$/.test(h);
+
+/** Stops the page read that is running, if any: the user went somewhere. */
+let stopScan: (() => void) | null = null;
+
 /**
  * Read every inbox page (and with refresh, ask Gmail for new mail first),
  * behind a note, then go back to where the user was.
+ *
+ * The user may go somewhere meanwhile (a bundle clicked, or passed over with
+ * the arrow keys, or a Gmail link): the read stops at once, the frozen copy
+ * goes, and their view shows. It used to go back to where it started and
+ * leave the copy of the old list up over the real one (QA 2026-12-14, D46).
  */
-export async function scanInbox(opts: { refresh?: boolean } = {}): Promise<number | null> {
+export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => boolean; stop: () => void }; settle?: boolean } = {}): Promise<number | null> {
   if (scanning.peek()) return null;
   scanning.value = true;
-  // A list Gmail widened to Trash and Spam comes back as the normal search.
-  const back = cleanHash(location.hash || '#inbox');
   let hidden = false;
   let handedOff = false;
   let frozen = false;
+  let stopped = false;
+  // Show the bundles as the list stands again (copy down, highlight and header free).
+  const unfreeze = (swapped: boolean) => {
+    if (!frozen) return;
+    frozen = false;
+    holdSnapshot(false);
+    if (swapped) dropSnapshot(true);
+    heldView.value = null;
+    document.body.classList.remove('gb-refreshing');
+    refreshSpinner(false);
+  };
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    stopScan = null;
+    dbg('scan: stopped, the user went elsewhere');
+    if (frozen) {
+      // A copy the user's view replaces now (a bundle's preview), or Gmail's list as it is.
+      holdSnapshot(false);
+      dropSnapshot(false);
+      unfreeze(false);
+    }
+    if (hidden) {
+      hidden = false;
+      rowsIn();
+    }
+    refreshSpinner(false);
+    scanning.value = false;
+  };
+  stopScan = stop;
+  // Where the read itself sent Gmail last; any other address is the user's.
+  let expected = '';
+  const step = (h: string) => {
+    expected = cleanHash(h);
+    goOwn(h);
+  };
+  const onHash = () => {
+    if (location.hash !== expected && !scanHash(location.hash)) stop();
+  };
+  let back = '';
   // The list stays as it is while the pages are read under a copy of it,
   // with the header and the panel highlight held on the same view. Only if it can't be copied do the rows go out
   // behind a note, as before.
   const hide = async (text: string) => {
-    if (frozen) return;
+    if (frozen || stopped) return;
     if (hidden) return setNoteText(text);
     const view = { key: activeKey.peek(), all: allKey.peek() };
     // Gmail redraws rows as the refresh button is pressed: sort Home's fresh rows
@@ -90,85 +139,108 @@ export async function scanInbox(opts: { refresh?: boolean } = {}): Promise<numbe
     }
     hidden = true;
     await rowsOut(visibleRows());
-    showNote(text, '');
+    if (!stopped) showNote(text, '');
   };
   try {
+    // A bundle picked just before (r right after an arrow key): let its list come in first (D49).
+    // The spinner answers r at once; the copy goes up once the list is in.
+    if (opts.settle) refreshSpinner(true);
+    if (opts.settle) await until(() => stopped || (!pendingKey() && !snapshotUp() && !listLoading() && visibleRows().length > 0), 4000);
+    if (stopped) return null;
+    // A list Gmail widened to Trash and Spam comes back as the normal search.
+    back = cleanHash(location.hash || '#inbox');
+    expected = back;
+    window.addEventListener('hashchange', onHash);
     if (opts.refresh) await hide('Refreshing bundles…');
-    if (!onPage(1)()) {
-      go('#inbox');
-      if (!(await until(onPage(1), 6000))) return null;
+    // Gmail's own refresh button was clicked: the spinner is up, let its answer come in first.
+    if (opts.sync) {
+      await until(() => stopped || opts.sync!.done(), 2500);
+      opts.sync.stop();
     }
-    if (opts.refresh) {
+    if (stopped) return null;
+    if (!onPage(1)()) {
+      step('#inbox');
+      if (!(await until(() => stopped || onPage(1)(), 6000)) || stopped) return null;
+    } else if (opts.refresh && !opts.sync) {
       const before = listSig();
       const answered = syncAnswered();
       if (clickGmailRefresh()) {
         // Gmail asks the server (/sync/…, ~0.4s) and redraws the list if
         // anything changed. Stop waiting once it has answered, rather than
         // waiting out a fixed time for a change that may never come.
-        await until(() => listSig() !== before || answered.done(), 2500);
+        await until(() => stopped || listSig() !== before || answered.done(), 2500);
         answered.stop();
-        if (listSig() === before) await until(() => listSig() !== before, 120);
-      }
+        if (listSig() === before && !stopped) await until(() => listSig() !== before, 120);
+      } else answered.stop();
     }
+    if (stopped) return null;
     await wait(60); // let the panel read page 1 and Gmail's pager
+    if (stopped) return null;
     const t = inboxTotal.peek();
     const size = t?.pageSize ?? 50;
     const pages = t?.total != null ? Math.min(MAX_PAGES, Math.ceil(t.total / size)) : MAX_PAGES;
     let read = 1;
     if (pages > 1) {
       await hide(`Reading inbox page 2${t?.total != null ? ` of ${pages}` : ''}…`);
-      for (let p = 2; p <= pages; p++) {
+      for (let p = 2; p <= pages && !stopped; p++) {
         setNoteText(`Reading inbox page ${p}${t?.total != null ? ` of ${pages}` : ''}…`);
-        go(`#inbox/p${p}`);
-        if (!(await until(onPage(p), 8000))) break;
+        step(`#inbox/p${p}`);
+        if (!(await until(() => stopped || onPage(p)(), 8000)) || stopped) break;
         await wait(150);
+        if (stopped) break;
         read = p;
         // "of many": stop at the first page that isn't full.
         if (visibleRows().length < size) break;
       }
     }
     // Inbox tabs: Primary was the inbox above; each other tab lists only its own mail.
-    if (inboxHasTabs()) {
+    if (inboxHasTabs() && !stopped) {
       for (const tab of CATEGORY_TABS) {
         await hide(`Reading ${tab}…`);
         setNoteText(`Reading ${tab}…`);
-        for (let p = 1; p <= MAX_PAGES; p++) {
-          go(p === 1 ? `#category/${tab}` : `#category/${tab}/p${p}`);
-          if (!(await until(onTab(tab, p), 4000))) break;
+        for (let p = 1; p <= MAX_PAGES && !stopped; p++) {
+          step(p === 1 ? `#category/${tab}` : `#category/${tab}/p${p}`);
+          if (!(await until(() => stopped || onTab(tab, p)(), 4000)) || stopped) break;
           await wait(150);
+          if (stopped) break;
           read++;
           if (visibleRows().length < size) break;
         }
+        if (stopped) break;
       }
     }
+    if (stopped) return null;
     dbg('scan: read pages', read, opts.refresh ? '(refresh)' : '');
     if (location.hash !== back) {
-      go(back);
+      step(back);
       // The list we left shows again at once from its snapshot.
       if (hidden && !frozen && snapshotUp()) {
         handOffToSnapshot();
         handedOff = true;
       }
-      await until(() => location.hash === back && !listLoading() && visibleRows().length > 0, 6000);
+      await until(() => stopped || (location.hash === back && !listLoading() && visibleRows().length > 0), 6000);
     }
-    return read;
+    return stopped ? null : read;
   } finally {
-    if (handedOff) endHandOff();
-    else if (hidden) rowsIn();
-    if (frozen) {
+    window.removeEventListener('hashchange', onHash);
+    opts.sync?.stop();
+    if (!stopped) {
+      stopScan = null;
+      if (handedOff) endHandOff();
+      else if (hidden) rowsIn();
       // Back on the view we froze: its own list (or its usual snapshot) takes over.
-      holdSnapshot(false);
-      if (location.hash === back && !listLoading() && visibleRows().length > 0) dropSnapshot(true);
-      heldView.value = null;
-      document.body.classList.remove('gb-refreshing');
+      unfreeze(location.hash === back && !listLoading() && visibleRows().length > 0);
       refreshSpinner(false);
+      scanning.value = false;
     }
-    scanning.value = false;
   }
 }
 
 /** Ask Gmail for new mail and rebuild the bundles from the whole inbox. */
-export const refreshBundles = () => scanInbox({ refresh: true });
+export const refreshBundles = (opts: { settle?: boolean } = {}) => scanInbox({ refresh: true, ...opts });
+
+// The read's own steps don't come here (goOwn): every other navigation is the user's.
+onUserNav(() => stopScan?.());
 
 /**
  * The panel has no refresh button of its own (the header
@@ -182,11 +254,8 @@ export function hookGmailRefresh(): () => void {
     if (!e.isTrusted || scanning.peek()) return;
     if (!(e.target as Element | null)?.closest?.('div[act="20"]')) return;
     dbg('gmail refresh clicked');
-    const answered = syncAnswered();
-    void until(answered.done, 2500).then(() => {
-      answered.stop();
-      void refreshBundles();
-    });
+    // The spinner shows now, as it does for r; the read waits for Gmail's answer (QA 2026-12-14, D18).
+    void scanInbox({ refresh: true, sync: syncAnswered() });
   };
   document.addEventListener('click', onClick, true);
   return () => document.removeEventListener('click', onClick, true);

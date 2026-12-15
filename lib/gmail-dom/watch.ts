@@ -87,6 +87,24 @@ function labelSearch(l: string, label: string): boolean {
   return l.startsWith(normHash(searchHash(`in:inbox (${labelTerm(label)} OR subject:`)));
 }
 
+/*
+ * Filling a label in takes it off for a moment (lib/keys/relabel). In a list
+ * that finds its rows by that label (a search of the user's own, View all,
+ * a Home section) the rows then leave the list and the label can't be put
+ * back: on real mail a conversation lost its label that way (QA 2026-12-14,
+ * D31). Only our own lists that keep them without it: the inbox, a bundle
+ * that doesn't search for the label, or the label's bundle while it also
+ * finds them by subject.
+ */
+export function labelFillSafe(label: string, h = location.hash): boolean {
+  if (isInboxView(h)) return true;
+  if (!ourList(h)) return false;
+  const l = normHash(listHash(h));
+  if (l.startsWith(normHash(searchHash(`in:inbox (${labelTerm(label)} OR subject:`)))) return true;
+  const name = label.toLowerCase();
+  return !l.includes(normHash(labelTerm(label))) && !l.includes(`label:"${name}`) && !l.includes(`label:${name}`);
+}
+
 /** A list of ours (a bundle, its View all, Home), not one of Gmail's own. No side effects, unlike keyForHash. */
 export function ourList(h: string): boolean {
   const l = normHash(listHash(h));
@@ -441,9 +459,13 @@ function justUndone(id: string): boolean {
   return t !== undefined && Date.now() - t < UNDONE_MS;
 }
 const researched = new Set<string>();
-/** Run the bundle's search again (a new spelling, so Gmail doesn't reuse its list), once per Undo. */
+/**
+ * Run the bundle's search again (a new spelling, so Gmail doesn't reuse its
+ * list), once per Undo. Per Undo, not per conversation: the same one archived
+ * and brought back a second time stayed out of the list (QA 2026-12-14, D37).
+ */
 function researchOnce(key: string, ids: string[]) {
-  const tag = key + '|' + ids.join(',');
+  const tag = key + '|' + ids.map((id) => id + '@' + undoneAt.get(id)).join(',');
   if (researched.has(tag)) return;
   researched.add(tag);
   const b = bundles.peek().find((x) => x.key === key);

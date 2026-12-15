@@ -26,7 +26,7 @@ import { cancelPending, flushPending, pauseNav, pendingKey } from '../gmail-dom/
 import { emailOpen } from '../gmail-dom/reader';
 import { visibleRows } from '../gmail-dom/selectors';
 import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom/snapshot';
-import { isInboxView, listHash, listLoading } from '../gmail-dom/watch';
+import { isInboxView, labelFillSafe, listHash, listLoading } from '../gmail-dom/watch';
 import { syncHome } from '../home/view';
 import { sendPageKey } from '../probe/observe';
 import { activeKey, allKey, heldView, scanning, shownKey } from '../state';
@@ -106,6 +106,12 @@ function shieldOn(on: boolean) {
   swapping = on;
   for (const t of SHIELD) (on ? addEventListener : removeEventListener)(t, shield, true);
 }
+
+/**
+ * Gmail's toast of a fill is hidden but still offers Undo: z then would take
+ * the label off again. The key layer keeps z from Gmail meanwhile.
+ */
+export const labelToastHidden = () => document.body.classList.contains(QUIET) || document.body.classList.contains(QUIET_TOAST);
 
 const toastText = () => document.querySelector('div[role="alert"]')?.textContent ?? '';
 /** Keep Gmail's last toast of the fill hidden until it goes or another one comes. */
@@ -223,7 +229,8 @@ export async function fillLabel(label: string, threads: IncludedThread[]): Promi
   const ids = new Set(threads.map((t) => t.id));
   const targets = () => visibleRows().filter((r) => ids.has(rowId(r) ?? ''));
   // In the list on screen: the bundle shows them by subject meanwhile (includeMissed).
-  const here = () => targets().length === ids.size;
+  // And a list that keeps them while the label is off (labelFillSafe).
+  const here = () => targets().length === ids.size && labelFillSafe(label);
   if (!(await quietMoment(here)) || scanning.peek()) return false;
   // The view stays as it is, under a copy of itself, with its header and
   // place in the panel; the ticks and Gmail's menu happen under it.
