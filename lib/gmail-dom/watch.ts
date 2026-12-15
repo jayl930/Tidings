@@ -491,6 +491,35 @@ function dropIds(ids: string[], key: string | null = null) {
   dbg('left the inbox', key ?? 'open email', ids.length);
 }
 
+/**
+ * The label picker put a label on these conversations or took it off: the
+ * panel follows at once (Jay 2026-12-15: after a change the counts stayed
+ * as they were until the bundle was visited again).
+ */
+export function noteLabelChange(ids: string[], label: string, on: boolean) {
+  const set = new Set(ids.filter(Boolean));
+  if (!set.size) return;
+  let changed = false;
+  const rows = inboxRows.peek().map((r) => {
+    if (!r.id || !set.has(r.id) || r.labels.includes(label) === on) return r;
+    changed = true;
+    const labelColors = { ...r.labelColors };
+    if (on) labelColors[label] ??= '';
+    else delete labelColors[label];
+    return { ...r, labels: on ? [...r.labels, label] : r.labels.filter((l) => l !== label), labelColors };
+  });
+  if (!changed) return;
+  // Counts read inside a bundle are out of date for these two: count them from the inbox again.
+  const lc = { ...liveCounts.peek() };
+  delete lc['label:' + label];
+  delete lc[NO_LABEL_KEY];
+  batch(() => {
+    liveCounts.value = lc;
+    inboxRows.value = rows;
+  });
+  dbg('label picker:', on ? 'added' : 'took off', label, set.size);
+}
+
 /*
  * Gmail's Undo (z, or the toast's Undo link) puts archived conversations
  * back. Put them back in our inbox snapshot too, so their bundles return.

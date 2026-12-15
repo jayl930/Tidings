@@ -3,7 +3,8 @@
  * last-seen inbox snapshot stays on this machine so the panel paints at once.
  */
 import { storage } from 'wxt/utils/storage';
-import { effect } from '@preact/signals';
+import { effect, type Signal } from '@preact/signals';
+import type { WxtStorageItem } from 'wxt/utils/storage';
 import { DEFAULT_SETTINGS, type BundleSettings, type RowData } from './bundles/group';
 import { DEFAULT_PREFS, inboxRows, inboxSeenAt, prefs, settings, type UiPrefs } from './state';
 import { accountIndex } from './gmail-dom/nav';
@@ -40,14 +41,8 @@ export async function loadAndPersist(account: string) {
     inboxSeenAt.value = r.at;
   }
 
-  let first = true;
-  effect(() => {
-    const sv = settings.value;
-    const pv = prefs.value;
-    if (first) return void (first = false);
-    quiet(sItem.setValue(sv));
-    quiet(pItem.setValue(pv));
-  });
+  syncTo(sItem, settings, DEFAULT_SETTINGS);
+  syncTo(pItem, prefs, DEFAULT_PREFS);
   let timer: ReturnType<typeof setTimeout> | undefined;
   effect(() => {
     const rows = inboxRows.value;
@@ -56,7 +51,47 @@ export async function loadAndPersist(account: string) {
     if (at) timer = setTimeout(() => quiet(rItem.setValue({ at, rows })), 1000);
   });
 
-  // Another tab or browser changed settings.
-  sItem.watch((v) => v && (settings.value = { ...DEFAULT_SETTINGS, ...v }));
-  pItem.watch((v) => v && (prefs.value = { ...DEFAULT_PREFS, ...v }));
+}
+
+/** Pause before a change is saved: a burst of changes is one write. */
+const SAVE_MS = 400;
+
+/*
+ * Save a synced value when it really changed, a moment after the last
+ * change, and only that one item. chrome.storage.sync takes 120 writes a
+ * minute; past that every save is refused until the minute is over
+ * (QA D45: one pin or resize used to write both items, and a value that
+ * came in from another tab was written straight back).
+ */
+function syncTo<T extends object>(item: WxtStorageItem<T, Record<string, unknown>>, sig: Signal<T>, defaults: T) {
+  let saved = JSON.stringify(sig.peek());
+  let pending: T | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    clearTimeout(timer);
+    if (!pending) return;
+    const v = pending;
+    pending = null;
+    quiet(item.setValue(v));
+  };
+  effect(() => {
+    const v = sig.value;
+    const json = JSON.stringify(v);
+    if (json === saved) return;
+    saved = json;
+    pending = v;
+    clearTimeout(timer);
+    timer = setTimeout(flush, SAVE_MS);
+  });
+  // Leaving the page: save what is still waiting.
+  addEventListener('pagehide', flush);
+  // Another tab or browser changed it: take it, without saving it back.
+  item.watch((v) => {
+    if (!v) return;
+    const next = { ...defaults, ...v };
+    saved = JSON.stringify(next);
+    pending = null;
+    clearTimeout(timer);
+    sig.value = next;
+  });
 }
