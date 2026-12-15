@@ -25,6 +25,7 @@ import { emailOpen } from '../gmail-dom/reader';
 import { visibleRows } from '../gmail-dom/selectors';
 import { sendPageKey } from '../probe/observe';
 import { bundles, inboxRows } from '../state';
+import { noteLabelChange } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 
 export type Check = 'on' | 'off' | 'some';
@@ -55,6 +56,8 @@ export interface PickerState {
 export const picker = signal<PickerState | null>(null);
 
 const BODY = 'gb-lp';
+/** Just after the picker closed: Gmail's menu, if it comes up late, stays out of sight while it is closed again. */
+const LATE = 'gb-lp-late';
 const STYLE_ID = 'gb-lp-style';
 function installStyle() {
   if (document.getElementById(STYLE_ID)) return;
@@ -62,7 +65,7 @@ function installStyle() {
   s.id = STYLE_ID;
   // Gmail's own menu and its toasts do their work unseen while ours is open.
   s.textContent = `
-    body.${BODY} > div[role="menu"].J-M { opacity: 0 !important; pointer-events: none !important; }
+    body.${BODY} > div[role="menu"].J-M, body.${LATE} > div[role="menu"].J-M { opacity: 0 !important; pointer-events: none !important; }
     body.${BODY} div[role="alert"] { visibility: hidden !important; }
   `;
   document.head.append(s);
@@ -163,6 +166,8 @@ function viewLabels(): Set<string> {
 
 /** What the picker works on, to tell when it has left the page. */
 let watch: { rows: HTMLElement[]; ids: string[]; email: boolean } | null = null;
+/** The conversations the picker works on, as the inbox snapshot names them. */
+let targetIds: string[] = [];
 const idOf = (r: HTMLElement) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? r.querySelector('[data-legacy-thread-id]')?.getAttribute('data-legacy-thread-id') ?? '';
 function targetGone(): boolean {
   if (!watch) return false;
@@ -203,14 +208,62 @@ async function openGmailMenu(): Promise<boolean> {
   return ok;
 }
 
-async function closeGmailMenu() {
-  if (!menuOpen()) return;
+/*
+ * Gmail's menu closes on Escape only from its own filter box: with focus
+ * anywhere else (Gmail moves it to the open email or a row) Escape did
+ * nothing and the menu was left on screen once the picker had gone (QA D40,
+ * Jay 2026-12-15). l toggles it, as Gmail's toolbar button does.
+ */
+async function closeGmailMenu(): Promise<boolean> {
+  if (!menuOpen()) return true;
   const box = filterBox();
   if (box) {
     box.focus();
     sendPageKey('Escape', 'Escape', 27, false, 'active');
+    if (await until(() => !menuOpen(), 600)) return true;
   }
-  await until(() => !menuOpen(), 600);
+  sendPageKey('l', 'KeyL', 76, false, 'body');
+  if (await until(() => !menuOpen(), 400)) return true;
+  // Last: a press outside it, as a click elsewhere closes it.
+  for (const type of ['mousedown', 'mouseup']) document.body.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+  const ok = await until(() => !menuOpen(), 400);
+  if (!ok) dbg('label picker: Gmail’s menu would not close');
+  return ok;
+}
+
+/*
+ * Gmail can bring its menu up a moment after the picker closed (an l still
+ * on its way when an email is open: 0.6s later, QA D40). For two seconds
+ * after closing, a menu nobody asked for is kept out of sight and closed.
+ * Anything the user does in that time (Gmail's own label button, a key)
+ * ends the watch, so a menu they open themselves shows as usual.
+ */
+let stopLate: (() => void) | null = null;
+function guardLateMenu() {
+  stopLate?.();
+  document.body.classList.add(LATE);
+  const end = Date.now() + 2000;
+  let busy = false;
+  const onUser = (e: Event) => {
+    if (e.isTrusted) stop();
+  };
+  const t = window.setInterval(() => {
+    if (Date.now() > end || picker.peek()) return stop();
+    if (busy || !menuOpen()) return;
+    busy = true;
+    dbg('label picker: Gmail’s menu came up after closing, closing it');
+    void closeGmailMenu().finally(() => (busy = false));
+  }, 40);
+  const stop = () => {
+    clearInterval(t);
+    removeEventListener('keydown', onUser, true);
+    removeEventListener('pointerdown', onUser, true);
+    document.body.classList.remove(LATE);
+    stopLate = null;
+  };
+  addEventListener('keydown', onUser, true);
+  addEventListener('pointerdown', onUser, true);
+  stopLate = stop;
 }
 
 /**
@@ -235,6 +288,8 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
   picker.value = { subject: subj, from, labels: null, many: open ? 1 : Math.max(1, tickedRows.length) };
   const rows = open ? [] : target ? [target] : tickedRows;
   watch = { rows, ids: rows.map(idOf), email: open };
+  const perm = open ? document.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') : null;
+  targetIds = open ? (perm ? ['#' + perm] : []) : watch.ids.filter(Boolean);
   startWatch();
   void (async () => {
     if (target && !ticked(target)) {
@@ -287,6 +342,7 @@ async function apply(name: string, want: Check): Promise<boolean> {
       ok = true;
       break;
     }
+    const ids = targetIds;
     press(item);
     // One conversation: Gmail applies the click and closes its menu.
     // Several ticked: it waits for its Apply button.
@@ -294,6 +350,7 @@ async function apply(name: string, want: Check): Promise<boolean> {
     const btn = applyButton();
     if (btn) press(btn);
     ok = await until(() => !menuOpen(), 1200);
+    if (ok && want !== 'some') noteLabelChange(ids, name, want === 'on');
   }
   dbg('label picker', name, want, ok ? 'done' : 'FAILED');
   return ok;
@@ -346,6 +403,7 @@ export async function closeLabelPicker() {
     // The list's own label last: Gmail takes the conversation out of the list now.
     if (!gone) for (const name of later) await apply(name, 'off');
     await closeGmailMenu();
+    guardLateMenu();
     if (tickedByUs && ticked(tickedByUs)) {
       const c = checkbox(tickedByUs);
       if (c) press(c);

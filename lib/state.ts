@@ -1,5 +1,5 @@
 /** App state as Preact signals, shared by the panel and the keyboard layer. */
-import { computed, signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals';
 import { DEFAULT_SETTINGS, groupRows, homeBundle, type Bundle, type BundleSettings, type RowData } from './bundles/group';
 
 export type Zone = 'panel' | 'list' | 'reader';
@@ -28,6 +28,8 @@ export const DEFAULT_PREFS: UiPrefs = { width: 264, collapsed: false, autoCollap
 
 export const settings = signal<BundleSettings>(DEFAULT_SETTINGS);
 export const prefs = signal<UiPrefs>(DEFAULT_PREFS);
+/** The panel width while its edge is being dragged; saved to prefs once, on release. */
+export const dragWidth = signal<number | null>(null);
 
 /** Last inbox rows we parsed (Gmail only renders the inbox when it is on screen). */
 export const inboxRows = signal<RowData[]>([]);
@@ -80,7 +82,8 @@ export function focusPanel() {
   panelFocuser?.();
 }
 
-export const bundles = computed<Bundle[]>(() => {
+/** Bundles in their live order: unpinned ones by most unread, then most mail. */
+const liveBundles = computed<Bundle[]>(() => {
   const live = liveCounts.value;
   const list = groupRows(inboxRows.value, settings.value).map((b) => {
     const l = live[b.key];
@@ -90,6 +93,67 @@ export const bundles = computed<Bundle[]>(() => {
   });
   return [homeBundle(settings.value, live.home), ...list];
 });
+
+const sortable = (b: Bundle) => b.kind === 'label' && !b.pinned;
+
+/*
+ * The order of the unpinned bundles the panel keeps while the user works.
+ * Re-sorted the moment a count changed, rows jumped 35px under the user's
+ * eyes (QA D13). Jay's pick 12-15 (option C): keep each bundle in its place
+ * while the user is on it or in the panel; re-sort, with a slide, after they
+ * went to another bundle and the pointer and keys are not in the panel.
+ * null: the live order.
+ */
+export const heldOrder = signal<string[] | null>(null);
+/** The pointer is over the panel or the panel has keyboard focus. */
+export const panelEngaged = signal(false);
+
+export const bundles = computed<Bundle[]>(() => {
+  const list = liveBundles.value;
+  const held = heldOrder.value;
+  if (!held) return list;
+  const live = list.filter(sortable);
+  const at = new Map(held.map((k, i) => [k, i]));
+  // Kept bundles in their held order; a new one goes in after the bundle it follows in the live order.
+  const out: Bundle[] = live.filter((b) => at.has(b.key)).sort((a, b) => at.get(a.key)! - at.get(b.key)!);
+  live.forEach((b, i) => {
+    if (at.has(b.key)) return;
+    const prev = i > 0 ? out.indexOf(live[i - 1]!) : -1;
+    out.splice(prev + 1, 0, b);
+  });
+  const first = list.findIndex(sortable);
+  if (first < 0) return list;
+  const rest = list.filter((b) => !sortable(b));
+  rest.splice(first, 0, ...out);
+  return rest;
+});
+
+/** Start keeping the order: call once in the Gmail tab. */
+export function installOrderHold() {
+  let due = true;
+  const apply = () => {
+    if (!due || panelEngaged.peek()) return;
+    due = false;
+    const next = liveBundles.peek().filter(sortable).map((b) => b.key);
+    const cur = heldOrder.peek();
+    if (!cur || cur.join('\n') !== next.join('\n')) heldOrder.value = next;
+  };
+  // Went to another bundle (or Home), or a refresh finished.
+  effect(() => {
+    void shownKey.value;
+    due = true;
+    apply();
+  });
+  effect(() => {
+    if (scanning.value) return;
+    due = true;
+    apply();
+  });
+  // Left the panel after moving through it.
+  effect(() => {
+    if (!panelEngaged.value) apply();
+  });
+}
 
 /** A bundle just archived away: the panel shows it folding out for a moment. */
 export const leaving = signal<{ bundle: Bundle; index: number; at: number } | null>(null);
