@@ -6,7 +6,8 @@
  * - No split: the email replaces the list inside [role=main]; `u` goes back.
  * An open email has a visible subject heading `h2.hP`.
  */
-import { isVisible } from './selectors';
+import { dbg } from '../debug';
+import { SEL, isVisible, visibleRows } from './selectors';
 import { nudgeGmailLayout } from './layout';
 
 export const SPLIT_PANE = 'div.Nu.S3';
@@ -69,11 +70,12 @@ export function installPageStyle() {
 }
 
 /** Toggle the empty-pane class on Gmail's split row. Returns whether the pane is hidden. */
-export function syncEmptyPane(enabled: boolean, hold = false): boolean {
+export function syncEmptyPane(enabled: boolean, hold = false, quiet = false): boolean {
   const pane = document.querySelector<HTMLElement>(`div[role="main"] ${SPLIT_PANE}`);
   const row = pane?.parentElement;
   if (!pane || !row) return false;
-  const empty = enabled && !hold && !pane.querySelector(SUBJECT);
+  // quiet: an email Gmail re-opened by itself (R1) counts as no email.
+  const empty = enabled && !hold && (quiet || !pane.querySelector(SUBJECT));
   if (row.classList.contains(PANE_EMPTY_CLASS) !== empty) {
     row.classList.toggle(PANE_EMPTY_CLASS, empty);
     nudgeGmailLayout();
@@ -111,6 +113,7 @@ export function noteClose() {
 /** A row was clicked or opened with a key: an email is on its way. */
 export function notePick() {
   pickAt = performance.now();
+  if (guardAt !== -Infinity) setGuard(false);
 }
 
 /**
@@ -146,7 +149,9 @@ export function holdReader(raw: boolean, wasOpen: boolean, wake: () => void): { 
 /** Track row picks (mouse, or Enter/o on Gmail's list). Returns a remover. */
 export function watchPicks(): () => void {
   const onDown = (e: MouseEvent) => {
-    if (e.button === 0 && (e.target as Element | null)?.closest?.('div[role="main"] tr.zA')) notePick();
+    // Not a tick (ours, sent while the label picker works, or the user's): that opens nothing.
+    const t = e.target as Element | null;
+    if (e.isTrusted && e.button === 0 && t?.closest?.('div[role="main"] tr.zA') && !t.closest('[role="checkbox"]')) notePick();
   };
   const onKey = (e: KeyboardEvent) => {
     // Closing or archiving on purpose: no reason to wait for another email.
@@ -161,4 +166,104 @@ export function watchPicks(): () => void {
     window.removeEventListener('mousedown', onDown, true);
     window.removeEventListener('keydown', onKey, true);
   };
+}
+
+/*
+ * Gmail's right split re-opens a mail by itself (QA 2026-12-14, R1: 5 of 5,
+ * plain Gmail too): once an email was opened and closed, the moment the
+ * list's selection goes from ticked to none, Gmail shows that email in the
+ * pane again, 0.1-0.9s later. Our e on a row, d, the label picker and
+ * bundle archive all tick rows out of sight, so to the user a mail opened
+ * on its own (and was marked read), and the panel folded to its rail.
+ *
+ * So: when the selection empties while the pane is empty, an email that
+ * shows in the pane in the next moment without the user picking one is
+ * not shown at all (the pane stays hidden) and is closed again with u.
+ */
+const REOPEN_WINDOW = 1500;
+const GUARD_CLASS = 'gb-reopen-guard';
+const GUARD_STYLE_ID = 'gmail-bundles-reopen-style';
+let sawTick = false;
+let tickedWhileEmpty = false;
+let guardAt = -Infinity;
+let guardTimer: ReturnType<typeof setTimeout> | undefined;
+let suppressedAt = -Infinity;
+let closeTries = 0;
+
+function paneEl(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`div[role="main"] ${SPLIT_PANE}`);
+}
+
+function setGuard(on: boolean) {
+  clearTimeout(guardTimer);
+  if (on) {
+    if (!document.getElementById(GUARD_STYLE_ID)) {
+      const st = document.createElement('style');
+      st.id = GUARD_STYLE_ID;
+      // Also when the empty pane is left on screen (option off): the email never shows.
+      st.textContent = `body.${GUARD_CLASS} div[role="main"] ${SPLIT_PANE}:has(${SUBJECT}) { visibility: hidden !important; }`;
+      document.head.append(st);
+    }
+    guardAt = performance.now();
+    document.body.classList.add(GUARD_CLASS);
+    guardTimer = setTimeout(() => setGuard(false), REOPEN_WINDOW);
+  } else {
+    guardAt = -Infinity;
+    document.body.classList.remove(GUARD_CLASS);
+  }
+}
+
+/**
+ * Called on every read of the page: notes when Gmail's selection empties
+ * while the split pane holds no email.
+ */
+export function watchSelection(ticked: boolean) {
+  const pane = paneEl();
+  const holds = !!pane?.querySelector(SUBJECT);
+  if (ticked) {
+    if (!sawTick) tickedWhileEmpty = !!pane && !holds;
+    else if (holds) tickedWhileEmpty = false;
+    sawTick = true;
+    return;
+  }
+  if (!sawTick) return;
+  sawTick = false;
+  dbg('selection emptied; pane was empty:', tickedWhileEmpty, 'email in it now:', holds);
+  // An email in the pane already, read in the same frame: that is Gmail's re-open.
+  if (tickedWhileEmpty && pane && pickAt < performance.now() - 50) {
+    closeTries = 0;
+    setGuard(true);
+  }
+}
+
+/** An email showed in the split pane that nobody asked for (see above). */
+export function unwantedReopen(): boolean {
+  if (guardAt === -Infinity || pickAt > guardAt) return false;
+  return !!emailPane();
+}
+
+/** Close the email Gmail re-opened, out of sight. Returns true while it is on its way out. */
+export function closeReopened(send: () => void): boolean {
+  const now = performance.now();
+  if (now - suppressedAt > 400) {
+    // Gmail didn't take u three times: leave the email to the user.
+    if (++closeTries > 3) {
+      setGuard(false);
+      return false;
+    }
+    suppressedAt = now;
+    dbg('Gmail re-opened an email by itself: closing it unseen');
+    noteClose();
+    send();
+    // Keep it hidden until Gmail has emptied the pane.
+    setGuard(true);
+    // Gmail may have moved focus into the email: back to its cursor row, so the next key is the list's.
+    setTimeout(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (a && a !== document.body && !a.closest(SPLIT_PANE)) return;
+      const row = visibleRows().find((r) => r.matches(SEL.cursorRow.join(',')));
+      row?.focus({ preventScroll: true });
+    }, 120);
+  }
+  return true;
 }

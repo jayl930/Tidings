@@ -6,7 +6,8 @@ import { dbg } from '../debug';
  */
 import { batch } from '@preact/signals';
 import { visibleRows } from './selectors';
-import { emailOpen, holdReader, paneHoldsEmail, readerRoot, splitPane, syncEmptyPane, watchPicks } from './reader';
+import { closeReopened, emailOpen, holdReader, paneHoldsEmail, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
+import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { capture, captureSoon, checkSwap, holdSnapshot, noteFrame, showSnapshot, snapshotUp } from './snapshot';
@@ -231,12 +232,17 @@ function viewIsStale(): boolean {
   return true;
 }
 
+const isTicked = (r: HTMLElement) => r.classList.contains('x7') || r.querySelector('[role="checkbox"]')?.getAttribute('aria-checked') === 'true';
+
 function read() {
   // Pane, panel and list change together, in this frame (see paneHoldsEmail).
-  const { open, held } = holdReader(emailOpen() || paneHoldsEmail(), readerOpen.peek(), () => rescan());
-  syncEmptyPane(prefs.peek().hideEmptyPane, held);
-  trackOpenEmail();
-  markReadOnOpen(prefs.peek().markReadOnOpen !== false);
+  watchSelection(visibleRows().some(isTicked));
+  // Gmail opened a mail by itself (R1): it never shows, isn't marked read, and goes again.
+  const quiet = unwantedReopen() && closeReopened(() => sendPageKey('u', 'KeyU', 85, false, 'body'));
+  const { open, held } = holdReader(!quiet && (emailOpen() || paneHoldsEmail()), readerOpen.peek(), () => rescan());
+  syncEmptyPane(prefs.peek().hideEmptyPane, held, quiet);
+  if (!quiet) trackOpenEmail();
+  if (!quiet) markReadOnOpen(prefs.peek().markReadOnOpen !== false);
   watchLabelChips();
   const u = readInboxUnread();
   if (u !== inboxUnread.peek()) inboxUnread.value = u;
@@ -798,7 +804,8 @@ export function watchGmail(onChange?: () => void): () => void {
     if (root && root !== observed) {
       mo.disconnect();
       observed = root;
-      mo.observe(observed, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+      // aria-checked: a tick, for the re-open guard (watchSelection).
+      mo.observe(observed, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'aria-checked'] });
     }
   };
   const onHash = () => {
