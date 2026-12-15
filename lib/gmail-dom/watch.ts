@@ -260,7 +260,7 @@ function read() {
     allKey.value = key ? null : allKeyForHash();
     if (stale) return; // still the previous list: wait for Gmail
     if (isInboxView() && rowsVisible) {
-      const rows = mergePage(readVisibleRows().map(strip));
+      const rows = mergePage(readVisibleRows().map(strip).map(withLabelChanges));
       if (JSON.stringify(rows) !== JSON.stringify(inboxRows.value)) inboxRows.value = rows;
       pruneIncluded(rows);
       inboxSeenAt.value = Date.now();
@@ -496,9 +496,31 @@ function dropIds(ids: string[], key: string | null = null) {
  * panel follows at once (Jay 2026-12-15: after a change the counts stayed
  * as they were until the bundle was visited again).
  */
+/*
+ * A label the picker just added or took off, until Gmail's row shows it too.
+ * Gmail redraws the row's chips a moment after its menu closes; a read of the
+ * list in between (the picker's untick wakes one, PR 90) would put the old
+ * labels back and the panel count with them.
+ */
+const LABEL_CHANGE_MS = 5000;
+const labelChanges = new Map<string, { label: string; on: boolean; at: number }[]>();
+function withLabelChanges<T extends { id?: string | null; labels: string[] }>(r: T): T {
+  const list = r.id ? labelChanges.get(r.id) : undefined;
+  if (!list) return r;
+  const now = Date.now();
+  const live = list.filter((c) => now - c.at < LABEL_CHANGE_MS && r.labels.includes(c.label) !== c.on);
+  if (live.length) labelChanges.set(r.id!, live);
+  else labelChanges.delete(r.id!);
+  if (!live.length) return r;
+  let labels = r.labels;
+  for (const c of live) labels = c.on ? [...labels, c.label] : labels.filter((l) => l !== c.label);
+  return { ...r, labels };
+}
+
 export function noteLabelChange(ids: string[], label: string, on: boolean) {
   const set = new Set(ids.filter(Boolean));
   if (!set.size) return;
+  for (const id of set) labelChanges.set(id, [...(labelChanges.get(id) ?? []).filter((c) => c.label !== label), { label, on, at: Date.now() }]);
   let changed = false;
   const rows = inboxRows.peek().map((r) => {
     if (!r.id || !set.has(r.id) || r.labels.includes(label) === on) return r;
@@ -549,7 +571,7 @@ export function restoreDropped() {
  * the inbox.
  */
 function upsertInbox() {
-  const fresh = new Map(readVisibleRows().map(strip).filter((r) => r.id).map((r) => [r.id, r]));
+  const fresh = new Map(readVisibleRows().map(strip).filter((r) => r.id).map((r) => [r.id, withLabelChanges(r)]));
   const rows = inboxRows.peek();
   let changed = false;
   // Known ones: take their labels as they are now (a label added since the inbox was read).
