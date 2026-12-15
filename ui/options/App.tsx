@@ -10,6 +10,12 @@ import {
   account,
   accounts,
   clearLog,
+  filterList,
+  runSort,
+  sortJob,
+  stopSort,
+  unwatchSortState,
+  watchSort,
   exportSettings,
   importSettings,
   init,
@@ -26,10 +32,12 @@ import {
 import { download, LOG_MAX, labelLogCsv, labelLogJson, type LabelChange } from '../../lib/labelLog';
 import { KEYS } from '../../lib/keys/catalog';
 import type { HomeSection } from '../../lib/bundles/group';
+import { STALE_MS, type FilterInfo } from '../../lib/sort/protocol';
 
 const SECTIONS = [
   { id: 'general', name: 'General' },
   { id: 'bundles', name: 'Bundles' },
+  { id: 'sort', name: 'Sort mail' },
   { id: 'home', name: 'Home' },
   { id: 'keys', name: 'Keys' },
   { id: 'log', name: 'Label log' },
@@ -91,6 +99,7 @@ export function App() {
           <>
             {section === 'general' && <General />}
             {section === 'bundles' && <Bundles />}
+            {section === 'sort' && <SortMail />}
             {section === 'home' && <Home />}
             {section === 'keys' && <Keys />}
             {section === 'log' && <Log />}
@@ -233,6 +242,140 @@ function Bundles() {
       <p class="note top">Labels that never become a bundle. Their mail goes to its other labels, or No label.</p>
       <OrderedList items={s.hidden} onChange={(hidden) => setSettings({ hidden })} sortable={false} />
       <AddLabel exclude={[...s.hidden, ...s.pinned]} known={known} verb="Hide" onAdd={(l) => setSettings({ hidden: [...s.hidden, l] })} />
+    </section>
+  );
+}
+
+/* ---------- Sort mail ---------- */
+
+const ASK_MS = 10_000;
+
+function SortMail() {
+  const [asked, setAsked] = useState(0);
+  const [, tick] = useState(0);
+  const [on, setOn] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    setAsked(Date.now());
+    void watchSort();
+    const t = setTimeout(() => tick((n) => n + 1), ASK_MS + 100);
+    return () => {
+      clearTimeout(t);
+      unwatchSortState();
+    };
+  }, [account.value]);
+
+  const list = filterList.value;
+  const job = sortJob.value;
+  const fresh = !!list && list.at >= asked - 1000;
+  const running = job?.state === 'running' && Date.now() - job.at < STALE_MS;
+  const ran = job && job.state !== 'running' && job.at >= asked;
+  const filters = list?.filters ?? [];
+  const isOn = (f: FilterInfo) => on[f.id] ?? !f.deletes;
+  const chosen = filters.filter(isOn);
+  const status = new Map((running || ran ? job!.items : []).map((i) => [i.id, i]));
+  const gmail = `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(account.value ?? '')}#settings/filters`;
+  const total = job?.items.length ?? 0;
+  const finished = job?.items.filter((i) => i.status === 'done' || i.status === 'failed').length ?? 0;
+  const sorted = job?.items.reduce((n, i) => n + (i.count ?? 0), 0) ?? 0;
+
+  let body: ComponentChildren;
+  if (!fresh && !running) {
+    body =
+      Date.now() - asked < ASK_MS ? (
+        <p class="empty">Reading your filters from Gmail…</p>
+      ) : (
+        <p class="empty">
+          Open <a href={gmail} target="_blank" rel="noreferrer">Gmail for {account.value}</a> in a tab, then come back here.
+        </p>
+      );
+  } else if (list?.error) {
+    body = <p class="empty">{list.error}</p>;
+  } else if (!filters.length) {
+    body = (
+      <p class="empty">
+        You have no Gmail filters yet. Make them in <a href={gmail} target="_blank" rel="noreferrer">Gmail's Filters settings</a>, then come back here.
+      </p>
+    );
+  } else {
+    body = (
+      <>
+        <ul class="fl">
+          {filters.map((f) => {
+            const st = status.get(f.id);
+            return (
+              <li key={f.id}>
+                <span class="grow">
+                  <span class="m">{f.match}</span>
+                  <span class={`a ${f.deletes ? 'x' : ''}`}>{f.action}</span>
+                  {f.deletes && <span class="note">Moves every match to Trash. Off unless you turn it on.</span>}
+                  {st?.note && <span class="note">{st.note}</span>}
+                </span>
+                {running || ran ? (
+                  <span class={`st ${st?.status === 'done' ? 'ok' : ''} ${st?.status === 'failed' ? 'bad' : ''}`}>
+                    {!st ? 'Off' : st.status === 'waiting' ? 'Waiting' : st.status === 'failed' ? 'Not run' : st.status === 'running' ? (
+                      <>
+                        <span class="spin" aria-hidden="true" />
+                        Sorting
+                      </>
+                    ) : st.count != null ? (
+                      `${st.count.toLocaleString()} sorted`
+                    ) : (
+                      'Done'
+                    )}
+                  </span>
+                ) : (
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    class="switch"
+                    aria-label={`${f.match}: ${f.action}`}
+                    checked={isOn(f)}
+                    onChange={(e) => setOn({ ...on, [f.id]: (e.currentTarget as HTMLInputElement).checked })}
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {running ? (
+          <div class="bar">
+            <div class="prog" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={finished}>
+              <i style={{ width: `${total ? (finished / total) * 100 : 0}%` }} />
+            </div>
+            <span class="note always">
+              {finished} of {total} {total === 1 ? 'filter' : 'filters'}
+            </span>
+            <button class="btn text" onClick={stopSort}>
+              Stop
+            </button>
+          </div>
+        ) : (
+          <div class="bar">
+            <span class="note always grow">
+              {ran
+                ? job!.state === 'done'
+                  ? `Done. ${sorted.toLocaleString()} ${sorted === 1 ? 'conversation' : 'conversations'} sorted.`
+                  : job!.state === 'stopped'
+                    ? 'Stopped. Filters already run stay applied.'
+                    : (job!.error ?? 'Gmail stopped answering. Filters already run stay applied.')
+                : 'Gmail does the work on its side, so thousands of mails are fine. Keep the Gmail tab open while it runs.'}
+            </span>
+            <button class="btn filled" disabled={!chosen.length} onClick={() => runSort(chosen.map((f) => f.id))}>
+              {chosen.length ? `Sort with ${chosen.length} ${chosen.length === 1 ? 'filter' : 'filters'}` : 'Sort'}
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <section>
+      <Head
+        title="Sort existing mail"
+        sub={'Runs your Gmail filters once on mail you already have, the same as Gmail\'s "Also apply filter to matching conversations". New mail is sorted by Gmail as before.'}
+      />
+      {body}
     </section>
   );
 }

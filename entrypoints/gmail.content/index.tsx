@@ -27,6 +27,7 @@ import '../../ui/header/header.css';
 import '../../ui/labels/labels.css';
 import { LabelPicker } from '../../ui/labels/LabelPicker';
 import { checkShortcuts, shortcutsOff } from '../../lib/gmail-dom/shortcuts';
+import { installSortRunner } from '../../lib/sort/runner';
 
 const RAIL_W = 64;
 const SLIDE_MS = 160;
@@ -47,6 +48,8 @@ export default defineContentScript({
     await loadAndPersist(accountKey());
     await persistLabelLog(accountKey());
     await loadOnOff();
+    // Sort existing mail runs here when the options page asks, bundles on or off.
+    ctx.onInvalidated(installSortRunner(accountKey()));
 
     /* ---------- on/off ---------- */
     // The switch lives in Gmail's top bar whether bundles are on or off.

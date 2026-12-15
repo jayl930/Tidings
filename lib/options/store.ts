@@ -9,6 +9,7 @@ import { storage } from 'wxt/utils/storage';
 import { DEFAULT_SETTINGS, type BundleSettings, type RowData } from '../bundles/group';
 import { DEFAULT_PREFS, type UiPrefs } from '../state';
 import type { LabelChange } from '../labelLog';
+import { jobKey, listKey, reqKey, STALE_MS, type FilterList, type SortJob, type SortReq } from '../sort/protocol';
 
 export const accounts = signal<string[]>([]);
 export const account = signal<string | null>(null);
@@ -128,4 +129,40 @@ export function importSettings(text: string): string | null {
 export function resetSettings() {
   setSettings({ ...DEFAULT_SETTINGS, include: settings.peek().include });
   setPrefs({ ...DEFAULT_PREFS, width: prefs.peek().width, collapsed: prefs.peek().collapsed });
+}
+
+/* ---------- Sort existing mail (lib/sort) ---------- */
+
+export const filterList = signal<FilterList | null>(null);
+export const sortJob = signal<SortJob | null>(null);
+let unwatchSort: Array<() => void> = [];
+
+/** Ask this account's Gmail tab to read its filters, and follow its answers. */
+export async function watchSort() {
+  const a = account.peek();
+  unwatchSort.forEach((u) => u());
+  if (!a) return;
+  const [l, j] = await Promise.all([storage.getItem<FilterList>(listKey(a)), storage.getItem<SortJob>(jobKey(a))]);
+  filterList.value = l;
+  sortJob.value = j;
+  unwatchSort = [
+    storage.watch<FilterList>(listKey(a), (v) => (filterList.value = v)),
+    storage.watch<SortJob>(jobKey(a), (v) => (sortJob.value = v)),
+  ];
+  if (j?.state !== 'running' || Date.now() - j.at > STALE_MS) void storage.setItem<SortReq>(reqKey(a), { kind: 'list', at: Date.now() });
+}
+
+export function unwatchSortState() {
+  unwatchSort.forEach((u) => u());
+  unwatchSort = [];
+}
+
+export function runSort(ids: string[]) {
+  const a = account.peek();
+  if (a) void storage.setItem<SortReq>(reqKey(a), { kind: 'run', at: Date.now(), ids });
+}
+
+export function stopSort() {
+  const a = account.peek();
+  if (a) void storage.setItem<SortReq>(reqKey(a), { kind: 'stop', at: Date.now() });
 }
