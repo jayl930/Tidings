@@ -20,7 +20,7 @@ import { persistLabelLog } from '../../lib/labelLog';
 import { bundlesOn, loadOnOff } from '../../lib/onoff';
 import { homeOff } from '../../lib/home/view';
 import { installOnOffButton } from '../../ui/topbar/onOffButton';
-import { activeKey, allKey, shownKey, autoRail, dark, dragWidth, prefs, railMode, readerOpen, splitView, togglePanel, zone } from '../../lib/state';
+import { activeKey, allKey, shownKey, autoRail, dark, dragWidth, installOrderHold, prefs, railMode, readerOpen, splitView, togglePanel, zone } from '../../lib/state';
 import '../../ui/probe/probe.css';
 import '../../ui/panel/panel.css';
 import '../../ui/header/header.css';
@@ -45,6 +45,7 @@ export default defineContentScript({
     await waitFor(() => document.querySelector('div[role="main"]'), 60000);
     await waitFor(() => (/@/.test(document.title) ? true : null), 5000);
     await loadAndPersist(accountKey());
+    installOrderHold();
     await persistLabelLog(accountKey());
     await loadOnOff();
 

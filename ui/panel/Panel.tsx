@@ -1,5 +1,5 @@
 import { Fragment } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { batch, useSignal, useSignalEffect } from '@preact/signals';
 import type { Bundle } from '../../lib/bundles/group';
 import { endPreview, go, goBundle, previewBundle, searchHash } from '../../lib/gmail-dom/nav';
@@ -10,7 +10,7 @@ import { refreshBundles } from '../../lib/keys/inboxScan';
 import { KEYS, keyOn } from '../../lib/keys/catalog';
 import { accountKey } from '../../lib/persist';
 import { dbg } from '../../lib/debug';
-import { activeKey, allKey, shownKey, bundles, inboxRows, inboxTotal, inboxUnread, leaving, scanning, inboxSeenAt, dragWidth, prefs, railMode, registerPanelFocus, settings, togglePanel, zone } from '../../lib/state';
+import { activeKey, allKey, shownKey, bundles, inboxRows, inboxTotal, inboxUnread, leaving, scanning, inboxSeenAt, dragWidth, panelEngaged, prefs, railMode, registerPanelFocus, settings, togglePanel, zone } from '../../lib/state';
 import { shortcutsOff, turnOnShortcuts } from '../../lib/gmail-dom/shortcuts';
 
 const MIN_W = 208;
@@ -258,11 +258,47 @@ export function Panel() {
     }
   };
 
+  // Hold the bundle order while the pointer or the keyboard is in the panel.
+  // Set at once, not in an effect: a click comes right after the pointer enters.
+  const hover = useRef(false);
+  const focusedNow = useRef(false);
+  const engage = (h: boolean | null, f: boolean | null) => {
+    if (h !== null) hover.current = h;
+    if (f !== null) focusedNow.current = f;
+    panelEngaged.value = hover.current || focusedNow.current;
+  };
+  useEffect(() => () => void (panelEngaged.value = false), []);
+
+  // When the order changes, each moved row slides from where it stood (QA D13).
+  const prevKeys = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    const keys = list.map((b) => b.key);
+    const prev = prevKeys.current;
+    prevKeys.current = keys;
+    const box = listRef.current;
+    if (!box || prev.length !== keys.length || prev.join('\n') === keys.join('\n')) return;
+    if (!keys.every((k) => prev.includes(k))) return; // rows came or went: not a re-sort
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const els = keys.map((k) => box.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`));
+    if (els.some((el) => !el)) return;
+    // The same rows in new places: a row's old place is where the row now at its old index stands.
+    const tops = els.map((el) => el!.offsetTop);
+    keys.forEach((k, i) => {
+      const d = tops[prev.indexOf(k)]! - tops[i]!;
+      if (d) els[i]!.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,0,0,1)' });
+    });
+  }, [list]);
+
   const remaining = list.filter((b) => b.kind !== 'home' && !b.done).length;
   const noData = !inboxRows.value.length && !inboxSeenAt.value;
 
   return (
-    <aside class={`panel ${rail ? 'rail' : ''} ${focused ? 'focused' : ''}`} aria-label="Bundles">
+    <aside
+      class={`panel ${rail ? 'rail' : ''} ${focused ? 'focused' : ''}`}
+      aria-label="Bundles"
+      onPointerEnter={() => engage(true, null)}
+      onPointerLeave={() => engage(false, null)}
+    >
       <header class="head">
         {!rail && <span class="title">Inbox</span>}
         {!rail && (
@@ -301,6 +337,7 @@ export function Panel() {
         onFocus={() => {
           dbg('panel focus');
           setFocused(true);
+          engage(null, true);
           zone.value = 'panel';
           if (!cursor.peek()) cursor.value = activeKey.peek() ?? list[0]?.key ?? null;
         }}
@@ -308,6 +345,7 @@ export function Panel() {
           dbg('panel blur', Date.now() < holdUntil.current ? '(held)' : '');
           const leave = () => {
             setFocused(false);
+            engage(null, false);
             if (zone.value === 'panel') zone.value = 'list';
           };
           if (Date.now() >= holdUntil.current) return leave();
