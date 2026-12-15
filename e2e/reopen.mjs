@@ -13,8 +13,10 @@ closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
+// Our trace, printed when a case fails.
+const trace = []; page.on('console', (m) => { const t = m.text(); if (/selection|re-opened|claimed/.test(t)) trace.push(t.replace(/^.*?dbg /, '').slice(0, 120)); });
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
-await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-reopen', '1'); localStorage.setItem('fake-label-menu', '1'); });
+await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-reopen', '1'); localStorage.setItem('fake-label-menu', '1'); localStorage.setItem('gb-debug', '1'); });
 await page.reload();
 await page.waitForTimeout(4500);
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
@@ -54,13 +56,14 @@ if (await paneHolds()) console.log('FAIL the email did not close with ←');
 
 const check = async (name, act) => {
   const before = await page.evaluate(() => window.__reopens);
+  trace.length = 0;
   const s = sample(2200);
   await act();
   const frames = await s;
   const reopens = (await page.evaluate(() => window.__reopens)) - before;
   console.log(name, 'reopens by Gmail', reopens, 'frames', JSON.stringify(frames));
   if (!reopens) console.log('FAIL', name, ': the fake Gmail did not re-open (test is not testing anything)');
-  if (frames.some((f) => f.email)) console.log('FAIL', name, ': an email showed by itself');
+  if (frames.some((f) => f.email)) console.log('FAIL', name, ': an email showed by itself', JSON.stringify(trace));
   if (frames.some((f) => f.slot !== wide)) console.log('FAIL', name, ': the panel moved');
   await page.waitForTimeout(300);
   if (await paneHolds()) console.log('FAIL', name, ': the re-opened email was left in the pane');

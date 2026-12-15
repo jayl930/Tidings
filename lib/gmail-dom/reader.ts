@@ -162,7 +162,17 @@ export function watchPicks(): () => void {
   };
   window.addEventListener('mousedown', onDown, true);
   window.addEventListener('keydown', onKey, true);
+  // Every tick, the moment it happens: a tick that Gmail clears within a
+  // frame (x then e) can fall between two reads of the page (CI, 2026-12-15).
+  const ticks = new MutationObserver((recs) => {
+    for (const r of recs) {
+      const t = r.target as Element;
+      if (t.getAttribute('aria-checked') === 'true' && t.closest('div[role="main"] tr.zA') && !t.closest('#gb-snap')) return watchSelection(true);
+    }
+  });
+  ticks.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['aria-checked'] });
   return () => {
+    ticks.disconnect();
     window.removeEventListener('mousedown', onDown, true);
     window.removeEventListener('keydown', onKey, true);
   };
