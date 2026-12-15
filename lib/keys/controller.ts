@@ -16,7 +16,7 @@ import { emailOpen, noteClose, readerRoot, splitPane } from '../gmail-dom/reader
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { openLabelPicker } from './labelPicker';
-import { archiveBundle, deleteBundle, untickOnReturn } from './bundleArchive';
+import { archiveBundle, deleteBundle, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { isOut, restoreRows, rowOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
@@ -24,9 +24,9 @@ import { HOME_KEY } from '../bundles/group';
 import { isInboxView, keyForHash } from '../gmail-dom/watch';
 import { inTrashOrSpam } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
-import { fillDone, fillLabel, fillingLabel, swappingLabel, trackInput } from './relabel';
+import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { restoreDropped } from '../gmail-dom/watch';
+import { restoreDropped, undoToast } from '../gmail-dom/watch';
 import { homeCursorToTop, homeStep } from '../home/view';
 import { activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
 import type { Bundle } from '../bundles/group';
@@ -547,21 +547,42 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   window.addEventListener('keydown', onHold, true);
   window.addEventListener('keydown', onCapture, true);
 
-  // Gmail's Undo: z, or the Undo link in its toast.
+  /*
+   * Gmail's Undo: z, or the Undo link in its toast. Gmail undoes only while
+   * its toast offers Undo, and then the toast changes ("Action undone"). A z
+   * after the toast had gone did nothing in Gmail, but the panel brought the
+   * bundle back, and that mismatch led on to a label fill that lost a label
+   * (QA 2026-12-14, D31). So put things back only once Gmail did.
+   */
+  const undoPressed = () => {
+    const before = undoToast();
+    if (!before) {
+      dbg('undo: Gmail offers no Undo, nothing put back');
+      return;
+    }
+    const t0 = Date.now();
+    restoreRows(); // Gmail brings back the same row elements
+    untickOnReturn();
+    void until(() => undoToast() !== before, 2000).then((done) => {
+      if (!done) return dbg('undo: Gmail did not undo, nothing put back');
+      setTimeout(restoreDropped, Math.max(0, 300 - (Date.now() - t0)));
+    });
+  };
   const onUndoKey = (e: KeyboardEvent) => {
     if (e.key === 'z' && e.isTrusted && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !isTypingTarget(e)) {
-      restoreRows(); // Gmail brings back the same row elements
-      untickOnReturn();
-      setTimeout(restoreDropped, 300);
+      // The toast on offer is a label fill's, hidden: its Undo would take the label off again.
+      if (labelToastHidden()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        dbg('key z → dropped: the Undo on offer is a label fill');
+        return;
+      }
+      undoPressed();
     }
   };
   const onUndoClick = (e: MouseEvent) => {
     const t = e.target instanceof Element ? e.target : null;
-    if (t?.closest('#link_undo') || (t?.closest('[role="alert"]') && t.textContent?.trim() === 'Undo')) {
-      restoreRows();
-      untickOnReturn();
-      setTimeout(restoreDropped, 300);
-    }
+    if (t?.closest('#link_undo') || (t?.closest('[role="alert"]') && t.textContent?.trim() === 'Undo')) undoPressed();
   };
   window.addEventListener('keydown', onUndoKey, true);
   document.addEventListener('click', onUndoClick, true);

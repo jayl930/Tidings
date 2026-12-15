@@ -20,7 +20,7 @@ import { persistLabelLog } from '../../lib/labelLog';
 import { bundlesOn, loadOnOff } from '../../lib/onoff';
 import { homeOff } from '../../lib/home/view';
 import { installOnOffButton } from '../../ui/topbar/onOffButton';
-import { activeKey, allKey, shownKey, autoRail, dark, prefs, railMode, readerOpen, splitView, togglePanel, zone } from '../../lib/state';
+import { activeKey, allKey, shownKey, autoRail, dark, dragWidth, installOrderHold, prefs, railMode, readerOpen, splitView, togglePanel, zone } from '../../lib/state';
 import '../../ui/probe/probe.css';
 import '../../ui/panel/panel.css';
 import '../../ui/header/header.css';
@@ -45,6 +45,7 @@ export default defineContentScript({
     await waitFor(() => document.querySelector('div[role="main"]'), 60000);
     await waitFor(() => (/@/.test(document.title) ? true : null), 5000);
     await loadAndPersist(accountKey());
+    installOrderHold();
     await persistLabelLog(accountKey());
     await loadOnOff();
 
@@ -173,7 +174,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   let lastAuto = autoRail.peek();
   const layout = () => {
     if (!live) return;
-    const w = railMode.value ? RAIL_W : prefs.value.width;
+    const dragged = dragWidth.value;
+    const w = railMode.value ? RAIL_W : (dragged ?? prefs.value.width);
     const auto = autoRail.value;
     const s = host.style;
     // Opening or closing an email moves the panel in one step (Gmail lays
@@ -182,7 +184,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     // lag. A manual collapse or resize animates the width.
     const instant = auto !== lastAuto;
     lastAuto = auto;
-    s.setProperty('transition', instant ? 'none' : SLIDE);
+    // While the edge is dragged it follows the mouse: no easing behind it.
+    s.setProperty('transition', instant || dragged !== null ? 'none' : SLIDE);
     if (w !== lastW) {
       if (lastW !== -1) nudgeGmailLayout();
       lastW = w;
@@ -386,9 +389,11 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   fx(() => setBodyClass(PANEL_FOCUS, zone.value === 'panel'));
   fx(() => {
     header.shadowHost.dataset.theme = dark.value ? 'dark' : 'light';
-    syncSearchHint(); // Gmail's placeholder colour follows its theme
+    syncSearchHint(true); // Gmail's placeholder colour follows its theme
   });
   every(placeHeader, 700);
+  // Gmail's search box settles late on first load: keep the hint on the input (see syncSearchHint).
+  every(() => { if (live && document.body.classList.contains(IN_BUNDLE)) syncSearchHint(); }, 700);
   // Follow Gmail's container swap in the same frame: only when the header has dropped out of view.
   setOnMutation(() => {
     if (hdrHost.style.display === 'none') {

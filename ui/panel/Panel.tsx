@@ -1,6 +1,6 @@
 import { Fragment } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { useSignal, useSignalEffect } from '@preact/signals';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { batch, useSignal, useSignalEffect } from '@preact/signals';
 import type { Bundle } from '../../lib/bundles/group';
 import { endPreview, go, goBundle, previewBundle, searchHash } from '../../lib/gmail-dom/nav';
 import { openCompose } from '../../lib/gmail-dom/compose';
@@ -10,7 +10,7 @@ import { refreshBundles } from '../../lib/keys/inboxScan';
 import { KEYS, keyOn } from '../../lib/keys/catalog';
 import { accountKey } from '../../lib/persist';
 import { dbg } from '../../lib/debug';
-import { activeKey, allKey, shownKey, bundles, inboxRows, inboxTotal, inboxUnread, leaving, scanning, inboxSeenAt, prefs, railMode, registerPanelFocus, settings, togglePanel, zone } from '../../lib/state';
+import { activeKey, allKey, shownKey, bundles, inboxRows, inboxTotal, inboxUnread, leaving, scanning, inboxSeenAt, dragWidth, panelEngaged, prefs, railMode, registerPanelFocus, settings, togglePanel, zone } from '../../lib/state';
 import { shortcutsOff, turnOnShortcuts } from '../../lib/gmail-dom/shortcuts';
 
 const MIN_W = 208;
@@ -178,6 +178,8 @@ export function Panel() {
       e.preventDefault();
       e.stopPropagation();
     };
+    // The shortcut sheet is open: ? and Esc close it, nothing else acts behind it (QA D53).
+    if (sheet && e.key !== '?' && e.key !== 'Escape' && e.key !== 'Tab') return handled();
     switch (e.key) {
       case 'ArrowDown':
       case 'j':
@@ -273,11 +275,47 @@ export function Panel() {
     }
   };
 
+  // Hold the bundle order while the pointer or the keyboard is in the panel.
+  // Set at once, not in an effect: a click comes right after the pointer enters.
+  const hover = useRef(false);
+  const focusedNow = useRef(false);
+  const engage = (h: boolean | null, f: boolean | null) => {
+    if (h !== null) hover.current = h;
+    if (f !== null) focusedNow.current = f;
+    panelEngaged.value = hover.current || focusedNow.current;
+  };
+  useEffect(() => () => void (panelEngaged.value = false), []);
+
+  // When the order changes, each moved row slides from where it stood (QA D13).
+  const prevKeys = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    const keys = list.map((b) => b.key);
+    const prev = prevKeys.current;
+    prevKeys.current = keys;
+    const box = listRef.current;
+    if (!box || prev.length !== keys.length || prev.join('\n') === keys.join('\n')) return;
+    if (!keys.every((k) => prev.includes(k))) return; // rows came or went: not a re-sort
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const els = keys.map((k) => box.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`));
+    if (els.some((el) => !el)) return;
+    // The same rows in new places: a row's old place is where the row now at its old index stands.
+    const tops = els.map((el) => el!.offsetTop);
+    keys.forEach((k, i) => {
+      const d = tops[prev.indexOf(k)]! - tops[i]!;
+      if (d) els[i]!.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,0,0,1)' });
+    });
+  }, [list]);
+
   const remaining = list.filter((b) => b.kind !== 'home' && !b.done).length;
   const noData = !inboxRows.value.length && !inboxSeenAt.value;
 
   return (
-    <aside class={`panel ${rail ? 'rail' : ''} ${focused ? 'focused' : ''}`} aria-label="Bundles">
+    <aside
+      class={`panel ${rail ? 'rail' : ''} ${focused ? 'focused' : ''}`}
+      aria-label="Bundles"
+      onPointerEnter={() => engage(true, null)}
+      onPointerLeave={() => engage(false, null)}
+    >
       <header class="head">
         {!rail && <span class="title">Inbox</span>}
         {!rail && (
@@ -308,9 +346,15 @@ export function Panel() {
         aria-label="Bundles"
         aria-activedescendant={cursor.value ? `gb-${cursor.value}` : undefined}
         onKeyDown={onKeyDown}
+        onMouseDown={(e) => {
+          // A click goes to Gmail's list: the press alone must not focus the
+          // panel and show the keyboard highlight until release (QA D3).
+          if (e.button === 0 && (e.target as Element).closest?.('.bun')) e.preventDefault();
+        }}
         onFocus={() => {
           dbg('panel focus');
           setFocused(true);
+          engage(null, true);
           zone.value = 'panel';
           if (!cursor.peek()) cursor.value = activeKey.peek() ?? list[0]?.key ?? null;
         }}
@@ -318,6 +362,7 @@ export function Panel() {
           dbg('panel blur', Date.now() < holdUntil.current ? '(held)' : '');
           const leave = () => {
             setFocused(false);
+            engage(null, false);
             if (zone.value === 'panel') zone.value = 'list';
           };
           if (Date.now() >= holdUntil.current) return leave();
@@ -601,22 +646,42 @@ function HomeIcon() {
 }
 
 function ResizeHandle() {
+  /*
+   * The width follows the mouse at most once a frame, and is saved once, on
+   * release. Saved on every move, a 2s drag ran out of the browser's sync
+   * quota (120 writes a minute): the panel came back narrower after a
+   * reload and pins made in that minute were lost (QA D45, 2026-12-14).
+   */
   const onDown = (e: PointerEvent) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     const startX = e.clientX;
     const startW = prefs.value.width;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
+    let next = startW;
+    let frame = 0;
+    const apply = () => {
+      frame = 0;
+      if (next !== dragWidth.peek()) dragWidth.value = next;
+    };
     const onMove = (m: PointerEvent) => {
-      const w = Math.round(Math.min(MAX_W, Math.max(MIN_W, startW + m.clientX - startX)));
-      if (w !== prefs.value.width) prefs.value = { ...prefs.value, width: w };
+      next = Math.round(Math.min(MAX_W, Math.max(MIN_W, startW + m.clientX - startX)));
+      if (!frame) frame = requestAnimationFrame(apply);
     };
     const onUp = () => {
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+      cancelAnimationFrame(frame);
+      batch(() => {
+        if (next !== prefs.value.width) prefs.value = { ...prefs.value, width: next };
+        dragWidth.value = null;
+      });
     };
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
   };
   return <div class="resize" title="Drag to resize" onPointerDown={onDown} />;
 }
