@@ -119,6 +119,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   position: absolute; right: 42px; top: 50%; margin-top: -3px;
   width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
   transition: opacity var(--t) var(--ease);
+  /* Hidden on hover, it sits over the pin button: clicks go through to the pin (QA D42). */
+  pointer-events: none;
 }
 .bun:hover .new { opacity: 0; }
 .fill { flex: 1; }
