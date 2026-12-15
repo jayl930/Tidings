@@ -2,9 +2,11 @@
  * The label picker (l on a mail row or an open email). Jay's pick B,
  * 2026-12-14 (docs: /mnt/project-files/gmail-home-bundle/docs/labels-1214/B.png):
  * a search box over the list, the conversation's labels first with a check,
- * then the rest. Type to find, ↑ ↓ to move, Enter adds or takes off, Esc done.
- * Rows never move between sections while it is open: what you just changed
- * stays under your cursor.
+ * then the rest. Type to find, ↑ ↓ to move, Enter adds or takes off.
+ *
+ * One pick, then back where you were (Jay 2026-12-15): Enter or a click
+ * applies the label and closes the picker, like Gmail's own menu; ← or Esc
+ * goes back without a change. Focus returns to the row (or the email).
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { gmailMain } from '../../lib/gmail-dom/layout';
@@ -136,7 +138,7 @@ export function LabelPicker() {
         setHi(0);
         return;
       }
-      if (!['ArrowDown', 'ArrowUp', 'Enter', 'Escape', 'Tab'].includes(e.key)) {
+      if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'Enter', 'Escape', 'Tab'].includes(e.key)) {
         e.preventDefault();
         return;
       }
@@ -149,15 +151,24 @@ export function LabelPicker() {
       setHi((h) => Math.max(0, h - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const l = order[hi];
-      if (l) toggleLabel(l.name);
+      pick(order[hi]);
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      if (q) setQ('');
-      else void closeLabelPicker();
+      void closeLabelPicker();
+    } else if (e.key === 'ArrowLeft' && (!q || (input.current?.selectionStart === 0 && input.current?.selectionEnd === 0))) {
+      // ← is "back" everywhere in Tidings (an open email to its list, the list to the panel): here too.
+      e.preventDefault();
+      void closeLabelPicker();
     } else if (e.key === 'Tab') {
       e.preventDefault();
     }
+  };
+
+  /** Add or take off, then back to the list. */
+  const pick = (l: PickLabel | undefined) => {
+    if (!l || !p.labels) return;
+    toggleLabel(l.name);
+    void closeLabelPicker();
   };
 
   const row = (l: PickLabel, i: number) => (
@@ -170,10 +181,7 @@ export function LabelPicker() {
       aria-checked={l.state === 'on' ? 'true' : l.state === 'some' ? 'mixed' : 'false'}
       title={l.failed ? 'Gmail didn’t take this change. Try again.' : l.name}
       onPointerMove={() => i !== hi && setHi(i)}
-      onClick={() => {
-        toggleLabel(l.name);
-        input.current?.focus({ preventScroll: true });
-      }}
+      onClick={() => pick(l)}
     >
       <span class="lp-sq" style={l.color ? { background: l.color } : undefined} />
       <Name name={l.name} q={q} />
@@ -231,7 +239,8 @@ export function LabelPicker() {
             <kbd>Enter</kbd> add / remove
           </span>
           <span>
-            <kbd>Esc</kbd> done
+            <kbd>←</kbd>
+            <kbd>Esc</kbd> back
           </span>
         </div>
       </div>
