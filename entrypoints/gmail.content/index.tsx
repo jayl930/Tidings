@@ -20,7 +20,7 @@ import { persistLabelLog } from '../../lib/labelLog';
 import { bundlesOn, loadOnOff } from '../../lib/onoff';
 import { homeOff } from '../../lib/home/view';
 import { installOnOffButton } from '../../ui/topbar/onOffButton';
-import { activeKey, allKey, shownKey, autoRail, dark, prefs, railMode, readerOpen, splitView, togglePanel, zone } from '../../lib/state';
+import { activeKey, allKey, shownKey, autoRail, dark, dragWidth, prefs, railMode, readerOpen, splitView, togglePanel, zone } from '../../lib/state';
 import '../../ui/probe/probe.css';
 import '../../ui/panel/panel.css';
 import '../../ui/header/header.css';
@@ -173,7 +173,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   let lastAuto = autoRail.peek();
   const layout = () => {
     if (!live) return;
-    const w = railMode.value ? RAIL_W : prefs.value.width;
+    const dragged = dragWidth.value;
+    const w = railMode.value ? RAIL_W : (dragged ?? prefs.value.width);
     const auto = autoRail.value;
     const s = host.style;
     // Opening or closing an email moves the panel in one step (Gmail lays
@@ -182,7 +183,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     // lag. A manual collapse or resize animates the width.
     const instant = auto !== lastAuto;
     lastAuto = auto;
-    s.setProperty('transition', instant ? 'none' : SLIDE);
+    // While the edge is dragged it follows the mouse: no easing behind it.
+    s.setProperty('transition', instant || dragged !== null ? 'none' : SLIDE);
     if (w !== lastW) {
       if (lastW !== -1) nudgeGmailLayout();
       lastW = w;

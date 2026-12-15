@@ -79,9 +79,19 @@ export function setSettings(patch: Partial<BundleSettings>) {
   void storage.setItem(sKey(a), settings.peek());
 }
 
+let prefsTimer: ReturnType<typeof setTimeout> | undefined;
+const savePrefs = () => {
+  clearTimeout(prefsTimer);
+  prefsTimer = undefined;
+  void storage.setItem('sync:prefs', prefs.peek());
+};
+addEventListener('pagehide', () => prefsTimer !== undefined && savePrefs());
+
+/** Saved a moment after the last change: dragging the width slider is one write, not one per step (sync quota, QA D45). */
 export function setPrefs(patch: Partial<UiPrefs>) {
   prefs.value = { ...prefs.peek(), ...patch };
-  void storage.setItem('sync:prefs', prefs.peek());
+  clearTimeout(prefsTimer);
+  prefsTimer = setTimeout(savePrefs, 300);
 }
 
 export function clearLog() {

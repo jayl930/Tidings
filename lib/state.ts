@@ -28,6 +28,8 @@ export const DEFAULT_PREFS: UiPrefs = { width: 264, collapsed: false, autoCollap
 
 export const settings = signal<BundleSettings>(DEFAULT_SETTINGS);
 export const prefs = signal<UiPrefs>(DEFAULT_PREFS);
+/** The panel width while its edge is being dragged; saved to prefs once, on release. */
+export const dragWidth = signal<number | null>(null);
 
 /** Last inbox rows we parsed (Gmail only renders the inbox when it is on screen). */
 export const inboxRows = signal<RowData[]>([]);

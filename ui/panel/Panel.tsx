@@ -1,6 +1,6 @@
 import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { useSignal, useSignalEffect } from '@preact/signals';
+import { batch, useSignal, useSignalEffect } from '@preact/signals';
 import type { Bundle } from '../../lib/bundles/group';
 import { endPreview, go, goBundle, previewBundle, searchHash } from '../../lib/gmail-dom/nav';
 import { openCompose } from '../../lib/gmail-dom/compose';
@@ -10,7 +10,7 @@ import { refreshBundles } from '../../lib/keys/inboxScan';
 import { KEYS, keyOn } from '../../lib/keys/catalog';
 import { accountKey } from '../../lib/persist';
 import { dbg } from '../../lib/debug';
-import { activeKey, allKey, shownKey, bundles, inboxRows, inboxTotal, inboxUnread, leaving, scanning, inboxSeenAt, prefs, railMode, registerPanelFocus, settings, togglePanel, zone } from '../../lib/state';
+import { activeKey, allKey, shownKey, bundles, inboxRows, inboxTotal, inboxUnread, leaving, scanning, inboxSeenAt, dragWidth, prefs, railMode, registerPanelFocus, settings, togglePanel, zone } from '../../lib/state';
 import { shortcutsOff, turnOnShortcuts } from '../../lib/gmail-dom/shortcuts';
 
 const MIN_W = 208;
@@ -171,6 +171,8 @@ export function Panel() {
       e.preventDefault();
       e.stopPropagation();
     };
+    // The shortcut sheet is open: ? and Esc close it, nothing else acts behind it (QA D53).
+    if (sheet && e.key !== '?' && e.key !== 'Escape' && e.key !== 'Tab') return handled();
     switch (e.key) {
       case 'ArrowDown':
       case 'j':
@@ -291,6 +293,11 @@ export function Panel() {
         aria-label="Bundles"
         aria-activedescendant={cursor.value ? `gb-${cursor.value}` : undefined}
         onKeyDown={onKeyDown}
+        onMouseDown={(e) => {
+          // A click goes to Gmail's list: the press alone must not focus the
+          // panel and show the keyboard highlight until release (QA D3).
+          if (e.button === 0 && (e.target as Element).closest?.('.bun')) e.preventDefault();
+        }}
         onFocus={() => {
           dbg('panel focus');
           setFocused(true);
@@ -583,22 +590,42 @@ function HomeIcon() {
 }
 
 function ResizeHandle() {
+  /*
+   * The width follows the mouse at most once a frame, and is saved once, on
+   * release. Saved on every move, a 2s drag ran out of the browser's sync
+   * quota (120 writes a minute): the panel came back narrower after a
+   * reload and pins made in that minute were lost (QA D45, 2026-12-14).
+   */
   const onDown = (e: PointerEvent) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     const startX = e.clientX;
     const startW = prefs.value.width;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
+    let next = startW;
+    let frame = 0;
+    const apply = () => {
+      frame = 0;
+      if (next !== dragWidth.peek()) dragWidth.value = next;
+    };
     const onMove = (m: PointerEvent) => {
-      const w = Math.round(Math.min(MAX_W, Math.max(MIN_W, startW + m.clientX - startX)));
-      if (w !== prefs.value.width) prefs.value = { ...prefs.value, width: w };
+      next = Math.round(Math.min(MAX_W, Math.max(MIN_W, startW + m.clientX - startX)));
+      if (!frame) frame = requestAnimationFrame(apply);
     };
     const onUp = () => {
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+      cancelAnimationFrame(frame);
+      batch(() => {
+        if (next !== prefs.value.width) prefs.value = { ...prefs.value, width: next };
+        dragWidth.value = null;
+      });
     };
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
   };
   return <div class="resize" title="Drag to resize" onPointerDown={onDown} />;
 }
