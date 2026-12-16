@@ -13,7 +13,7 @@
 import { SEL, q, visibleRows } from '../gmail-dom/selectors';
 import { keyOn } from './catalog';
 import { emailOpen, noteClose, readerRoot, splitPane } from '../gmail-dom/reader';
-import { followNext, pageEmail, stepEmail } from '../gmail-dom/readMotion';
+import { followNext, pageEmail, stepEmail, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { openLabelPicker } from './labelPicker';
@@ -70,6 +70,8 @@ function focusInReader(): boolean {
 /** Close the open email the way Gmail does (u): back to the list, or empty the split pane. */
 function closeEmail() {
   noteClose();
+  stopStep(); // no email is coming now: a ↓ right after goes to the list
+
   sendPageKey('u', 'KeyU', 85, false, 'body');
   zone.value = 'list';
   setTimeout(focusGmailList, 150);
@@ -458,7 +460,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const z = currentZone();
     zone.value = z;
     const step = e.key === 'ArrowDown' || e.key === 'j' ? 1 : e.key === 'ArrowUp' || e.key === 'k' ? -1 : 0;
-    if (step && open && splitPane()) {
+    if (step && (open || swapping()) && splitPane()) {
       // Right split, an email open: ↓ ↑ (and Gmail's j k) open the next / previous
       // email in the pane, which stays (Jay 2026-12-16). Home keeps its section order.
       if (homeStep(step)) return claim('home step');

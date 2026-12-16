@@ -43,7 +43,7 @@ if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F')
  // ~150ms after the email shows (as live 2026-12-16).
  window.fakeOpen=()=>setTimeout(()=>{const r=document.querySelector('tr.zA.btb');const id=r?r.querySelector('[data-thread-id]').getAttribute('data-thread-id').slice(1):'x';const nm=r?r.querySelector('[name]').getAttribute('name'):'Subject';pane.innerHTML='<div class="conv"><h2 class="hP" data-thread-perm-id="'+id+'">'+nm+'</h2><div class="a3s" style="height:'+(+localStorage.getItem('fake-body-h')||2000)+'px">body</div></div>';if(nm===localStorage.getItem('fake-draft')){const d=document.createElement('div');d.className='fake-draft';d.innerHTML='<div role="textbox" contenteditable="true" aria-label="Message Body" style="min-height:40px">Saved reply</div>';pane.querySelector('.conv').append(d);setTimeout(()=>{if(d.isConnected)d.firstChild.focus()},150)}},40);
  // j / k with an email open: Gmail empties the pane and shows the next / previous one (~60ms, as live 2026-12-07).
- document.addEventListener('keydown',e=>{if((e.keyCode===74||e.keyCode===75)&&pane.querySelector('h2.hP')){window.__jk=(window.__jk||0)+1;setTimeout(()=>{pane.innerHTML='';fakeOpen()},20)}},true);
+ document.addEventListener('keydown',e=>{if((e.keyCode===74||e.keyCode===75)&&pane.querySelector('h2.hP')&&fakeListOk()){window.__jk=(window.__jk||0)+1;setTimeout(()=>{pane.innerHTML='';fakeOpen()},20)}},true);
  window.fakeClose=()=>setTimeout(()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'},40);
  document.addEventListener('click',e=>{if(e.target.closest('tr.zA')&&!e.target.closest('[role=checkbox]'))fakeOpen()});
  document.addEventListener('keydown',e=>{if(e.keyCode===79){fakeOpen();e.stopImmediatePropagation()}if(e.keyCode===85)fakeClose()},true);}
@@ -58,7 +58,10 @@ addEventListener('hashchange',()=>{const d=+localStorage.getItem('fake-route-del
 // localStorage fake-shortcuts-off: Gmail's keyboard shortcuts off = no row cursor, keys do nothing.
 function shortcutsOff(){return !!localStorage.getItem('fake-shortcuts-off')}
 new MutationObserver(()=>{if(shortcutsOff())document.querySelectorAll('tr.btb').forEach(r=>r.classList.remove('btb'))}).observe(document.querySelector('[role=main]'),{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
-document.addEventListener('keydown',e=>{if(shortcutsOff())return;const rows=[...document.querySelectorAll('tr.zA')];const i=rows.findIndex(r=>r.classList.contains('btb'));
+// Like Gmail: j / k do nothing while a foreign element sits before the list's table in its parent
+// (live 2026-12-16: Gmail ignored j until it was gone, then ran it ~3s late or never; the pane stayed blank).
+window.fakeListOk=()=>{const t=document.querySelector('table.F');const p=t&&t.previousElementSibling;return !p||p.id==='fake-chips'};
+document.addEventListener('keydown',e=>{if(shortcutsOff())return;if((e.keyCode===74||e.keyCode===75)&&!fakeListOk())return;const rows=[...document.querySelectorAll('tr.zA')];const i=rows.findIndex(r=>r.classList.contains('btb'));
  window.__keys=(window.__keys||[]).concat(e.key+':'+e.keyCode+':'+e.isTrusted);
  if(e.keyCode===74&&i<rows.length-1){rows[i].classList.remove('btb');rows[i+1].classList.add('btb');e.preventDefault()}
  if(e.keyCode===75&&i>0){rows[i].classList.remove('btb');rows[i-1].classList.add('btb');e.preventDefault()}
