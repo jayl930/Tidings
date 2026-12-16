@@ -104,6 +104,11 @@ body.${IN_BUNDLE} div[role="main"] tr.zA:has(.brd) .bog::after {
   content: ""; display: inline-block; width: 13px; height: 13px; margin-left: 6px; vertical-align: -2px;
   background: currentColor; opacity: 0.55; -webkit-mask: ${CLIP} center / contain no-repeat; mask: ${CLIP} center / contain no-repeat;
 }
+/* Gmail's page never scrolls, but with our header slot (and more while reading in the right split,
+   where Gmail sizes the panes to the pulled-up top) its column is taller than the window, so a
+   scrollIntoView or focus() could scroll the whole page up with no way back (live 2026-12-16: 27px,
+   152px while reading). clip, unlike hidden, cannot be scrolled at all. */
+body.${SKIN} { overflow: clip !important; }
 /* Gmail's toast (bottom left, .bAp while it shows) sat over the panel's footer and its ··· menu (QA 2026-12-12): start it at the list, as Gmail does without the panel. */
 body.${SKIN} .bAp .vh { translate: var(--gb-panel-w, 0px) 0; }
 body.${SKIN} div[role="main"] .Nr > .Nt { background: linear-gradient(#e3e6ea, #e3e6ea) center / 1px 100% no-repeat !important; border: 0 !important; box-shadow: none !important; }
