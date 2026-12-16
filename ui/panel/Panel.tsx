@@ -6,6 +6,7 @@ import { endPreview, go, goBundle, previewBundle, searchHash } from '../../lib/g
 import { openCompose } from '../../lib/gmail-dom/compose';
 import { focusGmailList } from '../../lib/keys/controller';
 import { archiveBundle, deleteBundle } from '../../lib/keys/bundleArchive';
+import { labelWhatIsShown } from '../../lib/keys/labelPicker';
 import { refreshBundles } from '../../lib/keys/inboxScan';
 import { KEYS, keyOn } from '../../lib/keys/catalog';
 import { accountKey } from '../../lib/persist';
@@ -260,6 +261,13 @@ export function Panel() {
         });
         return;
       }
+      case 'l':
+        // l with the keyboard (or the last click) in the panel: label the open
+        // email, or Gmail's cursor row. It went to Gmail, which opened its own
+        // label menu on an open email and did nothing in the list (Jay 2026-12-16).
+        handled();
+        if (keyOn('label')) labelWhatIsShown();
+        return;
       case 'r': {
         handled();
         if (!keyOn('refresh')) return;
