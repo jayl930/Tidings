@@ -112,7 +112,10 @@ export function watchSearchHint() {
 
 /** The first bundle shows (its own rules take over), or bundles are off. */
 export function releaseHintHold() {
-  document.documentElement.classList.remove(HINT_HOLD);
+  // Only when it is there: classList.remove rewrites the class attribute even when
+  // the class is absent, and page observers would wake on every bundle change.
+  const html = document.documentElement;
+  if (html.classList.contains(HINT_HOLD)) html.classList.remove(HINT_HOLD);
 }
 
 /**
