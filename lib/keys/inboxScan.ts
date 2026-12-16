@@ -7,7 +7,7 @@
 import { cleanHash, goOwn, onUserNav, pendingKey } from '../gmail-dom/nav';
 import { visibleRows } from '../gmail-dom/selectors';
 import { CATEGORY_TABS, inboxHasTabs, inboxTab, isInboxView, listHash, listLoading } from '../gmail-dom/watch';
-import { activeKey, allKey, heldView, inboxTotal, scanning, shownKey } from '../state';
+import { activeKey, allKey, heldView, inboxTotal, resortAfterRefresh, scanning, shownKey } from '../state';
 import { endHandOff, handOffToSnapshot, rowsIn, rowsOut, setNoteText, showNote, until, wait } from './bundleArchive';
 import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 import { refreshSpinner } from '../gmail-dom/spinner';
@@ -76,6 +76,8 @@ let stopScan: (() => void) | null = null;
  */
 export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => boolean; stop: () => void }; settle?: boolean } = {}): Promise<number | null> {
   if (scanning.peek()) return null;
+  // A refresh the user asked for: the panel may sort the bundles again when it is done.
+  if (opts.refresh) resortAfterRefresh();
   scanning.value = true;
   let hidden = false;
   let handedOff = false;

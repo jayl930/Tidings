@@ -99,9 +99,11 @@ const sortable = (b: Bundle) => b.kind === 'label' && !b.pinned;
 /*
  * The order of the unpinned bundles the panel keeps while the user works.
  * Re-sorted the moment a count changed, rows jumped 35px under the user's
- * eyes (QA D13). Jay's pick 12-15 (option C): keep each bundle in its place
- * while the user is on it or in the panel; re-sort, with a slide, after they
- * went to another bundle and the pointer and keys are not in the panel.
+ * eyes (QA D13). Then (12-15, option C) it re-sorted each time the user went
+ * to another bundle: reading mail changed the counts, so a bundle moved up
+ * or down as the user went down the list (Jay 2026-12-16). Now the order is
+ * set once when the page has its bundles and again only after a refresh the
+ * user asked for; a new bundle goes in after the bundle it follows.
  * null: the live order.
  */
 export const heldOrder = signal<string[] | null>(null);
@@ -128,28 +130,28 @@ export const bundles = computed<Bundle[]>(() => {
   return rest;
 });
 
+/** Sort the bundles again once the refresh that is starting is done. */
+let resortDue = true;
+export function resortAfterRefresh() {
+  resortDue = true;
+}
+
 /** Start keeping the order: call once in the Gmail tab. */
 export function installOrderHold() {
-  let due = true;
   const apply = () => {
-    if (!due || panelEngaged.peek()) return;
-    due = false;
+    if (!resortDue || panelEngaged.peek() || scanning.peek()) return;
     const next = liveBundles.peek().filter(sortable).map((b) => b.key);
+    if (!next.length) return; // no bundles yet: wait for the first rows
+    resortDue = false;
     const cur = heldOrder.peek();
     if (!cur || cur.join('\n') !== next.join('\n')) heldOrder.value = next;
   };
-  // Went to another bundle (or Home), or a refresh finished.
+  // The first rows came in, or a refresh finished.
   effect(() => {
-    void shownKey.value;
-    due = true;
-    apply();
+    void liveBundles.value;
+    if (!scanning.value) apply();
   });
-  effect(() => {
-    if (scanning.value) return;
-    due = true;
-    apply();
-  });
-  // Left the panel after moving through it.
+  // Left the panel while a sort was waiting.
   effect(() => {
     if (!panelEngaged.value) apply();
   });
