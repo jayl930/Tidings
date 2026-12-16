@@ -23,6 +23,8 @@ export const IN_BUNDLE = 'gb-in-bundle';
 export const DARK = 'gb-dark';
 /** Set while our bundles panel has keyboard focus: Gmail's list must not look like it has a cursor. */
 export const PANEL_FOCUS = 'gb-panel-focus';
+/** Set while the list cursor glides to its new row (lib/gmail-dom/readMotion). */
+export const CURSOR_GLIDING = 'gb-cursor-gliding';
 
 const CLIP =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7'/%3E%3C/svg%3E\")";
@@ -117,6 +119,9 @@ ${MD} tr.zA.x7.btb { background: #a8c7fa52 !important; }
 ${PFD} tr.zA.btb:not(:hover):not(.x7) { background: transparent !important; }
 ${PFD} tr.zA.x7.btb { background: #a8c7fa3d !important; }
 ${MD} tr.zA .y2 { color: #ffffff80 !important; }
+/* The cursor gliding to its new row (readMotion): a copy slides under the rows, the row's own background waits. */
+body.${CURSOR_GLIDING}.${IN_BUNDLE} div[role="main"] table.F { position: relative; z-index: 1; }
+body.${CURSOR_GLIDING}.${IN_BUNDLE} div[role="main"] tr.zA.btb:not(.x7) { background: transparent !important; transition: none !important; }
 `;
   document.head.append(st);
 }
