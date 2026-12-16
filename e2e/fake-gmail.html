@@ -32,14 +32,19 @@ function route(){const h=decodeURIComponent(location.hash.replace(/\+/g,' '));
  setTimeout(()=>{const r=document.querySelector('tr.btb');if(r){r.tabIndex=-1;r.focus()}},120)}
 // localStorage fake-route-delay (ms): blank the list, then draw it late, like Gmail's search.
 // localStorage fake-split: Gmail's right split. A row [list .Nu.tf][divider .Nt][pane .Nu.S3] in a .Nr;
-// o / click fills the pane and u empties it, each ~40ms later (as live, 2026-12-14). Gmail sizes the
+// o / click (not on its checkbox) fills the pane and u empties it, each ~40ms later (as live, 2026-12-14). Gmail sizes the
 // panes in its resize handler, synchronously (the pane has no height until then, as live); it is recorded in window.__resizes.
 if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F'),nr=document.createElement('div');nr.className='Nr';nr.style.cssText='display:flex;height:600px';nr.innerHTML='<div class="Nu tf" style="flex:1;min-width:0;overflow:auto"></div><div class="Nt" style="width:3px;background:#ddd"></div><div class="Nu S3" style="flex:1;min-width:0;overflow:auto;height:0"><div class="emp">No conversations selected</div></div>';t.before(nr);nr.firstChild.append(t);
  const pane=nr.querySelector('.S3');window.__resizes=0;addEventListener('resize',()=>{window.__resizes++;pane.style.height=nr.querySelector('h2.hP')?'600px':'0';pane.dataset.w=pane.offsetWidth});
  window.fakeOpen=()=>setTimeout(()=>{pane.innerHTML='<h2 class="hP">Subject</h2><div class="a3s" style="height:2000px">body</div>'},40);
  window.fakeClose=()=>setTimeout(()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'},40);
- document.addEventListener('click',e=>{if(e.target.closest('tr.zA'))fakeOpen()});
+ document.addEventListener('click',e=>{if(e.target.closest('tr.zA')&&!e.target.closest('[role=checkbox]'))fakeOpen()});
  document.addEventListener('keydown',e=>{if(e.keyCode===79){fakeOpen();e.stopImmediatePropagation()}if(e.keyCode===85)fakeClose()},true);}
+// localStorage fake-reopen (with fake-split): once an email was shown and closed, Gmail shows it again when the
+// list's selection goes from ticked to none while the pane is empty (live QA 2026-12-14, R1: 0.1-0.9s later; window.__reopens).
+if(localStorage.getItem('fake-split')&&localStorage.getItem('fake-reopen')){const pane=document.querySelector('.Nu.S3');let had=0,was=0;window.__reopens=0;
+ new MutationObserver(()=>{if(pane.querySelector('h2.hP'))was=1;if([...document.querySelectorAll('tr.zA [role=checkbox]')].some(c=>c.getAttribute('aria-checked')==='true')){had=1;return}
+  if(had&&was&&!pane.querySelector('h2.hP')){window.__reopens++;setTimeout(()=>{pane.innerHTML='<h2 class="hP">Subject</h2><div class="a3s" style="height:2000px">body</div>'},100)}had=0}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-checked']});}
 addEventListener('hashchange',()=>{const d=+localStorage.getItem('fake-route-delay')||0;if(!d)return route();const tb=document.getElementById('tb');if(tb)tb.innerHTML='';setTimeout(route,d)});route();
 // Like Gmail, archiving leaves focus on the page (body), the cursor stays on a row.
 // Fake Gmail shortcuts: j/k move cursor, o opens reader. Uses keyCode like Gmail.
@@ -54,9 +59,10 @@ document.addEventListener('keydown',e=>{if(shortcutsOff())return;const rows=[...
  if(e.key==='*'){window.__star=1;return}
  if(window.__star&&e.type==='keydown'){window.__star=0;const cbs=[...document.querySelectorAll('tr.zA [role=checkbox]')];if(e.keyCode===65)cbs.forEach(c=>c.setAttribute('aria-checked','true'));if(e.keyCode===78)cbs.forEach(c=>c.setAttribute('aria-checked','false'));return}
  if(e.keyCode===88&&rows[i]){const c=rows[i].querySelector('[role=checkbox]');c.setAttribute('aria-checked',c.getAttribute('aria-checked')==='true'?'false':'true')}
- if(e.keyCode===69||e.key==='#'){const sel=[...document.querySelectorAll('tr.zA')].filter(r=>r.querySelector('[role=checkbox][aria-checked=true]'));if(!sel.length){window.__toast='No conversations selected.';return}setTimeout(()=>{sel.forEach(r=>{const id=+r.querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':')[1]-1000;data[id][5]=1;(window.__rm=window.__rm||[]).push(id);});route();setTimeout(()=>document.activeElement&&document.activeElement.blur(),200)},+localStorage.getItem('fake-archive-delay')||150)}
+ if(e.keyCode===69||e.key==='#'){const sel=[...document.querySelectorAll('tr.zA')].filter(r=>r.querySelector('[role=checkbox][aria-checked=true]'));if(!sel.length){window.__toast='No conversations selected.';return}setTimeout(()=>{sel.forEach(r=>{const id=+r.querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':')[1]-1000;data[id][5]=1;(window.__rm=window.__rm||[]).push(id);});route();undoOffer(sel.length);setTimeout(()=>document.activeElement&&document.activeElement.blur(),200)},+localStorage.getItem('fake-archive-delay')||150)}
  // Undo (z): the mail is back, but like Gmail after a Trash undo the list is not searched again.
- if(e.key==='z'){(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];return}
+ // Like Gmail, z works only while the toast offers Undo; then the toast says "Action undone".
+ if(e.key==='z'){if(!undoLink())return;(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];toast('Action undone.');return}
  if(e.keyCode===79){document.getElementById('rd').style.display='block';e.preventDefault()}
 });
 // Gmail's "Label as" menu (l) on the ticked rows, as live (2026-12-14): body > div[role=menu].J-M with
@@ -66,7 +72,10 @@ document.addEventListener('keydown',e=>{if(shortcutsOff())return;const rows=[...
 // A click on a label applies it and closes the menu, as Gmail does (live 2026-12-14); fake-label-menu-stay keeps it open.
 // fake-label-menu-delay: the menu opens that many ms after l (to press keys while a fill is under way).
 document.addEventListener('click',e=>{if(!localStorage.getItem('fake-label-menu'))return;const c=e.target.closest&&e.target.closest('tr.zA [role=checkbox]');if(c)c.setAttribute('aria-checked',c.getAttribute('aria-checked')==='true'?'false':'true')});
-function toast(t){let a=document.getElementById('fake-toast');if(!a){a=document.createElement('div');a.id='fake-toast';a.setAttribute('role','alert');a.className='b8 UC';a.style.cssText='position:fixed;left:20px;bottom:20px;background:#333;color:#fff;padding:12px';a.innerHTML='<div class="vh"></div>';document.body.append(a)}a.querySelector('.vh').textContent=t;a.style.display='block';clearTimeout(window.__toastT);window.__toastT=setTimeout(()=>{a.style.display='none'},5000);(window.__toasts=window.__toasts||[]).push(t)}
+function toast(t){let a=document.getElementById('fake-toast');if(!a){a=document.createElement('div');a.id='fake-toast';a.setAttribute('role','alert');a.className='b8 UC';a.style.cssText='position:fixed;left:20px;bottom:20px;background:#333;color:#fff;padding:12px';a.innerHTML='<div class="vh"></div>';document.body.append(a)}a.querySelector('#link_undo')?.remove();a.querySelector('.vh').textContent=t;a.style.display='block';clearTimeout(window.__toastT);window.__toastT=setTimeout(()=>{a.style.display='none'},5000);(window.__toasts=window.__toasts||[]).push(t)}
+// Gmail's Undo toast after an archive/delete: an a#link_undo inside the alert (fake-undo-ms, default 5000).
+function undoOffer(n){toast(n>1?n+' conversations archived.':'Conversation archived.');const a=document.getElementById('fake-toast');const u=document.createElement('span');u.id='link_undo';u.textContent='Undo';u.style.cssText='margin-left:12px;cursor:pointer';u.onclick=()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',keyCode:90}));a.append(u);clearTimeout(window.__toastT);window.__toastT=setTimeout(()=>{a.style.display='none'},+localStorage.getItem('fake-undo-ms')||5000)}
+function undoLink(){const u=document.getElementById('link_undo');return !!(u&&u.offsetParent!==null)}
 function tickedData(){return [...document.querySelectorAll('tr.zA')].filter(r=>r.querySelector('[role=checkbox][aria-checked=true]')).map(r=>data[+r.querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':')[1]-1000])}
 document.addEventListener('keydown',e=>{const m=document.getElementById('fake-menu');if(e.key==='Escape'&&m){m.remove();return}
  if(e.keyCode!==76||m||shortcutsOff()||!localStorage.getItem('fake-label-menu'))return;const sel=tickedData();if(!sel.length)return;

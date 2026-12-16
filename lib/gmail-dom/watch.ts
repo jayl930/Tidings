@@ -6,7 +6,8 @@ import { dbg } from '../debug';
  */
 import { batch } from '@preact/signals';
 import { visibleRows } from './selectors';
-import { emailOpen, holdReader, paneHoldsEmail, readerRoot, splitPane, syncEmptyPane, watchPicks } from './reader';
+import { closeReopened, emailOpen, holdReader, paneHoldsEmail, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
+import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { capture, captureSoon, checkSwap, holdSnapshot, noteFrame, showSnapshot, snapshotUp } from './snapshot';
@@ -84,6 +85,24 @@ function labelSearch(l: string, label: string): boolean {
   const bh = normHash(searchHash(bundleQuery(label)));
   if (l === bh || l.startsWith(bh + '/p')) return true;
   return l.startsWith(normHash(searchHash(`in:inbox (${labelTerm(label)} OR subject:`)));
+}
+
+/*
+ * Filling a label in takes it off for a moment (lib/keys/relabel). In a list
+ * that finds its rows by that label (a search of the user's own, View all,
+ * a Home section) the rows then leave the list and the label can't be put
+ * back: on real mail a conversation lost its label that way (QA 2026-12-14,
+ * D31). Only our own lists that keep them without it: the inbox, a bundle
+ * that doesn't search for the label, or the label's bundle while it also
+ * finds them by subject.
+ */
+export function labelFillSafe(label: string, h = location.hash): boolean {
+  if (isInboxView(h)) return true;
+  if (!ourList(h)) return false;
+  const l = normHash(listHash(h));
+  if (l.startsWith(normHash(searchHash(`in:inbox (${labelTerm(label)} OR subject:`)))) return true;
+  const name = label.toLowerCase();
+  return !l.includes(normHash(labelTerm(label))) && !l.includes(`label:"${name}`) && !l.includes(`label:${name}`);
 }
 
 /** A list of ours (a bundle, its View all, Home), not one of Gmail's own. No side effects, unlike keyForHash. */
@@ -231,12 +250,17 @@ function viewIsStale(): boolean {
   return true;
 }
 
+const isTicked = (r: HTMLElement) => r.classList.contains('x7') || r.querySelector('[role="checkbox"]')?.getAttribute('aria-checked') === 'true';
+
 function read() {
   // Pane, panel and list change together, in this frame (see paneHoldsEmail).
-  const { open, held } = holdReader(emailOpen() || paneHoldsEmail(), readerOpen.peek(), () => rescan());
-  syncEmptyPane(prefs.peek().hideEmptyPane, held);
-  trackOpenEmail();
-  markReadOnOpen(prefs.peek().markReadOnOpen !== false);
+  watchSelection(visibleRows().some(isTicked));
+  // Gmail opened a mail by itself (R1): it never shows, isn't marked read, and goes again.
+  const quiet = unwantedReopen() && closeReopened(() => sendPageKey('u', 'KeyU', 85, false, 'body'));
+  const { open, held } = holdReader(!quiet && (emailOpen() || paneHoldsEmail()), readerOpen.peek(), () => rescan());
+  syncEmptyPane(prefs.peek().hideEmptyPane, held, quiet);
+  if (!quiet) trackOpenEmail();
+  if (!quiet) markReadOnOpen(prefs.peek().markReadOnOpen !== false);
   watchLabelChips();
   const u = readInboxUnread();
   if (u !== inboxUnread.peek()) inboxUnread.value = u;
@@ -254,7 +278,7 @@ function read() {
     allKey.value = key ? null : allKeyForHash();
     if (stale) return; // still the previous list: wait for Gmail
     if (isInboxView() && rowsVisible) {
-      const rows = mergePage(readVisibleRows().map(strip));
+      const rows = mergePage(readVisibleRows().map(strip).map(withLabelChanges));
       if (JSON.stringify(rows) !== JSON.stringify(inboxRows.value)) inboxRows.value = rows;
       pruneIncluded(rows);
       inboxSeenAt.value = Date.now();
@@ -435,9 +459,13 @@ function justUndone(id: string): boolean {
   return t !== undefined && Date.now() - t < UNDONE_MS;
 }
 const researched = new Set<string>();
-/** Run the bundle's search again (a new spelling, so Gmail doesn't reuse its list), once per Undo. */
+/**
+ * Run the bundle's search again (a new spelling, so Gmail doesn't reuse its
+ * list), once per Undo. Per Undo, not per conversation: the same one archived
+ * and brought back a second time stayed out of the list (QA 2026-12-14, D37).
+ */
 function researchOnce(key: string, ids: string[]) {
-  const tag = key + '|' + ids.join(',');
+  const tag = key + '|' + ids.map((id) => id + '@' + undoneAt.get(id)).join(',');
   if (researched.has(tag)) return;
   researched.add(tag);
   const b = bundles.peek().find((x) => x.key === key);
@@ -485,6 +513,57 @@ function dropIds(ids: string[], key: string | null = null) {
   dbg('left the inbox', key ?? 'open email', ids.length);
 }
 
+/**
+ * The label picker put a label on these conversations or took it off: the
+ * panel follows at once (Jay 2026-12-15: after a change the counts stayed
+ * as they were until the bundle was visited again).
+ */
+/*
+ * A label the picker just added or took off, until Gmail's row shows it too.
+ * Gmail redraws the row's chips a moment after its menu closes; a read of the
+ * list in between (the picker's untick wakes one, PR 90) would put the old
+ * labels back and the panel count with them.
+ */
+const LABEL_CHANGE_MS = 5000;
+const labelChanges = new Map<string, { label: string; on: boolean; at: number }[]>();
+function withLabelChanges<T extends { id?: string | null; labels: string[] }>(r: T): T {
+  const list = r.id ? labelChanges.get(r.id) : undefined;
+  if (!list) return r;
+  const now = Date.now();
+  const live = list.filter((c) => now - c.at < LABEL_CHANGE_MS && r.labels.includes(c.label) !== c.on);
+  if (live.length) labelChanges.set(r.id!, live);
+  else labelChanges.delete(r.id!);
+  if (!live.length) return r;
+  let labels = r.labels;
+  for (const c of live) labels = c.on ? [...labels, c.label] : labels.filter((l) => l !== c.label);
+  return { ...r, labels };
+}
+
+export function noteLabelChange(ids: string[], label: string, on: boolean) {
+  const set = new Set(ids.filter(Boolean));
+  if (!set.size) return;
+  for (const id of set) labelChanges.set(id, [...(labelChanges.get(id) ?? []).filter((c) => c.label !== label), { label, on, at: Date.now() }]);
+  let changed = false;
+  const rows = inboxRows.peek().map((r) => {
+    if (!r.id || !set.has(r.id) || r.labels.includes(label) === on) return r;
+    changed = true;
+    const labelColors = { ...r.labelColors };
+    if (on) labelColors[label] ??= '';
+    else delete labelColors[label];
+    return { ...r, labels: on ? [...r.labels, label] : r.labels.filter((l) => l !== label), labelColors };
+  });
+  if (!changed) return;
+  // Counts read inside a bundle are out of date for these two: count them from the inbox again.
+  const lc = { ...liveCounts.peek() };
+  delete lc['label:' + label];
+  delete lc[NO_LABEL_KEY];
+  batch(() => {
+    liveCounts.value = lc;
+    inboxRows.value = rows;
+  });
+  dbg('label picker:', on ? 'added' : 'took off', label, set.size);
+}
+
 /*
  * Gmail's Undo (z, or the toast's Undo link) puts archived conversations
  * back. Put them back in our inbox snapshot too, so their bundles return.
@@ -514,7 +593,7 @@ export function restoreDropped() {
  * the inbox.
  */
 function upsertInbox() {
-  const fresh = new Map(readVisibleRows().map(strip).filter((r) => r.id).map((r) => [r.id, r]));
+  const fresh = new Map(readVisibleRows().map(strip).filter((r) => r.id).map((r) => [r.id, withLabelChanges(r)]));
   const rows = inboxRows.peek();
   let changed = false;
   // Known ones: take their labels as they are now (a label added since the inbox was read).
@@ -798,7 +877,8 @@ export function watchGmail(onChange?: () => void): () => void {
     if (root && root !== observed) {
       mo.disconnect();
       observed = root;
-      mo.observe(observed, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+      // aria-checked: a tick, for the re-open guard (watchSelection).
+      mo.observe(observed, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'aria-checked'] });
     }
   };
   const onHash = () => {
