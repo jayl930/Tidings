@@ -101,7 +101,9 @@ export async function applyToExisting(row: HTMLElement): Promise<string> {
   // Gmail may ask to confirm a filter that matches many: say OK.
   const end = Date.now() + WAIT_MS;
   while (Date.now() < end) {
-    const ok = byText(/^OK$/i, document, '[role="alertdialog"] [role="button"], [role="dialog"] [role="button"], [role="alertdialog"] button, [role="dialog"] button')[0];
+    // Only a confirm about saving; never one that deletes (Gmail's "Really delete this filter?").
+    const box = [...document.querySelectorAll<HTMLElement>('[role="alertdialog"], [role="dialog"]')].find((d) => visible(d) && !/delete|remove|trash/i.test(d.textContent ?? ''));
+    const ok = box && byText(/^OK$/i, box, '[role="button"], button')[0];
     if (ok) press(ok);
     if (!byText(/^Update filter$/i).length && filtersShown()) return text;
     await new Promise((r) => setTimeout(r, 150));
