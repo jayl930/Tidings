@@ -14,6 +14,7 @@ import { dbg } from '../../lib/debug';
 import { activeKey, allKey, shownKey, bundles, inboxRows, inboxTotal, inboxUnread, leaving, scanning, inboxSeenAt, dragWidth, panelEngaged, prefs, railMode, registerPanelFocus, settings, togglePanel, zone } from '../../lib/state';
 import { shortcutsOff, turnOnShortcuts } from '../../lib/gmail-dom/shortcuts';
 import { hideRailTip, showRailTip } from './railTip';
+import { plainChip } from './swatch';
 
 const MIN_W = 208;
 const MAX_W = 440;
@@ -480,7 +481,7 @@ function BundleRow(props: { b: Bundle; rail: boolean; leaving?: boolean; arrivin
   const { b, rail, active, cursor } = props;
   const count = b.kind === 'home' && !b.total ? '' : b.done ? '✓' : String(b.total);
   const cls = ['bun', b.kind, props.leaving && 'leaving', props.arriving && 'arriving', active && 'on', cursor && 'cur', b.done && 'done', b.unread > 0 && 'unread'].filter(Boolean).join(' ');
-  const swatch = b.color ? { '--sw': b.color } : undefined;
+  const swatch = b.color && !plainChip(b.color) ? { '--sw': b.color } : undefined;
   const full = b.parent ? `${b.parent}/${b.name}` : b.name;
   const tip = `${full}${b.total ? `: ${b.total}${b.unread ? `, ${b.unread} unread` : ''}` : ''}`;
   if (rail) {
