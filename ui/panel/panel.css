@@ -54,7 +54,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
-.rail .list { padding: 6px 0 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rail .list { padding: 2px 0 12px; }
+/* On the rail a group heading is an empty space of the same height (dots stay level with the wide rows). */
+.rail .group { visibility: hidden; white-space: nowrap; overflow: hidden; }
 
 .group {
   margin: 14px 10px 3px; font-size: 12px; font-weight: 500; color: var(--ink-3);
@@ -143,26 +145,22 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pin:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 9%, transparent); }
 .pin.is { color: var(--ink-2); }
 
-/* ---- rail: letters; the open bundle is tinted with its label colour, the rest get a short pale line ---- */
-.rail .bun { display: block; height: auto; padding: 0; margin: 0; background: none; box-shadow: none; }
-.rail .bun:hover { background: none; }
-.chip {
-  position: relative;
-  width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
-  font: 500 13px/1 var(--font-num); letter-spacing: -0.2px; color: var(--ink);
-  transition: background var(--t) var(--ease);
+/* ---- rail: a dot per bundle, level with its wide row; only the open one in its colour ---- */
+.rail .bun { justify-content: center; gap: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.rail .bun:hover, .rail .bun.on, .focused .rail .bun.cur, .focused .rail .bun.on.cur { background: none; }
+.mark { position: relative; flex: none; }
+.mark.dot { width: 4px; height: 4px; border-radius: 50%; background: color-mix(in srgb, var(--ink-3) 45%, var(--bg)); }
+.rail .bun.unread .mark.dot { width: 5px; height: 5px; background: var(--ink-3); }
+.mark.sq { width: 10px; height: 10px; border-radius: 3px; background: var(--sw, var(--ink-2)); }
+.rail .bun:hover .mark.dot { background: var(--ink-2); }
+.rail .home-ic { position: relative; margin: 0; color: var(--ink-3); }
+.rail .bun.home.on .home-ic, .rail .bun.home:hover .home-ic { color: var(--ink); }
+/* Keyboard cursor on the rail: a soft round fill behind the mark. */
+.focused .rail .bun.cur::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px;
+  border-radius: 50%; background: var(--bg-cur);
 }
-.chip::after {
-  content: ""; position: absolute; left: 13px; right: 13px; bottom: 5px; height: 2px; border-radius: 1px;
-  background: color-mix(in srgb, var(--sw, var(--ink-3)) 55%, var(--bg));
-}
-.home .chip::after { display: none; }
-.rail .bun:hover .chip { background: var(--bg-hover); }
-.rail .bun.on .chip { background: color-mix(in srgb, var(--sw, var(--accent)) 26%, var(--bg)); font-weight: 700; }
-.rail .bun.home.on .chip { background: var(--bg-sel); }
-.rail .bun.on .chip::after { display: none; }
-.focused .rail .bun.cur:not(.on) .chip, .rail.focused .bun.cur:not(.on) .chip { background: var(--bg-cur); }
-.rail .bun.done .chip { opacity: 0.45; }
+.rail .bun.done .mark, .rail .bun.done .home-ic { opacity: 0.45; }
 
 /* ---- states ---- */
 .empty, .zero { margin: 24px 12px; color: var(--ink-2); font-size: 13px; }
