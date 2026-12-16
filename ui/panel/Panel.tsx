@@ -41,6 +41,18 @@ function open(b: Bundle) {
 export function Panel() {
   const list = bundles.value;
   const rail = railMode.value;
+  // Folding to the rail or back is one frame (the column glides, not the
+  // panel): the rows take their new look at once. Without this, their
+  // hover/selection fades ran across the switch: on fold every chip showed
+  // its full label colour and faded out, on unfold the open row's highlight
+  // faded in late (live 2026-12-16). 'snap' stays two frames.
+  const [settledRail, setSettledRail] = useState(rail);
+  const snap = settledRail !== rail;
+  useEffect(() => {
+    if (!snap) return;
+    let id = requestAnimationFrame(() => (id = requestAnimationFrame(() => setSettledRail(rail))));
+    return () => cancelAnimationFrame(id);
+  }, [rail, snap]);
   // A bundle that was just archived folds out where it stood instead of vanishing.
   const gone = leaving.value;
   const ghost = gone && Date.now() - gone.at < 900 && !list.some((x) => x.key === gone.bundle.key) ? gone : null;
@@ -311,7 +323,7 @@ export function Panel() {
 
   return (
     <aside
-      class={`panel ${rail ? 'rail' : ''} ${focused ? 'focused' : ''}`}
+      class={`panel ${rail ? 'rail' : ''} ${focused ? 'focused' : ''} ${snap ? 'snap' : ''}`}
       aria-label="Bundles"
       onPointerEnter={() => engage(true, null)}
       onPointerLeave={() => engage(false, null)}
@@ -462,7 +474,7 @@ function BundleRow(props: { b: Bundle; rail: boolean; leaving?: boolean; arrivin
   if (rail) {
     return (
       <div id={`gb-${b.key}`} data-key={b.key} role="option" aria-selected={active} class={cls} title={tip} onClick={props.onClick}>
-        <span class="chip" style={swatch}>
+        <span key="chip" class="chip" style={swatch}>
           {b.kind === 'home' ? <HomeIcon /> : railLetters(b.name)}
         </span>
       </div>
@@ -470,7 +482,7 @@ function BundleRow(props: { b: Bundle; rail: boolean; leaving?: boolean; arrivin
   }
   return (
     <div id={`gb-${b.key}`} data-key={b.key} role="option" aria-selected={active} class={cls} title={tip} onClick={props.onClick}>
-      {b.kind === 'home' ? <HomeIcon /> : <span class="sq" style={swatch} aria-hidden="true" />}
+      {b.kind === 'home' ? <HomeIcon /> : <span key="sq" class="sq" style={swatch} aria-hidden="true" />}
       <span class="name">{b.name}</span>
       {b.unread > 0 && !b.done && <i class="new" aria-label={`${b.unread} unread`} />}
       <span class="fill" />

@@ -28,6 +28,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   -webkit-font-smoothing: antialiased;
 }
 
+/* Fold to the rail or back: everything takes its new look in one frame. */
+.panel.snap, .panel.snap * { transition: none !important; }
 
 /* ---- header ---- */
 .head {
