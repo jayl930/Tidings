@@ -3,6 +3,9 @@
 // A script fails when it exits non-zero, times out, prints a line "FAIL", or
 // reports page errors ("errors [...]" / "errs":[...] not empty).
 // Usage: node e2e/run-all.mjs [name ...]   e.g. node e2e/run-all.mjs archive scan
+//        node e2e/run-all.mjs --shard=2/4  runs only the 2nd of 4 equal-time parts
+//        (CI runs the parts on parallel machines). --list prints the names only. Parts are balanced with the
+//        seconds in timings.json; a script missing there counts as 15s.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,17 +20,43 @@ const out = fs.mkdtempSync(path.join(os.tmpdir(), 'gb-e2e-'));
 const noOut = new Set(['log-open']);
 const TIMEOUT_MS = 150_000;
 
-if (!fs.existsSync(path.join(ext, 'manifest.json'))) {
-  console.error(`No build at ${ext}. Run "npm run build" first.`);
-  process.exit(2);
-}
-
-const only = process.argv.slice(2);
-const names = fs.readdirSync(dir)
+const argv = process.argv.slice(2);
+const shardArg = argv.find((a) => a.startsWith('--shard='));
+const only = argv.filter((a) => !a.startsWith('--'));
+let names = fs.readdirSync(dir)
   .filter((f) => f.endsWith('.mjs') && f !== 'run-all.mjs')
   .map((f) => f.slice(0, -4))
   .filter((n) => !only.length || only.includes(n))
   .sort();
+
+if (shardArg) {
+  const [k, n] = shardArg.slice('--shard='.length).split('/').map(Number);
+  if (!(n >= 1 && k >= 1 && k <= n)) {
+    console.error(`Bad ${shardArg}: use --shard=K/N with 1 <= K <= N.`);
+    process.exit(2);
+  }
+  // Longest first, each to the part with the least time so far. The same
+  // inputs always give the same parts, so every script runs in exactly one.
+  const secs = JSON.parse(fs.readFileSync(path.join(dir, 'timings.json'), 'utf8'));
+  const cost = (name) => secs[name] ?? 15;
+  const parts = Array.from({ length: n }, () => ({ total: 0, names: [] }));
+  for (const name of [...names].sort((a, b) => cost(b) - cost(a) || a.localeCompare(b))) {
+    const part = parts.reduce((min, p) => (p.total < min.total ? p : min));
+    part.total += cost(name);
+    part.names.push(name);
+  }
+  names = parts[k - 1].names.sort();
+  console.log(`Part ${k} of ${n}: ${names.length} scripts, about ${parts[k - 1].total}s.`);
+}
+if (argv.includes('--list')) {
+  console.log(names.join('\n'));
+  process.exit(0);
+}
+
+if (!fs.existsSync(path.join(ext, 'manifest.json'))) {
+  console.error(`No build at ${ext}. Run "npm run build" first.`);
+  process.exit(2);
+}
 
 function run(name) {
   return new Promise((resolve) => {
