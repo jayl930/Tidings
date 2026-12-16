@@ -407,21 +407,14 @@ export function Panel() {
           let j = i - 1;
           while (j >= 0 && shown[j]!.ghost) j--;
           const prev = j >= 0 ? shown[j]!.b : undefined;
-          // Also on the rail, where it is an empty space of the same height,
-          // so each dot sits level with its row in the wide panel.
-          const groupHead =
-            (b.kind === 'label' && b.pinned && (!prev || prev.kind === 'home')
-              ? 'Pinned'
-              : !b.pinned && b.kind !== 'home' && (!prev || prev.pinned)
-                ? 'Bundles'
-                : null);
+          // A thin line between Home, the pinned bundles and the rest (Jay's
+          // pick R1, 2026-12-16: no "Pinned" / "Bundles" headings). The same
+          // line on the rail, so each mark stays level with its wide row.
+          const divider =
+            !!prev && ((b.kind === 'label' && b.pinned && prev.kind === 'home') || (!b.pinned && b.kind !== 'home' && prev.pinned));
           return (
             <Fragment key={b.key}>
-              {groupHead && (
-                <div class="group" role="presentation">
-                  {groupHead}
-                </div>
-              )}
+              {divider && <div class="sep" role="separator" />}
               <BundleRow
                 b={b}
                 rail={rail}
@@ -485,11 +478,11 @@ function BundleRow(props: { b: Bundle; rail: boolean; leaving?: boolean; arrivin
   const full = b.parent ? `${b.parent}/${b.name}` : b.name;
   const tip = `${full}${b.total ? `: ${b.total}${b.unread ? `, ${b.unread} unread` : ''}` : ''}`;
   if (rail) {
-    // The rail is a quiet map of the list: a grey dot per bundle at the same
-    // height as its row in the wide panel (darker when it has unread mail),
-    // and only the open bundle in its label colour. Its name shows in a
-    // tooltip on hover (Jay's pick, 2026-12-16; two letters were unreadable).
-    const mark = b.kind === 'home' ? <HomeIcon /> : <span key="mark" class={`mark ${active ? 'sq' : 'dot'}`} style={active ? swatch : undefined} aria-hidden="true" />;
+    // The rail is a quiet map of the list: a short grey line per bundle at
+    // the same height as its row in the wide panel, all alike, and only the
+    // open bundle in its label colour. Its name shows in a tooltip on hover
+    // (Jay's picks, 2026-12-16: P1, then R1 lines; two letters were unreadable).
+    const mark = b.kind === 'home' ? <HomeIcon /> : <span key="mark" class={`mark ${active ? 'sq' : 'dash'}`} style={active ? swatch : undefined} aria-hidden="true" />;
     const name = b.kind === 'home' ? 'Home' : full;
     return (
       <div

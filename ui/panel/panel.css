@@ -55,12 +55,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   scrollbar-color: var(--line) transparent;
 }
 .rail .list { padding: 2px 0 12px; }
-/* On the rail a group heading is an empty space of the same height (dots stay level with the wide rows). */
-.rail .group { visibility: hidden; white-space: nowrap; overflow: hidden; }
-
-.group {
-  margin: 14px 10px 3px; font-size: 12px; font-weight: 500; color: var(--ink-3);
-}
+/* Between Home, the pinned bundles and the rest; as tall on the rail, so the marks stay level with the wide rows. */
+.sep { height: 1px; margin: 8px 12px; background: var(--line); }
+.rail .sep { margin: 8px 22px; }
 
 .bun {
   position: relative;
@@ -149,10 +146,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .rail .bun { justify-content: center; gap: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
 .rail .bun:hover, .rail .bun.on, .focused .rail .bun.cur, .focused .rail .bun.on.cur { background: none; }
 .mark { position: relative; flex: none; }
-.mark.dot { width: 4px; height: 4px; border-radius: 50%; background: color-mix(in srgb, var(--ink-3) 45%, var(--bg)); }
-.rail .bun.unread .mark.dot { width: 5px; height: 5px; background: var(--ink-3); }
+.mark.dash { width: 12px; height: 2px; border-radius: 1px; background: color-mix(in srgb, var(--ink-3) 45%, var(--bg)); }
 .mark.sq { width: 10px; height: 10px; border-radius: 3px; background: var(--sw, var(--ink-2)); }
-.rail .bun:hover .mark.dot { background: var(--ink-2); }
+.rail .bun:hover .mark.dash { background: var(--ink-2); }
 .rail .home-ic { position: relative; margin: 0; color: var(--ink-3); }
 .rail .bun.home.on .home-ic, .rail .bun.home:hover .home-ic { color: var(--ink); }
 /* Keyboard cursor on the rail: a soft round fill behind the mark. */

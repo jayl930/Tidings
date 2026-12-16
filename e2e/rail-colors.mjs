@@ -39,8 +39,8 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
       if (!el) continue;
       const cs = getComputedStyle(el);
       const w = el.getBoundingClientRect().width;
-      // Rail: grey dots are not a colour; wide: the 8px square is not a highlight.
-      const grey = rail && el.classList.contains('dot');
+      // Rail: grey lines are not a colour; wide: the 8px square is not a highlight.
+      const grey = rail && el.classList.contains('dash');
       if (!clear(cs.backgroundColor) && !grey && w > (rail ? 6 : 12)) lit.push(`${b.dataset.key.slice(-6)}${b.classList.contains('on') ? '*' : ''}=${cs.backgroundColor}`);
     }
     const tr = root.getAnimations().filter((a) => a.transitionProperty).map((a) => `${a.effect.target.className}:${a.transitionProperty}`);
