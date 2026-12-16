@@ -11,6 +11,14 @@
  * resize handler then sizes both panes to the new top (live 2026-12-16: the
  * panes grew 794 -> 892px and the rows did not move).
  *
+ * The email's own actions (archive ... More) sit over the email, on the
+ * toolbar's line at the pane's right end, and the list's toolbar keeps
+ * Select and Refresh as it has with no email open (Jay's pick B,
+ * 2026-12-16). The buttons stay Gmail's own: the toolbar's action row is
+ * only widened to the pane's right end, with the actions pushed to its end
+ * and Refresh shown again. The subject's lines flow around them. With rows
+ * ticked the actions are for those rows, so they stay over the list.
+ *
  * Motion: Gmail's toolbar items right of the list (Showing most recent,
  * pager, split toggle, input tools) dissolve where they were (120ms) on open
  * and fade back (200ms) on close; our header's icons ride the list's right
@@ -38,6 +46,12 @@ const DROP = 'gb-tb-drop';
 const DROP_ORDER = ['[act="358"]', '[act="95"]', '[act="290"]', '[act="9"]', '[act="8"]', '.mw'];
 
 const B = `body.${IN_BUNDLE}.${READ_TOP} div[role="main"]`;
+/** Reading with no rows ticked in the list: the email's actions go over the email. */
+const A = `${B}:not(:has(.Nu.tf tr.zA.x7)):not(:has(.G-atb.gb-acts-list))`;
+/** On the toolbar: the pane is too narrow for the email's actions, so they stay over the list. */
+const ACTS_LIST = 'gb-acts-list';
+/** Gmail's block that holds the open email's subject and label chips. */
+const SUBJECT = '.ha:has(> h2.hP)';
 const CSS = `
 ${B} .Nr { margin-top: calc(-1 * var(--gb-read-h, 0px)) !important; }
 ${B} .Nr > .Nu.tf { border-top: var(--gb-read-h, 0px) solid transparent !important; box-sizing: border-box !important; }
@@ -55,6 +69,19 @@ ${B} .G-atb .Cq .T-I.${DROP} { display: none !important; }
 ${B} .G-atb.${TIGHT} .Cq .T-I { margin-left: var(--gb-tb-m, 12px) !important; margin-right: var(--gb-tb-m, 12px) !important; }
 /* Out of the toolbar's flow, where it was (so it can dissolve there), and gone.
    Not !important: the dissolve shows it for its 120ms. */
+/* The email's actions over the email (see the top of this file): the action
+   row reaches the pane's right end, Select and Refresh first, the rest at the
+   end. Gmail hides Refresh while an email is open: shown again. */
+${A} .G-atb > .aqK { overflow: visible !important; }
+${A} .G-atb .G-tF { width: var(--gb-acts-w, auto) !important; }
+${A} .G-atb .G-tF > * { order: 2; }
+${A} .G-atb .G-tF > :first-child { order: 0; }
+${A} .G-atb .G-tF > .G-Ni:has([act="20"]) { order: 1; display: flex !important; margin-right: auto !important; }
+/* They scroll away with the email, cut at the pane's top. */
+${A} .G-atb .G-tF > :not(:first-child):not(:has([act="20"])) { transform: translateY(var(--gb-acts-y, 0px)); clip-path: inset(var(--gb-acts-clip, 0px) -12px 0 -12px); }
+/* The subject's lines make room for them where they cross its block. */
+${A} .Nu.S3 ${SUBJECT} { display: flow-root; }
+${A} .Nu.S3 ${SUBJECT}::before { content: ''; float: right; width: var(--gb-hf-w, 0px); height: var(--gb-hf-h, 0px); shape-outside: inset(var(--gb-hf-t, 0px) 0 0 0); }
 ${B} .G-atb ${RIGHT} { position: absolute; left: var(--gb-tb-rx, 0px); top: var(--gb-tb-ry, 0px); visibility: hidden; pointer-events: none; }
 `;
 
@@ -132,12 +159,96 @@ function measure() {
   const s = split();
   if (!s || s.list !== list) return;
   setVar(column, '--gb-list-w', list.offsetWidth);
-  fitToolbar(s.bar, column);
+  if (list.querySelector('tr.zA.x7')) fitToolbar(s.bar, column);
+  else actsOverEmail(s, column);
   const h = topHeight(s, slotEl());
   if (column.style.getPropertyValue('--gb-read-h') !== `${h}px`) {
     setVar(column, '--gb-read-h', h);
     nudgeGmailLayout();
   }
+}
+
+let scroller: HTMLElement | null = null;
+const onPaneScroll = () => {
+  if (column && scroller) scrolled(scroller, column);
+};
+
+/** The actions move up with the email when the pane scrolls (the pane is its own scroller). */
+function followScroll(pane: HTMLElement | null, col: HTMLElement | null) {
+  if (pane !== scroller) {
+    scroller?.removeEventListener('scroll', onPaneScroll);
+    scroller = pane;
+    pane?.addEventListener('scroll', onPaneScroll, { passive: true });
+  }
+  if (pane && col) scrolled(pane, col);
+}
+
+function scrolled(pane: HTMLElement, col: HTMLElement) {
+  const st = pane.scrollTop;
+  const bar = col.querySelector<HTMLElement>('.G-atb .G-tF');
+  // How far the actions' top may rise before it reaches the pane's top.
+  const room = bar ? bar.getBoundingClientRect().top - pane.getBoundingClientRect().top : 0;
+  setVar(col, '--gb-acts-y', -st);
+  setVar(col, '--gb-acts-clip', Math.max(0, st - room));
+}
+
+/** Gap between the actions and the subject's text beside them. */
+const SUBJECT_GAP = 12;
+/** Room the actions leave at the pane's left edge (as the subject's own indent, at least). */
+const PANE_PAD = 24;
+
+/** Width the email's actions need, measured when last over the email. */
+let actsNeed = 0;
+
+/** The leftmost of the email's actions on screen (after Select and Refresh). */
+function leadAction(row: HTMLElement): HTMLElement | undefined {
+  return [...row.children].slice(1).find((c): c is HTMLElement => c instanceof HTMLElement && c.offsetWidth > 0 && !c.querySelector('[act="20"]'));
+}
+
+/**
+ * Size the action row to end where Gmail's own icons above the email end
+ * (Print, In new window), and make the subject's lines go around the actions.
+ * Positions inside the pane are taken as if it were not scrolled.
+ */
+function actsOverEmail(s: Split, col: HTMLElement) {
+  const row = s.bar.querySelector<HTMLElement>('.G-tF');
+  if (!row) return fitToolbar(s.bar, col);
+  const pr = s.pane.getBoundingClientRect();
+  const st = s.pane.scrollTop;
+  const icons = [...s.pane.querySelectorAll<HTMLElement>('[aria-label]')].filter((e) => {
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.top + st < pr.top + 80 && r.right > pr.right - 120;
+  });
+  const end = icons.length ? Math.max(...icons.map((e) => e.getBoundingClientRect().right)) : pr.right - 22;
+  // A pane too narrow for them (the split divider dragged far right): over the list, as with rows ticked.
+  // The width they need is measured while they are over the email, so the choice doesn't flip back and forth.
+  if (actsNeed && end - pr.left - PANE_PAD < actsNeed) {
+    s.bar.classList.add(ACTS_LIST);
+    return fitToolbar(s.bar, col);
+  }
+  if (s.bar.classList.contains(ACTS_LIST)) s.bar.classList.remove(ACTS_LIST);
+  for (const b of col.querySelectorAll(`.${TIGHT}`)) b.classList.remove(TIGHT);
+  for (const b of col.querySelectorAll(`.${DROP}`)) b.classList.remove(DROP);
+  setVar(col, '--gb-acts-w', end - row.getBoundingClientRect().left);
+  const lead = leadAction(row);
+  if (lead?.offsetWidth) {
+    actsNeed = end - lead.getBoundingClientRect().left;
+    if (end - pr.left - PANE_PAD < actsNeed) {
+      s.bar.classList.add(ACTS_LIST);
+      return fitToolbar(s.bar, col);
+    }
+  }
+  followScroll(s.pane, col);
+  const subject = s.pane.querySelector<HTMLElement>(SUBJECT);
+  const first = leadAction(row);
+  if (!subject || !first) return;
+  const hr = subject.getBoundingClientRect();
+  const sb = s.bar.getBoundingClientRect();
+  const br = { top: sb.top - st, bottom: sb.bottom - st }; // where the actions are now, scrolled with the email
+  const right = hr.right - (parseFloat(getComputedStyle(subject).paddingRight) || 0);
+  setVar(col, '--gb-hf-w', Math.max(0, right - first.getBoundingClientRect().left + SUBJECT_GAP));
+  setVar(col, '--gb-hf-t', Math.max(0, br.top - hr.top));
+  setVar(col, '--gb-hf-h', Math.max(0, br.bottom - hr.top));
 }
 
 /**
@@ -278,13 +389,15 @@ export function syncReadTop(open = reading) {
     on = true;
     watch(s.list);
     document.body.classList.add(READ_TOP);
-    fitToolbar(s.bar, col);
+    if (s.list.querySelector('tr.zA.x7')) fitToolbar(s.bar, col);
+    else actsOverEmail(s, col);
     if (moving && !was && right && right.offsetParent) {
       running.push(right.animate([{ visibility: 'visible', opacity: 1 }, { visibility: 'visible', opacity: 0 }], { duration: 120, easing: 'ease' }));
     }
   } else {
     on = false;
     watch(null);
+    followScroll(null, null);
     document.body.classList.remove(READ_TOP);
     if (column) clearVars(column);
     column = null;
@@ -341,14 +454,16 @@ function shift(el: HTMLElement): number {
 }
 
 function clearVars(el: HTMLElement) {
-  for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-rx', '--gb-tb-ry', '--gb-tb-m', '--gb-tb-g']) el.style.removeProperty(n);
+  for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-rx', '--gb-tb-ry', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-hf-w', '--gb-hf-t', '--gb-hf-h', '--gb-acts-y', '--gb-acts-clip']) el.style.removeProperty(n);
   for (const b of el.querySelectorAll(`.${TIGHT}`)) b.classList.remove(TIGHT);
   for (const b of el.querySelectorAll(`.${DROP}`)) b.classList.remove(DROP);
+  for (const b of el.querySelectorAll(`.${ACTS_LIST}`)) b.classList.remove(ACTS_LIST);
 }
 
 /** Bundles off: back to Gmail's own layout. */
 export function removeReadTop() {
   stopMotion();
+  followScroll(null, null);
   on = false;
   reading = false;
   watch(null);
