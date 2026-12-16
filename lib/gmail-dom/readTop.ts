@@ -83,6 +83,8 @@ ${A} .G-atb .G-tF > .G-Ni:has([act="20"]) { order: 1; display: flex !important; 
 ${A} .G-atb .G-tF > :not(:first-child):not(:has([act="20"])) { transform: translateY(var(--gb-acts-y, 0px)); clip-path: inset(var(--gb-acts-clip, -16px) -12px -16px -12px); }
 /* The subject's lines make room for them where they cross its block. */
 ${A} .Nu.S3 ${SUBJECT} { display: flow-root; }
+/* Its label chips on their own line, centred on the actions' line (as on the approved canvas). */
+${A} .Nu.S3 ${SUBJECT} > h2.hP + *:has(.hN) { display: flex !important; width: max-content; margin-top: var(--gb-chip-dy, 0px) !important; }
 ${A} .Nu.S3 ${SUBJECT}::before { content: ''; float: right; width: var(--gb-hf-w, 0px); height: var(--gb-hf-h, 0px); shape-outside: inset(var(--gb-hf-t, 0px) 0 0 0); }
 ${B} .G-atb ${RIGHT} { position: absolute; left: var(--gb-tb-rx, 0px); top: var(--gb-tb-ry, 0px); visibility: hidden; pointer-events: none; }
 `;
@@ -246,12 +248,19 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   const first = leadAction(row);
   if (!subject || !first) return;
   const hr = subject.getBoundingClientRect();
-  const sb = s.bar.getBoundingClientRect();
-  const br = { top: sb.top - st, bottom: sb.bottom - st }; // where the actions are now, scrolled with the email
+  // The actions' icons where they are now (their own box moves with the email's scroll).
+  const ar = first.getBoundingClientRect();
   const right = hr.right - (parseFloat(getComputedStyle(subject).paddingRight) || 0);
-  setVar(col, '--gb-hf-w', Math.max(0, right - first.getBoundingClientRect().left + SUBJECT_GAP));
-  setVar(col, '--gb-hf-t', Math.max(0, br.top - hr.top));
-  setVar(col, '--gb-hf-h', Math.max(0, br.bottom - hr.top));
+  setVar(col, '--gb-hf-w', Math.max(0, right - ar.left + SUBJECT_GAP));
+  setVar(col, '--gb-hf-t', Math.max(0, ar.top - hr.top));
+  setVar(col, '--gb-hf-h', Math.max(0, ar.bottom - hr.top));
+  // The chips' line goes down to the actions' line (a long subject that wraps keeps them where they are).
+  const h2 = subject.querySelector<HTMLElement>(':scope > h2.hP');
+  const chips = h2?.nextElementSibling as HTMLElement | null;
+  if (h2 && chips?.querySelector('.hN')) {
+    const cr = chips.getBoundingClientRect();
+    setVar(col, '--gb-chip-dy', Math.max(0, ar.top + ar.height / 2 - (h2.getBoundingClientRect().bottom + cr.height / 2)));
+  }
 }
 
 /**
@@ -457,7 +466,7 @@ function shift(el: HTMLElement): number {
 }
 
 function clearVars(el: HTMLElement) {
-  for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-rx', '--gb-tb-ry', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-hf-w', '--gb-hf-t', '--gb-hf-h', '--gb-acts-y', '--gb-acts-clip']) el.style.removeProperty(n);
+  for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-rx', '--gb-tb-ry', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-hf-w', '--gb-hf-t', '--gb-hf-h', '--gb-acts-y', '--gb-acts-clip', '--gb-chip-dy']) el.style.removeProperty(n);
   for (const b of el.querySelectorAll(`.${TIGHT}`)) b.classList.remove(TIGHT);
   for (const b of el.querySelectorAll(`.${DROP}`)) b.classList.remove(DROP);
   for (const b of el.querySelectorAll(`.${ACTS_LIST}`)) b.classList.remove(ACTS_LIST);

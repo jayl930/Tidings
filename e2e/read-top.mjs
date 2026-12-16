@@ -111,6 +111,7 @@ const where = () => page.evaluate(() => {
     select: r(q('.G-tF > :first-child')), refresh: r(q('[act="20"]')), archive: r(q('[act="7"]')), more: r(q('.T-I.nf')),
     bar: r(document.querySelector('div[role=main] .G-atb')), list: r(document.querySelector('div[role=main] .Nr > .Nu.tf')), pane: r(document.querySelector('div[role=main] .Nu.S3')),
     float: before ? { w: parseFloat(before.width) || 0, h: parseFloat(before.height) || 0 } : null,
+    chips: r(document.querySelector('div[role=main] .Nu.S3 h2.hP + .chips')), subj: r(subj),
     clip: grp ? getComputedStyle(grp).clipPath : null,
   };
 });
@@ -123,6 +124,11 @@ if (!(cut0 != null && +cut0 <= -8)) console.log(`FAIL the actions should not be 
 if (!w0.archive || !(w0.archive.l >= w0.pane.l) || !(w0.more?.r <= w0.pane.r)) console.log('FAIL the email’s actions should sit over the email');
 if (!near(w0.archive?.t, w0.refresh?.t)) console.log(`FAIL the email’s actions should be on the toolbar’s line (${w0.archive?.t} vs ${w0.refresh?.t})`);
 if (!(w0.float?.w > 0 && w0.float?.h > 0)) console.log('FAIL the subject should make room for the actions');
+// As on the approved canvas: the label chips on their own line, centred on the actions' line,
+// and the room kept for the actions no taller than their icons (no empty band above the email).
+const mid = (x) => x && (x.t + x.b) / 2;
+if (!near(mid(w0.chips), mid(w0.archive), 1.5)) console.log(`FAIL the label chips should be on the actions' line (${mid(w0.chips)} vs ${mid(w0.archive)})`);
+if (!(w0.subj && w0.subj.t + w0.float.h <= w0.archive.b + 1)) console.log(`FAIL the room made for the actions should end with their line, not the toolbar's (${w0.subj?.t} + ${w0.float?.h} vs ${w0.archive.b})`);
 const pane = page.locator('div[role=main] .Nu.S3');
 await pane.evaluate((p) => { p.scrollTop = 40; });
 await page.waitForTimeout(150);
