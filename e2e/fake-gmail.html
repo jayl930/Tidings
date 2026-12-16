@@ -14,6 +14,8 @@ tr.zA td{padding:6px;border-bottom:1px solid #eee}tr.btb{outline:2px solid red}.
 <div class="col"><div role="main"><div class="G-Ni"><div act="20" role="button" aria-label="Refresh" style="display:inline-block;width:20px;height:20px"><div class="asf" style="width:20px;height:20px">↻</div></div></div><table class="F"><tbody id="tb"></tbody></table><div class="nH if reader" id="rd"><h2 class="hP">Subject</h2><div class="a3s">body</div></div></div></div></div>
 <script>
 const data=[['Stratechery','AI chips',['Newsletters'],1],['TLDR','Browsers',['Newsletters'],1],['Linear','3 issues',['Work'],1,1],['Priya','Roadmap',['Work','3.Clients/1. Active/Acme'],0],['Stripe','Receipt',['Receipts'],0],['Mom','Flights',[],1]];
+// localStorage fake-more-news (n): n more unread Newsletters mails, for walking through a longer bundle.
+for(let i=0;i<(+localStorage.getItem('fake-more-news')||0);i++)data.push(['Digest '+(i+1),'Issue '+(i+1),['Newsletters'],1]);
 const colors={Newsletters:'rgb(255, 214, 224)',Work:'rgb(179, 239, 211)',Receipts:'rgb(253, 224, 140)','3.Clients/1. Active/Acme':'rgb(200,200,255)'};
 // d[4]: newest email lacks the label, so Gmail's label search misses it (subject search finds it).
 // Gmail matches has:nouserlabels per email too, so a d[4] conversation also shows in No label.
@@ -36,7 +38,10 @@ function route(){const h=decodeURIComponent(location.hash.replace(/\+/g,' '));
 // panes in its resize handler, synchronously (the pane has no height until then, as live); it is recorded in window.__resizes.
 if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F'),nr=document.createElement('div');nr.className='Nr';nr.style.cssText='display:flex;height:600px';nr.innerHTML='<div class="Nu tf" style="flex:1;min-width:0;overflow:auto"></div><div class="Nt" style="width:3px;background:#ddd"></div><div class="Nu S3" style="flex:1;min-width:0;overflow:auto;height:0"><div class="emp">No conversations selected</div></div>';t.before(nr);nr.firstChild.append(t);
  const pane=nr.querySelector('.S3');window.__resizes=0;addEventListener('resize',()=>{window.__resizes++;pane.style.height=nr.querySelector('h2.hP')?'600px':'0';pane.dataset.w=pane.offsetWidth});
- window.fakeOpen=()=>setTimeout(()=>{pane.innerHTML='<h2 class="hP">Subject</h2><div class="a3s" style="height:2000px">body</div>'},40);
+ // The email shown is the cursor row's (thread id and sender name), in a wrapper like Gmail's.
+ window.fakeOpen=()=>setTimeout(()=>{const r=document.querySelector('tr.zA.btb');const id=r?r.querySelector('[data-thread-id]').getAttribute('data-thread-id').slice(1):'x';const nm=r?r.querySelector('[name]').getAttribute('name'):'Subject';pane.innerHTML='<div class="conv"><h2 class="hP" data-thread-perm-id="'+id+'">'+nm+'</h2><div class="a3s" style="height:'+(+localStorage.getItem('fake-body-h')||2000)+'px">body</div></div>'},40);
+ // j / k with an email open: Gmail empties the pane and shows the next / previous one (~60ms, as live 2026-12-07).
+ document.addEventListener('keydown',e=>{if((e.keyCode===74||e.keyCode===75)&&pane.querySelector('h2.hP')){window.__jk=(window.__jk||0)+1;setTimeout(()=>{pane.innerHTML='';fakeOpen()},20)}},true);
  window.fakeClose=()=>setTimeout(()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'},40);
  document.addEventListener('click',e=>{if(e.target.closest('tr.zA')&&!e.target.closest('[role=checkbox]'))fakeOpen()});
  document.addEventListener('keydown',e=>{if(e.keyCode===79){fakeOpen();e.stopImmediatePropagation()}if(e.keyCode===85)fakeClose()},true);}
