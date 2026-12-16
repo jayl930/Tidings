@@ -8,7 +8,8 @@ import { glideSplit } from '../../lib/gmail-dom/splitGlide';
 import { go } from '../../lib/gmail-dom/nav';
 import { emailOpen, emailPane, installPageStyle } from '../../lib/gmail-dom/reader';
 import { dropSnapshot, snapshotUp } from '../../lib/gmail-dom/snapshot';
-import { IN_BUNDLE, PANEL_FOCUS, SKIN, clearPageMarks, installSkin, listCard, setBodyClass, setBundleLabel, syncSearchHint, toolbarAnchor } from '../../lib/gmail-dom/skin';
+import { IN_BUNDLE, PANEL_FOCUS, SKIN, clearPageMarks, installSkin, listCard, setBodyClass, setBundleLabel, toolbarAnchor } from '../../lib/gmail-dom/skin';
+import { OFF_KEY, installHintStyle, releaseHintHold, syncSearchHint, watchSearchHint } from '../../lib/gmail-dom/searchHint';
 import { BundleHeader, shownBundle } from '../../ui/header/BundleHeader';
 import { setOnMutation, watchGmail } from '../../lib/gmail-dom/watch';
 import { removeReadTop, syncReadTop } from '../../lib/gmail-dom/readTop';
@@ -75,7 +76,12 @@ export default defineContentScript({
         })
         .catch((e) => console.error('[gmail-bundles] on/off', e));
     };
-    effect(() => apply(bundlesOn.value));
+    effect(() => {
+      apply(bundlesOn.value);
+      // The next load's boot script holds the search box only while bundles are on.
+      try { localStorage.setItem(OFF_KEY, bundlesOn.value ? '0' : '1'); } catch { /* private mode */ }
+      if (!bundlesOn.value) releaseHintHold();
+    });
     // Bundles off: plain Gmail, nothing to wait for (entrypoints/gmail-boot.content).
     if (!bundlesOn.peek()) markReady();
     ctx.onInvalidated(() => {
@@ -268,6 +274,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
 
   installPageStyle();
   installSkin();
+  installHintStyle();
+  watchSearchHint();
 
   /* ---------- label picker (l on a mail) ---------- */
   const lpHost = document.createElement('div');
@@ -388,6 +396,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     setBodyClass(IN_BUNDLE, !!b && !fullEmail);
     syncReadTop();
     syncSearchHint();
+    if (b && !fullEmail) releaseHintHold(); // the bundle's own hint rules take over
     setBundleLabel(b?.kind === 'label' ? (b.label ?? null) : null);
     placeHeader();
   });
@@ -397,8 +406,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     syncSearchHint(true); // Gmail's placeholder colour follows its theme
   });
   every(placeHeader, 700);
-  // Gmail's search box settles late on first load: keep the hint on the input (see syncSearchHint).
-  every(() => { if (live && document.body.classList.contains(IN_BUNDLE)) syncSearchHint(); }, 700);
+  // The hint follows the input by itself (lib/gmail-dom/searchHint); this picks up an input Gmail makes anew.
+  every(() => { if (live && document.body.classList.contains(IN_BUNDLE)) watchSearchHint(); }, 700);
   // Follow Gmail's container swap in the same frame: only when the header has dropped out of view.
   setOnMutation(() => {
     if (hdrHost.style.display === 'none') {
