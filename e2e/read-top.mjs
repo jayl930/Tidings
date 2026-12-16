@@ -23,9 +23,10 @@ await page.evaluate(() => {
   const t = document.createElement('div');
   t.className = 'G-atb';
   // The actions as Gmail draws them with an email open: 20px icons, 12px a side, groups 20px apart (536px).
-  const b = '<div class="T-I" style="width:20px;height:20px;margin:0 12px;background:#888"></div>';
-  const grp = (n, gap) => `<div class="G-Ni${gap ? ' G-aE' : ''}" style="display:flex;margin-left:-12px;margin-right:${gap ? 20 : 0}px;padding-right:8px">${b.repeat(n)}</div>`;
-  t.innerHTML = `<div class="nH aqK" style="display:flex"><div class="Cq aqL" style="display:flex;padding-left:12px">${grp(1)}${grp(3, 1)}${grp(3, 1)}${grp(3)}${grp(1)}</div><div class="Cr aqJ" style="margin-left:auto;width:300px;height:20px;flex:none">1–2 of 2</div></div>`;
+  // Gmail's act ids (live 2026-12-16): Select | Archive, Spam, Delete | Unread, Snooze, Tasks | Move to, Labels (.mw), Automate | More (.nf).
+  const b = (a) => `<div class="T-I ${a.startsWith('.') ? a.slice(1) : ''}"${a && !a.startsWith('.') ? ` act="${a}"` : ''} style="width:20px;height:20px;margin:0 12px;background:#888"></div>`;
+  const grp = (acts, gap) => `<div class="G-Ni${gap ? ' G-aE' : ''}" style="display:flex;margin-left:-12px;margin-right:${gap ? 20 : 0}px;padding-right:8px">${acts.map(b).join('')}</div>`;
+  t.innerHTML = `<div class="nH aqK" style="display:flex"><div class="Cq aqL" style="display:flex;padding-left:12px">${grp([''])}${grp(['7', '9', '10'], 1)}${grp(['2', '290', '95'], 1)}${grp(['8', '.mw', '358'])}${grp(['.nf'])}</div><div class="Cr aqJ" style="margin-left:auto;width:300px;height:20px;flex:none">1–2 of 2</div></div>`;
   document.querySelector('[role=main]').prepend(t);
 });
 await page.waitForTimeout(4500);
@@ -127,6 +128,40 @@ const bodyScroll = await page.evaluate(() => {
   return y;
 });
 if (bodyScroll !== 0) console.log(`FAIL the page itself scrolled ${bodyScroll}px`);
+
+// A list too narrow even at the smallest spacing (Jay's pick 2026-12-16): the least used actions are
+// left out first (Automate, Add to Tasks, Snooze, ...), More (⋮) always shows; wider again, all come back.
+const narrowAt = async (w) => {
+  await page.evaluate((w) => { document.querySelector('div[role=main] .Nr > .Nu.tf').style.flex = w ? `0 0 ${w}px` : ''; }, w);
+  await page.waitForTimeout(300);
+  return page.evaluate(() => new Promise((done) => {
+    // Settled: no more class or style changes from us over the next frames (no observer loop).
+    let n = 0;
+    const mo = new MutationObserver((r) => { n += r.length; });
+    mo.observe(document.querySelector('div[role=main] .G-atb'), { subtree: true, attributes: true });
+    setTimeout(() => {
+      mo.disconnect();
+      const row = document.querySelector('div[role=main] .G-atb .aqK').getBoundingClientRect();
+      const more = document.querySelector('div[role=main] .G-atb .Cq .T-I.nf').getBoundingClientRect();
+      const dropped = [...document.querySelectorAll('div[role=main] .G-atb .Cq .T-I')].filter((x) => x.offsetWidth === 0).map((x) => x.getAttribute('act') || x.className.split(' ')[1]);
+      done({ moreIn: more.width > 0 && more.right <= row.right + 0.5, dropped, changes: n });
+    }, 400);
+  }));
+};
+const n340 = await narrowAt(340);
+console.log('narrow 340', JSON.stringify(n340));
+if (!n340.moreIn) console.log('FAIL More (⋮) should show inside a 340px list');
+const order = ['358', '95', '290', '9', '8', 'mw'];
+if (!n340.dropped.length || !n340.dropped.every((a) => order.indexOf(a) >= 0 && order.indexOf(a) < n340.dropped.length)) console.log(`FAIL the least used actions should go first (${n340.dropped})`);
+if (n340.dropped.some((a) => ['7', '10', '2', 'nf'].includes(a))) console.log(`FAIL archive, delete, unread and More should stay (${n340.dropped})`);
+if (n340.changes) console.log(`FAIL the toolbar kept changing (${n340.changes} changes in 400ms)`);
+const n420 = await narrowAt(420);
+console.log('narrow 420', JSON.stringify(n420));
+if (!n420.moreIn || n420.dropped.length >= n340.dropped.length) console.log(`FAIL wider, actions should come back (${n420.dropped})`);
+if (n420.changes) console.log(`FAIL the toolbar kept changing (${n420.changes} changes in 400ms)`);
+const nFull = await narrowAt(700);
+if (nFull.dropped.length || !nFull.moreIn) console.log(`FAIL at 700px every action should show (${nFull.dropped})`);
+await narrowAt(null);
 
 // Close: Gmail's layout again, the toolbar items fade back.
 const frames2 = sample(700);
