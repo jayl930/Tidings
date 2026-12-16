@@ -1,6 +1,6 @@
 {
   "name": "tidings",
-  "description": "Label bundles beside Gmail's own list, driven by arrow keys.",
+  "description": "Bundle your Gmail inbox by label, start each day at Home, and clear mail fast with arrow keys. Runs fully in your browser.",
   "private": true,
   "license": "MIT",
   "version": "1.0.0",
