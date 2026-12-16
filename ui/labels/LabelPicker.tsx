@@ -4,9 +4,10 @@
  * a search box over the list, the conversation's labels first with a check,
  * then the rest. Type to find, ↑ ↓ to move, Enter adds or takes off.
  *
- * One pick, then back where you were (Jay 2026-12-15): Enter or a click
- * applies the label and closes the picker, like Gmail's own menu; ← or Esc
- * goes back without a change. Focus returns to the row (or the email).
+ * Add one, take off another (Jay 2026-12-16, replacing "one pick, then
+ * back" of 12-15): Enter or a click adds or takes off a label and the picker
+ * stays open, the box keeps its text, selected, so the next name typed
+ * replaces it. ← or Esc closes it; focus returns to the row (or the email).
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { gmailMain } from '../../lib/gmail-dom/layout';
@@ -164,11 +165,15 @@ export function LabelPicker() {
     }
   };
 
-  /** Add or take off, then back to the list. */
+  /** Add or take off. The picker stays for the next one. */
   const pick = (l: PickLabel | undefined) => {
     if (!l || !p.labels) return;
     toggleLabel(l.name);
-    void closeLabelPicker();
+    const el = input.current;
+    if (el) {
+      el.focus({ preventScroll: true });
+      el.select();
+    }
   };
 
   const row = (l: PickLabel, i: number) => (
@@ -240,7 +245,7 @@ export function LabelPicker() {
           </span>
           <span>
             <kbd>←</kbd>
-            <kbd>Esc</kbd> back
+            <kbd>Esc</kbd> done
           </span>
         </div>
       </div>

@@ -1,6 +1,7 @@
 // l on a mail row opens our label picker (Jay's pick B, 2026-12-14): no tick
 // needed, type to find, Enter adds or takes off at once (Gmail's hidden menu
-// does it), the picker stays open, Esc closes it and leaves the list as it was.
+// does it), the picker stays open for the next one (Jay 2026-12-16), Esc
+// closes it and leaves the list as it was.
 // The fixture gets a Gmail-like label menu here (as verified live 2026-12-14:
 // body > div.J-M, items [role=menuitemcheckbox][title][aria-checked], filter
 // input.bqf; a click applies and closes the menu; l needs a ticked row).
@@ -68,16 +69,26 @@ await page.waitForTimeout(150);
 p = await pick();
 console.log('after typing', JSON.stringify(p));
 if (p?.hi !== 'Receipts') console.log('FAIL Receipts should be first for "rec"');
-// One pick, then back where you were (Jay 2026-12-15): Enter applies and closes.
+// Enter adds, and the picker stays for the next one (Jay 2026-12-16: add one,
+// then take another off, without it closing). Esc goes back to the row.
 const countOf = (name) => page.evaluate((name) => { const b = [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.querySelector('.name')?.textContent === name); return b ? +b.querySelector('.c').textContent : 0; }, name);
 const rc0 = await countOf('Receipts');
 await page.keyboard.press('Enter');
 await page.waitForTimeout(700);
 const applied = await page.evaluate(() => window.__applied ?? []);
-const back1 = await page.evaluate(() => ({ focus: document.activeElement?.tagName, toast: [...document.querySelectorAll('[role=alert]')].some(a => getComputedStyle(a).visibility !== 'hidden'), bodyClass: document.body.classList.contains('gb-lp') }));
-console.log('after Enter', JSON.stringify(back1), 'applied', JSON.stringify(applied));
+p = await pick();
+console.log('after Enter', JSON.stringify(p), 'applied', JSON.stringify(applied));
 if (!applied.includes('+Receipts')) console.log('FAIL Receipts was not added in Gmail');
-if (await isOpen()) console.log('FAIL the picker should close after a pick');
+if (!p) console.log('FAIL the picker should stay open after a pick');
+else {
+  if (!p.items.some(x => x.startsWith('✓Receipts'))) console.log('FAIL Receipts should show as on after Enter');
+  if (p.focus !== 'INPUT') console.log('FAIL focus should stay in the search box after a pick, is', p.focus);
+}
+await page.keyboard.press('Escape');
+await page.waitForTimeout(500);
+const back1 = await page.evaluate(() => ({ focus: document.activeElement?.tagName, toast: [...document.querySelectorAll('[role=alert]')].some(a => getComputedStyle(a).visibility !== 'hidden'), bodyClass: document.body.classList.contains('gb-lp') }));
+console.log('after Esc', JSON.stringify(back1));
+if (await isOpen()) console.log('FAIL Esc should close the picker');
 if (back1.focus !== 'TR') console.log('FAIL focus should be back on the row, is', back1.focus);
 if (back1.bodyClass) console.log('FAIL page class left on after a pick');
 // The panel follows at once: the conversation is in Receipts now.
@@ -133,6 +144,9 @@ p = await openAgain(4);
 const wi = p ? p.items.findIndex(x => x.includes('Work')) : -1;
 for (let i = 0; i < wi; i++) await page.keyboard.press('ArrowDown');
 await page.keyboard.press('Enter');
+await page.waitForTimeout(400);
+if (!(await isOpen())) console.log('FAIL the picker should stay open after taking Work off');
+await page.keyboard.press('Escape');
 await page.waitForTimeout(900);
 const applied3 = await page.evaluate(() => window.__applied ?? []);
 if (applied3.filter(a => a === '-Work').length !== workOff0 + 1) console.log('FAIL Work was not taken off', JSON.stringify(applied3));
@@ -145,7 +159,7 @@ const after = await page.evaluate(() => ({
   archived: data.filter(d => d[5]).map(d => d[1]),
 }));
 console.log('after taking Work off', JSON.stringify(after));
-if (after.open) console.log('FAIL the picker should close after a pick');
+if (after.open) console.log('FAIL the picker should close on Esc');
 if (after.gmailMenu) console.log('FAIL Gmail\'s menu left open');
 if (after.ticked) console.log('FAIL a row was left ticked');
 if (after.bodyClass) console.log('FAIL page class left on');

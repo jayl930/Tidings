@@ -117,6 +117,9 @@ const where = () => page.evaluate(() => {
 const w0 = await where();
 console.log('acts over email', JSON.stringify(w0));
 if (!w0.select || !(w0.select.r <= w0.list.r) || !w0.refresh || !(w0.refresh.r <= w0.list.r)) console.log('FAIL Select and Refresh should show in the list’s toolbar while reading');
+// Not cut while it fits (Jay 2026-12-16: the Labels button's round backdrop was cut flat).
+const cut0 = /inset\((-?[\d.]+)px/.exec(w0.clip || '')?.[1];
+if (!(cut0 != null && +cut0 <= -8)) console.log(`FAIL the actions should not be cut above or below before the email scrolls (${w0.clip})`);
 if (!w0.archive || !(w0.archive.l >= w0.pane.l) || !(w0.more?.r <= w0.pane.r)) console.log('FAIL the email’s actions should sit over the email');
 if (!near(w0.archive?.t, w0.refresh?.t)) console.log(`FAIL the email’s actions should be on the toolbar’s line (${w0.archive?.t} vs ${w0.refresh?.t})`);
 if (!(w0.float?.w > 0 && w0.float?.h > 0)) console.log('FAIL the subject should make room for the actions');

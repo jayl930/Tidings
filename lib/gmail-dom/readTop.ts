@@ -77,8 +77,10 @@ ${A} .G-atb .G-tF { width: var(--gb-acts-w, auto) !important; }
 ${A} .G-atb .G-tF > * { order: 2; }
 ${A} .G-atb .G-tF > :first-child { order: 0; }
 ${A} .G-atb .G-tF > .G-Ni:has([act="20"]) { order: 1; display: flex !important; margin-right: auto !important; }
-/* They scroll away with the email, cut at the pane's top. */
-${A} .G-atb .G-tF > :not(:first-child):not(:has([act="20"])) { transform: translateY(var(--gb-acts-y, 0px)); clip-path: inset(var(--gb-acts-clip, 0px) -12px 0 -12px); }
+/* They scroll away with the email, cut at the pane's top. Not before: a
+   button's round hover and pressed backdrop reaches 8px past its 20px box
+   and was cut flat at the top and bottom (Jay 2026-12-16). */
+${A} .G-atb .G-tF > :not(:first-child):not(:has([act="20"])) { transform: translateY(var(--gb-acts-y, 0px)); clip-path: inset(var(--gb-acts-clip, -16px) -12px -16px -12px); }
 /* The subject's lines make room for them where they cross its block. */
 ${A} .Nu.S3 ${SUBJECT} { display: flow-root; }
 ${A} .Nu.S3 ${SUBJECT}::before { content: ''; float: right; width: var(--gb-hf-w, 0px); height: var(--gb-hf-h, 0px); shape-outside: inset(var(--gb-hf-t, 0px) 0 0 0); }
@@ -189,7 +191,8 @@ function scrolled(pane: HTMLElement, col: HTMLElement) {
   // How far the actions' top may rise before it reaches the pane's top.
   const room = bar ? bar.getBoundingClientRect().top - pane.getBoundingClientRect().top : 0;
   setVar(col, '--gb-acts-y', -st);
-  setVar(col, '--gb-acts-clip', Math.max(0, st - room));
+  // Never above -16px: the room a button's round backdrop needs around it.
+  setVar(col, '--gb-acts-clip', Math.max(-16, st - room));
 }
 
 /** Gap between the actions and the subject's text beside them. */
