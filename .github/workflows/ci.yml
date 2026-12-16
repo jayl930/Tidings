@@ -10,9 +10,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The e2e scripts are split into 4 parts of about equal time (e2e/timings.json)
+  # that run at the same time on 4 machines. Every script still runs once.
   checks:
+    name: checks (part ${{ matrix.shard }} of 4)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,15 +30,17 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Type check
+        if: matrix.shard == 1
         run: npm run compile
       - name: Unit tests
+        if: matrix.shard == 1
         run: npm test
       - name: Build
         run: npm run build
       - name: Install headless Chromium for e2e
         run: npx playwright install --with-deps chromium
       - name: E2E against the fake Gmail page
-        run: npm run e2e
+        run: npm run e2e -- --shard=${{ matrix.shard }}/4
 
   # Every push to main publishes its build as the release "main-latest".
   publish:
