@@ -8,20 +8,25 @@
  * - Fold (wide -> rail): Gmail's column starts where it was (moved right by
  *   the difference) and glides left over the panel's colour. The email
  *   fades in.
- * - Unfold (rail -> wide): the column starts where it was (moved left, over
- *   the panel) and glides right, uncovering the panel.
+ * - Unfold (rail -> wide): the panel shows at its full width at once, in
+ *   front, and the column starts where it was (moved left, under the panel)
+ *   and glides right out from under it. The column used to pass over the
+ *   panel's rows, so the list looked like it slid into the panel (Jay 2026-12-16).
  */
 export const GLIDE_MS = 200;
 const EASE = 'cubic-bezier(.2,0,0,1)';
 
 let running: Animation[] = [];
 let backed: HTMLElement | null = null;
+let raised: HTMLElement | null = null;
 
 function stop() {
   for (const a of running) a.cancel();
   running = [];
   backed?.style.removeProperty('box-shadow');
   backed = null;
+  raised?.style.removeProperty('z-index');
+  raised = null;
 }
 
 function reduced(): boolean {
@@ -51,9 +56,13 @@ export function glideSplit(slot: HTMLElement, from: number, to: number, pane: HT
     backed = slot;
     if (pane) running.push(pane.animate([{ opacity: 0, transform: 'translateX(16px)' }, { opacity: 1, transform: 'none' }], { duration: GLIDE_MS, delay: 60, easing: EASE, fill: 'backwards' }));
   }
-  // Unfold: Gmail's list card (opaque, later in the page) slides off the
-  // panel, which shows as it goes. No clip: a clip on the panel ran a frame
+  // Unfold: the panel in front (the slot is position: relative), Gmail's list
+  // card slides out from under it. No clip: a clip on the panel ran a frame
   // behind the column and a gap showed.
+  if (d < 0) {
+    slot.style.setProperty('z-index', '1');
+    raised = slot;
+  }
   const all = running;
   void Promise.allSettled(all.map((a) => a.finished)).then(() => {
     if (running === all) stop();

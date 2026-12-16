@@ -208,8 +208,6 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     s.setProperty('flex', `0 0 ${w}px`);
     s.setProperty('width', `${w}px`);
     s.setProperty('overflow', 'hidden');
-    // Opening or closing an email: the layout lands now, the motion follows (splitGlide).
-    if (instant && !overlay && was > 0 && was !== w) glideSplit(host, was, w, w < was ? emailPane() : null);
     if (overlay) {
       const main = gmailMain();
       const r = main?.getBoundingClientRect();
@@ -219,7 +217,9 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
       s.setProperty('top', `${Math.round(r?.top ?? 64)}px`);
       s.setProperty('height', `${Math.round(r?.height ?? innerHeight - 64)}px`);
     } else {
-      for (const p of ['position', 'left', 'top', 'z-index']) s.removeProperty(p);
+      for (const p of ['position', 'left', 'top']) s.removeProperty(p);
+      // The overlay's; splitGlide's own (panel in front while the list slides) stays.
+      if (s.getPropertyValue('z-index') === '5') s.removeProperty('z-index');
       s.setProperty('height', 'auto');
       s.setProperty('align-self', 'stretch');
       s.setProperty('display', 'block');
@@ -234,6 +234,9 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
       s.setProperty('border-radius', '16px 0 0 16px');
     }
     setBodyClass(SKIN, !overlay);
+    // Opening or closing an email: the layout lands now, the motion follows
+    // (splitGlide). Last, as it sets styles of its own on the slot.
+    if (instant && !overlay && was > 0 && was !== w) glideSplit(host, was, w, w < was ? emailPane() : null);
   };
   fx(layout);
   fx(() => {
