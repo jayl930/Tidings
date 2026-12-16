@@ -283,12 +283,14 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * - In an open email: ↑ ↓ scroll it, Esc closes it.
    * Never in fields, menus or dialogs, and never in Gmail's sidebar.
    */
-  const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'V', 'l', ' ']);
+  const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ']);
   const onCapture = (e: KeyboardEvent) => {
     if (!CAPTURED.has(e.key) || !e.isTrusted || keyLayerPaused.value) return;
-    if (e.key === 'V') {
-      // Shift+V in a pinned bundle: View all (archived too), and back.
-      if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e) || !keyOn('viewAll')) return;
+    if (e.key === 'v' || e.key === 'V') {
+      // v in a pinned bundle: View all (archived too), and back. Any case (Caps Lock), never with Shift.
+      // Gmail's own v (Move to) keeps working on an open email and on ticked rows.
+      if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e) || !keyOn('viewAll')) return;
+      if (emailOpen() || anyRowChecked()) return;
       if (!toggleViewAll()) return;
       seen.add(e);
       e.preventDefault();

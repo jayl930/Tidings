@@ -1,7 +1,7 @@
 /**
  * View all: a pinned bundle can show every conversation
  * with its label, archived ones too, as Gmail's own paged search without
- * in:inbox. The same button (or ⇧V) goes back to the inbox view.
+ * in:inbox. The same button (or v) goes back to the inbox view.
  */
 import { go, searchHash } from '../gmail-dom/nav';
 import { activeKey, allKey, bundles } from '../state';

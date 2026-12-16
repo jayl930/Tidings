@@ -9,6 +9,7 @@ import { visibleRows } from './selectors';
 import { closeReopened, emailOpen, holdReader, paneHoldsEmail, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
+import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { onlyHover } from './hover';
 import { capture, captureSoon, checkSwap, holdSnapshot, noteFrame, showSnapshot, snapshotUp } from './snapshot';
@@ -260,6 +261,7 @@ function read() {
   const quiet = unwantedReopen() && closeReopened(() => sendPageKey('u', 'KeyU', 85, false, 'body'));
   const { open, held } = holdReader(!quiet && (emailOpen() || paneHoldsEmail()), readerOpen.peek(), () => rescan());
   syncEmptyPane(prefs.peek().hideEmptyPane, held, quiet);
+  syncReadTop(open); // while reading: header and toolbar over the list, the pane up to the top
   if (!quiet) trackOpenEmail();
   if (!quiet) markReadOnOpen(prefs.peek().markReadOnOpen !== false);
   watchLabelChips();

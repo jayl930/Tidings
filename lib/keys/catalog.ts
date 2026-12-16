@@ -24,7 +24,7 @@ export const KEYS: KeyInfo[] = [
   { keys: ['⇧\\'], what: 'Bundles on/off', note: 'Same as the layers button in Gmail’s top bar. Off = plain Gmail' },
   { id: 'archiveBundle', keys: ['e'], what: 'Archive bundle', note: 'In the panel: every conversation in the bundle under the cursor, with Undo' },
   { id: 'trashBundle', keys: ['d'], what: 'Trash bundle', note: 'In the panel: every conversation in the bundle under the cursor, with Undo' },
-  { id: 'viewAll', keys: ['⇧V'], what: 'View all', note: 'In a pinned bundle: every conversation with its label, archived too. Again: back to the inbox' },
+  { id: 'viewAll', keys: ['v'], what: 'View all', note: 'In a pinned bundle: every conversation with its label, archived too. Again: back to the inbox. On an open email or ticked rows, v is Gmail’s Move to' },
   { id: 'archiveRow', keys: ['e'], what: 'Archive the row under the cursor', note: 'Gmail’s e needs a ticked row; this one doesn’t' },
   { id: 'deleteRow', keys: ['d', '#'], what: 'Delete the row under the cursor', note: 'Or the open email. Gmail’s # needs a ticked row; this one doesn’t' },
   { id: 'label', keys: ['l'], what: 'Labels', note: 'On the row under the cursor or the open email: type to find a label, Enter adds or takes it off' },

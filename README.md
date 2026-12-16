@@ -49,6 +49,7 @@ Runs entirely in your browser: no sign-up, no server, no Gmail API. [Privacy pol
 
 - **Bundles by label.** Pin the ones you care about, hide the rest, and see how many are new.
 - **Gmail stays Gmail.** Gmail's own list, reader, split pane and shortcuts keep working.
+- **Room to read.** In Gmail's right split, an open email goes up to the top of the card, and the bundle's title and Gmail's toolbar stay over the list.
 - **Every account.** Each Gmail account you open gets its own bundles and settings.
 - **One switch off.** <kbd>Shift</kbd>+<kbd>&#92;</kbd> or the layers button turns Tidings off and gives you plain Gmail.
 
@@ -70,7 +71,7 @@ Tidings is coming to the Chrome Web Store. Until then, download `tidings-main.zi
 | Panel | e | Archive the whole bundle under the cursor (one page, up to 50): its rows slide out, the bundle folds out of the panel, and the next bundle with mail rises in. Gmail's Undo / `z` brings it back |
 | Panel | d | Same, but moves the bundle's mail to Trash (for newsletters and ads). Undo / `z` brings it back |
 | List or open email | l | Labels: a box opens over the list for the mail under the cursor (no tick needed), the ticked mails, or the open email. Type to find a label, Enter adds or takes it off at once, Esc closes |
-| Pinned bundle | Shift+V | View all: every conversation with the bundle's label, archived ones too, in Gmail's own pages. The header says "All mail" and hides Archive all / Trash all. Shift+V or "Inbox only" goes back |
+| Pinned bundle | v | View all: every conversation with the bundle's label, archived ones too, in Gmail's own pages. The header says "All mail" and hides Archive all / Trash all. v again (or the lit View all icon) goes back. On an open email or ticked rows, `v` stays Gmail's Move to |
 | Panel | r | Refresh: ask Gmail for new mail and re-read every inbox page. Gmail's own refresh button above the list does the same |
 | Open email, right split | ↑ ↓ | Next / previous email in the same pane (the pane stays). The cursor glides along and the next email rises in; held or pressed quickly, only the email you stop on is marked read. At the first or last email it gives a small bounce |
 | Open email, right split | Space / Shift+Space | Page down / up through the email |

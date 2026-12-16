@@ -30,11 +30,11 @@ const sample = () => page.evaluate(() => {
   };
   requestAnimationFrame(tick);
 });
-const hdr = () => page.evaluate(() => document.querySelector('gmail-bundles-header')?.shadowRoot?.querySelector('.bh-btn')?.textContent ?? '');
+const hdr = () => page.evaluate(() => document.querySelector('gmail-bundles-header')?.shadowRoot?.querySelector('.bh-icon')?.getAttribute('aria-label') ?? '');
 for (const step of ['view all', 'back']) {
   await sample();
   await page.evaluate(() => document.body.focus());
-  await page.keyboard.press('Shift+V');
+  await page.keyboard.press('v');
   await page.waitForTimeout(1700);
   const r = await page.evaluate(() => [window.__blank, window.__n]);
   console.log(step, 'blank frames', r[0], 'of', r[1], 'hash', await page.evaluate(() => decodeURIComponent(location.hash)), 'button', await hdr());

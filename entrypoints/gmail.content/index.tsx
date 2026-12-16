@@ -11,6 +11,7 @@ import { dropSnapshot, snapshotUp } from '../../lib/gmail-dom/snapshot';
 import { IN_BUNDLE, PANEL_FOCUS, SKIN, clearPageMarks, installSkin, listCard, setBodyClass, setBundleLabel, syncSearchHint, toolbarAnchor } from '../../lib/gmail-dom/skin';
 import { BundleHeader, shownBundle } from '../../ui/header/BundleHeader';
 import { setOnMutation, watchGmail } from '../../lib/gmail-dom/watch';
+import { removeReadTop, syncReadTop } from '../../lib/gmail-dom/readTop';
 import { startOnHome } from '../../lib/gmail-dom/startHome';
 import { installKeyLayer } from '../../lib/keys/controller';
 import { closeLabelPicker, installPickerGuard } from '../../lib/keys/labelPicker';
@@ -385,6 +386,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     // Full-view email: Gmail reuses the toolbar block, so leave its page alone.
     const fullEmail = readerOpen.value && !splitView.value;
     setBodyClass(IN_BUNDLE, !!b && !fullEmail);
+    syncReadTop();
     syncSearchHint();
     setBundleLabel(b?.kind === 'label' ? (b.label ?? null) : null);
     placeHeader();
@@ -489,6 +491,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
         hdrHost.remove();
         stopParkWatch?.();
         parking.remove();
+        removeReadTop();
         clearPageMarks();
         nudgeGmailLayout();
         // A bundle is a search Gmail can't name: plain Gmail starts from its inbox.

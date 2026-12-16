@@ -1,6 +1,7 @@
-// View all: a pinned bundle's header has "View all" before
+// View all: a pinned bundle's header has a View all icon before
 // Archive all. It runs the label search without in:inbox, the header says
-// "All mail", hides Archive all / Trash all, and "Inbox only" (or ⇧V) goes back.
+// "All mail", hides Archive all / Trash all, and the lit icon (or v) goes back.
+// v is ours only with no email open and no row ticked (else Gmail's Move to).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -19,9 +20,9 @@ const header = () => page.evaluate(() => {
   const sr = document.querySelector('gmail-bundles-header')?.shadowRoot;
   const bh = sr?.querySelector('.bh');
   const slot = document.querySelector('.gmail-bundles-header-slot');
-  return bh ? { shown: !!slot && slot.style.display !== 'none' && slot.offsetHeight > 0, name: bh.querySelector('h1')?.textContent, sub: bh.querySelector('.bh-new')?.textContent ?? '', btns: [...bh.querySelectorAll('.bh-btn')].map(b => b.textContent.replace(/\s+/g, ' ').trim()) } : null;
+  return bh ? { shown: !!slot && slot.style.display !== 'none' && slot.offsetHeight > 0, name: bh.querySelector('h1')?.textContent, sub: bh.querySelector('.bh-new')?.textContent ?? '', btns: [...bh.querySelectorAll('.bh-icon')].map(b => b.getAttribute('aria-label')), tips: [...bh.querySelectorAll('.bh-icon')].map(b => b.dataset.tip) } : null;
 });
-const clickBtn = (t) => page.evaluate((t) => [...document.querySelector('gmail-bundles-header').shadowRoot.querySelectorAll('.bh-btn')].find(b => b.textContent.startsWith(t))?.click(), t);
+const clickBtn = (t) => page.evaluate((t) => [...document.querySelector('gmail-bundles-header').shadowRoot.querySelectorAll('.bh-icon')].find(b => b.getAttribute('aria-label') === t)?.click(), t);
 const panelRow = (name) => page.evaluate((n) => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes(n)), name);
 
 // An unpinned bundle has no View all.
@@ -47,18 +48,28 @@ if (!/^#search\/label:work$/.test(h1)) console.log('FAIL View all should search 
 if (!all?.shown) console.log('FAIL the header should be on screen in View all');
 if (!(await page.evaluate(() => document.body.className)).includes('gb-in-bundle')) console.log('FAIL body should keep the bundle class in View all');
 if (all?.sub !== 'All mail') console.log('FAIL header should say All mail');
-if (all?.btns.join() !== 'Inbox only ⇧V') console.log('FAIL only Inbox only should show in View all');
+if (all?.btns.join() !== 'Inbox only' || all?.tips.join() !== 'Back to inbox mail (v)') console.log('FAIL only the lit View all icon should show in View all');
 const active = await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Work')).className);
 console.log('panel row', active);
 if (out) await page.screenshot({ path: `${out}/view-all.png` });
 
-// Shift+V goes back to the inbox view.
+// Shift+V is nobody's now: nothing happens.
 await page.evaluate(() => document.body.focus());
 await page.keyboard.press('Shift+V');
+await page.waitForTimeout(600);
+if ((await hash()) !== h1) console.log('FAIL Shift+V should do nothing now');
+// A ticked row: v is Gmail's (Move to), not ours.
+await page.evaluate(() => document.querySelector('div[role=main] tr.zA [role=checkbox]')?.setAttribute('aria-checked', 'true'));
+await page.keyboard.press('v');
+await page.waitForTimeout(600);
+if ((await hash()) !== h1) console.log('FAIL v with a ticked row should be left to Gmail');
+await page.evaluate(() => document.querySelector('div[role=main] tr.zA [role=checkbox]')?.setAttribute('aria-checked', 'false'));
+// v goes back to the inbox view.
+await page.keyboard.press('v');
 await page.waitForTimeout(3800);
 const h2 = await hash(), back = await header();
 console.log('back', h2, JSON.stringify(back));
-if (!/^#search\/in:inbox (\(?)label:work\b/.test(h2)) console.log('FAIL Shift+V should go back to the inbox search');
+if (!/^#search\/in:inbox (\(?)label:work\b/.test(h2)) console.log('FAIL v should go back to the inbox search');
 if (!back?.btns[0]?.startsWith('View all') || !back.btns.some(b => b.startsWith('Archive all'))) console.log('FAIL inbox view should show View all and Archive all');
 console.log('errors', errs);
 await ctx.close();

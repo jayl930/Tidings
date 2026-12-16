@@ -30,7 +30,7 @@ export function BundleHeader() {
   // Gmail already shows the total (1–11 of 11), so the header only says what is new.
   const fresh = all ? 'All mail' : b.done ? 'All clear' : b.unread ? `${b.unread} new` : '';
   const canViewAll = b.kind === 'label' && b.pinned && !!b.allQuery;
-  const vKey = keyOn('viewAll') ? <kbd>⇧V</kbd> : null;
+  const vKey = keyOn('viewAll') ? ' (v)' : '';
   const full = b.parent ? `${b.parent}/${b.name}` : b.name;
   return (
     <section class={ROW_STYLE === 'B' ? 'bh inset' : 'bh'} aria-label={`Bundle ${b.name}`}>
@@ -48,20 +48,31 @@ export function BundleHeader() {
         <div class="bh-acts">
           {canViewAll && (
             <button
-              class="bh-btn"
-              title={all ? 'Back to this bundle’s inbox mail' : 'Every conversation with this label, archived ones too'}
+              class={all ? 'bh-icon on' : 'bh-icon'}
+              aria-label={all ? 'Inbox only' : 'View all'}
+              aria-pressed={all}
+              data-tip={(all ? 'Back to inbox mail' : 'View all') + vKey}
               onClick={() => toggleViewAll()}
             >
-              {all ? 'Inbox only' : 'View all'} {vKey}
+              {/* Material Symbols "stacked_email" outline (Apache 2.0). */}
+              <svg viewBox="0 -960 960 960" width="20" height="20" fill="currentColor" aria-hidden="true">
+                <path d="M264-288q-29.7 0-50.85-21.15Q192-330.3 192-360v-384q0-29.7 21.15-50.85Q234.3-816 264-816h528q29.7 0 50.85 21.15Q864-773.7 864-744v384q0 29.7-21.15 50.85Q821.7-288 792-288H264Zm264-192L264-656v296h528v-296L528-480Zm0-86 264-178H264l264 178ZM120-144q-29 0-50.5-21.5T48-216v-456h72v456h600v72H120Zm672-512v-88H264v88-88h528v88Z" />
+              </svg>
             </button>
           )}
           {!b.done && !all && (
             <>
-              <button class="bh-btn" title="Archive every conversation in this bundle" onClick={() => void archiveBundle(b)}>
-                Archive all
+              <button class="bh-icon" aria-label="Archive all" data-tip="Archive all" onClick={() => void archiveBundle(b)}>
+                {/* Material Symbols "archive" outline (Apache 2.0), as in Gmail's toolbar. */}
+                <svg viewBox="0 -960 960 960" width="20" height="20" fill="currentColor" aria-hidden="true">
+                  <path d="m480-276 144-144-51-51-57 57v-150h-72v150l-57-57-51 51 144 144ZM216-624v408h528v-408H216Zm0 480q-29.7 0-50.85-21.15Q144-186.3 144-216v-474q0-14 5.25-27T165-741l54-54q11-11 23.94-16 12.94-5 27.06-5h420q14.12 0 27.06 5T741-795l54 54q10.5 11 15.75 24t5.25 27v474q0 29.7-21.15 50.85Q773.7-144 744-144H216Zm6-552h516l-48-48H270l-48 48Zm258 276Z" />
+                </svg>
               </button>
-              <button class="bh-btn" title="Move every conversation in this bundle to Trash" onClick={() => void deleteBundle(b)}>
-                Trash all
+              <button class="bh-icon" aria-label="Trash all" data-tip="Trash all" onClick={() => void deleteBundle(b)}>
+                {/* Material Symbols "delete" outline (Apache 2.0), as in Gmail's toolbar. */}
+                <svg viewBox="0 -960 960 960" width="20" height="20" fill="currentColor" aria-hidden="true">
+                  <path d="M312-144q-29.7 0-50.85-21.15Q240-186.3 240-216v-480h-48v-72h192v-48h192v48h192v72h-48v479.57Q720-186 698.85-165T648-144H312Zm336-552H312v480h336v-480ZM384-288h72v-336h-72v336Zm120 0h72v-336h-72v336ZM312-696v480-480Z" />
+                </svg>
               </button>
             </>
           )}
