@@ -33,9 +33,12 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
     const pane = document.querySelector('div[role=main] .Nu.S3');
     const shown = !!pane && pane.getBoundingClientRect().width > 0;
     const h2 = !!pane?.querySelector('h2.hP');
-    const s = { slot: Math.round(slot.getBoundingClientRect().width), pane: shown ? (h2 ? 'email' : 'blank') : 'none', sized: shown && pane.dataset.w === String(pane.offsetWidth), col: Math.round(slot.nextElementSibling.getBoundingClientRect().left), op: shown ? +(+getComputedStyle(pane).opacity).toFixed(2) : null };
+    const sr = slot.getBoundingClientRect();
+    // What shows at the panel's right end: the panel, or Gmail's list over it.
+    const at = document.elementFromPoint(sr.right - 12, sr.top + 200);
+    const s = { slot: Math.round(sr.width), top: at && slot.contains(at) ? 'panel' : 'gmail', pane: shown ? (h2 ? 'email' : 'blank') : 'none', sized: shown && pane.dataset.w === String(pane.offsetWidth), col: Math.round(slot.nextElementSibling.getBoundingClientRect().left), op: shown ? +(+getComputedStyle(pane).opacity).toFixed(2) : null };
     const p = f[f.length - 1];
-    if (!p || p.slot !== s.slot || p.pane !== s.pane || p.sized !== s.sized || p.col !== s.col || p.op !== s.op) f.push({ t: Math.round(performance.now() - t0), ...s });
+    if (!p || p.slot !== s.slot || p.top !== s.top || p.pane !== s.pane || p.sized !== s.sized || p.col !== s.col || p.op !== s.op) f.push({ t: Math.round(performance.now() - t0), ...s });
   });
   ro.observe(probe);
   let n = 0;
@@ -81,5 +84,8 @@ if (end.pane !== 'none' || end.slot !== wide) console.log('FAIL the email did no
 const mixed2 = close.filter((s) => !(s.pane === 'none' && s.slot === wide) && !(s.pane === 'email' && s.slot < wide));
 if (mixed2.length) console.log('FAIL close showed in-between frames (blank pane or half layout)', JSON.stringify(mixed2));
 glide(close, 'close');
+// The list slides out from under the panel, never over its rows (Jay 2026-12-16).
+const over = close.filter((s) => s.slot === wide && s.top !== 'panel');
+if (over.length) console.log('FAIL close: Gmail\'s list showed over the panel', JSON.stringify(over));
 console.log('errors', JSON.stringify(errs));
 await ctx.close(); process.exit(0);
