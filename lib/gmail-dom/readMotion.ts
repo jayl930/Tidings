@@ -44,6 +44,16 @@ function content(pane: HTMLElement): HTMLElement | null {
 let lastStep = -Infinity;
 let swap: { pane: HTMLElement; from: string | null; dir: 1 | -1; out: Animation | null; stop: () => void } | null = null;
 
+/** We sent Gmail a j / k and the next email is not in the pane yet. */
+export function swapping(): boolean {
+  return swap !== null;
+}
+
+/** The email is being closed: stop waiting for the next one. */
+export function stopStep() {
+  endSwap();
+}
+
 function endSwap(late = false) {
   if (!swap) return;
   const { pane, from, out } = swap;
@@ -57,7 +67,8 @@ function endSwap(late = false) {
 /** Next (1) or previous (-1) email. Returns false when there is no email open in the split pane. */
 export function stepEmail(dir: 1 | -1, repeat: boolean): boolean {
   const pane = splitPane();
-  if (!pane || !pane.querySelector('h2.hP')) return false;
+  // Between two emails Gmail empties the pane for ~50-150ms: a ↓ then is still ours.
+  if (!pane || (!pane.querySelector('h2.hP') && !swapping())) return false;
   const now = performance.now();
   const quick = repeat || now - lastStep < QUICK_MS || reduced();
   lastStep = now;
@@ -175,7 +186,12 @@ export function glideCursor(from: HTMLElement) {
     el.className = 'gb-cursor-copy';
     const dark = document.body.classList.contains(DARK);
     el.style.cssText = `position:absolute;pointer-events:none;border-radius:12px;z-index:0;left:${table.offsetLeft + to.offsetLeft}px;top:${table.offsetTop + to.offsetTop}px;width:${to.offsetWidth}px;height:${to.offsetHeight}px;background:${dark ? CURSOR_BG.dark : CURSOR_BG.light}`;
-    host.insertBefore(el, table);
+    // After the table, never before it: Gmail's j / k find the list through
+    // the table's place in its parent. With the copy before it, Gmail ignored
+    // every j / k sent during the glide (the cursor jumped ~3s later, or the
+    // pane stayed blank and then closed: live 2026-12-16). The table sits
+    // above the copy by z-index while gliding (skin.ts), so it still shows under the rows.
+    host.append(el);
     document.body.classList.add(GLIDING);
     const anim = el.animate([{ transform: `translateY(${fromTop - to.offsetTop}px)` }, { transform: 'none' }], { duration: GLIDE_MS, easing: EASE });
     const mine = { el, anim, host, hostWasStatic };

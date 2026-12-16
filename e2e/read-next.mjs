@@ -14,7 +14,7 @@ await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'tex
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
-await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-more-news', '5'); });
+await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-more-news', '5'); localStorage.setItem('fake-pane-stuck', '1'); });
 await page.reload();
 await page.waitForTimeout(4500);
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
@@ -122,6 +122,35 @@ s = await state();
 if (!(s.scroll < down - 200)) console.log('FAIL Shift+Space did not page up', down, s.scroll);
 if (s.cur !== 3) console.log('FAIL Space moved the cursor', s.cur);
 
+// Presses ~200ms apart: each one runs the glide, and the next lands while the
+// cursor copy is still there. Gmail ignores j / k while anything sits before its
+// list table (live 2026-12-16: the keys were lost, the pane went blank and closed).
+await page.waitForTimeout(500);
+let jkA = (await state()).jk;
+for (let i = 0; i < 2; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200); }
+await page.waitForTimeout(600);
+s = await state();
+console.log('spaced', JSON.stringify({ cur: s.cur, shown: s.shown, jk: s.jk - jkA }));
+if (s.cur !== 5 || s.shown !== s.name[5]) console.log('FAIL ↓ ↓ 200ms apart should end on the sixth email', JSON.stringify({ cur: s.cur, shown: s.shown }));
+if (s.jk - jkA !== 2) console.log('FAIL ↓ ↓ 200ms apart should send two j, sent', s.jk - jkA);
+
+// A press while Gmail has emptied the pane between two emails is still ours (↑ this time).
+await page.waitForTimeout(500);
+jkA = s.jk;
+await page.keyboard.press('ArrowUp');
+const gap = await page.evaluate(() => new Promise((done) => {
+  const pane = document.querySelector('div[role=main] .Nu.S3');
+  const t0 = performance.now();
+  const look = () => (!pane.querySelector('h2.hP') ? done(true) : performance.now() - t0 > 300 ? done(false) : setTimeout(look, 1));
+  look();
+}));
+await page.keyboard.press('ArrowUp');
+await page.waitForTimeout(800);
+s = await state();
+console.log('in the gap', JSON.stringify({ gap, cur: s.cur, shown: s.shown, jk: s.jk - jkA, paneW: s.paneW }));
+if (!gap) console.log('FAIL the test never saw the pane empty between emails');
+if (s.cur !== 3 || s.shown !== s.name[3] || !s.paneW) console.log('FAIL ↑ pressed while the pane was empty was lost or went to Gmail', JSON.stringify({ cur: s.cur, shown: s.shown, paneW: s.paneW }));
+
 // Past the last row: no j, a bounce.
 for (let i = s.cur; i < rows - 1; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(400); }
 await page.waitForTimeout(300);
@@ -140,5 +169,12 @@ await page.keyboard.press('ArrowLeft');
 await page.waitForTimeout(700);
 s = await state();
 if (s.paneW) console.log('FAIL ← did not close the email');
+
+// → again: the email shows in a pane with a height (Gmail left it at 0 after the close: a white pane, live 2026-12-16).
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(700);
+const re = await page.evaluate(() => { const p = document.querySelector('div[role=main] .Nu.S3'); return { h: Math.round(p.getBoundingClientRect().height), h2: !!p.querySelector('h2.hP') }; });
+console.log('reopen', JSON.stringify(re));
+if (!re.h2 || !(re.h > 100)) console.log('FAIL → after ← showed the email in a pane with no height (white)', JSON.stringify(re));
 console.log('errors', JSON.stringify(errs));
 await ctx.close();
