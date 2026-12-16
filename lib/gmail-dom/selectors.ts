@@ -71,6 +71,9 @@ export function isVisible(el: Element): boolean {
 
 /** Thread rows of the list Gmail is showing now (Gmail keeps hidden lists around). */
 export function visibleRows(): HTMLElement[] {
-  // Not our snapshot's copies of Gmail's rows (lib/gmail-dom/snapshot).
-  return qa('row').filter((r) => isVisible(r) && !r.closest('#gb-snap')) as HTMLElement[];
+  // Not our copies of Gmail's rows: the snapshot (lib/gmail-dom/snapshot) and
+  // the fading copy of a row Gmail took away (lib/keys/rowOut). That copy
+  // still shows the tick, and read as Gmail's it hid the moment Gmail's
+  // selection emptied, so the re-open guard missed a mail Gmail re-opened.
+  return qa('row').filter((r) => isVisible(r) && !r.closest('#gb-snap, .gb-row-ghost')) as HTMLElement[];
 }

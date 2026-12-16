@@ -50,9 +50,9 @@ if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F')
  document.addEventListener('click',e=>{if(e.target.closest('tr.zA')&&!e.target.closest('[role=checkbox]'))fakeOpen()});
  document.addEventListener('keydown',e=>{if(e.keyCode===79){fakeOpen();e.stopImmediatePropagation()}if(e.keyCode===85)fakeClose()},true);}
 // localStorage fake-reopen (with fake-split): once an email was shown and closed, Gmail shows it again when the
-// list's selection goes from ticked to none while the pane is empty (live QA 2026-12-14, R1: 0.1-0.9s later; window.__reopens).
+// list's selection goes from ticked to none while the pane is empty (live QA 2026-12-14, R1: 0.1-0.9s later; window.__reopens). Gmail sees only its own rows (#tb), never our fading copies of them.
 if(localStorage.getItem('fake-split')&&localStorage.getItem('fake-reopen')){const pane=document.querySelector('.Nu.S3');let had=0,was=0;window.__reopens=0;
- new MutationObserver(()=>{if(pane.querySelector('h2.hP'))was=1;if([...document.querySelectorAll('tr.zA [role=checkbox]')].some(c=>c.getAttribute('aria-checked')==='true')){had=1;return}
+ new MutationObserver(()=>{if(pane.querySelector('h2.hP'))was=1;if([...document.querySelectorAll('#tb tr.zA [role=checkbox]')].some(c=>c.getAttribute('aria-checked')==='true')){had=1;return}
   if(had&&was&&!pane.querySelector('h2.hP')){window.__reopens++;setTimeout(()=>{pane.innerHTML='<h2 class="hP">Subject</h2><div class="a3s" style="height:2000px">body</div>'},100)}had=0}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-checked']});}
 addEventListener('hashchange',()=>{const d=+localStorage.getItem('fake-route-delay')||0;if(!d)return route();const tb=document.getElementById('tb');if(tb)tb.innerHTML='';setTimeout(route,d)});route();
 // Like Gmail, archiving leaves focus on the page (body), the cursor stays on a row.
