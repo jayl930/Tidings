@@ -17,6 +17,7 @@ import { followNext, pageEmail, stepEmail } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { openLabelPicker } from './labelPicker';
+import { holdReaderFocus, installReaderHold } from './readerHold';
 import { archiveBundle, deleteBundle, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { isOut, restoreRows, rowOut } from './rowOut';
@@ -109,6 +110,7 @@ function currentZone(): 'list' | 'reader' {
 
 function afterOpen() {
   // Gmail opens the email a moment later; then move focus into it.
+  holdReaderFocus(focusReader);
   let tries = 0;
   const tick = () => {
     if (emailOpen() && focusReader()) return;
@@ -194,6 +196,8 @@ function lastOfBundle(): Bundle | null {
 }
 
 export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void }): () => void {
+  // First, so its keydown listener runs before the ones below that start a hold.
+  const stopHold = installReaderHold();
   trackInput();
   setOnMissed(fillLabel);
   const seen = new WeakSet<Event>();
@@ -333,7 +337,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         const inPanel = e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined);
         if (inPanel || (!emailOpen() && !anyRowChecked())) return log(e, 'claimed: d with nothing to delete');
         log(e, 'claimed before Gmail: d = #');
-        if (emailOpen() && !anyRowChecked()) followNext();
+        if (emailOpen() && !anyRowChecked()) {
+          followNext();
+          holdReaderFocus(focusReader);
+        }
         sendPageKey('#', 'Digit3', 51, true, 'active');
         return;
       }
@@ -395,7 +402,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       const row = open || anyRowChecked() ? null : targetRow(e);
       if (!row) {
         // Gmail's own e on the open email: it shows the next one; give it the ↓ motion.
-        if (open && !anyRowChecked() && archiveRemovesRow()) followNext();
+        if (open && !anyRowChecked() && archiveRemovesRow()) {
+          followNext();
+          holdReaderFocus(focusReader);
+        }
         return;
       }
       if (!archiveRemovesRow()) {
@@ -452,7 +462,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       // Right split, an email open: ↓ ↑ (and Gmail's j k) open the next / previous
       // email in the pane, which stays (Jay 2026-12-16). Home keeps its section order.
       if (homeStep(step)) return claim('home step');
-      if (stepEmail(step, e.repeat)) return claim(step > 0 ? 'next email' : 'previous email');
+      if (stepEmail(step, e.repeat)) {
+        holdReaderFocus(focusReader);
+        return claim(step > 0 ? 'next email' : 'previous email');
+      }
     }
     // Home in sections: rows show in section order, not Gmail's date order.
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'j' || e.key === 'k') && z === 'list') {
@@ -620,6 +633,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   window.addEventListener('keydown', onKey, false);
   return () => {
     offSwap();
+    stopHold();
     window.removeEventListener('keydown', onBusy, true);
     window.removeEventListener('keydown', onHold, true);
     window.removeEventListener('keydown', onCapture, true);
