@@ -42,7 +42,7 @@ Runs entirely in your browser: no sign-up, no server, no Gmail API. [Privacy pol
 <td><img src="docs/screenshots/shot-5-private.png" alt="Private by design: everything happens inside your Gmail tab"></td>
 </tr>
 <tr>
-<td><b>Inbox zero, one bundle at a time.</b> <kbd>Shift</kbd>+<kbd>E</kbd> clears a bundle and opens the next. Undo anytime.</td>
+<td><b>Inbox zero, one bundle at a time.</b> <kbd>e</kbd> on a bundle in the panel clears it, and the next one is ready. Undo anytime.</td>
 <td><b>Private by design.</b> Your email stays in your Gmail tab. Nothing is sent to us or anyone else.</td>
 </tr>
 </table>
@@ -83,7 +83,7 @@ Tidings is coming to the Chrome Web Store. Until then, download `tidings-main.zi
 | Anywhere | \ | Collapse / expand the panel |
 | Anywhere | Shift+\ | Bundles on / off (same as the layers button left of Gmail's ? in the top bar). Off = plain Gmail: no panel, no Home, none of these keys. Every Gmail tab follows, and it stays off after a reload |
 
-In Trash and Spam, e and `#` are Gmail's own and d does nothing. While the bundles refresh, shortcut keys are ignored. All other Gmail keys (`x`, `s`, `l`, `v`, `Shift+I`…) work as usual in the list. Keys can be turned off one by one in Settings (panel footer ··· → Settings).
+In Trash and Spam, e and `#` are Gmail's own and d does nothing. While the bundles refresh, shortcut keys are ignored. All other Gmail keys (`x`, `s`, `Shift+I`…) work as usual in the list. Keys can be turned off one by one in Settings (panel footer ··· → Settings).
 
 ## For developers
 
