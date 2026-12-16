@@ -111,6 +111,22 @@ else {
   if (!fo.slice(onAt).some((x) => x.rv === 'v' && x.ro > 0.05 && x.ro < 0.95)) console.log('FAIL the toolbar items should dissolve');
 }
 if (out) await page.screenshot({ path: `${out}/read-top.png` });
+// Gmail's page never scrolls: content taller than the window (live: 152px while reading) must not let
+// a scrollIntoView move the whole page up.
+const bodyScroll = await page.evaluate(() => {
+  // As in Gmail (live): html hidden, html and body as tall as the window, so the body is its own box.
+  document.documentElement.style.cssText += ';overflow:hidden;height:100%';
+  document.body.style.height = '100%';
+  const tall = document.createElement('div');
+  tall.style.cssText = 'height:3000px';
+  document.body.append(tall);
+  tall.scrollIntoView();
+  document.body.scrollTop = 200;
+  const y = document.body.scrollTop + document.documentElement.scrollTop;
+  tall.remove();
+  return y;
+});
+if (bodyScroll !== 0) console.log(`FAIL the page itself scrolled ${bodyScroll}px`);
 
 // Close: Gmail's layout again, the toolbar items fade back.
 const frames2 = sample(700);
