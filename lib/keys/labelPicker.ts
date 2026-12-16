@@ -22,9 +22,9 @@
 import { signal } from '@preact/signals';
 import { hyphenLabel } from '../gmail-dom/nav';
 import { emailOpen } from '../gmail-dom/reader';
-import { visibleRows } from '../gmail-dom/selectors';
+import { SEL, visibleRows } from '../gmail-dom/selectors';
 import { sendPageKey } from '../probe/observe';
-import { bundles, inboxRows } from '../state';
+import { bundles, focusPanel, inboxRows } from '../state';
 import { noteLabelChange } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 
@@ -412,10 +412,25 @@ export async function closeLabelPicker() {
     tickedByUs = null;
     // Gmail's last toast (with its Undo) may show now: the picker is gone.
     document.body.classList.remove(BODY);
-    const back = row?.isConnected ? row : returnTo?.isConnected ? returnTo : null;
-    back?.focus({ preventScroll: true });
+    // Opened from the bundles panel: back there, not to the row.
+    if (returnTo?.isConnected && returnTo.closest('[data-gb-host]')) focusPanel();
+    else {
+      const back = row?.isConnected ? row : returnTo?.isConnected ? returnTo : null;
+      back?.focus({ preventScroll: true });
+    }
     returnTo = null;
   } finally {
     closing = false;
   }
+}
+
+/**
+ * l from outside the list (the bundles panel): the open email, the ticked
+ * rows, or the row Gmail's cursor is on.
+ */
+export function labelWhatIsShown(): boolean {
+  if (emailOpen() || visibleRows().some(ticked)) return openLabelPicker(null);
+  const row = visibleRows().find((r) => r.matches(SEL.cursorRow.join(',')) && r.dataset.gbOut === undefined) ?? null;
+  dbg('label picker from outside the list', emailOpen(), visibleRows().length, !!row);
+  return row ? openLabelPicker(row) : false;
 }
