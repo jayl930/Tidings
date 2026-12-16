@@ -123,6 +123,8 @@ const cut0 = /inset\((-?[\d.]+)px/.exec(w0.clip || '')?.[1];
 if (!(cut0 != null && +cut0 <= -8)) console.log(`FAIL the actions should not be cut above or below before the email scrolls (${w0.clip})`);
 if (!w0.archive || !(w0.archive.l >= w0.pane.l) || !(w0.more?.r <= w0.pane.r)) console.log('FAIL the email’s actions should sit over the email');
 if (!near(w0.archive?.t, w0.refresh?.t)) console.log(`FAIL the email’s actions should be on the toolbar’s line (${w0.archive?.t} vs ${w0.refresh?.t})`);
+// Jay 2026-12-16: ⋮ More ends where Gmail's last icon above the email ends (its icon, 32px in from the pane's edge).
+if (!near(w0.more?.r, w0.pane.r - 32, 1)) console.log(`FAIL ⋮ More should end under Gmail's last icon (${w0.more?.r} vs ${w0.pane.r - 32})`);
 if (!(w0.float?.w > 0 && w0.float?.h > 0)) console.log('FAIL the subject should make room for the actions');
 // As on the approved canvas: the label chips on their own line, centred on the actions' line,
 // and the room kept for the actions no taller than their icons (no empty band above the email).
@@ -229,6 +231,20 @@ await page.evaluate(() => { document.querySelector('div[role=main] .Nr > .Nu.tf'
 await page.waitForTimeout(400);
 const wide = await where();
 if (!(wide.archive?.l >= wide.pane.l)) console.log('FAIL wider again, the actions should go back over the email');
+
+// ↓ to the next email: the actions over it move with it (Jay 2026-12-16: they stood still).
+await page.keyboard.press('ArrowDown');
+await page.waitForTimeout(40);
+const moving = await page.evaluate(() => {
+  const g = document.querySelector('div[role=main] .G-atb [act="7"]')?.parentElement;
+  const sel = document.querySelector('div[role=main] .G-atb .G-tF > :first-child');
+  return { acts: g ? g.getAnimations().length : -1, select: sel ? sel.getAnimations().length : -1 };
+});
+if (!(moving.acts > 0)) console.log(`FAIL on ↓ the actions over the email should move with it (${JSON.stringify(moving)})`);
+if (moving.select !== 0) console.log('FAIL on ↓ the list’s Select should stay still');
+await page.waitForTimeout(700);
+const after = await where();
+if (!(after.archive?.l >= after.pane.l) || !near(after.archive?.t, w0.archive.t)) console.log(`FAIL after ↓ the actions should be back on the toolbar line over the email (${JSON.stringify(after.archive)})`);
 
 // Close: Gmail's layout again, the toolbar items fade back.
 const frames2 = sample(700);
