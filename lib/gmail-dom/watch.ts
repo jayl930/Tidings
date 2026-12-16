@@ -10,6 +10,7 @@ import { closeReopened, emailOpen, holdReader, paneHoldsEmail, readerRoot, split
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
 import { syncHome, syncHomeIfMoved } from '../home/view';
+import { onlyHover } from './hover';
 import { capture, captureSoon, checkSwap, holdSnapshot, noteFrame, showSnapshot, snapshotUp } from './snapshot';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
@@ -864,7 +865,9 @@ export function watchGmail(onChange?: () => void): () => void {
     },
   });
   let observed: Element | null = null;
-  const mo = new MutationObserver(() => {
+  const mo = new MutationObserver((recs) => {
+    // Gmail's hover look only: reading the page now makes a row's hover buttons flicker (lib/gmail-dom/hover).
+    if (onlyHover(recs)) return;
     syncHomeIfMoved();
     onMutation?.();
     schedule();
@@ -878,7 +881,7 @@ export function watchGmail(onChange?: () => void): () => void {
       mo.disconnect();
       observed = root;
       // aria-checked: a tick, for the re-open guard (watchSelection).
-      mo.observe(observed, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'aria-checked'] });
+      mo.observe(observed, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style', 'aria-checked'] });
     }
   };
   const onHash = () => {
