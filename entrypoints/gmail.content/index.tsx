@@ -15,6 +15,7 @@ import { removeReadTop, syncReadTop } from '../../lib/gmail-dom/readTop';
 import { startOnHome } from '../../lib/gmail-dom/startHome';
 import { installKeyLayer } from '../../lib/keys/controller';
 import { closeLabelPicker, installPickerGuard } from '../../lib/keys/labelPicker';
+import { installLatinKeys } from '../../lib/keys/layout';
 import { hookGmailRefresh } from '../../lib/keys/inboxScan';
 import { accountKey, loadAndPersist } from '../../lib/persist';
 import { persistLabelLog } from '../../lib/labelLog';
@@ -41,7 +42,9 @@ export default defineContentScript({
   runAt: 'document_idle',
 
   async main(ctx) {
-    // First of all our key listeners: while the label picker is open, every key is its own.
+    // First of all our key listeners: shortcut letters by key in any input language (ㅣ = l),
+    ctx.onInvalidated(installLatinKeys());
+    // then, while the label picker is open, every key is its own.
     ctx.onInvalidated(installPickerGuard());
     // Gmail builds its UI after load; wait for the main area.
     await waitFor(() => document.querySelector('div[role="main"]'), 60000);
