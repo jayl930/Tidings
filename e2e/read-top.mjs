@@ -1,0 +1,134 @@
+// Right split with an email open, in a bundle (Jay's pick H6, 2026-12-16):
+// our header and Gmail's toolbar stay over the list column, the pane goes up
+// to the header's top, the list's rows do not move, Gmail's toolbar items
+// right of the list dissolve where they were (and fade back on close), and
+// the header's icons ride the list's right edge. Before: the header and the
+// toolbar spanned list and pane, and the pane started under them.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
+const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8'), out = process.argv[4] || '/tmp';
+const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
+await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
+const page = await ctx.newPage();
+const errs = []; page.on('pageerror', e => errs.push(String(e)));
+await page.goto('https://mail.google.com/mail/u/0/#inbox');
+await page.evaluate(() => localStorage.setItem('fake-split', '1'));
+await page.reload();
+await page.evaluate(() => {
+  window.__errs = [];
+  addEventListener('error', (e) => window.__errs.push(e.message));
+  // Gmail's toolbar: actions on the left, "Showing most recent" / pager / split toggle on the right (.Cr.aqJ).
+  const t = document.createElement('div');
+  t.className = 'G-atb';
+  // The actions as Gmail draws them with an email open: 20px icons, 12px a side, groups 20px apart (536px).
+  const b = '<div class="T-I" style="width:20px;height:20px;margin:0 12px;background:#888"></div>';
+  const grp = (n, gap) => `<div class="G-Ni${gap ? ' G-aE' : ''}" style="display:flex;margin-left:-12px;margin-right:${gap ? 20 : 0}px;padding-right:8px">${b.repeat(n)}</div>`;
+  t.innerHTML = `<div class="nH aqK" style="display:flex"><div class="Cq aqL" style="display:flex;padding-left:12px">${grp(1)}${grp(3, 1)}${grp(3, 1)}${grp(3)}${grp(1)}</div><div class="Cr aqJ" style="margin-left:auto;width:300px;height:20px;flex:none">1–2 of 2</div></div>`;
+  document.querySelector('[role=main]').prepend(t);
+});
+await page.waitForTimeout(4500);
+await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Work')).click());
+await page.waitForTimeout(3800);
+
+const geom = () => page.evaluate(() => {
+  const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { l: +b.left.toFixed(1), t: +b.top.toFixed(1), w: +b.width.toFixed(1), r: +b.right.toFixed(1) }; };
+  const slot = document.querySelector('.gmail-bundles-header-slot');
+  const acts = document.querySelector('gmail-bundles-header')?.shadowRoot?.querySelector('.bh-acts');
+  const right = document.querySelector('div[role=main] .G-atb .Cr.aqJ');
+  const row = [...document.querySelectorAll('div[role=main] tr.zA')].find((x) => x.offsetParent);
+  return {
+    on: document.body.classList.contains('gb-read-top'),
+    slot: r(slot), bar: r(document.querySelector('div[role=main] .G-atb')),
+    list: r(document.querySelector('div[role=main] .Nr > .Nu.tf')), pane: r(document.querySelector('div[role=main] .Nu.S3')),
+    row: r(row), acts: r(acts), actsIn: acts && slot ? +(acts.getBoundingClientRect().right - slot.getBoundingClientRect().left).toFixed(1) : null,
+    right: right ? { vis: getComputedStyle(right).visibility, op: +getComputedStyle(right).opacity, ...r(right) } : null,
+    h2: !!document.querySelector('div[role=main] .Nu.S3 h2.hP'),
+    // Gmail's actions: how far the last one ends past the toolbar's row (0 = all inside), and the smallest gap.
+    actsOver: (() => { const row = document.querySelector('div[role=main] .G-atb .aqK'); const bs = [...document.querySelectorAll('div[role=main] .G-atb .Cq .T-I')]; return row && bs.length ? Math.round(bs.at(-1).getBoundingClientRect().right - row.getBoundingClientRect().right) : null; })(),
+    actsGap: (() => { const bs = [...document.querySelectorAll('div[role=main] .G-atb .Cq .T-I')].map((x) => x.getBoundingClientRect()); return bs.length > 1 ? Math.round(Math.min(...bs.slice(1).map((x, i) => x.left - bs[i].right))) : null; })(),
+  };
+});
+// Pre-paint frames: the icons' right edge from the header's left edge (moves with their slide), the toolbar's right group.
+const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
+  const f = [];
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:-9px;top:0;width:1px;height:1px';
+  document.documentElement.append(probe);
+  const t0 = performance.now();
+  const ro = new ResizeObserver(() => {
+    const slot = document.querySelector('.gmail-bundles-header-slot');
+    const acts = document.querySelector('gmail-bundles-header')?.shadowRoot?.querySelector('.bh-acts');
+    const right = document.querySelector('div[role=main] .G-atb .Cr.aqJ');
+    const cs = right && getComputedStyle(right);
+    f.push({
+      t: Math.round(performance.now() - t0),
+      on: document.body.classList.contains('gb-read-top'),
+      acts: acts && slot ? Math.round(acts.getBoundingClientRect().right - slot.getBoundingClientRect().left) : null,
+      slotW: slot ? Math.round(slot.getBoundingClientRect().width) : null,
+      rv: cs ? cs.visibility[0] : '-', ro: cs ? +(+cs.opacity).toFixed(2) : null,
+    });
+  });
+  ro.observe(probe);
+  let n = 0;
+  const loop = () => { probe.style.width = (1 + (++n % 2)) + 'px'; if (performance.now() - t0 < ms) requestAnimationFrame(loop); else { ro.disconnect(); probe.remove(); done(f); } };
+  requestAnimationFrame(loop);
+}), ms);
+
+const before = await geom();
+console.log('closed', JSON.stringify(before));
+if (before.on) console.log('FAIL nothing is open: the layout should be Gmail’s');
+if (!before.slot || !before.acts) console.log('FAIL the bundle header with its icons should be on screen');
+
+await page.locator('tr.zA.btb').focus();
+const frames = sample(700);
+await page.keyboard.press('ArrowRight');
+const fo = await frames;
+await page.waitForTimeout(500);
+const open = await geom();
+console.log('open', JSON.stringify(open));
+console.log('open frames', fo.map((x) => `${x.t}:${x.on ? 'T' : '-'}${x.acts}/${x.slotW}${x.rv}${x.ro}`).join(' '));
+if (!open.h2) console.log('FAIL the email should be open in the pane');
+if (!open.on) console.log('FAIL an open email in the split should turn the layout on');
+const near = (a, b, d = 1) => a != null && b != null && Math.abs(a - b) <= d;
+if (!near(open.pane?.t, open.slot?.t)) console.log(`FAIL the pane should start at the header's top (pane ${open.pane?.t}, header ${open.slot?.t})`);
+if (!near(open.slot?.w, open.list?.w) || !near(open.bar?.w, open.list?.w)) console.log(`FAIL header and toolbar should be as wide as the list (${open.slot?.w}, ${open.bar?.w}, list ${open.list?.w})`);
+if (!near(open.row?.t, before.row?.t)) console.log(`FAIL the list's rows should stay where they were (${before.row?.t} -> ${open.row?.t})`);
+if (!(open.acts?.r <= open.list?.r + 0.5)) console.log('FAIL the icons should sit at the list’s right end');
+if (!(open.actsOver <= 0)) console.log(`FAIL all of Gmail's email actions should fit the list's width (the last ends ${open.actsOver}px past it)`);
+if (!(open.actsGap >= 8)) console.log(`FAIL Gmail's actions should keep some room between them (${open.actsGap}px)`);
+if (before.actsGap !== 20) console.log(`FAIL Gmail's actions should keep their own spacing with no email open (${before.actsGap}px)`);
+if (open.right?.vis !== 'hidden') console.log('FAIL Gmail’s toolbar items right of the list should be gone while reading');
+const onAt = fo.findIndex((x) => x.on);
+const first = fo[onAt];
+if (onAt < 0) console.log('FAIL the layout never turned on in the frames');
+else {
+  // In the first frame the icons are where they were, then they slide to the list's edge.
+  if (!near(first.acts, Math.round(before.actsIn), 2)) console.log(`FAIL the icons should start where they were (${first.acts} vs ${before.actsIn})`);
+  if (!fo.slice(onAt).some((x) => x.acts < first.acts - 2 && x.acts > Math.round(open.actsIn) + 2)) console.log('FAIL the icons should slide, not jump');
+  if (!(first.rv === 'v' && first.ro > 0.5)) console.log('FAIL the toolbar items should still show in the first frame (they dissolve)');
+  if (!fo.slice(onAt).some((x) => x.rv === 'v' && x.ro > 0.05 && x.ro < 0.95)) console.log('FAIL the toolbar items should dissolve');
+}
+if (out) await page.screenshot({ path: `${out}/read-top.png` });
+
+// Close: Gmail's layout again, the toolbar items fade back.
+const frames2 = sample(700);
+await page.keyboard.press('ArrowLeft');
+const fc = await frames2;
+await page.waitForTimeout(500);
+const closed = await geom();
+console.log('closed again', JSON.stringify(closed));
+console.log('close frames', fc.map((x) => `${x.t}:${x.on ? 'T' : '-'}${x.acts}/${x.slotW}${x.rv}${x.ro}`).join(' '));
+if (closed.h2 || closed.on) console.log('FAIL closing should turn the layout off');
+if (!near(closed.slot?.w, before.slot?.w) || !near(closed.actsIn, before.actsIn)) console.log('FAIL the header should be back to full width with its icons at the end');
+if (closed.actsGap !== 20) console.log(`FAIL Gmail's actions should get their own spacing back (${closed.actsGap}px)`);
+if (closed.right?.vis !== 'visible' || closed.right?.op !== 1) console.log('FAIL the toolbar items should be back');
+const offAt = fc.findIndex((x) => !x.on);
+if (offAt < 0 || !fc.slice(offAt).some((x) => x.ro > 0.05 && x.ro < 0.95)) console.log('FAIL the toolbar items should fade back in');
+if (offAt >= 0 && !fc.slice(offAt).some((x) => x.acts > Math.round(open.actsIn) + 2 && x.acts < Math.round(before.actsIn) - 2)) console.log('FAIL the icons should slide back');
+
+const pageErrs = await page.evaluate(() => window.__errs);
+if (pageErrs.length) console.log('FAIL page errors', JSON.stringify(pageErrs));
+console.log('errors', JSON.stringify(errs));
+await ctx.close();
