@@ -7,6 +7,8 @@
  * If our script never gets there (an error, the extension being reloaded),
  * the CSS shows the area by itself after a few seconds: never a blank Gmail.
  */
+import { bootSearchHint } from '../lib/gmail-dom/searchHint';
+
 const READY_ATTR = 'data-gb-ready';
 
 export default defineContentScript({
@@ -20,5 +22,7 @@ export default defineContentScript({
 html:not([${READY_ATTR}]) div[role="main"] { visibility: hidden; animation: gb-first-load-show 0s linear 2.5s forwards; }
 `;
     (document.head ?? document.documentElement).append(st);
+    // Gmail's search box: no raw bundle query, no stray placeholder while loading (lib/gmail-dom/searchHint).
+    bootSearchHint();
   },
 });
