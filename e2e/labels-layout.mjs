@@ -73,5 +73,26 @@ await korean('ㅁ', 'KeyA', 65);
 const k = await page.evaluate(() => window.__k);
 console.log('ㅁ (a key) seen as', JSON.stringify(k));
 if (k[0] !== 'ㅁ') console.log('FAIL Gmail should get the key as typed (ㅁ), got', k[0]);
+// l with focus in the bundles panel (after a click there): our picker on
+// Gmail's cursor row, not Gmail's own label menu (Jay 2026-12-16).
+await page.evaluate(() => document.querySelector('tr.zA.btb')?.focus());
+await page.keyboard.press('ArrowLeft');
+await page.waitForTimeout(500);
+const act = await page.evaluate(() => document.activeElement?.tagName);
+console.log('focus after ← (panel):', act, await page.evaluate(() => [document.querySelectorAll('tr.zA.btb').length, [...document.querySelectorAll('tr.zA')].filter(r=>r.querySelector('[role=checkbox][aria-checked=true]')).length, !!document.querySelector('h2.hP')]));
+await page.keyboard.press('l');
+p = null;
+for (let i = 0; i < 40 && !(p && p.items.length); i++) { await page.waitForTimeout(25); p = await pick(); }
+console.log('l in the panel:', JSON.stringify(p));
+if (act === 'GMAIL-BUNDLES-PANEL' && !p) console.log('FAIL l with focus in the panel did not open the label picker');
+if (act !== 'GMAIL-BUNDLES-PANEL') console.log('FAIL test setup: focus should be in the panel, is', act);
+if (await gmailMenuVisible()) console.log('FAIL Gmail\'s own menu showed (l from the panel)');
+if (p) {
+  await page.keyboard.press('Escape');
+  for (let i = 0; i < 40 && (await pick()); i++) await page.waitForTimeout(25);
+  const back = await page.evaluate(() => document.activeElement?.tagName);
+  console.log('focus after Esc:', back);
+  if (back !== 'GMAIL-BUNDLES-PANEL') console.log('FAIL after Esc the keyboard should be back in the panel, is on', back);
+}
 console.log('errors', JSON.stringify(errs));
 await ctx.close();
