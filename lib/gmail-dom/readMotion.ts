@@ -14,6 +14,7 @@ import { CURSOR_GLIDING, DARK, IN_BUNDLE } from './skin';
 import { SEL, visibleRows } from './selectors';
 import { notePick, splitPane } from './reader';
 import { sendPageKey } from '../probe/observe';
+import { actsOverEmailNow } from './readTop';
 
 const EASE = 'cubic-bezier(.2,0,0,1)';
 export const QUICK_MS = 150;
@@ -41,8 +42,23 @@ function content(pane: HTMLElement): HTMLElement | null {
   return pane.firstElementChild as HTMLElement | null;
 }
 
+/**
+ * Move the email and, when they sit over it on the toolbar line, its actions
+ * with it, so the two go as one. The actions already carry a transform (they
+ * follow the email's scroll), so they move with `translate`, which adds to it.
+ */
+function moveEmail(pane: HTMLElement, frames: { opacity?: number; y?: number }[], opts: KeyframeAnimationOptions): Animation[] {
+  const c = content(pane);
+  const out: Animation[] = [];
+  if (c) out.push(c.animate(frames.map((f) => ({ ...(f.opacity !== undefined && { opacity: f.opacity }), transform: f.y ? `translateY(${f.y}px)` : 'none' })), opts));
+  for (const a of actsOverEmailNow()) {
+    out.push(a.animate(frames.map((f) => ({ ...(f.opacity !== undefined && { opacity: f.opacity }), translate: f.y ? `0 ${f.y}px` : '0 0' })), opts));
+  }
+  return out;
+}
+
 let lastStep = -Infinity;
-let swap: { pane: HTMLElement; from: string | null; dir: 1 | -1; out: Animation | null; stop: () => void } | null = null;
+let swap: { pane: HTMLElement; from: string | null; dir: 1 | -1; out: Animation[] | null; stop: () => void } | null = null;
 
 /** We sent Gmail a j / k and the next email is not in the pane yet. */
 export function swapping(): boolean {
@@ -58,10 +74,10 @@ function endSwap(late = false) {
   if (!swap) return;
   const { pane, from, out } = swap;
   swap.stop();
-  out?.cancel();
+  out?.forEach((a) => a.cancel());
   swap = null;
   // No other email came: the one on screen comes back softly, no pop.
-  if (late && out && shownEmail(pane) === from) content(pane)?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
+  if (late && out && shownEmail(pane) === from) moveEmail(pane, [{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
 }
 
 /** Next (1) or previous (-1) email. Returns false when there is no email open in the split pane. */
@@ -106,10 +122,10 @@ export function followNext() {
  */
 function swapMotion(pane: HTMLElement, dir: 1 | -1, quick: boolean, wait: number): () => void {
   endSwap();
-  const out = quick ? null : content(pane)?.animate(
-    [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${-dir * 10}px)` }],
+  const out = quick ? null : moveEmail(pane,
+    [{ opacity: 1 }, { opacity: 0, y: -dir * 10 }],
     { duration: OUT_MS, easing: 'ease-in', fill: 'forwards' },
-  ) ?? null;
+  );
   const fromId = shownEmail(pane);
   return () => {
     // Watch for the next email; it rises in. Gmail's fetch can take a while for mail it hadn't loaded.
@@ -122,12 +138,8 @@ function swapMotion(pane: HTMLElement, dir: 1 | -1, quick: boolean, wait: number
       const id = shownEmail(pane);
       if (!id || id === fromId) return;
       endSwap();
-      const c = content(pane);
-      if (quick || !c) return;
-      c.animate(
-        [{ opacity: 0, transform: `translateY(${dir * 18}px)` }, { opacity: 1, transform: 'none' }],
-        { duration: IN_MS, easing: EASE },
-      );
+      if (quick || !content(pane)) return;
+      moveEmail(pane, [{ opacity: 0, y: dir * 18 }, { opacity: 1 }], { duration: IN_MS, easing: EASE });
     };
     mo.observe(pane, { childList: true, subtree: true });
     arrived();
@@ -136,10 +148,7 @@ function swapMotion(pane: HTMLElement, dir: 1 | -1, quick: boolean, wait: number
 
 /** At the first or last row: the email nudges and comes back. */
 function bounce(pane: HTMLElement, dir: 1 | -1) {
-  content(pane)?.animate(
-    [{ transform: 'none' }, { transform: `translateY(${-dir * 10}px)` }, { transform: 'none' }],
-    { duration: 260, easing: 'ease-out' },
-  );
+  moveEmail(pane, [{}, { y: -dir * 10 }, {}], { duration: 260, easing: 'ease-out' });
 }
 
 /*

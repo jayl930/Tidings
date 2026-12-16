@@ -215,6 +215,12 @@ function leadAction(row: HTMLElement): HTMLElement | undefined {
  * (Print, In new window), and make the subject's lines go around the actions.
  * Positions inside the pane are taken as if it were not scrolled.
  */
+/** The email's actions while they sit over the email (B), for the ↓ / ↑ motion; none otherwise. */
+export function actsOverEmailNow(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>(`${A} .G-atb .G-tF > :not(:first-child):not(:has([act="20"]))`)]
+    .filter((e) => e.offsetWidth > 0);
+}
+
 function actsOverEmail(s: Split, col: HTMLElement) {
   const row = s.bar.querySelector<HTMLElement>('.G-tF');
   if (!row) return fitToolbar(s.bar, col);
@@ -224,7 +230,9 @@ function actsOverEmail(s: Split, col: HTMLElement) {
     const r = e.getBoundingClientRect();
     return r.width > 0 && r.top + st < pr.top + 80 && r.right > pr.right - 120;
   });
-  const end = icons.length ? Math.max(...icons.map((e) => e.getBoundingClientRect().right)) : pr.right - 22;
+  // Line up the icons themselves, not their boxes: our last icon (⋮ More) ends where Gmail's last one does.
+  const glyph = (e: HTMLElement) => (e.querySelector('svg, img') ?? e).getBoundingClientRect().right;
+  const end = icons.length ? Math.max(...icons.map(glyph)) : pr.right - 32;
   // A pane too narrow for them (the split divider dragged far right): over the list, as with rows ticked.
   // The width they need is measured while they are over the email, so the choice doesn't flip back and forth.
   if (actsNeed && end - pr.left - PANE_PAD < actsNeed) {
@@ -234,7 +242,12 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   if (s.bar.classList.contains(ACTS_LIST)) s.bar.classList.remove(ACTS_LIST);
   for (const b of col.querySelectorAll(`.${TIGHT}`)) b.classList.remove(TIGHT);
   for (const b of col.querySelectorAll(`.${DROP}`)) b.classList.remove(DROP);
-  setVar(col, '--gb-acts-w', end - row.getBoundingClientRect().left);
+  // Space after our last icon inside the row (its own margin): the row ends that much past the icon.
+  const rr = row.getBoundingClientRect();
+  const shown = [...row.querySelectorAll<HTMLElement>('.T-I')].filter((b) => b.offsetWidth > 0);
+  const last = shown[shown.length - 1];
+  const tail = last ? Math.max(0, rr.right - last.getBoundingClientRect().right) : 0;
+  setVar(col, '--gb-acts-w', end + tail - rr.left);
   const lead = leadAction(row);
   if (lead?.offsetWidth) {
     actsNeed = end - lead.getBoundingClientRect().left;
