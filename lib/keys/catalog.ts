@@ -17,7 +17,8 @@ export interface KeyInfo {
 
 export const KEYS: KeyInfo[] = [
   { keys: ['←'], what: 'Bundles panel', note: 'From Gmail’s list, or back from an open email' },
-  { keys: ['↑', '↓'], what: 'Next, previous' },
+  { keys: ['↑', '↓'], what: 'Next, previous', note: 'With an email open in the right split: the next or previous email, in the same pane' },
+  { keys: ['Space', '⇧Space'], what: 'Scroll the open email', note: 'Right split: a page down or up' },
   { keys: ['→'], what: 'Open', note: 'A bundle, then the email under the cursor' },
   { id: 'collapse', keys: ['\\'], what: 'Collapse panel' },
   { keys: ['⇧\\'], what: 'Bundles on/off', note: 'Same as the layers button in Gmail’s top bar. Off = plain Gmail' },

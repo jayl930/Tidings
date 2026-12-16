@@ -1,0 +1,195 @@
+/**
+ * Right split, an email open: ↓ / ↑ read the next / previous email in the
+ * pane, and the pane stays (Jay 2026-12-16, option A; it used to take ← ↓ →,
+ * with the pane closing and opening each time). Gmail's own j / k open the
+ * email; this adds the motion Jay picked (option 2, "살짝 올라옴"):
+ * - the list cursor glides to its new row (150ms),
+ * - the email on screen fades out moving up 10px (110ms), and the next one
+ *   rises in from 18px below (220ms). ↑ runs the other way.
+ * Quick presses (key repeat, or under 150ms apart) skip the motion: Gmail
+ * swaps the emails as fast as it can and only the cursor moves.
+ * Past the first or last row, the email gives a small bounce instead.
+ */
+import { CURSOR_GLIDING, DARK, IN_BUNDLE } from './skin';
+import { SEL, visibleRows } from './selectors';
+import { notePick, splitPane } from './reader';
+import { sendPageKey } from '../probe/observe';
+
+const EASE = 'cubic-bezier(.2,0,0,1)';
+export const QUICK_MS = 150;
+const GLIDE_MS = 150;
+const OUT_MS = 110;
+const IN_MS = 220;
+
+function reduced(): boolean {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function cursorRow(): HTMLElement | null {
+  return visibleRows().find((r) => r.matches(SEL.cursorRow.join(','))) ?? null;
+}
+
+/** The open email's id (its subject's thread id), or its subject text. */
+function shownEmail(pane: HTMLElement): string | null {
+  const h = pane.querySelector<HTMLElement>('h2.hP');
+  if (!h) return null;
+  return h.dataset.threadPermId ?? h.textContent ?? '';
+}
+
+/** What moves in the pane: its content, never the pane itself (its scrollbar stays put). */
+function content(pane: HTMLElement): HTMLElement | null {
+  return pane.firstElementChild as HTMLElement | null;
+}
+
+let lastStep = -Infinity;
+let swap: { pane: HTMLElement; from: string | null; dir: 1 | -1; out: Animation | null; stop: () => void } | null = null;
+
+function endSwap(late = false) {
+  if (!swap) return;
+  const { pane, from, out } = swap;
+  swap.stop();
+  out?.cancel();
+  swap = null;
+  // No other email came: the one on screen comes back softly, no pop.
+  if (late && out && shownEmail(pane) === from) content(pane)?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
+}
+
+/** Next (1) or previous (-1) email. Returns false when there is no email open in the split pane. */
+export function stepEmail(dir: 1 | -1, repeat: boolean): boolean {
+  const pane = splitPane();
+  if (!pane || !pane.querySelector('h2.hP')) return false;
+  const now = performance.now();
+  const quick = repeat || now - lastStep < QUICK_MS || reduced();
+  lastStep = now;
+  const rows = visibleRows();
+  const from = cursorRow();
+  const i = from ? rows.indexOf(from) : -1;
+  if (i >= 0 && (i + dir < 0 || i + dir >= rows.length)) {
+    if (!quick) bounce(pane, dir);
+    return true;
+  }
+  // An email is on its way: the pane stays up while Gmail swaps them.
+  notePick();
+  const go = swapMotion(pane, dir, quick, 2500);
+  sendPageKey(dir > 0 ? 'j' : 'k', dir > 0 ? 'KeyJ' : 'KeyK', dir > 0 ? 74 : 75, false, 'body');
+  go();
+  if (from && !quick) glideCursor(from);
+  return true;
+}
+
+/**
+ * e or d on the open email: Gmail archives it and shows the next one in the
+ * pane by itself (live 2026-12-16). The same motion as ↓ goes with it.
+ */
+export function followNext() {
+  const pane = splitPane();
+  if (!pane || !pane.querySelector('h2.hP') || reduced()) return;
+  const from = cursorRow();
+  swapMotion(pane, 1, false, 1200)();
+  if (from) glideCursor(from);
+}
+
+/**
+ * The email on screen leaves; the next one Gmail puts in the pane rises in.
+ * Call the returned function once the key that swaps them has been sent.
+ */
+function swapMotion(pane: HTMLElement, dir: 1 | -1, quick: boolean, wait: number): () => void {
+  endSwap();
+  const out = quick ? null : content(pane)?.animate(
+    [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${-dir * 10}px)` }],
+    { duration: OUT_MS, easing: 'ease-in', fill: 'forwards' },
+  ) ?? null;
+  const fromId = shownEmail(pane);
+  return () => {
+    // Watch for the next email; it rises in. Gmail's fetch can take a while for mail it hadn't loaded.
+    const mo = new MutationObserver(() => arrived());
+    const timer = setTimeout(() => endSwap(true), wait);
+    const current = { pane, from: fromId, dir, out, stop: () => { mo.disconnect(); clearTimeout(timer); } };
+    swap = current;
+    const arrived = () => {
+      if (swap !== current) return;
+      const id = shownEmail(pane);
+      if (!id || id === fromId) return;
+      endSwap();
+      const c = content(pane);
+      if (quick || !c) return;
+      c.animate(
+        [{ opacity: 0, transform: `translateY(${dir * 18}px)` }, { opacity: 1, transform: 'none' }],
+        { duration: IN_MS, easing: EASE },
+      );
+    };
+    mo.observe(pane, { childList: true, subtree: true });
+    arrived();
+  };
+}
+
+/** At the first or last row: the email nudges and comes back. */
+function bounce(pane: HTMLElement, dir: 1 | -1) {
+  content(pane)?.animate(
+    [{ transform: 'none' }, { transform: `translateY(${-dir * 10}px)` }, { transform: 'none' }],
+    { duration: 260, easing: 'ease-out' },
+  );
+}
+
+/*
+ * The cursor is a row's background (skin.ts, row style B), which can't move.
+ * For the glide a copy of it slides under the rows from the old row to the
+ * new one, while the new row's own background waits; then the row takes over
+ * (its background fades in over the copy, same colour, so nothing shows).
+ */
+const GLIDING = CURSOR_GLIDING;
+const CURSOR_BG = { light: '#eef2f7', dark: '#ffffff1a' };
+let glide: { el: HTMLElement; anim: Animation | null; host: HTMLElement; hostWasStatic: boolean } | null = null;
+
+function endGlide() {
+  if (!glide) return;
+  const g = glide;
+  glide = null;
+  g.anim?.cancel();
+  document.body.classList.remove(GLIDING);
+  // The row's background fades in (100ms) over the copy, then the copy goes.
+  setTimeout(() => {
+    g.el.remove();
+    if (g.hostWasStatic && !glide) g.host.style.removeProperty('position');
+  }, 120);
+}
+
+export function glideCursor(from: HTMLElement) {
+  if (reduced() || !document.body.classList.contains(IN_BUNDLE)) return;
+  const fromTop = from.offsetTop;
+  let tries = 0;
+  // Gmail moves its cursor when it handles the key: now, or a frame later.
+  const go = () => {
+    const to = cursorRow();
+    if (!to || to === from) {
+      if (++tries < 4) requestAnimationFrame(go);
+      return;
+    }
+    const table = to.closest('table') as HTMLElement | null;
+    const host = table?.parentElement;
+    if (!table || !host || !from.isConnected) return;
+    endGlide();
+    const hostWasStatic = getComputedStyle(host).position === 'static';
+    if (hostWasStatic) host.style.position = 'relative';
+    const el = document.createElement('div');
+    el.className = 'gb-cursor-copy';
+    const dark = document.body.classList.contains(DARK);
+    el.style.cssText = `position:absolute;pointer-events:none;border-radius:12px;z-index:0;left:${table.offsetLeft + to.offsetLeft}px;top:${table.offsetTop + to.offsetTop}px;width:${to.offsetWidth}px;height:${to.offsetHeight}px;background:${dark ? CURSOR_BG.dark : CURSOR_BG.light}`;
+    host.insertBefore(el, table);
+    document.body.classList.add(GLIDING);
+    const anim = el.animate([{ transform: `translateY(${fromTop - to.offsetTop}px)` }, { transform: 'none' }], { duration: GLIDE_MS, easing: EASE });
+    const mine = { el, anim, host, hostWasStatic };
+    glide = mine;
+    void anim.finished.then(() => { if (glide === mine) endGlide(); }, () => {});
+  };
+  go();
+}
+
+/** Space / Shift+Space in the open email: a page down or up, smoothly. */
+export function pageEmail(dir: 1 | -1): boolean {
+  const pane = splitPane();
+  if (!pane || !pane.querySelector('h2.hP')) return false;
+  const step = Math.max(80, pane.clientHeight - 80);
+  pane.scrollBy({ top: dir * step, behavior: reduced() ? 'auto' : 'smooth' });
+  return true;
+}

@@ -72,7 +72,9 @@ Tidings is coming to the Chrome Web Store. Until then, download `tidings-main.zi
 | List or open email | l | Labels: a box opens over the list for the mail under the cursor (no tick needed), the ticked mails, or the open email. Type to find a label, Enter adds or takes it off at once, Esc closes |
 | Pinned bundle | Shift+V | View all: every conversation with the bundle's label, archived ones too, in Gmail's own pages. The header says "All mail" and hides Archive all / Trash all. Shift+V or "Inbox only" goes back |
 | Panel | r | Refresh: ask Gmail for new mail and re-read every inbox page. Gmail's own refresh button above the list does the same |
-| Open email | ↑ ↓ | Scroll |
+| Open email, right split | ↑ ↓ | Next / previous email in the same pane (the pane stays). The cursor glides along and the next email rises in; held or pressed quickly, only the email you stop on is marked read. At the first or last email it gives a small bounce |
+| Open email, right split | Space / Shift+Space | Page down / up through the email |
+| Open email, full view | ↑ ↓ | Scroll |
 | Open email | ← / Esc | Close it, back to where you were |
 | Panel | ↑ ↓ Home End | Move (the list follows) |
 | Panel | → / Enter | Into the list |
