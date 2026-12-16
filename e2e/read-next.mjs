@@ -14,7 +14,7 @@ await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'tex
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
-await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-more-news', '5'); });
+await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-more-news', '5'); localStorage.setItem('fake-pane-stuck', '1'); });
 await page.reload();
 await page.waitForTimeout(4500);
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
@@ -169,5 +169,12 @@ await page.keyboard.press('ArrowLeft');
 await page.waitForTimeout(700);
 s = await state();
 if (s.paneW) console.log('FAIL ← did not close the email');
+
+// → again: the email shows in a pane with a height (Gmail left it at 0 after the close: a white pane, live 2026-12-16).
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(700);
+const re = await page.evaluate(() => { const p = document.querySelector('div[role=main] .Nu.S3'); return { h: Math.round(p.getBoundingClientRect().height), h2: !!p.querySelector('h2.hP') }; });
+console.log('reopen', JSON.stringify(re));
+if (!re.h2 || !(re.h > 100)) console.log('FAIL → after ← showed the email in a pane with no height (white)', JSON.stringify(re));
 console.log('errors', JSON.stringify(errs));
 await ctx.close();
