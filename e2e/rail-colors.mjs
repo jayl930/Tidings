@@ -22,7 +22,7 @@ await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shad
 await page.waitForTimeout(3800);
 
 // Pre-paint sampler: per painted frame, which panel items show a colour
-// (the chip in the rail, the row in the wide panel) and which transitions run.
+// (the mark in the rail, the row in the wide panel) and which transitions run.
 const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
   const f = [];
   const root = document.querySelector('gmail-bundles-panel').shadowRoot;
@@ -35,11 +35,13 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
     const rail = !!root.querySelector('.panel.rail');
     const lit = [];
     for (const b of root.querySelectorAll('.bun')) {
-      const el = rail ? b.querySelector('.chip') : b;
+      const el = rail ? b.querySelector('.mark') : b;
       if (!el) continue;
       const cs = getComputedStyle(el);
       const w = el.getBoundingClientRect().width;
-      if (!clear(cs.backgroundColor) && w > 12) lit.push(`${b.dataset.key.slice(-6)}${b.classList.contains('on') ? '*' : ''}=${cs.backgroundColor}`);
+      // Rail: grey dots are not a colour; wide: the 8px square is not a highlight.
+      const grey = rail && el.classList.contains('dot');
+      if (!clear(cs.backgroundColor) && !grey && w > (rail ? 6 : 12)) lit.push(`${b.dataset.key.slice(-6)}${b.classList.contains('on') ? '*' : ''}=${cs.backgroundColor}`);
     }
     const tr = root.getAnimations().filter((a) => a.transitionProperty).map((a) => `${a.effect.target.className}:${a.transitionProperty}`);
     const s = { rail, lit: lit.join(' | '), tr: tr.join(' ') };

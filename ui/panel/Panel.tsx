@@ -13,6 +13,7 @@ import { accountKey } from '../../lib/persist';
 import { dbg } from '../../lib/debug';
 import { activeKey, allKey, shownKey, bundles, inboxRows, inboxTotal, inboxUnread, leaving, scanning, inboxSeenAt, dragWidth, panelEngaged, prefs, railMode, registerPanelFocus, settings, togglePanel, zone } from '../../lib/state';
 import { shortcutsOff, turnOnShortcuts } from '../../lib/gmail-dom/shortcuts';
+import { hideRailTip, showRailTip } from './railTip';
 
 const MIN_W = 208;
 const MAX_W = 440;
@@ -54,6 +55,8 @@ export function Panel() {
     let id = requestAnimationFrame(() => (id = requestAnimationFrame(() => setSettledRail(rail))));
     return () => cancelAnimationFrame(id);
   }, [rail, snap]);
+  // The rail's name tooltip lives outside the panel: never leave it behind.
+  useEffect(() => hideRailTip, [rail]);
   // A bundle that was just archived folds out where it stood instead of vanishing.
   const gone = leaving.value;
   const ghost = gone && Date.now() - gone.at < 900 && !list.some((x) => x.key === gone.bundle.key) ? gone : null;
@@ -403,8 +406,9 @@ export function Panel() {
           let j = i - 1;
           while (j >= 0 && shown[j]!.ghost) j--;
           const prev = j >= 0 ? shown[j]!.b : undefined;
+          // Also on the rail, where it is an empty space of the same height,
+          // so each dot sits level with its row in the wide panel.
           const groupHead =
-            !rail &&
             (b.kind === 'label' && b.pinned && (!prev || prev.kind === 'home')
               ? 'Pinned'
               : !b.pinned && b.kind !== 'home' && (!prev || prev.pinned)
@@ -480,11 +484,28 @@ function BundleRow(props: { b: Bundle; rail: boolean; leaving?: boolean; arrivin
   const full = b.parent ? `${b.parent}/${b.name}` : b.name;
   const tip = `${full}${b.total ? `: ${b.total}${b.unread ? `, ${b.unread} unread` : ''}` : ''}`;
   if (rail) {
+    // The rail is a quiet map of the list: a grey dot per bundle at the same
+    // height as its row in the wide panel (darker when it has unread mail),
+    // and only the open bundle in its label colour. Its name shows in a
+    // tooltip on hover (Jay's pick, 2026-12-16; two letters were unreadable).
+    const mark = b.kind === 'home' ? <HomeIcon /> : <span key="mark" class={`mark ${active ? 'sq' : 'dot'}`} style={active ? swatch : undefined} aria-hidden="true" />;
+    const name = b.kind === 'home' ? 'Home' : full;
     return (
-      <div id={`gb-${b.key}`} data-key={b.key} role="option" aria-selected={active} class={cls} title={tip} onClick={props.onClick}>
-        <span key="chip" class="chip" style={swatch}>
-          {b.kind === 'home' ? <HomeIcon /> : railLetters(b.name)}
-        </span>
+      <div
+        id={`gb-${b.key}`}
+        data-key={b.key}
+        role="option"
+        aria-selected={active}
+        aria-label={tip}
+        class={cls}
+        onClick={() => {
+          hideRailTip();
+          props.onClick();
+        }}
+        onPointerEnter={(e) => showRailTip(e.currentTarget as HTMLElement, name, b.kind === 'home' && !b.total ? '' : String(b.total))}
+        onPointerLeave={hideRailTip}
+      >
+        {mark}
       </div>
     );
   }
@@ -648,13 +669,6 @@ function KeySheet({ onClose }: { onClose: () => void }) {
 /** The extension's options page, on this Gmail account. */
 function openOptions(section?: string) {
   void browser.runtime.sendMessage({ type: 'gb:options', account: accountKey(), section });
-}
-
-/** Two letters for the rail: "Acme" → "Ac", "2.sales" → "Sa", so "Acme" and "Apex" differ. */
-export function railLetters(name: string): string {
-  const t = name.replace(/^[^\p{L}\p{N}]+/u, '').replace(/^\d+[.\s_-]*(?=\p{L})/u, '');
-  const chars = [...(t || name)];
-  return (chars[0] ?? '').toUpperCase() + (chars[1] ?? '');
 }
 
 function HomeIcon() {
