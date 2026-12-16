@@ -7,7 +7,15 @@ const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
 closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
-await ctx.addInitScript(() => localStorage.setItem('fake-page-size', '4'));
+await ctx.addInitScript(() => {
+  localStorage.setItem('fake-page-size', '4');
+  // Whether Refresh was still busy when each e actually arrived: it can end between
+  // the script's check and its key press, and that e then rightly archives (CI 12-16).
+  window.__eBusy = [];
+  addEventListener('keydown', (e) => {
+    if (e.key === 'e') window.__eBusy.push(!!document.getElementById('gb-arch-note') || document.body.classList.contains('gb-refreshing'));
+  }, true);
+});
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
@@ -26,8 +34,9 @@ for (let i = 0; i < 25; i++) {
 }
 await page.waitForTimeout(3000);
 const archived = await page.evaluate(() => data.filter((d) => d[5]).map((d) => d[1]));
-console.log('pressed e during refresh', pressed.length, 'times; archived', JSON.stringify(archived), 'hash', await page.evaluate(() => location.hash));
+const late = (await page.evaluate(() => window.__eBusy)).filter((b) => !b).length;
+console.log('pressed e during refresh', pressed.length, 'times (', late, 'arrived after it ended); archived', JSON.stringify(archived), 'hash', await page.evaluate(() => location.hash));
 if (!pressed.length) console.log('FAIL refresh note never showed');
-if (archived.length) console.log('FAIL e during refresh archived hidden mail');
+if (archived.length > late) console.log('FAIL e during refresh archived hidden mail');
 console.log('errors', errs);
 await ctx.close();
