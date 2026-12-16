@@ -16,7 +16,7 @@ import { emailOpen, noteClose, readerRoot, splitPane } from '../gmail-dom/reader
 import { followNext, pageEmail, stepEmail, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
-import { openLabelPicker } from './labelPicker';
+import { openLabelPicker, picker } from './labelPicker';
 import { holdReaderFocus, installReaderHold } from './readerHold';
 import { archiveBundle, deleteBundle, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
@@ -165,16 +165,34 @@ function targetRow(e: Event): HTMLElement | null {
   return row;
 }
 
+/** The row Gmail's cursor is on (it keeps it when focus leaves the list). */
+function cursorRow(): HTMLElement | null {
+  return visibleRows().find((r) => r.matches(SEL.cursorRow.join(',')) && !isOut(r)) ?? null;
+}
+
 /** Any row ticked in Gmail's list (then e is Gmail's own: archive the selection). */
 function anyRowChecked(): boolean {
   return visibleRows().some((r) => r.querySelector('[role="checkbox"][aria-checked="true"]'));
 }
 
 /** A Gmail menu, popup or dialog is showing: Esc belongs to it. */
-function popupOpen(): boolean {
-  return [...document.querySelectorAll<HTMLElement>('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]')].some(
-    (n) => n.offsetParent !== null && n.getBoundingClientRect().height > 0,
-  );
+export function popupOpen(): boolean {
+  return [...document.querySelectorAll<HTMLElement>('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]')].some((n) => shownPopup(n));
+}
+
+/*
+ * Gmail keeps a popup it closed in the page, hidden but laid out: its image
+ * viewer stays as a full-window [role=dialog] with visibility hidden and
+ * opacity 0 once you have opened an image (live 2026-12-16). Counted as
+ * open, it made every later l Gmail's (its old label menu) and our keys
+ * stop until a reload.
+ */
+function shownPopup(n: HTMLElement): boolean {
+  if (n.offsetParent === null || n.getBoundingClientRect().height <= 0) return false;
+  if (n.closest('[aria-hidden="true"]')) return false;
+  const cs = getComputedStyle(n);
+  if (cs.visibility === 'hidden' || cs.opacity === '0') return false;
+  return typeof n.checkVisibility === 'function' ? n.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : true;
 }
 
 function describeTarget(e: Event): string {
@@ -317,6 +335,27 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       e.stopPropagation();
       return log(e, 'claimed: shifted e/d, ignored');
     }
+    if (e.key === 'l' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && keyOn('label')) {
+      /*
+       * Our label picker, wherever the keyboard is: a row (no tick needed),
+       * the ticked rows, the open email. With focus on a button of the
+       * bundles panel, on one of Gmail's toolbar buttons or nowhere, l went
+       * to Gmail: its old label menu on an open email, nothing in the list
+       * (Jay 2026-12-16, after clicking the panel's fold button or using the
+       * picker once). Then it is the row Gmail's cursor is on.
+       */
+      if (picker.peek() || isTypingTarget(e) || snapshotUp() || popupOpen()) return;
+      const open = emailOpen();
+      const inHost = e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined);
+      const row = open || anyRowChecked() ? null : ((inHost ? null : targetRow(e)) ?? cursorRow());
+      seen.add(e);
+      e.preventDefault();
+      e.stopPropagation();
+      if (!open && !row && !anyRowChecked()) return log(e, 'claimed: l with nothing to label');
+      log(e, 'claimed before Gmail: label picker');
+      openLabelPicker(row);
+      return;
+    }
     const plainD = e.key === 'd' && !e.shiftKey;
     if ((e.key === '#' || plainD) && inTrashOrSpam()) {
       if (!plainD || isTypingTarget(e) || e.ctrlKey || e.metaKey || e.altKey) return; // # stays Gmail's own
@@ -384,18 +423,6 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       log(e, 'claimed before Gmail: ' + what);
     };
     const open = emailOpen();
-
-    if (e.key === 'l' && keyOn('label')) {
-      // Our label picker on the row under the cursor (no tick needed), the
-      // ticked rows, or the open email. Gmail's own l menu only on rows it
-      // can't see (none of those).
-      if (snapshotUp() || popupOpen()) return;
-      const row = open || anyRowChecked() ? null : targetRow(e);
-      if (!open && !row && !anyRowChecked()) return;
-      claim('label picker');
-      openLabelPicker(row as HTMLElement | null);
-      return;
-    }
 
     if (e.key === 'e' && keyOn('archiveRow') && !inTrashOrSpam()) {
       // Gmail's e in the list needs a selected row ("No conversations
