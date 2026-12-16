@@ -6,7 +6,7 @@ import { dbg } from '../debug';
  */
 import { batch } from '@preact/signals';
 import { visibleRows } from './selectors';
-import { closeReopened, emailOpen, holdReader, paneHoldsEmail, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
+import { closeReopened, emailOpen, healPaneHeight, holdReader, paneHoldsEmail, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
@@ -262,6 +262,7 @@ function read() {
   const { open, held } = holdReader(!quiet && (emailOpen() || paneHoldsEmail()), readerOpen.peek(), () => rescan());
   syncEmptyPane(prefs.peek().hideEmptyPane, held, quiet);
   syncReadTop(open); // while reading: header and toolbar over the list, the pane up to the top
+  healPaneHeight();
   if (!quiet) trackOpenEmail();
   if (!quiet) markReadOnOpen(prefs.peek().markReadOnOpen !== false);
   watchLabelChips();

@@ -83,6 +83,26 @@ export function syncEmptyPane(enabled: boolean, hold = false, quiet = false): bo
   return empty;
 }
 
+/**
+ * An email in the split pane, but the pane has no height: a white pane.
+ * On ← our style hides the empty pane and Gmail, sizing it hidden, writes
+ * height 0. On the next open Gmail's resize handler sizes the list column but
+ * leaves the pane at 0 (live 2026-12-16, every ← then →, and after fast ↓).
+ * Gmail gives both columns the same height: give the pane the list's.
+ */
+export function healPaneHeight(): boolean {
+  const pane = document.querySelector<HTMLElement>(`div[role="main"] ${SPLIT_PANE}`);
+  const row = pane?.parentElement;
+  if (!pane || !row || row.classList.contains(PANE_EMPTY_CLASS) || !pane.querySelector(SUBJECT)) return false;
+  if (pane.getBoundingClientRect().height > 0) return false;
+  const list = [...row.children].find((c): c is HTMLElement => c instanceof HTMLElement && c !== pane && c.matches('.Nu'));
+  const h = list?.style.height;
+  if (!h || parseFloat(h) <= 0) return false;
+  pane.style.height = h;
+  dbg('pane had no height: set to the list column', h);
+  return true;
+}
+
 /*
  * Switching emails in the right split: Gmail empties the pane for a moment
  * (longer when it has to fetch the email, so mostly for unread mail) before
