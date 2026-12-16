@@ -27,6 +27,15 @@ const RIGHT = '.Cr.aqJ';
 const EASE = 'cubic-bezier(.2,0,0,1)';
 const STYLE_ID = 'gmail-bundles-read-top';
 const TIGHT = 'gb-tb-tight';
+/** One of Gmail's actions left out because even squeezed they don't fit the list. */
+const DROP = 'gb-tb-drop';
+/**
+ * Still too narrow at the smallest spacing (a list under ~370px, live
+ * 2026-12-16): the least used actions go first, so More (⋮) always shows
+ * (Jay's pick 2026-12-16). Gmail's act ids, not their localized names:
+ * Automate, Add to Tasks, Snooze, Report spam, Move to, then Labels (l does it too).
+ */
+const DROP_ORDER = ['[act="358"]', '[act="95"]', '[act="290"]', '[act="9"]', '[act="8"]', '.mw'];
 
 const B = `body.${IN_BUNDLE}.${READ_TOP} div[role="main"]`;
 const CSS = `
@@ -42,6 +51,7 @@ ${B} .G-atb > .aqK { overflow: hidden; }
    shrinks so all of them stay, down to 4px. */
 ${B} .G-atb.${TIGHT} .Cq .G-Ni { margin-left: calc(-1 * var(--gb-tb-m, 12px)) !important; }
 ${B} .G-atb.${TIGHT} .Cq .G-Ni.G-aE { margin-right: var(--gb-tb-g, 20px) !important; }
+${B} .G-atb .Cq .T-I.${DROP} { display: none !important; }
 ${B} .G-atb.${TIGHT} .Cq .T-I { margin-left: var(--gb-tb-m, 12px) !important; margin-right: var(--gb-tb-m, 12px) !important; }
 /* Out of the toolbar's flow, where it was (so it can dissolve there), and gone.
    Not !important: the dissolve shows it for its 120ms. */
@@ -136,36 +146,74 @@ function measure() {
  * back its first icon's left one: about 2 x icons - groups margins in all.
  * Gmail's nesting varies, so the step is measured again (a few rounds).
  */
-function fitToolbar(bar: HTMLElement, col: HTMLElement) {
+function squeeze(bar: HTMLElement, col: HTMLElement): boolean {
   const left = bar.querySelector<HTMLElement>('.Cq');
   const row = left?.parentElement;
-  if (!left || !row) return;
+  if (!left || !row) return false;
   const shown = (sel: string) => [...left.querySelectorAll<HTMLElement>(sel)].filter((x) => x.offsetWidth > 0);
   const icons = shown('.T-I');
   const last = icons[icons.length - 1];
   const units = 2 * icons.length - shown('.G-Ni').length;
   const gaps = shown('.G-Ni.G-aE').length;
-  if (!last || units <= 0) return;
+  if (!last || units <= 0) return false;
   for (let round = 0; round < 3; round++) {
     const tight = bar.classList.contains(TIGHT);
     const m = tight ? parseFloat(col.style.getPropertyValue('--gb-tb-m')) || 12 : 12;
     const g = tight ? parseFloat(col.style.getPropertyValue('--gb-tb-g')) || 20 : 20;
     // The last icon and its own margin, against the row's edge: > 0 past it, < 0 room to spare.
     const over = last.getBoundingClientRect().right + m - row.getBoundingClientRect().right;
-    if (over <= 0 && (over > -2 || !tight)) return;
+    if (over <= 0 && (over > -2 || !tight)) return false;
     // Margins first, then the gaps between groups; never wider than Gmail's own.
     const nm = Math.min(12, Math.max(4, m - over / units));
     const rest = over - (m - nm) * units;
     const ng = gaps ? Math.min(20, Math.max(4, g - rest / gaps)) : 20;
     if (nm >= 12 && ng >= 20) {
       bar.classList.remove(TIGHT);
-      return;
+      return false;
     }
     // Rounded down: never a fraction of a pixel too wide.
     setVar(col, '--gb-tb-m', Math.floor(nm * 10) / 10);
     setVar(col, '--gb-tb-g', Math.floor(ng * 10) / 10);
     if (!tight) bar.classList.add(TIGHT);
   }
+  const m = parseFloat(col.style.getPropertyValue('--gb-tb-m')) || 12;
+  return last.getBoundingClientRect().right + m - row.getBoundingClientRect().right > 0.5;
+}
+
+/**
+ * Squeeze, and if that is not enough leave out the least used actions
+ * (DROP_ORDER). Called from the page observer, which also sees our class
+ * changes: a class only changes when the result does, so it settles.
+ */
+function fitToolbar(bar: HTMLElement, col: HTMLElement) {
+  const drops = DROP_ORDER.map((sel) => bar.querySelector<HTMLElement>(`.Cq .T-I${sel}`)).filter((b): b is HTMLElement => !!b);
+  // Put the last one left out back when the spacing has room for it at the smallest margins.
+  const out = drops.filter((b) => b.classList.contains(DROP));
+  const back = out[out.length - 1];
+  if (back && slack(bar, col) >= 20 + 2 * 4 + 2) back.classList.remove(DROP);
+  if (!squeeze(bar, col)) return;
+  for (const b of drops) {
+    if (b.classList.contains(DROP) || b.offsetWidth === 0) continue;
+    b.classList.add(DROP);
+    if (!squeeze(bar, col)) return;
+  }
+}
+
+/** Width the actions could still give up: free room at the row's end plus spacing above the smallest (4px). */
+function slack(bar: HTMLElement, col: HTMLElement): number {
+  const left = bar.querySelector<HTMLElement>('.Cq');
+  const row = left?.parentElement;
+  if (!left || !row) return 0;
+  const shown = (sel: string) => [...left.querySelectorAll<HTMLElement>(sel)].filter((x) => x.offsetWidth > 0);
+  const icons = shown('.T-I');
+  const last = icons[icons.length - 1];
+  if (!last) return 0;
+  const tight = bar.classList.contains(TIGHT);
+  const m = tight ? parseFloat(col.style.getPropertyValue('--gb-tb-m')) || 12 : 12;
+  const g = tight ? parseFloat(col.style.getPropertyValue('--gb-tb-g')) || 20 : 20;
+  const room = row.getBoundingClientRect().right - (last.getBoundingClientRect().right + m);
+  const units = 2 * icons.length - shown('.G-Ni').length;
+  return room + (m - 4) * units + (g - 4) * shown('.G-Ni.G-aE').length;
 }
 
 function watch(l: HTMLElement | null) {
@@ -295,6 +343,7 @@ function shift(el: HTMLElement): number {
 function clearVars(el: HTMLElement) {
   for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-rx', '--gb-tb-ry', '--gb-tb-m', '--gb-tb-g']) el.style.removeProperty(n);
   for (const b of el.querySelectorAll(`.${TIGHT}`)) b.classList.remove(TIGHT);
+  for (const b of el.querySelectorAll(`.${DROP}`)) b.classList.remove(DROP);
 }
 
 /** Bundles off: back to Gmail's own layout. */
