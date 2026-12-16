@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8'), out = process.argv[4] || '/tmp';
-const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1600, height: 800 } });
 closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();
@@ -26,7 +26,8 @@ await page.evaluate(() => {
   // Gmail's act ids (live 2026-12-16): Select | Archive, Spam, Delete | Unread, Snooze, Tasks | Move to, Labels (.mw), Automate | More (.nf).
   const b = (a) => `<div class="T-I ${a.startsWith('.') ? a.slice(1) : ''}"${a && !a.startsWith('.') ? ` act="${a}"` : ''} style="width:20px;height:20px;margin:0 12px;background:#888"></div>`;
   const grp = (acts, gap) => `<div class="G-Ni${gap ? ' G-aE' : ''}" style="display:flex;margin-left:-12px;margin-right:${gap ? 20 : 0}px;padding-right:8px">${acts.map(b).join('')}</div>`;
-  t.innerHTML = `<div class="nH aqK" style="display:flex"><div class="Cq aqL" style="display:flex;padding-left:12px">${grp([''])}${grp(['7', '9', '10'], 1)}${grp(['2', '290', '95'], 1)}${grp(['8', '.mw', '358'])}${grp(['.nf'])}</div><div class="Cr aqJ" style="margin-left:auto;width:300px;height:20px;flex:none">1–2 of 2</div></div>`;
+  // As nested live: .aqK > .Cq > .bzn > .G-tF > groups; Gmail hides Refresh's group while an email is open.
+  t.innerHTML = `<div class="nH aqK" style="display:flex"><div class="Cq aqL" style="padding-left:12px"><div class="bzn"><div class="G-tF" style="display:flex">${grp([''])}${grp(['7', '9', '10'], 1)}${grp(['2', '290', '95'], 1)}${grp(['8', '.mw', '358'])}${grp(['20']).replace('display:flex', 'display:none')}${grp(['.nf'])}</div></div></div><div class="Cr aqJ" style="margin-left:auto;width:300px;height:20px;flex:none">1–2 of 2</div></div>`;
   document.querySelector('[role=main]').prepend(t);
 });
 await page.waitForTimeout(4500);
@@ -47,8 +48,8 @@ const geom = () => page.evaluate(() => {
     right: right ? { vis: getComputedStyle(right).visibility, op: +getComputedStyle(right).opacity, ...r(right) } : null,
     h2: !!document.querySelector('div[role=main] .Nu.S3 h2.hP'),
     // Gmail's actions: how far the last one ends past the toolbar's row (0 = all inside), and the smallest gap.
-    actsOver: (() => { const row = document.querySelector('div[role=main] .G-atb .aqK'); const bs = [...document.querySelectorAll('div[role=main] .G-atb .Cq .T-I')]; return row && bs.length ? Math.round(bs.at(-1).getBoundingClientRect().right - row.getBoundingClientRect().right) : null; })(),
-    actsGap: (() => { const bs = [...document.querySelectorAll('div[role=main] .G-atb .Cq .T-I')].map((x) => x.getBoundingClientRect()); return bs.length > 1 ? Math.round(Math.min(...bs.slice(1).map((x, i) => x.left - bs[i].right))) : null; })(),
+    actsOver: (() => { const row = document.querySelector('div[role=main] .G-atb .aqK'); const bs = [...document.querySelectorAll('div[role=main] .G-atb .Cq .T-I')].filter((x) => x.offsetWidth > 0 && x.getAttribute('act') !== '20'); return row && bs.length ? Math.round(bs.at(-1).getBoundingClientRect().right - row.getBoundingClientRect().right) : null; })(),
+    actsGap: (() => { const bs = [...document.querySelectorAll('div[role=main] .G-atb .Cq .T-I')].filter((x) => x.offsetWidth > 0 && x.getAttribute('act') !== '20').map((x) => x.getBoundingClientRect()); return bs.length > 1 ? Math.round(Math.min(...bs.slice(1).map((x, i) => x.left - bs[i].right))) : null; })(),
   };
 });
 // Pre-paint frames: the icons' right edge from the header's left edge (moves with their slide), the toolbar's right group.
@@ -97,8 +98,51 @@ if (!near(open.pane?.t, open.slot?.t)) console.log(`FAIL the pane should start a
 if (!near(open.slot?.w, open.list?.w) || !near(open.bar?.w, open.list?.w)) console.log(`FAIL header and toolbar should be as wide as the list (${open.slot?.w}, ${open.bar?.w}, list ${open.list?.w})`);
 if (!near(open.row?.t, before.row?.t)) console.log(`FAIL the list's rows should stay where they were (${before.row?.t} -> ${open.row?.t})`);
 if (!(open.acts?.r <= open.list?.r + 0.5)) console.log('FAIL the icons should sit at the list’s right end');
-if (!(open.actsOver <= 0)) console.log(`FAIL all of Gmail's email actions should fit the list's width (the last ends ${open.actsOver}px past it)`);
-if (!(open.actsGap >= 8)) console.log(`FAIL Gmail's actions should keep some room between them (${open.actsGap}px)`);
+// Jay's pick B (2026-12-16): with no rows ticked the list's toolbar is as with no email open
+// (Select, Refresh), and the email's actions sit over the email on the toolbar's line, ending
+// under Gmail's icons above the email; the subject's lines go around them.
+const where = () => page.evaluate(() => {
+  const r = (el) => { if (!el || !el.offsetWidth) return null; const b = el.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom) }; };
+  const q = (sel) => document.querySelector(`div[role=main] .G-atb ${sel}`);
+  const subj = document.querySelector('div[role=main] .Nu.S3 h2.hP')?.parentElement;
+  const before = subj && getComputedStyle(subj, '::before');
+  const grp = q('[act="7"]')?.parentElement;
+  return {
+    select: r(q('.G-tF > :first-child')), refresh: r(q('[act="20"]')), archive: r(q('[act="7"]')), more: r(q('.T-I.nf')),
+    bar: r(document.querySelector('div[role=main] .G-atb')), list: r(document.querySelector('div[role=main] .Nr > .Nu.tf')), pane: r(document.querySelector('div[role=main] .Nu.S3')),
+    float: before ? { w: parseFloat(before.width) || 0, h: parseFloat(before.height) || 0 } : null,
+    clip: grp ? getComputedStyle(grp).clipPath : null,
+  };
+});
+const w0 = await where();
+console.log('acts over email', JSON.stringify(w0));
+if (!w0.select || !(w0.select.r <= w0.list.r) || !w0.refresh || !(w0.refresh.r <= w0.list.r)) console.log('FAIL Select and Refresh should show in the list’s toolbar while reading');
+if (!w0.archive || !(w0.archive.l >= w0.pane.l) || !(w0.more?.r <= w0.pane.r)) console.log('FAIL the email’s actions should sit over the email');
+if (!near(w0.archive?.t, w0.refresh?.t)) console.log(`FAIL the email’s actions should be on the toolbar’s line (${w0.archive?.t} vs ${w0.refresh?.t})`);
+if (!(w0.float?.w > 0 && w0.float?.h > 0)) console.log('FAIL the subject should make room for the actions');
+const pane = page.locator('div[role=main] .Nu.S3');
+await pane.evaluate((p) => { p.scrollTop = 40; });
+await page.waitForTimeout(150);
+const w40 = await where();
+if (!near(w40.archive?.t, w0.archive.t - 40)) console.log(`FAIL the actions should scroll up with the email (${w0.archive.t} -> ${w40.archive?.t})`);
+if (!near(w40.refresh?.t, w0.refresh.t)) console.log('FAIL the list’s toolbar should not move when the email scrolls');
+await pane.evaluate((p) => { p.scrollTop = 400; });
+await page.waitForTimeout(150);
+const w400 = await where();
+const cut = parseFloat(/inset\(([\d.]+)px/.exec(w400.clip || '')?.[1] || '0');
+if (!(w400.archive && w400.archive.t + cut >= w400.pane.t - 1)) console.log(`FAIL scrolled away, the actions should be cut at the pane’s top (${w400.clip})`);
+await pane.evaluate((p) => { p.scrollTop = 0; });
+await page.waitForTimeout(150);
+// Rows ticked: the actions are for them, so they go back over the list (squeezed to fit).
+await page.evaluate(() => { const row = [...document.querySelectorAll('div[role=main] .Nu.tf tr.zA')].find((x) => x.offsetParent); row.classList.add('x7'); });
+await page.waitForTimeout(300);
+const ticked = await geom();
+const wt = await where();
+console.log('ticked', JSON.stringify(wt));
+if (!(wt.archive && wt.archive.r <= wt.list.r)) console.log('FAIL with rows ticked the actions should be over the list');
+if (wt.refresh) console.log('FAIL with rows ticked Refresh should be Gmail’s (hidden)');
+if (!(ticked.actsOver <= 0)) console.log(`FAIL all of Gmail's email actions should fit the list's width (the last ends ${ticked.actsOver}px past it)`);
+if (!(ticked.actsGap >= 8)) console.log(`FAIL Gmail's actions should keep some room between them (${ticked.actsGap}px)`);
 if (before.actsGap !== 20) console.log(`FAIL Gmail's actions should keep their own spacing with no email open (${before.actsGap}px)`);
 if (open.right?.vis !== 'hidden') console.log('FAIL Gmail’s toolbar items right of the list should be gone while reading');
 const onAt = fo.findIndex((x) => x.on);
@@ -143,7 +187,7 @@ const narrowAt = async (w) => {
       mo.disconnect();
       const row = document.querySelector('div[role=main] .G-atb .aqK').getBoundingClientRect();
       const more = document.querySelector('div[role=main] .G-atb .Cq .T-I.nf').getBoundingClientRect();
-      const dropped = [...document.querySelectorAll('div[role=main] .G-atb .Cq .T-I')].filter((x) => x.offsetWidth === 0).map((x) => x.getAttribute('act') || x.className.split(' ')[1]);
+      const dropped = [...document.querySelectorAll('div[role=main] .G-atb .Cq .T-I')].filter((x) => x.offsetWidth === 0 && x.getAttribute('act') !== '20').map((x) => x.getAttribute('act') || x.className.split(' ')[1]);
       done({ moreIn: more.width > 0 && more.right <= row.right + 0.5, dropped, changes: n });
     }, 400);
   }));
@@ -162,6 +206,20 @@ if (n420.changes) console.log(`FAIL the toolbar kept changing (${n420.changes} c
 const nFull = await narrowAt(700);
 if (nFull.dropped.length || !nFull.moreIn) console.log(`FAIL at 700px every action should show (${nFull.dropped})`);
 await narrowAt(null);
+await page.evaluate(() => document.querySelector('div[role=main] .Nu.tf tr.zA.x7')?.classList.remove('x7'));
+await page.waitForTimeout(300);
+const back = await where();
+if (!(back.archive?.l >= back.pane.l) || !back.refresh) console.log('FAIL unticked, the actions should go back over the email');
+// A pane too narrow for them (divider dragged right): they stay over the list; wider again, over the email.
+await page.evaluate(() => { document.querySelector('div[role=main] .Nr > .Nu.tf').style.flex = '0 0 1150px'; });
+await page.waitForTimeout(400);
+const thin = await where();
+console.log('thin pane', JSON.stringify(thin));
+if (!(thin.archive && thin.archive.r <= thin.list.r)) console.log('FAIL with a pane too narrow the actions should stay over the list');
+await page.evaluate(() => { document.querySelector('div[role=main] .Nr > .Nu.tf').style.flex = ''; });
+await page.waitForTimeout(400);
+const wide = await where();
+if (!(wide.archive?.l >= wide.pane.l)) console.log('FAIL wider again, the actions should go back over the email');
 
 // Close: Gmail's layout again, the toolbar items fade back.
 const frames2 = sample(700);
