@@ -74,7 +74,7 @@ export function archiveAndGoBack(close: () => void, removes: boolean, onEmpty: (
       if (!visibleRows().some((r) => r !== row && !isOut(r))) return onEmpty();
       if (!row || isOut(row)) return; // Gmail already took it out
       dbg('archive back: row slides out');
-      rowOut(row, () => {});
+      rowOut(row, () => {}, false);
     };
     requestAnimationFrame(waitList);
   };

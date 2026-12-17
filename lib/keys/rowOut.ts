@@ -6,6 +6,7 @@
  */
 import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
+import { coverToolbar } from '../gmail-dom/snapshot';
 
 // Attributes, not classes: Gmail rewrites a row's className when it ticks it.
 const OUT = 'data-gb-out';
@@ -36,6 +37,57 @@ div.${GHOST} table { width: 100%; border-collapse: collapse; table-layout: fixed
 
 const pending = new Set<HTMLElement>();
 
+/*
+ * Gmail's list toolbar swaps to its bulk actions (Archive, Spam, Delete...)
+ * while a row is ticked: for the ~0.7s between our x and Gmail taking the
+ * row away, Gmail's own icons showed above the list on every e and d (Jay
+ * 2026-12-17). The toolbar keeps the look it had (a copy over it, as for
+ * the label picker), until no row we ticked is ticked or on the page.
+ */
+let uncover: (() => void) | null = null;
+const holders = new Set<object>();
+const tickedRow = (r: Element) =>
+  r.classList.contains('x7') || r.querySelector('[role="checkbox"]')?.getAttribute('aria-checked') === 'true';
+/**
+ * Keep the list toolbar's look until `over()` is true (or `max` ms). Call
+ * just before ticking. Several holds share one copy; the last one out drops it.
+ */
+export function holdToolbarUntil(over: () => boolean, max = 4000) {
+  if (!uncover) uncover = coverToolbar();
+  const me = {};
+  holders.add(me);
+  const t0 = performance.now();
+  const poll = () => {
+    if (!over() && performance.now() - t0 < max) {
+      setTimeout(poll, 30);
+      return;
+    }
+    holders.delete(me);
+    if (holders.size) return;
+    // Two frames, so Gmail's plain toolbar is painted before the copy goes.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (holders.size) return;
+        uncover?.();
+        uncover = null;
+      }),
+    );
+  };
+  // Gmail ticks on the keys sent right after this: look from the next turn.
+  setTimeout(poll, 30);
+}
+/** Until Gmail ticked the row and no row is ticked any more (or never ticked within 1s). */
+function holdToolbar(row: HTMLElement) {
+  const t0 = performance.now();
+  let seen = false;
+  const anyTicked = () => [...document.querySelectorAll('div[role="main"]:not([id]) tr.zA')].some(tickedRow);
+  holdToolbarUntil(() => {
+    const t = anyTicked();
+    if (t) seen = true;
+    return seen ? !t : !row.isConnected || performance.now() - t0 > 1000;
+  });
+}
+
 /** A row sliding out or slid out, that Gmail hasn't taken away yet. */
 export const isOut = (r: Element) => r.hasAttribute(OUT);
 
@@ -53,8 +105,9 @@ export function restoreRows() {
 /**
  * Slide `row` out now; `act` sends Gmail's keys (x then e or #) in the same
  * tick, while the row still has focus. Then the rows below close the gap.
+ * `ticks` false: `act` ticks nothing (Gmail already did the work).
  */
-export function rowOut(row: HTMLElement, act: () => void) {
+export function rowOut(row: HTMLElement, act: () => void, ticks = true) {
   installStyle();
   // Gmail keeps a row it is archiving ticked until the row goes. An e on the
   // next row before then would take that one along again (two in one action,
@@ -115,6 +168,7 @@ export function rowOut(row: HTMLElement, act: () => void) {
     }, CLOSE + 20);
   });
   if (tbody) mo.observe(tbody, { childList: true });
+  if (ticks) holdToolbar(row);
   if (stillTicked) {
     sendPageKey('*', 'Digit8', 56, true);
     sendPageKey('n', 'KeyN', 78);
