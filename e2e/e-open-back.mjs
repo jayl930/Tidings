@@ -64,5 +64,12 @@ console.log('last', JSON.stringify(one), 'opened', lastOpen, 'then', hash, JSON.
 if (one.ids.length !== 1 || !lastOpen) console.log('FAIL setup: Receipts should hold one conversation, opened');
 if (moved.open) console.log('FAIL the last email stayed open');
 if (/receipts/i.test(hash) || !moved.ids.length) console.log('FAIL the emptied bundle should give way to the next one');
+// z: like the Undo of a cleared bundle, back to it with its conversation.
+await page.keyboard.press('z');
+await page.waitForTimeout(3000);
+const back = await state();
+const hash2 = await page.evaluate(() => decodeURIComponent(location.hash));
+console.log('after z', hash2, JSON.stringify(back));
+if (!/receipts/i.test(hash2) || !back.ids.includes(lastOpen)) console.log('FAIL z should bring the bundle and its conversation back');
 console.log('errors', errs);
 await ctx.close();
