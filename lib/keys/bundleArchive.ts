@@ -289,6 +289,34 @@ export function cancelPreview() {
  * only if its bundle is still the one on screen.
  */
 let queue: Promise<unknown> = Promise.resolve();
+
+/** The bundle after `key` in `order` (the order as the user saw it) that still has mail. */
+function nextBundle(order: string[], key: string): Bundle | null {
+  const now = bundles.peek();
+  const i = order.indexOf(key);
+  const after = [...order.slice(i + 1), ...order.slice(0, Math.max(i, 0))];
+  for (const k of after) {
+    const c = now.find((x) => x.key === k);
+    if (c && c.kind !== 'home' && !c.done && c.total > 0) return c;
+  }
+  return null;
+}
+
+/**
+ * The bundle's last conversation was archived from its open email (no
+ * split): the bundle is done, go on to the next one, as an e on its last
+ * row does (archiveBundle). Gmail has already archived it: no keys here.
+ */
+export function moveOnFrom(b: Bundle) {
+  if (busy || b.kind === 'home' || !prefs.peek().autoAdvance) return;
+  const order = bundles.peek().map((x) => x.key);
+  leaving.value = { bundle: { ...b, done: true }, index: order.indexOf(b.key), at: Date.now() };
+  const next = nextBundle(order, b.key);
+  dbg('last of bundle archived from the open email, next:', next?.key ?? 'inbox');
+  advanced = { from: b, to: next?.key ?? null, at: Date.now() }; // z comes back here (backToCleared)
+  go(next ? searchHash(next.query) : '#inbox');
+}
+
 function clearBundle(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Promise<ArchiveResult | null> {
   if (b.kind === 'home') return Promise.resolve(null);
   const waited = busy;
@@ -373,16 +401,7 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
     let next: Bundle | null = null;
     if (left === 0) leaving.value = { bundle: { ...b, done: true }, index, at: Date.now() };
     if (left === 0 && prefs.peek().autoAdvance) {
-      const now = bundles.peek();
-      const i = order.indexOf(b.key);
-      const after = [...order.slice(i + 1), ...order.slice(0, Math.max(i, 0))];
-      for (const k of after) {
-        const c = now.find((x) => x.key === k);
-        if (c && c.kind !== 'home' && !c.done && c.total > 0) {
-          next = c;
-          break;
-        }
-      }
+      next = nextBundle(order, b.key);
       const target = next;
       advanced = { from: b, to: target?.key ?? null, at: Date.now() };
       opts.onNext?.(target);

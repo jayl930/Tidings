@@ -58,6 +58,16 @@ if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F')
     const n=nid&&[...document.querySelectorAll('#tb tr.zA')].find(r=>r.querySelector('[data-thread-id]').getAttribute('data-thread-id')===nid);document.querySelectorAll('tr.btb').forEach(r=>r.classList.remove('btb'));if(n){n.classList.add('btb');fakeOpen()}else fakeClose()},150)},true);
   addEventListener('hashchange',()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'});}
  }
+// localStorage fake-full-open (no split): o shows the cursor row's email in place of the list, like Gmail's full view;
+// e there archives it (Inbox chip goes, toast) and, like Gmail in a search, the email STAYS (QA 2026-12-14 D38);
+// u goes back to the list, which still holds the archived row until Gmail redraws it fake-drop-ms later (default 600).
+if(localStorage.getItem('fake-full-open')&&!localStorage.getItem('fake-split')){const rd=document.getElementById('rd'),t=document.querySelector('table.F');window.__fullOpen=0;
+ const show=()=>{const r=document.querySelector('tr.zA.btb');if(!r)return;const id=r.querySelector('[data-thread-id]').getAttribute('data-thread-id').slice(1);rd.innerHTML='<h2 class="hP" data-thread-perm-id="'+id+'">'+r.querySelector('[name]').getAttribute('name')+'</h2><span class="chips"><div class="hN" data-name="Inbox">Inbox</div></span><div class="a3s">body</div>';t.style.display='none';rd.style.display='block';window.__fullOpen++};
+ const back=()=>{rd.style.display='none';t.style.display='';setTimeout(route,+localStorage.getItem('fake-drop-ms')||600)};
+ document.addEventListener('keydown',e=>{if(!e.isTrusted&&e.keyCode!==85&&e.keyCode!==79)return;const open=rd.style.display==='block';
+  if(e.keyCode===79&&!open){show();e.stopImmediatePropagation();e.preventDefault()}
+  else if(e.keyCode===85&&open){back();e.stopImmediatePropagation()}
+  else if(e.keyCode===69&&open){e.stopImmediatePropagation();const id=+rd.querySelector('h2').dataset.threadPermId.split(':')[1]-1000;setTimeout(()=>{data[id][5]=1;window.__rm=[id];rd.querySelector('.hN').remove();undoOffer(1)},60)}},true);}
 // localStorage fake-reopen (with fake-split): once an email was shown and closed, Gmail shows it again when the
 // list's selection goes from ticked to none while the pane is empty (live QA 2026-12-14, R1: 0.1-0.9s later; window.__reopens). Gmail sees only its own rows (#tb), never our fading copies of them.
 if(localStorage.getItem('fake-split')&&localStorage.getItem('fake-reopen')){const pane=document.querySelector('.Nu.S3');let had=0,was=0;window.__reopens=0;

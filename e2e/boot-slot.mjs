@@ -84,6 +84,22 @@ if (off.cols.length !== 1) fail(`Gmail's column moved on load with bundles off: 
 if (off.label !== 'Turn on bundles') fail('the button does not say bundles are off');
 await page.evaluate(() => document.querySelector('.gbt-onoff').click());
 await page.waitForTimeout(800);
+// Like Gmail: the main column (div.bkK) is drawn a few frames before the main area inside it exists.
+// The slot must go in with the column, not with the main area (live, 1.0.201: 84 -> 276 at 1.26s).
+const late = fixture
+  .replace('<div class="col">', '<div class="col bkK">')
+  .replace('<div role="main">', '<div data-late-main>')
+  // The fake page's own script finds its main area by this mark, from the start.
+  .replaceAll('[role=main]', '[data-late-main]')
+  .replace('</body>', "<script>setTimeout(() => document.querySelector('[data-late-main]').setAttribute('role', 'main'), 600)</script></body>");
+await ctx.unroute('https://mail.google.com/**');
+await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: late }));
+await page.reload();
+await page.waitForTimeout(3500);
+const lg = await page.evaluate(() => window.__geo);
+const lcols = [...new Set(lg.filter((g) => g.col !== null).map((g) => g.col))];
+console.log('late main: column left', lcols.join(' '));
+if (lcols.length !== 1) fail(`Gmail's column moved on load when its main area came late: ${lcols.join(' -> ')}`);
 console.log('errors', errs);
 if (errs.length) fail('page errors');
 await ctx.close();
