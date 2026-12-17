@@ -27,6 +27,7 @@ import { sendPageKey } from '../probe/observe';
 import { bundles, focusPanel, inboxRows } from '../state';
 import { noteLabelChange } from '../gmail-dom/watch';
 import { dbg } from '../debug';
+import { quietTick } from '../gmail-dom/quietTick';
 
 export type Check = 'on' | 'off' | 'some';
 export interface PickLabel {
@@ -95,6 +96,8 @@ const checkOf = (el: HTMLElement): Check => {
 };
 
 let tickedByUs: HTMLElement | null = null;
+/** Ends our not-ticked look of tickedByUs once Gmail has unticked it. */
+let quietRelease: (() => void) | null = null;
 let returnTo: HTMLElement | null = null;
 let focusInput: (() => void) | null = null;
 /** The picker's input registers here, so focus can come back to it after Gmail's menu took it. */
@@ -294,6 +297,8 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
   void (async () => {
     if (target && !ticked(target)) {
       const c = checkbox(target);
+      // Gmail needs the row ticked; the tick, its blue and Gmail's bulk toolbar stay out of sight (QA C4).
+      quietRelease = quietTick(target);
       if (c) press(c);
       tickedByUs = target;
     }
@@ -410,6 +415,8 @@ export async function closeLabelPicker() {
     }
     const row = tickedByUs;
     tickedByUs = null;
+    quietRelease?.();
+    quietRelease = null;
     // Gmail's last toast (with its Undo) may show now: the picker is gone.
     document.body.classList.remove(BODY);
     // Opened from the bundles panel: back there, not to the row.
