@@ -25,7 +25,7 @@ function openMenu(pre){closeMenu();const ids=pre||targets();if(!ids.length)retur
  const inp=document.createElement('input');inp.className='bqf';m.append(inp);
  for(const l of ALL){const on=ids.every(i=>data[i][2].includes(l));const it=document.createElement('div');it.setAttribute('role','menuitemcheckbox');it.title=l;it.textContent=l;it.setAttribute('aria-checked',on?'true':'false');
   it.addEventListener('click',()=>{for(const i of ids){const ls=data[i][2];if(on)ls.splice(ls.indexOf(l),1);else ls.push(l)}window.__applied=(window.__applied||[]).concat([(on?'-':'+')+l]);closeMenu()});m.append(it)}
- inp.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenu();e.stopPropagation()}});
+ inp.addEventListener('keydown',e=>{if(e.key==='Escape'){if(window.__slowClose)setTimeout(closeMenu,window.__slowClose);else closeMenu();e.stopPropagation()}});
  document.body.append(m);inp.focus()}
 document.addEventListener('keydown',e=>{if(e.keyCode===76&&!e.target.closest?.('input')){window.__gmailL=(window.__gmailL||0)+(e.isTrusted?1:0);if(window.__slow){const t=targets();setTimeout(()=>openMenu(t),window.__slow)}else{openMenu()}}});
 </script>`;
@@ -160,6 +160,38 @@ async function run(split) {
   if (!(await waitPick())) fail('l right after Esc did not open the picker again');
   await esc('l right after Esc');
   await page.waitForTimeout(2500); await report('← and l right after Esc');
+
+  // Gmail slow to open and to close its menu (live 1.0.213): keys pressed
+  // while the picker closes, with focus in Gmail's hidden filter box, are
+  // ours. An l there was typed into Gmail's box (the next picker listed only
+  // labels starting with L), and a ← after it was lost.
+  await page.evaluate(() => { window.__slow = 250; window.__slowClose = 400; });
+  const gmailBox = () => page.evaluate(() => [...document.querySelectorAll('body>div.J-M input.bqf')].map(i => i.value).join('|'));
+  await focusRow();
+  await page.keyboard.press('l');
+  await page.waitForTimeout(30);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(320);
+  await page.keyboard.press('l');
+  let q = await waitPick();
+  await page.waitForTimeout(300);
+  q = await pick();
+  if (!q) fail('l while closing (focus in Gmail\'s box) did not open the picker again');
+  else if (q.items.length < 5) fail('l while closing: the picker lists only', JSON.stringify(q.items));
+  if ((await gmailBox()).includes('l')) fail('l while closing was typed into Gmail\'s filter box', JSON.stringify(await gmailBox()));
+  if (q) await esc('l while closing');
+  await page.waitForTimeout(800);
+  await focusRow();
+  await page.keyboard.press('l');
+  await page.waitForTimeout(30);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(320);
+  await page.keyboard.press('l');
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForTimeout(1500);
+  if (await pick()) { fail('l then ← while closing: the picker opened after the ←'); await esc('cleanup'); }
+  await page.evaluate(() => { window.__slow = 0; window.__slowClose = 0; });
+  await page.waitForTimeout(2500); await report('keys while closing');
   await page.keyboard.press(split ? 'ArrowRight' : 'o');
   await page.waitForTimeout(900);
   await cycle(25, 'email mash');
