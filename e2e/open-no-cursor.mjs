@@ -65,6 +65,29 @@ const usual = await state();
 console.log('with cursor', JSON.stringify(usual));
 if (usual.cur !== 1 || !usual.shown) fail(`with a cursor: → should open row 2 (${JSON.stringify(usual)})`);
 
+// → pressed right after clicking a bundle while an email is open: no snapshot
+// stands in, Gmail's list is still loading (live 2026-12-17: Gmail took the
+// key and nothing opened). It opens once the list is in.
+await page.goto('https://mail.google.com/mail/u/0/#inbox');
+await page.evaluate(() => { localStorage.clear(); localStorage.setItem('fake-split', '1'); });
+await page.reload();
+await page.waitForTimeout(4000);
+await click('Newsletters');
+await page.waitForTimeout(3800);
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(800);
+const reading = await state();
+if (!reading.shown) fail(`setup: no email open before the click (${JSON.stringify(reading)})`);
+await page.evaluate(() => localStorage.setItem('fake-route-delay', '1200'));
+await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun.label')].find(b => !b.classList.contains('on')).click());
+await page.waitForTimeout(250);
+const mid = await state();
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(2500);
+const early = await state();
+console.log('early →', JSON.stringify({ reading, mid, early }));
+if (!early.shown || early.shown !== early.first) fail(`→ during the load: ${JSON.stringify(early)}`);
+
 console.log(fails ? `${fails} failed` : 'ok');
 console.log('errors', errs);
 await page.evaluate(() => localStorage.clear());
