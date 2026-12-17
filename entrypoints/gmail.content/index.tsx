@@ -9,7 +9,7 @@ import { go } from '../../lib/gmail-dom/nav';
 import { emailOpen, emailPane, installPageStyle } from '../../lib/gmail-dom/reader';
 import { dropSnapshot, snapshotUp } from '../../lib/gmail-dom/snapshot';
 import { IN_BUNDLE, PANEL_FOCUS, SKIN, clearPageMarks, installSkin, listCard, setBodyClass, setBundleLabel, toolbarAnchor } from '../../lib/gmail-dom/skin';
-import { OFF_KEY, installHintStyle, releaseHintHold, syncSearchHint, watchSearchHint } from '../../lib/gmail-dom/searchHint';
+import { HINT_BUNDLE, OFF_KEY, installHintStyle, releaseHintHold, syncSearchHint, watchSearchHint } from '../../lib/gmail-dom/searchHint';
 import { BundleHeader, shownBundle } from '../../ui/header/BundleHeader';
 import { setOnMutation, watchGmail } from '../../lib/gmail-dom/watch';
 import { removeReadTop, syncReadTop } from '../../lib/gmail-dom/readTop';
@@ -407,9 +407,11 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     // Full-view email: Gmail reuses the toolbar block, so leave its page alone.
     const fullEmail = readerOpen.value && !splitView.value;
     setBodyClass(IN_BUNDLE, !!b && !fullEmail);
+    // The search box reads empty with the bundle's email open full view too.
+    setBodyClass(HINT_BUNDLE, !!b);
     syncReadTop();
     syncSearchHint();
-    if (b && !fullEmail) releaseHintHold(); // the bundle's own hint rules take over
+    if (b) releaseHintHold(); // the bundle's own hint rules take over
     setBundleLabel(b?.kind === 'label' ? (b.label ?? null) : null);
     placeHeader();
     // A switch over a snapshot: follow the header every frame until Gmail's list is in.
@@ -422,7 +424,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   });
   every(placeHeader, 700);
   // The hint follows the input by itself (lib/gmail-dom/searchHint); this picks up an input Gmail makes anew.
-  every(() => { if (live && document.body.classList.contains(IN_BUNDLE)) watchSearchHint(); }, 700);
+  every(() => { if (live && document.body.classList.contains(HINT_BUNDLE)) watchSearchHint(); }, 700);
   // Follow Gmail's container swap in the same frame: only when the header has dropped out of view.
   setOnMutation(() => {
     if (hdrHost.style.display === 'none') {

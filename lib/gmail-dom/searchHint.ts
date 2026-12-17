@@ -14,10 +14,15 @@
  *   Now a ResizeObserver (runs before paint) and an observer on the placeholder
  *   move it in the same frame.
  */
-import { IN_BUNDLE } from './skin';
 
 /** On <html> from document_start until the first bundle shows (or bundles are off). */
 export const HINT_HOLD = 'gb-q-hold';
+/**
+ * On <body> while a bundle is shown, also with one of its emails open full
+ * view (QA D35, 2026-12-17): Gmail keeps the bundle's search in the box there
+ * too ("in:inbox label:..."), and its own label views show an empty box.
+ */
+export const HINT_BUNDLE = 'gb-q-bundle';
 /** Bundles were off at the last start: the boot script then holds nothing. */
 export const OFF_KEY = 'gb-off';
 const TEXT_KEY = 'gb-q-hint';
@@ -25,7 +30,7 @@ const STYLE_ID = 'gmail-bundles-search-hint';
 /** Gmail's first placeholder is replaced within a few seconds; past this, the one shown is final. */
 const SETTLE_MS = 8000;
 
-const on = (sel: string) => `html.${HINT_HOLD} ${sel}, body.${IN_BUNDLE} ${sel}`;
+const on = (sel: string) => `html.${HINT_HOLD} ${sel}, body.${HINT_BUNDLE} ${sel}`;
 const FORM = 'form:has(input[name="q"]):not(:focus-within)';
 
 export const HINT_CSS = `
