@@ -110,8 +110,13 @@ export function registerPickerInput(fn: (() => void) | null) {
 /** inside: the key was typed in the picker's box (else focus had gone to Gmail). */
 export type PickerKey = (e: KeyboardEvent, inside: boolean) => void;
 let pickerKey: PickerKey | null = null;
+/** Keys typed after l but before the picker was on screen to take them (l then ← at once). */
+let early: KeyboardEvent[] = [];
 export function registerPickerKeys(fn: PickerKey | null) {
   pickerKey = fn;
+  const keys = early;
+  early = [];
+  if (fn) for (const e of keys) fn(e, false);
 }
 
 const inPicker = (e: Event) => e.composedPath().some((n) => n instanceof HTMLElement && n.dataset?.gbLabels !== undefined);
@@ -126,20 +131,29 @@ const pickerHasFocus = () => (document.activeElement as HTMLElement | null)?.dat
  */
 export function installPickerGuard(): () => void {
   const onKey = (e: KeyboardEvent) => {
-    if (!picker.peek() && closing && e.isTrusted && e.composedPath().some(inGmailMenu)) {
-      // Closing, with focus left in Gmail's hidden menu: the key is ours, never its filter box's.
+    if (!picker.peek() && e.isTrusted && (closing || !gmailMenuShown()) && !document.body.classList.contains('gb-relabel') && e.composedPath().some(inGmailMenu)) {
+      // Focus left in Gmail's hidden menu (closing, or a menu closed out of
+      // sight): the key is ours, never its filter box's.
       e.stopImmediatePropagation();
       e.preventDefault();
       if (e.type !== 'keydown' || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
-      if (e.key === 'l' && !e.metaKey && !e.ctrlKey && !e.altKey) openLabelPicker(closingRow);
-      else reopen = null;
+      leaveGmailBox();
+      if (e.key === 'l' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (closing) openLabelPicker(closingRow);
+        else labelWhatIsShown();
+      } else reopen = null;
       return;
     }
     if (!picker.peek() || !e.isTrusted) return;
     e.stopImmediatePropagation();
     const inside = inPicker(e);
     if (!inside) focusInput?.();
-    if (e.type === 'keydown') pickerKey?.(e, inside);
+    if (e.type !== 'keydown') return;
+    if (pickerKey) pickerKey(e, inside);
+    else if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) {
+      e.preventDefault();
+      if (early.length < 8) early.push(e);
+    }
   };
   let pending = 0;
   const onFocus = (e: FocusEvent) => {
@@ -224,6 +238,13 @@ async function openGmailMenu(): Promise<boolean> {
   return ok;
 }
 
+/** Gmail's label menu on screen for the user (not hidden by us or a label fill). */
+function gmailMenuShown(): boolean {
+  return [...document.querySelectorAll<HTMLElement>('body > div[role="menu"].J-M')].some((m) => {
+    const cs = getComputedStyle(m);
+    return cs.opacity !== '0' && cs.visibility !== 'hidden' && m.getBoundingClientRect().height > 0;
+  });
+}
 const inGmailMenu = (n: EventTarget | null | undefined) => n instanceof Element && !!n.closest('body > div[role="menu"].J-M');
 /**
  * The picker has gone but Gmail's hidden menu still has focus in its filter
@@ -255,7 +276,11 @@ export async function closeGmailMenu(): Promise<boolean> {
     if (focused) sendPageKey('Escape', 'Escape', 27, false, 'active');
     const shut = focused && (await until(() => !menuOpen(), 600));
     document.body.classList.remove(SHUT);
-    if (shut) return true;
+    if (shut) {
+      // Not left in its box: the next key typed there was lost to Gmail.
+      if (!picker.peek()) leaveGmailBox();
+      return true;
+    }
   }
   sendPageKey('l', 'KeyL', 76, false, 'body');
   if (await until(() => !menuOpen(), 400)) return true;
@@ -465,6 +490,7 @@ export async function closeLabelPicker() {
     const gone = targetGone();
     watch = null;
     picker.value = null;
+    early = [];
     // Gmail's menu may still be coming up (l then Esc at once): wait for it,
     // so it is closed below and not left on screen.
     await opening;
