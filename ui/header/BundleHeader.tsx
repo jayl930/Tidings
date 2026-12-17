@@ -4,6 +4,7 @@ import { toggleViewAll } from '../../lib/keys/viewAll';
 import { keyOn } from '../../lib/keys/catalog';
 import { archiveBundle, deleteBundle } from '../../lib/keys/bundleArchive';
 import { ROW_STYLE } from '../../lib/gmail-dom/skin';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 
 /**
  * Above Gmail's list while a bundle is open: label square, name, counts,
@@ -23,9 +24,25 @@ export function shownBundle(): Bundle | undefined {
   return b ?? (key && lastShown?.key === key ? lastShown : undefined);
 }
 
+/**
+ * The header fades in once, the first time it shows. It used to be a CSS
+ * animation on .bh, which restarts whenever the element is put back in the
+ * page: the header moves to a parking box and back at every bundle switch,
+ * so the title faded out and in at every switch, three times per Refresh
+ * and on Back from an email (QA 2026-12-17, D1). Now it swaps in the same
+ * frame as the rows.
+ */
+let fadedIn = false;
+
 export function BundleHeader() {
   const all = shownAll.value;
   const b = shownBundle();
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (fadedIn || !ref.current) return;
+    fadedIn = true;
+    ref.current.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+  }, [!!b]);
   if (!b) return null;
   // Gmail already shows the total (1–11 of 11), so the header only says what is new.
   const fresh = all ? 'All mail' : b.done ? 'All clear' : b.unread ? `${b.unread} new` : '';
@@ -33,7 +50,7 @@ export function BundleHeader() {
   const vKey = keyOn('viewAll') ? ' (v)' : '';
   const full = b.parent ? `${b.parent}/${b.name}` : b.name;
   return (
-    <section class={ROW_STYLE === 'B' ? 'bh inset' : 'bh'} aria-label={`Bundle ${b.name}`}>
+    <section ref={ref} class={ROW_STYLE === 'B' ? 'bh inset' : 'bh'} aria-label={`Bundle ${b.name}`}>
       {b.kind === 'home' ? (
         <svg class="bh-home" viewBox="0 0 16 16" width="17" height="17" aria-hidden="true">
           <path d="M2.5 7.2 8 2.8l5.5 4.4V13a.5.5 0 0 1-.5.5H9.5V10h-3v3.5H3a.5.5 0 0 1-.5-.5z" fill="currentColor" />
