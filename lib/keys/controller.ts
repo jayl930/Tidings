@@ -78,7 +78,11 @@ function closeEmail() {
 }
 
 /** Put focus on Gmail's page (not an input) so Gmail's shortcuts apply. */
+/** When focus last went to Gmail's list from the panel (a click or Enter on a bundle). */
+let enteredAt = -Infinity;
+
 export function focusGmailList() {
+  enteredAt = performance.now();
   const a = document.activeElement as HTMLElement | null;
   if (a && a !== document.body) a.blur();
   zone.value = 'list';
@@ -530,6 +534,18 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     }
     if (e.key === 'j' || e.key === 'k') return;
     if (e.key === 'ArrowRight') {
+      if (!visibleRows().length && !snapshotUp() && performance.now() - enteredAt < 3000) {
+        /*
+         * Just entered from the panel and Gmail's list isn't in yet (no
+         * snapshot: an email was open). Gmail took → as its own grid key and
+         * nothing opened (live 2026-12-17, X1). Open once the list is in.
+         */
+        claim('open email once the list is in');
+        void until(() => visibleRows().length > 0, 3000).then((ok) => {
+          if (ok && currentZone() === 'list') openCursorRow('body');
+        });
+        return;
+      }
       if (z !== 'list' || !visibleRows().length) return;
       claim('open email');
       openCursorRow('active');
