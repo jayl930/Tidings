@@ -1,4 +1,4 @@
-import { dbg } from '../debug';
+import { dbg, lap, lapStart, laps } from '../debug';
 /**
  * Watches Gmail's main area and keeps our state in step: inbox rows, which
  * bundle is on screen, live counts, and whether an email is open.
@@ -257,21 +257,28 @@ const isTicked = (r: HTMLElement) => r.classList.contains('x7') || r.querySelect
 function read() {
   // Pane, panel and list change together, in this frame (see paneHoldsEmail).
   watchSelection(visibleRows().some(isTicked));
+  lap('selection');
   // Gmail opened a mail by itself (R1): it never shows, isn't marked read, and goes again.
   const quiet = unwantedReopen() && closeReopened(() => sendPageKey('u', 'KeyU', 85, false, 'body'));
   const { open, held } = holdReader(!quiet && (emailOpen() || paneHoldsEmail()), readerOpen.peek(), () => rescan());
+  lap('hold');
   syncEmptyPane(prefs.peek().hideEmptyPane, held, quiet);
+  lap('empty pane');
   syncReadTop(open); // while reading: header and toolbar over the list, the pane up to the top
+  lap('read top');
   healPaneHeight();
+  lap('pane height');
   if (!quiet) trackOpenEmail();
   if (!quiet) markReadOnOpen(prefs.peek().markReadOnOpen !== false);
   watchLabelChips();
+  lap('open email');
   const u = readInboxUnread();
   if (u !== inboxUnread.peek()) inboxUnread.value = u;
   const rowsVisible = visibleRows().length > 0;
   const key = keyForHash();
   markNav();
   const stale = viewIsStale();
+  lap('view');
   batch(() => {
     if (!open && readerOpen.peek()) railOverride.value = false;
     readerOpen.value = open;
@@ -308,8 +315,10 @@ function read() {
       // Otherwise Gmail is still loading: keep the last counts.
     }
   });
+  lap('signals and effects');
   // Not over the previous list's rows: they are not Home's (first load, 2026-12-12).
   if (!(stale && key === HOME_KEY)) syncHome();
+  lap('home');
   const ready = !stale && (rowsVisible || open || gmailSaysNoResults());
   if (ready) navReady = true;
   // Gmail has the list it was loading: on to a bundle clicked meanwhile.
@@ -841,9 +850,13 @@ export function watchGmail(onChange?: () => void): () => void {
       // we watched, and checked again only every 2s: changes there went
       // unseen, and when Gmail rewrote Home's rows (it does when its cursor
       // moves) they stayed flat, without their sections (QA 2026-12-13).
+      const t0 = performance.now();
+      lapStart();
       attach();
       read();
+      lap('read');
       onChange?.();
+      laps('page read', t0);
     });
   };
   rescan = schedule;

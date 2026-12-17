@@ -1,3 +1,4 @@
+import { dbg } from '../debug';
 /**
  * Where our panel goes in Gmail's page.
  *
@@ -95,7 +96,10 @@ export function nudgeGmailLayout(late = false) {
     nudgeQueued = true;
     queueMicrotask(() => {
       nudgeQueued = false;
+      const t = performance.now();
       window.dispatchEvent(new Event('resize'));
+      const d = performance.now() - t;
+      if (d >= 8) dbg('slow: Gmail sized its panes in', Math.round(d), 'ms');
     });
   }
   if (!late) return;
