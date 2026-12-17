@@ -20,7 +20,7 @@ import { openLabelPicker, picker } from './labelPicker';
 import { holdReaderFocus, installReaderHold } from './readerHold';
 import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, noteListAction, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
-import { isOut, restoreRows, rowOut } from './rowOut';
+import { backInWhenGmailAdds, isOut, restoreRows, rowOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
 import { archiveAndGoBack } from './archiveBack';
 import { HOME_KEY } from '../bundles/group';
@@ -29,7 +29,7 @@ import { inTrashOrSpam, listHash, viewHash } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { bringBackAfterUndo, restoreDropped, undoToast } from '../gmail-dom/watch';
+import { bringBackAfterUndo, droppedIds, restoreDropped, undoToast } from '../gmail-dom/watch';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
 import { activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
 import type { Bundle } from '../bundles/group';
@@ -735,6 +735,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     }
     const t0 = Date.now();
     restoreRows(); // Gmail brings back the same row elements
+    backInWhenGmailAdds(droppedIds());
     untickOnReturn();
     void until(() => undoToast() !== before, 2000).then((done) => {
       if (!done) return dbg('undo: Gmail did not undo, nothing put back');

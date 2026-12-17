@@ -16,8 +16,8 @@ const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 if (process.env.DBGLOG) page.on('console', m => { if (/undo|snapshot/i.test(m.text())) console.log('   ', m.text().slice(0, 150)); });
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
-// Gmail takes a while to search: the list is empty meanwhile (as live).
-await page.evaluate(() => { localStorage.setItem('fake-more-news', '5'); localStorage.setItem('fake-route-delay', '600'); });
+// Gmail takes a while to search (1.7s live): the list is empty meanwhile.
+await page.evaluate(() => { localStorage.setItem('fake-more-news', '5'); localStorage.setItem('fake-route-delay', '1700'); });
 if (process.env.DBGLOG) await page.evaluate(() => localStorage.setItem('gb-debug', '1'));
 await page.reload();
 await page.waitForTimeout(4500);
@@ -56,7 +56,7 @@ for (const round of [1, 2]) {
   await page.waitForTimeout(1200);
   const gone = !(await real()).names.includes(name);
   const hashBefore = (await real()).hash;
-  const rec = sample(1300);
+  const rec = sample(2600);
   await page.keyboard.press('z');
   const f = await rec;
   await page.waitForTimeout(800);
@@ -77,6 +77,11 @@ for (const round of [1, 2]) {
   if (!(backOps[0] < 0.5 && backOps.at(-1) === 1)) console.log(`FAIL round ${round}: the conversation did not fade back in (${backOps[0]} -> ${backOps.at(-1)})`);
   if (!(below[0] < below.at(-1))) console.log(`FAIL round ${round}: the row below did not glide down to make room`);
   if (!cursorOnBack) console.log(`FAIL round ${round}: the copy's cursor is not on the conversation back`);
+  // Gmail's own list shows with its cursor already on it (it sat on the first row for a frame, live 12-17).
+  const twice = swap > 0 ? f.slice(swap).some(x => (x.rows.find(r => r.n === name)?.o ?? 1) < 1) : false;
+  if (twice) console.log(`FAIL round ${round}: the row moved in a second time when Gmail's list came`);
+  const swapCur = swap > 0 ? f[swap].rows.find(r => r.c)?.n : null;
+  if (swap > 0 && swapCur !== name) console.log(`FAIL round ${round}: when Gmail's list came, its cursor was on ${swapCur} for a frame`);
   if (end.names[end.cur] !== name) console.log(`FAIL round ${round}: Gmail's cursor is on ${end.names[end.cur]}, not on the conversation back`);
   if (end.names.length !== start.names.length) console.log(`FAIL round ${round}: ${end.names.length} rows, not ${start.names.length}`);
 }
