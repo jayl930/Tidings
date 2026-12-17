@@ -150,6 +150,38 @@ await page.evaluate(() => dispatchEvent(new Event('resize')));
 await page.waitForTimeout(300);
 const wb = await where();
 if (!near(wb.archive?.t, w0.archive.t) || !near(mid(wb.chips), mid(wb.archive), 1.5)) console.log(`FAIL back to a short subject the actions and chips should be on the toolbar's line again (${wb.archive?.t} vs ${w0.archive.t})`);
+// QA 2026-12-17: a long nested label in a narrow pane went under the actions'
+// icons (the chips were held on one line). They wrap before the first icon now,
+// and the actions stay on the first chips' line.
+const chipsEl = page.locator('div[role=main] .Nu.S3 h2.hP + .chips');
+const chipsHtml = await chipsEl.evaluate((c) => c.innerHTML);
+const chipsAt = () => chipsEl.evaluate((c) => [...c.querySelectorAll('.hN')].map((x) => { const r = x.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
+const putChips = async (names) => {
+  await chipsEl.evaluate((c, names) => { c.style.height = 'auto'; for (const n of names) { const d = document.createElement('div'); d.className = 'hN'; d.style.cssText = 'padding:0 6px;background:#ddd;margin-left:4px;white-space:nowrap;line-height:24px'; d.textContent = n; c.append(d); } }, names);
+  await page.evaluate(() => dispatchEvent(new Event('resize')));
+  await page.waitForTimeout(300);
+};
+const backChips = async () => {
+  await chipsEl.evaluate((c, h) => { c.innerHTML = h; c.style.height = '28px'; }, chipsHtml);
+  await page.evaluate(() => dispatchEvent(new Event('resize')));
+  await page.waitForTimeout(300);
+};
+// Several short chips: they wrap before the first icon, the actions on the first chips' line.
+await putChips(['Work', 'Receipts', 'Travel', 'Family']);
+let wc = await where(), cs = await chipsAt();
+console.log('many chips', JSON.stringify({ cs, archive: wc.archive }));
+if (!(wc.archive && cs.every((c) => c.r <= wc.archive.l - 4))) console.log(`FAIL label chips should end before the email's actions (${Math.max(...cs.map((c) => c.r))} vs ${wc.archive?.l})`);
+if (!near((cs[0].t + cs[0].b) / 2, mid(wc.archive), 2)) console.log(`FAIL with wrapped chips the actions should stay on the first chips' line (${(cs[0].t + cs[0].b) / 2} vs ${mid(wc.archive)})`);
+await backChips();
+// One chip wider than the room left of the icons: the chips go under the actions.
+await putChips(['3.Projects/1. On prem/A long project name/Subfolder']);
+wc = await where(); cs = await chipsAt();
+console.log('wide chip', JSON.stringify({ cs, archive: wc.archive, h2: wc.h2 }));
+if (!(wc.archive && cs.every((c) => c.t >= wc.archive.b || c.r <= wc.archive.l))) console.log(`FAIL a label chip wider than the room should not sit under the email's actions (${JSON.stringify(cs)} vs ${JSON.stringify(wc.archive)})`);
+if (!(wc.archive && cs.every((c) => c.t - wc.archive.b < 16))) console.log('FAIL chips put under the actions should sit right under them');
+await backChips();
+const wd = await where();
+if (!near(wd.archive?.t, w0.archive.t) || !near(mid(wd.chips), mid(wd.archive), 1.5)) console.log(`FAIL back to one chip the actions and chips should be on the toolbar's line again (${wd.archive?.t} vs ${w0.archive.t})`);
 const pane = page.locator('div[role=main] .Nu.S3');
 await pane.evaluate((p) => { p.scrollTop = 40; });
 await page.waitForTimeout(150);
