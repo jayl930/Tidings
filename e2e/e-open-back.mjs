@@ -48,6 +48,12 @@ if (after.ids.includes(opened.open) || after.ids.length !== before.ids.length - 
 // (The fake redraws its list with the cursor on row 0: check the cursor before that.)
 if (mid.ids[mid.cur] !== before.ids[before.cur + 1]) console.log('FAIL the cursor should be on the row after the archived one');
 if (!/archived/i.test(after.toast)) console.log('FAIL Gmail\'s toast is gone');
+// z still undoes it: going back by Gmail's u took its Undo away (live 2026-12-17).
+await page.keyboard.press('z');
+await page.waitForTimeout(2500);
+const undone = await page.evaluate(() => !(window.__rm || []).length);
+console.log('z after going back: undone', undone);
+if (!undone) console.log('FAIL z after going back did not undo the archive');
 // The bundle's last conversation: like e on its last row, the bundle is done
 // and the next one shows (not Gmail's bare "No messages matched").
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Receipts')).click());
