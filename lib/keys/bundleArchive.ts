@@ -4,7 +4,7 @@
  * (* a selects the page, e archives), so its Undo toast and z work as usual.
  * Home is never archived this way: it is the to-do list, not inbox mail.
  */
-import type { Bundle } from '../bundles/group';
+import { advanceOrder, type Bundle } from '../bundles/group';
 import { go, searchHash } from '../gmail-dom/nav';
 import { emailOpen } from '../gmail-dom/reader';
 import { visibleRows } from '../gmail-dom/selectors';
@@ -291,11 +291,13 @@ export function cancelPreview() {
  */
 let queue: Promise<unknown> = Promise.resolve();
 
-/** The bundle after `key` in `order` (the order as the user saw it) that still has mail. */
+/**
+ * The bundle after `key` in `order` (the order as the user saw it) that still
+ * has mail; past the bottom, the nearest one above it (advanceOrder).
+ */
 function nextBundle(order: string[], key: string): Bundle | null {
   const now = bundles.peek();
-  const i = order.indexOf(key);
-  const after = [...order.slice(i + 1), ...order.slice(0, Math.max(i, 0))];
+  const after = advanceOrder(order, order.indexOf(key));
   for (const k of after) {
     const c = now.find((x) => x.key === k);
     if (c && c.kind !== 'home' && !c.done && c.total > 0) return c;
