@@ -72,12 +72,18 @@ export function mainAncestry(): { el: string; display: string; dir: string; left
  * Gmail sizes its split panes in script, on window resize. When we change
  * the space it has (panel width, or showing the split pane we had hidden),
  * it keeps stale sizes: a just-opened email showed with height 0, blank
- * (verified 2026-12-07). Tell it to measure again, now and after our
- * 160ms width transition.
+ * (verified 2026-12-07). Tell it to measure again.
  */
 let nudgeTimer: ReturnType<typeof setTimeout> | undefined;
 let nudgeQueued = false;
-export function nudgeGmailLayout() {
+/**
+ * `late`: once more after a width transition of ours has run (a manual
+ * collapse or resize). Not for changes made in one step (an email opening or
+ * closing, the empty pane shown or hidden): that second pass made Gmail lay
+ * out the whole page again ~220ms after an email opened, a long frame in the
+ * middle of the list's glide (QA 2026-12-17).
+ */
+export function nudgeGmailLayout(late = false) {
   /*
    * In this frame, before it paints: Gmail sizes its panes synchronously on
    * resize. Sent a frame later (a rAF), the pane showed first at the old
@@ -92,6 +98,7 @@ export function nudgeGmailLayout() {
       window.dispatchEvent(new Event('resize'));
     });
   }
+  if (!late) return;
   clearTimeout(nudgeTimer);
   nudgeTimer = setTimeout(() => window.dispatchEvent(new Event('resize')), 220);
 }
