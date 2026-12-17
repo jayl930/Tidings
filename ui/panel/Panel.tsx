@@ -5,7 +5,7 @@ import type { Bundle } from '../../lib/bundles/group';
 import { endPreview, go, goBundle, previewBundle, searchHash } from '../../lib/gmail-dom/nav';
 import { openCompose } from '../../lib/gmail-dom/compose';
 import { focusGmailList } from '../../lib/keys/controller';
-import { archiveBundle, deleteBundle } from '../../lib/keys/bundleArchive';
+import { archiveBundle, deleteBundle, onBackToCleared } from '../../lib/keys/bundleArchive';
 import { labelWhatIsShown } from '../../lib/keys/labelPicker';
 import { refreshBundles } from '../../lib/keys/inboxScan';
 import { KEYS, keyOn } from '../../lib/keys/catalog';
@@ -119,6 +119,11 @@ export function Panel() {
       document.removeEventListener('focusin', onFocusIn, true);
     };
   }, []);
+
+  // Undo of a clear went back to that bundle: the cursor goes with it.
+  useEffect(() => onBackToCleared((k) => {
+    cursor.value = k;
+  }), []);
 
   // Follow Gmail when the user navigates there by other means.
   useSignalEffect(() => {

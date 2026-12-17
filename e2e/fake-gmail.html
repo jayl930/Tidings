@@ -48,7 +48,16 @@ if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F')
  document.addEventListener('keydown',e=>{if((e.keyCode===74||e.keyCode===75)&&pane.querySelector('h2.hP')&&fakeListOk()){window.__jk=(window.__jk||0)+1;setTimeout(()=>{pane.innerHTML='';fakeOpen()},20)}},true);
  window.fakeClose=()=>setTimeout(()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'},40);
  document.addEventListener('click',e=>{if(e.target.closest('tr.zA')&&!e.target.closest('[role=checkbox]'))fakeOpen()});
- document.addEventListener('keydown',e=>{if(e.keyCode===79){e.stopImmediatePropagation();if(document.querySelector('tr.zA.btb'))fakeOpen()}if(e.keyCode===85)fakeClose()},true);}
+ document.addEventListener('keydown',e=>{if(e.keyCode===79){e.stopImmediatePropagation();if(document.querySelector('tr.zA.btb'))fakeOpen()}if(e.keyCode===85)fakeClose()},true);
+ // localStorage fake-split-read: e on the open email (nothing ticked) archives it and the pane shows the next one, as live
+ // (QA 2026-12-17, E1); going to another list empties the pane.
+ if(localStorage.getItem('fake-split-read')){
+  document.addEventListener('keydown',e=>{if(e.keyCode!==69||!pane.querySelector('h2.hP')||document.querySelector('tr.zA [role=checkbox][aria-checked=true]'))return;e.__splitDone=1;
+   const id=pane.querySelector('h2.hP').getAttribute('data-thread-perm-id');setTimeout(()=>{const rows=[...document.querySelectorAll('#tb tr.zA')];const i=rows.findIndex(r=>r.querySelector('[data-thread-id]').getAttribute('data-thread-id').slice(1)===id);const nxt=rows[i+1]||rows[i-1];
+    const k=+id.split(':')[1]-1000;data[k][5]=1;(window.__rm=window.__rm||[]).push(k);const nid=nxt&&nxt.querySelector('[data-thread-id]').getAttribute('data-thread-id');route();undoOffer(1);
+    const n=nid&&[...document.querySelectorAll('#tb tr.zA')].find(r=>r.querySelector('[data-thread-id]').getAttribute('data-thread-id')===nid);document.querySelectorAll('tr.btb').forEach(r=>r.classList.remove('btb'));if(n){n.classList.add('btb');fakeOpen()}else fakeClose()},150)},true);
+  addEventListener('hashchange',()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'});}
+ }
 // localStorage fake-reopen (with fake-split): once an email was shown and closed, Gmail shows it again when the
 // list's selection goes from ticked to none while the pane is empty (live QA 2026-12-14, R1: 0.1-0.9s later; window.__reopens). Gmail sees only its own rows (#tb), never our fading copies of them.
 if(localStorage.getItem('fake-split')&&localStorage.getItem('fake-reopen')){const pane=document.querySelector('.Nu.S3');let had=0,was=0;window.__reopens=0;
@@ -73,7 +82,7 @@ document.addEventListener('keydown',e=>{if(shortcutsOff())return;if((e.keyCode==
  if(e.key==='*'){window.__star=1;return}
  if(window.__star&&e.type==='keydown'){window.__star=0;const cbs=[...document.querySelectorAll('tr.zA [role=checkbox]')];if(e.keyCode===65)cbs.forEach(c=>c.setAttribute('aria-checked','true'));if(e.keyCode===78)cbs.forEach(c=>c.setAttribute('aria-checked','false'));return}
  if(e.keyCode===88&&rows[i]){const c=rows[i].querySelector('[role=checkbox]');c.setAttribute('aria-checked',c.getAttribute('aria-checked')==='true'?'false':'true')}
- if(e.keyCode===69||e.key==='#'){const sel=[...document.querySelectorAll('tr.zA')].filter(r=>r.querySelector('[role=checkbox][aria-checked=true]'));if(!sel.length){window.__toast='No conversations selected.';return}setTimeout(()=>{sel.forEach(r=>{const id=+r.querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':')[1]-1000;data[id][5]=1;(window.__rm=window.__rm||[]).push(id);});route();undoOffer(sel.length);setTimeout(()=>document.activeElement&&document.activeElement.blur(),200)},+localStorage.getItem('fake-archive-delay')||150)}
+ if((e.keyCode===69||e.key==='#')&&!e.__splitDone){const sel=[...document.querySelectorAll('tr.zA')].filter(r=>r.querySelector('[role=checkbox][aria-checked=true]'));if(!sel.length){window.__toast='No conversations selected.';return}setTimeout(()=>{sel.forEach(r=>{const id=+r.querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':')[1]-1000;data[id][5]=1;(window.__rm=window.__rm||[]).push(id);});route();undoOffer(sel.length);setTimeout(()=>document.activeElement&&document.activeElement.blur(),200)},+localStorage.getItem('fake-archive-delay')||150)}
  // Undo (z): the mail is back, but like Gmail after a Trash undo the list is not searched again.
  // Like Gmail, z works only while the toast offers Undo; then the toast says "Action undone".
  if(e.key==='z'){if(!undoLink())return;(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];toast('Action undone.');return}
