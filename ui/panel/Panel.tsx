@@ -33,7 +33,7 @@ let pointerAt = 0;
  * stayed on the one picked (Jay 2026-12-17). So keep watching a little while
  * after it lands, unless the user goes somewhere else themselves.
  */
-function open(b: Bundle) {
+function open(b: Bundle, cursorNow: () => string | null = () => b.key) {
   const hash = searchHash(b.query);
   dbg('open', b.key);
   goBundle(hash, b.key);
@@ -49,8 +49,9 @@ function open(b: Bundle) {
   };
   const check = () => {
     const k = activeKey.peek();
-    // The user went somewhere that is not a bundle, or clicked somewhere: leave it.
-    if (k === null || pointerAt > at) return done();
+    // The user went somewhere that is not a bundle, clicked somewhere, or the
+    // panel moved on by itself (e / d cleared the bundle): leave it.
+    if (k === null || pointerAt > at || cursorNow() !== b.key) return done();
     if (k === b.key) {
       landedAt ||= Date.now();
       landedOnce = true;
@@ -72,6 +73,12 @@ function open(b: Bundle) {
     settleTimer = setTimeout(check, 700);
   };
   settleTimer = setTimeout(check, 700);
+}
+
+/** Something of ours takes Gmail elsewhere (e / d on a bundle): stop watching the last pick. */
+function stopSettle() {
+  clearTimeout(settleTimer);
+  settling = false;
 }
 
 /** Set by the panel: line its highlight up with the bundle on screen once nothing is on the way. */
@@ -120,6 +127,7 @@ export function Panel() {
     for (const [k, t] of arrived.current) if (now - t > 600) arrived.current.delete(k);
   }
   const cursor = useSignal<string | null>(activeKey.value);
+  const cur = () => cursor.peek();
   const listRef = useRef<HTMLDivElement>(null);
   const navTimer = useRef<ReturnType<typeof setTimeout>>();
   // The bundle an arrow key moved to, until Gmail is sent there.
@@ -238,7 +246,7 @@ export function Panel() {
     navTimer.current = setTimeout(() => {
       navWaiting.current = null;
       holdUntil.current = Date.now() + 2500;
-      open(b);
+      open(b, cur);
     }, 200);
   };
 
@@ -249,7 +257,7 @@ export function Panel() {
     clearTimeout(navTimer.current);
     navWaiting.current = null;
     holdUntil.current = 0;
-    if (activeKey.value !== b.key) open(b);
+    if (activeKey.value !== b.key) open(b, cur);
     focusGmailList();
   };
 
@@ -334,6 +342,7 @@ export function Panel() {
           if (n) cursor.value = n.key;
         };
         clearing.current = true;
+        stopSettle();
         void (e.key === 'd' ? deleteBundle(b, { onNext }) : archiveBundle(b, { onNext }))
           .then((r) => {
             if (r?.next) cursor.value = r.next.key;
@@ -361,7 +370,7 @@ export function Panel() {
         if (waiting) {
           clearTimeout(navTimer.current);
           navWaiting.current = null;
-          open(waiting);
+          open(waiting, cur);
         }
         void refreshBundles({ settle: !!waiting });
         return;
@@ -505,7 +514,7 @@ export function Panel() {
                   cursor.value = b.key;
                   clearTimeout(navTimer.current);
                   navWaiting.current = null;
-                  open(b);
+                  open(b, cur);
                   focusGmailList();
                 }}
                 onPin={() => togglePin(b)}
