@@ -39,6 +39,7 @@
   "open-no-cursor": 45,
   "options": 8,
   "order-stable": 27,
+  "pane-fresh": 9,
   "panel-collapse-key": 8,
   "panel-focus": 21,
   "pin": 5,
@@ -77,5 +78,9 @@
   "undo-twice": 22,
   "view-all": 16,
   "view-all-snap": 16,
-  "welcome": 1
+  "welcome": 1,
+  "undo-return": 25,
+  "undo-clear": 25,
+  "undo-reading": 25,
+  "labels-mash": 99
 }

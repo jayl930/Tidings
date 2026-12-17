@@ -18,17 +18,18 @@ import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { openLabelPicker, picker } from './labelPicker';
 import { holdReaderFocus, installReaderHold } from './readerHold';
-import { archiveBundle, deleteBundle, until, untickOnReturn } from './bundleArchive';
+import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, noteListAction, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { isOut, restoreRows, rowOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
+import { archiveAndGoBack } from './archiveBack';
 import { HOME_KEY } from '../bundles/group';
 import { isInboxView, keyForHash } from '../gmail-dom/watch';
 import { inTrashOrSpam } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { restoreDropped, undoToast } from '../gmail-dom/watch';
+import { bringBackAfterUndo, restoreDropped, undoToast } from '../gmail-dom/watch';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
 import { activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
 import type { Bundle } from '../bundles/group';
@@ -201,6 +202,11 @@ function anyRowChecked(): boolean {
   return visibleRows().some((r) => r.querySelector('[role="checkbox"][aria-checked="true"]'));
 }
 
+/** Gmail's own label menu (body > div.J-M with label checkboxes) is on screen. */
+function gmailLabelMenuShown(): boolean {
+  return [...document.querySelectorAll<HTMLElement>('body > div[role="menu"].J-M')].some((m) => shownPopup(m) && !!m.querySelector('[role="menuitemcheckbox"]'));
+}
+
 /** A Gmail menu, popup or dialog is showing: Esc belongs to it. */
 export function popupOpen(): boolean {
   return [...document.querySelectorAll<HTMLElement>('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]')].some((n) => shownPopup(n));
@@ -341,6 +347,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ']);
   const onCapture = (e: KeyboardEvent) => {
     if (!CAPTURED.has(e.key) || !e.isTrusted || keyLayerPaused.value) return;
+    if ((e.key === 'e' || e.key === 'd' || e.key === '#') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) noteListAction();
     if (e.key === 'v' || e.key === 'V') {
       // v in a pinned bundle: View all (archived too), and back. Any case (Caps Lock), never with Shift.
       // Gmail's own v (Move to) keeps working on an open email and on ticked rows.
@@ -375,7 +382,31 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
        * (Jay 2026-12-16, after clicking the panel's fold button or using the
        * picker once). Then it is the row Gmail's cursor is on.
        */
-      if (picker.peek() || isTypingTarget(e) || snapshotUp() || popupOpen()) return;
+      if (picker.peek() || isTypingTarget(e)) return;
+      // Gmail's own label menu on screen (opened with its toolbar button): its l closes it.
+      if (gmailLabelMenuShown()) return;
+      if (snapshotUp() || popupOpen()) {
+        // Never Gmail's: its old label menu came up (Jay 2026-12-17). While a
+        // copy of the list stands in (a bundle loading), the picker opens once
+        // the rows are in; over another of Gmail's menus or dialogs, nothing.
+        seen.add(e);
+        e.preventDefault();
+        e.stopPropagation();
+        if (popupOpen()) return log(e, 'claimed: l over a Gmail popup, ignored');
+        log(e, 'claimed: l waits for the list');
+        const t0 = Date.now();
+        const later = window.setInterval(() => {
+          if (snapshotUp() && Date.now() - t0 < 3000) return;
+          clearInterval(later);
+          if (snapshotUp() || picker.peek() || popupOpen()) return;
+          if (emailOpen() || anyRowChecked()) openLabelPicker(null);
+          else {
+            const r = cursorRow();
+            if (r) openLabelPicker(r);
+          }
+        }, 50);
+        return;
+      }
       const open = emailOpen();
       const inHost = e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined);
       const row = open || anyRowChecked() ? null : ((inHost ? null : targetRow(e)) ?? cursorRow());
@@ -462,9 +493,16 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       const row = open || anyRowChecked() ? null : targetRow(e);
       if (!row) {
         // Gmail's own e on the open email: it shows the next one; give it the ↓ motion.
-        if (open && !anyRowChecked() && archiveRemovesRow()) {
+        if (open && !anyRowChecked() && splitPane() && archiveRemovesRow()) {
           followNext();
           holdReaderFocus(focusReader);
+        } else if (open && !anyRowChecked() && !splitPane() && activeKey.peek()) {
+          // No reading pane, in a bundle or Home (Gmail searches): Gmail keeps
+          // the archived email on screen. Go back to the list, as the inbox does.
+          archiveAndGoBack(closeEmail, archiveRemovesRow(), () => {
+            const b = bundles.peek().find((x) => x.key === activeKey.peek());
+            if (b) moveOnFrom(b);
+          });
         }
         return;
       }
@@ -675,7 +713,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     untickOnReturn();
     void until(() => undoToast() !== before, 2000).then((done) => {
       if (!done) return dbg('undo: Gmail did not undo, nothing put back');
-      setTimeout(restoreDropped, Math.max(0, 300 - (Date.now() - t0)));
+      dbg('undo: Gmail undid it after', Date.now() - t0, 'ms');
+      const ids = restoreDropped();
+      // A cleared bundle comes back on screen; a row comes back into its list.
+      if (!backToCleared()) bringBackAfterUndo(ids);
     });
   };
   const onUndoKey = (e: KeyboardEvent) => {

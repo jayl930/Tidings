@@ -1,0 +1,69 @@
+// Right split, reading: e archives the open email and the next one shows.
+// z then: Gmail undid it, but the list kept 15 of 16 and the pane the next
+// email until the email was closed (QA 2026-12-17, E1). Now Undo is the
+// reverse of e: the conversation is back in the list at once, in its place,
+// and opens in the pane again, the cursor on it.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
+const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
+const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
+await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
+const page = await ctx.newPage();
+const errs = []; page.on('pageerror', e => errs.push(String(e)));
+if (process.env.DBGLOG) page.on('console', m => { if (/undo|snapshot|key/i.test(m.text())) console.log('   ', m.text().slice(0, 150)); });
+await page.goto('https://mail.google.com/mail/u/0/#inbox');
+await page.evaluate((dbg) => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-split-read', '1'); localStorage.setItem('fake-more-news', '5'); localStorage.setItem('fake-route-delay', '600'); if (dbg) localStorage.setItem('gb-debug', '1'); }, !!process.env.DBGLOG);
+await page.reload();
+await page.waitForTimeout(4500);
+await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
+await page.waitForTimeout(3800);
+
+const state = () => page.evaluate(() => {
+  const rows = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent && r.style.display !== 'none');
+  return { names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')), cur: rows.findIndex(r => r.classList.contains('btb')), shown: document.querySelector('div[role=main] .Nu.S3 h2.hP')?.textContent ?? null };
+});
+const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
+  const f = [];
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:-9px;top:0;width:1px;height:1px';
+  document.documentElement.append(probe);
+  const t0 = performance.now();
+  const ro = new ResizeObserver(() => {
+    const snap = document.getElementById('gb-snap');
+    const rows = snap ? [...snap.querySelectorAll('tr.zA')] : [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent && r.style.display !== 'none');
+    f.push({ t: Math.round(performance.now() - t0), snap: !!snap, names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')) });
+  });
+  ro.observe(probe);
+  let n = 0;
+  const loop = () => { probe.style.width = (1 + (++n % 2)) + 'px'; if (performance.now() - t0 < ms) requestAnimationFrame(loop); else { ro.disconnect(); probe.remove(); done(f); } };
+  requestAnimationFrame(loop);
+}), ms);
+
+const start = await state();
+await page.evaluate(() => { const rows = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent); rows.forEach(r => r.classList.remove('btb')); rows[1].classList.add('btb'); rows[1].focus(); });
+const name = start.names[1];
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(1000);
+const reading = await state();
+await page.keyboard.press('e');
+await page.waitForTimeout(1200);
+const after = await state();
+const rec = sample(1500);
+await page.keyboard.press('z');
+const f = await rec;
+await page.waitForTimeout(800);
+const end = await state();
+const firstBack = f.find(x => x.names.includes(name));
+const blank = f.filter(x => !x.names.length).length;
+console.log(JSON.stringify({ name, reading: reading.shown, after: { n: after.names.length, shown: after.shown }, backAt: firstBack?.t, blank, end }));
+if (reading.shown !== name) console.log('FAIL → did not open the email');
+if (after.names.includes(name) || after.shown === name) console.log('FAIL e did not archive the open email');
+if (!firstBack || firstBack.t > 250) console.log(`FAIL the conversation was not back in the list at once (${firstBack?.t}ms)`);
+if (blank) console.log(`FAIL ${blank} frames with no rows`);
+if (end.names.length !== start.names.length) console.log(`FAIL ${end.names.length} rows after Undo, not ${start.names.length}`);
+if (end.names[end.cur] !== name) console.log(`FAIL the cursor is on ${end.names[end.cur]}, not on the conversation back`);
+if (end.shown !== name) console.log(`FAIL the pane shows ${end.shown}, not the email that came back`);
+console.log('errors', errs);
+await ctx.close();

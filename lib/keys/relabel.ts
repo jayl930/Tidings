@@ -29,6 +29,7 @@ import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom
 import { isInboxView, labelFillSafe, listHash, listLoading } from '../gmail-dom/watch';
 import { syncHome } from '../home/view';
 import { sendPageKey } from '../probe/observe';
+import { closeGmailMenu } from './labelPicker';
 import { activeKey, allKey, heldView, scanning, shownKey } from '../state';
 import { rowsIn, rowsOut, showNote, until, wait } from './bundleArchive';
 import { dbg } from '../debug';
@@ -158,9 +159,14 @@ async function openMenuItem(label: string): Promise<HTMLElement | null> {
   return item ?? null;
 }
 
+/*
+ * Escape sent to the page body never closed Gmail's menu (it closes on
+ * Escape only from its own filter box): once the fill was done and its menu
+ * no longer hidden, Gmail's old label menu was left on screen (Jay
+ * 2026-12-17, "after a few l"). The picker's way closes it.
+ */
 async function closeMenu() {
-  if (menuOpen()) sendPageKey('Escape', 'Escape', 27, false, 'body');
-  await until(() => !menuOpen(), 1000);
+  await closeGmailMenu();
 }
 
 /** Set the label on the ticked rows to on or off. Gmail applies a click at once. */
