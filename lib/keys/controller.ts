@@ -25,7 +25,7 @@ import { archiveInPlace } from './archiveInPlace';
 import { archiveAndGoBack } from './archiveBack';
 import { HOME_KEY } from '../bundles/group';
 import { isInboxView, keyForHash } from '../gmail-dom/watch';
-import { inTrashOrSpam } from '../gmail-dom/hash';
+import { inTrashOrSpam, listHash, viewHash } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
@@ -74,6 +74,21 @@ function closeEmail() {
   stopStep(); // no email is coming now: a ↓ right after goes to the list
 
   sendPageKey('u', 'KeyU', 85, false, 'body');
+  zone.value = 'list';
+  setTimeout(focusGmailList, 150);
+}
+
+/**
+ * Back to the list from a full-view email by its address (the list's hash),
+ * not Gmail's u: u takes Gmail's Undo toast away, so z after an e on the
+ * open email did nothing (live 2026-12-17). Going back by the hash keeps it.
+ */
+function backToListKeepUndo() {
+  const list = listHash();
+  if (list === viewHash()) return closeEmail();
+  noteClose();
+  stopStep();
+  location.hash = list;
   zone.value = 'list';
   setTimeout(focusGmailList, 150);
 }
@@ -499,8 +514,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         } else if (open && !anyRowChecked() && !splitPane() && activeKey.peek()) {
           // No reading pane, in a bundle or Home (Gmail searches): Gmail keeps
           // the archived email on screen. Go back to the list, as the inbox does.
-          archiveAndGoBack(closeEmail, archiveRemovesRow(), () => {
-            const b = bundles.peek().find((x) => x.key === activeKey.peek());
+          const b = bundles.peek().find((x) => x.key === activeKey.peek());
+          archiveAndGoBack(backToListKeepUndo, archiveRemovesRow(), () => {
             if (b) moveOnFrom(b);
           });
         }

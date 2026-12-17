@@ -308,7 +308,7 @@ function nextBundle(order: string[], key: string): Bundle | null {
  * row does (archiveBundle). Gmail has already archived it: no keys here.
  */
 export function moveOnFrom(b: Bundle) {
-  if (busy || b.kind === 'home' || !prefs.peek().autoAdvance) return;
+  if (busy || b.kind === 'home' || !prefs.peek().autoAdvance) return dbg('last of bundle: not moving on', busy, b.kind);
   const order = bundles.peek().map((x) => x.key);
   leaving.value = { bundle: { ...b, done: true }, index: order.indexOf(b.key), at: Date.now() };
   const next = nextBundle(order, b.key);
