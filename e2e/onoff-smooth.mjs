@@ -28,7 +28,8 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
   const ro = new ResizeObserver(() => {
     const s = document.querySelector('.gmail-bundles-slot');
     // Not yet in Gmail's row (appended to the page, 0px high): not on screen.
-    f.push({ t: Math.round(performance.now() - t0), w: s && s.parentElement !== document.body ? Math.round(s.getBoundingClientRect().width) : null, hash: location.hash });
+    const col = document.querySelector('.col');
+    f.push({ t: Math.round(performance.now() - t0), w: s && s.parentElement !== document.body ? Math.round(s.getBoundingClientRect().width) : null, x: col ? Math.round(col.getBoundingClientRect().left) : null, hash: location.hash });
   });
   ro.observe(probe);
   let n = 0;
@@ -36,10 +37,11 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
   requestAnimationFrame(loop);
   document.querySelector('.gbt-onoff').click();
 }), ms);
-const check = (name, f, to) => {
-  // The motion: frames from the first width change to the last, ignoring frames with no panel on screen.
+// by: 'w' the panel's width (turning off folds it), 'x' Gmail's column (turning on slides it out from under the panel).
+const check = (name, f, to, by = 'w') => {
+  // The motion: frames from the first change to the last, ignoring frames with no panel on screen.
   const g = f.filter((x) => x.w !== null);
-  const ws = g.map((x) => x.w);
+  const ws = g.map((x) => x[by]);
   const first = ws.findIndex((w) => w !== ws[0]);
   const last = ws.length - 1 - [...ws].reverse().findIndex((w) => w !== ws[ws.length - 1]);
   // A frame that took long while the panel moved: the motion stood still, then jumped.
@@ -47,7 +49,7 @@ const check = (name, f, to) => {
   for (let i = Math.max(first, 1); i <= last && i < g.length; i++) stall = Math.max(stall, g[i].t - g[i - 1].t);
   const navAt = f.find((x) => x.hash !== f[0].hash)?.t ?? null;
   const endAt = g[last]?.t ?? null;
-  console.log(name, 'widths', ws.slice(Math.max(0, first - 1), last + 2).join(' '), 'frames', last - first + 1, 'longest frame', stall, 'nav at', navAt, 'motion ended', endAt);
+  console.log(name, by === 'w' ? 'widths' : 'column at', ws.slice(Math.max(0, first - 1), last + 2).join(' '), 'frames', last - first + 1, 'longest frame', stall, 'nav at', navAt, 'motion ended', endAt);
   if (first < 0) console.log(`FAIL ${name}: the panel never moved`);
   if (stall > 50) console.log(`FAIL ${name}: the motion stood still for ${stall}ms`);
   if (last - first + 1 < 6) console.log(`FAIL ${name}: the motion took only ${last - first + 1} frames`);
@@ -59,7 +61,12 @@ const off = await sample(1200);
 check('off', off, 0);
 await page.waitForTimeout(800);
 const on = await sample(1500);
-check('on', on, off[0].w);
+check('on', on, off[0].w, 'x');
+// Turned on, the panel stands at its full width from its first frame (Jay's pick A, 12-17): never a frame across the window or growing.
+const ow = on.filter((x) => x.w !== null).map((x) => x.w);
+if (ow.some((w) => w !== off[0].w)) console.log('FAIL on: the panel was not at its width from its first frame', [...new Set(ow)].join(' '));
+// The column ends where it was before turning off.
+if (on.at(-1).x !== off[0].x) console.log(`FAIL on: the column ended at ${on.at(-1).x}, was ${off[0].x}`);
 await page.waitForTimeout(1500);
 console.log('end hash', await page.evaluate(() => decodeURIComponent(location.hash)));
 console.log('errors', errs);

@@ -4,7 +4,7 @@ import { ProbeCard } from '../../ui/probe/ProbeCard';
 import { Panel } from '../../ui/panel/Panel';
 import { gmailIsDark } from '../../lib/gmail-dom/theme';
 import { findSlot, gmailMain, nudgeGmailLayout } from '../../lib/gmail-dom/layout';
-import { glideSplit } from '../../lib/gmail-dom/splitGlide';
+import { GLIDE_MS, glideSplit } from '../../lib/gmail-dom/splitGlide';
 import { go } from '../../lib/gmail-dom/nav';
 import { emailOpen, emailPane, installPageStyle } from '../../lib/gmail-dom/reader';
 import { dropSnapshot, snapshotUp } from '../../lib/gmail-dom/snapshot';
@@ -23,6 +23,7 @@ import { persistLabelLog } from '../../lib/labelLog';
 import { bundlesOn, loadOnOff } from '../../lib/onoff';
 import { homeOff } from '../../lib/home/view';
 import { installOnOffButton } from '../../ui/topbar/onOffButton';
+import { adoptBootSlot, dropBootSlot, rememberSlot } from '../../lib/gmail-dom/bootSlot';
 import { activeKey, allKey, shownKey, autoRail, dark, dragWidth, installOrderHold, prefs, railMode, readerOpen, splitView, togglePanel, zone } from '../../lib/state';
 import '../../ui/probe/probe.css';
 import '../../ui/panel/panel.css';
@@ -85,8 +86,12 @@ export default defineContentScript({
       try { localStorage.setItem(OFF_KEY, bundlesOn.value ? '0' : '1'); } catch { /* private mode */ }
       if (!bundlesOn.value) releaseHintHold();
     });
-    // Bundles off: plain Gmail, nothing to wait for (entrypoints/gmail-boot.content).
-    if (!bundlesOn.peek()) markReady();
+    // Bundles off: plain Gmail, nothing to wait for (entrypoints/gmail-boot.content),
+    // and no place for the panel (turned off in another tab since the boot script ran).
+    if (!bundlesOn.peek()) {
+      dropBootSlot();
+      markReady();
+    }
     ctx.onInvalidated(() => {
       void stop?.();
       stop = null;
@@ -135,11 +140,19 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   const fx = (fn: () => void) => undo.push(effect(fn));
 
   /* ---------- bundles panel ---------- */
-  // A plain wrapper in Gmail's layout row; the shadow host fills it.
-  const host = document.createElement('div');
-  host.dataset.gbHost = '';
-  host.className = 'gmail-bundles-slot';
-  document.body.append(host);
+  // A plain wrapper in Gmail's layout row; the shadow host fills it. On a
+  // page's first start the boot script has already put it there, with last
+  // time's width (lib/gmail-dom/bootSlot): Gmail's column never moves for it.
+  const booted = slide ? null : adoptBootSlot();
+  const host = booted?.host ?? document.createElement('div');
+  if (!booted) {
+    host.dataset.gbHost = '';
+    host.className = 'gmail-bundles-slot';
+    // Out of sight until it has its place: a plain div in the page's body
+    // stood one frame across the whole window while the panel was made (QA 2026-12-17).
+    host.style.setProperty('display', 'none');
+    document.body.append(host);
+  }
   const panel = await createShadowRootUi(ctx, {
     name: 'gmail-bundles-panel',
     position: 'inline',
@@ -178,6 +191,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     } else {
       overlay = true;
       if (host.parentElement !== document.body) document.body.append(host);
+      host.style.setProperty('display', 'block');
     }
     layout();
   };
@@ -229,9 +243,14 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
       const cs = card ? getComputedStyle(card) : null;
       // Same card, panel side faintly tinted.
       const cardBg = cs?.backgroundColor || '#ffffff';
-      s.setProperty('background', `color-mix(in srgb, ${cardBg} 96%, #6f8fbf)`);
-      s.setProperty('margin-bottom', cs?.marginBottom || '0px');
+      const bg = `color-mix(in srgb, ${cardBg} 96%, #6f8fbf)`;
+      const mb = cs?.marginBottom || '0px';
+      s.setProperty('background', bg);
+      s.setProperty('margin-bottom', mb);
       s.setProperty('border-radius', '16px 0 0 16px');
+      // For the next load's boot script: the panel's place from the first frame.
+      // Not the rail an open email folds it to, nor a width being dragged.
+      if (!auto && dragged === null) rememberSlot({ w, bg, mb });
     }
     setBodyClass(SKIN, !overlay);
     // Opening or closing an email: the layout lands now, the motion follows
@@ -249,30 +268,33 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   const mainLeft = () => gmailMain()?.getBoundingClientRect().left ?? null;
   const leftBefore = mainLeft();
   place();
-  const gutter = !overlay && leftBefore !== null ? Math.max(0, Math.round(leftBefore - host.getBoundingClientRect().left)) : 0;
+  const gutter = booted ? booted.gutter : !overlay && leftBefore !== null ? Math.max(0, Math.round(leftBefore - host.getBoundingClientRect().left)) : 0;
   /*
-   * Turned on: the panel opens from the gutter's width, the way it folds when
-   * collapsed. It is held there while everything below is set up, and opens
-   * in frames of its own; Gmail is sent to Home only once it has opened.
-   * Started together, the setup and Gmail's navigation took 70-107ms frames
-   * and the panel jumped from 16px to 173px (QA 2026-12-13). Gmail's own
-   * menu folds the same way, smoothly, when nothing else runs.
+   * Turned on (Jay's pick A, 12-17): the layout lands at once, at the panel's
+   * full width, and Gmail's column is held where it was (under the panel, by a
+   * transform) until the setup below has painted; then it slides right out
+   * from under the panel, as when an email closes in the right split
+   * (splitGlide). Only a transform moves, which the compositor runs: growing
+   * the panel's width made Gmail lay its list out again in every frame, and
+   * the first frame stood 100ms then jumped 135px (QA 2026-12-17).
    */
   let open: (() => void) | null = null;
   if (slide && !overlay) {
-    const s = host.style;
-    const w = s.width;
-    s.setProperty('transition', 'none');
-    s.setProperty('flex', `0 0 ${gutter}px`);
-    s.setProperty('width', `${gutter}px`);
-    s.setProperty('opacity', '0');
-    open = () => {
-      if (!live) return;
-      s.setProperty('transition', `${SLIDE}, opacity 200ms cubic-bezier(.2,0,0,1)`);
-      s.setProperty('flex', `0 0 ${w}`);
-      s.setProperty('width', w);
-      s.setProperty('opacity', '1');
-    };
+    const w = host.getBoundingClientRect().width;
+    const column = host.nextElementSibling as HTMLElement | null;
+    const d = Math.round(w - gutter);
+    if (column && d > 0) {
+      host.style.setProperty('transition', 'none');
+      host.style.setProperty('z-index', '1');
+      column.style.setProperty('transform', `translateX(${-d}px)`);
+      nudgeGmailLayout();
+      open = () => {
+        column.style.removeProperty('transform');
+        if (!live) return;
+        glideSplit(host, gutter, w, null);
+      };
+      undo.push(() => column.style.removeProperty('transform'));
+    }
   }
   every(place, 1500);
   window.addEventListener('resize', layout);
@@ -471,10 +493,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
       requestAnimationFrame(() => {
         opening();
         setTimeout(() => {
-          if (!live) return;
-          nudgeGmailLayout();
-          startOnHome();
-        }, SLIDE_MS + 20);
+          if (live) startOnHome();
+        }, GLIDE_MS + 20);
       }),
     );
   } else startOnHome();
