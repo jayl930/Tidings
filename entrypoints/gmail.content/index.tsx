@@ -214,7 +214,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     // While the edge is dragged it follows the mouse: no easing behind it.
     s.setProperty('transition', instant || dragged !== null ? 'none' : SLIDE);
     if (w !== lastW) {
-      if (lastW !== -1) nudgeGmailLayout();
+      // A transition runs after a manual change: Gmail measures again once it is done.
+      if (lastW !== -1) nudgeGmailLayout(!instant);
       lastW = w;
     }
     const was = lastGlideW;
@@ -287,7 +288,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
       host.style.setProperty('transition', 'none');
       host.style.setProperty('z-index', '1');
       column.style.setProperty('transform', `translateX(${-d}px)`);
-      nudgeGmailLayout();
+      nudgeGmailLayout(true); // and once more after the glide, as before
       open = () => {
         column.style.removeProperty('transform');
         if (!live) return;
@@ -539,7 +540,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
         parking.remove();
         removeReadTop();
         clearPageMarks();
-        nudgeGmailLayout();
+        nudgeGmailLayout(true);
         // A bundle is a search Gmail can't name: plain Gmail starts from its inbox.
         if (inBundle && !emailOpen()) go('#inbox');
         resolve();

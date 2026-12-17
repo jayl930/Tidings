@@ -60,27 +60,50 @@ export function readerRoot(): HTMLElement | null {
  */
 const STYLE_ID = 'gmail-bundles-page-style';
 export const PANE_EMPTY_CLASS = 'gb-pane-empty';
+/** On a split row we have read whose pane stays on screen (an email, or one on its way). */
+const PANE_KEEP_CLASS = 'gb-pane-keep';
+/** On the body while empty panes are hidden (the setting). */
+const HIDE_EMPTY_CLASS = 'gb-hide-empty-pane';
 
 export function installPageStyle() {
   if (document.getElementById(STYLE_ID)) return;
   const st = document.createElement('style');
   st.id = STYLE_ID;
-  st.textContent = `.${PANE_EMPTY_CLASS} > .Nt, .${PANE_EMPTY_CLASS} > ${SPLIT_PANE} { display: none !important; }`;
+  /*
+   * The second rule covers a split row we haven't read yet: Gmail draws a new
+   * one when it switches lists, and our read comes a frame later. Its empty
+   * pane ("No conversations selected") showed for that frame on about half
+   * of the bundle switches (QA 2026-12-17, D2). A row we have read carries
+   * one of our two classes, so Gmail emptying a pane on its way to the next
+   * email is left to holdReader.
+   */
+  const fresh = `body.${HIDE_EMPTY_CLASS} div[role="main"] .Nr:not(.${PANE_EMPTY_CLASS}):not(.${PANE_KEEP_CLASS}):not(:has(> ${SPLIT_PANE} ${SUBJECT}))`;
+  st.textContent = `.${PANE_EMPTY_CLASS} > .Nt, .${PANE_EMPTY_CLASS} > ${SPLIT_PANE}, ${fresh} > .Nt, ${fresh} > ${SPLIT_PANE} { display: none !important; }`;
   document.head.append(st);
 }
 
-/** Toggle the empty-pane class on Gmail's split row. Returns whether the pane is hidden. */
+/** Toggle the empty-pane class on Gmail's split rows. Returns whether the pane is hidden. */
 export function syncEmptyPane(enabled: boolean, hold = false, quiet = false): boolean {
-  const pane = document.querySelector<HTMLElement>(`div[role="main"] ${SPLIT_PANE}`);
-  const row = pane?.parentElement;
-  if (!pane || !row) return false;
-  // quiet: an email Gmail re-opened by itself (R1) counts as no email.
-  const empty = enabled && !hold && (quiet || !pane.querySelector(SUBJECT));
-  if (row.classList.contains(PANE_EMPTY_CLASS) !== empty) {
-    row.classList.toggle(PANE_EMPTY_CLASS, empty);
-    nudgeGmailLayout();
+  document.body.classList.toggle(HIDE_EMPTY_CLASS, enabled);
+  // Every split row Gmail keeps (one per view it has drawn): the first one
+  // in the page can be a view that is not on screen.
+  const panes = [...document.querySelectorAll<HTMLElement>(`div[role="main"] ${SPLIT_PANE}`)];
+  let changed = false;
+  let hidden: boolean | null = null;
+  for (const pane of panes) {
+    const row = pane.parentElement;
+    if (!row) continue;
+    // quiet: an email Gmail re-opened by itself (R1) counts as no email.
+    const empty = enabled && !hold && (quiet || !pane.querySelector(SUBJECT));
+    if (row.classList.contains(PANE_EMPTY_CLASS) !== empty) {
+      row.classList.toggle(PANE_EMPTY_CLASS, empty);
+      changed = true;
+    }
+    row.classList.toggle(PANE_KEEP_CLASS, !empty);
+    if (hidden === null || isVisible(row)) hidden = empty;
   }
-  return empty;
+  if (changed) nudgeGmailLayout();
+  return hidden ?? false;
 }
 
 /**
