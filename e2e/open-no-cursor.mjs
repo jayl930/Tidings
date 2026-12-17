@@ -88,6 +88,35 @@ const early = await state();
 console.log('early →', JSON.stringify({ reading, mid, early }));
 if (!early.shown || early.shown !== early.first) fail(`→ during the load: ${JSON.stringify(early)}`);
 
+// l, e and d after a click entry on a list with no cursor (live 2026-12-17:
+// l did nothing until ↓). The list comes late, so focus is on the page.
+const entry = async () => {
+  await page.goto('https://mail.google.com/mail/u/0/#inbox');
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('fake-no-cursor', '1'); });
+  await page.reload();
+  await page.waitForTimeout(4000);
+  await page.evaluate(() => localStorage.setItem('fake-route-delay', '800'));
+  await click('Newsletters');
+  await page.waitForTimeout(3800);
+  return page.evaluate(() => ({ cur: [...document.querySelectorAll('div[role=main] tr.zA')].findIndex(r => r.classList.contains('btb')), act: document.activeElement?.tagName, n: document.querySelectorAll('div[role=main] tr.zA').length, first: document.querySelector('div[role=main] tr.zA .bog')?.textContent }));
+};
+let st = await entry();
+await page.keyboard.press('l');
+await page.waitForTimeout(400);
+const lp = await page.evaluate(() => document.querySelector('gmail-bundles-labels')?.shadowRoot?.querySelector('.lp-ctx')?.textContent ?? null);
+console.log('l', JSON.stringify({ st, lp }));
+if (!lp) fail('l after a click entry: no picker');
+else if (!lp.includes(st.first)) fail(`l should label the first row (${st.first}), names ${lp}`);
+await page.keyboard.press('Escape');
+for (const key of ['e', 'd']) {
+  st = await entry();
+  await page.keyboard.press(key);
+  await page.waitForTimeout(1500);
+  const after = await page.evaluate(() => ({ n: document.querySelectorAll('div[role=main] tr.zA').length, first: document.querySelector('div[role=main] tr.zA .bog')?.textContent }));
+  console.log(key, JSON.stringify({ st, after }));
+  if (after.n !== st.n - 1 || after.first === st.first) fail(`${key} after a click entry should take the first row out (${JSON.stringify({ st, after })})`);
+}
+
 console.log(fails ? `${fails} failed` : 'ok');
 console.log('errors', errs);
 await page.evaluate(() => localStorage.clear());
