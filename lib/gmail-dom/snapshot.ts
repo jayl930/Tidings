@@ -21,6 +21,14 @@ const fromInbox = new Map<string, HTMLElement>();
 const fromHome = new Map<string, HTMLElement>();
 /** Ids in the order a view (list hash) last showed them. */
 const viewIds = new Map<string, string[]>();
+/** Gmail and searchHash can spell one search differently (%20 or +, what is escaped): one key for both. */
+function vkey(hash: string): string {
+  try {
+    return decodeURIComponent(hash.replace(/\+/g, ' '));
+  } catch {
+    return hash;
+  }
+}
 /** Where a bundle's list sits, and the ancestor chain its rows' styles hang on. */
 type Frame = { left: number; top: number; width: number; chain: HTMLElement[] };
 /** Where our views' list sits (a bundle, its View all, Home), and where Gmail's own lists do. */
@@ -94,7 +102,7 @@ export function capture(hash: string, search: boolean, ours = true): string[] | 
     ids.push(id);
     into.set(id, cloneRow(r));
   }
-  viewIds.set(hash, ids);
+  viewIds.set(vkey(hash), ids);
   if (search) captureFrame(rows, ours);
   return ids;
 }
@@ -216,7 +224,7 @@ function idsFor(key: string, hash: string): string[] {
     return inbox.filter((r) => r.id && !r.labels.some((l) => !s.hidden.includes(l))).map((r) => r.id!);
   }
   // Home searches beyond the inbox: only what the view showed last time.
-  return viewIds.get(hash) ?? [];
+  return viewIds.get(vkey(hash)) ?? [];
 }
 
 let overlay: HTMLElement | null = null;
@@ -380,9 +388,20 @@ export function showSnapshot(
   if (!main) return false;
   // View all: what it showed last time, or at first the bundle's inbox mail
   // (Gmail adds the archived ones when its list comes, QA 2026-12-12).
-  const all = opts.ids ?? ((opts.viewAll && viewIds.get(hash)) || idsFor(key, hash));
+  let all = opts.ids ?? ((opts.viewAll && viewIds.get(vkey(hash))) || idsFor(key, hash));
+  const pick = (id: string) => (key === HOME_KEY && homeSectionsOn() ? fromHome.get(id) : fromSearch.get(id) ?? fromInbox.get(id) ?? fromPage(id));
+  // A conversation the inbox files under the label that the bundle's own
+  // search left out last time (Gmail matches labels per email): it has no
+  // copy and isn't in Gmail's list either. As a gap it kept the bundle from
+  // ever showing at once: ↑ onto it in the panel left the other bundle's
+  // mail and header under its highlight (live 2026-12-17, 29 of 30 copied).
+  const shownLast = !opts.ids && !opts.viewAll && key !== HOME_KEY ? viewIds.get(vkey(hash)) : undefined;
+  if (shownLast) {
+    const was = new Set(shownLast);
+    all = all.filter((id) => was.has(id) || !!pick(id));
+  }
   const ids = all.slice(0, MAX_ROWS);
-  const clones = ids.map((id) => (key === HOME_KEY && homeSectionsOn() ? fromHome.get(id) : fromSearch.get(id) ?? fromInbox.get(id) ?? fromPage(id)));
+  const clones = ids.map(pick);
   // A gap in the middle would show a list that jumps on swap; better none at all.
   // Missing only at the end is fine: after a page load only the inbox's first
   // page was on screen, and a bundle with older mail on later pages sat blank
