@@ -390,7 +390,32 @@ function includeMissed(key: string) {
   const found = new Set(readVisibleRows().map((r) => r.id));
   // A conversation that was in this list and went was archived, not missed.
   if (found.size >= 50) return; // a full page: the rest may be on the next one
-  const s = settings.peek();
+  let s = settings.peek();
+  // Added by subject, but the bundle's own search (which asks for them by
+  // subject) no longer finds them: they left the inbox (archived elsewhere,
+  // say). Drop them, or the subject search stays for good, with Gmail's
+  // yellow marks on every row that shares a word with it (2.ko_biz, live 12-17).
+  const added = s.include?.[label] ?? [];
+  if (added.length && found.size < 50) {
+    const b = bundles.peek().find((x) => x.key === key);
+    const l = normHash(listHash());
+    if (b && l === normHash(searchHash(b.query)) && added.some((t) => !found.has(t.id))) {
+      const keep = added.filter((t) => found.has(t.id));
+      const { [label]: _gone, ...rest } = s.include ?? {};
+      dbg('bundle: added by subject, no longer in the inbox', label, added.length - keep.length);
+      s = { ...s, include: keep.length ? { ...rest, [label]: keep } : rest };
+      settings.value = s;
+      // Our inbox copy still had them (kept from an earlier read): the bundle counted one more than it shows.
+      const gone = new Set(added.filter((t) => !found.has(t.id)).map((t) => t.id));
+      const kept = inboxRows.peek().filter((r) => !r.id || !gone.has(r.id));
+      if (kept.length !== inboxRows.peek().length) inboxRows.value = kept;
+      for (const id of gone) includeTried.add(label + '|' + id);
+      // The search asked for them by subject: ask again without (Gmail's marks go with it).
+      const nb = bundles.peek().find((x) => x.key === key);
+      if (nb && nb.query !== b.query) go(searchHash(nb.query));
+      return;
+    }
+  }
   const have = s.include?.[label] ?? [];
   const candidates = inboxRows
     .peek()
