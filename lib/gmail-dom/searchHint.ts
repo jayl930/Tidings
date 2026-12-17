@@ -37,6 +37,7 @@ export const HINT_CSS = `
 ${on(`${FORM} input[name="q"]`)} { color: transparent !important; -webkit-text-fill-color: transparent !important; } /* the query and Gmail's own placeholder: ours is drawn over them */
 ${on(`${FORM} > button:nth-last-of-type(2)`)} { visibility: hidden !important; } /* the clear button (localized label, matched by place) */
 ${on('form:not(:focus-within) div:has(> input[name="q"])')} { position: relative; }
+body.${HINT_BUNDLE} tr.zA span.il { background: none !important; color: inherit !important; font-weight: inherit !important; } /* Gmail marks a search's words in its rows (span.il, yellow): a bundle searching by subject (conversations added that way) is still a plain list */
 ${on('form:not(:focus-within) div:has(> input[name="q"])::after')} { content: var(--gb-q-hint); position: absolute; top: var(--gb-q-hint-y, 0px); left: 0; right: 0; height: var(--gb-q-hint-h); line-height: var(--gb-q-hint-h); font: inherit; font-size: 16px; color: var(--gb-q-hint-c, #5e5e5e); pointer-events: none; white-space: nowrap; overflow: hidden; } /* Gmail's input is absolute in a 0px-high box: the hint takes the input's own top and height, and shows only once they are measured */
 `;
 
