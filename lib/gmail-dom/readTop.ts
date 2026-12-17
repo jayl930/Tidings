@@ -177,7 +177,6 @@ function setVar(el: HTMLElement, name: string, px: number) {
 let lastKey = '';
 let lastSubject: Element | null = null;
 function inputs(s: Split, slot: HTMLElement | null): string {
-  const pr = s.pane.getBoundingClientRect();
   const subject = s.pane.querySelector<HTMLElement>(SUBJECT);
   const h2 = subject?.querySelector<HTMLElement>(':scope > h2.hP');
   const fresh = subject !== lastSubject;
@@ -185,7 +184,8 @@ function inputs(s: Split, slot: HTMLElement | null): string {
   return [
     fresh ? Math.random() : 'same',
     s.list.offsetWidth,
-    Math.round(pr.left), Math.round(pr.top), Math.round(pr.width), Math.round(pr.height),
+    // Offsets, not boxes: while the split glides (transforms), boxes move every frame and nothing changed.
+    s.pane.offsetLeft, s.pane.offsetTop, s.pane.offsetWidth, s.pane.offsetHeight,
     s.pane.scrollTop,
     subject?.offsetHeight ?? -1, h2?.offsetHeight ?? -1, h2?.nextElementSibling?.querySelectorAll('.hN').length ?? -1,
     s.pane.querySelectorAll('[aria-label]').length,
@@ -293,10 +293,18 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   });
   // Line up the icons themselves, not their boxes: our last icon (⋮ More) ends where Gmail's last one does.
   const glyph = (e: HTMLElement) => (e.querySelector('svg, img') ?? e).getBoundingClientRect().right;
-  const end = icons.length ? Math.max(...icons.map(glyph)) : pr.right - 32;
+  /*
+   * The email slides in 16px as it opens (splitGlide), the toolbar doesn't:
+   * x read in the pane is taken where it will end. Measured mid-slide as it
+   * was, the actions and the subject's wrap were off by the slide and were
+   * measured again every frame of it, 6-46ms each (live 2026-12-17).
+   */
+  const px = shift(s.pane);
+  const end = (icons.length ? Math.max(...icons.map(glyph)) : pr.right - 32) - px;
+  const paneLeft = pr.left - px;
   // A pane too narrow for them (the split divider dragged far right): over the list, as with rows ticked.
   // The width they need is measured while they are over the email, so the choice doesn't flip back and forth.
-  if (actsNeed && end - pr.left - PANE_PAD < actsNeed) {
+  if (actsNeed && end - paneLeft - PANE_PAD < actsNeed) {
     s.bar.classList.add(ACTS_LIST);
     return fitToolbar(s.bar, col);
   }
@@ -312,7 +320,7 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   const lead = leadAction(row);
   if (lead?.offsetWidth) {
     actsNeed = end - lead.getBoundingClientRect().left;
-    if (end - pr.left - PANE_PAD < actsNeed) {
+    if (end - paneLeft - PANE_PAD < actsNeed) {
       s.bar.classList.add(ACTS_LIST);
       return fitToolbar(s.bar, col);
     }
@@ -324,7 +332,7 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   const hr = subject.getBoundingClientRect();
   // The actions' icons where they are now (their own box moves with the email's scroll).
   const ar = first.getBoundingClientRect();
-  const right = hr.right - (parseFloat(getComputedStyle(subject).paddingRight) || 0);
+  const right = hr.right - px - (parseFloat(getComputedStyle(subject).paddingRight) || 0);
   setVar(subject, '--gb-hf-w', Math.max(0, right - ar.left + SUBJECT_GAP));
   setVar(subject, '--gb-hf-t', Math.max(0, ar.top - hr.top));
   setVar(subject, '--gb-hf-h', Math.max(0, ar.bottom - hr.top));

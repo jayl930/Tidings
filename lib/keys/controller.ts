@@ -180,7 +180,7 @@ function targetRow(e: Event): HTMLElement | null {
   // Focus can stay on a row that slid out (Gmail takes it away ~0.7s later):
   // the row for a key is then the one Gmail's cursor is on.
   if (!own && t !== document.body && t !== document.documentElement) return null;
-  const row = visibleRows().find((r) => r.matches(SEL.cursorRow.join(',')) && !isOut(r)) ?? null;
+  const row = ensureCursorRow();
   row?.focus({ preventScroll: true });
   return row;
 }
@@ -191,18 +191,28 @@ function cursorRow(): HTMLElement | null {
 }
 
 /**
+ * Gmail's cursor row, made first when the list has none. Right after a
+ * click into a bundle Gmail's list can come with no cursor: → l e d then
+ * did nothing until ↓ (QA 2026-12-17, X1). Gmail's j makes a cursor on the
+ * first row of such a list (Home: the first row shown).
+ */
+function ensureCursorRow(): HTMLElement | null {
+  const had = cursorRow();
+  if (had || !visibleRows().some((r) => !isOut(r))) return had;
+  dbg('no Gmail cursor: j makes one on the first row');
+  if (homeActive()) homeCursorToTop();
+  else sendPageKey('j', 'KeyJ', 74, false, 'body');
+  return cursorRow();
+}
+
+/**
  * Open the email under Gmail's cursor (o). Entering a bundle by a click,
  * above all with an email open, can leave Gmail's new list with no cursor
  * row: o then does nothing, so → did nothing until ↓ (QA 2026-12-17, X1).
  * Gmail's j makes a cursor on the first row of a list that has none.
  */
 function openCursorRow(target: 'active' | 'body') {
-  if (!cursorRow()) {
-    dbg('no Gmail cursor: j makes one on the first row');
-    // Home in sections starts on the first row shown, not Gmail's newest.
-    if (homeActive()) homeCursorToTop();
-    else sendPageKey('j', 'KeyJ', 74, false, 'body');
-  }
+  ensureCursorRow();
   sendPageKey('o', 'KeyO', 79, false, target);
   afterOpen();
 }
@@ -416,7 +426,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
           if (snapshotUp() || picker.peek() || popupOpen()) return;
           if (emailOpen() || anyRowChecked()) openLabelPicker(null);
           else {
-            const r = cursorRow();
+            const r = ensureCursorRow();
             if (r) openLabelPicker(r);
           }
         }, 50);
@@ -424,7 +434,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       }
       const open = emailOpen();
       const inHost = e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined);
-      const row = open || anyRowChecked() ? null : ((inHost ? null : targetRow(e)) ?? cursorRow());
+      const row = open || anyRowChecked() ? null : ((inHost ? null : targetRow(e)) ?? ensureCursorRow());
       seen.add(e);
       e.preventDefault();
       e.stopPropagation();
@@ -680,7 +690,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       e.stopImmediatePropagation();
       void fillDone().then(() => {
         if (emailOpen()) return void openLabelPicker(null);
-        const row = visibleRows().find((r) => r.matches(SEL.cursorRow.join(',')) && !isOut(r)) ?? null;
+        const row = ensureCursorRow();
         if (row) openLabelPicker(row);
       });
       dbg('key l → label picker after the fill');

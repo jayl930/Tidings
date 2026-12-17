@@ -126,6 +126,15 @@ const pickerHasFocus = () => (document.activeElement as HTMLElement | null)?.dat
  */
 export function installPickerGuard(): () => void {
   const onKey = (e: KeyboardEvent) => {
+    if (!picker.peek() && closing && e.isTrusted && e.composedPath().some(inGmailMenu)) {
+      // Closing, with focus left in Gmail's hidden menu: the key is ours, never its filter box's.
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      if (e.type !== 'keydown' || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      if (e.key === 'l' && !e.metaKey && !e.ctrlKey && !e.altKey) openLabelPicker(closingRow);
+      else reopen = null;
+      return;
+    }
     if (!picker.peek() || !e.isTrusted) return;
     e.stopImmediatePropagation();
     const inside = inPicker(e);
@@ -210,8 +219,20 @@ async function openGmailMenu(): Promise<boolean> {
   sendPageKey('l', 'KeyL', 76, false, 'body');
   const ok = await until(menuOpen, 1500);
   // Gmail moves focus to its filter box: the user keeps typing in ours.
-  focusInput?.();
+  if (focusInput) focusInput();
+  else leaveGmailBox();
   return ok;
+}
+
+const inGmailMenu = (n: EventTarget | null | undefined) => n instanceof Element && !!n.closest('body > div[role="menu"].J-M');
+/**
+ * The picker has gone but Gmail's hidden menu still has focus in its filter
+ * box: an l typed then went into that box (live on 1.0.213: the next picker
+ * listed only the labels starting with L), and keys never reached the page.
+ */
+function leaveGmailBox() {
+  const a = document.activeElement as HTMLElement | null;
+  if (inGmailMenu(a)) a?.blur();
 }
 
 /*
@@ -356,6 +377,8 @@ let opening: Promise<void> = Promise.resolve();
 /** An l pressed while the picker was closing. */
 let reopen: (() => boolean) | null = null;
 let session = 0;
+/** The row the closing picker was on, for an l pressed while it closes. */
+let closingRow: HTMLElement | null = null;
 
 let queue: Promise<unknown> = Promise.resolve();
 function update(name: string, fn: (l: PickLabel) => PickLabel) {
@@ -435,6 +458,7 @@ export async function closeLabelPicker() {
   const p = picker.peek();
   if (!p || closing) return;
   closing = true;
+  closingRow = tickedByUs;
   try {
     clearInterval(watchTimer);
     const later = (p.labels ?? []).filter((l) => l.later).map((l) => l.name);
@@ -448,6 +472,7 @@ export async function closeLabelPicker() {
     // The list's own label last: Gmail takes the conversation out of the list now.
     if (!gone) for (const name of later) await apply(name, 'off');
     await closeGmailMenu();
+    leaveGmailBox();
     guardLateMenu();
     if (tickedByUs && ticked(tickedByUs)) {
       const c = checkbox(tickedByUs);
@@ -468,6 +493,7 @@ export async function closeLabelPicker() {
     returnTo = null;
   } finally {
     closing = false;
+    closingRow = null;
   }
   const again = reopen;
   reopen = null;

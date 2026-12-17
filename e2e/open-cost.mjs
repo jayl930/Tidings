@@ -58,5 +58,36 @@ const elements = restyles.reduce((n, e) => n + (e.args?.elementCount ?? 0), 0);
 console.log('open shown', shown, 'restyles forced by us', restyles.length, 'elements restyled', elements);
 if (!shown) console.log('FAIL the email did not open with the reading layout');
 if (elements > 700) console.log('FAIL the open restyled', elements, 'elements in forced restyles (the list and the email again and again)');
+
+// While the split glides in (the email slides 16px, all of it with transforms),
+// the layout is final: nothing is measured or written again (live 2026-12-17: the
+// measure ran every frame of the glide, 6-46ms each, and its values followed the slide).
+await page.keyboard.press('ArrowLeft');
+await page.waitForTimeout(800);
+await page.evaluate(() => {
+  window.__w = [];
+  new MutationObserver((recs) => { for (const r of recs) if (r.target.closest?.('.G-atb') || r.target.closest?.('.Nu.S3 .ha')) window.__w.push(Math.round(performance.now())); }).observe(document.querySelector('[role=main]'), { attributes: true, attributeFilter: ['style'], subtree: true });
+  // Gmail touches the page while an email opens: a read of ours each frame.
+  window.__touch = setInterval(() => document.querySelector('tr.zA')?.classList.toggle('zz-touch'), 16);
+});
+await page.locator('tr.zA.btb').focus();
+const k2 = await page.evaluate(() => performance.now());
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(700);
+const glide = await page.evaluate((k) => { clearInterval(window.__touch); return window.__w.map((t) => Math.round(t - k)); }, k2);
+const late = glide.filter((t) => t > 120);
+// Measured once while the email still slid in, the values must be those of where it ends.
+const fit = await page.evaluate(() => {
+  const subject = document.querySelector('.Nu.S3 .ha');
+  const row = document.querySelector('.G-atb .G-tF');
+  const lead = [...row.children].slice(1).find((c) => c.offsetWidth > 0 && !c.querySelector('[act="20"]'));
+  if (!subject || !lead) return null;
+  const want = subject.getBoundingClientRect().right - (parseFloat(getComputedStyle(subject).paddingRight) || 0) - lead.getBoundingClientRect().left + 12;
+  return { want: Math.round(want), have: Math.round(parseFloat(subject.style.getPropertyValue('--gb-hf-w'))) };
+});
+console.log('subject wrap after the glide', JSON.stringify(fit));
+if (fit && Math.abs(fit.want - fit.have) > 1) console.log('FAIL the subject wraps around where the actions were mid-glide, not where they are', JSON.stringify(fit));
+console.log('style writes on the toolbar and subject after the open (ms)', JSON.stringify(glide));
+if (late.length > 2) console.log('FAIL the reading layout was measured again during the glide:', late.length, 'writes after 120ms');
 console.log('errors', JSON.stringify(errs));
 await ctx.close(); process.exit(0);
