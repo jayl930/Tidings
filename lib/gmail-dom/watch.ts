@@ -12,7 +12,7 @@ import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, noteFrame, onSwap, showSnapshot, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, noteFrame, onSwap, showSnapshot, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, unfreezePane } from './paneFreeze';
 import { stopBackInWatch } from '../keys/rowOut';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
@@ -525,6 +525,7 @@ function researchOnce(key: string, ids: string[], reopen = false) {
     // The email stays on screen and the split as it is while Gmail searches.
     if (freezePane()) holdReaderFor(4500);
     else dbg('undo: no email to hold in the pane');
+    snapshotHereOnce();
   }
   go(listHash() === h ? h + '+' : h);
 }
