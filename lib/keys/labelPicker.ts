@@ -59,6 +59,8 @@ const BODY = 'gb-lp';
 /** Just after the picker closed: Gmail's menu, if it comes up late, stays out of sight while it is closed again. */
 const LATE = 'gb-lp-late';
 const STYLE_ID = 'gb-lp-style';
+/** While Gmail's menu is being closed: its filter box must be able to take focus (a hidden one cannot). */
+const SHUT = 'gb-lp-shut';
 function installStyle() {
   if (document.getElementById(STYLE_ID)) return;
   const s = document.createElement('style');
@@ -67,6 +69,7 @@ function installStyle() {
   s.textContent = `
     body.${BODY} > div[role="menu"].J-M, body.${LATE} > div[role="menu"].J-M { opacity: 0 !important; pointer-events: none !important; }
     body.${BODY} div[role="alert"] { visibility: hidden !important; }
+    body.${SHUT} > div[role="menu"].J-M { visibility: visible !important; opacity: 0 !important; pointer-events: none !important; }
   `;
   document.head.append(s);
 }
@@ -214,20 +217,28 @@ async function openGmailMenu(): Promise<boolean> {
  * nothing and the menu was left on screen once the picker had gone (QA D40,
  * Jay 2026-12-15). l toggles it, as Gmail's toolbar button does.
  */
-async function closeGmailMenu(): Promise<boolean> {
+export async function closeGmailMenu(): Promise<boolean> {
   if (!menuOpen()) return true;
   const box = filterBox();
   if (box) {
+    // Hidden by a label fill (visibility hidden), the box could not take
+    // focus and the Escape went to the page: the menu stayed, and showed once
+    // the fill was done (Jay 2026-12-17).
+    installStyle();
+    document.body.classList.add(SHUT);
     box.focus();
-    sendPageKey('Escape', 'Escape', 27, false, 'active');
-    if (await until(() => !menuOpen(), 600)) return true;
+    const focused = document.activeElement === box;
+    if (focused) sendPageKey('Escape', 'Escape', 27, false, 'active');
+    const shut = focused && (await until(() => !menuOpen(), 600));
+    document.body.classList.remove(SHUT);
+    if (shut) return true;
   }
   sendPageKey('l', 'KeyL', 76, false, 'body');
   if (await until(() => !menuOpen(), 400)) return true;
   // Last: a press outside it, as a click elsewhere closes it.
   for (const type of ['mousedown', 'mouseup']) document.body.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
   const ok = await until(() => !menuOpen(), 400);
-  if (!ok) dbg('label picker: Gmail’s menu would not close');
+  if (!ok) dbg('label picker: Gmail’s menu would not close', !!filterBox(), document.querySelectorAll('body > div[role="menu"]').length, document.activeElement?.tagName, document.body.className);
   return ok;
 }
 
@@ -244,6 +255,9 @@ function guardLateMenu() {
   document.body.classList.add(LATE);
   const end = Date.now() + 2000;
   let busy = false;
+  // Only a press ends it (Gmail's own label button). Keys never open Gmail's
+  // label menu any more (l is ours), and a j or an l right after closing
+  // ended the watch and left a late menu on screen (Jay 2026-12-17).
   const onUser = (e: Event) => {
     if (e.isTrusted) stop();
   };
@@ -256,12 +270,10 @@ function guardLateMenu() {
   }, 40);
   const stop = () => {
     clearInterval(t);
-    removeEventListener('keydown', onUser, true);
     removeEventListener('pointerdown', onUser, true);
     document.body.classList.remove(LATE);
     stopLate = null;
   };
-  addEventListener('keydown', onUser, true);
   addEventListener('pointerdown', onUser, true);
   stopLate = stop;
 }
@@ -271,7 +283,16 @@ function guardLateMenu() {
  * open email. Returns false when there is nothing to label.
  */
 export function openLabelPicker(row: HTMLElement | null): boolean {
-  if (picker.peek() || closing) return true;
+  if (picker.peek()) return true;
+  if (closing) {
+    // l again while the last one is still closing: it opens once that is done
+    // (it was dropped, and l looked dead).
+    reopen = () => {
+      if (emailOpen() || visibleRows().some(ticked)) return openLabelPicker(null);
+      return openLabelPicker(row?.isConnected ? row : null);
+    };
+    return true;
+  }
   const open = emailOpen();
   const tickedRows = visibleRows().filter(ticked);
   if (!open && !row && !tickedRows.length) return false;
@@ -291,14 +312,16 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
   const perm = open ? document.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') : null;
   targetIds = open ? (perm ? ['#' + perm] : []) : watch.ids.filter(Boolean);
   startWatch();
-  void (async () => {
+  const mine = ++session;
+  opening = (async () => {
     if (target && !ticked(target)) {
       const c = checkbox(target);
       if (c) press(c);
       tickedByUs = target;
     }
     const ok = await openGmailMenu();
-    if (!picker.peek()) return;
+    // Closed before Gmail's menu came up: closeLabelPicker waits for this, then closes it.
+    if (!picker.peek() || session !== mine) return;
     if (!ok) {
       picker.value = { ...picker.peek()!, labels: [], error: 'Gmail’s label menu didn’t open. Try again.' };
       return;
@@ -314,6 +337,11 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
   })();
   return true;
 }
+/** The picker's first opening of Gmail's menu, while it is on its way. */
+let opening: Promise<void> = Promise.resolve();
+/** An l pressed while the picker was closing. */
+let reopen: (() => boolean) | null = null;
+let session = 0;
 
 let queue: Promise<unknown> = Promise.resolve();
 function update(name: string, fn: (l: PickLabel) => PickLabel) {
@@ -399,6 +427,9 @@ export async function closeLabelPicker() {
     const gone = targetGone();
     watch = null;
     picker.value = null;
+    // Gmail's menu may still be coming up (l then Esc at once): wait for it,
+    // so it is closed below and not left on screen.
+    await opening;
     await queue;
     // The list's own label last: Gmail takes the conversation out of the list now.
     if (!gone) for (const name of later) await apply(name, 'off');
@@ -422,6 +453,9 @@ export async function closeLabelPicker() {
   } finally {
     closing = false;
   }
+  const again = reopen;
+  reopen = null;
+  again?.();
 }
 
 /**
