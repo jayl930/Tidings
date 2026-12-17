@@ -47,3 +47,10 @@ export function laps(what: string, start: number) {
   if (total >= 16) dbg('slow', what, Math.round(total), 'ms:', lapList.join(', '));
   lapAt = 0;
 }
+
+/** With the debug trace on: logs `what` when it took 4ms or more since `start` (performance.now()). */
+export function slow(what: string, start: number) {
+  if (!on) return;
+  const d = performance.now() - start;
+  if (d >= 4) dbg('slow', what, Math.round(d), 'ms');
+}
