@@ -172,5 +172,8 @@ export function listCard(): HTMLElement | null {
 /** Where the bundle header goes: Gmail's visible toolbar block in the main area. */
 export function toolbarAnchor(): HTMLElement | null {
   const bars = [...document.querySelectorAll<HTMLElement>('div[role="main"] .G-atb')];
-  return bars.find((b) => b.offsetParent !== null && !b.closest('#gb-snap-tb')) ?? null;
+  // Not our stand-ins: the snapshot's toolbar, nor the copy that covers Gmail's while a row is
+  // ticked for e/d (#gb-lp-tb, role=main too). The header went into that copy for a frame,
+  // 60px low, when e cleared a bundle and Gmail's own toolbar was hidden (live 12-17, 2 of 2).
+  return bars.find((b) => b.offsetParent !== null && !b.closest('#gb-snap-tb, #gb-lp-tb')) ?? null;
 }

@@ -7,7 +7,7 @@ import { findSlot, gmailMain, nudgeGmailLayout } from '../../lib/gmail-dom/layou
 import { GLIDE_MS, glideSplit } from '../../lib/gmail-dom/splitGlide';
 import { go } from '../../lib/gmail-dom/nav';
 import { emailOpen, emailPane, installPageStyle } from '../../lib/gmail-dom/reader';
-import { dropSnapshot, snapshotUp } from '../../lib/gmail-dom/snapshot';
+import { dropSnapshot, snapshotUp, TOOLBAR_COVER_EVENT, toolbarCovered } from '../../lib/gmail-dom/snapshot';
 import { IN_BUNDLE, PANEL_FOCUS, SKIN, clearPageMarks, installSkin, listCard, setBodyClass, setBundleLabel, toolbarAnchor } from '../../lib/gmail-dom/skin';
 import { HINT_BUNDLE, OFF_KEY, installHintStyle, releaseHintHold, syncSearchHint, watchSearchHint } from '../../lib/gmail-dom/searchHint';
 import { BundleHeader, shownBundle } from '../../ui/header/BundleHeader';
@@ -384,8 +384,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
       // frame. Gmail hides it by a change above the part of the page our
       // watcher sees, and the header was gone for a frame at every bundle
       // switch (QA 2026-12-17, live 4 of 4).
-      else if (live && !parked && hdrHost.offsetHeight === 0 && hdrHost.style.display !== 'none' && shownKey.peek() !== null && snapshotUp() && !emailOpen()) park();
-      const watching = hdrHost.parentElement === parking || snapshotUp();
+      else if (live && !parked && hdrHost.offsetHeight === 0 && hdrHost.style.display !== 'none' && shownKey.peek() !== null && (snapshotUp() || toolbarCovered()) && !emailOpen()) park();
+      const watching = hdrHost.parentElement === parking || snapshotUp() || toolbarCovered();
       if (!live || !watching || Date.now() >= until) stopParkWatch?.();
     });
     const tick = () => {
@@ -412,11 +412,13 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   const placeHeader = () => {
     if (!live) return;
     const bar = toolbarAnchor();
-    if (!bar && hdrHost.parentElement === parking && snapshotUp() && !emailOpen()) return; // parked: wait for Gmail's new toolbar
+    if (!bar && hdrHost.parentElement === parking && (snapshotUp() || toolbarCovered()) && !emailOpen()) return; // parked: wait for Gmail's new toolbar
     // No toolbar yet, but a snapshot already shows the bundle's rows (back from
     // a search, say): the header shows with them, where it sits on a bundle,
     // not a few frames later over an empty band (QA 2026-12-13).
-    if (!bar && shownKey.peek() !== null && snapshotUp() && !emailOpen() && park()) {
+    // Or a copy of the toolbar covers Gmail's while rows are ticked for e/d, and
+    // Gmail hid its own under it: the header stays where it was, like the copy.
+    if (!bar && shownKey.peek() !== null && (snapshotUp() || toolbarCovered()) && !emailOpen() && park()) {
       hdrHost.style.display = 'block';
       return;
     }
@@ -446,6 +448,10 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     syncSearchHint(true); // Gmail's placeholder colour follows its theme
   });
   every(placeHeader, 700);
+  // A toolbar copy just went up (e/d tick rows under it): watch every frame while it stays.
+  const onCover = () => { if (live && shownKey.peek() !== null) { if (hdrHost.offsetHeight > 0 && hdrHost.parentElement !== parking) lastBox = hdrHost.getBoundingClientRect(); watchParked(); } };
+  document.addEventListener(TOOLBAR_COVER_EVENT, onCover);
+  undo.push(() => document.removeEventListener(TOOLBAR_COVER_EVENT, onCover));
   // The hint follows the input by itself (lib/gmail-dom/searchHint); this picks up an input Gmail makes anew.
   every(() => { if (live && document.body.classList.contains(HINT_BUNDLE)) watchSearchHint(); }, 700);
   // Follow Gmail's container swap in the same frame: only when the header has dropped out of view.
@@ -467,7 +473,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     if (toolbarAnchor()) return placeHeader();
     // Only while a snapshot bridges a bundle switch. Opening an email also
     // hides the list, and the header must go then (it sat on the email's toolbar).
-    if (shownKey.peek() !== null && snapshotUp() && !emailOpen()) park();
+    if (shownKey.peek() !== null && (snapshotUp() || toolbarCovered()) && !emailOpen()) park();
   });
   const stopWatch = watchGmail(() => {
     if (!live) return;
