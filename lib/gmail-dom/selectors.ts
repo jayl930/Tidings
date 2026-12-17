@@ -64,7 +64,17 @@ export function whichMatched(key: SelKey, root: ParentNode = document): { select
   return { selector: null, count: 0 };
 }
 
+/**
+ * On a split row while the email just shown in its pane waits to be laid
+ * out (lib/gmail-dom/reader.ts, deferPane). Asking where anything in it is
+ * would lay the whole email out at once, before the panel's fold, and again
+ * after: what's in that pane is as visible as the pane.
+ */
+export const PANE_DEFER_CLASS = 'gb-pane-defer';
+
 export function isVisible(el: Element): boolean {
+  const pane = el.closest(`.${PANE_DEFER_CLASS} > .Nu.S3`);
+  if (pane && pane !== el) return isVisible(pane);
   const r = (el as HTMLElement).getBoundingClientRect?.();
   return !!r && r.width > 0 && r.height > 0;
 }

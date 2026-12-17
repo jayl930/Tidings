@@ -7,7 +7,7 @@
  * An open email has a visible subject heading `h2.hP`.
  */
 import { dbg } from '../debug';
-import { SEL, isVisible, visibleRows } from './selectors';
+import { PANE_DEFER_CLASS, SEL, isVisible, visibleRows } from './selectors';
 import { nudgeGmailLayout } from './layout';
 
 export const SPLIT_PANE = 'div.Nu.S3';
@@ -87,7 +87,8 @@ export function installPageStyle() {
    * email is left to holdReader.
    */
   const fresh = `body.${HIDE_EMPTY_CLASS} div[role="main"] .Nr:not(.${PANE_EMPTY_CLASS}):not(.${PANE_KEEP_CLASS}):not(:has(> ${SPLIT_PANE} ${SUBJECT}))`;
-  st.textContent = `.${PANE_EMPTY_CLASS} > .Nt, .${PANE_EMPTY_CLASS} > ${SPLIT_PANE}, ${fresh} > .Nt, ${fresh} > ${SPLIT_PANE} { display: none !important; }`;
+  st.textContent = `.${PANE_EMPTY_CLASS} > .Nt, .${PANE_EMPTY_CLASS} > ${SPLIT_PANE}, ${fresh} > .Nt, ${fresh} > ${SPLIT_PANE} { display: none !important; }
+.${PANE_DEFER_CLASS} > ${SPLIT_PANE} > * { content-visibility: hidden !important; }`;
   document.head.append(st);
 }
 
@@ -109,10 +110,38 @@ export function syncEmptyPane(enabled: boolean, hold = false, quiet = false): bo
       changed = true;
     }
     row.classList.toggle(PANE_KEEP_CLASS, !empty);
+    // An email that came in since the last read (the pane may have stayed up, held for it).
+    const email = pane.querySelector(SUBJECT);
+    if (email && !empty && shownEmail.get(row) !== email) deferPane(row);
+    if (email) shownEmail.set(row, email);
+    else shownEmail.delete(row);
     if (hidden === null || isVisible(row)) hidden = empty;
   }
   if (changed) nudgeGmailLayout();
   return hidden ?? false;
+}
+
+let deferred: HTMLElement[] = [];
+const shownEmail = new WeakMap<HTMLElement, Element>();
+/**
+ * An email just shown in a split pane is laid out at the end of the read
+ * that showed it (PANE_DEFER_CLASS on its row), not before. That read moves
+ * the panel to its rail, which widens the pane; any layout before that
+ * (our own reads of the page) laid the whole email out at the old width, and
+ * then again at the new one: twice Gmail's own cost of showing it, ~20-35ms
+ * in a long email (QA 2026-12-17, item 8). The pane itself keeps its size.
+ */
+function deferPane(row: HTMLElement) {
+  row.classList.add(PANE_DEFER_CLASS);
+  // The read's own work (the panel's fold included) runs before this; the measures and Gmail's resize after.
+  if (!deferred.length) queueMicrotask(releasePanes);
+  deferred.push(row);
+}
+
+/** The email in a pane just shown is laid out from now on. */
+function releasePanes() {
+  for (const row of deferred) row.classList.remove(PANE_DEFER_CLASS);
+  deferred = [];
 }
 
 /**

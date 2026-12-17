@@ -89,5 +89,29 @@ console.log('subject wrap after the glide', JSON.stringify(fit));
 if (fit && Math.abs(fit.want - fit.have) > 1) console.log('FAIL the subject wraps around where the actions were mid-glide, not where they are', JSON.stringify(fit));
 console.log('style writes on the toolbar and subject after the open (ms)', JSON.stringify(glide));
 if (late.length > 2) console.log('FAIL the reading layout was measured again during the glide:', late.length, 'writes after 120ms');
+// A long email is laid out once, at the width it ends at. Our reads in the
+// open's read came before the panel's fold to its rail (which widens the
+// pane): the email was laid out at the old width, then again at the new one,
+// twice Gmail's own cost (QA 2026-12-17, item 8).
+await page.keyboard.press('ArrowLeft');
+await page.waitForTimeout(800);
+await page.evaluate(() => localStorage.setItem('fake-heavy', '150'));
+await page.locator('tr.zA.btb').focus();
+await page.waitForTimeout(300);
+const ev3 = [];
+const h3 = (d) => ev3.push(...d.value);
+cdp.on('Tracing.dataCollected', h3);
+const done3 = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
+await cdp.send('Tracing.start', { categories: 'devtools.timeline', transferMode: 'ReportEvents' });
+await page.waitForTimeout(100);
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(800);
+await cdp.send('Tracing.end');
+await done3;
+cdp.off('Tracing.dataCollected', h3);
+await page.evaluate(() => localStorage.removeItem('fake-heavy'));
+const big = ev3.filter((e) => e.name === 'Layout' && e.ph === 'X' && (e.args?.beginData?.dirtyObjects ?? 0) > 800).map((e) => e.args.beginData.dirtyObjects);
+console.log('layouts of the long email', JSON.stringify(big));
+if (big.length > 1) console.log('FAIL the opening email was laid out', big.length, 'times (before and after the panel folded)');
 console.log('errors', JSON.stringify(errs));
 await ctx.close(); process.exit(0);
