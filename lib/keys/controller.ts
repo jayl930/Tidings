@@ -18,10 +18,11 @@ import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { openLabelPicker, picker } from './labelPicker';
 import { holdReaderFocus, installReaderHold } from './readerHold';
-import { archiveBundle, backToCleared, deleteBundle, noteListAction, until, untickOnReturn } from './bundleArchive';
+import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, noteListAction, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { isOut, restoreRows, rowOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
+import { archiveAndGoBack } from './archiveBack';
 import { HOME_KEY } from '../bundles/group';
 import { isInboxView, keyForHash } from '../gmail-dom/watch';
 import { inTrashOrSpam } from '../gmail-dom/hash';
@@ -195,6 +196,11 @@ function rowTarget(e: Event): boolean {
 /** Any row ticked in Gmail's list (then e is Gmail's own: archive the selection). */
 function anyRowChecked(): boolean {
   return visibleRows().some((r) => r.querySelector('[role="checkbox"][aria-checked="true"]'));
+}
+
+/** Gmail's own label menu (body > div.J-M with label checkboxes) is on screen. */
+function gmailLabelMenuShown(): boolean {
+  return [...document.querySelectorAll<HTMLElement>('body > div[role="menu"].J-M')].some((m) => shownPopup(m) && !!m.querySelector('[role="menuitemcheckbox"]'));
 }
 
 /** A Gmail menu, popup or dialog is showing: Esc belongs to it. */
@@ -372,7 +378,31 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
        * (Jay 2026-12-16, after clicking the panel's fold button or using the
        * picker once). Then it is the row Gmail's cursor is on.
        */
-      if (picker.peek() || isTypingTarget(e) || snapshotUp() || popupOpen()) return;
+      if (picker.peek() || isTypingTarget(e)) return;
+      // Gmail's own label menu on screen (opened with its toolbar button): its l closes it.
+      if (gmailLabelMenuShown()) return;
+      if (snapshotUp() || popupOpen()) {
+        // Never Gmail's: its old label menu came up (Jay 2026-12-17). While a
+        // copy of the list stands in (a bundle loading), the picker opens once
+        // the rows are in; over another of Gmail's menus or dialogs, nothing.
+        seen.add(e);
+        e.preventDefault();
+        e.stopPropagation();
+        if (popupOpen()) return log(e, 'claimed: l over a Gmail popup, ignored');
+        log(e, 'claimed: l waits for the list');
+        const t0 = Date.now();
+        const later = window.setInterval(() => {
+          if (snapshotUp() && Date.now() - t0 < 3000) return;
+          clearInterval(later);
+          if (snapshotUp() || picker.peek() || popupOpen()) return;
+          if (emailOpen() || anyRowChecked()) openLabelPicker(null);
+          else {
+            const r = cursorRow();
+            if (r) openLabelPicker(r);
+          }
+        }, 50);
+        return;
+      }
       const open = emailOpen();
       const inHost = e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined);
       const row = open || anyRowChecked() ? null : ((inHost ? null : targetRow(e)) ?? cursorRow());
@@ -459,9 +489,16 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       const row = open || anyRowChecked() ? null : targetRow(e);
       if (!row) {
         // Gmail's own e on the open email: it shows the next one; give it the ↓ motion.
-        if (open && !anyRowChecked() && archiveRemovesRow()) {
+        if (open && !anyRowChecked() && splitPane() && archiveRemovesRow()) {
           followNext();
           holdReaderFocus(focusReader);
+        } else if (open && !anyRowChecked() && !splitPane() && activeKey.peek()) {
+          // No reading pane, in a bundle or Home (Gmail searches): Gmail keeps
+          // the archived email on screen. Go back to the list, as the inbox does.
+          archiveAndGoBack(closeEmail, archiveRemovesRow(), () => {
+            const b = bundles.peek().find((x) => x.key === activeKey.peek());
+            if (b) moveOnFrom(b);
+          });
         }
         return;
       }

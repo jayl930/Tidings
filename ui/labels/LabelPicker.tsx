@@ -7,7 +7,8 @@
  * Add one, take off another (Jay 2026-12-16, replacing "one pick, then
  * back" of 12-15): Enter or a click adds or takes off a label and the picker
  * stays open, the box keeps its text, selected, so the next name typed
- * replaces it. ← or Esc closes it; focus returns to the row (or the email).
+ * replaces it. ← goes back: from a search to all the labels, then closes;
+ * Esc closes at once. Focus returns to the row (or the email).
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { gmailMain } from '../../lib/gmail-dom/layout';
@@ -156,10 +157,16 @@ export function LabelPicker() {
     } else if (e.key === 'Escape') {
       e.preventDefault();
       void closeLabelPicker();
-    } else if (e.key === 'ArrowLeft' && (!q || (input.current?.selectionStart === 0 && input.current?.selectionEnd === 0))) {
-      // ← is "back" everywhere in Tidings (an open email to its list, the list to the panel): here too.
+    } else if (e.key === 'ArrowLeft') {
+      // ← is "back" everywhere in Tidings (an open email to its list, the list
+      // to the panel): here one step at a time. After a search it goes back to
+      // all the labels; with nothing typed it closes the picker (Jay
+      // 2026-12-17: it closed at once, the same as Esc).
       e.preventDefault();
-      void closeLabelPicker();
+      if (q) {
+        setQ('');
+        setHi(0);
+      } else void closeLabelPicker();
     } else if (e.key === 'Tab') {
       e.preventDefault();
     }
@@ -244,7 +251,9 @@ export function LabelPicker() {
             <kbd>Enter</kbd> add / remove
           </span>
           <span>
-            <kbd>←</kbd>
+            <kbd>←</kbd> back
+          </span>
+          <span>
             <kbd>Esc</kbd> done
           </span>
         </div>

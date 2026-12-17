@@ -221,6 +221,8 @@ let navReady = false;
 /** When Gmail was last sent to a list; it is loading it until the list is in (or LOAD_MS pass). */
 let navAt = 0;
 const LOAD_MS = 4000;
+/** When the hash last went to a list (not an open conversation). */
+let listNavAt = 0;
 function gmailLoading(): boolean {
   return !navReady && Date.now() - navAt < LOAD_MS;
 }
@@ -336,6 +338,13 @@ function read() {
     activeKey.value = keyForHash();
     allKey.value = activeKey.peek() ? null : allKeyForHash();
     return;
+  }
+  // Gmail is searching a bundle's list again and it is blank: show what we
+  // know of it (QA 2026-12-17). After a click on a bundle while an email was
+  // open (no copy is drawn over an open email, D10), and back from an email
+  // to a list Gmail searches again (← after an undo, K4).
+  if (key && !open && !rowsVisible && !snapshotUp() && !gmailSaysNoResults() && Date.now() - listNavAt < LOAD_MS && !threadInHash() && showSnapshot(key, listHash())) {
+    dbg('blank list: snapshot for', key);
   }
   // An open email is never under a snapshot: take one down at once, stale list or not.
   // In the right split the email sits beside the list, not over it (a snapshot there is the list after Undo).
@@ -980,6 +989,7 @@ export function watchGmail(onChange?: () => void): () => void {
     }
   };
   const onHash = () => {
+    if (!threadInHash()) listNavAt = Date.now();
     // Gmail went somewhere (a click in Gmail, Back): a bundle the user was passing over goes.
     endPreview();
     markNav();
