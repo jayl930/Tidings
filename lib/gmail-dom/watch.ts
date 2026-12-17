@@ -17,7 +17,7 @@ import { freezePane, unfreezePane } from './paneFreeze';
 import { stopBackInWatch } from '../keys/rowOut';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
-import { bundleQuery, endPreview, flushPending, go, labelTerm, listWidened, noteWidened, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
+import { bundleQuery, endPreview, flushPending, go, labelTerm, listWidened, noteWidened, ownHashChange, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
 import { activeKey, allKey, bundles, heldView, inboxRows, inboxSeenAt, inboxTotal, inboxUnread, liveCounts, prefs, railOverride, readerOpen, scanning, settings, splitView } from '../state';
 import { HOME_KEY, NO_LABEL_KEY, type IncludedThread, type RowData } from '../bundles/group';
 
@@ -1052,7 +1052,8 @@ export function watchGmail(onChange?: () => void): () => void {
   const onHash = () => {
     if (!threadInHash()) listNavAt = Date.now();
     // Gmail went somewhere (a click in Gmail, Back): a bundle the user was passing over goes.
-    endPreview();
+    // Not when it is our own last go arriving after the user moved on (see ownHashChange).
+    if (!ownHashChange()) endPreview();
     markNav();
     attach();
     schedule();

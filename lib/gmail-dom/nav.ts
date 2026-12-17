@@ -109,7 +109,24 @@ export function go(hash: string): void {
   if (pending && pending.hash !== hash) dropPending();
   if (location.hash === hash) return;
   beforeGo?.(hash);
+  lastGo = hash;
   location.hash = hash;
+}
+
+/*
+ * The address we last sent Gmail to. Its hashchange comes a moment later
+ * (~60ms live): by then the user may already have passed on to another
+ * bundle with the arrow keys, and that bundle's preview must stay. Taken as
+ * Gmail going somewhere by itself, it ended the preview: the header and rows
+ * of the bundle left behind came back under the new highlight for ~200ms
+ * (live 2026-12-17, ↓ then ↑ in the panel).
+ */
+let lastGo = '';
+/** This hashchange is the one our last go() caused (once). */
+export function ownHashChange(h: string = location.hash): boolean {
+  if (!lastGo || h !== lastGo) return false;
+  lastGo = '';
+  return true;
 }
 
 /*
