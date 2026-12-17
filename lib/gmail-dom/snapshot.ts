@@ -208,6 +208,59 @@ function toolbarCopy(n: number, total: number): HTMLElement | null {
   root.append(el);
   return root;
 }
+/** The toolbar's stand-in while we tick a row for Gmail (lib/gmail-dom/quietTick). */
+export const COVER_ID = 'gb-lp-tb';
+const COVER = 'gb-tb-cover';
+let covers = 0;
+/**
+ * Hold Gmail's list toolbar's look while a row is ticked only for Gmail's
+ * sake: a copy of it, as it is now, sits over it, and Gmail's (which swaps to
+ * its bulk actions, Labels pressed) is hidden under it. Returns the undo.
+ * Nothing is covered when a row was already ticked (the user's own selection).
+ */
+export function coverToolbar(): () => void {
+  const main = document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
+  const tm = main && [...main.querySelectorAll<HTMLElement>('[gh="tm"]')].find((e) => e.getBoundingClientRect().height > 0);
+  if (!main || !tm || document.getElementById(COVER_ID) || main.querySelector('tr.zA [role="checkbox"][aria-checked="true"]')) return () => {};
+  installStyle();
+  const r = tm.getBoundingClientRect();
+  const cs = getComputedStyle(tm);
+  const m = (v: string) => parseFloat(v) || 0;
+  const root = document.createElement('div');
+  root.id = COVER_ID;
+  root.className = main.className;
+  root.setAttribute('role', 'main'); // Gmail's and our toolbar styles hang off it
+  root.setAttribute('aria-hidden', 'true');
+  root.inert = true;
+  Object.assign(root.style, {
+    left: `${r.left - m(cs.marginLeft)}px`,
+    top: `${r.top - m(cs.marginTop)}px`,
+    width: `${r.width + m(cs.marginLeft) + m(cs.marginRight)}px`,
+    height: `${r.height + m(cs.marginTop) + m(cs.marginBottom)}px`,
+  });
+  const el = tm.cloneNode(true) as HTMLElement;
+  for (const x of [el, ...el.querySelectorAll<HTMLElement>('*')]) {
+    x.removeAttribute('id');
+    x.removeAttribute('gh');
+    x.removeAttribute('tabindex');
+    x.classList.remove(...TOOLBAR_STATES);
+  }
+  root.append(el);
+  document.body.append(root);
+  document.body.classList.add(COVER);
+  covers++;
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    root.remove();
+    if (--covers <= 0) {
+      covers = 0;
+      document.body.classList.remove(COVER);
+    }
+  };
+}
+
 let target: string | null = null;
 let shownAt = 0;
 const swapListeners = new Set<() => void>();
@@ -231,6 +284,8 @@ function installStyle() {
 body.gb-snap div[role="main"]:not(#gb-snap) tr.zA, body.gb-snap div[role="main"]:not(#gb-snap) td.TC { visibility: hidden !important; }
 #gb-snap-tb { position: fixed; z-index: 4; pointer-events: none; overflow: hidden; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
 body.gb-snap [gh="tm"] { visibility: hidden !important; }
+#${COVER_ID} { position: fixed; z-index: 4; pointer-events: none; overflow: hidden; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
+body.${COVER} div[role="main"]:not(#${COVER_ID}):not(#gb-snap-tb) [gh="tm"] { visibility: hidden !important; }
 /* Gmail's own loading spinner (div.sq around .GOJTSe, verified 2026-12-13) shows in the middle of
    the list when a search is slow: the snapshot already stands in for the list, so it doesn't. */
 body.gb-snap div.sq:has(.GOJTSe) { visibility: hidden !important; }

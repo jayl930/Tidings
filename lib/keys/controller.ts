@@ -29,7 +29,7 @@ import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
 import { restoreDropped, undoToast } from '../gmail-dom/watch';
-import { homeCursorToTop, homeStep } from '../home/view';
+import { homeActive, homeCursorToTop, homeStep } from '../home/view';
 import { activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
 import type { Bundle } from '../bundles/group';
 
@@ -170,6 +170,28 @@ function cursorRow(): HTMLElement | null {
   return visibleRows().find((r) => r.matches(SEL.cursorRow.join(',')) && !isOut(r)) ?? null;
 }
 
+/**
+ * Open the email under Gmail's cursor (o). Entering a bundle by a click,
+ * above all with an email open, can leave Gmail's new list with no cursor
+ * row: o then does nothing, so → did nothing until ↓ (QA 2026-12-17, X1).
+ * Gmail's j makes a cursor on the first row of a list that has none.
+ */
+function openCursorRow(target: 'active' | 'body') {
+  if (!cursorRow()) {
+    dbg('no Gmail cursor: j makes one on the first row');
+    // Home in sections starts on the first row shown, not Gmail's newest.
+    if (homeActive()) homeCursorToTop();
+    else sendPageKey('j', 'KeyJ', 74, false, 'body');
+  }
+  sendPageKey('o', 'KeyO', 79, false, target);
+  afterOpen();
+}
+
+function rowTarget(e: Event): boolean {
+  const t = e.composedPath()[0];
+  return t instanceof Element && !!t.closest('tr.zA');
+}
+
 /** Any row ticked in Gmail's list (then e is Gmail's own: archive the selection). */
 function anyRowChecked(): boolean {
   return visibleRows().some((r) => r.querySelector('[role="checkbox"][aria-checked="true"]'));
@@ -260,11 +282,16 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
           return;
         case 'ArrowRight':
           e.preventDefault();
-          sendPageKey('o', 'KeyO', 79, false, 'body');
-          afterOpen();
+          openCursorRow('body');
           return;
         case 'Enter':
           // Gmail opens on Enter itself; we only follow focus into the email.
+          // With no cursor row Gmail has nothing to open: do what → does.
+          if (!cursorRow() && !rowTarget(e)) {
+            e.preventDefault();
+            openCursorRow('body');
+            return;
+          }
           afterOpen();
           return;
         case 'Escape':
@@ -505,8 +532,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (e.key === 'ArrowRight') {
       if (z !== 'list' || !visibleRows().length) return;
       claim('open email');
-      sendPageKey('o', 'KeyO', 79, false, 'active');
-      afterOpen();
+      openCursorRow('active');
       return;
     }
 
@@ -555,8 +581,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       if (k.key === 'ArrowDown') sendPageKey('j', 'KeyJ', 74, false, 'body');
       else if (k.key === 'ArrowUp') sendPageKey('k', 'KeyK', 75, false, 'body');
       else if (k.key === 'ArrowRight' || k.key === 'Enter') {
-        sendPageKey('o', 'KeyO', 79, false, 'body');
-        afterOpen();
+        openCursorRow('body');
         return; // the email is opening: later keys were meant for the list
       } else sendPageKey(k.key, k.code, k.keyCode, k.shift, 'body');
     }
