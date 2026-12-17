@@ -26,6 +26,15 @@ export function emailPane(): HTMLElement | null {
   return [...document.querySelectorAll<HTMLElement>(`div[role="main"] ${SPLIT_PANE}`)].find((p) => !!p.querySelector(SUBJECT)) ?? null;
 }
 
+/**
+ * The split pane on screen that holds an email. Gmail keeps the split rows
+ * of views it drew before, hidden, emails and all: emailPane() can find one
+ * of those (live 12-17: the undo pane copy and cursor took a hidden pane).
+ */
+export function shownEmailPane(): HTMLElement | null {
+  return [...document.querySelectorAll<HTMLElement>(`div[role="main"] ${SPLIT_PANE}`)].find((p) => isVisible(p) && !!p.querySelector(SUBJECT)) ?? null;
+}
+
 /** The visible subject heading of the open email, if any. */
 function subject(): HTMLElement | null {
   return [...document.querySelectorAll<HTMLElement>(`div[role="main"] ${SUBJECT}`)].find(isVisible) ?? null;

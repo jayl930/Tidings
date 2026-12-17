@@ -6,7 +6,7 @@
  * stands in for the pane until the email that came back is in it.
  */
 import { dbg } from '../debug';
-import { emailPane } from './reader';
+import { shownEmailPane } from './reader';
 
 const ID = 'gb-pane-freeze';
 let cover: HTMLElement | null = null;
@@ -15,7 +15,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** Put a still copy of the open email over the split pane. False if there is none to copy. */
 export function freezePane(maxMs = 4000): boolean {
   unfreezePane();
-  const pane = emailPane();
+  const pane = shownEmailPane();
   const main = pane?.closest<HTMLElement>('div[role="main"]');
   if (!pane || !main) return false;
   const r = pane.getBoundingClientRect();
