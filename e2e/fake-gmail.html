@@ -83,7 +83,7 @@ new MutationObserver(()=>{if(shortcutsOff())document.querySelectorAll('tr.btb').
 // Like Gmail: j / k do nothing while a foreign element sits before the list's table in its parent
 // (live 2026-12-16: Gmail ignored j until it was gone, then ran it ~3s late or never; the pane stayed blank).
 window.fakeListOk=()=>{const t=document.querySelector('table.F');const p=t&&t.previousElementSibling;return !p||p.id==='fake-chips'};
-document.addEventListener('keydown',e=>{if(shortcutsOff())return;if((e.keyCode===74||e.keyCode===75)&&!fakeListOk())return;const rows=[...document.querySelectorAll('tr.zA')];const i=rows.findIndex(r=>r.classList.contains('btb'));
+document.addEventListener('keydown',e=>{if(shortcutsOff())return;if((e.keyCode===74||e.keyCode===75)&&!fakeListOk())return;const rows=[...document.querySelectorAll('#tb tr.zA')];const i=rows.findIndex(r=>r.classList.contains('btb'));
  window.__keys=(window.__keys||[]).concat(e.key+':'+e.keyCode+':'+e.isTrusted);
  if(e.keyCode===74&&i<0&&rows[0]){rows[0].classList.add('btb');e.preventDefault();return}
  if(e.keyCode===74&&i<rows.length-1){rows[i].classList.remove('btb');rows[i+1].classList.add('btb');e.preventDefault()}
