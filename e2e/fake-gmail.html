@@ -78,7 +78,11 @@ if(localStorage.getItem('fake-full-open')&&!localStorage.getItem('fake-split')){
 if(localStorage.getItem('fake-split')&&localStorage.getItem('fake-reopen')){const pane=document.querySelector('.Nu.S3');let had=0,was=0;window.__reopens=0;
  new MutationObserver(()=>{if(pane.querySelector('h2.hP'))was=1;if([...document.querySelectorAll('#tb tr.zA [role=checkbox]')].some(c=>c.getAttribute('aria-checked')==='true')){had=1;return}
   if(had&&was&&!pane.querySelector('h2.hP')){window.__reopens++;setTimeout(()=>{pane.innerHTML='<h2 class="hP">Subject</h2><div class="a3s" style="height:2000px">body</div>'},100)}had=0}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-checked']});}
-addEventListener('hashchange',()=>{const d=+localStorage.getItem('fake-route-delay')||0;if(!d)return route();const tb=document.getElementById('tb');if(tb)tb.innerHTML='';setTimeout(route,d)});route();
+// localStorage fake-late-hash = 'armed' (with fake-route-delay): the next list Gmail is sent to comes, then the list
+// before it comes back with its address (replaceState, no hashchange) fake-late-ms later (150), as if Gmail finished the earlier search last (Jay 2026-12-17).
+addEventListener('hashchange',(e)=>{const d=+localStorage.getItem('fake-route-delay')||0;if(!d)return route();const tb=document.getElementById('tb');if(tb)tb.innerHTML='';
+ const late=localStorage.getItem('fake-late-hash')==='armed'?new URL(e.oldURL).hash:'';if(late)localStorage.setItem('fake-late-hash','done');
+ setTimeout(()=>{route();if(late)setTimeout(()=>{history.replaceState(null,'',location.pathname+late);route()},+localStorage.getItem('fake-late-ms')||150)},d)});route();
 // Like Gmail, archiving leaves focus on the page (body), the cursor stays on a row.
 // Fake Gmail shortcuts: j/k move cursor, o opens reader. Uses keyCode like Gmail.
 // localStorage fake-shortcuts-off: Gmail's keyboard shortcuts off = no row cursor, keys do nothing.

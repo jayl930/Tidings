@@ -2,7 +2,7 @@ import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { batch, useSignal, useSignalEffect } from '@preact/signals';
 import type { Bundle } from '../../lib/bundles/group';
-import { endPreview, go, goBundle, previewBundle, searchHash } from '../../lib/gmail-dom/nav';
+import { endPreview, go, goBundle, pendingKey, previewBundle, searchHash } from '../../lib/gmail-dom/nav';
 import { openCompose } from '../../lib/gmail-dom/compose';
 import { focusGmailList } from '../../lib/keys/controller';
 import { archiveBundle, deleteBundle, onBackToCleared } from '../../lib/keys/bundleArchive';
@@ -20,26 +20,62 @@ const MIN_W = 208;
 const MAX_W = 440;
 
 let settleTimer: ReturnType<typeof setTimeout> | undefined;
+/** A bundle picked in the panel is still being watched until Gmail stays on it. */
+let settling = false;
+/** The last press anywhere: a click elsewhere is the user going somewhere, not Gmail. */
+let pointerAt = 0;
 
 /**
  * Go to a bundle. Gmail can finish an earlier navigation after a later one
  * and put its hash back, so check once it settles and go again if needed.
+ * Gmail did that even after it had shown the bundle for a moment: the list
+ * and header went back to the bundle passed over, the panel's highlight
+ * stayed on the one picked (Jay 2026-12-17). So keep watching a little while
+ * after it lands, unless the user goes somewhere else themselves.
  */
 function open(b: Bundle) {
   const hash = searchHash(b.query);
   dbg('open', b.key);
   goBundle(hash, b.key);
   clearTimeout(settleTimer);
+  settling = true;
+  const at = Date.now();
   let tries = 0;
+  let landedAt = 0;
+  let landedOnce = false;
+  const done = () => {
+    settling = false;
+    recheck();
+  };
   const check = () => {
-    // Done, or the user went somewhere that is not a bundle: leave it.
-    if (activeKey.peek() === b.key || activeKey.peek() === null) return;
-    if (++tries > 3) return;
-    goBundle(hash, b.key);
+    const k = activeKey.peek();
+    // The user went somewhere that is not a bundle, or clicked somewhere: leave it.
+    if (k === null || pointerAt > at) return done();
+    if (k === b.key) {
+      landedAt ||= Date.now();
+      landedOnce = true;
+      if (Date.now() - landedAt >= 2500) return done();
+      settleTimer = setTimeout(check, 250);
+      return;
+    }
+    // Still waiting its turn behind the list Gmail is loading.
+    if (pendingKey() === b.key) {
+      settleTimer = setTimeout(check, 250);
+      return;
+    }
+    if (++tries > 3) return done();
+    dbg('settle: Gmail is on', k, '→ back to', b.key);
+    landedAt = 0;
+    // Straight there once it had landed: the list Gmail put back is not one it is still loading for us.
+    if (landedOnce) go(hash);
+    else goBundle(hash, b.key);
     settleTimer = setTimeout(check, 700);
   };
   settleTimer = setTimeout(check, 700);
 }
+
+/** Set by the panel: line its highlight up with the bundle on screen once nothing is on the way. */
+let recheck: () => void = () => {};
 
 export function Panel() {
   const renderAt = performance.now();
@@ -99,6 +135,7 @@ export function Panel() {
   const holdUntil = useRef(0);
   useEffect(() => {
     const onPointer = (e: PointerEvent) => {
+      pointerAt = Date.now();
       holdUntil.current = 0;
       // A click elsewhere while passing over bundles: stay where Gmail is, don't go on.
       if (listRef.current && !e.composedPath().includes(listRef.current)) {
@@ -135,6 +172,36 @@ export function Panel() {
       cursor.value = k;
     }
   });
+
+  /*
+   * In the panel the highlight is the cursor, which Gmail doesn't move. If
+   * Gmail ends up on another bundle with nothing of ours on the way (no
+   * arrow step waiting, no pick waiting its turn, no pick being watched),
+   * the highlight goes to the bundle on screen: never one bundle lit and
+   * another's mail below it (Jay 2026-12-17).
+   */
+  const lineUp = useRef<ReturnType<typeof setTimeout>>();
+  /** e / d on a bundle is moving the panel on by itself. */
+  const clearing = useRef(false);
+  useEffect(() => {
+    const run = () => {
+      clearTimeout(lineUp.current);
+      lineUp.current = setTimeout(() => {
+        const k = shownKey.peek();
+        if (!k || k === cursor.peek() || zone.peek() !== 'panel') return;
+        if (navWaiting.current || pendingKey() || settling || clearing.current) return;
+        dbg('cursor lines up with Gmail', cursor.peek(), '→', k);
+        cursor.value = k;
+      }, 400);
+    };
+    recheck = run;
+    const off = shownKey.subscribe(() => run());
+    return () => {
+      off();
+      clearTimeout(lineUp.current);
+      recheck = () => {};
+    };
+  }, []);
 
   // The keyboard layer asks for focus (← from the list).
   useEffect(() => {
@@ -266,10 +333,16 @@ export function Panel() {
         const onNext = (n: { key: string } | null) => {
           if (n) cursor.value = n.key;
         };
-        void (e.key === 'd' ? deleteBundle(b, { onNext }) : archiveBundle(b, { onNext })).then((r) => {
-          if (r?.next) cursor.value = r.next.key;
-          holdUntil.current = Date.now() + 2500;
-        });
+        clearing.current = true;
+        void (e.key === 'd' ? deleteBundle(b, { onNext }) : archiveBundle(b, { onNext }))
+          .then((r) => {
+            if (r?.next) cursor.value = r.next.key;
+            holdUntil.current = Date.now() + 2500;
+          })
+          .finally(() => {
+            clearing.current = false;
+            recheck();
+          });
         return;
       }
       case 'l':
