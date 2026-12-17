@@ -82,11 +82,12 @@ const fit = await page.evaluate(() => {
   const row = document.querySelector('.G-atb .G-tF');
   const lead = [...row.children].slice(1).find((c) => c.offsetWidth > 0 && !c.querySelector('[act="20"]'));
   if (!subject || !lead) return null;
-  const want = subject.getBoundingClientRect().right - (parseFloat(getComputedStyle(subject).paddingRight) || 0) - lead.getBoundingClientRect().left + 12;
-  return { want: Math.round(want), have: Math.round(parseFloat(subject.style.getPropertyValue('--gb-hf-w'))) };
+  const chips = subject.querySelector('h2.hP + *');
+  const mid = (e) => { const b = e.getBoundingClientRect(); return (b.top + b.bottom) / 2; };
+  return { chips: Math.round(mid(chips)), acts: Math.round(mid(lead)) };
 });
-console.log('subject wrap after the glide', JSON.stringify(fit));
-if (fit && Math.abs(fit.want - fit.have) > 1) console.log('FAIL the subject wraps around where the actions were mid-glide, not where they are', JSON.stringify(fit));
+console.log('chips and actions after the glide', JSON.stringify(fit));
+if (fit && Math.abs(fit.chips - fit.acts) > 1.5) console.log('FAIL the chips and the actions are not on one line after the glide', JSON.stringify(fit));
 console.log('style writes on the toolbar and subject after the open (ms)', JSON.stringify(glide));
 if (late.length > 2) console.log('FAIL the reading layout was measured again during the glide:', late.length, 'writes after 120ms');
 // A long email is laid out once, at the width it ends at. Our reads in the
