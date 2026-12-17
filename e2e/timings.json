@@ -12,6 +12,7 @@
   "gmail-refresh": 20,
   "header-frame": 11,
   "header-hold": 11,
+  "header-steady": 29,
   "header-unpark": 11,
   "held-bundle": 19,
   "home": 14,
