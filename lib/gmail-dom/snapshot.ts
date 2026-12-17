@@ -262,12 +262,21 @@ export function showSnapshot(
   // (Gmail adds the archived ones when its list comes, QA 2026-12-12).
   const all = opts.ids ?? ((opts.viewAll && viewIds.get(hash)) || idsFor(key, hash));
   const ids = all.slice(0, MAX_ROWS);
-  let rows = ids.map((id) => (key === HOME_KEY && homeSectionsOn() ? fromHome.get(id) : fromSearch.get(id) ?? fromInbox.get(id) ?? fromPage(id))).filter((r): r is HTMLElement => !!r);
-  // Missing clones would show a list that jumps on swap; better none at all.
-  if (!rows.length || rows.length < ids.length) {
+  const clones = ids.map((id) => (key === HOME_KEY && homeSectionsOn() ? fromHome.get(id) : fromSearch.get(id) ?? fromInbox.get(id) ?? fromPage(id)));
+  // A gap in the middle would show a list that jumps on swap; better none at all.
+  // Missing only at the end is fine: after a page load only the inbox's first
+  // page was on screen, and a bundle with older mail on later pages sat blank
+  // on its first visit (QA 2026-12-17, D30). Its newer rows show; Gmail's list
+  // adds the older ones below them, nothing above moves.
+  const have = clones.findIndex((r) => !r);
+  const n = have < 0 ? clones.length : have;
+  const tail = !opts.ids && !opts.viewAll && key !== HOME_KEY && clones.slice(n).every((r) => !r);
+  let rows = (tail ? clones.slice(0, n) : clones).filter((r): r is HTMLElement => !!r);
+  if (!rows.length || rows.length < (tail ? n : ids.length)) {
     dbg('snapshot: ids', ids.length, 'clones', rows.length, 'missing', ids.filter((id) => !fromSearch.get(id) && !fromInbox.get(id)), 'inbox clones', fromInbox.size);
     return false;
   }
+  if (rows.length < ids.length) dbg('snapshot: newest', rows.length, 'of', ids.length, '(older ones not seen since the load)');
   // A label's ids come in inbox order, which isn't date order when the inbox
   // has sections (Multiple Inboxes, Important first). Gmail's search lists by
   // date, so do the same or the rows reshuffle when the real ones swap in.
