@@ -99,14 +99,48 @@ export function capture(hash: string, search: boolean, ours = true): string[] | 
   return ids;
 }
 
+function chainOf(rows: HTMLElement[]) {
+  const table = rows[0]!.closest('table');
+  const main = rows[0]!.closest<HTMLElement>('div[role="main"]');
+  if (!table || !main) return null;
+  const chain: HTMLElement[] = [];
+  for (let el: HTMLElement | null = table; el && el !== main; el = el.parentElement) chain.unshift(el);
+  return { main, chain, box: boxOf(table, chain[0]!) };
+}
+
+/**
+ * The next snapshot stands where the list is now and looks like its rows: the
+ * narrow list beside an open email in the right split. The usual frame is the
+ * full-width list's, and the copy came up 1128px wide in one-line rows over
+ * the email for the whole search (Undo after e on an open email, QA 2026-12-17).
+ * The rows on screen are copied again in this look; a row not on screen (the
+ * one coming back) takes the look's row classes, those every row here has.
+ */
+let frameOnce: { frame: Frame; look: string[]; widths: number[]; at: number } | null = null;
+export function snapshotHereOnce() {
+  const rows = visibleRows();
+  const c = rows.length ? chainOf(rows) : null;
+  if (!c) return;
+  for (const r of rows) {
+    const id = rowId(r);
+    if (id) fromSearch.set(id, cloneRow(r));
+  }
+  const state = new Set(['zE', 'yO', 'x7', 'btb', 'aqw', 'gb-cursor']);
+  const look = [...rows[0]!.classList].filter((k) => !state.has(k) && rows.every((r) => r.classList.contains(k)));
+  // The outer containers hold the email too: the copy is as wide as the
+  // list's own column, each container keeps its width (the split's divider
+  // sets them inline, and a copy drops inline styles).
+  const pane = c.chain.findIndex((el) => !el.querySelector('.Nu.S3'));
+  const width = pane < 0 ? c.box.width : c.chain[pane]!.getBoundingClientRect().width;
+  const widths = c.chain.map((el) => el.getBoundingClientRect().width);
+  frameOnce = { frame: { ...c.box, width, chain: c.chain }, look, widths, at: Date.now() };
+}
+
 function captureFrame(rows: HTMLElement[], ours: boolean) {
   {
-    const table = rows[0]!.closest('table');
-    const main = rows[0]!.closest<HTMLElement>('div[role="main"]');
-    if (!table || !main) return;
-    const chain: HTMLElement[] = [];
-    for (let el: HTMLElement | null = table; el && el !== main; el = el.parentElement) chain.unshift(el);
-    const box = boxOf(table, chain[0]!);
+    const c = chainOf(rows);
+    if (!c) return;
+    const { main, chain, box } = c;
     if (box.top >= main.getBoundingClientRect().top) {
       if (ours || !ourFrame) ourFrame = { ...box, chain };
       if (!ours) gmailFrame = { ...box, chain };
@@ -338,7 +372,9 @@ export function showSnapshot(
   if (held) return true; // a frozen list stays until it is released
   dropSnapshot(false);
   // A frozen copy of one of Gmail's own lists (gmail) goes where that list is.
-  const frame = (opts.gmail && gmailFrame) || ourFrame;
+  const once = frameOnce && Date.now() - frameOnce.at < 3000 ? frameOnce : null;
+  frameOnce = null;
+  const frame = once?.frame ?? ((opts.gmail && gmailFrame) || ourFrame);
   if (!frame) return false;
   const main = document.querySelector<HTMLElement>('div[role="main"]');
   if (!main) return false;
@@ -377,10 +413,11 @@ export function showSnapshot(
   root.inert = true;
   let parent: HTMLElement = root;
   let tbody: HTMLElement | null = null;
-  for (const el of frame.chain) {
+  for (const [i, el] of frame.chain.entries()) {
     const c = el.cloneNode(false) as HTMLElement;
     c.removeAttribute('id');
     c.removeAttribute('style');
+    if (once) c.style.width = `${once.widths[i]}px`;
     parent.append(c);
     parent = c;
     if (el.tagName === 'TABLE') {
@@ -401,7 +438,11 @@ export function showSnapshot(
     }
   }
   if (!tbody) return false;
-  for (const r of rows) tbody.append(r.cloneNode(true));
+  for (const r of rows) {
+    const c = r.cloneNode(true) as HTMLElement;
+    if (once) c.classList.add(...once.look);
+    tbody.append(c);
+  }
   const back = comeBack && comeBack.key === key && Date.now() - comeBack.at < 3000 ? new Set(comeBack.ids) : null;
   comeBack = null;
   const backRows = back ? [...tbody.children].filter((r) => back.has(rowId(r) ?? '')) : [];

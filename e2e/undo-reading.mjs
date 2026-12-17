@@ -36,7 +36,7 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
     // The split shown, not one Gmail keeps hidden from a view drawn before.
     const list = [...document.querySelectorAll('div[role=main] .Nu.tf')].find(l => l.offsetParent);
     const pane = [...document.querySelectorAll('div[role=main] .Nu.S3')].find(p => p.offsetParent);
-    f.push({ t: Math.round(performance.now() - t0), snap: !!snap, names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')), lw: list ? Math.round(list.getBoundingClientRect().width) : 0, email: !!pane?.querySelector('h2.hP') || !!document.getElementById('gb-pane-freeze') });
+    f.push({ t: Math.round(performance.now() - t0), snap: !!snap, names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')), lw: list ? Math.round(list.getBoundingClientRect().width) : 0, rh: !snap ? (rows[0]?.getBoundingClientRect().height ?? 0) : 0, sw: snap ? Math.round(snap.getBoundingClientRect().right) : 0, pl: pane ? Math.round(pane.getBoundingClientRect().left) : 0, two: snap ? (snap.querySelector('tr.zA')?.getBoundingClientRect().height ?? 0) : 0, email: !!pane?.querySelector('h2.hP') || !!document.getElementById('gb-pane-freeze') });
   });
   ro.observe(probe);
   let n = 0;
@@ -70,6 +70,12 @@ const widths = [...new Set(f.map(x => x.lw))];
 const noEmail = f.filter(x => !x.email).map(x => x.t);
 console.log(JSON.stringify({ widths, noEmail: noEmail.length }));
 if (Math.max(...widths) - Math.min(...widths) > 2) console.log(`FAIL the list changed width while Gmail searched (${widths.join(', ')}): the split closed`);
+// The copy stands in the list's column, in the split's row look, not over the email full width (QA 2026-12-17, live).
+const over = f.filter(x => x.snap && x.pl && x.sw > x.pl + 1);
+if (over.length) console.log(`FAIL the copy reaches over the email (right ${over[0].sw} > pane ${over[0].pl}) in ${over.length} frames`);
+const rowH = f.find(x => !x.snap && x.rh)?.rh;
+const flat = f.filter(x => x.snap && rowH && Math.abs(x.two - rowH) > 1);
+if (flat.length) console.log(`FAIL the copy's rows are ${flat[0].two}px high, the list's ${rowH}px`);
 if (noEmail.length) console.log(`FAIL ${noEmail.length} frames with an empty pane (from ${noEmail[0]}ms)`);
 if (end.names.length !== start.names.length) console.log(`FAIL ${end.names.length} rows after Undo, not ${start.names.length}`);
 if (end.names[end.cur] !== name) console.log(`FAIL the cursor is on ${end.names[end.cur]}, not on the conversation back`);
