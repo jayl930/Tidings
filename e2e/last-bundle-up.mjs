@@ -1,0 +1,36 @@
+// Clearing the bottom bundle goes to the bundle just above it, not back up to
+// the first pinned one (Jay 2026-12-17). z still returns to the cleared one.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
+const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
+const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
+await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
+const page = await ctx.newPage();
+const errs = []; page.on('pageerror', e => errs.push(String(e)));
+await page.goto('https://mail.google.com/mail/u/0/#inbox');
+await page.waitForTimeout(2500);
+await page.evaluate(() => { location.hash = '#inbox'; });
+await page.waitForTimeout(3000);
+const buns = () => page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].map(b => ({ name: b.querySelector('.name')?.textContent, home: b.classList.contains('home'), done: b.classList.contains('done'), on: b.classList.contains('on') })));
+const start = (await buns()).filter(b => !b.home && !b.done);
+console.log('start', start.map(b => b.name).join(', '));
+const last = start.at(-1).name, above = start.at(-2).name, first = start[0].name;
+if (above === first) console.log('FAIL fixture needs 3+ bundles to tell "above" from "first"');
+await page.evaluate((n) => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.querySelector('.name')?.textContent === n).click(), last);
+await page.waitForTimeout(1800);
+await page.keyboard.press('ArrowLeft');
+await page.waitForTimeout(300);
+await page.keyboard.press('e');
+await page.waitForTimeout(3500);
+const on = (await buns()).find(b => b.on)?.name;
+console.log('cleared', last, '-> now on', on, '(above:', above + ', first:', first + ')');
+if (on !== above) console.log(`FAIL clearing the bottom bundle went to ${on}, not ${above} just above it`);
+await page.keyboard.press('z');
+await page.waitForTimeout(3500);
+const back = (await buns()).find(b => b.on)?.name;
+console.log('after z on', back);
+if (back !== last) console.log(`FAIL z went to ${back}, not back to ${last}`);
+console.log('errors', errs);
+await ctx.close();
