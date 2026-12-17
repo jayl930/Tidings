@@ -82,11 +82,11 @@ ${A} .G-atb .G-tF > .G-Ni:has([act="20"]) { order: 1; display: flex !important; 
    button's round hover and pressed backdrop reaches 8px past its 20px box
    and was cut flat at the top and bottom (Jay 2026-12-16). */
 ${A} .G-atb .G-tF > :not(:first-child):not(:has([act="20"])) { transform: translateY(var(--gb-acts-y, 0px)); clip-path: inset(var(--gb-acts-clip, -16px) -12px -16px -12px); }
-/* The subject's lines make room for them where they cross its block. */
+/* The subject keeps its whole width: its label chips go on their own line
+   under it, and the chips and the actions always share one line (Jay
+   2026-12-17): the toolbar's line, or lower when a long subject reaches it. */
 ${A} .Nu.S3 ${SUBJECT} { display: flow-root; }
-/* Its label chips on their own line, centred on the actions' line (as on the approved canvas). */
 ${A} .Nu.S3 ${SUBJECT} > h2.hP + *:has(.hN) { display: flex !important; width: max-content; margin-top: var(--gb-chip-dy, 0px) !important; }
-${A} .Nu.S3 ${SUBJECT}::before { content: ''; float: right; width: var(--gb-hf-w, 0px); height: var(--gb-hf-h, 0px); shape-outside: inset(var(--gb-hf-t, 0px) 0 0 0); }
 ${B} .G-atb ${RIGHT} { position: absolute; left: var(--gb-tb-rx, 0px); top: var(--gb-tb-ry, 0px); visibility: hidden; pointer-events: none; }
 `;
 
@@ -263,13 +263,18 @@ function scrolled(pane: HTMLElement, col: HTMLElement) {
   const room = bar ? bar.getBoundingClientRect().top - pane.getBoundingClientRect().top : 0;
   const atb = col.querySelector<HTMLElement>('.G-atb');
   if (!atb) return;
-  setVar(atb, '--gb-acts-y', -st);
+  setVar(atb, '--gb-acts-y', actsDrop - st);
   // Never above -16px: the room a button's round backdrop needs around it.
-  setVar(atb, '--gb-acts-clip', Math.max(-16, st - room));
+  setVar(atb, '--gb-acts-clip', Math.max(-16, st - actsDrop - room));
 }
 
-/** Gap between the actions and the subject's text beside them. */
-const SUBJECT_GAP = 12;
+/**
+ * How far below the toolbar's line the actions sit, to stay on the chips'
+ * line under a subject long enough to reach the toolbar's line (else 0).
+ */
+let actsDrop = 0;
+/** Space between a subject's last line and its chips with no chips (Gmail's chips' own top margin, about). */
+const NO_CHIPS_GAP = 8;
 /** Room the actions leave at the pane's left edge (as the subject's own indent, at least). */
 const PANE_PAD = 24;
 
@@ -339,19 +344,27 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   const subject = s.pane.querySelector<HTMLElement>(SUBJECT);
   const first = leadAction(row);
   if (!subject || !first) return;
-  const hr = subject.getBoundingClientRect();
-  // The actions' icons where they are now (their own box moves with the email's scroll).
-  const ar = first.getBoundingClientRect();
-  const right = hr.right - px - (parseFloat(getComputedStyle(subject).paddingRight) || 0);
-  setVar(subject, '--gb-hf-w', Math.max(0, right - ar.left + SUBJECT_GAP));
-  setVar(subject, '--gb-hf-t', Math.max(0, ar.top - hr.top));
-  setVar(subject, '--gb-hf-h', Math.max(0, ar.bottom - hr.top));
-  // The chips' line goes down to the actions' line (a long subject that wraps keeps them where they are).
   const h2 = subject.querySelector<HTMLElement>(':scope > h2.hP');
-  const chips = h2?.nextElementSibling as HTMLElement | null;
-  if (h2 && chips?.querySelector('.hN')) {
-    const cr = chips.getBoundingClientRect();
-    setVar(subject, '--gb-chip-dy', Math.max(0, ar.top + ar.height / 2 - (h2.getBoundingClientRect().bottom + cr.height / 2)));
+  if (!h2) return;
+  // The actions' line where the toolbar has it: their box moves with the email's scroll and the drop.
+  const ar = first.getBoundingClientRect();
+  const line = ar.top - (actsDrop - st) + ar.height / 2;
+  // The chips' line right under the subject, as Gmail lays it out (no push down).
+  const chips = h2.nextElementSibling as HTMLElement | null;
+  const hasChips = !!chips?.querySelector('.hN');
+  const sub = h2.getBoundingClientRect().bottom + st;
+  let under: number;
+  if (hasChips) {
+    const cr = chips!.getBoundingClientRect();
+    const dy = parseFloat(subject.style.getPropertyValue('--gb-chip-dy')) || 0;
+    under = cr.top + st - dy + cr.height / 2;
+  } else under = sub + NO_CHIPS_GAP + ar.height / 2;
+  // A short subject: the chips come down to the toolbar's line. A long one: the actions go down to the chips.
+  const drop = Math.max(0, Math.round(under - line));
+  if (hasChips) setVar(subject, '--gb-chip-dy', Math.max(0, line - under));
+  if (drop !== actsDrop) {
+    actsDrop = drop;
+    scrolled(s.pane, col);
   }
 }
 
@@ -565,7 +578,7 @@ function clearVars(el: HTMLElement) {
   // On the column, and (see setVar's callers) on our header's slot, Gmail's toolbar and the email's subject block.
   const slot = document.querySelector<HTMLElement>(SLOT);
   for (const x of new Set([el, ...(slot ? [slot] : []), ...el.querySelectorAll<HTMLElement>(`.G-atb, ${SPLIT_PANE} ${SUBJECT}`)])) {
-    for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-rx', '--gb-tb-ry', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-hf-w', '--gb-hf-t', '--gb-hf-h', '--gb-acts-y', '--gb-acts-clip', '--gb-chip-dy']) x.style.removeProperty(n);
+    for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-rx', '--gb-tb-ry', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-acts-y', '--gb-acts-clip', '--gb-chip-dy']) x.style.removeProperty(n);
   }
   for (const b of el.querySelectorAll(`.${TIGHT}`)) b.classList.remove(TIGHT);
   for (const b of el.querySelectorAll(`.${DROP}`)) b.classList.remove(DROP);

@@ -105,12 +105,11 @@ const where = () => page.evaluate(() => {
   const r = (el) => { if (!el || !el.offsetWidth) return null; const b = el.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom) }; };
   const q = (sel) => document.querySelector(`div[role=main] .G-atb ${sel}`);
   const subj = document.querySelector('div[role=main] .Nu.S3 h2.hP')?.parentElement;
-  const before = subj && getComputedStyle(subj, '::before');
   const grp = q('[act="7"]')?.parentElement;
   return {
     select: r(q('.G-tF > :first-child')), refresh: r(q('[act="20"]')), archive: r(q('[act="7"]')), more: r(q('.T-I.nf')),
     bar: r(document.querySelector('div[role=main] .G-atb')), list: r(document.querySelector('div[role=main] .Nr > .Nu.tf')), pane: r(document.querySelector('div[role=main] .Nu.S3')),
-    float: before ? { w: parseFloat(before.width) || 0, h: parseFloat(before.height) || 0 } : null,
+    h2: r(document.querySelector('div[role=main] .Nu.S3 h2.hP')),
     chips: r(document.querySelector('div[role=main] .Nu.S3 h2.hP + .chips')), subj: r(subj),
     clip: grp ? getComputedStyle(grp).clipPath : null,
   };
@@ -125,12 +124,32 @@ if (!w0.archive || !(w0.archive.l >= w0.pane.l) || !(w0.more?.r <= w0.pane.r)) c
 if (!near(w0.archive?.t, w0.refresh?.t)) console.log(`FAIL the email’s actions should be on the toolbar’s line (${w0.archive?.t} vs ${w0.refresh?.t})`);
 // Jay 2026-12-16: ⋮ More ends where Gmail's last icon above the email ends (its icon, 32px in from the pane's edge).
 if (!near(w0.more?.r, w0.pane.r - 32, 1)) console.log(`FAIL ⋮ More should end under Gmail's last icon (${w0.more?.r} vs ${w0.pane.r - 32})`);
-if (!(w0.float?.w > 0 && w0.float?.h > 0)) console.log('FAIL the subject should make room for the actions');
 // As on the approved canvas: the label chips on their own line, centred on the actions' line,
 // and the room kept for the actions no taller than their icons (no empty band above the email).
 const mid = (x) => x && (x.t + x.b) / 2;
 if (!near(mid(w0.chips), mid(w0.archive), 1.5)) console.log(`FAIL the label chips should be on the actions' line (${mid(w0.chips)} vs ${mid(w0.archive)})`);
-if (!(w0.subj && w0.subj.t + w0.float.h <= w0.archive.b + 1)) console.log(`FAIL the room made for the actions should end with their line, not the toolbar's (${w0.subj?.t} + ${w0.float?.h} vs ${w0.archive.b})`);
+if (!(w0.h2 && w0.h2.b <= w0.archive.t)) console.log(`FAIL the subject should end above the actions (${w0.h2?.b} vs ${w0.archive?.t})`);
+// Jay 2026-12-17 (pick A): a subject long enough to wrap onto the toolbar's line
+// keeps its whole width; the chips go under it and the actions come down with
+// them, on one line (they stayed on the toolbar's line, between the two).
+const h2 = page.locator('div[role=main] .Nu.S3 h2.hP');
+const shortSubject = await h2.evaluate((e) => e.textContent);
+await h2.evaluate((e) => { e.style.fontSize = '22px'; e.style.lineHeight = '28px'; e.textContent = 'Re: '.concat('a long subject that wraps '.repeat(12)); });
+await page.evaluate(() => dispatchEvent(new Event('resize')));
+await page.waitForTimeout(300);
+const wl = await where();
+console.log('long subject', JSON.stringify({ h2: wl.h2, chips: wl.chips, archive: wl.archive, refresh: wl.refresh }));
+if (!(wl.h2 && wl.h2.b - wl.h2.t > 40)) console.log('FAIL the test subject should wrap');
+if (!(wl.h2 && wl.archive && wl.h2.b <= wl.archive.t)) console.log(`FAIL a long subject should end above the actions (${wl.h2?.b} vs ${wl.archive?.t})`);
+if (!near(mid(wl.chips), mid(wl.archive), 1.5)) console.log(`FAIL with a long subject the chips and the actions should share a line (${mid(wl.chips)} vs ${mid(wl.archive)})`);
+if (!(wl.chips && wl.h2 && wl.chips.t - wl.h2.b < 24)) console.log(`FAIL with a long subject the chips should sit right under it (${wl.h2?.b} -> ${wl.chips?.t})`);
+if (!(wl.h2 && wl.subj && wl.h2.r - wl.subj.r > -40)) console.log('FAIL a long subject should keep its whole width');
+if (!near(wl.refresh?.t, w0.refresh.t)) console.log('FAIL the list’s toolbar should not move for a long subject');
+await h2.evaluate((e, t) => { e.style.fontSize = ''; e.style.lineHeight = ''; e.textContent = t; }, shortSubject);
+await page.evaluate(() => dispatchEvent(new Event('resize')));
+await page.waitForTimeout(300);
+const wb = await where();
+if (!near(wb.archive?.t, w0.archive.t) || !near(mid(wb.chips), mid(wb.archive), 1.5)) console.log(`FAIL back to a short subject the actions and chips should be on the toolbar's line again (${wb.archive?.t} vs ${w0.archive.t})`);
 const pane = page.locator('div[role=main] .Nu.S3');
 await pane.evaluate((p) => { p.scrollTop = 40; });
 await page.waitForTimeout(150);
