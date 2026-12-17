@@ -12,7 +12,7 @@ import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, holdSnapshot, noteFrame, showSnapshot, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, holdSnapshot, nextSnapshotBringsBack, noteFrame, onSwap, showSnapshot, snapshotUp } from './snapshot';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
 import { bundleQuery, endPreview, flushPending, go, labelTerm, listWidened, noteWidened, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
@@ -172,7 +172,9 @@ function markNav(to = location.hash) {
   const key = keyForHash(to);
   // The snapshot stands in for a list. A hash that opens a conversation shows
   // the email (or a list we can't see under it): never draw rows over that.
-  if (key && (threadInHash(to) || emailOpen())) dbg('no snapshot for', key, ': a conversation is open');
+  const splitBack = backInSplit && Date.now() - backInSplit < 1000 && !!splitPane();
+  backInSplit = 0;
+  if (key && (threadInHash(to) || (emailOpen() && !splitBack))) dbg('no snapshot for', key, ': a conversation is open');
   else if (key && showSnapshot(key, here)) {
     dbg('snapshot for', key);
     // Its header and place in the panel change with its rows, in this frame:
@@ -198,6 +200,8 @@ function markNav(to = location.hash) {
 }
 
 let rescan: () => void = () => {};
+/** Undo while reading in the right split: the list beside the email gets its snapshot too. */
+let backInSplit = 0;
 
 function showView(key: string | null, all: string | null) {
   batch(() => {
@@ -273,8 +277,8 @@ function read() {
   const rowsVisible = visibleRows().length > 0;
   const key = keyForHash();
   markNav();
+  const navBefore = navAt;
   const stale = viewIsStale();
-  const listBefore = lastList;
   batch(() => {
     if (!open && readerOpen.peek()) railOverride.value = false;
     readerOpen.value = open;
@@ -311,10 +315,9 @@ function read() {
       // Otherwise Gmail is still loading: keep the last counts.
     }
   });
-  // Gmail was sent on from this read (a bundle's search that adds missed mail):
-  // what was read here is the list before it. Read again; taken as the new
-  // list, its snapshot went down at once and the list sat blank (QA 2026-12-17).
-  if (lastList !== listBefore) return rescan();
+  // This read sent Gmail to a new list (a search again after Undo): what it read is the old one.
+  // Taken as the new list's, the snapshot just put up went at once and the list was blank (QA 2026-12-17, E2).
+  if (navAt !== navBefore) return;
   // Not over the previous list's rows: they are not Home's (first load, 2026-12-12).
   if (!(stale && key === HOME_KEY)) syncHome();
   const ready = !stale && (rowsVisible || open || gmailSaysNoResults());
@@ -335,7 +338,8 @@ function read() {
     dbg('blank list: snapshot for', key);
   }
   // An open email is never under a snapshot: take one down at once, stale list or not.
-  checkSwap(ready || open);
+  // In the right split the email sits beside the list, not over it (a snapshot there is the list after Undo).
+  checkSwap(ready || (open && !splitPane()));
   if (ready && rowsVisible && !open) {
     if (key) noteFrame();
     captureSoon(listHash(), !isInboxView(), ourList(listHash()));
@@ -464,11 +468,19 @@ function dropGone(rows: { id: string | null }[]) {
   if (kept.length !== inboxRows.peek().length) {
     dbg('left the list (archived here)', gone.length);
     lastDropped = { rows: inboxRows.peek().filter((r) => r.id && goneSet.has(r.id)), at: Date.now() };
+    noteDroppedPlaces(inboxRows.peek(), goneSet);
     inboxRows.value = kept;
   }
 }
 
 let lastDropped: { rows: RowData[]; at: number } | null = null;
+/** Where each dropped conversation stood in the inbox, so Undo puts it back there, not last. */
+const droppedAt = new Map<string, number>();
+function noteDroppedPlaces(rows: RowData[], gone: Set<string>) {
+  rows.forEach((r, i) => {
+    if (r.id && gone.has(r.id)) droppedAt.set(r.id, i);
+  });
+}
 /** Conversations Undo brought back, and when. */
 const undoneAt = new Map<string, number>();
 const UNDONE_MS = 60_000;
@@ -482,7 +494,7 @@ const researched = new Set<string>();
  * list), once per Undo. Per Undo, not per conversation: the same one archived
  * and brought back a second time stayed out of the list (QA 2026-12-14, D37).
  */
-function researchOnce(key: string, ids: string[]) {
+function researchOnce(key: string, ids: string[], reopen = false) {
   const tag = key + '|' + ids.map((id) => id + '@' + undoneAt.get(id)).join(',');
   if (researched.has(tag)) return;
   researched.add(tag);
@@ -490,7 +502,62 @@ function researchOnce(key: string, ids: string[]) {
   if (!b) return;
   const h = searchHash(b.query);
   dbg('undo: search again for', ids.length, 'conversation(s) back from Undo');
-  go(location.hash === h ? h + '+' : h);
+  // The snapshot shows them back at once, in their places, while Gmail searches.
+  nextSnapshotBringsBack(key, ids);
+  cursorToReturned(ids, reopen);
+  if (reopen) backInSplit = Date.now();
+  go(listHash() === h ? h + '+' : h);
+}
+
+/*
+ * The real list replaced the snapshot: Gmail's cursor goes to the
+ * conversation that came back, as the snapshot showed it (it went to the
+ * row below, QA 2026-12-17 E2).
+ */
+function cursorToReturned(ids: string[], reopen: boolean) {
+  const want = new Set(ids);
+  const off = onSwap(() => {
+    off();
+    const rows = readVisibleRows();
+    const to = rows.findIndex((r) => r.id && want.has(r.id));
+    // j with an email in the pane opens each one on the way: only with the pane empty.
+    if (to < 0 || emailOpen()) return dbg('undo: cursor left where Gmail put it', to, emailOpen());
+    const had = rows.findIndex((r) => r.el.classList.contains('btb'));
+    if (had < 0) sendPageKey('j', 'KeyJ', 74, false, 'body'); // no cursor yet: j puts one on the first row
+    const delta = to - Math.max(had, 0);
+    for (let k = 0; k < Math.abs(delta); k++) {
+      if (delta > 0) sendPageKey('j', 'KeyJ', 74, false, 'body');
+      else sendPageKey('k', 'KeyK', 75, false, 'body');
+    }
+    if (delta) dbg('undo: cursor to the conversation back', delta);
+    // It was archived from the right split while being read: it opens there again.
+    if (reopen) {
+      sendPageKey('o', 'KeyO', 79, false, 'body');
+      dbg('undo: the email archived while reading opens again');
+    }
+  });
+  setTimeout(off, 6000);
+}
+
+/*
+ * Gmail's Undo was done. A bundle list doesn't show the conversations it put
+ * back (Gmail never searches again), so search again now, under a snapshot
+ * that shows them coming back. It waited for the next read of the list
+ * (~1s) and showed nothing meanwhile (QA 2026-12-17, D5).
+ */
+export function bringBackAfterUndo(ids: string[]) {
+  const key = activeKey.peek();
+  // Reading in the right split (QA 2026-12-17, E1): the list beside the email kept 15 of 16 until the email closed.
+  const reading = emailOpen();
+  if (reading && !splitPane()) return;
+  if (!ids.length || !key || key === HOME_KEY || allKey.peek() || isInboxView()) return;
+  const shown = new Set(readVisibleRows().map((r) => r.id));
+  const s = settings.peek();
+  const mine = inboxRows
+    .peek()
+    .filter((r) => r.id && ids.includes(r.id) && !shown.has(r.id))
+    .filter((r) => (key === NO_LABEL_KEY ? !r.labels.some((l) => !s.hidden.includes(l)) : r.labels.some((l) => 'label:' + l === key || (s.nested === 'parent' && key.startsWith('label:') && l.startsWith(key.slice(6) + '/')))));
+  if (mine.length) researchOnce(key, mine.map((r) => r.id!), reading);
 }
 let lastBundle: string | null = null;
 
@@ -513,6 +580,7 @@ function dropIds(ids: string[], key: string | null = null) {
   const now = rows.filter((r) => r.id && goneSet.has(r.id) && !earlier.some((x) => x.id === r.id));
   if (!earlier.length && !now.length) return;
   lastDropped = { rows: [...earlier, ...now], at: Date.now() };
+  noteDroppedPlaces(rows, goneSet);
   lastBundle = key;
   // Counts read inside a bundle win over the inbox snapshot: take these off them too.
   const lc = { ...liveCounts.peek() };
@@ -586,15 +654,20 @@ export function noteLabelChange(ids: string[], label: string, on: boolean) {
  * Gmail's Undo (z, or the toast's Undo link) puts archived conversations
  * back. Put them back in our inbox snapshot too, so their bundles return.
  */
-export function restoreDropped() {
-  if (!lastDropped || Date.now() - lastDropped.at > 30000) return;
+export function restoreDropped(): string[] {
+  if (!lastDropped || Date.now() - lastDropped.at > 30000) return [];
   const have = new Set(inboxRows.peek().map((r) => r.id));
   const back = lastDropped.rows.filter((r) => !have.has(r.id));
   for (const r of lastDropped.rows) if (r.id) undoneAt.set(r.id, Date.now());
+  const all = lastDropped.rows.map((r) => r.id!).filter(Boolean);
   lastDropped = null;
-  if (!back.length) return;
+  if (!back.length) return all;
   dbg('undo: back in the inbox', back.length);
-  inboxRows.value = [...inboxRows.peek(), ...back];
+  const next = [...inboxRows.peek()];
+  for (const r of [...back].sort((a, b) => (droppedAt.get(a.id!) ?? 1e9) - (droppedAt.get(b.id!) ?? 1e9))) {
+    next.splice(Math.min(droppedAt.get(r.id!) ?? next.length, next.length), 0, r);
+  }
+  inboxRows.value = next;
   // The bundle we left shows its mail again.
   const lc = { ...liveCounts.peek() };
   for (const r of back) {
@@ -603,6 +676,7 @@ export function restoreDropped() {
   }
   if (lastBundle) delete lc[lastBundle];
   liveCounts.value = lc;
+  return all;
 }
 
 /*

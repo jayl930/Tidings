@@ -263,6 +263,21 @@ export function coverToolbar(): () => void {
 
 let target: string | null = null;
 let shownAt = 0;
+/** Gmail's list may not replace the snapshot before this (a row's return motion is still playing). */
+let keepUntil = 0;
+
+/*
+ * Undo brought conversations back that Gmail's search list won't show until
+ * it searches again. The next snapshot of that bundle shows them coming back
+ * where they were: the reverse of the row's slide out (lib/keys/rowOut), the
+ * rows below making room, Gmail's cursor on the first one.
+ */
+let comeBack: { key: string; ids: string[]; at: number } | null = null;
+export function nextSnapshotBringsBack(key: string, ids: string[]) {
+  comeBack = { key, ids, at: Date.now() };
+}
+const BACK_IN = 240;
+const MAKE_ROOM = 200;
 const swapListeners = new Set<() => void>();
 
 /** A snapshot is standing in for Gmail's list. */
@@ -291,9 +306,13 @@ body.${COVER} div[role="main"]:not(#${COVER_ID}):not(#gb-snap-tb) [gh="tm"] { vi
 body.gb-snap div.sq:has(.GOJTSe) { visibility: hidden !important; }
 #gb-snap.rise tr.zA { animation: gb-rise 260ms cubic-bezier(.2,0,0,1) both; }
 ${rise}
+@keyframes gb-back-in { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+@keyframes gb-make-room { from { transform: translateY(var(--gb-room, 0px)); } to { transform: none; } }
+#gb-snap tr.zA[data-gb-back] { animation: gb-back-in ${BACK_IN}ms cubic-bezier(.2,0,0,1) 60ms both; }
+#gb-snap tr.zA[data-gb-room] { animation: gb-make-room ${MAKE_ROOM}ms cubic-bezier(.2,0,0,1) both; }
 @media (prefers-reduced-motion: reduce) { #gb-snap-tb { position: fixed; z-index: 4; pointer-events: none; overflow: hidden; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
 body.gb-snap [gh="tm"] { visibility: hidden !important; }
-#gb-snap.rise tr.zA { animation: none; } }`;
+#gb-snap.rise tr.zA, #gb-snap tr.zA[data-gb-back], #gb-snap tr.zA[data-gb-room] { animation: none; } }`;
   document.head.append(st);
 }
 
@@ -373,12 +392,26 @@ export function showSnapshot(
   }
   if (!tbody) return false;
   for (const r of rows) tbody.append(r.cloneNode(true));
-  // Gmail puts its cursor on the first row of a new list.
-  tbody.firstElementChild?.classList.add('btb');
+  const back = comeBack && comeBack.key === key && Date.now() - comeBack.at < 3000 ? new Set(comeBack.ids) : null;
+  comeBack = null;
+  const backRows = back ? [...tbody.children].filter((r) => back.has(rowId(r) ?? '')) : [];
+  // Gmail puts its cursor on the first row of a new list; a row back from Undo takes it.
+  (backRows[0] ?? tbody.firstElementChild)?.classList.add('btb');
+  keepUntil = 0;
+  if (backRows.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const first = backRows[0]!;
+    for (const r of backRows) r.setAttribute('data-gb-back', '');
+    // Every row after the first one back was a row higher before: it glides down to make room.
+    const after = [...tbody.children].slice([...tbody.children].indexOf(first) + 1).filter((r) => !back!.has(rowId(r) ?? ''));
+    for (const r of after) r.setAttribute('data-gb-room', '');
+    keepUntil = Date.now() + BACK_IN + 60;
+  }
   const m = main.getBoundingClientRect();
   Object.assign(root.style, { left: `${frame.left}px`, top: `${frame.top}px`, width: `${frame.width}px`, height: `${Math.max(0, m.bottom - frame.top)}px` });
   if (opts.rise) root.classList.add('rise');
   document.body.append(root);
+  // Measured before the first paint, so the rows below start where they were.
+  if (backRows.length && keepUntil) root.style.setProperty('--gb-room', `${-Math.round(backRows[0]!.getBoundingClientRect().height * backRows.length)}px`);
   bar = toolbarCopy(ids.length, all.length);
   if (bar) document.body.append(bar);
   document.body.classList.add('gb-snap');
@@ -445,6 +478,7 @@ export function dropSnapshot(swapped = true) {
 export function checkSwap(listReady: boolean) {
   if (!overlay || held) return;
   if ((activeKey.peek() ?? allKey.peek()) !== target) return dropSnapshot(false);
+  if (listReady && Date.now() < keepUntil) return; // the return motion ends first (the next read swaps)
   if (listReady || Date.now() - shownAt > 5000) dropSnapshot(true);
 }
 
