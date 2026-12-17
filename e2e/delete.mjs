@@ -43,9 +43,24 @@ await page.waitForTimeout(1600);
 console.log('after panel d: hash', await page.evaluate(() => decodeURIComponent(location.hash)), await panel());
 if (/Newsletters=/.test(await panel())) console.log('FAIL Newsletters still in the panel after d');
 // 4) d again in the panel: the next bundle goes too
+const before4 = await panel();
 await page.keyboard.press('d');
 await page.waitForTimeout(3500);
 console.log('panel d again: hash', await page.evaluate(() => decodeURIComponent(location.hash)), await panel(), 'focus', await page.evaluate(() => document.activeElement.tagName));
+if ((await panel()) === before4) console.log('FAIL d again in the panel trashed nothing');
+if (tabs() !== tabs0) console.log('FAIL: d opened a new tab');
+// 5) d in the panel on a bundle that still has rows (Jay 2026-12-17: nothing happened live;
+// the list's d took the key before the panel saw it).
+await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('No label')).click());
+await page.waitForTimeout(2500);
+const workRows = await page.evaluate(() => document.querySelectorAll('div[role="main"]:not([id]) tr.zA').length);
+await page.keyboard.press('ArrowLeft');
+await page.waitForTimeout(300);
+await page.keyboard.press('d');
+await page.waitForTimeout(3500);
+console.log('panel d on No label (' + workRows + ' rows): hash', await page.evaluate(() => decodeURIComponent(location.hash)), await panel());
+if (!workRows) console.log('FAIL test setup: No label had no rows');
+if (/No label=/.test(await panel())) console.log('FAIL d in the panel did not trash the No label bundle');
 if (tabs() !== tabs0) console.log('FAIL: d opened a new tab');
 console.log('errors', errs);
 await ctx.close();
