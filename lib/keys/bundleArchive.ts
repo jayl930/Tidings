@@ -11,6 +11,7 @@ import { visibleRows } from '../gmail-dom/selectors';
 import { isInboxView, keyForHash, listLoading, markArchived, undoToast } from '../gmail-dom/watch';
 import { readVisibleRows } from '../gmail-dom/rows';
 import { sendPageKey } from '../probe/observe';
+import { holdToolbarUntil } from './rowOut';
 import { activeKey, bundles, heldView, leaving, prefs } from '../state';
 import { dbg } from '../debug';
 import { dropSnapshot, onSwap, riseSnapshot, snapshotUp } from '../gmail-dom/snapshot';
@@ -368,6 +369,15 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
     // Select while the rows slide out: they are already fading, so Gmail's
     // ticks never show, and the wait for select-all overlaps the motion.
     const out = rowsOut(rows);
+    // Gmail's toolbar keeps its look while every row is ticked for Gmail (Jay 2026-12-17).
+    if (!rows.some(checked)) {
+      let seen = false;
+      holdToolbarUntil(() => {
+        const t = visibleRows().some(checked);
+        if (t) seen = true;
+        return seen ? !t : !busy;
+      }, 8000);
+    }
     if (rows.some(checked)) {
       sendPageKey('*', 'Digit8', 56, true);
       sendPageKey('n', 'KeyN', 78);
