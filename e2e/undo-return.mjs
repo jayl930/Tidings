@@ -14,9 +14,11 @@ closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
+if (process.env.DBGLOG) page.on('console', m => { if (/undo|snapshot/i.test(m.text())) console.log('   ', m.text().slice(0, 150)); });
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
 // Gmail takes a while to search: the list is empty meanwhile (as live).
 await page.evaluate(() => { localStorage.setItem('fake-more-news', '5'); localStorage.setItem('fake-route-delay', '600'); });
+if (process.env.DBGLOG) await page.evaluate(() => localStorage.setItem('gb-debug', '1'));
 await page.reload();
 await page.waitForTimeout(4500);
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());

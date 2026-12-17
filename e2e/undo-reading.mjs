@@ -33,7 +33,8 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
   const ro = new ResizeObserver(() => {
     const snap = document.getElementById('gb-snap');
     const rows = snap ? [...snap.querySelectorAll('tr.zA')] : [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent && r.style.display !== 'none');
-    f.push({ t: Math.round(performance.now() - t0), snap: !!snap, names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')) });
+    const list = document.querySelector('div[role=main] .Nu.tf');
+    f.push({ t: Math.round(performance.now() - t0), snap: !!snap, names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')), lw: list ? Math.round(list.getBoundingClientRect().width) : 0, email: !!document.querySelector('div[role=main] .Nu.S3 h2.hP') || !!document.getElementById('gb-pane-freeze') });
   });
   ro.observe(probe);
   let n = 0;
@@ -62,6 +63,12 @@ if (reading.shown !== name) console.log('FAIL → did not open the email');
 if (after.names.includes(name) || after.shown === name) console.log('FAIL e did not archive the open email');
 if (!firstBack || firstBack.t > 250) console.log(`FAIL the conversation was not back in the list at once (${firstBack?.t}ms)`);
 if (blank) console.log(`FAIL ${blank} frames with no rows`);
+// The split stays as it is: the list keeps its width and an email (or its still copy) is always in the pane.
+const widths = [...new Set(f.map(x => x.lw))];
+const noEmail = f.filter(x => !x.email).map(x => x.t);
+console.log(JSON.stringify({ widths, noEmail: noEmail.length }));
+if (Math.max(...widths) - Math.min(...widths) > 2) console.log(`FAIL the list changed width while Gmail searched (${widths.join(', ')}): the split closed`);
+if (noEmail.length) console.log(`FAIL ${noEmail.length} frames with an empty pane (from ${noEmail[0]}ms)`);
 if (end.names.length !== start.names.length) console.log(`FAIL ${end.names.length} rows after Undo, not ${start.names.length}`);
 if (end.names[end.cur] !== name) console.log(`FAIL the cursor is on ${end.names[end.cur]}, not on the conversation back`);
 if (end.shown !== name) console.log(`FAIL the pane shows ${end.shown}, not the email that came back`);

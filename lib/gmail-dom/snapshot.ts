@@ -276,6 +276,15 @@ let comeBack: { key: string; ids: string[]; at: number } | null = null;
 export function nextSnapshotBringsBack(key: string, ids: string[]) {
   comeBack = { key, ids, at: Date.now() };
 }
+/*
+ * Asked before Gmail's list replaces the snapshot: false keeps the snapshot
+ * up a little longer (Gmail's cursor is still on its way to the row the
+ * snapshot shows it on; it showed on the first row for a frame, live 12-17).
+ */
+let gate: { ok: () => boolean; until: number } | null = null;
+export function gateSwap(ok: () => boolean, ms: number) {
+  gate = { ok, until: Date.now() + ms };
+}
 const BACK_IN = 240;
 const MAKE_ROOM = 200;
 const swapListeners = new Set<() => void>();
@@ -451,6 +460,7 @@ export function moveSnapshotCursor(key: string) {
 export function dropSnapshot(swapped = true) {
   held = false;
   if (!overlay) return;
+  if (!swapped) gate = null;
   overlay.remove();
   overlay = null;
   bar?.remove();
@@ -470,6 +480,10 @@ export function checkSwap(listReady: boolean) {
   if (!overlay || held) return;
   if ((activeKey.peek() ?? allKey.peek()) !== target) return dropSnapshot(false);
   if (listReady && Date.now() < keepUntil) return; // the return motion ends first (the next read swaps)
+  if (listReady && gate) {
+    if (Date.now() < gate.until && !gate.ok()) return;
+    gate = null;
+  }
   if (listReady || Date.now() - shownAt > 5000) dropSnapshot(true);
 }
 

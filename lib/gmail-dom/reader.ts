@@ -163,12 +163,31 @@ export function notePick() {
  * Whether the reader should count as open. `raw` is what the page shows now,
  * `wasOpen` what we showed last. Calls `wake` when a hold runs out.
  */
+/*
+ * Undo while reading: Gmail searches the list again, empties the pane and
+ * rebuilds the split (~1.5s), then the email that came back opens. The
+ * reader stays as it is all that time (QA 2026-12-17, E1: the split closed
+ * and opened again).
+ */
+let holdTill = -Infinity;
+export function holdReaderFor(ms: number) {
+  holdTill = performance.now() + ms;
+}
+export function releaseReaderHold() {
+  holdTill = -Infinity;
+}
+export const readerHeldLong = () => performance.now() < holdTill;
+
 export function holdReader(raw: boolean, wasOpen: boolean, wake: () => void): { open: boolean; held: boolean } {
   const now = performance.now();
   clearTimeout(holdTimer);
   if (raw) {
     emptySince = null;
     return { open: true, held: false };
+  }
+  if (wasOpen && now < holdTill) {
+    holdTimer = setTimeout(wake, holdTill - now + 30);
+    return { open: true, held: true };
   }
   if (!wasOpen || !splitPane()) {
     emptySince = null;
