@@ -213,9 +213,18 @@ export function homeBundle(s: BundleSettings, last?: { total: number; unread: nu
   };
 }
 
+/**
+ * Where auto-advance looks after the bundle at `i` is cleared: the bundles
+ * below it, top to bottom, then the ones above it, nearest first. Clearing
+ * the bottom bundle goes to the one just above it, not back to the first
+ * pinned one at the top (Jay 2026-12-17).
+ */
+export function advanceOrder<T>(list: T[], i: number): T[] {
+  return [...list.slice(i + 1), ...list.slice(0, Math.max(i, 0)).reverse()];
+}
+
 /** The next bundle after `key` that still has mail, for auto-advance. */
 export function nextWithMail(list: Bundle[], key: string): Bundle | undefined {
   const i = list.findIndex((b) => b.key === key);
-  const rest = [...list.slice(i + 1), ...list.slice(0, Math.max(i, 0))];
-  return rest.find((b) => b.kind !== 'home' && !b.done);
+  return advanceOrder(list, i).find((b) => b.kind !== 'home' && !b.done);
 }

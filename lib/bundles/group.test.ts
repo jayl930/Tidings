@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, groupRows, homeQuery, nextWithMail, splitPath, type RowData } from './group';
+import { advanceOrder, DEFAULT_SETTINGS, groupRows, homeQuery, nextWithMail, splitPath, type RowData } from './group';
 import { bundleQuery, hyphenLabel, searchHash } from '../gmail-dom/nav';
 
 const row = (labels: string[], o: Partial<RowData> = {}): RowData => ({
@@ -108,10 +108,16 @@ describe('queries', () => {
 });
 
 describe('nextWithMail', () => {
-  it('skips done bundles and wraps around', () => {
-    const b = groupRows([row(['A']), row(['B']), row(['C'])], { ...DEFAULT_SETTINGS, pinned: ['Z'], showNoLabel: false });
-    // order: Z (done, pinned), A, B, C
-    expect(nextWithMail(b, 'label:C')?.name).toBe('A');
+  it('goes down, then past the bottom to the nearest bundle above', () => {
+    const b = groupRows([row(['P']), row(['A']), row(['B']), row(['C'])], { ...DEFAULT_SETTINGS, pinned: ['P', 'Z'], showNoLabel: false });
+    // order: P (pinned), Z (done, pinned), A, B, C
     expect(nextWithMail(b, 'label:A')?.name).toBe('B');
+    expect(nextWithMail(b, 'label:C')?.name).toBe('B'); // the last one: up to B, not back to P
+    expect(nextWithMail(b, 'label:B')?.name).toBe('C');
+  });
+  it('advanceOrder: below first, then above, nearest first', () => {
+    expect(advanceOrder(['a', 'b', 'c', 'd'], 3)).toEqual(['c', 'b', 'a']);
+    expect(advanceOrder(['a', 'b', 'c', 'd'], 1)).toEqual(['c', 'd', 'a']);
+    expect(advanceOrder(['a', 'b'], -1)).toEqual(['a', 'b']);
   });
 });
