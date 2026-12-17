@@ -14,7 +14,7 @@ const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 if (process.env.DBGLOG) page.on('console', m => { if (/undo|snapshot|key/i.test(m.text())) console.log('   ', m.text().slice(0, 150)); });
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
-await page.evaluate((dbg) => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-split-read', '1'); localStorage.setItem('fake-more-news', '5'); localStorage.setItem('fake-route-delay', '600'); if (dbg) localStorage.setItem('gb-debug', '1'); }, !!process.env.DBGLOG);
+await page.evaluate((dbg) => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-split-read', '1'); localStorage.setItem('fake-more-news', '5'); localStorage.setItem('fake-route-delay', '1700'); if (dbg) localStorage.setItem('gb-debug', '1'); }, !!process.env.DBGLOG);
 await page.reload();
 await page.waitForTimeout(4500);
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
@@ -22,7 +22,7 @@ await page.waitForTimeout(3800);
 
 const state = () => page.evaluate(() => {
   const rows = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent && r.style.display !== 'none');
-  return { names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')), cur: rows.findIndex(r => r.classList.contains('btb')), shown: document.querySelector('div[role=main] .Nu.S3 h2.hP')?.textContent ?? null };
+  return { names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')), cur: rows.findIndex(r => r.classList.contains('btb')), shown: [...document.querySelectorAll('div[role=main] .Nu.S3')].find(p => p.offsetParent)?.querySelector('h2.hP')?.textContent ?? null };
 });
 const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
   const f = [];
@@ -33,8 +33,10 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
   const ro = new ResizeObserver(() => {
     const snap = document.getElementById('gb-snap');
     const rows = snap ? [...snap.querySelectorAll('tr.zA')] : [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent && r.style.display !== 'none');
-    const list = document.querySelector('div[role=main] .Nu.tf');
-    f.push({ t: Math.round(performance.now() - t0), snap: !!snap, names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')), lw: list ? Math.round(list.getBoundingClientRect().width) : 0, email: !!document.querySelector('div[role=main] .Nu.S3 h2.hP') || !!document.getElementById('gb-pane-freeze') });
+    // The split shown, not one Gmail keeps hidden from a view drawn before.
+    const list = [...document.querySelectorAll('div[role=main] .Nu.tf')].find(l => l.offsetParent);
+    const pane = [...document.querySelectorAll('div[role=main] .Nu.S3')].find(p => p.offsetParent);
+    f.push({ t: Math.round(performance.now() - t0), snap: !!snap, names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')), lw: list ? Math.round(list.getBoundingClientRect().width) : 0, email: !!pane?.querySelector('h2.hP') || !!document.getElementById('gb-pane-freeze') });
   });
   ro.observe(probe);
   let n = 0;
@@ -51,10 +53,10 @@ const reading = await state();
 await page.keyboard.press('e');
 await page.waitForTimeout(1200);
 const after = await state();
-const rec = sample(1500);
+const rec = sample(2800);
 await page.keyboard.press('z');
 const f = await rec;
-await page.waitForTimeout(800);
+await page.waitForTimeout(1000);
 const end = await state();
 const firstBack = f.find(x => x.names.includes(name));
 const blank = f.filter(x => !x.names.length).length;

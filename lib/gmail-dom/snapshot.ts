@@ -281,9 +281,10 @@ export function nextSnapshotBringsBack(key: string, ids: string[]) {
  * up a little longer (Gmail's cursor is still on its way to the row the
  * snapshot shows it on; it showed on the first row for a frame, live 12-17).
  */
-let gate: { ok: () => boolean; until: number } | null = null;
+let gate: { ok: () => boolean; ms: number; until: number; set: number } | null = null;
 export function gateSwap(ok: () => boolean, ms: number) {
-  gate = { ok, until: Date.now() + ms };
+  // The wait counts from when Gmail's list is in (a search took 1.7s live), not from now.
+  gate = { ok, ms, until: 0, set: Date.now() };
 }
 const BACK_IN = 240;
 const MAKE_ROOM = 200;
@@ -489,7 +490,9 @@ export function checkSwap(listReady: boolean) {
   if (!overlay || held) return;
   if ((activeKey.peek() ?? allKey.peek()) !== target) return dropSnapshot(false);
   if (listReady && Date.now() < keepUntil) return; // the return motion ends first (the next read swaps)
+  if (gate && Date.now() - gate.set > 8000) gate = null; // for a list that never came
   if (listReady && gate) {
+    gate.until ||= Date.now() + gate.ms;
     if (Date.now() < gate.until && !gate.ok()) return;
     gate = null;
   }

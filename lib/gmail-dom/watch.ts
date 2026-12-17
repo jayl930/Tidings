@@ -6,7 +6,7 @@ import { dbg, lap, lapStart, laps } from '../debug';
  */
 import { batch } from '@preact/signals';
 import { visibleRows } from './selectors';
-import { closeReopened, emailOpen, emailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
+import { closeReopened, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
@@ -544,7 +544,7 @@ function cursorToReturned(ids: string[], reopen: boolean) {
   gateSwap(() => {
     const { to, had } = where();
     // j with an email in the pane opens each one on the way: only with the pane empty.
-    if (to < 0 || emailPane() || had === to) return true;
+    if (to < 0 || shownEmailPane() || had === to) return true;
     if (!sent) {
       sent = true;
       if (had < 0) sendPageKey('j', 'KeyJ', 74, false, 'body'); // no cursor yet: j puts one on the first row
@@ -560,7 +560,7 @@ function cursorToReturned(ids: string[], reopen: boolean) {
   const off = onSwap(() => {
     off();
     const { to, had } = where();
-    if (!reopen || to < 0 || had !== to || emailPane()) {
+    if (!reopen || to < 0 || had !== to || shownEmailPane()) {
       if (reopen) dbg('undo: the email does not open again', to, had);
       return done();
     }
