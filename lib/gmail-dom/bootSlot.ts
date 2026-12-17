@@ -73,6 +73,23 @@ export function applySlotLook(el: HTMLElement, look: SlotLook) {
   s.setProperty('border-radius', '16px 0 0 16px');
 }
 
+/*
+ * Gmail draws its main column (div.bkK, with the list's toolbar and the empty
+ * reading pane) a few frames before the main area inside it exists, and those
+ * frames painted it full width: waiting for the main area, the slot came
+ * 0.4s late and the column still jumped 192px (live, 1.0.201). So the column
+ * counts by itself too: beside the left navigation in Gmail's flex row.
+ */
+function earlyColumn(): { column: HTMLElement; row: HTMLElement } | null {
+  const column = document.querySelector<HTMLElement>('div.bkK');
+  const row = column?.parentElement;
+  if (!column || !row || row === document.body) return null;
+  const cs = getComputedStyle(row);
+  if (!cs.display.includes('flex') || cs.flexDirection.startsWith('column')) return null;
+  const nav = [...row.querySelectorAll('[role="navigation"]')].some((n) => !column.contains(n));
+  return nav ? { column, row } : null;
+}
+
 /** document_start. `on`: bundles were on at the last start. */
 export function bootPlaceholders(on: boolean) {
   const look = on ? storedLook() : null;
@@ -88,8 +105,7 @@ export function bootPlaceholders(on: boolean) {
 
   const placeSlot = () => {
     if (slotDone || !look) return;
-    if (!document.querySelector('div[role="main"]')) return;
-    const slot = findSlot();
+    const slot = (document.querySelector('div[role="main"]') ? findSlot() : null) ?? earlyColumn();
     if (!slot) return;
     slotDone = true;
     const before = slot.column.getBoundingClientRect().left;
