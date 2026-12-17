@@ -78,5 +78,8 @@
   "view-all": 16,
   "view-all-snap": 16,
   "welcome": 1,
+  "undo-return": 25,
+  "undo-clear": 25,
+  "undo-reading": 25,
   "labels-mash": 99
 }
