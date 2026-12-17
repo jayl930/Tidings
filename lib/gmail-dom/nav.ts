@@ -43,9 +43,9 @@ export function subjectTerm(subject: string): string {
 /** Inbox mail with no user label. Gmail has has:nouserlabels. */
 export const NO_LABEL_QUERY = 'in:inbox has:nouserlabels';
 
-let beforeGo: ((hash: string) => void) | null = null;
+let beforeGo: ((hash: string, user: boolean) => void) | null = null;
 /** Lets the watcher note what is on screen before we navigate away from it. */
-export function setBeforeGo(fn: ((hash: string) => void) | null) {
+export function setBeforeGo(fn: ((hash: string, user: boolean) => void) | null) {
   beforeGo = fn;
 }
 
@@ -108,7 +108,7 @@ export function go(hash: string): void {
   // Any other navigation wins over a click still waiting its turn.
   if (pending && pending.hash !== hash) dropPending();
   if (location.hash === hash) return;
-  beforeGo?.(hash);
+  beforeGo?.(hash, !ownNav);
   lastGo = hash;
   location.hash = hash;
 }

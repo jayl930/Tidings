@@ -6,7 +6,7 @@ import { dbg, lap, lapStart, laps, slow } from '../debug';
  */
 import { batch } from '@preact/signals';
 import { visibleRows } from './selectors';
-import { closeReopened, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
+import { closeReopened, noteClose, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
@@ -1034,7 +1034,13 @@ export function watchGmail(onChange?: () => void): () => void {
     });
   };
   rescan = schedule;
-  setBeforeGo((to) => markNav(to));
+  setBeforeGo((to, user) => {
+    markNav(to);
+    // The user picked a bundle (or Home) while an email was open: it is closing on
+    // purpose, no other email is coming. Held for the grace, the list and header
+    // were gone for ~4 frames before the bundle's snapshot showed (live 12-17, D10).
+    if (user && !threadInHash(to) && readerOpen.peek()) noteClose();
+  });
   setNavHooks({
     // Only a bundle switch waits: not during Refresh (it holds the view itself), not over an open email.
     loading: () => !scanning.peek() && !emailOpen() && (!!pendingKey() || (!heldView.peek() && !!activeKey.peek() && gmailLoading())),
