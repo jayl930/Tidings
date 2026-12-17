@@ -10,7 +10,7 @@ import { labelWhatIsShown } from '../../lib/keys/labelPicker';
 import { refreshBundles } from '../../lib/keys/inboxScan';
 import { KEYS, keyOn } from '../../lib/keys/catalog';
 import { accountKey } from '../../lib/persist';
-import { dbg } from '../../lib/debug';
+import { dbg, slow } from '../../lib/debug';
 import { activeKey, allKey, shownKey, bundles, inboxRows, inboxTotal, inboxUnread, leaving, scanning, inboxSeenAt, dragWidth, panelEngaged, prefs, railMode, registerPanelFocus, settings, togglePanel, zone } from '../../lib/state';
 import { shortcutsOff, turnOnShortcuts } from '../../lib/gmail-dom/shortcuts';
 import { hideRailTip, showRailTip } from './railTip';
@@ -42,6 +42,8 @@ function open(b: Bundle) {
 }
 
 export function Panel() {
+  const renderAt = performance.now();
+  useLayoutEffect(() => slow('panel render', renderAt));
   const list = bundles.value;
   const rail = railMode.value;
   // Folding to the rail or back is one frame (the column glides, not the

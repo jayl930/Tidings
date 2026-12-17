@@ -1,4 +1,4 @@
-import { dbg, lap, lapStart, laps } from '../debug';
+import { dbg, lap, lapStart, laps, slow } from '../debug';
 /**
  * Watches Gmail's main area and keeps our state in step: inbox rows, which
  * bundle is on screen, live counts, and whether an email is open.
@@ -1002,6 +1002,9 @@ export function watchGmail(onChange?: () => void): () => void {
       lap('read');
       onChange?.();
       laps('page read', t0);
+      // What runs after it before the frame paints (our measures, the panel's render, Gmail's resize).
+      const t1 = performance.now();
+      queueMicrotask(() => slow('after page read', t1));
     });
   };
   rescan = schedule;

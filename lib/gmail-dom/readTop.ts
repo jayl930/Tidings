@@ -27,6 +27,7 @@
 import { IN_BUNDLE, toolbarAnchor } from './skin';
 import { PANE_EMPTY_CLASS, SPLIT_PANE } from './reader';
 import { nudgeGmailLayout } from './layout';
+import { slow } from '../debug';
 
 export const READ_TOP = 'gb-read-top';
 const SLOT = '.gmail-bundles-header-slot';
@@ -196,6 +197,11 @@ function inputs(s: Split, slot: HTMLElement | null): string {
 
 /** Keep the header and toolbar as wide as the list column, and the split row's pull as tall as them. */
 function measure() {
+  const t0 = performance.now();
+  measureOnce();
+  slow('reading layout measure', t0);
+}
+function measureOnce() {
   if (!on || !column || !list?.isConnected) return;
   const s = split();
   if (!s || s.list !== list) return;
