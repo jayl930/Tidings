@@ -294,6 +294,15 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
       if (emailOpen() || visibleRows().some(ticked)) return openLabelPicker(null);
       return openLabelPicker(row?.isConnected ? row : null);
     };
+    // Another key before it opens (l then ← at once): that one wins, the picker stays shut.
+    const mine = reopen;
+    const cancel = (e: KeyboardEvent) => {
+      if (!e.isTrusted || e.key === 'l' || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      if (reopen === mine) reopen = null;
+      removeEventListener('keydown', cancel, true);
+    };
+    addEventListener('keydown', cancel, true);
+    setTimeout(() => removeEventListener('keydown', cancel, true), 3000);
     return true;
   }
   const open = emailOpen();
