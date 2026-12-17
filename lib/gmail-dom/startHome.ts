@@ -19,7 +19,7 @@ import { dbg } from '../debug';
 import { go, searchHash } from './nav';
 import { setBodyClass } from './skin';
 import { keyForHash, listLoading, slowNextList } from './watch';
-import { visibleRows } from './selectors';
+import { isVisible, visibleRows } from './selectors';
 import { homeActive, homeSectionsOn } from '../home/view';
 import { hideSkeleton, showSkeleton } from './skeleton';
 
@@ -63,6 +63,14 @@ export function startOnHome(): void {
   const leave = () => {
     // The user went somewhere else meanwhile (opened an email, searched): stay there.
     if (!isBareInbox(location.hash)) return done('user moved');
+    /*
+     * The inbox's first row, as Gmail is sent to Home. Home is ready only once
+     * Gmail has put it away (it draws each list in a container of its own).
+     * Turning bundles on from the inbox, the inbox rows passed for Home's,
+     * the list showed 0.48s in, and then went blank for 0.56s while Gmail
+     * really swapped to Home (live, QA 2026-12-17).
+     */
+    const inboxRow = visibleRows()[0] ?? null;
     slowNextList(HOME_WAIT);
     go(hash);
     // Gmail can finish its own inbox load after ours and put #inbox back.
@@ -88,7 +96,8 @@ export function startOnHome(): void {
       const onHome = keyForHash() === HOME_KEY;
       const rows = visibleRows().length > 0;
       const shown = homeSectionsOn() ? homeActive() : rows;
-      const ready = onHome && !listLoading() && (shown || (!rows && noResults()));
+      const swapped = !inboxRow || !inboxRow.isConnected || !isVisible(inboxRow);
+      const ready = onHome && swapped && !listLoading() && (shown || (!rows && noResults()));
       // Gmail's own hash for Home's search can lag a moment behind ours.
       if (!onHome && !isBareInbox(location.hash) && Date.now() - t1 > 1000) return done('user moved');
       if (ready || Date.now() - t1 > HOME_WAIT) {
