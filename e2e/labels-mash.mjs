@@ -190,7 +190,15 @@ async function run(split) {
   await page.keyboard.press('ArrowLeft');
   await page.waitForTimeout(1500);
   if (await pick()) { fail('l then ← while closing: the picker opened after the ←'); await esc('cleanup'); }
+  if ((await gmailBox()).includes('l')) fail('a key was typed into Gmail\'s hidden filter box', JSON.stringify(await gmailBox()));
   await page.evaluate(() => { window.__slow = 0; window.__slowClose = 0; });
+  // l then ← at once, before the picker is on screen to take the ←: it closes.
+  await page.waitForTimeout(1500);
+  await focusRow();
+  await page.keyboard.press('l');
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForTimeout(1500);
+  if (await pick()) { fail('l then ← at once: the picker stayed open (the ← was lost)'); await esc('cleanup 2'); }
   await page.waitForTimeout(2500); await report('keys while closing');
   await page.keyboard.press(split ? 'ArrowRight' : 'o');
   await page.waitForTimeout(900);
