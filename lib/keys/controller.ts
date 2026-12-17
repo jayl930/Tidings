@@ -452,6 +452,11 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       e.stopPropagation();
       return log(e, 'claimed: d in Trash or Spam, ignored');
     }
+    // d in the panel is the panel's own (trash the bundle under its cursor,
+    // ui/panel/Panel.tsx). Claiming it here stopped it before the panel: d
+    // in the panel did nothing (Jay 2026-12-17), while e (claimed later) worked.
+    const fromPanel = e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined);
+    if ((e.key === '#' || plainD) && fromPanel) return;
     if ((e.key === '#' || plainD) && keyOn('deleteRow') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e)) {
       // Like e: with no row ticked, delete the row under the cursor.
       // d does the same as #. Gmail's own d (compose in a new tab) never runs:
@@ -462,8 +467,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         seen.add(e);
         e.preventDefault();
         e.stopPropagation();
-        const inPanel = e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined);
-        if (inPanel || (!emailOpen() && !anyRowChecked())) return log(e, 'claimed: d with nothing to delete');
+        if (!emailOpen() && !anyRowChecked()) return log(e, 'claimed: d with nothing to delete');
         log(e, 'claimed before Gmail: d = #');
         if (emailOpen() && !anyRowChecked()) {
           followNext();
