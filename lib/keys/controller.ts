@@ -18,10 +18,11 @@ import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { openLabelPicker, picker } from './labelPicker';
 import { holdReaderFocus, installReaderHold } from './readerHold';
-import { archiveBundle, backToCleared, deleteBundle, noteListAction, until, untickOnReturn } from './bundleArchive';
+import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, noteListAction, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { isOut, restoreRows, rowOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
+import { archiveAndGoBack } from './archiveBack';
 import { HOME_KEY } from '../bundles/group';
 import { isInboxView, keyForHash } from '../gmail-dom/watch';
 import { inTrashOrSpam } from '../gmail-dom/hash';
@@ -459,9 +460,16 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       const row = open || anyRowChecked() ? null : targetRow(e);
       if (!row) {
         // Gmail's own e on the open email: it shows the next one; give it the ↓ motion.
-        if (open && !anyRowChecked() && archiveRemovesRow()) {
+        if (open && !anyRowChecked() && splitPane() && archiveRemovesRow()) {
           followNext();
           holdReaderFocus(focusReader);
+        } else if (open && !anyRowChecked() && !splitPane() && activeKey.peek()) {
+          // No reading pane, in a bundle or Home (Gmail searches): Gmail keeps
+          // the archived email on screen. Go back to the list, as the inbox does.
+          archiveAndGoBack(closeEmail, archiveRemovesRow(), () => {
+            const b = bundles.peek().find((x) => x.key === activeKey.peek());
+            if (b) moveOnFrom(b);
+          });
         }
         return;
       }
