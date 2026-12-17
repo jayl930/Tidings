@@ -1,0 +1,58 @@
+// Right split, an email open (just clicked), then a click on another bundle:
+// the bundle's rows and header show in the frame the email goes. Live (QA
+// 12-17, Dia 1.0.227) header and list were both gone for ~4 frames first: the
+// reader was held open for the pick's grace, so its snapshot waited.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
+const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
+const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
+await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
+const page = await ctx.newPage();
+const errs = []; page.on('pageerror', e => errs.push(String(e)));
+await page.goto('https://mail.google.com/mail/u/0/#inbox');
+await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-split-read', '1'); });
+await page.reload();
+await page.waitForTimeout(4500);
+// Gmail's toolbar, which the header sits on.
+await page.evaluate(() => { const t = document.createElement('div'); t.className = 'G-atb'; t.style.height = '40px'; document.querySelector('[role=main]').prepend(t); });
+const click = (name) => page.evaluate((n) => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes(n) || b.getAttribute('title')?.includes(n) || b.getAttribute('aria-label')?.includes(n)).click(), name);
+for (const n of ['Newsletters', 'Receipts', 'Newsletters']) { await click(n); await page.waitForTimeout(3800); }
+await page.evaluate(() => localStorage.setItem('fake-route-delay', '700'));
+await page.evaluate(() => {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:-20px;top:0;width:1px;height:1px';
+  document.documentElement.append(probe);
+  window.__frames = [];
+  let flip = 0;
+  new ResizeObserver(() => {
+    const vis = (r) => { const b = r.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(r).visibility !== 'hidden'; };
+    const rows = document.querySelectorAll('#gb-snap tr.zA').length + [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(vis).length;
+    const email = [...document.querySelectorAll('div[role=main] h2.hP')].some(vis);
+    const slot = document.querySelector('.gmail-bundles-header-slot');
+    const header = !!slot && slot.offsetHeight > 0;
+    window.__frames.push({ t: Math.round(performance.now()), rows, email, header, hash: location.hash.slice(-20) });
+  }).observe(probe);
+  const tick = () => { probe.style.width = `${1 + (flip ^= 1)}px`; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+});
+let fail = false;
+for (const [from, to] of [['Newsletters', 'Receipts'], ['Receipts', 'Newsletters']]) {
+  // Open the first row's email with a click, then pick another bundle 0.7s later.
+  await page.evaluate(() => document.querySelector('div[role=main] tr.zA .bog').click());
+  await page.waitForTimeout(700);
+  const t = await page.evaluate(() => performance.now());
+  const open = await page.evaluate(() => !!document.querySelector('div[role=main] .Nu.S3 h2.hP'));
+  if (!open) { fail = true; console.log('FAIL no email open before the click (test setup)'); }
+  await click(to);
+  await page.waitForTimeout(1500);
+  const fs2 = await page.evaluate((t) => window.__frames.filter((f) => f.t >= t), t);
+  const blank = fs2.filter((f) => !f.email && !f.rows);
+  const noHeader = fs2.filter((f) => !f.email && !f.header);
+  console.log(`${from} email open, click ${to}: ${fs2.length} frames, list blank ${blank.length}, no header ${noHeader.length}`);
+  if (blank.length) { fail = true; console.log('FAIL the list was blank', JSON.stringify(blank.slice(0, 3))); }
+  if (noHeader.length) { fail = true; console.log('FAIL the header was gone', JSON.stringify(noHeader.slice(0, 3))); }
+}
+console.log('errors', errs);
+await ctx.close();
