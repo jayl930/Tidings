@@ -155,7 +155,9 @@ export function healPaneHeight(): boolean {
   const pane = document.querySelector<HTMLElement>(`div[role="main"] ${SPLIT_PANE}`);
   const row = pane?.parentElement;
   if (!pane || !row || row.classList.contains(PANE_EMPTY_CLASS) || !pane.querySelector(SUBJECT)) return false;
-  if (pane.getBoundingClientRect().height > 0) return false;
+  // Gmail's own 0px, read off the style: asking the page restyled all of it in the open's read.
+  const sh = pane.style.height;
+  if (sh !== '0px' && sh !== '0') return false;
   const list = [...row.children].find((c): c is HTMLElement => c instanceof HTMLElement && c !== pane && c.matches('.Nu'));
   const h = list?.style.height;
   if (!h || parseFloat(h) <= 0) return false;

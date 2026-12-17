@@ -157,13 +157,23 @@ function topHeight(s: Split, slot: HTMLElement | null): number {
  * A custom property set on an element restyles everything inside it before
  * the next read of the page. So each goes on the smallest element that uses
  * it: Gmail's toolbar (.G-atb) for the actions' ones, the email's subject
- * block for the ones that wrap its lines, and the column only for the two
- * that size the list and the toolbar. On the column, each of the many writes
+ * block for the ones that wrap its lines, our header's slot and the toolbar
+ * for the list's width, and the column only for the split row's pull. On the column, each of the many writes
  * of an open restyled the whole list and email (3-5ms each in real Gmail).
  */
 function setVar(el: HTMLElement, name: string, px: number) {
   const v = `${Math.round(px * 100) / 100}px`;
   if (el.style.getPropertyValue(name) !== v) el.style.setProperty(name, v);
+}
+
+/**
+ * The list's width, on the two it sizes (our header and Gmail's toolbar). On
+ * the column it restyled the list and the email after the panel's fold, in
+ * the open's frame: the most costly write left there (QA 2026-12-17, item 8).
+ */
+function setListW(bar: HTMLElement, slot: HTMLElement | null, w: number) {
+  setVar(bar, '--gb-list-w', w);
+  if (slot) setVar(slot, '--gb-list-w', w);
 }
 
 /**
@@ -208,7 +218,7 @@ function measureOnce() {
   const slot = slotEl();
   const key = inputs(s, slot);
   if (key === lastKey) return;
-  setVar(column, '--gb-list-w', list.offsetWidth);
+  setListW(s.bar, slot, list.offsetWidth);
   if (list.querySelector('tr.zA.x7')) fitToolbar(s.bar, column);
   else actsOverEmail(s, column);
   const h = topHeight(s, slot);
@@ -468,25 +478,28 @@ export function syncReadTop(open = reading) {
   const moving = !reduced();
   if (want && s) {
     const col = s.bar.parentElement as HTMLElement;
+    // All reads first, then the writes: a read after a write restyles what it touched (the whole page for the body's class).
+    // The toolbar's right group where it is now, before the layout changes.
+    const rr = right && right.offsetParent ? right.getBoundingClientRect() : null;
+    const b = rr ? s.bar.getBoundingClientRect() : null;
+    const top = topHeight(s, slot);
+    const lw = s.list.offsetWidth;
     if (column && column !== col) clearVars(column);
     column = col;
     const was = on;
-    // Measured before the layout changes: the toolbar's right group where it is now.
-    if (right && right.offsetParent) {
-      const r = right.getBoundingClientRect();
-      const b = s.bar.getBoundingClientRect();
-      setVar(s.bar, '--gb-tb-rx', r.left - b.left);
-      setVar(s.bar, '--gb-tb-ry', r.top - b.top);
+    if (rr && b) {
+      setVar(s.bar, '--gb-tb-rx', rr.left - b.left);
+      setVar(s.bar, '--gb-tb-ry', rr.top - b.top);
     }
-    setVar(col, '--gb-read-h', topHeight(s, slot));
-    setVar(col, '--gb-list-w', s.list.offsetWidth);
+    setVar(col, '--gb-read-h', top);
+    setListW(s.bar, slot, lw);
     on = true;
     watch(s.list);
     document.body.classList.add(READ_TOP);
     // Not now: the panel folds to its rail later in this task and the widths change again.
     lastKey = '';
     measureSoon();
-    if (moving && !was && right && right.offsetParent) {
+    if (moving && !was && right && rr) {
       running.push(right.animate([{ visibility: 'visible', opacity: 1 }, { visibility: 'visible', opacity: 0 }], { duration: 120, easing: 'ease' }));
     }
   } else {
@@ -549,8 +562,9 @@ function shift(el: HTMLElement): number {
 }
 
 function clearVars(el: HTMLElement) {
-  // On the column, and (see setVar's callers) on Gmail's toolbar and the email's subject block.
-  for (const x of [el, ...el.querySelectorAll<HTMLElement>(`.G-atb, ${SPLIT_PANE} ${SUBJECT}`)]) {
+  // On the column, and (see setVar's callers) on our header's slot, Gmail's toolbar and the email's subject block.
+  const slot = document.querySelector<HTMLElement>(SLOT);
+  for (const x of new Set([el, ...(slot ? [slot] : []), ...el.querySelectorAll<HTMLElement>(`.G-atb, ${SPLIT_PANE} ${SUBJECT}`)])) {
     for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-rx', '--gb-tb-ry', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-hf-w', '--gb-hf-t', '--gb-hf-h', '--gb-acts-y', '--gb-acts-clip', '--gb-chip-dy']) x.style.removeProperty(n);
   }
   for (const b of el.querySelectorAll(`.${TIGHT}`)) b.classList.remove(TIGHT);
