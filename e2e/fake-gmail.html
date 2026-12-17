@@ -98,7 +98,9 @@ document.addEventListener('keydown',e=>{if(shortcutsOff())return;if((e.keyCode==
  if((e.keyCode===69||e.key==='#')&&!e.__splitDone){const sel=[...document.querySelectorAll('tr.zA')].filter(r=>r.querySelector('[role=checkbox][aria-checked=true]'));if(!sel.length){window.__toast='No conversations selected.';return}setTimeout(()=>{sel.forEach(r=>{const id=+r.querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':')[1]-1000;data[id][5]=1;(window.__rm=window.__rm||[]).push(id);});route();undoOffer(sel.length);setTimeout(()=>document.activeElement&&document.activeElement.blur(),200)},+localStorage.getItem('fake-archive-delay')||150)}
  // Undo (z): the mail is back, but like Gmail after a Trash undo the list is not searched again.
  // Like Gmail, z works only while the toast offers Undo; then the toast says "Action undone".
- if(e.key==='z'){if(!undoLink())return;(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];toast('Action undone.');return}
+ if(e.key==='z'){if(!undoLink())return;(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];toast('Action undone.');
+  // localStorage fake-undo-readd: Gmail puts the row back in the list itself, the cursor where it was (seen at times live, 12-17).
+  if(localStorage.getItem('fake-undo-readd'))setTimeout(()=>{const c=document.querySelector('#tb tr.btb [data-thread-id]')?.getAttribute('data-thread-id');route();document.querySelectorAll('#tb tr.btb').forEach(r=>r.classList.remove('btb'));[...document.querySelectorAll('#tb tr.zA')].find(r=>r.querySelector('[data-thread-id]').getAttribute('data-thread-id')===c)?.classList.add('btb')},0);return}
  if(e.keyCode===79&&i>=0){document.getElementById('rd').style.display='block';e.preventDefault()}
 });
 // Gmail's "Label as" menu (l) on the ticked rows, as live (2026-12-14): body > div[role=menu].J-M with
