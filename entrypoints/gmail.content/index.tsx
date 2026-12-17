@@ -9,7 +9,7 @@ import { go } from '../../lib/gmail-dom/nav';
 import { emailOpen, emailPane, installPageStyle } from '../../lib/gmail-dom/reader';
 import { dropSnapshot, snapshotUp } from '../../lib/gmail-dom/snapshot';
 import { IN_BUNDLE, PANEL_FOCUS, SKIN, clearPageMarks, installSkin, listCard, setBodyClass, setBundleLabel, toolbarAnchor } from '../../lib/gmail-dom/skin';
-import { OFF_KEY, installHintStyle, releaseHintHold, syncSearchHint, watchSearchHint } from '../../lib/gmail-dom/searchHint';
+import { HINT_BUNDLE, OFF_KEY, installHintStyle, releaseHintHold, syncSearchHint, watchSearchHint } from '../../lib/gmail-dom/searchHint';
 import { BundleHeader, shownBundle } from '../../ui/header/BundleHeader';
 import { setOnMutation, watchGmail } from '../../lib/gmail-dom/watch';
 import { removeReadTop, syncReadTop } from '../../lib/gmail-dom/readTop';
@@ -23,6 +23,7 @@ import { persistLabelLog } from '../../lib/labelLog';
 import { bundlesOn, loadOnOff } from '../../lib/onoff';
 import { homeOff } from '../../lib/home/view';
 import { installOnOffButton } from '../../ui/topbar/onOffButton';
+import { adoptBootSlot, dropBootSlot, rememberSlot } from '../../lib/gmail-dom/bootSlot';
 import { activeKey, allKey, shownKey, autoRail, dark, dragWidth, installOrderHold, prefs, railMode, readerOpen, splitView, togglePanel, zone } from '../../lib/state';
 import '../../ui/probe/probe.css';
 import '../../ui/panel/panel.css';
@@ -85,8 +86,12 @@ export default defineContentScript({
       try { localStorage.setItem(OFF_KEY, bundlesOn.value ? '0' : '1'); } catch { /* private mode */ }
       if (!bundlesOn.value) releaseHintHold();
     });
-    // Bundles off: plain Gmail, nothing to wait for (entrypoints/gmail-boot.content).
-    if (!bundlesOn.peek()) markReady();
+    // Bundles off: plain Gmail, nothing to wait for (entrypoints/gmail-boot.content),
+    // and no place for the panel (turned off in another tab since the boot script ran).
+    if (!bundlesOn.peek()) {
+      dropBootSlot();
+      markReady();
+    }
     ctx.onInvalidated(() => {
       void stop?.();
       stop = null;
@@ -135,11 +140,19 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   const fx = (fn: () => void) => undo.push(effect(fn));
 
   /* ---------- bundles panel ---------- */
-  // A plain wrapper in Gmail's layout row; the shadow host fills it.
-  const host = document.createElement('div');
-  host.dataset.gbHost = '';
-  host.className = 'gmail-bundles-slot';
-  document.body.append(host);
+  // A plain wrapper in Gmail's layout row; the shadow host fills it. On a
+  // page's first start the boot script has already put it there, with last
+  // time's width (lib/gmail-dom/bootSlot): Gmail's column never moves for it.
+  const booted = slide ? null : adoptBootSlot();
+  const host = booted?.host ?? document.createElement('div');
+  if (!booted) {
+    host.dataset.gbHost = '';
+    host.className = 'gmail-bundles-slot';
+    // Out of sight until it has its place: a plain div in the page's body
+    // stood one frame across the whole window while the panel was made (QA 2026-12-17).
+    host.style.setProperty('display', 'none');
+    document.body.append(host);
+  }
   const panel = await createShadowRootUi(ctx, {
     name: 'gmail-bundles-panel',
     position: 'inline',
@@ -178,6 +191,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     } else {
       overlay = true;
       if (host.parentElement !== document.body) document.body.append(host);
+      host.style.setProperty('display', 'block');
     }
     layout();
   };
@@ -229,9 +243,14 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
       const cs = card ? getComputedStyle(card) : null;
       // Same card, panel side faintly tinted.
       const cardBg = cs?.backgroundColor || '#ffffff';
-      s.setProperty('background', `color-mix(in srgb, ${cardBg} 96%, #6f8fbf)`);
-      s.setProperty('margin-bottom', cs?.marginBottom || '0px');
+      const bg = `color-mix(in srgb, ${cardBg} 96%, #6f8fbf)`;
+      const mb = cs?.marginBottom || '0px';
+      s.setProperty('background', bg);
+      s.setProperty('margin-bottom', mb);
       s.setProperty('border-radius', '16px 0 0 16px');
+      // For the next load's boot script: the panel's place from the first frame.
+      // Not the rail an open email folds it to, nor a width being dragged.
+      if (!auto && dragged === null) rememberSlot({ w, bg, mb });
     }
     setBodyClass(SKIN, !overlay);
     // Opening or closing an email: the layout lands now, the motion follows
@@ -249,7 +268,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   const mainLeft = () => gmailMain()?.getBoundingClientRect().left ?? null;
   const leftBefore = mainLeft();
   place();
-  const gutter = !overlay && leftBefore !== null ? Math.max(0, Math.round(leftBefore - host.getBoundingClientRect().left)) : 0;
+  const gutter = booted ? booted.gutter : !overlay && leftBefore !== null ? Math.max(0, Math.round(leftBefore - host.getBoundingClientRect().left)) : 0;
   /*
    * Turned on: the panel opens from the gutter's width, the way it folds when
    * collapsed. It is held there while everything below is set up, and opens
@@ -355,8 +374,15 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     let n = 0;
     let raf = 0;
     const ro = new ResizeObserver(() => {
-      if (live && hdrHost.parentElement === parking && Date.now() < until && toolbarAnchor()) placeHeader();
-      if (!live || hdrHost.parentElement !== parking || Date.now() >= until) stopParkWatch?.();
+      const parked = hdrHost.parentElement === parking;
+      if (live && parked && Date.now() < until && toolbarAnchor()) placeHeader();
+      // Not parked yet, but Gmail just hid the list's container: park in this
+      // frame. Gmail hides it by a change above the part of the page our
+      // watcher sees, and the header was gone for a frame at every bundle
+      // switch (QA 2026-12-17, live 4 of 4).
+      else if (live && !parked && hdrHost.offsetHeight === 0 && hdrHost.style.display !== 'none' && shownKey.peek() !== null && snapshotUp() && !emailOpen()) park();
+      const watching = hdrHost.parentElement === parking || snapshotUp();
+      if (!live || !watching || Date.now() >= until) stopParkWatch?.();
     });
     const tick = () => {
       probe.style.width = `${1 + (++n % 2)}px`;
@@ -400,11 +426,15 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     // Full-view email: Gmail reuses the toolbar block, so leave its page alone.
     const fullEmail = readerOpen.value && !splitView.value;
     setBodyClass(IN_BUNDLE, !!b && !fullEmail);
+    // The search box reads empty with the bundle's email open full view too.
+    setBodyClass(HINT_BUNDLE, !!b);
     syncReadTop();
     syncSearchHint();
-    if (b && !fullEmail) releaseHintHold(); // the bundle's own hint rules take over
+    if (b) releaseHintHold(); // the bundle's own hint rules take over
     setBundleLabel(b?.kind === 'label' ? (b.label ?? null) : null);
     placeHeader();
+    // A switch over a snapshot: follow the header every frame until Gmail's list is in.
+    if (b && snapshotUp()) watchParked();
   });
   fx(() => setBodyClass(PANEL_FOCUS, zone.value === 'panel'));
   fx(() => {
@@ -413,7 +443,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   });
   every(placeHeader, 700);
   // The hint follows the input by itself (lib/gmail-dom/searchHint); this picks up an input Gmail makes anew.
-  every(() => { if (live && document.body.classList.contains(IN_BUNDLE)) watchSearchHint(); }, 700);
+  every(() => { if (live && document.body.classList.contains(HINT_BUNDLE)) watchSearchHint(); }, 700);
   // Follow Gmail's container swap in the same frame: only when the header has dropped out of view.
   setOnMutation(() => {
     if (hdrHost.style.display === 'none') {
