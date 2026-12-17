@@ -78,6 +78,8 @@ for (const round of [1, 2]) {
   if (!(below[0] < below.at(-1))) console.log(`FAIL round ${round}: the row below did not glide down to make room`);
   if (!cursorOnBack) console.log(`FAIL round ${round}: the copy's cursor is not on the conversation back`);
   // Gmail's own list shows with its cursor already on it (it sat on the first row for a frame, live 12-17).
+  const twice = swap > 0 ? f.slice(swap).some(x => (x.rows.find(r => r.n === name)?.o ?? 1) < 1) : false;
+  if (twice) console.log(`FAIL round ${round}: the row moved in a second time when Gmail's list came`);
   const swapCur = swap > 0 ? f[swap].rows.find(r => r.c)?.n : null;
   if (swap > 0 && swapCur !== name) console.log(`FAIL round ${round}: when Gmail's list came, its cursor was on ${swapCur} for a frame`);
   if (end.names[end.cur] !== name) console.log(`FAIL round ${round}: Gmail's cursor is on ${end.names[end.cur]}, not on the conversation back`);

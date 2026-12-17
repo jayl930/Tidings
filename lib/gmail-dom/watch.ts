@@ -14,6 +14,7 @@ import { syncHome, syncHomeIfMoved } from '../home/view';
 import { onlyHover } from './hover';
 import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, noteFrame, onSwap, showSnapshot, snapshotUp } from './snapshot';
 import { freezePane, unfreezePane } from './paneFreeze';
+import { stopBackInWatch } from '../keys/rowOut';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
 import { bundleQuery, endPreview, flushPending, go, labelTerm, listWidened, noteWidened, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
@@ -507,7 +508,10 @@ const researched = new Set<string>();
  */
 function researchOnce(key: string, ids: string[], reopen = false) {
   const tag = key + '|' + ids.map((id) => id + '@' + undoneAt.get(id)).join(',');
-  if (researched.has(tag)) return;
+  if (researched.has(tag)) return dbg('undo: already searched again for these');
+  // Reading in the right split, whoever asks: the email stays and opens again after.
+  reopen ||= !!shownEmailPane() && !!splitPane();
+  stopBackInWatch();
   researched.add(tag);
   const b = bundles.peek().find((x) => x.key === key);
   if (!b) return;
@@ -520,6 +524,7 @@ function researchOnce(key: string, ids: string[], reopen = false) {
     backInSplit = Date.now();
     // The email stays on screen and the split as it is while Gmail searches.
     if (freezePane()) holdReaderFor(4500);
+    else dbg('undo: no email to hold in the pane');
   }
   go(listHash() === h ? h + '+' : h);
 }
@@ -590,14 +595,28 @@ export function bringBackAfterUndo(ids: string[]) {
   const key = activeKey.peek();
   // Reading in the right split (QA 2026-12-17, E1): the list beside the email kept 15 of 16 until the email closed.
   const reading = emailOpen();
-  if (reading && !splitPane()) return;
-  if (!ids.length || !key || key === HOME_KEY || allKey.peek() || isInboxView()) return;
-  const shown = new Set(readVisibleRows().map((r) => r.id));
+  if (reading && !splitPane()) return dbg('undo: an email is open over the list');
+  if (!ids.length || !key || key === HOME_KEY || allKey.peek() || isInboxView()) return dbg('undo: not a bundle list', ids.length, key);
+  const visible = readVisibleRows();
+  const shown = new Set(visible.map((r) => r.id));
+  // Gmail put it back in its own list already (at times it does, live 12-17; its motion: backInWhenGmailAdds).
+  const inList = visible.filter((r) => r.id && ids.includes(r.id));
+  if (reading && inList.length === 1) {
+    // Reading: it opens again. Gmail's j / k with an email open show the next / previous one; only a step of one.
+    const to = visible.indexOf(inList[0]!);
+    const had = visible.findIndex((r) => r.el.classList.contains('btb'));
+    if (had >= 0 && Math.abs(to - had) === 1) {
+      if (to < had) sendPageKey('k', 'KeyK', 75, false, 'body');
+      else sendPageKey('j', 'KeyJ', 74, false, 'body');
+      dbg('undo: Gmail put it back itself; it opens again');
+    }
+  }
   const s = settings.peek();
   const mine = inboxRows
     .peek()
     .filter((r) => r.id && ids.includes(r.id) && !shown.has(r.id))
     .filter((r) => (key === NO_LABEL_KEY ? !r.labels.some((l) => !s.hidden.includes(l)) : r.labels.some((l) => 'label:' + l === key || (s.nested === 'parent' && key.startsWith('label:') && l.startsWith(key.slice(6) + '/')))));
+  dbg('undo: bring back', ids.length, 'shown already', inList.length, 'to search for', mine.length, reading ? '(reading)' : '');
   if (mine.length) researchOnce(key, mine.map((r) => r.id!), reading);
 }
 let lastBundle: string | null = null;
@@ -695,6 +714,12 @@ export function noteLabelChange(ids: string[], label: string, on: boolean) {
  * Gmail's Undo (z, or the toast's Undo link) puts archived conversations
  * back. Put them back in our inbox snapshot too, so their bundles return.
  */
+/** The conversations an Undo now would bring back (without bringing them back). */
+export function droppedIds(): string[] {
+  if (!lastDropped || Date.now() - lastDropped.at > 30000) return [];
+  return lastDropped.rows.map((r) => r.id!).filter(Boolean);
+}
+
 export function restoreDropped(): string[] {
   if (!lastDropped || Date.now() - lastDropped.at > 30000) return [];
   const have = new Set(inboxRows.peek().map((r) => r.id));

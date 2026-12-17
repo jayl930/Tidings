@@ -44,6 +44,7 @@ export function restoreRows() {
   for (const r of pending) {
     r.removeAttribute(OUT);
     r.style.removeProperty('display');
+    rowBackIn(r);
   }
   pending.clear();
   document.querySelectorAll(`.${GHOST}`).forEach((g) => g.remove());
@@ -169,4 +170,63 @@ export function rowOut(row: HTMLElement, act: () => void) {
     }
     pending.delete(row);
   }, 4000);
+}
+
+/**
+ * A row back from Undo that Gmail put back in its list itself (it does at
+ * times, live 12-17), or that never left (z before Gmail took it away): it
+ * popped in. It comes back as it went, the reverse of the slide out, and
+ * the rows below make room.
+ */
+export function rowBackIn(row: HTMLElement) {
+  if (reduced() || !row.isConnected) return;
+  const r0 = row.getBoundingClientRect();
+  const below = [...(row.parentElement?.children ?? [])].filter(
+    (r): r is HTMLElement => r !== row && r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top > r0.top,
+  );
+  const ease = 'cubic-bezier(.2,0,0,1)';
+  row.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 60, easing: ease, fill: 'backwards' });
+  for (const r of below) r.animate([{ transform: `translateY(${-Math.round(r0.height)}px)` }, { transform: 'none' }], { duration: CLOSE, easing: ease });
+  dbg('row back in place, with the motion');
+}
+
+const rowIdOf = (r: Element) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? null;
+
+/**
+ * After z: Gmail may put the conversation back in its list by itself. Catch
+ * the row as it is inserted, before it is painted, so it never pops in.
+ */
+let stopWatch: (() => void) | null = null;
+/** The list is searched again under a snapshot that shows the return: no second motion on Gmail's rows. */
+export function stopBackInWatch() {
+  stopWatch?.();
+}
+export function backInWhenGmailAdds(ids: string[], ms = 2500) {
+  stopBackInWatch();
+  const want = new Set(ids);
+  if (!want.size) return;
+  const mo = new MutationObserver((recs) => {
+    for (const rec of recs) {
+      for (const n of rec.addedNodes) {
+        if (!(n instanceof HTMLElement) || n.closest('#gb-snap')) continue;
+        const rows = n.matches('tr.zA') ? [n] : [...n.querySelectorAll<HTMLElement>('tr.zA')];
+        for (const r of rows) {
+          const id = rowIdOf(r);
+          if (!id || !want.has(id)) continue;
+          want.delete(id);
+          rowBackIn(r);
+        }
+      }
+    }
+    if (!want.size) mo.disconnect();
+  });
+  const main = document.querySelector('div[role="main"]');
+  if (!main) return;
+  mo.observe(main, { childList: true, subtree: true });
+  const t = setTimeout(() => stopWatch?.(), ms);
+  stopWatch = () => {
+    mo.disconnect();
+    clearTimeout(t);
+    stopWatch = null;
+  };
 }

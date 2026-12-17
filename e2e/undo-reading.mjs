@@ -74,5 +74,26 @@ if (noEmail.length) console.log(`FAIL ${noEmail.length} frames with an empty pan
 if (end.names.length !== start.names.length) console.log(`FAIL ${end.names.length} rows after Undo, not ${start.names.length}`);
 if (end.names[end.cur] !== name) console.log(`FAIL the cursor is on ${end.names[end.cur]}, not on the conversation back`);
 if (end.shown !== name) console.log(`FAIL the pane shows ${end.shown}, not the email that came back`);
+
+// 2. Gmail puts the row back in its list itself (it does at times live): no search, the row still
+// comes back with the motion, and the email opens again.
+await page.evaluate(() => localStorage.setItem('fake-undo-readd', '1'));
+await page.keyboard.press('e');
+await page.waitForTimeout(1200);
+const after2 = await state();
+const rec2 = page.evaluate(() => new Promise((done) => {
+  const f = []; const t0 = performance.now();
+  const tick = () => { const r = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].find(r => r.offsetParent && r.querySelector('[name]')?.getAttribute('name') === 'TLDR'); f.push(r ? +(+getComputedStyle(r).opacity).toFixed(2) : null); if (performance.now() - t0 < 900) requestAnimationFrame(tick); else done(f); };
+  requestAnimationFrame(tick);
+}));
+await page.keyboard.press('z');
+const ops = (await rec2).filter(o => o !== null);
+await page.waitForTimeout(800);
+const end2 = await state();
+console.log(JSON.stringify({ after2: { n: after2.names.length, shown: after2.shown }, ops: [ops[0], ops.at(-1)], hash: await page.evaluate(() => location.hash.slice(-4)), end2 }));
+if (after2.shown === name || after2.names.includes(name)) console.log('FAIL round 2: e did not archive the open email');
+if (!(ops[0] < 0.5 && ops.at(-1) === 1)) console.log(`FAIL round 2: the row Gmail put back popped in (first frame ${ops[0]}, last ${ops.at(-1)})`);
+if (end2.shown !== name) console.log(`FAIL round 2: the pane shows ${end2.shown}, not the email that came back`);
+if (end2.names.length !== start.names.length) console.log(`FAIL round 2: ${end2.names.length} rows`);
 console.log('errors', errs);
 await ctx.close();
