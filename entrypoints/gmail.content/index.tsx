@@ -288,7 +288,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
       host.style.setProperty('transition', 'none');
       host.style.setProperty('z-index', '1');
       column.style.setProperty('transform', `translateX(${-d}px)`);
-      nudgeGmailLayout();
+      nudgeGmailLayout(true); // and once more after the glide, as before
       open = () => {
         column.style.removeProperty('transform');
         if (!live) return;
