@@ -6,13 +6,14 @@ import { dbg, lap, lapStart, laps } from '../debug';
  */
 import { batch } from '@preact/signals';
 import { visibleRows } from './selectors';
-import { closeReopened, emailOpen, healPaneHeight, holdReader, paneHoldsEmail, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
+import { closeReopened, emailOpen, emailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, holdSnapshot, nextSnapshotBringsBack, noteFrame, onSwap, showSnapshot, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, noteFrame, onSwap, showSnapshot, snapshotUp } from './snapshot';
+import { freezePane, unfreezePane } from './paneFreeze';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
 import { bundleQuery, endPreview, flushPending, go, labelTerm, listWidened, noteWidened, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
@@ -290,7 +291,7 @@ function read() {
     if (!open && readerOpen.peek()) railOverride.value = false;
     readerOpen.value = open;
     // Gmail re-renders the list now and then (marking a row read): keep split as long as a pane is up.
-    splitView.value = open && (rowsVisible || (splitView.peek() && !!splitPane()));
+    splitView.value = open && (rowsVisible || (splitView.peek() && (!!splitPane() || readerHeldLong())));
     if (activeKey.peek() !== key) dbg('activeKey', activeKey.peek(), '→', key, location.hash);
     activeKey.value = key;
     allKey.value = key ? null : allKeyForHash();
@@ -329,7 +330,8 @@ function read() {
   // Not over the previous list's rows: they are not Home's (first load, 2026-12-12).
   if (!(stale && key === HOME_KEY)) syncHome();
   lap('home');
-  const ready = !stale && (rowsVisible || open || gmailSaysNoResults());
+  // A held reader (its pane empty for now) is not a list Gmail has drawn.
+  const ready = !stale && (rowsVisible || (open && !held) || gmailSaysNoResults());
   if (ready) navReady = true;
   // Gmail has the list it was loading: on to a bundle clicked meanwhile.
   if (pendingKey() && (ready || !gmailLoading())) {
@@ -348,7 +350,7 @@ function read() {
   }
   // An open email is never under a snapshot: take one down at once, stale list or not.
   // In the right split the email sits beside the list, not over it (a snapshot there is the list after Undo).
-  checkSwap(ready || (open && !splitPane()));
+  checkSwap(ready || (open && !held && !splitPane()));
   if (ready && rowsVisible && !open) {
     if (key) noteFrame();
     captureSoon(listHash(), !isInboxView(), ourList(listHash()));
@@ -514,7 +516,11 @@ function researchOnce(key: string, ids: string[], reopen = false) {
   // The snapshot shows them back at once, in their places, while Gmail searches.
   nextSnapshotBringsBack(key, ids);
   cursorToReturned(ids, reopen);
-  if (reopen) backInSplit = Date.now();
+  if (reopen) {
+    backInSplit = Date.now();
+    // The email stays on screen and the split as it is while Gmail searches.
+    if (freezePane()) holdReaderFor(4500);
+  }
   go(listHash() === h ? h + '+' : h);
 }
 
@@ -525,27 +531,53 @@ function researchOnce(key: string, ids: string[], reopen = false) {
  */
 function cursorToReturned(ids: string[], reopen: boolean) {
   const want = new Set(ids);
+  const done = () => {
+    unfreezePane();
+    releaseReaderHold();
+  };
+  const where = () => {
+    const rows = readVisibleRows();
+    return { to: rows.findIndex((r) => r.id && want.has(r.id)), had: rows.findIndex((r) => r.el.classList.contains('btb')) };
+  };
+  let sent = false;
+  // Gmail's cursor moves under the snapshot, before its list shows.
+  gateSwap(() => {
+    const { to, had } = where();
+    // j with an email in the pane opens each one on the way: only with the pane empty.
+    if (to < 0 || emailPane() || had === to) return true;
+    if (!sent) {
+      sent = true;
+      if (had < 0) sendPageKey('j', 'KeyJ', 74, false, 'body'); // no cursor yet: j puts one on the first row
+      const delta = to - Math.max(had, 0);
+      for (let k = 0; k < Math.abs(delta); k++) {
+        if (delta > 0) sendPageKey('j', 'KeyJ', 74, false, 'body');
+        else sendPageKey('k', 'KeyK', 75, false, 'body');
+      }
+      dbg('undo: cursor to the conversation back', delta);
+    }
+    return false;
+  }, 700);
   const off = onSwap(() => {
     off();
-    const rows = readVisibleRows();
-    const to = rows.findIndex((r) => r.id && want.has(r.id));
-    // j with an email in the pane opens each one on the way: only with the pane empty.
-    if (to < 0 || emailOpen()) return dbg('undo: cursor left where Gmail put it', to, emailOpen());
-    const had = rows.findIndex((r) => r.el.classList.contains('btb'));
-    if (had < 0) sendPageKey('j', 'KeyJ', 74, false, 'body'); // no cursor yet: j puts one on the first row
-    const delta = to - Math.max(had, 0);
-    for (let k = 0; k < Math.abs(delta); k++) {
-      if (delta > 0) sendPageKey('j', 'KeyJ', 74, false, 'body');
-      else sendPageKey('k', 'KeyK', 75, false, 'body');
+    const { to, had } = where();
+    if (!reopen || to < 0 || had !== to || emailPane()) {
+      if (reopen) dbg('undo: the email does not open again', to, had);
+      return done();
     }
-    if (delta) dbg('undo: cursor to the conversation back', delta);
     // It was archived from the right split while being read: it opens there again.
-    if (reopen) {
-      sendPageKey('o', 'KeyO', 79, false, 'body');
-      dbg('undo: the email archived while reading opens again');
-    }
+    sendPageKey('o', 'KeyO', 79, false, 'body');
+    dbg('undo: the email archived while reading opens again');
+    void (async () => {
+      const end = Date.now() + 2500;
+      while (Date.now() < end && !emailOpen()) await new Promise((r) => setTimeout(r, 30));
+      // The copy goes in the frame after the email is in, never before.
+      requestAnimationFrame(done);
+    })();
   });
-  setTimeout(off, 6000);
+  setTimeout(() => {
+    off();
+    if (reopen) done();
+  }, 6000);
 }
 
 /*
