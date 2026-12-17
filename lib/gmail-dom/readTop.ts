@@ -152,9 +152,46 @@ function topHeight(s: Split, slot: HTMLElement | null): number {
   return h;
 }
 
+/*
+ * A custom property set on an element restyles everything inside it before
+ * the next read of the page. So each goes on the smallest element that uses
+ * it: Gmail's toolbar (.G-atb) for the actions' ones, the email's subject
+ * block for the ones that wrap its lines, and the column only for the two
+ * that size the list and the toolbar. On the column, each of the many writes
+ * of an open restyled the whole list and email (3-5ms each in real Gmail).
+ */
 function setVar(el: HTMLElement, name: string, px: number) {
   const v = `${Math.round(px * 100) / 100}px`;
   if (el.style.getPropertyValue(name) !== v) el.style.setProperty(name, v);
+}
+
+/**
+ * What the measures below read. Each of them writes custom properties on
+ * Gmail's column, and every write makes the browser restyle the whole column
+ * (list and email) before the next read: 3-5ms each in real Gmail. Opening an
+ * email ran them five times in its frame (the open, the fold, Gmail's resize,
+ * two observers), 36ms of the ~60ms we added to Gmail's own open (QA
+ * 2026-12-17, item 8). Unchanged, they would write the same values: skip.
+ */
+let lastKey = '';
+let lastSubject: Element | null = null;
+function inputs(s: Split, slot: HTMLElement | null): string {
+  const pr = s.pane.getBoundingClientRect();
+  const subject = s.pane.querySelector<HTMLElement>(SUBJECT);
+  const h2 = subject?.querySelector<HTMLElement>(':scope > h2.hP');
+  const fresh = subject !== lastSubject;
+  lastSubject = subject;
+  return [
+    fresh ? Math.random() : 'same',
+    s.list.offsetWidth,
+    Math.round(pr.left), Math.round(pr.top), Math.round(pr.width), Math.round(pr.height),
+    s.pane.scrollTop,
+    subject?.offsetHeight ?? -1, h2?.offsetHeight ?? -1, h2?.nextElementSibling?.querySelectorAll('.hN').length ?? -1,
+    s.pane.querySelectorAll('[aria-label]').length,
+    s.bar.className, s.bar.offsetWidth, s.bar.offsetHeight, s.bar.querySelector('.G-tF')?.childElementCount ?? -1,
+    slot?.offsetHeight ?? -1,
+    !!s.list.querySelector('tr.zA.x7'),
+  ].join('|');
 }
 
 /** Keep the header and toolbar as wide as the list column, and the split row's pull as tall as them. */
@@ -162,14 +199,30 @@ function measure() {
   if (!on || !column || !list?.isConnected) return;
   const s = split();
   if (!s || s.list !== list) return;
+  const slot = slotEl();
+  const key = inputs(s, slot);
+  if (key === lastKey) return;
   setVar(column, '--gb-list-w', list.offsetWidth);
   if (list.querySelector('tr.zA.x7')) fitToolbar(s.bar, column);
   else actsOverEmail(s, column);
-  const h = topHeight(s, slotEl());
+  const h = topHeight(s, slot);
   if (column.style.getPropertyValue('--gb-read-h') !== `${h}px`) {
     setVar(column, '--gb-read-h', h);
     nudgeGmailLayout();
   }
+  // What it all settled to (our writes move some of what was read).
+  lastKey = inputs(s, slot);
+}
+
+/** Once, at the end of this task: after the panel's fold and Gmail's resize that come later in it. */
+let measureQueued = false;
+function measureSoon() {
+  if (measureQueued) return;
+  measureQueued = true;
+  queueMicrotask(() => {
+    measureQueued = false;
+    measure();
+  });
 }
 
 let scroller: HTMLElement | null = null;
@@ -192,9 +245,11 @@ function scrolled(pane: HTMLElement, col: HTMLElement) {
   const bar = col.querySelector<HTMLElement>('.G-atb .G-tF');
   // How far the actions' top may rise before it reaches the pane's top.
   const room = bar ? bar.getBoundingClientRect().top - pane.getBoundingClientRect().top : 0;
-  setVar(col, '--gb-acts-y', -st);
+  const atb = col.querySelector<HTMLElement>('.G-atb');
+  if (!atb) return;
+  setVar(atb, '--gb-acts-y', -st);
   // Never above -16px: the room a button's round backdrop needs around it.
-  setVar(col, '--gb-acts-clip', Math.max(-16, st - room));
+  setVar(atb, '--gb-acts-clip', Math.max(-16, st - room));
 }
 
 /** Gap between the actions and the subject's text beside them. */
@@ -247,7 +302,7 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   const shown = [...row.querySelectorAll<HTMLElement>('.T-I')].filter((b) => b.offsetWidth > 0);
   const last = shown[shown.length - 1];
   const tail = last ? Math.max(0, rr.right - last.getBoundingClientRect().right) : 0;
-  setVar(col, '--gb-acts-w', end + tail - rr.left);
+  setVar(s.bar, '--gb-acts-w', end + tail - rr.left);
   const lead = leadAction(row);
   if (lead?.offsetWidth) {
     actsNeed = end - lead.getBoundingClientRect().left;
@@ -264,15 +319,15 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   // The actions' icons where they are now (their own box moves with the email's scroll).
   const ar = first.getBoundingClientRect();
   const right = hr.right - (parseFloat(getComputedStyle(subject).paddingRight) || 0);
-  setVar(col, '--gb-hf-w', Math.max(0, right - ar.left + SUBJECT_GAP));
-  setVar(col, '--gb-hf-t', Math.max(0, ar.top - hr.top));
-  setVar(col, '--gb-hf-h', Math.max(0, ar.bottom - hr.top));
+  setVar(subject, '--gb-hf-w', Math.max(0, right - ar.left + SUBJECT_GAP));
+  setVar(subject, '--gb-hf-t', Math.max(0, ar.top - hr.top));
+  setVar(subject, '--gb-hf-h', Math.max(0, ar.bottom - hr.top));
   // The chips' line goes down to the actions' line (a long subject that wraps keeps them where they are).
   const h2 = subject.querySelector<HTMLElement>(':scope > h2.hP');
   const chips = h2?.nextElementSibling as HTMLElement | null;
   if (h2 && chips?.querySelector('.hN')) {
     const cr = chips.getBoundingClientRect();
-    setVar(col, '--gb-chip-dy', Math.max(0, ar.top + ar.height / 2 - (h2.getBoundingClientRect().bottom + cr.height / 2)));
+    setVar(subject, '--gb-chip-dy', Math.max(0, ar.top + ar.height / 2 - (h2.getBoundingClientRect().bottom + cr.height / 2)));
   }
 }
 
@@ -294,8 +349,8 @@ function squeeze(bar: HTMLElement, col: HTMLElement): boolean {
   if (!last || units <= 0) return false;
   for (let round = 0; round < 3; round++) {
     const tight = bar.classList.contains(TIGHT);
-    const m = tight ? parseFloat(col.style.getPropertyValue('--gb-tb-m')) || 12 : 12;
-    const g = tight ? parseFloat(col.style.getPropertyValue('--gb-tb-g')) || 20 : 20;
+    const m = tight ? parseFloat(bar.style.getPropertyValue('--gb-tb-m')) || 12 : 12;
+    const g = tight ? parseFloat(bar.style.getPropertyValue('--gb-tb-g')) || 20 : 20;
     // The last icon and its own margin, against the row's edge: > 0 past it, < 0 room to spare.
     const over = last.getBoundingClientRect().right + m - row.getBoundingClientRect().right;
     if (over <= 0 && (over > -2 || !tight)) return false;
@@ -308,11 +363,11 @@ function squeeze(bar: HTMLElement, col: HTMLElement): boolean {
       return false;
     }
     // Rounded down: never a fraction of a pixel too wide.
-    setVar(col, '--gb-tb-m', Math.floor(nm * 10) / 10);
-    setVar(col, '--gb-tb-g', Math.floor(ng * 10) / 10);
+    setVar(bar, '--gb-tb-m', Math.floor(nm * 10) / 10);
+    setVar(bar, '--gb-tb-g', Math.floor(ng * 10) / 10);
     if (!tight) bar.classList.add(TIGHT);
   }
-  const m = parseFloat(col.style.getPropertyValue('--gb-tb-m')) || 12;
+  const m = parseFloat(bar.style.getPropertyValue('--gb-tb-m')) || 12;
   return last.getBoundingClientRect().right + m - row.getBoundingClientRect().right > 0.5;
 }
 
@@ -345,8 +400,8 @@ function slack(bar: HTMLElement, col: HTMLElement): number {
   const last = icons[icons.length - 1];
   if (!last) return 0;
   const tight = bar.classList.contains(TIGHT);
-  const m = tight ? parseFloat(col.style.getPropertyValue('--gb-tb-m')) || 12 : 12;
-  const g = tight ? parseFloat(col.style.getPropertyValue('--gb-tb-g')) || 20 : 20;
+  const m = tight ? parseFloat(bar.style.getPropertyValue('--gb-tb-m')) || 12 : 12;
+  const g = tight ? parseFloat(bar.style.getPropertyValue('--gb-tb-g')) || 20 : 20;
   const room = row.getBoundingClientRect().right - (last.getBoundingClientRect().right + m);
   const units = 2 * icons.length - shown('.G-Ni').length;
   return room + (m - 4) * units + (g - 4) * shown('.G-Ni.G-aE').length;
@@ -385,7 +440,7 @@ export function syncReadTop(open = reading) {
   const s = split();
   const want = open && document.body.classList.contains(IN_BUNDLE) && !!s && paneBeside(s);
   if (want === on && (!want || s!.list === list)) {
-    if (on) measure();
+    if (on) measureSoon();
     return;
   }
   stopMotion();
@@ -406,16 +461,17 @@ export function syncReadTop(open = reading) {
     if (right && right.offsetParent) {
       const r = right.getBoundingClientRect();
       const b = s.bar.getBoundingClientRect();
-      setVar(col, '--gb-tb-rx', r.left - b.left);
-      setVar(col, '--gb-tb-ry', r.top - b.top);
+      setVar(s.bar, '--gb-tb-rx', r.left - b.left);
+      setVar(s.bar, '--gb-tb-ry', r.top - b.top);
     }
     setVar(col, '--gb-read-h', topHeight(s, slot));
     setVar(col, '--gb-list-w', s.list.offsetWidth);
     on = true;
     watch(s.list);
     document.body.classList.add(READ_TOP);
-    if (s.list.querySelector('tr.zA.x7')) fitToolbar(s.bar, col);
-    else actsOverEmail(s, col);
+    // Not now: the panel folds to its rail later in this task and the widths change again.
+    lastKey = '';
+    measureSoon();
     if (moving && !was && right && right.offsetParent) {
       running.push(right.animate([{ visibility: 'visible', opacity: 1 }, { visibility: 'visible', opacity: 0 }], { duration: 120, easing: 'ease' }));
     }
@@ -479,7 +535,10 @@ function shift(el: HTMLElement): number {
 }
 
 function clearVars(el: HTMLElement) {
-  for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-rx', '--gb-tb-ry', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-hf-w', '--gb-hf-t', '--gb-hf-h', '--gb-acts-y', '--gb-acts-clip', '--gb-chip-dy']) el.style.removeProperty(n);
+  // On the column, and (see setVar's callers) on Gmail's toolbar and the email's subject block.
+  for (const x of [el, ...el.querySelectorAll<HTMLElement>(`.G-atb, ${SPLIT_PANE} ${SUBJECT}`)]) {
+    for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-rx', '--gb-tb-ry', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-hf-w', '--gb-hf-t', '--gb-hf-h', '--gb-acts-y', '--gb-acts-clip', '--gb-chip-dy']) x.style.removeProperty(n);
+  }
   for (const b of el.querySelectorAll(`.${TIGHT}`)) b.classList.remove(TIGHT);
   for (const b of el.querySelectorAll(`.${DROP}`)) b.classList.remove(DROP);
   for (const b of el.querySelectorAll(`.${ACTS_LIST}`)) b.classList.remove(ACTS_LIST);
