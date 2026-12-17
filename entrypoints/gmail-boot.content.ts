@@ -7,7 +7,8 @@
  * If our script never gets there (an error, the extension being reloaded),
  * the CSS shows the area by itself after a few seconds: never a blank Gmail.
  */
-import { bootSearchHint } from '../lib/gmail-dom/searchHint';
+import { OFF_KEY, bootSearchHint } from '../lib/gmail-dom/searchHint';
+import { bootPlaceholders } from '../lib/gmail-dom/bootSlot';
 
 const READY_ATTR = 'data-gb-ready';
 
@@ -24,5 +25,13 @@ html:not([${READY_ATTR}]) div[role="main"] { visibility: hidden; animation: gb-f
     (document.head ?? document.documentElement).append(st);
     // Gmail's search box: no raw bundle query, no stray placeholder while loading (lib/gmail-dom/searchHint).
     bootSearchHint();
+    // The panel's place and the on/off button, in the frame Gmail draws their spots (lib/gmail-dom/bootSlot).
+    let on = true;
+    try {
+      on = localStorage.getItem(OFF_KEY) !== '1';
+    } catch {
+      /* storage blocked */
+    }
+    bootPlaceholders(on);
   },
 });
