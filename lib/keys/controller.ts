@@ -18,7 +18,7 @@ import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { openLabelPicker, picker } from './labelPicker';
 import { holdReaderFocus, installReaderHold } from './readerHold';
-import { archiveBundle, deleteBundle, until, untickOnReturn } from './bundleArchive';
+import { archiveBundle, backToCleared, deleteBundle, noteListAction, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { isOut, restoreRows, rowOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
@@ -28,7 +28,7 @@ import { inTrashOrSpam } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { restoreDropped, undoToast } from '../gmail-dom/watch';
+import { bringBackAfterUndo, restoreDropped, undoToast } from '../gmail-dom/watch';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
 import { activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
 import type { Bundle } from '../bundles/group';
@@ -337,6 +337,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ']);
   const onCapture = (e: KeyboardEvent) => {
     if (!CAPTURED.has(e.key) || !e.isTrusted || keyLayerPaused.value) return;
+    if ((e.key === 'e' || e.key === 'd' || e.key === '#') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) noteListAction();
     if (e.key === 'v' || e.key === 'V') {
       // v in a pinned bundle: View all (archived too), and back. Any case (Caps Lock), never with Shift.
       // Gmail's own v (Move to) keeps working on an open email and on ticked rows.
@@ -659,7 +660,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     untickOnReturn();
     void until(() => undoToast() !== before, 2000).then((done) => {
       if (!done) return dbg('undo: Gmail did not undo, nothing put back');
-      setTimeout(restoreDropped, Math.max(0, 300 - (Date.now() - t0)));
+      dbg('undo: Gmail undid it after', Date.now() - t0, 'ms');
+      const ids = restoreDropped();
+      // A cleared bundle comes back on screen; a row comes back into its list.
+      if (!backToCleared()) bringBackAfterUndo(ids);
     });
   };
   const onUndoKey = (e: KeyboardEvent) => {
