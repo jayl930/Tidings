@@ -252,6 +252,12 @@ function toolbarCopy(n: number, total: number): HTMLElement | null {
 }
 /** The toolbar's stand-in while we tick a row for Gmail (lib/gmail-dom/quietTick). */
 export const COVER_ID = 'gb-lp-tb';
+/** Fired on document when a toolbar copy goes up. */
+export const TOOLBAR_COVER_EVENT = 'gb-toolbar-cover';
+/** A copy covers Gmail's list toolbar now (rows ticked for e/d or the label picker). */
+export function toolbarCovered(): boolean {
+  return !!document.getElementById(COVER_ID);
+}
 const COVER = 'gb-tb-cover';
 let covers = 0;
 /**
@@ -291,6 +297,7 @@ export function coverToolbar(): () => void {
   document.body.append(root);
   document.body.classList.add(COVER);
   covers++;
+  document.dispatchEvent(new Event(TOOLBAR_COVER_EVENT));
   let done = false;
   return () => {
     if (done) return;
