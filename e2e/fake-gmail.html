@@ -23,7 +23,7 @@ function render(filter,subjects=[]){let rowsOut=data.filter(d=>!d[5]).filter(d=>
  // localStorage fake-tabs: inbox category tabs; d[6] = category (primary if none). #inbox is Primary.
  if(localStorage.getItem('fake-tabs')&&/^#(inbox|category\/)/.test(location.hash)){const c=(location.hash.match(/^#category\/(\w+)/)||[])[1]||'primary';rowsOut=rowsOut.filter(d=>(d[6]||'primary')===c);if(!document.getElementById('tabs')){const t=document.createElement('div');t.id='tabs';t.setAttribute('role','tablist');document.querySelector('[role=main]').prepend(t)}}
  const ps=+localStorage.getItem('fake-page-size')||0,pg=+((location.hash.match(/\/p(\d+)$/)||[])[1]||1),all=rowsOut.length;let pager=document.getElementById('pager');if(!pager){pager=document.createElement('div');pager.id='pager';pager.className='Dj';document.querySelector('[role=main]').prepend(pager)}pager.textContent='';
- if(ps&&!filter){rowsOut=rowsOut.slice((pg-1)*ps,pg*ps);pager.textContent=`${(pg-1)*ps+1}–${(pg-1)*ps+rowsOut.length} of ${all}`}document.getElementById('tb').innerHTML=(rowsOut.length?'':'<tr class="TD"><td class="TC">No messages matched your search.</td></tr>')+rowsOut.map((d,i)=>`<tr class="zA ${d[3]?'zE':'yO'} ${i===0&&!shortcutsOff()?'btb':''}"><td><div role="checkbox" aria-checked="false"></div><span data-thread-id="#thread-f:${1000+data.indexOf(d)}"></span><span class="yW"><span email="x${i}@ex.com" name="${d[0]}">${d[0]}</span></span></td><td><div class="ar as">${d[2].map(l=>`<div class="at" title="${l}" style="background:${colors[l]}">${l.split('/').pop()}</div>`).join('')}</div><span class="bog">${d[1]}</span></td></tr>`).join('')}
+ if(ps&&!filter){rowsOut=rowsOut.slice((pg-1)*ps,pg*ps);pager.textContent=`${(pg-1)*ps+1}–${(pg-1)*ps+rowsOut.length} of ${all}`}document.getElementById('tb').innerHTML=(rowsOut.length?'':'<tr class="TD"><td class="TC">No messages matched your search.</td></tr>')+rowsOut.map((d,i)=>`<tr class="zA ${d[3]?'zE':'yO'} ${i===0&&!shortcutsOff()&&!localStorage.getItem('fake-no-cursor')?'btb':''}"><td><div role="checkbox" aria-checked="false"></div><span data-thread-id="#thread-f:${1000+data.indexOf(d)}"></span><span class="yW"><span email="x${i}@ex.com" name="${d[0]}">${d[0]}</span></span></td><td><div class="ar as">${d[2].map(l=>`<div class="at" title="${l}" style="background:${colors[l]}">${l.split('/').pop()}</div>`).join('')}</div><span class="bog">${d[1]}</span></td></tr>`).join('')}
 function route(){const h=decodeURIComponent(location.hash.replace(/\+/g,' '));
  // Settings > General: the keyboard shortcuts radios and Save (names as in Gmail, 2026-12-12).
  let st=document.getElementById('fake-settings');if(h==='#settings/general'){if(!st){st=document.createElement('div');st.id='fake-settings';st.innerHTML='<input type=radio name=bx_hs value=1><input type=radio name=bx_hs value=0 checked><button guidedhelpid=save_changes_button disabled>Save Changes</button>';document.querySelector('[role=main]').append(st);st.querySelectorAll('input').forEach(i=>i.onchange=()=>st.querySelector('button').disabled=false);st.querySelector('button').onclick=()=>{if(st.querySelector('input[value="1"]').checked)localStorage.removeItem('fake-shortcuts-off');location.hash='#inbox'}}}else if(st)st.remove();const hy=l=>l.toLowerCase().replace(/[\s/&()"'{}[\]<>,;:!?#$%^*+=|\\~`@]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'');
@@ -48,7 +48,7 @@ if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F')
  document.addEventListener('keydown',e=>{if((e.keyCode===74||e.keyCode===75)&&pane.querySelector('h2.hP')&&fakeListOk()){window.__jk=(window.__jk||0)+1;setTimeout(()=>{pane.innerHTML='';fakeOpen()},20)}},true);
  window.fakeClose=()=>setTimeout(()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'},40);
  document.addEventListener('click',e=>{if(e.target.closest('tr.zA')&&!e.target.closest('[role=checkbox]'))fakeOpen()});
- document.addEventListener('keydown',e=>{if(e.keyCode===79){fakeOpen();e.stopImmediatePropagation()}if(e.keyCode===85)fakeClose()},true);}
+ document.addEventListener('keydown',e=>{if(e.keyCode===79){e.stopImmediatePropagation();if(document.querySelector('tr.zA.btb'))fakeOpen()}if(e.keyCode===85)fakeClose()},true);}
 // localStorage fake-full-open (no split): o shows the cursor row's email in place of the list, like Gmail's full view;
 // e there archives it (Inbox chip goes, toast) and, like Gmail in a search, the email STAYS (QA 2026-12-14 D38);
 // u goes back to the list, which still holds the archived row until Gmail redraws it fake-drop-ms later (default 600).
@@ -68,6 +68,7 @@ addEventListener('hashchange',()=>{const d=+localStorage.getItem('fake-route-del
 // Like Gmail, archiving leaves focus on the page (body), the cursor stays on a row.
 // Fake Gmail shortcuts: j/k move cursor, o opens reader. Uses keyCode like Gmail.
 // localStorage fake-shortcuts-off: Gmail's keyboard shortcuts off = no row cursor, keys do nothing.
+// localStorage fake-no-cursor: lists come with no cursor row (live after a click entry, QA 2026-12-17 X1): o opens nothing until j makes one on row 1.
 function shortcutsOff(){return !!localStorage.getItem('fake-shortcuts-off')}
 new MutationObserver(()=>{if(shortcutsOff())document.querySelectorAll('tr.btb').forEach(r=>r.classList.remove('btb'))}).observe(document.querySelector('[role=main]'),{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
 // Like Gmail: j / k do nothing while a foreign element sits before the list's table in its parent
@@ -75,6 +76,7 @@ new MutationObserver(()=>{if(shortcutsOff())document.querySelectorAll('tr.btb').
 window.fakeListOk=()=>{const t=document.querySelector('table.F');const p=t&&t.previousElementSibling;return !p||p.id==='fake-chips'};
 document.addEventListener('keydown',e=>{if(shortcutsOff())return;if((e.keyCode===74||e.keyCode===75)&&!fakeListOk())return;const rows=[...document.querySelectorAll('tr.zA')];const i=rows.findIndex(r=>r.classList.contains('btb'));
  window.__keys=(window.__keys||[]).concat(e.key+':'+e.keyCode+':'+e.isTrusted);
+ if(e.keyCode===74&&i<0&&rows[0]){rows[0].classList.add('btb');e.preventDefault();return}
  if(e.keyCode===74&&i<rows.length-1){rows[i].classList.remove('btb');rows[i+1].classList.add('btb');e.preventDefault()}
  if(e.keyCode===75&&i>0){rows[i].classList.remove('btb');rows[i-1].classList.add('btb');e.preventDefault()}
  if(e.key==='ArrowLeft'){document.querySelector('nav').tabIndex=0;document.querySelector('nav').focus();e.preventDefault();e.stopPropagation()}
@@ -85,7 +87,7 @@ document.addEventListener('keydown',e=>{if(shortcutsOff())return;if((e.keyCode==
  // Undo (z): the mail is back, but like Gmail after a Trash undo the list is not searched again.
  // Like Gmail, z works only while the toast offers Undo; then the toast says "Action undone".
  if(e.key==='z'){if(!undoLink())return;(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];toast('Action undone.');return}
- if(e.keyCode===79){document.getElementById('rd').style.display='block';e.preventDefault()}
+ if(e.keyCode===79&&i>=0){document.getElementById('rd').style.display='block';e.preventDefault()}
 });
 // Gmail's "Label as" menu (l) on the ticked rows, as live (2026-12-14): body > div[role=menu].J-M with
 // .J-LC[role=menuitemcheckbox][title] items and the filter input.bqf focused. A click applies at once and
