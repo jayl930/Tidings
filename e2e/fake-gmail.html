@@ -48,8 +48,7 @@ if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F')
  document.addEventListener('keydown',e=>{if((e.keyCode===74||e.keyCode===75)&&pane.querySelector('h2.hP')&&fakeListOk()){window.__jk=(window.__jk||0)+1;setTimeout(()=>{pane.innerHTML='';fakeOpen()},20)}},true);
  window.fakeClose=()=>setTimeout(()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'},40);
  document.addEventListener('click',e=>{if(e.target.closest('tr.zA')&&!e.target.closest('[role=checkbox]'))fakeOpen()});
-<<<<<<< HEAD
- document.addEventListener('keydown',e=>{if(e.keyCode===79){fakeOpen();e.stopImmediatePropagation()}if(e.keyCode===85)fakeClose()},true);
+ document.addEventListener('keydown',e=>{if(e.keyCode===79){e.stopImmediatePropagation();if(document.querySelector('tr.zA.btb'))fakeOpen()}if(e.keyCode===85)fakeClose()},true);
  // localStorage fake-split-read: e on the open email (nothing ticked) archives it and the pane shows the next one, as live
  // (QA 2026-12-17, E1); going to another list empties the pane.
  if(localStorage.getItem('fake-split-read')){
@@ -59,9 +58,6 @@ if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F')
     const n=nid&&[...document.querySelectorAll('#tb tr.zA')].find(r=>r.querySelector('[data-thread-id]').getAttribute('data-thread-id')===nid);document.querySelectorAll('tr.btb').forEach(r=>r.classList.remove('btb'));if(n){n.classList.add('btb');fakeOpen()}else fakeClose()},150)},true);
   addEventListener('hashchange',()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'});}
  }
-=======
- document.addEventListener('keydown',e=>{if(e.keyCode===79){e.stopImmediatePropagation();if(document.querySelector('tr.zA.btb'))fakeOpen()}if(e.keyCode===85)fakeClose()},true);}
->>>>>>> origin/main
 // localStorage fake-reopen (with fake-split): once an email was shown and closed, Gmail shows it again when the
 // list's selection goes from ticked to none while the pane is empty (live QA 2026-12-14, R1: 0.1-0.9s later; window.__reopens). Gmail sees only its own rows (#tb), never our fading copies of them.
 if(localStorage.getItem('fake-split')&&localStorage.getItem('fake-reopen')){const pane=document.querySelector('.Nu.S3');let had=0,was=0;window.__reopens=0;
