@@ -198,6 +198,11 @@ function anyRowChecked(): boolean {
   return visibleRows().some((r) => r.querySelector('[role="checkbox"][aria-checked="true"]'));
 }
 
+/** Gmail's own label menu (body > div.J-M with label checkboxes) is on screen. */
+function gmailLabelMenuShown(): boolean {
+  return [...document.querySelectorAll<HTMLElement>('body > div[role="menu"].J-M')].some((m) => shownPopup(m) && !!m.querySelector('[role="menuitemcheckbox"]'));
+}
+
 /** A Gmail menu, popup or dialog is showing: Esc belongs to it. */
 export function popupOpen(): boolean {
   return [...document.querySelectorAll<HTMLElement>('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]')].some((n) => shownPopup(n));
@@ -373,7 +378,31 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
        * (Jay 2026-12-16, after clicking the panel's fold button or using the
        * picker once). Then it is the row Gmail's cursor is on.
        */
-      if (picker.peek() || isTypingTarget(e) || snapshotUp() || popupOpen()) return;
+      if (picker.peek() || isTypingTarget(e)) return;
+      // Gmail's own label menu on screen (opened with its toolbar button): its l closes it.
+      if (gmailLabelMenuShown()) return;
+      if (snapshotUp() || popupOpen()) {
+        // Never Gmail's: its old label menu came up (Jay 2026-12-17). While a
+        // copy of the list stands in (a bundle loading), the picker opens once
+        // the rows are in; over another of Gmail's menus or dialogs, nothing.
+        seen.add(e);
+        e.preventDefault();
+        e.stopPropagation();
+        if (popupOpen()) return log(e, 'claimed: l over a Gmail popup, ignored');
+        log(e, 'claimed: l waits for the list');
+        const t0 = Date.now();
+        const later = window.setInterval(() => {
+          if (snapshotUp() && Date.now() - t0 < 3000) return;
+          clearInterval(later);
+          if (snapshotUp() || picker.peek() || popupOpen()) return;
+          if (emailOpen() || anyRowChecked()) openLabelPicker(null);
+          else {
+            const r = cursorRow();
+            if (r) openLabelPicker(r);
+          }
+        }, 50);
+        return;
+      }
       const open = emailOpen();
       const inHost = e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined);
       const row = open || anyRowChecked() ? null : ((inHost ? null : targetRow(e)) ?? cursorRow());
