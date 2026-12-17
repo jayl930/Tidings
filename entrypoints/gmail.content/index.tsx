@@ -355,8 +355,15 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     let n = 0;
     let raf = 0;
     const ro = new ResizeObserver(() => {
-      if (live && hdrHost.parentElement === parking && Date.now() < until && toolbarAnchor()) placeHeader();
-      if (!live || hdrHost.parentElement !== parking || Date.now() >= until) stopParkWatch?.();
+      const parked = hdrHost.parentElement === parking;
+      if (live && parked && Date.now() < until && toolbarAnchor()) placeHeader();
+      // Not parked yet, but Gmail just hid the list's container: park in this
+      // frame. Gmail hides it by a change above the part of the page our
+      // watcher sees, and the header was gone for a frame at every bundle
+      // switch (QA 2026-12-17, live 4 of 4).
+      else if (live && !parked && hdrHost.offsetHeight === 0 && hdrHost.style.display !== 'none' && shownKey.peek() !== null && snapshotUp() && !emailOpen()) park();
+      const watching = hdrHost.parentElement === parking || snapshotUp();
+      if (!live || !watching || Date.now() >= until) stopParkWatch?.();
     });
     const tick = () => {
       probe.style.width = `${1 + (++n % 2)}px`;
@@ -405,6 +412,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     if (b && !fullEmail) releaseHintHold(); // the bundle's own hint rules take over
     setBundleLabel(b?.kind === 'label' ? (b.label ?? null) : null);
     placeHeader();
+    // A switch over a snapshot: follow the header every frame until Gmail's list is in.
+    if (b && snapshotUp()) watchParked();
   });
   fx(() => setBodyClass(PANEL_FOCUS, zone.value === 'panel'));
   fx(() => {
