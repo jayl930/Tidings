@@ -57,7 +57,7 @@ await page.keyboard.press('ArrowRight');
 await page.waitForTimeout(700);
 const lastOpen = (await state()).open;
 await page.keyboard.press('e');
-await page.waitForTimeout(3000);
+await page.waitForTimeout(1200); // (in the fake, No label then starts a label fill that holds keys)
 const moved = await state();
 const hash = await page.evaluate(() => decodeURIComponent(location.hash));
 console.log('last', JSON.stringify(one), 'opened', lastOpen, 'then', hash, JSON.stringify(moved));
