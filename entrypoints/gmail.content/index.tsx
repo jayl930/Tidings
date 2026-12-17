@@ -9,7 +9,7 @@ import { go } from '../../lib/gmail-dom/nav';
 import { emailOpen, emailPane, installPageStyle } from '../../lib/gmail-dom/reader';
 import { dropSnapshot, snapshotUp, TOOLBAR_COVER_EVENT, toolbarCovered } from '../../lib/gmail-dom/snapshot';
 import { IN_BUNDLE, PANEL_FOCUS, SKIN, clearPageMarks, installSkin, listCard, setBodyClass, setBundleLabel, toolbarAnchor } from '../../lib/gmail-dom/skin';
-import { HINT_BUNDLE, OFF_KEY, installHintStyle, releaseHintHold, syncSearchHint, watchSearchHint } from '../../lib/gmail-dom/searchHint';
+import { HINT_BUNDLE, OFF_KEY, installHintStyle, releaseHintHold, syncSearchHint, watchSearchFocus, watchSearchHint } from '../../lib/gmail-dom/searchHint';
 import { BundleHeader, shownBundle } from '../../ui/header/BundleHeader';
 import { setOnMutation, watchGmail } from '../../lib/gmail-dom/watch';
 import { removeReadTop, syncReadTop } from '../../lib/gmail-dom/readTop';
@@ -305,6 +305,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   installSkin();
   installHintStyle();
   watchSearchHint();
+  undo.push(watchSearchFocus());
 
   /* ---------- label picker (l on a mail) ---------- */
   const lpHost = document.createElement('div');

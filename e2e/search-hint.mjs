@@ -31,15 +31,28 @@ if (idle.hint !== '"Ask Gmail"') console.log('FAIL the box should read Gmail\'s 
 if (!(idle.hintH >= 16)) console.log('FAIL the placeholder must have room to show (height ' + idle.hintH + ')');
 if (idle.clear !== 'hidden') console.log('FAIL the clear button should be hidden while the box reads empty');
 if (idle.adv !== 'visible') console.log('FAIL the advanced search button must stay');
-await page.click('input[name="q"]');
+// Clicked in the middle of the box: it is empty, like Gmail's own label views. Typing
+// went into the middle of the bundle's hidden query before (live 12-17).
+const box = await page.$('input[name="q"]');
+const bb = await box.boundingBox();
+const query = await page.evaluate(() => document.querySelector('input[name="q"]').value);
+await page.mouse.click(bb.x + 120, bb.y + bb.height / 2);
 const focused = await look();
-console.log('focused', JSON.stringify(focused));
-if (focused.text === 'rgba(0, 0, 0, 0)') console.log('FAIL the query should show once the box is clicked');
-if (focused.hint !== 'none') console.log('FAIL the placeholder should go once the box is clicked');
-if (focused.clear !== 'visible') console.log('FAIL the clear button should come back once the box is clicked');
+const fv = await page.evaluate(() => document.querySelector('input[name="q"]').value);
+console.log('focused', JSON.stringify(focused), 'value', JSON.stringify(fv));
+if (fv !== '') console.log('FAIL the box should be empty once clicked, has', fv);
+if (focused.text === 'rgba(0, 0, 0, 0)') console.log('FAIL what the user types must show');
+if (focused.hint !== 'none') console.log('FAIL our hint should go once the box is clicked (Gmail\'s own placeholder shows)');
 await page.evaluate(() => document.activeElement.blur());
 const back = await look();
 if (back.hint !== '"Ask Gmail"') console.log('FAIL the box should read empty again after leaving it');
+if (await page.evaluate(() => document.querySelector('input[name="q"]').value) !== query) console.log('FAIL left untouched, the bundle query should be back in the box');
+await page.mouse.click(bb.x + 120, bb.y + bb.height / 2);
+await page.keyboard.type('receipt'); // (the fake Gmail takes o itself, even in the box)
+const typed = await page.evaluate(() => document.querySelector('input[name="q"]').value);
+console.log('typed', JSON.stringify(typed));
+if (typed !== 'receipt') console.log('FAIL typing must give just what was typed, got', typed);
+await page.evaluate((q) => { const i = document.querySelector('input[name="q"]'); i.blur(); i.value = q; }, query);
 
 // First load (Jay, 2026-12-15): Gmail's top bar is laid out after the bundle opens.
 // The input is measured while still small, then takes its real size (46px, like

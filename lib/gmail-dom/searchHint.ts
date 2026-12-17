@@ -142,3 +142,35 @@ export function bootSearchHint() {
   find.observe(document.documentElement, { childList: true, subtree: true });
   setTimeout(() => { find.disconnect(); releaseHintHold(); }, 10000);
 }
+
+/*
+ * Clicked (or /) behind a bundle or Home, the box showed the bundle's own
+ * query, which the user never typed, with the caret where they clicked: what
+ * they typed went into the middle of it ("(has:yellow-star) OR (hasinvoice:
+ * red-bang) ...", live 12-17; Gmail's recent searches held bundle queries
+ * with words typed into them). Like Gmail's own label views, the box is empty
+ * when it takes focus; left untouched, the query goes back when it loses it.
+ */
+const WAS = 'gbWas';
+export function watchSearchFocus(): () => void {
+  const isBox = (t: EventTarget | null): t is HTMLInputElement => t instanceof HTMLInputElement && t.name === 'q';
+  const onIn = (e: FocusEvent) => {
+    const i = e.target;
+    if (!isBox(i) || !i.value) return;
+    if (!document.body.classList.contains(HINT_BUNDLE) && !document.documentElement.classList.contains(HINT_HOLD)) return;
+    i.dataset[WAS] = i.value;
+    i.value = '';
+  };
+  const onOut = (e: FocusEvent) => {
+    const i = e.target;
+    if (!isBox(i) || i.dataset[WAS] === undefined) return;
+    if (!i.value) i.value = i.dataset[WAS]!;
+    delete i.dataset[WAS];
+  };
+  document.addEventListener('focusin', onIn, true);
+  document.addEventListener('focusout', onOut, true);
+  return () => {
+    document.removeEventListener('focusin', onIn, true);
+    document.removeEventListener('focusout', onOut, true);
+  };
+}
