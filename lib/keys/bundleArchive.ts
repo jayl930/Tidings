@@ -8,7 +8,7 @@ import type { Bundle } from '../bundles/group';
 import { go, searchHash } from '../gmail-dom/nav';
 import { emailOpen } from '../gmail-dom/reader';
 import { visibleRows } from '../gmail-dom/selectors';
-import { keyForHash, listLoading, markArchived, undoToast } from '../gmail-dom/watch';
+import { isInboxView, keyForHash, listLoading, markArchived, undoToast } from '../gmail-dom/watch';
 import { readVisibleRows } from '../gmail-dom/rows';
 import { sendPageKey } from '../probe/observe';
 import { activeKey, bundles, heldView, leaving, prefs } from '../state';
@@ -168,6 +168,40 @@ const checked = (r: HTMLElement) => !!r.querySelector('[role="checkbox"][aria-ch
 
 let busy = false;
 let lastClear = { key: '', at: 0 };
+/*
+ * The last clear that moved on to another bundle: where from, where to. Its
+ * Undo goes back (QA 2026-12-17, H1: the bundle came back in the panel but
+ * the view, highlight and keyboard stayed on the next bundle). Forgotten at
+ * the next action, whose Undo is then the one Gmail offers.
+ */
+let advanced: { from: Bundle; to: string | null; at: number } | null = null;
+const backListeners = new Set<(key: string) => void>();
+/** Told the bundle an Undo went back to (the panel moves its cursor there). */
+export function onBackToCleared(fn: (key: string) => void) {
+  backListeners.add(fn);
+  return () => backListeners.delete(fn);
+}
+/** e, d or # on a row or an email: its Undo is that action's, not a clear's. */
+export function noteListAction() {
+  advanced = null;
+}
+
+/**
+ * Gmail undid the clear: show that bundle again, as it was before the clear
+ * moved on. Only while the view is still the one the clear moved on to.
+ */
+export function backToCleared(): boolean {
+  const a = advanced;
+  advanced = null;
+  if (!a || Date.now() - a.at > 30_000) return false;
+  const here = activeKey.peek();
+  if (a.to ? here !== a.to : !isInboxView()) return false;
+  dbg('undo: back to the bundle cleared', a.from.key);
+  go(searchHash(a.from.query));
+  if (snapshotUp()) riseSnapshot();
+  for (const fn of backListeners) fn(a.from.key);
+  return true;
+}
 let untickTimer: ReturnType<typeof setInterval> | undefined;
 
 /**
@@ -350,6 +384,7 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
         }
       }
       const target = next;
+      advanced = { from: b, to: target?.key ?? null, at: Date.now() };
       opts.onNext?.(target);
       go(target ? searchHash(target.query) : '#inbox');
       const snap = snapshotUp();
