@@ -294,12 +294,12 @@ function tickedOut(what: string) {
  * ~0.85s, then it pops out and the rows below jump (QA Q30, 2026-12-18).
  * It slides out now, as on e in the list. Returns whether it did.
  */
-function openRowOut(what: string): boolean {
+function openRowOut(what: string, keepCursor = false): boolean {
   if (!splitPane() || !archiveRemovesRow() || inTrashOrSpam() || anyRowChecked() || lastOfBundle()) return false;
   const row = openEmailRow();
   if (!row || isOut(row)) return false;
   dbg(what, 'on the open email → its row slides out');
-  rowsOut([row]);
+  rowsOut([row], keepCursor);
   return true;
 }
 
@@ -946,7 +946,15 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const label = bundles.peek().find((b) => b.key === activeKey.peek())?.label;
     if (!label || !item.classList.contains('J-JK') || act !== null) return;
     const own = [...menu.querySelectorAll('[role="menuitemcheckbox"]')].find((c) => c.getAttribute('title') === label);
-    if (own?.getAttribute('aria-checked') === 'false') tickedOut('menu label as, ' + label + ' off');
+    if (own?.getAttribute('aria-checked') !== 'false') return;
+    // The open email's own Labels menu (right split): Gmail keeps the email
+    // open and its row popped out ~0.86s later (live 2026-12-18, Q44). The
+    // row leaves now; the email stays, as Gmail leaves it.
+    if (emailOpen() && !anyRowChecked()) {
+      openRowOut('email label as, ' + label + ' off', true);
+      return;
+    }
+    tickedOut('menu label as, ' + label + ' off');
   };
   document.addEventListener('click', onRowButton, true);
   document.addEventListener('mouseup', onSnoozeUp, true);
