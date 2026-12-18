@@ -2,7 +2,9 @@
 // 2026-12-18: 3 presses archived 2). Gmail keeps the row it is archiving
 // ticked until it goes (~0.4s live); the next e read that tick as rows the
 // user had ticked and left the key to Gmail, which archived nothing
-// ("No conversations selected").
+// ("No conversations selected"). Then (live 1.0.235): Gmail runs keys a
+// little late (fake-async-keys), and the * n x e burst for the next row
+// cleared its new tick too, so Gmail archived nothing and the row came back.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -14,7 +16,7 @@ const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
 await page.waitForTimeout(2000);
-await page.evaluate(() => { localStorage.setItem('fake-archive-delay', '600'); location.hash = '#inbox'; });
+await page.evaluate(() => { localStorage.setItem('fake-archive-delay', '600'); localStorage.setItem('fake-async-keys', '1'); location.hash = '#inbox'; });
 await page.waitForTimeout(1500);
 const rows = () => page.evaluate(() => [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent && r.style.display !== 'none').length);
 const n0 = await rows();

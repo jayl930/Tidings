@@ -94,7 +94,9 @@ new MutationObserver(()=>{if(shortcutsOff())document.querySelectorAll('tr.btb').
 // Like Gmail: j / k do nothing while a foreign element sits before the list's table in its parent
 // (live 2026-12-16: Gmail ignored j until it was gone, then ran it ~3s late or never; the pane stayed blank).
 window.fakeListOk=()=>{const t=document.querySelector('table.F');const p=t&&t.previousElementSibling;return !p||p.id==='fake-chips'};
-document.addEventListener('keydown',e=>{if(shortcutsOff())return;if((e.keyCode===74||e.keyCode===75)&&!fakeListOk())return;const rows=[...document.querySelectorAll('#tb tr.zA')];const i=rows.findIndex(r=>r.classList.contains('btb'));
+// localStorage fake-async-keys: Gmail runs x, * n and e a little after the key, in that order of delay
+// (live 2026-12-18: x ticked 55ms later, * n cleared ticks 77ms later, so a * n x e burst cleared the new tick too).
+window.fakeKey=e=>{if(shortcutsOff())return;if((e.keyCode===74||e.keyCode===75)&&!fakeListOk())return;const rows=[...document.querySelectorAll('#tb tr.zA')];const i=rows.findIndex(r=>r.classList.contains('btb'));
  window.__keys=(window.__keys||[]).concat(e.key+':'+e.keyCode+':'+e.isTrusted);
  if(e.keyCode===74&&i<0&&rows[0]){rows[0].classList.add('btb');e.preventDefault();return}
  if(e.keyCode===74&&i<rows.length-1){rows[i].classList.remove('btb');rows[i+1].classList.add('btb');e.preventDefault()}
@@ -110,7 +112,8 @@ document.addEventListener('keydown',e=>{if(shortcutsOff())return;if((e.keyCode==
   // localStorage fake-undo-readd: Gmail puts the row back in the list itself, the cursor where it was (seen at times live, 12-17).
   if(localStorage.getItem('fake-undo-readd'))setTimeout(()=>{const c=document.querySelector('#tb tr.btb [data-thread-id]')?.getAttribute('data-thread-id');route();document.querySelectorAll('#tb tr.btb').forEach(r=>r.classList.remove('btb'));[...document.querySelectorAll('#tb tr.zA')].find(r=>r.querySelector('[data-thread-id]').getAttribute('data-thread-id')===c)?.classList.add('btb')},0);return}
  if(e.keyCode===79&&i>=0){document.getElementById('rd').style.display='block';e.preventDefault()}
-});
+};
+document.addEventListener('keydown',e=>{if(localStorage.getItem('fake-async-keys')&&!shortcutsOff()){const lag=e.keyCode===88?55:e.keyCode===69?80:(window.__star&&e.keyCode===78)?77:0;if(lag){const f={key:e.key,keyCode:e.keyCode,code:e.code,shiftKey:e.shiftKey,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,__splitDone:e.__splitDone,isTrusted:e.isTrusted,type:e.type,target:e.target,preventDefault(){},stopPropagation(){},stopImmediatePropagation(){}};if(e.keyCode===78)window.__star=0;setTimeout(()=>{if(e.keyCode===78)window.__star=1;fakeKey(f)},lag);return}}fakeKey(e)});
 // Gmail's "Label as" menu (l) on the ticked rows, as live (2026-12-14): body > div[role=menu].J-M with
 // .J-LC[role=menuitemcheckbox][title] items and the filter input.bqf focused. A click applies at once and
 // shows a toast in div[role=alert].b8 .vh; the menu stays open. A row's checkbox ticks on click.
