@@ -28,6 +28,8 @@ import { bundles, focusPanel, inboxRows } from '../state';
 import { noteLabelChange } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 import { quietTick } from '../gmail-dom/quietTick';
+import { rowsOut } from './rowOut';
+import { openEmailRow } from '../gmail-dom/readMotion';
 
 export type Check = 'on' | 'off' | 'some';
 export interface PickLabel {
@@ -488,6 +490,7 @@ export async function closeLabelPicker() {
     clearInterval(watchTimer);
     const later = (p.labels ?? []).filter((l) => l.later).map((l) => l.name);
     const gone = targetGone();
+    const target = watch;
     watch = null;
     picker.value = null;
     early = [];
@@ -496,6 +499,14 @@ export async function closeLabelPicker() {
     await opening;
     await queue;
     // The list's own label last: Gmail takes the conversation out of the list now.
+    // In a bundle (a Gmail search) it kept the row ~0.9s and then it popped
+    // out (QA Q32, live 2026-12-18). It slides out at once, as on e.
+    if (!gone && later.length && target) {
+      const open = target.email ? openEmailRow() : null;
+      const out = open ? [open] : target.rows.filter((r) => r.isConnected && r.offsetParent !== null);
+      // All of them: the list empties, Gmail's own way.
+      if (out.length < visibleRows().length) rowsOut(out);
+    }
     if (!gone) for (const name of later) await apply(name, 'off');
     await closeGmailMenu();
     leaveGmailBox();
