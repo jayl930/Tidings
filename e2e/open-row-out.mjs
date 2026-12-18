@@ -3,7 +3,8 @@
 // list ~0.9s, then it pops out and the rows below jump (QA Q30, 2026-12-18).
 // The row must leave at once, the way it does on e in the list, and the
 // pane must show the email Gmail goes to ([ and e below, ] above). The same
-// for Archive and Delete on the open email's own toolbar.
+// for Archive and Delete on the open email's own toolbar, and for a time
+// picked from its Snooze menu (live 2026-12-18: no motion, the pane blank ~70ms).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -15,7 +16,7 @@ const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
 await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-split-late', '1'); localStorage.setItem('fake-more-news', '4'); });
-for (const key of ['e', ']', '[', 'd', 'toolbar archive', 'toolbar delete']) {
+for (const key of ['e', ']', '[', 'd', 'toolbar archive', 'toolbar delete', 'toolbar snooze']) {
   await page.reload();
   await page.waitForTimeout(4500);
   await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
@@ -30,12 +31,16 @@ for (const key of ['e', ']', '[', 'd', 'toolbar archive', 'toolbar delete']) {
     const loop = () => {
       const row = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].find(r => r.querySelector('[name]')?.getAttribute('name') === open);
       const st = !row || !row.offsetParent ? 'x' : +getComputedStyle(row).opacity > 0.5 ? 'V' : 'f';
-      window.__f.push([Math.round(performance.now() - t0), st]);
+      // The reading pane's swap motion (the email leaves, the next one rises in), as on e.
+      const pane = [...document.querySelectorAll('div[role=main] .Nu.S3')].find(p => p.offsetParent);
+      const moving = !!pane && document.getAnimations().some(a => a.effect?.target && pane.contains(a.effect.target));
+      window.__f.push([Math.round(performance.now() - t0), st, moving]);
       if (performance.now() - t0 < 1400) requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
   }, open);
-  if (key.startsWith('toolbar')) await page.click(`div[gh=mtb] [act="${key.endsWith('archive') ? 7 : 10}"]`);
+  if (key === 'toolbar snooze') { await page.click('#fake-mtb-snooze'); await page.click('#fake-mtb-tomorrow'); }
+  else if (key.startsWith('toolbar')) await page.click(`div[gh=mtb] [act="${key.endsWith('archive') ? 7 : 10}"]`);
   else await page.keyboard.press(key);
   await page.waitForTimeout(1700);
   const f = await page.evaluate(() => window.__f);
@@ -46,6 +51,7 @@ for (const key of ['e', ']', '[', 'd', 'toolbar archive', 'toolbar delete']) {
   if (fullUntil > 350) console.log(`FAIL ${key}: the archived row stayed in the list ${fullUntil}ms`);
   if (gone === undefined) console.log(`FAIL ${key}: the archived row never left`);
   if (shown !== want) console.log(`FAIL ${key}: the pane shows ${shown}, not ${want}`);
+  if (!f.some(([, , m]) => m)) console.log(`FAIL ${key}: the reading pane swapped emails without its motion`);
 }
 console.log('errors', JSON.stringify(errs));
 await ctx.close(); process.exit(0);
