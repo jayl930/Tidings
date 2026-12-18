@@ -144,6 +144,8 @@ let staleUntil = 0;
 /** How long the next navigation may keep showing the old list (see slowNextList). */
 let nextStaleMs = 3000;
 let staleRow: Element | null = null;
+/** The rows of the bundle on screen, as last read (viewSig). */
+let bundleSig = '';
 
 /*
  * Gmail's first search after a page load is slow: Home's results came 3 to 9
@@ -301,12 +303,15 @@ function read() {
      * (QA 2026-12-18, Q24).
      */
     const was = activeKey.peek();
-    const leaving = stale && !key && !!was && !open && !threadInHash(location.hash) && !allKeyForHash();
+    // Only while those rows are the bundle's: a list Gmail draws at once (its
+    // Inbox, from the Mail button) had the bundle's header over it for 3s (Q26).
+    const leaving = stale && !key && !!was && !open && !threadInHash(location.hash) && !allKeyForHash() && viewSig() === bundleSig;
     const now = leaving ? was : key;
     if (was !== now) dbg('activeKey', was, '→', now, location.hash);
     activeKey.value = now;
     allKey.value = now ? null : allKeyForHash();
     if (stale) return; // still the previous list: wait for Gmail
+    if (key && !open && rowsVisible) bundleSig = viewSig();
     if (isInboxView() && rowsVisible) {
       const rows = mergePage(readVisibleRows().map(strip).map(withLabelChanges));
       if (JSON.stringify(rows) !== JSON.stringify(inboxRows.value)) inboxRows.value = rows;
