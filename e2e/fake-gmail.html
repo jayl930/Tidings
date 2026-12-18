@@ -86,7 +86,8 @@ if(localStorage.getItem('fake-split')&&localStorage.getItem('fake-reopen')){cons
   if(had&&was&&!pane.querySelector('h2.hP')){window.__reopens++;setTimeout(()=>{pane.innerHTML='<h2 class="hP">Subject</h2><div class="a3s" style="height:2000px">body</div>'},100)}had=0}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-checked']});}
 // localStorage fake-late-hash = 'armed' (with fake-route-delay): the next list Gmail is sent to comes, then the list
 // before it comes back with its address (replaceState, no hashchange) fake-late-ms later (150), as if Gmail finished the earlier search last (Jay 2026-12-17).
-addEventListener('hashchange',(e)=>{const d=+localStorage.getItem('fake-route-delay')||0;if(!d)return route();const tb=document.getElementById('tb');if(tb)tb.innerHTML='';
+// localStorage fake-route-keep (ms): the list on screen stays until the new one is drawn this late (Sent, Spam: live 2026-12-18 ~1s).
+addEventListener('hashchange',(e)=>{const k=+localStorage.getItem('fake-route-keep')||0;if(k){setTimeout(route,k);return}const d=+localStorage.getItem('fake-route-delay')||0;if(!d)return route();const tb=document.getElementById('tb');if(tb)tb.innerHTML='';
  const late=localStorage.getItem('fake-late-hash')==='armed'?new URL(e.oldURL).hash:'';if(late)localStorage.setItem('fake-late-hash','done');
  setTimeout(()=>{route();if(late)setTimeout(()=>{history.replaceState(null,'',location.pathname+late);route()},+localStorage.getItem('fake-late-ms')||150)},d)});route();
 // Like Gmail, archiving leaves focus on the page (body), the cursor stays on a row.
