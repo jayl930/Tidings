@@ -15,6 +15,7 @@ import { SEL, visibleRows } from './selectors';
 import { notePick, splitPane } from './reader';
 import { sendPageKey } from '../probe/observe';
 import { actsOverEmailNow } from './readTop';
+import { freezePane, paneFrozen, unfreezePane } from './paneFreeze';
 
 const EASE = 'cubic-bezier(.2,0,0,1)';
 export const QUICK_MS = 150;
@@ -59,6 +60,24 @@ function moveEmail(pane: HTMLElement, frames: { opacity?: number; y?: number }[]
 
 let lastStep = -Infinity;
 let swap: { pane: HTMLElement; from: string | null; dir: 1 | -1; out: Animation[] | null; stop: () => void } | null = null;
+/*
+ * Quick ↓ ↓ ↓ (or a held ↓) skip the motion. When the keys stop, Gmail
+ * empties the pane for ~110-170ms before the last email shows: the pane
+ * flashed white (QA 2026-12-18, Q23). The email on screen stays, as a
+ * still copy, until the next one is in. Only a copy this file put up.
+ */
+let held = false;
+
+function holdShown() {
+  if (held || paneFrozen()) return;
+  held = freezePane(2500);
+}
+
+function releaseShown() {
+  if (!held) return;
+  held = false;
+  unfreezePane();
+}
 
 /** We sent Gmail a j / k and the next email is not in the pane yet. */
 export function swapping(): boolean {
@@ -76,6 +95,7 @@ function endSwap(late = false) {
   swap.stop();
   out?.forEach((a) => a.cancel());
   swap = null;
+  releaseShown();
   // No other email came: the one on screen comes back softly, no pop.
   if (late && out && shownEmail(pane) === from) moveEmail(pane, [{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
 }
@@ -121,7 +141,12 @@ export function followNext() {
  * Call the returned function once the key that swaps them has been sent.
  */
 function swapMotion(pane: HTMLElement, dir: 1 | -1, quick: boolean, wait: number): () => void {
+  // A quick step keeps a copy already up across into the next one.
+  const keep = quick && held;
+  if (keep) held = false;
   endSwap();
+  held = keep;
+  if (quick) holdShown();
   const out = quick ? null : moveEmail(pane,
     [{ opacity: 1 }, { opacity: 0, y: -dir * 10 }],
     { duration: OUT_MS, easing: 'ease-in', fill: 'forwards' },
