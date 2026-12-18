@@ -36,6 +36,46 @@ div.${GHOST} table { width: 100%; border-collapse: collapse; table-layout: fixed
 }
 
 const pending = new Set<HTMLElement>();
+const rowIdOf = (r: Element) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? null;
+
+/*
+ * Gmail at times draws a row again as a new element while it is on its way
+ * out: in No label, a label just put on redraws the row with its chip
+ * (~190ms) before the list is searched again (~2.4s). The new row had no
+ * mark, so it came back into view for those 2s (QA Q34b, live 2026-12-18).
+ * The new row takes the old one's place: hidden the same way, tracked instead.
+ */
+const replaced = new WeakMap<HTMLElement, HTMLElement>();
+/** The row now standing for `r` (itself, or the one Gmail drew in its place). */
+const current = (r: HTMLElement) => {
+  for (let n = replaced.get(r); n; n = replaced.get(r)) r = n;
+  return r;
+};
+let carryMo: MutationObserver | null = null;
+function carryReplacements(tbody: Element | null) {
+  if (!tbody) return;
+  carryMo ??= new MutationObserver((recs) => {
+    // Only a row taken out in this same change (one back later is Undo's),
+    // and alone: a whole list drawn again is a new list, not a redrawn row.
+    const gone = new Set(recs.flatMap((rec) => [...rec.removedNodes]).filter((n) => n instanceof HTMLElement && n.matches('tr.zA')));
+    if (gone.size !== 1) return;
+    for (const rec of recs) {
+      for (const n of rec.addedNodes) {
+        if (!(n instanceof HTMLElement) || !n.matches('tr.zA') || pending.has(n)) continue;
+        const id = rowIdOf(n);
+        const old = id ? [...pending].find((p) => gone.has(p) && !p.isConnected && rowIdOf(p) === id) : undefined;
+        if (!old) continue;
+        n.setAttribute(OUT, '');
+        if (old.style.display === 'none') n.style.setProperty('display', 'none');
+        pending.delete(old);
+        pending.add(n);
+        replaced.set(old, n);
+        dbg('row out: Gmail drew the row again, kept it out');
+      }
+    }
+  });
+  carryMo.observe(tbody, { childList: true });
+}
 
 /*
  * Gmail's list toolbar swaps to its bulk actions (Archive, Spam, Delete...)
@@ -145,6 +185,8 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true) {
   row.setAttribute(OUT, '');
   pending.add(row);
   const tbody = row.parentElement;
+  // Before the observer below, so a redrawn row is known as one when it looks.
+  carryReplacements(tbody);
   // Gmail takes a deleted row out at once (~50ms), before our fade is done,
   // and the rows below jump up. When it goes early, a copy fades out where
   // it was, over the list (Gmail clears foreign rows from its table), and the
@@ -154,6 +196,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true) {
   let finished = false;
   const t0 = performance.now();
   const mo = new MutationObserver((recs) => {
+    if (replaced.has(row)) row = current(row);
     if (finished || row.isConnected) return;
     if (!recs.some((r) => [...r.removedNodes].includes(row)) || !tbody) return;
     finished = true;
@@ -204,6 +247,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true) {
   const close = () => {
     // Gmail's cursor moves on only once the row's own keys are sent.
     if (!acted) return void setTimeout(close, 20);
+    row = current(row);
     if (finished || !row.isConnected) {
       finished = true;
       mo.disconnect();
@@ -246,6 +290,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true) {
   // Gmail drops the row within a second. If it is still there after 4s, the
   // action didn't happen: show it again.
   setTimeout(() => {
+    row = current(row);
     if (row.isConnected && pending.has(row)) {
       dbg('row out: Gmail kept the row, showing it again');
       row.removeAttribute(OUT);
@@ -271,7 +316,9 @@ export function rowsOut(rows: HTMLElement[]) {
     r.setAttribute(OUT, '');
     pending.add(r);
   }
+  carryReplacements(rows[0]?.parentElement ?? null);
   setTimeout(() => {
+    rows = rows.map(current);
     const live = rows.filter((r) => r.isConnected && pending.has(r));
     if (!live.length) return;
     const others = [...(live[0]?.parentElement?.children ?? [])].filter(
@@ -287,6 +334,7 @@ export function rowsOut(rows: HTMLElement[]) {
   }, reduced() ? 0 : FADE);
   // Gmail drops them within a second; still there after 4s, it didn't: show them again.
   setTimeout(() => {
+    rows = rows.map(current);
     for (const r of rows) {
       if (r.isConnected && pending.has(r)) {
         r.removeAttribute(OUT);
@@ -315,7 +363,6 @@ export function rowBackIn(row: HTMLElement) {
   dbg('row back in place, with the motion');
 }
 
-const rowIdOf = (r: Element) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? null;
 
 /**
  * After z: Gmail may put the conversation back in its list by itself. Catch
