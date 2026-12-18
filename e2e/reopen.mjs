@@ -14,9 +14,9 @@ await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'tex
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 // Our trace, printed when a case fails.
-const trace = []; page.on('console', (m) => { const t = m.text(); if (/selection|re-opened|claimed/.test(t)) trace.push(t.replace(/^.*?dbg /, '').slice(0, 120)); });
+const trace = []; page.on('console', (m) => { const t = m.text(); if (/selection|re-opened|claimed|slide out/.test(t)) trace.push(t.replace(/^.*?dbg /, '').slice(0, 120)); });
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
-await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-reopen', '1'); localStorage.setItem('fake-label-menu', '1'); localStorage.setItem('fake-row-menu', '1'); localStorage.setItem('gb-debug', '1'); });
+await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-reopen', '1'); localStorage.setItem('fake-label-menu', '1'); localStorage.setItem('fake-row-menu', '1'); localStorage.setItem('gb-debug', '1'); localStorage.setItem('fake-more-news', '6'); });
 await page.reload();
 await page.waitForTimeout(4500);
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
@@ -54,10 +54,10 @@ await page.keyboard.press('ArrowLeft');
 await page.waitForTimeout(1500);
 if (await paneHolds()) console.log('FAIL the email did not close with ←');
 
-const check = async (name, act) => {
+const check = async (name, act, ms = 2200) => {
   const before = await page.evaluate(() => window.__reopens);
   trace.length = 0;
-  const s = sample(2200);
+  const s = sample(ms);
   await act();
   const frames = await s;
   const reopens = (await page.evaluate(() => window.__reopens)) - before;
@@ -116,6 +116,17 @@ await check('reply, then untick', async () => {
   await page.evaluate(() => document.querySelector('.fake-reply-compose')?.remove());
   await page.evaluate(() => document.querySelector('#tb tr.zA [role=checkbox][aria-checked=true]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 });
+await page.waitForTimeout(500);
+// Several rows ticked by hand, then e: we take them out at once, but Gmail keeps them ticked while it archives (live
+// 1.9s for 3 rows, longer than the re-open guard) and only then re-opens the last email (live 2026-12-18, Q46).
+await check('tick 3, e (Gmail slow)', async () => {
+  await page.evaluate(() => localStorage.setItem('fake-archive-delay', '1900'));
+  await page.evaluate(() => [...document.querySelectorAll('#tb tr.zA [role=checkbox]')].slice(0, 3).forEach((c) => c.dispatchEvent(new MouseEvent('click', { bubbles: true }))));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => document.querySelector('tr.zA.btb')?.focus());
+  await page.keyboard.press('e');
+}, 2800);
+await page.evaluate(() => localStorage.removeItem('fake-archive-delay'));
 await page.waitForTimeout(500);
 
 // An email the user opens right after a selection change still opens and stays.
