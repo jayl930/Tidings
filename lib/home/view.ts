@@ -200,7 +200,14 @@ export function homeOff() {
  */
 export function syncHomeIfMoved() {
   if (!tbody || activeKey.peek() !== HOME_KEY || !homeSectionsOn()) return;
-  if (tbody.isConnected && tbody.offsetParent !== null) return;
+  /*
+   * Gmail also writes a row's whole className when its cursor moves (j/k,
+   * our own cursor-to-top on entering Home): the section classes went with
+   * it and one frame showed the rows without their headings and gaps (live
+   * 2026-12-18, Q38). Put them back before that frame is painted.
+   */
+  const stripped = shown.some((r) => r.isConnected && !r.classList.contains('gbh-row'));
+  if (!stripped && tbody.isConnected && tbody.offsetParent !== null) return;
   syncHome();
 }
 
