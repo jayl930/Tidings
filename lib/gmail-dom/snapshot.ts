@@ -13,10 +13,23 @@ import { homeSectionsOn } from '../home/view';
 import { activeKey, allKey, inboxRows, settings } from '../state';
 import { visibleRows } from './selectors';
 import { dbg } from '../debug';
+import { signal } from '@preact/signals';
 
 /** Clones by thread id. Search views win over the inbox: their chips match what the bundle shows. */
 const fromSearch = new Map<string, HTMLElement>();
 const fromInbox = new Map<string, HTMLElement>();
+/**
+ * Copies saved on this computer from an earlier visit (Jay's pick A,
+ * 2026-12-18). After a reload on a bundle or Home (a tab restored, F5),
+ * Gmail never draws the inbox, so no bundle had a copy and each one's first
+ * visit sat blank 0.9 to 1.3s (live, QA Q14). Used only when nothing newer is
+ * there; Gmail's own rows replace them as usual.
+ */
+const fromSaved = new Map<string, HTMLElement>();
+/** Bumped when copies were taken, so they can be saved a moment later. */
+export const rowCopiesTaken = signal(0);
+/** Saved copies: at most this many, newest inbox mail first. */
+const SAVE_MAX = 150;
 /** Home as sections: its rows carry card classes and places, so they're kept apart. */
 const fromHome = new Map<string, HTMLElement>();
 /** Ids in the order a view (list hash) last showed them. */
@@ -104,6 +117,7 @@ export function capture(hash: string, search: boolean, ours = true): string[] | 
   }
   viewIds.set(vkey(hash), ids);
   if (search) captureFrame(rows, ours);
+  if (into !== fromHome) rowCopiesTaken.value++;
   return ids;
 }
 
@@ -396,7 +410,7 @@ export function showSnapshot(
   // View all: what it showed last time, or at first the bundle's inbox mail
   // (Gmail adds the archived ones when its list comes, QA 2026-12-12).
   let all = opts.ids ?? ((opts.viewAll && viewIds.get(vkey(hash))) || idsFor(key, hash));
-  const pick = (id: string) => (key === HOME_KEY && homeSectionsOn() ? fromHome.get(id) : fromSearch.get(id) ?? fromInbox.get(id) ?? fromPage(id));
+  const pick = (id: string) => (key === HOME_KEY && homeSectionsOn() ? fromHome.get(id) : fromSearch.get(id) ?? fromInbox.get(id) ?? fromPage(id) ?? savedCopy(id));
   // A conversation the inbox files under the label that the bundle's own
   // search left out last time (Gmail matches labels per email): it has no
   // copy and isn't in Gmail's list either. As a gap it kept the bundle from
@@ -419,7 +433,7 @@ export function showSnapshot(
   const tail = !opts.ids && !opts.viewAll && key !== HOME_KEY && clones.slice(n).every((r) => !r);
   let rows = (tail ? clones.slice(0, n) : clones).filter((r): r is HTMLElement => !!r);
   if (!rows.length || rows.length < (tail ? n : ids.length)) {
-    dbg('snapshot: ids', ids.length, 'clones', rows.length, 'missing', ids.filter((id) => !fromSearch.get(id) && !fromInbox.get(id)), 'inbox clones', fromInbox.size);
+    dbg('snapshot: ids', ids.length, 'clones', rows.length, 'missing', ids.filter((id) => !fromSearch.get(id) && !fromInbox.get(id) && !fromSaved.get(id)), 'inbox clones', fromInbox.size, 'saved', fromSaved.size);
     return false;
   }
   if (rows.length < ids.length) dbg('snapshot: newest', rows.length, 'of', ids.length, '(older ones not seen since the load)');
@@ -579,3 +593,38 @@ export function noteFrame() {
   Object.assign(ourFrame, box);
 }
 
+
+/** A saved copy, its read look as the inbox has it now (it may have been read since). */
+function savedCopy(id: string): HTMLElement | undefined {
+  const c = fromSaved.get(id);
+  if (!c) return undefined;
+  const r = inboxRows.peek().find((x) => x.id === id);
+  if (r) {
+    c.classList.toggle('zE', r.unread);
+    c.classList.toggle('yO', !r.unread);
+  }
+  return c;
+}
+
+/** Row copies to save: inbox mail only (newest first), the search's copy before the inbox's. */
+export function rowCopies(): { id: string; html: string }[] {
+  const out: { id: string; html: string }[] = [];
+  for (const r of inboxRows.peek()) {
+    if (out.length >= SAVE_MAX) break;
+    if (!r.id) continue;
+    const c = fromSearch.get(r.id) ?? fromInbox.get(r.id) ?? fromSaved.get(r.id);
+    if (c) out.push({ id: r.id, html: c.outerHTML });
+  }
+  return out;
+}
+
+/** Copies saved on an earlier visit. Gmail's row markup is parsed inert (a <template>): nothing in it runs or loads. */
+export function restoreRowCopies(list: { id: string; html: string }[]) {
+  const t = document.createElement('template');
+  for (const { id, html } of list) {
+    if (fromSaved.has(id) || typeof html !== 'string' || !html.startsWith('<tr')) continue;
+    t.innerHTML = `<table><tbody>${html}</tbody></table>`;
+    const tr = t.content.querySelector('tr');
+    if (tr) fromSaved.set(id, document.importNode(tr, true));
+  }
+}
