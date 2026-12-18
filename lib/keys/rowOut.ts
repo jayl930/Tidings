@@ -180,7 +180,7 @@ function queueAct(row: HTMLElement, act: () => void, ticks: boolean) {
   }).catch(() => {});
 }
 
-export function rowOut(row: HTMLElement, act: () => void, ticks = true) {
+export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCursor = true) {
   installStyle();
   row.setAttribute(OUT, '');
   pending.add(row);
@@ -268,7 +268,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true) {
     // up with it), or up when it was the last.
     const a = document.activeElement;
     const inList = !a || a === document.body || a === row || !!a.closest('div[role="main"]');
-    if (row.classList.contains('btb') && inList) {
+    if (moveCursor && row.classList.contains('btb') && inList) {
       if (below.length) sendPageKey('j', 'KeyJ', 74);
       else sendPageKey('k', 'KeyK', 75);
     }
@@ -306,10 +306,11 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true) {
  * them ~0.9s and then they pop out and the rows below jump (QA Q20,
  * 2026-12-18). They slide out at once, as on e, and the rest close up.
  */
-export function rowsOut(rows: HTMLElement[]) {
+/** keepCursor: leave Gmail's cursor where it is (with an email open, j there opens the next one). */
+export function rowsOut(rows: HTMLElement[], keepCursor = false) {
   rows = rows.filter((r) => r.isConnected && !isOut(r));
   const one = rows.length === 1 ? rows[0] : undefined;
-  if (one) return rowOut(one, () => {}, false);
+  if (one) return rowOut(one, () => {}, false, !keepCursor);
   if (!rows.length) return;
   installStyle();
   for (const r of rows) {
