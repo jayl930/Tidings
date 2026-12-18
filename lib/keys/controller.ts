@@ -400,10 +400,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * - In an open email: ↑ ↓ scroll it, Esc closes it.
    * Never in fields, menus or dialogs, and never in Gmail's sidebar.
    */
-  const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ', '[', ']']);
+  const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ', '[', ']', 'm', '!']);
   const onCapture = (e: KeyboardEvent) => {
     if (!CAPTURED.has(e.key) || !e.isTrusted || keyLayerPaused.value) return;
-    if ((e.key === 'e' || e.key === 'd' || e.key === '#' || e.key === '[' || e.key === ']') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) noteListAction();
+    if ((e.key === 'e' || e.key === 'd' || e.key === '#' || e.key === '[' || e.key === ']' || e.key === 'm' || e.key === '!') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) noteListAction();
     if (e.key === 'v' || e.key === 'V') {
       // v in a pinned bundle: View all (archived too), and back. Any case (Caps Lock), never with Shift.
       // Gmail's own v (Move to) keeps working on an open email and on ticked rows.
@@ -540,6 +540,22 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       e.stopPropagation();
       return log(e, 'claimed before Gmail: page through the email');
     }
+    /*
+     * Gmail's m (Mute) and ! (Report spam) take the conversation out of the
+     * inbox, as e does: in a bundle Gmail kept the row ~1-1.4s, then it
+     * popped (live 2026-12-18, Q40). Gmail does the work; the row leaves as
+     * on e, and on the open email the pane moves to the next one with it.
+     */
+    if ((e.key === 'm' || e.key === '!') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !inTrashOrSpam()) {
+      if (e.composedPath().some((n) => n instanceof HTMLElement && (n.dataset.gbHost !== undefined || n.getAttribute('role') === 'navigation'))) return;
+      const opened = emailOpen();
+      if (!opened && anyRowChecked()) tickedOut(e.key);
+      else if (opened && !anyRowChecked() && splitPane() && archiveRemovesRow()) {
+        followNext(1, !openRowOut(e.key));
+        holdReaderFocus(focusReader);
+      }
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     if (isTypingTarget(e)) return;
     if (e.composedPath().some((n) => n instanceof HTMLElement && (n.dataset.gbHost !== undefined || n.getAttribute('role') === 'navigation'))) return;
@@ -557,6 +573,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       if (openRowOut(e.key)) followNext(e.key === ']' ? -1 : 1, false);
       return;
     }
+
 
     if (e.key === 'e' && keyOn('archiveRow') && !inTrashOrSpam()) {
       // Gmail's e in the list needs a selected row ("No conversations
@@ -880,19 +897,24 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       return;
     }
     // Archive / Delete on the open email's own toolbar (right split): as e and # there (QA Q30).
-    const mine = t?.closest('div[gh="mtb"] [act="7"], div[gh="mtb"] [act="10"]');
+    // Report spam (act 9) too, as ! (Q40).
+    const ACT_NAME: Record<string, string> = { '7': 'archive', '9': 'spam', '10': 'delete' };
+    const mine = t?.closest('div[gh="mtb"] [act="7"], div[gh="mtb"] [act="9"], div[gh="mtb"] [act="10"]');
     if (mine) {
-      if (mine.getAttribute('aria-disabled') !== 'true' && emailOpen() && openRowOut('email toolbar ' + (mine.getAttribute('act') === '7' ? 'archive' : 'delete'))) followNext(1, false);
+      if (mine.getAttribute('aria-disabled') !== 'true' && emailOpen() && !inTrashOrSpam() && openRowOut('email toolbar ' + ACT_NAME[mine.getAttribute('act') ?? ''])) followNext(1, false);
       return;
     }
-    const bar = t?.closest('div[gh="tm"] [act="7"], div[gh="tm"] [act="10"]');
-    if (bar && !bar.closest('#gb-lp-tb')) return tickedOut('toolbar ' + (bar.getAttribute('act') === '7' ? 'archive' : 'delete'));
+    const bar = t?.closest('div[gh="tm"] [act="7"], div[gh="tm"] [act="9"], div[gh="tm"] [act="10"]');
+    if (bar && !bar.closest('#gb-lp-tb')) return tickedOut('toolbar ' + ACT_NAME[bar.getAttribute('act') ?? '']);
     // Archive or Delete in Gmail's right-click menu on a row (the row is ticked
     // by the right-click): the same 1s wait, then a pop (live 2026-12-18, Q27).
     // Known by their icons, Archive .aDD and Delete .aDF, not by words.
     const item = t?.closest('[role="menuitem"]');
     const icon = item?.getAttribute('aria-disabled') === 'true' ? null : item?.querySelector('.aDD, .aDF');
     if (icon) return tickedOut('menu ' + (icon.classList.contains('aDD') ? 'archive' : 'delete'));
+    // Mute, in the right-click menu (icon .aDE.s1) or the list toolbar's More
+    // menu (icon .vObQUe): out of the inbox as Archive (live 2026-12-18, Q40).
+    if (item?.getAttribute('aria-disabled') !== 'true' && item?.querySelector('.aDE.s1, .vObQUe')) return tickedOut('menu mute');
     /*
      * Gmail's Move to (a label: out of the inbox) and Label as with the
      * bundle's own label unticked, then Apply: the rows leave the bundle,

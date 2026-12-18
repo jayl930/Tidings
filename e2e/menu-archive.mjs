@@ -17,7 +17,7 @@ await page.waitForTimeout(4500);
 const rows = () => page.evaluate(() => [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent && getComputedStyle(r).display !== 'none').map(r => r.querySelector('[name]').getAttribute('name')));
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
 await page.waitForTimeout(2500);
-for (const what of ['Archive', 'Delete']) {
+for (const what of ['Archive', 'Delete', 'Mute']) {
   const before = await rows();
   const picked = before[1], below = before[2];
   const box = await page.evaluate((name) => {
