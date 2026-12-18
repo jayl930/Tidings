@@ -818,6 +818,29 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    */
   // The row whose Snooze button opened Gmail's snooze menu (it ticks nothing).
   let snoozeRow: { row: HTMLElement; at: number } | null = null;
+  let snoozeUpAt = -1e9;
+  const snoozePicked = (when: Element) => {
+    const from = snoozeRow && performance.now() - snoozeRow.at < 60_000 ? snoozeRow.row : null;
+    snoozeRow = null;
+    if (when.getAttribute('aria-disabled') === 'true' || when.querySelector('.bsJ')) return;
+    if (from) {
+      if (!from.isConnected || isOut(from) || from.closest('#gb-snap') || !from.closest('div[role="main"]')) return;
+      if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked() || lastOfBundle()) return;
+      dbg('row snoozed → row slides out');
+      rowsOut([from]);
+      return;
+    }
+    if (!emailOpen()) return tickedOut('snooze');
+    openRowOut('snooze');
+  };
+  const onSnoozeUp = (e: MouseEvent) => {
+    if (!e.isTrusted || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const t = e.target instanceof Element ? e.target : null;
+    const when = t?.closest('div[role="menu"].brx [role="menuitem"]');
+    if (!when) return;
+    snoozeUpAt = performance.now();
+    snoozePicked(when);
+  };
   const onRowButton = (e: MouseEvent) => {
     if (!e.isTrusted || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const t = e.target instanceof Element ? e.target : null;
@@ -836,18 +859,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     }
     const when = t?.closest('div[role="menu"].brx [role="menuitem"]');
     if (when) {
-      const from = snoozeRow && performance.now() - snoozeRow.at < 60_000 ? snoozeRow.row : null;
-      snoozeRow = null;
-      if (when.getAttribute('aria-disabled') === 'true' || when.querySelector('.bsJ')) return;
-      if (from) {
-        if (!from.isConnected || isOut(from) || from.closest('#gb-snap') || !from.closest('div[role="main"]')) return;
-        if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked() || lastOfBundle()) return;
-        dbg('row snoozed → row slides out');
-        rowsOut([from]);
-        return;
-      }
-      if (!emailOpen()) return tickedOut('snooze');
-      openRowOut('snooze');
+      // Gmail acts on the mouseup and takes its menu away, so a click
+      // seldom follows (live 2026-12-18): onSnoozeUp has done it then.
+      if (performance.now() - snoozeUpAt < 600) return;
+      snoozePicked(when);
       return;
     }
     const btn = t?.closest('li.bqX.brq, li.bqX.bru');
@@ -875,6 +890,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (icon) tickedOut('menu ' + (icon.classList.contains('aDD') ? 'archive' : 'delete'));
   };
   document.addEventListener('click', onRowButton, true);
+  document.addEventListener('mouseup', onSnoozeUp, true);
 
   // Bubble phase only, so Gmail's own handlers run first. Document as well as
   // window, in case Gmail stops propagation at the document.
@@ -889,6 +905,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     window.removeEventListener('keydown', onUndoKey, true);
     document.removeEventListener('click', onUndoClick, true);
     document.removeEventListener('click', onRowButton, true);
+    document.removeEventListener('mouseup', onSnoozeUp, true);
     document.removeEventListener('keydown', onKey, false);
     window.removeEventListener('keydown', onKey, false);
   };
