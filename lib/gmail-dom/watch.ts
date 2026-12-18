@@ -328,10 +328,10 @@ function read() {
         const rows = readVisibleRows();
         // has:nouserlabels matches single emails: labelled conversations can show up in No label.
         setLive(key, key === NO_LABEL_KEY ? rows.filter((r) => !r.labels.length) : rows);
-        dropGone(rows);
+        dropGone(rows, key);
       } else if (!open && gmailSaysNoResults()) {
         setLive(key, []);
-        dropGone([]);
+        dropGone([], key);
       }
       if (key === NO_LABEL_KEY && !open && (rowsVisible || gmailSaysNoResults())) catchUpNoLabel();
       if (key === NO_LABEL_KEY && !open && rowsVisible) fixLabelledInNoLabel();
@@ -509,13 +509,25 @@ export function setOnMissed(fn: typeof onMissed) {
  * was archived (or moved) here: take it out of the inbox snapshot too, so
  * every bundle's count drops at once, not only this one's.
  */
-function dropGone(rows: { id: string | null }[]) {
+function dropGone(rows: { id: string | null }[], key: string) {
   const now = new Set(rows.map((r) => r.id).filter((x): x is string => !!x));
   const gone = [...seenInView].filter((id) => !now.has(id));
   for (const id of now) seenInView.add(id);
   if (!gone.length) return;
   for (const id of gone) seenInView.delete(id);
-  const goneSet = new Set(gone);
+  /*
+   * One whose bundle label we took off (the l picker) left this list but not
+   * the inbox: it was counted as archived, and Undo then put it back without
+   * its label, so it never came back into the list (QA Q33, live 2026-12-18).
+   */
+  const byId = new Map(inboxRows.peek().map((r) => [r.id, r]));
+  const goneSet = new Set(
+    gone.filter((id) => {
+      const r = byId.get(id);
+      return !r || inBundle(r, key);
+    }),
+  );
+  if (!goneSet.size) return;
   const kept = inboxRows.peek().filter((r) => !r.id || !goneSet.has(r.id));
   if (kept.length !== inboxRows.peek().length) {
     dbg('left the list (archived here)', gone.length);
@@ -639,6 +651,13 @@ function cursorToReturned(ids: string[], reopen: boolean) {
   }, 6000);
 }
 
+/** Whether our inbox snapshot puts this conversation in this bundle. */
+function inBundle(r: { labels: string[] }, key: string): boolean {
+  const s = settings.peek();
+  if (key === NO_LABEL_KEY) return !r.labels.some((l) => !s.hidden.includes(l));
+  return r.labels.some((l) => 'label:' + l === key || (s.nested === 'parent' && key.startsWith('label:') && l.startsWith(key.slice(6) + '/')));
+}
+
 /*
  * Gmail's Undo was done. A bundle list doesn't show the conversations it put
  * back (Gmail never searches again), so search again now, under a snapshot
@@ -665,11 +684,10 @@ export function bringBackAfterUndo(ids: string[]) {
       dbg('undo: Gmail put it back itself; it opens again');
     }
   }
-  const s = settings.peek();
   const mine = inboxRows
     .peek()
     .filter((r) => r.id && ids.includes(r.id) && !shown.has(r.id))
-    .filter((r) => (key === NO_LABEL_KEY ? !r.labels.some((l) => !s.hidden.includes(l)) : r.labels.some((l) => 'label:' + l === key || (s.nested === 'parent' && key.startsWith('label:') && l.startsWith(key.slice(6) + '/')))));
+    .filter((r) => inBundle(r, key));
   dbg('undo: bring back', ids.length, 'shown already', inList.length, 'to search for', mine.length, reading ? '(reading)' : '');
   if (mine.length) researchOnce(key, mine.map((r) => r.id!), reading);
 }
@@ -744,6 +762,7 @@ export function noteLabelChange(ids: string[], label: string, on: boolean) {
   const set = new Set(ids.filter(Boolean));
   if (!set.size) return;
   for (const id of set) labelChanges.set(id, [...(labelChanges.get(id) ?? []).filter((c) => c.label !== label), { label, on, at: Date.now() }]);
+  lastLabelChange = { ids: [...set], label, on, at: Date.now() };
   let changed = false;
   const rows = inboxRows.peek().map((r) => {
     if (!r.id || !set.has(r.id) || r.labels.includes(label) === on) return r;
@@ -769,6 +788,31 @@ export function noteLabelChange(ids: string[], label: string, on: boolean) {
  * Gmail's Undo (z, or the toast's Undo link) puts archived conversations
  * back. Put them back in our inbox snapshot too, so their bundles return.
  */
+// The picker's last label change: Gmail's Undo (its toast) takes it back.
+let lastLabelChange: { ids: string[]; label: string; on: boolean; at: number } | null = null;
+function labelUndoable() {
+  const c = lastLabelChange;
+  if (!c || Date.now() - c.at > 30000 || (lastDropped && lastDropped.at > c.at)) return null;
+  return c;
+}
+/** The conversations an Undo of the last label change would bring back into their bundle. */
+export function labelUndoIds(): string[] {
+  const c = labelUndoable();
+  return c && !c.on ? c.ids : [];
+}
+/**
+ * Gmail undid the picker's last label change (newer than any archive): undo
+ * it in our snapshot too. The ids to bring back into the list, or null when
+ * the Undo was not about a label.
+ */
+export function undoLabelChange(): string[] | null {
+  const c = labelUndoable();
+  if (!c) return null;
+  noteLabelChange(c.ids, c.label, !c.on);
+  lastLabelChange = null;
+  return c.on ? [] : c.ids;
+}
+
 /** The conversations an Undo now would bring back (without bringing them back). */
 export function droppedIds(): string[] {
   if (!lastDropped || Date.now() - lastDropped.at > 30000) return [];

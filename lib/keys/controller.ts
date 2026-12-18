@@ -29,7 +29,7 @@ import { inTrashOrSpam, listHash, viewHash } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { bringBackAfterUndo, droppedIds, restoreDropped, undoToast } from '../gmail-dom/watch';
+import { bringBackAfterUndo, droppedIds, labelUndoIds, restoreDropped, undoLabelChange, undoToast } from '../gmail-dom/watch';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
 import { activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
 import type { Bundle } from '../bundles/group';
@@ -780,12 +780,13 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     }
     const t0 = Date.now();
     restoreRows(); // Gmail brings back the same row elements
-    backInWhenGmailAdds(droppedIds());
+    backInWhenGmailAdds([...droppedIds(), ...labelUndoIds()]);
     untickOnReturn();
     void until(() => undoToast() !== before, 2000).then((done) => {
       if (!done) return dbg('undo: Gmail did not undo, nothing put back');
       dbg('undo: Gmail undid it after', Date.now() - t0, 'ms');
-      const ids = restoreDropped();
+      // The last thing done was taking a bundle's label off (the l picker): it goes back on (QA Q33).
+      const ids = undoLabelChange() ?? restoreDropped();
       // A cleared bundle comes back on screen; a row comes back into its list.
       if (!backToCleared()) bringBackAfterUndo(ids);
     });

@@ -127,7 +127,7 @@ window.fakeKey=e=>{if(shortcutsOff())return;if((e.keyCode===74||e.keyCode===75)&
  if((e.keyCode===69||e.key==='#')&&!e.__splitDone){const sel=[...document.querySelectorAll('tr.zA')].filter(r=>r.querySelector('[role=checkbox][aria-checked=true]'));if(!sel.length){window.__toast='No conversations selected.';return}setTimeout(()=>{sel.forEach(r=>{const id=+r.querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':')[1]-1000;data[id][5]=1;(window.__rm=window.__rm||[]).push(id);});route();undoOffer(sel.length);setTimeout(()=>document.activeElement&&document.activeElement.blur(),200)},+localStorage.getItem('fake-archive-delay')||150)}
  // Undo (z): the mail is back, but like Gmail after a Trash undo the list is not searched again.
  // Like Gmail, z works only while the toast offers Undo; then the toast says "Action undone".
- if(e.key==='z'){if(!undoLink())return;(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];toast('Action undone.');
+ if(e.key==='z'){if(!undoLink())return;(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];if(window.__labelUndo){const u=window.__labelUndo;u.ds.forEach(d=>{d[2]=[...new Set([...d[2],u.l])]});window.__labelUndo=null;(window.__labelUndone=window.__labelUndone||[]).push(u.l)}toast('Action undone.');
   // localStorage fake-undo-readd: Gmail puts the row back in the list itself, the cursor where it was (seen at times live, 12-17).
   if(localStorage.getItem('fake-undo-readd'))setTimeout(()=>{const c=document.querySelector('#tb tr.btb [data-thread-id]')?.getAttribute('data-thread-id');route();document.querySelectorAll('#tb tr.btb').forEach(r=>r.classList.remove('btb'));[...document.querySelectorAll('#tb tr.zA')].find(r=>r.querySelector('[data-thread-id]').getAttribute('data-thread-id')===c)?.classList.add('btb')},0);return}
  if(e.keyCode===79&&i>=0){document.getElementById('rd').style.display='block';e.preventDefault()}
@@ -167,6 +167,8 @@ document.addEventListener('keydown',e=>{const m=document.getElementById('fake-me
  menu.innerHTML='<input class="bqf">'+Object.keys(colors).map(l=>`<div role="menuitemcheckbox" class="J-LC" title="${l}" aria-checked="${sel.every(d=>d[2].includes(l))}">${l}</div>`).join('');
  menu.addEventListener('click',ev=>{const it=ev.target.closest('[role=menuitemcheckbox]');if(!it)return;const l=it.title,on=it.getAttribute('aria-checked')!=='true';for(const d of labelTargets()){d[2]=on?[...new Set([...d[2],l])]:d[2].filter(x=>x!==l);d[4]=0}it.setAttribute('aria-checked',String(on));if(!localStorage.getItem('fake-label-menu-stay'))setTimeout(()=>menu.remove(),0);toast(`Conversation ${on?'added to':'removed from'} "${l}".`);(window.__labelClicks=window.__labelClicks||[]).push((on?'+':'-')+l);(window.__labelClickAt=window.__labelClickAt||[]).push(performance.now());
   // fake-label-out-ms: like Gmail in a search (a bundle, live 2026-12-18), a label taken off leaves the list that many ms later.
-  const out=+localStorage.getItem('fake-label-out-ms');if(out&&!on)setTimeout(route,out)});
+  const out=+localStorage.getItem('fake-label-out-ms');if(out&&!on){setTimeout(route,out);
+   // Its toast offers Undo, and z puts the label back without searching again (live 2026-12-18, Q33).
+   const ds=labelTargets();window.__labelUndo={ds,l};const u=document.createElement('span');u.id='link_undo';u.textContent='Undo';document.getElementById('fake-toast').append(u);clearTimeout(window.__toastT);window.__toastT=setTimeout(()=>{document.getElementById('fake-toast').style.display='none'},5000)}});
  const show=()=>{document.body.append(menu);menu.querySelector('input').focus()};const dl=+localStorage.getItem('fake-label-menu-delay')||0;if(dl)setTimeout(show,dl);else show();e.preventDefault()});
 </script></body></html>
