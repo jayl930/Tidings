@@ -18,7 +18,7 @@ function openMenu(){closeMenu();const sel=[...document.querySelectorAll('tr.zA')
  const m=document.createElement('div');m.setAttribute('role','menu');m.className='J-M';m.style.cssText='position:fixed;left:400px;top:100px;background:#fff;border:1px solid #ccc;z-index:10';
  const inp=document.createElement('input');inp.className='bqf';m.append(inp);
  for(const l of ALL){const on=ids.every(i=>data[i][2].includes(l));const it=document.createElement('div');it.setAttribute('role','menuitemcheckbox');it.title=l;it.textContent=l;it.setAttribute('aria-checked',on?'true':'false');
-  it.addEventListener('click',()=>{for(const i of ids){const ls=data[i][2];if(on)ls.splice(ls.indexOf(l),1);else ls.push(l)}window.__applied=(window.__applied||[]).concat([(on?'-':'+')+l]);closeMenu();const t=document.createElement('div');t.setAttribute('role','alert');t.textContent='Conversation '+(on?'removed from':'added to')+' "'+l+'".';document.body.append(t);setTimeout(()=>t.remove(),3000)});m.append(it)}
+  it.addEventListener('click',()=>{for(const i of ids){const ls=data[i][2];if(on)ls.splice(ls.indexOf(l),1);else ls.push(l)}window.__applied=(window.__applied||[]).concat([(on?'-':'+')+l]);closeMenu();const t=document.createElement('div');t.setAttribute('role','alert');t.textContent='Conversation '+(on?'removed from':'added to')+' "'+l+'".';document.body.append(t);setTimeout(()=>t.remove(),3000);if(on)setTimeout(route,900)});m.append(it)}
  inp.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenu();e.stopPropagation()}});
  document.body.append(m);inp.focus()}
 document.addEventListener('keydown',e=>{if(e.keyCode===76&&!e.target.closest?.('input'))openMenu()});
@@ -139,7 +139,8 @@ await page.keyboard.type('zz');
 await page.keyboard.press('Escape');
 await page.waitForTimeout(400);
 if (await isOpen()) console.log('FAIL Esc should close the picker, also with text in it');
-// Take Work off: it is this list's own label, so Gmail takes the conversation out of the list.
+// Take Work off: it is this list's own label, so Gmail takes the conversation out of the list
+// (~0.9s later, as live in a bundle).
 p = await openAgain(4);
 const wi = p ? p.items.findIndex(x => x.includes('Work')) : -1;
 for (let i = 0; i < wi; i++) await page.keyboard.press('ArrowDown');
