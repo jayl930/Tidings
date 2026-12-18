@@ -378,6 +378,8 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
   targetIds = open ? (perm ? ['#' + perm] : []) : watch.ids.filter(Boolean);
   startWatch();
   const mine = ++session;
+  sent.clear();
+  wanted.clear();
   opening = (async () => {
     if (target && !ticked(target)) {
       const c = checkbox(target);
@@ -413,6 +415,18 @@ let session = 0;
 let closingRow: HTMLElement | null = null;
 
 let queue: Promise<unknown> = Promise.resolve();
+/*
+ * Enter pressed fast on one label (on, off, on): Gmail's menu, opened again
+ * right after a change, still showed the label as it was before it, so the
+ * 3rd saw it "on" and did nothing. The picker showed it on, Gmail had it off
+ * (live 2026-12-18, Q54). Each change now runs with the state asked for last
+ * (fast presses are one change, or none), and waits for Gmail's menu to show
+ * the last change it made before it reads it.
+ */
+/** The state last asked for each label in this picker. */
+const wanted = new Map<string, Check>();
+/** What Gmail was last told for each label in this picker. */
+const sent = new Map<string, Check>();
 function update(name: string, fn: (l: PickLabel) => PickLabel) {
   const p = picker.peek();
   if (!p?.labels) return;
@@ -425,6 +439,15 @@ async function apply(name: string, want: Check): Promise<boolean> {
   for (let attempt = 0; attempt < 2 && !ok; attempt++) {
     if (!(await openGmailMenu())) continue;
     let item = menuItem(name);
+    // A late menu: shut it and open it again until it shows Gmail's last change.
+    const last = sent.get(name);
+    for (let wait = 0; item && last && checkOf(item) !== last && wait < 8; wait++) {
+      dbg('label picker: Gmail’s menu still shows', name, 'as before; again');
+      await closeGmailMenu();
+      await new Promise((r) => setTimeout(r, 150));
+      if (!(await openGmailMenu())) break;
+      item = menuItem(name);
+    }
     if (!item) {
       const box = filterBox();
       if (box) {
@@ -449,6 +472,7 @@ async function apply(name: string, want: Check): Promise<boolean> {
     ok = await until(() => !menuOpen(), 1200);
     if (ok && want !== 'some') noteLabelChange(ids, name, want === 'on');
   }
+  if (ok) sent.set(name, want);
   dbg('label picker', name, want, ok ? 'done' : 'FAILED');
   return ok;
 }
@@ -487,12 +511,20 @@ export function toggleLabel(name: string) {
     return;
   }
   update(name, (x) => ({ ...x, state: want, pending: true, failed: false }));
+  wanted.set(name, want);
+  const was = l.was;
   // Runs even if the picker closes first: a change you made is never dropped.
   queue = queue.then(async () => {
-    const ok = await apply(name, want);
+    const now = wanted.get(name) ?? want;
+    // Asked back to what Gmail has (an even run of presses): nothing to do.
+    if (now === (sent.get(name) ?? was)) {
+      if (wanted.get(name) === now) update(name, (x) => ({ ...x, pending: false, failed: false, state: now }));
+      return;
+    }
+    const ok = await apply(name, now);
     if (picker.peek()) focusInput?.();
-    update(name, (x) => ({ ...x, pending: false, failed: !ok, state: ok ? want : x.was }));
-    if (ok && category) for (const c of CATEGORIES) if (c !== name) update(c, (x) => ({ ...x, state: 'off' }));
+    if (wanted.get(name) === now) update(name, (x) => ({ ...x, pending: false, failed: !ok, state: ok ? now : x.was }));
+    if (ok && category && now === 'on') for (const c of CATEGORIES) if (c !== name) update(c, (x) => ({ ...x, state: 'off' }));
   });
 }
 
