@@ -5,7 +5,7 @@ import { dbg, lap, lapStart, laps, slow } from '../debug';
  * One observer on Gmail's main area, debounced to one read per frame.
  */
 import { batch } from '@preact/signals';
-import { visibleRows } from './selectors';
+import { qa, visibleRows } from './selectors';
 import { closeReopened, noteClose, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
@@ -14,7 +14,7 @@ import { syncHome, syncHomeIfMoved } from '../home/view';
 import { onlyHover } from './hover';
 import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, noteFrame, onSwap, showSnapshot, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
-import { stopBackInWatch } from '../keys/rowOut';
+import { isOut, stopBackInWatch } from '../keys/rowOut';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
 import { bundleQuery, endPreview, flushPending, go, labelTerm, listWidened, noteWidened, ownHashChange, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
@@ -266,7 +266,11 @@ const isTicked = (r: HTMLElement) => r.classList.contains('x7') || r.querySelect
 
 function read() {
   // Pane, panel and list change together, in this frame (see paneHoldsEmail).
-  watchSelection(visibleRows().some(isTicked));
+  // Rows we already took out (hidden, Gmail still archiving them) keep their
+  // tick until Gmail drops them: Gmail took 1.9s for 3 rows live, and read
+  // as unticked the re-open guard ran out before Gmail's selection emptied
+  // and the last closed email opened by itself (live 2026-12-18, Q46).
+  watchSelection(visibleRows().some(isTicked) || qa('row').some((r) => isOut(r) && r.isConnected && !r.closest('#gb-snap, .gb-row-ghost') && isTicked(r as HTMLElement)));
   lap('selection');
   // Gmail opened a mail by itself (R1): it never shows, isn't marked read, and goes again.
   const quiet = unwantedReopen() && closeReopened(() => sendPageKey('u', 'KeyU', 85, false, 'body'));
