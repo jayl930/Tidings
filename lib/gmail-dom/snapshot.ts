@@ -552,6 +552,7 @@ export function dropSnapshot(swapped = true) {
   held = false;
   if (!overlay) return;
   if (!swapped) gate = null;
+  const shown = swapped ? shownTops(overlay) : null;
   overlay.remove();
   overlay = null;
   bar?.remove();
@@ -559,7 +560,51 @@ export function dropSnapshot(swapped = true) {
   document.body.classList.remove('gb-snap');
   dbg('snapshot down', target, swapped ? `swapped after ${Date.now() - shownAt}ms` : 'dropped');
   target = null;
+  if (shown) settleSwap(shown);
   for (const fn of swapListeners) fn();
+}
+
+/** Where each row of the copy stood on screen. */
+function shownTops(snap: HTMLElement): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const r of snap.querySelectorAll<HTMLElement>('tr.zA')) {
+    const id = rowId(r);
+    if (id) m.set(id, r.getBoundingClientRect().top);
+  }
+  return m;
+}
+
+/*
+ * The copy stood for Gmail's list, and Gmail's list has mail the copy didn't
+ * (new since the copy was taken, or starred for Home): it popped in at the
+ * swap and the rows below jumped down (QA 2026-12-18, Q18). New rows come in
+ * the way an undone row comes back, and the rows that move glide to where
+ * they are now. A list that has little in common with the copy just shows.
+ */
+function settleSwap(was: Map<string, number>) {
+  if (!was.size || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const rows = visibleRows();
+  const vh = innerHeight;
+  const moves: { r: HTMLElement; dy: number }[] = [];
+  const fresh: HTMLElement[] = [];
+  let kept = 0;
+  for (const r of rows) {
+    const id = rowId(r);
+    const top = r.getBoundingClientRect().top;
+    if (top > vh) continue;
+    const old = id ? was.get(id) : undefined;
+    if (old === undefined) fresh.push(r);
+    else {
+      kept++;
+      if (Math.abs(old - top) > 1) moves.push({ r, dy: old - top });
+    }
+  }
+  if (!fresh.length && !moves.length) return;
+  if (kept < Math.min(rows.length, was.size) / 2) return; // another list, not this one changed
+  const ease = 'cubic-bezier(.2,0,0,1)';
+  for (const { r, dy } of moves) r.animate([{ transform: `translateY(${Math.round(dy)}px)` }, { transform: 'none' }], { duration: MAKE_ROOM, easing: ease });
+  for (const r of fresh) r.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: BACK_IN, delay: 60, easing: ease, fill: 'backwards' });
+  dbg('swap: rows settled', fresh.length, 'new', moves.length, 'moved');
 }
 
 /**
