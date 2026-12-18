@@ -224,7 +224,10 @@ function rowTarget(e: Event): boolean {
 
 /** Any row ticked in Gmail's list (then e is Gmail's own: archive the selection). */
 function anyRowChecked(): boolean {
-  return visibleRows().some((r) => r.querySelector('[role="checkbox"][aria-checked="true"]'));
+  // Not a row we are taking out: Gmail keeps the row it archives ticked until
+  // it goes (~0.4s live). Read as the user's tick, the next e went to Gmail,
+  // which archived nothing, and 3 quick e archived 2 (QA Q16, 2026-12-18).
+  return visibleRows().some((r) => !isOut(r) && r.querySelector('[role="checkbox"][aria-checked="true"]'));
 }
 
 /** Gmail's own label menu (body > div.J-M with label checkboxes) is on screen. */
