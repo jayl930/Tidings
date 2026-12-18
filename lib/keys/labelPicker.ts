@@ -178,6 +178,11 @@ export function installPickerGuard(): () => void {
 
 /** Labels the list on screen is made of (#label/X, or label:X in a search). */
 const norm = hyphenLabel;
+/** The list shows No label (Gmail's has:nouserlabels search). */
+function noLabelView(): boolean {
+  return /^#(?:search|advanced-search)\/[^/]*has(?:%3A|:)nouserlabels/i.test(location.hash);
+}
+
 function viewLabels(): Set<string> {
   const out = new Set<string>();
   const dec = (x = '') => {
@@ -455,11 +460,19 @@ export function toggleLabel(name: string) {
   if (!p || !l) return;
   const want: Check = l.state === 'on' ? 'off' : 'on';
   if (l.later) {
-    // Put back before it was ever taken off: nothing for Gmail to do.
+    // Put back before it was ever taken off (or on): nothing for Gmail to do.
     update(name, (x) => ({ ...x, later: false, state: x.was }));
-    if (l.was === 'on') return;
+    if (l.was === 'on' || l.state === 'on') return;
   } else if (want === 'off' && viewLabels().has(norm(name))) {
     update(name, (x) => ({ ...x, state: 'off', later: true, failed: false }));
+    return;
+  } else if (want === 'on' && noLabelView()) {
+    /*
+     * In No label any label takes the conversation out of the list: Gmail
+     * kept the row ~0.7s under the open picker, then it popped out and the
+     * picker shut (QA Q34, live 2026-12-18). As the list's own label: last.
+     */
+    update(name, (x) => ({ ...x, state: 'on', later: true, failed: false }));
     return;
   }
   update(name, (x) => ({ ...x, state: want, pending: true, failed: false }));
@@ -488,7 +501,7 @@ export async function closeLabelPicker() {
   closingRow = tickedByUs;
   try {
     clearInterval(watchTimer);
-    const later = (p.labels ?? []).filter((l) => l.later).map((l) => l.name);
+    const later = (p.labels ?? []).filter((l) => l.later).map((l) => ({ name: l.name, want: l.state === 'on' ? ('on' as const) : ('off' as const) }));
     const gone = targetGone();
     const target = watch;
     watch = null;
@@ -507,7 +520,7 @@ export async function closeLabelPicker() {
       // All of them: the list empties, Gmail's own way.
       if (out.length < visibleRows().length) rowsOut(out);
     }
-    if (!gone) for (const name of later) await apply(name, 'off');
+    if (!gone) for (const l of later) await apply(l.name, l.want);
     await closeGmailMenu();
     leaveGmailBox();
     guardLateMenu();
