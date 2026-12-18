@@ -49,7 +49,9 @@ if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F')
  // j / k with an email open: Gmail empties the pane and shows the next / previous one (~60ms, as live 2026-12-07).
  document.addEventListener('keydown',e=>{if((e.keyCode===74||e.keyCode===75)&&pane.querySelector('h2.hP')&&fakeListOk()){window.__jk=(window.__jk||0)+1;setTimeout(()=>{pane.innerHTML='';fakeOpen()},20)}},true);
  window.fakeClose=()=>setTimeout(()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'},40);
- document.addEventListener('click',e=>{if(e.target.closest('tr.zA')&&!e.target.closest('[role=checkbox]'))fakeOpen()});
+ // localStorage fake-click-empty: a click on another row with an email open moves the cursor there, empties the pane and shows
+ // the clicked email ~65ms later (as live 2026-12-18, Q17).
+ document.addEventListener('click',e=>{const r=e.target.closest('tr.zA');if(!r||e.target.closest('[role=checkbox]'))return;if(localStorage.getItem('fake-click-empty')&&pane.querySelector('h2.hP')){document.querySelectorAll('tr.zA.btb').forEach(x=>x.classList.remove('btb'));r.classList.add('btb');pane.innerHTML='';setTimeout(fakeOpen,65)}else fakeOpen()});
  document.addEventListener('keydown',e=>{if(e.keyCode===79){e.stopImmediatePropagation();if(document.querySelector('tr.zA.btb'))fakeOpen()}if(e.keyCode===85)fakeClose()},true);
  // localStorage fake-split-read: e on the open email (nothing ticked) archives it and the pane shows the next one, as live
  // (QA 2026-12-17, E1); going to another list empties the pane.

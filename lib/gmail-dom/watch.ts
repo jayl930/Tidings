@@ -13,7 +13,7 @@ import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { onlyHover } from './hover';
 import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, noteFrame, onSwap, showSnapshot, snapshotHereOnce, snapshotUp } from './snapshot';
-import { freezePane, unfreezePane } from './paneFreeze';
+import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { stopBackInWatch } from '../keys/rowOut';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
@@ -1092,6 +1092,7 @@ export function watchGmail(onChange?: () => void): () => void {
   attach();
   schedule();
   const stopPicks = watchPicks();
+  const stopRowSwitch = watchRowSwitch();
   window.addEventListener('hashchange', onHash);
   // Gmail's "View messages" under a search (Trash and Spam): same hash, other results.
   const onWiden = (e: Event) => {
@@ -1112,6 +1113,7 @@ export function watchGmail(onChange?: () => void): () => void {
     rescan = () => {};
     mo.disconnect();
     stopPicks();
+    stopRowSwitch();
     clearInterval(poll);
     window.removeEventListener('hashchange', onHash);
     document.removeEventListener('click', onWiden, true);
