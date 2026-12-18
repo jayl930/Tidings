@@ -832,7 +832,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       return;
     }
     if (!emailOpen()) return tickedOut('snooze');
-    openRowOut('snooze');
+    // The open email's own Snooze: Gmail shows the next one, as on e (live 2026-12-18: no motion, pane blank ~70ms).
+    if (openRowOut('snooze')) followNext(1, false);
   };
   const onSnoozeUp = (e: MouseEvent) => {
     if (!e.isTrusted || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
