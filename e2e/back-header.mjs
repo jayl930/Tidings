@@ -14,7 +14,10 @@ await page.goto('https://mail.google.com/mail/u/0/#inbox');
 // Gmail's toolbar; like Gmail, it is out of view until the new list is drawn.
 await page.evaluate(() => {
   const t = document.createElement('div'); t.className = 'G-atb'; t.style.height = '40px'; document.querySelector('[role=main]').prepend(t);
-  addEventListener('hashchange', () => { const d = +localStorage.getItem('fake-route-delay') || 0; if (!d) return; t.style.display = 'none'; setTimeout(() => { t.style.display = ''; }, d); });
+  // It comes back with the new list's rows, in the same task (a timer of its own raced the list's: one frame
+  // could fall between them, CI 2026-12-18).
+  addEventListener('hashchange', () => { const d = +localStorage.getItem('fake-route-delay') || 0; if (!d) return; t.style.display = 'none'; });
+  new MutationObserver(() => { if (t.style.display === 'none' && document.querySelector('#tb tr.zA')) t.style.display = ''; }).observe(document.querySelector('[role=main]'), { childList: true, subtree: true });
 });
 await page.waitForTimeout(2000);
 await page.evaluate(() => { location.hash = '#inbox'; });
