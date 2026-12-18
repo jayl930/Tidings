@@ -13,7 +13,7 @@
 import { SEL, q, visibleRows } from '../gmail-dom/selectors';
 import { keyOn } from './catalog';
 import { emailOpen, noteClose, readerRoot, splitPane } from '../gmail-dom/reader';
-import { followNext, pageEmail, stepEmail, stopStep, swapping } from '../gmail-dom/readMotion';
+import { followNext, openEmailRow, pageEmail, stepEmail, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { openLabelPicker, picker } from './labelPicker';
@@ -285,6 +285,21 @@ function tickedOut(what: string) {
   rowsOut(rows);
 }
 
+/**
+ * e, d, # or [ ] on the email open in the split pane, in a bundle: Gmail
+ * shows the next email at once but keeps the archived row in the list
+ * ~0.85s, then it pops out and the rows below jump (QA Q30, 2026-12-18).
+ * It slides out now, as on e in the list. Returns whether it did.
+ */
+function openRowOut(what: string): boolean {
+  if (!splitPane() || !archiveRemovesRow() || inTrashOrSpam() || anyRowChecked() || lastOfBundle()) return false;
+  const row = openEmailRow();
+  if (!row || isOut(row)) return false;
+  dbg(what, 'on the open email → its row slides out');
+  rowsOut([row]);
+  return true;
+}
+
 export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void }): () => void {
   // First, so its keydown listener runs before the ones below that start a hold.
   const stopHold = installReaderHold();
@@ -382,10 +397,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * - In an open email: ↑ ↓ scroll it, Esc closes it.
    * Never in fields, menus or dialogs, and never in Gmail's sidebar.
    */
-  const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ']);
+  const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ', '[', ']']);
   const onCapture = (e: KeyboardEvent) => {
     if (!CAPTURED.has(e.key) || !e.isTrusted || keyLayerPaused.value) return;
-    if ((e.key === 'e' || e.key === 'd' || e.key === '#') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) noteListAction();
+    if ((e.key === 'e' || e.key === 'd' || e.key === '#' || e.key === '[' || e.key === ']') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) noteListAction();
     if (e.key === 'v' || e.key === 'V') {
       // v in a pinned bundle: View all (archived too), and back. Any case (Caps Lock), never with Shift.
       // Gmail's own v (Move to) keeps working on an open email and on ticked rows.
@@ -477,14 +492,18 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       const row = emailOpen() || anyRowChecked() ? null : targetRow(e);
       if (emailOpen() || !row || anyRowChecked()) {
         if (!emailOpen() && anyRowChecked()) tickedOut('delete');
-        if (!plainD) return;
+        if (!plainD) {
+          // Gmail's own # on the open email: the same motion as d.
+          if (emailOpen() && !anyRowChecked() && openRowOut('#')) followNext(1, false);
+          return;
+        }
         seen.add(e);
         e.preventDefault();
         e.stopPropagation();
         if (!emailOpen() && !anyRowChecked()) return log(e, 'claimed: d with nothing to delete');
         log(e, 'claimed before Gmail: d = #');
         if (emailOpen() && !anyRowChecked()) {
-          followNext();
+          followNext(1, !openRowOut('d'));
           holdReaderFocus(focusReader);
         }
         sendPageKey('#', 'Digit3', 51, true, 'active');
@@ -529,6 +548,13 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     };
     const open = emailOpen();
 
+    // Gmail's [ and ]: archive the open email and show the one above / below.
+    // Gmail does it; its row slides out and the pane moves with it.
+    if ((e.key === '[' || e.key === ']') && open && !inTrashOrSpam()) {
+      if (openRowOut(e.key)) followNext(e.key === ']' ? -1 : 1, false);
+      return;
+    }
+
     if (e.key === 'e' && keyOn('archiveRow') && !inTrashOrSpam()) {
       // Gmail's e in the list needs a selected row ("No conversations
       // selected"). With none selected, archive the row under the cursor:
@@ -538,7 +564,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         if (!open && anyRowChecked()) tickedOut('e');
         // Gmail's own e on the open email: it shows the next one; give it the ↓ motion.
         if (open && !anyRowChecked() && splitPane() && archiveRemovesRow()) {
-          followNext();
+          followNext(1, !openRowOut('e'));
           holdReaderFocus(focusReader);
         } else if (open && !anyRowChecked() && !splitPane() && activeKey.peek()) {
           // No reading pane, in a bundle or Home (Gmail searches): Gmail keeps

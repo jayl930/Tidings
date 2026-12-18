@@ -128,12 +128,20 @@ export function stepEmail(dir: 1 | -1, repeat: boolean): boolean {
  * e or d on the open email: Gmail archives it and shows the next one in the
  * pane by itself (live 2026-12-16). The same motion as ↓ goes with it.
  */
-export function followNext() {
+export function followNext(dir: 1 | -1 = 1, glide = true) {
   const pane = splitPane();
   if (!pane || !pane.querySelector('h2.hP') || reduced()) return;
   const from = cursorRow();
-  swapMotion(pane, 1, false, 1200)();
-  if (from) glideCursor(from);
+  swapMotion(pane, dir, false, 1200)();
+  if (from && glide) glideCursor(from);
+}
+
+/** The list row of the email open in the split pane, or null. */
+export function openEmailRow(): HTMLElement | null {
+  const id = splitPane()?.querySelector<HTMLElement>('h2.hP')?.dataset.threadPermId;
+  if (!id) return null;
+  const sel = `[data-thread-id="#${CSS.escape(id)}"]`;
+  return (visibleRows().find((r) => r.querySelector(sel)) as HTMLElement | undefined) ?? null;
 }
 
 /**
