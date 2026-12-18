@@ -927,13 +927,28 @@ function readPager(): { first: number; last: number; total: number | null } | nu
   return { first: nums[0]!, last: nums[1]!, total: nums[2] ?? null };
 }
 
+/**
+ * The inbox's last page has been read, so the panel knows every inbox
+ * conversation and counts them itself. Gmail's "of N" is an estimate that
+ * comes and goes: live 2026-12-18 it said "1–100 of 187" while its last page
+ * was "101–140 of 187", and a few minutes later "1–100 of 137" with "101–140
+ * of 140". Taken as the total, the panel kept saying "Counting 140 of 187 …
+ * Refresh to count all." right after a Refresh had read every page.
+ */
+let allPagesRead = false;
+
 function mergePage(rows: RowData[]): RowData[] {
   const p = pageNumber();
   const tab = inboxTab() ?? '';
   const pager = tab === '' ? readPager() : null;
   if (pager) {
     const pageSize = p === 1 ? Math.max(rows.length, pager.last - pager.first + 1) : inboxTotal.peek()?.pageSize ?? 50;
-    const t = { total: pager.total, pageSize: p === 1 && pager.total !== null && pager.total <= rows.length ? Math.max(pageSize, 50) : pageSize };
+    // A later page that isn't full is the inbox's last.
+    if (p > 1 && pager.last - pager.first + 1 < pageSize) allPagesRead = true;
+    const t = {
+      total: pager.total,
+      pageSize: p === 1 && pager.total !== null && pager.total <= rows.length ? Math.max(pageSize, 50) : pageSize,
+    };
     if (JSON.stringify(t) !== JSON.stringify(inboxTotal.peek())) inboxTotal.value = t;
   }
   const ids = rows.map((r) => r.id).filter((x): x is string => !!x);
@@ -961,6 +976,8 @@ function mergePage(rows: RowData[]): RowData[] {
   }
   // Found by bundle searches, on no page read yet.
   for (const r of inboxRows.peek()) if (r.id && !used.has(r.id)) out.push(r);
+  const t = inboxTotal.peek();
+  if (allPagesRead && tab === '' && t && t.total !== out.length) inboxTotal.value = { ...t, total: out.length };
   return out;
 }
 
