@@ -785,7 +785,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
 
   /*
    * Gmail's own Archive and Delete: the buttons on a row under the mouse, its
-   * list toolbar's buttons with rows ticked. In a bundle (a Gmail search)
+   * list toolbar's buttons with rows ticked, its right-click menu. In a bundle (a Gmail search)
    * Gmail kept the rows on screen ~0.9s, then they popped out (QA Q20,
    * 2026-12-18), while e and d slide a row out at once. Gmail still does the
    * work; the rows leave the same way as on e.
@@ -803,7 +803,13 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       return;
     }
     const bar = t?.closest('div[gh="tm"] [act="7"], div[gh="tm"] [act="10"]');
-    if (bar && !bar.closest('#gb-lp-tb')) tickedOut('toolbar ' + (bar.getAttribute('act') === '7' ? 'archive' : 'delete'));
+    if (bar && !bar.closest('#gb-lp-tb')) return tickedOut('toolbar ' + (bar.getAttribute('act') === '7' ? 'archive' : 'delete'));
+    // Archive or Delete in Gmail's right-click menu on a row (the row is ticked
+    // by the right-click): the same 1s wait, then a pop (live 2026-12-18, Q27).
+    // Known by their icons, Archive .aDD and Delete .aDF, not by words.
+    const item = t?.closest('[role="menuitem"]');
+    const icon = item?.getAttribute('aria-disabled') === 'true' ? null : item?.querySelector('.aDD, .aDF');
+    if (icon) tickedOut('menu ' + (icon.classList.contains('aDD') ? 'archive' : 'delete'));
   };
   document.addEventListener('click', onRowButton, true);
 
