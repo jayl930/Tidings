@@ -63,3 +63,52 @@ export function unfreezePane() {
 }
 
 export const paneFrozen = () => !!cover;
+
+/*
+ * A click on another row while an email is open in the split pane: Gmail
+ * empties the pane first and shows the clicked email ~65ms later, so the
+ * pane flashed white for a frame or more (QA 2026-12-18, Q17). ↓ never shows
+ * it. The email on screen stays, as a still copy, until the clicked one is in.
+ */
+const threadOf = (row: Element) => row.querySelector('[data-thread-id]')?.getAttribute('data-thread-id')?.replace(/^#/, '') ?? null;
+const openId = () => shownEmailPane()?.querySelector<HTMLElement>('h2.hP')?.dataset.threadPermId ?? null;
+
+export function watchRowSwitch(): () => void {
+  let mo: MutationObserver | null = null;
+  const stop = () => {
+    mo?.disconnect();
+    mo = null;
+    unfreezePane();
+  };
+  const onDown = (e: MouseEvent) => {
+    const t = e.target as Element | null;
+    if (!e.isTrusted || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey) return;
+    const row = t?.closest?.('div[role="main"] tr.zA');
+    // Ticks, stars and the row's own buttons open nothing.
+    if (!row || t!.closest('[role="checkbox"], [role="button"], [data-tooltip], .T-KT, .aXw')) return;
+    const from = openId();
+    const to = threadOf(row);
+    if (!from || !to || from === to) return;
+    stop();
+    if (!freezePane(1500)) return;
+    mo = new MutationObserver(() => {
+      const id = openId();
+      if (id && id !== from) stop();
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+  };
+  // Anything else the user does next: the real pane, at once.
+  const onOther = () => { if (mo) stop(); };
+  const onKey = (e: KeyboardEvent) => { if (mo && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) stop(); };
+  window.addEventListener('mousedown', onDown, true);
+  window.addEventListener('wheel', onOther, { capture: true, passive: true });
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('hashchange', onOther);
+  return () => {
+    stop();
+    window.removeEventListener('mousedown', onDown, true);
+    window.removeEventListener('wheel', onOther, true);
+    window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('hashchange', onOther);
+  };
+}
