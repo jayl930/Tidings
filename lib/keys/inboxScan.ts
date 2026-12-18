@@ -12,9 +12,50 @@ import { endHandOff, handOffToSnapshot, rowsIn, rowsOut, setNoteText, showNote, 
 import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 import { refreshSpinner } from '../gmail-dom/spinner';
 import { dbg } from '../debug';
+import { emailOpen, holdReaderFor, releaseReaderHold, shownEmailPane, splitPane } from '../gmail-dom/reader';
+import { freezePane, unfreezePane } from '../gmail-dom/paneFreeze';
+import { sendPageKey } from '../probe/observe';
 import { syncHome } from '../home/view';
 
 const MAX_PAGES = 20;
+
+/*
+ * Refresh while reading in the right split: the read goes through the inbox
+ * pages, which closes the email, and back on the bundle it stayed closed
+ * (QA Q22, 2026-12-18; Gmail's own refresh keeps it open). The email stays
+ * on screen as a still copy while the pages are read, and opens again.
+ */
+const readingId = () => shownEmailPane()?.querySelector<HTMLElement>('h2.hP')?.dataset.threadPermId ?? null;
+function holdReading(): string | null {
+  const id = splitPane() ? readingId() : null;
+  if (!id || !freezePane(20000)) return null;
+  holdReaderFor(20000);
+  dbg('scan: the email being read stays on screen');
+  return id;
+}
+async function reopenReading(id: string) {
+  const done = () => {
+    unfreezePane();
+    releaseReaderHold();
+  };
+  const rows = visibleRows();
+  const to = rows.findIndex((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') === '#' + id);
+  if (to < 0 || emailOpen()) {
+    dbg('scan: the email read before does not open again', to);
+    return done();
+  }
+  const had = rows.findIndex((r) => r.classList.contains('btb'));
+  if (had < 0) sendPageKey('j', 'KeyJ', 74, false, 'body'); // no cursor yet: j puts one on the first row
+  const delta = to - Math.max(had, 0);
+  for (let k = 0; k < Math.abs(delta); k++) {
+    if (delta > 0) sendPageKey('j', 'KeyJ', 74, false, 'body');
+    else sendPageKey('k', 'KeyK', 75, false, 'body');
+  }
+  sendPageKey('o', 'KeyO', 79, false, 'body');
+  await until(() => readingId() === id, 2500);
+  // The copy goes in the frame after the email is in, never before.
+  requestAnimationFrame(done);
+}
 
 const onPage = (p: number) => () => {
   const h = listHash();
@@ -81,6 +122,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
   scanning.value = true;
   let hidden = false;
   let handedOff = false;
+  let reading: string | null = null;
   let frozen = false;
   let stopped = false;
   // Show the bundles as the list stands again (copy down, highlight and header free).
@@ -107,6 +149,11 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
     if (hidden) {
       hidden = false;
       rowsIn();
+    }
+    if (reading) {
+      reading = null;
+      unfreezePane();
+      releaseReaderHold();
     }
     refreshSpinner(false);
     scanning.value = false;
@@ -152,6 +199,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
     // A list Gmail widened to Trash and Spam comes back as the normal search.
     back = cleanHash(location.hash || '#inbox');
     expected = back;
+    if (opts.refresh) reading = holdReading();
     window.addEventListener('hashchange', onHash);
     if (opts.refresh) await hide('Refreshing bundles…');
     // Gmail's own refresh button was clicked: the spinner is up, let its answer come in first.
@@ -231,7 +279,15 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
       if (handedOff) endHandOff();
       else if (hidden) rowsIn();
       // Back on the view we froze: its own list (or its usual snapshot) takes over.
-      unfreeze(location.hash === back && !listLoading() && visibleRows().length > 0);
+      const home = location.hash === back && !listLoading() && visibleRows().length > 0;
+      unfreeze(home);
+      if (reading) {
+        if (home) void reopenReading(reading);
+        else {
+          unfreezePane();
+          releaseReaderHold();
+        }
+      }
       refreshSpinner(false);
       scanning.value = false;
     }

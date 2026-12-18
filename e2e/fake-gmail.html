@@ -49,6 +49,8 @@ if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F')
  // j / k with an email open: Gmail empties the pane and shows the next / previous one (~60ms, as live 2026-12-07).
  document.addEventListener('keydown',e=>{if((e.keyCode===74||e.keyCode===75)&&pane.querySelector('h2.hP')&&fakeListOk()){window.__jk=(window.__jk||0)+1;setTimeout(()=>{pane.innerHTML='';fakeOpen()},20)}},true);
  window.fakeClose=()=>setTimeout(()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'},40);
+ // localStorage fake-nav-closes: going to another list empties the pane, as Gmail does (the email being read closes).
+ if(localStorage.getItem('fake-nav-closes'))addEventListener('hashchange',e=>{const a=new URL(e.oldURL).hash.split('/').slice(0,2).join('/'),b=location.hash.split('/').slice(0,2).join('/');if(a!==b)pane.innerHTML='<div class="emp">No conversations selected</div>'});
  // localStorage fake-click-empty: a click on another row with an email open moves the cursor there, empties the pane and shows
  // the clicked email ~65ms later (as live 2026-12-18, Q17).
  document.addEventListener('click',e=>{const r=e.target.closest('tr.zA');if(!r||e.target.closest('[role=checkbox]'))return;if(localStorage.getItem('fake-click-empty')&&pane.querySelector('h2.hP')){document.querySelectorAll('tr.zA.btb').forEach(x=>x.classList.remove('btb'));r.classList.add('btb');pane.innerHTML='';setTimeout(fakeOpen,65)}else fakeOpen()});
