@@ -254,6 +254,8 @@ export function watchPicks(): () => void {
     // Not a tick (ours, sent while the label picker works, or the user's): that opens nothing.
     const t = e.target as Element | null;
     if (e.isTrusted && e.button === 0 && t?.closest?.('div[role="main"] tr.zA') && !t.closest('[role="checkbox"]')) notePick();
+    // Reply, Reply all, Forward in Gmail's right-click menu on a row: they open its email on purpose.
+    if (e.isTrusted && e.button === 0 && t?.closest?.('[role="menuitem"]')?.querySelector('.BR, .BS, .BQ, .In')) notePick();
   };
   const onKey = (e: KeyboardEvent) => {
     // Closing or archiving on purpose: no reason to wait for another email.
@@ -334,7 +336,13 @@ export function watchSelection(ticked: boolean) {
   const holds = !!pane?.querySelector(SUBJECT);
   if (ticked) {
     if (!sawTick) tickedWhileEmpty = !!pane && !holds;
-    else if (holds) tickedWhileEmpty = false;
+    else if (holds && tickedWhileEmpty && pickAt < performance.now() - 50) {
+      // Gmail brought the last email back with rows still ticked: a
+      // right-click on a row ticks it and does that at once (live
+      // 2026-12-18, Q29). Not shown, and closed again, as on an untick.
+      if (guardAt === -Infinity) closeTries = 0;
+      setGuard(true);
+    } else if (holds) tickedWhileEmpty = false;
     sawTick = true;
     return;
   }
