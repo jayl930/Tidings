@@ -529,8 +529,10 @@ export async function closeLabelPicker() {
     if (!gone && later.length && target) {
       const open = target.email ? openEmailRow() : null;
       const out = open ? [open] : target.rows.filter((r) => r.isConnected && r.offsetParent !== null);
-      // All of them: the list empties, Gmail's own way.
-      if (out.length < visibleRows().length) rowsOut(out);
+      // All of them: the list empties, Gmail's own way. An open email stays
+      // open, as Gmail leaves it (its own Labels menu, Q44): moving Gmail's
+      // cursor opened the next email and marked it read (live 2026-12-18, Q53).
+      if (out.length < visibleRows().length) rowsOut(out, !!open);
     }
     if (!gone) for (const l of later) await apply(l.name, l.want);
     await closeGmailMenu();

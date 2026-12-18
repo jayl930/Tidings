@@ -52,6 +52,13 @@ for (const where of ['row', 'open email']) {
   if (!clicks.includes('-Newsletters')) console.log('FAIL', where, 'Newsletters was not taken off');
   if (lastShown > 450) console.log(`FAIL ${where}: the row stayed in the list ${lastShown}ms after the label went`);
   if (s.length && s[s.length - 1][1]) console.log('FAIL', where, 'the row is still in the list');
+  // Gmail keeps the email open when its label goes (as the email's own Labels
+  // menu, Q44); the next one must not open and be marked read (live Q53).
+  if (where === 'open email') {
+    const shown = await page.evaluate(() => [...document.querySelectorAll('div[role=main] .Nu.S3')].find(p => p.offsetParent)?.querySelector('h2.hP')?.textContent ?? null);
+    console.log('pane shows', shown);
+    if (shown !== target) console.log('FAIL open email: the pane moved to', shown, 'not', target);
+  }
 }
 console.log('errors', JSON.stringify(errs));
 await ctx.close(); process.exit(0);
