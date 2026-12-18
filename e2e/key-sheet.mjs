@@ -33,6 +33,9 @@ console.log('sheet', rows.w, JSON.stringify(rows.dt.map((d) => `${d.t}:${d.w}x${
 const one = rows.dt.find((d) => d.t === 'Archive the row under the cursor');
 if (!one || one.w < rows.w * 0.5) console.log('FAIL a name next to one key is squeezed', JSON.stringify(one));
 if (rows.dt.some((d) => d.h > 40)) console.log('FAIL a name runs over more than two lines', JSON.stringify(rows.dt.filter((d) => d.h > 40)));
+// Next to wide keys (Space ⇧Space) the name keeps its line and the keys go under it.
+const wide = rows.dt.find((d) => d.t === 'Scroll the open email');
+if (!wide || wide.h > 20) console.log('FAIL the name beside Space ⇧Space wraps', JSON.stringify(wide));
 
 const focus = await page.evaluate(() => document.activeElement?.tagName);
 console.log('focus after the menu', focus);

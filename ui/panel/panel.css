@@ -225,9 +225,10 @@ kbd {
 /* Each row on its own: in one grid every name got the room left by the widest
    keys (Space ⇧Space), one word a line at the panel's usual width (QA 2026-12-18, Q25). */
 .sheet dl { margin: 0; display: flex; flex-direction: column; gap: 7px; }
-.sheet .kr { display: flex; align-items: center; gap: 10px; }
-.sheet dt { color: var(--ink-2); flex: 1; min-width: 0; }
-.sheet dd { margin: 0; display: flex; gap: 3px; justify-content: flex-end; flex: none; }
+/* Keys too wide to leave a name 100px (Space ⇧Space at 208px) go under it, at the right. */
+.sheet .kr { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; }
+.sheet dt { color: var(--ink-2); flex: 1 1 100px; min-width: 100px; }
+.sheet dd { margin: 0 0 0 auto; display: flex; gap: 3px; justify-content: flex-end; flex: none; }
 .sheet .sub { grid-column: 1 / -1; font-size: 11.5px; color: var(--ink-3); margin-top: 6px; }
 .sheet .close { margin-top: 10px; font-size: 11.5px; color: var(--ink-3); }
 
