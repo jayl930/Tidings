@@ -197,6 +197,9 @@ export function noteClose() {
 export function notePick() {
   pickAt = performance.now();
   if (guardAt !== -Infinity) setGuard(false);
+  // The email the user picked may take a while to come (Reply from the
+  // right-click menu): with rows ticked, it is not Gmail's re-open (Q29).
+  tickedWhileEmpty = false;
 }
 
 /**
