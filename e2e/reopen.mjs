@@ -16,7 +16,7 @@ const errs = []; page.on('pageerror', e => errs.push(String(e)));
 // Our trace, printed when a case fails.
 const trace = []; page.on('console', (m) => { const t = m.text(); if (/selection|re-opened|claimed/.test(t)) trace.push(t.replace(/^.*?dbg /, '').slice(0, 120)); });
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
-await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-reopen', '1'); localStorage.setItem('fake-label-menu', '1'); localStorage.setItem('gb-debug', '1'); });
+await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-reopen', '1'); localStorage.setItem('fake-label-menu', '1'); localStorage.setItem('fake-row-menu', '1'); localStorage.setItem('gb-debug', '1'); });
 await page.reload();
 await page.waitForTimeout(4500);
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
@@ -92,6 +92,33 @@ await check('x x', async () => {
   await page.waitForTimeout(200);
   await page.keyboard.press('x');
 });
+
+await page.waitForTimeout(500);
+// 4. A right-click on a row (Gmail ticks it and shows its menu), the menu closed, the row unticked (live 2026-12-18, Q29).
+const rowAt = () => page.evaluate(() => { const b = document.querySelector('#tb tr.zA [name]').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
+await check('right-click', async () => {
+  const p = await rowAt();
+  await page.mouse.click(p.x, p.y, { button: 'right' });
+  await page.waitForTimeout(700);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => document.querySelector('#tb tr.zA [role=checkbox][aria-checked=true]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+});
+await page.waitForTimeout(500);
+// Reply in that menu opens the row's email on purpose: it shows.
+{
+  const p = await rowAt();
+  await page.mouse.click(p.x, p.y, { button: 'right' });
+  await page.waitForTimeout(1600);
+  const item = await page.evaluate(() => { const b = [...document.querySelectorAll('#fake-row-menu [role=menuitem]')].find((i) => i.querySelector('.BS')).getBoundingClientRect(); return { x: b.left + 10, y: b.top + b.height / 2 }; });
+  await page.mouse.click(item.x, item.y);
+  await page.waitForTimeout(1500);
+  if (!(await paneHolds())) console.log('FAIL Reply from the right-click menu: the email did not open');
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.querySelectorAll('#tb tr.zA [role=checkbox][aria-checked=true]').forEach((c) => c.dispatchEvent(new MouseEvent('click', { bubbles: true }))));
+  await page.waitForTimeout(1800);
+}
 
 // An email the user opens right after a selection change still opens and stays.
 await page.evaluate(() => document.querySelector('tr.zA.btb')?.focus());
