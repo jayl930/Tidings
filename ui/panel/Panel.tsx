@@ -400,24 +400,37 @@ export function Panel() {
   useEffect(() => () => void (panelEngaged.value = false), []);
 
   // When the order changes, each moved row slides from where it stood (QA D13).
+  // Where it stood is read from the last layout: the dividers between Home,
+  // the pinned bundles and the rest move too, so "the place of the row now at
+  // its old index" was off by a divider. On a pin or unpin the moving rows
+  // started 16px the wrong way and the divider jumped (QA Q21, 2026-12-18).
   const prevKeys = useRef<string[]>([]);
+  const lastTops = useRef(new Map<string, number>());
+  const lastSeps = useRef<number[]>([]);
   useLayoutEffect(() => {
     const keys = list.map((b) => b.key);
     const prev = prevKeys.current;
     prevKeys.current = keys;
     const box = listRef.current;
-    if (!box || prev.length !== keys.length || prev.join('\n') === keys.join('\n')) return;
+    if (!box) return;
+    const was = lastTops.current;
+    const wasSeps = lastSeps.current;
+    const els = keys.map((k) => box.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]:not(.leaving)`));
+    const seps = [...box.querySelectorAll<HTMLElement>('.sep')];
+    lastTops.current = new Map(keys.flatMap((k, i) => (els[i] ? [[k, els[i]!.offsetTop] as [string, number]] : [])));
+    lastSeps.current = seps.map((el) => el.offsetTop);
+    if (prev.length !== keys.length || prev.join('\n') === keys.join('\n')) return;
     if (!keys.every((k) => prev.includes(k))) return; // rows came or went: not a re-sort
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const els = keys.map((k) => box.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`));
     if (els.some((el) => !el)) return;
-    // The same rows in new places: a row's old place is where the row now at its old index stands.
-    const tops = els.map((el) => el!.offsetTop);
+    const slide = (el: HTMLElement, d: number) =>
+      d && el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,0,0,1)' });
     keys.forEach((k, i) => {
-      const d = tops[prev.indexOf(k)]! - tops[i]!;
-      if (d) els[i]!.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,0,0,1)' });
+      const from = was.get(k);
+      if (from !== undefined) slide(els[i]!, from - els[i]!.offsetTop);
     });
-  }, [list]);
+    if (seps.length === wasSeps.length) seps.forEach((el, i) => slide(el, wasSeps[i]! - el.offsetTop));
+  }); // every render: the last layout is where a row stood before the next re-sort
 
   const remaining = list.filter((b) => b.kind !== 'home' && !b.done).length;
   const noData = !inboxRows.value.length && !inboxSeenAt.value;
