@@ -124,7 +124,10 @@ const f4 = await framesSince(t);
 check('first visit to Newsletters, older mail on later inbox pages', f4);
 const most = Math.max(...f4.map((f) => f.snap));
 console.log('rows in the copy', most, '; Gmail\'s rows', f4.at(-1).real);
-if (most !== 2 || f4.at(-1).real !== 4) { fail = true; console.log('FAIL expected the 2 newest rows, then Gmail\'s 4'); }
+// Pages 2 and 3 were on screen in the loads before: their rows' copies were
+// saved then (Jay's pick A, 2026-12-18), so all 4 show at once. Without them
+// only the 2 newest would (no gap above Gmail's later rows either way).
+if (most !== 4 || f4.at(-1).real !== 4) { fail = true; console.log('FAIL expected all 4 rows at once (2 from this load, 2 saved), then Gmail\'s 4'); }
 await page.evaluate(() => { localStorage.removeItem('fake-page-size'); localStorage.removeItem('fake-more-news'); });
 
 await page.evaluate(() => localStorage.removeItem('fake-route-delay'));

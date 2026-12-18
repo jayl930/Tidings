@@ -8,6 +8,7 @@ import type { WxtStorageItem } from 'wxt/utils/storage';
 import { DEFAULT_SETTINGS, type BundleSettings, type RowData } from './bundles/group';
 import { DEFAULT_PREFS, inboxRows, inboxSeenAt, prefs, settings, type UiPrefs } from './state';
 import { accountIndex } from './gmail-dom/nav';
+import { restoreRowCopies, rowCopies, rowCopiesTaken } from './gmail-dom/snapshot';
 import { EMAIL, accountFromTitle } from './account';
 
 /** The signed-in address: Gmail's account button, else the tab title. */
@@ -33,7 +34,9 @@ export async function loadAndPersist(account: string) {
   const pItem = storage.defineItem<UiPrefs>('sync:prefs', { fallback: DEFAULT_PREFS });
   const rItem = storage.defineItem<{ at: number; rows: RowData[] } | null>(`local:inbox:${account}`, { fallback: null });
 
-  const [s, p, r] = await Promise.all([sItem.getValue(), pItem.getValue(), rItem.getValue()]);
+  const cItem = storage.defineItem<{ id: string; html: string }[] | null>(`local:rowcopies:${account}`, { fallback: null });
+  const [s, p, r, c] = await Promise.all([sItem.getValue(), pItem.getValue(), rItem.getValue(), cItem.getValue()]);
+  if (Array.isArray(c)) restoreRowCopies(c);
   settings.value = { ...DEFAULT_SETTINGS, ...s };
   prefs.value = { ...DEFAULT_PREFS, ...p };
   if (r && !inboxRows.value.length) {
@@ -50,6 +53,20 @@ export async function loadAndPersist(account: string) {
     clearTimeout(timer);
     if (at) timer = setTimeout(() => quiet(rItem.setValue({ at, rows })), 1000);
   });
+  // The rows' copies (Jay's pick A, 2026-12-18): a bundle's first visit after
+  // a reload shows at once. On this computer only, like the counts above.
+  let ctimer: ReturnType<typeof setTimeout> | undefined;
+  const saveCopies = () => {
+    clearTimeout(ctimer);
+    ctimer = undefined;
+    const list = rowCopies();
+    if (list.length) quiet(cItem.setValue(list));
+  };
+  effect(() => {
+    if (!rowCopiesTaken.value) return;
+    if (!ctimer) ctimer = setTimeout(saveCopies, 5000);
+  });
+  addEventListener('pagehide', () => ctimer && saveCopies());
 
 }
 
