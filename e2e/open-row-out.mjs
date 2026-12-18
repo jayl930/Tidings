@@ -16,7 +16,7 @@ const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
 await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-split-late', '1'); localStorage.setItem('fake-more-news', '4'); });
-for (const key of ['e', ']', '[', 'd', 'toolbar archive', 'toolbar delete', 'toolbar snooze']) {
+for (const key of ['e', 'm', '!', ']', '[', 'd', 'toolbar archive', 'toolbar delete', 'toolbar snooze']) {
   await page.reload();
   await page.waitForTimeout(4500);
   await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
