@@ -863,6 +863,16 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     snoozeUpAt = performance.now();
     snoozePicked(when);
   };
+  // The snooze menu by keyboard (b, ↓, Enter): the same as a pick by mouse
+  // (live 2026-12-18, Q41: the row stayed 1.8s, the pane blanked with no motion).
+  // Gmail focuses the menu and marks the highlighted time with .J-N-JT.
+  const onSnoozeKey = (e: KeyboardEvent) => {
+    if (!e.isTrusted || (e.key !== 'Enter' && e.key !== ' ') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const t = e.target instanceof Element ? e.target : null;
+    const menu = t?.closest('div[role="menu"].brx');
+    const when = menu?.querySelector('[role="menuitem"].J-N-JT');
+    if (when) snoozePicked(when);
+  };
   const onRowButton = (e: MouseEvent) => {
     if (!e.isTrusted || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const t = e.target instanceof Element ? e.target : null;
@@ -940,6 +950,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   };
   document.addEventListener('click', onRowButton, true);
   document.addEventListener('mouseup', onSnoozeUp, true);
+  window.addEventListener('keydown', onSnoozeKey, true);
 
   // Bubble phase only, so Gmail's own handlers run first. Document as well as
   // window, in case Gmail stops propagation at the document.
@@ -955,6 +966,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     document.removeEventListener('click', onUndoClick, true);
     document.removeEventListener('click', onRowButton, true);
     document.removeEventListener('mouseup', onSnoozeUp, true);
+    window.removeEventListener('keydown', onSnoozeKey, true);
     document.removeEventListener('keydown', onKey, false);
     window.removeEventListener('keydown', onKey, false);
   };
