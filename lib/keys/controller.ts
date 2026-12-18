@@ -275,6 +275,9 @@ function lastOfBundle(): Bundle | null {
   return visibleRows().length === 1 ? b : null;
 }
 
+// Gmail's inbox tabs, as Move to lists them: moving there keeps the conversation in the inbox.
+const INBOX_TABS = new Set(['Primary', 'Social', 'Promotions', 'Updates', 'Forums']);
+
 /** Gmail archives or deletes the ticked rows itself: in a bundle they slide out now (QA Q20). */
 function tickedOut(what: string) {
   if (emailOpen() || !archiveRemovesRow() || inTrashOrSpam()) return;
@@ -889,7 +892,29 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     // Known by their icons, Archive .aDD and Delete .aDF, not by words.
     const item = t?.closest('[role="menuitem"]');
     const icon = item?.getAttribute('aria-disabled') === 'true' ? null : item?.querySelector('.aDD, .aDF');
-    if (icon) tickedOut('menu ' + (icon.classList.contains('aDD') ? 'archive' : 'delete'));
+    if (icon) return tickedOut('menu ' + (icon.classList.contains('aDD') ? 'archive' : 'delete'));
+    /*
+     * Gmail's Move to (a label: out of the inbox) and Label as with the
+     * bundle's own label unticked, then Apply: the rows leave the bundle,
+     * and Gmail kept them ~0.8s before they popped out (live 2026-12-18,
+     * Q39). Move to (it has a search box) lists labels as items with act
+     * 76 and their path as title, the inbox tabs too (those stay in the
+     * inbox), then Spam (act 9) and Trash (act 10). Label as lists them as
+     * checkboxes; its Apply is the div.J-JK with no act (Create new and
+     * Manage labels have one).
+     */
+    const menu = item?.closest('div[role="menu"]');
+    if (!item || !menu || item.getAttribute('aria-disabled') === 'true') return;
+    const act = item.getAttribute('act');
+    if (menu.querySelector('input') && menu.querySelector('[role="menuitem"][act="76"]')) {
+      const tab = act === '76' && INBOX_TABS.has(item.getAttribute('title') ?? '');
+      if ((act === '76' && !tab) || act === '9' || act === '10') tickedOut('menu move to');
+      return;
+    }
+    const label = bundles.peek().find((b) => b.key === activeKey.peek())?.label;
+    if (!label || !item.classList.contains('J-JK') || act !== null) return;
+    const own = [...menu.querySelectorAll('[role="menuitemcheckbox"]')].find((c) => c.getAttribute('title') === label);
+    if (own?.getAttribute('aria-checked') === 'false') tickedOut('menu label as, ' + label + ' off');
   };
   document.addEventListener('click', onRowButton, true);
   document.addEventListener('mouseup', onSnoozeUp, true);
