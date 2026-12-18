@@ -2,7 +2,8 @@
 // it, and Gmail shows the next one at once but keeps the archived row in the
 // list ~0.9s, then it pops out and the rows below jump (QA Q30, 2026-12-18).
 // The row must leave at once, the way it does on e in the list, and the
-// pane must show the email Gmail goes to ([ and e below, ] above).
+// pane must show the email Gmail goes to ([ and e below, ] above). The same
+// for Archive and Delete on the open email's own toolbar.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -14,7 +15,7 @@ const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
 await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-split-late', '1'); localStorage.setItem('fake-more-news', '4'); });
-for (const key of ['e', ']', '[', 'd']) {
+for (const key of ['e', ']', '[', 'd', 'toolbar archive', 'toolbar delete']) {
   await page.reload();
   await page.waitForTimeout(4500);
   await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
@@ -34,7 +35,8 @@ for (const key of ['e', ']', '[', 'd']) {
     };
     requestAnimationFrame(loop);
   }, open);
-  await page.keyboard.press(key);
+  if (key.startsWith('toolbar')) await page.click(`div[gh=mtb] [act="${key.endsWith('archive') ? 7 : 10}"]`);
+  else await page.keyboard.press(key);
   await page.waitForTimeout(1700);
   const f = await page.evaluate(() => window.__f);
   const shown = await page.evaluate(() => [...document.querySelectorAll('div[role=main] .Nu.S3')].find(p => p.offsetParent)?.querySelector('h2.hP')?.textContent ?? null);

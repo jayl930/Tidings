@@ -828,6 +828,12 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       rowsOut([row]);
       return;
     }
+    // Archive / Delete on the open email's own toolbar (right split): as e and # there (QA Q30).
+    const mine = t?.closest('div[gh="mtb"] [act="7"], div[gh="mtb"] [act="10"]');
+    if (mine) {
+      if (mine.getAttribute('aria-disabled') !== 'true' && emailOpen() && openRowOut('email toolbar ' + (mine.getAttribute('act') === '7' ? 'archive' : 'delete'))) followNext(1, false);
+      return;
+    }
     const bar = t?.closest('div[gh="tm"] [act="7"], div[gh="tm"] [act="10"]');
     if (bar && !bar.closest('#gb-lp-tb')) return tickedOut('toolbar ' + (bar.getAttribute('act') === '7' ? 'archive' : 'delete'));
     // Archive or Delete in Gmail's right-click menu on a row (the row is ticked
