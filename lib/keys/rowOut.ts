@@ -256,6 +256,48 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true) {
 }
 
 /**
+ * Rows Gmail itself is taking out of a bundle (ticked rows and its e, #, or
+ * its Archive / Delete buttons). In a bundle (a Gmail search) Gmail keeps
+ * them ~0.9s and then they pop out and the rows below jump (QA Q20,
+ * 2026-12-18). They slide out at once, as on e, and the rest close up.
+ */
+export function rowsOut(rows: HTMLElement[]) {
+  rows = rows.filter((r) => r.isConnected && !isOut(r));
+  const one = rows.length === 1 ? rows[0] : undefined;
+  if (one) return rowOut(one, () => {}, false);
+  if (!rows.length) return;
+  installStyle();
+  for (const r of rows) {
+    r.setAttribute(OUT, '');
+    pending.add(r);
+  }
+  setTimeout(() => {
+    const live = rows.filter((r) => r.isConnected && pending.has(r));
+    if (!live.length) return;
+    const others = [...(live[0]?.parentElement?.children ?? [])].filter(
+      (r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && !rows.includes(r) && !!r.offsetParent,
+    );
+    const was = new Map(others.map((r) => [r, r.getBoundingClientRect().top]));
+    for (const r of live) r.style.setProperty('display', 'none');
+    if (reduced()) return;
+    for (const r of others) {
+      const dy = (was.get(r) ?? 0) - r.getBoundingClientRect().top;
+      if (Math.abs(dy) > 0.5) r.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: CLOSE, easing: 'cubic-bezier(.2,0,0,1)' });
+    }
+  }, reduced() ? 0 : FADE);
+  // Gmail drops them within a second; still there after 4s, it didn't: show them again.
+  setTimeout(() => {
+    for (const r of rows) {
+      if (r.isConnected && pending.has(r)) {
+        r.removeAttribute(OUT);
+        r.style.removeProperty('display');
+      }
+      pending.delete(r);
+    }
+  }, 4000);
+}
+
+/**
  * A row back from Undo that Gmail put back in its list itself (it does at
  * times, live 12-17), or that never left (z before Gmail took it away): it
  * popped in. It comes back as it went, the reverse of the slide out, and
