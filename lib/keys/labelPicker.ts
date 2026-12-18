@@ -453,12 +453,23 @@ async function apply(name: string, want: Check): Promise<boolean> {
   return ok;
 }
 
+/*
+ * Gmail's menu lists the inbox categories with the labels. A conversation is
+ * in exactly one: ticking one moves it there (the old one goes), and Gmail
+ * ignores a click that would take it out of its category. The picker showed
+ * both ticked after a move, and showed a category it could not take off as
+ * gone (live 2026-12-18, Q51).
+ */
+const CATEGORIES = new Set(['Social', 'Promotions', 'Updates', 'Forums']);
+
 /** Add or take off one label. Shows at once; Gmail applies it in the background, one at a time. */
 export function toggleLabel(name: string) {
   const p = picker.peek();
   const l = p?.labels?.find((x) => x.name === name);
   if (!p || !l) return;
   const want: Check = l.state === 'on' ? 'off' : 'on';
+  const category = CATEGORIES.has(name) && p.many === 1;
+  if (category && want === 'off') return dbg('label picker: a category stays until another is picked', name);
   if (l.later) {
     // Put back before it was ever taken off (or on): nothing for Gmail to do.
     update(name, (x) => ({ ...x, later: false, state: x.was }));
@@ -481,6 +492,7 @@ export function toggleLabel(name: string) {
     const ok = await apply(name, want);
     if (picker.peek()) focusInput?.();
     update(name, (x) => ({ ...x, pending: false, failed: !ok, state: ok ? want : x.was }));
+    if (ok && category) for (const c of CATEGORIES) if (c !== name) update(c, (x) => ({ ...x, state: 'off' }));
   });
 }
 
