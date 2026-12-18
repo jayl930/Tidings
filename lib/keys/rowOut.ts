@@ -7,6 +7,7 @@
 import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
 import { coverToolbar } from '../gmail-dom/snapshot';
+import { noteRowsOut } from '../gmail-dom/reader';
 
 // Attributes, not classes: Gmail rewrites a row's className when it ticks it.
 const OUT = 'data-gb-out';
@@ -182,6 +183,7 @@ function queueAct(row: HTMLElement, act: () => void, ticks: boolean) {
 
 export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCursor = true) {
   installStyle();
+  noteRowsOut([row]);
   row.setAttribute(OUT, '');
   pending.add(row);
   const tbody = row.parentElement;
@@ -313,6 +315,7 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
   if (one) return rowOut(one, () => {}, false, !keepCursor);
   if (!rows.length) return;
   installStyle();
+  noteRowsOut(rows);
   for (const r of rows) {
     r.setAttribute(OUT, '');
     pending.add(r);

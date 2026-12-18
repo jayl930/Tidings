@@ -57,7 +57,7 @@ if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F')
  if(localStorage.getItem('fake-nav-closes'))addEventListener('hashchange',e=>{const a=new URL(e.oldURL).hash.split('/').slice(0,2).join('/'),b=location.hash.split('/').slice(0,2).join('/');if(a!==b)pane.innerHTML='<div class="emp">No conversations selected</div>'});
  // localStorage fake-click-empty: a click on another row with an email open moves the cursor there, empties the pane and shows
  // the clicked email ~65ms later (as live 2026-12-18, Q17).
- document.addEventListener('click',e=>{const r=e.target.closest('tr.zA');if(!r||e.target.closest('[role=checkbox]'))return;if(localStorage.getItem('fake-click-empty')&&pane.querySelector('h2.hP')){document.querySelectorAll('tr.zA.btb').forEach(x=>x.classList.remove('btb'));r.classList.add('btb');pane.innerHTML='';setTimeout(fakeOpen,65)}else fakeOpen()});
+ document.addEventListener('click',e=>{const r=e.target.closest('tr.zA');if(!r||e.target.closest('[role=checkbox]')||e.target.closest('li.bqX'))return;if(localStorage.getItem('fake-click-empty')&&pane.querySelector('h2.hP')){document.querySelectorAll('tr.zA.btb').forEach(x=>x.classList.remove('btb'));r.classList.add('btb');pane.innerHTML='';setTimeout(fakeOpen,65)}else fakeOpen()});
  document.addEventListener('keydown',e=>{if(e.keyCode===79){e.stopImmediatePropagation();if(document.querySelector('tr.zA.btb'))fakeOpen()}if(e.keyCode===85)fakeClose()},true);
  // localStorage fake-split-read: e on the open email (nothing ticked) archives it and the pane shows the next one, as live
  // (QA 2026-12-17, E1); going to another list empties the pane.
@@ -119,6 +119,10 @@ if(localStorage.getItem('fake-full-open')&&!localStorage.getItem('fake-split')){
 if(localStorage.getItem('fake-split')&&localStorage.getItem('fake-reopen')){const pane=document.querySelector('.Nu.S3');let had=0,was=0;window.__reopens=0;
  new MutationObserver(()=>{if(pane.querySelector('h2.hP'))was=1;if([...document.querySelectorAll('#tb tr.zA [role=checkbox]')].some(c=>c.getAttribute('aria-checked')==='true')){had=1;return}
   if(had&&was&&!pane.querySelector('h2.hP')){window.__reopens++;setTimeout(()=>{pane.innerHTML='<h2 class="hP">Subject</h2><div class="a3s" style="height:2000px">body</div>'},100)}had=0}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-checked']});
+ // localStorage fake-reopen-out: once Gmail drops the row of the last email shown (hover Archive on it), it shows that email
+ // again 100ms later, with no tick ever (live 2026-12-18, Q43: 2.6s after the click).
+ if(localStorage.getItem('fake-reopen-out')){let last=null,there=false;new MutationObserver(()=>{const h=pane.querySelector('h2.hP');if(h){last=h.getAttribute('data-thread-perm-id');there=!!document.querySelector('#tb [data-thread-id="#'+last+'"]');return}if(!last)return;const now=!!document.querySelector('#tb [data-thread-id="#'+last+'"]');
+  if(there&&!now){const id=last;window.__reopens++;setTimeout(()=>{pane.innerHTML='<div class="conv ha"><h2 class="hP" data-thread-perm-id="'+id+'">Again</h2><div class="a3s" style="height:2000px">body</div></div>'},100)}there=now}).observe(document.body,{childList:true,subtree:true})}
  // A right-click on a row (it ticks the row) brings the last email back at once, with the row still ticked (live 2026-12-18, Q29).
  document.addEventListener('contextmenu',e=>{if(!e.target.closest||!e.target.closest('#tb tr.zA')||!was||pane.querySelector('h2.hP'))return;window.__reopens++;setTimeout(()=>{pane.innerHTML='<h2 class="hP">Subject</h2><div class="a3s" style="height:2000px">body</div>'},30)});}
 // localStorage fake-late-hash = 'armed' (with fake-route-delay): the next list Gmail is sent to comes, then the list

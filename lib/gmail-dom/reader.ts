@@ -193,8 +193,41 @@ export function noteClose() {
   pickAt = -Infinity;
 }
 
+/*
+ * Rows we took out of the list (archived, deleted, moved, snoozed) while
+ * their email was not the one open. Gmail can show such an email again by
+ * itself once it has dropped the row: hover Archive on the last closed
+ * email, then on the row below, and 2.6s later Gmail opened the first one,
+ * with no tick ever seen (live 2026-12-18, Q43). An email that left the
+ * list never comes back into the pane unasked; only Undo brings it back.
+ */
+const OUT_WINDOW = 6000;
+const outIds = new Map<string, number>();
+let pickedId: string | null = null;
+
+function paneThreadId(): string | null {
+  return emailPane()?.querySelector(SUBJECT)?.getAttribute('data-thread-perm-id') ?? null;
+}
+const rowThreadId = (row: Element | null | undefined): string | null => row?.querySelector('[data-thread-id]')?.getAttribute('data-thread-id')?.replace(/^#/, '') ?? null;
+
+/** Rows on their way out of the list: their emails must not open by themselves. */
+export function noteRowsOut(rows: Element[]) {
+  const open = paneThreadId();
+  const now = performance.now();
+  for (const r of rows) {
+    const id = rowThreadId(r);
+    if (id && id !== open) outIds.set(id, now);
+  }
+}
+
+/** Undo (z or the toast's Undo): what went out may come back, and may open. */
+export function noteUndo() {
+  outIds.clear();
+}
+
 /** A row was clicked or opened with a key: an email is on its way. */
-export function notePick() {
+export function notePick(row?: Element | null) {
+  pickedId = rowThreadId(row);
   pickAt = performance.now();
   if (guardAt !== -Infinity) setGuard(false);
   // The email the user picked may take a while to come (Reply from the
@@ -256,14 +289,18 @@ export function watchPicks(): () => void {
   const onDown = (e: MouseEvent) => {
     // Not a tick (ours, sent while the label picker works, or the user's): that opens nothing.
     const t = e.target as Element | null;
-    if (e.isTrusted && e.button === 0 && t?.closest?.('div[role="main"] tr.zA') && !t.closest('[role="checkbox"]')) notePick();
+    // Not Gmail's hover buttons on a row (Archive, Delete...) either: they open nothing.
+    if (e.isTrusted && e.button === 0 && t?.closest?.('div[role="main"] tr.zA') && !t.closest('[role="checkbox"], li.bqX')) notePick(t.closest('tr.zA'));
+    // Gmail's Undo in its toast.
+    if (e.isTrusted && t?.closest?.('#link_undo, [id^="link_undo"]')) noteUndo();
   };
   const onKey = (e: KeyboardEvent) => {
     // Closing or archiving on purpose: no reason to wait for another email.
     if (['Escape', 'ArrowLeft', 'u', 'e', 'E', '#', 'd', 'D'].includes(e.key)) pickAt = -Infinity;
     // Gmail's own u (shortcuts on, focus on Gmail): closes the email.
     if (e.key === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable="true"], [role="textbox"]')) noteClose();
-    if ((e.key === 'Enter' || e.key === 'o' || e.key === 'ArrowRight') && (document.activeElement as Element | null)?.closest?.('tr.zA')) notePick();
+    if ((e.key === 'Enter' || e.key === 'o' || e.key === 'ArrowRight') && (document.activeElement as Element | null)?.closest?.('tr.zA')) notePick((document.activeElement as Element).closest('tr.zA'));
+    if (e.key === 'z' && !e.ctrlKey && !e.metaKey && !e.altKey) noteUndo();
   };
   window.addEventListener('mousedown', onDown, true);
   window.addEventListener('keydown', onKey, true);
@@ -359,8 +396,23 @@ export function watchSelection(ticked: boolean) {
 
 /** An email showed in the split pane that nobody asked for (see above). */
 export function unwantedReopen(): boolean {
+  if (outReopen()) return true;
   if (guardAt === -Infinity || pickAt > guardAt) return false;
   return !!emailPane();
+}
+
+/** The email in the pane is one whose row we took out, and nobody picked it since. */
+function outReopen(): boolean {
+  if (!outIds.size) return false;
+  const id = paneThreadId();
+  const at = id ? outIds.get(id) : undefined;
+  if (at === undefined) return false;
+  if (performance.now() - at > OUT_WINDOW || (pickedId === id && pickAt > at)) {
+    outIds.delete(id!);
+    return false;
+  }
+  if (guardAt === -Infinity) closeTries = 0;
+  return true;
 }
 
 /** Close the email Gmail re-opened, out of sight. Returns true while it is on its way out. */
