@@ -746,15 +746,38 @@ function Summary() {
 
 function KeySheet({ onClose }: { onClose: () => void }) {
   const off = prefs.value.keysOff ?? [];
+  const box = useRef<HTMLDivElement>(null);
+  /*
+   * Opened from the ··· menu, focus is back on Gmail's list, not in the
+   * panel: Esc went to Gmail and the sheet stayed (QA 2026-12-18, Q25).
+   * Esc or ? close it wherever focus is, and so does a click outside it.
+   */
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'Escape' && e.key !== '?')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    };
+    const away = (e: Event) => {
+      if (box.current && !e.composedPath().includes(box.current)) onClose();
+    };
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('pointerdown', away, true);
+    return () => {
+      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('pointerdown', away, true);
+    };
+  }, [onClose]);
   return (
-    <div class="sheet" role="dialog" aria-label="Keyboard shortcuts" onClick={onClose}>
+    <div class="sheet" ref={box} role="dialog" aria-label="Keyboard shortcuts" onClick={onClose}>
       <h2>Keyboard</h2>
       <dl>
         {KEYS.filter((x) => !x.id || !off.includes(x.id)).map((x) => (
-          <Fragment key={x.what}>
+          <div class="kr" key={x.what}>
             <dt>{x.what}</dt>
             <dd>{x.keys.map((c) => <kbd key={c}>{c}</kbd>)}</dd>
-          </Fragment>
+          </div>
         ))}
       </dl>
       <div class="close">Esc or ? closes</div>
