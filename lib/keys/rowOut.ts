@@ -107,14 +107,41 @@ export function restoreRows() {
  * tick, while the row still has focus. Then the rows below close the gap.
  * `ticks` false: `act` ticks nothing (Gmail already did the work).
  */
+/*
+ * Gmail runs a key a little after it (live 2026-12-18: x ticked the row
+ * 55ms later, * n cleared ticks 77ms later), and keeps a row it is archiving
+ * ticked until the row goes (~0.9s). An e on the next row before then would
+ * take that one along again (two in one action, and Undo brings both back),
+ * so the ticks are cleared first (* n). Sent in one burst with the next x and
+ * e, Gmail cleared the new tick too and archived nothing: 3 quick e archived
+ * 2 (QA Q16). So each row's keys wait until the earlier row's tick is in and
+ * then cleared; the row itself slides out at once.
+ */
+const tickedNow = (r: Element) => !!r.querySelector('[role="checkbox"][aria-checked="true"]');
+let queue: Promise<void> = Promise.resolve();
+function waitFor(done: () => boolean, max: number): Promise<void> {
+  const t0 = performance.now();
+  return new Promise((resolve) => {
+    const poll = () => (done() || performance.now() - t0 > max ? resolve() : void setTimeout(poll, 8));
+    poll();
+  });
+}
+function queueAct(row: HTMLElement, act: () => void, ticks: boolean) {
+  const others = () => [...pending].some((r) => r !== row && r.isConnected && tickedNow(r));
+  queue = queue.then(async () => {
+    if (others()) {
+      sendPageKey('*', 'Digit8', 56, true);
+      sendPageKey('n', 'KeyN', 78);
+      await waitFor(() => !others(), 600);
+    }
+    act();
+    // The next row's keys go once Gmail has ticked this one (or it is gone).
+    if (ticks) await waitFor(() => tickedNow(row) || !row.isConnected, 300);
+  }).catch(() => {});
+}
+
 export function rowOut(row: HTMLElement, act: () => void, ticks = true) {
   installStyle();
-  // Gmail keeps a row it is archiving ticked until the row goes. An e on the
-  // next row before then would take that one along again (two in one action,
-  // and Undo brings both back): select none first.
-  const stillTicked = [...pending].some(
-    (r) => r !== row && r.isConnected && r.querySelector('[role="checkbox"][aria-checked="true"]'),
-  );
   row.setAttribute(OUT, '');
   pending.add(row);
   const tbody = row.parentElement;
@@ -169,12 +196,14 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true) {
   });
   if (tbody) mo.observe(tbody, { childList: true });
   if (ticks) holdToolbar(row);
-  if (stillTicked) {
-    sendPageKey('*', 'Digit8', 56, true);
-    sendPageKey('n', 'KeyN', 78);
-  }
-  act();
+  let acted = false;
+  queueAct(row, () => {
+    acted = true;
+    act();
+  }, ticks);
   const close = () => {
+    // Gmail's cursor moves on only once the row's own keys are sent.
+    if (!acted) return void setTimeout(close, 20);
     if (finished || !row.isConnected) {
       finished = true;
       mo.disconnect();
