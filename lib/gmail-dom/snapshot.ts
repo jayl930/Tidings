@@ -344,6 +344,35 @@ export function nextSnapshotBringsBack(key: string, ids: string[]) {
  * up a little longer (Gmail's cursor is still on its way to the row the
  * snapshot shows it on; it showed on the first row for a frame, live 12-17).
  */
+/*
+ * Undo searches the bundle again (watch.ts researchOnce): the copy showed the
+ * list from its top and Gmail's new list came at its top, so z in a list
+ * scrolled down to the row threw you back to the first row (live 2026-12-18,
+ * Q52). The copy shows where the list was, and Gmail's list is put there at the swap.
+ */
+let scrollNext: { key: string; top: number; tops: Map<string, number>; at: number } | null = null;
+let snapScroll = 0;
+/** Before Undo searches again: where the list is scrolled to and where its rows stand. */
+export function nextSnapshotScrolled(key: string) {
+  const top = listScroller()?.scrollTop ?? 0;
+  const tops = new Map<string, number>();
+  if (top > 0) for (const r of visibleRows()) {
+    const id = rowId(r);
+    if (id && !r.closest('#gb-snap')) tops.set(id, r.getBoundingClientRect().top);
+  }
+  scrollNext = top > 0 && tops.size ? { key, top, tops, at: Date.now() } : null;
+}
+/** The element Gmail's list scrolls in. */
+function listScroller(): HTMLElement | null {
+  let e = visibleRows()[0]?.parentElement ?? null;
+  while (e && e !== document.body) {
+    const o = getComputedStyle(e).overflowY;
+    if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) return e;
+    e = e.parentElement;
+  }
+  return null;
+}
+
 let gate: { ok: () => boolean; ms: number; until: number; set: number } | null = null;
 export function gateSwap(ok: () => boolean, ms: number) {
   // The wait counts from when Gmail's list is in (a search took 1.7s live), not from now.
@@ -485,6 +514,9 @@ export function showSnapshot(
   }
   const back = comeBack && comeBack.key === key && Date.now() - comeBack.at < 3000 ? new Set(comeBack.ids) : null;
   comeBack = null;
+  const scrolled = scrollNext && scrollNext.key === key && Date.now() - scrollNext.at < 3000 ? scrollNext : null;
+  scrollNext = null;
+  snapScroll = scrolled?.top ?? 0;
   const backRows = back ? [...tbody.children].filter((r) => back.has(rowId(r) ?? '')) : [];
   // Gmail puts its cursor on the first row of a new list; a row back from Undo takes it.
   (backRows[0] ?? tbody.firstElementChild)?.classList.add('btb');
@@ -501,6 +533,13 @@ export function showSnapshot(
   Object.assign(root.style, { left: `${frame.left}px`, top: `${frame.top}px`, width: `${frame.width}px`, height: `${Math.max(0, m.bottom - frame.top)}px` });
   if (opts.rise) root.classList.add('rise');
   document.body.append(root);
+  if (scrolled) {
+    // The copy's rows where Gmail's stood: a row above the one coming back (rows below it are about to glide).
+    const firstBack = backRows[0] ? [...tbody.children].indexOf(backRows[0]) : Infinity;
+    const anchor = [...tbody.children].find((r, i) => i < firstBack && scrolled.tops.has(rowId(r) ?? '')) ?? [...tbody.children].find((r) => scrolled.tops.has(rowId(r) ?? ''));
+    const dy = anchor ? scrolled.tops.get(rowId(anchor)!)! - anchor.getBoundingClientRect().top : 0;
+    if (Math.abs(dy) > 0.5) (root.firstElementChild as HTMLElement | null)?.style.setProperty('transform', `translateY(${Math.round(dy)}px)`);
+  }
   // Measured before the first paint, so the rows below start where they were.
   if (backRows.length && keepUntil) root.style.setProperty('--gb-room', `${-Math.round(backRows[0]!.getBoundingClientRect().height * backRows.length)}px`);
   bar = toolbarCopy(ids.length, all.length);
@@ -552,6 +591,11 @@ export function dropSnapshot(swapped = true) {
   held = false;
   if (!overlay) return;
   if (!swapped) gate = null;
+  if (swapped && snapScroll) {
+    const sc = listScroller();
+    if (sc) sc.scrollTop = snapScroll;
+  }
+  snapScroll = 0;
   const shown = swapped ? shownTops(overlay) : null;
   overlay.remove();
   overlay = null;

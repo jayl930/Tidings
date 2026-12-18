@@ -12,7 +12,7 @@ import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, noteFrame, onSwap, showSnapshot, snapshotHereOnce, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, onSwap, showSnapshot, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
@@ -593,6 +593,7 @@ function researchOnce(key: string, ids: string[], reopen = false) {
   dbg('undo: search again for', ids.length, 'conversation(s) back from Undo');
   // The snapshot shows them back at once, in their places, while Gmail searches.
   nextSnapshotBringsBack(key, ids);
+  nextSnapshotScrolled(key);
   cursorToReturned(ids, reopen);
   if (reopen) {
     backInSplit = Date.now();
