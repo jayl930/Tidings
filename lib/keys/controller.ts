@@ -924,7 +924,15 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (icon) return tickedOut('menu ' + (icon.classList.contains('aDD') ? 'archive' : 'delete'));
     // Mute, in the right-click menu (icon .aDE.s1) or the list toolbar's More
     // menu (icon .vObQUe): out of the inbox as Archive (live 2026-12-18, Q40).
-    if (item?.getAttribute('aria-disabled') !== 'true' && item?.querySelector('.aDE.s1, .vObQUe')) return tickedOut('menu mute');
+    if (item?.getAttribute('aria-disabled') !== 'true' && item?.querySelector('.aDE.s1, .vObQUe')) {
+      // The open email's own More menu (right split): Gmail shows the next
+      // email, as on m (live 2026-12-18, Q45: pane blank ~55ms, row stayed 1s).
+      if (emailOpen() && !anyRowChecked()) {
+        if (openRowOut('email menu mute')) followNext(1, false);
+        return;
+      }
+      return tickedOut('menu mute');
+    }
     /*
      * Gmail's Move to (a label: out of the inbox) and Label as with the
      * bundle's own label unticked, then Apply: the rows leave the bundle,

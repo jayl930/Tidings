@@ -81,6 +81,10 @@ if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F')
   // (2026-12-18) the pane goes blank ~70ms before the next email shows; the row leaves the list ~0.9s later.
   const sz=document.createElement('div');sz.id='fake-mtb-snooze';sz.setAttribute('role','button');sz.setAttribute('aria-label','Snooze');sz.style.cssText='width:24px;height:24px;background:#777';mtb.append(sz);
   document.addEventListener('keydown',e=>{if(e.key!=='b'||!e.isTrusted||!pane.querySelector('h2.hP')||e.target.closest?.('div.brx'))return;sz.click();document.querySelector('div.brx')?.focus()});
+  // Its More button: a menu with Mute (icon .vObQUe), which Gmail does as e on the open email (live 2026-12-18, Q45).
+  const mo=document.createElement('div');mo.id='fake-mtb-more';mo.setAttribute('role','button');mo.setAttribute('aria-label','More email options');mo.style.cssText='width:24px;height:24px;background:#333';mtb.append(mo);
+  mo.addEventListener('click',()=>{document.getElementById('fake-mtb-menu')?.remove();const m=document.createElement('div');m.id='fake-mtb-menu';m.setAttribute('role','menu');m.className='J-M aX0';m.style.cssText='position:fixed;right:20px;top:40px;z-index:9;background:#fff;border:1px solid #ccc';
+   m.innerHTML='<div class="J-N" role="menuitem" id="fake-mtb-mute"><div class="J-N-Jz"><div class="vObQUe sVHnob J-N-JX"></div>Mute</div></div>';m.addEventListener('click',()=>{m.remove();document.dispatchEvent(new KeyboardEvent('keydown',{key:'e',keyCode:69,bubbles:true}))});document.body.append(m)});
   // With fake-row-menu-more, its Labels button too (needs fake-split-late, as the rest of this toolbar): Gmail's Label as for the open email (.aX1, checkboxes + Apply). In a search
   // the email stays open and its row leaves the list fake-archive-delay ms after Apply (live 2026-12-18, Q44).
   if(localStorage.getItem('fake-row-menu-more')){const lb=document.createElement('div');lb.id='fake-mtb-labels';lb.setAttribute('role','button');lb.setAttribute('aria-label','Labels');lb.style.cssText='width:24px;height:24px;background:#555';mtb.append(lb);
