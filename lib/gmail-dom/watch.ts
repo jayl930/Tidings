@@ -293,9 +293,19 @@ function read() {
     readerOpen.value = open;
     // Gmail re-renders the list now and then (marking a row read): keep split as long as a pane is up.
     splitView.value = open && (rowsVisible || (splitView.peek() && (!!splitPane() || readerHeldLong())));
-    if (activeKey.peek() !== key) dbg('activeKey', activeKey.peek(), '→', key, location.hash);
-    activeKey.value = key;
-    allKey.value = key ? null : allKeyForHash();
+    /*
+     * Off a bundle to a Gmail list of its own (Sent, Spam, a search): until
+     * Gmail draws it, the bundle's rows are still on screen. They keep their
+     * header and look meanwhile. Dropped at once, for ~1s the box showed the
+     * bundle's raw search and its rows Gmail's search look, with no header
+     * (QA 2026-12-18, Q24).
+     */
+    const was = activeKey.peek();
+    const leaving = stale && !key && !!was && !open && !threadInHash(location.hash) && !allKeyForHash();
+    const now = leaving ? was : key;
+    if (was !== now) dbg('activeKey', was, '→', now, location.hash);
+    activeKey.value = now;
+    allKey.value = now ? null : allKeyForHash();
     if (stale) return; // still the previous list: wait for Gmail
     if (isInboxView() && rowsVisible) {
       const rows = mergePage(readVisibleRows().map(strip).map(withLabelChanges));
