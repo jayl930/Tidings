@@ -20,7 +20,7 @@ import { openLabelPicker, picker } from './labelPicker';
 import { holdReaderFocus, installReaderHold } from './readerHold';
 import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, noteListAction, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
-import { backInWhenGmailAdds, isOut, restoreRows, rowOut } from './rowOut';
+import { backInWhenGmailAdds, isOut, restoreRows, rowOut, rowsOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
 import { archiveAndGoBack } from './archiveBack';
 import { HOME_KEY } from '../bundles/group';
@@ -275,6 +275,16 @@ function lastOfBundle(): Bundle | null {
   return visibleRows().length === 1 ? b : null;
 }
 
+/** Gmail archives or deletes the ticked rows itself: in a bundle they slide out now (QA Q20). */
+function tickedOut(what: string) {
+  if (emailOpen() || !archiveRemovesRow() || inTrashOrSpam()) return;
+  const rows = visibleRows().filter((r) => !isOut(r) && r.querySelector('[role="checkbox"][aria-checked="true"]')) as HTMLElement[];
+  // All of them: the bundle is cleared, and that has its own way out.
+  if (!rows.length || rows.length >= visibleRows().filter((r) => !isOut(r)).length) return;
+  dbg(what, '→', rows.length, 'ticked rows slide out');
+  rowsOut(rows);
+}
+
 export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void }): () => void {
   // First, so its keydown listener runs before the ones below that start a hold.
   const stopHold = installReaderHold();
@@ -466,6 +476,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       // in an open email or on ticked rows it becomes Gmail's #, elsewhere nothing.
       const row = emailOpen() || anyRowChecked() ? null : targetRow(e);
       if (emailOpen() || !row || anyRowChecked()) {
+        if (!emailOpen() && anyRowChecked()) tickedOut('delete');
         if (!plainD) return;
         seen.add(e);
         e.preventDefault();
@@ -524,6 +535,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       // select it (x), then e. Gmail removes it and keeps the cursor here.
       const row = open || anyRowChecked() ? null : targetRow(e);
       if (!row) {
+        if (!open && anyRowChecked()) tickedOut('e');
         // Gmail's own e on the open email: it shows the next one; give it the ↓ motion.
         if (open && !anyRowChecked() && splitPane() && archiveRemovesRow()) {
           followNext();
@@ -771,6 +783,30 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   window.addEventListener('keydown', onUndoKey, true);
   document.addEventListener('click', onUndoClick, true);
 
+  /*
+   * Gmail's own Archive and Delete: the buttons on a row under the mouse, its
+   * list toolbar's buttons with rows ticked. In a bundle (a Gmail search)
+   * Gmail kept the rows on screen ~0.9s, then they popped out (QA Q20,
+   * 2026-12-18), while e and d slide a row out at once. Gmail still does the
+   * work; the rows leave the same way as on e.
+   */
+  const onRowButton = (e: MouseEvent) => {
+    if (!e.isTrusted || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const t = e.target instanceof Element ? e.target : null;
+    const btn = t?.closest('li.bqX.brq, li.bqX.bru');
+    if (btn) {
+      const row = btn.closest<HTMLElement>('tr.zA');
+      if (!row || isOut(row) || row.closest('#gb-snap') || !row.closest('div[role="main"]')) return;
+      if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked() || lastOfBundle()) return;
+      dbg('row button', btn.classList.contains('brq') ? 'archive' : 'delete', '→ row slides out');
+      rowsOut([row]);
+      return;
+    }
+    const bar = t?.closest('div[gh="tm"] [act="7"], div[gh="tm"] [act="10"]');
+    if (bar && !bar.closest('#gb-lp-tb')) tickedOut('toolbar ' + (bar.getAttribute('act') === '7' ? 'archive' : 'delete'));
+  };
+  document.addEventListener('click', onRowButton, true);
+
   // Bubble phase only, so Gmail's own handlers run first. Document as well as
   // window, in case Gmail stops propagation at the document.
   document.addEventListener('keydown', onKey, false);
@@ -783,6 +819,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     window.removeEventListener('keydown', onCapture, true);
     window.removeEventListener('keydown', onUndoKey, true);
     document.removeEventListener('click', onUndoClick, true);
+    document.removeEventListener('click', onRowButton, true);
     document.removeEventListener('keydown', onKey, false);
     window.removeEventListener('keydown', onKey, false);
   };
