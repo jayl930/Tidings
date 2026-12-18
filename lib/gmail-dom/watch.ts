@@ -521,11 +521,24 @@ function dropGone(rows: { id: string | null }[]) {
     dbg('left the list (archived here)', gone.length);
     lastDropped = { rows: inboxRows.peek().filter((r) => r.id && goneSet.has(r.id)), at: Date.now() };
     noteDroppedPlaces(inboxRows.peek(), goneSet);
+    moveTotal(kept.length - inboxRows.peek().length);
     inboxRows.value = kept;
   }
 }
 
 let lastDropped: { rows: RowData[]; at: number } | null = null;
+
+/*
+ * Mail left or came back to the inbox here: Gmail's inbox total, read on the
+ * inbox's own page, moves with it. Left as it was, every archive in a bundle
+ * read as "Counting 138 of 139 inbox emails. Refresh to count all." in the
+ * panel until the next inbox visit (live 2026-12-18, Q28).
+ */
+function moveTotal(d: number) {
+  const t = inboxTotal.peek();
+  if (!d || !t || t.total === null) return;
+  inboxTotal.value = { ...t, total: Math.max(0, t.total + d) };
+}
 /** Where each dropped conversation stood in the inbox, so Undo puts it back there, not last. */
 const droppedAt = new Map<string, number>();
 function noteDroppedPlaces(rows: RowData[], gone: Set<string>) {
@@ -696,6 +709,7 @@ function dropIds(ids: string[], key: string | null = null) {
     }
   }
   if (lcChanged) liveCounts.value = lc;
+  moveTotal(-now.length);
   inboxRows.value = rows.filter((r) => !r.id || !goneSet.has(r.id));
   dbg('left the inbox', key ?? 'open email', ids.length);
 }
@@ -774,6 +788,7 @@ export function restoreDropped(): string[] {
   for (const r of [...back].sort((a, b) => (droppedAt.get(a.id!) ?? 1e9) - (droppedAt.get(b.id!) ?? 1e9))) {
     next.splice(Math.min(droppedAt.get(r.id!) ?? next.length, next.length), 0, r);
   }
+  moveTotal(back.length);
   inboxRows.value = next;
   // The bundle we left shows its mail again.
   const lc = { ...liveCounts.peek() };
