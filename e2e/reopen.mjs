@@ -105,20 +105,18 @@ await check('right-click', async () => {
   await page.evaluate(() => document.querySelector('#tb tr.zA [role=checkbox][aria-checked=true]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 });
 await page.waitForTimeout(500);
-// Reply in that menu opens the row's email on purpose: it shows.
-{
+// Reply in that menu opens a compose window (live): after it, unticking the row brings nothing back either.
+await check('reply, then untick', async () => {
   const p = await rowAt();
   await page.mouse.click(p.x, p.y, { button: 'right' });
-  await page.waitForTimeout(1600);
+  await page.waitForTimeout(700);
   const item = await page.evaluate(() => { const b = [...document.querySelectorAll('#fake-row-menu [role=menuitem]')].find((i) => i.querySelector('.BS')).getBoundingClientRect(); return { x: b.left + 10, y: b.top + b.height / 2 }; });
   await page.mouse.click(item.x, item.y);
-  await page.waitForTimeout(1500);
-  if (!(await paneHolds())) console.log('FAIL Reply from the right-click menu: the email did not open');
-  await page.keyboard.press('ArrowLeft');
-  await page.waitForTimeout(1200);
-  await page.evaluate(() => document.querySelectorAll('#tb tr.zA [role=checkbox][aria-checked=true]').forEach((c) => c.dispatchEvent(new MouseEvent('click', { bubbles: true }))));
-  await page.waitForTimeout(1800);
-}
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.querySelector('.fake-reply-compose')?.remove());
+  await page.evaluate(() => document.querySelector('#tb tr.zA [role=checkbox][aria-checked=true]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+});
+await page.waitForTimeout(500);
 
 // An email the user opens right after a selection change still opens and stays.
 await page.evaluate(() => document.querySelector('tr.zA.btb')?.focus());

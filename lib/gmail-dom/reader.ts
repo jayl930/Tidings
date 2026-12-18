@@ -257,8 +257,6 @@ export function watchPicks(): () => void {
     // Not a tick (ours, sent while the label picker works, or the user's): that opens nothing.
     const t = e.target as Element | null;
     if (e.isTrusted && e.button === 0 && t?.closest?.('div[role="main"] tr.zA') && !t.closest('[role="checkbox"]')) notePick();
-    // Reply, Reply all, Forward in Gmail's right-click menu on a row: they open its email on purpose.
-    if (e.isTrusted && e.button === 0 && t?.closest?.('[role="menuitem"]')?.querySelector('.BR, .BS, .BQ, .In')) notePick();
   };
   const onKey = (e: KeyboardEvent) => {
     // Closing or archiving on purpose: no reason to wait for another email.
