@@ -25,8 +25,28 @@ function shownId(): string | null {
   return h ? '#' + h.dataset.threadPermId : null;
 }
 
-function markIfStill(id: string) {
+/*
+ * Gmail's Shift+I shows its own toast ("Conversation marked as read"), in
+ * place of the one on screen. After e on an open email the next one opens
+ * unread, and its mark took the "Conversation archived · Undo" toast away:
+ * z then undid the read, not the archive (QA 2026-12-18, Q19). While
+ * another action's Undo is offered, wait (Gmail marks it read itself ~3s in).
+ */
+let ownToast = '';
+const WAIT_MAX = 10_000;
+function undoOffered(): string {
+  const l = document.getElementById('link_undo');
+  if (!l || l.offsetParent === null) return '';
+  return (l.closest('[role="alert"]') ?? l.parentElement)?.textContent ?? 'undo';
+}
+
+function markIfStill(id: string, since = performance.now()) {
   if (shownId() !== id) return; // moved on: stays unread
+  const t = undoOffered();
+  if (t && t !== ownToast && performance.now() - since < WAIT_MAX) {
+    timer = setTimeout(() => markIfStill(id, since), 400);
+    return;
+  }
   // Gmail's Shift+I acts on its cursor row: only send it when that row is this email and still unread.
   const row = document.querySelector<HTMLElement>('div[role="main"] tr.zA.btb');
   if (!row || !isVisible(row) || !row.classList.contains('zE')) return;
@@ -34,6 +54,10 @@ function markIfStill(id: string) {
   const a = document.activeElement as HTMLElement | null;
   if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
   sendPageKey('I', 'KeyI', 73, true);
+  // Our own mark's toast: no reason to hold the next email's mark for it.
+  setTimeout(() => {
+    ownToast = undoOffered() || ownToast;
+  }, 500);
 }
 
 export function markReadOnOpen(enabled: boolean) {

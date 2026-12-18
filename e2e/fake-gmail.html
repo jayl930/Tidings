@@ -94,6 +94,8 @@ new MutationObserver(()=>{if(shortcutsOff())document.querySelectorAll('tr.btb').
 // Like Gmail: j / k do nothing while a foreign element sits before the list's table in its parent
 // (live 2026-12-16: Gmail ignored j until it was gone, then ran it ~3s late or never; the pane stayed blank).
 window.fakeListOk=()=>{const t=document.querySelector('table.F');const p=t&&t.previousElementSibling;return !p||p.id==='fake-chips'};
+// Shift+I marks the cursor row read and, like Gmail, shows "Conversation marked as read." with Undo, in place of the toast on screen.
+document.addEventListener('keydown',e=>{if(e.keyCode!==73||!e.shiftKey)return;const r=document.querySelector('#tb tr.zA.btb');if(!r)return;const k=+r.querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':')[1]-1000;data[k][3]=0;r.classList.remove('zE');r.classList.add('yO');window.__marks=(window.__marks||0)+1;toast('Conversation marked as read.');const u=document.createElement('span');u.id='link_undo';u.textContent='Undo';document.getElementById('fake-toast').append(u)});
 // localStorage fake-async-keys: Gmail runs x, * n and e a little after the key, in that order of delay
 // (live 2026-12-18: x ticked 55ms later, * n cleared ticks 77ms later, so a * n x e burst cleared the new tick too).
 window.fakeKey=e=>{if(shortcutsOff())return;if((e.keyCode===74||e.keyCode===75)&&!fakeListOk())return;const rows=[...document.querySelectorAll('#tb tr.zA')];const i=rows.findIndex(r=>r.classList.contains('btb'));
