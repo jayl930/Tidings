@@ -40,7 +40,7 @@ else {
   if (!stillShown) console.log('FAIL the row popped out under the open picker');
   await page.evaluate((t) => {
     window.__s = []; const t0 = performance.now();
-    const loop = () => { const r = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].find(x => x.querySelector('[name]')?.getAttribute('name') === t); window.__s.push([Math.round(performance.now() - t0), !!r && !!r.offsetParent && getComputedStyle(r).display !== 'none' && +getComputedStyle(r).opacity > 0.5]); if (performance.now() - t0 < 2500) requestAnimationFrame(loop); };
+    const loop = () => { const r = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].find(x => x.querySelector('[name]')?.getAttribute('name') === t); window.__s.push([Math.round(performance.now() - t0), !!r && !!r.offsetParent && getComputedStyle(r).display !== 'none' && +getComputedStyle(r).opacity > 0.5]); const n = document.getElementById('gb-arch-note')?.textContent; if (n) (window.__notes ??= []).push(n); if (performance.now() - t0 < 2500) requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }, target[0]);
   await page.keyboard.press('Escape');
@@ -50,6 +50,12 @@ else {
   const clicks = await page.evaluate(() => window.__labelClicks ?? []);
   console.log('label', label, '| clicks', JSON.stringify(clicks), '| row shown until', lastShown, 'ms after Esc');
   if (!clicks.some(c => c.startsWith('+'))) console.log('FAIL the label was never added');
+  // Nothing after it: a label just picked is not one Gmail's per-email No label search let in (no label fill).
+  const after = clicks.slice(clicks.lastIndexOf('+' + label) + 1);
+  if (clicks.lastIndexOf('+' + label) < 0 || after.length) console.log('FAIL Gmail\'s label menu was used again after the pick:', JSON.stringify(after));
+  const toasts = await page.evaluate(() => (window.__toasts ?? []).filter(t => /ouldn/.test(t)));
+  const ours = await page.evaluate(() => (window.__notes ?? []).find(n => /Couldn/.test(n)) ?? '');
+  if (toasts.length || ours) console.log('FAIL a failure message showed:', JSON.stringify(toasts), ours);
   if (lastShown > 450) console.log(`FAIL the row stayed ${lastShown}ms after the picker closed`);
   if (s.length && s[s.length - 1][1]) console.log('FAIL the row is still in No label');
 }

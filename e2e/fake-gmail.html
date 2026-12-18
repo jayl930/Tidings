@@ -178,7 +178,10 @@ document.addEventListener('keydown',e=>{const m=document.getElementById('fake-me
   // fake-label-out-ms: like Gmail in a search (a bundle, live 2026-12-18), a label taken off leaves the list that many ms later.
   const out=+localStorage.getItem('fake-label-out-ms');
   // In No label (has:nouserlabels) a label put on takes it out of the list the same way.
-  if(out&&on&&location.hash.includes('nouserlabels'))setTimeout(route,out);
+  // Gmail draws the new label on the row at once (live 2026-12-18, Q34b): the row shows it until the list is searched again.
+  if(out&&on&&location.hash.includes('nouserlabels')){for(const d of labelTargets()){const r=[...document.querySelectorAll('#tb tr.zA')].find(x=>x.querySelector('[data-thread-id]').getAttribute('data-thread-id')==='#thread-f:'+(1000+data.indexOf(d)));const a=r&&r.querySelector('.ar.as');if(a&&!a.querySelector(`[title="${l}"]`))a.insertAdjacentHTML('beforeend',`<div class="at" title="${l}" style="background:${colors[l]}">${l.split('/').pop()}</div>`);
+    // ...and a moment later draws the row again as a new element (live: ~190ms after Esc), so marks on the old one are lost.
+    if(r)setTimeout(()=>{if(!r.isConnected)return;const n=r.cloneNode(true);for(const x of [...n.attributes])if(x.name.startsWith('data-gb'))n.removeAttribute(x.name);n.style.cssText='';r.replaceWith(n)},180)}setTimeout(route,out)}
   if(out&&!on){setTimeout(route,out);
    // Its toast offers Undo, and z puts the label back without searching again (live 2026-12-18, Q33).
    const ds=labelTargets();window.__labelUndo={ds,l};const u=document.createElement('span');u.id='link_undo';u.textContent='Undo';document.getElementById('fake-toast').append(u);clearTimeout(window.__toastT);window.__toastT=setTimeout(()=>{document.getElementById('fake-toast').style.display='none'},5000)}});

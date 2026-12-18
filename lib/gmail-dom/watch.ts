@@ -479,7 +479,12 @@ function includeMissed(key: string) {
  */
 function fixLabelledInNoLabel() {
   if (!onMissed) return;
-  const labelled = readVisibleRows().filter((r) => r.id && r.subject && r.labels.length);
+  // Not one the l picker just labelled: it shows its new label here until
+  // Gmail searches again, and a fill on it ended in an error (QA Q34b).
+  const now = Date.now();
+  const labelled = readVisibleRows().filter(
+    (r) => r.id && r.subject && r.labels.length && !(now - (pickedAt.get(r.id) ?? 0) < PICKED_MS),
+  );
   if (!labelled.length || labelled.length >= 50) return;
   const tag = 'nolabel|' + labelled.map((r) => r.id + ':' + r.labels.join('+')).join(',');
   if (includeTried.has(tag)) return;
@@ -744,6 +749,9 @@ function dropIds(ids: string[], key: string | null = null) {
  * labels back and the panel count with them.
  */
 const LABEL_CHANGE_MS = 5000;
+// Conversations the picker just put a label on (no label fill for them in No label).
+const PICKED_MS = 10000;
+const pickedAt = new Map<string, number>();
 const labelChanges = new Map<string, { label: string; on: boolean; at: number }[]>();
 function withLabelChanges<T extends { id?: string | null; labels: string[] }>(r: T): T {
   const list = r.id ? labelChanges.get(r.id) : undefined;
@@ -761,6 +769,7 @@ function withLabelChanges<T extends { id?: string | null; labels: string[] }>(r:
 export function noteLabelChange(ids: string[], label: string, on: boolean) {
   const set = new Set(ids.filter(Boolean));
   if (!set.size) return;
+  if (on) for (const id of set) pickedAt.set(id, Date.now());
   for (const id of set) labelChanges.set(id, [...(labelChanges.get(id) ?? []).filter((c) => c.label !== label), { label, on, at: Date.now() }]);
   lastLabelChange = { ids: [...set], label, on, at: Date.now() };
   let changed = false;
