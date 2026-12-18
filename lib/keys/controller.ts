@@ -816,9 +816,40 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * 2026-12-18), while e and d slide a row out at once. Gmail still does the
    * work; the rows leave the same way as on e.
    */
+  // The row whose Snooze button opened Gmail's snooze menu (it ticks nothing).
+  let snoozeRow: { row: HTMLElement; at: number } | null = null;
   const onRowButton = (e: MouseEvent) => {
     if (!e.isTrusted || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const t = e.target instanceof Element ? e.target : null;
+    /*
+     * Snooze: a row's Snooze button, the toolbar's on ticked rows or the open
+     * email's own, then a time in Gmail's snooze menu (div.brx). In a bundle
+     * Gmail kept the row ~1.8s and then it popped out (QA Q31, live
+     * 2026-12-18). It leaves at once, as on Archive. "Pick date & time"
+     * (its item has the .bsJ icon) opens a dialog first: left to Gmail.
+     */
+    const snz = t?.closest('li.bqX.brv');
+    if (snz) {
+      const row = snz.closest<HTMLElement>('tr.zA');
+      snoozeRow = row ? { row, at: performance.now() } : null;
+      return;
+    }
+    const when = t?.closest('div[role="menu"].brx [role="menuitem"]');
+    if (when) {
+      const from = snoozeRow && performance.now() - snoozeRow.at < 60_000 ? snoozeRow.row : null;
+      snoozeRow = null;
+      if (when.getAttribute('aria-disabled') === 'true' || when.querySelector('.bsJ')) return;
+      if (from) {
+        if (!from.isConnected || isOut(from) || from.closest('#gb-snap') || !from.closest('div[role="main"]')) return;
+        if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked() || lastOfBundle()) return;
+        dbg('row snoozed → row slides out');
+        rowsOut([from]);
+        return;
+      }
+      if (!emailOpen()) return tickedOut('snooze');
+      openRowOut('snooze');
+      return;
+    }
     const btn = t?.closest('li.bqX.brq, li.bqX.bru');
     if (btn) {
       const row = btn.closest<HTMLElement>('tr.zA');
