@@ -43,6 +43,9 @@ export function isTypingTarget(e: Event): boolean {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || n.isContentEditable) return true;
     const role = n.getAttribute('role');
     if (role && (TYPING_ROLES.has(role) || role === 'dialog' || role === 'alertdialog')) return true;
+    // Gmail's reply box under the open email (div.M9), its buttons too: ↓ from the last line moves focus to its
+    // "…" (trimmed content) button, and ← there closed the email with the reply half written (live 2026-12-18, Q49).
+    if (n.classList.contains('M9')) return true;
   }
   return false;
 }

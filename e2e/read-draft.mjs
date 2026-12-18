@@ -93,5 +93,21 @@ await page.waitForTimeout(800);
 s = await state();
 if (s.shown !== names[3]) console.log('FAIL ↓ after → on the draft email did not go on', JSON.stringify({ shown: s.shown }));
 
+// ↑ back to the draft email, a click in the draft, then focus on a button in the reply box (Gmail moves it to the
+// "…" trimmed-content button on ↓ from the last line, live 2026-12-18, Q49): ← and Esc there are the reply box's,
+// the email stays open.
+await page.keyboard.press('ArrowUp');
+await page.waitForTimeout(800);
+await page.click('.fake-draft [role=textbox]');
+await page.waitForTimeout(400);
+for (const k of ['ArrowLeft', 'Escape']) {
+  await page.focus('.fake-draft .ajR');
+  await page.keyboard.press(k);
+  await page.waitForTimeout(700);
+  s = await state();
+  console.log(k, 'on a reply box button', JSON.stringify({ shown: s.shown, focus: s.focus }));
+  if (s.shown !== names[2]) console.log('FAIL', k, 'on a button in the reply box closed the email', JSON.stringify({ shown: s.shown }));
+}
+
 console.log('errors', JSON.stringify(errs));
 await ctx.close();
