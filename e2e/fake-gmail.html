@@ -16,6 +16,8 @@ tr.zA td{padding:6px;border-bottom:1px solid #eee}tr.btb{outline:2px solid red}.
 const data=[['Stratechery','AI chips',['Newsletters'],1],['TLDR','Browsers',['Newsletters'],1],['Linear','3 issues',['Work'],1,1],['Priya','Roadmap',['Work','3.Clients/1. Active/Acme'],0],['Stripe','Receipt',['Receipts'],0],['Mom','Flights',[],1]];
 // localStorage fake-more-news (n): n more unread Newsletters mails, for walking through a longer bundle.
 for(let i=0;i<(+localStorage.getItem('fake-more-news')||0);i++)data.push(['Digest '+(i+1),'Issue '+(i+1),['Newsletters'],1]);
+// localStorage fake-more-plain (n): n more mails with no label, for No label with several rows.
+for(let i=0;i<(+localStorage.getItem('fake-more-plain')||0);i++)data.push(['Plain '+(i+1),'Note '+(i+1),[],1]);
 const colors={Newsletters:'rgb(255, 214, 224)',Work:'rgb(179, 239, 211)',Receipts:'rgb(253, 224, 140)','3.Clients/1. Active/Acme':'rgb(200,200,255)'};
 // d[4]: newest email lacks the label, so Gmail's label search misses it (subject search finds it).
 // Gmail matches has:nouserlabels per email too, so a d[4] conversation also shows in No label.
@@ -167,7 +169,10 @@ document.addEventListener('keydown',e=>{const m=document.getElementById('fake-me
  menu.innerHTML='<input class="bqf">'+Object.keys(colors).map(l=>`<div role="menuitemcheckbox" class="J-LC" title="${l}" aria-checked="${sel.every(d=>d[2].includes(l))}">${l}</div>`).join('');
  menu.addEventListener('click',ev=>{const it=ev.target.closest('[role=menuitemcheckbox]');if(!it)return;const l=it.title,on=it.getAttribute('aria-checked')!=='true';for(const d of labelTargets()){d[2]=on?[...new Set([...d[2],l])]:d[2].filter(x=>x!==l);d[4]=0}it.setAttribute('aria-checked',String(on));if(!localStorage.getItem('fake-label-menu-stay'))setTimeout(()=>menu.remove(),0);toast(`Conversation ${on?'added to':'removed from'} "${l}".`);(window.__labelClicks=window.__labelClicks||[]).push((on?'+':'-')+l);(window.__labelClickAt=window.__labelClickAt||[]).push(performance.now());
   // fake-label-out-ms: like Gmail in a search (a bundle, live 2026-12-18), a label taken off leaves the list that many ms later.
-  const out=+localStorage.getItem('fake-label-out-ms');if(out&&!on){setTimeout(route,out);
+  const out=+localStorage.getItem('fake-label-out-ms');
+  // In No label (has:nouserlabels) a label put on takes it out of the list the same way.
+  if(out&&on&&location.hash.includes('nouserlabels'))setTimeout(route,out);
+  if(out&&!on){setTimeout(route,out);
    // Its toast offers Undo, and z puts the label back without searching again (live 2026-12-18, Q33).
    const ds=labelTargets();window.__labelUndo={ds,l};const u=document.createElement('span');u.id='link_undo';u.textContent='Undo';document.getElementById('fake-toast').append(u);clearTimeout(window.__toastT);window.__toastT=setTimeout(()=>{document.getElementById('fake-toast').style.display='none'},5000)}});
  const show=()=>{document.body.append(menu);menu.querySelector('input').focus()};const dl=+localStorage.getItem('fake-label-menu-delay')||0;if(dl)setTimeout(show,dl);else show();e.preventDefault()});
