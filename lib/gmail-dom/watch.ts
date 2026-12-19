@@ -721,7 +721,8 @@ function bringBackAfterClose(rows: { id: string | null }[], key: string) {
   bringBackAfterUndo(missing);
 }
 
-export function bringBackAfterUndo(ids: string[]) {
+/** stale: rows still in Gmail's list from before the Undo, that Gmail takes away after it (searched for all the same). */
+export function bringBackAfterUndo(ids: string[], stale: string[] = []) {
   const key = activeKey.peek();
   // Reading in the right split (QA 2026-12-17, E1): the list beside the email kept 15 of 16 until the email closed.
   const reading = emailOpen();
@@ -734,7 +735,7 @@ export function bringBackAfterUndo(ids: string[]) {
   const visible = readVisibleRows();
   const shown = new Set(visible.map((r) => r.id));
   // Gmail put it back in its own list already (at times it does, live 12-17; its motion: backInWhenGmailAdds).
-  const inList = visible.filter((r) => r.id && ids.includes(r.id));
+  const inList = visible.filter((r) => r.id && ids.includes(r.id) && !stale.includes(r.id));
   if (reading && inList.length === 1) {
     // Reading: it opens again. Gmail's j / k with an email open show the next / previous one; only a step of one.
     const to = visible.indexOf(inList[0]!);
@@ -747,7 +748,7 @@ export function bringBackAfterUndo(ids: string[]) {
   }
   const mine = inboxRows
     .peek()
-    .filter((r) => r.id && ids.includes(r.id) && !shown.has(r.id))
+    .filter((r) => r.id && ids.includes(r.id) && (!shown.has(r.id) || stale.includes(r.id)))
     .filter((r) => inBundle(r, key));
   dbg('undo: bring back', ids.length, 'shown already', inList.length, 'to search for', mine.length, reading ? '(reading)' : '');
   if (mine.length) researchOnce(key, mine.map((r) => r.id!), reading);

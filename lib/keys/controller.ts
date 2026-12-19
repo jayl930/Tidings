@@ -867,7 +867,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       return;
     }
     const t0 = Date.now();
-    restoreRows(); // Gmail brings back the same row elements
+    const kept = restoreRows(); // Gmail brings back the same row elements
     backInWhenGmailAdds([...droppedIds(), ...labelUndoIds()]);
     untickOnReturn();
     void until(() => undoToast() !== before, 2000).then((done) => {
@@ -876,7 +876,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       // The last thing done was taking a bundle's label off (the l picker): it goes back on (QA Q33).
       const ids = undoLabelChange() ?? restoreDropped();
       // A cleared bundle comes back on screen; a row comes back into its list.
-      if (!backToCleared()) bringBackAfterUndo(ids);
+      if (!backToCleared()) bringBackAfterUndo(ids, kept);
     });
   };
   const onUndoKey = (e: KeyboardEvent) => {
