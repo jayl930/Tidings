@@ -290,9 +290,29 @@ export function watchPicks(): () => void {
     // Not a tick (ours, sent while the label picker works, or the user's): that opens nothing.
     const t = e.target as Element | null;
     // Not Gmail's hover buttons on a row (Archive, Delete...) either: they open nothing.
-    if (e.isTrusted && e.button === 0 && t?.closest?.('div[role="main"] tr.zA') && !t.closest('[role="checkbox"], li.bqX')) notePick(t.closest('tr.zA'));
+    if (e.isTrusted && e.button === 0 && t?.closest?.('div[role="main"] tr.zA') && !t.closest('[role="checkbox"], li.bqX')) {
+      press = { x: e.clientX, y: e.clientY, at: pickAt, id: pickedId };
+      notePick(t.closest('tr.zA'));
+    } else press = null;
     // Gmail's Undo in its toast.
     if (e.isTrusted && t?.closest?.('#link_undo, [id^="link_undo"]')) noteUndo();
+  };
+  // A press on a row that moves on is Gmail's drag of that row, not a pick:
+  // Gmail ticks the row as the drag starts and brings the last closed email
+  // back, then again on the drop, and that one must be closed like any other
+  // re-open (live 2026-12-19).
+  let press: { x: number; y: number; at: number; id: string | null } | null = null;
+  const onMove = (e: MouseEvent) => {
+    if (!press) return;
+    if (!(e.buttons & 1)) return void (press = null);
+    if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6) return;
+    pickAt = press.at;
+    pickedId = press.id;
+    press = null;
+    dbg('a row dragged: not a pick');
+  };
+  const onUp = () => {
+    press = null;
   };
   const onKey = (e: KeyboardEvent) => {
     // Closing or archiving on purpose: no reason to wait for another email.
@@ -303,6 +323,8 @@ export function watchPicks(): () => void {
     if (e.key === 'z' && !e.ctrlKey && !e.metaKey && !e.altKey) noteUndo();
   };
   window.addEventListener('mousedown', onDown, true);
+  window.addEventListener('mousemove', onMove, true);
+  window.addEventListener('mouseup', onUp, true);
   window.addEventListener('keydown', onKey, true);
   // Every tick, the moment it happens: a tick that Gmail clears within a
   // frame (x then e) can fall between two reads of the page (CI, 2026-12-15).
@@ -316,6 +338,8 @@ export function watchPicks(): () => void {
   return () => {
     ticks.disconnect();
     window.removeEventListener('mousedown', onDown, true);
+    window.removeEventListener('mousemove', onMove, true);
+    window.removeEventListener('mouseup', onUp, true);
     window.removeEventListener('keydown', onKey, true);
   };
 }

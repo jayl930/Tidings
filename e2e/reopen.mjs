@@ -14,7 +14,7 @@ await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'tex
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 // Our trace, printed when a case fails.
-const trace = []; page.on('console', (m) => { const t = m.text(); if (/selection|re-opened|claimed|slide out/.test(t)) trace.push(t.replace(/^.*?dbg /, '').slice(0, 120)); });
+const trace = []; page.on('console', (m) => { const t = m.text(); if (/selection|re-opened|claimed|slide out|dragged/.test(t)) trace.push(t.replace(/^.*?dbg /, '').slice(0, 120)); });
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
 await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-reopen', '1'); localStorage.setItem('fake-label-menu', '1'); localStorage.setItem('fake-row-menu', '1'); localStorage.setItem('gb-debug', '1'); localStorage.setItem('fake-more-news', '6'); });
 await page.reload();
@@ -94,8 +94,23 @@ await check('x x', async () => {
 });
 
 await page.waitForTimeout(500);
-// 4. A right-click on a row (Gmail ticks it and shows its menu), the menu closed, the row unticked (live 2026-12-18, Q29).
 const rowAt = () => page.evaluate(() => { const b = document.querySelector('#tb tr.zA [name]').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
+// 4. Dragging a row and letting go anywhere: Gmail ticks it as the drag starts and brings the last email back at once,
+// then unticks it on the drop and brings it back again ~100ms after our u (live 2026-12-19: it showed 1.5s later).
+await check('drag a row', async () => {
+  const p = await rowAt();
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down();
+  await page.mouse.move(p.x - 60, p.y - 40, { steps: 4 });
+  await page.mouse.move(40, 200, { steps: 4 });
+  await page.waitForTimeout(110);
+  await page.mouse.up();
+  // Closed again soon after Gmail's second re-open, not left hidden in the pane until the guard runs out.
+  await page.waitForTimeout(800);
+  if (await paneHolds()) console.log('FAIL drag a row : the second re-open was still in the pane 0.8s after the drop');
+}, 2600);
+await page.waitForTimeout(500);
+// 5. A right-click on a row (Gmail ticks it and shows its menu), the menu closed, the row unticked (live 2026-12-18, Q29).
 await check('right-click', async () => {
   const p = await rowAt();
   await page.mouse.click(p.x, p.y, { button: 'right' });
