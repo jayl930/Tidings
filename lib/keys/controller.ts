@@ -18,6 +18,7 @@ import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { openLabelPicker, picker } from './labelPicker';
 import { isGoKey } from './goPrefix';
+import { afterReplySaved, trackReplyDrafts } from './replyDraft';
 import { holdReaderFocus, installReaderHold } from './readerHold';
 import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, noteListAction, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
@@ -74,6 +75,12 @@ function focusInReader(): boolean {
 
 /** Close the open email the way Gmail does (u): back to the list, or empty the split pane. */
 function closeEmail() {
+  const open = readerRoot()?.querySelector('h2.hP')?.getAttribute('data-thread-perm-id') ?? null;
+  // Q58: wait for Gmail to save a reply being typed, or its u opens an empty New Message window instead.
+  afterReplySaved(closeNow, () => emailOpen() && (readerRoot()?.querySelector('h2.hP')?.getAttribute('data-thread-perm-id') ?? null) === open);
+}
+
+function closeNow() {
   noteClose();
   stopStep(); // no email is coming now: a ↓ right after goes to the list
 
@@ -311,6 +318,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   // First, so its keydown listener runs before the ones below that start a hold.
   const stopHold = installReaderHold();
   trackInput();
+  const stopReplyDrafts = trackReplyDrafts();
   setOnMissed(fillLabel);
   const seen = new WeakSet<Event>();
   const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', opts.toggleKey]);
@@ -979,6 +987,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   return () => {
     offSwap();
     stopHold();
+    stopReplyDrafts();
     window.removeEventListener('keydown', onBusy, true);
     window.removeEventListener('keydown', onHold, true);
     window.removeEventListener('keydown', onCapture, true);
