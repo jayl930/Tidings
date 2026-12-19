@@ -6,11 +6,14 @@
  * The isolated content script asks for a key with a CustomEvent whose detail
  * is a JSON string: { key, code, keyCode, shift?, target?: 'active' | 'body' }.
  */
+import { isGmailApp } from '../lib/gmail-dom/gmailApp';
+
 export default defineContentScript({
   matches: ['https://mail.google.com/*'],
   world: 'MAIN',
   runAt: 'document_idle',
   main() {
+    if (!isGmailApp()) return;
     window.addEventListener('gmail-bundles:key', (e) => {
       let req: { key: string; code: string; keyCode: number; shift?: boolean; target?: string };
       try {
