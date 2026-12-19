@@ -117,7 +117,8 @@ export function capture(hash: string, search: boolean, ours = true): string[] | 
   }
   viewIds.set(vkey(hash), ids);
   if (search) captureFrame(rows, ours);
-  if (into !== fromHome) rowCopiesTaken.value++;
+  if (into === fromHome) homeHash = vkey(hash);
+  rowCopiesTaken.value++;
   return ids;
 }
 
@@ -439,7 +440,7 @@ export function showSnapshot(
   // View all: what it showed last time, or at first the bundle's inbox mail
   // (Gmail adds the archived ones when its list comes, QA 2026-12-12).
   let all = opts.ids ?? ((opts.viewAll && viewIds.get(vkey(hash))) || idsFor(key, hash));
-  const pick = (id: string) => (key === HOME_KEY && homeSectionsOn() ? fromHome.get(id) : fromSearch.get(id) ?? fromInbox.get(id) ?? fromPage(id) ?? savedCopy(id));
+  const pick = (id: string) => (key === HOME_KEY && homeSectionsOn() ? fromHome.get(id) ?? savedCopy(id, fromSavedHome) : fromSearch.get(id) ?? fromInbox.get(id) ?? fromPage(id) ?? savedCopy(id));
   // A conversation the inbox files under the label that the bundle's own
   // search left out last time (Gmail matches labels per email): it has no
   // copy and isn't in Gmail's list either. As a gap it kept the bundle from
@@ -684,8 +685,8 @@ export function noteFrame() {
 
 
 /** A saved copy, its read look as the inbox has it now (it may have been read since). */
-function savedCopy(id: string): HTMLElement | undefined {
-  const c = fromSaved.get(id);
+function savedCopy(id: string, from = fromSaved): HTMLElement | undefined {
+  const c = from.get(id);
   if (!c) return undefined;
   const r = inboxRows.peek().find((x) => x.id === id);
   if (r) {
@@ -708,12 +709,43 @@ export function rowCopies(): { id: string; html: string }[] {
 }
 
 /** Copies saved on an earlier visit. Gmail's row markup is parsed inert (a <template>): nothing in it runs or loads. */
-export function restoreRowCopies(list: { id: string; html: string }[]) {
+export function restoreRowCopies(list: { id: string; html: string }[], into = fromSaved) {
   const t = document.createElement('template');
   for (const { id, html } of list) {
-    if (fromSaved.has(id) || typeof html !== 'string' || !html.startsWith('<tr')) continue;
+    if (into.has(id) || typeof id !== 'string' || typeof html !== 'string' || !html.startsWith('<tr')) continue;
     t.innerHTML = `<table><tbody>${html}</tbody></table>`;
     const tr = t.content.querySelector('tr');
-    if (tr) fromSaved.set(id, document.importNode(tr, true));
+    if (tr) into.set(id, document.importNode(tr, true));
   }
+}
+
+/*
+ * Home's rows too. Its mail (starred, invites) is often older than the
+ * inbox's first page, so after a reload Home had no copies and its first
+ * visit showed an empty list ~0.4s (live 2026-12-18, Q56). Saved like the
+ * bundles' (Jay's pick A, 2026-12-18): on this computer only.
+ */
+const fromSavedHome = new Map<string, HTMLElement>();
+let homeHash: string | null = null;
+
+/** Home's last list: its address and rows, to save. */
+export function homeCopies(): { hash: string; rows: { id: string; html: string }[] } | null {
+  const ids = homeHash ? viewIds.get(homeHash) : undefined;
+  if (!homeHash || !ids?.length) return null;
+  const rows: { id: string; html: string }[] = [];
+  for (const id of ids.slice(0, SAVE_MAX)) {
+    const c = fromHome.get(id) ?? fromSavedHome.get(id);
+    if (c) rows.push({ id, html: c.outerHTML });
+  }
+  return rows.length ? { hash: homeHash, rows } : null;
+}
+
+/** Home's list as saved on an earlier visit, until Home is seen again. */
+export function restoreHomeCopies(saved: { hash: string; rows: { id: string; html: string }[] }) {
+  if (typeof saved?.hash !== 'string' || !Array.isArray(saved.rows) || viewIds.has(saved.hash)) return;
+  restoreRowCopies(saved.rows, fromSavedHome);
+  const ids = saved.rows.map((r) => r.id).filter((id) => fromSavedHome.has(id));
+  if (!ids.length) return;
+  viewIds.set(saved.hash, ids);
+  homeHash ??= saved.hash;
 }
