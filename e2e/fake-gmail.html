@@ -197,7 +197,10 @@ window.fakeKey=e=>{if(shortcutsOff())return;if((e.keyCode===74||e.keyCode===75)&
  // Like Gmail, z works only while the toast offers Undo; then the toast says "Action undone".
  if(e.key==='z'){if(!undoLink())return;(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];if(window.__labelUndo){const u=window.__labelUndo;u.ds.forEach(d=>{d[2]=[...new Set([...d[2],u.l])]});window.__labelUndo=null;(window.__labelUndone=window.__labelUndone||[]).push(u.l)}toast('Action undone.');
   // localStorage fake-undo-readd: Gmail puts the row back in the list itself, the cursor where it was (seen at times live, 12-17).
-  if(localStorage.getItem('fake-undo-readd'))setTimeout(()=>{const c=document.querySelector('#tb tr.btb [data-thread-id]')?.getAttribute('data-thread-id');route();document.querySelectorAll('#tb tr.btb').forEach(r=>r.classList.remove('btb'));[...document.querySelectorAll('#tb tr.zA')].find(r=>r.querySelector('[data-thread-id]').getAttribute('data-thread-id')===c)?.classList.add('btb')},0);return}
+  // fake-undo-readd=flash: as live in a bundle (2026-12-19): the row comes back ticked, leaves again ~0.5s later
+  // as Gmail empties its selection, and is back only when the list is searched again.
+  if(localStorage.getItem('fake-undo-readd'))setTimeout(()=>{const c=document.querySelector('#tb tr.btb [data-thread-id]')?.getAttribute('data-thread-id');const had=new Set([...document.querySelectorAll('#tb tr.zA [data-thread-id]')].map(x=>x.getAttribute('data-thread-id')));route();document.querySelectorAll('#tb tr.btb').forEach(r=>r.classList.remove('btb'));[...document.querySelectorAll('#tb tr.zA')].find(r=>r.querySelector('[data-thread-id]').getAttribute('data-thread-id')===c)?.classList.add('btb');
+   if(localStorage.getItem('fake-undo-readd')==='flash'){const back=[...document.querySelectorAll('#tb tr.zA')].filter(r=>!had.has(r.querySelector('[data-thread-id]').getAttribute('data-thread-id')));back.forEach(r=>{r.classList.add('x7');r.querySelector('[role=checkbox]')?.setAttribute('aria-checked','true')});setTimeout(()=>back.forEach(r=>r.remove()),500)}},0);return}
  if(e.keyCode===79&&i>=0){document.getElementById('rd').style.display='block';e.preventDefault()}
 };
 // localStorage fake-jk-frames: like Gmail (live 12-19), j / k are taken two a frame, and the list scrolls to keep the cursor in view as it goes.

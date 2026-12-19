@@ -59,5 +59,28 @@ if (!gone) console.log('FAIL e did not take the row out of sight');
 if (missing.length) console.log(`FAIL the conversation back from Undo left the screen again (${missing[0]}-${missing.at(-1)}ms, ${missing.length} frames)`);
 if (end.names[end.cur] !== name) console.log(`FAIL Gmail's cursor is on ${end.names[end.cur]}, not on the conversation back`);
 if (end.names.length !== start.names.length) console.log(`FAIL ${end.names.length} rows, not ${start.names.length}`);
+
+// 2. Gmail took the row out before the z, and on Undo puts it back itself,
+// ticked, then takes it out again as it empties its selection (live
+// 2026-12-19, Q92): the same, the row stays and the cursor is on it.
+await page.evaluate(() => { localStorage.removeItem('fake-late-out'); localStorage.setItem('fake-undo-readd', 'flash'); });
+const start2 = await real();
+// e on the row the cursor is on (the one round 1 brought back).
+await page.evaluate(() => { window.__outName = null; new MutationObserver((recs) => { for (const r of recs) if (!window.__outName && r.target.hasAttribute?.('data-gb-out')) window.__outName = r.target.querySelector('[name]')?.getAttribute('name'); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-gb-out'] }); });
+await page.keyboard.press('e');
+await page.waitForTimeout(1200);
+const name2 = await page.evaluate(() => window.__outName);
+const gone2 = !!name2 && !(await real()).names.includes(name2);
+const rec2 = sample(4500);
+await page.keyboard.press('z');
+const f2 = await rec2;
+await page.waitForTimeout(800);
+const end2 = await real();
+const missing2 = f2.filter((x) => x.t > 350 && !x.names.includes(name2)).map((x) => x.t);
+console.log(JSON.stringify({ name2, gone2, missing2: missing2.length ? [missing2[0], missing2.at(-1), missing2.length] : 0, endCursor: end2.names[end2.cur], n: [start2.names.length, end2.names.length] }));
+if (!gone2) console.log('FAIL round 2: e did not archive the row');
+if (missing2.length) console.log(`FAIL round 2: the conversation Gmail put back left the screen again (${missing2[0]}-${missing2.at(-1)}ms, ${missing2.length} frames)`);
+if (end2.names[end2.cur] !== name2) console.log(`FAIL round 2: Gmail's cursor is on ${end2.names[end2.cur]}, not on the conversation back`);
+if (end2.names.length !== start2.names.length) console.log(`FAIL round 2: ${end2.names.length} rows, not ${start2.names.length}`);
 console.log('errors', errs);
 await ctx.close();
