@@ -674,7 +674,14 @@ export function showSnapshot(
   const backRows = back ? [...tbody.children].filter((r) => back.has(rowId(r) ?? '')) : [];
   // Gmail puts its cursor on the first row of a new list; a row back from Undo takes it.
   const cursorRow = opts.cursor ? [...tbody.children].find((r) => rowId(r) === opts.cursor) : undefined;
-  (backRows[0] ?? cursorRow ?? tbody.firstElementChild)?.classList.add('btb');
+  // One cursor: a copy keeps the class of the row Gmail had it on. Home's
+  // sections show rows in their own order (CSS order): the first shown one
+  // has it, not Gmail's newest (live 2026-12-19, Q84).
+  const homeFirst = root.classList.contains('gbh-snap')
+    ? [...tbody.children].reduce<Element | null>((a, r) => (!a || (+(r as HTMLElement).style.order || 0) < (+(a as HTMLElement).style.order || 0) ? r : a), null)
+    : null;
+  for (const r of tbody.querySelectorAll(':scope > .btb')) r.classList.remove('btb');
+  (backRows[0] ?? cursorRow ?? homeFirst ?? tbody.firstElementChild)?.classList.add('btb');
   keepUntil = 0;
   if (backRows.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const first = backRows[0]!;

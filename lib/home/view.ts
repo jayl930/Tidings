@@ -27,6 +27,8 @@ import { OTHER_ID, planSections, sectionOf, type RowFacts, type SectionPlan } fr
 
 const STYLE_ID = 'gmail-bundles-home-style';
 export const HOME_ON = 'gb-home-sections';
+const TOP_WAIT = 'gbh-top-wait';
+const WANT = 'gbh-want';
 /** Card geometry: heading 44px, 8px under the last row, 16px between cards, inset 16px. */
 const HEAD = 44;
 const PAD_B = 8;
@@ -99,6 +101,16 @@ ${M} tr.zA.gbh-row::after { content: ""; position: absolute; z-index: -1; inset:
 ${M} tr.zA.gbh-row:hover::after { background: #e9eef6; }
 ${M} tr.zA.gbh-row.btb::after { background: #e3e9f2; }
 body.gb-panel-focus ${M} tr.zA.gbh-row.btb:not(:hover):not(.x7)::after { background: transparent; }
+/*
+ * Entering Home: Gmail's cursor sits on its newest row, often in a later
+ * section, until ours moves it to the first row shown (Gmail takes j/k a
+ * frame at a time). Meanwhile the highlight is drawn on that first row, not
+ * on Gmail's: it sat on the second section for 0.7s, then jumped (live
+ * 2026-12-19, Q84).
+ */
+body.${TOP_WAIT} ${M} tr.zA.gbh-row.btb:not(.${WANT}):not(:hover):not(.x7)::after { background: transparent; }
+body.${TOP_WAIT}:not(.gb-panel-focus) ${M} tr.zA.gbh-row.${WANT}:not(.x7)::after { background: #e3e9f2; }
+body.${TOP_WAIT}:not(.gb-panel-focus) ${MD} tr.zA.gbh-row.${WANT}:not(.x7)::after { background: #ffffff1a; }
 ${M} tr.zA.gbh-row.x7::after { background: #d3e3fd; }
 ${M} tr.zA.gbh-row.x7.btb::after { background: #c3d7fb; }
 /* Gmail's dark themes (QA 2026-12-13). */
@@ -171,6 +183,7 @@ function threadKey(r: HTMLElement): string | null {
 
 function teardown() {
   if (!tbody) return;
+  topWait(false);
   dbg('home sections off');
   // Gmail's list only: a snapshot copy of Home (#gb-snap, lib/gmail-dom/snapshot) keeps its
   // sections. Refresh leaves Home for #inbox under that copy, and stripping it here showed
@@ -222,11 +235,22 @@ export function syncHomeIfMoved() {
 let lastKey: string | null = null;
 let wantTop = false;
 let topTimer: ReturnType<typeof setTimeout> | undefined;
+let waitTimer: ReturnType<typeof setTimeout> | undefined;
+
+function topWait(on: boolean) {
+  clearTimeout(waitTimer);
+  document.body.classList.toggle(TOP_WAIT, on);
+  if (!on) for (const r of document.querySelectorAll(`tr.${WANT}`)) r.classList.remove(WANT);
+  else waitTimer = setTimeout(() => topWait(false), 1500);
+}
 
 export function syncHome() {
   const key = activeKey.peek();
   if (key !== lastKey) {
-    if (key === HOME_KEY) wantTop = true;
+    if (key === HOME_KEY) {
+      wantTop = true;
+      topWait(true);
+    } else if (lastKey === HOME_KEY) topWait(false);
     lastKey = key;
   }
   const on = key === HOME_KEY && homeSectionsOn();
@@ -286,6 +310,10 @@ export function syncHome() {
   });
   shown = order;
   heads(table, live);
+  if (document.body.classList.contains(TOP_WAIT)) {
+    if (order[0]!.classList.contains('btb')) topWait(false); // Gmail's cursor is there now
+    else for (const r of order) setClass(r, WANT, r === order[0]);
+  }
   if (wantTop && !emailOpen()) {
     wantTop = false;
     // After Gmail has put its own cursor on the new list.
@@ -372,6 +400,7 @@ function sendSteps(delta: number, to: HTMLElement) {
 
 export function homeStep(dir: 1 | -1): boolean {
   if (!homeActive() || (emailOpen() && !splitPane())) return false;
+  topWait(false);
   const vis = reachable();
   if (!vis.length) return false;
   const domAll = [...(tbody?.children ?? [])].filter((r) => r.matches('tr.zA')) as HTMLElement[];
@@ -399,7 +428,7 @@ export function homeCursorToTop() {
   const domAll = [...(tbody?.children ?? [])].filter((r) => r.matches('tr.zA')) as HTMLElement[];
   const vis = reachable();
   const cur = cursorRow(domAll);
-  if (!vis.length || (cur && cur !== domAll[0])) return; // the user moved it: keep it
+  if (!vis.length || (cur && cur !== domAll[0])) return topWait(false); // the user moved it: keep it
   if (!cur) sendPageKey('j', 'KeyJ', 74, false, 'body'); // no cursor yet: j makes one on row 1
   const delta = domAll.indexOf(vis[0]!) - (cur ? domAll.indexOf(cur) : 0);
   if (delta) dbg('home cursor to top', delta);
