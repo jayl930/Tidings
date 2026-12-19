@@ -9,13 +9,14 @@ import { visibleRows } from '../gmail-dom/selectors';
 import { CATEGORY_TABS, inboxHasTabs, inboxTab, isInboxView, listHash, listLoading } from '../gmail-dom/watch';
 import { activeKey, allKey, heldView, inboxTotal, resortAfterRefresh, scanning, shownKey } from '../state';
 import { endHandOff, handOffToSnapshot, rowsIn, rowsOut, setNoteText, showNote, until, wait } from './bundleArchive';
-import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom/snapshot';
+import { dropSnapshot, freezeList, holdSnapshot, listPlace, restoreListPlace, snapshotUp, type ListPlace } from '../gmail-dom/snapshot';
 import { refreshSpinner } from '../gmail-dom/spinner';
 import { dbg } from '../debug';
 import { emailOpen, holdReaderFor, notePick, releaseReaderHold, shownEmailPane, splitPane } from '../gmail-dom/reader';
 import { freezePane, unfreezePane } from '../gmail-dom/paneFreeze';
 import { sendPageKey } from '../probe/observe';
 import { syncHome } from '../home/view';
+import { HOME_KEY } from '../bundles/group';
 
 const MAX_PAGES = 20;
 
@@ -220,6 +221,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
     if (location.hash !== expected && !scanHash(location.hash)) stop();
   };
   let back = '';
+  let place: ListPlace | null = null;
   // The list stays as it is while the pages are read under a copy of it,
   // with the header and the panel highlight held on the same view. Only if it can't be copied do the rows go out
   // behind a note, as before.
@@ -251,6 +253,8 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
     back = cleanHash(location.hash || '#inbox');
     expected = back;
     if (opts.refresh) reading = holdReading();
+    // Home has its own order of rows: only a bundle's (or Gmail's) list.
+    if (opts.refresh && !reading && activeKey.peek() !== HOME_KEY && !emailOpen()) place = listPlace();
     window.addEventListener('hashchange', onHash);
     window.addEventListener('click', onPick, true);
     if (opts.refresh) await hide('Refreshing bundles…');
@@ -333,8 +337,10 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
       else if (hidden) rowsIn();
       // Back on the view we froze: its own list (or its usual snapshot) takes over.
       const home = location.hash === back && !listLoading() && visibleRows().length > 0;
-      unfreeze(home);
       const kept = pick as Pick | null; // set by the click listener
+      // The list where it was, in the frame the copy goes (unless a click on a row was kept for it).
+      if (home && place && !kept && !reading) restoreListPlace(place, (down) => (down ? sendPageKey('j', 'KeyJ', 74, false, 'body') : sendPageKey('k', 'KeyK', 75, false, 'body')));
+      unfreeze(home);
       if (home && kept) {
         // The user's click wins over the email they were reading.
         if (reading && kept.act === 'open') {

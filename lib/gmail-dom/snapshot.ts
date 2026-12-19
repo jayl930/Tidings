@@ -363,6 +363,36 @@ export function nextSnapshotScrolled(key: string) {
   }
   scrollNext = top > 0 && tops.size ? { key, top, tops, at: Date.now() } : null;
 }
+/*
+ * Where the list is: its scroll and the row Gmail's cursor is on. Refresh
+ * reads the inbox pages and comes back to the list, which Gmail then builds
+ * anew at its top with no cursor: ↓ started again from the first row
+ * (live 2026-12-19, Q68). Refresh puts the list back where it was.
+ */
+export type ListPlace = { top: number; id: string | null; index: number };
+export function listPlace(): ListPlace | null {
+  const rows = visibleRows().filter((r) => !r.closest('#gb-snap'));
+  const index = rows.findIndex((r) => r.classList.contains('btb'));
+  const top = listScroller()?.scrollTop ?? 0;
+  if (index <= 0 && top <= 0) return null;
+  return { top, id: index >= 0 ? rowId(rows[index]!) : null, index };
+}
+/** Put Gmail's list back at `place`: its cursor by Gmail's own j / k, then the scroll. */
+export function restoreListPlace(place: ListPlace, step: (down: boolean) => void) {
+  const rows = visibleRows().filter((r) => !r.closest('#gb-snap'));
+  if (!rows.length) return;
+  if (place.index >= 0) {
+    let i = place.id ? rows.findIndex((r) => rowId(r) === place.id) : -1;
+    if (i < 0) i = Math.min(place.index, rows.length - 1);
+    const cur = rows.findIndex((r) => r.classList.contains('btb'));
+    // With no cursor, Gmail's first j puts it on the first row.
+    const n = cur < 0 ? i + 1 : i - cur;
+    for (let k = 0; k < Math.abs(n); k++) step(n > 0);
+  }
+  const sc = listScroller();
+  if (sc && place.top > 0) sc.scrollTop = place.top;
+  dbg('refresh: list back at row', place.index, 'scrolled', place.top);
+}
 /** The element Gmail's list scrolls in. */
 function listScroller(): HTMLElement | null {
   let e = visibleRows()[0]?.parentElement ?? null;
