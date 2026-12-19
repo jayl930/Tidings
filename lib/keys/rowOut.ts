@@ -165,15 +165,24 @@ function plainToolbarWhileOut() {
 /** A row sliding out or slid out, that Gmail hasn't taken away yet. */
 export const isOut = (r: Element) => r.hasAttribute(OUT);
 
-/** Put rows Gmail kept (Undo, or an action that didn't take) back as they were. */
-export function restoreRows() {
+/**
+ * Put rows Gmail kept (Undo, or an action that didn't take) back as they were.
+ * Returns the ids of rows still in Gmail's list: z came before Gmail took them
+ * away, and it still does after the Undo (~0.5s on, live 2026-12-19) until its
+ * list is searched again.
+ */
+export function restoreRows(): string[] {
+  const kept: string[] = [];
   for (const r of pending) {
     r.removeAttribute(OUT);
     r.style.removeProperty('display');
     rowBackIn(r);
+    const id = r.isConnected ? rowIdOf(r) : null;
+    if (id) kept.push(id);
   }
   pending.clear();
   document.querySelectorAll(`.${GHOST}`).forEach((g) => g.remove());
+  return kept;
 }
 
 /**
