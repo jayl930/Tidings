@@ -780,6 +780,18 @@ function withLabelChanges<T extends { id?: string | null; labels: string[] }>(r:
   return { ...r, labels };
 }
 
+/*
+ * Gmail's own Label as menu (the open email's or the list toolbar's Labels
+ * button), then Apply: the labels as its checkboxes say now. Not noted, a
+ * conversation whose bundle label came off counted as archived when it left
+ * the list: the inbox total went down and No label never got it (live
+ * 2026-12-19, Q66). Only labels that change, so an Undo reverses the right one.
+ */
+export function noteLabelMenu(ids: string[], states: [string, boolean][]) {
+  const rows = inboxRows.peek().filter((r) => r.id && ids.includes(r.id));
+  for (const [name, on] of states) if (rows.some((r) => r.labels.includes(name) !== on)) noteLabelChange(ids, name, on);
+}
+
 export function noteLabelChange(ids: string[], label: string, on: boolean) {
   const set = new Set(ids.filter(Boolean));
   if (!set.size) return;
