@@ -200,6 +200,10 @@ function inputs(s: Split, slot: HTMLElement | null): string {
     subject?.offsetHeight ?? -1, h2?.offsetHeight ?? -1, h2?.nextElementSibling?.querySelectorAll('.hN').length ?? -1,
     s.pane.querySelectorAll('[aria-label]').length,
     s.bar.className, s.bar.offsetWidth, s.bar.offsetHeight, s.bar.querySelector('.G-tF')?.childElementCount ?? -1,
+    // Where the email's actions start: Gmail changes its buttons after the
+    // email loads (live 2026-12-19: one group 44px narrower ~100ms after the
+    // open), which moves them and changes the room left for the label chips.
+    leadX(s.bar),
     slot?.offsetHeight ?? -1,
     !!s.list.querySelector('tr.zA.x7'),
   ].join('|');
@@ -286,6 +290,12 @@ const PANE_PAD = 24;
 /** Width the email's actions need, measured when last over the email. */
 let actsNeed = 0;
 
+/** The leftmost email action's x in its row as laid out (no transforms), or -1. */
+function leadX(bar: HTMLElement): number {
+  const row = bar.querySelector<HTMLElement>('.G-tF');
+  return (row && leadAction(row)?.offsetLeft) ?? -1;
+}
+
 /** The leftmost of the email's actions on screen (after Select and Refresh). */
 function leadAction(row: HTMLElement): HTMLElement | undefined {
   return [...row.children].slice(1).find((c): c is HTMLElement => c instanceof HTMLElement && c.offsetWidth > 0 && !c.querySelector('[act="20"]'));
@@ -366,7 +376,8 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   let below = false;
   if (hasChips) {
     const cr = chips!.getBoundingClientRect();
-    const room = ar.left - cr.left - CHIPS_GAP;
+    // The chips are in the pane, which may still be sliding in (px, as for the icons above).
+    const room = ar.left - (cr.left - px) - CHIPS_GAP;
     const kids = [...chips!.children].filter((c) => (c as HTMLElement).offsetWidth > 0) as HTMLElement[];
     below = kids.some((c) => c.getBoundingClientRect().width > room);
     if (below) subject.style.removeProperty('--gb-chips-w');

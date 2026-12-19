@@ -173,6 +173,18 @@ console.log('many chips', JSON.stringify({ cs, archive: wc.archive }));
 if (!(wc.archive && cs.every((c) => c.r <= wc.archive.l - 4))) console.log(`FAIL label chips should end before the email's actions (${Math.max(...cs.map((c) => c.r))} vs ${wc.archive?.l})`);
 if (!near((cs[0].t + cs[0].b) / 2, mid(wc.archive), 2)) console.log(`FAIL with wrapped chips the actions should stay on the first chips' line (${(cs[0].t + cs[0].b) / 2} vs ${mid(wc.archive)})`);
 await backChips();
+// Gmail changes its buttons after the email loads (live 2026-12-19: a group
+// 44px narrower ~100ms in), which moves the actions: the chips are laid out
+// again for the new room, as if the button had never been there.
+const extra = await page.evaluate(() => { const b = document.querySelector('div[role=main] .G-atb [act="2"]'); const x = b.cloneNode(true); x.setAttribute('act', '999'); x.id = 'fake-late-btn'; b.after(x); return !!x.offsetWidth; });
+await putChips(['Work', 'Receipts', 'Travel', 'Family']);
+await page.evaluate(() => document.getElementById('fake-late-btn')?.remove());
+await page.waitForTimeout(300);
+const wg = await where(), cg = await chipsAt();
+const at = (l) => JSON.stringify(l.map((c) => [Math.round(c.l), Math.round(c.t)]));
+console.log('many chips, Gmail button gone late', extra, at(cg));
+if (at(cg) !== at(cs) || !near(wg.archive?.l, wc.archive?.l)) console.log(`FAIL chips should be laid out again when Gmail's buttons change (${at(cg)} vs ${at(cs)}, archive ${wg.archive?.l} vs ${wc.archive?.l})`);
+await backChips();
 // One chip wider than the room left of the icons: the chips go under the actions.
 await putChips(['3.Projects/1. On prem/A long project name/Subfolder']);
 wc = await where(); cs = await chipsAt();
