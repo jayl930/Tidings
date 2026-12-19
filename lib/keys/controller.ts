@@ -594,6 +594,25 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     };
     const open = emailOpen();
 
+    /*
+     * ↓ ↑ with focus left on a button of Gmail's list toolbar (clicked, or
+     * Esc out of its menu: . then Esc leaves it on More). Gmail's menu
+     * buttons open their menu on ↓ ↑ with the first item lit, "Mark all as
+     * read" under More, so ↓ then Enter marked the whole bundle read (live
+     * 2026-12-19). In the list ↓ ↑ move the cursor, from there too.
+     */
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open && visibleRows().length) {
+      const t = e.composedPath()[0];
+      const button = t instanceof Element ? t.closest('div[role="main"] [gh="tm"] [role="button"]') : null;
+      if (button && button.getAttribute('aria-expanded') !== 'true') {
+        const down = e.key === 'ArrowDown';
+        claim('list step from the list toolbar');
+        (button as HTMLElement).blur();
+        if (!homeStep(down ? 1 : -1)) sendPageKey(down ? 'j' : 'k', down ? 'KeyJ' : 'KeyK', down ? 74 : 75, false, 'body');
+        return;
+      }
+    }
+
     // Gmail's [ and ]: archive the open email and show the one above / below.
     // Gmail does it; its row slides out and the pane moves with it.
     if ((e.key === '[' || e.key === ']') && open && !inTrashOrSpam()) {
