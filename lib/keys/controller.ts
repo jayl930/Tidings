@@ -251,6 +251,20 @@ export function popupOpen(): boolean {
   return [...document.querySelectorAll<HTMLElement>('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]')].some((n) => shownPopup(n));
 }
 
+/**
+ * Gmail's attachment viewer is up (?projector=1 in the hash, a full-window
+ * [role=dialog].aLF-aPX): every key is the viewer's, none ours.
+ */
+const VIEWER_STEP = new Set(['ArrowUp', 'ArrowDown', 'j', 'k']);
+export function viewerOpen(): boolean {
+  if (/[?&]projector=1/.test(location.hash)) return true;
+  // Not shownPopup: the viewer is position: fixed (no offsetParent). Gmail keeps it, hidden, once closed.
+  return [...document.querySelectorAll<HTMLElement>('[role="dialog"].aLF-aPX')].some((n) => {
+    const cs = getComputedStyle(n);
+    return n.getBoundingClientRect().height > 0 && cs.visibility !== 'hidden' && cs.opacity !== '0' && !n.closest('[aria-hidden="true"]');
+  });
+}
+
 /*
  * Gmail keeps a popup it closed in the page, hidden but laid out: its image
  * viewer stays as a full-window [role=dialog] with visibility hidden and
@@ -331,6 +345,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     seen.add(e);
     if (!e.isTrusted || isGoKey(e)) return;
     if (keyLayerPaused.value) return log(e, 'skipped: probe running');
+    if (viewerOpen()) return log(e, "skipped: Gmail's attachment viewer");
     if (e.defaultPrevented) return log(e, 'skipped: Gmail handled it');
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (isTypingTarget(e)) return log(e, 'skipped: typing target');
@@ -414,7 +429,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    */
   const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ', '[', ']', 'm', '!']);
   const onCapture = (e: KeyboardEvent) => {
-    if (!CAPTURED.has(e.key) || !e.isTrusted || keyLayerPaused.value || isGoKey(e)) return;
+    if (!CAPTURED.has(e.key) || !e.isTrusted || keyLayerPaused.value || isGoKey(e) || viewerOpen()) return;
     if ((e.key === 'e' || e.key === 'd' || e.key === '#' || e.key === '[' || e.key === ']' || e.key === 'm' || e.key === '!') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) noteListAction();
     if (e.key === 'v' || e.key === 'V') {
       // v in a pinned bundle: View all (archived too), and back. Any case (Caps Lock), never with Shift.
@@ -717,7 +732,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     return h ? h.key : keyForHash();
   };
   const onHold = (e: KeyboardEvent) => {
-    if (!snapshotUp() || !e.isTrusted || !HOLD.has(e.key) || e.ctrlKey || e.metaKey || e.altKey || isGoKey(e)) return;
+    if (!snapshotUp() || !e.isTrusted || !HOLD.has(e.key) || e.ctrlKey || e.metaKey || e.altKey || isGoKey(e) || viewerOpen()) return;
     if (isTypingTarget(e)) return;
     if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return; // our panel's own keys
     seen.add(e);
@@ -751,6 +766,24 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * until it is done; it takes a few seconds and shows a note.
    */
   const PANEL_MOVES = new Set(['ArrowUp', 'ArrowDown', 'j', 'k', 'Home', 'End']);
+  /*
+   * Gmail's own split list still takes ↓ ↑ j k pressed in its attachment
+   * viewer: the email behind the viewer changed to the next one and was
+   * marked read, while the viewer scrolled its page (live 2026-12-19). Stop
+   * those keys at the viewer, after the viewer's own handling.
+   */
+  const onViewerKey = (e: KeyboardEvent) => {
+    if (!e.isTrusted || !VIEWER_STEP.has(e.key) || e.ctrlKey || e.metaKey || e.altKey || !viewerOpen()) return;
+    const viewer = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches('[role="dialog"].aLF-aPX'));
+    if (!viewer) return;
+    const stop = (ev: Event) => {
+      if (ev === e) ev.stopPropagation();
+    };
+    viewer.addEventListener('keydown', stop);
+    setTimeout(() => viewer.removeEventListener('keydown', stop), 0);
+  };
+  window.addEventListener('keydown', onViewerKey, true);
+
   const onBusy = (e: KeyboardEvent) => {
     if (!scanning.peek() || !e.isTrusted || e.ctrlKey || e.metaKey || e.altKey || isGoKey(e)) return;
     // A fill has Gmail's label menu open, out of sight, with focus in its
@@ -989,6 +1022,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     stopHold();
     stopReplyDrafts();
     window.removeEventListener('keydown', onBusy, true);
+    window.removeEventListener('keydown', onViewerKey, true);
     window.removeEventListener('keydown', onHold, true);
     window.removeEventListener('keydown', onCapture, true);
     window.removeEventListener('keydown', onUndoKey, true);
