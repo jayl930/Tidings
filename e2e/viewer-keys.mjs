@@ -47,6 +47,10 @@ await page.evaluate(() => {
   document.addEventListener('keydown', (e) => {
     if (/^Arrow(Down|Up)$/.test(e.key) && e.target.closest?.('.aLF-aPX')) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', keyCode: 74, bubbles: true }));
   });
+  // Gmail's j / k act on the keypress (live): seen here, at window capture, they move the list the same way.
+  window.addEventListener('keypress', (e) => {
+    if ((e.key === 'j' || e.key === 'k') && e.isTrusted) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, keyCode: e.key === 'j' ? 74 : 75, bubbles: true }));
+  }, true);
 });
 for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'j', 'k', 'j', 'ArrowLeft', 'ArrowRight']) {
   await page.keyboard.press(key);
