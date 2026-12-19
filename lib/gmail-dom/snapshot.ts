@@ -473,7 +473,7 @@ body.gb-snap [gh="tm"] { visibility: hidden !important; }
 export function showSnapshot(
   key: string,
   hash: string,
-  opts: { rise?: boolean; viewAll?: boolean; ids?: string[]; gmail?: boolean; cursor?: string | null } = {},
+  opts: { rise?: boolean; viewAll?: boolean; ids?: string[]; gmail?: boolean; cursor?: string | null; around?: boolean } = {},
 ): boolean {
   if (held) return true; // a frozen list stays until it is released
   dropSnapshot(false);
@@ -530,12 +530,32 @@ export function showSnapshot(
   root.inert = true;
   let parent: HTMLElement = root;
   let tbody: HTMLElement | null = null;
+  const scrolledNow = !!(scrollNext && scrollNext.key === key && Date.now() - scrollNext.at < 3000);
+  const around = !!opts.around && !scrolledNow;
+  const tableBox = frame.chain[frame.chain.length - 1]!.getBoundingClientRect();
   for (const [i, el] of frame.chain.entries()) {
     const c = el.cloneNode(false) as HTMLElement;
     c.removeAttribute('id');
     c.removeAttribute('style');
     if (once) c.style.width = `${once.widths[i]}px`;
     parent.append(c);
+    // What Gmail shows beside the list inside its own boxes (its search page's
+    // "Get a quick summary" above the rows) comes along: it went for the whole
+    // Refresh on a Gmail search, and the rows sat under an empty band (live 2026-12-19).
+    if (around && i > 0 && el.parentElement) {
+      let before = true;
+      for (const sib of el.parentElement.children) {
+        if (sib === el) { before = false; continue; }
+        if (!(sib instanceof HTMLElement)) continue;
+        // Only what stands above or below the rows, in their column: never the email beside them in a split.
+        const b = sib.getBoundingClientRect();
+        if (b.height <= 0 || Math.min(b.right, tableBox.right) - Math.max(b.left, tableBox.left) < tableBox.width / 2) continue;
+        const copy = sib.cloneNode(true) as HTMLElement;
+        for (const x of [copy, ...copy.querySelectorAll('*')]) { x.removeAttribute('id'); x.removeAttribute('tabindex'); }
+        if (before) c.before(copy);
+        else parent.append(copy);
+      }
+    }
     parent = c;
     if (el.tagName === 'TABLE') {
       const cg = el.querySelector(':scope > colgroup');
@@ -586,6 +606,12 @@ export function showSnapshot(
   Object.assign(root.style, { left: `${frame.left}px`, top: `${top}px`, width: `${frame.width}px`, height: `${Math.max(0, m.bottom - top)}px` });
   if (opts.rise) root.classList.add('rise');
   document.body.append(root);
+  if (around) {
+    // Gmail's boxes above the rows came along: the copy starts higher, its table where the list's is.
+    const t = root.querySelector('table');
+    const up = t ? t.getBoundingClientRect().top - (parseFloat(getComputedStyle(t).marginTop) || 0) - frame.top : 0;
+    if (up > 0.5) Object.assign(root.style, { top: `${top - up}px`, height: `${Math.max(0, m.bottom - top + up)}px` });
+  }
   if (scrolled) {
     // The copy's rows where Gmail's stood: a row above the one coming back (rows below it are about to glide).
     const firstBack = backRows[0] ? [...tbody.children].indexOf(backRows[0]) : Infinity;
@@ -624,7 +650,7 @@ export function freezeList(key: string, hash: string, search: boolean, ours = tr
   const cur = visibleRows().find((r) => !r.closest('#gb-snap') && r.classList.contains('btb'));
   nextSnapshotScrolled(key);
   const ids = capture(hash, search, ours);
-  if (!ids?.length || !showSnapshot(key, hash, { ids, gmail: !ours, cursor: cur ? rowId(cur) : null })) {
+  if (!ids?.length || !showSnapshot(key, hash, { ids, gmail: !ours, cursor: cur ? rowId(cur) : null, around: !ours })) {
     scrollNext = null;
     return false;
   }

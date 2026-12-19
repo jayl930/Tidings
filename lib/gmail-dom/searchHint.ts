@@ -41,11 +41,40 @@ body.${HINT_BUNDLE} tr.zA span.il { background: none !important; color: inherit 
 ${on('form:not(:focus-within) div:has(> input[name="q"])::after')} { content: var(--gb-q-hint); position: absolute; top: var(--gb-q-hint-y, 0px); left: 0; right: 0; height: var(--gb-q-hint-h); line-height: var(--gb-q-hint-h); font: inherit; font-size: 16px; color: var(--gb-q-hint-c, #5e5e5e); pointer-events: none; white-space: nowrap; overflow: hidden; } /* Gmail's input is absolute in a 0px-high box: the hint takes the input's own top and height, and shows only once they are measured */
 `;
 
+/*
+ * Refresh on Gmail's own search reads the inbox pages under a copy of the
+ * list: Gmail empties its search box for each page, and the search the user
+ * typed went from the box for about a second (live 2026-12-19). The box
+ * shows that search until the list is back, drawn the way the hint is.
+ */
+const KEEP = 'gb-q-keep';
+const KEEP_CSS = `
+body.${KEEP} ${FORM} input[name="q"] { color: transparent !important; -webkit-text-fill-color: transparent !important; }
+body.${KEEP} form:not(:focus-within) div:has(> input[name="q"]) { position: relative; }
+body.${KEEP} form:not(:focus-within) div:has(> input[name="q"])::after { content: var(--gb-q-keep); position: absolute; top: var(--gb-q-hint-y, 0px); left: 0; right: 0; height: var(--gb-q-hint-h); line-height: var(--gb-q-hint-h); font: inherit; font-size: 16px; color: var(--gb-q-keep-c, inherit); pointer-events: none; white-space: nowrap; overflow: hidden; }
+`;
+/** Keep the search box showing what it holds now (on), or let Gmail's own show again. */
+export function keepSearchText(on: boolean) {
+  const body = document.body;
+  if (!on) {
+    if (body.classList.contains(KEEP)) body.classList.remove(KEEP);
+    return;
+  }
+  const q = [...document.querySelectorAll<HTMLInputElement>('input[name="q"]')].find((i) => i.offsetParent !== null);
+  if (!q?.value || body.classList.contains(HINT_BUNDLE)) return;
+  installHintStyle();
+  syncSearchHint();
+  const root = document.documentElement.style;
+  root.setProperty('--gb-q-keep', JSON.stringify(q.value));
+  root.setProperty('--gb-q-keep-c', getComputedStyle(q).color);
+  body.classList.add(KEEP);
+}
+
 export function installHintStyle() {
   if (document.getElementById(STYLE_ID)) return;
   const st = document.createElement('style');
   st.id = STYLE_ID;
-  st.textContent = HINT_CSS;
+  st.textContent = HINT_CSS + KEEP_CSS;
   (document.head ?? document.documentElement).append(st);
 }
 

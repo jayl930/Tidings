@@ -14,6 +14,7 @@ import { refreshSpinner } from '../gmail-dom/spinner';
 import { dbg } from '../debug';
 import { emailOpen, holdReaderFor, notePick, releaseReaderHold, shownEmailPane, splitPane } from '../gmail-dom/reader';
 import { freezePane, unfreezePane } from '../gmail-dom/paneFreeze';
+import { keepSearchText } from '../gmail-dom/searchHint';
 import { sendPageKey } from '../probe/observe';
 import { syncHome } from '../home/view';
 import { HOME_KEY } from '../bundles/group';
@@ -184,6 +185,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
     holdSnapshot(false);
     if (swapped) dropSnapshot(true);
     heldView.value = null;
+    keepSearchText(false);
     document.body.classList.remove('gb-refreshing');
     refreshSpinner(false);
   };
@@ -234,6 +236,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
     syncHome();
     if (freezeList(shownKey.peek() ?? '__list', listHash(), !isInboxView(), shownKey.peek() !== null)) {
       frozen = true;
+      if (shownKey.peek() === null && !isInboxView()) keepSearchText(true);
       heldView.value = view;
       document.body.classList.add('gb-refreshing');
       refreshSpinner(true);
