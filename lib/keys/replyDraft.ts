@@ -24,7 +24,7 @@ let watch: MutationObserver | null = null;
  * The email whose reply box the user opened just now (r / a / f or a Reply /
  * Forward button), and whether they typed in it. By the email, not the
  * editor: Gmail redraws the box. Only the user's own typing counts: Gmail
- * fires an input event of its own as a forward box opens (live 2026-12-19).
+ * fires input events of its own as a box opens (live 2026-12-19).
  */
 let newBoxFor: string | null = null;
 let typed = false;
@@ -45,9 +45,23 @@ function composeOf(el: Element): HTMLElement | null {
 
 const saving = (t: string) => /(\u2026|\.\.\.)$/.test(t);
 
+/**
+ * When the user last pressed a key, pasted, dropped or ended an IME word in a reply box. Gmail fills
+ * a box it opens with execCommand, whose input events are trusted too (a forward box in no-split,
+ * live 2026-12-19), so only input right after one of these is the user's own typing. In the box:
+ * the r / f that opened it was pressed on the page.
+ */
+let lastUserEdit = -Infinity;
+const onUserEdit = (e: Event) => {
+  const t = e.target;
+  if (e.isTrusted && t instanceof Element && t.closest('.M9')) lastUserEdit = performance.now();
+};
+const USER_EDITS = ['keydown', 'paste', 'drop', 'cut', 'compositionend'] as const;
+
 function onInput(e: Event) {
   const t = e.target;
   if (!e.isTrusted || !(t instanceof HTMLElement) || !t.closest('.M9') || t.closest('[role=dialog]')) return;
+  if (performance.now() - lastUserEdit > 500) return;
   // The whole div.M9: its status line sits outside the part holding the editor and Discard (2 levels above it, live 2026-12-19).
   const box = t.closest<HTMLElement>('.M9');
   if (!box) return;
@@ -105,10 +119,12 @@ function onClick(e: MouseEvent) {
 }
 
 export function trackReplyDrafts(): () => void {
+  for (const type of USER_EDITS) window.addEventListener(type, onUserEdit, true);
   document.addEventListener('input', onInput, true);
   window.addEventListener('keydown', onKey, true);
   document.addEventListener('click', onClick, true);
   return () => {
+    for (const type of USER_EDITS) window.removeEventListener(type, onUserEdit, true);
     document.removeEventListener('input', onInput, true);
     window.removeEventListener('keydown', onKey, true);
     document.removeEventListener('click', onClick, true);
