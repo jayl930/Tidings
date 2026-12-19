@@ -237,7 +237,8 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
     // Reading in the right split: the copy is the narrow list beside the email,
     // not the full-width list drawn under it (QA Q73, 2026-12-19).
     if (reading) snapshotHereOnce();
-    if (freezeList(shownKey.peek() ?? '__list', listHash(), !isInboxView(), shownKey.peek() !== null)) {
+    // and the toolbar as it is, the email's actions over the email included (Q77).
+    if (freezeList(shownKey.peek() ?? '__list', listHash(), !isInboxView(), shownKey.peek() !== null, !!reading)) {
       frozen = true;
       if (shownKey.peek() === null && !isInboxView()) keepSearchText(true);
       heldView.value = view;

@@ -265,6 +265,61 @@ function toolbarCopy(n: number, total: number): HTMLElement | null {
   root.append(el);
   return root;
 }
+/*
+ * Refresh while reading in the right split: the email's actions (Archive,
+ * Delete, Labels...) sit in Gmail's list toolbar, laid over the email by our
+ * reading layout (lib/gmail-dom/readTop). The saved toolbar copy is cut at
+ * the list's edge and has none of that: the actions and Refresh itself were
+ * gone for the whole read (~3.5s, QA Q77, live 2026-12-19). This copy is of
+ * the toolbar as it is now, each part keeping the look it has on screen
+ * (our layout's rules hang off the page's state, which the read changes).
+ */
+const LOOK = ['display', 'position', 'left', 'top', 'right', 'bottom', 'width', 'height', 'min-width', 'max-width',
+  'margin-left', 'margin-right', 'margin-top', 'margin-bottom', 'padding-left', 'padding-right', 'transform', 'order',
+  'clip-path', 'visibility', 'opacity', 'overflow', 'flex-grow', 'flex-shrink', 'flex-basis', 'justify-content', 'align-items'];
+function liveToolbarCopy(): HTMLElement | null {
+  const main = document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
+  const tm = main && [...main.querySelectorAll<HTMLElement>('[gh="tm"]')].find((e) => e.getBoundingClientRect().height > 0);
+  if (!main || !tm) return null;
+  const r = tm.getBoundingClientRect();
+  const cs = getComputedStyle(tm);
+  const m = (v: string) => parseFloat(v) || 0;
+  const el = tm.cloneNode(true) as HTMLElement;
+  const real = [tm, ...tm.querySelectorAll<HTMLElement>('*')];
+  const copy = [el, ...el.querySelectorAll<HTMLElement>('*')];
+  if (real.length !== copy.length) return null;
+  const looks = real.map((x) => {
+    const c = getComputedStyle(x);
+    return LOOK.map((p) => [p, c.getPropertyValue(p)] as const);
+  });
+  copy.forEach((x, i) => {
+    x.removeAttribute('id');
+    x.removeAttribute('gh');
+    x.removeAttribute('tabindex');
+    x.classList.remove(...TOOLBAR_STATES);
+    for (const [p, v] of looks[i]!) x.style.setProperty(p, v, 'important');
+  });
+  // Its own margins are in the box below.
+  for (const p of ['margin-left', 'margin-right', 'margin-top', 'margin-bottom', 'left', 'top', 'right', 'bottom', 'transform']) el.style.removeProperty(p);
+  el.style.setProperty('position', 'relative', 'important');
+  const root = document.createElement('div');
+  root.id = 'gb-snap-tb';
+  root.className = main.className;
+  root.setAttribute('role', 'main'); // Gmail's colours and fonts hang off it
+  root.setAttribute('aria-hidden', 'true');
+  root.inert = true;
+  Object.assign(root.style, {
+    left: `${r.left - m(cs.marginLeft)}px`,
+    top: `${r.top - m(cs.marginTop)}px`,
+    width: `${r.width + m(cs.marginLeft) + m(cs.marginRight)}px`,
+    height: `${r.height + m(cs.marginTop) + m(cs.marginBottom)}px`,
+  });
+  root.style.setProperty('overflow', 'visible', 'important');
+  el.style.setProperty('margin', `${m(cs.marginTop)}px ${m(cs.marginRight)}px ${m(cs.marginBottom)}px ${m(cs.marginLeft)}px`, 'important');
+  root.append(el);
+  return root;
+}
+
 /** The toolbar's stand-in while we tick a row for Gmail (lib/gmail-dom/quietTick). */
 export const COVER_ID = 'gb-lp-tb';
 /** Fired on document when a toolbar copy goes up. */
@@ -502,7 +557,7 @@ body.gb-snap [gh="tm"] { visibility: hidden !important; }
 export function showSnapshot(
   key: string,
   hash: string,
-  opts: { rise?: boolean; viewAll?: boolean; ids?: string[]; gmail?: boolean; cursor?: string | null; around?: boolean } = {},
+  opts: { rise?: boolean; viewAll?: boolean; ids?: string[]; gmail?: boolean; cursor?: string | null; around?: boolean; liveBar?: boolean } = {},
 ): boolean {
   if (held) return true; // a frozen list stays until it is released
   dropSnapshot(false);
@@ -654,7 +709,7 @@ export function showSnapshot(
   }
   // Measured before the first paint, so the rows below start where they were.
   if (backRows.length && keepUntil) root.style.setProperty('--gb-room', `${-Math.round(backRows[0]!.getBoundingClientRect().height * backRows.length)}px`);
-  bar = toolbarCopy(ids.length, all.length);
+  bar = (opts.liveBar ? liveToolbarCopy() : null) ?? toolbarCopy(ids.length, all.length);
   if (bar) document.body.append(bar);
   document.body.classList.add('gb-snap');
   overlay = root;
@@ -674,12 +729,12 @@ export function holdSnapshot(on: boolean) {
 }
 
 /** Freeze the list on screen as it is now. False if it can't be copied. */
-export function freezeList(key: string, hash: string, search: boolean, ours = true): boolean {
+export function freezeList(key: string, hash: string, search: boolean, ours = true, liveBar = false): boolean {
   // The copy shows the list as it stands: scrolled where it is, the cursor on its row.
   const cur = visibleRows().find((r) => !r.closest('#gb-snap') && r.classList.contains('btb'));
   nextSnapshotScrolled(key);
   const ids = capture(hash, search, ours);
-  if (!ids?.length || !showSnapshot(key, hash, { ids, gmail: !ours, cursor: cur ? rowId(cur) : null, around: !ours })) {
+  if (!ids?.length || !showSnapshot(key, hash, { ids, gmail: !ours, cursor: cur ? rowId(cur) : null, around: !ours, liveBar })) {
     scrollNext = null;
     return false;
   }

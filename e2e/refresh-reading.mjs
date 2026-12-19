@@ -28,6 +28,7 @@ await page.evaluate(() => {
   const grp = (acts, gap) => `<div class="G-Ni${gap ? ' G-aE' : ''}" style="display:flex;margin-left:-12px;margin-right:${gap ? 20 : 0}px;padding-right:8px">${acts.map(b).join('')}</div>`;
   // As nested live: .aqK > .Cq > .bzn > .G-tF > groups; Gmail hides Refresh's group while an email is open.
   t.innerHTML = `<div class="nH aqK" style="display:flex"><div class="Cq aqL" style="padding-left:12px"><div class="bzn"><div class="G-tF" style="display:flex">${grp([''])}${grp(['7', '9', '10'], 1)}${grp(['2', '290', '95'], 1)}${grp(['8', '.mw', '358'])}${grp(['20']).replace('display:flex', 'display:none')}${grp(['.nf'])}</div></div></div><div class="Cr aqJ" style="margin-left:auto;width:300px;height:20px;flex:none">1–2 of 2</div></div>`;
+  t.setAttribute('gh', 'tm'); // Gmail's list toolbar
   document.querySelector('[role=main]').prepend(t);
 });
 await page.waitForTimeout(4500);
@@ -44,7 +45,7 @@ await page.evaluate(() => {
   const probe = document.createElement('div');
   probe.style.cssText = 'position:fixed;left:-9px;top:0;width:1px;height:1px';
   document.documentElement.append(probe);
-  window.__s = []; const t0 = performance.now(); let f = 0;
+  window.__s = []; window.__arch = []; const t0 = performance.now(); let f = 0;
   const ro = new ResizeObserver(() => {
     const real = document.querySelector('div[role=main] .Nu.S3 h2.hP');
     const copy = document.getElementById('gb-pane-freeze');
@@ -55,6 +56,16 @@ await page.evaluate(() => {
     // (Gmail's rows fill the copy's width; the fake's don't: the copy's box itself.)
     if (snap && copy && snap.getBoundingClientRect().right > copy.getBoundingClientRect().left + 2) over = 1;
     if (copy && !window.__copySpots) { window.__copySpots = window.__spots(copy); window.__copyBg = getComputedStyle(copy).backgroundColor; }
+    // The email's Archive button, over the email: on screen, where it was (QA Q77).
+    const arch = [...document.querySelectorAll('.G-atb [act="7"]')].find((a) => {
+      const b = a.getBoundingClientRect();
+      if (!b.width || getComputedStyle(a).visibility === 'hidden') return false;
+      const bar = a.closest('#gb-snap-tb');
+      if (!bar || getComputedStyle(bar).overflow !== 'hidden') return true;
+      const c = bar.getBoundingClientRect();
+      return b.left >= c.left && b.right <= c.right;
+    });
+    window.__arch.push(arch ? Math.round(arch.getBoundingClientRect().left) : null);
     window.__s.push([Math.round(performance.now() - t0), realShown || !!copy, location.hash, over]);
   });
   ro.observe(probe);
@@ -68,6 +79,11 @@ await page.waitForTimeout(7500);
 const s = await page.evaluate(() => window.__s);
 const went = s.some(([, , h]) => /^#inbox/.test(h));
 const gap = s.filter(([, shown]) => !shown).length;
+const arch = await page.evaluate(() => window.__arch);
+const archAt = await page.evaluate(() => Math.round([...document.querySelectorAll('.G-atb [act="7"]')].find((a) => a.getBoundingClientRect().width)?.getBoundingClientRect().left ?? -1));
+const archOff = arch.filter((x) => x === null || Math.abs(x - archAt) > 1).length;
+console.log('email Archive button at', archAt, 'frames it was gone or moved', archOff, 'of', arch.length);
+if (archOff) console.log('FAIL the email\'s actions left their place during the refresh');
 const copySpots = await page.evaluate(() => window.__copySpots);
 // Gmail's pane is see-through over a white box on a grey page: the copy must be white too (QA Q78).
 const copyBg = await page.evaluate(() => window.__copyBg);
