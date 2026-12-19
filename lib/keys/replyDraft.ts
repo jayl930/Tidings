@@ -48,7 +48,8 @@ const saving = (t: string) => /(\u2026|\.\.\.)$/.test(t);
 function onInput(e: Event) {
   const t = e.target;
   if (!e.isTrusted || !(t instanceof HTMLElement) || !t.closest('.M9') || t.closest('[role=dialog]')) return;
-  const box = composeOf(t);
+  // The whole div.M9: its status line sits outside the part holding the editor and Discard (2 levels above it, live 2026-12-19).
+  const box = t.closest<HTMLElement>('.M9');
   if (!box) return;
   typed = true;
   dirty = true;
