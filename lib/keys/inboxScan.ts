@@ -9,7 +9,7 @@ import { visibleRows } from '../gmail-dom/selectors';
 import { CATEGORY_TABS, inboxHasTabs, inboxTab, isInboxView, listHash, listLoading } from '../gmail-dom/watch';
 import { activeKey, allKey, heldView, inboxTotal, resortAfterRefresh, scanning, shownKey } from '../state';
 import { endHandOff, handOffToSnapshot, rowsIn, rowsOut, setNoteText, showNote, until, wait } from './bundleArchive';
-import { dropSnapshot, freezeList, holdSnapshot, listPlace, restoreListPlace, snapshotUp, type ListPlace } from '../gmail-dom/snapshot';
+import { dropSnapshot, freezeList, holdSnapshot, listPlace, restoreListPlace, scrollListTo, snapshotUp, type ListPlace } from '../gmail-dom/snapshot';
 import { refreshSpinner } from '../gmail-dom/spinner';
 import { dbg } from '../debug';
 import { emailOpen, holdReaderFor, notePick, releaseReaderHold, shownEmailPane, splitPane } from '../gmail-dom/reader';
@@ -339,8 +339,13 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
       const home = location.hash === back && !listLoading() && visibleRows().length > 0;
       const kept = pick as Pick | null; // set by the click listener
       // The list where it was, in the frame the copy goes (unless a click on a row was kept for it).
-      if (home && place && !kept && !reading) restoreListPlace(place, (down) => (down ? sendPageKey('j', 'KeyJ', 74, false, 'body') : sendPageKey('k', 'KeyK', 75, false, 'body')));
-      unfreeze(home);
+      if (home && place && !kept && !reading) {
+        const there = restoreListPlace(place, (down) => (down ? sendPageKey('j', 'KeyJ', 74, false, 'body') : sendPageKey('k', 'KeyK', 75, false, 'body')));
+        // Under the copy until Gmail's cursor is on the row, then scrolled there and shown in one frame.
+        if (!there()) await until(() => location.hash !== back || there(), 1500);
+        if (location.hash === back) scrollListTo(place);
+      }
+      unfreeze(home && location.hash === back);
       if (home && kept) {
         // The user's click wins over the email they were reading.
         if (reading && kept.act === 'open') {
