@@ -13,7 +13,9 @@ fixture = fixture
   .replace("['Stripe','Receipt',['Receipts'],0]", "['Stripe','Receipt',['Receipts'],0,0,0,1,1,1]")
   .replace('<td><div class="ar as">${d[2]', '<td class="apU"><span aria-label="${d[6]?\'Starred\':\'Not starred\'}"></span></td><td>${d[7]?\'<div class="pG" aria-label="Important because of the people in the conversation."></div>\':\'\'}<div class="ar as">${d[8]?\'<div class="at" title="Inbox">Inbox</div>\':\'\'}${d[2]')
   // Like Gmail, j and k move the cursor a moment later, not at once.
-  .replace("if(e.keyCode===74&&i<rows.length-1){rows[i].classList.remove('btb');rows[i+1].classList.add('btb');e.preventDefault()}", "if(e.keyCode===74||e.keyCode===75){e.preventDefault();const dd=e.keyCode===74?1:-1;setTimeout(()=>{const rs=[...document.querySelectorAll('tr.zA')];const j=rs.findIndex(r=>r.classList.contains('btb'));const n=j<0?0:j+dd;if(n<0||n>=rs.length)return;if(j>=0)rs[j].classList.remove('btb');rs[n].classList.add('btb')},40)}")
+  .replace("if(e.keyCode===74&&i<rows.length-1){rows[i].classList.remove('btb');rows[i+1].classList.add('btb');e.preventDefault()}", "if(e.keyCode===74||e.keyCode===75){e.preventDefault();const dd=e.keyCode===74?1:-1;setTimeout(()=>{const rs=[...document.querySelectorAll('tr.zA')];const j=rs.findIndex(r=>r.classList.contains('btb'));const n=j<0?0:j+dd;if(n<0||n>=rs.length)return;const base=(r)=>[...r.classList].filter(c=>/^(zA|zE|yO)$/.test(c)).join(' ');if(j>=0)rs[j].className=base(rs[j]);rs[n].className=base(rs[n])+' btb';rs[n].offsetHeight},40)}")
+  // Gmail sets a row's classes whole when its cursor moves (ours go with them,
+  // put back at once) and reads the layout right after (live 2026-12-19, Q89).
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
 closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
@@ -36,7 +38,9 @@ for (const round of [1, 2]) {
       // What is on top at each row's spot: the copy while it is up, else Gmail's rows.
       const snap = rows.some(r => r.closest('#gb-snap'));
       const seen = rows.filter(r => !!r.closest('#gb-snap') === snap).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-      const lit = seen.map((r, i) => getComputedStyle(r, '::after').backgroundColor !== 'rgba(0, 0, 0, 0)' ? i : -1).filter(i => i >= 0);
+      // Fully drawn: a cursor fading back in (alpha < 1) had gone out for a moment (Q89).
+      const full = (c) => c !== 'rgba(0, 0, 0, 0)' && !/rgba\([^)]*, 0(\.\d+)?\)$/.test(c);
+      const lit = seen.map((r, i) => full(getComputedStyle(r, '::after').backgroundColor) ? i : -1).filter(i => i >= 0);
       window.__hf.push({ t: Math.round(performance.now() - t0), snap, n: seen.length, lit: lit.join(',') });
     });
     ro.observe(probe);
