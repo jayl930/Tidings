@@ -388,6 +388,22 @@ function read() {
 }
 
 /*
+ * Gmail took its whole view out and the new one is not in yet: a click on a
+ * bundle with an email open in the right split (~50ms live, Q85). Before
+ * this frame paints, the bundle's copy goes up and the header follows it: the
+ * next read came a frame later, and that frame was a blank page.
+ */
+function bridgeNoView() {
+  if (gmailMain()) return;
+  const key = keyForHash();
+  if (!key || snapshotUp() || threadInHash() || Date.now() - listNavAt >= LOAD_MS) return;
+  if (!showSnapshot(key, listHash())) return;
+  dbg('no view: snapshot for', key);
+  activeKey.value = key;
+  allKey.value = null;
+}
+
+/*
  * Gmail's own "No messages matched your search." cell (td.TC, verified
  * 2026-12-07). Zero rows alone is not enough: while a search loads, the list
  * is briefly empty too, and treating that as "nothing found" flipped a
@@ -1263,7 +1279,11 @@ export function watchGmail(onChange?: () => void): () => void {
    * blank, before the bundle's snapshot showed. The root's ancestors are
    * watched too, for children only.
    */
-  const up = new MutationObserver(() => schedule());
+  const up = new MutationObserver(() => {
+    bridgeNoView();
+    onMutation?.();
+    schedule();
+  });
   const mo = new MutationObserver((recs) => {
     // Gmail's hover look only: reading the page now makes a row's hover buttons flicker (lib/gmail-dom/hover).
     if (onlyHover(recs)) return;

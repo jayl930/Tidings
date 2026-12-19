@@ -477,7 +477,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     // header, until the next timed check (Home showed the two overlapping, 12-13).
     if (hdrHost.parentElement === parking && toolbarAnchor()) return placeHeader();
     if (hdrHost.offsetHeight > 0) {
-      if (hdrHost.parentElement !== parking) lastBox = hdrHost.getBoundingClientRect();
+      // Only over a full list: the header parks only when no email is open (Q85).
+      if (hdrHost.parentElement !== parking && !readerOpen.peek()) lastBox = hdrHost.getBoundingClientRect();
       return;
     }
     if (toolbarAnchor()) return placeHeader();

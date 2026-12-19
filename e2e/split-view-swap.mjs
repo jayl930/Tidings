@@ -2,7 +2,8 @@
 // 2026-12-19 (Q57): Gmail takes its whole view out (the root we watched with
 // it) and puts a new one in a few levels up, its list empty. That new list
 // went unread for a frame, blank and without the header, before the bundle's
-// snapshot. Once the new view is in, its rows and header show in that frame.
+// snapshot. Once the new view is in, its rows and header show in that frame;
+// before it is in (no view at all, ~50ms live, Q85) they show too.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -54,12 +55,15 @@ for (const [from, to] of [['Newsletters', 'Receipts'], ['Receipts', 'Newsletters
   await click(to);
   await page.waitForTimeout(1500);
   const fs2 = await page.evaluate((t) => window.__frames.filter((f) => f.t >= t), t);
-  // The frames with no view at all are Gmail's own (nothing to draw in).
-  const blank = fs2.filter((f) => f.mainIn && !f.email && !f.rows);
-  const noHeader = fs2.filter((f) => f.mainIn && !f.email && !f.header);
+  // The frames with no view at all count too: Gmail took the old one out and
+  // the new one is not in yet, ~50ms live (Q85), and the page was blank there.
+  const blank = fs2.filter((f) => !f.email && !f.rows);
+  const noHeader = fs2.filter((f) => !f.email && !f.header);
+  const gap = fs2.filter((f) => !f.mainIn).length;
+  if (!gap) { fail = true; console.log('FAIL no frame without a view (test setup)'); }
   const swaps = await page.evaluate(() => window.__swaps || 0);
   if (!swaps) { fail = true; console.log('FAIL Gmail never swapped its view (test setup)'); }
-  console.log(`${from} email open, click ${to}: ${fs2.length} frames, list blank ${blank.length}, no header ${noHeader.length}`);
+  console.log(`${from} email open, click ${to}: ${fs2.length} frames, list blank ${blank.length}, no header ${noHeader.length}, no view ${gap}`);
   if (blank.length) { fail = true; console.log('FAIL the list was blank', JSON.stringify(blank.slice(0, 3))); }
   if (noHeader.length) { fail = true; console.log('FAIL the header was gone', JSON.stringify(noHeader.slice(0, 3))); }
 }
