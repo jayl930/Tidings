@@ -9,7 +9,7 @@ import { visibleRows } from '../gmail-dom/selectors';
 import { CATEGORY_TABS, inboxHasTabs, inboxTab, isInboxView, listHash, listLoading } from '../gmail-dom/watch';
 import { activeKey, allKey, heldView, inboxTotal, resortAfterRefresh, scanning, shownKey } from '../state';
 import { endHandOff, handOffToSnapshot, rowsIn, rowsOut, setNoteText, showNote, until, wait } from './bundleArchive';
-import { dropSnapshot, freezeList, holdSnapshot, listPlace, restoreListPlace, scrollListTo, snapshotUp, type ListPlace } from '../gmail-dom/snapshot';
+import { dropSnapshot, freezeList, holdSnapshot, listPlace, restoreListPlace, scrollListTo, snapshotHereOnce, snapshotUp, type ListPlace } from '../gmail-dom/snapshot';
 import { refreshSpinner } from '../gmail-dom/spinner';
 import { dbg } from '../debug';
 import { emailOpen, holdReaderFor, notePick, releaseReaderHold, shownEmailPane, splitPane } from '../gmail-dom/reader';
@@ -234,6 +234,9 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
     // Gmail redraws rows as the refresh button is pressed: sort Home's fresh rows
     // into their sections first, or the frozen copy shows one outside them (QA 2026-12-13).
     syncHome();
+    // Reading in the right split: the copy is the narrow list beside the email,
+    // not the full-width list drawn under it (QA Q73, 2026-12-19).
+    if (reading) snapshotHereOnce();
     if (freezeList(shownKey.peek() ?? '__list', listHash(), !isInboxView(), shownKey.peek() !== null)) {
       frozen = true;
       if (shownKey.peek() === null && !isInboxView()) keepSearchText(true);
