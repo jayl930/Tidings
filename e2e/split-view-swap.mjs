@@ -37,7 +37,13 @@ const start = async (from, to) => {
       const email = [...document.querySelectorAll('div[role=main] h2.hP')].some(vis);
       const slot = document.querySelector('.gmail-bundles-header-slot');
       const header = !!slot && slot.offsetHeight > 0;
-      window.__frames.push({ t: Math.round(performance.now()), mainIn, rows, email, header, hash: location.hash.slice(-20) });
+      // Where the copy's rows and the header stand: they move together (Q87).
+      const sr = document.querySelector('#gb-snap tr.zA');
+      const snapX = sr ? Math.round(sr.getBoundingClientRect().left) : null;
+      const hdrX = header ? Math.round(slot.getBoundingClientRect().left) : null;
+      const m = document.querySelector('div[role=main]:not(#gb-snap):not(#gb-snap-tb)');
+      const mainX = m && m.offsetHeight ? Math.round(m.getBoundingClientRect().left) : null;
+      window.__frames.push({ t: Math.round(performance.now()), mainIn, rows, email, header, snapX, hdrX, mainX, hash: location.hash.slice(-20) });
     }).observe(probe);
     const tick = () => { probe.style.width = `${1 + (flip ^= 1)}px`; requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
@@ -66,6 +72,13 @@ for (const [from, to] of [['Newsletters', 'Receipts'], ['Receipts', 'Newsletters
   console.log(`${from} email open, click ${to}: ${fs2.length} frames, list blank ${blank.length}, no header ${noHeader.length}, no view ${gap}`);
   if (blank.length) { fail = true; console.log('FAIL the list was blank', JSON.stringify(blank.slice(0, 3))); }
   if (noHeader.length) { fail = true; console.log('FAIL the header was gone', JSON.stringify(noHeader.slice(0, 3))); }
+  if (process.env.SVS_DUMP) console.log(JSON.stringify(fs2.filter((f, i) => i < 40).map((f) => [f.t - fs2[0].t, f.snapX, f.hdrX, f.mainX])));
+  // The copy's rows keep their place beside the header in every frame, the
+  // panel unfolding or not: they stood still while the header slid (Q87).
+  const both = fs2.filter((f) => f.snapX !== null && f.hdrX !== null);
+  const gaps = both.map((f) => f.snapX - f.hdrX);
+  const off = both.filter((f, i) => Math.abs(gaps[i] - gaps[gaps.length - 1]) > 2);
+  if (off.length) { fail = true; console.log('FAIL the copy and the header moved apart in', off.length, 'frames', JSON.stringify(off.slice(0, 3))); }
 }
 console.log('errors', errs);
 await ctx.close();

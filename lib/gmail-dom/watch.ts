@@ -12,7 +12,7 @@ import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, onSwap, showSnapshot, snapshotHereOnce, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, showSnapshot, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
@@ -299,6 +299,7 @@ function read() {
   if (u !== inboxUnread.peek()) inboxUnread.value = u;
   const rowsVisible = visibleRows().length > 0;
   const key = keyForHash();
+  noteMainBox();
   markNav();
   const navBefore = navAt;
   const stale = viewIsStale();

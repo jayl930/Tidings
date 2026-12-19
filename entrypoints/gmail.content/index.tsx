@@ -436,6 +436,10 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     const show = !!bar && shownKey.peek() !== null && !(readerOpen.peek() && !splitView.peek());
     hdrHost.style.display = show ? 'block' : 'none';
     if (bar && hdrHost.nextElementSibling !== bar) bar.parentElement?.insertBefore(hdrHost, bar);
+    // Where it sits now, beside an open email too: it parks there when Gmail
+    // takes its whole view out (Q85). Kept only from mutations, it was the
+    // full list's spot, 130px right of where the new list came in (Q87).
+    if (show && hdrHost.offsetHeight > 0) lastBox = hdrHost.getBoundingClientRect();
   };
   fx(() => {
     const b = shownBundle();
