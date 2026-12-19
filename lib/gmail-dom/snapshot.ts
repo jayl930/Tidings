@@ -42,9 +42,14 @@ function vkey(hash: string): string {
     return hash;
   }
 }
-/** Where a bundle's list sits, and the ancestor chain its rows' styles hang on. */
-/** mainLeft: where Gmail's list column started when the frame was taken. */
-type Frame = { left: number; top: number; width: number; chain: HTMLElement[]; mainLeft?: number };
+/**
+ * Where a bundle's list sits, and the ancestor chain its rows' styles hang on.
+ * mainLeft: where Gmail's list column started when the frame was taken.
+ * classes: the boxes' classes then: Gmail sets some on the list later (its
+ * rows wrap to two lines beside an open email, .ae4.Zs) and a copy of the
+ * full list took them (Q90).
+ */
+type Frame = { left: number; top: number; width: number; chain: HTMLElement[]; mainLeft?: number; classes?: string[] };
 /** Where our views' list sits (a bundle, its View all, Home), and where Gmail's own lists do. */
 let ourFrame: Frame | null = null;
 /**
@@ -168,7 +173,7 @@ function chainOf(rows: HTMLElement[]) {
   if (!table || !main) return null;
   const chain: HTMLElement[] = [];
   for (let el: HTMLElement | null = table; el && el !== main; el = el.parentElement) chain.unshift(el);
-  return { main, chain, box: { ...boxOf(table, chain[0]!), mainLeft: main.getBoundingClientRect().left } };
+  return { main, chain, box: { ...boxOf(table, chain[0]!), mainLeft: main.getBoundingClientRect().left, classes: chain.map((el) => el.className) } };
 }
 
 /**
@@ -671,6 +676,10 @@ export function showSnapshot(
     const c = el.cloneNode(false) as HTMLElement;
     c.removeAttribute('id');
     c.removeAttribute('style');
+    // The list as it was when this frame was taken: a bundle clicked beside an
+    // open email showed its copy in two-line rows, then they shrank when
+    // Gmail's list came (live 2026-12-19, Q90).
+    if (!once && frame.classes?.[i] !== undefined) c.className = frame.classes[i]!;
     if (once) c.style.width = `${once.widths[i]}px`;
     parent.append(c);
     // What Gmail shows beside the list inside its own boxes (its search page's

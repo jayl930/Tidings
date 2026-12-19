@@ -17,7 +17,7 @@ const click = (name) => page.evaluate((n) => [...document.querySelector('gmail-b
 // Gmail swaps its view once per page load (see fake-view-swap): a fresh load for each case.
 const start = async (from, to) => {
   await page.goto('https://mail.google.com/mail/u/0/#inbox');
-  await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-view-swap', '1'); localStorage.removeItem('fake-route-delay'); });
+  await page.evaluate(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-view-swap', '1'); localStorage.setItem('fake-narrow-rows', '1'); localStorage.removeItem('fake-route-delay'); });
   await page.reload();
   await page.waitForTimeout(4500);
   // Gmail's toolbar, which the header sits on.
@@ -43,7 +43,11 @@ const start = async (from, to) => {
       const hdrX = header ? Math.round(slot.getBoundingClientRect().left) : null;
       const m = document.querySelector('div[role=main]:not(#gb-snap):not(#gb-snap-tb)');
       const mainX = m && m.offsetHeight ? Math.round(m.getBoundingClientRect().left) : null;
-      window.__frames.push({ t: Math.round(performance.now()), mainIn, rows, email, header, snapX, hdrX, mainX, hash: location.hash.slice(-20) });
+      // Row heights: the copy's rows as tall as Gmail's list's (Q90: two-line rows beside the email, then one-line).
+      const realRow = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].find(vis);
+      const snapH = sr ? Math.round(sr.getBoundingClientRect().height) : null;
+      const realH = realRow && !email ? Math.round(realRow.getBoundingClientRect().height) : null;
+      window.__frames.push({ t: Math.round(performance.now()), mainIn, rows, email, header, snapX, hdrX, mainX, snapH, realH, hash: location.hash.slice(-20) });
     }).observe(probe);
     const tick = () => { probe.style.width = `${1 + (flip ^= 1)}px`; requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
@@ -72,6 +76,11 @@ for (const [from, to] of [['Newsletters', 'Receipts'], ['Receipts', 'Newsletters
   console.log(`${from} email open, click ${to}: ${fs2.length} frames, list blank ${blank.length}, no header ${noHeader.length}, no view ${gap}`);
   if (blank.length) { fail = true; console.log('FAIL the list was blank', JSON.stringify(blank.slice(0, 3))); }
   if (noHeader.length) { fail = true; console.log('FAIL the header was gone', JSON.stringify(noHeader.slice(0, 3))); }
+  const lastCopy = [...fs2].reverse().find((f) => f.snapH);
+  const realAfter = fs2.slice(fs2.indexOf(lastCopy)).find((f) => f.realH && !f.snapH);
+  console.log('  row height: copy', lastCopy?.snapH, 'Gmail', realAfter?.realH);
+  if (!lastCopy || !realAfter) { fail = true; console.log('FAIL test setup: no copy then Gmail rows'); }
+  else if (Math.abs(lastCopy.snapH - realAfter.realH) > 1) { fail = true; console.log('FAIL the copy\'s rows were not as tall as Gmail\'s list\'s'); }
   if (process.env.SVS_DUMP) console.log(JSON.stringify(fs2.filter((f, i) => i < 40).map((f) => [f.t - fs2[0].t, f.snapX, f.hdrX, f.mainX])));
   // The copy's rows keep their place beside the header in every frame, the
   // panel unfolding or not: they stood still while the header slid (Q87).
