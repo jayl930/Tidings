@@ -531,6 +531,8 @@ function installStyle() {
   st.textContent = `
 #gb-snap { position: fixed; z-index: 4; pointer-events: none; overflow: hidden; }
 body.gb-snap div[role="main"]:not(#gb-snap) tr.zA, body.gb-snap div[role="main"]:not(#gb-snap) td.TC { visibility: hidden !important; }
+/* Gmail's empty list while it searches (z in a bundle) has its page footer ("Program Policies") halfway up: it showed through the copy's rows (live 2026-12-19). */
+body.gb-snap div[role="main"]:not(#gb-snap):not(:has(tr.zA)) .l2 { visibility: hidden !important; }
 #gb-snap-tb { position: fixed; z-index: 4; pointer-events: none; overflow: hidden; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
 body.gb-snap [gh="tm"] { visibility: hidden !important; }
 #${COVER_ID} { position: fixed; z-index: 4; pointer-events: none; overflow: hidden; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
