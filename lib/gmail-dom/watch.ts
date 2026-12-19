@@ -341,6 +341,7 @@ function read() {
         const rows = readVisibleRows();
         // has:nouserlabels matches single emails: labelled conversations can show up in No label.
         setLive(key, key === NO_LABEL_KEY ? rows.filter((r) => !r.labels.length) : rows);
+        if (!open) bringBackAfterClose(rows, key);
         dropGone(rows, key);
       } else if (!open && gmailSaysNoResults()) {
         setLive(key, []);
@@ -683,11 +684,35 @@ function inBundle(r: { labels: string[] }, key: string): boolean {
  * that shows them coming back. It waited for the next read of the list
  * (~1s) and showed nothing meanwhile (QA 2026-12-17, D5).
  */
+/*
+ * No split: an Undo while the email is open (l took the bundle's label off,
+ * z). Back on the list, Gmail showed its list from before the Undo, without
+ * the email, and it was counted as archived: the bundle lost it until a
+ * Refresh (QA Q83, live 2026-12-19).
+ */
+let backAfterClose: { key: string; ids: string[]; at: number } | null = null;
+function bringBackAfterClose(rows: { id: string | null }[], key: string) {
+  const b = backAfterClose;
+  if (!b) return;
+  backAfterClose = null;
+  if (b.key !== key || Date.now() - b.at > 30000) return;
+  const shown = new Set(rows.map((r) => r.id));
+  const missing = b.ids.filter((id) => !shown.has(id));
+  if (!missing.length) return;
+  for (const id of missing) seenInView.delete(id);
+  dbg('undo: back on the list after the email closed', missing.length);
+  bringBackAfterUndo(missing);
+}
+
 export function bringBackAfterUndo(ids: string[]) {
   const key = activeKey.peek();
   // Reading in the right split (QA 2026-12-17, E1): the list beside the email kept 15 of 16 until the email closed.
   const reading = emailOpen();
-  if (reading && !splitPane()) return dbg('undo: an email is open over the list');
+  if (reading && !splitPane()) {
+    // Gmail's list behind it is from before the Undo: bring them back once it shows again.
+    if (key && ids.length) backAfterClose = { key, ids, at: Date.now() };
+    return dbg('undo: an email is open over the list');
+  }
   if (!ids.length || !key || key === HOME_KEY || allKey.peek() || isInboxView()) return dbg('undo: not a bundle list', ids.length, key);
   const visible = readVisibleRows();
   const shown = new Set(visible.map((r) => r.id));
