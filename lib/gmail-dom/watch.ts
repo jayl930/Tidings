@@ -835,6 +835,10 @@ export function noteLabelChange(ids: string[], label: string, on: boolean) {
  */
 // The picker's last label change: Gmail's Undo (its toast) takes it back.
 let lastLabelChange: { ids: string[]; label: string; on: boolean; at: number } | null = null;
+function labelChangedJustNow(id: string) {
+  const c = lastLabelChange;
+  return !!c && Date.now() - c.at < 3000 && c.ids.includes(id);
+}
 function labelUndoable() {
   const c = lastLabelChange;
   if (!c || Date.now() - c.at > 30000 || (lastDropped && lastDropped.at > c.at)) return null;
@@ -855,6 +859,7 @@ export function undoLabelChange(): string[] | null {
   if (!c) return null;
   noteLabelChange(c.ids, c.label, !c.on);
   lastLabelChange = null;
+  pendingDrop = null;
   // Each Undo searches again once (researchOnce). Without the time of this
   // one, a second Undo on the same conversation counted as already searched:
   // the row came back late, the cursor left on the row below (live 2026-12-19).
@@ -1134,7 +1139,12 @@ function trackOpenEmail() {
   } else chipOf = null;
   const toast = undoToast();
   // A new toast (or new text in one still showing) is a new action.
-  if (toast && toast !== toastShown && shownOpen) pendingDrop = { id: shownOpen, at: Date.now() };
+  /*
+   * Not a label change on it (the picker taking the bundle's label off): the
+   * email stays in the inbox. Taken for an archive, z's search swapping the
+   * pane within 2.5s counted it gone, and the bundle lost it for good (QA Q82).
+   */
+  if (toast && toast !== toastShown && shownOpen && !labelChangedJustNow(shownOpen)) pendingDrop = { id: shownOpen, at: Date.now() };
   toastShown = toast;
   if (pendingDrop && Date.now() - pendingDrop.at > 2500) pendingDrop = null;
   if (pendingDrop && now !== pendingDrop.id) {
