@@ -44,7 +44,8 @@ for (const [i, key] of [[1, 'ArrowLeft'], [2, 'Escape']]) {
   s = await state();
   console.log(key, 'right after typing', JSON.stringify(s));
   if (s.compose) console.log('FAIL', key, 'right after typing in the reply opened an empty New Message window');
-  await page.waitForTimeout(3000);
+  // Gmail saves ~2s after the last key, ~1.6s after the key here: the email closes then, not at the 3.5s fallback.
+  await page.waitForTimeout(1800);
   s = await state();
   console.log(key, 'after the save', JSON.stringify(s));
   if (s.shown) console.log('FAIL', key, 'right after typing in the reply did not close the email once Gmail saved it', JSON.stringify(s));
