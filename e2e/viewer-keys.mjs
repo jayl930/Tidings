@@ -1,7 +1,8 @@
 // Right split, an email open, Gmail's attachment viewer up (a full-window [role=dialog].aLF-aPX,
 // ?projector=1 in the hash): Gmail's own split list took ↓ / j there and opened the next email behind
 // the viewer, marking it read (live 2026-12-19). Keys belong to the viewer while it is up.
-// Live, Gmail's list hears them as they bubble up from the viewer: modelled below on document, bubbling.
+// Live, Gmail's list hears ↓ ↑ as they bubble up from the viewer (modelled below on document, bubbling),
+// and j k on window, capturing (the fake's j handler is on document, capturing).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -41,12 +42,13 @@ await page.evaluate(() => {
   v.append(f);
   document.body.append(v);
   f.focus();
+  if (!location.hash.includes('?projector=1')) history.replaceState(null, '', location.hash + '?projector=1');
   // Gmail's split list, after the viewer: ↓ ↑ there move it to the next / previous email (the fake's j does that).
   document.addEventListener('keydown', (e) => {
     if (/^Arrow(Down|Up)$/.test(e.key) && e.target.closest?.('.aLF-aPX')) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', keyCode: 74, bubbles: true }));
   });
 });
-for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight']) {
+for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'j', 'k', 'j', 'ArrowLeft', 'ArrowRight']) {
   await page.keyboard.press(key);
   await page.waitForTimeout(350);
 }
@@ -55,7 +57,7 @@ console.log('viewer up, keys pressed: shown', during);
 if (during !== names[1]) console.log('FAIL keys with the attachment viewer up changed the open email to', during);
 
 // The viewer gone: ↓ goes on to the next email as before.
-await page.evaluate(() => document.querySelector('.aLF-aPX').remove());
+await page.evaluate(() => { document.querySelector('.aLF-aPX').remove(); history.replaceState(null, '', location.hash.replace('?projector=1', '')); });
 await page.locator('div[role=main] .Nu.S3 h2.hP').click();
 await page.keyboard.press('ArrowDown');
 await page.waitForTimeout(900);
