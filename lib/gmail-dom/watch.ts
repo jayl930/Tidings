@@ -1166,6 +1166,15 @@ export function watchGmail(onChange?: () => void): () => void {
     },
   });
   let observed: Element | null = null;
+  /*
+   * Gmail sometimes swaps the whole view, the watched root with it: with an
+   * email open in the right split, a click on a bundle took the view (email
+   * and list) out and put a new one in a few levels up (live 2026-12-19,
+   * Q57). Nothing watched there, the new empty list went unread for a frame,
+   * blank, before the bundle's snapshot showed. The root's ancestors are
+   * watched too, for children only.
+   */
+  const up = new MutationObserver(() => schedule());
   const mo = new MutationObserver((recs) => {
     // Gmail's hover look only: reading the page now makes a row's hover buttons flicker (lib/gmail-dom/hover).
     if (onlyHover(recs)) return;
@@ -1180,7 +1189,9 @@ export function watchGmail(onChange?: () => void): () => void {
     const root = main ? (main.parentElement?.parentElement ?? main) : null;
     if (root && root !== observed) {
       mo.disconnect();
+      up.disconnect();
       observed = root;
+      for (let a = root.parentElement, n = 0; a && a !== document.body && n < 6; a = a.parentElement, n++) up.observe(a, { childList: true });
       // aria-checked: a tick, for the re-open guard (watchSelection).
       mo.observe(observed, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style', 'aria-checked'] });
     }
@@ -1217,6 +1228,7 @@ export function watchGmail(onChange?: () => void): () => void {
     raf = 0;
     rescan = () => {};
     mo.disconnect();
+    up.disconnect();
     stopPicks();
     stopRowSwitch();
     clearInterval(poll);

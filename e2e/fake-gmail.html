@@ -37,6 +37,14 @@ function route(){if(window.__fullHash&&window.__fullHash(location.hash))return;c
  const ch=+localStorage.getItem('fake-search-chips')||0;let fc=document.getElementById('fake-chips');if(!fc){fc=document.createElement('div');fc.id='fake-chips';document.querySelector('table.F').before(fc)}fc.style.height=(ch&&/^#search\//.test(h)&&!/label:/.test(h)?ch:0)+'px';
  setTimeout(()=>{const r=document.querySelector('tr.btb');if(r){r.tabIndex=-1;r.focus()}},120)}
 // localStorage fake-route-delay (ms): blank the list, then draw it late, like Gmail's search.
+// localStorage fake-view-swap (with fake-split): main sits four wrappers down (a view, as Gmail's). Going to another list with
+// an email open, as live 2026-12-19 (Q57): the email stays ~2 frames, then the whole view goes (the root we watched with it)
+// and ~2 frames later a new one comes, all new nodes (a copy, without our parts), the email gone and its list empty until
+// the route. Once only per page load: the fake's own handles still point at the old view.
+if(localStorage.getItem('fake-view-swap')){const m=document.querySelector('[role=main]');const v=document.createElement('div');v.className='view';v.innerHTML='<div class="c"><div class="b"><div class="inner"></div></div></div>';m.before(v);v.querySelector('.inner').append(m);const r2=f=>requestAnimationFrame(()=>requestAnimationFrame(f));
+ window.addEventListener('hashchange',e=>{const a=new URL(e.oldURL).hash.split('/').slice(0,2).join('/'),b=location.hash.split('/').slice(0,2).join('/');if(window.__swaps||a===b||!m.querySelector('.Nu.S3 h2.hP'))return;window.__swaps=1;
+  r2(()=>{const col=v.parentElement;v.remove();const nv=v.cloneNode(true);nv.querySelectorAll('[id^="gb-"],.gmail-bundles-header-slot').forEach(x=>x.remove());nv.querySelector('#tb').innerHTML='';const p=nv.querySelector('.Nu.S3');if(p)p.innerHTML='<div class="emp">No conversations selected</div>';
+   r2(()=>{col.append(nv);window.__swapIn=performance.now();if(!+localStorage.getItem('fake-route-delay'))route()})})},true);}
 // localStorage fake-split: Gmail's right split. A row [list .Nu.tf][divider .Nt][pane .Nu.S3] in a .Nr;
 // o / click (not on its checkbox) fills the pane and u empties it, each ~40ms later (as live, 2026-12-14). Gmail sizes the
 // panes in its resize handler, synchronously (the pane has no height until then, as live); it is recorded in window.__resizes.
