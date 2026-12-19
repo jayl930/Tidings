@@ -711,7 +711,11 @@ export function showSnapshot(
   }
   // Measured before the first paint, so the rows below start where they were.
   if (backRows.length && keepUntil) root.style.setProperty('--gb-room', `${-Math.round(backRows[0]!.getBoundingClientRect().height * backRows.length)}px`);
-  bar = (opts.liveBar ? liveToolbarCopy() : null) ?? toolbarCopy(ids.length, all.length);
+  // Beside an open email (a frame taken here, snapshotHereOnce) the toolbar is
+  // copied as it is too: the saved one is the full-width list's, and Undo while
+  // reading showed the email's actions in the list's column, the Select box
+  // 200px to the right, for the whole search (QA Q81, live 2026-12-19).
+  bar = (opts.liveBar || once ? liveToolbarCopy() : null) ?? toolbarCopy(ids.length, all.length);
   if (bar) document.body.append(bar);
   document.body.classList.add('gb-snap');
   overlay = root;
