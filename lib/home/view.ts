@@ -73,6 +73,7 @@ function installStyle() {
   st.id = STYLE_ID;
   // Gmail's list, or our snapshot of Home standing in for it while Gmail loads (lib/gmail-dom/snapshot).
   const M = `:is(body.${HOME_ON} div[role="main"]:not(#gb-snap), #gb-snap.gbh-snap)`;
+  const ML = `:is(body.${HOME_ON} div[role="main"]:not(#gb-snap))`;
   const MD = `:is(body.${HOME_ON}.gb-dark div[role="main"]:not(#gb-snap), body.gb-dark #gb-snap.gbh-snap)`;
   st.textContent = `
 ${M} table.gbh-table { position: relative; z-index: 0; margin: 0 ${INSET + 8}px !important; width: calc(100% - ${2 * (INSET + 8)}px) !important; background: transparent !important; }
@@ -108,7 +109,9 @@ body.gb-panel-focus ${M} tr.zA.gbh-row.btb:not(:hover):not(.x7)::after { backgro
  * on Gmail's: it sat on the second section for 0.7s, then jumped (live
  * 2026-12-19, Q84).
  */
-body.${TOP_WAIT} ${M} tr.zA.gbh-row.btb:not(.${WANT}):not(:hover):not(.x7)::after { background: transparent; }
+body.${TOP_WAIT} ${M} tr.zA.gbh-row::after { transition: none; }
+/* Gmail's own list only: Home's copy has its cursor on the first row shown already (Q86). */
+body.${TOP_WAIT} ${ML} tr.zA.gbh-row.btb:not(.${WANT}):not(:hover):not(.x7)::after { background: transparent; }
 body.${TOP_WAIT}:not(.gb-panel-focus) ${M} tr.zA.gbh-row.${WANT}:not(.x7)::after { background: #e3e9f2; }
 body.${TOP_WAIT}:not(.gb-panel-focus) ${MD} tr.zA.gbh-row.${WANT}:not(.x7)::after { background: #ffffff1a; }
 ${M} tr.zA.gbh-row.x7::after { background: #d3e3fd; }
