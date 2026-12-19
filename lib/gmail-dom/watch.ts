@@ -789,8 +789,18 @@ function withLabelChanges<T extends { id?: string | null; labels: string[] }>(r:
  */
 export function noteLabelMenu(ids: string[], states: [string, boolean][]) {
   const rows = inboxRows.peek().filter((r) => r.id && ids.includes(r.id));
-  for (const [name, on] of states) if (rows.some((r) => r.labels.includes(name) !== on)) noteLabelChange(ids, name, on);
+  /*
+   * Only the user's own labels, as rows carry them. The menu also lists
+   * Gmail's categories (Promotions, Social...) as boxes: taken as a label,
+   * Promotions turned up as a bundle of its own (live 2026-12-19).
+   */
+  const known = new Set([...inboxRows.peek().flatMap((r) => r.labels), ...bundles.peek().flatMap((b) => (b.label ? [b.label] : []))]);
+  for (const [name, on] of states) {
+    if (!known.has(name) || CATEGORY_NAMES.has(name.toLowerCase())) continue;
+    if (rows.some((r) => r.labels.includes(name) !== on)) noteLabelChange(ids, name, on);
+  }
 }
+const CATEGORY_NAMES = new Set<string>([...CATEGORY_TABS, 'primary']);
 
 export function noteLabelChange(ids: string[], label: string, on: boolean) {
   const set = new Set(ids.filter(Boolean));

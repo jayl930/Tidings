@@ -2,7 +2,8 @@
 // then Apply. The conversation stays in the inbox, with no label now. It was
 // counted as archived when it left the list: the panel's inbox total went
 // down by one and No label never got it (live 2026-12-19, Q66: no split; the
-// same in the right split).
+// same in the right split). Its categories, boxes in the same menu, are not
+// labels: Promotions turned up as a bundle of its own.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -18,7 +19,7 @@ await page.waitForTimeout(4500);
 const read = () => page.evaluate(() => {
   const sr = document.querySelector('gmail-bundles-panel').shadowRoot;
   const nl = [...sr.querySelectorAll('.bun')].find(b => /No label/.test(b.textContent));
-  return { sum: sr.querySelector('.sum')?.textContent ?? '', noLabel: nl ? +(nl.textContent.match(/(\d+)\s*$/)?.[1] ?? 0) : null };
+  return { sum: sr.querySelector('.sum')?.textContent ?? '', noLabel: nl ? +(nl.textContent.match(/(\d+)\s*$/)?.[1] ?? 0) : null, promo: [...sr.querySelectorAll('.bun')].some(b => /Promotions/.test(b.textContent)) };
 });
 const total = (s) => +(s.match(/in (\d+)/)?.[1] ?? NaN);
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
@@ -38,5 +39,6 @@ const after = await read();
 console.log('start', JSON.stringify(start), '/ after', JSON.stringify(after));
 if (total(after.sum) !== total(start.sum)) console.log(`FAIL the conversation is still in the inbox: total ${total(start.sum)} -> ${total(after.sum)}`);
 if (start.noLabel !== null && after.noLabel !== start.noLabel + 1) console.log(`FAIL No label should count it: ${start.noLabel} -> ${after.noLabel}`);
+if (after.promo) console.log('FAIL Gmail\'s Promotions category (a box in its menu) became a bundle');
 console.log('errors', JSON.stringify(errs));
 await ctx.close();
