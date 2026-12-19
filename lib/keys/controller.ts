@@ -17,6 +17,7 @@ import { followNext, openEmailRow, pageEmail, stepEmail, stopStep, swapping } fr
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { openLabelPicker, picker } from './labelPicker';
+import { isGoKey } from './goPrefix';
 import { holdReaderFocus, installReaderHold } from './readerHold';
 import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, noteListAction, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
@@ -320,7 +321,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     // We listen on both document and window (after Gmail on each); act once.
     if (seen.has(e)) return;
     seen.add(e);
-    if (!e.isTrusted) return;
+    if (!e.isTrusted || isGoKey(e)) return;
     if (keyLayerPaused.value) return log(e, 'skipped: probe running');
     if (e.defaultPrevented) return log(e, 'skipped: Gmail handled it');
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -405,7 +406,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    */
   const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ', '[', ']', 'm', '!']);
   const onCapture = (e: KeyboardEvent) => {
-    if (!CAPTURED.has(e.key) || !e.isTrusted || keyLayerPaused.value) return;
+    if (!CAPTURED.has(e.key) || !e.isTrusted || keyLayerPaused.value || isGoKey(e)) return;
     if ((e.key === 'e' || e.key === 'd' || e.key === '#' || e.key === '[' || e.key === ']' || e.key === 'm' || e.key === '!') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) noteListAction();
     if (e.key === 'v' || e.key === 'V') {
       // v in a pinned bundle: View all (archived too), and back. Any case (Caps Lock), never with Shift.
@@ -708,7 +709,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     return h ? h.key : keyForHash();
   };
   const onHold = (e: KeyboardEvent) => {
-    if (!snapshotUp() || !e.isTrusted || !HOLD.has(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!snapshotUp() || !e.isTrusted || !HOLD.has(e.key) || e.ctrlKey || e.metaKey || e.altKey || isGoKey(e)) return;
     if (isTypingTarget(e)) return;
     if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return; // our panel's own keys
     seen.add(e);
@@ -743,7 +744,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    */
   const PANEL_MOVES = new Set(['ArrowUp', 'ArrowDown', 'j', 'k', 'Home', 'End']);
   const onBusy = (e: KeyboardEvent) => {
-    if (!scanning.peek() || !e.isTrusted || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!scanning.peek() || !e.isTrusted || e.ctrlKey || e.metaKey || e.altKey || isGoKey(e)) return;
     // A fill has Gmail's label menu open, out of sight, with focus in its
     // filter box: a key typed then would land there (and Esc would close it).
     const inFillMenu = fillingLabel() && e.composedPath().some((n) => n instanceof HTMLElement && n.matches('body > div[role="menu"].J-M'));

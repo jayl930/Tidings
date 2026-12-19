@@ -7,6 +7,7 @@ import { openCompose } from '../../lib/gmail-dom/compose';
 import { focusGmailList } from '../../lib/keys/controller';
 import { archiveBundle, deleteBundle, onBackToCleared } from '../../lib/keys/bundleArchive';
 import { labelWhatIsShown } from '../../lib/keys/labelPicker';
+import { isGoKey } from '../../lib/keys/goPrefix';
 import { refreshBundles } from '../../lib/keys/inboxScan';
 import { KEYS, keyOn } from '../../lib/keys/catalog';
 import { accountKey } from '../../lib/persist';
@@ -272,7 +273,8 @@ export function Panel() {
 
   const onKeyDown = (e: KeyboardEvent) => {
     dbg('panel key', e.key, 'cursor', cursor.peek());
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // g then a letter is Gmail's go-to (g d Drafts): d here trashed the whole bundle (Q55).
+    if (e.ctrlKey || e.metaKey || e.altKey || isGoKey(e)) return;
     const handled = () => {
       e.preventDefault();
       e.stopPropagation();
