@@ -964,6 +964,18 @@ function mergePage(rows: RowData[]): RowData[] {
   const ids = rows.map((r) => r.id).filter((x): x is string => !!x);
   const here = new Set(ids);
   const k = pageKey(tab, p);
+  // Read before on this page, above a conversation still on it, and on no
+  // other page now: it left the inbox (archived on the phone or in another
+  // tab). One below every row still here may only have slid to the next page.
+  const before = pageIds.get(k) ?? [];
+  let lastStill = -1;
+  before.forEach((id, i) => {
+    if (here.has(id)) lastStill = i;
+  });
+  const left = new Set(
+    before.slice(0, lastStill).filter((id) => !here.has(id) && ![...pageIds].some(([n, list]) => n !== k && list.includes(id))),
+  );
+  if (left.size) dbg('left the inbox elsewhere', left.size);
   const whole = p === 1 && (pager ? pager.total !== null && pager.total <= rows.length : rows.length < 50);
   // One page holds this whole tab: its other pages go (other tabs stay).
   if (whole) for (const n of [...pageIds.keys()]) if (n.startsWith(k.split('|')[0] + '|')) pageIds.delete(n);
@@ -985,7 +997,7 @@ function mergePage(rows: RowData[]): RowData[] {
     }
   }
   // Found by bundle searches, on no page read yet.
-  for (const r of inboxRows.peek()) if (r.id && !used.has(r.id)) out.push(r);
+  for (const r of inboxRows.peek()) if (r.id && !used.has(r.id) && !left.has(r.id)) out.push(r);
   const t = inboxTotal.peek();
   if (allPagesRead && tab === '' && t && t.total !== out.length) inboxTotal.value = { ...t, total: out.length };
   return out;
