@@ -46,7 +46,11 @@ function vkey(hash: string): string {
 type Frame = { left: number; top: number; width: number; chain: HTMLElement[] };
 /** Where our views' list sits (a bundle, its View all, Home), and where Gmail's own lists do. */
 let ourFrame: Frame | null = null;
-/** Where Gmail's list last ended (fixed coordinates): a copy's bottom while Gmail has no list on screen. */
+/**
+ * Where Gmail's list last ended (fixed coordinates): a copy's bottom while
+ * Gmail has no list on screen. Kept from every list read, not only from a
+ * copy shown: the first bundle click after a page load had none (Q85 live).
+ */
 let mainBottom = 0;
 let gmailFrame: Frame | null = null;
 /*
@@ -166,6 +170,7 @@ function captureFrame(rows: HTMLElement[], ours: boolean) {
     const c = chainOf(rows);
     if (!c) return;
     const { main, chain, box } = c;
+    mainBottom = main.getBoundingClientRect().bottom;
     if (box.top >= main.getBoundingClientRect().top) {
       if (ours || !ourFrame) ourFrame = { ...box, chain };
       if (!ours) gmailFrame = { ...box, chain };
@@ -867,6 +872,7 @@ export function noteFrame() {
   const table = rows[0]?.closest('table');
   const main = table?.closest('div[role="main"]');
   if (!ourFrame || !table || !main) return;
+  mainBottom = main.getBoundingClientRect().bottom;
   let outer: Element = table;
   while (outer.parentElement && outer.parentElement !== main) outer = outer.parentElement;
   const box = boxOf(table, outer);
