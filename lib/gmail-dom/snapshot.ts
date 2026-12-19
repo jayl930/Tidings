@@ -9,7 +9,7 @@
  * act on the list are held and replayed once the real rows are there.
  */
 import { HOME_KEY, NO_LABEL_KEY } from '../bundles/group';
-import { homeSectionsOn } from '../home/view';
+import { homeSectionsOn, installHomeStyle } from '../home/view';
 import { activeKey, allKey, inboxRows, settings } from '../state';
 import { visibleRows } from './selectors';
 import { dbg } from '../debug';
@@ -704,6 +704,7 @@ export function showSnapshot(
         c.classList.add('gbh-table');
         tbody.classList.add('gbh-tbody');
         root.classList.add('gbh-snap');
+        installHomeStyle();
       }
       break;
     }

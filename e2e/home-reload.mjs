@@ -22,7 +22,8 @@ const sampler = () => page.evaluate(() => {
     const vis = (r) => { const b = r.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(r).visibility !== 'hidden'; };
     const snap = [...document.querySelectorAll('#gb-snap tr.zA')].filter(vis);
     const real = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(vis);
-    window.__frames.push({ t: Math.round(performance.now()), snap: snap.length, real: real.length, hash: location.hash, names: snap.map((r) => r.querySelector('[name]')?.getAttribute('name')).join('|') });
+    const tops = (rs) => Object.fromEntries(rs.map((r) => [r.querySelector('[name]')?.getAttribute('name'), Math.round(r.getBoundingClientRect().top)]));
+    window.__frames.push({ t: Math.round(performance.now()), snap: snap.length, real: real.length, hash: location.hash, names: snap.map((r) => r.querySelector('[name]')?.getAttribute('name')).join('|'), snapTops: tops(snap), realTops: tops(real) });
   }).observe(probe);
   const tick = () => { probe.style.width = `${1 + (flip ^= 1)}px`; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
@@ -52,6 +53,16 @@ const got = await framesSince(t);
 const blank = got.filter((f) => !f.snap && !f.real);
 console.log(`first visit to Home after the reload: ${got.length} frames, ${blank.length} blank, snapshot in ${got.filter((f) => f.snap).length}`, got.find((f) => f.snap)?.names ?? '');
 if (blank.length > 1) { fail = true; console.log('FAIL Home: blank list on its first visit after a reload', JSON.stringify(blank.slice(0, 2))); }
+// The copy is Home as Gmail's list then shows it: in its sections, each row
+// where it will stand. After a reload Home's style was not in yet, and the
+// copy came flat, in Gmail's order, then the rows jumped into their sections
+// (live 2026-12-19, Q88).
+const lastSnap = [...got].reverse().find((f) => f.snap && !f.real);
+const firstReal = got.slice(got.indexOf(lastSnap)).find((f) => f.real && !f.snap);
+const moved = lastSnap && firstReal ? Object.keys(lastSnap.snapTops).filter((n) => n in firstReal.realTops && Math.abs(lastSnap.snapTops[n] - firstReal.realTops[n]) > 1) : [];
+console.log('copy rows', JSON.stringify(lastSnap?.snapTops), 'Gmail rows', JSON.stringify(firstReal?.realTops));
+if (!lastSnap || !firstReal) { fail = true; console.log('FAIL test setup: no copy then Gmail rows'); }
+if (moved.length) { fail = true; console.log('FAIL rows moved when Gmail\'s list came in:', moved.join(', ')); }
 if (errs.length) { fail = true; console.log('FAIL page errors', errs); }
 console.log(fail ? 'FAIL' : 'PASS');
 await ctx.close();
