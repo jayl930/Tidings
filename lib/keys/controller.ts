@@ -758,7 +758,11 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     e.preventDefault();
     e.stopImmediatePropagation();
     const onScreen = keyOnScreen();
-    if (held.length < 8) held.push({ key: e.key, code: e.code, keyCode: e.keyCode, shift: e.shiftKey, bundle: onScreen });
+    // Moves count every time: the copy's cursor moves with each press, and
+    // with only 8 kept the cursor jumped back up when Gmail's list came in
+    // (12 quick ↓ ended on row 7, live 2026-12-19, Q67). Other keys stay at 8.
+    const move = e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'j' || e.key === 'k';
+    if (held.length < (move ? 100 : 8)) held.push({ key: e.key, code: e.code, keyCode: e.keyCode, shift: e.shiftKey, bundle: onScreen });
     dbg('key', e.key, '→ held until the list loads');
     // Answer at once on the snapshot; Gmail's part runs when its list is in (replay).
     moveSnapshotCursor(e.key);
