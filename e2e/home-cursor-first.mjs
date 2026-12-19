@@ -21,6 +21,8 @@ const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
 await page.waitForTimeout(2500);
+// Gmail's list comes late, like live: Home's copy is up meanwhile (Q86).
+await page.evaluate(() => localStorage.setItem('fake-route-delay', '400'));
 // A bundle first, then Home (twice: the second visit starts from Home's saved copy).
 for (const round of [1, 2]) {
   await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
@@ -52,6 +54,11 @@ for (const round of [1, 2]) {
   console.log(`round ${round}: frames`, f.length, '| lit on another row', wrong.length, '|', JSON.stringify(runs));
   if (!f.some(x => x.lit === '0')) console.log(`FAIL round ${round}: the first row shown never had the cursor (test did not reach the case)`);
   if (wrong.length) console.log(`FAIL round ${round}: the cursor was drawn on another row than the first shown in ${wrong.length} frames, first at ${wrong[0].t}ms`);
+  // Once drawn, it stays: the copy's cursor faded out under the wait rule and
+  // no row had one for ~0.4s until Gmail's list came (live 2026-12-19, Q86).
+  const first = f.findIndex(x => x.lit === '0');
+  const gone = first < 0 ? [] : f.slice(first).filter(x => x.n && !x.lit);
+  if (gone.length) console.log(`FAIL round ${round}: no row had the cursor in ${gone.length} frames after it was drawn, first at ${gone[0].t}ms`);
 }
 console.log('errors', JSON.stringify(errs));
 await ctx.close(); process.exit(0);
