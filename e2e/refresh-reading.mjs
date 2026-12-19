@@ -15,7 +15,7 @@ await page.addInitScript(() => { localStorage.setItem('fake-split', '1'); localS
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
 // Gmail's list toolbar, as read-top.mjs draws it: the open email's subject and chips then take our reading layout.
 // Gmail's subject heading is inline-block (live 2026-12-19): its label chips sit beside it unless our layout puts them under it.
-await page.addStyleTag({ content: 'h2.hP { display: inline-block; }' });
+await page.addStyleTag({ content: 'h2.hP { display: inline-block; } body { background: #f8fafd; } div[role=main] { background: #fff; }' });
 await page.evaluate(() => {
   window.__errs = [];
   addEventListener('error', (e) => window.__errs.push(e.message));
@@ -54,7 +54,7 @@ await page.evaluate(() => {
     let over = 0;
     // (Gmail's rows fill the copy's width; the fake's don't: the copy's box itself.)
     if (snap && copy && snap.getBoundingClientRect().right > copy.getBoundingClientRect().left + 2) over = 1;
-    if (copy && !window.__copySpots) window.__copySpots = window.__spots(copy);
+    if (copy && !window.__copySpots) { window.__copySpots = window.__spots(copy); window.__copyBg = getComputedStyle(copy).backgroundColor; }
     window.__s.push([Math.round(performance.now() - t0), realShown || !!copy, location.hash, over]);
   });
   ro.observe(probe);
@@ -69,6 +69,10 @@ const s = await page.evaluate(() => window.__s);
 const went = s.some(([, , h]) => /^#inbox/.test(h));
 const gap = s.filter(([, shown]) => !shown).length;
 const copySpots = await page.evaluate(() => window.__copySpots);
+// Gmail's pane is see-through over a white box on a grey page: the copy must be white too (QA Q78).
+const copyBg = await page.evaluate(() => window.__copyBg);
+console.log('still copy background', copyBg);
+if (copyBg !== 'rgb(255, 255, 255)') console.log('FAIL the still copy is not on the white behind the email');
 console.log('chips and body: email', realSpots, 'still copy', copySpots);
 if (!realSpots || !copySpots) console.log('FAIL test setup: no subject chips or body to compare');
 else if (realSpots !== copySpots) console.log('FAIL the still copy lays the email out differently (chips/body moved)');
