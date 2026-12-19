@@ -64,6 +64,15 @@ export function homeActive(): boolean {
 }
 
 let styled = false;
+/**
+ * Home's look, for its copy too: after a reload, Home's copy goes up before
+ * Gmail has drawn Home once, and without this style it came flat, in Gmail's
+ * order, then jumped into its sections (live 2026-12-19, Q88).
+ */
+export function installHomeStyle() {
+  installStyle();
+}
+
 function installStyle() {
   if (styled) return;
   styled = true;
