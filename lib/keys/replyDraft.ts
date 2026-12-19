@@ -1,20 +1,30 @@
 /**
- * Gmail's u while the open email's reply box (div.M9) has typing it has not
- * saved yet opens an empty New Message window and leaves the email open
- * (live 2026-12-19, Q58: r, type, Esc, ← quickly). Once its status line shows
- * "Draft saved" (span.oG, ~2s after the last key), u closes the email as
- * usual. So we note typing in a reply box and, until Gmail says it saved it,
- * hold our close (← / Esc) back for the save.
+ * Gmail's u while the open email has a reply or forward box (div.M9) whose
+ * draft Gmail has not saved opens an empty New Message window and leaves the
+ * email open (live 2026-12-19, Q58). Two ways to get there:
+ * - typing in the box, then ← / Esc before its status line (span.oG) shows
+ *   "Draft saved" (~2s after the last key): we wait for the save, then close;
+ * - a box just opened with r / a / f (or Gmail's Reply / Forward buttons) and
+ *   nothing typed: Gmail never saves it, so we take it away with its own
+ *   Discard button (nothing of the user's is in it), then close.
+ * A box that holds a saved draft (Gmail opens it with the email) closes
+ * with u as usual and is never discarded.
  */
+
+const EDITOR = '.M9 [contenteditable="true"]';
+/** The reply box's editor under the open email (a compose window, role=dialog, is not one). */
+const replyEditor = () => [...document.querySelectorAll(EDITOR)].find((e) => !e.closest('[role=dialog]')) ?? null;
 
 let dirty = false;
 let watch: MutationObserver | null = null;
+/** Boxes the user opened just now with r / a / f or a Reply / Forward button and has not typed in. */
+const fresh = new WeakSet<Element>();
+const touched = new WeakSet<Element>();
 
-/** Gmail's draft status line ("Draft saving…", "Draft saved") of the compose that holds this editor. */
-function statusOf(editor: HTMLElement): HTMLElement | null {
-  for (let n = editor.parentElement, i = 0; n && n !== document.body && i < 12; n = n.parentElement, i++) {
-    const s = n.querySelector<HTMLElement>('span.oG');
-    if (s) return s;
+/** The compose around a reply box's editor: the nearest ancestor holding its status line. */
+function composeOf(el: Element): HTMLElement | null {
+  for (let n = el.parentElement, i = 0; n && n !== document.body && i < 14; n = n.parentElement, i++) {
+    if (n.querySelector('span.oG')) return n;
   }
   return null;
 }
@@ -23,9 +33,11 @@ const saving = (t: string) => /(\u2026|\.\.\.)$/.test(t);
 
 function onInput(e: Event) {
   const t = e.target;
-  if (!(t instanceof HTMLElement) || !t.isContentEditable || !t.closest('.M9')) return;
-  const status = statusOf(t);
-  if (!status) return;
+  if (!(t instanceof HTMLElement) || !t.closest('.M9') || t.closest('[role=dialog]')) return;
+  const box = composeOf(t);
+  const status = box?.querySelector<HTMLElement>('span.oG');
+  if (!box || !status) return;
+  box.querySelectorAll(EDITOR).forEach((ed) => touched.add(ed));
   dirty = true;
   watch?.disconnect();
   // A save shows as the status line changing to a text that is not "…saving…".
@@ -39,10 +51,48 @@ function onInput(e: Event) {
   watch.observe(status, { subtree: true, childList: true, characterData: true });
 }
 
+let arming: number | undefined;
+/** A reply box may be on its way: mark the one that shows within 2s as the user's new one. */
+function arm() {
+  // A box already there is a saved draft Gmail opened with the email: whatever shows next may be it.
+  if (replyEditor()) return;
+  clearInterval(arming);
+  const until = performance.now() + 2000;
+  arming = window.setInterval(() => {
+    const ed = replyEditor();
+    if (ed) fresh.add(ed);
+    if (ed || performance.now() > until) clearInterval(arming);
+  }, 30);
+}
+
+function onKey(e: KeyboardEvent) {
+  // r, a, f: Gmail's reply, reply all, forward under the email (Shift opens them in a window).
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !e.isTrusted || !/^[raf]$/.test(e.key)) return;
+  const t = e.target;
+  if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  arm();
+}
+
+const REPLY_LABEL = /^(reply|forward|답장|전달)/i;
+function onClick(e: MouseEvent) {
+  const t = e.target instanceof Element ? e.target : null;
+  if (!t || !e.isTrusted) return;
+  // Gmail's Reply / Reply all / Forward buttons under the email (span.ams), and the reply arrow in its header.
+  const b = t.closest('.ams, [role=button][aria-label], [role=button][data-tooltip]');
+  if (!b) return;
+  if (!b.classList.contains('ams') && !REPLY_LABEL.test(b.getAttribute('aria-label') ?? b.getAttribute('data-tooltip') ?? '')) return;
+  arm();
+}
+
 export function trackReplyDrafts(): () => void {
   document.addEventListener('input', onInput, true);
+  window.addEventListener('keydown', onKey, true);
+  document.addEventListener('click', onClick, true);
   return () => {
     document.removeEventListener('input', onInput, true);
+    window.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('click', onClick, true);
+    clearInterval(arming);
     watch?.disconnect();
     watch = null;
     dirty = false;
@@ -52,7 +102,7 @@ export function trackReplyDrafts(): () => void {
 /** The reply box under the open email has typing Gmail has not saved yet. */
 export function replyUnsaved(): boolean {
   if (!dirty) return false;
-  if (!document.querySelector('.M9 [contenteditable="true"]')) {
+  if (!replyEditor()) {
     // The reply box went (sent, discarded, or the email closed): nothing left to save.
     dirty = false;
     watch?.disconnect();
@@ -61,19 +111,33 @@ export function replyUnsaved(): boolean {
   return dirty;
 }
 
+/** The user's own new reply box with nothing typed: Gmail's Discard button in it, if so. */
+function emptyNewBoxDiscard(): HTMLElement | null {
+  const ed = replyEditor();
+  if (!ed || !fresh.has(ed) || touched.has(ed)) return null;
+  const box = composeOf(ed);
+  return box?.querySelector<HTMLElement>('[aria-label^="Discard"], [data-tooltip^="Discard"], .oh.J-Z-I') ?? null;
+}
+
 let waiting: number | undefined;
 
 /**
- * Run `go` now, or once Gmail saved the reply being typed (at most `max` ms).
+ * Run `go` now, or once the reply box is out of its way: Gmail saved the typing
+ * (at most `max` ms), or the user's empty new box was discarded.
  * `still()` is asked again before a late run: false drops it (the user moved on).
  */
 export function afterReplySaved(go: () => void, still: () => boolean, max = 3500) {
   clearInterval(waiting);
   waiting = undefined;
-  if (!replyUnsaved()) return go();
+  const discard = !replyUnsaved() && emptyNewBoxDiscard();
+  if (!replyUnsaved() && !discard) return go();
+  if (discard) {
+    for (const type of ['mousedown', 'mouseup', 'click']) discard.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+  }
   const until = performance.now() + max;
   waiting = window.setInterval(() => {
-    if (replyUnsaved() && performance.now() < until) return;
+    const busy = discard ? discard.isConnected : replyUnsaved();
+    if (busy && performance.now() < until) return;
     clearInterval(waiting);
     waiting = undefined;
     if (still()) go();

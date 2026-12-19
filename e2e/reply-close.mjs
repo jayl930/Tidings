@@ -48,7 +48,51 @@ for (const [i, key] of [[1, 'ArrowLeft'], [2, 'Escape']]) {
   s = await state();
   console.log(key, 'after the save', JSON.stringify(s));
   if (s.shown) console.log('FAIL', key, 'right after typing in the reply did not close the email once Gmail saved it', JSON.stringify(s));
-  await page.evaluate(() => document.querySelectorAll('.fake-compose').forEach((c) => c.remove()));
+  await page.evaluate(() => { document.querySelectorAll('.fake-compose').forEach((c) => c.remove()); window.__blankCompose = 0; });
+}
+
+// r / f and nothing typed: Gmail never saves the empty box, so its u always opened the empty window (live 2026-12-19).
+// Now the empty new box is discarded and the email closes at once.
+const openRow = async (i) => {
+  await page.evaluate((i) => { const rows = [...document.querySelectorAll('div[role=main] tr.zA')].filter(r => r.offsetParent); rows.forEach((r) => r.classList.remove('btb')); rows[i].classList.add('btb'); }, i);
+  await page.locator('div[role=main] tr.zA.btb').click();
+  await page.waitForTimeout(900);
+};
+await page.evaluate(() => localStorage.removeItem('fake-draft'));
+for (const [i, open, key] of [[3, 'r', 'ArrowLeft'], [4, 'f', 'Escape']]) {
+  await openRow(i);
+  await page.locator('div[role=main] .Nu.S3 h2.hP').click();
+  const before = await page.evaluate(() => { window.__blankCompose = 0; return window.__discards || 0; });
+  await page.keyboard.press(open);
+  await page.waitForTimeout(500);
+  const boxed = await page.evaluate(() => !!document.querySelector('.fake-draft [contenteditable]'));
+  if (!boxed) { console.log('FAIL setup:', open, 'did not open a reply box'); continue; }
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  await page.keyboard.press(key);
+  await page.waitForTimeout(600);
+  const s = await state();
+  const discards = await page.evaluate(() => window.__discards || 0);
+  console.log(open, 'then', key, 'with nothing typed', JSON.stringify({ ...s, discards: discards - before }));
+  if (s.compose) console.log('FAIL', open, 'then', key, 'with nothing typed opened an empty New Message window');
+  if (s.shown) console.log('FAIL', open, 'then', key, 'with nothing typed did not close the email');
+  await page.evaluate(() => { document.querySelectorAll('.fake-compose').forEach((c) => c.remove()); window.__blankCompose = 0; });
+}
+
+// A saved draft that opens with its email, nothing typed: ← closes at once and the draft is never discarded.
+const names2 = await page.evaluate(() => [...document.querySelectorAll('div[role=main] tr.zA')].filter(r => r.offsetParent).map(r => r.querySelector('[name]')?.getAttribute('name')));
+await page.evaluate((n) => localStorage.setItem('fake-draft', n), names2[5]);
+await openRow(5);
+await page.locator('div[role=main] .Nu.S3 h2.hP').click();
+const d0 = await page.evaluate(() => window.__discards || 0);
+await page.keyboard.press('ArrowLeft');
+await page.waitForTimeout(400);
+{
+  const s = await state();
+  const discards = (await page.evaluate(() => window.__discards || 0)) - d0;
+  console.log('saved draft', JSON.stringify({ ...s, discards }));
+  if (discards) console.log('FAIL ← discarded a saved draft');
+  if (s.shown) console.log('FAIL ← on an email with a saved draft did not close it at once');
 }
 
 // No typing: ← closes at once, as before.
