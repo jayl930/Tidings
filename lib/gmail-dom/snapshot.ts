@@ -46,6 +46,8 @@ function vkey(hash: string): string {
 type Frame = { left: number; top: number; width: number; chain: HTMLElement[] };
 /** Where our views' list sits (a bundle, its View all, Home), and where Gmail's own lists do. */
 let ourFrame: Frame | null = null;
+/** Where Gmail's list last ended (fixed coordinates): a copy's bottom while Gmail has no list on screen. */
+let mainBottom = 0;
 let gmailFrame: Frame | null = null;
 /*
  * Gmail's toolbar above the list (select, refresh, sort, pager) is empty
@@ -569,7 +571,11 @@ export function showSnapshot(
   const frame = once?.frame ?? ((opts.gmail && gmailFrame) || ourFrame);
   if (!frame) return false;
   const main = document.querySelector<HTMLElement>('div[role="main"]');
-  if (!main) return false;
+  // No list at all: Gmail took its whole view out and the new one is not in
+  // yet (a bundle clicked with an email open in the right split, ~50ms live,
+  // Q85). The copy goes where the list last ended, not a blank page meanwhile.
+  if (main) mainBottom = main.getBoundingClientRect().bottom;
+  else if (!mainBottom) return false;
   // View all: what it showed last time, or at first the bundle's inbox mail
   // (Gmail adds the archived ones when its list comes, QA 2026-12-12).
   let all = opts.ids ?? ((opts.viewAll && viewIds.get(vkey(hash))) || idsFor(key, hash));
@@ -691,19 +697,19 @@ export function showSnapshot(
     for (const r of after) r.setAttribute('data-gb-room', '');
     keepUntil = Date.now() + BACK_IN + 60;
   }
-  const m = main.getBoundingClientRect();
+  const bottom = mainBottom;
   // A list scrolled down: the header above it was scrolled away and rows stood
   // there; the copy starts as high as the list did, or the band under the
   // toolbar sat empty while Refresh read the inbox (live 2026-12-19).
   const top = scrolled ? Math.min(frame.top, Math.max(scrolled.clip, 0)) : frame.top;
-  Object.assign(root.style, { left: `${frame.left}px`, top: `${top}px`, width: `${frame.width}px`, height: `${Math.max(0, m.bottom - top)}px` });
+  Object.assign(root.style, { left: `${frame.left}px`, top: `${top}px`, width: `${frame.width}px`, height: `${Math.max(0, bottom - top)}px` });
   if (opts.rise) root.classList.add('rise');
   document.body.append(root);
   if (around) {
     // Gmail's boxes above the rows came along: the copy starts higher, its table where the list's is.
     const t = root.querySelector('table');
     const up = t ? t.getBoundingClientRect().top - (parseFloat(getComputedStyle(t).marginTop) || 0) - frame.top : 0;
-    if (up > 0.5) Object.assign(root.style, { top: `${top - up}px`, height: `${Math.max(0, m.bottom - top + up)}px` });
+    if (up > 0.5) Object.assign(root.style, { top: `${top - up}px`, height: `${Math.max(0, bottom - top + up)}px` });
   }
   if (scrolled) {
     // The copy's rows where Gmail's stood: a row above the one coming back (rows below it are about to glide).
