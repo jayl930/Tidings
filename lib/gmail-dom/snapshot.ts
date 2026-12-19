@@ -285,6 +285,42 @@ export function coverToolbar(): () => void {
   const main = document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
   const tm = main && [...main.querySelectorAll<HTMLElement>('[gh="tm"]')].find((e) => e.getBoundingClientRect().height > 0);
   if (!main || !tm || document.getElementById(COVER_ID) || main.querySelector('tr.zA [role="checkbox"][aria-checked="true"]')) return () => {};
+  const el = tm.cloneNode(true) as HTMLElement;
+  for (const x of [el, ...el.querySelectorAll<HTMLElement>('*')]) {
+    x.removeAttribute('id');
+    x.removeAttribute('gh');
+    x.removeAttribute('tabindex');
+    x.classList.remove(...TOOLBAR_STATES);
+  }
+  return putCover(main, tm, el);
+}
+
+/*
+ * The user's own ticked rows taken out (e, #, a menu): they slide out at
+ * once, but Gmail keeps them ticked ~1.3s more and its toolbar kept its bulk
+ * actions over a list with no tick in it. A click on Refresh there hit
+ * Archive (QA Q74, live 2026-12-19). Gmail's plain toolbar (the copy taken
+ * when no row was ticked), with the pager as it reads now, stands over it
+ * until Gmail drops them. Null when there is no such copy for this list.
+ */
+export function coverToolbarPlain(): (() => void) | null {
+  const main = document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
+  const tm = main && [...main.querySelectorAll<HTMLElement>('[gh="tm"]')].find((e) => e.getBoundingClientRect().height > 0);
+  if (!main || !tm || !toolbar || document.getElementById(COVER_ID)) return null;
+  const r = tm.getBoundingClientRect();
+  const cs = getComputedStyle(tm);
+  const m = (v: string) => parseFloat(v) || 0;
+  // Taken in another layout (split, narrow window): not this toolbar.
+  if (Math.abs(r.left - m(cs.marginLeft) - toolbar.left) > 2 || Math.abs(r.width + m(cs.marginLeft) + m(cs.marginRight) - toolbar.width) > 2) return null;
+  const el = toolbar.el.cloneNode(true) as HTMLElement;
+  const now = tm.querySelector('.Dj');
+  const was = el.querySelector('.Dj');
+  if (now && was) was.innerHTML = now.innerHTML;
+  else was?.remove();
+  return putCover(main, tm, el);
+}
+
+function putCover(main: HTMLElement, tm: HTMLElement, el: HTMLElement): () => void {
   installStyle();
   const r = tm.getBoundingClientRect();
   const cs = getComputedStyle(tm);
@@ -301,13 +337,6 @@ export function coverToolbar(): () => void {
     width: `${r.width + m(cs.marginLeft) + m(cs.marginRight)}px`,
     height: `${r.height + m(cs.marginTop) + m(cs.marginBottom)}px`,
   });
-  const el = tm.cloneNode(true) as HTMLElement;
-  for (const x of [el, ...el.querySelectorAll<HTMLElement>('*')]) {
-    x.removeAttribute('id');
-    x.removeAttribute('gh');
-    x.removeAttribute('tabindex');
-    x.classList.remove(...TOOLBAR_STATES);
-  }
   root.append(el);
   document.body.append(root);
   document.body.classList.add(COVER);
