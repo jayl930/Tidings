@@ -6,19 +6,40 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
-const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1600, height: 800 } });
 closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 await page.addInitScript(() => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-nav-closes', '1'); localStorage.setItem('fake-page-size', '4'); });
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
+// Gmail's list toolbar, as read-top.mjs draws it: the open email's subject and chips then take our reading layout.
+// Gmail's subject heading is inline-block (live 2026-12-19): its label chips sit beside it unless our layout puts them under it.
+await page.addStyleTag({ content: 'h2.hP { display: inline-block; }' });
+await page.evaluate(() => {
+  window.__errs = [];
+  addEventListener('error', (e) => window.__errs.push(e.message));
+  // Gmail's toolbar: actions on the left, "Showing most recent" / pager / split toggle on the right (.Cr.aqJ).
+  const t = document.createElement('div');
+  t.className = 'G-atb';
+  // The actions as Gmail draws them with an email open: 20px icons, 12px a side, groups 20px apart (536px).
+  // Gmail's act ids (live 2026-12-16): Select | Archive, Spam, Delete | Unread, Snooze, Tasks | Move to, Labels (.mw), Automate | More (.nf).
+  const b = (a) => `<div class="T-I ${a.startsWith('.') ? a.slice(1) : ''}"${a && !a.startsWith('.') ? ` act="${a}"` : ''} style="width:20px;height:20px;margin:0 12px;background:#888"></div>`;
+  const grp = (acts, gap) => `<div class="G-Ni${gap ? ' G-aE' : ''}" style="display:flex;margin-left:-12px;margin-right:${gap ? 20 : 0}px;padding-right:8px">${acts.map(b).join('')}</div>`;
+  // As nested live: .aqK > .Cq > .bzn > .G-tF > groups; Gmail hides Refresh's group while an email is open.
+  t.innerHTML = `<div class="nH aqK" style="display:flex"><div class="Cq aqL" style="padding-left:12px"><div class="bzn"><div class="G-tF" style="display:flex">${grp([''])}${grp(['7', '9', '10'], 1)}${grp(['2', '290', '95'], 1)}${grp(['8', '.mw', '358'])}${grp(['20']).replace('display:flex', 'display:none')}${grp(['.nf'])}</div></div></div><div class="Cr aqJ" style="margin-left:auto;width:300px;height:20px;flex:none">1–2 of 2</div></div>`;
+  document.querySelector('[role=main]').prepend(t);
+});
 await page.waitForTimeout(4500);
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
 await page.waitForTimeout(2500);
 await page.keyboard.press('o');
 await page.waitForTimeout(1200);
 const subject = await page.evaluate(() => document.querySelector('div[role=main] .Nu.S3 h2.hP')?.textContent ?? null);
+// Where the subject's label chips and the body stand: the still copy must show them in the same place.
+const spots = (root) => { const h = root?.querySelector('h2.hP'); const c = h?.nextElementSibling, b = root?.querySelector('.a3s'); return h && c && b ? [c.getBoundingClientRect().left, c.getBoundingClientRect().top, b.getBoundingClientRect().top].map(Math.round).join(',') : null; };
+const realSpots = await page.evaluate(`(${spots})(document.querySelector('div[role=main] .Nu.S3'))`);
+await page.evaluate((f) => { window.__spots = new Function('root', `return (${f})(root)`); }, String(spots));
 await page.evaluate(() => {
   const probe = document.createElement('div');
   probe.style.cssText = 'position:fixed;left:-9px;top:0;width:1px;height:1px';
@@ -33,18 +54,24 @@ await page.evaluate(() => {
     let over = 0;
     // (Gmail's rows fill the copy's width; the fake's don't: the copy's box itself.)
     if (snap && copy && snap.getBoundingClientRect().right > copy.getBoundingClientRect().left + 2) over = 1;
+    if (copy && !window.__copySpots) window.__copySpots = window.__spots(copy);
     window.__s.push([Math.round(performance.now() - t0), realShown || !!copy, location.hash, over]);
   });
   ro.observe(probe);
   const loop = () => { f ^= 1; probe.style.width = 1 + f + 'px'; if (performance.now() - t0 < 7000) requestAnimationFrame(loop); else ro.disconnect(); };
   requestAnimationFrame(loop);
 });
-const box = await page.evaluate(() => { const b = [...document.querySelectorAll('div[act="20"]')].find(e => e.offsetParent).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; });
+// The fake's refresh sits under the list once the reading layout lifts it: bring it to the top to click it.
+const box = await page.evaluate(() => { const b = [...document.querySelectorAll('div[act="20"]')].find(e => e.offsetParent && !e.closest('.G-atb')); Object.assign(b.style, { position: 'relative', zIndex: '50' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
 await page.mouse.click(box.x, box.y);
 await page.waitForTimeout(7500);
 const s = await page.evaluate(() => window.__s);
 const went = s.some(([, , h]) => /^#inbox/.test(h));
 const gap = s.filter(([, shown]) => !shown).length;
+const copySpots = await page.evaluate(() => window.__copySpots);
+console.log('chips and body: email', realSpots, 'still copy', copySpots);
+if (!realSpots || !copySpots) console.log('FAIL test setup: no subject chips or body to compare');
+else if (realSpots !== copySpots) console.log('FAIL the still copy lays the email out differently (chips/body moved)');
 const under = s.filter(([, , , over]) => over > 0).length;
 console.log('frames with list rows under the email copy', under);
 if (under) console.log('FAIL the list copy is drawn full width under the email');
