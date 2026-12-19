@@ -31,7 +31,7 @@ import { inTrashOrSpam, listHash, viewHash } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { bringBackAfterUndo, droppedIds, labelUndoIds, restoreDropped, undoLabelChange, undoToast } from '../gmail-dom/watch';
+import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, restoreDropped, undoLabelChange, undoToast } from '../gmail-dom/watch';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
 import { activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
 import type { Bundle } from '../bundles/group';
@@ -1015,9 +1015,26 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       if ((act === '76' && !tab) || act === '9' || act === '10') tickedOut('menu move to');
       return;
     }
+    if (!item.classList.contains('J-JK') || act !== null) return;
+    const boxes = [...menu.querySelectorAll('[role="menuitemcheckbox"]')];
+    if (boxes.length) {
+      const open = emailOpen() && !anyRowChecked() ? document.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') : null;
+      const ids = open
+        ? ['#' + open]
+        : visibleRows()
+            .filter((r) => r.querySelector('[role="checkbox"][aria-checked="true"]'))
+            .map((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id'))
+            .filter((x): x is string => !!x);
+      const states = boxes.flatMap((c): [string, boolean][] => {
+        const name = c.getAttribute('title');
+        const st = c.getAttribute('aria-checked');
+        return name && (st === 'true' || st === 'false') ? [[name, st === 'true']] : [];
+      });
+      if (ids.length) noteLabelMenu(ids, states);
+    }
     const label = bundles.peek().find((b) => b.key === activeKey.peek())?.label;
-    if (!label || !item.classList.contains('J-JK') || act !== null) return;
-    const own = [...menu.querySelectorAll('[role="menuitemcheckbox"]')].find((c) => c.getAttribute('title') === label);
+    if (!label) return;
+    const own = boxes.find((c) => c.getAttribute('title') === label);
     if (own?.getAttribute('aria-checked') !== 'false') return;
     // The open email's own Labels menu (right split): Gmail keeps the email
     // open and its row popped out ~0.86s later (live 2026-12-18, Q44). The
