@@ -875,6 +875,13 @@ export function restoreDropped(): string[] {
  */
 function upsertInbox() {
   const fresh = new Map(readVisibleRows().map(strip).filter((r) => r.id).map((r) => [r.id, withLabelChanges(r)]));
+  /*
+   * Just archived here, but Gmail's list still draws it for a moment (an
+   * email archived while open, no split): it isn't back. Taken in again, it
+   * left a second time when the list caught up, and the panel's inbox total
+   * went down by two (live 2026-12-19, Q65). Undo brings it back itself.
+   */
+  for (const id of droppedIds()) fresh.delete(id);
   const rows = inboxRows.peek();
   let changed = false;
   // Known ones: take their labels as they are now (a label added since the inbox was read).
