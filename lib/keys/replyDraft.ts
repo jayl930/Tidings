@@ -30,12 +30,17 @@ let newBoxFor: string | null = null;
 let typed = false;
 const openId = () => readerRoot()?.querySelector<HTMLElement>('h2.hP')?.dataset.threadPermId ?? null;
 
-/** The compose around a reply box's editor: the nearest ancestor holding its status line. */
+const DISCARD = '[aria-label^="Discard"], [data-tooltip^="Discard"], .oh.J-Z-I';
+/**
+ * The compose around a reply box's editor: the nearest ancestor holding its
+ * Discard button (12 levels up live, a tbody in div.M9). Not by its status
+ * line: Gmail draws span.oG only once it first saves (live 2026-12-19).
+ */
 function composeOf(el: Element): HTMLElement | null {
-  for (let n = el.parentElement, i = 0; n && n !== document.body && i < 14; n = n.parentElement, i++) {
-    if (n.querySelector('span.oG')) return n;
+  for (let n = el.parentElement, i = 0; n && n !== document.body && i < 20; n = n.parentElement, i++) {
+    if (n.querySelector(DISCARD)) return n;
   }
-  return null;
+  return el.closest<HTMLElement>('.M9');
 }
 
 const saving = (t: string) => /(\u2026|\.\.\.)$/.test(t);
@@ -44,20 +49,19 @@ function onInput(e: Event) {
   const t = e.target;
   if (!e.isTrusted || !(t instanceof HTMLElement) || !t.closest('.M9') || t.closest('[role=dialog]')) return;
   const box = composeOf(t);
-  const status = box?.querySelector<HTMLElement>('span.oG');
-  if (!box || !status) return;
+  if (!box) return;
   typed = true;
   dirty = true;
   watch?.disconnect();
-  // A save shows as the status line changing to a text that is not "…saving…".
+  // A save shows as its status line (span.oG, drawn at the first save) reading a text that is not "…saving…".
   watch = new MutationObserver(() => {
-    const text = status.textContent?.trim() ?? '';
+    const text = box.querySelector('span.oG')?.textContent?.trim() ?? '';
     if (!text || saving(text)) return;
     dirty = false;
     watch?.disconnect();
     watch = null;
   });
-  watch.observe(status, { subtree: true, childList: true, characterData: true });
+  watch.observe(box, { subtree: true, childList: true, characterData: true });
 }
 
 let arming: number | undefined;
@@ -136,8 +140,7 @@ function emptyNewBoxDiscard(): HTMLElement | null {
     return null;
   }
   if (typed || !newBoxFor || newBoxFor !== openId()) return null;
-  const box = composeOf(ed);
-  return box?.querySelector<HTMLElement>('[aria-label^="Discard"], [data-tooltip^="Discard"], .oh.J-Z-I') ?? null;
+  return composeOf(ed)?.querySelector<HTMLElement>(DISCARD) ?? null;
 }
 
 let waiting: number | undefined;
