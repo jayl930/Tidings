@@ -43,7 +43,8 @@ function vkey(hash: string): string {
   }
 }
 /** Where a bundle's list sits, and the ancestor chain its rows' styles hang on. */
-type Frame = { left: number; top: number; width: number; chain: HTMLElement[] };
+/** mainLeft: where Gmail's list column started when the frame was taken. */
+type Frame = { left: number; top: number; width: number; chain: HTMLElement[]; mainLeft?: number };
 /** Where our views' list sits (a bundle, its View all, Home), and where Gmail's own lists do. */
 let ourFrame: Frame | null = null;
 /**
@@ -52,6 +53,39 @@ let ourFrame: Frame | null = null;
  * copy shown: the first bundle click after a page load had none (Q85 live).
  */
 let mainBottom = 0;
+/** Where Gmail's list column last started on screen (fixed), beside an open email too. */
+let mainLeft: number | null = null;
+
+/** Note where Gmail's list column is now (each page read). */
+export function noteMainBox() {
+  const m = document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
+  const r = m?.getBoundingClientRect();
+  if (!r || r.height <= 0) return;
+  mainLeft = r.left;
+  mainBottom = r.bottom;
+}
+
+/*
+ * The copy stands where Gmail's list column is now, not where it was when the
+ * copy was taken: a bundle clicked on the folded panel beside an open email
+ * unfolds the panel, and Gmail's new list slides right with it (~150ms). The
+ * copy stood at the end spot from the first frame, with the header and
+ * toolbar sliding in left of its rows (live 2026-12-19, Q87).
+ */
+function followMain(root: HTMLElement, frame: Frame) {
+  const step = () => {
+    if (overlay !== root) return;
+    const m = document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
+    const r = m?.getBoundingClientRect();
+    if (r && r.height > 0) mainLeft = r.left;
+    const dx = frame.mainLeft === undefined || mainLeft === null ? 0 : Math.round(mainLeft - frame.mainLeft);
+    const t = dx ? `${dx}px 0` : '';
+    if (root.style.translate !== t) root.style.translate = t;
+    if (bar && bar.style.translate !== t) bar.style.translate = t;
+    requestAnimationFrame(step);
+  };
+  step();
+}
 let gmailFrame: Frame | null = null;
 /*
  * Gmail's toolbar above the list (select, refresh, sort, pager) is empty
@@ -134,7 +168,7 @@ function chainOf(rows: HTMLElement[]) {
   if (!table || !main) return null;
   const chain: HTMLElement[] = [];
   for (let el: HTMLElement | null = table; el && el !== main; el = el.parentElement) chain.unshift(el);
-  return { main, chain, box: boxOf(table, chain[0]!) };
+  return { main, chain, box: { ...boxOf(table, chain[0]!), mainLeft: main.getBoundingClientRect().left } };
 }
 
 /**
@@ -575,11 +609,14 @@ export function showSnapshot(
   frameOnce = null;
   const frame = once?.frame ?? ((opts.gmail && gmailFrame) || ourFrame);
   if (!frame) return false;
-  const main = document.querySelector<HTMLElement>('div[role="main"]');
+  const main = [...document.querySelectorAll<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)')].find((m) => m.getBoundingClientRect().height > 0);
   // No list at all: Gmail took its whole view out and the new one is not in
   // yet (a bundle clicked with an email open in the right split, ~50ms live,
   // Q85). The copy goes where the list last ended, not a blank page meanwhile.
-  if (main) mainBottom = main.getBoundingClientRect().bottom;
+  if (main) {
+    mainBottom = main.getBoundingClientRect().bottom;
+    mainLeft = main.getBoundingClientRect().left;
+  }
   else if (!mainBottom) return false;
   // View all: what it showed last time, or at first the bundle's inbox mail
   // (Gmail adds the archived ones when its list comes, QA 2026-12-12).
@@ -737,6 +774,7 @@ export function showSnapshot(
   if (bar) document.body.append(bar);
   document.body.classList.add('gb-snap');
   overlay = root;
+  followMain(root, frame);
   target = key;
   shownAt = Date.now();
   dbg('snapshot up', key, rows.length);
@@ -877,7 +915,7 @@ export function noteFrame() {
   while (outer.parentElement && outer.parentElement !== main) outer = outer.parentElement;
   const box = boxOf(table, outer);
   if (box.top < main.getBoundingClientRect().top) return; // scrolled
-  Object.assign(ourFrame, box);
+  Object.assign(ourFrame, box, { mainLeft: main.getBoundingClientRect().left });
 }
 
 
