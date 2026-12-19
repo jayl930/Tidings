@@ -49,9 +49,10 @@ if(localStorage.getItem('fake-view-swap')){const m=document.querySelector('[role
 // o / click (not on its checkbox) fills the pane and u empties it, each ~40ms later (as live, 2026-12-14). Gmail sizes the
 // panes in its resize handler, synchronously (the pane has no height until then, as live); it is recorded in window.__resizes.
 if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F'),nr=document.createElement('div');nr.className='Nr';nr.style.cssText='display:flex;height:600px';nr.innerHTML='<div class="Nu tf" style="flex:1;min-width:0;overflow:auto"></div><div class="Nt" style="width:3px;background:#ddd"></div><div class="Nu S3" style="flex:1;min-width:0;overflow:auto;height:0"><div class="emp">No conversations selected</div></div>';t.before(nr);nr.firstChild.append(t);
- // localStorage fake-narrow-rows: a narrow list's rows wrap to more lines (CSS alone, in the frame the pane shows), as live
- // in a small window or with Gmail's Calendar side panel open (2026-12-19, Q63: 40px rows went to 80px).
- if(localStorage.getItem('fake-narrow-rows')){nr.firstChild.style.containerType='inline-size';const st=document.createElement('style');st.textContent='@container (max-width: 700px){tr.zA td{padding:26px 6px}}';document.head.append(st)}
+ // localStorage fake-narrow-rows: a narrow list's rows wrap to more lines, as live in a small window or with Gmail's Calendar
+ // side panel open (2026-12-19, Q63: 40px rows went to 80px). Gmail does it ~60ms after the pane shows (a class on the list
+ // set in a later task, live: our layout at +235ms, the rows at +297ms), not in the same frame.
+ if(localStorage.getItem('fake-narrow-rows')){const st=document.createElement('style');st.textContent='.fake-wrap tr.zA td{padding:26px 6px}';document.head.append(st);let wt;addEventListener('resize',()=>{clearTimeout(wt);wt=setTimeout(()=>nr.firstChild.classList.toggle('fake-wrap',nr.firstChild.offsetWidth<700),60)})}
  const pane=nr.querySelector('.S3');window.__resizes=0;// localStorage fake-pane-stuck: like Gmail live (2026-12-16), once the pane was sized while our style hid it
  // (height 0 on a close), later resizes leave it at 0: the next email shows in a pane with no height.
  let stuck=0,shown=0;addEventListener('resize',()=>{window.__resizes++;if(nr.querySelector('h2.hP'))shown=1;else if(shown&&localStorage.getItem('fake-pane-stuck')&&!pane.offsetWidth)stuck=1;pane.style.height=stuck?'0':nr.querySelector('h2.hP')?'600px':'0';nr.firstChild.style.height='600px';pane.dataset.w=pane.offsetWidth});
