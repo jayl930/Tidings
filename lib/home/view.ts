@@ -29,6 +29,13 @@ const STYLE_ID = 'gmail-bundles-home-style';
 export const HOME_ON = 'gb-home-sections';
 const TOP_WAIT = 'gbh-top-wait';
 const WANT = 'gbh-want';
+/*
+ * Just after the wait: Gmail moves its cursor by rewriting the row's classes
+ * whole, ours with them, and the highlight came back as a fade from nothing:
+ * gone for a frame, back over 100ms (live 2026-12-19, Q89). No fade then.
+ */
+const NO_FADE = 'gbh-no-fade';
+let noFadeTimer: ReturnType<typeof setTimeout> | undefined;
 /** Card geometry: heading 44px, 8px under the last row, 16px between cards, inset 16px. */
 const HEAD = 44;
 const PAD_B = 8;
@@ -118,7 +125,7 @@ body.gb-panel-focus ${M} tr.zA.gbh-row.btb:not(:hover):not(.x7)::after { backgro
  * on Gmail's: it sat on the second section for 0.7s, then jumped (live
  * 2026-12-19, Q84).
  */
-body.${TOP_WAIT} ${M} tr.zA.gbh-row::after { transition: none; }
+body.${TOP_WAIT} ${M} tr.zA.gbh-row::after, body.${NO_FADE} ${M} tr.zA.gbh-row::after { transition: none; }
 /* Gmail's own list only: Home's copy has its cursor on the first row shown already (Q86). */
 body.${TOP_WAIT} ${ML} tr.zA.gbh-row.btb:not(.${WANT}):not(:hover):not(.x7)::after { background: transparent; }
 body.${TOP_WAIT}:not(.gb-panel-focus) ${M} tr.zA.gbh-row.${WANT}:not(.x7)::after { background: #e3e9f2; }
@@ -251,7 +258,13 @@ let waitTimer: ReturnType<typeof setTimeout> | undefined;
 
 function topWait(on: boolean) {
   clearTimeout(waitTimer);
+  const was = document.body.classList.contains(TOP_WAIT);
   document.body.classList.toggle(TOP_WAIT, on);
+  if (!on && was) {
+    clearTimeout(noFadeTimer);
+    document.body.classList.add(NO_FADE);
+    noFadeTimer = setTimeout(() => document.body.classList.remove(NO_FADE), 250);
+  }
   if (!on) for (const r of document.querySelectorAll(`tr.${WANT}`)) r.classList.remove(WANT);
   else waitTimer = setTimeout(() => topWait(false), 1500);
 }
