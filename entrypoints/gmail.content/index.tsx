@@ -5,6 +5,7 @@ import { Panel } from '../../ui/panel/Panel';
 import { gmailIsDark } from '../../lib/gmail-dom/theme';
 import { findSlot, gmailMain, nudgeGmailLayout } from '../../lib/gmail-dom/layout';
 import { GLIDE_MS, glideSplit } from '../../lib/gmail-dom/splitGlide';
+import { keepListAnchor, watchListAnchor } from '../../lib/gmail-dom/listAnchor';
 import { go } from '../../lib/gmail-dom/nav';
 import { emailOpen, emailPane, installPageStyle } from '../../lib/gmail-dom/reader';
 import { dropSnapshot, snapshotUp, TOOLBAR_COVER_EVENT, toolbarCovered } from '../../lib/gmail-dom/snapshot';
@@ -259,6 +260,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     // Opening or closing an email: the layout lands now, the motion follows
     // (splitGlide). Last, as it sets styles of its own on the slot.
     if (instant && !overlay && was > 0 && was !== w) glideSplit(host, was, w, w < was ? emailPane() : null);
+    // A narrow list's rows wrap or unwrap as the pane shows or goes: the row opened stays where it was (QA Q63).
+    if (instant && !overlay) keepListAnchor();
   };
   fx(layout);
   fx(() => {
@@ -308,6 +311,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   installHintStyle();
   watchSearchHint();
   undo.push(watchSearchFocus());
+  undo.push(watchListAnchor());
 
   /* ---------- label picker (l on a mail) ---------- */
   const lpHost = document.createElement('div');
