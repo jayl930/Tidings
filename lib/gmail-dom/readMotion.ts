@@ -15,7 +15,7 @@ import { SEL, visibleRows } from './selectors';
 import { notePick, splitPane } from './reader';
 import { sendPageKey } from '../probe/observe';
 import { actsOverEmailNow } from './readTop';
-import { freezePane, paneFrozen, unfreezePane } from './paneFreeze';
+import { freezePane, frozenContent, paneFrozen, unfreezePane } from './paneFreeze';
 
 const EASE = 'cubic-bezier(.2,0,0,1)';
 export const QUICK_MS = 150;
@@ -159,6 +159,14 @@ function swapMotion(pane: HTMLElement, dir: 1 | -1, quick: boolean, wait: number
     [{ opacity: 1 }, { opacity: 0, y: -dir * 10 }],
     { duration: OUT_MS, easing: 'ease-in', fill: 'forwards' },
   );
+  if (out) {
+    // Gmail can empty the pane before the email has faded out (under load, the
+    // next frame came after it had): it vanished at once and the pane sat blank
+    // (CI read-next). A still copy fades out in its place, and goes once the next one is in.
+    holdShown();
+    const c = frozenContent();
+    if (c) out.push(c.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${-dir * 10}px)` }], { duration: OUT_MS, easing: 'ease-in', fill: 'forwards' }));
+  }
   const fromId = shownEmail(pane);
   return () => {
     // Watch for the next email; it rises in. Gmail's fetch can take a while for mail it hadn't loaded.

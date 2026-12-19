@@ -77,7 +77,7 @@ if(localStorage.getItem('fake-split')){const t=document.querySelector('table.F')
  // j / k with an email open: Gmail empties the pane and shows the next / previous one (~60ms, as live 2026-12-07).
  // localStorage fake-j-held: as live 2026-12-18, quick j / k only move the cursor while the email stays; 60ms after the last one
  // Gmail empties the pane and shows the cursor's email ~110ms later (the pane is empty that long).
- let jHeld;document.addEventListener('keydown',e=>{if((e.keyCode===74||e.keyCode===75)&&pane.querySelector('h2.hP')&&fakeListOk()){window.__jk=(window.__jk||0)+1;if(localStorage.getItem('fake-j-held')){clearTimeout(jHeld);jHeld=setTimeout(()=>{pane.innerHTML='';setTimeout(fakeOpen,70)},60)}else setTimeout(()=>{pane.innerHTML='';fakeOpen()},20)}},true);
+ let jHeld;document.addEventListener('keydown',e=>{if((e.keyCode===74||e.keyCode===75)&&pane.querySelector('h2.hP')&&fakeListOk()){window.__jk=(window.__jk||0)+1;if(localStorage.getItem('fake-j-held')){clearTimeout(jHeld);jHeld=setTimeout(()=>{pane.innerHTML='';setTimeout(fakeOpen,70)},60)}else if(localStorage.getItem('fake-pane-empty-now')){pane.innerHTML='';setTimeout(fakeOpen,40)}else setTimeout(()=>{pane.innerHTML='';fakeOpen()},20)}},true);
  window.fakeClose=()=>setTimeout(()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'},40);
  // localStorage fake-nav-closes: going to another list empties the pane, as Gmail does (the email being read closes).
  if(localStorage.getItem('fake-nav-closes'))addEventListener('hashchange',e=>{const a=new URL(e.oldURL).hash.split('/').slice(0,2).join('/'),b=location.hash.split('/').slice(0,2).join('/');if(a!==b)pane.innerHTML='<div class="emp">No conversations selected</div>'});

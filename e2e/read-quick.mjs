@@ -61,13 +61,15 @@ for (const [key, want] of [['ArrowDown', 3], ['ArrowUp', 1]]) {
   if (cover) console.log('FAIL the still copy stayed after the email came');
   if (!f.endsWith('e')) console.log('FAIL the pane did not end on the real email');
 }
-// A single ↓ after that still runs its motion over the real pane (no copy over it).
+// A single ↓ after that still runs its motion: the next email rises in over the
+// real pane. A still copy may stand only while the first one fades out (Gmail
+// can empty the pane before that, read-next-fast); it is gone once the next is in.
 await page.waitForTimeout(600);
 await sample();
 await page.keyboard.press('ArrowDown');
 await page.waitForTimeout(1300);
 const f = await page.evaluate(() => window.__f.join(''));
 console.log('single ↓ frames', f.replace(/(.)\1+/g, (m, c) => c + m.length));
-if (f.includes('c')) console.log('FAIL a single ↓ put the still copy over its motion');
+if (/c_*e+.*c/.test(f) || !/e{8,}$/.test(f)) console.log('FAIL a single ↓ put the still copy over the next email rising in');
 console.log('errors', JSON.stringify(errs));
 await ctx.close(); process.exit(0);
