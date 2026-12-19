@@ -33,14 +33,25 @@ const sample = () => page.evaluate(({ NAME }) => {
   document.documentElement.append(probe);
   window.__tops = [];
   let flip = 0, on = 1;
-  const ro = new ResizeObserver(() => {
+  // Read after every other ResizeObserver of the frame (they run in order of depth): a 40-deep element is
+  // resized from the first observer, so its own observer runs in a later round, just before paint.
+  let deep = document.createElement('div');
+  deep.style.cssText = 'width:1px;height:1px';
+  const leaf = deep;
+  for (let i = 0; i < 40; i++) { const d = document.createElement('div'); d.append(deep); deep = d; }
+  deep.style.cssText = 'position:fixed;left:-30px;top:0;width:2px;height:2px;overflow:hidden';
+  document.documentElement.append(deep);
+  let flip2 = 0;
+  const ro = new ResizeObserver(() => { leaf.style.width = `${1 + (flip2 ^= 1)}px`; });
+  const ro2 = new ResizeObserver(() => {
     const r = [...document.querySelectorAll('div[role=main]:not([id]) tr.zA')].find((x) => x.offsetParent && x.textContent.includes(NAME));
     window.__tops.push(r ? Math.round(r.getBoundingClientRect().top) : null);
   });
   ro.observe(probe);
+  ro2.observe(leaf);
   const tick = () => { if (!on) return; probe.style.width = `${1 + (flip ^= 1)}px`; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
-  window.__stopTops = () => { on = 0; ro.disconnect(); probe.remove(); return window.__tops; };
+  window.__stopTops = () => { on = 0; ro.disconnect(); ro2.disconnect(); probe.remove(); deep.remove(); return window.__tops; };
 }, { NAME });
 
 let fail = false;

@@ -37,6 +37,23 @@ function scroller(row: HTMLElement): HTMLElement | null {
   return null;
 }
 
+/*
+ * Gmail wraps the rows a little later, not in the frame the pane shows: it
+ * sets a class on the list (.ae4) ~60ms after our layout (live 2026-12-19,
+ * 1.0.289: the row went 642 -> 1122px at +297ms, our layout ran at +235ms).
+ * So the row is watched for a while and put back whenever its height
+ * changes; a ResizeObserver runs before the frame paints.
+ */
+const WATCH_MS = 1500;
+let watching: { ro: ResizeObserver; timer: ReturnType<typeof setTimeout> } | null = null;
+
+function unwatch() {
+  if (!watching) return;
+  watching.ro.disconnect();
+  clearTimeout(watching.timer);
+  watching = null;
+}
+
 export function watchListAnchor(): () => void {
   const down = (e: PointerEvent) => {
     const t = e.target;
@@ -45,36 +62,61 @@ export function watchListAnchor(): () => void {
   const key = (e: KeyboardEvent) => {
     if (e.isTrusted) note(cursorRow());
   };
-  // The list scrolled (wheel, or Gmail keeping its cursor in sight): the row is where it is now.
+  // The list scrolled (wheel, or Gmail keeping its cursor in sight): the row is where it is now. Not
+  // while the rows change shape: the list shrinking under its scroll position scrolls it too.
   const scrolled = (e: Event) => {
     const a = anchor;
-    if (a && a.row.isConnected && e.target instanceof Node && e.target.contains(a.row)) a.top = a.row.getBoundingClientRect().top;
+    if (a && !watching && a.row.isConnected && e.target instanceof Node && e.target.contains(a.row)) a.top = a.row.getBoundingClientRect().top;
+  };
+  // The person scrolls the list meanwhile: theirs from now on.
+  const wheel = () => {
+    unwatch();
+    const a = anchor;
+    if (a?.row.isConnected) requestAnimationFrame(() => (a.top = a.row.getBoundingClientRect().top));
   };
   window.addEventListener('pointerdown', down, true);
   window.addEventListener('keydown', key, true);
   document.addEventListener('scroll', scrolled, true);
+  window.addEventListener('wheel', wheel, { capture: true, passive: true });
   return () => {
+    window.removeEventListener('wheel', wheel, true);
     window.removeEventListener('pointerdown', down, true);
     window.removeEventListener('keydown', key, true);
     document.removeEventListener('scroll', scrolled, true);
+    unwatch();
     anchor = null;
   };
 }
 
-/**
- * An email opened or closed in the right split, in the frame it shows: put
- * the row noted last back where it was. Nothing to do when the rows kept
- * their shape (a wide list).
- */
-export function keepListAnchor() {
-  const a = anchor;
-  if (!a || !a.row.isConnected || !shown(a.row) || performance.now() - a.at > FRESH_MS) return;
+function putBack(a: { row: HTMLElement; top: number }): void {
+  if (!a.row.isConnected || !shown(a.row)) return;
   const d = a.row.getBoundingClientRect().top - a.top;
   if (Math.abs(d) < 1) return;
   const s = scroller(a.row);
   if (!s) return;
   const from = s.scrollTop;
-  s.scrollTop = from + d;
-  a.top = a.row.getBoundingClientRect().top;
+  s.scrollTop = from + d; // the browser keeps it in range; the row's place stays the goal
   dbg('list rows changed shape: row kept in place, scrolled', Math.round(s.scrollTop - from));
+}
+
+/**
+ * An email opened or closed in the right split, in the frame it shows: keep
+ * the row noted last where it was, now and while Gmail re-wraps the rows.
+ * Nothing to do when the rows keep their shape (a wide list).
+ */
+export function keepListAnchor() {
+  const a = anchor;
+  if (!a || !a.row.isConnected || !shown(a.row) || performance.now() - a.at > FRESH_MS) return;
+  putBack(a);
+  unwatch();
+  let h = a.row.getBoundingClientRect().height;
+  const ro = new ResizeObserver(() => {
+    if (anchor !== a) return unwatch();
+    const now = a.row.getBoundingClientRect().height;
+    if (now === h) return;
+    h = now;
+    putBack(a);
+  });
+  ro.observe(a.row);
+  watching = { ro, timer: setTimeout(unwatch, WATCH_MS) };
 }
