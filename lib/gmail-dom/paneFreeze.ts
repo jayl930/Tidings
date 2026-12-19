@@ -20,7 +20,10 @@ export function freezePane(maxMs = 4000): boolean {
   if (!pane || !main) return false;
   const r = pane.getBoundingClientRect();
   if (r.width < 50 || r.height < 50) return false;
-  const bg = getComputedStyle(pane).backgroundColor;
+  // The pane is see-through: the white behind it is an ancestor's, not the
+  // page's grey (the copy's right edge showed a grey strip, QA Q78).
+  let bg = 'rgba(0, 0, 0, 0)';
+  for (let n: HTMLElement | null = pane; n && /^rgba\(0, 0, 0, 0\)$|^transparent$/.test(bg); n = n.parentElement) bg = getComputedStyle(n).backgroundColor;
   // Gmail's styles for the email hang off its containers: copy their classes, not their contents.
   const wrap = document.createElement('div');
   wrap.id = ID;
@@ -31,7 +34,7 @@ export function freezePane(maxMs = 4000): boolean {
   Object.assign(wrap.style, {
     position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`,
     overflow: 'hidden', zIndex: '3', pointerEvents: 'none', margin: '0', padding: '0',
-    background: bg === 'rgba(0, 0, 0, 0)' ? getComputedStyle(document.body).backgroundColor || '#fff' : bg,
+    background: /^rgba\(0, 0, 0, 0\)$|^transparent$/.test(bg) ? getComputedStyle(document.body).backgroundColor || '#fff' : bg,
   });
   const row = document.createElement('div');
   row.className = pane.parentElement?.className ?? '';
