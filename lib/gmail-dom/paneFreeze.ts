@@ -42,6 +42,7 @@ export function freezePane(maxMs = 4000): boolean {
     el.removeAttribute('tabindex');
     el.removeAttribute('data-thread-perm-id');
   }
+  keepSubjectLook(pane, copy);
   copy.style.width = `${r.width}px`;
   copy.style.height = `${r.height}px`;
   row.append(copy);
@@ -52,6 +53,28 @@ export function freezePane(maxMs = 4000): boolean {
   timer = setTimeout(unfreezePane, maxMs);
   dbg('pane frozen');
   return true;
+}
+
+/*
+ * Our rules for the subject and its label chips (lib/gmail-dom/readTop: the
+ * chips on their own line) hang off div[role="main"], which the copy has
+ * not. The copy put the chips beside the subject and the email 38px higher,
+ * and it came down again when the email was back: during a Refresh while
+ * reading, two jumps (QA Q76, live 2026-12-19). The copy takes their look.
+ */
+function keepSubjectLook(pane: HTMLElement, copy: HTMLElement) {
+  const h = pane.querySelector('h2.hP');
+  const hc = copy.querySelector('h2.hP');
+  if (!h || !hc) return;
+  const pairs: [Element | null, Element | null, string[]][] = [
+    [h.parentElement, hc.parentElement, ['display']],
+    [h.nextElementSibling, hc.nextElementSibling, ['display', 'flex-wrap', 'width', 'max-width', 'margin-top']],
+  ];
+  for (const [real, c, props] of pairs) {
+    if (!(c instanceof HTMLElement) || !real) continue;
+    const cs = getComputedStyle(real);
+    for (const p of props) c.style.setProperty(p, cs.getPropertyValue(p), 'important');
+  }
 }
 
 export function unfreezePane() {
