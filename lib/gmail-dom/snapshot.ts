@@ -351,17 +351,23 @@ export function nextSnapshotBringsBack(key: string, ids: string[]) {
  * scrolled down to the row threw you back to the first row (live 2026-12-18,
  * Q52). The copy shows where the list was, and Gmail's list is put there at the swap.
  */
-let scrollNext: { key: string; top: number; tops: Map<string, number>; at: number } | null = null;
+let scrollNext: { key: string; top: number; tops: Map<string, number>; clip: number; at: number } | null = null;
 let snapScroll = 0;
 /** Before Undo searches again: where the list is scrolled to and where its rows stand. */
 export function nextSnapshotScrolled(key: string) {
-  const top = listScroller()?.scrollTop ?? 0;
+  const sc = listScroller();
+  const top = sc?.scrollTop ?? 0;
   const tops = new Map<string, number>();
-  if (top > 0) for (const r of visibleRows()) {
+  const rows = visibleRows().filter((r) => !r.closest('#gb-snap'));
+  if (top > 0) for (const r of rows) {
     const id = rowId(r);
-    if (id && !r.closest('#gb-snap')) tops.set(id, r.getBoundingClientRect().top);
+    if (id) tops.set(id, r.getBoundingClientRect().top);
   }
-  scrollNext = top > 0 && tops.size ? { key, top, tops, at: Date.now() } : null;
+  // The copy's top edge: where the list's table starts now, or the top of the
+  // area the list scrolls in once the table's top is scrolled out of it.
+  const table = rows[0]?.closest('table');
+  const clip = Math.max(table ? table.getBoundingClientRect().top - (parseFloat(getComputedStyle(table).marginTop) || 0) : 0, sc?.getBoundingClientRect().top ?? 0);
+  scrollNext = top > 0 && tops.size ? { key, top, tops, clip, at: Date.now() } : null;
 }
 /*
  * Where the list is: its scroll and the row Gmail's cursor is on. Refresh
@@ -377,18 +383,29 @@ export function listPlace(): ListPlace | null {
   if (index <= 0 && top <= 0) return null;
   return { top, id: index >= 0 ? rowId(rows[index]!) : null, index };
 }
-/** Put Gmail's list back at `place`: its cursor by Gmail's own j / k, then the scroll. */
-export function restoreListPlace(place: ListPlace, step: (down: boolean) => void) {
+/*
+ * Put Gmail's list back at `place`: its cursor by Gmail's own j / k. Gmail
+ * takes those keys a few at a frame (30 took ~0.3s live) and scrolls the list
+ * after its cursor as it goes, so the copy stays up until the cursor is
+ * there: the returned check says so. Then the scroll (scrollListTo).
+ */
+export function restoreListPlace(place: ListPlace, step: (down: boolean) => void): () => boolean {
   const rows = visibleRows().filter((r) => !r.closest('#gb-snap'));
-  if (!rows.length) return;
-  if (place.index >= 0) {
-    let i = place.id ? rows.findIndex((r) => rowId(r) === place.id) : -1;
-    if (i < 0) i = Math.min(place.index, rows.length - 1);
-    const cur = rows.findIndex((r) => r.classList.contains('btb'));
-    // With no cursor, Gmail's first j puts it on the first row.
-    const n = cur < 0 ? i + 1 : i - cur;
-    for (let k = 0; k < Math.abs(n); k++) step(n > 0);
-  }
+  if (!rows.length || place.index < 0) return () => true;
+  let i = place.id ? rows.findIndex((r) => rowId(r) === place.id) : -1;
+  if (i < 0) i = Math.min(place.index, rows.length - 1);
+  const want = rowId(rows[i]!);
+  const cur = rows.findIndex((r) => r.classList.contains('btb'));
+  // With no cursor, Gmail's first j puts it on the first row.
+  const n = cur < 0 ? i + 1 : i - cur;
+  for (let k = 0; k < Math.abs(n); k++) step(n > 0);
+  return () => {
+    const now = visibleRows().find((r) => !r.closest('#gb-snap') && r.classList.contains('btb'));
+    return !!now && rowId(now) === want;
+  };
+}
+/** The list scrolled back to where `place` had it. */
+export function scrollListTo(place: ListPlace) {
   const sc = listScroller();
   if (sc && place.top > 0) sc.scrollTop = place.top;
   dbg('refresh: list back at row', place.index, 'scrolled', place.top);
@@ -456,7 +473,7 @@ body.gb-snap [gh="tm"] { visibility: hidden !important; }
 export function showSnapshot(
   key: string,
   hash: string,
-  opts: { rise?: boolean; viewAll?: boolean; ids?: string[]; gmail?: boolean } = {},
+  opts: { rise?: boolean; viewAll?: boolean; ids?: string[]; gmail?: boolean; cursor?: string | null } = {},
 ): boolean {
   if (held) return true; // a frozen list stays until it is released
   dropSnapshot(false);
@@ -550,7 +567,8 @@ export function showSnapshot(
   snapScroll = scrolled?.top ?? 0;
   const backRows = back ? [...tbody.children].filter((r) => back.has(rowId(r) ?? '')) : [];
   // Gmail puts its cursor on the first row of a new list; a row back from Undo takes it.
-  (backRows[0] ?? tbody.firstElementChild)?.classList.add('btb');
+  const cursorRow = opts.cursor ? [...tbody.children].find((r) => rowId(r) === opts.cursor) : undefined;
+  (backRows[0] ?? cursorRow ?? tbody.firstElementChild)?.classList.add('btb');
   keepUntil = 0;
   if (backRows.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const first = backRows[0]!;
@@ -561,7 +579,11 @@ export function showSnapshot(
     keepUntil = Date.now() + BACK_IN + 60;
   }
   const m = main.getBoundingClientRect();
-  Object.assign(root.style, { left: `${frame.left}px`, top: `${frame.top}px`, width: `${frame.width}px`, height: `${Math.max(0, m.bottom - frame.top)}px` });
+  // A list scrolled down: the header above it was scrolled away and rows stood
+  // there; the copy starts as high as the list did, or the band under the
+  // toolbar sat empty while Refresh read the inbox (live 2026-12-19).
+  const top = scrolled ? Math.min(frame.top, Math.max(scrolled.clip, 0)) : frame.top;
+  Object.assign(root.style, { left: `${frame.left}px`, top: `${top}px`, width: `${frame.width}px`, height: `${Math.max(0, m.bottom - top)}px` });
   if (opts.rise) root.classList.add('rise');
   document.body.append(root);
   if (scrolled) {
@@ -594,8 +616,14 @@ export function holdSnapshot(on: boolean) {
 
 /** Freeze the list on screen as it is now. False if it can't be copied. */
 export function freezeList(key: string, hash: string, search: boolean, ours = true): boolean {
+  // The copy shows the list as it stands: scrolled where it is, the cursor on its row.
+  const cur = visibleRows().find((r) => !r.closest('#gb-snap') && r.classList.contains('btb'));
+  nextSnapshotScrolled(key);
   const ids = capture(hash, search, ours);
-  if (!ids?.length || !showSnapshot(key, hash, { ids, gmail: !ours })) return false;
+  if (!ids?.length || !showSnapshot(key, hash, { ids, gmail: !ours, cursor: cur ? rowId(cur) : null })) {
+    scrollNext = null;
+    return false;
+  }
   holdSnapshot(true);
   return true;
 }
