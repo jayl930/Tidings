@@ -9,6 +9,7 @@
  */
 import { OFF_KEY, bootSearchHint } from '../lib/gmail-dom/searchHint';
 import { bootPlaceholders } from '../lib/gmail-dom/bootSlot';
+import { bootViewerKeys } from '../lib/keys/viewerKeys';
 
 const READY_ATTR = 'data-gb-ready';
 
@@ -25,6 +26,8 @@ html:not([${READY_ATTR}]) div[role="main"] { visibility: hidden; animation: gb-f
     (document.head ?? document.documentElement).append(st);
     // Gmail's search box: no raw bundle query, no stray placeholder while loading (lib/gmail-dom/searchHint).
     bootSearchHint();
+    // j / k in Gmail's attachment viewer: not Gmail's list behind it (lib/keys/viewerKeys).
+    bootViewerKeys();
     // The panel's place and the on/off button, in the frame Gmail draws their spots (lib/gmail-dom/bootSlot).
     let on = true;
     try {

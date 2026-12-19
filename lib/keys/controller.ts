@@ -255,7 +255,7 @@ export function popupOpen(): boolean {
  * Gmail's attachment viewer is up (?projector=1 in the hash, a full-window
  * [role=dialog].aLF-aPX): every key is the viewer's, none ours.
  */
-const VIEWER_STEP = new Set(['ArrowUp', 'ArrowDown', 'j', 'k']);
+const VIEWER_STEP = new Set(['ArrowUp', 'ArrowDown']);
 export function viewerOpen(): boolean {
   if (/[?&]projector=1/.test(location.hash)) return true;
   // Not shownPopup: the viewer is position: fixed (no offsetParent). Gmail keeps it, hidden, once closed.
@@ -767,10 +767,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    */
   const PANEL_MOVES = new Set(['ArrowUp', 'ArrowDown', 'j', 'k', 'Home', 'End']);
   /*
-   * Gmail's own split list still takes ↓ ↑ j k pressed in its attachment
-   * viewer: the email behind the viewer changed to the next one and was
-   * marked read, while the viewer scrolled its page (live 2026-12-19). Stop
-   * those keys at the viewer, after the viewer's own handling.
+   * Gmail's own split list still takes ↓ ↑ pressed in its attachment viewer:
+   * the email behind the viewer changed to the next one and was marked read,
+   * while the viewer scrolled its page (live 2026-12-19). Stop those keys at
+   * the viewer, after the viewer's own handling. (j k: lib/keys/viewerKeys.)
    */
   const onViewerKey = (e: KeyboardEvent) => {
     if (!e.isTrusted || !VIEWER_STEP.has(e.key) || e.ctrlKey || e.metaKey || e.altKey || !viewerOpen()) return;
