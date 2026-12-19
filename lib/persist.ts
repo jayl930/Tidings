@@ -8,7 +8,7 @@ import type { WxtStorageItem } from 'wxt/utils/storage';
 import { DEFAULT_SETTINGS, type BundleSettings, type RowData } from './bundles/group';
 import { DEFAULT_PREFS, inboxRows, inboxSeenAt, prefs, settings, type UiPrefs } from './state';
 import { accountIndex } from './gmail-dom/nav';
-import { restoreRowCopies, rowCopies, rowCopiesTaken } from './gmail-dom/snapshot';
+import { homeCopies, restoreHomeCopies, restoreRowCopies, rowCopies, rowCopiesTaken } from './gmail-dom/snapshot';
 import { EMAIL, accountFromTitle } from './account';
 
 /** The signed-in address: Gmail's account button, else the tab title. */
@@ -35,8 +35,10 @@ export async function loadAndPersist(account: string) {
   const rItem = storage.defineItem<{ at: number; rows: RowData[] } | null>(`local:inbox:${account}`, { fallback: null });
 
   const cItem = storage.defineItem<{ id: string; html: string }[] | null>(`local:rowcopies:${account}`, { fallback: null });
-  const [s, p, r, c] = await Promise.all([sItem.getValue(), pItem.getValue(), rItem.getValue(), cItem.getValue()]);
+  const hItem = storage.defineItem<{ hash: string; rows: { id: string; html: string }[] } | null>(`local:homecopies:${account}`, { fallback: null });
+  const [s, p, r, c, h] = await Promise.all([sItem.getValue(), pItem.getValue(), rItem.getValue(), cItem.getValue(), hItem.getValue()]);
   if (Array.isArray(c)) restoreRowCopies(c);
+  if (h) restoreHomeCopies(h);
   settings.value = { ...DEFAULT_SETTINGS, ...s };
   prefs.value = { ...DEFAULT_PREFS, ...p };
   if (r && !inboxRows.value.length) {
@@ -61,6 +63,8 @@ export async function loadAndPersist(account: string) {
     ctimer = undefined;
     const list = rowCopies();
     if (list.length) quiet(cItem.setValue(list));
+    const home = homeCopies();
+    if (home) quiet(hItem.setValue(home));
   };
   effect(() => {
     if (!rowCopiesTaken.value) return;
