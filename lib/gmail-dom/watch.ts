@@ -242,6 +242,7 @@ function pollAfterNav() {
   }, 40);
 }
 let rescanTimer: ReturnType<typeof setTimeout> | undefined;
+let reopenTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Gmail is still showing the previous list after a navigation. */
 export function listLoading(): boolean {
@@ -274,6 +275,14 @@ function read() {
   lap('selection');
   // Gmail opened a mail by itself (R1): it never shows, isn't marked read, and goes again.
   const quiet = unwantedReopen() && closeReopened(() => sendPageKey('u', 'KeyU', 85, false, 'body'));
+  // Gmail can bring it back again right after our u, with nothing else
+  // changing on the page after it (dragging a row ticks it, and the drop
+  // unticks it: two re-opens 115ms apart, live 2026-12-19). Look again once
+  // the u settled, so it is closed again instead of showing when the guard ends.
+  if (quiet) {
+    clearTimeout(reopenTimer);
+    reopenTimer = setTimeout(() => rescan(), 450);
+  }
   const { open, held } = holdReader(!quiet && (emailOpen() || paneHoldsEmail()), readerOpen.peek(), () => rescan());
   lap('hold');
   syncEmptyPane(prefs.peek().hideEmptyPane, held, quiet);

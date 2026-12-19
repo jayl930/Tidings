@@ -145,7 +145,13 @@ if(localStorage.getItem('fake-split')&&localStorage.getItem('fake-reopen')){cons
  if(localStorage.getItem('fake-reopen-out')){let last=null,there=false;new MutationObserver(()=>{const h=pane.querySelector('h2.hP');if(h){last=h.getAttribute('data-thread-perm-id');there=!!document.querySelector('#tb [data-thread-id="#'+last+'"]');return}if(!last)return;const now=!!document.querySelector('#tb [data-thread-id="#'+last+'"]');
   if(there&&!now){const id=last;window.__reopens++;setTimeout(()=>{pane.innerHTML='<div class="conv ha"><h2 class="hP" data-thread-perm-id="'+id+'">Again</h2><div class="a3s" style="height:2000px">body</div></div>'},100)}there=now}).observe(document.body,{childList:true,subtree:true})}
  // A right-click on a row (it ticks the row) brings the last email back at once, with the row still ticked (live 2026-12-18, Q29).
- document.addEventListener('contextmenu',e=>{if(!e.target.closest||!e.target.closest('#tb tr.zA')||!was||pane.querySelector('h2.hP'))return;window.__reopens++;setTimeout(()=>{pane.innerHTML='<h2 class="hP">Subject</h2><div class="a3s" style="height:2000px">body</div>'},30)});}
+ document.addEventListener('contextmenu',e=>{if(!e.target.closest||!e.target.closest('#tb tr.zA')||!was||pane.querySelector('h2.hP'))return;window.__reopens++;setTimeout(()=>{pane.innerHTML='<h2 class="hP">Subject</h2><div class="a3s" style="height:2000px">body</div>'},30)});
+ // Dragging a row (Gmail's own mouse drag, no HTML drag events): once the pointer moves it ticks the row and brings the
+ // last email back at once, row still ticked; the drop unticks it (re-open again, above) (live 2026-12-19: 47ms, untick +136ms).
+ let drag=null;document.addEventListener('mousedown',e=>{const r=e.target.closest&&e.target.closest('#tb tr.zA');drag=r?{r,x:e.clientX,y:e.clientY,on:false}:null},true);
+ document.addEventListener('mousemove',e=>{if(!drag||drag.on||!(e.buttons&1)||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;drag.on=true;drag.r.querySelector('[role=checkbox]').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  if(was&&!pane.querySelector('h2.hP')){window.__reopens++;setTimeout(()=>{pane.innerHTML='<h2 class="hP">Subject</h2><div class="a3s" style="height:2000px">body</div>'},45)}},true);
+ document.addEventListener('mouseup',()=>{const d=drag;drag=null;if(d&&d.on)setTimeout(()=>d.r.querySelector('[role=checkbox]').dispatchEvent(new MouseEvent('click',{bubbles:true})),0)},true);}
 // localStorage fake-late-hash = 'armed' (with fake-route-delay): the next list Gmail is sent to comes, then the list
 // before it comes back with its address (replaceState, no hashchange) fake-late-ms later (150), as if Gmail finished the earlier search last (Jay 2026-12-17).
 // localStorage fake-route-keep (ms): the list on screen stays until the new one is drawn this late (Sent, Spam: live 2026-12-18 ~1s).
