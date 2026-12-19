@@ -10,6 +10,7 @@
 import { OFF_KEY, bootSearchHint } from '../lib/gmail-dom/searchHint';
 import { bootPlaceholders } from '../lib/gmail-dom/bootSlot';
 import { bootViewerKeys } from '../lib/keys/viewerKeys';
+import { isGmailApp } from '../lib/gmail-dom/gmailApp';
 
 const READY_ATTR = 'data-gb-ready';
 
@@ -17,6 +18,7 @@ export default defineContentScript({
   matches: ['https://mail.google.com/*'],
   runAt: 'document_start',
   main() {
+    if (!isGmailApp()) return; // not Gmail's app page (lib/gmail-dom/gmailApp)
     const st = document.createElement('style');
     st.id = 'gmail-bundles-first-load';
     st.textContent = `

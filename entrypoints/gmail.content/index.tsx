@@ -34,6 +34,7 @@ import '../../ui/labels/labels.css';
 import { LabelPicker } from '../../ui/labels/LabelPicker';
 import { checkShortcuts, shortcutsOff } from '../../lib/gmail-dom/shortcuts';
 import { installSortRunner } from '../../lib/sort/runner';
+import { isGmailApp } from '../../lib/gmail-dom/gmailApp';
 
 const RAIL_W = 64;
 const SLIDE_MS = 160;
@@ -46,6 +47,8 @@ export default defineContentScript({
   runAt: 'document_idle',
 
   async main(ctx) {
+    // Gmail's app page only: not an email in its own window, print, Chat (lib/gmail-dom/gmailApp).
+    if (!isGmailApp()) return;
     // First of all our key listeners: shortcut letters by key in any input language (ㅣ = l),
     ctx.onInvalidated(installLatinKeys());
     // then, while the label picker is open, every key is its own.
