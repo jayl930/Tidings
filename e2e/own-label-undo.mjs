@@ -23,11 +23,14 @@ await page.waitForTimeout(4500);
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
 await page.waitForTimeout(3500);
 const before = await count();
+// Twice on the same conversation: the second Undo's row stayed out of the list
+// (live 2026-12-19: "already searched again for these", the first Undo's search).
+for (const round of [1, 2]) {
 const target = await page.evaluate(() => { const rows = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent); rows.forEach(r => r.classList.remove('btb')); rows[1].classList.add('btb'); rows[1].tabIndex = -1; rows[1].focus(); return rows[1].querySelector('[name]').getAttribute('name'); });
 await page.keyboard.press('l');
 let p = null;
 for (let i = 0; i < 40 && !(p && p.length); i++) { await page.waitForTimeout(25); p = await pick(); }
-if (!p) console.log('FAIL l did not open the picker');
+if (!p) console.log(`FAIL round ${round}: l did not open the picker`);
 else {
   const ni = p.findIndex(x => x.includes('Newsletters'));
   for (let i = 0; i < ni; i++) await page.keyboard.press('ArrowDown');
@@ -43,11 +46,14 @@ else {
   await page.waitForTimeout(1500);
   const after = await count();
   const undone = await page.evaluate(() => window.__labelUndone ?? []);
-  console.log(target, '| left the list', gone, '| Gmail undid', JSON.stringify(undone), '| row back after', back, 'ms | count', before, '->', mid, '->', after);
-  if (!gone) console.log('FAIL the row did not leave when its label went');
-  if (!undone.includes('Newsletters')) console.log('FAIL Gmail did not undo (no Undo on offer?)');
-  if (back < 0) console.log('FAIL the row did not come back into the list after z');
-  if (after !== before) console.log('FAIL the bundle count is', after, 'not', before, 'after z');
+  console.log(`round ${round}:`, target, '| left the list', gone, '| Gmail undid', JSON.stringify(undone), '| row back after', back, 'ms | count', before, '->', mid, '->', after);
+  if (!gone) console.log(`FAIL round ${round}: the row did not leave when its label went`);
+  if (!undone.includes('Newsletters')) console.log(`FAIL round ${round}: Gmail did not undo (no Undo on offer?)`);
+  if (back < 0) console.log(`FAIL round ${round}: the row did not come back into the list after z`);
+  else if (back > 400) console.log(`FAIL round ${round}: the row came back only after ${back}ms, not at once`);
+  if (after !== before) console.log(`FAIL round ${round}: the bundle count is`, after, 'not', before, 'after z');
+}
+await page.waitForTimeout(1500);
 }
 console.log('errors', JSON.stringify(errs));
 await ctx.close(); process.exit(0);

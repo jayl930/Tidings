@@ -855,6 +855,10 @@ export function undoLabelChange(): string[] | null {
   if (!c) return null;
   noteLabelChange(c.ids, c.label, !c.on);
   lastLabelChange = null;
+  // Each Undo searches again once (researchOnce). Without the time of this
+  // one, a second Undo on the same conversation counted as already searched:
+  // the row came back late, the cursor left on the row below (live 2026-12-19).
+  if (!c.on) for (const id of c.ids) undoneAt.set(id, Date.now());
   return c.on ? [] : c.ids;
 }
 
