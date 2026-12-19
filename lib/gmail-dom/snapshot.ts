@@ -591,7 +591,11 @@ export function showSnapshot(
     const firstBack = backRows[0] ? [...tbody.children].indexOf(backRows[0]) : Infinity;
     const anchor = [...tbody.children].find((r, i) => i < firstBack && scrolled.tops.has(rowId(r) ?? '')) ?? [...tbody.children].find((r) => scrolled.tops.has(rowId(r) ?? ''));
     const dy = anchor ? scrolled.tops.get(rowId(anchor)!)! - anchor.getBoundingClientRect().top : 0;
-    if (Math.abs(dy) > 0.5) (root.firstElementChild as HTMLElement | null)?.style.setProperty('transform', `translateY(${Math.round(dy)}px)`);
+    // The table moves, not the outer box: Gmail's own scroller is among the
+    // copied containers (div.Nu, overflow auto, as tall as the screen), and
+    // moving it up 810px left only its last 10px on screen: a blank list for
+    // all of Refresh in a bundle scrolled down (live 2026-12-19, 1.0.297).
+    if (Math.abs(dy) > 0.5) root.querySelector<HTMLElement>('table')?.style.setProperty('transform', `translateY(${Math.round(dy)}px)`);
   }
   // Measured before the first paint, so the rows below start where they were.
   if (backRows.length && keepUntil) root.style.setProperty('--gb-room', `${-Math.round(backRows[0]!.getBoundingClientRect().height * backRows.length)}px`);
