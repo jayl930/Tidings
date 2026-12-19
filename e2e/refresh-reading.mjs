@@ -28,7 +28,12 @@ await page.evaluate(() => {
     const real = document.querySelector('div[role=main] .Nu.S3 h2.hP');
     const copy = document.getElementById('gb-pane-freeze');
     const realShown = !!real && real.getBoundingClientRect().width > 0;
-    window.__s.push([Math.round(performance.now() - t0), realShown || !!copy, location.hash]);
+    // The list's copy stays beside the email: none of it under the email's copy.
+    const snap = document.getElementById('gb-snap');
+    let over = 0;
+    // (Gmail's rows fill the copy's width; the fake's don't: the copy's box itself.)
+    if (snap && copy && snap.getBoundingClientRect().right > copy.getBoundingClientRect().left + 2) over = 1;
+    window.__s.push([Math.round(performance.now() - t0), realShown || !!copy, location.hash, over]);
   });
   ro.observe(probe);
   const loop = () => { f ^= 1; probe.style.width = 1 + f + 'px'; if (performance.now() - t0 < 7000) requestAnimationFrame(loop); else ro.disconnect(); };
@@ -40,6 +45,9 @@ await page.waitForTimeout(7500);
 const s = await page.evaluate(() => window.__s);
 const went = s.some(([, , h]) => /^#inbox/.test(h));
 const gap = s.filter(([, shown]) => !shown).length;
+const under = s.filter(([, , , over]) => over > 0).length;
+console.log('frames with list rows under the email copy', under);
+if (under) console.log('FAIL the list copy is drawn full width under the email');
 const end = await page.evaluate(() => ({ subject: document.querySelector('div[role=main] .Nu.S3 h2.hP')?.textContent ?? null, copy: !!document.getElementById('gb-pane-freeze'), hash: location.hash }));
 console.log('reading', subject, 'read went to the inbox pages', went, 'frames without the email', gap, 'of', s.length, 'at the end', JSON.stringify(end));
 if (!subject) console.log('FAIL no email opened to start with');
