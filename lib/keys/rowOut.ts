@@ -6,7 +6,7 @@
  */
 import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
-import { coverToolbar } from '../gmail-dom/snapshot';
+import { coverToolbar, coverToolbarPlain } from '../gmail-dom/snapshot';
 import { noteRowsOut } from '../gmail-dom/reader';
 
 // Attributes, not classes: Gmail rewrites a row's className when it ticks it.
@@ -129,6 +129,39 @@ function holdToolbar(row: HTMLElement) {
   });
 }
 
+/*
+ * Every ticked row on the page is on its way out: the list shows no tick, so
+ * the toolbar is Gmail's plain one until Gmail drops them (QA Q74). A row
+ * ticked again, still in the list, and it is Gmail's bulk toolbar at once.
+ */
+let plainOff: (() => void) | null = null;
+function plainToolbarWhileOut() {
+  if (plainOff) return;
+  const ticked = () => [...document.querySelectorAll<HTMLElement>('div[role="main"]:not([id]) tr.zA')].filter(tickedRow);
+  const t = ticked();
+  if (!t.length || !t.every(isOut)) return;
+  const off = coverToolbarPlain();
+  if (!off) return;
+  plainOff = off;
+  dbg('row out: plain toolbar while Gmail drops the ticked rows');
+  const t0 = performance.now();
+  const poll = () => {
+    const now = ticked();
+    if (now.length && now.every(isOut) && performance.now() - t0 < 4000) {
+      setTimeout(poll, 30);
+      return;
+    }
+    // Two frames, so Gmail's own toolbar is painted before the copy goes.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        plainOff?.();
+        plainOff = null;
+      }),
+    );
+  };
+  setTimeout(poll, 30);
+}
+
 /** A row sliding out or slid out, that Gmail hasn't taken away yet. */
 export const isOut = (r: Element) => r.hasAttribute(OUT);
 
@@ -187,6 +220,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
   row.setAttribute(OUT, '');
   pending.add(row);
   const tbody = row.parentElement;
+  plainToolbarWhileOut();
   // Before the observer below, so a redrawn row is known as one when it looks.
   carryReplacements(tbody);
   // Gmail takes a deleted row out at once (~50ms), before our fade is done,
@@ -320,6 +354,7 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
     r.setAttribute(OUT, '');
     pending.add(r);
   }
+  plainToolbarWhileOut();
   carryReplacements(rows[0]?.parentElement ?? null);
   setTimeout(() => {
     rows = rows.map(current);
