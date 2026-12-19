@@ -63,6 +63,8 @@ export function unfreezePane() {
 }
 
 export const paneFrozen = () => !!cover;
+/** The still copy's content, to move it as the email it stands for. */
+export const frozenContent = (): HTMLElement | null => (cover?.firstElementChild as HTMLElement | null) ?? null;
 
 /*
  * A click on another row while an email is open in the split pane: Gmail
