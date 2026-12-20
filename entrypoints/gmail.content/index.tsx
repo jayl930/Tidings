@@ -489,8 +489,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     // hides the list, and the header must go then (it sat on the email's toolbar).
     if (shownKey.peek() !== null && (snapshotUp() || toolbarCovered()) && !emailOpen()) park();
   });
-  const stopWatch = watchGmail(() => {
-    if (!live) return;
+  const checkTheme = () => {
     const d = gmailIsDark();
     if (d !== dark.value) dark.value = d;
     if (document.body.classList.contains('gb-dark') !== d) {
@@ -501,10 +500,32 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
         /* storage blocked */
       }
     }
+  };
+  const stopWatch = watchGmail(() => {
+    if (!live) return;
+    checkTheme();
     if (!host.isConnected) place();
     placeHeader();
   });
   undo.push(stopWatch);
+  // Gmail changes its theme by swapping a style element in <head> (and a body
+  // class): nothing in the list changes, so the check above never ran and the
+  // panel kept the old theme (dark text on dark, or light on light) until the
+  // next click in Gmail (live 2026-12-20).
+  let themeFrame = 0;
+  const themeWatch = new MutationObserver(() => {
+    if (themeFrame) return;
+    themeFrame = requestAnimationFrame(() => {
+      themeFrame = 0;
+      if (live) checkTheme();
+    });
+  });
+  themeWatch.observe(document.head, { childList: true, subtree: true, characterData: true });
+  themeWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  undo.push(() => {
+    themeWatch.disconnect();
+    cancelAnimationFrame(themeFrame);
+  });
   // Gmail opens on its plain inbox; land on Home instead.
   // Turning bundles on from the plain inbox lands there too, once the panel has opened.
   if (open) {
