@@ -6,7 +6,7 @@
  */
 import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
-import { coverToolbar, coverToolbarPlain } from '../gmail-dom/snapshot';
+import { coverToolbar, coverToolbarPlain, listScroller, listViewTop } from '../gmail-dom/snapshot';
 import { noteRowsOut } from '../gmail-dom/reader';
 import { isTicked, lookUnticked } from '../gmail-dom/quietTick';
 
@@ -401,7 +401,17 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
  * the rows below make room.
  */
 export function rowBackIn(row: HTMLElement) {
-  if (reduced() || !row.isConnected) return;
+  if (!row.isConnected) return;
+  // The browser keeps the rows in view where they were (scroll anchoring):
+  // a row put back right above the first row in view went in above the view,
+  // the cursor on a row nobody could see (no split, z after e on the top row
+  // in view, live 2026-12-20, Q94). The list scrolls up to show it.
+  const sc = listScroller();
+  if (sc?.contains(row)) {
+    const edge = listViewTop(sc), t = row.getBoundingClientRect().top;
+    if (t < edge - 1) sc.scrollTop -= Math.ceil(edge - t);
+  }
+  if (reduced()) return;
   const r0 = row.getBoundingClientRect();
   const below = [...(row.parentElement?.children ?? [])].filter(
     (r): r is HTMLElement => r !== row && r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top > r0.top,
