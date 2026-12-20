@@ -311,6 +311,20 @@ await page.waitForTimeout(700);
 const after = await where();
 if (!(after.archive?.l >= after.pane.l) || !near(after.archive?.t, w0.archive.t)) console.log(`FAIL after ↓ the actions should be back on the toolbar line over the email (${JSON.stringify(after.archive)})`);
 
+// Gmail's dark themes: its icons are white (for its dark toolbar) but the email stays white
+// (live 2026-12-20: the actions over the email vanished). Over the email they go dark; Select stays.
+const dark = await page.evaluate(() => {
+  document.body.classList.add('gb-dark');
+  const f = (el) => (el ? getComputedStyle(el).filter : null);
+  const r = { acts: f(document.querySelector('div[role=main] .G-atb [act="7"]')?.parentElement), select: f(document.querySelector('div[role=main] .G-atb .G-tF > :first-child')) };
+  document.body.classList.remove('gb-dark');
+  r.light = f(document.querySelector('div[role=main] .G-atb [act="7"]')?.parentElement);
+  return r;
+});
+console.log('dark', JSON.stringify(dark));
+if (!/brightness\(0\)/.test(dark.acts || '')) console.log('FAIL in a dark theme the actions over the email should be drawn dark');
+if (dark.select !== 'none' || dark.light !== 'none') console.log('FAIL Select (over the dark list) and the light theme should keep Gmail’s icons');
+
 // Close: Gmail's layout again, the toolbar items fade back.
 const frames2 = sample(700);
 await page.keyboard.press('ArrowLeft');
