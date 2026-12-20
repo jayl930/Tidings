@@ -39,6 +39,26 @@ export function isInboxView(h = location.hash): boolean {
   return inboxTab(h) !== null;
 }
 
+/*
+ * Gmail's sectioned inbox types (Important first, Unread first, Starred
+ * first, Priority Inbox, Multiple Inboxes): #inbox shows a few sections, each
+ * with its first rows and its own pager ("1–3 of 3", then "1–10 of 147"). It
+ * is not a page of the inbox: read as one, the panel took the first
+ * section's 3 as the whole inbox and every other bundle left it (live
+ * 2026-12-20, Important first). The inbox is read from its search instead.
+ */
+export function inboxSectioned(): boolean {
+  const main = [...document.querySelectorAll<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)')].find((m) => m.offsetParent !== null);
+  if (!main) return false;
+  return [...main.querySelectorAll('.ae4')].filter((s) => s.querySelector('tr.zA') && (s as HTMLElement).offsetParent !== null).length > 1;
+}
+
+/** The whole inbox as Gmail's search lists it, in pages, whatever the inbox type. */
+export const INBOX_SEARCH = '#search/in%3Ainbox';
+export function isInboxSearch(h = location.hash): boolean {
+  return /^#search\/in:inbox(\/p\d+)?$/.test(normHash(listHash(h)));
+}
+
 /** Gmail's inbox category tabs (Primary is #inbox). */
 export const CATEGORY_TABS = ['social', 'promotions', 'updates', 'forums'] as const;
 
@@ -326,7 +346,10 @@ function read() {
     allKey.value = now ? null : allKeyForHash();
     if (stale) return; // still the previous list: wait for Gmail
     if (key && !open && rowsVisible) bundleSig = viewSig();
-    if (isInboxView() && rowsVisible) {
+    if (isInboxView() && rowsVisible && inboxSectioned()) {
+      // A few rows of each section: known ones updated, new ones taken in, none dropped.
+      upsertInbox();
+    } else if ((isInboxView() || isInboxSearch()) && rowsVisible) {
       const rows = mergePage(readVisibleRows().map(strip).map(withLabelChanges));
       if (JSON.stringify(rows) !== JSON.stringify(inboxRows.value)) inboxRows.value = rows;
       pruneIncluded(rows);
@@ -998,7 +1021,41 @@ function upsertInbox() {
  * replace page 1). When page 1 holds the whole inbox, the rest is dropped.
  */
 const pageIds = new Map<string, string[]>();
-const pageKey = (tab: string, p: number) => `${CATEGORY_TABS.indexOf(tab as never) + 1}|${String(p).padStart(4, '0')}`;
+/** The inbox's search pages: every category at once, whatever the inbox type. */
+const SEARCH_TAB = '*';
+const pageKey = (tab: string, p: number) => `${tab === SEARCH_TAB ? 9 : CATEGORY_TABS.indexOf(tab as never) + 1}|${String(p).padStart(4, '0')}`;
+
+/*
+ * A Refresh that reads every page of the inbox knows all of it: a
+ * conversation on none of them is no longer in the inbox. Kept, it stayed
+ * counted for good (live 2026-12-20: mail read from category pages that
+ * were not inbox tabs stayed in the bundles after the next full Refresh).
+ */
+let readIds: Set<string> | null = null;
+let readShort = false;
+export function inboxReadStart(): void {
+  readIds = new Set();
+  readShort = false;
+  // The page on screen may not be read again (nothing changes on it): its rows count as read.
+  if ((isInboxView() || isInboxSearch()) && !inboxSectioned()) for (const r of readVisibleRows()) if (r.id) readIds.add(r.id);
+}
+/** The pages were all read (`complete`): the inbox is what they held. */
+export function inboxReadEnd(complete: boolean): void {
+  const ids = readIds;
+  readIds = null;
+  if (!ids) return;
+  // A page that held fewer rows than its pager said may have been read before Gmail drew it all.
+  if (!complete || readShort || !ids.size) return dbg('scan: inbox not pruned', complete, readShort, ids.size);
+  const rows = inboxRows.peek();
+  const keep = rows.filter((r) => !r.id || ids.has(r.id));
+  for (const [n, list] of pageIds) pageIds.set(n, list.filter((id) => ids.has(id)));
+  // Every page read: the panel counts the inbox itself (Gmail's "of N" is an estimate).
+  const t = inboxTotal.peek();
+  if (t && t.total !== keep.length) inboxTotal.value = { ...t, total: keep.length };
+  if (keep.length === rows.length) return;
+  dbg('scan: on no inbox page, dropped', rows.length - keep.length);
+  inboxRows.value = keep;
+}
 
 function pageNumber(): number {
   const m = listHash().match(/\/p(\d+)$/);
@@ -1051,8 +1108,13 @@ let allPagesRead = false;
 
 function mergePage(rows: RowData[]): RowData[] {
   const p = pageNumber();
-  const tab = inboxTab() ?? '';
-  const pager = tab === '' ? readPager() : null;
+  const search = isInboxSearch();
+  const tab = search ? SEARCH_TAB : inboxTab() ?? '';
+  const pager = tab === '' || search ? readPager() : null;
+  if (readIds) {
+    for (const r of rows) if (r.id) readIds.add(r.id);
+    if (pager && rows.length !== pager.last - pager.first + 1) readShort = true;
+  }
   if (pager) {
     const pageSize = p === 1 ? Math.max(rows.length, pager.last - pager.first + 1) : inboxTotal.peek()?.pageSize ?? 50;
     // A later page that isn't full is the inbox's last.
@@ -1079,12 +1141,13 @@ function mergePage(rows: RowData[]): RowData[] {
   );
   if (left.size) dbg('left the inbox elsewhere', left.size);
   const whole = p === 1 && (pager ? pager.total !== null && pager.total <= rows.length : rows.length < 50);
-  // One page holds this whole tab: its other pages go (other tabs stay).
-  if (whole) for (const n of [...pageIds.keys()]) if (n.startsWith(k.split('|')[0] + '|')) pageIds.delete(n);
+  // One page holds this whole tab: its other pages go (other tabs stay). The search's holds every tab.
+  if (whole) for (const n of [...pageIds.keys()]) if (search || n.startsWith(k.split('|')[0] + '|')) pageIds.delete(n);
   // Pages are read at different times: a conversation belongs to the page it was last seen on.
   for (const [n, list] of pageIds) if (n !== k) pageIds.set(n, list.filter((id) => !here.has(id)));
   pageIds.set(k, ids);
-  if (whole && pageIds.size === 1) return rows;
+  // With category tabs a tab is only part of the inbox: never all of it.
+  if (whole && pageIds.size === 1 && (search || !inboxHasTabs())) return rows;
   const known = new Map(inboxRows.peek().map((r) => [r.id, r]));
   for (const r of rows) known.set(r.id, r);
   const out: RowData[] = [];
@@ -1101,7 +1164,7 @@ function mergePage(rows: RowData[]): RowData[] {
   // Found by bundle searches, on no page read yet.
   for (const r of inboxRows.peek()) if (r.id && !used.has(r.id) && !left.has(r.id)) out.push(r);
   const t = inboxTotal.peek();
-  if (allPagesRead && tab === '' && t && t.total !== out.length) inboxTotal.value = { ...t, total: out.length };
+  if (allPagesRead && (tab === '' || search) && t && t.total !== out.length) inboxTotal.value = { ...t, total: out.length };
   return out;
 }
 

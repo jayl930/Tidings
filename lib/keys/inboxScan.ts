@@ -6,7 +6,7 @@
  */
 import { cleanHash, goOwn, onUserNav, pendingKey } from '../gmail-dom/nav';
 import { visibleRows } from '../gmail-dom/selectors';
-import { CATEGORY_TABS, inboxHasTabs, inboxTab, isInboxView, listHash, listLoading } from '../gmail-dom/watch';
+import { INBOX_SEARCH, inboxHasTabs, inboxReadEnd, inboxReadStart, inboxSectioned, inboxTab, isInboxSearch, isInboxView, listHash, listLoading } from '../gmail-dom/watch';
 import { activeKey, allKey, heldView, inboxTotal, resortAfterRefresh, scanning, shownKey } from '../state';
 import { endHandOff, handOffToSnapshot, rowsIn, rowsOut, setNoteText, showNote, until, wait } from './bundleArchive';
 import { dropSnapshot, freezeList, holdSnapshot, listPlace, restoreListPlace, scrollListTo, snapshotHereOnce, snapshotUp, type ListPlace } from '../gmail-dom/snapshot';
@@ -106,12 +106,13 @@ const onPage = (p: number) => () => {
   return ok && !listLoading() && visibleRows().length > 0;
 };
 
-/** A category tab's page `p` is on screen (or Gmail says it is empty). */
-const onTab = (tab: string, p: number) => () => {
+/** Page `p` of the inbox's search is on screen (or Gmail says it is empty). */
+const onSearchPage = (p: number) => () => {
   const h = listHash();
-  const ok = inboxTab(h) === tab && (p === 1 ? !/\/p\d+$/.test(h) : h.endsWith(`/p${p}`));
+  const ok = isInboxSearch(h) && (p === 1 ? !/\/p\d+$/.test(h) : h.endsWith(`/p${p}`));
   return ok && !listLoading() && (visibleRows().length > 0 || !!document.querySelector('div[role="main"] td.TC'));
 };
+
 
 /** Gmail's own refresh button above the list (div[act="20"], verified 2026-12-07). */
 function clickGmailRefresh(): boolean {
@@ -144,7 +145,7 @@ function syncAnswered() {
 const listSig = () => visibleRows().map((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') + (r.classList.contains('zE') ? 'u' : '')).join('|');
 
 /** A hash the page read goes to itself: the inbox pages and its tabs. */
-const scanHash = (h: string) => /^#inbox(\/p\d+)?$/.test(h) || /^#category\/[^/]+(\/p\d+)?$/.test(h);
+const scanHash = (h: string) => /^#inbox(\/p\d+)?$/.test(h) || /^#category\/[^/]+(\/p\d+)?$/.test(h) || isInboxSearch(h);
 
 /** Stops the page read that is running, if any: the user went somewhere. */
 let stopScan: (() => void) | null = null;
@@ -271,6 +272,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
       opts.sync.stop();
     }
     if (stopped) return null;
+    inboxReadStart();
     if (!onPage(1)()) {
       step('#inbox');
       if (!(await until(() => stopped || onPage(1)(), 6000)) || stopped) return null;
@@ -287,6 +289,21 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
       } else answered.stop();
     }
     if (stopped) return null;
+    // A sectioned inbox (Important first...) is not a page of the inbox, and
+    // with category tabs each tab holds only part of it: its search holds all
+    // of it. Category pages read one by one included the tabs Gmail did not
+    // show, and those list mail outside the inbox (live 2026-12-20: 2.ko_biz
+    // counted 896 with Promotions and Social on).
+    const sections = inboxSectioned() || inboxHasTabs();
+    const pageHash = (p: number) => (sections ? (p === 1 ? INBOX_SEARCH : `${INBOX_SEARCH}/p${p}`) : `#inbox/p${p}`);
+    const isPage = (p: number) => (sections ? onSearchPage(p) : onPage(p));
+    let complete = true;
+    if (sections) {
+      dbg('scan: sectioned inbox or tabs, reading its search');
+      await hide('Refreshing bundles…');
+      step(pageHash(1));
+      if (!(await until(() => stopped || isPage(1)(), 8000)) || stopped) return null;
+    }
     await wait(60); // let the panel read page 1 and Gmail's pager
     if (stopped) return null;
     const t = inboxTotal.peek();
@@ -297,32 +314,21 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
       await hide(`Reading inbox page 2${t?.total != null ? ` of ${pages}` : ''}…`);
       for (let p = 2; p <= pages && !stopped; p++) {
         setNoteText(`Reading inbox page ${p}${t?.total != null ? ` of ${pages}` : ''}…`);
-        step(`#inbox/p${p}`);
-        if (!(await until(() => stopped || onPage(p)(), 8000)) || stopped) break;
+        step(pageHash(p));
+        if (!(await until(() => stopped || isPage(p)(), 8000)) || stopped) {
+          complete = false;
+          break;
+        }
         await wait(150);
         if (stopped) break;
         read = p;
         // "of many": stop at the first page that isn't full.
         if (visibleRows().length < size) break;
-      }
-    }
-    // Inbox tabs: Primary was the inbox above; each other tab lists only its own mail.
-    if (inboxHasTabs() && !stopped) {
-      for (const tab of CATEGORY_TABS) {
-        await hide(`Reading ${tab}…`);
-        setNoteText(`Reading ${tab}…`);
-        for (let p = 1; p <= MAX_PAGES && !stopped; p++) {
-          step(p === 1 ? `#category/${tab}` : `#category/${tab}/p${p}`);
-          if (!(await until(() => stopped || onTab(tab, p)(), 4000)) || stopped) break;
-          await wait(150);
-          if (stopped) break;
-          read++;
-          if (visibleRows().length < size) break;
-        }
-        if (stopped) break;
+        if (p === MAX_PAGES) complete = false; // more pages than read
       }
     }
     if (stopped) return null;
+    inboxReadEnd(complete);
     dbg('scan: read pages', read, opts.refresh ? '(refresh)' : '');
     if (location.hash !== back) {
       step(back);
@@ -335,6 +341,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
     }
     return stopped ? null : read;
   } finally {
+    inboxReadEnd(false); // stopped or failed on the way: nothing pruned (a no-op after the read's own end)
     window.removeEventListener('hashchange', onHash);
     window.removeEventListener('click', onPick, true);
     opts.sync?.stop();
