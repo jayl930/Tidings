@@ -4,7 +4,9 @@
 // table's, far above the screen: the copy drew rows over the bundle's header
 // and the toolbar for ~3s (QA Q93, live 2026-12-20). Now, every frame, the
 // copy starts no higher than the box the list scrolls in, and its rows stand
-// where Gmail's stood before z.
+// where Gmail's stood before z. Live, that box starts under the bundle's
+// header and the list toolbar (they stand over its top): the copy starts
+// under the toolbar too, or its rows covered the toolbar.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -30,6 +32,15 @@ const live = () => page.evaluate(() => {
 const SC = `window.__sc = () => { let e = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].find(r => r.offsetParent)?.parentElement; while (e && e !== document.body) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) return e; e = e.parentElement; } return null; }`;
 await page.evaluate(SC);
 await page.evaluate(() => { const sc = window.__sc(); if (sc) sc.scrollTop = 400; });
+// Gmail's list toolbar, over the top of the box the list scrolls in (as live).
+await page.evaluate(() => {
+  const r = window.__sc().getBoundingClientRect();
+  const t = document.createElement('div');
+  t.className = 'G-atb';
+  t.setAttribute('gh', 'tm');
+  t.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:38px;background:#fff;z-index:1`;
+  document.querySelector('div[role=main]:not(#gb-snap)').prepend(t);
+});
 await page.waitForTimeout(300);
 const pick = await page.evaluate(() => {
   const rows = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent);
@@ -43,6 +54,9 @@ await page.waitForTimeout(1200);
 const before = await live();
 await page.keyboard.press('e');
 await page.waitForTimeout(1500);
+const barNow = await page.evaluate(() => { const r = document.querySelector('div[role=main]:not(#gb-snap) [gh=tm]').getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), Math.round(r.left), Math.round(r.width)]; });
+// Its bottom as it stands at z (the panel restyles Gmail's toolbar).
+const barBottom = barNow[1];
 before.atZ = await page.evaluate((id) => { window.__above = id; const r = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].find(x => x.offsetParent && x.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') === id); return r ? Math.round(r.getBoundingClientRect().top) : null; }, before.above);
 await page.evaluate(() => {
   const probe = document.createElement('div');
@@ -63,12 +77,13 @@ await page.keyboard.press('z');
 await page.waitForTimeout(4000);
 const f = await page.evaluate(() => window.__f);
 const up = f.filter(x => x.snap !== null);
-const high = up.filter(x => x.snap < before.scTop - 1);
+const high = up.filter(x => x.snap < barBottom - 1);
 const off = up.filter(x => x.a !== null && Math.abs(x.a - before.atZ) > 1);
-console.log(JSON.stringify({ off: off.length, offFirst: off[0], pick, before, frames: f.length, copy: up.length, high: high.length, first: high[0] }));
+console.log(JSON.stringify({ barBottom, off: off.length, offFirst: off[0], pick, before, frames: f.length, copy: up.length, high: high.length, first: high[0] }));
 if (!before.scroll) console.log('FAIL the list was not scrolled (test did not reach the case)');
+if (barBottom <= before.scTop + 1) console.log('FAIL the toolbar did not stand over the list\'s box (test did not reach the case)');
 if (!up.length) console.log('FAIL no list copy while the bundle searched again (test did not reach the case)');
-if (high.length) console.log(`FAIL the copy started above the list in ${high.length} frames (${high[0].snap} vs ${before.scTop}): over the header`);
+if (high.length) console.log(`FAIL the copy started above the list in ${high.length} frames (${high[0].snap} vs ${barBottom}): over the toolbar`);
 if (!before.above || !up.some(x => x.a !== null)) console.log('FAIL the row above the email was not in the copy');
 if (off.length) console.log(`FAIL the row above the email moved in the copy in ${off.length} frames (${off[0].a} vs ${before.atZ})`);
 if (errs.length) console.log('FAIL errors', errs);

@@ -501,7 +501,17 @@ export function nextSnapshotScrolled(key: string) {
   // The copy's top edge: where the list's table starts now, or the top of the
   // area the list scrolls in once the table's top is scrolled out of it.
   const table = rows[0]?.closest('table');
-  const clip = Math.max(table ? table.getBoundingClientRect().top - (parseFloat(getComputedStyle(table).marginTop) || 0) : 0, sc?.getBoundingClientRect().top ?? 0);
+  let clip = Math.max(table ? table.getBoundingClientRect().top - (parseFloat(getComputedStyle(table).marginTop) || 0) : 0, sc?.getBoundingClientRect().top ?? 0);
+  // Beside an open email Gmail's list scrolls in a box that starts under the
+  // bundle's header and the toolbar (they stand over its top, live 2026-12-20:
+  // box at 64px, toolbar 124-162px): the copy starts under the toolbar, or its
+  // rows covered the toolbar for all of Undo (Q93).
+  const bar = [...document.querySelectorAll<HTMLElement>('[gh="tm"]')].find((e) => !e.closest('#gb-snap, #gb-snap-tb') && e.getBoundingClientRect().height > 0);
+  const sb = sc?.getBoundingClientRect();
+  if (bar && sb && !sc!.contains(bar)) {
+    const b = bar.getBoundingClientRect();
+    if (b.bottom > clip && b.bottom < sb.bottom && b.left < sb.right && b.right > sb.left) clip = b.bottom;
+  }
   scrollNext = top > 0 && tops.size ? { key, top, tops, clip, at: Date.now() } : null;
 }
 /*
