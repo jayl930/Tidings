@@ -12,6 +12,7 @@ import { HOME_KEY, NO_LABEL_KEY } from '../bundles/group';
 import { homeSectionsOn, installHomeStyle } from '../home/view';
 import { activeKey, allKey, inboxRows, settings } from '../state';
 import { visibleRows } from './selectors';
+import { keepThemeVars } from './themeVars';
 import { dbg } from '../debug';
 import { signal } from '@preact/signals';
 
@@ -314,6 +315,7 @@ function toolbarCopy(n: number, total: number): HTMLElement | null {
     ts[2]!.textContent = String(total);
   } else el.querySelector<HTMLElement>('.Dj')?.style.setProperty('visibility', 'hidden');
   root.append(el);
+  keepThemeVars(root);
   return root;
 }
 /*
@@ -368,6 +370,7 @@ function liveToolbarCopy(): HTMLElement | null {
   root.style.setProperty('overflow', 'visible', 'important');
   el.style.setProperty('margin', `${m(cs.marginTop)}px ${m(cs.marginRight)}px ${m(cs.marginBottom)}px ${m(cs.marginLeft)}px`, 'important');
   root.append(el);
+  keepThemeVars(root, main);
   return root;
 }
 
@@ -444,6 +447,7 @@ function putCover(main: HTMLElement, tm: HTMLElement, el: HTMLElement): () => vo
     height: `${r.height + m(cs.marginTop) + m(cs.marginBottom)}px`,
   });
   root.append(el);
+  keepThemeVars(root, main);
   document.body.append(root);
   document.body.classList.add(COVER);
   covers++;
@@ -783,6 +787,7 @@ export function showSnapshot(
   const top = scrolled ? (once ? Math.max(scrolled.clip, 0) : Math.min(frame.top, Math.max(scrolled.clip, 0))) : frame.top;
   Object.assign(root.style, { left: `${frame.left}px`, top: `${top}px`, width: `${frame.width}px`, height: `${Math.max(0, bottom - top)}px` });
   if (opts.rise) root.classList.add('rise');
+  keepThemeVars(root);
   document.body.append(root);
   if (around) {
     // Gmail's boxes above the rows came along: the copy starts higher, its table where the list's is.

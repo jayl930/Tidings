@@ -7,6 +7,7 @@
  */
 import { dbg } from '../debug';
 import { shownEmailPane } from './reader';
+import { keepThemeVars } from './themeVars';
 
 const ID = 'gb-pane-freeze';
 let cover: HTMLElement | null = null;
@@ -50,6 +51,7 @@ export function freezePane(maxMs = 4000): boolean {
   copy.style.height = `${r.height}px`;
   row.append(copy);
   wrap.append(row);
+  keepThemeVars(wrap, main);
   document.body.append(wrap);
   copy.scrollTop = pane.scrollTop; // the pane is its own scroller
   cover = wrap;
