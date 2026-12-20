@@ -29,7 +29,7 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
   const ro = new ResizeObserver(() => {
     const snap = document.getElementById('gb-snap');
     const rows = snap ? [...snap.querySelectorAll('tr.zA')] : [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent && r.style.display !== 'none');
-    f.push({ t: Math.round(performance.now() - t0), snap: !!snap, names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')), cur: rows.find(r => r.classList.contains('btb'))?.querySelector('[name]')?.getAttribute('name') });
+    f.push({ t: Math.round(performance.now() - t0), snap: !!snap, names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')), cur: rows.find(r => r.classList.contains('btb'))?.querySelector('[name]')?.getAttribute('name'), ticked: rows.filter(r => /255, 0, 0/.test(getComputedStyle(r.querySelector('[role=checkbox]') ?? r).backgroundImage)).map(r => r.querySelector('[name]')?.getAttribute('name')) });
   });
   ro.observe(probe);
   let n = 0;
@@ -82,6 +82,8 @@ if (!gone2) console.log('FAIL round 2: e did not archive the row');
 if (missing2.length) console.log(`FAIL round 2: the conversation Gmail put back left the screen again (${missing2[0]}-${missing2.at(-1)}ms, ${missing2.length} frames)`);
 if (end2.names[end2.cur] !== name2) console.log(`FAIL round 2: Gmail's cursor is on ${end2.names[end2.cur]}, not on the conversation back`);
 if (end2.names.length !== start2.names.length) console.log(`FAIL round 2: ${end2.names.length} rows, not ${start2.names.length}`);
+const tick2 = f2.filter((x) => x.ticked.length).map((x) => x.t);
+if (tick2.length) console.log(`FAIL round 2: the conversation back from Undo looked ticked (${tick2[0]}-${tick2.at(-1)}ms, ${tick2.length} frames)`);
 
 // 3. Gmail puts it back, ticks it a moment later and leaves it so, its cursor
 // on the row below (live 1.0.322): the row comes back unticked, the cursor on it.
@@ -91,8 +93,11 @@ await page.evaluate(() => { window.__outName = null; });
 await page.keyboard.press('e');
 await page.waitForTimeout(1200);
 const name3 = await page.evaluate(() => window.__outName);
+const rec3 = sample(4500);
 await page.keyboard.press('z');
-await page.waitForTimeout(4500);
+const f3 = await rec3;
+const tick3 = f3.filter((x) => x.ticked.length).map((x) => x.t);
+if (tick3.length) console.log(`FAIL round 3: the conversation back from Undo looked ticked (${tick3[0]}-${tick3.at(-1)}ms, ${tick3.length} frames)`);
 const end3 = await page.evaluate(() => {
   const rows = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent && r.style.display !== 'none' && !r.hasAttribute('data-gb-out'));
   const r = rows.find(r => r.querySelector('[name]')?.getAttribute('name') === window.__outName);
