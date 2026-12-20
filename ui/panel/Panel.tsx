@@ -5,6 +5,7 @@ import type { Bundle } from '../../lib/bundles/group';
 import { endPreview, go, goBundle, pendingKey, previewBundle, searchHash } from '../../lib/gmail-dom/nav';
 import { openCompose } from '../../lib/gmail-dom/compose';
 import { focusGmailList } from '../../lib/keys/controller';
+import { afterReplySaved } from '../../lib/keys/replyDraft';
 import { archiveBundle, deleteBundle, onBackToCleared } from '../../lib/keys/bundleArchive';
 import { labelWhatIsShown } from '../../lib/keys/labelPicker';
 import { isGoKey } from '../../lib/keys/goPrefix';
@@ -35,8 +36,17 @@ let pointerAt = 0;
  * after it lands, unless the user goes somewhere else themselves.
  */
 function open(b: Bundle, cursorNow: () => string | null = () => b.key) {
-  const hash = searchHash(b.query);
   dbg('open', b.key);
+  // Q102: a reply or forward box under the open email that Gmail still has to
+  // save sent Gmail back to an old search a moment after the bundle's list
+  // came (live 2026-12-20: f, then a bundle click landed on the last search
+  // typed in the box). Same as closing the email (Q58): the user's new box
+  // with nothing typed is discarded, typing is saved first; then go.
+  afterReplySaved(() => openNow(b, cursorNow), () => cursorNow() === b.key);
+}
+
+function openNow(b: Bundle, cursorNow: () => string | null) {
+  const hash = searchHash(b.query);
   goBundle(hash, b.key);
   clearTimeout(settleTimer);
   settling = true;
