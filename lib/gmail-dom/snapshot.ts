@@ -59,6 +59,21 @@ let ourFrame: Frame | null = null;
  * copy shown: the first bundle click after a page load had none (Q85 live).
  */
 let mainBottom = 0;
+/*
+ * Where the list ends in Gmail's main column. In Gmail's Horizontal split the
+ * open email stands below the list, inside the same column: a copy down to the
+ * column's bottom ran its rows over the email for all of Undo while reading
+ * (e then z, live 2026-12-20, Q104). The list's own scroller ends above it.
+ */
+let lastScroller: HTMLElement | null = null;
+function listBottomIn(main: Element): number {
+  const mb = main.getBoundingClientRect().bottom;
+  const found = listScroller();
+  if (found && main.contains(found)) lastScroller = found;
+  const sc = lastScroller?.isConnected && main.contains(lastScroller) ? lastScroller : null;
+  const b = sc?.getBoundingClientRect();
+  return b && b.height > 0 && b.bottom < mb - 1 ? b.bottom : mb;
+}
 /** Where Gmail's list column last started on screen (fixed), beside an open email too. */
 let mainLeft: number | null = null;
 
@@ -68,7 +83,7 @@ export function noteMainBox() {
   const r = m?.getBoundingClientRect();
   if (!r || r.height <= 0) return;
   mainLeft = r.left;
-  mainBottom = r.bottom;
+  mainBottom = listBottomIn(m!);
 }
 
 /*
@@ -215,7 +230,7 @@ function captureFrame(rows: HTMLElement[], ours: boolean) {
     const c = chainOf(rows);
     if (!c) return;
     const { main, chain, box } = c;
-    mainBottom = main.getBoundingClientRect().bottom;
+    mainBottom = listBottomIn(main);
     if (box.top >= main.getBoundingClientRect().top) {
       if (ours || !ourFrame) ourFrame = { ...box, chain };
       if (!ours) gmailFrame = { ...box, chain };
@@ -646,7 +661,7 @@ export function showSnapshot(
   // yet (a bundle clicked with an email open in the right split, ~50ms live,
   // Q85). The copy goes where the list last ended, not a blank page meanwhile.
   if (main) {
-    mainBottom = main.getBoundingClientRect().bottom;
+    mainBottom = listBottomIn(main);
     mainLeft = main.getBoundingClientRect().left;
   }
   else if (!mainBottom) return false;
@@ -957,7 +972,7 @@ export function noteFrame() {
   const table = rows[0]?.closest('table');
   const main = table?.closest('div[role="main"]');
   if (!ourFrame || !table || !main) return;
-  mainBottom = main.getBoundingClientRect().bottom;
+  mainBottom = listBottomIn(main);
   let outer: Element = table;
   while (outer.parentElement && outer.parentElement !== main) outer = outer.parentElement;
   const box = boxOf(table, outer);
