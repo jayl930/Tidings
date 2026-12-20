@@ -29,5 +29,9 @@ console.log('after refresh', JSON.stringify(after), 'hash', await page.evaluate(
 if (after.Newsletters !== '2') console.log('FAIL Newsletters should count the Promotions mail too (2)');
 if (after.Work !== '2') console.log('FAIL Work should count the Updates mail too (2)');
 if (await page.evaluate(() => location.hash) !== '#inbox') console.log('FAIL refresh should come back to the inbox');
+// Only the inbox: a category page lists that category's mail outside the inbox too
+// when it is not one of the tabs Gmail shows (live 2026-12-20).
+const routes = await page.evaluate(() => window.__routes || []);
+if (routes.some((r) => r.startsWith('#category/'))) console.log(`FAIL Refresh should read the inbox's search, not category pages (${routes.filter((r) => r.startsWith('#category/'))})`);
 console.log('errors', JSON.stringify(errs));
 await ctx.close();
