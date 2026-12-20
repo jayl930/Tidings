@@ -370,16 +370,21 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   const sub = h2.getBoundingClientRect().bottom + st;
   let under: number;
   // The chips end before the actions start (a long nested label in a narrow
-  // pane went under the icons, QA 2026-12-17): past that they wrap onto more
-  // lines, the actions on the first one's. A chip wider than that room puts the
-  // chips on their own line under the actions instead.
+  // pane went under the icons, QA 2026-12-17). Chips that don't all fit there
+  // on one line go on their own line under the actions (Jay 2026-12-20): no
+  // stack of one chip a line beside them, and no change of look when Gmail
+  // moves its buttons a little after the email opens.
   let below = false;
   if (hasChips) {
     const cr = chips!.getBoundingClientRect();
     // The chips are in the pane, which may still be sliding in (px, as for the icons above).
     const room = ar.left - (cr.left - px) - CHIPS_GAP;
     const kids = [...chips!.children].filter((c) => (c as HTMLElement).offsetWidth > 0) as HTMLElement[];
-    below = kids.some((c) => c.getBoundingClientRect().width > room);
+    const one = kids.reduce((w, c) => {
+      const cs = getComputedStyle(c);
+      return w + c.getBoundingClientRect().width + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
+    }, 0);
+    below = one > room;
     if (below) subject.style.removeProperty('--gb-chips-w');
     else setVar(subject, '--gb-chips-w', Math.max(CHIPS_MIN_W, room));
     const r0 = kids[0] ? kids[0].getBoundingClientRect() : cr;
