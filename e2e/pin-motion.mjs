@@ -41,18 +41,20 @@ const record = (watch) => page.evaluate((w) => {
 const verdict = async (what, dir) => {
   await page.waitForTimeout(1000);
   const s = await page.evaluate(() => window.__s);
-  let back = 0, sepStep = 0;
+  let back = 0, sepStep = 0, rowStep = 0;
   for (let i = 1; i < s.length; i++) {
     const d = s[i].row - s[i - 1].row;
+    rowStep = Math.max(rowStep, Math.abs(d));
     if (d * dir < -0.5) back = Math.max(back, Math.abs(d));
     if (s[i].seps.length === s[i - 1].seps.length) s[i].seps.forEach((y, j) => { sepStep = Math.max(sepStep, Math.abs(y - s[i - 1].seps[j])); });
   }
   const moved = Math.abs(s[s.length - 1].row - s[0].row);
-  console.log(what, 'row moved', moved, 'largest step the wrong way', back, 'line largest step', sepStep, 'frames', s.length);
+  console.log(what, 'row moved', moved, 'largest step the wrong way', back, 'line largest step', sepStep, 'row largest step', rowStep, 'frames', s.length);
   if (s.length < 10) console.log('FAIL', what, 'sampler saw too few frames');
   if (moved < 10) console.log('FAIL', what, 'the watched row did not move');
   if (back > 1) console.log('FAIL', what, 'a row making room stepped the wrong way first');
   if (sepStep > 14) console.log('FAIL', what, 'the line under the pinned bundles jumped');
+  if (rowStep > 14) console.log('FAIL', what, 'the watched row jumped instead of sliding');
 };
 // Pin the last bundle: the first unpinned row moves down to make room.
 const before = await order();
@@ -66,5 +68,15 @@ await page.mouse.move(700, 400); await page.waitForTimeout(800);
 await record(firstFree);
 await pin(last);
 await verdict('unpin', -1);
+await page.mouse.move(700, 400); await page.waitForTimeout(800);
+// Pin the first bundle under the pinned ones: the order stays, only the line
+// moves below it. The row and the line snapped 16px (live 2026-12-20, Q105).
+await record(firstFree);
+await pin(firstFree);
+await verdict('pin in place', -1);
+await page.mouse.move(700, 400); await page.waitForTimeout(800);
+await record(firstFree);
+await pin(firstFree);
+await verdict('unpin in place', 1);
 console.log('errors', errs);
 await ctx.close();
