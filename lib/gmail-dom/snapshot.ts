@@ -112,6 +112,9 @@ export function cloneRow(row: HTMLElement): HTMLElement {
   // Selection, cursor and hover are state of the moment, not of the row.
   c.classList.remove('x7', 'btb', 'aqw', 'gb-cursor');
   c.removeAttribute('data-gb-out');
+  // Our not-ticked look (quietTick) draws its checkbox from an inline value
+  // the copy drops: the copy is unticked already (live 2026-12-20, Q92: an empty box).
+  c.removeAttribute('data-gb-keep');
   c.removeAttribute('style');
   // A Home row keeps its section place (flex order) and heading positions.
   if (row.classList.contains('gbh-row')) for (const p of ['order', '--gbh-tl', '--gbh-cl']) {
