@@ -758,7 +758,11 @@ export function showSnapshot(
   // A list scrolled down: the header above it was scrolled away and rows stood
   // there; the copy starts as high as the list did, or the band under the
   // toolbar sat empty while Refresh read the inbox (live 2026-12-19).
-  const top = scrolled ? Math.min(frame.top, Math.max(scrolled.clip, 0)) : frame.top;
+  // A frame taken here (snapshotHereOnce) is the scrolled list's own: its top
+  // is the table's, far above the screen, and the copy drew its rows over the
+  // bundle's header and the toolbar for all of Undo while reading
+  // (right split, e then z on a mail low in the list, live 2026-12-20, Q93).
+  const top = scrolled ? (once ? Math.max(scrolled.clip, 0) : Math.min(frame.top, Math.max(scrolled.clip, 0))) : frame.top;
   Object.assign(root.style, { left: `${frame.left}px`, top: `${top}px`, width: `${frame.width}px`, height: `${Math.max(0, bottom - top)}px` });
   if (opts.rise) root.classList.add('rise');
   document.body.append(root);
