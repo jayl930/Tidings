@@ -29,6 +29,22 @@ ${R}.gbh-row:hover::after { background: #e9eef6 !important; }`;
   document.head.append(st);
 }
 
+/**
+ * A row Gmail ticked by itself (it puts a row back from Undo ticked, live
+ * 2026-12-20, Q92) looks unticked, its checkbox drawn as `plainFrom`'s.
+ * Returns the remover.
+ */
+export function lookUnticked(row: HTMLElement, plainFrom: Element | null | undefined): () => void {
+  installStyle();
+  const plain = plainFrom ? getComputedStyle(plainFrom).backgroundImage : '';
+  if (plain && plain !== 'none') row.style.setProperty('--gb-plain-box', plain);
+  row.setAttribute(KEEP, '');
+  return () => {
+    row.removeAttribute(KEEP);
+    row.style.removeProperty('--gb-plain-box');
+  };
+}
+
 /** Gmail re-renders the checkbox when it ticks: always look it up again. */
 export const isTicked = (row: Element) =>
   row.classList.contains('x7') || row.querySelector('[role="checkbox"]')?.getAttribute('aria-checked') === 'true';

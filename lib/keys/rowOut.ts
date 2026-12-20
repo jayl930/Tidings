@@ -8,6 +8,7 @@ import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
 import { coverToolbar, coverToolbarPlain } from '../gmail-dom/snapshot';
 import { noteRowsOut } from '../gmail-dom/reader';
+import { isTicked, lookUnticked } from '../gmail-dom/quietTick';
 
 // Attributes, not classes: Gmail rewrites a row's className when it ticks it.
 const OUT = 'data-gb-out';
@@ -408,7 +409,43 @@ export function rowBackIn(row: HTMLElement) {
   const ease = 'cubic-bezier(.2,0,0,1)';
   row.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 60, easing: ease, fill: 'backwards' });
   for (const r of below) r.animate([{ transform: `translateY(${-Math.round(r0.height)}px)` }, { transform: 'none' }], { duration: CLOSE, easing: ease });
+  quietBackTick(row);
   dbg('row back in place, with the motion');
+}
+
+/*
+ * Gmail puts the row back ticked, or ticks it a moment later, with its bulk
+ * toolbar (live 2026-12-20, Q92): nobody ticked it. It looks unticked, the
+ * toolbar plain, until Gmail unticks it or takes the row away (the list is
+ * searched again under a copy, watch.ts, which then unticks it).
+ */
+function quietBackTick(row: HTMLElement) {
+  const t0 = performance.now();
+  let unlook: (() => void) | null = null;
+  let uncover: (() => void) | null = null;
+  const end = () => {
+    mo.disconnect();
+    clearTimeout(timer);
+    // Two frames, so Gmail's own look (unticked, or the row gone) is painted first.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      unlook?.();
+      uncover?.();
+    }));
+  };
+  const check = () => {
+    if (!row.isConnected) return end();
+    if (isTicked(row)) {
+      if (!unlook) {
+        const plain = [...(row.parentElement?.children ?? [])].find((r) => r !== row && r.matches('tr.zA') && !isTicked(r))?.querySelector('[role="checkbox"]');
+        unlook = lookUnticked(row, plain);
+        uncover = coverToolbarPlain();
+      }
+    } else if (unlook || performance.now() - t0 > 600) end();
+  };
+  const mo = new MutationObserver(check);
+  mo.observe(row.parentElement ?? row, { attributes: true, subtree: true, childList: true, attributeFilter: ['class', 'aria-checked'] });
+  const timer = setTimeout(end, 4000);
+  check();
 }
 
 
