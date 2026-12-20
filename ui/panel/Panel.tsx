@@ -417,12 +417,19 @@ export function Panel() {
   // its old index" was off by a divider. On a pin or unpin the moving rows
   // started 16px the wrong way and the divider jumped (QA Q21, 2026-12-18).
   const prevKeys = useRef<string[]>([]);
+  // A pin or unpin that keeps the order (the first bundle under the pinned
+  // ones pinned, the last pinned one unpinned) moves only the divider: the row
+  // and the divider snapped 16px with no motion (live 2026-12-20, Q105).
+  const prevPins = useRef('');
   const lastTops = useRef(new Map<string, number>());
   const lastSeps = useRef<number[]>([]);
   useLayoutEffect(() => {
     const keys = list.map((b) => b.key);
     const prev = prevKeys.current;
     prevKeys.current = keys;
+    const pins = list.filter((b) => b.pinned).map((b) => b.key).join('\n');
+    const pinsMoved = pins !== prevPins.current;
+    prevPins.current = pins;
     const box = listRef.current;
     if (!box) return;
     const was = lastTops.current;
@@ -431,7 +438,7 @@ export function Panel() {
     const seps = [...box.querySelectorAll<HTMLElement>('.sep')];
     lastTops.current = new Map(keys.flatMap((k, i) => (els[i] ? [[k, els[i]!.offsetTop] as [string, number]] : [])));
     lastSeps.current = seps.map((el) => el.offsetTop);
-    if (prev.length !== keys.length || prev.join('\n') === keys.join('\n')) return;
+    if (prev.length !== keys.length || (prev.join('\n') === keys.join('\n') && !pinsMoved)) return;
     if (!keys.every((k) => prev.includes(k))) return; // rows came or went: not a re-sort
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     if (els.some((el) => !el)) return;
