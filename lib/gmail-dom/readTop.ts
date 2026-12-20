@@ -24,7 +24,7 @@
  * and fade back (200ms) on close; our header's icons ride the list's right
  * edge (200ms).
  */
-import { IN_BUNDLE, toolbarAnchor } from './skin';
+import { DARK, IN_BUNDLE, toolbarAnchor } from './skin';
 import { PANE_EMPTY_CLASS, SPLIT_PANE } from './reader';
 import { nudgeGmailLayout } from './layout';
 import { slow } from '../debug';
@@ -82,6 +82,11 @@ ${A} .G-atb .G-tF > .G-Ni:has([act="20"]) { order: 1; display: flex !important; 
    button's round hover and pressed backdrop reaches 8px past its 20px box
    and was cut flat at the top and bottom (Jay 2026-12-16). */
 ${A} .G-atb .G-tF > :not(:first-child):not(:has([act="20"])) { transform: translateY(var(--gb-acts-y, 0px)); clip-path: inset(var(--gb-acts-clip, -16px) -12px -16px -12px); }
+/* Gmail's dark themes draw these icons white for its dark toolbar, but the
+   email under them stays white (live 2026-12-20: they vanished). Black here,
+   at Gmail's own 0.7 opacity: about Gmail's light-theme grey, and the hover
+   backdrop turns dark with them. */
+${A.replace('body.', `body.${DARK}.`)} .G-atb .G-tF > :not(:first-child):not(:has([act="20"])) { filter: brightness(0); }
 /* The subject keeps its whole width: its label chips go on their own line
    under it, and the chips and the actions always share one line (Jay
    2026-12-17): the toolbar's line, or lower when a long subject reaches it. */
