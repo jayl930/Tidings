@@ -8,6 +8,7 @@ import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
 import { coverToolbar, coverToolbarPlain, listScroller, listViewTop } from '../gmail-dom/snapshot';
 import { noteRowsOut } from '../gmail-dom/reader';
+import { keepThemeVars } from '../gmail-dom/themeVars';
 import { isTicked, lookUnticked } from '../gmail-dom/quietTick';
 
 // Attributes, not classes: Gmail rewrites a row's className when it ticks it.
@@ -263,6 +264,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     tb.append(copy);
     table.append(tb);
     ghost.append(table);
+    keepThemeVars(ghost);
     document.body.append(ghost);
     const below = [...tbody.children].filter(
       (r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top >= r0.top - 1,
