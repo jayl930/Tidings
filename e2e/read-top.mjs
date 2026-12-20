@@ -166,12 +166,14 @@ const backChips = async () => {
   await page.evaluate(() => dispatchEvent(new Event('resize')));
   await page.waitForTimeout(300);
 };
-// Several short chips: they wrap before the first icon, the actions on the first chips' line.
+// Several short chips that don't all fit left of the icons (Jay 2026-12-20):
+// one line of chips right under the actions, not a stack beside them.
 await putChips(['Work', 'Receipts', 'Travel', 'Family']);
 let wc = await where(), cs = await chipsAt();
 console.log('many chips', JSON.stringify({ cs, archive: wc.archive }));
-if (!(wc.archive && cs.every((c) => c.r <= wc.archive.l - 4))) console.log(`FAIL label chips should end before the email's actions (${Math.max(...cs.map((c) => c.r))} vs ${wc.archive?.l})`);
-if (!near((cs[0].t + cs[0].b) / 2, mid(wc.archive), 2)) console.log(`FAIL with wrapped chips the actions should stay on the first chips' line (${(cs[0].t + cs[0].b) / 2} vs ${mid(wc.archive)})`);
+if (!(wc.archive && cs.every((c) => c.t >= wc.archive.b))) console.log(`FAIL chips that don't fit beside the actions should go under them (${JSON.stringify(cs.map((c) => c.t))} vs ${wc.archive?.b})`);
+if (!cs.every((c) => near(c.t + (c.b - c.t) / 2, cs[1].t + (cs[1].b - cs[1].t) / 2, 3))) console.log(`FAIL chips under the actions should be on one line (${JSON.stringify(cs.map((c) => [Math.round(c.l), Math.round(c.t)]))})`);
+if (!(wc.archive && cs.every((c) => c.t - wc.archive.b < 16))) console.log('FAIL chips put under the actions should sit right under them');
 await backChips();
 // Gmail changes its buttons after the email loads (live 2026-12-19: a group
 // 44px narrower ~100ms in), which moves the actions: the chips are laid out
