@@ -735,10 +735,12 @@ export function bringBackAfterUndo(ids: string[], stale: string[] = []) {
   const visible = readVisibleRows();
   const shown = new Set(visible.map((r) => r.id));
   // Gmail put it back in its own list already (at times it does, live 12-17; its motion: backInWhenGmailAdds).
-  // Put back by Gmail itself, ticked: Gmail takes it out again as it empties its
-  // selection ~0.5s on, and shows it only when its list is searched again (live
-  // 2026-12-19). Searched for all the same, as one Gmail didn't put back.
-  for (const r of visible) if (r.id && ids.includes(r.id) && isTicked(r.el) && !stale.includes(r.id)) stale = [...stale, r.id];
+  // Put back by Gmail itself, the list beside no email: live 2026-12-19 it came
+  // back ticked, and then Gmail either took it out again ~0.5s on (back only
+  // when its list refreshed ~2s later) or left it ticked with its cursor on the
+  // row below. Searched for all the same, as one Gmail didn't put back: the
+  // copy shows it at once, and Gmail's fresh list has it unticked, the cursor on it.
+  if (!reading) for (const r of visible) if (r.id && ids.includes(r.id) && !stale.includes(r.id)) stale = [...stale, r.id];
   const inList = visible.filter((r) => r.id && ids.includes(r.id) && !stale.includes(r.id));
   if (reading && inList.length === 1) {
     // Reading: it opens again. Gmail's j / k with an email open show the next / previous one; only a step of one.

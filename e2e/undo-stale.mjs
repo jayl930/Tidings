@@ -82,5 +82,25 @@ if (!gone2) console.log('FAIL round 2: e did not archive the row');
 if (missing2.length) console.log(`FAIL round 2: the conversation Gmail put back left the screen again (${missing2[0]}-${missing2.at(-1)}ms, ${missing2.length} frames)`);
 if (end2.names[end2.cur] !== name2) console.log(`FAIL round 2: Gmail's cursor is on ${end2.names[end2.cur]}, not on the conversation back`);
 if (end2.names.length !== start2.names.length) console.log(`FAIL round 2: ${end2.names.length} rows, not ${start2.names.length}`);
+
+// 3. Gmail puts it back, ticks it a moment later and leaves it so, its cursor
+// on the row below (live 1.0.322): the row comes back unticked, the cursor on it.
+await page.evaluate(() => localStorage.setItem('fake-undo-readd', 'ticked'));
+const start3 = await real();
+await page.evaluate(() => { window.__outName = null; });
+await page.keyboard.press('e');
+await page.waitForTimeout(1200);
+const name3 = await page.evaluate(() => window.__outName);
+await page.keyboard.press('z');
+await page.waitForTimeout(4500);
+const end3 = await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent && r.style.display !== 'none' && !r.hasAttribute('data-gb-out'));
+  const r = rows.find(r => r.querySelector('[name]')?.getAttribute('name') === window.__outName);
+  return { n: rows.length, cur: rows.find(r => r.classList.contains('btb'))?.querySelector('[name]')?.getAttribute('name'), ticked: !!r && (r.classList.contains('x7') || r.querySelector('[role=checkbox]')?.getAttribute('aria-checked') === 'true') };
+});
+console.log(JSON.stringify({ name3, end3, n: start3.names.length }));
+if (end3.n !== start3.names.length) console.log(`FAIL round 3: ${end3.n} rows, not ${start3.names.length}`);
+if (end3.ticked) console.log('FAIL round 3: the conversation back from Undo is still ticked');
+if (end3.cur !== name3) console.log(`FAIL round 3: Gmail's cursor is on ${end3.cur}, not on the conversation back`);
 console.log('errors', errs);
 await ctx.close();
