@@ -937,13 +937,18 @@ export function checkSwap(listReady: boolean) {
   if (!overlay || held) return;
   if ((activeKey.peek() ?? allKey.peek()) !== target) return dropSnapshot(false);
   if (listReady && Date.now() < keepUntil) return; // the return motion ends first (the next read swaps)
-  if (gate && Date.now() - gate.set > 8000) gate = null; // for a list that never came
+  // A slow network: Gmail's searched list came 8s after a z (1.5s a request,
+  // live 2026-12-20, Q101). The gate gave up first, so the row back from Undo
+  // stayed ticked and the cursor elsewhere. It waits as long as the copy does.
+  if (gate && Date.now() - gate.set > 15000) gate = null; // for a list that never came
   if (listReady && gate) {
     gate.until ||= Date.now() + gate.ms;
     if (Date.now() < gate.until && !gate.ok()) return;
     gate = null;
   }
-  if (listReady || Date.now() - shownAt > 5000) dropSnapshot(true);
+  // While a gate waits (a z searches again), the copy stays up for the list:
+  // dropped at 5s it left Gmail's empty list on screen for 3s more.
+  if (listReady || Date.now() - shownAt > (gate ? 15000 : 5000)) dropSnapshot(true);
 }
 
 /** Keep the frame in step when the bundle list is on screen (the panel can be resized). */

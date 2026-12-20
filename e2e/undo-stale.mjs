@@ -107,5 +107,26 @@ console.log(JSON.stringify({ name3, end3, n: start3.names.length }));
 if (end3.n !== start3.names.length) console.log(`FAIL round 3: ${end3.n} rows, not ${start3.names.length}`);
 if (end3.ticked) console.log('FAIL round 3: the conversation back from Undo is still ticked');
 if (end3.cur !== name3) console.log(`FAIL round 3: Gmail's cursor is on ${end3.cur}, not on the conversation back`);
+// 4. The same on a slow network: Gmail's searched list came ~8s after the z
+// (live 2026-12-20, Q101, 1.5s per request): the row stayed ticked under
+// Gmail's bulk toolbar, the cursor not on it. The untick and the cursor wait
+// for the list however late it comes.
+await page.evaluate(() => localStorage.setItem('fake-route-delay', '9000'));
+const start4 = await real();
+await page.evaluate(() => { window.__outName = null; });
+await page.keyboard.press('e');
+await page.waitForTimeout(1200);
+const name4 = await page.evaluate(() => window.__outName);
+await page.keyboard.press('z');
+await page.waitForTimeout(12500);
+const end4 = await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent && r.style.display !== 'none' && !r.hasAttribute('data-gb-out'));
+  const r = rows.find(r => r.querySelector('[name]')?.getAttribute('name') === window.__outName);
+  return { n: rows.length, cur: rows.find(r => r.classList.contains('btb'))?.querySelector('[name]')?.getAttribute('name'), ticked: !!r && (r.classList.contains('x7') || r.querySelector('[role=checkbox]')?.getAttribute('aria-checked') === 'true') };
+});
+console.log(JSON.stringify({ name4, end4, n: start4.names.length }));
+if (end4.n !== start4.names.length) console.log(`FAIL round 4 (slow): ${end4.n} rows, not ${start4.names.length}`);
+if (end4.ticked) console.log('FAIL round 4 (slow): the conversation back from Undo is still ticked');
+if (end4.cur !== name4) console.log(`FAIL round 4 (slow): Gmail's cursor is on ${end4.cur}, not on the conversation back`);
 console.log('errors', errs);
 await ctx.close();
