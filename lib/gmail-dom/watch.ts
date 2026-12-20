@@ -648,11 +648,26 @@ function cursorToReturned(ids: string[], reopen: boolean) {
     return { to: rows.findIndex((r) => r.id && want.has(r.id)), had: rows.findIndex((r) => r.el.classList.contains('btb')) };
   };
   let sent = false;
+  let unticked = false;
   // Gmail's cursor moves under the snapshot, before its list shows.
   gateSwap(() => {
     const { to, had } = where();
     // j with an email in the pane opens each one on the way: only with the pane empty.
-    if (to < 0 || shownEmailPane() || had === to) return true;
+    if (to < 0 || shownEmailPane()) return true;
+    if (had === to) {
+      // Gmail put it back ticked itself, and keeps it selected in the list it
+      // searched (live 2026-12-20, Q92): untick under the snapshot. Only when
+      // every tick is on a conversation back from Undo (they were the ticked ones).
+      const ticked = readVisibleRows().filter((r) => isTicked(r.el));
+      if (!ticked.length) return true;
+      if (unticked) return false; // until Gmail's * n is in (the gate gives up after 700ms)
+      if (!ticked.every((r) => r.id && want.has(r.id))) return true;
+      unticked = true;
+      sendPageKey('*', 'Digit8', 56, true, 'body');
+      sendPageKey('n', 'KeyN', 78, false, 'body');
+      dbg('undo: untick the conversation back', ticked.length);
+      return false;
+    }
     if (!sent) {
       sent = true;
       if (had < 0) sendPageKey('j', 'KeyJ', 74, false, 'body'); // no cursor yet: j puts one on the first row
