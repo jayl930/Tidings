@@ -125,6 +125,8 @@ export function cloneRow(row: HTMLElement): HTMLElement {
     el.removeAttribute('id'); // Gmail looks things up by id: never duplicate one
     el.removeAttribute('tabindex');
     if (el.getAttribute('aria-checked') === 'true') el.setAttribute('aria-checked', 'false');
+    // Gmail draws a ticked checkbox by this class, not by aria-checked (verified live 2026-12-20, Q92).
+    if (el.getAttribute('role') === 'checkbox') el.classList.remove('T-Jo-Jp');
   }
   return c;
 }
