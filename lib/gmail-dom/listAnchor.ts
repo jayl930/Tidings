@@ -1,4 +1,5 @@
 import { dbg } from '../debug';
+import { listViewTop } from './snapshot';
 
 /*
  * Right split, narrow list (a small window, or Gmail's Calendar or Keep side
@@ -91,18 +92,40 @@ export function watchListAnchor(): () => void {
 function putBack(a: { row: HTMLElement; top: number }): void {
   if (!a.row.isConnected || !shown(a.row)) return;
   const d = a.row.getBoundingClientRect().top - a.top;
-  if (Math.abs(d) < 1) return;
   const s = scroller(a.row);
   if (!s) return;
+  if (Math.abs(d) >= 1) {
+    const from = s.scrollTop;
+    s.scrollTop = from + d; // the browser keeps it in range; the row's place stays the goal
+    dbg('list rows changed shape: row kept in place, scrolled', Math.round(s.scrollTop - from));
+  }
+  inSight(a.row, s);
+}
+
+/*
+ * Horizontal split (Q103, live 2026-12-20): the list stands above the pane.
+ * While no email is open we hide the empty pane and the list has the whole
+ * height; an email opening shows the pane under it and the list gets short.
+ * Kept where it was, the row opened low in the list (→ on row 14) stood
+ * behind the pane: Gmail's own list is always short there and keeps its
+ * cursor row in sight. So the row also stays inside the list's visible part.
+ */
+function inSight(row: HTMLElement, s: HTMLElement) {
+  const r = row.getBoundingClientRect();
+  const bottom = s.getBoundingClientRect().bottom;
+  const top = listViewTop(s);
+  if (bottom - top < r.height) return;
+  const by = r.bottom > bottom ? r.bottom - bottom : r.top < top ? r.top - top : 0;
+  if (Math.abs(by) < 1) return;
   const from = s.scrollTop;
-  s.scrollTop = from + d; // the browser keeps it in range; the row's place stays the goal
-  dbg('list rows changed shape: row kept in place, scrolled', Math.round(s.scrollTop - from));
+  s.scrollTop = from + by;
+  dbg('open row behind the pane: list scrolled', Math.round(s.scrollTop - from));
 }
 
 /**
- * An email opened or closed in the right split, in the frame it shows: keep
- * the row noted last where it was, now and while Gmail re-wraps the rows.
- * Nothing to do when the rows keep their shape (a wide list).
+ * An email opened or closed in a split, in the frame it shows: keep the row
+ * noted last where it was, now and while Gmail re-wraps the rows, and in
+ * the part of the list still in sight.
  */
 export function keepListAnchor() {
   const a = anchor;
