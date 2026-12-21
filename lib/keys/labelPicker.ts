@@ -237,15 +237,28 @@ function colors(): Map<string, string> {
   return m;
 }
 
+/**
+ * A menu Gmail had let go of was hidden here (closeGmailMenu): should Gmail
+ * still count it open after all, its next l only closes it. Then a second l
+ * opens it. Only then: a second l after a slow first one closed the menu.
+ */
+let heldHidden = false;
+/** Gmail's l, and a second one when Gmail only closed a menu hidden here. */
+export async function sendMenuL(ms: number): Promise<boolean> {
+  sendPageKey('l', 'KeyL', 76, false, 'body');
+  let ok = await until(menuOpen, ms);
+  if (!ok && heldHidden) {
+    dbg('label picker: Gmail held the hidden menu; l again');
+    sendPageKey('l', 'KeyL', 76, false, 'body');
+    ok = await until(menuOpen, ms);
+  }
+  if (ok) heldHidden = false;
+  return ok;
+}
+
 async function openGmailMenu(): Promise<boolean> {
   if (menuOpen()) return true;
-  sendPageKey('l', 'KeyL', 76, false, 'body');
-  let ok = await until(menuOpen, 700);
-  // A menu closed by us that Gmail still held open: its l closed it, the next opens it.
-  if (!ok) {
-    sendPageKey('l', 'KeyL', 76, false, 'body');
-    ok = await until(menuOpen, 900);
-  }
+  const ok = await sendMenuL(1500);
   // Gmail moves focus to its filter box: the user keeps typing in ours.
   if (focusInput) focusInput();
   else leaveGmailBox();
@@ -307,6 +320,7 @@ export async function closeGmailMenu(): Promise<boolean> {
    * closed that way, it is as Gmail closes it.
    */
   for (const m of document.querySelectorAll<HTMLElement>('body > div[role="menu"].J-M')) if (m.querySelector('[role="menuitemcheckbox"]')) m.style.setProperty('display', 'none');
+  heldHidden = true;
   const ok = !menuOpen();
   dbg('label picker: Gmail’s menu would not close; hidden as Gmail hides it', ok, !!filterBox(), document.activeElement?.tagName);
   return ok;

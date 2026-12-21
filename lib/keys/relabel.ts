@@ -28,8 +28,7 @@ import { visibleRows } from '../gmail-dom/selectors';
 import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 import { isInboxView, labelFillSafe, listHash, listLoading } from '../gmail-dom/watch';
 import { syncHome } from '../home/view';
-import { sendPageKey } from '../probe/observe';
-import { closeGmailMenu } from './labelPicker';
+import { closeGmailMenu, sendMenuL } from './labelPicker';
 import { activeKey, allKey, heldView, scanning, shownKey } from '../state';
 import { rowsIn, rowsOut, showNote, until, wait } from './bundleArchive';
 import { dbg } from '../debug';
@@ -151,13 +150,8 @@ const menuOpen = () => [...document.querySelectorAll('[role="menuitemcheckbox"]'
 
 /** Open Gmail's label menu (l) on the ticked rows and find the label in it. */
 async function openMenuItem(label: string): Promise<HTMLElement | null> {
-  sendPageKey('l', 'KeyL', 76, false, 'body');
   // Gmail opens it at once; with its shortcuts off it never comes, and the view waits meanwhile.
-  if (!(await until(menuOpen, 700))) {
-    // A menu closed by us that Gmail still held open (closeGmailMenu): its l closed it, the next opens it.
-    sendPageKey('l', 'KeyL', 76, false, 'body');
-    if (!(await until(menuOpen, 700))) return null;
-  }
+  if (!(await sendMenuL(1000))) return null;
   let item = menuItem(label);
   if (!item) {
     // A long label list: type the name into the menu's filter box.
