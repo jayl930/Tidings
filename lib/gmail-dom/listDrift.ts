@@ -46,32 +46,6 @@ export function noteListDrift(hash: string): void {
   settleRows(was.tops, 'list drift: rows settled');
 }
 
-/*
- * Gmail can also show a row it put in earlier with nothing in the list
- * changing: on Home, after the first change since entering it, the starred
- * mail sat in the list with no size for ~45s and then showed (live
- * 2026-12-21, Q127). No read of ours ran then: the row popped in, the rows
- * below jumped, and the next read ran the motion again from the old places.
- * The list's box grows or shrinks then: its size is watched too, and that
- * looks at the list before the frame is painted.
- */
-let box: Element | null = null;
-let boxWatch: ResizeObserver | null = null;
-let driftHash: () => string | null = () => null;
-
-/** From each read: the list's rows box (`hash` tells when a look is wanted now). */
-export function watchListBox(el: Element | null, hash: () => string | null): void {
-  driftHash = hash;
-  if (el === box) return;
-  boxWatch ??= new ResizeObserver(() => {
-    const h = driftHash();
-    if (h) noteListDrift(h);
-  });
-  if (box) boxWatch.unobserve(box);
-  box = el;
-  if (el) boxWatch.observe(el);
-}
-
 /** Off the list (an email opened, another view): the next read starts afresh. */
 export function forgetListDrift(): void {
   last = null;
