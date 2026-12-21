@@ -71,6 +71,8 @@ export function trackInput() {
   for (const type of ['keydown', 'pointerdown', 'wheel']) addEventListener(type, on, { capture: true, passive: true });
   addEventListener('hashchange', () => (lastInput = Date.now()));
 }
+/** How long the user has kept still (no key, click or wheel, no new page). */
+export const stillFor = () => Date.now() - lastInput;
 const still = () =>
   Date.now() - lastInput >= QUIET_MS && !scanning.peek() && !emailOpen() && !listLoading() && !snapshotUp() && !menuOpen() && !document.body.classList.contains('gb-lp') /* our label picker (l) is up */ && visibleRows().length > 0;
 async function quietMoment(ready: () => boolean, maxMs = 5 * 60_000): Promise<boolean> {

@@ -123,7 +123,7 @@ const MAX_ROWS = 100;
 const TOOLBAR_STATES = ['T-I-JW', 'T-I-JO', 'T-I-Zf-aw2'];
 const STYLE_ID = 'gmail-bundles-snap-style';
 
-const rowId = (r: Element) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? r.querySelector('[data-legacy-thread-id]')?.getAttribute('data-legacy-thread-id') ?? null;
+export const rowId = (r: Element) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? r.querySelector('[data-legacy-thread-id]')?.getAttribute('data-legacy-thread-id') ?? null;
 
 /** A copy of a Gmail row without ids, selection, cursor or hover. */
 export function cloneRow(row: HTMLElement): HTMLElement {
@@ -986,6 +986,11 @@ function shownTops(snap: HTMLElement): Map<string, number> {
  * they are now. A list that has little in common with the copy just shows.
  */
 function settleSwap(was: Map<string, number>) {
+  settleRows(was, 'swap: rows settled');
+}
+
+/** Rows not in `was` come in, rows that moved glide from where `was` had them. */
+export function settleRows(was: Map<string, number>, tag: string) {
   if (!was.size || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const rows = visibleRows();
   const vh = innerHeight;
@@ -1011,7 +1016,7 @@ function settleSwap(was: Map<string, number>) {
   const ease = 'cubic-bezier(.2,0,0,1)';
   for (const { r, dy } of moves) r.animate([{ transform: `translateY(${Math.round(dy)}px)` }, { transform: 'none' }], { duration: MAKE_ROOM, easing: ease });
   for (const r of fresh) r.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: BACK_IN, delay: 60, easing: ease, fill: 'backwards' });
-  dbg('swap: rows settled', fresh.length, 'new', moves.length, 'moved');
+  dbg(tag, fresh.length, 'new', moves.length, 'moved');
 }
 
 /**
