@@ -63,20 +63,6 @@ export function BundleHeader() {
       <span class="bh-fill" />
       {(canViewAll || (b.kind === 'label' && !b.done && !all)) && (
         <div class="bh-acts">
-          {canViewAll && (
-            <button
-              class={all ? 'bh-icon on' : 'bh-icon'}
-              aria-label={all ? 'Inbox only' : 'View all'}
-              aria-pressed={all}
-              data-tip={(all ? 'Back to inbox mail' : 'View all') + vKey}
-              onClick={() => toggleViewAll()}
-            >
-              {/* Material Symbols "stacked_email" outline (Apache 2.0). */}
-              <svg viewBox="0 -960 960 960" width="20" height="20" fill="currentColor" aria-hidden="true">
-                <path d="M264-288q-29.7 0-50.85-21.15Q192-330.3 192-360v-384q0-29.7 21.15-50.85Q234.3-816 264-816h528q29.7 0 50.85 21.15Q864-773.7 864-744v384q0 29.7-21.15 50.85Q821.7-288 792-288H264Zm264-192L264-656v296h528v-296L528-480Zm0-86 264-178H264l264 178ZM120-144q-29 0-50.5-21.5T48-216v-456h72v456h600v72H120Zm672-512v-88H264v88-88h528v88Z" />
-              </svg>
-            </button>
-          )}
           {!b.done && !all && (
             <>
               <button class="bh-icon" aria-label="Archive all" data-tip="Archive all" onClick={() => void archiveBundle(b)}>
@@ -92,6 +78,23 @@ export function BundleHeader() {
                 </svg>
               </button>
             </>
+          )}
+          {/* Last, so it stays put: Archive all and Trash all go away in View all,
+              and the button moved under the pointer; a second click landed on
+              Trash all (live 2026-12-21, Q106). */}
+          {canViewAll && (
+            <button
+              class={all ? 'bh-icon on' : 'bh-icon'}
+              aria-label={all ? 'Inbox only' : 'View all'}
+              aria-pressed={all}
+              data-tip={(all ? 'Back to inbox mail' : 'View all') + vKey}
+              onClick={() => toggleViewAll()}
+            >
+              {/* Material Symbols "stacked_email" outline (Apache 2.0). */}
+              <svg viewBox="0 -960 960 960" width="20" height="20" fill="currentColor" aria-hidden="true">
+                <path d="M264-288q-29.7 0-50.85-21.15Q192-330.3 192-360v-384q0-29.7 21.15-50.85Q234.3-816 264-816h528q29.7 0 50.85 21.15Q864-773.7 864-744v384q0 29.7-21.15 50.85Q821.7-288 792-288H264Zm264-192L264-656v296h528v-296L528-480Zm0-86 264-178H264l264 178ZM120-144q-29 0-50.5-21.5T48-216v-456h72v456h600v72H120Zm672-512v-88H264v88-88h528v88Z" />
+              </svg>
+            </button>
           )}
         </div>
       )}
