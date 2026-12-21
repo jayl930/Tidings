@@ -1,6 +1,8 @@
 <!DOCTYPE html><html><head><title>Inbox (3) - me@example.com - Gmail</title>
 <style>body{margin:0;font:14px sans-serif;background:#f6f8fc}
 .top{height:64px}.row{display:flex;height:calc(100vh - 64px)}
+/* localStorage fake-row-auto: like live Gmail, the row takes its height from its items (nav and list card sized by Gmail). */
+body.fake-row-auto .row{height:auto}body.fake-row-auto nav,body.fake-row-auto .col{height:calc(100vh - 64px)}
 nav{width:256px;flex:none;background:#eef}
 .col{flex:1;min-width:0;background:#fff;overflow:auto}
 /* Gmail's gutter left of the list card: gone when the panel's slot stands between them. */
@@ -9,6 +11,7 @@ tr.zA td{padding:6px;border-bottom:1px solid #eee}tr.btb{outline:2px solid red}.
 .at{padding:0 4px;border-radius:3px}
 .reader{display:none;padding:20px;height:300px;overflow:auto}.reader .a3s{height:2000px}
 </style></head><body>
+<script>if(localStorage.getItem('fake-row-auto'))document.body.classList.add('fake-row-auto')</script>
 <div class="top" style="display:flex;justify-content:flex-end;align-items:center;padding-right:16px"><div class="gb_v" style="display:flex"><a role="button" aria-label="Support" style="display:block;width:40px;height:40px"></a></div><div class="gb_v" style="display:flex"><a role="button" aria-label="Settings" style="display:block;width:40px;height:40px"></a></div></div>
 <div class="row"><div><nav role="navigation">Gmail nav</nav></div><div class="gut"></div>
 <div class="col"><div role="main"><div class="G-Ni"><div act="20" role="button" aria-label="Refresh" style="display:inline-block;width:20px;height:20px"><div class="asf" style="width:20px;height:20px">↻</div></div></div><table class="F"><tbody id="tb"></tbody></table><div class="nH if reader" id="rd"><h2 class="hP">Subject</h2><div class="a3s">body</div></div></div></div></div>

@@ -66,6 +66,8 @@ export function applySlotLook(el: HTMLElement, look: SlotLook) {
   s.setProperty('overflow', 'hidden');
   s.setProperty('height', 'auto');
   s.setProperty('align-self', 'stretch');
+  // Takes the row's height, never gives it (see index.tsx).
+  s.setProperty('contain', 'size');
   s.setProperty('display', 'block');
   s.setProperty('position', 'relative');
   s.setProperty('background', look.bg);
