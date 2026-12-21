@@ -32,13 +32,17 @@ const during = [];
 for (let i = 1; i <= 8; i++) { await page.mouse.move(box.x + i * 20, box.y + i * 25); during.push(await look()); }
 const ghostMade = await page.evaluate(() => !!document.querySelector('body > .lE'));
 await page.mouse.up();
-await page.waitForTimeout(100);
+// Gmail keeps its ghost ~0.3s after the mouse is let go (live): it must not show then either.
+const released = [];
+for (let i = 0; i < 8; i++) { released.push(await look()); await page.waitForTimeout(50); }
+await page.waitForTimeout(300);
 const after = await look();
 const pressLeft = await page.evaluate(() => [...document.body.classList].filter((c) => c.includes('press')));
 console.log('fake', fakeDraws, '| ghost made by the fake', ghostMade, '| during', JSON.stringify([...new Set(during.map((d) => `${d.ghost ? 'ghost' : 'none'}/${d.cursor}`))]), '| after', JSON.stringify(after), '| classes left', JSON.stringify(pressLeft));
 if (!ghostMade) console.log('FAIL the fake did not start its drag (the test checks nothing)');
 if (during.some((d) => d.ghost)) console.log('FAIL Gmail\'s drag ghost showed while a row was dragged');
 if (during.some((d) => d.cursor === 'grabbing')) console.log('FAIL the page took Gmail\'s grabbing cursor while a row was dragged');
+if (released.some((d) => d.ghost)) console.log('FAIL Gmail\'s drag ghost showed after the mouse was let go');
 if (after.ghost || after.cursor === 'grabbing' || pressLeft.length) console.log('FAIL something of the drag stayed after the mouse was let go');
 // A plain click still reaches the row (Gmail moves its cursor there).
 await page.mouse.click(box.x, box.y);
