@@ -152,10 +152,17 @@ export function Panel() {
    * clicked somewhere in the meantime.
    */
   const holdUntil = useRef(0);
+  /**
+   * Right after ← asked for the panel: Gmail may still focus its next row a
+   * moment later (an e just before ← removes the row ~150ms on), which would
+   * send the next ↓ to Gmail's list. Only a row of Gmail's list is taken back.
+   */
+  const rowHoldUntil = useRef(0);
   useEffect(() => {
     const onPointer = (e: PointerEvent) => {
       pointerAt = Date.now();
       holdUntil.current = 0;
+      rowHoldUntil.current = 0;
       // A click elsewhere while passing over bundles: stay where Gmail is, don't go on.
       if (listRef.current && !e.composedPath().includes(listRef.current)) {
         clearTimeout(navTimer.current);
@@ -165,8 +172,10 @@ export function Panel() {
     };
     const onFocusIn = (e: FocusEvent) => {
       const list = listRef.current;
-      if (!list || Date.now() > holdUntil.current) return;
-      if (e.composedPath().includes(list)) return;
+      if (!list || e.composedPath().includes(list)) return;
+      const t = e.target as Element | null;
+      const listRow = Date.now() < rowHoldUntil.current && !!t?.closest?.('div[role="main"]');
+      if (Date.now() > holdUntil.current && !listRow) return;
       dbg('focus stolen by', (e.target as HTMLElement)?.tagName, '→ taking it back');
       list.focus({ preventScroll: true });
     };
@@ -229,6 +238,7 @@ export function Panel() {
       // another), so e / d here act on what the user sees.
       cursor.value = shownKey.peek() ?? cursor.peek() ?? bundles.peek()[0]?.key ?? null;
       dbg('panel focus requested, cursor', cursor.peek());
+      rowHoldUntil.current = Date.now() + 1200;
       listRef.current?.focus({ preventScroll: true });
     });
     return () => registerPanelFocus(null);
@@ -268,6 +278,7 @@ export function Panel() {
     clearTimeout(navTimer.current);
     navWaiting.current = null;
     holdUntil.current = 0;
+    rowHoldUntil.current = 0;
     if (activeKey.value !== b.key) open(b, cur);
     focusGmailList();
   };
@@ -326,6 +337,7 @@ export function Panel() {
         if (sheet) return setSheet(false);
         if (more) return setMore(false);
         holdUntil.current = 0;
+        rowHoldUntil.current = 0;
         return focusGmailList();
       case 'p': {
         handled();
