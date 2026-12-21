@@ -48,7 +48,11 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
     const cs = c ? getComputedStyle(c) : null;
     const m = cs && cs.transform !== 'none' ? new DOMMatrixReadOnly(cs.transform).m42 : 0;
     const copy = document.querySelector('.gb-cursor-copy');
-    f.push({ t: Math.round(performance.now() - t0), w: Math.round(pane.getBoundingClientRect().width), h2: pane.querySelector('h2.hP')?.textContent ?? '-', op: cs ? +(+cs.opacity).toFixed(2) : null, y: Math.round(m), copy: copy ? Math.round(new DOMMatrixReadOnly(getComputedStyle(copy).transform === 'none' ? undefined : getComputedStyle(copy).transform).m42) : null });
+    // Gmail can empty the pane before the email has faded out: then the still copy over it fades out.
+    const fz = !pane.querySelector('h2.hP') && document.querySelector('#gb-pane-freeze')?.firstElementChild;
+    const fcs = fz ? getComputedStyle(fz) : null;
+    const fm = fcs && fcs.transform !== 'none' ? new DOMMatrixReadOnly(fcs.transform).m42 : 0;
+    f.push({ t: Math.round(performance.now() - t0), w: Math.round(pane.getBoundingClientRect().width), h2: (fz ? fz.querySelector('h2.hP')?.textContent : pane.querySelector('h2.hP')?.textContent) ?? '-', op: fcs ? +(+fcs.opacity).toFixed(2) : cs ? +(+cs.opacity).toFixed(2) : null, y: Math.round(fz ? fm : m), frozen: fz ? 1 : 0, copy: copy ? Math.round(new DOMMatrixReadOnly(getComputedStyle(copy).transform === 'none' ? undefined : getComputedStyle(copy).transform).m42) : null });
   });
   ro.observe(probe);
   let n = 0;
