@@ -243,6 +243,10 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
       if (s.getPropertyValue('z-index') === '5') s.removeProperty('z-index');
       s.setProperty('height', 'auto');
       s.setProperty('align-self', 'stretch');
+      // Takes the row's height, never gives it: Gmail's row is as tall as its
+      // tallest item, so more bundles than the window holds made the row (and
+      // the panel's footer) run past the window instead of the list scrolling.
+      s.setProperty('contain', 'size');
       s.setProperty('display', 'block');
       s.setProperty('position', 'relative');
       // Beside Gmail's list card (which keeps its own rounding): its bottom margin, our left rounding.
