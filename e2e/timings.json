@@ -104,5 +104,6 @@
   "row-out-gone-busy": 14,
   "key-while-cursor-moves": 20,
   "key-after-move": 16,
-  "read-down-keeps": 16
+  "read-down-keeps": 16,
+  "home-read-step": 14
 }

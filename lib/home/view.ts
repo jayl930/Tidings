@@ -430,8 +430,19 @@ function sendSteps(delta: number, to: HTMLElement) {
   sentTo = { row: to, at: performance.now() };
 }
 
-export function homeStep(dir: 1 | -1): boolean {
+/** Home's own step: false when not Home's to take; 'stay' at the first / last row shown. */
+export function homeStep(dir: 1 | -1, dry = false): false | 'stay' | 'moved' {
   if (!homeActive() || (emailOpen() && !splitPane())) return false;
+  if (dry) {
+    const vis = reachable();
+    if (!vis.length) return false;
+    const domAll = [...(tbody?.children ?? [])].filter((r) => r.matches('tr.zA')) as HTMLElement[];
+    const had = cursorRow(domAll);
+    if (!had) return 'moved';
+    const i = vis.indexOf(had);
+    const next = vis[Math.max(0, Math.min(vis.length - 1, (i < 0 ? (dir > 0 ? -1 : vis.length) : i) + dir))]!;
+    return next === had ? 'stay' : 'moved';
+  }
   topWait(false);
   const vis = reachable();
   if (!vis.length) return false;
@@ -445,10 +456,10 @@ export function homeStep(dir: 1 | -1): boolean {
   if (i < 0) i = dir > 0 || !had ? -1 : vis.length;
   const next = vis[Math.max(0, Math.min(vis.length - 1, i + dir))]!;
   const delta = domAll.indexOf(next) - domAll.indexOf(cur);
-  if (!delta) return true;
+  if (!delta) return had ? 'stay' : 'moved';
   dbg('home step', dir, 'sends', delta > 0 ? 'j' : 'k', Math.abs(delta));
   sendSteps(delta, next);
-  return true;
+  return 'moved';
 }
 
 /**

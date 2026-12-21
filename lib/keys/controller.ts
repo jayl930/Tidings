@@ -13,7 +13,7 @@
 import { SEL, q, visibleRows } from '../gmail-dom/selectors';
 import { keyOn } from './catalog';
 import { emailOpen, noteClose, notePick, readerRoot, splitPane } from '../gmail-dom/reader';
-import { followNext, openEmailRow, pageEmail, stepEmail, stopStep, swapping } from '../gmail-dom/readMotion';
+import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { openLabelPicker, picker, pickerClosing } from './labelPicker';
@@ -806,6 +806,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (step && (open || swapping()) && splitPane()) {
       // Right split, an email open: ↓ ↑ (and Gmail's j k) open the next / previous
       // email in the pane, which stays (Jay 2026-12-16). Home keeps its section order.
+      if (homeActive() && stepEmailWith(step, e.repeat, () => homeStep(step, true), () => void homeStep(step))) {
+        holdReaderFocus(focusReader);
+        return claim('home step');
+      }
       if (homeStep(step)) return claim('home step');
       if (stepEmail(step, e.repeat)) {
         holdReaderFocus(focusReader);

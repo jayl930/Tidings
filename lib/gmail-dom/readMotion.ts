@@ -124,6 +124,35 @@ export function stepEmail(dir: 1 | -1, repeat: boolean): boolean {
   return true;
 }
 
+/*
+ * Home reading: ↓ ↑ go in Home's section order (lib/home/view homeStep sends
+ * Gmail as many j / k as that takes). It sent them with no motion: Gmail
+ * emptied the pane for ~50ms and the next email popped in (live 2026-12-21,
+ * Q144). The same motion as a bundle's. `plan` says, sending nothing,
+ * whether the cursor moves ('stay' at the first or last row shown; false:
+ * not Home's to take). `send` sends the keys.
+ */
+export function stepEmailWith(dir: 1 | -1, repeat: boolean, plan: () => false | 'stay' | 'moved', send: () => void): boolean {
+  const pane = splitPane();
+  if (!pane || (!pane.querySelector('h2.hP') && !swapping())) return false;
+  const r = plan();
+  if (!r) return false;
+  const now = performance.now();
+  const quick = repeat || now - lastStep < QUICK_MS || reduced();
+  lastStep = now;
+  if (r === 'stay') {
+    if (!quick) bounce(pane, dir);
+    return true;
+  }
+  notePick();
+  const from = cursorRow();
+  const go = swapMotion(pane, dir, quick, 2500);
+  send();
+  go();
+  if (from && !quick) glideCursor(from);
+  return true;
+}
+
 /**
  * e or d on the open email: Gmail archives it and shows the next one in the
  * pane by itself (live 2026-12-16). The same motion as ↓ goes with it.
