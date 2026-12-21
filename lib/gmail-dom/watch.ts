@@ -194,7 +194,9 @@ function viewSig(): string {
  */
 function pageTurnIds(from: string, to: string): string[] | undefined {
   const list = (h: string) => normHash(h).replace(/\/p\d+$/, '');
-  if (from === to || list(from) !== list(to) || shownIds(to)) return undefined;
+  const page = (h: string) => +(/\/p(\d+)$/.exec(h)?.[1] ?? 1);
+  // Only a page turn: the same search spelled again (an Undo's '+') is not one.
+  if (page(from) === page(to) || list(from) !== list(to) || shownIds(to)) return undefined;
   return shownIds(from);
 }
 
