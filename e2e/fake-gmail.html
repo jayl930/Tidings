@@ -238,6 +238,9 @@ document.addEventListener('keydown',e=>{if(localStorage.getItem('fake-async-keys
 // A click on a label applies it and closes the menu, as Gmail does (live 2026-12-14); fake-label-menu-stay keeps it open.
 // fake-label-menu-delay: the menu opens that many ms after l (to press keys while a fill is under way).
 document.addEventListener('click',e=>{if(!localStorage.getItem('fake-label-menu'))return;const c=e.target.closest&&e.target.closest('tr.zA [role=checkbox]');if(c)c.setAttribute('aria-checked',c.getAttribute('aria-checked')==='true'?'false':'true')});
+// localStorage fake-stale-focus: Gmail keeps the last email opened (a click) as its current one; when the last ticked
+// row is unticked it focuses that row again, scrolling the list to it, also once the cursor is elsewhere (live 2026-12-21, Q138).
+if(localStorage.getItem('fake-stale-focus')){document.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('tr.zA');if(r&&!e.target.closest('[role=checkbox]'))window.__opened=r.querySelector('[data-thread-id]').getAttribute('data-thread-id')},true);document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest('tr.zA [role=checkbox]');if(!c||!window.__opened)return;setTimeout(()=>{if(document.querySelector('tr.zA [role=checkbox][aria-checked=true]'))return;const o=[...document.querySelectorAll('div[role=main] tr.zA')].find(x=>x.querySelector('[data-thread-id="'+window.__opened+'"]'));if(o){o.tabIndex=-1;o.focus()}},40)})}
 // localStorage fake-row-buttons: rows carry Gmail's hover Archive (li.bqX.brq) and Delete (li.bqX.bru) buttons. A click
 // offers Undo at once, and like Gmail in a search (a bundle, live 2026-12-18) the row leaves the list fake-row-button-ms later (800).
 // Its Snooze button (li.bqX.brv) opens Gmail's snooze menu (body > div[role=menu].brx; it acts on the mouseup and goes, so no click follows, as live): a time (.brz) snoozes the
