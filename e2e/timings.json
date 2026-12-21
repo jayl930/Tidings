@@ -97,5 +97,6 @@
   "refresh-kept-email": 45,
   "row-out-one-motion": 12,
   "undo-back-once": 14,
-  "e-open-fetch": 22
+  "e-open-fetch": 22,
+  "row-out-list-end": 16
 }

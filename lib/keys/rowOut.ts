@@ -77,6 +77,25 @@ function pitch(row: HTMLElement): number {
   return t !== undefined && t > b.top ? t - b.top : b.height;
 }
 
+/*
+ * At the end of a scrolled list the rows can't close up: once the gap goes,
+ * the browser pulls the scroll back to the shorter list's end and every row
+ * in view comes down instead. The rows below had glided up a row and then
+ * the whole list snapped down a row: a glide, then a jump (QA Q135, live
+ * 2026-12-21). What the scroll will lose is how far the rows above come down;
+ * the rows below go up by the rest. Then the end lands where it already is.
+ */
+function endPull(row: HTMLElement, h: number): number {
+  const s = listScroller();
+  if (!s || !s.contains(row)) return 0;
+  return Math.max(0, Math.min(h, Math.round(s.scrollTop - (s.scrollHeight - s.clientHeight - h))));
+}
+const scrollNow = () => listScroller()?.scrollTop ?? 0;
+const shownRows = (tbody: Element | null, but: HTMLElement[]) =>
+  [...(tbody?.children ?? [])].filter(
+    (r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && !but.includes(r) && !!r.offsetParent,
+  );
+
 const current = (r: HTMLElement) => {
   for (let n = replaced.get(r); n; n = replaced.get(r)) r = n;
   return r;
@@ -269,9 +288,10 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
   // rows below glide up from where they were (FLIP). Observers run before
   // paint, so the jump never shows.
   const r0 = row.getBoundingClientRect();
+  const scrollAt0 = scrollNow();
   let finished = false;
   // The rows below glide up over the fading row (see CLOSE_AT).
-  let slid: { below: HTMLElement[]; end: number } | null = null;
+  let slid: { below: HTMLElement[]; above: HTMLElement[]; end: number; scroll: number } | null = null;
   const t0 = performance.now();
   const mo = new MutationObserver((recs) => {
     if (replaced.has(row)) row = current(row);
@@ -297,30 +317,38 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     ghost.append(table);
     keepThemeVars(ghost);
     document.body.append(ghost);
-    // Already gliding up (CLOSE_AT): they go on from where they are now.
+    // Already gliding (CLOSE_AT): they go on from where they are now. The
+    // list end may have pulled the scroll back (endPull): every row came down by that.
     const now = new Map<HTMLElement, number>();
+    const pulled = Math.max(0, (slid?.scroll ?? scrollAt0) - scrollNow());
+    let above: HTMLElement[] = [];
+    let below: HTMLElement[];
     if (slid) {
-      for (const r of slid.below) {
+      for (const r of [...slid.below, ...slid.above]) {
         now.set(r, new DOMMatrix(getComputedStyle(r).transform).m42);
         r.removeAttribute(CLOSE_ATTR);
         r.style.removeProperty('transform');
       }
+      below = slid.below.filter((r) => r.isConnected);
+      above = slid.above.filter((r) => r.isConnected);
       slid = null;
+    } else {
+      below = [...tbody.children].filter(
+        (r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top >= r0.top + pulled - 1,
+      );
     }
-    const below = [...tbody.children].filter(
-      (r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top >= r0.top - 1,
-    );
-    for (const r of below) r.style.setProperty('transform', `translateY(${r0.height + (now.get(r) ?? 0)}px)`);
+    for (const r of below) r.style.setProperty('transform', `translateY(${r0.height - pulled + (now.get(r) ?? 0)}px)`);
+    for (const r of above) r.style.setProperty('transform', `translateY(${(now.get(r) ?? 0) - pulled}px)`);
     void ghost.offsetWidth;
     ghost.style.opacity = '0';
     ghost.style.transform = 'translateX(32px)';
-    for (const r of below) {
+    for (const r of [...below, ...above]) {
       r.setAttribute(CLOSE_ATTR, '');
       r.style.setProperty('transform', 'translateY(0)');
     }
     setTimeout(() => ghost.remove(), Math.max(60, FADE * (1 - k)) + 40);
     setTimeout(() => {
-      for (const r of below) {
+      for (const r of [...below, ...above]) {
         r.removeAttribute(CLOSE_ATTR);
         r.style.removeProperty('transform');
       }
@@ -338,14 +366,19 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     if (finished || !row.isConnected || reduced()) return;
     const top = row.getBoundingClientRect().top;
     const h = pitch(row);
-    const below = [...(tbody?.children ?? [])].filter(
-      (r): r is HTMLElement => r !== row && r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top > top,
-    );
+    const pull = endPull(row, h);
+    const rest = shownRows(tbody, [row]);
+    const below = rest.filter((r) => r.getBoundingClientRect().top > top);
+    const above = pull ? rest.filter((r) => !below.includes(r)) : [];
     for (const r of below) {
       r.setAttribute(CLOSE_ATTR, LATE);
-      r.style.setProperty('transform', `translateY(${-h}px)`);
+      r.style.setProperty('transform', `translateY(${pull - h}px)`);
     }
-    slid = { below, end: performance.now() + CLOSE_AT + CLOSE };
+    for (const r of above) {
+      r.setAttribute(CLOSE_ATTR, LATE);
+      r.style.setProperty('transform', `translateY(${pull}px)`);
+    }
+    slid = { below, above, end: performance.now() + CLOSE_AT + CLOSE, scroll: scrollNow() };
   };
   slide();
   const close = () => {
@@ -355,7 +388,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     if (finished || !row.isConnected) {
       finished = true;
       mo.disconnect();
-      if (slid) for (const r of slid.below) {
+      if (slid) for (const r of [...slid.below, ...slid.above]) {
         r.removeAttribute(CLOSE_ATTR);
         r.style.removeProperty('transform');
       }
@@ -382,18 +415,25 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
       if (below.length) sendPageKey('j', 'KeyJ', 74);
       else sendPageKey('k', 'KeyK', 75);
     }
+    const pull = slid ? 0 : endPull(row, h);
+    const above = slid?.above ?? (pull ? shownRows(tbody, [row, ...below]) : []);
+    // In the same frame: the row goes and the browser pulls the scroll back as the rows lose their offsets.
     const done = () => {
-      for (const r of below) {
+      for (const r of [...below, ...above]) {
         r.removeAttribute(CLOSE_ATTR);
         r.style.removeProperty('transform');
       }
       if (row.isConnected) row.style.setProperty('display', 'none');
     };
-    if (reduced() || !below.length) return done();
+    if (reduced() || (!below.length && !above.length)) return done();
     if (slid) return void setTimeout(done, Math.max(0, slid.end - performance.now()));
     for (const r of below) {
       r.setAttribute(CLOSE_ATTR, '');
-      r.style.setProperty('transform', `translateY(${-h}px)`);
+      r.style.setProperty('transform', `translateY(${pull - h}px)`);
+    }
+    for (const r of above) {
+      r.setAttribute(CLOSE_ATTR, '');
+      r.style.setProperty('transform', `translateY(${pull}px)`);
     }
     setTimeout(done, CLOSE);
   };
@@ -433,11 +473,14 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
   const tbody = rows[0]?.parentElement ?? null;
   carryReplacements(tbody);
   // The rows that stay glide up over the fading rows, in the same motion
-  // (CLOSE_AT, as for one row): each by the height of the leaving rows above it.
+  // (CLOSE_AT, as for one row): each by the height of the leaving rows above
+  // it, less what the list's end will pull the scroll back (endPull).
+  // `shift` holds each row's offset to glide to.
   const heights = new Map<HTMLElement, number>();
   const topOf = new Map<HTMLElement, number>();
   const shift = new Map<HTMLElement, number>();
   let end = 0;
+  let lastScroll = scrollNow();
   const others = () =>
     [...(tbody?.children ?? [])].filter(
       (r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && !rows.includes(r) && !!r.offsetParent,
@@ -449,7 +492,8 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
     }
   };
   // Gmail took a leaving row out mid-glide: the rows below it went up by its
-  // height in the layout, so their offset gives that back, with no jump.
+  // height in the layout (and all came down by what the scroll lost at the
+  // list's end), so their offset gives that back, with no jump.
   const mo = new MutationObserver((recs) => {
     if (!shift.size) return;
     for (const rec of recs) {
@@ -458,15 +502,19 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
         if (h === undefined) continue;
         heights.delete(n as HTMLElement);
         const top = topOf.get(n as HTMLElement) ?? 0;
-        for (const [r, s] of shift) {
-          if ((topOf.get(r) ?? 0) <= top) continue;
+        const sc = scrollNow();
+        const pulled = Math.max(0, lastScroll - sc);
+        lastScroll = sc;
+        for (const [r, to] of shift) {
+          const moved = ((topOf.get(r) ?? 0) > top ? -h : 0) + pulled;
+          if (Math.abs(moved) < 0.5) continue;
           const now = new DOMMatrix(getComputedStyle(r).transform).m42;
           r.removeAttribute(CLOSE_ATTR);
-          r.style.setProperty('transform', `translateY(${now + h}px)`);
+          r.style.setProperty('transform', `translateY(${now - moved}px)`);
           void r.offsetWidth;
           r.setAttribute(CLOSE_ATTR, '');
-          r.style.setProperty('transform', `translateY(${-(s - h)}px)`);
-          shift.set(r, s - h);
+          r.style.setProperty('transform', `translateY(${to - moved}px)`);
+          shift.set(r, to - moved);
         }
         end = Math.max(end, performance.now() + CLOSE);
       }
@@ -484,14 +532,16 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
       topOf.set(r, b.top);
       return [b.top, h] as const;
     });
+    const pull = endPull(live[0]!, tops.reduce((a, [, h]) => a + h, 0));
+    lastScroll = scrollNow();
     for (const r of others()) {
       const t = r.getBoundingClientRect().top;
       topOf.set(r, t);
-      const s = tops.reduce((a, [lt, h]) => (lt < t ? a + h : a), 0);
-      if (s < 0.5) continue;
-      shift.set(r, s);
+      const to = pull - tops.reduce((a, [lt, h]) => (lt < t ? a + h : a), 0);
+      if (Math.abs(to) < 0.5) continue;
+      shift.set(r, to);
       r.setAttribute(CLOSE_ATTR, LATE);
-      r.style.setProperty('transform', `translateY(${-s}px)`);
+      r.style.setProperty('transform', `translateY(${to}px)`);
     }
     end = performance.now() + CLOSE_AT + CLOSE;
   };
