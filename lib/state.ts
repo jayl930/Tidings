@@ -74,12 +74,16 @@ export const keyLayerPaused = signal(false);
  * after ← must already land in the panel (a deferred effect let the next ↑
  * reach Gmail's list instead).
  */
-let panelFocuser: (() => void) | null = null;
-export function registerPanelFocus(fn: (() => void) | null) {
+export type PanelFocusOpts = {
+  /** ← from Gmail's list: Gmail may focus its next row a moment later (an e just before). */
+  fromList?: boolean;
+};
+let panelFocuser: ((o: PanelFocusOpts) => void) | null = null;
+export function registerPanelFocus(fn: ((o: PanelFocusOpts) => void) | null) {
   panelFocuser = fn;
 }
-export function focusPanel() {
-  panelFocuser?.();
+export function focusPanel(o: PanelFocusOpts = {}) {
+  panelFocuser?.(o);
 }
 
 /** Bundles in their live order: unpinned ones by most unread, then most mail. */
