@@ -70,8 +70,8 @@ function cursorTo(rows: Element[], to: number) {
  * click did nothing (live 2026-12-19, Q59). Keep it, and once the list is
  * back do what it asked on the real row: open the email, or tick or star it.
  */
-type Pick = { id: string; act: 'open' | 'tick' | 'star' };
-function pickAt(e: MouseEvent): Pick | null {
+export type Pick = { id: string; act: 'open' | 'tick' | 'star' };
+export function pickAt(e: MouseEvent): Pick | null {
   const snap = document.getElementById('gb-snap');
   if (!snap) return null;
   const inside = (el: Element) => {
@@ -86,7 +86,7 @@ function pickAt(e: MouseEvent): Pick | null {
   const act = on('td.oZ-x3, [role="checkbox"]') ? 'tick' : on('td.apU, .T-KT') ? 'star' : 'open';
   return { id, act };
 }
-async function replayPick(pick: Pick) {
+export async function replayPick(pick: Pick) {
   const rows = visibleRows();
   const to = rows.findIndex((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') === pick.id);
   if (to < 0) return dbg('scan: the row clicked meanwhile is gone', pick.id);

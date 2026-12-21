@@ -29,6 +29,7 @@ import { HOME_KEY } from '../bundles/group';
 import { isInboxView, keyForHash } from '../gmail-dom/watch';
 import { inTrashOrSpam, listHash, viewHash } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
+import { installCopyPick } from './copyPick';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
 import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, restoreDropped, undoLabelChange, undoToast } from '../gmail-dom/watch';
@@ -783,6 +784,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     }
   };
   const offSwap = onSwap(() => setTimeout(replay, 0));
+  const stopCopyPick = installCopyPick();
   /*
    * While Refresh reads the inbox pages, or a label is being filled in, the
    * list on screen is hidden and is not the one the user sees: Gmail's keys
@@ -1061,6 +1063,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   window.addEventListener('keydown', onKey, false);
   return () => {
     offSwap();
+    stopCopyPick();
     stopHold();
     stopReplyDrafts();
     window.removeEventListener('keydown', onBusy, true);
