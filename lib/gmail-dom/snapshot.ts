@@ -294,6 +294,11 @@ function byDate(rows: HTMLElement[]): HTMLElement[] {
   return rows.map((r, i) => ({ r, t: at[i]!, i })).sort((a, b) => b.t - a.t || a.i - b.i).map((x) => x.r);
 }
 
+/** The conversations a list showed last time it was on screen, if it was. */
+export function shownIds(hash: string): string[] | undefined {
+  return viewIds.get(vkey(hash));
+}
+
 function idsFor(key: string, hash: string): string[] {
   const inbox = inboxRows.peek();
   const s = settings.peek();

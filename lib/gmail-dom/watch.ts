@@ -12,7 +12,7 @@ import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, showSnapshot, snapshotHereOnce, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
@@ -186,12 +186,27 @@ function viewSig(): string {
   return gmailSaysNoResults() ? 'none' : '';
 }
 
+/*
+ * Gmail's < > to a page of this list not shown before: its copy is the page
+ * being left, as Gmail's own inbox keeps it until the next page comes. Without
+ * this the copy was the bundle's inbox mail: on a pinned bundle's View all,
+ * Older showed the 18 inbox rows for a second, then page 2 (live 2026-12-21).
+ */
+function pageTurnIds(from: string, to: string): string[] | undefined {
+  const list = (h: string) => normHash(h).replace(/\/p\d+$/, '');
+  const page = (h: string) => +(/\/p(\d+)$/.exec(h)?.[1] ?? 1);
+  // Only a page turn: the same search spelled again (an Undo's '+') is not one.
+  if (page(from) === page(to) || list(from) !== list(to) || shownIds(to)) return undefined;
+  return shownIds(from);
+}
+
 /** Called on every hash change, before Gmail has drawn the new list. */
 function markNav(to = location.hash) {
   const here = listHash(to);
   if (here === lastList) return;
   // Keep a copy of the list we are leaving, unless Gmail never drew it.
   if (staleSig === null && !emailOpen()) capture(lastList, !isInboxView(lastList), ourList(lastList));
+  const ids = pageTurnIds(lastList, here);
   lastList = here;
   const key = keyForHash(to);
   // The snapshot stands in for a list. A hash that opens a conversation shows
@@ -199,7 +214,7 @@ function markNav(to = location.hash) {
   const splitBack = backInSplit && Date.now() - backInSplit < 1000 && !!splitPane();
   backInSplit = 0;
   if (key && (threadInHash(to) || (emailOpen() && !splitBack))) dbg('no snapshot for', key, ': a conversation is open');
-  else if (key && showSnapshot(key, here)) {
+  else if (key && showSnapshot(key, here, { ids })) {
     dbg('snapshot for', key);
     // Its header and place in the panel change with its rows, in this frame:
     // left to the next read, the header came a frame or two after the rows (live, QA 2026-12-14).
@@ -208,7 +223,7 @@ function markNav(to = location.hash) {
   else {
     // View all of a pinned bundle: keep a list on screen while Gmail searches.
     const all = allKeyForHash(to);
-    if (all && !threadInHash(to) && !emailOpen() && showSnapshot(all, here, { viewAll: true })) {
+    if (all && !threadInHash(to) && !emailOpen() && showSnapshot(all, here, { viewAll: true, ids })) {
       dbg('snapshot for view all', all);
       showView(null, all);
     }
@@ -419,6 +434,13 @@ function read() {
  */
 function bridgeNoView() {
   if (gmailMain()) return;
+  // Gmail's < > took the view out with the new page's hash already set, and
+  // its hashchange comes after a paint: 2 blank frames on a View all page
+  // turn (live 2026-12-21). Its copy goes up now.
+  if (listHash() !== lastList && !threadInHash()) {
+    markNav();
+    return;
+  }
   const key = keyForHash();
   if (!key || snapshotUp() || threadInHash() || Date.now() - listNavAt >= LOAD_MS) return;
   if (!showSnapshot(key, listHash())) return;
