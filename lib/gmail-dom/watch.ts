@@ -1289,7 +1289,21 @@ function watchLabelChips() {
  */
 let shownOpen: string | null = null;
 let toastShown = '';
-let pendingDrop: { id: string; at: number } | null = null;
+let pendingDrop: { id: string; at: number; seq: number } | null = null;
+/*
+ * The user's own keys and clicks, counted. An archive moves the pane on by
+ * Gmail's hand, with nothing pressed after its toast. A toast that only
+ * changed the email (our mark as read, Gmail's "Conversation marked as read ·
+ * Undo") is followed by the user's ↓ or z: taken for an archive, ↓ within
+ * 2.5s dropped every email read on the way, and the bundle's copy after z
+ * left out the email open beside the list (live 2026-12-21, Q143).
+ */
+let inputSeq = 0;
+const onUserInput = (e: Event) => {
+  if (!e.isTrusted) return;
+  if (e instanceof KeyboardEvent && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+  inputSeq++;
+};
 
 function openThreadId(): string | null {
   const id = document.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id');
@@ -1331,9 +1345,9 @@ function trackOpenEmail() {
    * email stays in the inbox. Taken for an archive, z's search swapping the
    * pane within 2.5s counted it gone, and the bundle lost it for good (QA Q82).
    */
-  if (toast && toast !== toastShown && shownOpen && !labelChangedJustNow(shownOpen)) pendingDrop = { id: shownOpen, at: Date.now() };
+  if (toast && toast !== toastShown && shownOpen && !labelChangedJustNow(shownOpen)) pendingDrop = { id: shownOpen, at: Date.now(), seq: inputSeq };
   toastShown = toast;
-  if (pendingDrop && Date.now() - pendingDrop.at > 2500) pendingDrop = null;
+  if (pendingDrop && (Date.now() - pendingDrop.at > 2500 || inputSeq !== pendingDrop.seq)) pendingDrop = null;
   if (pendingDrop && now !== pendingDrop.id) {
     dropIds([pendingDrop.id]);
     pendingDrop = null;
@@ -1476,6 +1490,8 @@ export function watchGmail(onChange?: () => void): () => void {
   };
   document.addEventListener('click', onWiden, true);
   document.addEventListener('keydown', onWiden, true);
+  window.addEventListener('keydown', onUserInput, true);
+  window.addEventListener('mousedown', onUserInput, true);
   const poll = setInterval(attach, 2000);
   return () => {
     setNavHooks(null);
@@ -1490,5 +1506,7 @@ export function watchGmail(onChange?: () => void): () => void {
     window.removeEventListener('hashchange', onHash);
     document.removeEventListener('click', onWiden, true);
     document.removeEventListener('keydown', onWiden, true);
+    window.removeEventListener('keydown', onUserInput, true);
+    window.removeEventListener('mousedown', onUserInput, true);
   };
 }
