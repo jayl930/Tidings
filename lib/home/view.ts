@@ -156,10 +156,13 @@ body:has(#gb-snap.gbh-snap) #gb-snap-tb .G-atb :is(.ar5, .z57oXc) { visibility: 
 
 /** What a row shows about itself, for the section searches. */
 export function rowFacts(el: HTMLElement, r = parseRow(el)): RowFacts {
-  const star = el.querySelector('td.apU [aria-label]')?.getAttribute('aria-label') ?? '';
+  const starEl = el.querySelector('td.apU [aria-label]');
+  const star = starEl?.getAttribute('aria-label') ?? '';
   const chips = [...el.querySelectorAll('.ar.as .at')].map((c) => (c.getAttribute('title') || c.textContent || '').trim());
   return {
-    starred: !!el.querySelector('td.apU .T-KT-Jp') || /^starred/i.test(star),
+    // Gmail's empty star has aXw. Taken off, the star loses its look at once
+    // but keeps "Starred" as its label ~2s more (live 2026-12-21, Q125).
+    starred: !!el.querySelector('td.apU .T-KT-Jp') || (/^starred/i.test(star) && !starEl?.classList.contains('aXw')),
     star: star.match(/"([a-z]+-[a-z]+)"/i)?.[1]?.toLowerCase() ?? null,
     important: r.important,
     unread: r.unread,
