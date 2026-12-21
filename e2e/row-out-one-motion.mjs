@@ -12,7 +12,8 @@ const ctx = await chromium.launchPersistentContext('', { headless: true, channel
 closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fixture }));
 // One row (cursor, e) and two ticked rows (Gmail's own e on a selection).
-for (const mode of ['one', 'ticked']) {
+// busy: Gmail keeps the page busy ~0.12s right after e (live 2026-12-21): the rows still start with the fade.
+for (const mode of ['one', 'ticked', 'busy']) {
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
 await page.addInitScript(() => { localStorage.setItem('fake-more-news', '4'); localStorage.setItem('fake-archive-delay', '850'); });
@@ -52,6 +53,7 @@ await page.evaluate(() => {
   };
   requestAnimationFrame(loop);
 });
+if (mode === 'busy') await page.evaluate(() => document.addEventListener('keydown', (e) => { if (e.key === 'e') setTimeout(() => { const t = performance.now(); while (performance.now() - t < 120); }, 0); }, true));
 await page.keyboard.press('e');
 await page.waitForTimeout(1200);
 const s = await page.evaluate(() => window.__s);
@@ -60,7 +62,9 @@ const top0 = s[0][3], end = s.at(-1)[2];
 console.log(mode, 'samples', JSON.stringify(s.filter((x, i) => i % 2 === 0).slice(0, 30)));
 const firstMove = s.find((x) => x[2] < top0 - 0.5);
 if (!firstMove) console.log(mode, 'FAIL the row below never moved up');
-else if (firstMove[1] < 0.1) console.log(`${mode} FAIL the row below waited for the fade (it moved at ${firstMove[0]}ms, the leaving row at opacity ${firstMove[1]}): two steps`);
+// A frame with the row faded out and the row below not yet moving is the still step between two motions.
+const still = s.find((x) => x[1] < 0.1 && x[2] >= top0 - 0.5);
+if (firstMove && still) console.log(`${mode} FAIL the row below waited for the fade (still at ${still[0]}ms, the leaving row at opacity ${still[1]}): two steps`);
 // Once moving, no still frames before it arrives (a pause reads as a second step).
 if (firstMove) {
   const moving = s.filter((x) => x[0] >= firstMove[0] && x[2] > end + 0.5);
