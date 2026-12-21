@@ -1101,7 +1101,11 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const ACT_NAME: Record<string, string> = { '7': 'archive', '9': 'spam', '10': 'delete' };
     const mine = t?.closest('div[gh="mtb"] [act="7"], div[gh="mtb"] [act="9"], div[gh="mtb"] [act="10"]');
     if (mine) {
-      if (mine.getAttribute('aria-disabled') !== 'true' && emailOpen() && !inTrashOrSpam() && openRowOut('email toolbar ' + ACT_NAME[mine.getAttribute('act') ?? ''])) followNext(1, false);
+      if (mine.getAttribute('aria-disabled') === 'true') return;
+      // With no email open, Gmail's list toolbar carries gh="mtb" too (vertical split, live
+      // 2026-12-22): its Archive acts on the ticked rows, as the [gh=tm] one does (Q145).
+      if (!emailOpen()) return mine.closest('#gb-lp-tb') ? undefined : tickedOut('toolbar ' + ACT_NAME[mine.getAttribute('act') ?? '']);
+      if (!inTrashOrSpam() && openRowOut('email toolbar ' + ACT_NAME[mine.getAttribute('act') ?? ''])) followNext(1, false);
       return;
     }
     const bar = t?.closest('div[gh="tm"] [act="7"], div[gh="tm"] [act="9"], div[gh="tm"] [act="10"]');
