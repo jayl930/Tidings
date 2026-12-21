@@ -30,6 +30,7 @@ import { dbg } from '../debug';
 import { quietTick } from '../gmail-dom/quietTick';
 import { rowsOut } from './rowOut';
 import { openEmailRow } from '../gmail-dom/readMotion';
+import { noteInput } from './relabel';
 
 export type Check = 'on' | 'off' | 'some';
 export interface PickLabel {
@@ -148,6 +149,7 @@ export function installPickerGuard(): () => void {
     }
     if (!picker.peek() || !e.isTrusted) return;
     e.stopImmediatePropagation();
+    noteInput();
     const inside = inPicker(e);
     if (!inside) focusInput?.();
     if (e.type !== 'keydown') return;
@@ -317,8 +319,13 @@ function guardLateMenu() {
   const onUser = (e: Event) => {
     if (e.isTrusted) stop();
   };
+  // A menu that is still up when the two seconds are over (Gmail kept it
+  // open after the label went, or would not close at first) stays out of
+  // sight until it is closed: it showed on screen, the "Label as" menu of the
+  // mail that had just left (Jay 2026-12-21).
+  const last = Date.now() + 8000;
   const t = window.setInterval(() => {
-    if (Date.now() > end || picker.peek()) return stop();
+    if (picker.peek() || Date.now() > last || (Date.now() > end && !busy && !menuOpen())) return stop();
     if (busy || !menuOpen()) return;
     busy = true;
     dbg('label picker: Gmail’s menu came up after closing, closing it');
@@ -345,7 +352,10 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
     // (it was dropped, and l looked dead).
     reopen = () => {
       if (emailOpen() || visibleRows().some(ticked)) return openLabelPicker(null);
-      return openLabelPicker(row?.isConnected ? row : null);
+      // The row it was pressed on may be the one that just left (its label
+      // taken off): then the row that took its place, under Gmail's cursor.
+      if (row?.isConnected && row.offsetParent !== null && row.dataset.gbOut === undefined) return openLabelPicker(row);
+      return labelWhatIsShown();
     };
     // Another key before it opens (l then ← at once): that one wins, the picker stays shut.
     const mine = reopen;
@@ -537,6 +547,8 @@ function applyButton(): HTMLElement | null {
 }
 
 let closing = false;
+/** The picker is closing (its changes still on their way to Gmail): an l now opens it again after. */
+export const pickerClosing = () => closing;
 /** Close the picker. Waits for changes on their way, then gives Gmail its list back as it was. */
 export async function closeLabelPicker() {
   const p = picker.peek();
@@ -558,16 +570,32 @@ export async function closeLabelPicker() {
     // The list's own label last: Gmail takes the conversation out of the list now.
     // In a bundle (a Gmail search) it kept the row ~0.9s and then it popped
     // out (QA Q32, live 2026-12-18). It slides out at once, as on e.
+    let cursorOn: HTMLElement | null = null;
+    let below = false;
     if (!gone && later.length && target) {
       const open = target.email ? openEmailRow() : null;
       const out = open ? [open] : target.rows.filter((r) => r.isConnected && r.offsetParent !== null);
       // All of them: the list empties, Gmail's own way. An open email stays
       // open, as Gmail leaves it (its own Labels menu, Q44): moving Gmail's
       // cursor opened the next email and marked it read (live 2026-12-18, Q53).
-      if (out.length < visibleRows().length) rowsOut(out, !!open);
+      if (out.length < visibleRows().length) {
+        // Gmail's cursor moves on to the next row once the label is off, not
+        // during: a j sent while Gmail's menu was still up for the change
+        // went to the menu (the rows had closed up, the cursor stayed behind).
+        cursorOn = open ? null : (out.find((r) => r.matches(SEL.cursorRow.join(','))) ?? null);
+        if (cursorOn) {
+          const all = visibleRows();
+          below = all.slice(all.indexOf(cursorOn) + 1).some((r) => !out.includes(r));
+        }
+        rowsOut(out, true);
+      }
     }
     if (!gone) for (const l of later) await apply(l.name, l.want);
     await closeGmailMenu();
+    if (cursorOn?.isConnected && cursorOn.matches(SEL.cursorRow.join(','))) {
+      const a = document.activeElement;
+      if (!a || a === document.body || a === cursorOn || !!a.closest('div[role="main"]')) sendPageKey(below ? 'j' : 'k', below ? 'KeyJ' : 'KeyK', below ? 74 : 75);
+    }
     leaveGmailBox();
     guardLateMenu();
     if (tickedByUs && ticked(tickedByUs)) {
@@ -583,7 +611,9 @@ export async function closeLabelPicker() {
     // Opened from the bundles panel: back there, not to the row.
     if (returnTo?.isConnected && returnTo.closest('[data-gb-host]')) focusPanel();
     else {
-      const back = row?.isConnected ? row : returnTo?.isConnected ? returnTo : null;
+      // Not a row on its way out (its label just went): the next l found nothing there.
+      const here = (r: HTMLElement | null) => !!r?.isConnected && r.dataset.gbOut === undefined;
+      const back = here(row) ? row : here(returnTo) ? returnTo : null;
       back?.focus({ preventScroll: true });
     }
     returnTo = null;

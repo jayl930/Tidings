@@ -7,7 +7,7 @@
  * they do when a bundle opens with mail newer than its copy.
  */
 import { stillFor, fillingLabel, swappingLabel } from '../keys/relabel';
-import { isOut } from '../keys/rowOut';
+import { isOut, rowsLeaving } from '../keys/rowOut';
 import { listScroller, rowId, settleRows, snapshotUp } from './snapshot';
 import { visibleRows } from './selectors';
 
@@ -36,7 +36,11 @@ export function noteListDrift(hash: string): void {
   last = now;
   if (!was || !now || was.hash !== hash || was.ids === now.ids || was.scroll !== now.scroll) return;
   if (stillFor() < QUIET_MS || snapshotUp() || fillingLabel() || swappingLabel()) return;
-  if (visibleRows().some((r) => isOut(r))) return;
+  // A row of ours on its way out, hidden already (display none) while Gmail
+  // still has it: the rows below have closed up with their own motion. Read
+  // as a drift they jumped back down a row and glided up again, a second
+  // time ("tick tick", l taking off the bundle's label, Jay 2026-12-21).
+  if (rowsLeaving() || visibleRows().some((r) => isOut(r))) return;
   settleRows(was.tops, 'list drift: rows settled');
 }
 

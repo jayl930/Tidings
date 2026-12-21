@@ -16,7 +16,7 @@ import { emailOpen, noteClose, readerRoot, splitPane } from '../gmail-dom/reader
 import { followNext, openEmailRow, pageEmail, stepEmail, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
-import { openLabelPicker, picker } from './labelPicker';
+import { openLabelPicker, picker, pickerClosing } from './labelPicker';
 import { isGoKey } from './goPrefix';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
 import { holdReaderFocus, installReaderHold } from './readerHold';
@@ -499,7 +499,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       seen.add(e);
       e.preventDefault();
       e.stopPropagation();
-      if (!open && !row && !anyRowChecked()) return log(e, 'claimed: l with nothing to label');
+      // While the last picker closes the row it was on may be leaving, with
+      // Gmail's cursor not yet on the next one: it opens once that is done.
+      if (!open && !row && !anyRowChecked() && !pickerClosing()) return log(e, 'claimed: l with nothing to label');
       log(e, 'claimed before Gmail: label picker');
       openLabelPicker(row);
       return;

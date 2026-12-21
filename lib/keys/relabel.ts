@@ -71,6 +71,13 @@ export function trackInput() {
   for (const type of ['keydown', 'pointerdown', 'wheel']) addEventListener(type, on, { capture: true, passive: true });
   addEventListener('hashchange', () => (lastInput = Date.now()));
 }
+/**
+ * A key the label picker took for itself (it stops every key while it is
+ * open, so the listener above never sees them): the user is not still.
+ */
+export function noteInput() {
+  lastInput = Date.now();
+}
 /** How long the user has kept still (no key, click or wheel, no new page). */
 export const stillFor = () => Date.now() - lastInput;
 const still = () =>
