@@ -204,6 +204,8 @@ window.fakeKey=e=>{if(shortcutsOff())return;if((e.keyCode===74||e.keyCode===75)&
  if(e.keyCode===74&&i<0&&rows[0]){rows[0].classList.add('btb');e.preventDefault();return}
  if(e.keyCode===74&&i<rows.length-1){rows[i].classList.remove('btb');rows[i+1].classList.add('btb');e.preventDefault()}
  if(e.keyCode===75&&i>0){rows[i].classList.remove('btb');rows[i-1].classList.add('btb');e.preventDefault()}
+ // localStorage fake-jk-jump: like Gmail, j/k past the rows in sight scroll the list at once to put the cursor row in the middle.
+ if(localStorage.getItem('fake-jk-jump')&&(e.keyCode===74||e.keyCode===75)){const c=document.querySelector('#tb tr.zA.btb');let sc=c?.parentElement;while(sc&&sc!==document.body){const o=getComputedStyle(sc).overflowY;if((o==='auto'||o==='scroll')&&sc.scrollHeight>sc.clientHeight)break;sc=sc.parentElement}if(c&&sc&&sc!==document.body){const b=c.getBoundingClientRect(),s=sc.getBoundingClientRect();if(b.bottom>s.bottom||b.top<s.top){sc.scrollTop+=b.top-s.top-(sc.clientHeight-b.height)/2;window.__jkJumpTo=sc.scrollTop}}}
  if(e.key==='ArrowLeft'){document.querySelector('nav').tabIndex=0;document.querySelector('nav').focus();e.preventDefault();e.stopPropagation()}
  if(e.key==='*'){window.__star=1;return}
  if(window.__star&&e.type==='keydown'){window.__star=0;const cbs=[...document.querySelectorAll('tr.zA [role=checkbox]')];if(e.keyCode===65)cbs.forEach(c=>c.setAttribute('aria-checked','true'));if(e.keyCode===78){cbs.forEach(c=>{c.setAttribute('aria-checked','false');c.classList.remove('T-Jo-Jp')});document.querySelectorAll('tr.zA.x7').forEach(r=>r.classList.remove('x7'));window.__sel=new Set}return}
