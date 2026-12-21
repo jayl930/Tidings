@@ -3,7 +3,7 @@ import { effect } from '@preact/signals';
 import { ProbeCard } from '../../ui/probe/ProbeCard';
 import { Panel } from '../../ui/panel/Panel';
 import { gmailIsDark } from '../../lib/gmail-dom/theme';
-import { findSlot, gmailMain, nudgeGmailLayout } from '../../lib/gmail-dom/layout';
+import { findSlot, gmailMain, nudgeGmailLayout, otherApp } from '../../lib/gmail-dom/layout';
 import { GLIDE_MS, glideSplit } from '../../lib/gmail-dom/splitGlide';
 import { keepListAnchor, watchListAnchor } from '../../lib/gmail-dom/listAnchor';
 import { go } from '../../lib/gmail-dom/nav';
@@ -187,6 +187,13 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   const place = () => {
     if (!live) return;
     const slot = findSlot();
+    // Meet and Chat: Gmail shows no mail navigation there, and its column
+    // holds no list. Our panel stood beside Meet's own after a click on Meet
+    // in Gmail's rail (live 2026-12-21). It comes back with the mail.
+    if (otherApp()) {
+      host.style.setProperty('display', 'none');
+      return;
+    }
     if (slot) {
       overlay = false;
       if (host.parentElement !== slot.row || host.nextElementSibling !== slot.column) slot.row.insertBefore(host, slot.column);
@@ -311,6 +318,10 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     }
   }
   every(place, 1500);
+  // Off to Meet or Chat in Gmail's rail: the panel goes with the mail at once.
+  const onHash = () => otherApp() && place();
+  addEventListener('hashchange', onHash);
+  undo.push(() => removeEventListener('hashchange', onHash));
   window.addEventListener('resize', layout);
   undo.push(() => window.removeEventListener('resize', layout));
 
@@ -510,7 +521,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   const stopWatch = watchGmail(() => {
     if (!live) return;
     checkTheme();
-    if (!host.isConnected) place();
+    // Hidden for Meet or Chat: back as soon as the mail's list is.
+    if (!host.isConnected || host.style.display === 'none') place();
     placeHeader();
   });
   undo.push(stopWatch);

@@ -26,6 +26,11 @@ export function gmailMain(): HTMLElement | null {
   return document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
 }
 
+/** Gmail's other apps in the same page (Meet, Chat): no mail list, no mail navigation. */
+export function otherApp(hash = location.hash): boolean {
+  return /^#(calls|chat|rooms|spaces)(\/|$)/.test(hash);
+}
+
 export function findSlot(): Slot | null {
   const main = gmailMain();
   if (!main) return null;
