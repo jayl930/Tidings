@@ -499,6 +499,17 @@ let keepUntil = 0;
  * rows below making room, Gmail's cursor on the first one.
  */
 let comeBack: { key: string; ids: string[]; at: number } | null = null;
+/*
+ * Gmail put a row back in its own list itself and its motion began there
+ * (rowOut rowBackIn); then the search again came up as a copy that played
+ * the motion from its start: the row below glided down, jumped back up and
+ * glided again (z after e, live 2026-12-21). The copy goes on from where
+ * that motion is.
+ */
+const backInAt = new Map<string, number>();
+export function noteBackIn(id: string | null) {
+  if (id) backInAt.set(id, performance.now());
+}
 export function nextSnapshotBringsBack(key: string, ids: string[]) {
   comeBack = { key, ids, at: Date.now() };
 }
@@ -798,6 +809,19 @@ export function showSnapshot(
     const after = [...tbody.children].slice([...tbody.children].indexOf(first) + 1).filter((r) => !back!.has(rowId(r) ?? ''));
     for (const r of after) r.setAttribute('data-gb-room', '');
     keepUntil = Date.now() + BACK_IN + 60;
+    const began = backRows.map((r) => backInAt.get(rowId(r) ?? '')).filter((t): t is number => t !== undefined && performance.now() - t < 3000);
+    if (began.length) {
+      const ago = performance.now() - Math.min(...began);
+      if (ago >= BACK_IN + 60) {
+        for (const r of [...backRows, ...after]) r.removeAttribute(r.hasAttribute('data-gb-back') ? 'data-gb-back' : 'data-gb-room');
+        keepUntil = 0;
+      } else {
+        for (const r of backRows) (r as HTMLElement).style.animationDelay = `${Math.round(60 - ago)}ms`;
+        for (const r of after) (r as HTMLElement).style.animationDelay = `${Math.round(-ago)}ms`;
+        keepUntil = Date.now() + Math.round(BACK_IN + 60 - ago);
+      }
+      dbg('snapshot: the return motion goes on from', Math.round(ago), 'ms');
+    }
   }
   const bottom = mainBottom;
   // A list scrolled down: the header above it was scrolled away and rows stood
