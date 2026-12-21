@@ -19,6 +19,13 @@ const STYLE_ID = 'gmail-bundles-rowout-style';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FADE = 170;
 const CLOSE = 200;
+/*
+ * The rows below start closing up while the row is still fading, so leaving
+ * is one motion: fade, a still frame and then the close read as two steps
+ * ("tick tick", Jay 2026-12-21). Only the look starts early; Gmail's cursor
+ * still moves on once the row has faded (FADE).
+ */
+const CLOSE_AT = 50;
 
 function installStyle() {
   if (document.getElementById(STYLE_ID)) return;
@@ -50,6 +57,18 @@ const rowIdOf = (r: Element) => r.querySelector('[data-thread-id]')?.getAttribut
  */
 const replaced = new WeakMap<HTMLElement, HTMLElement>();
 /** The row now standing for `r` (itself, or the one Gmail drew in its place). */
+/**
+ * How far the rows under a row move up when it goes: to the next row's top
+ * (the table's border spacing included), or its height when it is the last.
+ */
+function pitch(row: HTMLElement): number {
+  const b = row.getBoundingClientRect();
+  let n = row.nextElementSibling;
+  while (n && !(n instanceof HTMLElement && n.matches('tr.zA') && n.offsetParent)) n = n.nextElementSibling;
+  const t = n?.getBoundingClientRect().top;
+  return t !== undefined && t > b.top ? t - b.top : b.height;
+}
+
 const current = (r: HTMLElement) => {
   for (let n = replaced.get(r); n; n = replaced.get(r)) r = n;
   return r;
@@ -243,6 +262,8 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
   // paint, so the jump never shows.
   const r0 = row.getBoundingClientRect();
   let finished = false;
+  // The rows below glide up over the fading row (see CLOSE_AT).
+  let slid: { below: HTMLElement[]; end: number } | null = null;
   const t0 = performance.now();
   const mo = new MutationObserver((recs) => {
     if (replaced.has(row)) row = current(row);
@@ -268,10 +289,20 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     ghost.append(table);
     keepThemeVars(ghost);
     document.body.append(ghost);
+    // Already gliding up (CLOSE_AT): they go on from where they are now.
+    const now = new Map<HTMLElement, number>();
+    if (slid) {
+      for (const r of slid.below) {
+        now.set(r, new DOMMatrix(getComputedStyle(r).transform).m42);
+        r.removeAttribute(CLOSE_ATTR);
+        r.style.removeProperty('transform');
+      }
+      slid = null;
+    }
     const below = [...tbody.children].filter(
       (r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top >= r0.top - 1,
     );
-    for (const r of below) r.style.setProperty('transform', `translateY(${r0.height}px)`);
+    for (const r of below) r.style.setProperty('transform', `translateY(${r0.height + (now.get(r) ?? 0)}px)`);
     void ghost.offsetWidth;
     ghost.style.opacity = '0';
     ghost.style.transform = 'translateX(32px)';
@@ -294,6 +325,21 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     acted = true;
     act();
   }, ticks);
+  const slide = () => {
+    row = current(row);
+    if (finished || !row.isConnected || reduced()) return;
+    const top = row.getBoundingClientRect().top;
+    const h = pitch(row);
+    const below = [...(tbody?.children ?? [])].filter(
+      (r): r is HTMLElement => r !== row && r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top > top,
+    );
+    for (const r of below) {
+      r.setAttribute(CLOSE_ATTR, '');
+      r.style.setProperty('transform', `translateY(${-h}px)`);
+    }
+    slid = { below, end: performance.now() + CLOSE };
+  };
+  setTimeout(slide, reduced() ? 0 : CLOSE_AT);
   const close = () => {
     // Gmail's cursor moves on only once the row's own keys are sent.
     if (!acted) return void setTimeout(close, 20);
@@ -301,16 +347,22 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     if (finished || !row.isConnected) {
       finished = true;
       mo.disconnect();
+      if (slid) for (const r of slid.below) {
+        r.removeAttribute(CLOSE_ATTR);
+        r.style.removeProperty('transform');
+      }
       return; // Gmail took it out; the observer above did the motion
     }
     finished = true;
     mo.disconnect();
     const top = row.getBoundingClientRect().top;
-    const h = row.getBoundingClientRect().height;
+    const h = pitch(row);
     // Rows shown below it (Home orders rows with CSS, so go by position).
-    const below = [...(tbody?.children ?? [])].filter(
-      (r): r is HTMLElement => r !== row && r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top > top,
-    );
+    const below =
+      slid?.below ??
+      [...(tbody?.children ?? [])].filter(
+        (r): r is HTMLElement => r !== row && r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top > top,
+      );
     // Gmail keeps its cursor on the row it is archiving until the row goes,
     // ~0.7s after e: for that long no row showed the cursor and the next e
     // found no row (QA 2026-12-13). The row has faded out: move Gmail's own
@@ -330,6 +382,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
       if (row.isConnected) row.style.setProperty('display', 'none');
     };
     if (reduced() || !below.length) return done();
+    if (slid) return void setTimeout(done, Math.max(0, slid.end - performance.now()));
     for (const r of below) {
       r.setAttribute(CLOSE_ATTR, '');
       r.style.setProperty('transform', `translateY(${-h}px)`);
@@ -369,22 +422,83 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
     pending.add(r);
   }
   plainToolbarWhileOut();
-  carryReplacements(rows[0]?.parentElement ?? null);
-  setTimeout(() => {
-    rows = rows.map(current);
-    const live = rows.filter((r) => r.isConnected && pending.has(r));
-    if (!live.length) return;
-    const others = [...(live[0]?.parentElement?.children ?? [])].filter(
+  const tbody = rows[0]?.parentElement ?? null;
+  carryReplacements(tbody);
+  // The rows that stay glide up over the fading rows, in the same motion
+  // (CLOSE_AT, as for one row): each by the height of the leaving rows above it.
+  const heights = new Map<HTMLElement, number>();
+  const topOf = new Map<HTMLElement, number>();
+  const shift = new Map<HTMLElement, number>();
+  let end = 0;
+  const others = () =>
+    [...(tbody?.children ?? [])].filter(
       (r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && !rows.includes(r) && !!r.offsetParent,
     );
-    const was = new Map(others.map((r) => [r, r.getBoundingClientRect().top]));
-    for (const r of live) r.style.setProperty('display', 'none');
-    if (reduced()) return;
-    for (const r of others) {
-      const dy = (was.get(r) ?? 0) - r.getBoundingClientRect().top;
-      if (Math.abs(dy) > 0.5) r.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: CLOSE, easing: 'cubic-bezier(.2,0,0,1)' });
+  const clear = () => {
+    for (const r of shift.keys()) {
+      r.removeAttribute(CLOSE_ATTR);
+      r.style.removeProperty('transform');
     }
-  }, reduced() ? 0 : FADE);
+  };
+  // Gmail took a leaving row out mid-glide: the rows below it went up by its
+  // height in the layout, so their offset gives that back, with no jump.
+  const mo = new MutationObserver((recs) => {
+    if (!shift.size) return;
+    for (const rec of recs) {
+      for (const n of rec.removedNodes) {
+        const h = heights.get(n as HTMLElement);
+        if (h === undefined) continue;
+        heights.delete(n as HTMLElement);
+        const top = topOf.get(n as HTMLElement) ?? 0;
+        for (const [r, s] of shift) {
+          if ((topOf.get(r) ?? 0) <= top) continue;
+          const now = new DOMMatrix(getComputedStyle(r).transform).m42;
+          r.removeAttribute(CLOSE_ATTR);
+          r.style.setProperty('transform', `translateY(${now + h}px)`);
+          void r.offsetWidth;
+          r.setAttribute(CLOSE_ATTR, '');
+          r.style.setProperty('transform', `translateY(${-(s - h)}px)`);
+          shift.set(r, s - h);
+        }
+        end = Math.max(end, performance.now() + CLOSE);
+      }
+    }
+  });
+  if (tbody) mo.observe(tbody, { childList: true });
+  const slide = () => {
+    rows = rows.map(current);
+    const live = rows.filter((r) => r.isConnected && pending.has(r));
+    if (!live.length || reduced()) return;
+    const tops = live.map((r) => {
+      const b = r.getBoundingClientRect();
+      const h = pitch(r);
+      heights.set(r, h);
+      topOf.set(r, b.top);
+      return [b.top, h] as const;
+    });
+    for (const r of others()) {
+      const t = r.getBoundingClientRect().top;
+      topOf.set(r, t);
+      const s = tops.reduce((a, [lt, h]) => (lt < t ? a + h : a), 0);
+      if (s < 0.5) continue;
+      shift.set(r, s);
+      r.setAttribute(CLOSE_ATTR, '');
+      r.style.setProperty('transform', `translateY(${-s}px)`);
+    }
+    end = performance.now() + CLOSE;
+  };
+  setTimeout(slide, reduced() ? 0 : CLOSE_AT);
+  const close = () => {
+    rows = rows.map(current);
+    const live = rows.filter((r) => r.isConnected && pending.has(r));
+    const wait = end - performance.now();
+    if (wait > 0) return void setTimeout(close, wait);
+    mo.disconnect();
+    for (const r of live) r.style.setProperty('display', 'none');
+    clear();
+    shift.clear();
+  };
+  setTimeout(close, reduced() ? 0 : FADE);
   // Gmail drops them within a second; still there after 4s, it didn't: show them again.
   setTimeout(() => {
     rows = rows.map(current);
