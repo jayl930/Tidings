@@ -26,6 +26,13 @@ const CLOSE = 200;
  * still moves on once the row has faded (FADE).
  */
 const CLOSE_AT = 50;
+/*
+ * The glide is set at once with a CSS delay, not a timer: Gmail is busy for
+ * ~0.1s right after e (live 2026-12-21, 1.0.366), so a 50ms timer ran only
+ * once the fade was over and the rows still moved in two steps. The browser
+ * runs both transitions off the main thread, whatever Gmail does meanwhile.
+ */
+const LATE = 'late';
 
 function installStyle() {
   if (document.getElementById(STYLE_ID)) return;
@@ -38,6 +45,7 @@ ${R} { opacity: 0 !important; transform: translateX(32px); pointer-events: none;
 ${R}, ${R} > td, ${R}::after { background: transparent !important; box-shadow: none !important; }
 ${R} [role="checkbox"][aria-checked="true"] { visibility: hidden !important; }
 div[role="main"]:not(#gb-snap) tr.zA[${CLOSE_ATTR}] { transition: transform ${CLOSE}ms cubic-bezier(.2,0,0,1) !important; }
+div[role="main"]:not(#gb-snap) tr.zA[${CLOSE_ATTR}="${LATE}"] { transition-delay: ${CLOSE_AT}ms !important; }
 div.${GHOST} { position: fixed; z-index: 5; pointer-events: none; overflow: hidden;
   transition: opacity ${FADE}ms ease, transform 240ms cubic-bezier(.3,0,.8,.15); }
 div.${GHOST} table { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -334,12 +342,12 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
       (r): r is HTMLElement => r !== row && r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top > top,
     );
     for (const r of below) {
-      r.setAttribute(CLOSE_ATTR, '');
+      r.setAttribute(CLOSE_ATTR, LATE);
       r.style.setProperty('transform', `translateY(${-h}px)`);
     }
-    slid = { below, end: performance.now() + CLOSE };
+    slid = { below, end: performance.now() + CLOSE_AT + CLOSE };
   };
-  setTimeout(slide, reduced() ? 0 : CLOSE_AT);
+  slide();
   const close = () => {
     // Gmail's cursor moves on only once the row's own keys are sent.
     if (!acted) return void setTimeout(close, 20);
@@ -482,12 +490,12 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
       const s = tops.reduce((a, [lt, h]) => (lt < t ? a + h : a), 0);
       if (s < 0.5) continue;
       shift.set(r, s);
-      r.setAttribute(CLOSE_ATTR, '');
+      r.setAttribute(CLOSE_ATTR, LATE);
       r.style.setProperty('transform', `translateY(${-s}px)`);
     }
-    end = performance.now() + CLOSE;
+    end = performance.now() + CLOSE_AT + CLOSE;
   };
-  setTimeout(slide, reduced() ? 0 : CLOSE_AT);
+  slide();
   const close = () => {
     rows = rows.map(current);
     const live = rows.filter((r) => r.isConnected && pending.has(r));
