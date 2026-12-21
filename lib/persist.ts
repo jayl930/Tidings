@@ -6,7 +6,7 @@ import { storage } from 'wxt/utils/storage';
 import { effect, type Signal } from '@preact/signals';
 import type { WxtStorageItem } from 'wxt/utils/storage';
 import { DEFAULT_SETTINGS, type BundleSettings, type RowData } from './bundles/group';
-import { DEFAULT_PREFS, inboxRows, inboxSeenAt, prefs, settings, type UiPrefs } from './state';
+import { DEFAULT_PREFS, inboxRows, inboxSeenAt, liveCounts, prefs, settings, type UiPrefs } from './state';
 import { accountIndex } from './gmail-dom/nav';
 import { homeCopies, restoreHomeCopies, restoreRowCopies, rowCopies, rowCopiesTaken } from './gmail-dom/snapshot';
 import { EMAIL, accountFromTitle } from './account';
@@ -36,7 +36,10 @@ export async function loadAndPersist(account: string) {
 
   const cItem = storage.defineItem<{ id: string; html: string }[] | null>(`local:rowcopies:${account}`, { fallback: null });
   const hItem = storage.defineItem<{ hash: string; rows: { id: string; html: string }[] } | null>(`local:homecopies:${account}`, { fallback: null });
-  const [s, p, r, c, h] = await Promise.all([sItem.getValue(), pItem.getValue(), rItem.getValue(), cItem.getValue(), hItem.getValue()]);
+  // Home's count is read from Home's own list: kept, so a reload on another view still shows it.
+  const nItem = storage.defineItem<{ total: number; unread: number } | null>(`local:homecount:${account}`, { fallback: null });
+  const [s, p, r, c, h, n] = await Promise.all([sItem.getValue(), pItem.getValue(), rItem.getValue(), cItem.getValue(), hItem.getValue(), nItem.getValue()]);
+  if (n && !liveCounts.peek().home) liveCounts.value = { ...liveCounts.peek(), home: n };
   if (Array.isArray(c)) restoreRowCopies(c);
   if (h) restoreHomeCopies(h);
   settings.value = { ...DEFAULT_SETTINGS, ...s };
@@ -71,6 +74,15 @@ export async function loadAndPersist(account: string) {
     if (!ctimer) ctimer = setTimeout(saveCopies, 5000);
   });
   addEventListener('pagehide', () => ctimer && saveCopies());
+
+  let savedHome = JSON.stringify(n);
+  effect(() => {
+    const home = liveCounts.value.home;
+    const json = JSON.stringify(home ?? null);
+    if (!home || json === savedHome) return;
+    savedHome = json;
+    quiet(nItem.setValue(home));
+  });
 
 }
 
