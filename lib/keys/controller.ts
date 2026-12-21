@@ -238,20 +238,42 @@ function openCursorRow(target: 'active' | 'body') {
 /*
  * e, d or l pressed right after an e, while the row is still leaving with
  * Gmail's cursor on it (~0.17s): the key found no row (l opened nothing, QA
- * Q141, live 2026-12-21). It waits for the cursor to move on and then acts
- * on the row that took its place, as if pressed a moment later. Keys pressed
- * in that wait go after it, in order; any other key drops them.
+ * Q141, live 2026-12-21). Or right after j / k / ↓ / ↑, before Gmail has
+ * moved its cursor (it does so 15-35ms later): the key took the row the
+ * cursor had left while Gmail's own x and e went to the new one, so one row
+ * faded out and another went (live 2026-12-21, QA Q142). The key waits for
+ * the cursor to land and then acts there, as if pressed a moment later.
+ * Keys pressed in that wait go after it, in order (moves too); any other
+ * key drops them.
  */
 const waiting: { key: string; code: string; keyCode: number }[] = [];
 const replays = new WeakSet<Event>();
 let waitTimer = 0;
+const ACTS = new Set(['e', 'd', 'l']);
+const MOVES = new Set(['j', 'k', 'ArrowDown', 'ArrowUp']);
+
+/** The last cursor move sent to Gmail, until its cursor has left that row. */
+let moveSent: { at: number; from: HTMLElement | null } | null = null;
+function noteCursorMove() {
+  moveSent = { at: performance.now(), from: cursorRow() };
+}
+function gmailCursorPending(): boolean {
+  if (!moveSent) return false;
+  if (performance.now() - moveSent.at > 150 || cursorRow() !== moveSent.from) moveSent = null;
+  return !!moveSent;
+}
+const cursorSettling = () => (cursorMovingOn() && !cursorRow()) || gmailCursorPending();
 
 function keyWaitsForCursor(e: KeyboardEvent): boolean {
   if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !e.isTrusted) return false;
-  if (e.key !== 'e' && e.key !== 'd' && e.key !== 'l') return false;
-  if (!waiting.length && !(cursorMovingOn() && !cursorRow())) return false;
+  const act = ACTS.has(e.key);
+  if (!act && !MOVES.has(e.key)) return false;
+  // A move waits only behind keys already waiting, or a row leaving with the cursor:
+  // held ↓ must not wait for each step.
+  if (!waiting.length && !(act ? cursorSettling() : cursorMovingOn())) return false;
   if (isTypingTarget(e) || emailOpen() || anyRowChecked() || inTrashOrSpam() || picker.peek()) return false;
   if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return false;
+  if (!act && currentZone() !== 'list') return false;
   waiting.push({ key: e.key, code: e.code, keyCode: e.keyCode });
   dbg('key', e.key, '→ waits for Gmail cursor to move on');
   if (!waitTimer) waitForCursor(Date.now());
@@ -262,7 +284,7 @@ function waitForCursor(t0: number) {
   waitTimer = window.setTimeout(() => {
     waitTimer = 0;
     if (!waiting.length) return;
-    const row = cursorMovingOn() ? null : cursorRow();
+    const row = cursorMovingOn() || gmailCursorPending() ? null : cursorRow();
     if (!row) {
       if (Date.now() - t0 < 1600) return waitForCursor(t0);
       waiting.length = 0;
@@ -276,12 +298,18 @@ function waitForCursor(t0: number) {
       waiting.length = 0; // the picker has the keyboard now
       return;
     }
-    const ev = new KeyboardEvent('keydown', { key: k.key, code: k.code, keyCode: k.keyCode, which: k.keyCode, bubbles: true, cancelable: true, composed: true } as KeyboardEventInit);
-    replays.add(ev);
     row.focus({ preventScroll: true });
-    row.dispatchEvent(ev);
+    if (MOVES.has(k.key)) {
+      const down = k.key === 'j' || k.key === 'ArrowDown';
+      sendPageKey(down ? 'j' : 'k', down ? 'KeyJ' : 'KeyK', down ? 74 : 75, false, 'body');
+      noteCursorMove();
+    } else {
+      const ev = new KeyboardEvent('keydown', { key: k.key, code: k.code, bubbles: true, cancelable: true, composed: true });
+      replays.add(ev);
+      row.dispatchEvent(ev);
+    }
     if (waiting.length) waitForCursor(Date.now());
-  }, 25);
+  }, 20);
 }
 
 function dropWaiting(e: KeyboardEvent) {
@@ -438,10 +466,12 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         case 'ArrowDown':
           e.preventDefault();
           sendPageKey('j', 'KeyJ', 74, false, 'body');
+          noteCursorMove();
           return;
         case 'ArrowUp':
           e.preventDefault();
           sendPageKey('k', 'KeyK', 75, false, 'body');
+          noteCursorMove();
           return;
         case 'ArrowRight':
           e.preventDefault();
@@ -507,6 +537,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       return;
     }
     dropWaiting(e);
+    // Gmail's own j / k: it moves its cursor a moment later.
+    if ((e.key === 'j' || e.key === 'k') && e.isTrusted && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !emailOpen()) noteCursorMove();
     if ((e.key === 'e' || e.key === 'd' || e.key === '#' || e.key === '[' || e.key === ']' || e.key === 'm' || e.key === '!') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) noteListAction();
     if (e.key === 'v' || e.key === 'V') {
       // v in a pinned bundle: View all (archived too), and back. Any case (Caps Lock), never with Shift.
@@ -930,9 +962,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     e.stopImmediatePropagation();
     dbg('key', e.key, '→ dropped: bundles are refreshing');
   };
-  // Any other key drops the keys waiting for Gmail's cursor (e, d, l go through onCapture).
+  // Any other key drops the keys waiting for Gmail's cursor (e, d, l and moves go through onCapture).
   const onOtherKey = (e: KeyboardEvent) => {
-    if (!['e', 'd', 'l'].includes(e.key) || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) dropWaiting(e);
+    if (!['e', 'd', 'l', 'j', 'k', 'ArrowDown', 'ArrowUp'].includes(e.key) || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) dropWaiting(e);
   };
   window.addEventListener('keydown', onOtherKey, true);
   window.addEventListener('keydown', onBusy, true);
