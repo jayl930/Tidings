@@ -100,5 +100,6 @@
   "e-open-fetch": 22,
   "row-out-list-end": 16,
   "e-twice-redraw": 20,
-  "label-stale-focus": 16
+  "label-stale-focus": 16,
+  "jk-jump-glide": 18
 }
