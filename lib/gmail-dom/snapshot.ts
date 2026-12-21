@@ -839,6 +839,7 @@ export function showSnapshot(
   if (bar) document.body.append(bar);
   document.body.classList.add('gb-snap');
   overlay = root;
+  startCopyWheel();
   followMain(root, frame);
   target = key;
   shownAt = Date.now();
@@ -853,18 +854,21 @@ let held = false;
  */
 export function holdSnapshot(on: boolean) {
   held = on && !!overlay;
-  if (held) {
-    wheelShift = 0;
-    wheelBase = parseFloat(/translateY\((-?[\d.]+)px\)/.exec(overlay!.querySelector<HTMLElement>('table')?.style.transform ?? '')?.[1] ?? '0') || 0;
-    window.addEventListener('wheel', onCopyWheel, { capture: true, passive: false });
-  } else window.removeEventListener('wheel', onCopyWheel, true);
+}
+
+/** The wheel scrolls the copy from the moment it is up (wheelShift). */
+function startCopyWheel() {
+  wheelShift = 0;
+  wheelBase = parseFloat(/translateY\((-?[\d.]+)px\)/.exec(overlay?.querySelector<HTMLElement>('table')?.style.transform ?? '')?.[1] ?? '0') || 0;
+  window.addEventListener('wheel', onCopyWheel, { capture: true, passive: false });
 }
 
 /*
- * The wheel over the list while Refresh reads the inbox: Gmail's list under
- * the copy scrolled, the copy stood still for the ~5s of the read, and the
- * list came back where it was (live 2026-12-21, Q121). The copy scrolls,
- * and Gmail's list is put where it was scrolled to at the swap.
+ * The wheel over the list while a copy stands in: Gmail's list under it
+ * scrolled, the copy stood still (~5s of Refresh, ~2.5s of an Undo's
+ * search), and the list came back where it was (live 2026-12-21, Q121,
+ * Q122). The copy scrolls, and Gmail's list is put where it was scrolled to
+ * at the swap.
  */
 let wheelShift = 0;
 let wheelBase = 0;
@@ -890,7 +894,7 @@ function keepScroll(sc: HTMLElement, top: number) {
   for (const t of ['wheel', 'keydown', 'pointerdown'] as const) window.addEventListener(t, user, true);
 }
 function onCopyWheel(e: WheelEvent) {
-  if (!held || !overlay || e.ctrlKey || !e.deltaY) return;
+  if (!overlay || e.ctrlKey || !e.deltaY) return;
   const box = overlay.getBoundingClientRect();
   if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) return;
   const t = overlay.querySelector<HTMLElement>('table');
