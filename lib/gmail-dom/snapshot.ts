@@ -115,7 +115,10 @@ let gmailFrame: Frame | null = null;
  */
 let toolbar: { el: HTMLElement; mainClass: string; left: number; top: number; width: number; height: number } | null = null;
 
-const MAX_ROWS = 50;
+// As many rows as Gmail's list page holds (100 at most). At 50, Undo in a
+// longer bundle scrolled to its bottom showed blank rows where the row came
+// back, for the whole search (live 2026-12-21, Q114).
+const MAX_ROWS = 100;
 /** Gmail's toolbar button states: hover, focus, pressed (verified live 2026-12-13). */
 const TOOLBAR_STATES = ['T-I-JW', 'T-I-JO', 'T-I-Zf-aw2'];
 const STYLE_ID = 'gmail-bundles-snap-style';
