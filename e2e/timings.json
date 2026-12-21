@@ -96,5 +96,6 @@
   "list-drift": 40,
   "refresh-kept-email": 45,
   "row-out-one-motion": 12,
-  "undo-back-once": 14
+  "undo-back-once": 14,
+  "e-open-fetch": 22
 }

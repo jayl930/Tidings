@@ -12,7 +12,7 @@
  */
 import { SEL, q, visibleRows } from '../gmail-dom/selectors';
 import { keyOn } from './catalog';
-import { emailOpen, noteClose, readerRoot, splitPane } from '../gmail-dom/reader';
+import { emailOpen, noteClose, notePick, readerRoot, splitPane } from '../gmail-dom/reader';
 import { followNext, openEmailRow, pageEmail, stepEmail, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
@@ -328,6 +328,14 @@ function openRowOut(what: string, keepCursor = false): boolean {
   if (!row || isOut(row)) return false;
   dbg(what, 'on the open email → its row slides out');
   rowsOut([row], keepCursor);
+  /*
+   * Gmail shows the next email in the pane. One it has to fetch (unread,
+   * live) leaves the pane empty ~0.3-0.7s first, and read as "closed" the pane
+   * went away: the list went full width, its scroll was cut to the shorter
+   * list, and when the email came the list was 2000px off and the open row
+   * out of sight (QA Q134, 2026-12-21). An email is on its way, as after a click.
+   */
+  if (!keepCursor) notePick();
   return true;
 }
 
