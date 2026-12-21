@@ -13,7 +13,7 @@
 import { SEL, q, visibleRows } from '../gmail-dom/selectors';
 import { keyOn } from './catalog';
 import { emailOpen, noteClose, notePick, readerRoot, splitPane } from '../gmail-dom/reader';
-import { followNext, openEmailRow, pageEmail, stepEmail, stopStep, swapping } from '../gmail-dom/readMotion';
+import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { openLabelPicker, picker, pickerClosing } from './labelPicker';
@@ -806,6 +806,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (step && (open || swapping()) && splitPane()) {
       // Right split, an email open: ↓ ↑ (and Gmail's j k) open the next / previous
       // email in the pane, which stays (Jay 2026-12-16). Home keeps its section order.
+      if (homeActive() && stepEmailWith(step, e.repeat, () => homeStep(step, true), () => void homeStep(step))) {
+        holdReaderFocus(focusReader);
+        return claim('home step');
+      }
       if (homeStep(step)) return claim('home step');
       if (stepEmail(step, e.repeat)) {
         holdReaderFocus(focusReader);
@@ -1097,7 +1101,11 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const ACT_NAME: Record<string, string> = { '7': 'archive', '9': 'spam', '10': 'delete' };
     const mine = t?.closest('div[gh="mtb"] [act="7"], div[gh="mtb"] [act="9"], div[gh="mtb"] [act="10"]');
     if (mine) {
-      if (mine.getAttribute('aria-disabled') !== 'true' && emailOpen() && !inTrashOrSpam() && openRowOut('email toolbar ' + ACT_NAME[mine.getAttribute('act') ?? ''])) followNext(1, false);
+      if (mine.getAttribute('aria-disabled') === 'true') return;
+      // With no email open, Gmail's list toolbar carries gh="mtb" too (vertical split, live
+      // 2026-12-22): its Archive acts on the ticked rows, as the [gh=tm] one does (Q145).
+      if (!emailOpen()) return mine.closest('#gb-lp-tb') ? undefined : tickedOut('toolbar ' + ACT_NAME[mine.getAttribute('act') ?? '']);
+      if (!inTrashOrSpam() && openRowOut('email toolbar ' + ACT_NAME[mine.getAttribute('act') ?? ''])) followNext(1, false);
       return;
     }
     const bar = t?.closest('div[gh="tm"] [act="7"], div[gh="tm"] [act="9"], div[gh="tm"] [act="10"]');
