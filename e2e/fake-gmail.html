@@ -291,6 +291,9 @@ document.addEventListener('keydown',e=>{const m=document.getElementById('fake-me
   if(out&&on&&location.hash.includes('nouserlabels')){for(const d of labelTargets()){const r=[...document.querySelectorAll('#tb tr.zA')].find(x=>x.querySelector('[data-thread-id]').getAttribute('data-thread-id')==='#thread-f:'+(1000+data.indexOf(d)));const a=r&&r.querySelector('.ar.as');if(a&&!a.querySelector(`[title="${l}"]`))a.insertAdjacentHTML('beforeend',`<div class="at" title="${l}" style="background:${colors[l]}">${l.split('/').pop()}</div>`);
     // ...and a moment later draws the row again as a new element (live: ~190ms after Esc), so marks on the old one are lost.
     if(r)setTimeout(()=>{if(!r.isConnected)return;const n=r.cloneNode(true);for(const x of [...n.attributes])if(x.name.startsWith('data-gb'))n.removeAttribute(x.name);n.style.cssText='';r.replaceWith(n)},180)}setTimeout(route,out)}
+  // fake-label-menu-zombie: like Gmail (live 2026-12-21, l moving a mail to another bundle), its menu comes back on screen
+  // after the click with nothing holding it: Escape, l and clicks outside leave it there; only display:none hides it.
+  if(!on&&localStorage.getItem('fake-label-menu-zombie')&&!document.getElementById('fake-zombie'))setTimeout(()=>{const z=menu.cloneNode(true);z.id='fake-zombie';document.body.append(z)},60);
   if(out&&!on){setTimeout(route,out);
    // Its toast offers Undo, and z puts the label back without searching again (live 2026-12-18, Q33).
    const ds=labelTargets();window.__labelUndo={ds,l};const u=document.createElement('span');u.id='link_undo';u.textContent='Undo';document.getElementById('fake-toast').append(u);clearTimeout(window.__toastT);window.__toastT=setTimeout(()=>{document.getElementById('fake-toast').style.display='none'},5000)}});
