@@ -6,7 +6,7 @@
  */
 import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
-import { coverToolbar, coverToolbarPlain, listScroller, listViewTop } from '../gmail-dom/snapshot';
+import { coverToolbar, coverToolbarPlain, listScroller, listViewTop, noteBackIn } from '../gmail-dom/snapshot';
 import { noteRowsOut } from '../gmail-dom/reader';
 import { keepThemeVars } from '../gmail-dom/themeVars';
 import { isTicked, lookUnticked } from '../gmail-dom/quietTick';
@@ -538,6 +538,7 @@ export function rowBackIn(row: HTMLElement) {
   row.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 60, easing: ease, fill: 'backwards' });
   for (const r of below) r.animate([{ transform: `translateY(${-Math.round(r0.height)}px)` }, { transform: 'none' }], { duration: CLOSE, easing: ease });
   quietBackTick(row);
+  noteBackIn(rowIdOf(row));
   dbg('row back in place, with the motion');
 }
 

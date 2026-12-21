@@ -214,7 +214,9 @@ window.fakeKey=e=>{if(shortcutsOff())return;if((e.keyCode===74||e.keyCode===75)&
   setTimeout(()=>{sel.forEach(r=>{const id=+r.querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':')[1]-1000;data[id][5]=1;(window.__rm=window.__rm||[]).push(id);});route();undoOffer(sel.length);if(!localStorage.getItem('fake-archive-row-focus'))setTimeout(()=>document.activeElement&&document.activeElement.blur(),200)},+localStorage.getItem('fake-archive-delay')||150)}
  // Undo (z): the mail is back, but like Gmail after a Trash undo the list is not searched again.
  // Like Gmail, z works only while the toast offers Undo; then the toast says "Action undone".
- if(e.key==='z'){if(!undoLink())return;(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];if(window.__labelUndo){const u=window.__labelUndo;u.ds.forEach(d=>{d[2]=[...new Set([...d[2],u.l])]});window.__labelUndo=null;(window.__labelUndone=window.__labelUndone||[]).push(u.l)}toast('Action undone.');
+ if(e.key==='z'){if(!undoLink())return;(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];if(window.__labelUndo){const u=window.__labelUndo;u.ds.forEach(d=>{d[2]=[...new Set([...d[2],u.l])]});window.__labelUndo=null;(window.__labelUndone=window.__labelUndone||[]).push(u.l)}
+  // localStorage fake-undo-toast-late=ms: Gmail's "Action undone" shows that much after the row is back (live 2026-12-21: ~140ms).
+  {const tl=+localStorage.getItem('fake-undo-toast-late')||0;if(tl)setTimeout(()=>toast('Action undone.'),tl);else toast('Action undone.')}
   // localStorage fake-undo-readd: Gmail puts the row back in the list itself, the cursor where it was (seen at times live, 12-17).
   // fake-undo-readd=flash: as live in a bundle (2026-12-19): the row comes back ticked, leaves again ~0.5s later
   // as Gmail empties its selection, and is back only when the list is searched again.
