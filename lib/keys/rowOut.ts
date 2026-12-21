@@ -307,6 +307,14 @@ export const isOut = (r: Element) => r.hasAttribute(OUT);
 export const rowsLeaving = () => [...pending].some((r) => current(r).isConnected);
 
 /**
+ * Rows leaving with Gmail's cursor on them: we move the cursor on once the
+ * row has faded (close() below). A key in that gap must not make a cursor of
+ * its own (j): with ours, it went two rows down (QA Q141).
+ */
+const cursorLeaving = new Set<object>();
+export const cursorMovingOn = () => cursorLeaving.size > 0;
+
+/**
  * Put rows Gmail kept (Undo, or an action that didn't take) back as they were.
  * Returns the ids of rows still in Gmail's list: z came before Gmail took them
  * away, and it still does after the Undo (~0.5s on, live 2026-12-19) until its
@@ -370,6 +378,12 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
   row.setAttribute(OUT, '');
   pending.add(row);
   const tbody = row.parentElement;
+  const mine = {};
+  if (moveCursor && row.classList.contains('btb')) {
+    cursorLeaving.add(mine);
+    // Never longer than Gmail takes to drop the row.
+    setTimeout(() => cursorLeaving.delete(mine), 1500);
+  }
   plainToolbarWhileOut();
   // Before the observer below, so a redrawn row is known as one when it looks.
   carryReplacements(tbody);
@@ -396,6 +410,8 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     finished = true;
     mo.disconnect();
     pending.delete(row);
+    // Gmail took the row out: its cursor went on with it.
+    cursorLeaving.delete(mine);
     const k = Math.min(1, (performance.now() - t0) / FADE);
     const ghost = document.createElement('div');
     ghost.className = GHOST;
@@ -488,6 +504,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     if (finished || !row.isConnected) {
       finished = true;
       mo.disconnect();
+      cursorLeaving.delete(mine);
       if (slid) for (const r of [...slid.below, ...slid.above]) settle(r, me, share.get(r) ?? 0);
       return; // Gmail took it out; the observer above did the motion
     }
@@ -512,6 +529,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
       if (below.length) sendPageKey('j', 'KeyJ', 74);
       else sendPageKey('k', 'KeyK', 75);
     }
+    cursorLeaving.delete(mine);
     const pull = slid ? 0 : endPull(row, h);
     const above = slid?.above ?? (pull ? shownRows(tbody, [row, ...below]) : []);
     // In the same frame: the row goes and the browser pulls the scroll back as the rows lose their offsets.

@@ -22,7 +22,7 @@ import { afterReplySaved, trackReplyDrafts } from './replyDraft';
 import { holdReaderFocus, installReaderHold } from './readerHold';
 import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, noteListAction, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
-import { backInWhenGmailAdds, isOut, restoreRows, rowOut, rowsOut } from './rowOut';
+import { backInWhenGmailAdds, cursorMovingOn, isOut, restoreRows, rowOut, rowsOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
 import { archiveAndGoBack } from './archiveBack';
 import { HOME_KEY } from '../bundles/group';
@@ -214,6 +214,9 @@ function cursorRow(): HTMLElement | null {
 function ensureCursorRow(): HTMLElement | null {
   const had = cursorRow();
   if (had || !visibleRows().some((r) => !isOut(r))) return had;
+  // The row under the cursor is leaving and the cursor moves on with it in
+  // a moment: a j of ours as well took it two rows down (QA Q141).
+  if (cursorMovingOn()) return null;
   dbg('no Gmail cursor: j makes one on the first row');
   if (homeActive()) homeCursorToTop();
   else sendPageKey('j', 'KeyJ', 74, false, 'body');
@@ -230,6 +233,61 @@ function openCursorRow(target: 'active' | 'body') {
   ensureCursorRow();
   sendPageKey('o', 'KeyO', 79, false, target);
   afterOpen();
+}
+
+/*
+ * e, d or l pressed right after an e, while the row is still leaving with
+ * Gmail's cursor on it (~0.17s): the key found no row (l opened nothing, QA
+ * Q141, live 2026-12-21). It waits for the cursor to move on and then acts
+ * on the row that took its place, as if pressed a moment later. Keys pressed
+ * in that wait go after it, in order; any other key drops them.
+ */
+const waiting: { key: string; code: string; keyCode: number }[] = [];
+const replays = new WeakSet<Event>();
+let waitTimer = 0;
+
+function keyWaitsForCursor(e: KeyboardEvent): boolean {
+  if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !e.isTrusted) return false;
+  if (e.key !== 'e' && e.key !== 'd' && e.key !== 'l') return false;
+  if (!waiting.length && !(cursorMovingOn() && !cursorRow())) return false;
+  if (isTypingTarget(e) || emailOpen() || anyRowChecked() || inTrashOrSpam() || picker.peek()) return false;
+  if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return false;
+  waiting.push({ key: e.key, code: e.code, keyCode: e.keyCode });
+  dbg('key', e.key, '→ waits for Gmail cursor to move on');
+  if (!waitTimer) waitForCursor(Date.now());
+  return true;
+}
+
+function waitForCursor(t0: number) {
+  waitTimer = window.setTimeout(() => {
+    waitTimer = 0;
+    if (!waiting.length) return;
+    const row = cursorMovingOn() ? null : cursorRow();
+    if (!row) {
+      if (Date.now() - t0 < 1600) return waitForCursor(t0);
+      waiting.length = 0;
+      return;
+    }
+    const k = waiting.shift()!;
+    dbg('key', k.key, '→ Gmail cursor moved on, now', row.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? '');
+    if (k.key === 'l') {
+      row.focus({ preventScroll: true });
+      openLabelPicker(row);
+      waiting.length = 0; // the picker has the keyboard now
+      return;
+    }
+    const ev = new KeyboardEvent('keydown', { key: k.key, code: k.code, keyCode: k.keyCode, which: k.keyCode, bubbles: true, cancelable: true, composed: true } as KeyboardEventInit);
+    replays.add(ev);
+    row.focus({ preventScroll: true });
+    row.dispatchEvent(ev);
+    if (waiting.length) waitForCursor(Date.now());
+  }, 25);
+}
+
+function dropWaiting(e: KeyboardEvent) {
+  if (!waiting.length || !e.isTrusted || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
+  dbg('key', e.key, '→ drops', waiting.length, 'waiting key(s)');
+  waiting.length = 0;
 }
 
 function rowTarget(e: Event): boolean {
@@ -441,7 +499,14 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    */
   const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ', '[', ']', 'm', '!']);
   const onCapture = (e: KeyboardEvent) => {
-    if (!CAPTURED.has(e.key) || !e.isTrusted || keyLayerPaused.value || isGoKey(e) || viewerOpen()) return;
+    if (!CAPTURED.has(e.key) || !(e.isTrusted || replays.has(e)) || keyLayerPaused.value || isGoKey(e) || viewerOpen()) return;
+    if (keyWaitsForCursor(e)) {
+      seen.add(e);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    dropWaiting(e);
     if ((e.key === 'e' || e.key === 'd' || e.key === '#' || e.key === '[' || e.key === ']' || e.key === 'm' || e.key === '!') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) noteListAction();
     if (e.key === 'v' || e.key === 'V') {
       // v in a pinned bundle: View all (archived too), and back. Any case (Caps Lock), never with Shift.
@@ -865,6 +930,11 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     e.stopImmediatePropagation();
     dbg('key', e.key, '→ dropped: bundles are refreshing');
   };
+  // Any other key drops the keys waiting for Gmail's cursor (e, d, l go through onCapture).
+  const onOtherKey = (e: KeyboardEvent) => {
+    if (!['e', 'd', 'l'].includes(e.key) || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) dropWaiting(e);
+  };
+  window.addEventListener('keydown', onOtherKey, true);
   window.addEventListener('keydown', onBusy, true);
   window.addEventListener('keydown', onHold, true);
   window.addEventListener('keydown', onCapture, true);
@@ -1082,7 +1152,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     window.removeEventListener('keydown', onBusy, true);
     window.removeEventListener('keydown', onViewerKey, true);
     window.removeEventListener('keydown', onHold, true);
+    window.removeEventListener('keydown', onOtherKey, true);
     window.removeEventListener('keydown', onCapture, true);
+    waiting.length = 0;
     window.removeEventListener('keydown', onUndoKey, true);
     document.removeEventListener('click', onUndoClick, true);
     document.removeEventListener('click', onRowButton, true);
