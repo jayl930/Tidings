@@ -11,6 +11,7 @@ import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
+import { trackHomeFacts } from '../home/homeCount';
 import { onlyHover } from './hover';
 import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
@@ -380,6 +381,7 @@ function read() {
         const rows = readVisibleRows();
         // has:nouserlabels matches single emails: labelled conversations can show up in No label.
         setLive(key, key === NO_LABEL_KEY ? rows.filter((r) => !r.labels.length) : rows);
+        trackHomeFacts(key, rows);
         if (!open) bringBackAfterClose(rows, key);
         dropGone(rows, key);
       } else if (!open && gmailSaysNoResults()) {

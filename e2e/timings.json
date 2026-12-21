@@ -90,5 +90,6 @@
   "undo-reading-last": 16,
   "refresh-wheel": 12,
   "undo-wheel": 12,
-  "undo-click": 13
+  "undo-click": 13,
+  "home-count-star": 10
 }
