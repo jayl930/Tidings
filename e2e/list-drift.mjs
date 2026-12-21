@@ -19,6 +19,10 @@ for (const split of [false, true]) {
   await page.evaluate(() => { data[0][2] = []; location.hash = '#inbox'; });
   await page.waitForTimeout(1500);
   await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
+  // The motion waits for the user to keep still 3s (their own moves have motions
+  // of their own). Under a busy runner the bundle's hash lands late: count the
+  // 3s from there, not from the click.
+  await page.waitForFunction(() => location.hash.includes('search'));
   await page.waitForTimeout(4500);
   if (split) {
     // An email open beside the list (a real click: the user then keeps still).
