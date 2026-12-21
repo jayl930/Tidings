@@ -199,7 +199,12 @@ function threadKey(r: HTMLElement): string | null {
   return el?.getAttribute('data-thread-id') ?? el?.getAttribute('data-legacy-thread-id') ?? null;
 }
 
-function teardown() {
+/**
+ * keepPlaced: Gmail drew Home's list again (a new tbody, as after a star is
+ * taken off): the rows keep their cards. Clearing them here put an unstarred
+ * row in Other at once (QA Q124, 2026-12-21).
+ */
+function teardown(keepPlaced = false) {
   if (!tbody) return;
   topWait(false);
   dbg('home sections off');
@@ -211,7 +216,7 @@ function teardown() {
   for (const t of document.querySelectorAll(`.gbh-tbody${own}`)) t.classList.remove('gbh-tbody');
   for (const t of document.querySelectorAll(`.gbh-table${own}`)) t.classList.remove('gbh-table');
   tbody = null;
-  placed.clear();
+  if (!keepPlaced) placed.clear();
   shown = [];
   headSig = '';
   document.body.classList.remove(HOME_ON);
@@ -287,7 +292,7 @@ export function syncHome() {
   const tb = rows[0]!.parentElement as HTMLElement | null;
   const table = tb?.closest('table') as HTMLElement | null;
   if (!tb || !table) return;
-  if (tbody && tbody !== tb) teardown();
+  if (tbody && tbody !== tb) teardown(true);
   installStyle();
   document.body.classList.add(HOME_ON);
   tbody = tb;
