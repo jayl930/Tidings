@@ -155,8 +155,7 @@ body:has(#gb-snap.gbh-snap) #gb-snap-tb .G-atb :is(.ar5, .z57oXc) { visibility: 
 }
 
 /** What a row shows about itself, for the section searches. */
-export function rowFacts(el: HTMLElement): RowFacts {
-  const r = parseRow(el);
+export function rowFacts(el: HTMLElement, r = parseRow(el)): RowFacts {
   const star = el.querySelector('td.apU [aria-label]')?.getAttribute('aria-label') ?? '';
   const chips = [...el.querySelectorAll('.ar.as .at')].map((c) => (c.getAttribute('title') || c.textContent || '').trim());
   return {
