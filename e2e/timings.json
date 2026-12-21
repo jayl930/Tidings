@@ -89,5 +89,6 @@
   "toolbar-quiet-ed": 17,
   "undo-reading-last": 16,
   "refresh-wheel": 12,
-  "undo-wheel": 12
+  "undo-wheel": 12,
+  "undo-click": 13
 }
