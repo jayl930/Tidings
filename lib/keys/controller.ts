@@ -86,7 +86,7 @@ function closeNow() {
 
   sendPageKey('u', 'KeyU', 85, false, 'body');
   zone.value = 'list';
-  setTimeout(focusGmailList, 150);
+  setTimeout(() => focusGmailList({ toTop: false }), 150);
 }
 
 /**
@@ -101,14 +101,14 @@ function backToListKeepUndo() {
   stopStep();
   location.hash = list;
   zone.value = 'list';
-  setTimeout(focusGmailList, 150);
+  setTimeout(() => focusGmailList({ toTop: false }), 150);
 }
 
 /** Put focus on Gmail's page (not an input) so Gmail's shortcuts apply. */
 /** When focus last went to Gmail's list from the panel (a click or Enter on a bundle). */
 let enteredAt = -Infinity;
 
-export function focusGmailList() {
+export function focusGmailList({ toTop = true }: { toTop?: boolean } = {}) {
   enteredAt = performance.now();
   const a = document.activeElement as HTMLElement | null;
   if (a && a !== document.body) a.blur();
@@ -120,8 +120,10 @@ export function focusGmailList() {
     return !!row;
   };
   if (!focusRow()) setTimeout(focusRow, 400);
-  // Home in sections: start on the first row shown, not Gmail's newest.
-  homeCursorToTop();
+  // Home in sections: start on the first row shown, not Gmail's newest. Not
+  // after closing an email: the cursor stays on that email, which may be
+  // Gmail's first row (QA 2026-12-21: closing an Invites email jumped to Starred).
+  if (toTop) homeCursorToTop();
 }
 
 /** Move focus into the open email so arrows scroll it. */
