@@ -28,7 +28,7 @@ import { bundles, focusPanel, inboxRows } from '../state';
 import { noteLabelChange } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 import { quietTick } from '../gmail-dom/quietTick';
-import { rowsOut } from './rowOut';
+import { isOut, rowsOut } from './rowOut';
 import { openEmailRow } from '../gmail-dom/readMotion';
 import { noteInput } from './relabel';
 
@@ -92,6 +92,7 @@ function press(el: HTMLElement) {
 }
 const checkbox = (r: HTMLElement) => r.querySelector<HTMLElement>('[role="checkbox"]');
 const ticked = (r: HTMLElement) => checkbox(r)?.getAttribute('aria-checked') === 'true';
+const tickedHere = (r: HTMLElement) => ticked(r) && !isOut(r);
 const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].filter((e) => e.offsetParent !== null);
 const menuOpen = () => items().length > 0;
 const menuItem = (name: string) => items().find((e) => e.getAttribute('title') === name);
@@ -377,7 +378,7 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
     // l again while the last one is still closing: it opens once that is done
     // (it was dropped, and l looked dead).
     reopen = () => {
-      if (emailOpen() || visibleRows().some(ticked)) return openLabelPicker(null);
+      if (emailOpen() || visibleRows().some(tickedHere)) return openLabelPicker(null);
       // The row it was pressed on may be the one that just left (its label
       // taken off): then the row that took its place, under Gmail's cursor.
       if (row?.isConnected && row.offsetParent !== null && row.dataset.gbOut === undefined) return openLabelPicker(row);
@@ -395,7 +396,9 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
     return true;
   }
   const open = emailOpen();
-  const tickedRows = visibleRows().filter(ticked);
+  // Not a row leaving: Gmail keeps the row it archives ticked until it goes,
+  // and l right after e opened on that row (QA Q141).
+  const tickedRows = visibleRows().filter(tickedHere);
   if (!open && !row && !tickedRows.length) return false;
   installStyle();
   document.body.classList.add(BODY);
@@ -657,7 +660,7 @@ export async function closeLabelPicker() {
  * rows, or the row Gmail's cursor is on.
  */
 export function labelWhatIsShown(): boolean {
-  if (emailOpen() || visibleRows().some(ticked)) return openLabelPicker(null);
+  if (emailOpen() || visibleRows().some(tickedHere)) return openLabelPicker(null);
   const row = visibleRows().find((r) => r.matches(SEL.cursorRow.join(',')) && r.dataset.gbOut === undefined) ?? null;
   dbg('label picker from outside the list', emailOpen(), visibleRows().length, !!row);
   return row ? openLabelPicker(row) : false;
