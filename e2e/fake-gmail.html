@@ -20,7 +20,8 @@ tr.zA td{padding:6px;border-bottom:1px solid #eee}tr.btb{outline:2px solid red}.
 <script>
 const data=[['Stratechery','AI chips',['Newsletters'],1],['TLDR','Browsers',['Newsletters'],1],['Linear','3 issues',['Work'],1,1],['Priya','Roadmap',['Work','3.Clients/1. Active/Acme'],0],['Stripe','Receipt',['Receipts'],0],['Mom','Flights',[],1]];
 // localStorage fake-stars: rows get Gmail's star cell (td.apU); a click stars/unstars in place, as Gmail does.
-if(localStorage.getItem('fake-stars'))document.addEventListener('click',e=>{const s=e.target.closest&&e.target.closest('td.apU .T-KT');if(!s)return;const id=+s.closest('tr').querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':')[1]-1000;e.stopPropagation();const d=data[id];d[7]=!d[7];s.classList.toggle('T-KT-Jp',!!d[7]);s.setAttribute('aria-label',d[7]?'Starred':'Not starred');s.style.background=d[7]?'gold':'#eee'},true);
+// localStorage fake-star-redraw: 150ms later Gmail draws the list again in a new tbody (live on Home, 2026-12-21).
+if(localStorage.getItem('fake-stars'))document.addEventListener('click',e=>{const s=e.target.closest&&e.target.closest('td.apU .T-KT');if(!s)return;const id=+s.closest('tr').querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':')[1]-1000;e.stopPropagation();const d=data[id];d[7]=!d[7];s.classList.toggle('T-KT-Jp',!!d[7]);s.setAttribute('aria-label',d[7]?'Starred':'Not starred');s.style.background=d[7]?'gold':'#eee';if(localStorage.getItem('fake-star-redraw'))setTimeout(()=>{const tb=document.getElementById('tb');tb.replaceWith(tb.cloneNode(true))},150)},true);
 // localStorage fake-more-news (n): n more unread Newsletters mails, for walking through a longer bundle.
 for(let i=0;i<(+localStorage.getItem('fake-more-news')||0);i++)data.push(['Digest '+(i+1),'Issue '+(i+1),['Newsletters'],1]);
 // localStorage fake-more-plain (n): n more mails with no label, for No label with several rows.
