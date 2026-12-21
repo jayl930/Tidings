@@ -1,6 +1,7 @@
 // A star put on a mail in a bundle left Home's panel count as it was until
 // Home was visited, then it jumped (live 2026-12-21, Q117). Home's count
-// follows a star (on and off) at once now, without visiting Home.
+// follows a star (on and off) at once now, without visiting Home. Live, a
+// star taken off keeps its "Starred" label ~2s after it looks empty (Q125).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -10,7 +11,7 @@ closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
-await page.addInitScript(() => localStorage.setItem('fake-stars', '1'));
+await page.addInitScript(() => { localStorage.setItem('fake-stars', '1'); localStorage.setItem('fake-star-late-label', '1'); });
 const homeCount = () => page.evaluate(() => [...document.querySelector('gmail-bundles-panel')?.shadowRoot?.querySelectorAll('.bun') ?? []][0]?.querySelector('.c')?.textContent.trim() ?? null);
 const bun = (name) => page.evaluate((name) => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes(name)).click(), name);
 const star = () => page.evaluate(() => document.querySelector('tr.zA td.apU .T-KT').dispatchEvent(new MouseEvent('click', { bubbles: true })));
@@ -25,6 +26,7 @@ const hash = await page.evaluate(() => decodeURIComponent(location.hash));
 await star();
 await page.waitForTimeout(800);
 const h1 = await homeCount();
+await page.waitForTimeout(2000); // the star's label says Starred by now
 await star();
 await page.waitForTimeout(800);
 const h2 = await homeCount();
