@@ -153,7 +153,11 @@ const menuOpen = () => [...document.querySelectorAll('[role="menuitemcheckbox"]'
 async function openMenuItem(label: string): Promise<HTMLElement | null> {
   sendPageKey('l', 'KeyL', 76, false, 'body');
   // Gmail opens it at once; with its shortcuts off it never comes, and the view waits meanwhile.
-  if (!(await until(menuOpen, 1000))) return null;
+  if (!(await until(menuOpen, 700))) {
+    // A menu closed by us that Gmail still held open (closeGmailMenu): its l closed it, the next opens it.
+    sendPageKey('l', 'KeyL', 76, false, 'body');
+    if (!(await until(menuOpen, 700))) return null;
+  }
   let item = menuItem(label);
   if (!item) {
     // A long label list: type the name into the menu's filter box.

@@ -240,7 +240,12 @@ function colors(): Map<string, string> {
 async function openGmailMenu(): Promise<boolean> {
   if (menuOpen()) return true;
   sendPageKey('l', 'KeyL', 76, false, 'body');
-  const ok = await until(menuOpen, 1500);
+  let ok = await until(menuOpen, 700);
+  // A menu closed by us that Gmail still held open: its l closed it, the next opens it.
+  if (!ok) {
+    sendPageKey('l', 'KeyL', 76, false, 'body');
+    ok = await until(menuOpen, 900);
+  }
   // Gmail moves focus to its filter box: the user keeps typing in ours.
   if (focusInput) focusInput();
   else leaveGmailBox();
@@ -291,12 +296,19 @@ export async function closeGmailMenu(): Promise<boolean> {
       return true;
     }
   }
-  sendPageKey('l', 'KeyL', 76, false, 'body');
-  if (await until(() => !menuOpen(), 400)) return true;
-  // Last: a press outside it, as a click elsewhere closes it.
-  for (const type of ['mousedown', 'mouseup']) document.body.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
-  const ok = await until(() => !menuOpen(), 400);
-  if (!ok) dbg('label picker: Gmail’s menu would not close', !!filterBox(), document.querySelectorAll('body > div[role="menu"]').length, document.activeElement?.tagName, document.body.className);
+  /*
+   * Gmail at times leaves its menu on screen with no hold on it any more
+   * (live 2026-12-21, after l moved a mail to another bundle): Escape in its
+   * box, l and a real click outside all left it there, and the l we sent to
+   * toggle it opened it again. The late-menu watch went on sending Escape
+   * and l every second (arrows felt heavy, focus went into the menu's box),
+   * then the menu showed. Gmail closes its menus with an inline
+   * display:none and sets its style again when it opens one (verified live):
+   * closed that way, it is as Gmail closes it.
+   */
+  for (const m of document.querySelectorAll<HTMLElement>('body > div[role="menu"].J-M')) if (m.querySelector('[role="menuitemcheckbox"]')) m.style.setProperty('display', 'none');
+  const ok = !menuOpen();
+  dbg('label picker: Gmail’s menu would not close; hidden as Gmail hides it', ok, !!filterBox(), document.activeElement?.tagName);
   return ok;
 }
 
