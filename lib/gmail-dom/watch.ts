@@ -17,6 +17,7 @@ import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, listScroller, 
 import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
 import { forgetListDrift, noteListDrift } from './listDrift';
+import { noteKeptEmail } from './keptEmail';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
 import { bundleQuery, endPreview, flushPending, go, labelTerm, listWidened, noteWidened, ownHashChange, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
@@ -431,6 +432,7 @@ function read() {
   }
   // Reading in the right split: the list stands beside the email, and Gmail redraws it there too.
   if (ready && rowsVisible && open && key && splitPane()) noteListDrift(listHash());
+  noteKeptEmail(listHash(), emailOpen() && !!splitPane(), ready && rowsVisible);
 }
 
 /*

@@ -14,6 +14,7 @@ import { refreshSpinner } from '../gmail-dom/spinner';
 import { dbg } from '../debug';
 import { emailOpen, holdReaderFor, notePick, releaseReaderHold, shownEmailPane, splitPane } from '../gmail-dom/reader';
 import { freezePane, unfreezePane } from '../gmail-dom/paneFreeze';
+import { inboxEmailKept } from '../gmail-dom/keptEmail';
 import { keepSearchText } from '../gmail-dom/searchHint';
 import { sendPageKey } from '../probe/observe';
 import { syncHome } from '../home/view';
@@ -273,7 +274,10 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
     }
     if (stopped) return null;
     inboxReadStart();
-    if (!onPage(1)()) {
+    // Gmail would open an email left open in the inbox again, and mark it read (keptEmail.ts).
+    const viaSearch = !onPage(1)() && inboxEmailKept();
+    if (viaSearch) dbg('scan: an email was left open in the inbox, reading its search');
+    else if (!onPage(1)()) {
       step('#inbox');
       if (!(await until(() => stopped || onPage(1)(), 6000)) || stopped) return null;
     } else if (opts.refresh && !opts.sync) {
@@ -294,7 +298,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
     // of it. Category pages read one by one included the tabs Gmail did not
     // show, and those list mail outside the inbox (live 2026-12-20: 2.ko_biz
     // counted 896 with Promotions and Social on).
-    const sections = inboxSectioned() || inboxHasTabs();
+    const sections = viaSearch || inboxSectioned() || inboxHasTabs();
     const pageHash = (p: number) => (sections ? (p === 1 ? INBOX_SEARCH : `${INBOX_SEARCH}/p${p}`) : `#inbox/p${p}`);
     const isPage = (p: number) => (sections ? onSearchPage(p) : onPage(p));
     let complete = true;
