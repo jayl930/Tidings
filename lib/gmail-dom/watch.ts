@@ -12,7 +12,7 @@ import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
@@ -705,7 +705,7 @@ function cursorToReturned(ids: string[], reopen: boolean) {
       // every tick is on a conversation back from Undo (they were the ticked ones).
       const ticked = readVisibleRows().filter((r) => isTicked(r.el));
       if (!ticked.length) return true;
-      if (unticked) return false; // until Gmail's * n is in (the gate gives up after 700ms)
+      if (unticked) return false; // until Gmail's * n is in (the gate gives up in the end)
       if (!ticked.every((r) => r.id && want.has(r.id))) return true;
       unticked = true;
       sendPageKey('*', 'Digit8', 56, true, 'body');
@@ -724,20 +724,33 @@ function cursorToReturned(ids: string[], reopen: boolean) {
       dbg('undo: cursor to the conversation back', delta);
     }
     return false;
-  }, 700);
+    // Long enough for a j per row to the last row of a long bundle (Q120): the copy stays till the cursor is there.
+  }, 2500);
   const off = onSwap(() => {
     off();
-    const { to, had } = where();
-    if (!reopen || to < 0 || had !== to || shownEmailPane()) {
-      if (reopen) dbg('undo: the email does not open again', to, had);
-      return done();
-    }
-    // It was archived from the right split while being read: it opens there again.
-    sendPageKey('o', 'KeyO', 79, false, 'body');
-    dbg('undo: the email archived while reading opens again');
     void (async () => {
+      // Gmail takes its j's a few at a time: one per row to the last of a
+      // long bundle (53, live 2026-12-21, Q120) were still on their way when
+      // the copy went. The email didn't open again and the cursor stood out
+      // of sight. They are waited for.
+      let at = where();
+      const until = Date.now() + 3000;
+      while (sent && at.to >= 0 && at.had !== at.to && !shownEmailPane() && Date.now() < until) {
+        await new Promise((r) => setTimeout(r, 30));
+        at = where();
+      }
+      const { to, had } = at;
+      if (had === to) cursorInSight();
+      if (!reopen || to < 0 || had !== to || shownEmailPane()) {
+        if (reopen) dbg('undo: the email does not open again', to, had);
+        return done();
+      }
+      // It was archived from the right split while being read: it opens there again.
+      sendPageKey('o', 'KeyO', 79, false, 'body');
+      dbg('undo: the email archived while reading opens again');
       const end = Date.now() + 2500;
       while (Date.now() < end && !emailOpen()) await new Promise((r) => setTimeout(r, 30));
+      cursorInSight();
       // The copy goes in the frame after the email is in, never before.
       requestAnimationFrame(done);
     })();
@@ -745,7 +758,23 @@ function cursorToReturned(ids: string[], reopen: boolean) {
   setTimeout(() => {
     off();
     if (reopen) done();
-  }, 6000);
+  }, 9000);
+}
+
+/** The cursor row inside the part of the list in sight (Gmail's j's under a copy left it below, Q120). */
+function cursorInSight() {
+  const row = readVisibleRows().find((r) => r.el.classList.contains('btb'))?.el;
+  const sc = listScroller();
+  if (!row || !sc?.contains(row)) return;
+  const r = row.getBoundingClientRect();
+  const bottom = Math.min(sc.getBoundingClientRect().bottom, innerHeight);
+  const top = listViewTop(sc);
+  if (bottom - top < r.height) return;
+  const by = r.bottom > bottom ? r.bottom - bottom : r.top < top ? r.top - top : 0;
+  if (Math.abs(by) < 1) return;
+  const from = sc.scrollTop;
+  sc.scrollTop = from + by;
+  dbg('undo: cursor row brought in sight', Math.round(sc.scrollTop - from));
 }
 
 /** Whether our inbox snapshot puts this conversation in this bundle. */
