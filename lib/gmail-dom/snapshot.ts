@@ -936,7 +936,10 @@ function settleSwap(was: Map<string, number>) {
     }
   }
   if (!fresh.length && !moves.length) return;
-  if (kept < Math.min(rows.length, was.size) / 2) return; // another list, not this one changed
+  // Another list, not this one changed: judged by the rows on screen. Against
+  // the whole list's length a bundle longer than the screen (50 rows, ~17
+  // shown) always read as another list, and its new mail popped in (Q107).
+  if (kept < (kept + fresh.length) / 2) return;
   const ease = 'cubic-bezier(.2,0,0,1)';
   for (const { r, dy } of moves) r.animate([{ transform: `translateY(${Math.round(dy)}px)` }, { transform: 'none' }], { duration: MAKE_ROOM, easing: ease });
   for (const r of fresh) r.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: BACK_IN, delay: 60, easing: ease, fill: 'backwards' });
