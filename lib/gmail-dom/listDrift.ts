@@ -4,7 +4,8 @@
  * another device. A bundle is such a search. The new row popped in and the
  * rows below jumped a row down (or up, for a row gone), with nothing done
  * here (live 2026-12-21, Q126). New rows come in and the rest glide, as
- * they do when a bundle opens with mail newer than its copy.
+ * they do when a bundle opens with mail newer than its copy. Also beside
+ * an email being read in the right split, where the list stays on screen.
  */
 import { stillFor, fillingLabel, swappingLabel } from '../keys/relabel';
 import { isOut } from '../keys/rowOut';
@@ -28,7 +29,8 @@ function take(hash: string): typeof last {
 
 /**
  * Called on every read of a bundle's list that Gmail has drawn (no email
- * open). The first read of a list only takes note.
+ * open, or one open beside it in the right split). The first read of a
+ * list only takes note.
  */
 export function noteListDrift(hash: string): void {
   const now = take(hash);

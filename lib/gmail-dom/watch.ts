@@ -429,6 +429,8 @@ function read() {
     else forgetListDrift();
     captureSoon(listHash(), !isInboxView(), ourList(listHash()));
   }
+  // Reading in the right split: the list stands beside the email, and Gmail redraws it there too.
+  if (ready && rowsVisible && open && key && splitPane()) noteListDrift(listHash());
 }
 
 /*
