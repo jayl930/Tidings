@@ -233,12 +233,12 @@ export function Panel() {
 
   // The keyboard layer asks for focus (← from the list).
   useEffect(() => {
-    registerPanelFocus(() => {
+    registerPanelFocus(({ fromList }) => {
       // The bundle on screen (a clicked one can show while Gmail still loads
       // another), so e / d here act on what the user sees.
       cursor.value = shownKey.peek() ?? cursor.peek() ?? bundles.peek()[0]?.key ?? null;
       dbg('panel focus requested, cursor', cursor.peek());
-      rowHoldUntil.current = Date.now() + 1200;
+      rowHoldUntil.current = fromList ? Date.now() + 1200 : 0;
       listRef.current?.focus({ preventScroll: true });
     });
     return () => registerPanelFocus(null);

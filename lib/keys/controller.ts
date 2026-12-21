@@ -396,7 +396,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         case 'ArrowLeft':
           e.preventDefault();
           expandPanel();
-          focusPanel();
+          focusPanel({ fromList: true });
           return;
       }
     } else {
@@ -678,7 +678,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       if (!fromPage && !(t instanceof Element && t.closest('div[role="main"]'))) return;
       claim('focus panel');
       expandPanel();
-      focusPanel();
+      focusPanel({ fromList: true });
       return;
     }
 
