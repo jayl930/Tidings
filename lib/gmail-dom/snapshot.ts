@@ -853,6 +853,56 @@ let held = false;
  */
 export function holdSnapshot(on: boolean) {
   held = on && !!overlay;
+  if (held) {
+    wheelShift = 0;
+    wheelBase = parseFloat(/translateY\((-?[\d.]+)px\)/.exec(overlay!.querySelector<HTMLElement>('table')?.style.transform ?? '')?.[1] ?? '0') || 0;
+    window.addEventListener('wheel', onCopyWheel, { capture: true, passive: false });
+  } else window.removeEventListener('wheel', onCopyWheel, true);
+}
+
+/*
+ * The wheel over the list while Refresh reads the inbox: Gmail's list under
+ * the copy scrolled, the copy stood still for the ~5s of the read, and the
+ * list came back where it was (live 2026-12-21, Q121). The copy scrolls,
+ * and Gmail's list is put where it was scrolled to at the swap.
+ */
+let wheelShift = 0;
+let wheelBase = 0;
+/*
+ * Gmail focuses its cursor row a moment after its list is in, and the
+ * browser scrolls the list to it: the first row, the scroll the user gave the
+ * copy undone. The list stays where it was put, until the user moves it.
+ */
+function keepScroll(sc: HTMLElement, top: number) {
+  const user = () => end();
+  const onScroll = () => {
+    if (Math.abs(sc.scrollTop - top) < 1) return;
+    sc.scrollTop = top;
+    dbg('snapshot: the list kept where the wheel left it');
+  };
+  const end = () => {
+    clearTimeout(timer);
+    sc.removeEventListener('scroll', onScroll);
+    for (const t of ['wheel', 'keydown', 'pointerdown'] as const) window.removeEventListener(t, user, true);
+  };
+  const timer = setTimeout(end, 1500);
+  sc.addEventListener('scroll', onScroll);
+  for (const t of ['wheel', 'keydown', 'pointerdown'] as const) window.addEventListener(t, user, true);
+}
+function onCopyWheel(e: WheelEvent) {
+  if (!held || !overlay || e.ctrlKey || !e.deltaY) return;
+  const box = overlay.getBoundingClientRect();
+  if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) return;
+  const t = overlay.querySelector<HTMLElement>('table');
+  if (!t) return;
+  e.preventDefault();
+  const px = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * box.height : e.deltaY;
+  // Down until the last row is at the copy's bottom; up until the list's top (it was scrolled snapScroll down).
+  const room = Math.max(0, t.getBoundingClientRect().bottom - box.bottom);
+  const next = Math.round(Math.max(-snapScroll, Math.min(wheelShift + room, wheelShift + px)));
+  if (next === wheelShift) return;
+  wheelShift = next;
+  t.style.setProperty('transform', `translateY(${Math.round(wheelBase - wheelShift)}px)`);
 }
 
 /** Freeze the list on screen as it is now. False if it can't be copied. */
@@ -889,13 +939,19 @@ export function moveSnapshotCursor(key: string) {
 /** Take the snapshot down; `swapped` when Gmail's real list is there. */
 export function dropSnapshot(swapped = true) {
   held = false;
+  window.removeEventListener('wheel', onCopyWheel, true);
   if (!overlay) return;
   if (!swapped) gate = null;
-  if (swapped && snapScroll) {
+  if (swapped && (snapScroll || wheelShift)) {
     const sc = listScroller();
-    if (sc) sc.scrollTop = snapScroll;
+    if (sc) sc.scrollTop = Math.max(0, snapScroll + wheelShift);
+    if (sc && wheelShift) {
+      dbg('snapshot: the list scrolled as the copy was', wheelShift);
+      keepScroll(sc, sc.scrollTop);
+    }
   }
   snapScroll = 0;
+  wheelShift = 0;
   const shown = swapped ? shownTops(overlay) : null;
   overlay.remove();
   overlay = null;
