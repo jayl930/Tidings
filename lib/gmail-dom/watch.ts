@@ -1070,7 +1070,7 @@ export function noteLabelChange(ids: string[], label: string, on: boolean) {
  * back. Put them back in our inbox snapshot too, so their bundles return.
  */
 // The picker's last label change: Gmail's Undo (its toast) takes it back.
-let lastLabelChange: { ids: string[]; label: string; on: boolean; at: number } | null = null;
+let lastLabelChange: { ids: string[]; label: string; on: boolean; at: number; over?: boolean } | null = null;
 function labelChangedJustNow(id: string) {
   const c = lastLabelChange;
   return !!c && Date.now() - c.at < 3000 && c.ids.includes(id);
@@ -1084,9 +1084,21 @@ function labelJustOff(id: string | null | undefined, key: string) {
   const c = lastLabelChange;
   return !!c && !!id && !c.on && key === 'label:' + c.label && Date.now() - c.at < LABEL_CHANGE_MS && c.ids.includes(id);
 }
+/*
+ * An archive, delete or snooze after a label change: Gmail's Undo is that
+ * one's now. Known only once the list was read without the mail, a z (or a
+ * mail that was the bundle's last one) before that was taken for the label's:
+ * the panel put the label back for us alone (live 2026-12-22, Q179).
+ */
+let listAction: { at: number; toast: string } | null = null;
+export const noteListActionAt = () => void (listAction = { at: Date.now(), toast: undoToast() });
+/** An Undo of the toast `offered`: not the last label change's, when an action since then brought a toast of its own. */
+export function settleUndo(offered: string) {
+  if (lastLabelChange && listAction && listAction.at >= lastLabelChange.at && offered !== listAction.toast) lastLabelChange.over = true;
+}
 function labelUndoable() {
   const c = lastLabelChange;
-  if (!c || Date.now() - c.at > 30000 || (lastDropped && lastDropped.at > c.at)) return null;
+  if (!c || c.over || Date.now() - c.at > 30000 || (lastDropped && lastDropped.at > c.at)) return null;
   return c;
 }
 /** The conversations an Undo of the last label change would bring back into their bundle. */

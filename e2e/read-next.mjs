@@ -107,7 +107,9 @@ await page.waitForTimeout(600);
 s = await state();
 console.log('quick', JSON.stringify({ cur: s.cur, shown: s.shown, jk: s.jk - jk0, keys: s.keys }));
 if (s.cur !== 3 || s.shown !== s.name[3]) console.log('FAIL quick ↓↓↓ should end on the fourth email', JSON.stringify({ cur: s.cur, shown: s.shown }));
-if (s.jk - jk0 !== 3) console.log('FAIL quick ↓↓↓ should send three j, sent', s.jk - jk0);
+// Counted by the keys: the fake's own count skips a j that comes while its pane is empty (CI, 2026-12-22).
+const js = (s.keys.match(/j:74/g) || []).length;
+if (js !== 3) console.log('FAIL quick ↓↓↓ should send three j, sent', js);
 // The first press of a run still moves; the ones that follow quickly don't.
 const quickOnes = [s.name[2], s.name[3]];
 if (f.some((x) => quickOnes.includes(x.h2) && x.op !== null && x.op < 1 && x.y > 0)) console.log('FAIL quick presses still ran the rise-in motion');
