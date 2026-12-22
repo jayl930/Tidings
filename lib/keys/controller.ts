@@ -410,7 +410,7 @@ function tickedOut(what: string) {
   const rows = visibleRows().filter((r) => !isOut(r) && r.querySelector('[role="checkbox"][aria-checked="true"]')) as HTMLElement[];
   if (!rows.length) return;
   // All of them: the bundle is cleared, on to the next one once Gmail is done.
-  if (rows.length >= visibleRows().filter((r) => !isOut(r)).length) return moveOnOnceEmpty(rows.length);
+  if (rows.length >= visibleRows().filter((r) => !isOut(r)).length) return moveOnOnceEmpty(rows);
   dbg(what, '→', rows.length, 'ticked rows slide out');
   rowsOut(rows);
 }
@@ -1067,7 +1067,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (when.getAttribute('aria-disabled') === 'true' || when.querySelector('.bsJ')) return;
     if (from) {
       if (!from.isConnected || isOut(from) || from.closest('#gb-snap') || !from.closest('div[role="main"]')) return;
-      if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked() || lastOfBundle()) return;
+      if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return;
+      if (lastOfBundle()) return moveOnOnceEmpty([from]);
       dbg('row snoozed → row slides out');
       rowsOut([from]);
       return;
@@ -1164,7 +1165,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (btn) {
       const row = btn.closest<HTMLElement>('tr.zA');
       if (!row || isOut(row) || row.closest('#gb-snap') || !row.closest('div[role="main"]')) return;
-      if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked() || lastOfBundle()) return;
+      if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return;
+      if (lastOfBundle()) return moveOnOnceEmpty([row]);
       dbg('row button', btn.classList.contains('brq') ? 'archive' : 'delete', '→ row slides out');
       rowsOut([row]);
       return;

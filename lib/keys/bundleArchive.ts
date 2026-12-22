@@ -11,7 +11,7 @@ import { visibleRows } from '../gmail-dom/selectors';
 import { isInboxView, keyForHash, listLoading, markArchived, undoToast } from '../gmail-dom/watch';
 import { readVisibleRows } from '../gmail-dom/rows';
 import { sendPageKey } from '../probe/observe';
-import { holdToolbarUntil } from './rowOut';
+import { holdToolbarUntil, rowsOut as slideOut } from './rowOut';
 import { activeKey, bundles, heldView, leaving, prefs } from '../state';
 import { dbg } from '../debug';
 import { dropSnapshot, onSwap, riseSnapshot, snapshotUp } from '../gmail-dom/snapshot';
@@ -346,10 +346,12 @@ export function emptying(rows: number): (() => void) | null {
   };
 }
 
-/** As above, for an action Gmail carries out by itself: wait for it. */
-export function moveOnOnceEmpty(rows: number) {
-  const go = emptying(rows);
-  if (go) void until(() => !visibleRows().length && !listLoading(), 5000).then((ok) => ok && go());
+/** As above, for an action Gmail carries out by itself: the rows slide out now, as on e (Gmail keeps them up to ~1s). */
+export function moveOnOnceEmpty(rows: HTMLElement[]) {
+  const go = emptying(rows.length);
+  if (!go) return;
+  slideOut(rows, true);
+  void until(() => !visibleRows().length && !listLoading(), 5000).then((ok) => ok && go());
 }
 
 function clearBundle(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Promise<ArchiveResult | null> {
