@@ -9,7 +9,10 @@ const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
 const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
 closeWelcome(ctx);
 await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fixture }));
-const page = await ctx.newPage(), errs = [];
+const errs = [];
+// The z at once, and 0.2s on: with the pane still without a height the row was not known as gone, and stayed away (CI 2026-12-22).
+await Promise.all([0, 200].map(async (late) => {
+const page = await ctx.newPage();
 page.on('pageerror', (e) => errs.push(String(e)));
 await page.addInitScript(() => { for (const [k, v] of Object.entries({ 'fake-keep-place': 1, 'fake-more-news': 30, 'fake-route-delay': 1700, 'fake-undo-offer-ms': 900, 'fake-split': 1, 'fake-split-read': 1, 'fake-late-out': 1700, 'fake-open-fetch': 150 })) localStorage.setItem(k, String(v)); });
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
@@ -38,18 +41,20 @@ const { at: second } = await read();
 await press('ArrowRight', 200);
 await press('e', 0);
 const ahead = await page.waitForFunction(() => window.__opened, null, { timeout: 4000, polling: 5 }).then(() => true, () => false);
+await page.waitForTimeout(late);
 await page.keyboard.press('z');
 // Gmail's archive of the second, before its Undo.
 const both = await page.waitForFunction((id) => data[+id - 1000][5], second, { timeout: 2500, polling: 5 }).then(() => true, () => false);
 await page.waitForTimeout(6000);
 const end = (await read()).ids, want = ids.filter((id) => id !== first);
 const out = await archived();
-console.log(JSON.stringify({ first, second, ahead, both, out, end: end.slice(0, 5) }));
+console.log(JSON.stringify({ late, first, second, ahead, both, out, end: end.slice(0, 5) }));
 if (!both) console.log(`FAIL Gmail never archived ${second}`);
 if (!out.includes(first) || out.includes(second)) console.log(`FAIL archived in Gmail at the end: ${out}`);
 if (first === second || !ahead) console.log('FAIL test setup');
 if (end.includes(first)) console.log(`FAIL z brought back ${first}, archived before the last one`);
 if (!end.includes(second)) console.log(`FAIL z did not bring back ${second}`);
 if (JSON.stringify(end) !== JSON.stringify(want)) console.log(`FAIL the list is not as before without ${first}`);
+}));
 console.log('errors', JSON.stringify(errs));
 process.exit(0);

@@ -1148,8 +1148,15 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       notePick(row);
       sendPageKey('o', 'KeyO', 79, false, 'body');
       if (!(await until(() => openThreadId() === id, 1500))) return false;
+      // The pane has no height for a moment yet: no email open in it, the row was
+      // not known as gone, and z brought the email back in Gmail only (CI 2026-12-22).
+      await until(() => !!openEmailRow(), 400);
       noteListAction();
-      openRowOut('copy: ' + o.act);
+      if (!openRowOut('copy: ' + o.act)) {
+        // (Gmail may have drawn it anew, as read.)
+        const now = visibleRows().find((r) => rowId(r) === o.id && !isOut(r));
+        if (now) rowsOut([now], true);
+      }
       const send = () => (o.act === 'archive' ? sendPageKey('e', 'KeyE', 69, false, 'body') : sendPageKey('#', 'Digit3', 51, true, 'body'));
       // Gmail can keep the one before it ticked: this e was for that one again.
       if (!ticksOffFirst(send)) send();
