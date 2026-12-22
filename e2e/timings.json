@@ -128,8 +128,10 @@
   "d-ticked": 25,
   "label-on-copy": 80,
   "undo-quick": 60,
+  "copy-other-bundle": 38,
   "copy-row-buttons": 55,
   "label-typed-fast": 35,
   "undo-tick": 24,
+  "undo-clear-once": 22,
   "undo-unread-next": 40
 }

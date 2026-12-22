@@ -2,6 +2,7 @@
 // picker came up only once it was in, nothing showing until then (2026-12-22,
 // Q187). It opens at once, on the email the copy's cursor is on.
 // It shows the labels as last read meanwhile, and what is picked there is kept (Q192).
+// Nothing read since the page loaded: the labels in the inbox (Q197).
 // And l right after e: Gmail keeps the archived row ticked until it drops it,
 // so a label picked fast went on that email too (Q188).
 import { chromium } from 'playwright';
@@ -9,7 +10,7 @@ import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
 const errs = [];
-async function run(name, { undo, keys, late, esc, before = false }) {
+async function run(name, { undo, keys, late, esc, before = '' }) {
   const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
   closeWelcome(ctx);
   await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fixture }));
@@ -28,7 +29,7 @@ async function run(name, { undo, keys, late, esc, before = false }) {
   for (let i = 0; i < 4; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(120); }
   const labels = () => page.evaluate(() => data.map((d) => d[2].join()));
   const picker = () => page.evaluate(() => !!document.querySelector('gmail-bundles-labels')?.shadowRoot?.querySelector('input'));
-  if (before) {
+  if (before === 'read') {
     // Gmail's labels were read once.
     await page.keyboard.press('l');
     await page.waitForTimeout(900);
@@ -81,7 +82,7 @@ async function run(name, { undo, keys, late, esc, before = false }) {
   await ctx.close();
 }
 await Promise.all([run('z l', { undo: true, keys: ['l'] }), run('z down l', { undo: true, keys: ['ArrowDown', 'l'] })]);
-await run('z l, labels read before, Rec Enter Esc', { undo: true, keys: ['l'], before: true });
+await Promise.all([run('z l, labels read before, Rec Enter Esc', { undo: true, keys: ['l'], before: 'read' }), run('z l, the first since the page loaded, Rec Enter Esc', { undo: true, keys: ['l'], before: 'first' })]);
 await Promise.all([run('z l Esc', { undo: true, keys: ['l'], esc: true }), run('e l, the row still in Gmail', { keys: ['l'], late: 900 })]);
 console.log('errors', JSON.stringify(errs));
 if (errs.length) console.log('FAIL page errors');

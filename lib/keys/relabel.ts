@@ -24,6 +24,7 @@
 import type { IncludedThread } from '../bundles/group';
 import { cancelPending, flushPending, pauseNav, pendingKey } from '../gmail-dom/nav';
 import { emailOpen } from '../gmail-dom/reader';
+import { undoOffered } from '../gmail-dom/undoOffer';
 import { visibleRows } from '../gmail-dom/selectors';
 import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 import { isInboxView, labelFillSafe, labelsChangedSince, listHash, listLoading } from '../gmail-dom/watch';
@@ -79,8 +80,14 @@ export function noteInput() {
 }
 /** How long the user has kept still (no key, click or wheel, no new page). */
 export const stillFor = () => Date.now() - lastInput;
+/*
+ * Gmail has one Undo, and a fill takes it: a z then found the fill's and did
+ * nothing. e on a bundle's last email, 2s to look at the next bundle, z: the
+ * email stayed archived (2026-12-22, Q195). The user's Undo goes first.
+ */
+const theirUndo = () => !labelToastHidden() && undoOffered();
 const still = () =>
-  Date.now() - lastInput >= QUIET_MS && !scanning.peek() && !emailOpen() && !listLoading() && !snapshotUp() && !menuOpen() && !document.body.classList.contains('gb-lp') /* our label picker (l) is up */ && visibleRows().length > 0;
+  Date.now() - lastInput >= QUIET_MS && !theirUndo() && !scanning.peek() && !emailOpen() && !listLoading() && !snapshotUp() && !menuOpen() && !document.body.classList.contains('gb-lp') /* our label picker (l) is up */ && visibleRows().length > 0;
 async function quietMoment(ready: () => boolean, maxMs = 5 * 60_000): Promise<boolean> {
   const end = Date.now() + maxMs;
   while (Date.now() < end) {

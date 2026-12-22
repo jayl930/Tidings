@@ -1003,7 +1003,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const outs = first.filter(isOutAct).filter((o) => o.bundle === bundle);
     if (!outs.length) return true;
     const next = n < 0 ? null : held[n]!;
-    held = held.slice(first.length);
+    // What was done since on another bundle's copy waits for that list (2026-12-22, Q196: it was thrown away).
+    held = [...first.filter((k) => 'bundle' in k && k.bundle !== bundle), ...held.slice(first.length)];
     void leaveGmailsList(outs, next && 'on' in next ? next.on : snapshotCursor());
     return false;
   };
