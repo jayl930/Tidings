@@ -257,6 +257,14 @@ function gmailCursorPending(): boolean {
 }
 const cursorSettling = () => (cursorMovingOn() && !cursorRow()) || gmailCursorPending();
 
+/*
+ * Reading in the right split, ↓ and the next email not in the pane yet (~50ms,
+ * 0.3-0.7s when Gmail has to fetch it): e, d and l are for that one. With no
+ * email open and no row ticked e did nothing, or it went for the email on its
+ * way out (2026-12-22, Q212).
+ */
+const nextOnItsWay = () => swapping() && !!splitPane() && !snapshotUp();
+
 function keyWaitsForCursor(e: KeyboardEvent): boolean {
   if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !e.isTrusted) return false;
   const act = ACTS.has(e.key);
@@ -265,7 +273,8 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   // held ↓ must not wait for each step.
   // And behind a label picked just before, not yet with Gmail (Q204).
   const pick = pickOnItsWay();
-  if (!waiting.length && !pick && !(act ? cursorSettling() : cursorMovingOn())) return false;
+  const next = act ? nextOnItsWay() : waiting.length > 0 && !!splitPane() && (emailOpen() || nextOnItsWay());
+  if (!waiting.length && !pick && !next && !(act ? cursorSettling() : cursorMovingOn())) return false;
   /*
    * z right after e shows the email on a copy while Gmail's cursor is still
    * leaving its row: the key is for that copy. It waited, and then acted on
@@ -274,12 +283,12 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
    */
   if (!waiting.length && snapshotUp()) return false;
   // (Gmail's label menu may have the focus then: its box is not where they type.)
-  if ((isTypingTarget(e) && !pick) || emailOpen() || (anyRowChecked() && !pick) || inTrashOrSpam() || pickerShown()) return false;
+  if ((isTypingTarget(e) && !pick) || (emailOpen() && !next) || (anyRowChecked() && !pick) || inTrashOrSpam() || pickerShown()) return false;
   if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return false;
-  if (!act && !pick && currentZone() !== 'list') return false;
+  if (!act && !pick && !next && currentZone() !== 'list') return false;
   waiting.push({ key: e.key, code: e.code, keyCode: e.keyCode });
   if (e.key === 'l') pickerDue(() => (waiting.length = 0));
-  dbg('key', e.key, '→ waits for Gmail cursor to move on');
+  dbg('key', e.key, next ? '→ waits for the next email' : '→ waits for Gmail cursor to move on');
   if (!waitTimer) waitForCursor(Date.now());
   return true;
 }
@@ -288,6 +297,17 @@ function waitForCursor(t0: number) {
   waitTimer = window.setTimeout(() => {
     waitTimer = 0;
     if (!waiting.length) return pickerNotDue();
+    if (nextOnItsWay() && Date.now() - t0 < 2600) return waitForCursor(t0);
+    if (splitPane() && emailOpen() && !snapshotUp() && !picker.peek()) {
+      const k = waiting.shift()!;
+      dbg('key', k.key, '→ the next email is in the pane');
+      const ev = new KeyboardEvent('keydown', { key: k.key, code: k.code, bubbles: true, cancelable: true, composed: true });
+      replays.add(ev);
+      if (document.body.dispatchEvent(ev)) sendPageKey(k.key, k.code, k.keyCode, false, 'body');
+      if (k.key === 'l') waiting.length = 0; // the picker has the keyboard now
+      else if (waiting.length) waitForCursor(Date.now());
+      return;
+    }
     // Not on the rows under a copy: the user sees another list (Q198).
     const row = snapshotUp() || cursorMovingOn() || gmailCursorPending() || picker.peek() || pickerClosing() ? null : cursorRow();
     if (!row) {
