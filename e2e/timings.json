@@ -109,5 +109,6 @@
   "read-down-keeps": 16,
   "home-read-step": 14,
   "e-after-cursor-j": 16,
-  "jk-jump-glide": 18
+  "jk-jump-glide": 18,
+  "refresh-slow": 60
 }

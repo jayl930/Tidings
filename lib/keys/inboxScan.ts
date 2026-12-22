@@ -21,6 +21,8 @@ import { syncHome } from '../home/view';
 import { HOME_KEY } from '../bundles/group';
 
 const MAX_PAGES = 20;
+/** How long a page may take to come: Gmail took 10s for one, live 2026-12-22 (Q152). */
+const PAGE_MS = 15000;
 
 /*
  * Refresh while reading in the right split: the read goes through the inbox
@@ -226,6 +228,16 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
   };
   let back = '';
   let place: ListPlace | null = null;
+  const isBack = () => location.hash === back && !listLoading() && visibleRows().length > 0;
+  // A page that never came: nothing counted, and back to the list the user was
+  // on (it used to leave them in the inbox).
+  const giveUp = async () => {
+    if (stopped) return null;
+    dbg('scan: no answer from Gmail, back to', back);
+    if (location.hash !== back) step(back);
+    await until(() => stopped || isBack(), PAGE_MS);
+    return null;
+  };
   // The list stays as it is while the pages are read under a copy of it,
   // with the header and the panel highlight held on the same view. Only if it can't be copied do the rows go out
   // behind a note, as before.
@@ -279,7 +291,8 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
     if (viaSearch) dbg('scan: an email was left open in the inbox, reading its search');
     else if (!onPage(1)()) {
       step('#inbox');
-      if (!(await until(() => stopped || onPage(1)(), 6000)) || stopped) return null;
+      if (!(await until(() => stopped || onPage(1)(), PAGE_MS))) return await giveUp();
+      if (stopped) return null;
     } else if (opts.refresh && !opts.sync) {
       const before = listSig();
       const answered = syncAnswered();
@@ -306,7 +319,8 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
       dbg('scan: sectioned inbox or tabs, reading its search');
       await hide('Refreshing bundles…');
       step(pageHash(1));
-      if (!(await until(() => stopped || isPage(1)(), 8000)) || stopped) return null;
+      if (!(await until(() => stopped || isPage(1)(), PAGE_MS))) return await giveUp();
+      if (stopped) return null;
     }
     await wait(60); // let the panel read page 1 and Gmail's pager
     if (stopped) return null;
@@ -319,7 +333,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
       for (let p = 2; p <= pages && !stopped; p++) {
         setNoteText(`Reading inbox page ${p}${t?.total != null ? ` of ${pages}` : ''}…`);
         step(pageHash(p));
-        if (!(await until(() => stopped || isPage(p)(), 8000)) || stopped) {
+        if (!(await until(() => stopped || isPage(p)(), PAGE_MS)) || stopped) {
           complete = false;
           break;
         }
@@ -341,7 +355,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
         handOffToSnapshot();
         handedOff = true;
       }
-      await until(() => stopped || (location.hash === back && !listLoading() && visibleRows().length > 0), 6000);
+      await until(() => stopped || isBack(), PAGE_MS);
     }
     return stopped ? null : read;
   } finally {
@@ -354,7 +368,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
       if (handedOff) endHandOff();
       else if (hidden) rowsIn();
       // Back on the view we froze: its own list (or its usual snapshot) takes over.
-      const home = location.hash === back && !listLoading() && visibleRows().length > 0;
+      const home = isBack();
       const kept = pick as Pick | null; // set by the click listener
       // The list where it was, in the frame the copy goes (unless a click on a row was kept for it).
       if (home && place && !kept && !reading) {

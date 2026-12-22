@@ -167,6 +167,20 @@ let staleUntil = 0;
 /** How long the next navigation may keep showing the old list (see slowNextList). */
 let nextStaleMs = 3000;
 let staleRow: Element | null = null;
+/** From when a list drawn afresh with the same conversations counts as the new one. */
+let redrawnFrom = 0;
+/*
+ * Gmail can take far longer than 3s to answer (live 2026-12-22, Q152: 10s for
+ * an inbox page). The wait ended after 3s all the same, and the list still on
+ * screen was read as the new one: Refresh counted page 1 again as page 2 and
+ * dropped the other 93 conversations, and a bundle took the inbox's 100 rows
+ * for its own. While the very rows last read there still stand, Gmail has not
+ * answered. (Rows drawn since may be the new list already, drawn before we
+ * saw the hash change: those keep the 3s.)
+ */
+const SLOW_LIST_MS = 20000;
+/** The first row of the list as last read. */
+let readRow: Element | null = null;
 /** The rows of the bundle on screen, as last read (viewSig). */
 let bundleSig = '';
 
@@ -210,6 +224,7 @@ function markNav(to = location.hash) {
   // Keep a copy of the list we are leaving, unless Gmail never drew it.
   if (staleSig === null && !emailOpen()) capture(lastList, !isInboxView(lastList), ourList(lastList));
   const ids = pageTurnIds(lastList, here);
+  const sameList = normHash(here) === normHash(lastList); // the same search spelled again: Gmail may draw nothing
   lastList = here;
   const key = keyForHash(to);
   // The snapshot stands in for a list. A hash that opens a conversation shows
@@ -234,10 +249,12 @@ function markNav(to = location.hash) {
   pollAfterNav();
   seenInView.clear();
   staleSig = viewSig();
-  // On the long wait, a list Gmail drew afresh counts as new even with the
-  // same conversations (a Home that holds the whole inbox).
-  staleRow = nextStaleMs > 3000 ? (visibleRows()[0] ?? null) : null;
-  staleUntil = Date.now() + nextStaleMs;
+  // A list Gmail drew afresh counts as new even with the same conversations (a
+  // Home that holds the whole inbox): at once on the long wait, else after 3s
+  // (Gmail also draws the old list again, a row marked read say).
+  staleRow = visibleRows()[0] ?? null;
+  redrawnFrom = Date.now() + (nextStaleMs > 3000 ? 0 : nextStaleMs);
+  staleUntil = Date.now() + (staleRow && staleRow === readRow && !sameList ? Math.max(nextStaleMs, SLOW_LIST_MS) : nextStaleMs);
   nextStaleMs = 3000;
 }
 
@@ -291,8 +308,10 @@ function viewIsStale(): boolean {
   if (staleSig === null) return false;
   // Read again when the wait runs out, even if nothing on the page changes.
   clearTimeout(rescanTimer);
-  rescanTimer = setTimeout(() => rescan(), Math.max(0, staleUntil - Date.now()) + 50);
-  const redrawn = !!staleRow && visibleRows()[0] !== undefined && visibleRows()[0] !== staleRow;
+  // (and now and then meanwhile: Gmail can bring a list back with no change we see).
+  const left = Math.max(0, staleUntil - Date.now());
+  rescanTimer = setTimeout(() => rescan(), Math.min(left, Math.max(500, redrawnFrom - Date.now())) + 50);
+  const redrawn = Date.now() >= redrawnFrom && !!staleRow && visibleRows()[0] !== undefined && visibleRows()[0] !== staleRow;
   if (Date.now() > staleUntil || redrawn || viewSig() !== staleSig) {
     staleSig = null;
     staleRow = null;
@@ -406,6 +425,7 @@ function read() {
   // A held reader (its pane empty for now) is not a list Gmail has drawn.
   const ready = !stale && (rowsVisible || (open && !held) || gmailSaysNoResults());
   if (ready) navReady = true;
+  if (ready && rowsVisible) readRow = visibleRows()[0] ?? null;
   // Gmail has the list it was loading: on to a bundle clicked meanwhile.
   if (pendingKey() && (ready || !gmailLoading())) {
     flushPending();
