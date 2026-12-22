@@ -36,7 +36,7 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
     // The split shown, not one Gmail keeps hidden from a view drawn before.
     const list = [...document.querySelectorAll('div[role=main] .Nu.tf')].find(l => l.offsetParent);
     const pane = [...document.querySelectorAll('div[role=main] .Nu.S3')].find(p => p.offsetParent);
-    f.push({ t: Math.round(performance.now() - t0), snap: !!snap, names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')), lw: list ? Math.round(list.getBoundingClientRect().width) : 0, rh: !snap ? (rows[0]?.getBoundingClientRect().height ?? 0) : 0, sw: snap ? Math.round(snap.getBoundingClientRect().right) : 0, pl: pane ? Math.round(pane.getBoundingClientRect().left) : 0, two: snap ? (snap.querySelector('tr.zA')?.getBoundingClientRect().height ?? 0) : 0, email: !!pane?.querySelector('h2.hP') || !!document.getElementById('gb-pane-freeze') });
+    f.push({ t: Math.round(performance.now() - t0), snap: !!snap, names: rows.map(r => r.querySelector('[name]')?.getAttribute('name')), lw: list ? Math.round(list.getBoundingClientRect().width) : 0, rh: !snap ? (rows[0]?.getBoundingClientRect().height ?? 0) : 0, sw: snap ? Math.round(snap.getBoundingClientRect().right) : 0, pl: pane ? Math.round(pane.getBoundingClientRect().left) : 0, two: snap ? (snap.querySelector('tr.zA')?.getBoundingClientRect().height ?? 0) : 0, shown: document.querySelector('#gb-pane-freeze h2.hP')?.textContent ?? null, email: !!pane?.querySelector('h2.hP') || !!document.getElementById('gb-pane-freeze') });
   });
   ro.observe(probe);
   let n = 0;
@@ -76,6 +76,10 @@ if (over.length) console.log(`FAIL the copy reaches over the email (right ${over
 const rowH = f.find(x => !x.snap && x.rh)?.rh;
 const flat = f.filter(x => x.snap && rowH && Math.abs(x.two - rowH) > 1);
 if (flat.length) console.log(`FAIL the copy's rows are ${flat[0].two}px high, the list's ${rowH}px`);
+// The still copy is of the email coming back, not of the next one (3.6s live 2026-12-22, Q207).
+const still = [...new Set(f.map(x => x.shown).filter(Boolean))];
+console.log('still copy of', still);
+if (still.length !== 1 || still[0] !== name) console.log('FAIL the pane stood on another email while Gmail searched');
 if (noEmail.length) console.log(`FAIL ${noEmail.length} frames with an empty pane (from ${noEmail[0]}ms)`);
 if (end.names.length !== start.names.length) console.log(`FAIL ${end.names.length} rows after Undo, not ${start.names.length}`);
 if (end.names[end.cur] !== name) console.log(`FAIL the cursor is on ${end.names[end.cur]}, not on the conversation back`);

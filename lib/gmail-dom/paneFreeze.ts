@@ -6,21 +6,69 @@
  * stands in for the pane until the email that came back is in it.
  */
 import { dbg } from '../debug';
-import { shownEmailPane } from './reader';
+import { shownEmailPane, splitPane } from './reader';
 import { keepThemeVars } from './themeVars';
 
 const ID = 'gb-pane-freeze';
 let cover: HTMLElement | null = null;
+/** The email it is a copy of. */
+let coverOf: string | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-/** Put a still copy of the open email over the split pane. False if there is none to copy. */
-export function freezePane(maxMs = 4000): boolean {
+/*
+ * z after e on an open email: the pane kept the next email, under the cursor
+ * of the one that came back, until Gmail had searched and opened it (3.6s
+ * live 2026-12-22, Q207). The email that left is kept as a still copy, and
+ * stands there at once.
+ */
+let kept: { id: string; copy: Still; at: number } | null = null;
+const KEEP_MS = 30_000;
+let leaving: string | null = null;
+const keep = (id: string, copy: Still) => (kept = { id, copy: { ...copy, scrolled: 0 }, at: Date.now() }); // Gmail opens it at its top
+/** Call when the open email is about to leave: the copy its motion puts up, or one made right after the frame that shows it going. */
+export function keepForUndo() {
+  const id = (leaving = openId());
+  kept = null;
+  if (id) requestAnimationFrame(() => setTimeout(() => {
+    const copy = openId() === id && !cover ? stillCopy() : null;
+    if (copy) keep(id, copy);
+  }, 0));
+}
+
+/** Put a still copy of the open email over the split pane, or of the one coming `back` (its id). False if there is none to copy. */
+export function freezePane(maxMs = 4000, back?: string): boolean {
   unfreezePane();
+  const same = !!kept && kept.id === back && keptFits();
+  const still = same ? kept!.copy : stillCopy();
+  if (!still) return false;
+  const { wrap, copy, scrolled } = still;
+  if (same) kept = null;
+  document.body.append(wrap);
+  if (scrolled) copy.scrollTop = scrolled; // the pane is its own scroller
+  cover = wrap;
+  coverOf = same ? back! : openId();
+  timer = setTimeout(unfreezePane, maxMs);
+  dbg('pane frozen', same ? 'on the email coming back' : '');
+  return true;
+}
+
+/** The kept copy is of the pane as it stands now. */
+function keptFits(): boolean {
+  const r = splitPane()?.getBoundingClientRect();
+  if (!kept || !r || Date.now() - kept.at > KEEP_MS) return false;
+  const s = kept.copy.wrap.style;
+  return ([['left', r.left], ['top', r.top], ['width', r.width], ['height', r.height]] as const).every(([k, v]) => Math.abs(parseFloat(s[k]) - v) < 0.5);
+}
+/** Whether this email was the open one until a moment ago: Gmail may have none in the pane yet. */
+export const justLeftPane = (id: string): boolean => kept?.id === id.replace(/^#/, '') && keptFits();
+
+type Still = { wrap: HTMLElement; copy: HTMLElement; scrolled: number };
+function stillCopy(): Still | null {
   const pane = shownEmailPane();
   const main = pane?.closest<HTMLElement>('div[role="main"]');
-  if (!pane || !main) return false;
+  if (!pane || !main) return null;
   const r = pane.getBoundingClientRect();
-  if (r.width < 50 || r.height < 50) return false;
+  if (r.width < 50 || r.height < 50) return null;
   // The pane is see-through: the white behind it is an ancestor's, not the
   // page's grey (the copy's right edge showed a grey strip, QA Q78).
   let bg = 'rgba(0, 0, 0, 0)';
@@ -55,12 +103,7 @@ export function freezePane(maxMs = 4000): boolean {
   row.append(copy);
   wrap.append(row);
   keepThemeVars(wrap, main);
-  document.body.append(wrap);
-  if (scrolled) copy.scrollTop = scrolled; // the pane is its own scroller
-  cover = wrap;
-  timer = setTimeout(unfreezePane, maxMs);
-  dbg('pane frozen');
-  return true;
+  return { wrap, copy, scrolled };
 }
 
 /*
@@ -88,6 +131,12 @@ function keepSubjectLook(pane: HTMLElement, copy: HTMLElement) {
 export function unfreezePane() {
   clearTimeout(timer);
   if (!cover) return;
+  const copy = coverOf && coverOf === leaving ? cover.querySelector<HTMLElement>(':scope > div > *') : null;
+  if (copy) {
+    for (const a of cover.getAnimations({ subtree: true })) a.cancel();
+    keep(coverOf!, { wrap: cover, copy, scrolled: 0 });
+    leaving = null;
+  }
   cover.remove();
   cover = null;
   dbg('pane unfrozen');
