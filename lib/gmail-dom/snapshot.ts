@@ -650,7 +650,7 @@ body.gb-snap div.sq:has(.GOJTSe) { visibility: hidden !important; }
 #gb-snap.rise tr.zA { animation: gb-rise 260ms cubic-bezier(.2,0,0,1) both; }
 ${rise}
 @keyframes gb-back-in { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
-@keyframes gb-make-room { from { transform: translateY(var(--gb-room, 0px)); } to { transform: none; } }
+@keyframes gb-make-room { from { transform: translateY(calc(var(--gb-room, 0px) * var(--gb-rooms, 1))); } to { transform: none; } }
 #gb-snap tr.zA[data-gb-back] { animation: gb-back-in ${BACK_IN}ms cubic-bezier(.2,0,0,1) 60ms both; }
 #gb-snap tr.zA[data-gb-room] { animation: gb-make-room ${MAKE_ROOM}ms cubic-bezier(.2,0,0,1) both; }
 @media (prefers-reduced-motion: reduce) { #gb-snap-tb { position: fixed; z-index: 4; pointer-events: none; overflow: hidden; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
@@ -805,9 +805,13 @@ export function showSnapshot(
   if (backRows.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const first = backRows[0]!;
     for (const r of backRows) r.setAttribute('data-gb-back', '');
-    // Every row after the first one back was a row higher before: it glides down to make room.
+    // A row after rows back was that many rows higher before: it glides down to make room.
     const after = [...tbody.children].slice([...tbody.children].indexOf(first) + 1).filter((r) => !back!.has(rowId(r) ?? ''));
-    for (const r of after) r.setAttribute('data-gb-room', '');
+    for (const r of after) {
+      r.setAttribute('data-gb-room', '');
+      const above = backRows.filter((b) => b.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING).length;
+      (r as HTMLElement).style.setProperty('--gb-rooms', String(above));
+    }
     keepUntil = Date.now() + BACK_IN + 60;
     const began = backRows.map((r) => backInAt.get(rowId(r) ?? '')).filter((t): t is number => t !== undefined && performance.now() - t < 3000);
     if (began.length) {
@@ -854,7 +858,7 @@ export function showSnapshot(
     if (Math.abs(dy) > 0.5) root.querySelector<HTMLElement>('table')?.style.setProperty('transform', `translateY(${Math.round(dy)}px)`);
   }
   // Measured before the first paint, so the rows below start where they were.
-  if (backRows.length && keepUntil) root.style.setProperty('--gb-room', `${-Math.round(backRows[0]!.getBoundingClientRect().height * backRows.length)}px`);
+  if (backRows.length && keepUntil) root.style.setProperty('--gb-room', `${-Math.round(backRows[0]!.getBoundingClientRect().height)}px`);
   // Beside an open email (a frame taken here, snapshotHereOnce) the toolbar is
   // copied as it is too: the saved one is the full-width list's, and Undo while
   // reading showed the email's actions in the list's column, the Select box

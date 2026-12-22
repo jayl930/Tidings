@@ -361,7 +361,9 @@ export function restoreRows(): string[] {
   for (const r of pending) {
     r.removeAttribute(OUT);
     r.style.removeProperty('display');
-    rowBackIn(r);
+  }
+  rowsBackIn([...pending]);
+  for (const r of pending) {
     const id = r.isConnected ? rowIdOf(r) : null;
     if (id) kept.push(id);
   }
@@ -722,9 +724,17 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
  * times, live 12-17), or that never left (z before Gmail took it away): it
  * popped in. It comes back as it went, the reverse of the slide out, and
  * the rows below make room.
+ *
+ * Several rows back at once (ticked rows, e, z): a row under two of them
+ * makes room for both. Each row back set its own row's worth over the last
+ * one's, so the rows below jumped down the rest in one frame and glided only
+ * the last row's height (live 2026-12-22, QA Q151). One glide by the sum, and
+ * it adds to a glide already going (Gmail may put them back one by one).
  */
-export function rowBackIn(row: HTMLElement) {
-  if (!row.isConnected) return;
+export function rowsBackIn(rows: HTMLElement[]) {
+  rows = rows.filter((r) => r.isConnected);
+  const row = rows.reduce<HTMLElement | null>((a, r) => (!a || r.getBoundingClientRect().top < a.getBoundingClientRect().top ? r : a), null);
+  if (!row) return;
   // The browser keeps the rows in view where they were (scroll anchoring):
   // a row put back right above the first row in view went in above the view,
   // the cursor on a row nobody could see (no split, z after e on the top row
@@ -735,15 +745,25 @@ export function rowBackIn(row: HTMLElement) {
     if (t < edge - 1) sc.scrollTop -= Math.ceil(edge - t);
   }
   if (reduced()) return;
-  const r0 = row.getBoundingClientRect();
-  const below = [...(row.parentElement?.children ?? [])].filter(
-    (r): r is HTMLElement => r !== row && r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top > r0.top,
-  );
   const ease = 'cubic-bezier(.2,0,0,1)';
-  row.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 60, easing: ease, fill: 'backwards' });
-  for (const r of below) r.animate([{ transform: `translateY(${-Math.round(r0.height)}px)` }, { transform: 'none' }], { duration: CLOSE, easing: ease });
-  quietBackTick(row);
-  noteBackIn(rowIdOf(row));
+  const back = rows.map((r) => r.getBoundingClientRect());
+  // All reads first: the motions below move what is measured.
+  const room = [...(row.parentElement?.children ?? [])]
+    .filter((r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && !rows.includes(r))
+    .map((r) => {
+      const t = r.getBoundingClientRect().top;
+      return [r, back.reduce((h, b) => (t > b.top ? h + Math.round(b.height) : h), 0)] as const;
+    });
+  for (const r of rows) {
+    r.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 60, easing: ease, fill: 'backwards' });
+  }
+  for (const [r, h] of room) {
+    if (h) r.animate([{ transform: `translateY(${-h}px)` }, { transform: 'translateY(0)' }], { duration: CLOSE, easing: ease, composite: 'add' });
+  }
+  for (const r of rows) {
+    quietBackTick(r);
+    noteBackIn(rowIdOf(r));
+  }
   dbg('row back in place, with the motion');
 }
 
@@ -797,6 +817,7 @@ export function backInWhenGmailAdds(ids: string[], ms = 2500) {
   const want = new Set(ids);
   if (!want.size) return;
   const mo = new MutationObserver((recs) => {
+    const back: HTMLElement[] = [];
     for (const rec of recs) {
       for (const n of rec.addedNodes) {
         if (!(n instanceof HTMLElement) || n.closest('#gb-snap')) continue;
@@ -805,10 +826,11 @@ export function backInWhenGmailAdds(ids: string[], ms = 2500) {
           const id = rowIdOf(r);
           if (!id || !want.has(id)) continue;
           want.delete(id);
-          rowBackIn(r);
+          back.push(r);
         }
       }
     }
+    rowsBackIn(back);
     if (!want.size) mo.disconnect();
   });
   const main = document.querySelector('div[role="main"]');
