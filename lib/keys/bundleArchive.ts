@@ -309,15 +309,47 @@ function nextBundle(order: string[], key: string): Bundle | null {
  * The bundle's last conversation was archived from its open email (no
  * split): the bundle is done, go on to the next one, as an e on its last
  * row does (archiveBundle). Gmail has already archived it: no keys here.
+ * `order`: the bundles as they were before, for one that may be out of the
+ * panel by now.
  */
-export function moveOnFrom(b: Bundle) {
+export function moveOnFrom(b: Bundle, order = bundles.peek().map((x) => x.key)) {
   if (busy || b.kind === 'home' || !prefs.peek().autoAdvance) return dbg('last of bundle: not moving on', busy, b.kind);
-  const order = bundles.peek().map((x) => x.key);
   leaving.value = { bundle: { ...b, done: true }, index: order.indexOf(b.key), at: Date.now() };
   const next = nextBundle(order, b.key);
-  dbg('last of bundle archived from the open email, next:', next?.key ?? 'inbox');
+  dbg('bundle emptied, next:', next?.key ?? 'inbox');
   advanced = { from: b, to: next?.key ?? null, at: Date.now() }; // z comes back here (backToCleared)
   go(next ? searchHash(next.query) : '#inbox');
+  // Focus went with the last row: on to Gmail's cursor in the new list, or the next ↓ is Gmail's (its sidebar).
+  const there = () => (next ? activeKey.peek() === next.key : isInboxView());
+  void until(() => there() && !listLoading() && visibleRows().length > 0, 4000).then((ok) => {
+    if (!ok || !there() || emailOpen() || document.activeElement !== document.body) return;
+    const rows = visibleRows();
+    (rows.find((r) => r.classList.contains('btb')) ?? rows[0])?.focus({ preventScroll: true });
+  });
+}
+
+/**
+ * The user's own action takes out every row on screen (all ticked, or the
+ * last one): once Gmail's list is empty, go on as after a clear. Left there,
+ * the bundle was gone from the panel with nothing lit and focus on nothing,
+ * and the next ↓ ↑ went to Gmail, which slid its own sidebar out over ours
+ * (Jay 2026-12-22, Q167). Null when there is nothing to move on from.
+ */
+export function emptying(rows: number): (() => void) | null {
+  const b = bundles.peek().find((x) => x.key === activeKey.peek());
+  // More of it on the next page: Gmail fills the list again.
+  if (!b || b.kind === 'home' || rows < visibleRows().length || b.total > rows) return null;
+  const order = bundles.peek().map((x) => x.key);
+  const hash = location.hash;
+  return () => {
+    if (location.hash === hash && !emailOpen()) moveOnFrom(b, order);
+  };
+}
+
+/** As above, for an action Gmail carries out by itself: wait for it. */
+export function moveOnOnceEmpty(rows: number) {
+  const go = emptying(rows);
+  if (go) void until(() => !visibleRows().length && !listLoading(), 5000).then((ok) => ok && go());
 }
 
 function clearBundle(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Promise<ArchiveResult | null> {
