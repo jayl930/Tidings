@@ -221,6 +221,17 @@ if (!(ticked.actsOver <= 0)) console.log(`FAIL all of Gmail's email actions shou
 if (!(ticked.actsGap >= 8)) console.log(`FAIL Gmail's actions should keep some room between them (${ticked.actsGap}px)`);
 if (before.actsGap !== 20) console.log(`FAIL Gmail's actions should keep their own spacing with no email open (${before.actsGap}px)`);
 if (open.right?.vis !== 'hidden') console.log('FAIL Gmail’s toolbar items right of the list should be gone while reading');
+// Gmail draws that group wider while reading (a Refresh, live 2026-12-22): hidden, it must
+// not stick out of the page and give it a sideways scrollbar (QA Q150).
+const wide150 = await page.evaluate(() => {
+  const right = document.querySelector('div[role=main] .G-atb .Cr.aqJ');
+  const extra = right.appendChild(document.createElement('div'));
+  extra.style.cssText = 'display:inline-block;width:700px;height:20px';
+  const box = right.getBoundingClientRect(), bar = right.closest('.G-atb').getBoundingClientRect();
+  extra.remove();
+  return { right: Math.round(box.right), bar: Math.round(bar.right) };
+});
+if (wide150.right > wide150.bar + 1) console.log(`FAIL the hidden toolbar items reach ${wide150.right - wide150.bar}px past the list's toolbar`);
 const onAt = fo.findIndex((x) => x.on);
 const first = fo[onAt];
 if (onAt < 0) console.log('FAIL the layout never turned on in the frames');

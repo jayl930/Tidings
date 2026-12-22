@@ -68,8 +68,6 @@ ${B} .G-atb.${TIGHT} .Cq .G-Ni { margin-left: calc(-1 * var(--gb-tb-m, 12px)) !i
 ${B} .G-atb.${TIGHT} .Cq .G-Ni.G-aE { margin-right: var(--gb-tb-g, 20px) !important; }
 ${B} .G-atb .Cq .T-I.${DROP} { display: none !important; }
 ${B} .G-atb.${TIGHT} .Cq .T-I { margin-left: var(--gb-tb-m, 12px) !important; margin-right: var(--gb-tb-m, 12px) !important; }
-/* Out of the toolbar's flow, where it was (so it can dissolve there), and gone.
-   Not !important: the dissolve shows it for its 120ms. */
 /* The email's actions over the email (see the top of this file): the action
    row reaches the pane's right end, Select and Refresh first, the rest at the
    end. Gmail hides Refresh while an email is open: shown again. */
@@ -92,7 +90,12 @@ ${A.replace('body.', `body.${DARK}.`)} .G-atb .G-tF > :not(:first-child):not(:ha
    2026-12-17): the toolbar's line, or lower when a long subject reaches it. */
 ${A} .Nu.S3 ${SUBJECT} { display: flow-root; }
 ${A} .Nu.S3 ${SUBJECT} > h2.hP + *:has(.hN) { display: flex !important; flex-wrap: wrap !important; width: max-content; max-width: var(--gb-chips-w, none); margin-top: var(--gb-chip-dy, 0px) !important; }
-${B} .G-atb ${RIGHT} { position: absolute; left: var(--gb-tb-rx, 0px); top: var(--gb-tb-ry, 0px); visibility: hidden; pointer-events: none; }
+/* Out of the toolbar's flow and gone. The dissolve shows it where it was for
+   its 120ms (syncReadTop, so nothing here is !important); then it sits inside
+   the toolbar. Left where it was, it stuck out of the page once Gmail drew it
+   wider (Refresh while reading): hidden, but the whole page got a sideways
+   scrollbar (live 2026-12-22, QA Q150). */
+${B} .G-atb ${RIGHT} { position: absolute; left: 0; top: 0; max-width: 100%; max-height: 100%; overflow: hidden; visibility: hidden; pointer-events: none; }
 `;
 
 let on = false;
@@ -547,10 +550,6 @@ export function syncReadTop(open = reading) {
     if (column && column !== col) clearVars(column);
     column = col;
     const was = on;
-    if (rr && b) {
-      setVar(s.bar, '--gb-tb-rx', rr.left - b.left);
-      setVar(s.bar, '--gb-tb-ry', rr.top - b.top);
-    }
     setVar(col, '--gb-read-h', top);
     setListW(s.bar, slot, lw);
     on = true;
@@ -559,8 +558,10 @@ export function syncReadTop(open = reading) {
     // Not now: the panel folds to its rail later in this task and the widths change again.
     lastKey = '';
     measureSoon();
-    if (moving && !was && right && rr) {
-      running.push(right.animate([{ visibility: 'visible', opacity: 1 }, { visibility: 'visible', opacity: 0 }], { duration: 120, easing: 'ease' }));
+    if (moving && !was && right && rr && b) {
+      // Where it was, as it was.
+      const there = { visibility: 'visible', left: `${rr.left - b.left}px`, top: `${rr.top - b.top}px`, maxWidth: 'none', maxHeight: 'none', overflow: 'visible' };
+      running.push(right.animate([{ ...there, opacity: 1 }, { ...there, opacity: 0 }], { duration: 120, easing: 'ease' }));
     }
   } else {
     on = false;
@@ -625,7 +626,7 @@ function clearVars(el: HTMLElement) {
   // On the column, and (see setVar's callers) on our header's slot, Gmail's toolbar and the email's subject block.
   const slot = document.querySelector<HTMLElement>(SLOT);
   for (const x of new Set([el, ...(slot ? [slot] : []), ...el.querySelectorAll<HTMLElement>(`.G-atb, ${SPLIT_PANE} ${SUBJECT}`)])) {
-    for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-rx', '--gb-tb-ry', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-acts-y', '--gb-acts-clip', '--gb-chip-dy', '--gb-chips-w']) x.style.removeProperty(n);
+    for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-acts-y', '--gb-acts-clip', '--gb-chip-dy', '--gb-chips-w']) x.style.removeProperty(n);
   }
   for (const b of el.querySelectorAll(`.${TIGHT}`)) b.classList.remove(TIGHT);
   for (const b of el.querySelectorAll(`.${DROP}`)) b.classList.remove(DROP);
