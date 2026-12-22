@@ -40,7 +40,9 @@ async function run(then) {
   const copy = await list('#gb-snap');
   if (then === 'e') await page.keyboard.press('e');
   const up = await page.evaluate(() => !!document.getElementById('gb-snap'));
-  await page.waitForFunction(() => !document.getElementById('gb-snap'), null, { timeout: 15000 }).catch(() => {});
+  // The first frame of Gmail's own list has them ticked too: no blink (then 'e' takes them out).
+  const first = await page.evaluate(() => new Promise((done) => { const t0 = performance.now(); const f = () => { if (performance.now() - t0 > 15000) return done(null); if (document.getElementById('gb-snap')) return void requestAnimationFrame(f); done([...document.querySelectorAll('div[role=main] tr.zA.x7')].filter(r => r.offsetParent).length); }; f(); }));
+  if (first !== 2) console.log(`FAIL ${then}: ${first} ticked as Gmail's list took over, not 2`);
   await page.waitForTimeout(1500);
   const end = await list(real);
   const jk = (await page.evaluate(() => window.__keys ?? [])).filter(k => /^[jk]/.test(k)).length;

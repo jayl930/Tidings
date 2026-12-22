@@ -14,7 +14,7 @@ import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { stillHome, trackHomeFacts } from '../home/homeCount';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
 import { forgetListDrift, noteListDrift } from './listDrift';
@@ -168,6 +168,19 @@ let staleUntil = 0;
 /** How long the next navigation may keep showing the old list (see slowNextList). */
 let nextStaleMs = 3000;
 let staleRow: Element | null = null;
+/** Its rows, and the conversation each one held. */
+let staleRows = new Map<Element, string>();
+/*
+ * Gmail can still take rows out of the list being left: the row an Undo had
+ * put back, ~0.3s after our search for it began, or one just archived. That
+ * is not the new list. Taken for it, the copy went, the list was blank, and
+ * the copy put up again started at the top of a list scrolled down (live
+ * 2026-12-22, Q175).
+ */
+const onlyFewer = () => {
+  const rows = visibleRows();
+  return rows.length > 0 && rows.length < staleRows.size && rows.every((r) => staleRows.get(r) === (rowId(r) ?? ''));
+};
 /** From when a list drawn afresh with the same conversations counts as the new one. */
 let redrawnFrom = 0;
 /*
@@ -254,12 +267,15 @@ function markNav(to = location.hash) {
   // Home that holds the whole inbox): at once on the long wait, else after 3s
   // (Gmail also draws the old list again, a row marked read say).
   staleRow = visibleRows()[0] ?? null;
+  staleRows = new Map(visibleRows().map((r) => [r, rowId(r) ?? '']));
   redrawnFrom = Date.now() + (nextStaleMs > 3000 ? 0 : nextStaleMs);
   staleUntil = Date.now() + (staleRow && staleRow === readRow && !sameList ? Math.max(nextStaleMs, SLOW_LIST_MS) : nextStaleMs);
   nextStaleMs = 3000;
 }
 
 let rescan: () => void = () => {};
+/** Read the page again in the next frame. */
+export const readSoon = () => rescan();
 /** Undo while reading in the right split: the list beside the email gets its snapshot too. */
 let backInSplit = 0;
 
@@ -312,6 +328,10 @@ function viewIsStale(): boolean {
   // (and now and then meanwhile: Gmail can bring a list back with no change we see).
   const left = Math.max(0, staleUntil - Date.now());
   rescanTimer = setTimeout(() => rescan(), Math.min(left, Math.max(500, redrawnFrom - Date.now())) + 50);
+  if (Date.now() <= staleUntil && viewSig() !== staleSig && onlyFewer()) {
+    staleSig = viewSig();
+    staleRow = visibleRows()[0] ?? null;
+  }
   const redrawn = Date.now() >= redrawnFrom && !!staleRow && visibleRows()[0] !== undefined && visibleRows()[0] !== staleRow;
   if (Date.now() > staleUntil || redrawn || viewSig() !== staleSig) {
     staleSig = null;

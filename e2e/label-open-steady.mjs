@@ -54,6 +54,20 @@ for (const gap of [20, 24, 28, 32, 36, 20, 24, 28, 32, 36, 26, 30]) {
 }
 console.log('l, Esc over and over: row left ticked at', JSON.stringify(stuck));
 if (stuck.length) console.log(`FAIL the row stayed ticked after l, Esc (${stuck.length} of 12)`);
+// Esc while Gmail's menu is still on its way: the row is let go at once, not when the menu comes (live 2026-12-22, Q174).
+await page.evaluate(() => { localStorage.setItem('fake-label-menu-delay', '1300'); const c = document.querySelector('#tb tr.zA.btb'); c.tabIndex = -1; c.focus(); });
+await page.keyboard.press('l'); await page.waitForTimeout(400);
+const wasTicked = await page.evaluate(() => document.querySelectorAll('#tb tr.zA [aria-checked=true]').length);
+await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+const soon = () => page.evaluate(() => ({ ticked: document.querySelectorAll('#tb tr.zA [aria-checked=true]').length, focus: document.activeElement.tagName, menu: [...document.querySelectorAll('body > div.J-M')].some((m) => getComputedStyle(m).opacity !== '0' && getComputedStyle(m).visibility !== 'hidden') }));
+const now = await soon();
+await page.waitForTimeout(2500);
+const later = await soon();
+await page.evaluate(() => localStorage.setItem('fake-label-menu-delay', '150'));
+console.log('Esc before the menu came', JSON.stringify({ wasTicked, now, later }));
+if (!wasTicked) console.log('FAIL test set-up: the row was not ticked before Esc');
+if (now.ticked || now.focus !== 'TR') console.log('FAIL the row stayed ticked, or focus on nothing, until the menu came');
+if (later.ticked || later.focus !== 'TR' || later.menu) console.log('FAIL something was left behind once the menu came');
 // Gmail draws the row anew while the picker is open: the row it stands for now is unticked, not the old element (live 2026-12-22, Q171).
 await page.evaluate(() => { const c = document.querySelector('#tb tr.zA.btb'); c.tabIndex = -1; c.focus(); });
 await page.keyboard.press('l');

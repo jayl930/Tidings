@@ -1092,9 +1092,20 @@ export function checkSwap(listReady: boolean) {
     if (Date.now() < gate.until && !gate.ok()) return;
     gate = null;
   }
+  if (listReady && beforeSwap && !beforeSwap()) return;
   // While a gate waits (a z searches again), the copy stays up for the list:
   // dropped at 5s it left Gmail's empty list on screen for 3s more.
   if (listReady || Date.now() - shownAt > (gate ? 15000 : 5000)) dropSnapshot(true);
+}
+
+/**
+ * Asked as Gmail's list is about to take over from the copy; false keeps the
+ * copy a moment. Rows ticked on the copy are ticked in Gmail's list first:
+ * done after, the tick went for ~0.3s and came again (live 2026-12-22, Q170).
+ */
+let beforeSwap: (() => boolean) | null = null;
+export function setBeforeSwap(fn: (() => boolean) | null) {
+  beforeSwap = fn;
 }
 
 /** Keep the frame in step when the bundle list is on screen (the panel can be resized). */

@@ -29,14 +29,16 @@ import { HOME_KEY } from '../bundles/group';
 import { emptyListShown, isInboxView, keyForHash } from '../gmail-dom/watch';
 import { isInboxName } from '../gmail-dom/system';
 import { inTrashOrSpam, listHash, viewHash } from '../gmail-dom/hash';
-import { moveSnapshotCursor, onSwap, pickOnSnapshot, snapshotUp } from '../gmail-dom/snapshot';
+import { moveSnapshotCursor, onSwap, pickOnSnapshot, rowId, setBeforeSwap, snapshotUp } from '../gmail-dom/snapshot';
 import { installCopyPick } from './copyPick';
 import { addPick, replayPick, type Pick } from './inboxScan';
 import { installStaleFocusGuard } from './staleFocus';
 import { installJumpGlide } from './jumpGlide';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, restoreDropped, undoLabelChange, undoToast } from '../gmail-dom/watch';
+import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, undoLabelChange, undoToast } from '../gmail-dom/watch';
+import { pressBox } from '../gmail-dom/cursor';
+import { isTicked } from '../gmail-dom/quietTick';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
 import { activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
 import type { Bundle } from '../bundles/group';
@@ -934,6 +936,27 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       } else sendPageKey(k.key, k.code, k.keyCode, k.shift, 'body');
     }
   };
+  // Ticks made on the copy before any key: in Gmail's list before it shows.
+  let ticking: { rows: HTMLElement[]; until: number } | null = null;
+  setBeforeSwap(() => {
+    if (!ticking) {
+      const n = held.findIndex((k) => k.act !== 'tick');
+      const ticks = held.splice(0, n < 0 ? held.length : n) as Pick[];
+      if (!ticks.length) return true;
+      const ids = ticks.map((t) => t.id);
+      // Twice on one row is none.
+      const rows = visibleRows().filter((r) => ids.filter((id) => id === rowId(r)).length % 2 === 1);
+      dbg('copy: ticked in Gmail’s list before it shows', rows.length);
+      for (const r of rows) if (!isTicked(r)) pressBox(r);
+      ticking = { rows, until: Date.now() + 600 };
+      setTimeout(readSoon, 620);
+    }
+    if (Date.now() < ticking.until && !ticking.rows.every((r) => !r.isConnected || isTicked(r))) return false;
+    // One it didn't take goes with the keys, after the copy (replayPick).
+    held.unshift(...ticking.rows.filter((r) => r.isConnected && !isTicked(r)).map((r): Pick => ({ id: rowId(r) ?? '', act: 'tick' })));
+    ticking = null;
+    return true;
+  });
   const offSwap = onSwap(() => setTimeout(() => void replay(), 0));
   const stopCopyPick = installCopyPick((p) => (held = addPick(held, p)));
   const stopStaleFocus = installStaleFocusGuard();
@@ -1277,6 +1300,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   window.addEventListener('keydown', onKey, false);
   return () => {
     offSwap();
+    setBeforeSwap(null);
     stopCopyPick();
     stopStaleFocus();
     stopJumpGlide();

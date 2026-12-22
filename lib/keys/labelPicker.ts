@@ -252,7 +252,8 @@ let heldHidden = false;
 /** Gmail's l, and a second one when Gmail only closed a menu hidden here. */
 export async function sendMenuL(ms: number): Promise<boolean> {
   sendPageKey('l', 'KeyL', 76, false, 'body');
-  let ok = await until(menuOpen, ms);
+  // Gmail's menu comes in 10-130ms. Counted open after all, this l only closed it: a second one soon, not after ms.
+  let ok = await until(menuOpen, heldHidden ? Math.min(ms, 500) : ms);
   if (!ok && heldHidden) {
     dbg('label picker: Gmail held the hidden menu; l again');
     sendPageKey('l', 'KeyL', 76, false, 'body');
@@ -623,6 +624,30 @@ export async function closeLabelPicker() {
     watch = null;
     picker.value = null;
     early = [];
+    /*
+     * Esc before Gmail's menu came: nothing to apply. The row is let go now,
+     * not once that menu is in, up to 3s on: it stayed ticked and focus on
+     * nothing (l once more after a burst of l, Esc, live 2026-12-22, Q174).
+     */
+    let row: HTMLElement | null = null;
+    const untick = () => {
+      if (!tickedByUs) return;
+      // Drawn anew meanwhile, the row stayed ticked: we unticked the old one (live 2026-12-22, Q171).
+      row = nowRow(tickedByUs);
+      tickedByUs = null;
+      if (ticked(row)) {
+        const c = checkbox(row);
+        if (c) press(c);
+      }
+      quietRelease?.();
+      quietRelease = null;
+    };
+    const letGo = !!tickedByUs && p.labels === null;
+    if (letGo) {
+      untick();
+      if (returnTo?.isConnected && returnTo.closest('[data-gb-host]')) focusPanel();
+      else row!.focus({ preventScroll: true });
+    }
     // Gmail's menu may still be coming up (l then Esc at once): wait for it,
     // so it is closed below and not left on screen.
     await opening;
@@ -666,16 +691,7 @@ export async function closeLabelPicker() {
     }
     leaveGmailBox();
     guardLateMenu();
-    // Drawn anew meanwhile, the row stayed ticked: we unticked the old one (live 2026-12-22, Q171).
-    if (tickedByUs) tickedByUs = nowRow(tickedByUs);
-    if (tickedByUs && ticked(tickedByUs)) {
-      const c = checkbox(tickedByUs);
-      if (c) press(c);
-    }
-    const row = tickedByUs;
-    tickedByUs = null;
-    quietRelease?.();
-    quietRelease = null;
+    untick();
     // Gmail's last toast (with its Undo) may show now: the picker is gone.
     document.body.classList.remove(BODY);
     // On to the next bundle once Gmail offers its Undo: gone to another list
@@ -686,7 +702,8 @@ export async function closeLabelPicker() {
     }
     // Opened from the bundles panel: back there, not to the row.
     if (returnTo?.isConnected && returnTo.closest('[data-gb-host]')) focusPanel();
-    else {
+    // Let go already: not taken back from where the user went since.
+    else if (!letGo || document.activeElement === document.body) {
       // Not a row on its way out (its label just went): the next l found nothing there.
       const here = (r: HTMLElement | null) => !!r?.isConnected && r.dataset.gbOut === undefined;
       const back = here(row) ? row : here(returnTo) ? returnTo : null;
