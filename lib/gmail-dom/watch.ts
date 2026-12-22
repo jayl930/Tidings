@@ -901,7 +901,9 @@ function cursorToReturned(ids: string[], reopen: boolean) {
         return done();
       }
       // It was archived from the right split while being read: it opens there again.
-      if (again) notePick(readVisibleRows()[had]?.el); // asked for, not one Gmail opens by itself
+      // Asked for, not one Gmail opens by itself: far down a list its cursor went
+      // there with a tick, and the email was closed again (QA 2026-12-22, Q226).
+      notePick(readVisibleRows()[had]?.el);
       sendPageKey('o', 'KeyO', 79, false, 'body');
       dbg('undo: the email archived while reading opens again', again ? '(the next: one was archived on the copy)' : '');
       const end = Date.now() + 2500;
