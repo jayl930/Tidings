@@ -1005,6 +1005,19 @@ export function snapshotCursor(): string | null {
   return r ? rowId(r) : null;
 }
 
+/** The conversation under the copy's cursor, as the label picker names it; null with rows ticked on the copy. */
+export function snapshotTarget(): { id: string; subject: string; from: string } | null {
+  const rows = copyRows();
+  const r = rows.find((x) => x.classList.contains('btb'));
+  const id = r && rowId(r);
+  if (!r || !id || rows.some((x) => x.classList.contains('x7'))) return null;
+  return {
+    id,
+    subject: (r.querySelector('.bog, .y6')?.textContent ?? '').trim(),
+    from: (r.querySelector('.yW [email], .yX [email], [email]')?.getAttribute('name') ?? '').trim(),
+  };
+}
+
 /*
  * e or d on the copy: its row leaves at once, as in Gmail's list, and Gmail
  * archives it once that list is in (controller). `left` keeps it out of a copy

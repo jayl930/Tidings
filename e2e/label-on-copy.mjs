@@ -1,0 +1,68 @@
+// l right after z: the list is searched again under a copy (~3s live) and the
+// picker came up only once it was in, nothing showing until then (2026-12-22,
+// Q187). It opens at once, on the email the copy's cursor is on.
+// And l right after e: Gmail keeps the archived row ticked until it drops it,
+// so a label picked fast went on that email too (Q188).
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
+const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
+const errs = [];
+async function run(name, { undo, keys, late, esc }) {
+  const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+  closeWelcome(ctx);
+  await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fixture }));
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errs.push(name + ': ' + e));
+  await page.addInitScript(([undo, late]) => {
+    localStorage.setItem('fake-more-news', '16');
+    localStorage.setItem('fake-label-menu', '1');
+    if (undo) { localStorage.setItem('fake-route-delay', '2200'); localStorage.setItem('fake-route-hold', '500'); }
+    if (late) localStorage.setItem('fake-late-out', String(late));
+  }, [undo, late]);
+  await page.goto('https://mail.google.com/mail/u/0/#inbox');
+  await page.waitForTimeout(undo ? 6500 : 5000);
+  await page.mouse.click(...(await page.evaluate(() => { const b = [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find((x) => x.querySelector('.name')?.textContent === 'Newsletters').getBoundingClientRect(); return [b.x + 60, b.y + b.height / 2]; })));
+  await page.waitForTimeout(undo ? 4500 : 2500);
+  for (let i = 0; i < 4; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(120); }
+  const labels = () => page.evaluate(() => data.map((d) => d[2].join()));
+  const picker = () => page.evaluate(() => !!document.querySelector('gmail-bundles-labels')?.shadowRoot?.querySelector('input'));
+  const before = await labels();
+  await page.keyboard.press('e');
+  if (undo) {
+    await page.waitForTimeout(1200);
+    await page.keyboard.press('z');
+    await page.waitForTimeout(300);
+  } else await page.waitForTimeout(100);
+  const want = await page.evaluate((next) => {
+    const rows = [...(document.getElementById('gb-snap') ?? document.querySelector('div[role=main]')).querySelectorAll('tr.zA')];
+    const i = rows.findIndex((r) => r.classList.contains('btb'));
+    return rows[i + next]?.querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':').pop();
+  }, keys.length - 1 + (undo ? 0 : 1));
+  for (const k of keys) await page.keyboard.press(k);
+  const t0 = Date.now();
+  while (!(await picker()) && Date.now() - t0 < 5000) await page.waitForTimeout(20);
+  const opened = Date.now() - t0;
+  if (esc) await page.keyboard.press('Escape');
+  else {
+    await page.keyboard.type('Rec');
+    await page.keyboard.press('Enter'); // before Gmail's labels are there
+    await page.waitForTimeout(3500);
+    await page.keyboard.press('Escape');
+  }
+  await page.waitForTimeout(3500);
+  const after = await labels();
+  const changed = after.map((l, i) => (l !== before[i] ? `${1000 + i}:${l}` : '')).filter(Boolean).join(' ');
+  const ticked = await page.evaluate(() => document.querySelectorAll('div[role=main] tr.zA [role=checkbox][aria-checked=true]').length);
+  console.log(name, JSON.stringify({ want, opened, changed, ticked, open: await picker() }));
+  const right = esc ? '' : `${want}:Newsletters,Receipts`;
+  if (changed !== right) console.log(`FAIL ${name}: changed should be "${right}", is "${changed}"`);
+  if (opened > 500) console.log(`FAIL ${name}: the picker came after ${opened}ms`);
+  if (ticked || (await picker())) console.log(`FAIL ${name}: something is left open or ticked`);
+  await ctx.close();
+}
+await Promise.all([run('z l', { undo: true, keys: ['l'] }), run('z down l', { undo: true, keys: ['ArrowDown', 'l'] })]);
+await Promise.all([run('z l Esc', { undo: true, keys: ['l'], esc: true }), run('e l, the row still in Gmail', { keys: ['l'], late: 900 })]);
+console.log('errors', JSON.stringify(errs));
+if (errs.length) console.log('FAIL page errors');
+process.exit(0);

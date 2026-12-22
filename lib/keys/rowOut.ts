@@ -328,6 +328,8 @@ function plainToolbarWhileOut() {
 
 /** A row sliding out or slid out, that Gmail hasn't taken away yet. */
 export const isOut = (r: Element) => r.hasAttribute(OUT);
+/** Gmail still has a row on its way out ticked: what it is told now is about that one too. */
+export const leavingTicked = () => [...pending].some((r) => current(r).isConnected && tickedNow(current(r)));
 /** Some row of ours is on its way out (shown or already hidden) and Gmail still has it. */
 export const rowsLeaving = () => [...pending].some((r) => current(r).isConnected);
 
