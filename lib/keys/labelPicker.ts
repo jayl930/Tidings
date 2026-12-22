@@ -359,11 +359,26 @@ function colors(): Map<string, string> {
  * opens it. Only then: a second l after a slow first one closed the menu.
  */
 let heldHidden = false;
+/**
+ * When a picker closed before Gmail's menu came let go of its row (0: not).
+ * Unticked before Gmail got to our l, its menu never comes: the next l waited
+ * the whole 1.5s for it (l, a quick Esc, l: 1.2s, live 2026-12-22, Q267).
+ */
+let letGoAt = 0;
+const LET_GO_MS = 200;
+const givenUp = () => letGoAt > 0 && performance.now() - letGoAt > LET_GO_MS;
+
 /** Gmail's l, and a second one when Gmail only closed a menu hidden here. */
 export async function sendMenuL(ms: number): Promise<boolean> {
   sendPageKey('l', 'KeyL', 76, false, 'body');
   // Gmail's menu comes in 10-130ms. Counted open after all, this l only closed it: a second one soon, not after ms.
-  let ok = await until(menuOpen, heldHidden ? Math.min(ms, 500) : ms);
+  const come = () => menuOpen() || givenUp();
+  let ok = (await until(come, heldHidden ? Math.min(ms, 500) : ms)) && menuOpen();
+  if (givenUp()) {
+    // It may still come: then the next l only closes it, and a second one is due soon.
+    if (!ok) heldHidden = true;
+    return ok;
+  }
   if (!ok && heldHidden) {
     dbg('label picker: Gmail held the hidden menu; l again');
     sendPageKey('l', 'KeyL', 76, false, 'body');
@@ -451,7 +466,7 @@ export async function closeGmailMenu(): Promise<boolean> {
  * ends the watch, so a menu they open themselves shows as usual.
  */
 let stopLate: (() => void) | null = null;
-function guardLateMenu() {
+function guardLateMenu(row: HTMLElement | null = null) {
   stopLate?.();
   document.body.classList.add(LATE);
   const end = Date.now() + 2000;
@@ -472,7 +487,11 @@ function guardLateMenu() {
     if (busy || !menuOpen()) return;
     busy = true;
     dbg('label picker: Gmail’s menu came up after closing, closing it');
-    void closeGmailMenu().finally(() => (busy = false));
+    void closeGmailMenu().finally(() => {
+      busy = false;
+      // Its filter box had taken the focus from the row (l, Esc before the menu came).
+      if (row?.isConnected && row.dataset.gbOut === undefined && !picker.peek() && document.activeElement === document.body) row.focus({ preventScroll: true });
+    });
   }, 40);
   const stop = () => {
     clearInterval(t);
@@ -979,6 +998,7 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
     const letGo = !!tickedByUs && p.labels === null;
     if (letGo) {
       untick();
+      letGoAt = performance.now();
       if (returnTo?.isConnected && returnTo.closest('[data-gb-host]')) focusPanel();
       else row!.focus({ preventScroll: true });
     }
@@ -1024,7 +1044,7 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
       if (!a || a === document.body || a === cursorOn || !!a.closest('div[role="main"]')) stepCursor(below ? 1 : -1, 'active');
     }
     leaveGmailBox();
-    guardLateMenu();
+    guardLateMenu(letGo ? row : null);
     untick();
     // Gmail's last toast (with its Undo) may show now: the picker is gone.
     document.body.classList.remove(BODY);
@@ -1047,6 +1067,7 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
   } finally {
     closing = false;
     closingRow = null;
+    letGoAt = 0;
   }
   const again = reopen;
   reopen = null;

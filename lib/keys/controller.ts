@@ -1232,7 +1232,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const copy = snapshotUp() ? document.getElementById('gb-snap') : null;
     const forCopy = (k: HeldKey | Pick) => ('bundle' in k ? k.bundle === keyOnScreen() : !!copy!.querySelector(`[data-thread-id="${CSS.escape(k.id)}"]`));
     // Nor with Gmail's list still blank: there and back quickly, the e's were lost there (QA 2026-12-22, Q235).
-    const wait = pendingKey() || copy || !visibleRows().length ? held.filter((k) => isOutAct(k) || (!!copy && forCopy(k))) : [];
+    // Nor before a z that is on its way in Gmail: there and back within ~0.1s, and that z was lost, or the e (Q265).
+    const wait = pendingKey() || copy || undoWaits || undoing || !visibleRows().length ? held.filter((k) => isOutAct(k) || (!!copy && forCopy(k))) : [];
     const keys = held.filter((k) => !wait.includes(k));
     held = wait;
     if (keys.length) dbg('replaying held keys', keys.map((k) => k.act ?? k.key).join(' '));
@@ -1292,8 +1293,12 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   };
   // Ticks made on the copy before any key: in Gmail's list before it shows.
   let ticking: { rows: HTMLElement[]; until: number } | null = null;
-  setBeforeLeave(() => outsGone(keyForHash()));
-  setOwes((key) => held.some((k) => isOutAct(k) && k.bundle === key));
+  // A z still waiting for its Undo goes first: it is for what left before them (Q265).
+  setBeforeLeave(() => {
+    const here = keyForHash();
+    return (undoWaits || undoing) && held.some((k) => isOutAct(k) && k.bundle === here) ? false : outsGone(here);
+  });
+  setOwes((key) => held.some((k) => isOutAct(k) && k.bundle === (key ?? keyForHash())));
   setBeforeSwap(() => {
     if (!outsGone(keyForHash())) return false;
     if (!ticking) {
@@ -1427,6 +1432,12 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    */
   /** A z is waiting for Gmail to offer Undo. */
   let undoWaits = false;
+  /** Gmail was told to undo, and hasn't yet. */
+  let undoing = false;
+  /** What waited for that z, with no copy up to take it along. */
+  const goOnAfterUndo = () => {
+    if (!undoWaits && !undoing && !snapshotUp() && !pendingKey() && held.some(isOutAct)) void replay();
+  };
   const undoPressed = (early?: { ids: string[]; done: (undone: boolean) => void }, before = undoToast()) => {
     if (!before) {
       dbg('undo: Gmail offers no Undo, nothing put back');
@@ -1440,9 +1451,12 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     backInWhenGmailAdds([...droppedIds(), ...labelUndoIds()].filter((id) => !here.includes(id)));
     untickOnReturn();
     // (Not in this frame: Gmail has not had the key yet, and the copy just put up would be measured again.)
+    undoing = true;
     void new Promise((r) => setTimeout(r, 16)).then(() => until(() => undoToast() !== before, 2000)).then((done) => {
+      undoing = false;
       if (!done) {
         early?.done(false);
+        goOnAfterUndo();
         return dbg('undo: Gmail did not undo, nothing put back');
       }
       dbg('undo: Gmail undid it after', Date.now() - t0, 'ms');
@@ -1455,6 +1469,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       noteUndone();
       // The search has the copy by now; without one it goes.
       if (early) setTimeout(() => early.done(true), 400);
+      setTimeout(goOnAfterUndo, 420);
     });
   };
   const onUndoKey = (e: KeyboardEvent) => {
@@ -1480,7 +1495,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
           }
           undoPressed(early ?? undefined);
           sendPageKey('z', 'KeyZ', 90, false, 'body');
-        })().finally(() => (undoWaits = false));
+        })().finally(() => {
+          undoWaits = false;
+          goOnAfterUndo();
+        });
         return;
       }
       // The toast on offer is a label fill's, hidden: its Undo would take the label off again.

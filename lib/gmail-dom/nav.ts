@@ -154,8 +154,9 @@ let pending: Waiting | null = null;
  * there: the email the user saw go was back the next time (QA 2026-12-22,
  * Q223). Gmail goes there first (`via`), under the copy of the one clicked.
  */
-let owes: ((key: string) => boolean) | null = null;
-export function setOwes(fn: ((key: string) => boolean) | null) {
+let owes: ((key: string | null) => boolean) | null = null;
+/** `fn(null)` is asked about the bundle Gmail is at itself. */
+export function setOwes(fn: ((key: string | null) => boolean) | null) {
   owes = fn;
 }
 
@@ -191,7 +192,8 @@ export function goBundle(hash: string, key: string): void {
   if (pending?.hash === hash) return;
   const waited = pending?.via ?? pending;
   const via = waited && waited.key !== key && owes?.(waited.key) ? { hash: waited.hash, key: waited.key } : undefined;
-  if (hooks && (via || (location.hash !== hash && (paused || hooks.loading())))) {
+  // The same with Gmail at that bundle already (z, e on the copy, another bundle at once): the e was lost (QA 2026-12-22, Q265).
+  if (hooks && (via || (location.hash !== hash && (paused || hooks.loading() || owes?.(null))))) {
     dropPending();
     // Only when the bundle can be shown meanwhile: never a header over another bundle's rows.
     if (hooks.hold(key, hash)) {
@@ -252,6 +254,20 @@ export function pauseNav(on: boolean): void {
 export function goAgain(key: string, hash: string): void {
   if (pending?.key === key) pending.hash = cleanHash(hash);
   else if (!pending) go(hash);
+}
+
+/**
+ * An Undo brought emails back to the bundle Gmail is on, whose list must be
+ * searched again for them, and what left its copy after that is still to go:
+ * first there, then on to the bundle clicked meanwhile (Q265).
+ */
+export function goFirst(key: string, hash: string): boolean {
+  if (!pending || pending.key === key || !owes?.(null)) return false;
+  const on = pending;
+  pending = null;
+  go(hash);
+  pending = on;
+  return true;
 }
 
 /** The user went somewhere else themselves: a bundle waiting its turn no longer goes. */

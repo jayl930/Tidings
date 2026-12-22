@@ -66,7 +66,7 @@
   "refresh-pager": 10,
   "refresh-spinner": 8,
   "refresh-stays": 16,
-  "relabel-busy": 31,
+  "relabel-busy": 38,
   "relabel-quiet": 18,
   "reopen": 22,
   "resize": 4,
@@ -166,6 +166,8 @@
   "label-typed-fast": 35,
   "undo-tick": 24,
   "undo-count-once": 18,
+  "undo-e-leave": 34,
+  "l-esc-l": 27,
   "undo-clear-once": 22,
   "undo-second-only": 26,
   "undo-unread-next": 40
