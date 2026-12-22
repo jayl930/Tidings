@@ -25,6 +25,7 @@ import { holdReaderFocus, installReaderHold } from './readerHold';
 import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, moveOnOnceEmpty, noteListAction, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { backInWhenGmailAdds, cursorMovingOn, isOut, restoreRows, rowOut, rowsOut, ticksOffFirst } from './rowOut';
+import { afterPaint } from './afterPaint';
 import { archiveInPlace } from './archiveInPlace';
 import { archiveAndGoBack } from './archiveBack';
 import { HOME_KEY } from '../bundles/group';
@@ -645,10 +646,14 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ', '[', ']', 'm', '!', ...MARKS]);
   /** Gmail's own key goes on to it, or once the ticks of rows already out are gone. */
   const passOn = (e: KeyboardEvent) => {
-    if (anyRowChecked() || !ticksOffFirst(() => sendPageKey(e.key, e.code, e.keyCode || KEY_CODES[e.key]!, e.shiftKey, 'body'))) return;
+    if (anyRowChecked()) return;
+    const send = () => sendPageKey(e.key, e.code, e.keyCode || KEY_CODES[e.key]!, e.shiftKey, 'body');
     seen.add(e);
     e.preventDefault();
-    e.stopImmediatePropagation();
+    if (ticksOffFirst(send)) return e.stopImmediatePropagation();
+    // The row's leaving is on screen first.
+    e.stopPropagation();
+    afterPaint(send);
   };
   const onCapture = (e: KeyboardEvent) => {
     if (!CAPTURED.has(e.key) || !(e.isTrusted || replays.has(e)) || keyLayerPaused.value || isGoKey(e) || viewerOpen()) return;
@@ -793,7 +798,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
           holdReaderFocus(focusReader);
         }
         const send = () => sendPageKey('#', 'Digit3', 51, true, 'active');
-        if (ticked || !ticksOffFirst(send)) send();
+        if (ticked) send();
+        else if (!ticksOffFirst(send)) afterPaint(send);
         return;
       }
       seen.add(e);
@@ -1555,7 +1561,13 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       // an e went to the row the cursor was still on, the one below (Q231).
       // (Its toast read first: after the copy it had the whole page styled again, ~60ms in a long bundle, Q252.)
       const toast = undoToast();
-      undoPressed((!anyRowChecked() && undoIsForLast() && showBackEarly()) || undefined, toast);
+      const early = (!anyRowChecked() && undoIsForLast() && showBackEarly()) || undefined;
+      undoPressed(early, toast);
+      if (!early) return;
+      // The copy with the email back on screen first, then Gmail.
+      e.preventDefault();
+      e.stopPropagation();
+      afterPaint(() => sendPageKey('z', 'KeyZ', 90, false, 'body'));
     }
   };
   const onUndoClick = (e: MouseEvent) => {

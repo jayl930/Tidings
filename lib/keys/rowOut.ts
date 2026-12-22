@@ -13,10 +13,11 @@ import { noteUndoRows, undoOfferedFor, undoRows } from '../gmail-dom/undoOffer';
 import { keepThemeVars } from '../gmail-dom/themeVars';
 import { isTicked, lookUnticked } from '../gmail-dom/quietTick';
 import { pressBox, stepCursor } from '../gmail-dom/cursor';
+import { painted } from './afterPaint';
+import { afterGlide, glideAfter, glideOn, laidOut } from '../gmail-dom/rowGlide';
 
 // Attributes, not classes: Gmail rewrites a row's className when it ticks it.
 const OUT = 'data-gb-out';
-const CLOSE_ATTR = 'data-gb-close';
 const GHOST = 'gb-row-ghost';
 const STYLE_ID = 'gmail-bundles-rowout-style';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -30,12 +31,11 @@ const CLOSE = 200;
  */
 const CLOSE_AT = 50;
 /*
- * The glide is set at once with a CSS delay, not a timer: Gmail is busy for
- * ~0.1s right after e (live 2026-12-21, 1.0.366), so a 50ms timer ran only
- * once the fade was over and the rows still moved in two steps. The browser
- * runs both transitions off the main thread, whatever Gmail does meanwhile.
+ * The glide is set at once with a delay of its own, not from a timer: Gmail
+ * is busy for ~0.1s right after e (live 2026-12-21, 1.0.366), so a 50ms timer
+ * ran only once the fade was over and the rows still moved in two steps. The
+ * browser runs both off the main thread, whatever Gmail does meanwhile.
  */
-const LATE = 'late';
 
 function installStyle() {
   if (document.getElementById(STYLE_ID)) return;
@@ -43,7 +43,7 @@ function installStyle() {
   st.id = STYLE_ID;
   const R = `div[role="main"]:not(#gb-snap) tr.zA[${OUT}]`;
   /*
-   * The slide out is on `translate`, the glide up on `transform`: a row can do
+   * The slide out is on `translate`, the glide up (rowGlide) on `transform`: a row can do
    * both. e on a row still gliding up for the row before it (e e, ~0.2s apart)
    * had the glide's transition only, so it vanished in one frame, and the end
    * of that glide moved it a row up (live 2026-12-22, QA Q148).
@@ -53,10 +53,6 @@ function installStyle() {
 ${R} { opacity: 0 !important; translate: 32px 0; pointer-events: none; transition: ${LEAVE} !important; }
 ${R}, ${R} > td, ${R}::after { background: transparent !important; box-shadow: none !important; }
 ${R} [role="checkbox"][aria-checked="true"] { visibility: hidden !important; }
-div[role="main"]:not(#gb-snap) tr.zA[${CLOSE_ATTR}] { transition: transform ${CLOSE}ms cubic-bezier(.2,0,0,1) !important; }
-div[role="main"]:not(#gb-snap) tr.zA[${CLOSE_ATTR}="${LATE}"] { transition-delay: ${CLOSE_AT}ms !important; }
-${R}[${CLOSE_ATTR}] { transition: ${LEAVE}, transform ${CLOSE}ms cubic-bezier(.2,0,0,1) !important; }
-${R}[${CLOSE_ATTR}="${LATE}"] { transition-delay: 0ms, 0ms, ${CLOSE_AT}ms !important; }
 div.${GHOST} { position: fixed; z-index: 5; pointer-events: none; overflow: hidden;
   transition: opacity ${FADE}ms ease, transform 240ms cubic-bezier(.3,0,.8,.15); }
 div.${GHOST} table { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -106,103 +102,6 @@ const shownRows = (tbody: Element | null, but: HTMLElement[]) =>
   [...(tbody?.children ?? [])].filter(
     (r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && !but.includes(r) && !!r.offsetParent,
   );
-
-/*
- * Two rows leaving within a quarter second (e, e): the second row's glide
- * was set over the first one's, and the first one's end then wiped it, so
- * the rows below sat still and jumped up a row when the second row went
- * (QA Q137, 2026-12-21). Each move adds to the offset a row already has,
- * and remembers whose it is: a move ending takes off only its own share,
- * and leaves a later move's glide going.
- */
-const goal = new Map<HTMLElement, { y: number; by: object; from: number; at: number; delay: number }>();
-const m42 = (r: HTMLElement) => new DOMMatrix(getComputedStyle(r).transform).m42;
-/** The close's easing, cubic-bezier(.2,0,0,1): its y for a time fraction x. */
-function ease(x: number): number {
-  const bx = (t: number) => 3 * (1 - t) * (1 - t) * t * 0.2 + t * t * t;
-  let lo = 0, hi = 1, t = x;
-  for (let i = 0; i < 24; i++) {
-    t = (lo + hi) / 2;
-    if (bx(t) < x) lo = t;
-    else hi = t;
-  }
-  return 3 * (1 - t) * t * t + t * t * t;
-}
-/*
- * Where a gliding row shows now. Not its computed style: the browser runs
- * the glide off the main thread, and the page's clock only moves at a frame.
- * Gmail's delete takes the row out inside a long task (live 2026-12-21,
- * Q140: no frame from the key to 0.25s): the computed style still said the
- * glide had not started, the rows below were put back there and glided a
- * second time, a step down and up again.
- */
-function shownY(r: HTMLElement): number {
-  const g = goal.get(r);
-  if (!g) return m42(r);
-  const p = (performance.now() - g.at - g.delay) / CLOSE;
-  return p <= 0 ? g.from : p >= 1 ? g.y : g.from + (g.y - g.from) * ease(p);
-}
-function setGoal(r: HTMLElement, y: number, by: object, from: number, delay = 0) {
-  goal.set(r, { y, by, from, at: performance.now(), delay });
-}
-/*
- * Rows sent on from where they show: every start is written first, then one
- * layout, then every goal. A layout per row (57 rows, ~4ms each with an email
- * open) froze the page ~0.23s at the second of two quick e, and again as the
- * first one's glide ended (live 2026-12-22, QA Q149).
- */
-function sendOn(moves: { r: HTMLElement; from: number; y: number; by: object }[]) {
-  if (!moves.length) return;
-  for (const { r, from } of moves) {
-    r.removeAttribute(CLOSE_ATTR);
-    r.style.setProperty('transform', `translateY(${from}px)`);
-  }
-  void moves[0]!.r.offsetWidth;
-  for (const { r, from, y, by } of moves) {
-    r.setAttribute(CLOSE_ATTR, '');
-    r.style.setProperty('transform', `translateY(${y}px)`);
-    setGoal(r, y, by, from);
-  }
-}
-/** Moves `rows` on by `dy`, from where they are going now (late: after CLOSE_AT). */
-function glideBy(rows: HTMLElement[], dy: number, by: object, late: boolean) {
-  const on: Parameters<typeof sendOn>[0] = [];
-  for (const r of rows) {
-    const had = goal.get(r);
-    if (had) {
-      // On from where it shows, not from the page's (maybe stale) idea of it.
-      on.push({ r, from: shownY(r), y: had.y + dy, by });
-      continue;
-    }
-    r.setAttribute(CLOSE_ATTR, late ? LATE : '');
-    r.style.setProperty('transform', `translateY(${dy}px)`);
-    setGoal(r, dy, by, 0, late ? CLOSE_AT : 0);
-  }
-  sendOn(on);
-}
-/**
- * The move `by` is over: its row is out of the layout now, which has moved
- * each row by its `dy`. Its own rows stand still where they are; a row a
- * later move is gliding keeps going, less what the layout took over.
- */
-function settle(rows: HTMLElement[], by: object, dy: (r: HTMLElement) => number) {
-  const on: Parameters<typeof sendOn>[0] = [];
-  for (const r of rows) {
-    const g = goal.get(r);
-    if (g && g.by !== by) {
-      on.push({ r, from: shownY(r) - dy(r), y: g.y - dy(r), by: g.by });
-      continue;
-    }
-    goal.delete(r);
-    r.removeAttribute(CLOSE_ATTR);
-    r.style.removeProperty('transform');
-  }
-  sendOn(on);
-}
-const ownedElsewhere = (r: HTMLElement, by: object) => {
-  const g = goal.get(r);
-  return !!g && g.by !== by;
-};
 
 const current = (r: HTMLElement) => {
   for (let n = replaced.get(r); n; n = replaced.get(r)) r = n;
@@ -432,6 +331,8 @@ function queueAct(row: HTMLElement, act: () => void, ticks: boolean) {
       sendPageKey('n', 'KeyN', 78);
       await waitFor(() => !others(), 600);
     }
+    // The row's leaving on screen first (Q276).
+    if (ticks) await painted();
     act();
     // The next row's keys go once Gmail has ticked this one (or it is gone).
     if (ticks) await waitFor(() => tickedNow(row) || !row.isConnected, 300);
@@ -487,11 +388,10 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
   // paint, so the jump never shows.
   let finished = false;
   // The rows below glide up over the fading row (see CLOSE_AT).
-  let slid: { below: HTMLElement[]; above: HTMLElement[]; end: number; scroll: number } | null = null;
+  let slid: { below: HTMLElement[]; above: HTMLElement[]; over: (then: () => void) => void; scroll: number } | null = null;
   const t0 = performance.now();
-  const me = {};
-  // How far this move has taken each row (its share of the row's offset).
-  const share = new Map<HTMLElement, number>();
+  // How far this move takes each row.
+  let share: (readonly [HTMLElement, number])[] = [];
   const mo = new MutationObserver((recs) => {
     if (replaced.has(row)) row = current(row);
     if (finished || row.isConnected) return;
@@ -520,46 +420,24 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     // Under a copy of the list the row left the copy already (e there): not a second time, over it.
     if (document.body.classList.contains('gb-snap')) ghost.style.visibility = 'hidden';
     document.body.append(ghost);
-    // Already gliding (CLOSE_AT): they go on from where they are now. The
-    // list end may have pulled the scroll back (endPull): every row came down by that.
-    const now = new Map<HTMLElement, number>();
+    // Already gliding (CLOSE_AT): they go on as they were, on a path that starts
+    // that much lower. The list's end may have pulled the scroll back (endPull):
+    // every row came down by that.
     const pulled = Math.max(0, (slid?.scroll ?? scrollAt0) - scrollNow());
-    let above: HTMLElement[] = [];
-    let below: HTMLElement[];
     if (slid) {
-      // A later move's rows: Gmail's removal did this move's share.
-      const later = [...slid.below, ...slid.above].filter((r) => ownedElsewhere(r, me));
-      settle(later, me, (r) => share.get(r) ?? 0);
-      for (const r of [...slid.below, ...slid.above]) {
-        if (later.includes(r)) continue;
-        now.set(r, shownY(r));
-        goal.delete(r);
-        r.removeAttribute(CLOSE_ATTR);
-        r.style.removeProperty('transform');
-      }
-      below = slid.below.filter((r) => r.isConnected && !later.includes(r));
-      above = slid.above.filter((r) => r.isConnected && !later.includes(r));
+      const under = new Set(slid.below);
+      laidOut(share.map(([r, due]) => [r, under.has(r) ? pulled - step0 : pulled, due] as const));
       slid = null;
-    } else {
-      below = [...tbody.children].filter(
+    } else if (!reduced()) {
+      const below = [...tbody.children].filter(
         (r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && r.getBoundingClientRect().top >= r0.top + pulled - 1,
       );
+      glideAfter(below.map((r) => [r, pulled - step0] as const), CLOSE);
     }
-    for (const r of below) r.style.setProperty('transform', `translateY(${step0 - pulled + (now.get(r) ?? 0)}px)`);
-    for (const r of above) r.style.setProperty('transform', `translateY(${(now.get(r) ?? 0) - pulled}px)`);
     void ghost.offsetWidth;
     ghost.style.opacity = '0';
     ghost.style.transform = 'translateX(32px)';
-    for (const r of [...below, ...above]) {
-      r.setAttribute(CLOSE_ATTR, '');
-      r.style.setProperty('transform', 'translateY(0)');
-    }
-    for (const r of below) setGoal(r, 0, me, step0 - pulled + (now.get(r) ?? 0));
-    for (const r of above) setGoal(r, 0, me, (now.get(r) ?? 0) - pulled);
     setTimeout(() => ghost.remove(), Math.max(60, FADE * (1 - k)) + 40);
-    setTimeout(() => {
-      settle([...below, ...above].filter((r) => !ownedElsewhere(r, me)), me, () => 0);
-    }, CLOSE + 20);
   });
   if (tbody) mo.observe(tbody, { childList: true });
   let acted = false;
@@ -581,11 +459,9 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     const above = pull ? rest.filter((r) => !below.includes(r)) : [];
     const scroll = scrollNow();
     cover();
-    glideBy(below, pull - h, me, true);
-    glideBy(above, pull, me, true);
-    for (const r of below) share.set(r, pull - h);
-    for (const r of above) share.set(r, pull);
-    slid = { below, above, end: performance.now() + CLOSE_AT + CLOSE, scroll };
+    share = [...below.map((r) => [r, pull - h] as const), ...above.map((r) => [r, pull] as const)];
+    glideOn(share, CLOSE, CLOSE_AT);
+    slid = { below, above, over: afterGlide(CLOSE_AT + CLOSE), scroll };
   };
   // (Gmail gets the keys that tick the row in a later turn: queueAct.)
   slide(() => {
@@ -599,7 +475,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
       finished = true;
       mo.disconnect();
       cursorLeaving.delete(mine);
-      if (slid) settle([...slid.below, ...slid.above], me, (r) => share.get(r) ?? 0);
+      if (slid) laidOut(share);
       return; // Gmail took it out; the observer above did the motion
     }
     finished = true;
@@ -630,16 +506,14 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     const above = slid?.above ?? (pull ? shownRows(tbody, [row, ...below]) : []);
     // In the same frame: the row goes and the browser pulls the scroll back as the rows lose their offsets.
     const done = () => {
-      settle([...below, ...above], me, (r) => share.get(r) ?? 0);
+      laidOut(share);
       if (row.isConnected) row.style.setProperty('display', 'none');
     };
     if (reduced() || (!below.length && !above.length)) return done();
-    if (slid) return void setTimeout(done, Math.max(0, slid.end - performance.now()));
-    glideBy(below, pull - h, me, false);
-    glideBy(above, pull, me, false);
-    for (const r of below) share.set(r, pull - h);
-    for (const r of above) share.set(r, pull);
-    setTimeout(done, CLOSE);
+    if (slid) return slid.over(done);
+    share = [...below.map((r) => [r, pull - h] as const), ...above.map((r) => [r, pull] as const)];
+    glideOn(share, CLOSE);
+    afterGlide(CLOSE)(done);
   };
   setTimeout(close, reduced() ? 0 : FADE);
   showIfKept([row]);
@@ -719,17 +593,11 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
   const heights = new Map<HTMLElement, number>();
   const topOf = new Map<HTMLElement, number>();
   const shift = new Map<HTMLElement, number>();
-  let end = 0;
+  let over = (then: () => void) => then();
   const others = () =>
     [...(tbody?.children ?? [])].filter(
       (r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && !rows.includes(r) && !!r.offsetParent,
     );
-  const clear = () => {
-    for (const r of shift.keys()) {
-      r.removeAttribute(CLOSE_ATTR);
-      r.style.removeProperty('transform');
-    }
-  };
   // Gmail took a leaving row out mid-glide: the rows below it went up by its
   // height in the layout (and all came down by what the scroll lost at the
   // list's end), so their offset gives that back, with no jump.
@@ -744,22 +612,9 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
         const sc = scrollNow();
         const pulled = Math.max(0, lastScroll - sc);
         lastScroll = sc;
-        // All starts, one layout, all goals (see sendOn).
-        const on = [...shift]
-          .map(([r, to]) => ({ r, to, moved: ((topOf.get(r) ?? 0) > top ? -h : 0) + pulled }))
-          .filter(({ moved }) => Math.abs(moved) >= 0.5)
-          .map((m) => ({ ...m, now: m42(m.r) }));
-        for (const { r, now, moved } of on) {
-          r.removeAttribute(CLOSE_ATTR);
-          r.style.setProperty('transform', `translateY(${now - moved}px)`);
-        }
-        void on[0]?.r.offsetWidth;
-        for (const { r, to, moved } of on) {
-          r.setAttribute(CLOSE_ATTR, '');
-          r.style.setProperty('transform', `translateY(${to - moved}px)`);
-          shift.set(r, to - moved);
-        }
-        end = Math.max(end, performance.now() + CLOSE);
+        const moved = [...shift.keys()].map((r) => [r, ((topOf.get(r) ?? 0) > top ? -h : 0) + pulled] as const);
+        laidOut(moved);
+        for (const [r, by] of moved) shift.set(r, shift.get(r)! - by);
       }
     }
   });
@@ -786,24 +641,20 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
       const to = pull - tops.reduce((a, [lt, h]) => (lt < t ? a + h : a), 0);
       if (Math.abs(to) < 0.5) continue;
       shift.set(r, to);
-      r.setAttribute(CLOSE_ATTR, LATE);
-      r.style.setProperty('transform', `translateY(${to}px)`);
     }
-    end = performance.now() + CLOSE_AT + CLOSE;
+    glideOn(shift, CLOSE, CLOSE_AT);
+    over = afterGlide(CLOSE_AT + CLOSE);
   };
   slide();
   setTimeout(moveOn, reduced() ? 0 : FADE);
-  const close = () => {
+  over(() => {
     rows = rows.map(current);
     const live = rows.filter((r) => r.isConnected && pending.has(r));
-    const wait = end - performance.now();
-    if (wait > 0) return void setTimeout(close, wait);
     mo.disconnect();
     for (const r of live) r.style.setProperty('display', 'none');
-    clear();
+    laidOut(shift);
     shift.clear();
-  };
-  setTimeout(close, reduced() ? 0 : FADE);
+  });
   showIfKept(rows);
 }
 
@@ -845,9 +696,7 @@ export function rowsBackIn(rows: HTMLElement[]) {
   for (const r of rows) {
     r.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 60, easing: ease, fill: 'backwards' });
   }
-  for (const [r, h] of room) {
-    if (h) r.animate([{ transform: `translateY(${-h}px)` }, { transform: 'translateY(0)' }], { duration: CLOSE, easing: ease, composite: 'add' });
-  }
+  glideAfter(room, CLOSE);
   for (const r of rows) {
     quietBackTick(r);
     noteBackIn(rowIdOf(r));

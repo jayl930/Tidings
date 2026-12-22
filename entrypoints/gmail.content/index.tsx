@@ -17,6 +17,7 @@ import { setOnMutation, watchGmail } from '../../lib/gmail-dom/watch';
 import { removeReadTop, syncReadTop } from '../../lib/gmail-dom/readTop';
 import { startOnHome } from '../../lib/gmail-dom/startHome';
 import { installKeyLayer } from '../../lib/keys/controller';
+import { installAfterPaint } from '../../lib/keys/afterPaint';
 import { closeLabelPicker, installPickerGuard } from '../../lib/keys/labelPicker';
 import { installGoPrefix } from '../../lib/keys/goPrefix';
 import { installLatinKeys } from '../../lib/keys/layout';
@@ -54,6 +55,7 @@ export default defineContentScript({
     ctx.onInvalidated(installLatinKeys());
     // then, while the label picker is open, every key is its own.
     ctx.onInvalidated(installGoPrefix());
+    ctx.onInvalidated(installAfterPaint());
     ctx.onInvalidated(installPickerGuard());
     // Gmail builds its UI after load; wait for the main area.
     await waitFor(() => document.querySelector('div[role="main"]'), 60000);

@@ -345,7 +345,8 @@ export function watchPicks(): () => void {
   };
   const onKey = (e: KeyboardEvent) => {
     // Closing or archiving on purpose: no reason to wait for another email.
-    if (['Escape', 'ArrowLeft', 'u', 'e', 'E', '#', 'd', 'D'].includes(e.key)) pickAt = -Infinity;
+    // (The person's own key: the e we send Gmail comes after the next email was noted, and took that back, Q276.)
+    if (e.isTrusted && ['Escape', 'ArrowLeft', 'u', 'e', 'E', '#', 'd', 'D'].includes(e.key)) pickAt = -Infinity;
     // Gmail's own u (shortcuts on, focus on Gmail): closes the email. Shift+U
     // (mark unread) closes it too: the pane stood blank ~260ms (live 2026-12-22, Q166).
     if ((e.key === 'u' || e.key === 'U') && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable="true"], [role="textbox"]')) noteClose();
