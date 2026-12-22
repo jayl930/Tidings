@@ -47,13 +47,16 @@ export function freezePane(maxMs = 4000): boolean {
     el.removeAttribute('data-thread-perm-id');
   }
   keepSubjectLook(pane, copy);
+  // Read before the copy goes in: after it, the browser lays the whole email
+  // out a second time to answer, on every ↓ while reading (Q200).
+  const scrolled = pane.scrollTop;
   copy.style.width = `${r.width}px`;
   copy.style.height = `${r.height}px`;
   row.append(copy);
   wrap.append(row);
   keepThemeVars(wrap, main);
   document.body.append(wrap);
-  copy.scrollTop = pane.scrollTop; // the pane is its own scroller
+  if (scrolled) copy.scrollTop = scrolled; // the pane is its own scroller
   cover = wrap;
   timer = setTimeout(unfreezePane, maxMs);
   dbg('pane frozen');

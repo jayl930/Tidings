@@ -417,6 +417,11 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
   installStyle();
   noteRowsOut([row]);
   noteUndoRows([row]);
+  // Read before anything changes: a read after a change lays the page out again (Q200).
+  const r0 = row.getBoundingClientRect();
+  // What the row takes in the list: its height and the spacing to the next row.
+  const step0 = pitch(row);
+  const scrollAt0 = scrollNow();
   row.setAttribute(OUT, '');
   pending.add(row);
   const tbody = row.parentElement;
@@ -434,10 +439,6 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
   // it was, over the list (Gmail clears foreign rows from its table), and the
   // rows below glide up from where they were (FLIP). Observers run before
   // paint, so the jump never shows.
-  const r0 = row.getBoundingClientRect();
-  // What the row takes in the list: its height and the spacing to the next row.
-  const step0 = pitch(row);
-  const scrollAt0 = scrollNow();
   let finished = false;
   // The rows below glide up over the fading row (see CLOSE_AT).
   let slid: { below: HTMLElement[]; above: HTMLElement[]; end: number; scroll: number } | null = null;
@@ -530,11 +531,12 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     const rest = shownRows(tbody, [row]);
     const below = rest.filter((r) => r.getBoundingClientRect().top > top);
     const above = pull ? rest.filter((r) => !below.includes(r)) : [];
+    const scroll = scrollNow();
     glideBy(below, pull - h, me, true);
     glideBy(above, pull, me, true);
     for (const r of below) share.set(r, pull - h);
     for (const r of above) share.set(r, pull);
-    slid = { below, above, end: performance.now() + CLOSE_AT + CLOSE, scroll: scrollNow() };
+    slid = { below, above, end: performance.now() + CLOSE_AT + CLOSE, scroll };
   };
   slide();
   const close = () => {
@@ -617,6 +619,7 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
   installStyle();
   noteRowsOut(rows);
   noteUndoRows(rows);
+  let lastScroll = scrollNow();
   for (const r of rows) {
     r.setAttribute(OUT, '');
     pending.add(r);
@@ -632,7 +635,6 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
   const topOf = new Map<HTMLElement, number>();
   const shift = new Map<HTMLElement, number>();
   let end = 0;
-  let lastScroll = scrollNow();
   const others = () =>
     [...(tbody?.children ?? [])].filter(
       (r): r is HTMLElement => r instanceof HTMLElement && r.matches('tr.zA') && !rows.includes(r) && !!r.offsetParent,

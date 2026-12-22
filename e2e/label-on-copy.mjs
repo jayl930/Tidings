@@ -3,6 +3,7 @@
 // Q187). It opens at once, on the email the copy's cursor is on.
 // It shows the labels as last read meanwhile, and what is picked there is kept (Q192).
 // Nothing read since the page loaded: the labels in the inbox (Q197).
+// The same before Gmail's Undo has brought the email back for real (Q201).
 // And l right after e: Gmail keeps the archived row ticked until it drops it,
 // so a label picked fast went on that email too (Q188).
 import { chromium } from 'playwright';
@@ -10,18 +11,19 @@ import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
 const errs = [];
-async function run(name, { undo, keys, late, esc, before = '' }) {
+async function run(name, { undo, keys, late, esc, before = '', offer = 0 }) {
   const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
   closeWelcome(ctx);
   await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fixture }));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errs.push(name + ': ' + e));
-  await page.addInitScript(([undo, late]) => {
+  await page.addInitScript(([undo, late, offer]) => {
+    if (offer) localStorage.setItem('fake-undo-offer-ms', String(offer));
     localStorage.setItem('fake-more-news', '16');
     localStorage.setItem('fake-label-menu', '1');
     if (undo) { localStorage.setItem('fake-route-delay', '2200'); localStorage.setItem('fake-route-hold', '500'); }
     if (late) localStorage.setItem('fake-late-out', String(late));
-  }, [undo, late]);
+  }, [undo, late, offer]);
   await page.goto('https://mail.google.com/mail/u/0/#inbox');
   await page.waitForTimeout(undo ? 6500 : 5000);
   await page.mouse.click(...(await page.evaluate(() => { const b = [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find((x) => x.querySelector('.name')?.textContent === 'Newsletters').getBoundingClientRect(); return [b.x + 60, b.y + b.height / 2]; })));
@@ -39,9 +41,9 @@ async function run(name, { undo, keys, late, esc, before = '' }) {
   const had = await labels();
   await page.keyboard.press('e');
   if (undo) {
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(offer ? 150 : 1200);
     await page.keyboard.press('z');
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(offer ? 600 : 300);
   } else await page.waitForTimeout(100);
   const want = await page.evaluate((next) => {
     const rows = [...(document.getElementById('gb-snap') ?? document.querySelector('div[role=main]')).querySelectorAll('tr.zA')];
@@ -83,6 +85,7 @@ async function run(name, { undo, keys, late, esc, before = '' }) {
 }
 await Promise.all([run('z l', { undo: true, keys: ['l'] }), run('z down l', { undo: true, keys: ['ArrowDown', 'l'] })]);
 await Promise.all([run('z l, labels read before, Rec Enter Esc', { undo: true, keys: ['l'], before: 'read' }), run('z l, the first since the page loaded, Rec Enter Esc', { undo: true, keys: ['l'], before: 'first' })]);
+await run('e z l before Gmail offers its Undo, Rec Enter Esc', { undo: true, keys: ['l'], before: 'read', offer: 1600 });
 await Promise.all([run('z l Esc', { undo: true, keys: ['l'], esc: true }), run('e l, the row still in Gmail', { keys: ['l'], late: 900 })]);
 console.log('errors', JSON.stringify(errs));
 if (errs.length) console.log('FAIL page errors');

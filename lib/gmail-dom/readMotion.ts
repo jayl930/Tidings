@@ -259,12 +259,17 @@ export function glideCursor(from: HTMLElement) {
     const host = table?.parentElement;
     if (!table || !host || !from.isConnected) return;
     endGlide();
+    // All the reads first: a read after a change lays the page out again (Q200).
     const hostWasStatic = getComputedStyle(host).position === 'static';
+    // Rows are placed from the host, or from what the host itself is placed in while it is static.
+    const off = hostWasStatic && table.offsetParent !== host ? { x: host.offsetLeft + host.clientLeft, y: host.offsetTop + host.clientTop } : { x: 0, y: 0 };
+    const at = { left: table.offsetLeft - off.x + to.offsetLeft, top: table.offsetTop - off.y + to.offsetTop, width: to.offsetWidth, height: to.offsetHeight };
+    const dy = fromTop - to.offsetTop;
     if (hostWasStatic) host.style.position = 'relative';
     const el = document.createElement('div');
     el.className = 'gb-cursor-copy';
     const dark = document.body.classList.contains(DARK);
-    el.style.cssText = `position:absolute;pointer-events:none;border-radius:12px;z-index:0;left:${table.offsetLeft + to.offsetLeft}px;top:${table.offsetTop + to.offsetTop}px;width:${to.offsetWidth}px;height:${to.offsetHeight}px;background:${dark ? CURSOR_BG.dark : CURSOR_BG.light}`;
+    el.style.cssText = `position:absolute;pointer-events:none;border-radius:12px;z-index:0;left:${at.left}px;top:${at.top}px;width:${at.width}px;height:${at.height}px;background:${dark ? CURSOR_BG.dark : CURSOR_BG.light}`;
     // After the table, never before it: Gmail's j / k find the list through
     // the table's place in its parent. With the copy before it, Gmail ignored
     // every j / k sent during the glide (the cursor jumped ~3s later, or the
@@ -272,7 +277,7 @@ export function glideCursor(from: HTMLElement) {
     // above the copy by z-index while gliding (skin.ts), so it still shows under the rows.
     host.append(el);
     document.body.classList.add(GLIDING);
-    const anim = el.animate([{ transform: `translateY(${fromTop - to.offsetTop}px)` }, { transform: 'none' }], { duration: GLIDE_MS, easing: EASE });
+    const anim = el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: GLIDE_MS, easing: EASE });
     const mine = { el, anim, host, hostWasStatic };
     glide = mine;
     void anim.finished.then(() => { if (glide === mine) endGlide(); }, () => {});

@@ -17,7 +17,7 @@ import { onlyHover } from './hover';
 import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
-import { noteUndoAsked, undoRows } from './undoOffer';
+import { leftBefore, noteUndoAsked, undoRows } from './undoOffer';
 import { forgetListDrift, noteListDrift } from './listDrift';
 import { noteKeptEmail } from './keptEmail';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
@@ -242,6 +242,9 @@ function markNav(to = location.hash) {
   const sameList = normHash(here) === normHash(lastList); // the same search spelled again: Gmail may draw nothing
   lastList = here;
   const key = keyForHash(to);
+  // Gmail's list as it is now, for telling the next one from it. Read before the
+  // copy goes in: after it, the page is laid out once more to answer (Q200).
+  const rows = visibleRows(), sig = viewSig();
   // The snapshot stands in for a list. A hash that opens a conversation shows
   // the email (or a list we can't see under it): never draw rows over that.
   const splitBack = backInSplit && Date.now() - backInSplit < 1000 && !!splitPane();
@@ -263,12 +266,12 @@ function markNav(to = location.hash) {
   }
   pollAfterNav();
   seenInView.clear();
-  staleSig = viewSig();
+  staleSig = sig;
   // A list Gmail drew afresh counts as new even with the same conversations (a
   // Home that holds the whole inbox): at once on the long wait, else after 3s
   // (Gmail also draws the old list again, a row marked read say).
-  staleRow = visibleRows()[0] ?? null;
-  staleRows = new Map(visibleRows().map((r) => [r, rowId(r) ?? '']));
+  staleRow = rows[0] ?? null;
+  staleRows = new Map(rows.map((r) => [r, rowId(r) ?? '']));
   redrawnFrom = Date.now() + (nextStaleMs > 3000 ? 0 : nextStaleMs);
   staleUntil = Date.now() + (staleRow && staleRow === readRow && !sameList ? Math.max(nextStaleMs, SLOW_LIST_MS) : nextStaleMs);
   nextStaleMs = 3000;
@@ -673,7 +676,7 @@ function dropGone(rows: { id: string | null }[], key: string) {
    * without 3s later (2026-12-22, Q182).
    */
   for (const r of inboxRows.peek()) {
-    if (r.id && !now.has(r.id) && !seenInView.has(r.id) && wentOut(r.id, OUT_MS) && inBundle(r, key)) gone.push(r.id);
+    if (r.id && !now.has(r.id) && !seenInView.has(r.id) && (wentOut(r.id, OUT_MS) || leftBefore(r.id)) && inBundle(r, key)) gone.push(r.id);
   }
   for (const id of now) seenInView.add(id);
   if (!gone.length) return;
@@ -1192,12 +1195,17 @@ export function droppedIds(): string[] {
   return lastDropped.rows.map((r) => r.id!).filter(Boolean);
 }
 
+/** One of them, as it was. z shows it again before Gmail's Undo brings it back for real. */
+export const droppedRow = (id: string): RowData | undefined => lastDropped?.rows.find((r) => r.id === id);
+
 export function restoreDropped(): string[] {
   if (!lastDropped || Date.now() - lastDropped.at > 30000) return [];
   const have = new Set(inboxRows.peek().map((r) => r.id));
-  const back = lastDropped.rows.filter((r) => !have.has(r.id));
-  for (const r of lastDropped.rows) if (r.id) undoneAt.set(r.id, Date.now());
-  const all = lastDropped.rows.map((r) => r.id!).filter(Boolean);
+  // Gmail can draw two quick e's in one go: the Undo is about the second (Q202).
+  const undone = lastDropped.rows.filter((r) => !r.id || !leftBefore(r.id));
+  const back = undone.filter((r) => !have.has(r.id));
+  for (const r of undone) if (r.id) undoneAt.set(r.id, Date.now());
+  const all = undone.map((r) => r.id!).filter(Boolean);
   lastDropped = null;
   if (!back.length) return all;
   dbg('undo: back in the inbox', back.length);
