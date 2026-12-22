@@ -331,6 +331,24 @@ export function listLoading(): boolean {
   return viewIsStale();
 }
 
+/*
+ * The rows on screen are not this label bundle's: most don't carry its label.
+ * Gmail can draw the last list once more before the new one comes (a bundle
+ * clicked while the page still loads), or take longer than we wait for it.
+ * Taken for the bundle's, they stood under its header, and the whole bundle
+ * looked missed by its search: all 82 conversations of one had their label
+ * taken off and put on again, ~14s without it (live 2026-12-22, Q205).
+ */
+function othersRows(): boolean {
+  const key = keyForHash();
+  if (!key?.startsWith('label:') || threadInHash()) return false;
+  const label = key.slice('label:'.length);
+  // A label Gmail shows no chips for tells nothing.
+  if (!inboxRows.peek().some((r) => r.labels.includes(label))) return false;
+  const rows = readVisibleRows();
+  return rows.length > 0 && rows.filter((r) => r.labels.includes(label)).length * 2 < rows.length;
+}
+
 function viewIsStale(): boolean {
   if (staleSig === null) return false;
   // Read again when the wait runs out, even if nothing on the page changes.
@@ -338,7 +356,7 @@ function viewIsStale(): boolean {
   // (and now and then meanwhile: Gmail can bring a list back with no change we see).
   const left = Math.max(0, staleUntil - Date.now());
   rescanTimer = setTimeout(() => rescan(), Math.min(left, Math.max(500, redrawnFrom - Date.now())) + 50);
-  if (Date.now() <= staleUntil && viewSig() !== staleSig && onlyFewer()) {
+  if (Date.now() <= staleUntil && viewSig() !== staleSig && (onlyFewer() || othersRows())) {
     staleSig = viewSig();
     staleRow = visibleRows()[0] ?? null;
   }
@@ -553,6 +571,7 @@ const headedElsewhere = (key: string) => !!heldView.peek() && heldView.peek()!.k
 function includeMissed(key: string) {
   if (!key.startsWith('label:')) return;
   const label = key.slice('label:'.length);
+  if (othersRows()) return dbg('bundle search: these rows are another list’s', label);
   const found = new Set(readVisibleRows().map((r) => r.id));
   // A conversation that was in this list and went was archived, not missed.
   if (found.size >= 50) return; // a full page: the rest may be on the next one

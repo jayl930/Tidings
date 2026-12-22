@@ -53,6 +53,8 @@ export interface PickLabel {
 export interface PickerState {
   subject: string;
   from: string;
+  /** Closed on screen (Esc), while what was picked waits for Gmail's labels. */
+  shut?: boolean;
   /** null while Gmail's list of labels is being read. */
   labels: PickLabel[] | null;
   /** Meanwhile: the labels as last read, on or off as our copy of the inbox has them. */
@@ -149,7 +151,7 @@ export function pickerNotDue() {
 }
 /** True when the key was for the picker on its way. */
 function typedAhead(e: KeyboardEvent): boolean {
-  if (!due || picker.peek() || !e.isTrusted || e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (!due || pickerShown() || !e.isTrusted || e.metaKey || e.ctrlKey || e.altKey) return false;
   if (isTypingTarget(e) && !e.composedPath().some(inGmailMenu)) return false;
   if (e.key === 'Escape' || e.key === 'ArrowLeft') {
     if (e.type !== 'keydown') return false;
@@ -163,6 +165,13 @@ function typedAhead(e: KeyboardEvent): boolean {
   if (e.type === 'keydown') early.push(e);
   return true;
 }
+
+/** The picker is on screen. */
+export const pickerShown = () => !!picker.peek() && !picker.peek()!.shut;
+/** It closed with something picked that Gmail has not been told yet. */
+export const pickOnItsWay = () => !!picker.peek()?.shut;
+const WAITS = new Set(['e', 'd', 'l', 'j', 'k', 'ArrowDown', 'ArrowUp']);
+const waitsForPick = (e: KeyboardEvent) => WAITS.has(e.key) && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
 
 const inPicker = (e: Event) => e.composedPath().some((n) => n instanceof HTMLElement && n.dataset?.gbLabels !== undefined);
 const pickerHasFocus = () => (document.activeElement as HTMLElement | null)?.dataset?.gbLabels !== undefined;
@@ -196,6 +205,18 @@ export function installPickerGuard(): () => void {
       return;
     }
     if (!picker.peek() || !e.isTrusted) return;
+    // Closed on screen: e, d, l and the moves wait for the pick (controller); nothing else reaches Gmail's menu meanwhile.
+    if (pickOnItsWay()) {
+      if (e.type === 'keydown' && waitsForPick(e)) return;
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key) || e.metaKey || e.ctrlKey) return;
+      e.stopImmediatePropagation();
+      // z: what Gmail has not been told yet never goes.
+      if (e.type === 'keydown' && e.key === 'z') {
+        picks.clear();
+        typedLast = undefined;
+      }
+      return e.preventDefault();
+    }
     e.stopImmediatePropagation();
     noteInput();
     const inside = inPicker(e);
@@ -209,12 +230,12 @@ export function installPickerGuard(): () => void {
   };
   let pending = 0;
   const onFocus = (e: FocusEvent) => {
-    if (!picker.peek() || inPicker(e) || pending) return;
+    if (!pickerShown() || inPicker(e) || pending) return;
     // Gmail moves focus when its menu opens or closes, and to a row when it
     // redraws the list: back to the box once it is done.
     pending = requestAnimationFrame(() => {
       pending = 0;
-      if (picker.peek() && !pickerHasFocus()) focusInput?.();
+      if (pickerShown() && !pickerHasFocus()) focusInput?.();
     });
   };
   const types = ['keydown', 'keypress', 'keyup'] as const;
@@ -470,6 +491,7 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
       : ((target ?? tickedRows[0])?.querySelector('.bog, .y6')?.textContent ?? '').trim();
   const from = open || tickedRows.length > 1 ? '' : ((target ?? tickedRows[0])?.querySelector('.yW [email], .yX [email], [email]')?.getAttribute('name') ?? '').trim();
   due = null;
+  handOver = null;
   picker.value = { subject: subj, from, labels: null, many: open ? 1 : Math.max(1, tickedRows.length) };
   picks.clear();
   const rows = open ? [] : target ? [target] : tickedRows;
@@ -481,6 +503,17 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
   sent.clear();
   wanted.clear();
   opening = readGmailMenu(target, mine);
+  /*
+   * Right after an e Gmail's menu waits for the archived row to go (~1s), and
+   * the list stood empty that long; a label picked in that time was lost with
+   * Esc (2026-12-22, Q203). Late, the labels as last read stand in, as on a
+   * copy after z. In time, Gmail's own come first and nothing changes twice.
+   */
+  const one = targetIds.length === 1 && known.length ? targetIds[0]! : null;
+  if (one) setTimeout(() => {
+    const p = picker.peek();
+    if (p && session === mine && p.labels === null && !p.soon) picker.value = { ...p, soon: knownLabels(one) };
+  }, SOON_MS);
   return true;
 }
 
@@ -491,7 +524,11 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
  * copy's cursor is on; `ready` gives its row in Gmail's list, null when it is
  * not there. False when the picker can't open now.
  */
-export function openLabelPickerAhead(on: { id: string; subject: string; from: string }, ready: (still: () => boolean) => Promise<HTMLElement | null>): boolean {
+export function openLabelPickerAhead(
+  on: { id: string; subject: string; from: string },
+  ready: (still: () => boolean) => Promise<HTMLElement | null>,
+  giveBack: (picks: LabelPicks, leaves: boolean) => boolean,
+): boolean {
   if (picker.peek() || closing) return false;
   installStyle();
   document.body.classList.add(BODY);
@@ -507,9 +544,11 @@ export function openLabelPickerAhead(on: { id: string; subject: string; from: st
   sent.clear();
   wanted.clear();
   const still = () => !!picker.peek() && session === mine;
+  handOver = giveBack;
   opening = (async () => {
     const row = await ready(still);
     if (!still()) return;
+    handOver = null;
     if (!row) {
       picker.value = { ...picker.peek()!, labels: [], error: 'This conversation is no longer in the list.' };
       return;
@@ -530,6 +569,61 @@ export function openLabelPickerAhead(on: { id: string; subject: string; from: st
  * show them, the rest a moment later (live 2026-12-22, Q197: empty for 1s).
  */
 let known: string[] = [];
+/** The labels a search shows: names that start with it first, then the rest in Gmail's order. */
+export function labelsFor(all: PickLabel[], q: string): PickLabel[] {
+  const s = q.toLowerCase();
+  const starts = (l: PickLabel) => (l.name.toLowerCase().startsWith(s) || l.name.toLowerCase().split('/').some((x) => x.startsWith(s)) ? 0 : 1);
+  return all.filter((l) => l.name.toLowerCase().includes(s)).sort((a, b) => starts(a) - starts(b));
+}
+/*
+ * Esc on the copy with a label picked: the picker stayed on screen until
+ * Gmail's list was in and the label done (~3s), and a d pressed meanwhile went
+ * to it and was lost (2026-12-22, Q204). The copy's keys take the picks along
+ * (controller): done under the copy, in the order they were pressed.
+ */
+export type LabelPicks = [name: string, want: 'on' | 'off'][];
+let handOver: ((picks: LabelPicks, leaves: boolean) => boolean) | null = null;
+/** Picks handed over and not done yet, by conversation: an l there shows them as done. */
+const onTheirWay = new Map<string, Map<string, 'on' | 'off'>>();
+export function notePicks(id: string, picks: LabelPicks | null) {
+  if (picks) onTheirWay.set(id, new Map([...(onTheirWay.get(id) ?? []), ...picks]));
+  else onTheirWay.delete(id);
+}
+/** Its label is the list's own (or its first, in No label): it goes out of the list. */
+const takesItOut = ([name, want]: LabelPicks[number]) => (want === 'off' ? viewLabels().has(norm(name)) : noLabelView() && !CATEGORIES.has(name));
+
+/** Labels picked on the copy, on Gmail's own row under it. */
+export async function labelRow(row: HTMLElement, id: string, some: LabelPicks, leaves: boolean) {
+  installStyle();
+  document.body.classList.add(BODY);
+  stopLate?.();
+  sent.clear();
+  let release: (() => void) | null = null;
+  try {
+    await until(() => !leavingTicked(), 1500);
+    row = nowRow(row);
+    for (const r of visibleRows()) if (r !== row && !isOut(r) && ticked(r)) press(checkbox(r)!);
+    if (!ticked(row)) {
+      release = quietTick(row);
+      const c = checkbox(row);
+      if (c) press(c);
+    }
+    if (leaves) rowsOut([row], true);
+    for (const [name, want] of some) await apply(name, want, [id]);
+    await closeGmailMenu();
+    leaveGmailBox();
+    guardLateMenu();
+    row = nowRow(row);
+    if (row.isConnected && ticked(row)) press(checkbox(row)!);
+  } finally {
+    release?.();
+    notePicks(id, null);
+    if (!picker.peek()) document.body.classList.remove(BODY);
+  }
+}
+
+/** Gmail's menu is mostly in by then. */
+const SOON_MS = 200;
 const picks = new Map<string, 'on' | 'off'>();
 function knownLabels(id: string): PickLabel[] | undefined {
   // l soon after z: the email shows again, but is not back in the inbox until
@@ -541,7 +635,7 @@ function knownLabels(id: string): PickLabel[] | undefined {
   const names = known.length ? known : inInbox();
   if (!names.length) return undefined;
   return names.map((name) => {
-    const st: Check = r.labels.includes(name) ? 'on' : 'off';
+    const st: Check = onTheirWay.get(id)?.get(name) ?? (r.labels.includes(name) ? 'on' : 'off');
     return { name, state: st, was: st, color: col.get(name) ?? '' };
   });
 }
@@ -568,6 +662,9 @@ async function readGmailMenu(target: HTMLElement | null, mine: number) {
    */
   await until(() => !leavingTicked() || !picker.peek() || session !== mine, 1500);
   if (!picker.peek() || session !== mine) return;
+  // Gmail can draw its list anew for that e: the row is another element, and
+  // the menu never came for the old one (2026-12-22, Q203).
+  if (target) target = nowRow(target);
   // Nothing was ticked at the l: a row ticked since is one Gmail put back (Undo) or drew anew, and the label went on it too (Q198).
   if (target) for (const r of visibleRows()) if (r !== target && idOf(r) !== idOf(target) && !isOut(r) && ticked(r)) press(checkbox(r)!);
   if (target && !ticked(target)) {
@@ -624,7 +721,7 @@ function update(name: string, fn: (l: PickLabel) => PickLabel) {
 }
 
 /** Gmail adds or takes off one label, through its hidden menu. */
-async function apply(name: string, want: Check): Promise<boolean> {
+async function apply(name: string, want: Check, ids = targetIds): Promise<boolean> {
   let ok = false;
   for (let attempt = 0; attempt < 2 && !ok; attempt++) {
     if (!(await openGmailMenu())) continue;
@@ -652,7 +749,6 @@ async function apply(name: string, want: Check): Promise<boolean> {
       ok = true;
       break;
     }
-    const ids = targetIds;
     noteUndoAsked();
     press(item);
     // One conversation: Gmail applies the click and closes its menu.
@@ -749,14 +845,31 @@ let closeNext = false;
 /** The picker is closing (its changes still on their way to Gmail): an l now opens it again after. */
 export const pickerClosing = () => closing;
 /** Close the picker. Waits for changes on their way, then gives Gmail its list back as it was. */
-export async function closeLabelPicker() {
+/** Enter on a search before any label was there, then Esc. */
+let typedLast: { q: string; at: number } | undefined;
+export async function closeLabelPicker(typed?: { q: string; at: number }) {
   if (!picker.peek() || closing || closeNext) return;
-  if (picks.size && picker.peek()!.labels === null) {
-    // Something was picked before Gmail's labels were in: done first, then it closes.
+  if ((picks.size || typed) && picker.peek()!.labels === null) {
+    const some: LabelPicks = [...picks];
+    if (!typed && handOver?.(some, some.some(takesItOut))) {
+      handOver = null;
+      session++;
+      picks.clear();
+      early = [];
+      picker.value = null;
+      document.body.classList.remove(BODY);
+      return;
+    }
+    // Something was picked before Gmail's labels were in: done first. The picker is gone at once (not over an open email: its keys can't wait).
+    if (watch && !watch.email) picker.value = { ...picker.peek()!, shut: true };
+    typedLast = typed;
     closeNext = true;
     await opening;
     closeNext = false;
-    if (picker.peek()?.error) return;
+    // It could not be done: that is said.
+    if (picker.peek()?.error) return void (picker.value = { ...picker.peek()!, shut: false });
+    const name = typedLast && labelsFor(picker.peek()?.labels ?? [], typedLast.q)[typedLast.at]?.name;
+    if (name) toggleLabel(name);
   }
   const p = picker.peek();
   if (!p || closing) return;

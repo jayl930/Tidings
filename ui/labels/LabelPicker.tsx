@@ -13,7 +13,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { gmailMain } from '../../lib/gmail-dom/layout';
 import { bundles } from '../../lib/state';
-import { closeLabelPicker, picker, registerPickerInput, registerPickerKeys, pickSoon, toggleLabel, type PickLabel } from '../../lib/keys/labelPicker';
+import { closeLabelPicker, labelsFor, picker, registerPickerInput, registerPickerKeys, pickSoon, toggleLabel, type PickLabel } from '../../lib/keys/labelPicker';
 
 const CHECK = (
   <svg class="lp-chk" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -79,7 +79,7 @@ function loadingHeight(): string {
 }
 
 export function LabelPicker() {
-  const p = picker.value;
+  const p = picker.value?.shut ? null : picker.value;
   const [q, setQ] = useState('');
   const [hi, setHi] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -116,11 +116,7 @@ export function LabelPicker() {
   const shown = useMemo(() => {
     const all = p?.labels ?? p?.soon ?? [];
     if (q) {
-      const s = q.toLowerCase();
-      const m = all.filter((l) => l.name.toLowerCase().includes(s));
-      // Names that start with it first, then the rest in Gmail's order.
-      const starts = (l: PickLabel) => (l.name.toLowerCase().startsWith(s) || l.name.toLowerCase().split('/').some((x) => x.startsWith(s)) ? 0 : 1);
-      return { flat: [...m].sort((a, b) => starts(a) - starts(b)), on: [] as PickLabel[], rest: [] as PickLabel[] };
+      return { flat: labelsFor(all, q), on: [] as PickLabel[], rest: [] as PickLabel[] };
     }
     return { flat: null, on: all.filter((l) => l.was !== 'off'), rest: all.filter((l) => l.was === 'off') };
   }, [p?.labels, p?.soon, q]);
@@ -206,7 +202,8 @@ export function LabelPicker() {
       } else pick(order[hi]);
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      void closeLabelPicker();
+      // Enter, then Esc before any label was there: still done.
+      void closeLabelPicker(enter.current && q ? { q, at: hi } : undefined);
     } else if (e.key === 'ArrowLeft') {
       // ← is "back" everywhere in Tidings (an open email to its list, the list
       // to the panel): here one step at a time. After a search it goes back to

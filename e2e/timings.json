@@ -106,6 +106,8 @@
   "label-stale-focus": 16,
   "row-out-gone-busy": 14,
   "key-while-cursor-moves": 20,
+  "esc-after-pick": 45,
+  "missed-slow-list": 32,
   "keys-after-quick-undo": 45,
   "key-after-move": 16,
   "read-down-keeps": 16,
