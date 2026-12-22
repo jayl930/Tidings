@@ -1,4 +1,4 @@
-import { snapshotUp } from '../gmail-dom/snapshot';
+import { hoverSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 import { scanning } from '../state';
 import { dbg } from '../debug';
 import { pickAt, type Pick } from './inboxScan';
@@ -11,15 +11,20 @@ import { pickAt, type Pick } from './inboxScan';
  * once it is in, as Refresh does with its own copy (inboxScan onPick), in
  * turn with the keys held meanwhile (controller): a tick, then e, archives
  * the ticked email.
+ *
+ * leave: a row's own Archive or Delete button, shown on the copy under the
+ * mouse (hoverSnapshot). Its Snooze would open Gmail's menu ~2s later, out of
+ * nowhere: it does nothing on the copy.
  */
-export function installCopyPick(keep: (p: Pick) => void): () => void {
+export function installCopyPick(keep: (p: Pick) => void, leave: (id: string, act: 'archive' | 'delete') => void): () => void {
   const onClick = (e: MouseEvent) => {
     if (!snapshotUp() || scanning.peek() || !e.isTrusted || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
     const p = pickAt(e);
     if (!p) return;
-    keep(p);
     e.preventDefault();
     e.stopPropagation();
+    if ('button' in p) return p.button === 'snooze' ? undefined : leave(p.id, p.button);
+    keep(p);
     dbg('copy: click on', p.act, p.id, 'kept until the list is in');
   };
   /*
@@ -36,9 +41,12 @@ export function installCopyPick(keep: (p: Pick) => void): () => void {
     e.stopPropagation();
   };
   const PRESS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu'] as const;
+  const onMove = (e: MouseEvent) => hoverSnapshot(e.clientX, e.clientY);
+  window.addEventListener('mousemove', onMove, { capture: true, passive: true });
   window.addEventListener('click', onClick, true);
   for (const t of PRESS) window.addEventListener(t, onPress, true);
   return () => {
+    window.removeEventListener('mousemove', onMove, true);
     window.removeEventListener('click', onClick, true);
     for (const t of PRESS) window.removeEventListener(t, onPress, true);
   };

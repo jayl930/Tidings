@@ -67,8 +67,8 @@ async function reopenReading(id: string) {
  * click did nothing (live 2026-12-19, Q59). Keep it, and once the list is
  * back do what it asked on the real row: open the email, or tick or star it.
  */
-export type Pick = { id: string; act: 'open' | 'tick' | 'star' };
-export function pickAt(e: MouseEvent): Pick | null {
+export type Pick = { id: string; act: 'open' | 'tick' | 'star' | 'read' };
+export function pickAt(e: MouseEvent): Pick | { id: string; button: 'archive' | 'delete' | 'snooze' } | null {
   const snap = document.getElementById('gb-snap');
   if (!snap) return null;
   const inside = (el: Element) => {
@@ -80,6 +80,11 @@ export function pickAt(e: MouseEvent): Pick | null {
   if (!row || !id) return null;
   // Gmail's checkbox (td.oZ-x3) and star (td.apU) cells, else the row itself.
   const on = (sel: string) => [...row.querySelectorAll(sel)].some(inside);
+  // Its own buttons while the mouse shows them (never during Refresh: hoverSnapshot).
+  if (row.classList.contains('aqw') && on('li.bqX')) {
+    if (on('li.bqX.SHFPQe')) return { id, act: 'read' };
+    return { id, button: on('li.bqX.brq') ? 'archive' : on('li.bqX.bru') ? 'delete' : 'snooze' };
+  }
   const act = on('td.oZ-x3, [role="checkbox"]') ? 'tick' : on('td.apU, .T-KT') ? 'star' : 'open';
   return { id, act };
 }
@@ -94,6 +99,11 @@ export async function replayPick(pick: Pick) {
   const row = rows[to];
   if (!row) return dbg('scan: the row clicked meanwhile is gone', pick.id);
   dbg('scan: the click made meanwhile goes on', pick.act, pick.id);
+  if (pick.act === 'read') {
+    const btn = row.querySelector('li.bqX.SHFPQe');
+    for (const type of ['mousedown', 'mouseup', 'click']) btn?.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+    return;
+  }
   if (pick.act === 'tick') {
     const was = isTicked(row);
     // As a click on its checkbox: Gmail's cursor goes there too. (Else its x, on the cursor's row.)
@@ -182,7 +192,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
   const onPick = (e: MouseEvent) => {
     if (!frozen || stopped || !e.isTrusted || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
     const p = pickAt(e);
-    if (!p) return;
+    if (!p || 'button' in p) return;
     picks = addPick(picks, p);
     e.preventDefault();
     e.stopPropagation();

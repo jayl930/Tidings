@@ -14,9 +14,10 @@ import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { stillHome, trackHomeFacts } from '../home/homeCount';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, holdSnapshot, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
+import { noteUndoAsked, undoRows } from './undoOffer';
 import { forgetListDrift, noteListDrift } from './listDrift';
 import { noteKeptEmail } from './keptEmail';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
@@ -780,8 +781,11 @@ function researchOnce(key: string, ids: string[], reopen = false) {
   const h = searchHash(b.query);
   dbg('undo: search again for', ids.length, 'conversation(s) back from Undo');
   // The snapshot shows them back at once, in their places, while Gmail searches.
-  nextSnapshotBringsBack(key, ids);
-  nextSnapshotScrolled(key);
+  // Up already when z came before Gmail's Undo (showBackEarly).
+  if (!backEarly) {
+    nextSnapshotBringsBack(key, ids);
+    nextSnapshotScrolled(key);
+  }
   cursorToReturned(ids, reopen);
   if (reopen) {
     backInSplit = Date.now();
@@ -959,6 +963,35 @@ export function bringBackAfterUndo(ids: string[], stale: string[] = []) {
   dbg('undo: bring back', ids.length, 'shown already', inList.length, 'to search for', mine.length, reading ? '(reading)' : '');
   if (mine.length) researchOnce(key, mine.map((r) => r.id!), reading);
 }
+/*
+ * z before Gmail offers its Undo (0.8-1.8s after e): nothing moved until
+ * then. The rows come back at once on a copy of the list, which stays for
+ * Gmail's Undo and the search after it (2026-12-22, Q191). Returns what to
+ * call once Gmail undid it, or didn't; null when the list can't be copied.
+ */
+let backEarly = false;
+export function showBackEarly(): { ids: string[]; done: (undone: boolean) => void } | null {
+  const key = activeKey.peek();
+  const back = undoRows();
+  if (!back || !key || key === HOME_KEY || allKey.peek() || isInboxView() || emailOpen() || snapshotUp()) return null;
+  const here = new Set(visibleRows().filter((r) => !isOut(r)).map(rowId));
+  const list = back.list.filter((id) => here.has(id) || back.ids.includes(id));
+  nextSnapshotBringsBack(key, back.ids);
+  nextSnapshotScrolled(key);
+  if (!showSnapshot(key, listHash(), { ids: list })) return null;
+  holdUntilSearched(key);
+  backEarly = true;
+  dbg('undo: back on a copy, Gmail’s Undo to come', back.ids.length);
+  return {
+    ids: back.ids,
+    done: (undone) => {
+      backEarly = false;
+      // Not searched for again: nothing to wait for under the copy.
+      if (!undone || holdUntilSearched(null)) dropSnapshot(true);
+    },
+  };
+}
+
 let lastBundle: string | null = null;
 
 /**
@@ -1121,30 +1154,6 @@ export const noteListActionAt = () => {
   listAction = { at: Date.now(), toast: undoToast() };
   noteUndoAsked();
 };
-/*
- * Gmail offers Undo well after it was asked for something: 0.8-1.8s after an
- * e, 0.25s after a label. A z before that found no Undo, or the one of the
- * thing before, and was lost: the email stayed archived (live 2026-12-22,
- * Q190). z waits for the offer (controller). Each offer is a new element.
- */
-let undoAsked: { at: number; link: Element | null } | null = null;
-const shownUndo = () => {
-  const l = document.getElementById('link_undo');
-  return l && l.offsetParent !== null ? l : null;
-};
-/** Call right before Gmail is asked for something it will offer Undo for. */
-export const noteUndoAsked = () => void (undoAsked = { at: Date.now(), link: shownUndo() });
-/** The offer for the last thing asked is still to come: a check for whether it has come. Null when there is none to wait for. */
-export function undoOnItsWay(): (() => boolean) | null {
-  const a = undoAsked;
-  const come = () => {
-    const l = shownUndo();
-    return !!l && l !== a?.link;
-  };
-  return a && Date.now() - a.at < UNDO_OFFER_MS && !come() ? come : null;
-}
-/** The longest Gmail may take to offer it. */
-export const UNDO_OFFER_MS = 4000;
 /** An Undo of the toast `offered`: not the last label change's, when an action since then brought a toast of its own. */
 export function settleUndo(offered: string) {
   if (lastLabelChange && listAction && listAction.at >= lastLabelChange.at && offered !== listAction.toast) lastLabelChange.over = true;
