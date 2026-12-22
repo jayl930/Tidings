@@ -13,6 +13,8 @@ type Asked = { at: number; ids: string[]; list: string[] };
 /** What Gmail was asked for and has not offered Undo for yet, oldest first. */
 let open: Asked[] = [];
 let asked: Asked | null = null;
+/** When Gmail was last asked for something the user did. */
+export const undoAskedAt = () => asked?.at ?? 0;
 let link: Element | null = null;
 let offeredAt = 0;
 let watching: MutationObserver | null = null;
@@ -37,15 +39,24 @@ function look() {
   watching = null;
 }
 
-/** Call right before Gmail is asked for something it will offer Undo for. */
-export function noteUndoAsked() {
+function expect(a: Asked) {
   look();
   if (!open.length) link = document.getElementById('link_undo');
-  asked = { at: Date.now(), ids: [], list: [] };
-  open.push(asked);
+  open.push(a);
   if (watching) return;
   watching = new MutationObserver(look);
   watching.observe(document.body, { childList: true, subtree: true });
+}
+/** Call right before Gmail is asked for something it will offer Undo for. */
+export function noteUndoAsked() {
+  expect((asked = { at: Date.now(), ids: [], list: [] }));
+}
+/**
+ * Our own mark as read has an offer too. An e right after it took that one for
+ * its own: z undid the read, and the email stayed archived (2026-12-22, Q193).
+ */
+export function noteOwnUndo() {
+  expect({ at: Date.now(), ids: [], list: [] });
 }
 /** The rows leaving for what was just asked, still in their places. */
 export function noteUndoRows(rows: Element[]) {

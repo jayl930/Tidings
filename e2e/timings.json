@@ -130,5 +130,6 @@
   "undo-quick": 60,
   "copy-row-buttons": 55,
   "label-typed-fast": 35,
-  "undo-tick": 24
+  "undo-tick": 24,
+  "undo-unread-next": 40
 }

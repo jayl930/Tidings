@@ -13,6 +13,7 @@
 import { sendPageKey } from '../probe/observe';
 import { splitPane } from './reader';
 import { isVisible } from './selectors';
+import { noteOwnUndo, undoAskedAt, undoOnItsWay } from './undoOffer';
 
 export const DWELL_MS = 300;
 
@@ -31,6 +32,8 @@ function shownId(): string | null {
  * unread, and its mark took the "Conversation archived · Undo" toast away:
  * z then undid the read, not the archive (QA 2026-12-18, Q19). While
  * another action's Undo is offered, wait (Gmail marks it read itself ~3s in).
+ * And while it is still to come: Gmail offers it 0.8-1.8s after e, the mark
+ * went out at 0.3s, and a z took the mark's Undo for it (2026-12-22, Q193).
  */
 let ownToast = '';
 const WAIT_MAX = 10_000;
@@ -43,7 +46,7 @@ function undoOffered(): string {
 function markIfStill(id: string, since = performance.now()) {
   if (shownId() !== id) return; // moved on: stays unread
   const t = undoOffered();
-  if (t && t !== ownToast && performance.now() - since < WAIT_MAX) {
+  if (((t && t !== ownToast) || undoOnItsWay()) && performance.now() - since < WAIT_MAX) {
     timer = setTimeout(() => markIfStill(id, since), 400);
     return;
   }
@@ -53,10 +56,12 @@ function markIfStill(id: string, since = performance.now()) {
   if (row.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') !== id) return;
   const a = document.activeElement as HTMLElement | null;
   if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+  noteOwnUndo();
+  const at = Date.now();
   sendPageKey('I', 'KeyI', 73, true);
   // Our own mark's toast: no reason to hold the next email's mark for it.
   setTimeout(() => {
-    ownToast = undoOffered() || ownToast;
+    if (undoAskedAt() < at) ownToast = undoOffered() || ownToast;
   }, 500);
 }
 
