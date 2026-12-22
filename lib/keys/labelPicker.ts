@@ -21,6 +21,7 @@
  */
 import { signal } from '@preact/signals';
 import { hyphenLabel } from '../gmail-dom/nav';
+import { stepCursor } from '../gmail-dom/cursor';
 import { emailOpen } from '../gmail-dom/reader';
 import { SEL, visibleRows } from '../gmail-dom/selectors';
 import { sendPageKey } from '../probe/observe';
@@ -127,9 +128,24 @@ let pickerKey: PickerKey | null = null;
 let early: KeyboardEvent[] = [];
 export function registerPickerKeys(fn: PickerKey | null) {
   pickerKey = fn;
-  const keys = early;
+  const keys: [KeyboardEvent, boolean][] = early.map((e) => [e, false]);
   early = [];
-  if (fn) for (const e of keys) fn(e, false);
+  if (!fn || !keys.length) return;
+  // Enter and Esc go once what was typed before them is on screen: Esc in the
+  // same go found no name typed and closed with nothing picked (Q229).
+  const later = (e: KeyboardEvent, inside: boolean) => void keys.push([e, inside]);
+  const next = () => {
+    if (pickerKey !== later && pickerKey !== fn) return; // closed meanwhile
+    pickerKey = fn;
+    for (let k = keys.shift(); k; k = keys.shift()) {
+      fn(...k);
+      if (!['Enter', 'Escape'].includes(keys[0]?.[0].key ?? '')) continue;
+      pickerKey = later;
+      setTimeout(next);
+      return;
+    }
+  };
+  next();
 }
 
 /*
@@ -149,12 +165,21 @@ export function pickerNotDue() {
   due = null;
   early = [];
 }
+/** A label picked and Esc pressed already, the picker still to come. */
+export const pickedAhead = () => !!due && early.at(-1)?.key === 'Escape';
 /** True when the key was for the picker on its way. */
 function typedAhead(e: KeyboardEvent): boolean {
   if (!due || pickerShown() || !e.isTrusted || e.metaKey || e.ctrlKey || e.altKey) return false;
   if (isTypingTarget(e) && !e.composedPath().some(inGmailMenu)) return false;
+  // Typed, picked and closed before it could come up: what follows is for the list.
+  if (pickedAhead()) return false;
   if (e.key === 'Escape' || e.key === 'ArrowLeft') {
     if (e.type !== 'keydown') return false;
+    // Esc after a pick only closes: the pick stands (it was dropped with the l, 2026-12-22, Q229).
+    if (e.key === 'Escape' && early.some((k) => k.key === 'Enter')) {
+      early.push(e);
+      return true;
+    }
     due();
     pickerNotDue();
     return e.key === 'Escape'; // ← goes on to do what it does
@@ -946,7 +971,7 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
     await closeGmailMenu();
     if (cursorOn?.isConnected && cursorOn.matches(SEL.cursorRow.join(','))) {
       const a = document.activeElement;
-      if (!a || a === document.body || a === cursorOn || !!a.closest('div[role="main"]')) sendPageKey(below ? 'j' : 'k', below ? 'KeyJ' : 'KeyK', below ? 74 : 75);
+      if (!a || a === document.body || a === cursorOn || !!a.closest('div[role="main"]')) stepCursor(below ? 1 : -1, 'active');
     }
     leaveGmailBox();
     guardLateMenu();

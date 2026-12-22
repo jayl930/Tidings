@@ -17,7 +17,7 @@ import { archivingOpen, clickedOnItsWay, keepForUndo, noteArchiving } from '../g
 import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
-import { labelRow, notePicks, openLabelPicker, openLabelPickerAhead, picker, pickerClosing, pickerDue, pickerNotDue, pickerShown, pickOnItsWay, type LabelPicks } from './labelPicker';
+import { labelRow, notePicks, openLabelPicker, openLabelPickerAhead, pickedAhead, picker, pickerClosing, pickerDue, pickerNotDue, pickerShown, pickOnItsWay, type LabelPicks } from './labelPicker';
 import { isGoKey } from './goPrefix';
 import { isTypingTarget } from './typing';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
@@ -41,7 +41,7 @@ import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, tra
 import { setOnMissed } from '../gmail-dom/watch';
 import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, showBackEarly, undoLabelChange, undoToast } from '../gmail-dom/watch';
 import { UNDO_OFFER_MS, noteUndone, undoOnItsWay } from '../gmail-dom/undoOffer';
-import { cursorTo, pressBox } from '../gmail-dom/cursor';
+import { cursorTo, pressBox, stepCursor, stepOffLeaving } from '../gmail-dom/cursor';
 import { isTicked } from '../gmail-dom/quietTick';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
 import { activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
@@ -184,7 +184,9 @@ function archiveRemovesRow(): boolean {
 function targetRow(e: Event): HTMLElement | null {
   const t = e.composedPath()[0];
   const own = t instanceof Element ? (t.closest('tr.zA') as HTMLElement | null) : null;
-  if (own && !isOut(own)) return own;
+  // The highlighted row (Gmail's cursor) is the one the user means, should
+  // the focus still be on another: e right after ↓ took that one (Q230).
+  if (own && !isOut(own) && (own.matches(SEL.cursorRow.join(',')) || !cursorRow())) return own;
   // Focus can stay on a row that slid out (Gmail takes it away ~0.7s later):
   // the row for a key is then the one Gmail's cursor is on.
   if (!own && t !== document.body && t !== document.documentElement) return null;
@@ -289,7 +291,7 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   // A move waits only behind keys already waiting, or a row leaving with the cursor:
   // held ↓ must not wait for each step.
   // And behind a label picked just before, not yet with Gmail (Q204).
-  const pick = pickOnItsWay();
+  const pick = pickOnItsWay() || pickedAhead();
   // ↓ right after ↓ goes on at once; after e it waits, or Gmail archives the email it moves to.
   const next = act ? nextOnItsWay() : !!splitPane() && !snapshotUp() && (archivingOpen() || (waiting.length > 0 && (emailOpen() || nextOnItsWay())));
   if (!waiting.length && !pick && !next && !(act ? cursorSettling() : cursorMovingOn())) return false;
@@ -329,7 +331,8 @@ function waitForCursor(t0: number) {
     // Not on the rows under a copy: the user sees another list (Q198).
     const row = snapshotUp() || cursorMovingOn() || gmailCursorPending() || picker.peek() || pickerClosing() ? null : cursorRow();
     if (!row) {
-      if (Date.now() - t0 < 1600 || (pickOnItsWay() && Date.now() - t0 < 6000)) return waitForCursor(t0);
+      if (Date.now() - t0 < 1600 || ((pickOnItsWay() || pickedAhead()) && Date.now() - t0 < 6000)) return waitForCursor(t0);
+      dbg('key', waiting.map((k) => k.key).join(' '), '→ given up, no row for it:', snapshotUp() ? 'copy up' : cursorMovingOn() ? 'cursor moving on' : gmailCursorPending() ? 'cursor pending' : picker.peek() ? 'picker open' : pickerClosing() ? 'picker closing' : 'no cursor');
       waiting.length = 0;
       pickerNotDue();
       return;
@@ -338,15 +341,17 @@ function waitForCursor(t0: number) {
     dbg('key', k.key, '→ Gmail cursor moved on, now', row.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? '');
     if (k.key === 'l') {
       row.focus({ preventScroll: true });
+      const picked = pickedAhead();
       if (!openLabelPicker(row)) pickerNotDue();
-      waiting.length = 0; // the picker has the keyboard now
+      if (!picked) waiting.length = 0; // the picker has the keyboard now
+      else if (waiting.length) waitForCursor(Date.now());
       return;
     }
     row.focus({ preventScroll: true });
     if (MOVES.has(k.key)) {
       const down = k.key === 'j' || k.key === 'ArrowDown';
-      sendPageKey(down ? 'j' : 'k', down ? 'KeyJ' : 'KeyK', down ? 74 : 75, false, 'body');
       noteCursorMove();
+      stepCursor(down ? 1 : -1);
     } else {
       const ev = new KeyboardEvent('keydown', { key: k.key, code: k.code, bubbles: true, cancelable: true, composed: true });
       replays.add(ev);
@@ -471,6 +476,7 @@ function openRowOut(what: string, keepCursor = false): boolean {
   if (!keepCursor) {
     keepForUndo();
     noteArchiving();
+    stepOffLeaving(row, what === ']' ? -1 : 1);
   }
   rowsOut([row], keepCursor);
   /*
@@ -523,13 +529,13 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       switch (e.key) {
         case 'ArrowDown':
           e.preventDefault();
-          sendPageKey('j', 'KeyJ', 74, false, 'body');
           noteCursorMove();
+          stepCursor(1);
           return;
         case 'ArrowUp':
           e.preventDefault();
-          sendPageKey('k', 'KeyK', 75, false, 'body');
           noteCursorMove();
+          stepCursor(-1);
           return;
         case 'ArrowRight':
           e.preventDefault();
@@ -596,7 +602,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     }
     dropWaiting(e);
     // Gmail's own j / k: it moves its cursor a moment later.
-    if ((e.key === 'j' || e.key === 'k') && e.isTrusted && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !emailOpen()) noteCursorMove();
+    if ((e.key === 'j' || e.key === 'k') && e.isTrusted && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e)) {
+      if (!emailOpen()) noteCursorMove();
+      stepOffLeaving(cursorRow(), e.key === 'j' ? 1 : -1);
+    }
     if ((e.key === 'e' || e.key === 'd' || e.key === '#' || e.key === '[' || e.key === ']' || e.key === 'm' || e.key === '!') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) noteListAction();
     if (e.key === 'v' || e.key === 'V') {
       // v in a pinned bundle: View all (archived too), and back. Any case (Caps Lock), never with Shift.
@@ -785,7 +794,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         const down = e.key === 'ArrowDown';
         claim(nowhere ? 'list step from the page' : 'list step from the list toolbar');
         (button as HTMLElement | null)?.blur();
-        if (!homeStep(down ? 1 : -1)) sendPageKey(down ? 'j' : 'k', down ? 'KeyJ' : 'KeyK', down ? 74 : 75, false, 'body');
+        if (!homeStep(down ? 1 : -1)) stepCursor(down ? 1 : -1);
         return;
       }
     }
@@ -1141,8 +1150,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       }
       if (k.key === 'ArrowDown' || k.key === 'ArrowUp') {
         noteCursorMove();
-        if (k.key === 'ArrowDown') sendPageKey('j', 'KeyJ', 74, false, 'body');
-        else sendPageKey('k', 'KeyK', 75, false, 'body');
+        stepCursor(k.key === 'ArrowDown' ? 1 : -1);
       } else if (k.key === 'ArrowRight' || k.key === 'Enter') {
         openCursorRow('body');
         return readingOn(keys.slice(keys.indexOf(k) + 1));

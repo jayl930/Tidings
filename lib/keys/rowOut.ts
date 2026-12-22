@@ -11,6 +11,7 @@ import { noteRowsOut } from '../gmail-dom/reader';
 import { noteUndoRows, undoOfferedFor } from '../gmail-dom/undoOffer';
 import { keepThemeVars } from '../gmail-dom/themeVars';
 import { isTicked, lookUnticked } from '../gmail-dom/quietTick';
+import { stepCursor } from '../gmail-dom/cursor';
 
 // Attributes, not classes: Gmail rewrites a row's className when it ticks it.
 const OUT = 'data-gb-out';
@@ -568,8 +569,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     const a = document.activeElement;
     const inList = !a || a === document.body || a === row || !!a.closest('div[role="main"]');
     if (moveCursor && row.classList.contains('btb') && inList) {
-      if (below.length) sendPageKey('j', 'KeyJ', 74);
-      else sendPageKey('k', 'KeyK', 75);
+      stepCursor(below.length ? 1 : -1, 'active');
       // Gmail takes that j a moment later (15-40ms): a key in between found no
       // cursor and made one of its own, two rows on (e e e archived the 1st
       // and 3rd, live 2026-12-22, QA Q146). Keys wait until it lands.
@@ -595,17 +595,19 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
 }
 
 const KEPT_MS = 4000;
-const KEPT_MAX = 20000;
+const lastMessage = (r: HTMLElement) => r.querySelector('[data-legacy-last-message-id]')?.getAttribute('data-legacy-last-message-id') ?? '';
 /**
  * Gmail drops a row it archives within a second or so. Still there after 4s,
  * the action didn't happen: it shows again. But not once Gmail offered Undo
  * for it: with an email open it took up to 3s and more, and the archived
- * row was back in the list at 4s (live 2026-12-22, Q224).
+ * row was back in the list at 4s (live 2026-12-22, Q224). In 4 of 10 it never
+ * took the row out, until the list was loaded again: hidden for as long as it
+ * has that row, unless a new message comes in it or its Undo is used.
  */
-function showIfKept(rows: HTMLElement[], t0 = performance.now()) {
+function showIfKept(rows: HTMLElement[], t0 = performance.now(), last = rows.map(lastMessage)) {
   setTimeout(() => {
     const kept = rows.map(current).filter((r) => r.isConnected && pending.has(r));
-    if (kept.length && performance.now() - t0 < KEPT_MAX && kept.every((r) => undoOfferedFor(rowIdOf(r)))) return showIfKept(rows, t0);
+    if (kept.length && kept.every((r) => undoOfferedFor(rowIdOf(r)) && last.includes(lastMessage(r)))) return showIfKept(rows, t0, last);
     if (kept.length) dbg('row out: Gmail kept the row, showing it again', kept.length);
     for (const r of kept) {
       r.removeAttribute(OUT);

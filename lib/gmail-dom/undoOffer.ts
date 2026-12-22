@@ -25,9 +25,9 @@ const LAST_OFFER_MS = 1300;
 
 const idOf = (r: Element) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? '';
 
-/** Conversations Gmail offered to undo something for, and when: it did it. */
-const offered = new Map<string, number>();
-export const undoOfferedFor = (id: string | null) => !!id && Date.now() - (offered.get(id) ?? -Infinity) < 60000;
+/** Conversations Gmail offered to undo something for: it did it. */
+const offered = new Set<string>();
+export const undoOfferedFor = (id: string | null) => !!id && offered.has(id);
 
 /** See whether an offer came. */
 function look() {
@@ -36,7 +36,7 @@ function look() {
   if (l && l !== link && l.offsetParent !== null) {
     link = l;
     offeredAt = Date.now();
-    for (const a of open) for (const id of a.ids) offered.set(id, offeredAt);
+    for (const a of open) for (const id of a.ids) offered.add(id);
     open.shift();
   }
   if (open.length) return;
@@ -85,7 +85,10 @@ export function noteOwnUndo() {
 export function noteUndoRows(rows: Element[]) {
   if (!asked || asked.ids.length || Date.now() - asked.at > 100) return;
   asked.ids = rows.map(idOf).filter(Boolean);
-  for (const id of asked.ids) before.delete(id);
+  for (const id of asked.ids) {
+    before.delete(id);
+    offered.delete(id); // an offer from before says nothing about this one
+  }
   asked.list = visibleRows().map(idOf).filter(Boolean);
 }
 /** The offer for the last thing asked is still to come: a check for whether it has come. Null when there is none to wait for. */
