@@ -14,7 +14,7 @@ import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { stillHome, trackHomeFacts } from '../home/homeCount';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, gateSwap, holdSnapshot, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, holdSnapshot, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
 import { forgetListDrift, noteListDrift } from './listDrift';
@@ -1530,8 +1530,10 @@ export function watchGmail(onChange?: () => void): () => void {
        * Passed on and back to the bundle Gmail never left (↓↓↓ ↑↑↑): Gmail
        * draws nothing, so nothing read the page and the last bundle's copy
        * stayed over the list, clicks going to the rows under it (live
-       * 2026-12-22, Q172: 13s, until a reload). This read takes it down.
+       * 2026-12-22, Q172: 13s, until a reload). Gmail's own list is under it:
+       * it goes in the same frame as the highlight (the next read took 0.11-0.16s live).
        */
+      if (snapshotUp() && !listLoading() && !scanning.peek() && visibleRows().length) dropSnapshot(false);
       rescan();
     },
   });

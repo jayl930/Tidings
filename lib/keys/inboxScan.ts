@@ -378,7 +378,7 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
       const kept = picks; // set by the click listener
       // The list where it was, in the frame the copy goes (unless a click on a row was kept for it).
       if (home && place && !kept.length && !reading) {
-        const there = restoreListPlace(place, (down) => (down ? sendPageKey('j', 'KeyJ', 74, false, 'body') : sendPageKey('k', 'KeyK', 75, false, 'body')));
+        const there = restoreListPlace(place);
         // Under the copy until Gmail's cursor is on the row, then scrolled there and shown in one frame.
         if (!there()) await until(() => location.hash !== back || there(), 1500);
         if (location.hash === back) scrollListTo(place);

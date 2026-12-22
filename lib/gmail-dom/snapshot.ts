@@ -8,6 +8,7 @@
  * The copy is a picture: no clicks (pointer-events none), and the keys that
  * act on the list are held and replayed once the real rows are there.
  */
+import { cursorTo } from './cursor';
 import { HOME_KEY, NO_LABEL_KEY } from '../bundles/group';
 import { homeSectionsOn, installHomeStyle } from '../home/view';
 import { activeKey, allKey, inboxRows, settings } from '../state';
@@ -557,21 +558,17 @@ export function listPlace(): ListPlace | null {
   return { top, id: index >= 0 ? rowId(rows[index]!) : null, index };
 }
 /*
- * Put Gmail's list back at `place`: its cursor by Gmail's own j / k. Gmail
- * takes those keys a few at a frame (30 took ~0.3s live) and scrolls the list
- * after its cursor as it goes, so the copy stays up until the cursor is
- * there: the returned check says so. Then the scroll (scrollListTo).
+ * Put Gmail's list back at `place`: its cursor first (cursorTo; the copy
+ * stays up until it is there: the returned check says so), then the scroll
+ * (scrollListTo).
  */
-export function restoreListPlace(place: ListPlace, step: (down: boolean) => void): () => boolean {
+export function restoreListPlace(place: ListPlace): () => boolean {
   const rows = visibleRows().filter((r) => !r.closest('#gb-snap'));
   if (!rows.length || place.index < 0) return () => true;
   let i = place.id ? rows.findIndex((r) => rowId(r) === place.id) : -1;
   if (i < 0) i = Math.min(place.index, rows.length - 1);
   const want = rowId(rows[i]!);
-  const cur = rows.findIndex((r) => r.classList.contains('btb'));
-  // With no cursor, Gmail's first j puts it on the first row.
-  const n = cur < 0 ? i + 1 : i - cur;
-  for (let k = 0; k < Math.abs(n); k++) step(n > 0);
+  cursorTo(rows, i);
   return () => {
     const now = visibleRows().find((r) => !r.closest('#gb-snap') && r.classList.contains('btb'));
     return !!now && rowId(now) === want;
@@ -585,7 +582,11 @@ export function keepListScroll(ms: number) {
 /** The list scrolled back to where `place` had it. */
 export function scrollListTo(place: ListPlace) {
   const sc = listScroller();
-  if (sc && place.top > 0) sc.scrollTop = place.top;
+  if (sc && place.top > 0) {
+    sc.scrollTop = place.top;
+    // Gmail scrolls after its cursor a moment later still: 320px off after a Refresh (live 2026-12-22, Q177).
+    keepScroll(sc, sc.scrollTop);
+  }
   dbg('refresh: list back at row', place.index, 'scrolled', place.top);
 }
 /*
