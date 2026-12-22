@@ -8,7 +8,7 @@ import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
 import { coverToolbar, coverToolbarPlain, listScroller, listViewTop, noteBackIn } from '../gmail-dom/snapshot';
 import { noteRowsOut } from '../gmail-dom/reader';
-import { noteUndoRows, undoOfferedFor } from '../gmail-dom/undoOffer';
+import { noteUndoRows, undoOfferedFor, undoRows } from '../gmail-dom/undoOffer';
 import { keepThemeVars } from '../gmail-dom/themeVars';
 import { isTicked, lookUnticked } from '../gmail-dom/quietTick';
 import { pressBox, stepCursor } from '../gmail-dom/cursor';
@@ -370,19 +370,24 @@ function untilCursorLands(from: HTMLElement, mine: object) {
  * Returns the ids of rows still in Gmail's list: z came before Gmail took them
  * away, and it still does after the Undo (~0.5s on, live 2026-12-19) until its
  * list is searched again.
+ * Only those the Undo is about, when that is known: e, e, z put the first
+ * email's row back too while Gmail still had it, and the bundle's count went
+ * up by two, then down by one ~2s later (QA 2026-12-22, Q260).
  */
 export function restoreRows(): string[] {
-  const kept: string[] = [];
-  for (const r of pending) {
+  const about = undoRows()?.ids;
+  const back = [...pending].filter((r) => !about || about.includes(rowIdOf(r) ?? ''));
+  for (const r of back) {
     r.removeAttribute(OUT);
     r.style.removeProperty('display');
   }
-  rowsBackIn([...pending]);
-  for (const r of pending) {
+  rowsBackIn(back);
+  const kept: string[] = [];
+  for (const r of back) {
     const id = r.isConnected ? rowIdOf(r) : null;
     if (id) kept.push(id);
+    pending.delete(r);
   }
-  pending.clear();
   document.querySelectorAll(`.${GHOST}`).forEach((g) => g.remove());
   return kept;
 }

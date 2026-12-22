@@ -760,7 +760,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
           holdReaderFocus(focusReader);
         }
         const send = () => sendPageKey('#', 'Digit3', 51, true, 'active');
-        if (anyRowChecked() || !ticksOffFirst(send)) send();
+        if (ticked || !ticksOffFirst(send)) send();
         return;
       }
       seen.add(e);

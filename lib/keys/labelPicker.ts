@@ -508,9 +508,9 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
       removeEventListener('keydown', cancel, true);
     };
     addEventListener('keydown', cancel, true);
-    pickerDue(() => {
+    pickerDue((dueAfterClose = () => {
       if (reopen === mine) reopen = null;
-    });
+    }));
     setTimeout(() => removeEventListener('keydown', cancel, true), 3000);
     return true;
   }
@@ -749,6 +749,8 @@ let opening: Promise<void> = Promise.resolve();
 /** An l pressed while the picker was closing. */
 let reopen: (() => boolean) | null = null;
 let session = 0;
+/** What drops that l (see pickerDue). */
+let dueAfterClose: (() => void) | null = null;
 /** The row the closing picker was on, for an l pressed while it closes. */
 let closingRow: HTMLElement | null = null;
 
@@ -933,7 +935,8 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
     const target = watch && { ...watch, rows: watch.rows.map(nowRow) };
     watch = null;
     picker.value = null;
-    early = [];
+    // Not what is typed for the next l already, on the next email (Q259).
+    if (!due) early = [];
     /*
      * Esc before Gmail's menu came: nothing to apply. The row is let go now,
      * not once that menu is in, up to 3s on: it stayed ticked and focus on
@@ -1027,7 +1030,10 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
   const again = reopen;
   reopen = null;
   again?.();
-  if (!picker.peek()) pickerNotDue();
+  // Only its own l: one waiting for Gmail's cursor goes on. l, a name, Enter, Esc
+  // and the same again right after an e: the second l and its name were dropped
+  // here, and its Enter opened an email (QA 2026-12-22, Q259).
+  if (!picker.peek() && due === dueAfterClose) pickerNotDue();
 }
 
 /**

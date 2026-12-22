@@ -18,7 +18,7 @@ import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, hideUnder, hol
 import { stopStep } from './readMotion';
 import { freezePane, justLeftPane, paneFrozen, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
-import { askedForOthers, leftBefore, noteUndoAsked, undoRows } from './undoOffer';
+import { askedForOthers, leftBefore, noteUndoAsked, undoIsAbout, undoRows } from './undoOffer';
 import { forgetListDrift, noteListDrift } from './listDrift';
 import { noteKeptEmail } from './keptEmail';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
@@ -1276,7 +1276,11 @@ export function settleUndo(offered: string) {
 }
 function labelUndoable() {
   const c = lastLabelChange;
-  if (!c || c.over || Date.now() - c.at > 30000 || (lastDropped && lastDropped.at > c.at)) return null;
+  if (!c || c.over || Date.now() - c.at > 30000) return null;
+  // Rows seen gone since then: an Undo is about them, unless the label is what Gmail was asked for last.
+  // e, l, z: Gmail kept the archived row till its Undo drew the list again, and that read as an e after
+  // the label. The email came back in Gmail, not in our bundle, the cursor elsewhere (2026-12-22, Q258).
+  if (lastDropped && lastDropped.at > c.at && !c.ids.every(undoIsAbout)) return null;
   return c;
 }
 /** The conversations an Undo of the last label change would bring back into their bundle. */
@@ -1315,7 +1319,9 @@ export function restoreDropped(): string[] {
   if (!lastDropped || Date.now() - lastDropped.at > 30000) return [];
   const have = new Set(inboxRows.peek().map((r) => r.id));
   // Gmail can draw two quick e's in one go: the Undo is about the second (Q202).
-  const undone = lastDropped.rows.filter((r) => !r.id || !leftBefore(r.id));
+  // Nor about one archived long before that Gmail kept in its list till now (Q258).
+  const asked = !!undoRows();
+  const undone = lastDropped.rows.filter((r) => !r.id || (asked ? undoIsAbout(r.id) : !leftBefore(r.id)));
   const back = undone.filter((r) => !have.has(r.id));
   for (const r of undone) if (r.id) undoneAt.set(r.id, Date.now());
   const all = undone.map((r) => r.id!).filter(Boolean);

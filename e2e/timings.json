@@ -12,6 +12,7 @@
   "delete": 15,
   "e-open-e": 17,
   "e-then-bundle": 14,
+  "e-then-labels": 20,
   "e-then-tick": 11,
   "e-gap": 7,
   "e-repeat": 8,
@@ -162,6 +163,7 @@
   "label-then-open": 48,
   "label-typed-fast": 35,
   "undo-tick": 24,
+  "undo-count-once": 18,
   "undo-clear-once": 22,
   "undo-second-only": 26,
   "undo-unread-next": 40
