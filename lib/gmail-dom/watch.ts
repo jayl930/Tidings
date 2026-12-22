@@ -303,6 +303,12 @@ function gmailLoading(): boolean {
   return !navReady && Date.now() - navAt < LOAD_MS;
 }
 
+/** Asked before Gmail goes on from a list to the bundle clicked meanwhile; false waits. */
+let beforeLeave: (() => boolean) | null = null;
+export function setBeforeLeave(fn: (() => boolean) | null) {
+  beforeLeave = fn;
+}
+
 function pollAfterNav() {
   clearInterval(snapPoll);
   navReady = false;
@@ -450,6 +456,8 @@ function read() {
   if (ready && rowsVisible) readRow = visibleRows()[0] ?? null;
   // Gmail has the list it was loading: on to a bundle clicked meanwhile.
   if (pendingKey() && (ready || !gmailLoading())) {
+    // What left this list's copy leaves Gmail's list first (it calls for a read once done).
+    if (ready && beforeLeave && !beforeLeave()) return;
     flushPending();
     // Its header and place in the panel stay on it: no frame of the list we passed through.
     activeKey.value = keyForHash();
