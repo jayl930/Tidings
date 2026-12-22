@@ -12,12 +12,12 @@
  */
 import { SEL, q, visibleRows } from '../gmail-dom/selectors';
 import { keyOn } from './catalog';
-import { emailOpen, noteClose, notePick, readerRoot, splitPane } from '../gmail-dom/reader';
+import { emailOpen, noteClose, notePick, readerRoot, splitPane, SPLIT_PANE } from '../gmail-dom/reader';
 import { archivingOpen, clickedOnItsWay, keepForUndo, noteArchiving } from '../gmail-dom/paneFreeze';
 import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
-import { labelRow, notePicks, openLabelPicker, openLabelPickerAhead, pickedAhead, picker, pickerClosing, pickerDue, pickerNotDue, pickerShown, pickOnItsWay, type LabelPicks } from './labelPicker';
+import { labelRow, notePicks, onKeyForList, openLabelPicker, openLabelPickerAhead, pickedAhead, picker, pickerClosing, pickerDue, pickerNotDue, pickerShown, pickOnItsWay, type LabelPicks } from './labelPicker';
 import { isGoKey } from './goPrefix';
 import { isTypingTarget } from './typing';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
@@ -252,6 +252,8 @@ const waiting: { key: string; code: string; keyCode: number }[] = [];
 const replays = new WeakSet<Event>();
 let waitTimer = 0;
 const ACTS = new Set(['e', 'd', 'l']);
+/** Gmail's own tick and star: right after an e they went to the email on its way out (QA 2026-12-22, Q253). */
+const MARKS = new Set(['x', 's']);
 /** Right after an e they opened the row still leaving, and it was closed again (QA 2026-12-22, Q222). */
 const OPENS = new Set(['ArrowRight', 'Enter', 'o']);
 /**
@@ -287,7 +289,7 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   if (closes && !nextOnItsWay()) return false;
   const opens = OPENS.has(e.key);
   if (opens && (emailOpen() || nextOnItsWay())) return false;
-  const act = ACTS.has(e.key) || closes || opens;
+  const act = ACTS.has(e.key) || MARKS.has(e.key) || closes || opens;
   if (!act && !MOVES.has(e.key)) return false;
   // A move waits only behind keys already waiting, or a row leaving with the cursor:
   // held ↓ must not wait for each step.
@@ -304,7 +306,7 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
    */
   if (!waiting.length && snapshotUp()) return false;
   // (Gmail's label menu may have the focus then: its box is not where they type.)
-  if ((isTypingTarget(e) && !pick) || (emailOpen() && !next) || (anyRowChecked() && !pick) || inTrashOrSpam() || pickerShown()) return false;
+  if ((isTypingTarget(e) && !pick) || (emailOpen() && !next) || (anyRowChecked() && !pick && !waiting.length) || inTrashOrSpam() || pickerShown()) return false;
   if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return false;
   if (!act && !pick && !next && currentZone() !== 'list') return false;
   waiting.push({ key: e.key, code: e.code, keyCode: e.keyCode });
@@ -313,6 +315,12 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   if (!waitTimer) waitForCursor(Date.now());
   return true;
 }
+
+onKeyForList((e) => {
+  waiting.push({ key: e.key, code: e.code, keyCode: e.keyCode });
+  dbg('key', e.key, '→ waits for the label menu to go');
+  if (!waitTimer) waitForCursor(Date.now());
+});
 
 function waitForCursor(t0: number) {
   waitTimer = window.setTimeout(() => {
@@ -324,7 +332,7 @@ function waitForCursor(t0: number) {
       dbg('key', k.key, '→ the next email is in the pane');
       const ev = new KeyboardEvent('keydown', { key: k.key, code: k.code, bubbles: true, cancelable: true, composed: true });
       replays.add(ev);
-      if (document.body.dispatchEvent(ev)) sendPageKey(k.key, k.code, k.keyCode, false, 'body');
+      if (MARKS.has(k.key) || document.body.dispatchEvent(ev)) sendPageKey(k.key, k.code, k.keyCode, false, 'body');
       if (k.key === 'l') waiting.length = 0; // the picker has the keyboard now
       else if (waiting.length) waitForCursor(Date.now());
       return;
@@ -343,7 +351,7 @@ function waitForCursor(t0: number) {
     if (k.key === 'l') {
       row.focus({ preventScroll: true });
       const picked = pickedAhead();
-      if (!openLabelPicker(row)) pickerNotDue();
+      if (!openLabelPicker(anyRowChecked() ? null : row)) pickerNotDue();
       if (!picked) waiting.length = 0; // the picker has the keyboard now
       else if (waiting.length) waitForCursor(Date.now());
       return;
@@ -356,7 +364,9 @@ function waitForCursor(t0: number) {
     } else {
       const ev = new KeyboardEvent('keydown', { key: k.key, code: k.code, bubbles: true, cancelable: true, composed: true });
       replays.add(ev);
-      row.dispatchEvent(ev);
+      // Gmail's part, for a tick, a star or the rows ticked: it takes only a key with a keyCode.
+      const mark = MARKS.has(k.key);
+      if ((mark || row.dispatchEvent(ev)) && (mark || anyRowChecked())) sendPageKey(k.key, k.code, k.keyCode, false, 'body');
     }
     if (waiting.length) waitForCursor(Date.now());
   }, 20);
@@ -520,7 +530,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (isTypingTarget(e)) return log(e, 'skipped: typing target');
     // Events from inside our panel are the panel's business.
     if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return;
-    log(e, `handling (reader ${readerOpen.value ? 'open' : 'closed'}, split ${splitView.value}, rows ${visibleRows().length})`);
+    // Nothing below is about another key: no need to measure the list for it (z: a whole page styled again, Q252).
+    if (!ARROWS.has(e.key)) return void (zone.peek() === 'panel' && (zone.value = currentZone()));
+    log(e, `handling (reader ${readerOpen.value ? 'open' : 'closed'}, split ${splitView.value})`);
 
     if (e.key === opts.toggleKey && !e.shiftKey && keyOn('collapse')) {
       e.preventDefault();
@@ -598,7 +610,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * - In an open email: ↑ ↓ scroll it, Esc closes it.
    * Never in fields, menus or dialogs, and never in Gmail's sidebar.
    */
-  const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ', '[', ']', 'm', '!']);
+  const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ', '[', ']', 'm', '!', ...MARKS]);
   const onCapture = (e: KeyboardEvent) => {
     if (!CAPTURED.has(e.key) || !(e.isTrusted || replays.has(e)) || keyLayerPaused.value || isGoKey(e) || viewerOpen()) return;
     if (keyWaitsForCursor(e)) {
@@ -608,6 +620,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       return;
     }
     dropWaiting(e);
+    if (MARKS.has(e.key)) return; // Gmail's own
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.isTrusted) fromRow = cursorRow();
     // Gmail's own j / k: it moves its cursor a moment later.
     if ((e.key === 'j' || e.key === 'k') && e.isTrusted && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e)) {
@@ -1016,13 +1029,18 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       return dbg('key z → back on the copy, Gmail was not asked yet');
     }
     const act = e.key === 'e' ? 'archive' : e.key === 'd' || e.key === '#' ? 'delete' : null;
-    // Not under Refresh or a label fill: their copy goes without asking (setBeforeSwap).
-    if (act && onScreen && onScreen !== HOME_KEY && !scanning.peek() && !fillingLabel() && !inTrashOrSpam() && keyOn(act === 'archive' ? 'archiveRow' : 'deleteRow')) {
+    // Not under Refresh or a label fill: their copy goes without asking (setBeforeSwap). A bundle picked during a fill has its own.
+    const copyStays = (scanning.peek() || fillingLabel()) && !(fillingLabel() && pendingKey());
+    if (act && onScreen && onScreen !== HOME_KEY && !copyStays && !inTrashOrSpam() && keyOn(act === 'archive' ? 'archiveRow' : 'deleteRow')) {
       const id = leaveSnapshot();
       if (id) {
         // Opened there just before (a click, →): it goes, so it need not open. The replay ended with that, and it came back (Q214).
+        const reading = !!document.querySelector(SPLIT_PANE) && held.some((k) => isOpening(k) && ('on' in k ? k.on : k.id) === id);
         held = held.filter((k) => !(isOpening(k) && ('on' in k ? k.on : k.id) === id));
         held.push({ act, id, bundle: onScreen });
+        // Reading goes on with the next one, as after any e on an open email: the pane stayed empty (QA 2026-12-22, Q249).
+        const next = reading ? snapshotCursor() : null;
+        if (next) held.push({ act: 'open', id: next });
         return dbg('key', e.key, '→ its row leaves the copy, Gmail does it once the list is in', id);
       }
     }
@@ -1306,7 +1324,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       // e, e, z before the second e has reached Gmail: that one never goes. The z dropped it and undid the first as well (Q198).
       let at = waiting.length - 1;
       // Nor what an → or ← meanwhile was for (e, →, z: the z was lost, the e stood, Q233).
-      while (at >= 0 && (MOVES.has(waiting[at]!.key) || OPENS.has(waiting[at]!.key) || CLOSES.has(waiting[at]!.key))) at--;
+      while (at >= 0 && (MOVES.has(waiting[at]!.key) || MARKS.has(waiting[at]!.key) || OPENS.has(waiting[at]!.key) || CLOSES.has(waiting[at]!.key))) at--;
       if (at >= 0 && waiting[at]!.key !== 'l') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -1315,7 +1333,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       }
     }
     // (Those that wait too, or drop them themselves: onCapture.)
-    if (!['e', 'd', 'l', 'j', 'k', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Escape'].includes(e.key) || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) dropWaiting(e);
+    if (!['e', 'd', 'l', 'x', 's', 'j', 'k', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Escape'].includes(e.key) || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) dropWaiting(e);
   };
   window.addEventListener('keydown', onOtherKey, true);
   window.addEventListener('keydown', onBusy, true);
@@ -1331,8 +1349,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    */
   /** A z is waiting for Gmail to offer Undo. */
   let undoWaits = false;
-  const undoPressed = (early?: { ids: string[]; done: (undone: boolean) => void }) => {
-    const before = undoToast();
+  const undoPressed = (early?: { ids: string[]; done: (undone: boolean) => void }, before = undoToast()) => {
     if (!before) {
       dbg('undo: Gmail offers no Undo, nothing put back');
       return;
@@ -1344,7 +1361,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const here = archiveRemovesRow() ? [] : visibleRows().map((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id'));
     backInWhenGmailAdds([...droppedIds(), ...labelUndoIds()].filter((id) => !here.includes(id)));
     untickOnReturn();
-    void until(() => undoToast() !== before, 2000).then((done) => {
+    // (Not in this frame: Gmail has not had the key yet, and the copy just put up would be measured again.)
+    void new Promise((r) => setTimeout(r, 16)).then(() => until(() => undoToast() !== before, 2000)).then((done) => {
       if (!done) {
         early?.done(false);
         return dbg('undo: Gmail did not undo, nothing put back');
@@ -1396,7 +1414,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       }
       // Back at once, on a copy with the cursor on it: until Gmail had undone it (0.15-0.3s)
       // an e went to the row the cursor was still on, the one below (Q231).
-      undoPressed((!anyRowChecked() && undoIsForLast() && showBackEarly()) || undefined);
+      // (Its toast read first: after the copy it had the whole page styled again, ~60ms in a long bundle, Q252.)
+      const toast = undoToast();
+      undoPressed((!anyRowChecked() && undoIsForLast() && showBackEarly()) || undefined, toast);
     }
   };
   const onUndoClick = (e: MouseEvent) => {

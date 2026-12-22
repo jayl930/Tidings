@@ -196,11 +196,15 @@ export const pickerShown = () => !!picker.peek() && !picker.peek()!.shut;
 /** It closed with something picked that Gmail has not been told yet. */
 export const pickOnItsWay = () => !!picker.peek()?.shut;
 // (→ right after a label picked was lost while Gmail's menu was at work, 2026-12-22, Q234.)
-const WAITS = new Set(['e', 'd', 'l', 'j', 'k', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'Enter', 'o']);
+const WAITS = new Set(['e', 'd', 'l', 'x', 's', 'j', 'k', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'Enter', 'o']);
 const waitsForPick = (e: KeyboardEvent) => WAITS.has(e.key) && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
 
 const inPicker = (e: Event) => e.composedPath().some((n) => n instanceof HTMLElement && n.dataset?.gbLabels !== undefined);
 const pickerHasFocus = () => (document.activeElement as HTMLElement | null)?.dataset?.gbLabels !== undefined;
+
+/** The key layer takes a key for the list that Gmail's hidden menu would have had. */
+let keyForList: ((e: KeyboardEvent) => void) | null = null;
+export const onKeyForList = (fn: typeof keyForList) => void (keyForList = fn);
 
 /**
  * While the picker is open every key the user types is the picker's, and
@@ -227,7 +231,11 @@ export function installPickerGuard(): () => void {
       if (e.key === 'l' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (closing) openLabelPicker(closingRow);
         else labelWhatIsShown();
-      } else reopen = null;
+      } else {
+        reopen = null;
+        // e, → or a move typed while Gmail's menu still had the focus went nowhere (live 2026-12-22, Q251).
+        if (waitsForPick(e)) keyForList?.(e);
+      }
       return;
     }
     if (!picker.peek() || !e.isTrusted) return;

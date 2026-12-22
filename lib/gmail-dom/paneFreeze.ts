@@ -199,7 +199,7 @@ export function watchRowSwitch(): () => void {
     if (!e.isTrusted || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey) return;
     const row = t?.closest?.('div[role="main"] tr.zA');
     // Ticks, stars and the row's own buttons open nothing.
-    if (!row || t!.closest('[role="checkbox"], [role="button"], [data-tooltip], .T-KT, .aXw')) return;
+    if (!row || t!.closest('[role="checkbox"], [role="button"], [data-tooltip], .T-KT, .aXw, li.bqX')) return;
     const from = openId();
     const to = threadOf(row);
     if (!from || !to || from === to) return;

@@ -1,3 +1,4 @@
+import { fillingLabel } from './relabel';
 import { hoverSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 import { scanning } from '../state';
 import { dbg } from '../debug';
@@ -18,7 +19,8 @@ import { pickAt, type Pick } from './inboxScan';
  */
 export function installCopyPick(keep: (p: Pick) => void, leave: (id: string, act: 'archive' | 'delete') => void): () => void {
   const onClick = (e: MouseEvent) => {
-    if (!snapshotUp() || scanning.peek() || !e.isTrusted || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+    // Refresh keeps its own; a label fill doesn't: a click then did nothing, and the e after it took another email (QA 2026-12-22, Q250).
+    if (!snapshotUp() || (scanning.peek() && !fillingLabel()) || !e.isTrusted || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
     const p = pickAt(e);
     if (!p) return;
     e.preventDefault();
