@@ -1506,6 +1506,13 @@ export function watchGmail(onChange?: () => void): () => void {
     release: () => {
       holdSnapshot(false);
       if (heldView.peek()) heldView.value = null;
+      /*
+       * Passed on and back to the bundle Gmail never left (↓↓↓ ↑↑↑): Gmail
+       * draws nothing, so nothing read the page and the last bundle's copy
+       * stayed over the list, clicks going to the rows under it (live
+       * 2026-12-22, Q172: 13s, until a reload). This read takes it down.
+       */
+      rescan();
     },
   });
   let observed: Element | null = null;
