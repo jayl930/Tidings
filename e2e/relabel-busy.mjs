@@ -132,6 +132,27 @@ else {
     if (r.clicks !== '-Work +Work' || !r.d[2].includes('Work')) bad('the Work label was not filled in (3)', r.clicks);
   }
 }
+
+// 4. A bundle picked in the moment the label is off (its menu opens again to put it back):
+// the click was dropped with every other one (QA 2026-12-22, Q266).
+if (!(await openWork())) bad('the fill never started (4)');
+else {
+  const at = await center('Newsletters');
+  const off = await page.waitForFunction(() => (window.__labelClicks || []).join(' ') === '-Work', null, { timeout: 5000, polling: 'raf' }).then(() => true, () => false);
+  if (!off) bad('test setup: never saw the label off');
+  await page.mouse.click(at[0], at[1]);
+  await page.waitForTimeout(100);
+  const soon = { header: await header(), clicks: await page.evaluate(() => (window.__labelClicks || []).join(' ')) };
+  await fillEnds();
+  await page.waitForTimeout(1500);
+  const end = { header: await header(), hash: await page.evaluate(() => decodeURIComponent(location.hash)) };
+  const r = await page.evaluate(() => ({ clicks: (window.__labelClicks || []).join(' '), d: data[2] }));
+  console.log('4. 100ms after the click', JSON.stringify(soon), '| end', JSON.stringify(end), '| label clicks', r.clicks);
+  if (soon.clicks !== '-Work') bad('test setup: the label was back on already');
+  if (soon.header !== 'Newsletters') bad('the bundle picked while the label was off did not show');
+  if (!/label:newsletters/i.test(end.hash) || end.header !== 'Newsletters') bad('Gmail did not go to the bundle picked while the label was off', JSON.stringify(end));
+  if (r.clicks !== '-Work +Work' || !r.d[2].includes('Work')) bad('the Work label was left off (4)', r.clicks);
+}
 console.log(fail ? '' : 'ok', 'errors', JSON.stringify(errs));
 if (errs.length) fail = true;
 await ctx.close();

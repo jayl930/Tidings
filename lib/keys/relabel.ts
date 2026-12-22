@@ -113,8 +113,14 @@ export const swappingLabel = () => swapping;
  * a click then is dropped rather than risk it.
  */
 const SHIELD = ['pointerdown', 'mousedown', 'mouseup', 'click'];
+/*
+ * Not one on a bundle in the panel: it shows at once and Gmail goes there
+ * after the fill anyway (pauseNav). It was dropped too, and the click did
+ * nothing (QA 2026-12-22, Q266).
+ */
+const onBundle = (e: Event) => e.composedPath().some((n) => n instanceof HTMLElement && n.classList.contains('bun') && n.dataset.key !== undefined);
 const shield = (e: Event) => {
-  if (!e.isTrusted) return;
+  if (!e.isTrusted || onBundle(e)) return;
   e.preventDefault();
   e.stopImmediatePropagation();
 };

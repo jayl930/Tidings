@@ -23,7 +23,7 @@ import { forgetListDrift, noteListDrift } from './listDrift';
 import { noteKeptEmail } from './keptEmail';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
-import { bundleQuery, endPreview, flushPending, go, goAgain, labelTerm, listWidened, noteWidened, ownHashChange, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
+import { bundleQuery, endPreview, flushPending, go, goAgain, goFirst, labelTerm, listWidened, noteWidened, ownHashChange, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
 import { activeKey, allKey, bundles, heldView, inboxRows, inboxSeenAt, inboxTotal, inboxUnread, liveCounts, prefs, railOverride, readerOpen, scanning, settings, splitView } from '../state';
 import { HOME_KEY, NO_LABEL_KEY, type IncludedThread, type RowData } from '../bundles/group';
 
@@ -812,14 +812,15 @@ function holdPane(ids: string[]) {
 function researchOnce(key: string, ids: string[], reopen = false) {
   const tag = key + '|' + ids.map((id) => id + '@' + undoneAt.get(id)).join(',');
   if (researched.has(tag)) return dbg('undo: already searched again for these');
-  if (headedElsewhere(key)) return dbg('undo: on the way to another bundle');
+  const b = bundles.peek().find((x) => x.key === key);
+  const h = b && searchHash(b.query);
+  const again = h && listHash() === h ? h + '+' : h;
+  if (headedElsewhere(key)) return dbg('undo: on the way to another bundle', again && goFirst(key, again) ? 'once this one is searched again' : '');
   // Reading in the right split, whoever asks: the email stays and opens again after.
   reopen ||= backEarly === 'reading' || (!!shownEmailPane() && !!splitPane());
   stopBackInWatch();
   researched.add(tag);
-  const b = bundles.peek().find((x) => x.key === key);
-  if (!b) return;
-  const h = searchHash(b.query);
+  if (!again) return;
   dbg('undo: search again for', ids.length, 'conversation(s) back from Undo');
   // The snapshot shows them back at once, in their places, while Gmail searches.
   // Up already when z came before Gmail's Undo (showBackEarly).
@@ -837,7 +838,7 @@ function researchOnce(key: string, ids: string[], reopen = false) {
       snapshotHereOnce();
     }
   }
-  go(listHash() === h ? h + '+' : h);
+  go(again);
 }
 
 /*
