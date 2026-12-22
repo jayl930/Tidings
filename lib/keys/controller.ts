@@ -16,8 +16,9 @@ import { emailOpen, noteClose, notePick, readerRoot, splitPane } from '../gmail-
 import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
-import { openLabelPicker, openLabelPickerAhead, picker, pickerClosing } from './labelPicker';
+import { openLabelPicker, openLabelPickerAhead, picker, pickerClosing, pickerDue, pickerNotDue } from './labelPicker';
 import { isGoKey } from './goPrefix';
+import { isTypingTarget } from './typing';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
 import { holdReaderFocus, installReaderHold } from './readerHold';
 import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, moveOnOnceEmpty, noteListAction, until, untickOnReturn } from './bundleArchive';
@@ -37,28 +38,12 @@ import { installStaleFocusGuard } from './staleFocus';
 import { installJumpGlide } from './jumpGlide';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, undoLabelChange, undoToast } from '../gmail-dom/watch';
+import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, undoLabelChange, undoOnItsWay, undoToast, UNDO_OFFER_MS } from '../gmail-dom/watch';
 import { cursorTo, pressBox } from '../gmail-dom/cursor';
 import { isTicked } from '../gmail-dom/quietTick';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
 import { activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
 import type { Bundle } from '../bundles/group';
-
-const TYPING_ROLES = new Set(['textbox', 'combobox', 'searchbox', 'menu', 'menuitem', 'spinbutton', 'slider']);
-
-export function isTypingTarget(e: Event): boolean {
-  for (const n of e.composedPath()) {
-    if (!(n instanceof HTMLElement)) continue;
-    const tag = n.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || n.isContentEditable) return true;
-    const role = n.getAttribute('role');
-    if (role && (TYPING_ROLES.has(role) || role === 'dialog' || role === 'alertdialog')) return true;
-    // Gmail's reply box under the open email (div.M9), its buttons too: ↓ from the last line moves focus to its
-    // "…" (trimmed content) button, and ← there closed the email with the reply half written (live 2026-12-18, Q49).
-    if (n.classList.contains('M9')) return true;
-  }
-  return false;
-}
 
 /**
  * The scrollable area of the open email: the nearest scrolling ancestor of its
@@ -281,6 +266,7 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return false;
   if (!act && currentZone() !== 'list') return false;
   waiting.push({ key: e.key, code: e.code, keyCode: e.keyCode });
+  if (e.key === 'l') pickerDue(() => (waiting.length = 0));
   dbg('key', e.key, '→ waits for Gmail cursor to move on');
   if (!waitTimer) waitForCursor(Date.now());
   return true;
@@ -289,18 +275,19 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
 function waitForCursor(t0: number) {
   waitTimer = window.setTimeout(() => {
     waitTimer = 0;
-    if (!waiting.length) return;
+    if (!waiting.length) return pickerNotDue();
     const row = cursorMovingOn() || gmailCursorPending() ? null : cursorRow();
     if (!row) {
       if (Date.now() - t0 < 1600) return waitForCursor(t0);
       waiting.length = 0;
+      pickerNotDue();
       return;
     }
     const k = waiting.shift()!;
     dbg('key', k.key, '→ Gmail cursor moved on, now', row.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? '');
     if (k.key === 'l') {
       row.focus({ preventScroll: true });
-      openLabelPicker(row);
+      if (!openLabelPicker(row)) pickerNotDue();
       waiting.length = 0; // the picker has the keyboard now
       return;
     }
@@ -607,13 +594,14 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         const later = window.setInterval(() => {
           if (snapshotUp() && Date.now() - t0 < 3000) return;
           clearInterval(later);
-          if (snapshotUp() || picker.peek() || popupOpen()) return;
-          if (emailOpen() || anyRowChecked()) openLabelPicker(null);
-          else {
-            const r = ensureCursorRow();
-            if (r) openLabelPicker(r);
+          if (picker.peek()) return;
+          if (!snapshotUp() && !popupOpen()) {
+            const r = emailOpen() || anyRowChecked() ? null : ensureCursorRow();
+            if (openLabelPicker(r)) return;
           }
+          pickerNotDue();
         }, 50);
+        pickerDue(() => clearInterval(later));
         return;
       }
       const open = emailOpen();
@@ -1219,6 +1207,21 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   };
   const onUndoKey = (e: KeyboardEvent) => {
     if (e.key === 'z' && e.isTrusted && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !isTypingTarget(e)) {
+      const come = undoOnItsWay();
+      if (leaving || come) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        dbg('key z → waits for Gmail to offer Undo');
+        void (async () => {
+          await until(() => !leaving, 3000);
+          const offered = come ?? undoOnItsWay();
+          // None came: the one on screen is for something before it, never that one.
+          if ((offered && !(await until(offered, UNDO_OFFER_MS))) || !undoToast() || labelToastHidden()) return dbg('undo: Gmail offers no Undo, nothing put back');
+          undoPressed();
+          sendPageKey('z', 'KeyZ', 90, false, 'body');
+        })();
+        return;
+      }
       // The toast on offer is a label fill's, hidden: its Undo would take the label off again.
       if (labelToastHidden()) {
         e.preventDefault();

@@ -10,7 +10,7 @@
 import { effect } from '@preact/signals';
 import { bundlesOn, setBundlesOn } from '../../lib/onoff';
 import { gmailIsDark } from '../../lib/gmail-dom/theme';
-import { isTypingTarget } from '../../lib/keys/controller';
+import { isTypingTarget } from '../../lib/keys/typing';
 import { BOOT_BUTTON_ATTR, installOnOffStyle, makeOnOffButton, onOffAnchor, paintOnOff } from './onOffLook';
 
 /** Shift+\ flips bundles on and off (\ alone collapses the panel). */

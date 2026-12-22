@@ -139,8 +139,9 @@ export function LabelPicker() {
   }, [p?.labels, q]);
 
   // Enter typed before the labels were there: it goes on what it means then.
+  // Before anything else can happen: an Esc right behind it closed the picker with nothing done.
   const enter = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) enter.current = false;
     if (!p?.labels || !enter.current) return;
     enter.current = false;
