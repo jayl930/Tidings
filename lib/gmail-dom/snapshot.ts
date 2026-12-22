@@ -704,6 +704,7 @@ export function showSnapshot(
     const was = new Set(shownLast);
     all = all.filter((id) => was.has(id) || !!pick(id));
   }
+  if (left.size) all = all.filter((id) => !left.has(id));
   const ids = all.slice(0, MAX_ROWS);
   const clones = ids.map(pick);
   // A gap in the middle would show a list that jumps on swap; better none at all.
@@ -969,7 +970,7 @@ export function freezeList(key: string, hash: string, search: boolean, ours = tr
 export function moveSnapshotCursor(key: string) {
   const dir = key === 'ArrowDown' || key === 'j' ? 1 : key === 'ArrowUp' || key === 'k' ? -1 : 0;
   if (!dir || !overlay || overlay.classList.contains('gbh-snap')) return;
-  const rows = [...overlay.querySelectorAll<HTMLElement>('tr.zA')];
+  const rows = copyRows();
   const i = rows.findIndex((r) => r.classList.contains('btb'));
   const next = rows[Math.max(0, Math.min(rows.length - 1, (i < 0 ? 0 : i) + dir))];
   if (!next || next === rows[i]) return;
@@ -984,7 +985,7 @@ export function moveSnapshotCursor(key: string) {
  */
 export function pickOnSnapshot(id: string | null, act: 'open' | 'tick' | 'star') {
   if (!overlay) return;
-  const rows = [...overlay.querySelectorAll<HTMLElement>('tr.zA')];
+  const rows = copyRows();
   const row = rows.find((r) => (id ? rowId(r) === id : r.classList.contains('btb')));
   if (!row) return;
   for (const r of rows) r.classList.toggle('btb', r === row);
@@ -994,6 +995,80 @@ export function pickOnSnapshot(id: string | null, act: 'open' | 'tick' | 'star')
     box?.setAttribute('aria-checked', String(on));
     box?.classList.toggle('T-Jo-Jp', on);
   } else if (act === 'star') row.querySelector('td.apU .T-KT')?.classList.toggle('T-KT-Jp');
+}
+
+const copyRows = () => [...(overlay?.querySelectorAll<HTMLElement>('tr.zA') ?? [])].filter((r) => !r.dataset.gbLeft);
+
+/** The conversation the copy's cursor is on. */
+export function snapshotCursor(): string | null {
+  const r = copyRows().find((x) => x.classList.contains('btb'));
+  return r ? rowId(r) : null;
+}
+
+/*
+ * e or d on the copy: its row leaves at once, as in Gmail's list, and Gmail
+ * archives it once that list is in (controller). `left` keeps it out of a copy
+ * made anew meanwhile, until Gmail has done it.
+ */
+const left = new Set<string>();
+/** Where each one was, and how to end its motion now. */
+const places = new Map<string, { row: HTMLElement; at: Element | null; body: Element; end: () => void }>();
+/** The cursor's row leaves the copy; its id, or null when it can't (rows ticked, its last one, Home's sections). */
+export function leaveSnapshot(): string | null {
+  if (!overlay || overlay.classList.contains('gbh-snap')) return null;
+  const rows = copyRows();
+  const i = rows.findIndex((r) => r.classList.contains('btb'));
+  const row = rows[i];
+  const id = row && rowId(row);
+  if (!row || !id || rows.length < 2 || rows.some((r) => r.classList.contains('x7'))) return null;
+  row.classList.remove('btb');
+  (rows[i + 1] ?? rows[i - 1])!.classList.add('btb');
+  left.add(id);
+  row.dataset.gbLeft = '1';
+  const below = rows.slice(i + 1);
+  const h = below[0] ? below[0].getBoundingClientRect().top - row.getBoundingClientRect().top : 0;
+  let anims: Animation[] = [];
+  const end = () => {
+    row.remove();
+    for (const a of anims) a.cancel();
+  };
+  places.set(id, { row, at: rows[i + 1] ?? null, body: row.parentElement!, end });
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) end();
+  else {
+    // As a row leaving Gmail's list (lib/keys/rowOut): it fades aside, the rows below close up in the same motion.
+    // Two quick ones add up: each takes off only its own share when it ends.
+    anims = [
+      row.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(32px)' }], { duration: 170, easing: 'ease', fill: 'forwards' }),
+      ...below.map((r) => r.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-h}px)` }], { duration: MAKE_ROOM, delay: 50, easing: 'cubic-bezier(.2,0,0,1)', fill: 'both', composite: 'add' })),
+    ];
+    // Not once it came back meanwhile (z).
+    setTimeout(() => row.dataset.gbLeft && end(), MAKE_ROOM + 60);
+  }
+  return id;
+}
+/** Gmail has taken these out itself by now, or they stay after all. */
+export function leftDone(ids: string[]) {
+  for (const id of ids) {
+    left.delete(id);
+    places.delete(id);
+  }
+}
+/** z before Gmail was asked: the row comes back into the copy, with the cursor. */
+export function returnToSnapshot(id: string) {
+  const p = places.get(id);
+  leftDone([id]);
+  if (!p || !overlay?.contains(p.body)) return;
+  p.end();
+  delete p.row.dataset.gbLeft;
+  for (const r of copyRows()) r.classList.remove('btb');
+  p.body.insertBefore(p.row, p.at && p.at.parentElement === p.body ? p.at : null);
+  p.row.classList.add('btb');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const rows = copyRows();
+  const h = p.row.getBoundingClientRect().height;
+  const easing = 'cubic-bezier(.2,0,0,1)';
+  p.row.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: BACK_IN, delay: 60, easing, fill: 'backwards' });
+  for (const r of rows.slice(rows.indexOf(p.row) + 1)) r.animate([{ transform: `translateY(${-h}px)` }, { transform: 'translateY(0)' }], { duration: MAKE_ROOM, easing, composite: 'add' });
 }
 
 /** Take the snapshot down; `swapped` when Gmail's real list is there. */

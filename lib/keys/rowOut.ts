@@ -466,6 +466,8 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     table.append(tb);
     ghost.append(table);
     keepThemeVars(ghost);
+    // Under a copy of the list the row left the copy already (e there): not a second time, over it.
+    if (document.body.classList.contains('gb-snap')) ghost.style.visibility = 'hidden';
     document.body.append(ghost);
     // Already gliding (CLOSE_AT): they go on from where they are now. The
     // list end may have pulled the scroll back (endPull): every row came down by that.

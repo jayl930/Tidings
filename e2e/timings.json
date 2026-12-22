@@ -124,5 +124,7 @@
   "quick-archive-on-entry": 22,
   "quick-two-bundles": 18,
   "undo-same-bundle": 20,
+  "copy-row-keys": 75,
+  "d-ticked": 25,
   "undo-tick": 24
 }
