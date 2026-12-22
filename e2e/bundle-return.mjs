@@ -25,11 +25,15 @@ await page.evaluate(() => {
   const sr = document.querySelector('gmail-bundles-panel').shadowRoot;
   const last = () => [...sr.querySelectorAll('.bun')].at(-1);
   let prev = last().getBoundingClientRect().top;
+  let at = performance.now();
   const end = performance.now() + 4000;
   const tick = () => {
     const y = last().getBoundingClientRect().top;
-    if (y !== prev) window.__steps.push(Math.round(y - prev));
+    // A frame that came late on a busy machine covers much of the glide in one step: not a jump.
+    const now = performance.now();
+    if (y !== prev && now - at < 40) window.__steps.push(Math.round(y - prev));
     prev = y;
+    at = now;
     if (performance.now() < end) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

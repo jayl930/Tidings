@@ -1,6 +1,7 @@
 // The user's own action takes every mail out of the bundle on screen: every
 // row ticked in No label, l, a label on (Jay 2026-12-22, Q167); every row
-// ticked, then Gmail's own e; l and the label off on a bundle's last mail.
+// ticked, then Gmail's own e; l and the label off on a bundle's last
+// mail; the Archive button on its row.
 // The bundle was gone from the panel with nothing lit and focus on nothing,
 // and the next down arrow went to Gmail, which slid its own sidebar out over
 // ours. Now it goes on to the next bundle, as e on a whole bundle does. With
@@ -22,7 +23,7 @@ async function run(name, { bundle, advance = true, all, act, undo }) {
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(name + ': ' + e));
   await page.addInitScript(() => {
-    for (const [k, v] of [['fake-label-menu', '1'], ['fake-label-out-ms', '900'], ['fake-more-plain', '6']]) localStorage.setItem(k, v);
+    for (const [k, v] of [['fake-label-menu', '1'], ['fake-label-out-ms', '900'], ['fake-more-plain', '6'], ['fake-row-buttons', '1']]) localStorage.setItem(k, v);
     window.__toGmail = [];
     document.addEventListener('keydown', (e) => e.isTrusted && e.key.startsWith('Arrow') && e.target === document.body && window.__toGmail.push(e.key), true);
   });
@@ -42,6 +43,13 @@ async function run(name, { bundle, advance = true, all, act, undo }) {
   if (all) await page.evaluate(() => { for (const r of document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')) if (r.offsetParent) r.querySelector('[role=checkbox]').setAttribute('aria-checked', 'true'); });
   await page.waitForTimeout(200);
   if (act === 'e') await page.keyboard.press('e');
+  else if (act === 'button') {
+    const at = await page.evaluate(() => { const b = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].find((r) => r.offsetParent).querySelector('li.brq').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
+    await page.mouse.click(...at);
+    await page.waitForTimeout(600);
+    const soon = await state();
+    if (soon.on === bundle) console.log(`FAIL ${name}: still there 0.6s after the click`);
+  }
   else {
     await page.keyboard.press('l');
     await page.waitForTimeout(700);
@@ -86,6 +94,7 @@ await Promise.all([
 await Promise.all([
   run('all ticked, e', { bundle: 'Acme', all: true, act: 'e', undo: true }),
   run('all ticked, e, then down', { bundle: 'Newsletters', all: true, act: 'e' }),
+  run('last mail, its row button', { bundle: 'Acme', act: 'button', undo: true }),
   run('last mail, label off', { bundle: 'Receipts', act: 'receipts', undo: true }),
 ]);
 console.log('errors', JSON.stringify(errs));
