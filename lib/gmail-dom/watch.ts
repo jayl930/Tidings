@@ -432,7 +432,7 @@ function read() {
       }
       if (key === NO_LABEL_KEY && !open && (rowsVisible || gmailSaysNoResults())) catchUpNoLabel();
       if (key === NO_LABEL_KEY && !open && rowsVisible) fixLabelledInNoLabel();
-      if (!open && (rowsVisible || gmailSaysNoResults())) includeMissed(key);
+      if (!open && (rowsVisible || gmailSaysNoResults()) && !headedElsewhere(key)) includeMissed(key);
       // Otherwise Gmail is still loading: keep the last counts.
     }
     if (rowsVisible && (!key || key === HOME_KEY) && !isInboxView() && !isInboxSearch()) trackInboxChips();
@@ -525,6 +525,13 @@ function setLive(key: string, rows: { unread: boolean }[]) {
 
 
 const includeTried = new Set<string>();
+
+/*
+ * The user already picked another bundle, and it waits for Gmail to bring
+ * this one's list. A search of our own for this list now won over it: click A,
+ * click B, and A came back for good (2026-12-22, Q181). The next visit does it.
+ */
+const headedElsewhere = (key: string) => !!heldView.peek() && heldView.peek()!.key !== key;
 
 /*
  * The inbox showed conversations with this label that the bundle search did
@@ -745,6 +752,7 @@ const researched = new Set<string>();
 function researchOnce(key: string, ids: string[], reopen = false) {
   const tag = key + '|' + ids.map((id) => id + '@' + undoneAt.get(id)).join(',');
   if (researched.has(tag)) return dbg('undo: already searched again for these');
+  if (headedElsewhere(key)) return dbg('undo: on the way to another bundle');
   // Reading in the right split, whoever asks: the email stays and opens again after.
   reopen ||= !!shownEmailPane() && !!splitPane();
   stopBackInWatch();
