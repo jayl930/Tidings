@@ -40,7 +40,7 @@ import { installJumpGlide } from './jumpGlide';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
 import { bringBackAfterUndo, closeReturning, returningShown, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, showBackEarly, undoLabelChange, undoToast } from '../gmail-dom/watch';
-import { UNDO_OFFER_MS, noteUndone, undoIsForLast, undoOnItsWay } from '../gmail-dom/undoOffer';
+import { UNDO_OFFER_MS, noteUndone, undoIsForLast, undoAskedAt, undoOnItsWay } from '../gmail-dom/undoOffer';
 import { cursorTo, pressBox, stepCursor, stepOffLeaving } from '../gmail-dom/cursor';
 import { isTicked } from '../gmail-dom/quietTick';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
@@ -498,6 +498,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   const stopReplyDrafts = trackReplyDrafts();
   setOnMissed(fillLabel);
   const seen = new WeakSet<Event>();
+  /** The cursor's row as an arrow was pressed, before Gmail had the key. */
+  let fromRow: HTMLElement | null = null;
   const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', opts.toggleKey]);
   const log = (e: KeyboardEvent, what: string) => {
     if (ARROWS.has(e.key)) dbg('key', e.key, '→', what, '| target:', describeTarget(e), '| zone:', zone.peek());
@@ -509,7 +511,11 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (!e.isTrusted || isGoKey(e)) return;
     if (keyLayerPaused.value) return log(e, 'skipped: probe running');
     if (viewerOpen()) return log(e, "skipped: Gmail's attachment viewer");
-    if (e.defaultPrevented) return log(e, 'skipped: Gmail handled it');
+    if (e.defaultPrevented) {
+      // ↑ ↓ with the focus on a row are Gmail's own: they stop on a row archived a moment ago, that nobody sees (e, ↑ 0.8s later: ↑ lost, live 2026-12-22, Q246).
+      if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !emailOpen() && e.target instanceof Element && e.target.closest('tr.zA')) stepOffLeaving(fromRow, e.key === 'ArrowDown' ? 1 : -1);
+      return log(e, 'skipped: Gmail handled it');
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (isTypingTarget(e)) return log(e, 'skipped: typing target');
     // Events from inside our panel are the panel's business.
@@ -602,6 +608,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       return;
     }
     dropWaiting(e);
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.isTrusted) fromRow = cursorRow();
     // Gmail's own j / k: it moves its cursor a moment later.
     if ((e.key === 'j' || e.key === 'k') && e.isTrusted && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e)) {
       if (!emailOpen()) noteCursorMove();
@@ -1367,8 +1374,11 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         void (async () => {
           await until(() => !leaving, 3000);
           const offered = come ?? undoOnItsWay();
+          const about = undoAskedAt();
           // None came: the one on screen is for something before it, never that one.
-          if ((offered && !(await until(offered, UNDO_OFFER_MS))) || !undoToast() || labelToastHidden()) {
+          // Nor for something done since: z, another bundle at once (Gmail then never
+          // offers it) and an e there, and z took that e back 2s later (QA 2026-12-22, Q245).
+          if ((offered && !(await until(offered, UNDO_OFFER_MS))) || undoAskedAt() !== about || !undoToast() || labelToastHidden()) {
             early?.done(false);
             return dbg('undo: Gmail offers no Undo, nothing put back');
           }

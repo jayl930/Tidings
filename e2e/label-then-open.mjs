@@ -3,14 +3,16 @@
 // (all 2026-12-22): → was lost (Q234), opened the email just taken out when the
 // bundle had only just been clicked (Q239), and right after e the label was not
 // taken off at all while the picker said so (Q236), or went from the archived
-// email too when Gmail keeps that one ticked (Q240).
+// email too when Gmail keeps that one ticked (Q240). l, z, l: the second one put
+// the label on (Q241). l l on a copy: the second waited
+// ~1s for Gmail's menu, 1 run in 3 (Q242).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
 const errs = [];
-const FAKE = { 'fake-split': 1, 'fake-split-read': 1, 'fake-label-menu': 1, 'fake-more-news': 30, 'fake-keep-place': 1, 'fake-late-out': 1700, 'fake-label-out-ms': 900, 'fake-label-toast-ms': 250, 'fake-route-delay': 1700 };
-async function run(name, { back = false, e = false, gap = 50, late = 1700 }) {
+const FAKE = { 'fake-split': 1, 'fake-split-read': 1, 'fake-label-menu': 1, 'fake-more-news': 30, 'fake-keep-place': 1, 'fake-late-out': 1700, 'fake-label-out-ms': 900, 'fake-label-toast-ms': 250, 'fake-route-delay': 1700, 'fake-undo-offer-ms': 900, 'fake-undo-toast-late': 300 };
+async function run(name, { back = false, e = false, first = '', gap = 50, late = 1700 }) {
   const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
   closeWelcome(ctx);
   await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fixture }));
@@ -35,12 +37,17 @@ async function run(name, { back = false, e = false, gap = 50, late = 1700 }) {
     await bundle('Newsletters');
     await page.waitForTimeout(200);
   } else await page.waitForTimeout(500);
-  const was = await state(), at = was.ids.indexOf(was.cur), n = e ? 2 : 1;
+  const was = await state(), at = was.ids.indexOf(was.cur), n = e || first === 'l' ? 2 : 1;
   if (e) { await page.keyboard.press('e'); await page.waitForTimeout(gap); }
-  await page.keyboard.press('l');
-  await page.waitForTimeout(60);
-  await page.keyboard.type('newsl', { delay: 15 });
-  for (const k of ['Enter', 'Escape']) { await page.waitForTimeout(40); await page.keyboard.press(k); }
+  const offLabel = async () => {
+    await page.keyboard.press('l');
+    await page.waitForTimeout(60);
+    await page.keyboard.type('newsl', { delay: 15 });
+    for (const k of ['Enter', 'Escape']) { await page.waitForTimeout(40); await page.keyboard.press(k); }
+  };
+  if (first) { await offLabel(); await page.waitForTimeout(100); }
+  if (first === 'lz') { await page.keyboard.press('z'); await page.waitForTimeout(200); }
+  await offLabel();
   await page.waitForTimeout(50);
   await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(5500);
@@ -57,5 +64,6 @@ async function run(name, { back = false, e = false, gap = 50, late = 1700 }) {
 }
 await Promise.all([run('l →', {}), run('back, l →', { back: true }), run('e l →', { e: true, gap: 50 })]);
 await Promise.all([run('e l → a little later', { e: true, gap: 90 }), run('e l →, Gmail keeps the row', { e: true, gap: 300, late: 600000 })]);
+await Promise.all([run('l z l →', { first: 'lz' }), run('back, l l →', { back: true, first: 'l' })]);
 console.log('errors', JSON.stringify(errs));
 process.exit(0);

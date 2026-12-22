@@ -52,7 +52,7 @@ export function stepOffLeaving(from: HTMLElement | null, dir: 1 | -1) {
   stepping?.stop();
   const list = from?.parentElement;
   if (!list || ![...list.children].some((r) => r !== from && r.matches('tr.zA[data-gb-out]'))) return;
-  const mo = new MutationObserver(() => {
+  const land = () => {
     const at = [...list.children].find((r) => r !== from && r.matches('tr.zA.btb'));
     if (!at) return;
     stop();
@@ -61,7 +61,8 @@ export function stepOffLeaving(from: HTMLElement | null, dir: 1 | -1) {
     const i = rows.indexOf(at);
     if (rows[i + dir]) stepCursor(dir);
     else if (rows[i - dir]) stepCursor(dir > 0 ? -1 : 1);
-  });
+  };
+  const mo = new MutationObserver(land);
   const timer = setTimeout(() => stop(), 2500);
   const stop = () => {
     clearTimeout(timer);
@@ -70,6 +71,7 @@ export function stepOffLeaving(from: HTMLElement | null, dir: 1 | -1) {
   };
   const me = (stepping = { stop });
   mo.observe(list, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  land(); // there already
 }
 
 /** The tick is on its way out (see `apart`). */
