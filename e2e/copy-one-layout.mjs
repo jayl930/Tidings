@@ -1,0 +1,42 @@
+// z right after e builds the copy of the list. It read the page, changed it,
+// read it again, five times: in real Gmail each read after a change is ~80ms
+// of style and layout, and the page stood still for 0.35s before the email
+// came back (live 2026-12-22, Q199). Reads first, then the changes: styled
+// anew once for the reads, not again for each part of the copy.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
+const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
+const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
+closeWelcome(ctx);
+await ctx.route('https://mail.google.com/**', r => r.fulfill({ contentType: 'text/html', body: fixture }));
+const page = await ctx.newPage();
+const errs = []; page.on('pageerror', e => errs.push(String(e)));
+await page.addInitScript(() => { for (const [k, v] of Object.entries({ 'fake-more-news': 40, 'fake-route-delay': 1200, 'fake-route-hold': 300, 'fake-undo-offer-ms': 1200 })) localStorage.setItem(k, String(v)); });
+await page.goto('https://mail.google.com/mail/u/0/#inbox');
+await page.waitForTimeout(5000);
+await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
+await page.waitForTimeout(3000);
+for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(150); }
+const cdp = await ctx.newCDPSession(page);
+const ev = []; cdp.on('Tracing.dataCollected', d => ev.push(...d.value));
+for (let k = 0; k < 2; k++) {
+  ev.length = 0;
+  await page.keyboard.press('e');
+  await page.waitForTimeout(700);
+  await cdp.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'devtools.timeline' });
+  await page.keyboard.press('z');
+  await page.waitForTimeout(250);
+  const copy = await page.evaluate(() => !!document.getElementById('gb-snap'));
+  const done = new Promise(r => cdp.once('Tracing.tracingComplete', r));
+  await cdp.send('Tracing.end');
+  await done;
+  const keys = ev.filter(e => e.name === 'EventDispatch' && e.args?.data?.type === 'keydown').sort((a, b) => (b.dur ?? 0) - (a.dur ?? 0));
+  const styles = keys[0] ? ev.filter(e => e.name === 'UpdateLayoutTree' && e.ts >= keys[0].ts && e.ts <= keys[0].ts + keys[0].dur).length : -1;
+  console.log(`z ${k + 1}: copy up ${copy} | styled inside the key ${styles} times`);
+  if (!copy || styles < 0) console.log('FAIL no copy, or no key in the trace: the test proves nothing');
+  if (styles > 1) console.log('FAIL the page is styled anew more than once before the copy shows');
+  await page.waitForTimeout(4500);
+}
+console.log('errors', JSON.stringify(errs));
+await ctx.close(); process.exit(0);

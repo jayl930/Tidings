@@ -531,7 +531,15 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   // panel kept the old theme (dark text on dark, or light on light) until the
   // next click in Gmail (live 2026-12-20).
   let themeFrame = 0;
-  const themeWatch = new MutationObserver(() => {
+  // Our own classes on the body come and go with every copy of the list. They
+  // say nothing about Gmail's theme, and looking anyway laid the page out once
+  // more in the very frame the copy shows (50ms live, 2026-12-22, Q199).
+  const gmailClasses = () => [...document.body.classList].filter((c) => !c.startsWith('gb-')).join(' ');
+  let bodyClasses = gmailClasses();
+  const themeWatch = new MutationObserver((ms) => {
+    const was = bodyClasses;
+    bodyClasses = gmailClasses();
+    if (bodyClasses === was && ms.every((m) => m.target === document.body)) return;
     if (themeFrame) return;
     themeFrame = requestAnimationFrame(() => {
       themeFrame = 0;

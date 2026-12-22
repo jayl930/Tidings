@@ -95,18 +95,19 @@ export function noteMainBox() {
  * toolbar sliding in left of its rows (live 2026-12-19, Q87).
  */
 function followMain(root: HTMLElement, frame: Frame) {
-  const step = () => {
+  // The first step on the place showSnapshot just read: no second layout (Q199).
+  const step = (first?: boolean) => {
     if (overlay !== root) return;
-    const m = document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
+    const m = first === true ? null : document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
     const r = m?.getBoundingClientRect();
     if (r && r.height > 0) mainLeft = r.left;
     const dx = frame.mainLeft === undefined || mainLeft === null ? 0 : Math.round(mainLeft - frame.mainLeft);
     const t = dx ? `${dx}px 0` : '';
     if (root.style.translate !== t) root.style.translate = t;
     if (bar && bar.style.translate !== t) bar.style.translate = t;
-    requestAnimationFrame(step);
+    requestAnimationFrame(() => step());
   };
-  step();
+  step(true);
 }
 let gmailFrame: Frame | null = null;
 /*
@@ -736,6 +737,18 @@ export function showSnapshot(
   // date, so do the same or the rows reshuffle when the real ones swap in.
   if (key !== HOME_KEY) rows = byDate(rows);
   installStyle();
+  /*
+   * All that is read off the page comes first, then the copy goes in. Each
+   * read after a change has the browser style and lay out Gmail's page again,
+   * ~80ms live: five of them held the page for 0.35s, and the email z brings
+   * back came that much later (live 2026-12-22, Q199).
+   */
+  // Beside an open email (a frame taken here, snapshotHereOnce) the toolbar is
+  // copied as it is too: the saved one is the full-width list's, and Undo while
+  // reading showed the email's actions in the list's column, the Select box
+  // 200px to the right, for the whole search (QA Q81, live 2026-12-19).
+  const newBar = (opts.liveBar || once ? liveToolbarCopy() : null) ?? toolbarCopy(ids.length, all.length);
+  const hovered = !!mouse && visibleRows().some((r) => r.classList.contains('aqw'));
   // Rebuild the chain of containers Gmail's row styles depend on, classes only.
   const root = document.createElement('div');
   root.id = 'gb-snap';
@@ -856,13 +869,16 @@ export function showSnapshot(
   Object.assign(root.style, { left: `${frame.left}px`, top: `${top}px`, width: `${frame.width}px`, height: `${Math.max(0, bottom - top)}px` });
   if (opts.rise) root.classList.add('rise');
   keepThemeVars(root);
-  document.body.append(root);
+  document.body.append(...(newBar ? [root, newBar] : [root]));
+  document.body.classList.add('gb-snap');
   if (around) {
     // Gmail's boxes above the rows came along: the copy starts higher, its table where the list's is.
     const t = root.querySelector('table');
     const up = t ? t.getBoundingClientRect().top - (parseFloat(getComputedStyle(t).marginTop) || 0) - frame.top : 0;
     if (up > 0.5) Object.assign(root.style, { top: `${top - up}px`, height: `${Math.max(0, bottom - top + up)}px` });
   }
+  // Read with the rows' places below, before either is written.
+  const room = backRows.length && keepUntil ? -Math.round(backRows[0]!.getBoundingClientRect().height) : null;
   if (scrolled) {
     // The copy's rows where Gmail's stood: a row above the one coming back (rows below it are about to glide).
     const firstBack = backRows[0] ? [...tbody.children].indexOf(backRows[0]) : Infinity;
@@ -875,20 +891,14 @@ export function showSnapshot(
     if (Math.abs(dy) > 0.5) root.querySelector<HTMLElement>('table')?.style.setProperty('transform', `translateY(${Math.round(dy)}px)`);
   }
   // Measured before the first paint, so the rows below start where they were.
-  if (backRows.length && keepUntil) root.style.setProperty('--gb-room', `${-Math.round(backRows[0]!.getBoundingClientRect().height)}px`);
-  // Beside an open email (a frame taken here, snapshotHereOnce) the toolbar is
-  // copied as it is too: the saved one is the full-width list's, and Undo while
-  // reading showed the email's actions in the list's column, the Select box
-  // 200px to the right, for the whole search (QA Q81, live 2026-12-19).
-  bar = (opts.liveBar || once ? liveToolbarCopy() : null) ?? toolbarCopy(ids.length, all.length);
-  if (bar) document.body.append(bar);
-  document.body.classList.add('gb-snap');
+  if (room !== null) root.style.setProperty('--gb-room', `${room}px`);
+  bar = newBar;
   overlay = root;
   startCopyWheel();
   followMain(root, frame);
   target = key;
   shownAt = Date.now();
-  if (mouse && visibleRows().some((r) => r.classList.contains('aqw'))) hoverSnapshot(mouse.x, mouse.y);
+  if (hovered && mouse) hoverSnapshot(mouse.x, mouse.y);
   dbg('snapshot up', key, rows.length);
   return true;
 }
