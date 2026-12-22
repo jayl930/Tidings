@@ -13,7 +13,7 @@
 import { SEL, q, visibleRows } from '../gmail-dom/selectors';
 import { keyOn } from './catalog';
 import { emailOpen, noteClose, notePick, readerRoot, splitPane } from '../gmail-dom/reader';
-import { clickedOnItsWay, keepForUndo } from '../gmail-dom/paneFreeze';
+import { archivingOpen, clickedOnItsWay, keepForUndo, noteArchiving } from '../gmail-dom/paneFreeze';
 import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
@@ -263,7 +263,7 @@ const cursorSettling = () => (cursorMovingOn() && !cursorRow()) || gmailCursorPe
  * email open and no row ticked e did nothing, or it went for the email on its
  * way out (2026-12-22, Q212).
  */
-const nextOnItsWay = () => (swapping() || clickedOnItsWay()) && !!splitPane() && !snapshotUp();
+const nextOnItsWay = () => (swapping() || clickedOnItsWay() || archivingOpen()) && !!splitPane() && !snapshotUp();
 
 function keyWaitsForCursor(e: KeyboardEvent): boolean {
   if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !e.isTrusted) return false;
@@ -273,7 +273,8 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   // held ↓ must not wait for each step.
   // And behind a label picked just before, not yet with Gmail (Q204).
   const pick = pickOnItsWay();
-  const next = act ? nextOnItsWay() : waiting.length > 0 && !!splitPane() && (emailOpen() || nextOnItsWay());
+  // ↓ right after ↓ goes on at once; after e it waits, or Gmail archives the email it moves to.
+  const next = act ? nextOnItsWay() : !!splitPane() && !snapshotUp() && (archivingOpen() || (waiting.length > 0 && (emailOpen() || nextOnItsWay())));
   if (!waiting.length && !pick && !next && !(act ? cursorSettling() : cursorMovingOn())) return false;
   /*
    * z right after e shows the email on a copy while Gmail's cursor is still
@@ -450,7 +451,10 @@ function openRowOut(what: string, keepCursor = false): boolean {
   const row = openEmailRow();
   if (!row || isOut(row)) return false;
   dbg(what, 'on the open email → its row slides out');
-  if (!keepCursor) keepForUndo();
+  if (!keepCursor) {
+    keepForUndo();
+    noteArchiving();
+  }
   rowsOut([row], keepCursor);
   /*
    * Gmail shows the next email in the pane. One it has to fetch (unread,
@@ -967,6 +971,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (act && onScreen && onScreen !== HOME_KEY && !scanning.peek() && !fillingLabel() && !inTrashOrSpam() && keyOn(act === 'archive' ? 'archiveRow' : 'deleteRow')) {
       const id = leaveSnapshot();
       if (id) {
+        // Opened there just before (a click, →): it goes, so it need not open. The replay ended with that, and it came back (Q214).
+        held = held.filter((k) => !((k.act === 'open' && k.id === id) || ('key' in k && ['ArrowRight', 'Enter', 'o'].includes(k.key) && k.on === id)));
         held.push({ act, id, bundle: onScreen });
         return dbg('key', e.key, '→ its row leaves the copy, Gmail does it once the list is in', id);
       }
