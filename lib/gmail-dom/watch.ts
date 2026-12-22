@@ -15,6 +15,7 @@ import { syncHome, syncHomeIfMoved } from '../home/view';
 import { stillHome, trackHomeFacts } from '../home/homeCount';
 import { onlyHover } from './hover';
 import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, hideUnder, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, widenSnapshot, snapshotUp } from './snapshot';
+import { stopStep } from './readMotion';
 import { freezePane, justLeftPane, paneFrozen, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
 import { askedForOthers, leftBefore, noteUndoAsked, undoRows } from './undoOffer';
@@ -1715,7 +1716,12 @@ export function watchGmail(onChange?: () => void): () => void {
     // The user picked a bundle (or Home) while an email was open: it is closing on
     // purpose, no other email is coming. Held for the grace, the list and header
     // were gone for ~4 frames before the bundle's snapshot showed (live 12-17, D10).
-    if (user && !threadInHash(to) && readerOpen.peek()) noteClose();
+    if (!user || threadInHash(to)) return;
+    if (readerOpen.peek()) noteClose();
+    // Right after e or ↓ the last email stood there as a still copy, waiting for the
+    // next one: over the new bundle's pane for 1.2s (live 2026-12-22, Q257).
+    stopStep();
+    if (paneFrozen()) unfreezePane();
   });
   setNavHooks({
     // Only a bundle switch waits: not during Refresh (it holds the view itself), not over an open email.
