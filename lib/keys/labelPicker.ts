@@ -55,6 +55,8 @@ export interface PickerState {
   from: string;
   /** null while Gmail's list of labels is being read. */
   labels: PickLabel[] | null;
+  /** Meanwhile: the labels as last read, on or off as our copy of the inbox has them. */
+  soon?: PickLabel[];
   /** More than one conversation (ticked rows). */
   many: number;
   error?: string;
@@ -469,6 +471,7 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
   const from = open || tickedRows.length > 1 ? '' : ((target ?? tickedRows[0])?.querySelector('.yW [email], .yX [email], [email]')?.getAttribute('name') ?? '').trim();
   due = null;
   picker.value = { subject: subj, from, labels: null, many: open ? 1 : Math.max(1, tickedRows.length) };
+  picks.clear();
   const rows = open ? [] : target ? [target] : tickedRows;
   watch = { rows, ids: rows.map(idOf), email: open };
   const perm = open ? document.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') : null;
@@ -498,7 +501,8 @@ export function openLabelPickerAhead(on: { id: string; subject: string; from: st
   watch = null;
   targetIds = [on.id];
   due = null;
-  picker.value = { subject: on.subject, from: on.from, labels: null, many: 1 };
+  picker.value = { subject: on.subject, from: on.from, labels: null, many: 1, soon: knownLabels(on.id) };
+  picks.clear();
   const mine = ++session;
   sent.clear();
   wanted.clear();
@@ -516,6 +520,33 @@ export function openLabelPickerAhead(on: { id: string; subject: string; from: st
     await readGmailMenu(row, mine);
   })();
   return true;
+}
+
+/*
+ * On the copy after a z Gmail's menu can only be read ~3s later, and the
+ * picker stood empty until then (live 2026-12-22, Q192). It shows the labels
+ * as last read; what is picked there is kept, and done once the menu is in.
+ */
+let known: string[] = [];
+const picks = new Map<string, 'on' | 'off'>();
+function knownLabels(id: string): PickLabel[] | undefined {
+  const r = inboxRows.peek().find((x) => x.id === id);
+  if (!known.length || !r) return undefined;
+  const col = colors();
+  return known.map((name) => {
+    const st: Check = r.labels.includes(name) ? 'on' : 'off';
+    return { name, state: st, was: st, color: col.get(name) ?? '' };
+  });
+}
+/** Enter or a click on one of them. */
+export function pickSoon(name: string) {
+  const p = picker.peek();
+  const l = p?.soon?.find((x) => x.name === name);
+  if (!p?.soon || !l) return;
+  const want = l.state === 'on' ? 'off' : 'on';
+  if (want === l.was) picks.delete(name);
+  else picks.set(name, want);
+  picker.value = { ...p, soon: p.soon.map((x) => (x === l ? { ...x, state: want } : x)) };
 }
 
 /** Tick the row (if any), open Gmail's own menu out of sight and list its labels. */
@@ -551,7 +582,10 @@ async function readGmailMenu(target: HTMLElement | null, mine: number) {
     return { name, state: st, was: st, color: col.get(name) ?? '' };
   });
   dbg('label picker', labels.length, 'labels');
-  picker.value = { ...picker.peek()!, labels };
+  if (labels.length) known = labels.map((l) => l.name);
+  picker.value = { ...picker.peek()!, labels, soon: undefined };
+  for (const [name, want] of picks) if (labels.find((l) => l.name === name)?.state !== want) toggleLabel(name);
+  picks.clear();
 }
 /** The picker's first opening of Gmail's menu, while it is on its way. */
 let opening: Promise<void> = Promise.resolve();
@@ -701,10 +735,20 @@ const painted = () =>
   });
 
 let closing = false;
+/** Esc came while something picked early waits for Gmail's labels. */
+let closeNext = false;
 /** The picker is closing (its changes still on their way to Gmail): an l now opens it again after. */
 export const pickerClosing = () => closing;
 /** Close the picker. Waits for changes on their way, then gives Gmail its list back as it was. */
 export async function closeLabelPicker() {
+  if (!picker.peek() || closing || closeNext) return;
+  if (picks.size && picker.peek()!.labels === null) {
+    // Something was picked before Gmail's labels were in: done first, then it closes.
+    closeNext = true;
+    await opening;
+    closeNext = false;
+    if (picker.peek()?.error) return;
+  }
   const p = picker.peek();
   if (!p || closing) return;
   closing = true;

@@ -13,7 +13,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { gmailMain } from '../../lib/gmail-dom/layout';
 import { bundles } from '../../lib/state';
-import { closeLabelPicker, picker, registerPickerInput, registerPickerKeys, toggleLabel, type PickLabel } from '../../lib/keys/labelPicker';
+import { closeLabelPicker, picker, registerPickerInput, registerPickerKeys, pickSoon, toggleLabel, type PickLabel } from '../../lib/keys/labelPicker';
 
 const CHECK = (
   <svg class="lp-chk" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -114,7 +114,7 @@ export function LabelPicker() {
   }, [open]);
 
   const shown = useMemo(() => {
-    const all = p?.labels ?? [];
+    const all = p?.labels ?? p?.soon ?? [];
     if (q) {
       const s = q.toLowerCase();
       const m = all.filter((l) => l.name.toLowerCase().includes(s));
@@ -123,7 +123,7 @@ export function LabelPicker() {
       return { flat: [...m].sort((a, b) => starts(a) - starts(b)), on: [] as PickLabel[], rest: [] as PickLabel[] };
     }
     return { flat: null, on: all.filter((l) => l.was !== 'off'), rest: all.filter((l) => l.was === 'off') };
-  }, [p?.labels, q]);
+  }, [p?.labels, p?.soon, q]);
   const order = shown.flat ?? [...shown.on, ...shown.rest];
 
   useEffect(() => {
@@ -141,12 +141,16 @@ export function LabelPicker() {
   // Enter typed before the labels were there: it goes on what it means then.
   // Before anything else can happen: an Esc right behind it closed the picker with nothing done.
   const enter = useRef(false);
+  const [entered, setEntered] = useState(0);
   useLayoutEffect(() => {
     if (!open) enter.current = false;
-    if (!p?.labels || !enter.current) return;
+    if (!(p?.labels || p?.soon) || !enter.current) return;
     enter.current = false;
-    if (q && order[hi]) toggleLabel(order[hi].name);
-  }, [open, p?.labels]);
+    if ((!q && p.labels) || !order[hi]) return;
+    if (p.labels) toggleLabel(order[hi].name);
+    else pickSoon(order[hi].name);
+    input.current?.select();
+  }, [open, p?.labels, entered]);
 
   const keyRef = useRef<((e: KeyboardEvent, inside: boolean) => void) | null>(null);
   keyRef.current = p ? (e: KeyboardEvent, inside: boolean) => onKey(e, inside) : null;
@@ -183,8 +187,10 @@ export function LabelPicker() {
       setHi((h) => Math.max(0, h - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (!p.labels) enter.current = true;
-      pick(order[hi]);
+      if (!p.labels) {
+        enter.current = true;
+        setEntered((n) => n + 1);
+      } else pick(order[hi]);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       void closeLabelPicker();
@@ -205,8 +211,9 @@ export function LabelPicker() {
 
   /** Add or take off. The picker stays for the next one. */
   const pick = (l: PickLabel | undefined) => {
-    if (!l || !p.labels) return;
-    toggleLabel(l.name);
+    if (!l) return;
+    if (p.labels) toggleLabel(l.name);
+    else pickSoon(l.name);
     const el = input.current;
     if (el) {
       el.focus({ preventScroll: true });
@@ -233,6 +240,7 @@ export function LabelPicker() {
   );
 
   let i = 0;
+  const listed = p.labels ?? p.soon;
   const ctx = p.many > 1 ? `${p.many} conversations` : p.subject;
   return (
     <div class="lp-wrap">
@@ -262,9 +270,9 @@ export function LabelPicker() {
         )}
         <div class="lp-list" ref={listRef} role="listbox">
           {p.error && <div class="lp-empty">{p.error}</div>}
-          {!p.labels && !p.error && <div class="lp-loading" style={{ height: loadingHeight() }} />}
-          {shown.flat && p.labels && (shown.flat.length ? shown.flat.map((l) => row(l, i++)) : <div class="lp-empty">No label named “{q}”</div>)}
-          {!shown.flat && p.labels && (
+          {!listed && !p.error && <div class="lp-loading" style={{ height: loadingHeight() }} />}
+          {shown.flat && listed && (shown.flat.length ? shown.flat.map((l) => row(l, i++)) : <div class="lp-empty">No label named “{q}”</div>)}
+          {!shown.flat && listed && (
             <>
               {shown.on.length > 0 && <div class="lp-sec">On this {p.many > 1 ? 'selection' : 'conversation'}</div>}
               {shown.on.map((l) => row(l, i++))}
