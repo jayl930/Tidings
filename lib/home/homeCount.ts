@@ -6,6 +6,11 @@
  * changes in place: a row that starts (or stops) matching moves Home's count
  * by one, and reading or marking unread a row Home holds moves its unread.
  * Mail leaving the list (archive, delete) is left to Home's next visit.
+ *
+ * On Home itself a row whose star came off stays on screen until Home is
+ * opened again, and it stayed in the count with it: the panel kept the old
+ * number on every other bundle too (QA Q165, 2026-12-22). stillHome() leaves
+ * out the rows that matched on this visit and no longer do.
  */
 import { HOME_KEY, homeQuery } from '../bundles/group';
 import type { ThreadRow } from '../gmail-dom/rows';
@@ -19,18 +24,37 @@ let seenKey: string | null = null;
 let predQ = '';
 let pred: Pred | null = null;
 
-export function trackHomeFacts(key: string, rows: ThreadRow[]): void {
+/** Start over on another list, or when Home's search was changed. */
+function startOn(key: string): Pred | null {
   if (key !== seenKey) {
     seen = new Map();
     seenKey = key;
   }
-  if (key === HOME_KEY) return;
   const q = homeQuery(settings.peek().home);
   if (q !== predQ) {
     predQ = q;
     pred = queryPred(q);
     seen.clear();
   }
+  return pred;
+}
+
+/** Home's own rows, without those that stopped matching Home while on screen. */
+export function stillHome(rows: ThreadRow[]): ThreadRow[] {
+  const p = startOn(HOME_KEY);
+  if (!p) return rows;
+  return rows.filter((r) => {
+    if (!r.id || !r.el) return true;
+    const home = p(rowFacts(r.el, r));
+    // Only a row seen to match: one Home's search holds for a reason the row does not show stays.
+    if (home) seen.set(r.id, { home, unread: r.unread });
+    return home || !seen.has(r.id);
+  });
+}
+
+export function trackHomeFacts(key: string, rows: ThreadRow[]): void {
+  if (key === HOME_KEY) return;
+  const pred = startOn(key);
   if (!pred) return;
   let dt = 0;
   let du = 0;

@@ -30,6 +30,23 @@ await page.waitForTimeout(2000); // the star's label says Starred by now
 await star();
 await page.waitForTimeout(800);
 const h2 = await homeCount();
+// On Home itself (live 2026-12-22, Q165): the row stays on screen, its count went only on Home's next visit.
+await star();
+await page.waitForTimeout(2800);
+await bun('Home');
+await page.waitForTimeout(2000);
+const n = () => page.evaluate(() => [...document.querySelectorAll('#tb tr.zA')].filter((r) => r.offsetParent).length);
+const g0 = await homeCount(), rows0 = await n();
+await page.evaluate(() => [...document.querySelectorAll('#tb tr.zA')].find((r) => r.offsetParent && r.querySelector('.T-KT-Jp')).querySelector('td.apU .T-KT').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+await page.waitForTimeout(800);
+const g1 = await homeCount(), rows1 = await n();
+await bun('Newsletters');
+await page.waitForTimeout(2000);
+const g2 = await homeCount();
+console.log('on Home', JSON.stringify({ count: g0, rows: rows0, unstarred: g1, rowsAfter: rows1, inABundle: g2 }));
+if (rows1 !== rows0 || !+g0) console.log('FAIL test did not reach the case on Home');
+if (+g1 !== +g0 - 1) console.log('FAIL Home count did not go down with the star taken off on Home');
+if (+g2 !== +g1) console.log('FAIL Home count changed again on leaving Home');
 console.log('Home count', JSON.stringify({ h0, starred: h1, unstarred: h2, on: hash }));
 if (!h0 || !/Newsletters|newsletters/.test(hash)) console.log('FAIL test did not reach the case');
 if (+h1 !== +h0 + 1) console.log('FAIL Home count did not go up with the star');
