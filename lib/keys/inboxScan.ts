@@ -9,7 +9,7 @@ import { visibleRows } from '../gmail-dom/selectors';
 import { INBOX_SEARCH, inboxHasTabs, inboxReadEnd, inboxReadStart, inboxSectioned, inboxTab, isInboxSearch, isInboxView, listHash, listLoading } from '../gmail-dom/watch';
 import { activeKey, allKey, heldView, inboxTotal, resortAfterRefresh, scanning, shownKey } from '../state';
 import { endHandOff, handOffToSnapshot, rowsIn, rowsOut, setNoteText, showNote, until, wait } from './bundleArchive';
-import { dropSnapshot, freezeList, holdSnapshot, listPlace, restoreListPlace, scrollListTo, snapshotHereOnce, snapshotUp, type ListPlace } from '../gmail-dom/snapshot';
+import { dropSnapshot, freezeList, holdSnapshot, keepListScroll, listPlace, restoreListPlace, scrollListTo, snapshotHereOnce, snapshotUp, type ListPlace } from '../gmail-dom/snapshot';
 import { refreshSpinner } from '../gmail-dom/spinner';
 import { dbg } from '../debug';
 import { emailOpen, holdReaderFor, notePick, releaseReaderHold, shownEmailPane, splitPane } from '../gmail-dom/reader';
@@ -49,6 +49,9 @@ async function reopenReading(id: string) {
     dbg('scan: the email read before does not open again', to);
     return done();
   }
+  // Gmail scrolls the list after its cursor: it came back up to ten rows off
+  // from where it was (live 2026-12-22, Q155).
+  keepListScroll(3000);
   cursorTo(rows, to);
   sendPageKey('o', 'KeyO', 79, false, 'body');
   await until(() => readingId() === id, 2500);

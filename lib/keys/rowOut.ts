@@ -683,8 +683,11 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
     });
     const pull = endPull(live[0]!, tops.reduce((a, [, h]) => a + h, 0));
     lastScroll = scrollNow();
-    for (const r of others()) {
-      const t = r.getBoundingClientRect().top;
+    // Every place read before any row is sent off: read in between, each row
+    // cost a layout, and two ticked rows left ~0.2s late in a list of 65
+    // (live 2026-12-22, QA Q156).
+    const stay = others().map((r) => [r, r.getBoundingClientRect().top] as const);
+    for (const [r, t] of stay) {
       topOf.set(r, t);
       const to = pull - tops.reduce((a, [lt, h]) => (lt < t ? a + h : a), 0);
       if (Math.abs(to) < 0.5) continue;

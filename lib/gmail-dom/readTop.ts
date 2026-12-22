@@ -71,7 +71,7 @@ ${B} .G-atb.${TIGHT} .Cq .T-I { margin-left: var(--gb-tb-m, 12px) !important; ma
 /* The email's actions over the email (see the top of this file): the action
    row reaches the pane's right end, Select and Refresh first, the rest at the
    end. Gmail hides Refresh while an email is open: shown again. */
-${A} .G-atb > .aqK { overflow: visible !important; }
+${A} .G-atb > .aqK { width: var(--gb-acts-room, auto) !important; overflow-x: clip !important; overflow-y: visible !important; }
 ${A} .G-atb .G-tF { width: var(--gb-acts-w, auto) !important; }
 ${A} .G-atb .G-tF > * { order: 2; }
 ${A} .G-atb .G-tF > :first-child { order: 0; }
@@ -102,6 +102,7 @@ let on = false;
 let column: HTMLElement | null = null;
 let list: HTMLElement | null = null;
 let ro: ResizeObserver | null = null;
+let watchedPane: HTMLElement | null = null;
 let running: Animation[] = [];
 let flipObs: ResizeObserver | null = null;
 
@@ -204,6 +205,9 @@ function inputs(s: Split, slot: HTMLElement | null): string {
     s.list.offsetWidth,
     // Offsets, not boxes: while the split glides (transforms), boxes move every frame and nothing changed.
     s.pane.offsetLeft, s.pane.offsetTop, s.pane.offsetWidth, s.pane.offsetHeight,
+    // The pane's own scrollbar (16px) comes once the email is longer than the
+    // pane, its pictures loaded: Gmail's icons move left by it (Q154).
+    s.pane.clientWidth,
     s.pane.scrollTop,
     subject?.offsetHeight ?? -1, h2?.offsetHeight ?? -1, h2?.nextElementSibling?.querySelectorAll('.hN').length ?? -1,
     s.pane.querySelectorAll('[aria-label]').length,
@@ -355,6 +359,11 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   const last = shown[shown.length - 1];
   const tail = last ? Math.max(0, rr.right - last.getBoundingClientRect().right) : 0;
   setVar(s.bar, '--gb-acts-w', end + tail - rr.left);
+  // The row's end is empty space (its last icon's margins). In an email with
+  // no scrollbar it went 16px past Gmail's column, and the whole view got a
+  // sideways scrollbar (live 2026-12-22, Q154): cut at the column's edge.
+  const box = s.bar.querySelector<HTMLElement>(':scope > .aqK');
+  if (box) setVar(s.bar, '--gb-acts-room', col.getBoundingClientRect().left + col.clientWidth - box.getBoundingClientRect().left);
   const lead = leadAction(row);
   if (lead?.offsetWidth) {
     actsNeed = end - lead.getBoundingClientRect().left;
@@ -494,15 +503,18 @@ function slack(bar: HTMLElement, col: HTMLElement): number {
   return room + (m - 4) * units + (g - 4) * shown('.G-Ni.G-aE').length;
 }
 
-function watch(l: HTMLElement | null) {
-  if (l === list) return;
+function watch(l: HTMLElement | null, pane: HTMLElement | null = null) {
+  if (l === list && pane === watchedPane) return;
   ro?.disconnect();
   list = l;
+  watchedPane = pane;
   if (!l) return;
   // Only the list: our header and the toolbar are sized from it (watching
   // them too would resize what is being watched in the same frame).
   ro ??= new ResizeObserver(() => measure());
   ro.observe(l);
+  // and the email's pane: its room changes when its scrollbar comes or goes (see inputs).
+  if (pane) ro.observe(pane);
 }
 
 function stopMotion() {
@@ -526,7 +538,7 @@ export function syncReadTop(open = reading) {
   ensureStyle();
   const s = split();
   const want = open && document.body.classList.contains(IN_BUNDLE) && !!s && paneBeside(s);
-  if (want === on && (!want || s!.list === list)) {
+  if (want === on && (!want || (s!.list === list && s!.pane === watchedPane))) {
     if (on) measureSoon();
     return;
   }
@@ -553,7 +565,7 @@ export function syncReadTop(open = reading) {
     setVar(col, '--gb-read-h', top);
     setListW(s.bar, slot, lw);
     on = true;
-    watch(s.list);
+    watch(s.list, s.pane);
     document.body.classList.add(READ_TOP);
     // Not now: the panel folds to its rail later in this task and the widths change again.
     lastKey = '';
@@ -626,7 +638,7 @@ function clearVars(el: HTMLElement) {
   // On the column, and (see setVar's callers) on our header's slot, Gmail's toolbar and the email's subject block.
   const slot = document.querySelector<HTMLElement>(SLOT);
   for (const x of new Set([el, ...(slot ? [slot] : []), ...el.querySelectorAll<HTMLElement>(`.G-atb, ${SPLIT_PANE} ${SUBJECT}`)])) {
-    for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-acts-y', '--gb-acts-clip', '--gb-chip-dy', '--gb-chips-w']) x.style.removeProperty(n);
+    for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-acts-room', '--gb-acts-y', '--gb-acts-clip', '--gb-chip-dy', '--gb-chips-w']) x.style.removeProperty(n);
   }
   for (const b of el.querySelectorAll(`.${TIGHT}`)) b.classList.remove(TIGHT);
   for (const b of el.querySelectorAll(`.${DROP}`)) b.classList.remove(DROP);

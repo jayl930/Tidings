@@ -577,6 +577,11 @@ export function restoreListPlace(place: ListPlace, step: (down: boolean) => void
     return !!now && rowId(now) === want;
   };
 }
+/** The list stays scrolled where it is while Gmail's cursor is moved for the user, until they do something. */
+export function keepListScroll(ms: number) {
+  const sc = listScroller();
+  if (sc) keepScroll(sc, sc.scrollTop, ms);
+}
 /** The list scrolled back to where `place` had it. */
 export function scrollListTo(place: ListPlace) {
   const sc = listScroller();
@@ -905,19 +910,22 @@ let wheelBase = 0;
  * browser scrolls the list to it: the first row, the scroll the user gave the
  * copy undone. The list stays where it was put, until the user moves it.
  */
-function keepScroll(sc: HTMLElement, top: number) {
-  const user = () => end();
+function keepScroll(sc: HTMLElement, top: number, ms = 1500) {
+  // Our own keys to Gmail (j, k, o) are not the user's.
+  const user = (e: Event) => {
+    if (e.isTrusted) end();
+  };
   const onScroll = () => {
     if (Math.abs(sc.scrollTop - top) < 1) return;
     sc.scrollTop = top;
-    dbg('snapshot: the list kept where the wheel left it');
+    dbg('snapshot: the list kept where it was');
   };
   const end = () => {
     clearTimeout(timer);
     sc.removeEventListener('scroll', onScroll);
     for (const t of ['wheel', 'keydown', 'pointerdown'] as const) window.removeEventListener(t, user, true);
   };
-  const timer = setTimeout(end, 1500);
+  const timer = setTimeout(end, ms);
   sc.addEventListener('scroll', onScroll);
   for (const t of ['wheel', 'keydown', 'pointerdown'] as const) window.addEventListener(t, user, true);
 }
