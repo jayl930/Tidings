@@ -896,8 +896,16 @@ function cursorToReturned(ids: string[], reopen: boolean) {
       sent = true;
       const rows = readVisibleRows().map((r) => r.el);
       hideUnder([rows[to], rows[had]]);
-      cursorTo(rows, to, true);
-      dbg('undo: cursor to the conversation back', had, to);
+      // After a frame: Gmail has just put its list in (~0.2s), and with the
+      // tick in the same frame the page stood still for ~0.5s (live 2026-12-22, Q238).
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          const now = where();
+          if (!snapshotUp() || now.to < 0 || now.had === now.to || shownEmailPane()) return;
+          cursorTo(readVisibleRows().map((r) => r.el), now.to, true);
+          dbg('undo: cursor to the conversation back', now.had, now.to);
+        }),
+      );
     }
     return false;
     // Long enough for a j per row to the last row of a long bundle (Q120): the copy stays till the cursor is there.
@@ -1655,13 +1663,13 @@ function pruneIncluded(rows: RowData[]) {
   if (changed) settings.value = { ...s, include: next };
 }
 
-let onMutation: (() => void) | null = null;
+let onMutation: ((recs?: MutationRecord[]) => void) | null = null;
 /**
  * Runs in the observer itself, before the browser paints. Gmail swaps the
  * list's container when it navigates, and the bundle header lived in the
  * old one for a frame (a one-frame blink, 2026-12-08); a rAF was too late.
  */
-export function setOnMutation(fn: (() => void) | null) {
+export function setOnMutation(fn: ((recs?: MutationRecord[]) => void) | null) {
   onMutation = fn;
 }
 
@@ -1742,7 +1750,7 @@ export function watchGmail(onChange?: () => void): () => void {
     // Gmail's hover look only: reading the page now makes a row's hover buttons flicker (lib/gmail-dom/hover).
     if (onlyHover(recs)) return;
     syncHomeIfMoved();
-    onMutation?.();
+    onMutation?.(recs);
     schedule();
   });
   const attach = () => {

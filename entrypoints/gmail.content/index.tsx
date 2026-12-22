@@ -480,13 +480,15 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   });
   every(placeHeader, 700);
   // A toolbar copy just went up (e/d tick rows under it): watch every frame while it stays.
-  const onCover = () => { if (live && shownKey.peek() !== null) { if (hdrHost.offsetHeight > 0 && hdrHost.parentElement !== parking) lastBox = hdrHost.getBoundingClientRect(); watchParked(); } };
+  // (Not measured here: where it sits is known, and a read right after the copy went in styled the whole page, 70ms on every e in a long bundle, live 2026-12-22, Q237.)
+  const onCover = () => { if (live && shownKey.peek() !== null) watchParked(); };
   document.addEventListener(TOOLBAR_COVER_EVENT, onCover);
   undo.push(() => document.removeEventListener(TOOLBAR_COVER_EVENT, onCover));
   // The hint follows the input by itself (lib/gmail-dom/searchHint); this picks up an input Gmail makes anew.
   every(() => { if (live && document.body.classList.contains(HINT_BUNDLE)) watchSearchHint(); }, 700);
   // Follow Gmail's container swap in the same frame: only when the header has dropped out of view.
-  setOnMutation(() => {
+  const inRows = (r: MutationRecord) => r.target instanceof Element && !!r.target.closest('tr.zA, tbody');
+  setOnMutation((recs) => {
     if (hdrHost.style.display === 'none') {
       // Hidden while Gmail had no toolbar for the bundle on screen: back in the
       // frame the toolbar shows, not at the next read (1 run in ~40, e2e back-header).
@@ -497,6 +499,8 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     // Left parked, the toolbar drew at the top of the list, under the parked
     // header, until the next timed check (Home showed the two overlapping, 12-13).
     if (hdrHost.parentElement === parking && toolbarAnchor()) return placeHeader();
+    // Changes in the list's rows only (a tick, the cursor, a row out) don't move it: no measuring, that styles the page once more (Q237).
+    if (recs?.every(inRows) && hdrHost.isConnected && hdrHost.parentElement !== parking) return;
     if (hdrHost.offsetHeight > 0) {
       if (hdrHost.parentElement !== parking) lastBox = hdrHost.getBoundingClientRect();
       return;

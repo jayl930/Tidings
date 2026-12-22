@@ -1128,7 +1128,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     // the e's before it were lost, their rows back in the list (QA 2026-12-22, Q219).
     const copy = snapshotUp() ? document.getElementById('gb-snap') : null;
     const forCopy = (k: HeldKey | Pick) => ('bundle' in k ? k.bundle === keyOnScreen() : !!copy!.querySelector(`[data-thread-id="${CSS.escape(k.id)}"]`));
-    const wait = pendingKey() || copy ? held.filter((k) => isOutAct(k) || (!!copy && forCopy(k))) : [];
+    // Nor with Gmail's list still blank: there and back quickly, the e's were lost there (QA 2026-12-22, Q235).
+    const wait = pendingKey() || copy || !visibleRows().length ? held.filter((k) => isOutAct(k) || (!!copy && forCopy(k))) : [];
     const keys = held.filter((k) => !wait.includes(k));
     held = wait;
     if (keys.length) dbg('replaying held keys', keys.map((k) => k.act ?? k.key).join(' '));
