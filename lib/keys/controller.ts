@@ -13,7 +13,7 @@
 import { SEL, q, visibleRows } from '../gmail-dom/selectors';
 import { keyOn } from './catalog';
 import { emailOpen, noteClose, notePick, readerRoot, splitPane } from '../gmail-dom/reader';
-import { keepForUndo } from '../gmail-dom/paneFreeze';
+import { clickedOnItsWay, keepForUndo } from '../gmail-dom/paneFreeze';
 import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
@@ -258,12 +258,12 @@ function gmailCursorPending(): boolean {
 const cursorSettling = () => (cursorMovingOn() && !cursorRow()) || gmailCursorPending();
 
 /*
- * Reading in the right split, ↓ and the next email not in the pane yet (~50ms,
+ * Reading in the right split, ↓ or a click on a row and that email not in the pane yet (~50ms,
  * 0.3-0.7s when Gmail has to fetch it): e, d and l are for that one. With no
  * email open and no row ticked e did nothing, or it went for the email on its
  * way out (2026-12-22, Q212).
  */
-const nextOnItsWay = () => swapping() && !!splitPane() && !snapshotUp();
+const nextOnItsWay = () => (swapping() || clickedOnItsWay()) && !!splitPane() && !snapshotUp();
 
 function keyWaitsForCursor(e: KeyboardEvent): boolean {
   if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !e.isTrusted) return false;

@@ -166,11 +166,16 @@ export const frozenContent = (): HTMLElement | null => (cover?.firstElementChild
 const threadOf = (row: Element) => row.querySelector('[data-thread-id]')?.getAttribute('data-thread-id')?.replace(/^#/, '') ?? null;
 const openId = () => shownEmailPane()?.querySelector<HTMLElement>('h2.hP')?.dataset.threadPermId ?? null;
 
+/** When a row was clicked whose email is not in the pane yet. */
+let clickedAt = -Infinity;
+export const clickedOnItsWay = () => performance.now() - clickedAt < 2500;
+
 export function watchRowSwitch(): () => void {
   let mo: MutationObserver | null = null;
   const stop = () => {
     mo?.disconnect();
     mo = null;
+    clickedAt = -Infinity;
     unfreezePane();
   };
   const onDown = (e: MouseEvent) => {
@@ -184,6 +189,7 @@ export function watchRowSwitch(): () => void {
     if (!from || !to || from === to) return;
     stop();
     if (!freezePane(1500)) return;
+    clickedAt = performance.now();
     mo = new MutationObserver(() => {
       const id = openId();
       if (id && id !== from) stop();
@@ -192,7 +198,8 @@ export function watchRowSwitch(): () => void {
   };
   // Anything else the user does next: the real pane, at once.
   const onOther = () => { if (mo) stop(); };
-  const onKey = (e: KeyboardEvent) => { if (mo && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) stop(); };
+  // e, d and l wait for the clicked email (Q212): it stays covered till then.
+  const onKey = (e: KeyboardEvent) => { if (mo && !['Shift', 'Control', 'Alt', 'Meta', 'e', 'd', 'l'].includes(e.key)) stop(); };
   window.addEventListener('mousedown', onDown, true);
   window.addEventListener('wheel', onOther, { capture: true, passive: true });
   window.addEventListener('keydown', onKey, true);
