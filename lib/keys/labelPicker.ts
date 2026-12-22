@@ -526,14 +526,19 @@ export function openLabelPickerAhead(on: { id: string; subject: string; from: st
  * On the copy after a z Gmail's menu can only be read ~3s later, and the
  * picker stood empty until then (live 2026-12-22, Q192). It shows the labels
  * as last read; what is picked there is kept, and done once the menu is in.
+ * Nothing read since the page loaded: the labels in the inbox, as our bundles
+ * show them, the rest a moment later (live 2026-12-22, Q197: empty for 1s).
  */
 let known: string[] = [];
 const picks = new Map<string, 'on' | 'off'>();
 function knownLabels(id: string): PickLabel[] | undefined {
   const r = inboxRows.peek().find((x) => x.id === id);
-  if (!known.length || !r) return undefined;
+  if (!r) return undefined;
   const col = colors();
-  return known.map((name) => {
+  const inInbox = () => [...new Set([...inboxRows.peek().flatMap((x) => x.labels), ...bundles.peek().flatMap((b) => b.label ?? [])])].sort((a, b) => a.localeCompare(b));
+  const names = known.length ? known : inInbox();
+  if (!names.length) return undefined;
+  return names.map((name) => {
     const st: Check = r.labels.includes(name) ? 'on' : 'off';
     return { name, state: st, was: st, color: col.get(name) ?? '' };
   });
@@ -561,6 +566,8 @@ async function readGmailMenu(target: HTMLElement | null, mine: number) {
    */
   await until(() => !leavingTicked() || !picker.peek() || session !== mine, 1500);
   if (!picker.peek() || session !== mine) return;
+  // Nothing was ticked at the l: a row ticked since is one Gmail put back (Undo) or drew anew, and the label went on it too (Q198).
+  if (target) for (const r of visibleRows()) if (r !== target && idOf(r) !== idOf(target) && !isOut(r) && ticked(r)) press(checkbox(r)!);
   if (target && !ticked(target)) {
     const c = checkbox(target);
     // Gmail needs the row ticked; the tick, its blue and Gmail's bulk toolbar stay out of sight (QA C4).

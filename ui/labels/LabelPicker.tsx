@@ -133,6 +133,17 @@ export function LabelPicker() {
     listRef.current?.querySelector<HTMLElement>(`[data-i="${hi}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [hi]);
 
+  // The whole list takes over from the labels known so far: the highlight stays on its label.
+  const lit = useRef('');
+  useLayoutEffect(() => {
+    if (!p?.labels || !lit.current || (!q && !hi)) return;
+    const i = order.findIndex((l) => l.name === lit.current);
+    if (i >= 0 && i !== hi) setHi(i);
+  }, [p?.labels]);
+  useLayoutEffect(() => {
+    lit.current = order[hi]?.name ?? '';
+  });
+
   // The next one opens at this height (see loadingHeight).
   useLayoutEffect(() => {
     if (p?.labels && !q && listRef.current) lastHeight = listRef.current.offsetHeight;
@@ -145,6 +156,8 @@ export function LabelPicker() {
   useLayoutEffect(() => {
     if (!open) enter.current = false;
     if (!(p?.labels || p?.soon) || !enter.current) return;
+    // Not among the labels known so far: it may be in the whole list.
+    if (!p.labels && !order[hi]) return;
     enter.current = false;
     if ((!q && p.labels) || !order[hi]) return;
     if (p.labels) toggleLabel(order[hi].name);
@@ -271,7 +284,7 @@ export function LabelPicker() {
         <div class="lp-list" ref={listRef} role="listbox">
           {p.error && <div class="lp-empty">{p.error}</div>}
           {!listed && !p.error && <div class="lp-loading" style={{ height: loadingHeight() }} />}
-          {shown.flat && listed && (shown.flat.length ? shown.flat.map((l) => row(l, i++)) : <div class="lp-empty">No label named “{q}”</div>)}
+          {shown.flat && listed && (shown.flat.length ? shown.flat.map((l) => row(l, i++)) : p.labels && <div class="lp-empty">No label named “{q}”</div>)}
           {!shown.flat && listed && (
             <>
               {shown.on.length > 0 && <div class="lp-sec">On this {p.many > 1 ? 'selection' : 'conversation'}</div>}

@@ -846,9 +846,18 @@ export function backInWhenGmailAdds(ids: string[], ms = 2500) {
   const main = document.querySelector('div[role="main"]');
   if (!main) return;
   mo.observe(main, { childList: true, subtree: true });
-  const t = setTimeout(() => stopWatch?.(), ms);
+  /*
+   * Another list opens: its rows come under a copy that has the conversation
+   * already, no return to show. z after e on a bundle's last email went back
+   * to that bundle; the email came in, was gone for 80ms when Gmail's list
+   * took over, and came in again (2026-12-22, Q194).
+   */
+  const stop = () => stopWatch?.();
+  addEventListener('hashchange', stop);
+  const t = setTimeout(stop, ms);
   stopWatch = () => {
     mo.disconnect();
+    removeEventListener('hashchange', stop);
     clearTimeout(t);
     stopWatch = null;
   };
