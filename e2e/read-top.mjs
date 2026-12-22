@@ -69,6 +69,7 @@ const sample = (ms) => page.evaluate((ms) => new Promise((done) => {
       on: document.body.classList.contains('gb-read-top'),
       acts: acts && slot ? Math.round(acts.getBoundingClientRect().right - slot.getBoundingClientRect().left) : null,
       slotW: slot ? Math.round(slot.getBoundingClientRect().width) : null,
+      off: (() => { const p = document.querySelector('div[role=main] .Nu.S3'), h = p?.querySelector('h2.hP'), a = document.querySelector('div[role=main] .G-atb [act="7"]'); if (!h?.offsetWidth || !a?.offsetWidth) return null; const d = a.getBoundingClientRect().left - h.getBoundingClientRect().left; return a.getBoundingClientRect().left > p.getBoundingClientRect().left ? +d.toFixed(1) : null; })(),
       rv: cs ? cs.visibility[0] : '-', ro: cs ? +(+cs.opacity).toFixed(2) : null,
     });
   });
@@ -91,6 +92,10 @@ await page.waitForTimeout(500);
 const open = await geom();
 console.log('open', JSON.stringify(open));
 console.log('open frames', fo.map((x) => `${x.t}:${x.on ? 'T' : '-'}${x.acts}/${x.slotW}${x.rv}${x.ro}`).join(' '));
+// The email slides in, its buttons with it: they drifted 16px against it (live 2026-12-22, Q180).
+const offs = fo.map((x) => x.off).filter((x) => x !== null);
+console.log('buttons from the subject as it opens', JSON.stringify(offs));
+if (offs.length < 5 || Math.max(...offs) - Math.min(...offs) > 1) console.log('FAIL the buttons should slide in with the email');
 if (!open.h2) console.log('FAIL the email should be open in the pane');
 if (!open.on) console.log('FAIL an open email in the split should turn the layout on');
 const near = (a, b, d = 1) => a != null && b != null && Math.abs(a - b) <= d;
@@ -111,7 +116,7 @@ const where = () => page.evaluate(() => {
     bar: r(document.querySelector('div[role=main] .G-atb')), list: r(document.querySelector('div[role=main] .Nr > .Nu.tf')), pane: r(document.querySelector('div[role=main] .Nu.S3')),
     h2: r(document.querySelector('div[role=main] .Nu.S3 h2.hP')),
     chips: r(document.querySelector('div[role=main] .Nu.S3 h2.hP + .chips')), subj: r(subj),
-    clip: grp ? getComputedStyle(grp).clipPath : null,
+    clip: grp ? getComputedStyle(grp.closest('.G-tF')).clipPath : null, rowT: grp ? grp.closest('.G-tF').getBoundingClientRect().top : 0,
   };
 });
 const w0 = await where();
@@ -197,6 +202,10 @@ await backChips();
 const wd = await where();
 if (!near(wd.archive?.t, w0.archive.t) || !near(mid(wd.chips), mid(wd.archive), 1.5)) console.log(`FAIL back to one chip the actions and chips should be on the toolbar's line again (${wd.archive?.t} vs ${w0.archive.t})`);
 const pane = page.locator('div[role=main] .Nu.S3');
+// Tied to the pane's scroll by the browser, not by a scroll listener: that came a frame or more after the
+// email, and the buttons shook against it (Jay 2026-12-22, Q180: up to 47px off, live). With no scroll
+// event ever reaching the page, they still go with it.
+await page.evaluate(() => { window.__noScroll = (e) => e.stopImmediatePropagation(); addEventListener('scroll', window.__noScroll, true); });
 await pane.evaluate((p) => { p.scrollTop = 40; });
 await page.waitForTimeout(150);
 const w40 = await where();
@@ -205,9 +214,10 @@ if (!near(w40.refresh?.t, w0.refresh.t)) console.log('FAIL the list’s toolbar 
 await pane.evaluate((p) => { p.scrollTop = 400; });
 await page.waitForTimeout(150);
 const w400 = await where();
-const cut = parseFloat(/inset\(([\d.]+)px/.exec(w400.clip || '')?.[1] || '0');
-if (!(w400.archive && w400.archive.t + cut >= w400.pane.t - 1)) console.log(`FAIL scrolled away, the actions should be cut at the pane’s top (${w400.clip})`);
+const cut = parseFloat(/inset\((-?[\d.]+)px/.exec(w400.clip || '')?.[1] || '-999');
+if (!(w400.archive && near(w400.rowT + cut, w400.pane.t, 1))) console.log(`FAIL scrolled away, the actions should be cut at the pane’s top (${w400.clip})`);
 await pane.evaluate((p) => { p.scrollTop = 0; });
+await page.evaluate(() => removeEventListener('scroll', window.__noScroll, true));
 await page.waitForTimeout(150);
 // Rows ticked: the actions are for them, so they go back over the list (squeezed to fit).
 await page.evaluate(() => { const row = [...document.querySelectorAll('div[role=main] .Nu.tf tr.zA')].find((x) => x.offsetParent); row.classList.add('x7'); });
