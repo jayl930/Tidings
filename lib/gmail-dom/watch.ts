@@ -1296,6 +1296,8 @@ export function labelUndoIds(): string[] {
 export function undoLabelChange(): string[] | null {
   const c = labelUndoable();
   if (!c) return null;
+  // Counted as gone meanwhile (its row was still on its way out in the next bundle): back in the inbox first.
+  if (lastDropped?.rows.some((r) => r.id && c.ids.includes(r.id))) restoreDropped();
   noteLabelChange(c.ids, c.label, !c.on);
   lastLabelChange = null;
   pendingDrop = null;

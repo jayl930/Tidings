@@ -7,6 +7,7 @@
 import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
 import { coverToolbar, coverToolbarPlain, listScroller, listViewTop, noteBackIn } from '../gmail-dom/snapshot';
+import { listHash } from '../gmail-dom/hash';
 import { noteRowsOut } from '../gmail-dom/reader';
 import { noteUndoRows, undoOfferedFor, undoRows } from '../gmail-dom/undoOffer';
 import { keepThemeVars } from '../gmail-dom/themeVars';
@@ -208,8 +209,11 @@ const current = (r: HTMLElement) => {
   return r;
 };
 let carryMo: MutationObserver | null = null;
+/** The list the rows left from. */
+let carryList = '';
 function carryReplacements(tbody: Element | null) {
   if (!tbody) return;
+  carryList = listHash();
   carryMo ??= new MutationObserver((recs) => {
     // Only a row taken out in this same change (one back later is Undo's),
     // and alone: a whole list drawn again is a new list, not a redrawn row
@@ -220,6 +224,9 @@ function carryReplacements(tbody: Element | null) {
     // second apart, QA Q136, live 2026-12-21).
     const gone = new Set(recs.flatMap((rec) => [...rec.removedNodes]).filter((n) => n instanceof HTMLElement && n.matches('tr.zA')));
     if (!gone.size) return;
+    // Another list: the last label taken off a bundle's last email, and No label
+    // came up with that email hidden, one short (QA 2026-12-22, Q261).
+    if (listHash() !== carryList) return;
     if (gone.size > 1) {
       const back = new Set(
         recs.flatMap((rec) => [...rec.addedNodes]).filter((n): n is HTMLElement => n instanceof HTMLElement && n.matches('tr.zA')).map(rowIdOf),
