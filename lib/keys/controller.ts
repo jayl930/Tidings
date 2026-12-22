@@ -27,6 +27,7 @@ import { archiveInPlace } from './archiveInPlace';
 import { archiveAndGoBack } from './archiveBack';
 import { HOME_KEY } from '../bundles/group';
 import { isInboxView, keyForHash } from '../gmail-dom/watch';
+import { isInboxName } from '../gmail-dom/system';
 import { inTrashOrSpam, listHash, viewHash } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
 import { installCopyPick } from './copyPick';
@@ -992,7 +993,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     }
     const t0 = Date.now();
     const kept = restoreRows(); // Gmail brings back the same row elements
-    backInWhenGmailAdds([...droppedIds(), ...labelUndoIds()]);
+    // Not one that never left the list (Home keeps an archived row): Gmail may draw it anew, but it isn't coming back.
+    const here = archiveRemovesRow() ? [] : visibleRows().map((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id'));
+    backInWhenGmailAdds([...droppedIds(), ...labelUndoIds()].filter((id) => !here.includes(id)));
     untickOnReturn();
     void until(() => undoToast() !== before, 2000).then((done) => {
       if (!done) return dbg('undo: Gmail did not undo, nothing put back');
@@ -1116,6 +1119,21 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       snoozePicked(when);
       return;
     }
+    /*
+     * The x on a label chip of the open email: Gmail takes that label off at
+     * once and keeps the email open. Off the bundle's own label, or off
+     * Inbox, the row stayed in the list 0.9-1.4s and then popped out (live
+     * 2026-12-22, QA Q162). It leaves now, as from the Labels menu.
+     */
+    const chipX = t?.closest<HTMLElement>('.Nu.S3 .hO[data-name]');
+    if (chipX) {
+      const name = chipX.dataset.name!;
+      const id = openThreadId();
+      if (!isInboxName(name) && id) noteLabelMenu(['#' + id], [[name, false]]);
+      const label = bundles.peek().find((b) => b.key === activeKey.peek())?.label;
+      if (name === label || isInboxName(name)) openRowOut('email chip, ' + name + ' off', true);
+      return;
+    }
     const btn = t?.closest('li.bqX.brq, li.bqX.bru');
     if (btn) {
       const row = btn.closest<HTMLElement>('tr.zA');
@@ -1184,9 +1202,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     });
     labelMenuApplied(labelMenuIds(), states, 'label as');
   };
+  const openThreadId = () => document.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') ?? null;
   /** The conversations Gmail's Label as acts on: the open email, else the ticked rows. */
   const labelMenuIds = (): string[] => {
-    const open = emailOpen() && !anyRowChecked() ? document.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') : null;
+    const open = emailOpen() && !anyRowChecked() ? openThreadId() : null;
     return open
       ? ['#' + open]
       : visibleRows()

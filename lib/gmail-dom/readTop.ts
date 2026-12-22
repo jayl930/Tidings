@@ -76,6 +76,11 @@ ${A} .G-atb .G-tF { width: var(--gb-acts-w, auto) !important; }
 ${A} .G-atb .G-tF > * { order: 2; }
 ${A} .G-atb .G-tF > :first-child { order: 0; }
 ${A} .G-atb .G-tF > .G-Ni:has([act="20"]) { order: 1; display: flex !important; margin-right: auto !important; }
+/* The empty part of that row lies over the label chips: clicks there go to
+   the chips (live 2026-12-22, QA Q162: neither a chip nor its x could be
+   clicked). The buttons themselves still take theirs. */
+${A} .G-atb > .aqK { pointer-events: none; }
+${A} .G-atb .G-tF > * { pointer-events: auto; }
 /* They scroll away with the email, cut at the pane's top. Not before: a
    button's round hover and pressed backdrop reaches 8px past its 20px box
    and was cut flat at the top and bottom (Jay 2026-12-16). */
