@@ -106,6 +106,8 @@ window.fakeOpen=()=>setTimeout(()=>{const r=document.querySelector('tr.zA.btb');
  // localStorage fake-click-empty: a click on another row with an email open moves the cursor there, empties the pane and shows
  // the clicked email ~65ms later (as live 2026-12-18, Q17).
  document.addEventListener('click',e=>{const r=e.target.closest('tr.zA');if(!r||e.target.closest('[role=checkbox]')||e.target.closest('li.bqX'))return;if(localStorage.getItem('fake-click-empty')&&pane.querySelector('h2.hP')){document.querySelectorAll('tr.zA.btb').forEach(x=>x.classList.remove('btb'));r.classList.add('btb');pane.innerHTML='';setTimeout(fakeOpen,65)}else fakeOpen()});
+ // Mark as unread for the open email (the toolbar's act=2, or its row's envelope li.SHFPQe) closes it, as live 2026-12-22 (Q166).
+ document.addEventListener('click',e=>{if(!e.target.closest('[act="2"],li.SHFPQe')||!pane.querySelector('h2.hP'))return;document.querySelector('tr.zA.btb')?.classList.add('zE');fakeClose()});
  document.addEventListener('keydown',e=>{if(e.keyCode===79){e.stopImmediatePropagation();if(document.querySelector('tr.zA.btb'))fakeOpen()}if(e.keyCode===85){if(localStorage.getItem('fake-reply-save')&&pane.querySelector('.fake-draft:not([data-saved="1"])')){window.__blankCompose=(window.__blankCompose||0)+1;const c=document.createElement('div');c.setAttribute('role','dialog');c.className='fake-compose';c.textContent='New Message';document.body.append(c);return}fakeClose()}},true);
  // localStorage fake-split-read: e on the open email (nothing ticked) archives it and the pane shows the next one, as live
  // (QA 2026-12-17, E1); going to another list empties the pane.

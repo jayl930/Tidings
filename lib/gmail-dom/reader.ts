@@ -284,6 +284,18 @@ export function holdReader(raw: boolean, wasOpen: boolean, wake: () => void): { 
   return { open: true, held: true };
 }
 
+/**
+ * Gmail's "Mark as unread" for the open email: the toolbar's button (act 2)
+ * or the envelope on its row. Gmail closes the email with it, no other one
+ * is coming (live 2026-12-22, Q166).
+ */
+function marksOpenUnread(t: Element): boolean {
+  if (t.closest('div[act="2"]')) return true;
+  const row = t.closest('li.bqX.SHFPQe')?.closest('tr.zA');
+  const id = rowThreadId(row);
+  return !!id && id === paneThreadId();
+}
+
 /** Track row picks (mouse, or Enter/o on Gmail's list). Returns a remover. */
 export function watchPicks(): () => void {
   const onDown = (e: MouseEvent) => {
@@ -294,6 +306,7 @@ export function watchPicks(): () => void {
       press = { x: e.clientX, y: e.clientY, at: pickAt, id: pickedId };
       notePick(t.closest('tr.zA'));
     } else press = null;
+    if (e.isTrusted && e.button === 0 && t && marksOpenUnread(t)) noteClose();
     // Gmail's Undo in its toast.
     if (e.isTrusted && t?.closest?.('#link_undo, [id^="link_undo"]')) noteUndo();
   };
@@ -317,8 +330,9 @@ export function watchPicks(): () => void {
   const onKey = (e: KeyboardEvent) => {
     // Closing or archiving on purpose: no reason to wait for another email.
     if (['Escape', 'ArrowLeft', 'u', 'e', 'E', '#', 'd', 'D'].includes(e.key)) pickAt = -Infinity;
-    // Gmail's own u (shortcuts on, focus on Gmail): closes the email.
-    if (e.key === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable="true"], [role="textbox"]')) noteClose();
+    // Gmail's own u (shortcuts on, focus on Gmail): closes the email. Shift+U
+    // (mark unread) closes it too: the pane stood blank ~260ms (live 2026-12-22, Q166).
+    if ((e.key === 'u' || e.key === 'U') && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable="true"], [role="textbox"]')) noteClose();
     if ((e.key === 'Enter' || e.key === 'o' || e.key === 'ArrowRight') && (document.activeElement as Element | null)?.closest?.('tr.zA')) notePick((document.activeElement as Element).closest('tr.zA'));
     if (e.key === 'z' && !e.ctrlKey && !e.metaKey && !e.altKey) noteUndo();
   };
