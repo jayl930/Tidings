@@ -29,7 +29,7 @@ import { archiveInPlace } from './archiveInPlace';
 import { archiveAndGoBack } from './archiveBack';
 import { HOME_KEY } from '../bundles/group';
 import { emptyListShown, isInboxView, keyForHash, setBeforeLeave } from '../gmail-dom/watch';
-import { pendingKey } from '../gmail-dom/nav';
+import { pendingKey, setOwes } from '../gmail-dom/nav';
 import { isInboxName } from '../gmail-dom/system';
 import { inTrashOrSpam, listHash, viewHash } from '../gmail-dom/hash';
 import { leaveSnapshot, leftDone, moveSnapshotCursor, onSwap, pickOnSnapshot, returnToSnapshot, rowId, setBeforeSwap, snapshotCursor, snapshotTarget, snapshotUp } from '../gmail-dom/snapshot';
@@ -224,6 +224,12 @@ function ensureCursorRow(): HTMLElement | null {
  */
 function openCursorRow(target: 'active' | 'body') {
   ensureCursorRow();
+  /*
+   * The user's own pick, wherever the focus is. After an e on a row it is on
+   * the page, not the row: → within 1.5s was taken for an email Gmail opens
+   * by itself, and closed again unseen (QA 2026-12-22, Q217).
+   */
+  notePick(cursorRow());
   sendPageKey('o', 'KeyO', 79, false, target);
   afterOpen();
 }
@@ -243,6 +249,13 @@ const waiting: { key: string; code: string; keyCode: number }[] = [];
 const replays = new WeakSet<Event>();
 let waitTimer = 0;
 const ACTS = new Set(['e', 'd', 'l']);
+/** Right after an e they opened the row still leaving, and it was closed again (QA 2026-12-22, Q222). */
+const OPENS = new Set(['ArrowRight', 'Enter', 'o']);
+/**
+ * Right after ↓ or e while reading, the pane empty between two emails: ← was
+ * for the panel, and the next email opened all the same (QA 2026-12-22, Q221).
+ */
+const CLOSES = new Set(['ArrowLeft', 'Escape']);
 const MOVES = new Set(['j', 'k', 'ArrowDown', 'ArrowUp']);
 
 /** The last cursor move sent to Gmail, until its cursor has left that row. */
@@ -267,7 +280,11 @@ const nextOnItsWay = () => (swapping() || clickedOnItsWay() || archivingOpen()) 
 
 function keyWaitsForCursor(e: KeyboardEvent): boolean {
   if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !e.isTrusted) return false;
-  const act = ACTS.has(e.key);
+  const closes = CLOSES.has(e.key);
+  if (closes && !nextOnItsWay()) return false;
+  const opens = OPENS.has(e.key);
+  if (opens && (emailOpen() || nextOnItsWay())) return false;
+  const act = ACTS.has(e.key) || closes || opens;
   if (!act && !MOVES.has(e.key)) return false;
   // A move waits only behind keys already waiting, or a row leaving with the cursor:
   // held ↓ must not wait for each step.
@@ -945,7 +962,19 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const h = heldView.peek();
     return h ? h.key : keyForHash();
   };
+  const isOpening = (k: HeldKey | Pick | Out) => k.act === 'open' || ('key' in k && OPENS.has(k.key));
   const onHold = (e: KeyboardEvent) => {
+    // ← or Esc after an email was opened on the copy: it need not open (it did, and the panel had the keys).
+    if (CLOSES.has(e.key) && snapshotUp() && e.isTrusted && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && held.some(isOpening) && !isTypingTarget(e)) {
+      const at = held.findIndex(isOpening);
+      const k = held[at]!;
+      // The cursor stays on it.
+      held = [...held.slice(0, at), ...(k.act === 'open' ? [{ ...k, act: 'cursor' as const }] : [])];
+      seen.add(e);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return dbg('key', e.key, '→ the email opened on the copy stays closed');
+    }
     const undo = e.key === 'z' && !e.shiftKey;
     if (!snapshotUp() || !e.isTrusted || !(HOLD.has(e.key) || undo) || e.ctrlKey || e.metaKey || e.altKey || isGoKey(e) || viewerOpen()) return;
     if (isTypingTarget(e)) return;
@@ -954,14 +983,17 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const onScreen = keyOnScreen();
     // z after an e Gmail doesn't know of yet: that one never goes. Moves, ticks and stars since are not what z undoes.
     let at = held.length - 1;
-    while (at >= 0 && (isMove(held[at]!) || held[at]!.act === 'tick' || held[at]!.act === 'star' || ('key' in held[at]! && 'xs'.includes((held[at] as HeldKey).key)))) at--;
+    while (at >= 0 && (isMove(held[at]!) || isOpening(held[at]!) || held[at]!.act === 'tick' || held[at]!.act === 'star' || ('key' in held[at]! && 'xs'.includes((held[at] as HeldKey).key)))) at--;
     const last = held[at];
     if (undo && !(last && isOutAct(last) && last.bundle === onScreen)) return;
     seen.add(e);
     e.preventDefault();
     e.stopImmediatePropagation();
     if (undo) {
-      held.splice(at, 1);
+      // The cursor is on the email back: moves made since are not from there. One opened since: this one opens now, as after any z while reading.
+      const reads = held.slice(at + 1).some(isOpening);
+      held = held.filter((k, i) => i < at || (i > at && !isMove(k) && !isOpening(k)));
+      if (reads) held.push({ act: 'open', id: (last as Out).id });
       returnToSnapshot((last as Out).id);
       if (last!.act === 'label') notePicks((last as Out).id, null);
       return dbg('key z → back on the copy, Gmail was not asked yet');
@@ -972,7 +1004,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       const id = leaveSnapshot();
       if (id) {
         // Opened there just before (a click, →): it goes, so it need not open. The replay ended with that, and it came back (Q214).
-        held = held.filter((k) => !((k.act === 'open' && k.id === id) || ('key' in k && ['ArrowRight', 'Enter', 'o'].includes(k.key) && k.on === id)));
+        held = held.filter((k) => !(isOpening(k) && ('on' in k ? k.on : k.id) === id));
         held.push({ act, id, bundle: onScreen });
         return dbg('key', e.key, '→ its row leaves the copy, Gmail does it once the list is in', id);
       }
@@ -1082,8 +1114,12 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   };
   const replay = async () => {
     // A bundle clicked meanwhile shows its copy now; Gmail's list for these is still on its way.
-    const wait = pendingKey() || snapshotUp() ? held.filter(isOutAct) : [];
-    const keys = held.filter((k) => !wait.includes(k as Out));
+    // So do keys pressed on that copy: → opened whatever Gmail had under it, and
+    // the e's before it were lost, their rows back in the list (QA 2026-12-22, Q219).
+    const copy = snapshotUp() ? document.getElementById('gb-snap') : null;
+    const forCopy = (k: HeldKey | Pick) => ('bundle' in k ? k.bundle === keyOnScreen() : !!copy!.querySelector(`[data-thread-id="${CSS.escape(k.id)}"]`));
+    const wait = pendingKey() || copy ? held.filter((k) => isOutAct(k) || (!!copy && forCopy(k))) : [];
+    const keys = held.filter((k) => !wait.includes(k));
     held = wait;
     if (keys.length) dbg('replaying held keys', keys.map((k) => k.act ?? k.key).join(' '));
     for (const k of keys) {
@@ -1095,7 +1131,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       }
       if (k.act) {
         await replayPick(k);
-        if (k.act === 'open') return;
+        if (k.act === 'open') return readingOn(keys.slice(keys.indexOf(k) + 1));
         continue;
       }
       if (AS_PRESSED.has(k.key)) {
@@ -1109,9 +1145,21 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         else sendPageKey('k', 'KeyK', 75, false, 'body');
       } else if (k.key === 'ArrowRight' || k.key === 'Enter') {
         openCursorRow('body');
-        return; // the email is opening: later keys were meant for the list
+        return readingOn(keys.slice(keys.indexOf(k) + 1));
       } else sendPageKey(k.key, k.code, k.keyCode, k.shift, 'body');
     }
+  };
+  /**
+   * An email opened on the copy, and more keys: they go on from it, once it
+   * is open beside the list (→ then ↓ on the copy: the ↓ was lost, Q219). No
+   * split: it covers the list they were meant for.
+   */
+  const readingOn = async (rest: (HeldKey | Pick | Out)[]) => {
+    const more = rest.filter((k): k is HeldKey => 'key' in k && (MOVES.has(k.key) || ACTS.has(k.key)));
+    if (!more.length || !(await until(emailOpen, 2500)) || !splitPane()) return;
+    waiting.push(...more.map(({ key, code, keyCode }) => ({ key, code, keyCode })));
+    dbg('the email is open: the keys after it', more.map((k) => k.key).join(' '));
+    if (!waitTimer) waitForCursor(Date.now());
   };
   /** e, d, #, m, !, [ or ] held on the copy: on Gmail's list as the user's own key, on the same email. */
   const pressAgain = async (k: HeldKey) => {
@@ -1132,6 +1180,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   // Ticks made on the copy before any key: in Gmail's list before it shows.
   let ticking: { rows: HTMLElement[]; until: number } | null = null;
   setBeforeLeave(() => outsGone(keyForHash()));
+  setOwes((key) => held.some((k) => isOutAct(k) && k.bundle === key));
   setBeforeSwap(() => {
     if (!outsGone(keyForHash())) return false;
     if (!ticking) {
@@ -1247,7 +1296,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         return dbg('key z → the one waiting for Gmail’s cursor never goes');
       }
     }
-    if (!['e', 'd', 'l', 'j', 'k', 'ArrowDown', 'ArrowUp'].includes(e.key) || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) dropWaiting(e);
+    // (Those that wait too, or drop them themselves: onCapture.)
+    if (!['e', 'd', 'l', 'j', 'k', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Escape'].includes(e.key) || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) dropWaiting(e);
   };
   window.addEventListener('keydown', onOtherKey, true);
   window.addEventListener('keydown', onBusy, true);
@@ -1556,6 +1606,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     offSwap();
     setBeforeSwap(null);
     setBeforeLeave(null);
+    setOwes(null);
     stopCopyPick();
     stopStaleFocus();
     stopJumpGlide();

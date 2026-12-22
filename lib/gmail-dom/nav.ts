@@ -142,21 +142,32 @@ export interface NavHooks {
   loading: () => boolean;
   /** Show `key` (whose list is at `hash`) while Gmail is busy; false if it can't be shown. */
   hold: (key: string, hash: string) => boolean;
-  /** Stop showing the held bundle. */
-  release: () => void;
+  /** Stop showing the held bundle; `going`: Gmail is sent to it now, its copy stays up for that. */
+  release: (going?: boolean) => void;
 }
 let hooks: NavHooks | null = null;
-let pending: { hash: string; key: string } | null = null;
+type Waiting = { hash: string; key: string; via?: Waiting };
+let pending: Waiting | null = null;
+/*
+ * e on a waiting bundle's copy: Gmail takes the email out once it has that
+ * bundle's list. Another bundle clicked before that, and Gmail never went
+ * there: the email the user saw go was back the next time (QA 2026-12-22,
+ * Q223). Gmail goes there first (`via`), under the copy of the one clicked.
+ */
+let owes: ((key: string) => boolean) | null = null;
+export function setOwes(fn: ((key: string) => boolean) | null) {
+  owes = fn;
+}
 
 export function setNavHooks(h: NavHooks | null) {
   if (!h) dropPending();
   hooks = h;
 }
 
-function dropPending() {
+function dropPending(going = false) {
   if (!pending) return;
   pending = null;
-  hooks?.release();
+  hooks?.release(going);
 }
 
 /** A bundle the user picked that Gmail hasn't been sent to yet. */
@@ -176,13 +187,15 @@ export function goBundle(hash: string, key: string): void {
   userNav?.(hash);
   // Back on the list under a label fill: its copy stays up until the fill is done.
   if (paused && previewing && previewHash === hash && location.hash === hash) return;
-  endPreview();
+  endPreview(location.hash !== hash);
   if (pending?.hash === hash) return;
-  if (hooks && location.hash !== hash && (paused || hooks.loading())) {
+  const waited = pending?.via ?? pending;
+  const via = waited && waited.key !== key && owes?.(waited.key) ? { hash: waited.hash, key: waited.key } : undefined;
+  if (hooks && (via || (location.hash !== hash && (paused || hooks.loading())))) {
     dropPending();
     // Only when the bundle can be shown meanwhile: never a header over another bundle's rows.
     if (hooks.hold(key, hash)) {
-      pending = { hash, key };
+      pending = { hash, key, via };
       return;
     }
   }
@@ -211,10 +224,10 @@ export function previewBundle(hash: string, key: string): void {
   previewing = hooks.hold(key, hash);
 }
 /** Stop showing a passed-over bundle (Gmail went somewhere, or the user picked one). */
-export function endPreview(): void {
+export function endPreview(going = false): void {
   if (!previewing) return;
   previewing = false;
-  hooks?.release();
+  hooks?.release(going);
 }
 
 /*
@@ -231,6 +244,16 @@ export function pauseNav(on: boolean): void {
   if (!on && previewing && previewHash === location.hash) endPreview();
 }
 
+/**
+ * The bundle Gmail is on is searched again because its search changed
+ * (includeMissed). Not in the way of a bundle clicked meanwhile: that click
+ * was dropped, and what it still owed (`via`) with it.
+ */
+export function goAgain(key: string, hash: string): void {
+  if (pending?.key === key) pending.hash = cleanHash(hash);
+  else if (!pending) go(hash);
+}
+
 /** The user went somewhere else themselves: a bundle waiting its turn no longer goes. */
 export function cancelPending(): void {
   dropPending();
@@ -239,7 +262,15 @@ export function cancelPending(): void {
 /** Gmail has the list it was loading: send it to the waiting bundle, if any. */
 export function flushPending() {
   if (!pending || paused) return;
-  const { hash } = pending;
-  dropPending();
+  const { hash, key, via } = pending;
+  if (via) {
+    const on = { hash, key };
+    // Not dropped by go: the bundle on screen stays the one clicked.
+    pending = null;
+    go(via.hash);
+    pending = on;
+    return;
+  }
+  dropPending(true);
   go(hash);
 }

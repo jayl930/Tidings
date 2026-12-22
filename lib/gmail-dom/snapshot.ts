@@ -689,6 +689,16 @@ export function showSnapshot(
     }
   }
   if (held) return true; // a frozen list stays until it is released
+  /*
+   * This bundle's copy is up already: it waited for Gmail to be done with the
+   * last one, and now Gmail goes there. A new one took its place, the cursor
+   * back on its first row and what was ticked on it gone (QA 2026-12-22, Q220).
+   */
+  if (overlay?.isConnected && target === key && !Object.values(opts).some(Boolean) && comeBack?.key !== key && scrollNext?.key !== key && !frameOnce) {
+    shownAt = Date.now();
+    dbg('snapshot: the copy up already stays', key);
+    return true;
+  }
   dropSnapshot(false);
   // A frozen copy of one of Gmail's own lists (gmail) goes where that list is.
   const once = frameOnce && Date.now() - frameOnce.at < 3000 ? frameOnce : null;
@@ -893,6 +903,7 @@ export function showSnapshot(
    * with the page each time something is put in it (Q206). They keep their
    * height, or the list would scroll and count as gone.
    */
+  underH = under.length && under.every((u) => u.h === under[0]!.h) ? under[0]!.h - pad : null;
   for (const { r, h } of under) {
     r.setAttribute('data-gb-under', '');
     r.style.containIntrinsicHeight = `${h - pad}px`;
@@ -929,6 +940,21 @@ export function showSnapshot(
   if (hovered && mouse) hoverSnapshot(mouse.x, mouse.y);
   dbg('snapshot up', key, rows.length);
   return true;
+}
+
+/** The height of what is in Gmail's rows, when all had the same as the copy went up. */
+let underH: number | null = null;
+/**
+ * The same for the list Gmail drew since, but for `keep`, about to be worked
+ * on: each tick there styled the whole page twice, ~100ms each (live 2026-12-22, Q218).
+ */
+export function hideUnder(keep: (Element | undefined)[]) {
+  if (!overlay || underH === null) return;
+  for (const r of visibleRows()) {
+    if (keep.includes(r) || r.hasAttribute('data-gb-under')) continue;
+    r.setAttribute('data-gb-under', '');
+    r.style.containIntrinsicHeight = `${underH}px`;
+  }
 }
 
 let held = false;
@@ -1044,7 +1070,7 @@ export function moveSnapshotCursor(key: string) {
  * on the copy at once, and Gmail does it once its own list is in. The tick
  * showed only then, ~3.9s after the click (live 2026-12-22, Q170).
  */
-export function pickOnSnapshot(id: string | null, act: 'open' | 'tick' | 'star' | 'read') {
+export function pickOnSnapshot(id: string | null, act: 'open' | 'tick' | 'star' | 'read' | 'cursor') {
   if (!overlay) return;
   const rows = copyRows();
   const row = rows.find((r) => (id ? rowId(r) === id : r.classList.contains('btb')));

@@ -67,7 +67,7 @@ async function reopenReading(id: string) {
  * click did nothing (live 2026-12-19, Q59). Keep it, and once the list is
  * back do what it asked on the real row: open the email, or tick or star it.
  */
-export type Pick = { id: string; act: 'open' | 'tick' | 'star' | 'read' };
+export type Pick = { id: string; act: 'open' | 'tick' | 'star' | 'read' | 'cursor' };
 export function pickAt(e: MouseEvent): Pick | { id: string; button: 'archive' | 'delete' | 'snooze' } | null {
   const snap = document.getElementById('gb-snap');
   if (!snap) return null;
@@ -111,6 +111,7 @@ export async function replayPick(pick: Pick) {
     if (await until(() => isTicked(row) !== was, 60)) return;
   }
   cursorTo(rows, to);
+  if (pick.act === 'cursor') return;
   if (pick.act === 'tick') sendPageKey('x', 'KeyX', 88, false, 'body');
   else if (pick.act === 'star') sendPageKey('s', 'KeyS', 83, false, 'body');
   else {
