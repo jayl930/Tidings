@@ -426,6 +426,27 @@ function queueAct(row: HTMLElement, act: () => void, ticks: boolean) {
   }).catch(() => {});
 }
 
+/**
+ * A key of Gmail's about the open email or the cursor's row, right after rows
+ * went out: while Gmail has those ticked, it is about them. e, → and e again:
+ * the second email left our list and stayed in the inbox (QA 2026-12-22, Q255).
+ * Their ticks go first, by its key (a click would move its cursor there).
+ * Returns false with none ticked: Gmail can have the key as it is.
+ */
+export function ticksOffFirst(send: () => void): boolean {
+  if (!leavingTicked()) return false;
+  queue = queue.then(async () => {
+    if (leavingTicked()) {
+      dbg('row out: Gmail still has it ticked, cleared first');
+      sendPageKey('*', 'Digit8', 56, true);
+      sendPageKey('n', 'KeyN', 78);
+      await waitFor(() => !leavingTicked(), 600);
+    }
+    send();
+  }).catch(() => {});
+  return true;
+}
+
 export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCursor = true) {
   installStyle();
   noteRowsOut([row]);

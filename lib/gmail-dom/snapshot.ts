@@ -1212,6 +1212,19 @@ export function leftDone(ids: string[]) {
     places.delete(id);
   }
 }
+/**
+ * The rows ticked on the copy leave it together: all of them stood there for ~2s
+ * after the e, and a bundle picked in that time lost it (QA 2026-12-22, Q254).
+ * Null with none ticked, or every row (then the bundle is cleared, in Gmail's list).
+ */
+export function leaveTicked(): string[] | null {
+  if (!overlay || overlay.classList.contains('gbh-snap')) return null;
+  const rows = copyRows();
+  const ids = rows.filter((r) => r.classList.contains('x7')).map(rowId);
+  if (!ids.length || ids.length === rows.length || ids.some((id) => !id)) return null;
+  for (const id of ids) leaveSnapshot(id!);
+  return ids as string[];
+}
 /** z before Gmail was asked: the row comes back into the copy, with the cursor. */
 export function returnToSnapshot(id: string) {
   const p = places.get(id);
@@ -1219,6 +1232,11 @@ export function returnToSnapshot(id: string) {
   if (!p || !overlay?.contains(p.body)) return;
   p.end();
   delete p.row.dataset.gbLeft;
+  // Not ticked, as after Gmail's own Undo.
+  p.row.classList.remove('x7');
+  const box = p.row.querySelector('[role="checkbox"]');
+  box?.setAttribute('aria-checked', 'false');
+  box?.classList.remove('T-Jo-Jp');
   for (const r of copyRows()) r.classList.remove('btb');
   p.body.insertBefore(p.row, p.at && p.at.parentElement === p.body ? p.at : null);
   p.row.classList.add('btb');
