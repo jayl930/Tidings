@@ -13,6 +13,7 @@
 import { SEL, q, visibleRows } from '../gmail-dom/selectors';
 import { keyOn } from './catalog';
 import { emailOpen, noteClose, notePick, readerRoot, splitPane } from '../gmail-dom/reader';
+import { keepForUndo } from '../gmail-dom/paneFreeze';
 import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
@@ -429,6 +430,7 @@ function openRowOut(what: string, keepCursor = false): boolean {
   const row = openEmailRow();
   if (!row || isOut(row)) return false;
   dbg(what, 'on the open email → its row slides out');
+  if (!keepCursor) keepForUndo();
   rowsOut([row], keepCursor);
   /*
    * Gmail shows the next email in the pane. One it has to fetch (unread,

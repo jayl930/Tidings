@@ -15,7 +15,7 @@ import { SEL, visibleRows } from './selectors';
 import { notePick, splitPane } from './reader';
 import { sendPageKey } from '../probe/observe';
 import { actsOverEmailNow } from './readTop';
-import { freezePane, frozenContent, paneFrozen, unfreezePane } from './paneFreeze';
+import { freezePane, frozenContent, paneCover, paneFrozen, unfreezePane } from './paneFreeze';
 
 const EASE = 'cubic-bezier(.2,0,0,1)';
 export const QUICK_MS = 150;
@@ -66,17 +66,18 @@ let swap: { pane: HTMLElement; from: string | null; dir: 1 | -1; out: Animation[
  * flashed white (QA 2026-12-18, Q23). The email on screen stays, as a
  * still copy, until the next one is in. Only a copy this file put up.
  */
-let held = false;
+let held = 0;
 
 function holdShown() {
   if (held || paneFrozen()) return;
-  held = freezePane(2500);
+  held = freezePane(2500) ? paneCover() : 0;
 }
 
 function releaseShown() {
   if (!held) return;
-  held = false;
-  unfreezePane();
+  // z meanwhile: the copy up now is of the email coming back, and stays (Q210).
+  unfreezePane(held);
+  held = 0;
 }
 
 /** We sent Gmail a j / k and the next email is not in the pane yet. */
@@ -179,8 +180,8 @@ export function openEmailRow(): HTMLElement | null {
  */
 function swapMotion(pane: HTMLElement, dir: 1 | -1, quick: boolean, wait: number): () => void {
   // A quick step keeps a copy already up across into the next one.
-  const keep = quick && held;
-  if (keep) held = false;
+  const keep = quick ? held : 0;
+  if (keep) held = 0;
   endSwap();
   held = keep;
   if (quick) holdShown();

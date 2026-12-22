@@ -133,6 +133,7 @@ export function cloneRow(row: HTMLElement): HTMLElement {
   // Selection, cursor and hover are state of the moment, not of the row.
   c.classList.remove('x7', 'btb', 'aqw', 'gb-cursor');
   c.removeAttribute('data-gb-out');
+  c.removeAttribute('data-gb-under');
   // Our not-ticked look (quietTick) draws its checkbox from an inline value
   // the copy drops: the copy is unticked already (live 2026-12-20, Q92: an empty box).
   c.removeAttribute('data-gb-keep');
@@ -654,6 +655,8 @@ body.${COVER} div[role="main"]:not(#${COVER_ID}):not(#gb-snap-tb) [gh="tm"] { vi
 /* Gmail's own loading spinner (div.sq around .GOJTSe, verified 2026-12-13) shows in the middle of
    the list when a search is slow: the snapshot already stands in for the list, so it doesn't. */
 body.gb-snap div.sq:has(.GOJTSe) { visibility: hidden !important; }
+body.gb-snap tr.zA[data-gb-under] { content-visibility: hidden; }
+#gb-snap tr.zA[data-gb-far] { content-visibility: auto; }
 #gb-snap.rise tr.zA { animation: gb-rise 260ms cubic-bezier(.2,0,0,1) both; }
 ${rise}
 @keyframes gb-back-in { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
@@ -763,6 +766,10 @@ export function showSnapshot(
   const scrolledNow = !!(scrollNext && scrollNext.key === key && Date.now() - scrollNext.at < 3000);
   const around = !!opts.around && !scrolledNow;
   const tableBox = frame.chain[frame.chain.length - 1]!.getBoundingClientRect();
+  const under = visibleRows().map((r) => ({ r, h: r.getBoundingClientRect().height }));
+  const css = under[0] && getComputedStyle(under[0].r);
+  const pad = css ? (parseFloat(css.paddingTop) || 0) + (parseFloat(css.paddingBottom) || 0) : 0;
+  const rowH = under[0]?.h || 40;
   for (const [i, el] of frame.chain.entries()) {
     const c = el.cloneNode(false) as HTMLElement;
     c.removeAttribute('id');
@@ -810,9 +817,21 @@ export function showSnapshot(
     }
   }
   if (!tbody) return false;
-  for (const r of rows) {
+  /*
+   * Rows far out of sight are styled and laid out only when they come near:
+   * with 82 rows the copy was a third of all there is to style, and z just
+   * after e stood still for it (live 2026-12-22, Q206).
+   */
+  const from = scrolledNow ? scrollNext!.top : 0;
+  const near = [Math.floor((from / rowH) * 0.7) - 6, Math.ceil(((from + innerHeight) / rowH) * 1.3) + 4] as const;
+  const plain = !root.classList.contains('gbh-snap');
+  for (const [i, r] of rows.entries()) {
     const c = r.cloneNode(true) as HTMLElement;
     if (once) c.classList.add(...once.look);
+    if (plain && (i < near[0] || i > near[1])) {
+      c.setAttribute('data-gb-far', '');
+      c.style.containIntrinsicHeight = `auto ${rowH - pad}px`;
+    }
     tbody.append(c);
   }
   const back = comeBack && comeBack.key === key && Date.now() - comeBack.at < 3000 ? new Set(comeBack.ids) : null;
@@ -869,6 +888,15 @@ export function showSnapshot(
   Object.assign(root.style, { left: `${frame.left}px`, top: `${top}px`, width: `${frame.width}px`, height: `${Math.max(0, bottom - top)}px` });
   if (opts.rise) root.classList.add('rise');
   keepThemeVars(root);
+  /*
+   * Gmail's rows are out of sight under it: what is in them is not styled
+   * with the page each time something is put in it (Q206). They keep their
+   * height, or the list would scroll and count as gone.
+   */
+  for (const { r, h } of under) {
+    r.setAttribute('data-gb-under', '');
+    r.style.containIntrinsicHeight = `${h - pad}px`;
+  }
   document.body.append(...(newBar ? [root, newBar] : [root]));
   document.body.classList.add('gb-snap');
   if (around) {

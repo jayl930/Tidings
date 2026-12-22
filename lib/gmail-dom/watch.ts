@@ -6,7 +6,7 @@ import { dbg, lap, lapStart, laps, slow } from '../debug';
  */
 import { batch } from '@preact/signals';
 import { qa, visibleRows } from './selectors';
-import { closeReopened, noteClose, wentOut, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
+import { closeReopened, noteClose, notePick, wentOut, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
 import { cursorTo } from './cursor';
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
@@ -15,7 +15,7 @@ import { syncHome, syncHomeIfMoved } from '../home/view';
 import { stillHome, trackHomeFacts } from '../home/homeCount';
 import { onlyHover } from './hover';
 import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
-import { freezePane, unfreezePane, watchRowSwitch } from './paneFreeze';
+import { freezePane, justLeftPane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
 import { leftBefore, noteUndoAsked, undoRows } from './undoOffer';
 import { forgetListDrift, noteListDrift } from './listDrift';
@@ -360,7 +360,7 @@ function viewIsStale(): boolean {
     staleSig = viewSig();
     staleRow = visibleRows()[0] ?? null;
   }
-  const redrawn = Date.now() >= redrawnFrom && !!staleRow && visibleRows()[0] !== undefined && visibleRows()[0] !== staleRow;
+  const redrawn = Date.now() >= redrawnFrom && !!staleRow && visibleRows()[0] !== undefined && visibleRows()[0] !== staleRow && !othersRows();
   if (Date.now() > staleUntil || redrawn || viewSig() !== staleSig) {
     staleSig = null;
     staleRow = null;
@@ -790,12 +790,17 @@ const researched = new Set<string>();
  * list), once per Undo. Per Undo, not per conversation: the same one archived
  * and brought back a second time stayed out of the list (QA 2026-12-14, D37).
  */
+/** The pane shows the email coming back, or the one in it, until Gmail has its own there. */
+function holdPane(ids: string[]) {
+  if (freezePane(7500, ids.length === 1 ? ids[0]!.replace(/^#/, '') : undefined)) holdReaderFor(8000);
+  else dbg('undo: no email to hold in the pane');
+}
 function researchOnce(key: string, ids: string[], reopen = false) {
   const tag = key + '|' + ids.map((id) => id + '@' + undoneAt.get(id)).join(',');
   if (researched.has(tag)) return dbg('undo: already searched again for these');
   if (headedElsewhere(key)) return dbg('undo: on the way to another bundle');
   // Reading in the right split, whoever asks: the email stays and opens again after.
-  reopen ||= !!shownEmailPane() && !!splitPane();
+  reopen ||= backEarly === 'reading' || (!!shownEmailPane() && !!splitPane());
   stopBackInWatch();
   researched.add(tag);
   const b = bundles.peek().find((x) => x.key === key);
@@ -812,9 +817,11 @@ function researchOnce(key: string, ids: string[], reopen = false) {
   if (reopen) {
     backInSplit = Date.now();
     // The email stays on screen and the split as it is while Gmail searches.
-    if (freezePane()) holdReaderFor(4500);
-    else dbg('undo: no email to hold in the pane');
-    snapshotHereOnce();
+    if (backEarly) holdReaderFor(6500);
+    else {
+      holdPane(ids);
+      snapshotHereOnce();
+    }
   }
   go(listHash() === h ? h + '+' : h);
 }
@@ -826,7 +833,13 @@ function researchOnce(key: string, ids: string[], reopen = false) {
  */
 function cursorToReturned(ids: string[], reopen: boolean) {
   const want = new Set(ids);
+  // Once: 9s after one Undo it took the pane's copy away in the middle of the
+  // next one, and the split closed and opened again (live 2026-12-22, Q210).
+  let over = false;
   const done = () => {
+    if (over) return;
+    over = true;
+    clearTimeout(giveUp);
     unfreezePane();
     releaseReaderHold();
   };
@@ -878,13 +891,16 @@ function cursorToReturned(ids: string[], reopen: boolean) {
       }
       const { to, had } = at;
       if (had === to) cursorInSight();
-      if (!reopen || to < 0 || had !== to || shownEmailPane()) {
+      // Archived again on the copy (e, z, e): reading goes on with the next one, as after any e.
+      const again = to < 0 && had >= 0 && ids.every((id) => wentOut(id, 10_000));
+      if (!reopen || (!again && (to < 0 || had !== to)) || shownEmailPane()) {
         if (reopen) dbg('undo: the email does not open again', to, had);
         return done();
       }
       // It was archived from the right split while being read: it opens there again.
+      if (again) notePick(readVisibleRows()[had]?.el); // asked for, not one Gmail opens by itself
       sendPageKey('o', 'KeyO', 79, false, 'body');
-      dbg('undo: the email archived while reading opens again');
+      dbg('undo: the email archived while reading opens again', again ? '(the next: it was archived again)' : '');
       const end = Date.now() + 2500;
       while (Date.now() < end && !emailOpen()) await new Promise((r) => setTimeout(r, 30));
       cursorInSight();
@@ -892,7 +908,7 @@ function cursorToReturned(ids: string[], reopen: boolean) {
       requestAnimationFrame(done);
     })();
   });
-  setTimeout(() => {
+  const giveUp = setTimeout(() => {
     off();
     if (reopen) done();
   }, 9000);
@@ -949,9 +965,11 @@ function bringBackAfterClose(rows: { id: string | null }[], key: string) {
 
 /** stale: rows still in Gmail's list from before the Undo, that Gmail takes away after it (searched for all the same). */
 export function bringBackAfterUndo(ids: string[], stale: string[] = []) {
+  pendingDrop = null;
+  undoneSeq = inputSeq;
   const key = activeKey.peek();
   // Reading in the right split (QA 2026-12-17, E1): the list beside the email kept 15 of 16 until the email closed.
-  const reading = emailOpen();
+  const reading = emailOpen() || backEarly === 'reading';
   if (reading && !splitPane()) {
     // Gmail's list behind it is from before the Undo: bring them back once it shows again.
     if (key && ids.length) backAfterClose = { key, ids, at: Date.now() };
@@ -990,26 +1008,43 @@ export function bringBackAfterUndo(ids: string[], stale: string[] = []) {
  * then. The rows come back at once on a copy of the list, which stays for
  * Gmail's Undo and the search after it (2026-12-22, Q191). Returns what to
  * call once Gmail undid it, or didn't; null when the list can't be copied.
+ * Reading in the right split the same, and the email is back in the pane.
+ * Between two emails, the pane empty, the copy was the full-width list's and
+ * lay over the pane (live 2026-12-22, Q209).
  */
-let backEarly = false;
+let backEarly: false | 'list' | 'reading' = false;
 export function showBackEarly(): { ids: string[]; done: (undone: boolean) => void } | null {
   const key = activeKey.peek();
   const back = undoRows();
-  if (!back || !key || key === HOME_KEY || allKey.peek() || isInboxView() || emailOpen() || snapshotUp()) return null;
+  if (!back || !key || key === HOME_KEY || allKey.peek() || isInboxView() || snapshotUp()) return null;
+  const reading = !!splitPane() && (emailOpen() || back.ids.some(justLeftPane));
+  if (emailOpen() && !reading) return null;
   const here = new Set(visibleRows().filter((r) => !isOut(r)).map(rowId));
   const list = back.list.filter((id) => here.has(id) || back.ids.includes(id));
   nextSnapshotBringsBack(key, back.ids);
   nextSnapshotScrolled(key);
+  if (reading) snapshotHereOnce();
   if (!showSnapshot(key, listHash(), { ids: list })) return null;
   holdUntilSearched(key);
-  backEarly = true;
+  if (reading) holdPane(back.ids);
+  backEarly = reading ? 'reading' : 'list';
   dbg('undo: back on a copy, Gmail’s Undo to come', back.ids.length);
   return {
     ids: back.ids,
     done: (undone) => {
       backEarly = false;
       // Not searched for again: nothing to wait for under the copy.
-      if (!undone || holdUntilSearched(null)) dropSnapshot(true);
+      if (undone && !holdUntilSearched(null)) return;
+      dropSnapshot(true);
+      if (!reading) return;
+      // Gmail put it back in its list itself: it opens in a moment.
+      const end = Date.now() + (undone ? 1500 : 0);
+      const settle = () => {
+        if (Date.now() < end && !back.ids.includes(openThreadId() ?? '')) return void setTimeout(settle, 30);
+        unfreezePane();
+        releaseReaderHold();
+      };
+      settle();
     },
   };
 }
@@ -1498,6 +1533,13 @@ let pendingDrop: { id: string; at: number; seq: number } | null = null;
  * left out the email open beside the list (live 2026-12-21, Q143).
  */
 let inputSeq = 0;
+/*
+ * After an Undo the search for what came back swaps the pane, with nothing
+ * pressed. e's toast came up to 1.8s late, with the next email in the pane
+ * already: that one was then counted as archived, and the bundle came back
+ * without it, one short, for the next visits (live 2026-12-22, Q208).
+ */
+let undoneSeq = -1;
 const onUserInput = (e: Event) => {
   if (!e.isTrusted) return;
   if (e instanceof KeyboardEvent && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
@@ -1544,7 +1586,7 @@ function trackOpenEmail() {
    * email stays in the inbox. Taken for an archive, z's search swapping the
    * pane within 2.5s counted it gone, and the bundle lost it for good (QA Q82).
    */
-  if (toast && toast !== toastShown && shownOpen && !labelChangedJustNow(shownOpen)) pendingDrop = { id: shownOpen, at: Date.now(), seq: inputSeq };
+  if (toast && toast !== toastShown && shownOpen && inputSeq !== undoneSeq && !labelChangedJustNow(shownOpen)) pendingDrop = { id: shownOpen, at: Date.now(), seq: inputSeq };
   toastShown = toast;
   if (pendingDrop && (Date.now() - pendingDrop.at > 2500 || inputSeq !== pendingDrop.seq)) pendingDrop = null;
   if (pendingDrop && now !== pendingDrop.id) {
