@@ -659,6 +659,24 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
     pending.add(r);
   }
   plainToolbarWhileOut();
+  // Gmail's cursor on one of them stays there until Gmail takes them out (~1s):
+  // → in that time opened the archived email, and the next e found no row
+  // (x ↓ x e, then →, QA 2026-12-22, Q248). It moves on as after one row's e.
+  const mine = {};
+  const cursorOn = () => rows.map(current).find((r) => r.isConnected && r.classList.contains('btb'));
+  if (!keepCursor && cursorOn()) {
+    cursorLeaving.add(mine);
+    setTimeout(() => cursorLeaving.delete(mine), 1500);
+  }
+  const moveOn = () => {
+    const at = cursorOn();
+    const a = document.activeElement;
+    if (!cursorLeaving.has(mine) || !at || (a && a !== document.body && !a.closest('div[role="main"]'))) return void cursorLeaving.delete(mine);
+    const all = [...(at.parentElement?.children ?? [])];
+    const below = all.slice(all.indexOf(at) + 1).some((r) => r.matches('tr.zA') && !isOut(r));
+    stepCursor(below ? 1 : -1, 'active');
+    untilCursorLands(at, mine);
+  };
   const tbody = rows[0]?.parentElement ?? null;
   carryReplacements(tbody);
   // The rows that stay glide up over the fading rows, in the same motion
@@ -741,6 +759,7 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
     end = performance.now() + CLOSE_AT + CLOSE;
   };
   slide();
+  setTimeout(moveOn, reduced() ? 0 : FADE);
   const close = () => {
     rows = rows.map(current);
     const live = rows.filter((r) => r.isConnected && pending.has(r));

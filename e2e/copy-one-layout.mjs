@@ -6,6 +6,8 @@
 // And Gmail's own :has() rules have the whole page styled for anything put in
 // it: neither Gmail's rows, hidden under the copy, nor the copy's rows far
 // out of sight are part of that (0.13s with 82 rows, live 2026-12-22, Q206).
+// The third time Gmail offers its Undo already, as with a z a moment later: its
+// toast, and the list for the debug log, were read after the copy went up (Q252).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -25,10 +27,10 @@ await page.waitForTimeout(3000);
 for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(150); }
 const cdp = await ctx.newCDPSession(page);
 const ev = []; cdp.on('Tracing.dataCollected', d => ev.push(...d.value));
-for (let k = 0; k < 2; k++) {
+for (const [k, gap] of [700, 700, 1700].entries()) {
   ev.length = 0;
   await page.keyboard.press('e');
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(gap);
   await cdp.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'devtools.timeline' });
   await page.keyboard.press('z');
   await page.waitForTimeout(250);
@@ -41,11 +43,13 @@ for (let k = 0; k < 2; k++) {
   const styles = inKey ? inKey.length : -1, elements = Math.max(0, ...(inKey ?? []).map(e => e.args?.elementCount ?? 0));
   const rows = await page.evaluate(() => document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA *').length);
   console.log(`z ${k + 1}: copy up ${copy} | styled inside the key ${styles} times, ${elements} elements at most; Gmail's rows hold ${rows}`);
-  if (rows < 1000) console.log('FAIL the rows hold too little: the test proves nothing');
+  const offered = gap > 1200;
+  if (!offered && rows < 1000) console.log('FAIL the rows hold too little: the test proves nothing');
   // One screen of the copy, not the list twice over.
-  if (elements > rows * 0.7) console.log('FAIL rows out of sight are styled too');
+  if (!offered && elements > rows * 0.7) console.log('FAIL rows out of sight are styled too');
   if (!copy || styles < 0) console.log('FAIL no copy, or no key in the trace: the test proves nothing');
-  if (styles > 1) console.log('FAIL the page is styled anew more than once before the copy shows');
+  // (The fake looks for its Undo link itself: once more.)
+  if (styles > (offered ? 2 : 1)) console.log('FAIL the page is styled anew more than once before the copy shows');
   await page.waitForTimeout(4500);
 }
 console.log('errors', JSON.stringify(errs));
