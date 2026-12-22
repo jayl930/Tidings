@@ -39,17 +39,25 @@ function installStyle() {
   const st = document.createElement('style');
   st.id = STYLE_ID;
   const R = `div[role="main"]:not(#gb-snap) tr.zA[${OUT}]`;
+  /*
+   * The slide out is on `translate`, the glide up on `transform`: a row can do
+   * both. e on a row still gliding up for the row before it (e e, ~0.2s apart)
+   * had the glide's transition only, so it vanished in one frame, and the end
+   * of that glide moved it a row up (live 2026-12-22, QA Q148).
+   */
+  const LEAVE = 'opacity 160ms ease, translate 240ms cubic-bezier(.3,0,.8,.15)';
   st.textContent = `
-${R} { opacity: 0 !important; transform: translateX(32px); pointer-events: none;
-  transition: opacity 160ms ease, transform 240ms cubic-bezier(.3,0,.8,.15) !important; }
+${R} { opacity: 0 !important; translate: 32px 0; pointer-events: none; transition: ${LEAVE} !important; }
 ${R}, ${R} > td, ${R}::after { background: transparent !important; box-shadow: none !important; }
 ${R} [role="checkbox"][aria-checked="true"] { visibility: hidden !important; }
 div[role="main"]:not(#gb-snap) tr.zA[${CLOSE_ATTR}] { transition: transform ${CLOSE}ms cubic-bezier(.2,0,0,1) !important; }
 div[role="main"]:not(#gb-snap) tr.zA[${CLOSE_ATTR}="${LATE}"] { transition-delay: ${CLOSE_AT}ms !important; }
+${R}[${CLOSE_ATTR}] { transition: ${LEAVE}, transform ${CLOSE}ms cubic-bezier(.2,0,0,1) !important; }
+${R}[${CLOSE_ATTR}="${LATE}"] { transition-delay: 0ms, 0ms, ${CLOSE_AT}ms !important; }
 div.${GHOST} { position: fixed; z-index: 5; pointer-events: none; overflow: hidden;
   transition: opacity ${FADE}ms ease, transform 240ms cubic-bezier(.3,0,.8,.15); }
 div.${GHOST} table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-@media (prefers-reduced-motion: reduce) { ${R} { transition: none !important; transform: none; } }`;
+@media (prefers-reduced-motion: reduce) { ${R} { transition: none !important; translate: none; } }`;
   document.head.append(st);
 }
 
