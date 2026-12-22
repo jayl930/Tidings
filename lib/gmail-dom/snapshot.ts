@@ -11,7 +11,7 @@
 import { cursorTo } from './cursor';
 import { HOME_KEY, NO_LABEL_KEY } from '../bundles/group';
 import { homeSectionsOn, installHomeStyle } from '../home/view';
-import { activeKey, allKey, inboxRows, settings } from '../state';
+import { activeKey, allKey, inboxRows, scanning, settings } from '../state';
 import { visibleRows } from './selectors';
 import { keepThemeVars } from './themeVars';
 import { dbg } from '../debug';
@@ -674,6 +674,16 @@ export function showSnapshot(
   hash: string,
   opts: { rise?: boolean; viewAll?: boolean; ids?: string[]; gmail?: boolean; cursor?: string | null; around?: boolean; liveBar?: boolean } = {},
 ): boolean {
+  // z before Gmail's Undo: the copy up already is this search's too, or another bundle takes over.
+  if (heldFor !== null) {
+    const same = held && !!overlay && heldFor === key;
+    heldFor = null;
+    held = false;
+    if (same) {
+      shownAt = Date.now();
+      return true;
+    }
+  }
   if (held) return true; // a frozen list stays until it is released
   dropSnapshot(false);
   // A frozen copy of one of Gmail's own lists (gmail) goes where that list is.
@@ -878,6 +888,7 @@ export function showSnapshot(
   followMain(root, frame);
   target = key;
   shownAt = Date.now();
+  if (mouse && visibleRows().some((r) => r.classList.contains('aqw'))) hoverSnapshot(mouse.x, mouse.y);
   dbg('snapshot up', key, rows.length);
   return true;
 }
@@ -889,6 +900,18 @@ let held = false;
  */
 export function holdSnapshot(on: boolean) {
   held = on && !!overlay;
+}
+
+/**
+ * Keep the copy up until `key` is searched again (showSnapshot takes it over
+ * then) or another list is shown. null: tells whether it was still waiting.
+ */
+let heldFor: string | null = null;
+export function holdUntilSearched(key: string | null): boolean {
+  const was = heldFor !== null && held && !!overlay;
+  heldFor = key;
+  if (key !== null) held = !!overlay;
+  return was;
 }
 
 /** The wheel scrolls the copy from the moment it is up (wheelShift). */
@@ -983,11 +1006,16 @@ export function moveSnapshotCursor(key: string) {
  * on the copy at once, and Gmail does it once its own list is in. The tick
  * showed only then, ~3.9s after the click (live 2026-12-22, Q170).
  */
-export function pickOnSnapshot(id: string | null, act: 'open' | 'tick' | 'star') {
+export function pickOnSnapshot(id: string | null, act: 'open' | 'tick' | 'star' | 'read') {
   if (!overlay) return;
   const rows = copyRows();
   const row = rows.find((r) => (id ? rowId(r) === id : r.classList.contains('btb')));
   if (!row) return;
+  if (act === 'read') {
+    // Its envelope button: Gmail's cursor stays where it is.
+    const unread = row.classList.toggle('zE');
+    return void row.classList.toggle('yO', !unread);
+  }
   for (const r of rows) r.classList.toggle('btb', r === row);
   if (act === 'tick') {
     const on = row.classList.toggle('x7');
@@ -1026,16 +1054,21 @@ export function snapshotTarget(): { id: string; subject: string; from: string } 
 const left = new Set<string>();
 /** Where each one was, and how to end its motion now. */
 const places = new Map<string, { row: HTMLElement; at: Element | null; body: Element; end: () => void }>();
-/** The cursor's row leaves the copy; its id, or null when it can't (rows ticked, its last one, Home's sections). */
-export function leaveSnapshot(): string | null {
+/**
+ * The cursor's row leaves the copy, or the row `which` (its own button, whatever is ticked);
+ * its id, or null when it can't (rows ticked, its last one, Home's sections).
+ */
+export function leaveSnapshot(which?: string): string | null {
   if (!overlay || overlay.classList.contains('gbh-snap')) return null;
   const rows = copyRows();
-  const i = rows.findIndex((r) => r.classList.contains('btb'));
+  const i = rows.findIndex((r) => (which ? rowId(r) === which : r.classList.contains('btb')));
   const row = rows[i];
   const id = row && rowId(row);
-  if (!row || !id || rows.length < 2 || rows.some((r) => r.classList.contains('x7'))) return null;
-  row.classList.remove('btb');
-  (rows[i + 1] ?? rows[i - 1])!.classList.add('btb');
+  if (!row || !id || rows.length < 2 || (!which && rows.some((r) => r.classList.contains('x7')))) return null;
+  if (row.classList.contains('btb')) {
+    row.classList.remove('btb');
+    (rows[i + 1] ?? rows[i - 1])!.classList.add('btb');
+  }
   left.add(id);
   row.dataset.gbLeft = '1';
   const below = rows.slice(i + 1);
@@ -1059,6 +1092,27 @@ export function leaveSnapshot(): string | null {
   }
   return id;
 }
+/**
+ * The row of the copy under the mouse shows Gmail's buttons (its class aqw),
+ * as in Gmail's list: for the ~3s the copy stands in after a z no row did, and
+ * a click where Archive sits opened the email (2026-12-22, Q185).
+ */
+export function hoverSnapshot(x: number, y: number) {
+  mouse = { x, y };
+  if (!overlay || scanning.peek() || overlay.classList.contains('gbh-snap')) return;
+  const box = overlay.getBoundingClientRect();
+  const inside = x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+  let over: HTMLElement | undefined;
+  if (inside) over = copyRows().find((r) => {
+    const b = r.getBoundingClientRect();
+    return y >= b.top && y < b.bottom && x >= b.left && x < b.right;
+  });
+  for (const r of overlay.querySelectorAll('tr.zA.aqw')) if (r !== over) r.classList.remove('aqw');
+  over?.classList.add('aqw');
+}
+
+let mouse: { x: number; y: number } | null = null;
+
 /** Gmail has taken these out itself by now, or they stay after all. */
 export function leftDone(ids: string[]) {
   for (const id of ids) {
@@ -1087,6 +1141,7 @@ export function returnToSnapshot(id: string) {
 /** Take the snapshot down; `swapped` when Gmail's real list is there. */
 export function dropSnapshot(swapped = true) {
   held = false;
+  heldFor = null;
   window.removeEventListener('wheel', onCopyWheel, true);
   if (!overlay) return;
   if (!swapped) gate = null;
@@ -1169,7 +1224,9 @@ export function settleRows(was: Map<string, number>, tag: string) {
  * a few seconds, or if the user went somewhere else.
  */
 export function checkSwap(listReady: boolean) {
-  if (!overlay || held) return;
+  if (!overlay) return;
+  // Held for this bundle's search (holdUntilSearched) only while it is the one on screen.
+  if (held && (heldFor === null || (activeKey.peek() ?? allKey.peek()) === target)) return;
   if ((activeKey.peek() ?? allKey.peek()) !== target) return dropSnapshot(false);
   if (listReady && Date.now() < keepUntil) return; // the return motion ends first (the next read swaps)
   // A slow network: Gmail's searched list came 8s after a z (1.5s a request,

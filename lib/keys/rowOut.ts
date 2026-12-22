@@ -8,6 +8,7 @@ import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
 import { coverToolbar, coverToolbarPlain, listScroller, listViewTop, noteBackIn } from '../gmail-dom/snapshot';
 import { noteRowsOut } from '../gmail-dom/reader';
+import { noteUndoRows } from '../gmail-dom/undoOffer';
 import { keepThemeVars } from '../gmail-dom/themeVars';
 import { isTicked, lookUnticked } from '../gmail-dom/quietTick';
 
@@ -415,6 +416,7 @@ function queueAct(row: HTMLElement, act: () => void, ticks: boolean) {
 export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCursor = true) {
   installStyle();
   noteRowsOut([row]);
+  noteUndoRows([row]);
   row.setAttribute(OUT, '');
   pending.add(row);
   const tbody = row.parentElement;
@@ -614,6 +616,7 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
   if (!rows.length) return;
   installStyle();
   noteRowsOut(rows);
+  noteUndoRows(rows);
   for (const r of rows) {
     r.setAttribute(OUT, '');
     pending.add(r);

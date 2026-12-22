@@ -127,7 +127,8 @@
   "copy-row-keys": 75,
   "d-ticked": 25,
   "label-on-copy": 60,
-  "undo-quick": 45,
+  "undo-quick": 60,
+  "copy-row-buttons": 55,
   "label-typed-fast": 35,
   "undo-tick": 24
 }

@@ -38,7 +38,8 @@ import { installStaleFocusGuard } from './staleFocus';
 import { installJumpGlide } from './jumpGlide';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, undoLabelChange, undoOnItsWay, undoToast, UNDO_OFFER_MS } from '../gmail-dom/watch';
+import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, showBackEarly, undoLabelChange, undoToast } from '../gmail-dom/watch';
+import { UNDO_OFFER_MS, undoOnItsWay } from '../gmail-dom/undoOffer';
 import { cursorTo, pressBox } from '../gmail-dom/cursor';
 import { isTicked } from '../gmail-dom/quietTick';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
@@ -913,14 +914,16 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return; // our panel's own keys
     if (e.key === 'd' && !e.shiftKey && !keyOn('deleteRow')) return; // Gmail's own d
     const onScreen = keyOnScreen();
-    const last = held[held.length - 1];
-    // z right after an e Gmail doesn't know of yet: that one never goes.
+    // z after an e Gmail doesn't know of yet: that one never goes. Moves, ticks and stars since are not what z undoes.
+    let at = held.length - 1;
+    while (at >= 0 && (isMove(held[at]!) || held[at]!.act === 'tick' || held[at]!.act === 'star' || ('key' in held[at]! && 'xs'.includes((held[at] as HeldKey).key)))) at--;
+    const last = held[at];
     if (undo && !(last && isOutAct(last) && last.bundle === onScreen)) return;
     seen.add(e);
     e.preventDefault();
     e.stopImmediatePropagation();
     if (undo) {
-      held.pop();
+      held.splice(at, 1);
       returnToSnapshot((last as Out).id);
       return dbg('key z → back on the copy, Gmail was not asked yet');
     }
@@ -1096,7 +1099,17 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     return true;
   });
   const offSwap = onSwap(() => setTimeout(() => void replay(), 0));
-  const stopCopyPick = installCopyPick((p) => (held = addPick(held, p)));
+  const stopCopyPick = installCopyPick(
+    (p) => (held = addPick(held, p)),
+    (id, act) => {
+      const bundle = keyOnScreen();
+      if (!bundle || !leaveSnapshot(id)) return;
+      // Before anything held about other rows: the ticks there are not for it.
+      const n = held.findIndex((k) => !isOutAct(k) && !isMove(k));
+      held.splice(n < 0 ? held.length : n, 0, { act, id, bundle });
+      dbg('copy: its button', act, id, 'kept until the list is in');
+    },
+  );
   const stopStaleFocus = installStaleFocusGuard();
   const stopJumpGlide = installJumpGlide();
   /*
@@ -1183,7 +1196,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * bundle back, and that mismatch led on to a label fill that lost a label
    * (QA 2026-12-14, D31). So put things back only once Gmail did.
    */
-  const undoPressed = () => {
+  /** A z is waiting for Gmail to offer Undo. */
+  let undoWaits = false;
+  const undoPressed = (early?: { ids: string[]; done: (undone: boolean) => void }) => {
     const before = undoToast();
     if (!before) {
       dbg('undo: Gmail offers no Undo, nothing put back');
@@ -1197,29 +1212,42 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     backInWhenGmailAdds([...droppedIds(), ...labelUndoIds()].filter((id) => !here.includes(id)));
     untickOnReturn();
     void until(() => undoToast() !== before, 2000).then((done) => {
-      if (!done) return dbg('undo: Gmail did not undo, nothing put back');
+      if (!done) {
+        early?.done(false);
+        return dbg('undo: Gmail did not undo, nothing put back');
+      }
       dbg('undo: Gmail undid it after', Date.now() - t0, 'ms');
       // The last thing done was taking a bundle's label off (the l picker): it goes back on (QA Q33).
-      const ids = undoLabelChange() ?? restoreDropped();
+      let ids = undoLabelChange() ?? restoreDropped();
+      // Gmail's list was not read without them yet (it is under the copy): they never left ours.
+      if (early && !ids.length) ids = early.ids;
       // A cleared bundle comes back on screen; a row comes back into its list.
       if (!backToCleared()) bringBackAfterUndo(ids, kept);
+      // The search has the copy by now; without one it goes.
+      if (early) setTimeout(() => early.done(true), 400);
     });
   };
   const onUndoKey = (e: KeyboardEvent) => {
     if (e.key === 'z' && e.isTrusted && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !isTypingTarget(e)) {
       const come = undoOnItsWay();
-      if (leaving || come) {
+      if (undoWaits || leaving || come) {
         e.preventDefault();
         e.stopImmediatePropagation();
+        if (undoWaits) return dbg('key z → one is waiting for Gmail’s Undo already');
         dbg('key z → waits for Gmail to offer Undo');
+        undoWaits = true;
+        const early = leaving ? null : showBackEarly();
         void (async () => {
           await until(() => !leaving, 3000);
           const offered = come ?? undoOnItsWay();
           // None came: the one on screen is for something before it, never that one.
-          if ((offered && !(await until(offered, UNDO_OFFER_MS))) || !undoToast() || labelToastHidden()) return dbg('undo: Gmail offers no Undo, nothing put back');
-          undoPressed();
+          if ((offered && !(await until(offered, UNDO_OFFER_MS))) || !undoToast() || labelToastHidden()) {
+            early?.done(false);
+            return dbg('undo: Gmail offers no Undo, nothing put back');
+          }
+          undoPressed(early ?? undefined);
           sendPageKey('z', 'KeyZ', 90, false, 'body');
-        })();
+        })().finally(() => (undoWaits = false));
         return;
       }
       // The toast on offer is a label fill's, hidden: its Undo would take the label off again.
