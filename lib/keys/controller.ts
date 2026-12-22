@@ -992,7 +992,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     }
     const t0 = Date.now();
     const kept = restoreRows(); // Gmail brings back the same row elements
-    backInWhenGmailAdds([...droppedIds(), ...labelUndoIds()]);
+    // Not one that never left the list (Home keeps an archived row): Gmail may draw it anew, but it isn't coming back.
+    const here = archiveRemovesRow() ? [] : visibleRows().map((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id'));
+    backInWhenGmailAdds([...droppedIds(), ...labelUndoIds()].filter((id) => !here.includes(id)));
     untickOnReturn();
     void until(() => undoToast() !== before, 2000).then((done) => {
       if (!done) return dbg('undo: Gmail did not undo, nothing put back');

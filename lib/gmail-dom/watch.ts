@@ -414,6 +414,7 @@ function read() {
       if (!open && (rowsVisible || gmailSaysNoResults())) includeMissed(key);
       // Otherwise Gmail is still loading: keep the last counts.
     }
+    if (rowsVisible && (!key || key === HOME_KEY) && !isInboxView() && !isInboxSearch()) trackInboxChips();
   });
   lap('signals and effects');
   // This read sent Gmail to a new list (a search again after Undo): what it read is the old one.
@@ -646,6 +647,40 @@ function dropGone(rows: { id: string | null }[], key: string) {
     moveTotal(kept.length - inboxRows.peek().length);
     inboxRows.value = kept;
   }
+}
+
+/*
+ * Home, View all, a search: Gmail keeps an archived row there and only its
+ * Inbox chip goes. Nothing left the list, so the panel went on counting it
+ * (Null 65, 195 in all) until the bundle was visited again (live 2026-12-22,
+ * Q161). The chip tells: gone, the conversation left the inbox; back (Undo),
+ * it is in it again.
+ */
+let chipView = '';
+const chipOn = new Set<string>();
+const chipGone = new Set<string>();
+function trackInboxChips() {
+  const view = normHash(listHash());
+  if (view !== chipView) {
+    chipView = view;
+    chipOn.clear();
+    chipGone.clear();
+  }
+  const gone: string[] = [];
+  let back = false;
+  for (const el of visibleRows()) {
+    const id = el.querySelector('[data-thread-id]')?.getAttribute('data-thread-id');
+    if (!id) continue;
+    if ([...el.querySelectorAll('.at[title]')].some((c) => isInboxName(c.getAttribute('title')!))) {
+      chipOn.add(id);
+      if (chipGone.delete(id)) back = true;
+    } else if (chipOn.delete(id)) {
+      chipGone.add(id);
+      gone.push(id);
+    }
+  }
+  if (gone.length) dropIds(gone);
+  else if (back) restoreDropped();
 }
 
 let lastDropped: { rows: RowData[]; at: number } | null = null;

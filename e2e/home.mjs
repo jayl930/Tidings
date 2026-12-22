@@ -65,6 +65,15 @@ const rowState = () => page.evaluate((s) => {
   return r ? { shown: !!r.offsetParent && getComputedStyle(r).opacity === '1' && !r.hasAttribute('data-gb-out'), inbox: !!r.querySelector('div.at[title="Inbox"]'), ticked: r.querySelector('[role=checkbox]').getAttribute('aria-checked'), keep: r.hasAttribute('data-gb-keep') } : null;
 }, target);
 const rowsBefore = (await state()).visual.length;
+// The panel's counts: the bundles' numbers and the inbox total (live 2026-12-22, Q161: they stayed as they were).
+const counts = () => page.evaluate((s) => {
+  const r = [...document.querySelectorAll('tr.zA')].find((x) => x.querySelector('.bog').textContent === s);
+  const sr = document.querySelector('gmail-bundles-panel').shadowRoot;
+  const label = [...r.querySelectorAll('.at')].map((c) => c.textContent).find((t) => t !== 'Inbox') ?? 'No label';
+  const b = [...sr.querySelectorAll('.bun')].find((x) => x.textContent.includes(label));
+  return { label, n: b ? b.querySelector('.c')?.textContent.trim() || '0' : 'gone', all: sr.querySelector('.sum')?.textContent.match(/\d+(?!.*\d)/)?.[0] };
+}, target);
+const c0 = await counts();
 await page.keyboard.press('e');
 const mid = [];
 for (let i = 0; i < 6; i++) { await page.waitForTimeout(60); mid.push(await rowState()); }
@@ -73,6 +82,20 @@ const endState = await rowState();
 const rowsAfter = (await state()).visual.length;
 console.log('archive in Home', target, JSON.stringify(mid), JSON.stringify(endState), rowsBefore, '->', rowsAfter);
 if (mid.some((m) => !m?.shown) || !endState?.shown || endState.inbox || endState.ticked !== 'false' || endState.keep || rowsAfter !== rowsBefore) console.log('FAIL: archived row in Home should stay in place, unticked, without its Inbox chip');
+const c1 = await counts();
+// Gmail's Undo: the chip is back on the row.
+await page.evaluate((s) => {
+  const r = [...document.querySelectorAll('tr.zA')].find((x) => x.querySelector('.bog').textContent === s);
+  const c = document.createElement('div'); c.className = 'at'; c.title = 'Inbox'; c.textContent = 'Inbox';
+  const w = document.createElement('div'); w.className = 'ar as'; w.append(c);
+  r.querySelector('.bog').before(w);
+}, target);
+await page.waitForTimeout(500);
+const c2 = await counts();
+console.log('panel counts: before', JSON.stringify(c0), 'archived', JSON.stringify(c1), 'undone', JSON.stringify(c2));
+const less = c1.n === 'gone' || c1.n === '✓' ? 0 : +c1.n;
+if (less !== +c0.n - 1 || +c1.all !== +c0.all - 1) console.log('FAIL: an email archived in Home is still counted in the panel');
+if (c2.n !== c0.n || c2.all !== c0.all) console.log('FAIL: after Undo the panel does not count it again');
 // Leaving Home takes the sections off.
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Work')).click());
 await page.waitForTimeout(3800);
