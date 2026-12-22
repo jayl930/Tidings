@@ -11,6 +11,7 @@ import { keepThemeVars } from './themeVars';
 
 const ID = 'gb-pane-freeze';
 let cover: HTMLElement | null = null;
+let coverNo = 0;
 /** The email it is a copy of. */
 let coverOf: string | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -46,21 +47,26 @@ export function freezePane(maxMs = 4000, back?: string): boolean {
   document.body.append(wrap);
   if (scrolled) copy.scrollTop = scrolled; // the pane is its own scroller
   cover = wrap;
+  coverNo++;
   coverOf = same ? back! : openId();
   timer = setTimeout(unfreezePane, maxMs);
   dbg('pane frozen', same ? 'on the email coming back' : '');
   return true;
 }
 
-/** The kept copy is of the pane as it stands now. */
-function keptFits(): boolean {
+/** The copy is of the pane as it stands now. */
+function fits(wrap: HTMLElement): boolean {
   const r = splitPane()?.getBoundingClientRect();
-  if (!kept || !r || Date.now() - kept.at > KEEP_MS) return false;
-  const s = kept.copy.wrap.style;
+  if (!r) return false;
+  const s = wrap.style;
   return ([['left', r.left], ['top', r.top], ['width', r.width], ['height', r.height]] as const).every(([k, v]) => Math.abs(parseFloat(s[k]) - v) < 0.5);
 }
-/** Whether this email was the open one until a moment ago: Gmail may have none in the pane yet. */
-export const justLeftPane = (id: string): boolean => kept?.id === id.replace(/^#/, '') && keptFits();
+const keptFits = () => !!kept && Date.now() - kept.at < KEEP_MS && fits(kept.copy.wrap);
+/** Whether this email was the open one until a moment ago (its motion may still be on): Gmail may have none in the pane yet. */
+export function justLeftPane(id: string): boolean {
+  const of = id.replace(/^#/, '');
+  return (!!cover && coverOf === of && leaving === of && fits(cover)) || (kept?.id === of && keptFits());
+}
 
 type Still = { wrap: HTMLElement; copy: HTMLElement; scrolled: number };
 function stillCopy(): Still | null {
@@ -128,7 +134,9 @@ function keepSubjectLook(pane: HTMLElement, copy: HTMLElement) {
   }
 }
 
-export function unfreezePane() {
+/** Take the copy away; with `only`, not one another motion has put up since. */
+export function unfreezePane(only?: number) {
+  if (only && only !== coverNo) return;
   clearTimeout(timer);
   if (!cover) return;
   const copy = coverOf && coverOf === leaving ? cover.querySelector<HTMLElement>(':scope > div > *') : null;
@@ -143,6 +151,8 @@ export function unfreezePane() {
 }
 
 export const paneFrozen = () => !!cover;
+/** Which copy is up (the same one can be put up again, by another motion). */
+export const paneCover = () => coverNo;
 /** The still copy's content, to move it as the email it stands for. */
 export const frozenContent = (): HTMLElement | null => (cover?.firstElementChild as HTMLElement | null) ?? null;
 

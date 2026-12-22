@@ -833,7 +833,13 @@ function researchOnce(key: string, ids: string[], reopen = false) {
  */
 function cursorToReturned(ids: string[], reopen: boolean) {
   const want = new Set(ids);
+  // Once: 9s after one Undo it took the pane's copy away in the middle of the
+  // next one, and the split closed and opened again (live 2026-12-22, Q210).
+  let over = false;
   const done = () => {
+    if (over) return;
+    over = true;
+    clearTimeout(giveUp);
     unfreezePane();
     releaseReaderHold();
   };
@@ -899,7 +905,7 @@ function cursorToReturned(ids: string[], reopen: boolean) {
       requestAnimationFrame(done);
     })();
   });
-  setTimeout(() => {
+  const giveUp = setTimeout(() => {
     off();
     if (reopen) done();
   }, 9000);

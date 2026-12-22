@@ -81,7 +81,7 @@
   "undo-clear": 25,
   "undo-delete": 14,
   "undo-late": 26,
-  "undo-between-emails": 30,
+  "undo-between-emails": 38,
   "undo-quick-reading": 40,
   "undo-reading": 25,
   "undo-return": 25,

@@ -20,7 +20,7 @@ await page.waitForTimeout(4500);
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
 await page.waitForTimeout(3800);
 
-const round = async (gap) => {
+const round = async (gap, wait, max = 250) => {
 const start = await page.evaluate(() => [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent).map(r => r.querySelector('[name]')?.getAttribute('name')));
 await page.evaluate(() => { const rows = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent); rows.forEach(r => r.classList.remove('btb')); rows[1].classList.add('btb'); rows[1].focus(); });
 // Gmail touches its list as its Undo shows: the page is read with the toast up (live: a count 7ms after the row was back).
@@ -29,24 +29,30 @@ await page.keyboard.press('ArrowRight');
 await page.waitForTimeout(1500);
 await page.keyboard.press('e');
 if (gap) await page.evaluate(() => setTimeout(() => { const p = [...document.querySelectorAll('div[role=main] .Nu.S3')].find(p => p.offsetParent); const kids = [...p.children]; kids.forEach(k => k.remove()); setTimeout(() => { if (!p.querySelector('h2.hP')) p.append(...kids); }, 300); }, 600));
-await page.waitForTimeout(gap ? 700 : 400);
+await page.waitForTimeout(wait);
 const rec = page.evaluate(() => new Promise(done => { const f = []; const t0 = performance.now(); const tick = () => { const s = document.getElementById('gb-snap'), p = [...document.querySelectorAll('div[role=main] .Nu.S3')].find(p => p.offsetParent); const r = s?.querySelector('tr.zA'); f.push({ t: Math.round(performance.now() - t0), n: s ? s.querySelectorAll('tr.zA').length : -1, sr: s ? Math.round(s.getBoundingClientRect().right) : 0, rh: r ? r.offsetHeight : 0, pl: p ? Math.round(p.getBoundingClientRect().left) : 0, fr: document.querySelector('#gb-pane-freeze h2.hP')?.textContent ?? null, em: !!p?.querySelector('h2.hP') }); if (performance.now() - t0 < 4000) setTimeout(tick, 16); else done(f) }; tick(); }));
 await page.keyboard.press('z');
 const f = await rec;
 const up = f.filter(x => x.n >= 0);
 const back = f.find(x => x.n === start.length && x.fr === 'TLDR');
-console.log(JSON.stringify({ gap, first: f[0], backAt: back?.t, right: Math.max(...up.map(x => x.sr)), pane: up[0]?.pl, last: f.at(-1) }));
-if (!back || back.t > 250) console.log(`FAIL z showed the email in the list and in the pane after ${back?.t}ms`);
+console.log(JSON.stringify({ gap, wait, first: f[0], backAt: back?.t, right: Math.max(...up.map(x => x.sr)), pane: up[0]?.pl, last: f.at(-1) }));
+if (!back || back.t > max) console.log(`FAIL z showed the email in the list and in the pane after ${back?.t}ms`);
 const over = up.filter(x => x.pl && x.sr > x.pl + 1);
 if (over.length) console.log(`FAIL the copy of the list reaches over the pane (${over[0].sr} > ${over[0].pl})`);
 const other = f.slice(f.indexOf(back)).filter(x => x.fr && x.fr !== 'TLDR');
 if (other.length) console.log(`FAIL the pane showed ${other[0].fr} meanwhile`);
+const blank = f.filter(x => !x.fr && !x.em);
+if (blank.length > 1) console.log(`FAIL the pane was empty in ${blank.length} looks, from ${blank[0].t}ms`);
 if (!f.at(-1).em) console.log('FAIL the email did not open again');
 const end = await page.evaluate(() => [...document.querySelectorAll('div[role=main] .Nu.S3')].find(p => p.offsetParent)?.querySelector('h2.hP')?.textContent);
 if (end !== 'TLDR') console.log(`FAIL the pane ends on ${end}`);
 if (await page.evaluate(() => !!document.getElementById('gb-pane-freeze') || !!document.getElementById('gb-snap'))) console.log('FAIL a copy stayed up');
 console.log('errors', errs);
 };
-await round(true);
-await round(false);
+await round(true, 700);
+await round(false, 400);
+// The email still on its way out, none in the pane yet.
+await round(false, 60);
+// Gmail offers its Undo already, and 9s after the z before: that one took the pane's copy away (Q210).
+await round(false, 3200, 600);
 await ctx.close();
