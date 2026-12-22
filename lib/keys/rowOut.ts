@@ -7,8 +7,9 @@
 import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
 import { coverToolbar, coverToolbarPlain, listScroller, listViewTop, noteBackIn } from '../gmail-dom/snapshot';
+import { listHash } from '../gmail-dom/hash';
 import { noteRowsOut } from '../gmail-dom/reader';
-import { noteUndoRows, undoOfferedFor } from '../gmail-dom/undoOffer';
+import { noteUndoRows, undoOfferedFor, undoRows } from '../gmail-dom/undoOffer';
 import { keepThemeVars } from '../gmail-dom/themeVars';
 import { isTicked, lookUnticked } from '../gmail-dom/quietTick';
 import { pressBox, stepCursor } from '../gmail-dom/cursor';
@@ -208,8 +209,11 @@ const current = (r: HTMLElement) => {
   return r;
 };
 let carryMo: MutationObserver | null = null;
+/** The list the rows left from. */
+let carryList = '';
 function carryReplacements(tbody: Element | null) {
   if (!tbody) return;
+  carryList = listHash();
   carryMo ??= new MutationObserver((recs) => {
     // Only a row taken out in this same change (one back later is Undo's),
     // and alone: a whole list drawn again is a new list, not a redrawn row
@@ -220,6 +224,9 @@ function carryReplacements(tbody: Element | null) {
     // second apart, QA Q136, live 2026-12-21).
     const gone = new Set(recs.flatMap((rec) => [...rec.removedNodes]).filter((n) => n instanceof HTMLElement && n.matches('tr.zA')));
     if (!gone.size) return;
+    // Another list: the last label taken off a bundle's last email, and No label
+    // came up with that email hidden, one short (QA 2026-12-22, Q261).
+    if (listHash() !== carryList) return;
     if (gone.size > 1) {
       const back = new Set(
         recs.flatMap((rec) => [...rec.addedNodes]).filter((n): n is HTMLElement => n instanceof HTMLElement && n.matches('tr.zA')).map(rowIdOf),
@@ -370,19 +377,24 @@ function untilCursorLands(from: HTMLElement, mine: object) {
  * Returns the ids of rows still in Gmail's list: z came before Gmail took them
  * away, and it still does after the Undo (~0.5s on, live 2026-12-19) until its
  * list is searched again.
+ * Only those the Undo is about, when that is known: e, e, z put the first
+ * email's row back too while Gmail still had it, and the bundle's count went
+ * up by two, then down by one ~2s later (QA 2026-12-22, Q260).
  */
 export function restoreRows(): string[] {
-  const kept: string[] = [];
-  for (const r of pending) {
+  const about = undoRows()?.ids;
+  const back = [...pending].filter((r) => !about || about.includes(rowIdOf(r) ?? ''));
+  for (const r of back) {
     r.removeAttribute(OUT);
     r.style.removeProperty('display');
   }
-  rowsBackIn([...pending]);
-  for (const r of pending) {
+  rowsBackIn(back);
+  const kept: string[] = [];
+  for (const r of back) {
     const id = r.isConnected ? rowIdOf(r) : null;
     if (id) kept.push(id);
+    pending.delete(r);
   }
-  pending.clear();
   document.querySelectorAll(`.${GHOST}`).forEach((g) => g.remove());
   return kept;
 }
@@ -424,6 +436,27 @@ function queueAct(row: HTMLElement, act: () => void, ticks: boolean) {
     // The next row's keys go once Gmail has ticked this one (or it is gone).
     if (ticks) await waitFor(() => tickedNow(row) || !row.isConnected, 300);
   }).catch(() => {});
+}
+
+/**
+ * A key of Gmail's about the open email or the cursor's row, right after rows
+ * went out: while Gmail has those ticked, it is about them. e, → and e again:
+ * the second email left our list and stayed in the inbox (QA 2026-12-22, Q255).
+ * Their ticks go first, by its key (a click would move its cursor there).
+ * Returns false with none ticked: Gmail can have the key as it is.
+ */
+export function ticksOffFirst(send: () => void): boolean {
+  if (!leavingTicked()) return false;
+  queue = queue.then(async () => {
+    if (leavingTicked()) {
+      dbg('row out: Gmail still has it ticked, cleared first');
+      sendPageKey('*', 'Digit8', 56, true);
+      sendPageKey('n', 'KeyN', 78);
+      await waitFor(() => !leavingTicked(), 600);
+    }
+    send();
+  }).catch(() => {});
+  return true;
 }
 
 export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCursor = true) {

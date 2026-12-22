@@ -109,6 +109,8 @@ export function undoOnItsWay(): (() => boolean) | null {
 }
 /** The conversations that Undo will bring back, and the list as it was with them; null when no row left for it. */
 export const undoRows = () => (asked?.ids.length ? { ids: asked.ids, list: asked.list } : null);
+/** The last thing asked, so the last Undo offered, is about this conversation. */
+export const undoIsAbout = (id: string) => !!asked?.ids.includes(id);
 /** The Undo on screen is for the rows that left last, from the list on screen. */
 export const undoIsForLast = () => {
   look();

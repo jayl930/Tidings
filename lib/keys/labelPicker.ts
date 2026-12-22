@@ -508,9 +508,9 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
       removeEventListener('keydown', cancel, true);
     };
     addEventListener('keydown', cancel, true);
-    pickerDue(() => {
+    pickerDue((dueAfterClose = () => {
       if (reopen === mine) reopen = null;
-    });
+    }));
     setTimeout(() => removeEventListener('keydown', cancel, true), 3000);
     return true;
   }
@@ -537,28 +537,26 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
   const from = open || tickedRows.length > 1 ? '' : ((target ?? tickedRows[0])?.querySelector('.yW [email], .yX [email], [email]')?.getAttribute('name') ?? '').trim();
   due = null;
   handOver = null;
-  picker.value = { subject: subj, from, labels: null, many: open ? 1 : Math.max(1, tickedRows.length) };
-  picks.clear();
   const rows = open ? [] : target ? [target] : tickedRows;
-  watch = { rows, ids: rows.map(idOf), email: open };
   const perm = open ? document.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') : null;
-  targetIds = open ? (perm ? ['#' + perm] : []) : watch.ids.filter(Boolean);
+  const ids = rows.map(idOf);
+  targetIds = open ? (perm ? ['#' + perm] : []) : ids.filter(Boolean);
+  /*
+   * Gmail's menu takes 0.1-0.4s, ~1s right after an e (it waits for the
+   * archived row to go): the list stood empty that long, and a label picked in
+   * that time was lost with Esc (live 2026-12-22, Q203, Q256). The labels as
+   * last read stand in from the first frame, as on a copy after z; Gmail's own
+   * take over once they are in.
+   */
+  const soon = targetIds.length === 1 && known.length ? knownLabels(targetIds[0]!) : undefined;
+  picker.value = { subject: subj, from, labels: null, many: open ? 1 : Math.max(1, tickedRows.length), ...(soon && { soon }) };
+  picks.clear();
+  watch = { rows, ids, email: open };
   startWatch();
   const mine = ++session;
   sent.clear();
   wanted.clear();
   opening = readGmailMenu(target, mine);
-  /*
-   * Right after an e Gmail's menu waits for the archived row to go (~1s), and
-   * the list stood empty that long; a label picked in that time was lost with
-   * Esc (2026-12-22, Q203). Late, the labels as last read stand in, as on a
-   * copy after z. In time, Gmail's own come first and nothing changes twice.
-   */
-  const one = targetIds.length === 1 && known.length ? targetIds[0]! : null;
-  if (one) setTimeout(() => {
-    const p = picker.peek();
-    if (p && session === mine && p.labels === null && !p.soon) picker.value = { ...p, soon: knownLabels(one) };
-  }, SOON_MS);
   return true;
 }
 
@@ -669,8 +667,6 @@ export async function labelRow(row: HTMLElement, id: string, some: LabelPicks, l
   }
 }
 
-/** Gmail's menu is mostly in by then. */
-const SOON_MS = 200;
 const picks = new Map<string, 'on' | 'off'>();
 /**
  * `copy`: the row stands in the bundle's list, so it has the bundle's label
@@ -753,6 +749,8 @@ let opening: Promise<void> = Promise.resolve();
 /** An l pressed while the picker was closing. */
 let reopen: (() => boolean) | null = null;
 let session = 0;
+/** What drops that l (see pickerDue). */
+let dueAfterClose: (() => void) | null = null;
 /** The row the closing picker was on, for an l pressed while it closes. */
 let closingRow: HTMLElement | null = null;
 
@@ -937,7 +935,8 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
     const target = watch && { ...watch, rows: watch.rows.map(nowRow) };
     watch = null;
     picker.value = null;
-    early = [];
+    // Not what is typed for the next l already, on the next email (Q259).
+    if (!due) early = [];
     /*
      * Esc before Gmail's menu came: nothing to apply. The row is let go now,
      * not once that menu is in, up to 3s on: it stayed ticked and focus on
@@ -1031,7 +1030,10 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
   const again = reopen;
   reopen = null;
   again?.();
-  if (!picker.peek()) pickerNotDue();
+  // Only its own l: one waiting for Gmail's cursor goes on. l, a name, Enter, Esc
+  // and the same again right after an e: the second l and its name were dropped
+  // here, and its Enter opened an email (QA 2026-12-22, Q259).
+  if (!picker.peek() && due === dueAfterClose) pickerNotDue();
 }
 
 /**
