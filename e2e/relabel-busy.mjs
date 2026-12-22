@@ -153,6 +153,32 @@ else {
   if (!/label:newsletters/i.test(end.hash) || end.header !== 'Newsletters') bad('Gmail did not go to the bundle picked while the label was off', JSON.stringify(end));
   if (r.clicks !== '-Work +Work' || !r.d[2].includes('Work')) bad('the Work label was left off (4)', r.clicks);
 }
+
+// 5. Another click in that moment (a button of Gmail's, its search box): kept off while the
+// label is off, and done right after, once. It was lost (QA 2026-12-22, Q270).
+for (const what of ['button', 'field']) {
+  if (!(await openWork())) { bad('the fill never started (5)'); continue; }
+  await page.evaluate((what) => {
+    const el = document.createElement(what === 'field' ? 'input' : 'div');
+    el.id = 'fake-target';
+    el.style.cssText = 'position:fixed;right:20px;bottom:20px;width:60px;height:30px;background:#888;z-index:9';
+    window.__got = [];
+    for (const t of ['mousedown', 'click']) el.addEventListener(t, () => window.__got.push(t + ':' + ((window.__labelClicks || []).at(-1) ?? '')));
+    document.body.append(el);
+  }, what);
+  const off = await page.waitForFunction(() => (window.__labelClicks || []).join(' ') === '-Work', null, { timeout: 5000, polling: 'raf' }).then(() => true, () => false);
+  if (!off) bad('test setup: never saw the label off (5)');
+  await page.mouse.click(1280 - 50, 800 - 35);
+  const at = await page.evaluate(() => window.__got.join(' '));
+  await fillEnds();
+  await page.waitForTimeout(300);
+  const r = await page.evaluate(() => ({ got: window.__got.join(' '), focus: document.activeElement?.id, clicks: (window.__labelClicks || []).join(' '), d: data[2] }));
+  console.log('5.', what, 'at the click', JSON.stringify(at), '| after the fill', JSON.stringify(r));
+  if (at) bad(what, 'the click got through while the label was off');
+  if (r.got !== 'mousedown:+Work click:+Work') bad(what, 'the click was not done once after the fill:', r.got);
+  if (what === 'field' && r.focus !== 'fake-target') bad('the field clicked has no focus');
+  if (r.clicks !== '-Work +Work' || !r.d[2].includes('Work')) bad('the Work label was left off (5)', r.clicks);
+}
 console.log(fail ? '' : 'ok', 'errors', JSON.stringify(errs));
 if (errs.length) fail = true;
 await ctx.close();

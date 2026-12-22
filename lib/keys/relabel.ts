@@ -66,7 +66,10 @@ export function trackInput() {
   tracking = true;
   lastInput = Date.now();
   const on = (e: Event) => {
-    if (e.isTrusted) lastInput = Date.now();
+    if (!e.isTrusted) return;
+    lastInput = Date.now();
+    // A newer click: the one kept off during a fill is no longer wanted.
+    if (e.type === 'pointerdown') kept = null;
   };
   for (const type of ['keydown', 'pointerdown', 'wheel']) addEventListener(type, on, { capture: true, passive: true });
   addEventListener('hashchange', () => (lastInput = Date.now()));
@@ -113,6 +116,16 @@ export const swappingLabel = () => swapping;
  * a click then is dropped rather than risk it.
  */
 const SHIELD = ['pointerdown', 'mousedown', 'mouseup', 'click'];
+/** The last click it kept off, on what: done once the fill is (Compose, the search box: nothing happened, Q270). */
+let kept: HTMLElement | null = null;
+function clickKept() {
+  const el = kept;
+  kept = null;
+  if (!el?.isConnected) return;
+  dbg('relabel: the click made meanwhile', el.tagName, el.className);
+  el.closest<HTMLElement>('input, textarea, button, a, [tabindex]')?.focus();
+  press(el);
+}
 /*
  * Not one on a bundle in the panel: it shows at once and Gmail goes there
  * after the fill anyway (pauseNav). It was dropped too, and the click did
@@ -123,6 +136,8 @@ const shield = (e: Event) => {
   if (!e.isTrusted || onBundle(e)) return;
   e.preventDefault();
   e.stopImmediatePropagation();
+  const on = e.composedPath()[0];
+  if (e.type === 'click') kept = on instanceof HTMLElement ? on : on instanceof Element ? on.closest<HTMLElement>('button, [role="button"], a') : null;
 };
 /** Closing the tab in that moment would leave them without it: the browser asks first. */
 const stay = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -340,6 +355,7 @@ async function fillSome(label: string, threads: IncludedThread[]): Promise<boole
     // A bundle picked (or passed over with the arrow keys) meanwhile is on screen, under its own copy.
     // (Passed back over this bundle: the preview let go, heldView is null, and this copy goes as usual.)
     const nowHeld = heldView.peek();
+    const moved = away || !!pendingKey();
     if (nowHeld && nowHeld !== view) frozen = false;
     if (pendingKey()) {
       // Gmail goes there now.
@@ -357,5 +373,8 @@ async function fillSome(label: string, threads: IncludedThread[]): Promise<boole
     filling = false;
     fillEnded();
     scanning.value = false;
+    // Gone elsewhere since: that was what they wanted last.
+    if (moved) kept = null;
+    clickKept();
   }
 }

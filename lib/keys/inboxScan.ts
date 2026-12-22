@@ -98,6 +98,8 @@ export async function replayPick(pick: Pick) {
   const to = rows.findIndex((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') === pick.id);
   const row = rows[to];
   if (!row) return dbg('scan: the row clicked meanwhile is gone', pick.id);
+  // Gmail went on to it by itself (e on the one before).
+  if (pick.act === 'open' && splitPane()?.querySelector<HTMLElement>('h2.hP')?.dataset.threadPermId === pick.id.replace(/^#/, '')) return;
   dbg('scan: the click made meanwhile goes on', pick.act, pick.id);
   if (pick.act === 'read') {
     const btn = row.querySelector('li.bqX.SHFPQe');
