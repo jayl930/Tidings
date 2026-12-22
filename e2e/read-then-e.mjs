@@ -13,7 +13,7 @@ const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(String(e)));
 if (process.env.DBGLOG) page.on('console', m => { if (/undo|snapshot|key|left/i.test(m.text())) console.log('   ', m.text().slice(0, 150)); });
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
-await page.evaluate((dbg) => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-split-read', '1'); localStorage.setItem('fake-more-news', '5'); localStorage.setItem('fake-route-delay', '1700'); localStorage.setItem('fake-undo-offer-ms', '900'); localStorage.setItem('fake-undo-toast-late', '300'); localStorage.setItem('fake-nav-closes', '1'); localStorage.setItem('fake-click-empty', '1'); if (dbg) localStorage.setItem('gb-debug', '1'); }, !!process.env.DBGLOG);
+await page.evaluate((dbg) => { localStorage.setItem('fake-split', '1'); localStorage.setItem('fake-split-read', '1'); localStorage.setItem('fake-more-news', '8'); localStorage.setItem('fake-route-delay', '1700'); localStorage.setItem('fake-undo-offer-ms', '900'); localStorage.setItem('fake-undo-toast-late', '300'); localStorage.setItem('fake-nav-closes', '1'); localStorage.setItem('fake-click-empty', '1'); if (dbg) localStorage.setItem('gb-debug', '1'); }, !!process.env.DBGLOG);
 await page.reload();
 await page.waitForTimeout(4500);
 await page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find(b => b.textContent.includes('Newsletters')).click());
@@ -36,10 +36,20 @@ await check('down, e', [names[2]], names[3]);
 await page.keyboard.press('e'); await page.waitForTimeout(40);
 await page.keyboard.press('e'); await page.waitForTimeout(2000);
 await check('e, e', [names[2], names[3], names[4]], names[5]);
+// ↓ right after e: e stays with the email it was pressed on (live it took the next one), ↓ goes on from there.
+await page.keyboard.press('ArrowUp'); await page.waitForTimeout(1000);
+await page.keyboard.press('e'); await page.waitForTimeout(40);
+await page.keyboard.press('ArrowDown'); await page.waitForTimeout(1500);
+await check('e, down', [names[1], names[2], names[3], names[4]], names[6]);
 // A click on another row, and e before its email is in.
-const at = await page.evaluate(() => { const b = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent)[1].querySelector('[name]').getBoundingClientRect(); return [b.left + 5, b.top + b.height / 2]; });
-await page.mouse.click(...at); await page.waitForTimeout(30);
+const clickRow = async n => page.mouse.click(...await page.evaluate(n => { const b = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter(r => r.offsetParent)[n].querySelector('[name]').getBoundingClientRect(); return [b.left + 5, b.top + b.height / 2]; }, n));
+await clickRow(1); await page.waitForTimeout(30);
 await page.keyboard.press('e'); await page.waitForTimeout(1500);
-await check('click, e', [names[1], names[2], names[3], names[4]], names[5]);
+await check('click, e', [names[1], names[2], names[3], names[4], names[5]], names[6]);
+// And ↓ right behind that e.
+await clickRow(2); await page.waitForTimeout(20);
+await page.keyboard.press('e'); await page.waitForTimeout(50);
+await page.keyboard.press('ArrowDown'); await page.waitForTimeout(1500);
+await check('click, e, down', [names[1], names[2], names[3], names[4], names[5], names[7]], names[9]);
 console.log('errors', errs);
 await ctx.close();

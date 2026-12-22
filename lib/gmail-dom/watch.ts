@@ -6,7 +6,7 @@ import { dbg, lap, lapStart, laps, slow } from '../debug';
  */
 import { batch } from '@preact/signals';
 import { qa, visibleRows } from './selectors';
-import { closeReopened, noteClose, notePick, wentOut, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
+import { closeReopened, noteClose, notePick, outSinceUndo, wentOut, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
 import { cursorTo } from './cursor';
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
@@ -17,7 +17,7 @@ import { onlyHover } from './hover';
 import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, justLeftPane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
-import { leftBefore, noteUndoAsked, undoRows } from './undoOffer';
+import { askedForOthers, leftBefore, noteUndoAsked, undoRows } from './undoOffer';
 import { forgetListDrift, noteListDrift } from './listDrift';
 import { noteKeptEmail } from './keptEmail';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
@@ -885,14 +885,14 @@ function cursorToReturned(ids: string[], reopen: boolean) {
       // of sight. They are waited for.
       let at = where();
       const until = Date.now() + 3000;
-      while (sent && at.to >= 0 && at.had !== at.to && !shownEmailPane() && Date.now() < until) {
+      while (sent && at.to >= 0 && at.had !== at.to && !shownEmailPane() && !outSinceUndo() && Date.now() < until) {
         await new Promise((r) => setTimeout(r, 30));
         at = where();
       }
       const { to, had } = at;
       if (had === to) cursorInSight();
-      // Archived again on the copy (e, z, e): reading goes on with the next one, as after any e.
-      const again = to < 0 && had >= 0 && ids.every((id) => wentOut(id, 10_000));
+      // It, or one after it (e, z, ↓, e), archived on the copy: reading goes on with the next one, as after any e.
+      const again = had >= 0 && had !== to && outSinceUndo();
       if (!reopen || (!again && (to < 0 || had !== to)) || shownEmailPane()) {
         if (reopen) dbg('undo: the email does not open again', to, had);
         return done();
@@ -900,7 +900,7 @@ function cursorToReturned(ids: string[], reopen: boolean) {
       // It was archived from the right split while being read: it opens there again.
       if (again) notePick(readVisibleRows()[had]?.el); // asked for, not one Gmail opens by itself
       sendPageKey('o', 'KeyO', 79, false, 'body');
-      dbg('undo: the email archived while reading opens again', again ? '(the next: it was archived again)' : '');
+      dbg('undo: the email archived while reading opens again', again ? '(the next: one was archived on the copy)' : '');
       const end = Date.now() + 2500;
       while (Date.now() < end && !emailOpen()) await new Promise((r) => setTimeout(r, 30));
       cursorInSight();
@@ -1543,6 +1543,13 @@ let undoneSeq = -1;
 const onUserInput = (e: Event) => {
   if (!e.isTrusted) return;
   if (e instanceof KeyboardEvent && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+  /*
+   * Gmail's toast is outside what we watch: read only with the next change on
+   * the page, often this very key's or click's. e, then ↓ or a click ~1s
+   * later: the toast looked new after it, and the email just read counted as
+   * archived, the bundle one short (2026-12-22, Q216). Here already: not its doing.
+   */
+  if (document.getElementById('link_undo')) toastShown = undoToast();
   inputSeq++;
 };
 
@@ -1586,7 +1593,7 @@ function trackOpenEmail() {
    * email stays in the inbox. Taken for an archive, z's search swapping the
    * pane within 2.5s counted it gone, and the bundle lost it for good (QA Q82).
    */
-  if (toast && toast !== toastShown && shownOpen && inputSeq !== undoneSeq && !labelChangedJustNow(shownOpen)) pendingDrop = { id: shownOpen, at: Date.now(), seq: inputSeq };
+  if (toast && toast !== toastShown && shownOpen && inputSeq !== undoneSeq && !askedForOthers(shownOpen) && !labelChangedJustNow(shownOpen)) pendingDrop = { id: shownOpen, at: Date.now(), seq: inputSeq };
   toastShown = toast;
   if (pendingDrop && (Date.now() - pendingDrop.at > 2500 || inputSeq !== pendingDrop.seq)) pendingDrop = null;
   if (pendingDrop && now !== pendingDrop.id) {

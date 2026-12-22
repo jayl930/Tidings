@@ -166,6 +166,22 @@ export const frozenContent = (): HTMLElement | null => (cover?.firstElementChild
 const threadOf = (row: Element) => row.querySelector('[data-thread-id]')?.getAttribute('data-thread-id')?.replace(/^#/, '') ?? null;
 const openId = () => shownEmailPane()?.querySelector<HTMLElement>('h2.hP')?.dataset.threadPermId ?? null;
 
+/*
+ * e or d on the open email: Gmail carries it out ~50-100ms later, on the
+ * email its cursor is on by then. ↓ 40ms after e, and the next email was
+ * archived instead, the one meant stayed (live 2026-12-22, Q213). Until
+ * another email is in the pane, Gmail may not have taken it.
+ */
+let archived: { id: string; at: number } | null = null;
+export function noteArchiving() {
+  const id = openId();
+  archived = id ? { id, at: performance.now() } : null;
+}
+export function archivingOpen(): boolean {
+  if (archived && (performance.now() - archived.at > 1500 || (openId() ?? archived.id) !== archived.id)) archived = null;
+  return !!archived;
+}
+
 /** When a row was clicked whose email is not in the pane yet. */
 let clickedAt = -Infinity;
 export const clickedOnItsWay = () => performance.now() - clickedAt < 2500;
@@ -190,6 +206,7 @@ export function watchRowSwitch(): () => void {
     stop();
     if (!freezePane(1500)) return;
     clickedAt = performance.now();
+    waits = false;
     mo = new MutationObserver(() => {
       const id = openId();
       if (id && id !== from) stop();
@@ -199,7 +216,13 @@ export function watchRowSwitch(): () => void {
   // Anything else the user does next: the real pane, at once.
   const onOther = () => { if (mo) stop(); };
   // e, d and l wait for the clicked email (Q212): it stays covered till then.
-  const onKey = (e: KeyboardEvent) => { if (mo && !['Shift', 'Control', 'Alt', 'Meta', 'e', 'd', 'l'].includes(e.key)) stop(); };
+  // ↓ ↑ behind one of them wait too: they ended the wait, and e went out with no email open (Q215).
+  let waits = false;
+  const onKey = (e: KeyboardEvent) => {
+    if (!mo) return;
+    if (['e', 'd', 'l'].includes(e.key)) waits = true;
+    else if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key) && !(waits && ['ArrowDown', 'ArrowUp', 'j', 'k'].includes(e.key))) stop();
+  };
   window.addEventListener('mousedown', onDown, true);
   window.addEventListener('wheel', onOther, { capture: true, passive: true });
   window.addEventListener('keydown', onKey, true);
