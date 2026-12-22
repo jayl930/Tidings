@@ -50,6 +50,12 @@ await Promise.all([
   // The picker closing after Esc, its change still on its way: Updates on, then Receipts on the same email.
   run('l rec, Esc, l rec', { before: ['l', 500, 'n', 'e', 'w', 100, 'Escape'], labelled: '1000' }),
 ]);
+// Picked and Esc before the picker is up: the pick was dropped with the l
+// (Q229). A key after that is for the list, once the label is on.
+await Promise.all([
+  run('up l rec Enter Esc', { before: ['ArrowUp'], type: ['r', 'e', 'c', 'Enter', 'Escape'], labelled: '1000' }),
+  run('up l rec Enter Esc e', { before: ['ArrowUp'], type: ['r', 'e', 'c', 'Enter', 'Escape', 'e'], gone: '1000', labelled: '1000' }),
+]);
 console.log('errors', JSON.stringify(errs));
 if (errs.length) console.log('FAIL page errors');
 process.exit(0);

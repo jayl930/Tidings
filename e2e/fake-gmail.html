@@ -116,7 +116,9 @@ window.fakeOpen=()=>setTimeout(()=>{const r=document.querySelector('tr.zA.btb');
  if(localStorage.getItem('fake-split-read')){
   document.addEventListener('keydown',e=>{if(e.keyCode!==69||!pane.querySelector('h2.hP')||document.querySelector('tr.zA [role=checkbox][aria-checked=true]'))return;e.__splitDone=1;
    const id=pane.querySelector('h2.hP').getAttribute('data-thread-perm-id');setTimeout(()=>{const rows=[...document.querySelectorAll('#tb tr.zA')];const i=rows.findIndex(r=>r.querySelector('[data-thread-id]').getAttribute('data-thread-id').slice(1)===id);const nxt=rows[i+1]||rows[i-1];
-    const k=+id.split(':')[1]-1000;data[k][5]=1;(window.__rm=window.__rm||[]).push(k);const nid=nxt&&nxt.querySelector('[data-thread-id]').getAttribute('data-thread-id');route();undoOffer(1);
+    const k=+id.split(':')[1]-1000;data[k][5]=1;(window.__rm=window.__rm||[]).push(k);const nid=nxt&&nxt.querySelector('[data-thread-id]').getAttribute('data-thread-id');
+    // fake-late-out (ms): the archived row stays in the list that long, the cursor and j / k stop on it (live 2026-12-22, Q227).
+    if(localStorage.getItem('fake-late-out')&&rows[i])setTimeout(()=>rows[i].remove(),+localStorage.getItem('fake-late-out'));else route();undoOffer(1);
     const n=nid&&[...document.querySelectorAll('#tb tr.zA')].find(r=>r.querySelector('[data-thread-id]').getAttribute('data-thread-id')===nid);document.querySelectorAll('#tb tr.btb').forEach(r=>r.classList.remove('btb'));if(n){n.classList.add('btb');fakeOpen()}else fakeClose()},150)},true);
   addEventListener('hashchange',()=>{pane.innerHTML='<div class="emp">No conversations selected</div>'});}
  // localStorage fake-split-late: e, # and [ ] on the open email archive it as live (QA Q30, 2026-12-18): the pane shows the

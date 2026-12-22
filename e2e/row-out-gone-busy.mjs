@@ -25,7 +25,7 @@ await page.waitForTimeout(400);
 await page.evaluate(() => {
   window.__s = []; const t0 = performance.now();
   const rows = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter((r) => r.offsetParent);
-  const o = document.activeElement.closest('tr.zA') ?? rows.find((r) => r.classList.contains('btb'));
+  const o = rows.find((r) => r.classList.contains('btb')); // the highlighted row is the one e takes
   const b = rows[rows.indexOf(o) + 1];
   window.__top0 = b.getBoundingClientRect().top;
   window.__end = window.__top0 - (b.getBoundingClientRect().top - o.getBoundingClientRect().top);

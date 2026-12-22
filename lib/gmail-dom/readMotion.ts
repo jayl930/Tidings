@@ -13,7 +13,7 @@
 import { CURSOR_GLIDING, DARK, IN_BUNDLE } from './skin';
 import { SEL, visibleRows } from './selectors';
 import { notePick, splitPane } from './reader';
-import { sendPageKey } from '../probe/observe';
+import { stepCursor } from './cursor';
 import { actsOverEmailNow } from './readTop';
 import { freezePane, frozenContent, paneCover, paneFrozen, unfreezePane } from './paneFreeze';
 
@@ -119,7 +119,7 @@ export function stepEmail(dir: 1 | -1, repeat: boolean): boolean {
   // An email is on its way: the pane stays up while Gmail swaps them.
   notePick();
   const go = swapMotion(pane, dir, quick, 2500);
-  sendPageKey(dir > 0 ? 'j' : 'k', dir > 0 ? 'KeyJ' : 'KeyK', dir > 0 ? 74 : 75, false, 'body');
+  stepCursor(dir);
   go();
   if (from && !quick) glideCursor(from);
   return true;

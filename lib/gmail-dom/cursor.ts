@@ -18,6 +18,60 @@ export function pressBox(row: HTMLElement): boolean {
   return true;
 }
 
+/**
+ * Gmail's cursor one row down (1) or up (-1) in the list as the user sees it.
+ * An archived row is hidden at once, but Gmail keeps it in its list 1.6-3s
+ * more with an email open, at times until the list is loaded again, and its
+ * j / k stop there: ↑ opened the email archived a moment ago (live
+ * 2026-12-22, Q227). One key more for each such row in between.
+ */
+export function stepCursor(dir: 1 | -1, target: 'active' | 'body' = 'body') {
+  // By the leaving rows' own list, never by what is in view: that lays the page out once more (Q200).
+  const list = document.querySelector('div[role="main"]:not(#gb-snap) tr.zA[data-gb-out]')?.parentElement;
+  const at = list && [...list.children].find((r) => r.matches('tr.zA.btb'));
+  let n = 1;
+  const next = (r: Element | null | undefined) => (dir > 0 ? r?.nextElementSibling : r?.previousElementSibling);
+  let r = next(at);
+  while (r?.matches('tr.zA[data-gb-out]')) {
+    n++;
+    r = next(r);
+  }
+  // Nothing but leaving rows that way: one key, as ever.
+  if (!r?.matches('tr.zA')) n = 1;
+  for (; n > 0; n--) sendPageKey(dir > 0 ? 'j' : 'k', dir > 0 ? 'KeyJ' : 'KeyK', dir > 0 ? 74 : 75, false, target);
+}
+
+/**
+ * Gmail moves its cursor on by itself (e on the open email, its own j / k):
+ * onto a row already archived, it goes on from there before that email is in
+ * the pane (e, ↑, e: the first email opened again, 2026-12-22, Q228).
+ * `from` is the row it is on now.
+ */
+let stepping: { stop: () => void } | null = null;
+export function stepOffLeaving(from: HTMLElement | null, dir: 1 | -1) {
+  stepping?.stop();
+  const list = from?.parentElement;
+  if (!list || ![...list.children].some((r) => r !== from && r.matches('tr.zA[data-gb-out]'))) return;
+  const mo = new MutationObserver(() => {
+    const at = [...list.children].find((r) => r !== from && r.matches('tr.zA.btb'));
+    if (!at) return;
+    stop();
+    if (!at.hasAttribute('data-gb-out')) return;
+    const rows = [...list.children].filter((r) => r === at || (r.matches('tr.zA') && !r.hasAttribute('data-gb-out')));
+    const i = rows.indexOf(at);
+    if (rows[i + dir]) stepCursor(dir);
+    else if (rows[i - dir]) stepCursor(dir > 0 ? -1 : 1);
+  });
+  const timer = setTimeout(() => stop(), 2500);
+  const stop = () => {
+    clearTimeout(timer);
+    mo.disconnect();
+    if (stepping === me) stepping = null;
+  };
+  const me = (stepping = { stop });
+  mo.observe(list, { subtree: true, attributes: true, attributeFilter: ['class'] });
+}
+
 /** The tick is on its way out (see `apart`). */
 export let cursorJumping = false;
 
