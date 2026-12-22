@@ -773,9 +773,30 @@ function update(name: string, fn: (l: PickLabel) => PickLabel) {
   picker.value = { ...p, labels: p.labels.map((l) => (l.name === name ? fn(l) : l)) };
 }
 
+/**
+ * Gmail draws its list again ~0.9s after a label, and a tick of ours in it can
+ * go with that: l, a label, and the same on the next email soon after labelled
+ * nothing, and the row that had left came back (QA 2026-12-22, Q262).
+ */
+async function tickAgain() {
+  if (!tickedByUs) return;
+  const row = nowRow(tickedByUs);
+  if (!row.isConnected || ticked(row)) return;
+  dbg('label picker: the row lost its tick, ticked again');
+  // Its menu, open already, is for what was ticked before.
+  await closeGmailMenu();
+  quietRelease?.();
+  quietRelease = quietTick(row);
+  tickedByUs = row;
+  const c = checkbox(row);
+  if (c) press(c);
+  await until(() => ticked(row), 300);
+}
+
 /** Gmail adds or takes off one label, through its hidden menu. */
 async function apply(name: string, want: Check, ids = targetIds): Promise<boolean> {
   let ok = false;
+  await tickAgain();
   for (let attempt = 0; attempt < 2 && !ok; attempt++) {
     if (!(await openGmailMenu())) continue;
     let item = menuItem(name);

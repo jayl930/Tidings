@@ -12,7 +12,7 @@
  */
 import { SEL, q, visibleRows } from '../gmail-dom/selectors';
 import { keyOn } from './catalog';
-import { emailOpen, noteClose, notePick, readerRoot, splitPane, SPLIT_PANE } from '../gmail-dom/reader';
+import { dropPick, emailOpen, noteClose, notePick, readerRoot, splitPane, SPLIT_PANE, wentOut } from '../gmail-dom/reader';
 import { archivingOpen, clickedOnItsWay, keepForUndo, noteArchiving } from '../gmail-dom/paneFreeze';
 import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
@@ -233,6 +233,8 @@ function openCursorRow(target: 'active' | 'body') {
    * by itself, and closed again unseen (QA 2026-12-22, Q217).
    */
   notePick(cursorRow());
+  // (With a reading pane, hidden while empty. Without one the list goes: nothing to wait for.)
+  if (document.querySelector(SPLIT_PANE)) openAsked = performance.now();
   sendPageKey('o', 'KeyO', 79, false, target);
   afterOpen();
 }
@@ -274,7 +276,18 @@ function gmailCursorPending(): boolean {
   if (performance.now() - moveSent.at > 150 || cursorRow() !== moveSent.from) moveSent = null;
   return !!moveSent;
 }
-const cursorSettling = () => (cursorMovingOn() && !cursorRow()) || gmailCursorPending();
+const cursorSettling = () => ((cursorMovingOn() || cursorLeft()) && !cursorRow()) || gmailCursorPending();
+/**
+ * The row under Gmail's cursor has just gone out, the cursor still on it. A
+ * label taken off: Gmail takes ~0.15s for that, and the cursor goes on after it.
+ * → in that time made a cursor of its own, a j, and opened the email after the
+ * next one (live 2026-12-22, 6 of 6, Q264).
+ */
+function cursorLeft(): boolean {
+  const rows = visibleRows();
+  const r = rows.find((x) => x.matches(SEL.cursorRow.join(',')));
+  return !!r && isOut(r) && wentOut(r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? '', 2500) && rows.some((x) => !isOut(x));
+}
 
 /*
  * Reading in the right split, ↓ or a click on a row and that email not in the pane yet (~50ms,
@@ -282,7 +295,17 @@ const cursorSettling = () => (cursorMovingOn() && !cursorRow()) || gmailCursorPe
  * email open and no row ticked e did nothing, or it went for the email on its
  * way out (2026-12-22, Q212).
  */
-const nextOnItsWay = () => (swapping() || clickedOnItsWay() || archivingOpen()) && !!splitPane() && !snapshotUp();
+const nextOnItsWay = () => (openOnItsWay() || ((swapping() || clickedOnItsWay() || archivingOpen()) && !!splitPane())) && !snapshotUp();
+/**
+ * → from the list, that email not in the pane yet: the same. An e then went for
+ * the row, the email Gmail opened after it was closed unseen, and the pane was
+ * empty instead of on the next one (QA 2026-12-22, Q263).
+ */
+let openAsked = -Infinity;
+function openOnItsWay(): boolean {
+  if (performance.now() - openAsked > 2500 || emailOpen()) openAsked = -Infinity;
+  return openAsked > 0;
+}
 
 function keyWaitsForCursor(e: KeyboardEvent): boolean {
   if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !e.isTrusted) return false;
@@ -629,6 +652,15 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   };
   const onCapture = (e: KeyboardEvent) => {
     if (!CAPTURED.has(e.key) || !(e.isTrusted || replays.has(e)) || keyLayerPaused.value || isGoKey(e) || viewerOpen()) return;
+    // → and ← before the email is there: it opened all the same, and the panel had the keys (Q263).
+    if (CLOSES.has(e.key) && !waiting.length && openOnItsWay() && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !popupOpen()) {
+      seen.add(e);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      openAsked = -Infinity;
+      dropPick(cursorRow());
+      return log(e, 'claimed before Gmail: the email on its way need not open');
+    }
     if (keyWaitsForCursor(e)) {
       seen.add(e);
       e.preventDefault();
