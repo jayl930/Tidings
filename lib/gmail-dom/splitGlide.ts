@@ -50,7 +50,7 @@ export function glideSplit(slot: HTMLElement, from: number, to: number, pane: HT
     // Behind the column, the panel's colour where the panel was: copies of
     // the slot's box (its shadow), overlapping so their rounded corners
     // don't show. Never in front, so the column's edge needs no matching.
-    const bg = getComputedStyle(slot).backgroundColor;
+    const bg = slot.style.backgroundColor || getComputedStyle(slot).backgroundColor;
     const xs: number[] = [];
     for (let x = 48; x < d; x += 48) xs.push(x);
     xs.push(d);

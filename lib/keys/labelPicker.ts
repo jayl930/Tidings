@@ -26,7 +26,7 @@ import { SEL, visibleRows } from '../gmail-dom/selectors';
 import { sendPageKey } from '../probe/observe';
 import { bundles, focusPanel, inboxRows } from '../state';
 import { noteUndoAsked } from '../gmail-dom/undoOffer';
-import { noteLabelChange, undoToast } from '../gmail-dom/watch';
+import { droppedRow, noteLabelChange, undoToast } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 import { quietTick } from '../gmail-dom/quietTick';
 import { emptying } from './bundleArchive';
@@ -532,7 +532,9 @@ export function openLabelPickerAhead(on: { id: string; subject: string; from: st
 let known: string[] = [];
 const picks = new Map<string, 'on' | 'off'>();
 function knownLabels(id: string): PickLabel[] | undefined {
-  const r = inboxRows.peek().find((x) => x.id === id);
+  // l soon after z: the email shows again, but is not back in the inbox until
+  // Gmail's Undo is in; the list stood empty for 3s (live 2026-12-22, Q201).
+  const r = inboxRows.peek().find((x) => x.id === id) ?? droppedRow(id);
   if (!r) return undefined;
   const col = colors();
   const inInbox = () => [...new Set([...inboxRows.peek().flatMap((x) => x.labels), ...bundles.peek().flatMap((b) => b.label ?? [])])].sort((a, b) => a.localeCompare(b));

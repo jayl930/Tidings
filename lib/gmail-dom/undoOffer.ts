@@ -47,8 +47,23 @@ function expect(a: Asked) {
   watching = new MutationObserver(look);
   watching.observe(document.body, { childList: true, subtree: true });
 }
+/*
+ * Rows of the asks before the last one. Gmail has one Undo, for the last: with
+ * two quick e's then z, the first email came back in our list too, was looked
+ * for, and stood in the bundle for a second before it went again (live
+ * 2026-12-22, Q202).
+ */
+const before = new Map<string, number>();
+const BEFORE_MS = 10000;
+/** It left for something done before the last thing: an Undo now is not about it. */
+export const leftBefore = (id: string) => Date.now() - (before.get(id) ?? -Infinity) < BEFORE_MS;
+/** The last thing asked was undone. */
+export function noteUndone() {
+  if (asked) asked.ids = [];
+}
 /** Call right before Gmail is asked for something it will offer Undo for. */
 export function noteUndoAsked() {
+  for (const id of asked?.ids ?? []) before.set(id, asked!.at);
   expect((asked = { at: Date.now(), ids: [], list: [] }));
 }
 /**
@@ -62,6 +77,7 @@ export function noteOwnUndo() {
 export function noteUndoRows(rows: Element[]) {
   if (!asked || asked.ids.length || Date.now() - asked.at > 100) return;
   asked.ids = rows.map(idOf).filter(Boolean);
+  for (const id of asked.ids) before.delete(id);
   asked.list = visibleRows().map(idOf).filter(Boolean);
 }
 /** The offer for the last thing asked is still to come: a check for whether it has come. Null when there is none to wait for. */

@@ -39,7 +39,7 @@ import { installJumpGlide } from './jumpGlide';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
 import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, showBackEarly, undoLabelChange, undoToast } from '../gmail-dom/watch';
-import { UNDO_OFFER_MS, undoOnItsWay } from '../gmail-dom/undoOffer';
+import { UNDO_OFFER_MS, noteUndone, undoOnItsWay } from '../gmail-dom/undoOffer';
 import { cursorTo, pressBox } from '../gmail-dom/cursor';
 import { isTicked } from '../gmail-dom/quietTick';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
@@ -1243,6 +1243,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       if (early && !ids.length) ids = early.ids;
       // A cleared bundle comes back on screen; a row comes back into its list.
       if (!backToCleared()) bringBackAfterUndo(ids, kept);
+      noteUndone();
       // The search has the copy by now; without one it goes.
       if (early) setTimeout(() => early.done(true), 400);
     });

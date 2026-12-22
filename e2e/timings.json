@@ -51,6 +51,7 @@
   "rail-dots": 13,
   "rapid-clicks": 15,
   "read-draft": 17,
+  "read-few-layouts": 26,
   "read-next": 22,
   "read-top": 16,
   "refresh-home": 18,
@@ -135,5 +136,6 @@
   "label-typed-fast": 35,
   "undo-tick": 24,
   "undo-clear-once": 22,
+  "undo-second-only": 26,
   "undo-unread-next": 40
 }

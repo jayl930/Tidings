@@ -29,7 +29,14 @@ export function installStaleFocusGuard(): () => void {
   const onScroll = (e: Event) => {
     if (e.target instanceof Element) seen.set(e.target, e.target.scrollTop);
   };
+  // Once per task: the keys we send Gmail for one key of the user's (x and e)
+  // came through here too, and each read after the row had started to leave
+  // laid the page out again (Q200).
+  let fresh = false;
   const onKey = () => {
+    if (fresh) return;
+    fresh = true;
+    setTimeout(() => (fresh = false));
     const sc = listScroller();
     if (sc) seen.set(sc, sc.scrollTop);
   };
