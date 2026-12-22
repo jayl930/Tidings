@@ -25,7 +25,7 @@ import { emailOpen } from '../gmail-dom/reader';
 import { SEL, visibleRows } from '../gmail-dom/selectors';
 import { sendPageKey } from '../probe/observe';
 import { bundles, focusPanel, inboxRows } from '../state';
-import { noteLabelChange } from '../gmail-dom/watch';
+import { noteLabelChange, undoToast } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 import { quietTick } from '../gmail-dom/quietTick';
 import { emptying } from './bundleArchive';
@@ -79,6 +79,8 @@ function installStyle() {
   document.head.append(s);
 }
 
+/** How long Gmail may take to offer Undo for a label change. */
+const UNDO_MS = 1000;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(ok: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -209,6 +211,8 @@ let watch: { rows: HTMLElement[]; ids: string[]; email: boolean } | null = null;
 /** The conversations the picker works on, as the inbox snapshot names them. */
 let targetIds: string[] = [];
 const idOf = (r: HTMLElement) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? r.querySelector('[data-legacy-thread-id]')?.getAttribute('data-legacy-thread-id') ?? '';
+/** Gmail at times draws a row anew while the picker is open: the one standing for it now. */
+const nowRow = (r: HTMLElement) => (r.isConnected ? r : (visibleRows().find((v) => idOf(v) !== '' && idOf(v) === idOf(r)) ?? r));
 function targetGone(): boolean {
   if (!watch) return false;
   if (watch.email) return !emailOpen();
@@ -615,7 +619,7 @@ export async function closeLabelPicker() {
     clearInterval(watchTimer);
     const later = (p.labels ?? []).filter((l) => l.later).map((l) => ({ name: l.name, want: l.state === 'on' ? ('on' as const) : ('off' as const) }));
     const gone = targetGone();
-    const target = watch;
+    const target = watch && { ...watch, rows: watch.rows.map(nowRow) };
     watch = null;
     picker.value = null;
     early = [];
@@ -653,6 +657,7 @@ export async function closeLabelPicker() {
         await painted();
       }
     }
+    const toastBefore = undoToast();
     if (!gone) for (const l of later) await apply(l.name, l.want);
     await closeGmailMenu();
     if (cursorOn?.isConnected && cursorOn.matches(SEL.cursorRow.join(','))) {
@@ -661,6 +666,8 @@ export async function closeLabelPicker() {
     }
     leaveGmailBox();
     guardLateMenu();
+    // Drawn anew meanwhile, the row stayed ticked: we unticked the old one (live 2026-12-22, Q171).
+    if (tickedByUs) tickedByUs = nowRow(tickedByUs);
     if (tickedByUs && ticked(tickedByUs)) {
       const c = checkbox(tickedByUs);
       if (c) press(c);
@@ -671,8 +678,13 @@ export async function closeLabelPicker() {
     quietRelease = null;
     // Gmail's last toast (with its Undo) may show now: the picker is gone.
     document.body.classList.remove(BODY);
+    // On to the next bundle once Gmail offers its Undo: gone to another list
+    // before that, it never offered one, and z did nothing (live 2026-12-22, Q169).
+    if (moveOn) {
+      await until(() => undoToast() !== '' && undoToast() !== toastBefore, UNDO_MS);
+      moveOn();
+    }
     // Opened from the bundles panel: back there, not to the row.
-    moveOn?.();
     if (returnTo?.isConnected && returnTo.closest('[data-gb-host]')) focusPanel();
     else {
       // Not a row on its way out (its label just went): the next l found nothing there.

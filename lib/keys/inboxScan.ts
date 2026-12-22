@@ -9,13 +9,15 @@ import { visibleRows } from '../gmail-dom/selectors';
 import { INBOX_SEARCH, inboxHasTabs, inboxReadEnd, inboxReadStart, inboxSectioned, inboxTab, isInboxSearch, isInboxView, listHash, listLoading } from '../gmail-dom/watch';
 import { activeKey, allKey, heldView, inboxTotal, resortAfterRefresh, scanning, shownKey } from '../state';
 import { endHandOff, handOffToSnapshot, rowsIn, rowsOut, setNoteText, showNote, until, wait } from './bundleArchive';
-import { dropSnapshot, freezeList, holdSnapshot, keepListScroll, listPlace, restoreListPlace, scrollListTo, snapshotHereOnce, snapshotUp, type ListPlace } from '../gmail-dom/snapshot';
+import { dropSnapshot, freezeList, holdSnapshot, keepListScroll, listPlace, pickOnSnapshot, restoreListPlace, scrollListTo, snapshotHereOnce, snapshotUp, type ListPlace } from '../gmail-dom/snapshot';
 import { refreshSpinner } from '../gmail-dom/spinner';
 import { dbg } from '../debug';
+import { isTicked } from '../gmail-dom/quietTick';
 import { emailOpen, holdReaderFor, notePick, releaseReaderHold, shownEmailPane, splitPane } from '../gmail-dom/reader';
 import { freezePane, unfreezePane } from '../gmail-dom/paneFreeze';
 import { inboxEmailKept } from '../gmail-dom/keptEmail';
 import { keepSearchText } from '../gmail-dom/searchHint';
+import { cursorTo, pressBox } from '../gmail-dom/cursor';
 import { sendPageKey } from '../probe/observe';
 import { syncHome } from '../home/view';
 import { HOME_KEY } from '../bundles/group';
@@ -59,17 +61,6 @@ async function reopenReading(id: string) {
   requestAnimationFrame(done);
 }
 
-/** Gmail's cursor onto row `to` of `rows`, with its own j / k. */
-function cursorTo(rows: Element[], to: number) {
-  const had = rows.findIndex((r) => r.classList.contains('btb'));
-  if (had < 0) sendPageKey('j', 'KeyJ', 74, false, 'body'); // no cursor yet: j puts one on the first row
-  const delta = to - Math.max(had, 0);
-  for (let k = 0; k < Math.abs(delta); k++) {
-    if (delta > 0) sendPageKey('j', 'KeyJ', 74, false, 'body');
-    else sendPageKey('k', 'KeyK', 75, false, 'body');
-  }
-}
-
 /*
  * A click on a row while a refresh reads the inbox pages (about a second): the
  * list on screen is a copy, Gmail's own rows are hidden under it, and the
@@ -92,16 +83,28 @@ export function pickAt(e: MouseEvent): Pick | null {
   const act = on('td.oZ-x3, [role="checkbox"]') ? 'tick' : on('td.apU, .T-KT') ? 'star' : 'open';
   return { id, act };
 }
+/** Another click kept: shown on the copy at once, and in order. Only the last email clicked opens, after the rest. */
+export function addPick<T extends { act?: string }>(kept: T[], pick: T & Pick): T[] {
+  pickOnSnapshot(pick.id, pick.act);
+  return [...kept.filter((k) => k.act !== 'open'), pick];
+}
 export async function replayPick(pick: Pick) {
   const rows = visibleRows();
   const to = rows.findIndex((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') === pick.id);
-  if (to < 0) return dbg('scan: the row clicked meanwhile is gone', pick.id);
+  const row = rows[to];
+  if (!row) return dbg('scan: the row clicked meanwhile is gone', pick.id);
   dbg('scan: the click made meanwhile goes on', pick.act, pick.id);
+  if (pick.act === 'tick') {
+    const was = isTicked(row);
+    // As a click on its checkbox: Gmail's cursor goes there too. (Else its x, on the cursor's row.)
+    pressBox(row);
+    if (await until(() => isTicked(row) !== was, 60)) return;
+  }
   cursorTo(rows, to);
   if (pick.act === 'tick') sendPageKey('x', 'KeyX', 88, false, 'body');
   else if (pick.act === 'star') sendPageKey('s', 'KeyS', 83, false, 'body');
   else {
-    notePick(rows[to]); // the user's own pick: not an email Gmail opened by itself
+    notePick(row); // the user's own pick: not an email Gmail opened by itself
     sendPageKey('o', 'KeyO', 79, false, 'body');
   }
 }
@@ -175,12 +178,12 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
   let reading: string | null = null;
   let frozen = false;
   let stopped = false;
-  let pick: Pick | null = null;
+  let picks: Pick[] = [];
   const onPick = (e: MouseEvent) => {
     if (!frozen || stopped || !e.isTrusted || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
     const p = pickAt(e);
     if (!p) return;
-    pick = p;
+    picks = addPick(picks, p);
     e.preventDefault();
     e.stopPropagation();
     dbg('scan: click on', p.act, p.id, 'kept until the list is back');
@@ -372,23 +375,25 @@ export async function scanInbox(opts: { refresh?: boolean; sync?: { done: () => 
       else if (hidden) rowsIn();
       // Back on the view we froze: its own list (or its usual snapshot) takes over.
       const home = isBack();
-      const kept = pick as Pick | null; // set by the click listener
+      const kept = picks; // set by the click listener
       // The list where it was, in the frame the copy goes (unless a click on a row was kept for it).
-      if (home && place && !kept && !reading) {
+      if (home && place && !kept.length && !reading) {
         const there = restoreListPlace(place, (down) => (down ? sendPageKey('j', 'KeyJ', 74, false, 'body') : sendPageKey('k', 'KeyK', 75, false, 'body')));
         // Under the copy until Gmail's cursor is on the row, then scrolled there and shown in one frame.
         if (!there()) await until(() => location.hash !== back || there(), 1500);
         if (location.hash === back) scrollListTo(place);
       }
       unfreeze(home && location.hash === back);
-      if (home && kept) {
+      if (home && kept.length) {
         // The user's click wins over the email they were reading.
-        if (reading && kept.act === 'open') {
+        if (reading && kept.some((k) => k.act === 'open')) {
           unfreezePane();
           releaseReaderHold();
           reading = null;
         }
-        void replayPick(kept);
+        void (async () => {
+          for (const k of kept) await replayPick(k);
+        })();
       }
       if (reading) {
         if (home) void reopenReading(reading);

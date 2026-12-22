@@ -29,8 +29,9 @@ import { HOME_KEY } from '../bundles/group';
 import { emptyListShown, isInboxView, keyForHash } from '../gmail-dom/watch';
 import { isInboxName } from '../gmail-dom/system';
 import { inTrashOrSpam, listHash, viewHash } from '../gmail-dom/hash';
-import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
+import { moveSnapshotCursor, onSwap, pickOnSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 import { installCopyPick } from './copyPick';
+import { addPick, replayPick, type Pick } from './inboxScan';
 import { installStaleFocusGuard } from './staleFocus';
 import { installJumpGlide } from './jumpGlide';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
@@ -881,7 +882,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * keys that act on it are held, and replayed once the real rows are in.
    */
   const HOLD = new Set(['ArrowUp', 'ArrowDown', 'ArrowRight', 'Enter', 'j', 'k', 'o', 'x', 'e', 's', '#']);
-  const held: { key: string; code: string; keyCode: number; shift: boolean; bundle: string | null }[] = [];
+  type HeldKey = { key: string; code: string; keyCode: number; shift: boolean; bundle: string | null; act?: undefined };
+  // Keys, and clicks on a row of the copy (copyPick), in the order they came.
+  let held: (HeldKey | Pick)[] = [];
   /*
    * The bundle the user sees under the snapshot. A bundle clicked while Gmail
    * loads another shows at once and waits its turn: Gmail's address (and so
@@ -909,12 +912,20 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     dbg('key', e.key, '→ held until the list loads');
     // Answer at once on the snapshot; Gmail's part runs when its list is in (replay).
     moveSnapshotCursor(e.key);
+    if (e.key === 'x') pickOnSnapshot(null, 'tick');
+    else if (e.key === 's') pickOnSnapshot(null, 'star');
   };
-  const replay = () => {
-    const keys = held.splice(0);
-    if (keys.length) dbg('replaying held keys', keys.map((k) => k.key).join(' '));
+  const replay = async () => {
+    const keys = held;
+    held = [];
+    if (keys.length) dbg('replaying held keys', keys.map((k) => k.act ?? k.key).join(' '));
     for (const k of keys) {
       if (!visibleRows().length) return;
+      if (k.act) {
+        await replayPick(k);
+        if (k.act === 'open') return;
+        continue;
+      }
       if (k.key === 'ArrowDown') sendPageKey('j', 'KeyJ', 74, false, 'body');
       else if (k.key === 'ArrowUp') sendPageKey('k', 'KeyK', 75, false, 'body');
       else if (k.key === 'ArrowRight' || k.key === 'Enter') {
@@ -923,8 +934,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       } else sendPageKey(k.key, k.code, k.keyCode, k.shift, 'body');
     }
   };
-  const offSwap = onSwap(() => setTimeout(replay, 0));
-  const stopCopyPick = installCopyPick();
+  const offSwap = onSwap(() => setTimeout(() => void replay(), 0));
+  const stopCopyPick = installCopyPick((p) => (held = addPick(held, p)));
   const stopStaleFocus = installStaleFocusGuard();
   const stopJumpGlide = installJumpGlide();
   /*

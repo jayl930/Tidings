@@ -225,7 +225,7 @@ window.fakeKey=e=>{if(shortcutsOff())return;if((e.keyCode===74||e.keyCode===75)&
   setTimeout(()=>{sel.forEach(r=>{const id=+r.querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':')[1]-1000;data[id][5]=1;(window.__rm=window.__rm||[]).push(id);});route();undoOffer(sel.length);if(!localStorage.getItem('fake-archive-row-focus'))setTimeout(()=>document.activeElement&&document.activeElement.blur(),200)},+localStorage.getItem('fake-archive-delay')||150)}
  // Undo (z): the mail is back, but like Gmail after a Trash undo the list is not searched again.
  // Like Gmail, z works only while the toast offers Undo; then the toast says "Action undone".
- if(e.key==='z'){if(!undoLink())return;(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];if(window.__labelUndo){const u=window.__labelUndo;u.ds.forEach(d=>{d[2]=[...new Set([...d[2],u.l])]});window.__labelUndo=null;(window.__labelUndone=window.__labelUndone||[]).push(u.l)}
+ if(e.key==='z'){if(!undoLink())return;(window.__rm||[]).forEach(id=>data[id][5]=0);window.__rm=[];if(window.__labelUndo){const u=window.__labelUndo;u.ds.forEach(d=>{d[2]=u.on?d[2].filter(x=>x!==u.l):[...new Set([...d[2],u.l])]});window.__labelUndo=null;(window.__labelUndone=window.__labelUndone||[]).push(u.l)}
   // localStorage fake-undo-toast-late=ms: Gmail's "Action undone" shows that much after the row is back (live 2026-12-21: ~140ms).
   {const tl=+localStorage.getItem('fake-undo-toast-late')||0;if(tl)setTimeout(()=>toast('Action undone.'),tl);else toast('Action undone.')}
   // localStorage fake-undo-readd: Gmail puts the row back in the list itself, the cursor where it was (seen at times live, 12-17).
@@ -247,7 +247,7 @@ document.addEventListener('keydown',e=>{if(localStorage.getItem('fake-async-keys
 // Only with localStorage fake-label-menu: without it, filling a label in fails and the bundle keeps the subject search.
 // A click on a label applies it and closes the menu, as Gmail does (live 2026-12-14); fake-label-menu-stay keeps it open.
 // fake-label-menu-delay: the menu opens that many ms after l (to press keys while a fill is under way).
-document.addEventListener('click',e=>{if(!localStorage.getItem('fake-label-menu'))return;const c=e.target.closest&&e.target.closest('tr.zA [role=checkbox]');if(c)c.setAttribute('aria-checked',c.getAttribute('aria-checked')==='true'?'false':'true')});
+document.addEventListener('click',e=>{if(!localStorage.getItem('fake-label-menu')&&!localStorage.getItem('fake-box-click'))return;const c=e.target.closest&&e.target.closest('tr.zA [role=checkbox]');if(!c||c.closest('#gb-snap'))return;c.setAttribute('aria-checked',c.getAttribute('aria-checked')==='true'?'false':'true');/* the cursor goes to that row too (live 2026-12-22, Q170) */if(localStorage.getItem('fake-box-click')){c.closest('tr').classList.toggle('x7',c.getAttribute('aria-checked')==='true');document.querySelectorAll('tr.zA.btb').forEach(r=>r.classList.remove('btb'));c.closest('tr').classList.add('btb')}});
 // localStorage fake-stale-focus: Gmail keeps the last email opened (a click) as its current one; when the last ticked
 // row is unticked it focuses that row again, scrolling the list to it, also once the cursor is elsewhere (live 2026-12-21, Q138).
 if(localStorage.getItem('fake-stale-focus')){document.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('tr.zA');if(r&&!e.target.closest('[role=checkbox]'))window.__opened=r.querySelector('[data-thread-id]').getAttribute('data-thread-id')},true);document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest('tr.zA [role=checkbox]');if(!c||!window.__opened)return;setTimeout(()=>{if(document.querySelector('tr.zA [role=checkbox][aria-checked=true]'))return;const o=[...document.querySelectorAll('div[role=main] tr.zA')].find(x=>x.querySelector('[data-thread-id="'+window.__opened+'"]'));if(o){o.tabIndex=-1;o.focus()}},40)})}
@@ -310,7 +310,11 @@ document.addEventListener('keydown',e=>{const m=document.getElementById('fake-me
   // fake-label-menu-zombie: like Gmail (live 2026-12-21, l moving a mail to another bundle), its menu comes back on screen
   // after the click with nothing holding it: Escape, l and clicks outside leave it there; only display:none hides it.
   if(!on&&localStorage.getItem('fake-label-menu-zombie')&&!document.getElementById('fake-zombie'))setTimeout(()=>{const z=menu.cloneNode(true);z.id='fake-zombie';document.body.append(z)},60);
-  if(out&&!on){setTimeout(route,out);
+  // fake-label-toast-ms: like Gmail (live 2026-12-22, Q169), the toast with its Undo comes that many ms after the change,
+  // for a label put on too, and never once the page has gone to another list.
+  const late=+localStorage.getItem('fake-label-toast-ms');
+  if(late){const h=location.hash,ds=labelTargets(),t=document.getElementById('fake-toast');t.style.display='none';if(out&&!on)setTimeout(route,out);setTimeout(()=>{if(location.hash!==h)return;window.__labelUndo={ds,l,on};toast(`Conversation ${on?'added to':'removed from'} "${l}".`);const u=document.createElement('span');u.id='link_undo';u.textContent='Undo';t.append(u)},late)}
+  else if(out&&!on){setTimeout(route,out);
    // Its toast offers Undo, and z puts the label back without searching again (live 2026-12-18, Q33).
    const ds=labelTargets();window.__labelUndo={ds,l};const u=document.createElement('span');u.id='link_undo';u.textContent='Undo';document.getElementById('fake-toast').append(u);clearTimeout(window.__toastT);window.__toastT=setTimeout(()=>{document.getElementById('fake-toast').style.display='none'},5000)}});
  const show=()=>{document.body.append(menu);menu.querySelector('input').focus()};const dl=+localStorage.getItem('fake-label-menu-delay')||0;if(dl)setTimeout(show,dl);else show();e.preventDefault()});

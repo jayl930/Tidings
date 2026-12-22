@@ -976,6 +976,25 @@ export function moveSnapshotCursor(key: string) {
   next.classList.add('btb');
 }
 
+/**
+ * A row clicked on the copy, or x / s on its cursor's row (id null): it shows
+ * on the copy at once, and Gmail does it once its own list is in. The tick
+ * showed only then, ~3.9s after the click (live 2026-12-22, Q170).
+ */
+export function pickOnSnapshot(id: string | null, act: 'open' | 'tick' | 'star') {
+  if (!overlay) return;
+  const rows = [...overlay.querySelectorAll<HTMLElement>('tr.zA')];
+  const row = rows.find((r) => (id ? rowId(r) === id : r.classList.contains('btb')));
+  if (!row) return;
+  for (const r of rows) r.classList.toggle('btb', r === row);
+  if (act === 'tick') {
+    const on = row.classList.toggle('x7');
+    const box = row.querySelector('[role="checkbox"]');
+    box?.setAttribute('aria-checked', String(on));
+    box?.classList.toggle('T-Jo-Jp', on);
+  } else if (act === 'star') row.querySelector('td.apU .T-KT')?.classList.toggle('T-KT-Jp');
+}
+
 /** Take the snapshot down; `swapped` when Gmail's real list is there. */
 export function dropSnapshot(swapped = true) {
   held = false;

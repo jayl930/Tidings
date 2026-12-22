@@ -7,6 +7,8 @@
 // ours. Now it goes on to the next bundle, as e on a whole bundle does. With
 // "go to the next one" off the empty list stays, and the arrows go on in the panel.
 // An arrow with focus on nothing never gets to Gmail.
+// It goes on only once Gmail's toast offers Undo: gone before, Gmail never
+// offered it, and z brought nothing back (live 2026-12-22, Q169).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -23,7 +25,7 @@ async function run(name, { bundle, advance = true, all, act, undo }) {
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(name + ': ' + e));
   await page.addInitScript(() => {
-    for (const [k, v] of [['fake-label-menu', '1'], ['fake-label-out-ms', '900'], ['fake-more-plain', '6'], ['fake-row-buttons', '1']]) localStorage.setItem(k, v);
+    for (const [k, v] of [['fake-label-menu', '1'], ['fake-label-out-ms', '900'], ['fake-more-plain', '6'], ['fake-row-buttons', '1'], ['fake-label-toast-ms', '300']]) localStorage.setItem(k, v);
     window.__toGmail = [];
     document.addEventListener('keydown', (e) => e.isTrusted && e.key.startsWith('Arrow') && e.target === document.body && window.__toGmail.push(e.key), true);
   });
@@ -89,6 +91,7 @@ async function run(name, { bundle, advance = true, all, act, undo }) {
 }
 await Promise.all([
   run('all ticked, label on', { bundle: 'No label', all: true, act: 'news' }),
+  run('all ticked, label on, z', { bundle: 'No label', all: true, act: 'news', undo: true }),
   run('all ticked, label on, setting off', { bundle: 'No label', all: true, act: 'news', advance: false }),
 ]);
 await Promise.all([
