@@ -29,7 +29,7 @@ import { noteLabelChange, undoToast } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 import { quietTick } from '../gmail-dom/quietTick';
 import { emptying } from './bundleArchive';
-import { isOut, rowsOut } from './rowOut';
+import { leavingTicked, isOut, rowsOut } from './rowOut';
 import { openEmailRow } from '../gmail-dom/readMotion';
 import { noteInput } from './relabel';
 
@@ -431,35 +431,80 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
   const mine = ++session;
   sent.clear();
   wanted.clear();
+  opening = readGmailMenu(target, mine);
+  return true;
+}
+
+/**
+ * l while a copy stands in for Gmail's list (z searches the bundle again,
+ * ~3s live): the picker came up only once the list was in, and nothing showed
+ * until then (2026-12-22, Q187). It opens at once, for the conversation the
+ * copy's cursor is on; `ready` gives its row in Gmail's list, null when it is
+ * not there. False when the picker can't open now.
+ */
+export function openLabelPickerAhead(on: { id: string; subject: string; from: string }, ready: (still: () => boolean) => Promise<HTMLElement | null>): boolean {
+  if (picker.peek() || closing) return false;
+  installStyle();
+  document.body.classList.add(BODY);
+  stopLate?.();
+  clearInterval(watchTimer);
+  returnTo = null;
+  watch = null;
+  targetIds = [on.id];
+  picker.value = { subject: on.subject, from: on.from, labels: null, many: 1 };
+  const mine = ++session;
+  sent.clear();
+  wanted.clear();
+  const still = () => !!picker.peek() && session === mine;
   opening = (async () => {
-    // The picker on screen first: Gmail ticking the row and opening its menu
-    // blocks the page 0.12s, and l showed nothing until then (live 2026-12-22, Q157).
-    await painted();
-    if (!picker.peek() || session !== mine) return; // l, Esc at once
-    if (target && !ticked(target)) {
-      const c = checkbox(target);
-      // Gmail needs the row ticked; the tick, its blue and Gmail's bulk toolbar stay out of sight (QA C4).
-      quietRelease = quietTick(target);
-      if (c) press(c);
-      tickedByUs = target;
-    }
-    const ok = await openGmailMenu();
-    // Closed before Gmail's menu came up: closeLabelPicker waits for this, then closes it.
-    if (!picker.peek() || session !== mine) return;
-    if (!ok) {
-      picker.value = { ...picker.peek()!, labels: [], error: 'Gmail’s label menu didn’t open. Try again.' };
+    const row = await ready(still);
+    if (!still()) return;
+    if (!row) {
+      picker.value = { ...picker.peek()!, labels: [], error: 'This conversation is no longer in the list.' };
       return;
     }
-    const col = colors();
-    const labels = items().map((el) => {
-      const name = el.getAttribute('title') ?? el.textContent?.trim() ?? '';
-      const st = checkOf(el);
-      return { name, state: st, was: st, color: col.get(name) ?? '' };
-    });
-    dbg('label picker', labels.length, 'labels');
-    picker.value = { ...picker.peek()!, labels };
+    returnTo = row;
+    watch = { rows: [row], ids: [on.id], email: false };
+    startWatch();
+    await readGmailMenu(row, mine);
   })();
   return true;
+}
+
+/** Tick the row (if any), open Gmail's own menu out of sight and list its labels. */
+async function readGmailMenu(target: HTMLElement | null, mine: number) {
+  // The picker on screen first: Gmail ticking the row and opening its menu
+  // blocks the page 0.12s, and l showed nothing until then (live 2026-12-22, Q157).
+  await painted();
+  if (!picker.peek() || session !== mine) return; // l, Esc at once
+  /*
+   * e, then l at once: Gmail keeps the archived row ticked until it drops it
+   * (~0.4-0.9s), and the label went on that conversation too (2026-12-22, Q188).
+   */
+  await until(() => !leavingTicked() || !picker.peek() || session !== mine, 1500);
+  if (!picker.peek() || session !== mine) return;
+  if (target && !ticked(target)) {
+    const c = checkbox(target);
+    // Gmail needs the row ticked; the tick, its blue and Gmail's bulk toolbar stay out of sight (QA C4).
+    quietRelease = quietTick(target);
+    if (c) press(c);
+    tickedByUs = target;
+  }
+  const ok = await openGmailMenu();
+  // Closed before Gmail's menu came up: closeLabelPicker waits for this, then closes it.
+  if (!picker.peek() || session !== mine) return;
+  if (!ok) {
+    picker.value = { ...picker.peek()!, labels: [], error: 'Gmail’s label menu didn’t open. Try again.' };
+    return;
+  }
+  const col = colors();
+  const labels = items().map((el) => {
+    const name = el.getAttribute('title') ?? el.textContent?.trim() ?? '';
+    const st = checkOf(el);
+    return { name, state: st, was: st, color: col.get(name) ?? '' };
+  });
+  dbg('label picker', labels.length, 'labels');
+  picker.value = { ...picker.peek()!, labels };
 }
 /** The picker's first opening of Gmail's menu, while it is on its way. */
 let opening: Promise<void> = Promise.resolve();

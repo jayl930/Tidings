@@ -16,7 +16,7 @@ import { emailOpen, noteClose, notePick, readerRoot, splitPane } from '../gmail-
 import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
-import { openLabelPicker, picker, pickerClosing } from './labelPicker';
+import { openLabelPicker, openLabelPickerAhead, picker, pickerClosing } from './labelPicker';
 import { isGoKey } from './goPrefix';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
 import { holdReaderFocus, installReaderHold } from './readerHold';
@@ -30,7 +30,7 @@ import { emptyListShown, isInboxView, keyForHash, setBeforeLeave } from '../gmai
 import { pendingKey } from '../gmail-dom/nav';
 import { isInboxName } from '../gmail-dom/system';
 import { inTrashOrSpam, listHash, viewHash } from '../gmail-dom/hash';
-import { leaveSnapshot, leftDone, moveSnapshotCursor, onSwap, pickOnSnapshot, returnToSnapshot, rowId, setBeforeSwap, snapshotCursor, snapshotUp } from '../gmail-dom/snapshot';
+import { leaveSnapshot, leftDone, moveSnapshotCursor, onSwap, pickOnSnapshot, returnToSnapshot, rowId, setBeforeSwap, snapshotCursor, snapshotTarget, snapshotUp } from '../gmail-dom/snapshot';
 import { installCopyPick } from './copyPick';
 import { addPick, replayPick, type Pick } from './inboxScan';
 import { installStaleFocusGuard } from './staleFocus';
@@ -601,6 +601,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         e.preventDefault();
         e.stopPropagation();
         if (popupOpen()) return log(e, 'claimed: l over a Gmail popup, ignored');
+        if (labelAhead()) return log(e, 'claimed: label picker, its row once the list is in');
         log(e, 'claimed: l waits for the list');
         const t0 = Date.now();
         const later = window.setInterval(() => {
@@ -1014,6 +1015,25 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     held = held.slice(first.length);
     void leaveGmailsList(outs, next && 'on' in next ? next.on : snapshotCursor());
     return false;
+  };
+  /** l on the copy: the picker now, on the row the copy's cursor is on once Gmail's list is in. */
+  const labelAhead = (): boolean => {
+    const on = snapshotTarget();
+    if (!on || scanning.peek() || fillingLabel() || emailOpen()) return false;
+    const bundle = keyOnScreen();
+    const opened = openLabelPickerAhead(on, async (still) => {
+      await until(() => !still() || (!snapshotUp() && !leaving), 8000);
+      if (!still() || keyOnScreen() !== bundle) return null;
+      const row = visibleRows().find((r) => rowId(r) === on.id && !isOut(r));
+      if (!row) return null;
+      const rows = visibleRows();
+      cursorTo(rows, rows.indexOf(row));
+      await until(() => !still() || row.classList.contains('btb'), 300);
+      return row;
+    });
+    // The moves only led there.
+    if (opened && held.every(isMove)) held = [];
+    return opened;
   };
   const replay = async () => {
     // A bundle clicked meanwhile shows its copy now; Gmail's list for these is still on its way.

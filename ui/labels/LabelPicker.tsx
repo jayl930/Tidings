@@ -138,6 +138,15 @@ export function LabelPicker() {
     if (p?.labels && !q && listRef.current) lastHeight = listRef.current.offsetHeight;
   }, [p?.labels, q]);
 
+  // Enter typed before the labels were there: it goes on what it means then.
+  const enter = useRef(false);
+  useEffect(() => {
+    if (!open) enter.current = false;
+    if (!p?.labels || !enter.current) return;
+    enter.current = false;
+    if (q && order[hi]) toggleLabel(order[hi].name);
+  }, [open, p?.labels]);
+
   const keyRef = useRef<((e: KeyboardEvent, inside: boolean) => void) | null>(null);
   keyRef.current = p ? (e: KeyboardEvent, inside: boolean) => onKey(e, inside) : null;
   if (!p) return null;
@@ -173,6 +182,7 @@ export function LabelPicker() {
       setHi((h) => Math.max(0, h - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      if (!p.labels) enter.current = true;
       pick(order[hi]);
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -252,7 +262,7 @@ export function LabelPicker() {
         <div class="lp-list" ref={listRef} role="listbox">
           {p.error && <div class="lp-empty">{p.error}</div>}
           {!p.labels && !p.error && <div class="lp-loading" style={{ height: loadingHeight() }} />}
-          {shown.flat && (shown.flat.length ? shown.flat.map((l) => row(l, i++)) : <div class="lp-empty">No label named “{q}”</div>)}
+          {shown.flat && p.labels && (shown.flat.length ? shown.flat.map((l) => row(l, i++)) : <div class="lp-empty">No label named “{q}”</div>)}
           {!shown.flat && p.labels && (
             <>
               {shown.on.length > 0 && <div class="lp-sec">On this {p.many > 1 ? 'selection' : 'conversation'}</div>}
