@@ -26,6 +26,8 @@ export function cursorTo(rows: HTMLElement[], to: number) {
     const was = box();
     pressBox(target);
     if (box() !== was) pressBox(target);
+    // Should the tick ever come late, it goes again all the same.
+    else setTimeout(() => box() !== was && pressBox(target), 120);
     if (target.classList.contains('btb')) return;
   }
   const had = cursorAt(rows);
