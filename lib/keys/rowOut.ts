@@ -314,6 +314,17 @@ export const rowsLeaving = () => [...pending].some((r) => current(r).isConnected
 const cursorLeaving = new Set<object>();
 export const cursorMovingOn = () => cursorLeaving.size > 0;
 
+/** Ends `mine` once Gmail's cursor is on a row other than `from` (or after 300ms). */
+function untilCursorLands(from: HTMLElement, mine: object) {
+  const t0 = performance.now();
+  const look = () => {
+    const at = document.querySelector('div[role="main"]:not(#gb-snap) tr.zA.btb');
+    if ((at && at !== from && !isOut(at)) || performance.now() - t0 > 300) cursorLeaving.delete(mine);
+    else setTimeout(look, 10);
+  };
+  look();
+}
+
 /**
  * Put rows Gmail kept (Undo, or an action that didn't take) back as they were.
  * Returns the ids of rows still in Gmail's list: z came before Gmail took them
@@ -528,8 +539,11 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     if (moveCursor && row.classList.contains('btb') && inList) {
       if (below.length) sendPageKey('j', 'KeyJ', 74);
       else sendPageKey('k', 'KeyK', 75);
-    }
-    cursorLeaving.delete(mine);
+      // Gmail takes that j a moment later (15-40ms): a key in between found no
+      // cursor and made one of its own, two rows on (e e e archived the 1st
+      // and 3rd, live 2026-12-22, QA Q146). Keys wait until it lands.
+      untilCursorLands(row, mine);
+    } else cursorLeaving.delete(mine);
     const pull = slid ? 0 : endPull(row, h);
     const above = slid?.above ?? (pull ? shownRows(tbody, [row, ...below]) : []);
     // In the same frame: the row goes and the browser pulls the scroll back as the rows lose their offsets.
