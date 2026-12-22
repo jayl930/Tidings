@@ -162,9 +162,17 @@ function dropPending() {
 /** A bundle the user picked that Gmail hasn't been sent to yet. */
 export const pendingKey = () => pending?.key ?? null;
 
+/*
+ * After an Undo the bundle's list is searched again under the same address
+ * with a '+' at its end (researchOnce). That is the bundle already on screen:
+ * clicking it, or coming back to it in the panel, had Gmail search once more,
+ * and a click on an email waited for that list (2026-12-22, Q183).
+ */
+const spelledHere = (hash: string) => (location.hash === hash + '+' ? location.hash : hash);
+
 /** Go to a bundle the user picked: now, or as soon as Gmail has the list it is loading. */
 export function goBundle(hash: string, key: string): void {
-  hash = cleanHash(hash);
+  hash = spelledHere(cleanHash(hash));
   userNav?.(hash);
   // Back on the list under a label fill: its copy stays up until the fill is done.
   if (paused && previewing && previewHash === hash && location.hash === hash) return;
@@ -192,7 +200,7 @@ let previewing = false;
 let previewHash = '';
 /** Show a bundle the user is passing over, without sending Gmail there. */
 export function previewBundle(hash: string, key: string): void {
-  hash = cleanHash(hash);
+  hash = spelledHere(cleanHash(hash));
   if (!hooks) return;
   userNav?.(hash);
   dropPending();
