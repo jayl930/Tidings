@@ -113,5 +113,6 @@
   "refresh-slow": 60,
   "label-out-first-frame": 20,
   "pane-scrollbar": 16,
-  "refresh-reading-place": 20
+  "refresh-reading-place": 20,
+  "label-open-steady": 17
 }
