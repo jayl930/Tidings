@@ -1047,6 +1047,33 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     // The open email's own Snooze: Gmail shows the next one, as on e (live 2026-12-18: no motion, pane blank ~70ms).
     if (openRowOut('snooze')) followNext(1, false);
   };
+  /*
+   * A click on a label's name in Label as (not its box) applies that one
+   * change at once and closes the menu, no Apply (live 2026-12-22, Q147:
+   * open email, Null's name clicked: the row stayed 0.8s, then popped and
+   * the row below jumped a row). Gmail does it on the mouseup: by the click
+   * its box already shows the new state and the menu is hidden, so the state
+   * is read here, before Gmail has it. A box only toggles: the menu stays.
+   */
+  const onLabelNameUp = (e: MouseEvent) => {
+    if (!e.isTrusted || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const box = e.target instanceof Element ? e.target.closest<HTMLElement>('div[role="menu"] [role="menuitemcheckbox"]') : null;
+    const boxMenu = box?.closest<HTMLElement>('div[role="menu"]');
+    if (!box || !boxMenu || box.getAttribute('aria-disabled') === 'true') return;
+    const name = box.getAttribute('title');
+    const was = box.getAttribute('aria-checked');
+    if (!name || (was !== 'true' && was !== 'false')) return;
+    const ids = labelMenuIds();
+    const t0 = performance.now();
+    const look = () => {
+      if (shownPopup(boxMenu)) {
+        if (performance.now() - t0 < 120) setTimeout(look, 10);
+        return;
+      }
+      labelMenuApplied(ids, [[name, was !== 'true']], 'label name');
+    };
+    setTimeout(look, 0);
+  };
   const onSnoozeUp = (e: MouseEvent) => {
     if (!e.isTrusted || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const t = e.target instanceof Element ? e.target : null;
@@ -1139,30 +1166,6 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
      * checkboxes; its Apply is the div.J-JK with no act (Create new and
      * Manage labels have one).
      */
-    /*
-     * A click on a label's name in Label as (not its box) applies that one
-     * change at once and closes the menu, no Apply (live 2026-12-22, Q147:
-     * open email, Null's name clicked: the row stayed 0.8s, then popped and
-     * the row below jumped a row). Known only once Gmail has closed the menu.
-     */
-    const box = t?.closest<HTMLElement>('div[role="menu"] [role="menuitemcheckbox"]');
-    if (box && box.getAttribute('aria-disabled') !== 'true') {
-      const boxMenu = box.closest<HTMLElement>('div[role="menu"]')!;
-      const name = box.getAttribute('title');
-      const was = box.getAttribute('aria-checked');
-      const ids = labelMenuIds();
-      if (!name || (was !== 'true' && was !== 'false')) return;
-      const t0 = performance.now();
-      const look = () => {
-        if (shownPopup(boxMenu)) {
-          if (performance.now() - t0 < 120) setTimeout(look, 10);
-          return;
-        }
-        labelMenuApplied(ids, [[name, was !== 'true']], 'label name');
-      };
-      setTimeout(look, 0);
-      return;
-    }
     const menu = item?.closest('div[role="menu"]');
     if (!item || !menu || item.getAttribute('aria-disabled') === 'true') return;
     const act = item.getAttribute('act');
@@ -1207,6 +1210,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   };
   document.addEventListener('click', onRowButton, true);
   document.addEventListener('mouseup', onSnoozeUp, true);
+  document.addEventListener('mouseup', onLabelNameUp, true);
   window.addEventListener('keydown', onSnoozeKey, true);
 
   // Bubble phase only, so Gmail's own handlers run first. Document as well as
@@ -1230,6 +1234,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     document.removeEventListener('click', onUndoClick, true);
     document.removeEventListener('click', onRowButton, true);
     document.removeEventListener('mouseup', onSnoozeUp, true);
+    document.removeEventListener('mouseup', onLabelNameUp, true);
     window.removeEventListener('keydown', onSnoozeKey, true);
     document.removeEventListener('keydown', onKey, false);
     window.removeEventListener('keydown', onKey, false);

@@ -4,7 +4,7 @@
 // the rows below jumped (live 2026-12-18, Q44). The row must leave at once;
 // the email stays open, as Gmail leaves it. A change that keeps the bundle's
 // label keeps the row. A click on the label's NAME applies at once, no
-// Apply (live 2026-12-22, Q147): the row must leave at once then too.
+// Apply, on the mouseup (live 2026-12-22, Q147): the row must leave at once then too.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
