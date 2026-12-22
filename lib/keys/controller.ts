@@ -40,7 +40,7 @@ import { installJumpGlide } from './jumpGlide';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
 import { bringBackAfterUndo, closeReturning, returningShown, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, showBackEarly, undoLabelChange, undoToast } from '../gmail-dom/watch';
-import { UNDO_OFFER_MS, noteUndone, undoIsForLast, undoAskedAt, undoOnItsWay } from '../gmail-dom/undoOffer';
+import { UNDO_OFFER_MS, noteUndone, undoIsForLast, undoAskedAt, undoOnItsWay, undoRows } from '../gmail-dom/undoOffer';
 import { cursorTo, pressBox, stepCursor, stepOffLeaving } from '../gmail-dom/cursor';
 import { isTicked } from '../gmail-dom/quietTick';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
@@ -1503,7 +1503,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       // The last thing done was taking a bundle's label off (the l picker): it goes back on (QA Q33).
       let ids = undoLabelChange() ?? restoreDropped();
       // Gmail's list was not read without them yet (it is under the copy): they never left ours.
-      if (early && !ids.length) ids = early.ids;
+      // With no copy put up for it, what was last asked for says which (a slow page, CI 2026-12-22).
+      if (!ids.length) ids = early?.ids ?? undoRows()?.ids ?? [];
       // A cleared bundle comes back on screen; a row comes back into its list.
       if (!backToCleared()) bringBackAfterUndo(ids, kept);
       noteUndone();
