@@ -9,7 +9,7 @@ import { visibleRows } from './selectors';
  * Each offer is a new element. Two quick e's have two offers to come, and a z
  * right after them is about the second: so the offers are counted.
  */
-type Asked = { at: number; ids: string[]; list: string[] };
+type Asked = { at: number; ids: string[]; list: string[]; hash?: string; link?: Element };
 /** What Gmail was asked for and has not offered Undo for yet, oldest first. */
 let open: Asked[] = [];
 let asked: Asked | null = null;
@@ -37,6 +37,8 @@ function look() {
     link = l;
     offeredAt = Date.now();
     for (const a of open) for (const id of a.ids) offered.add(id);
+    // (More asks open than offers: this one may be the first's or, one offer for all, the last's.)
+    if (open.length === 1) open[0]!.link = l;
     open.shift();
   }
   if (open.length) return;
@@ -69,10 +71,15 @@ export function noteUndone() {
   for (const id of asked?.ids ?? []) offered.delete(id);
   if (asked) asked.ids = [];
 }
-/** Call right before Gmail is asked for something it will offer Undo for. */
-export function noteUndoAsked() {
+/** The rows that left last with nothing asked yet: a label taken off, the row goes first. */
+let left: { at: number; ids: string[]; list: string[]; hash: string } | null = null;
+/** Call right before Gmail is asked for something it will offer Undo for. `ids`: a label's, their rows gone already. */
+export function noteUndoAsked(ids?: string[]) {
   for (const id of asked?.ids ?? []) before.set(id, asked!.at);
-  expect((asked = { at: Date.now(), ids: [], list: [] }));
+  const its = ids?.length && left && Date.now() - left.at < 5000 && ids.length === left.ids.length && ids.every((id) => left!.ids.includes(id)) ? left : null;
+  left = null;
+  for (const id of its?.ids ?? []) before.delete(id);
+  expect((asked = { at: Date.now(), ids: its?.ids ?? [], list: its?.list ?? [], hash: its?.hash }));
 }
 /**
  * Our own mark as read has an offer too. An e right after it took that one for
@@ -83,13 +90,12 @@ export function noteOwnUndo() {
 }
 /** The rows leaving for what was just asked, still in their places. */
 export function noteUndoRows(rows: Element[]) {
-  if (!asked || asked.ids.length || Date.now() - asked.at > 100) return;
-  asked.ids = rows.map(idOf).filter(Boolean);
-  for (const id of asked.ids) {
-    before.delete(id);
-    offered.delete(id); // an offer from before says nothing about this one
-  }
-  asked.list = visibleRows().map(idOf).filter(Boolean);
+  const ids = rows.map(idOf).filter(Boolean);
+  for (const id of ids) offered.delete(id); // an offer from before says nothing about this one
+  const now = { ids, list: visibleRows().map(idOf).filter(Boolean), hash: location.hash };
+  if (!asked || asked.ids.length || Date.now() - asked.at > 100) return void (left = { at: Date.now(), ...now });
+  for (const id of ids) before.delete(id);
+  Object.assign(asked, now);
 }
 /** The offer for the last thing asked is still to come: a check for whether it has come. Null when there is none to wait for. */
 export function undoOnItsWay(): (() => boolean) | null {
@@ -103,6 +109,12 @@ export function undoOnItsWay(): (() => boolean) | null {
 }
 /** The conversations that Undo will bring back, and the list as it was with them; null when no row left for it. */
 export const undoRows = () => (asked?.ids.length ? { ids: asked.ids, list: asked.list } : null);
+/** The Undo on screen is for the rows that left last, from the list on screen. */
+export const undoIsForLast = () => {
+  look();
+  const l = document.getElementById('link_undo');
+  return !!l && l.offsetParent !== null && asked?.link === l && !!asked.ids.length && asked.hash === location.hash;
+};
 /** Gmail offers an Undo on screen, or is about to. */
 export const undoOffered = () => {
   const l = document.getElementById('link_undo');

@@ -39,8 +39,8 @@ import { installStaleFocusGuard } from './staleFocus';
 import { installJumpGlide } from './jumpGlide';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, showBackEarly, undoLabelChange, undoToast } from '../gmail-dom/watch';
-import { UNDO_OFFER_MS, noteUndone, undoOnItsWay } from '../gmail-dom/undoOffer';
+import { bringBackAfterUndo, closeReturning, returningShown, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, showBackEarly, undoLabelChange, undoToast } from '../gmail-dom/watch';
+import { UNDO_OFFER_MS, noteUndone, undoIsForLast, undoOnItsWay } from '../gmail-dom/undoOffer';
 import { cursorTo, pressBox, stepCursor, stepOffLeaving } from '../gmail-dom/cursor';
 import { isTicked } from '../gmail-dom/quietTick';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
@@ -77,6 +77,7 @@ function closeEmail() {
 
 function closeNow() {
   noteClose();
+  closeReturning();
   stopStep(); // no email is coming now: a ↓ right after goes to the list
 
   sendPageKey('u', 'KeyU', 85, false, 'body');
@@ -852,7 +853,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (e.key === 'ArrowLeft') {
       // An open email always closes first, wherever focus is (list or pane).
       // Only with no email open does ← go on to the panel.
-      if (open) {
+      if (open || returningShown()) {
         claim('close email');
         closeEmail();
         return;
@@ -869,7 +870,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     }
 
     if (e.key === 'Escape') {
-      if (!open || popupOpen()) return;
+      if (!(open || returningShown()) || popupOpen()) return;
       // Its box is gone by the time the key gets to onKey: that one leaves it alone too.
       if (senderDetailsShown()) return void seen.add(e);
       claim('close email');
@@ -1296,7 +1297,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (e.key === 'z' && waiting.length && e.isTrusted && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
       // e, e, z before the second e has reached Gmail: that one never goes. The z dropped it and undid the first as well (Q198).
       let at = waiting.length - 1;
-      while (at >= 0 && MOVES.has(waiting[at]!.key)) at--;
+      // Nor what an → or ← meanwhile was for (e, →, z: the z was lost, the e stood, Q233).
+      while (at >= 0 && (MOVES.has(waiting[at]!.key) || OPENS.has(waiting[at]!.key) || CLOSES.has(waiting[at]!.key))) at--;
       if (at >= 0 && waiting[at]!.key !== 'l') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -1381,7 +1383,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         dbg('key z → dropped: the Undo on offer is a label fill');
         return;
       }
-      undoPressed();
+      // Back at once, on a copy with the cursor on it: until Gmail had undone it (0.15-0.3s)
+      // an e went to the row the cursor was still on, the one below (Q231).
+      undoPressed((!anyRowChecked() && undoIsForLast() && showBackEarly()) || undefined);
     }
   };
   const onUndoClick = (e: MouseEvent) => {

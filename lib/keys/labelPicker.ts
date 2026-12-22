@@ -774,7 +774,7 @@ async function apply(name: string, want: Check, ids = targetIds): Promise<boolea
       ok = true;
       break;
     }
-    noteUndoAsked();
+    noteUndoAsked(emailOpen() ? undefined : ids);
     press(item);
     // One conversation: Gmail applies the click and closes its menu.
     // Several ticked: it waits for its Apply button.

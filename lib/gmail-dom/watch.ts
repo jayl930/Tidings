@@ -14,8 +14,8 @@ import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { stillHome, trackHomeFacts } from '../home/homeCount';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, hideUnder, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
-import { freezePane, justLeftPane, unfreezePane, watchRowSwitch } from './paneFreeze';
+import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, hideUnder, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, widenSnapshot, snapshotUp } from './snapshot';
+import { freezePane, justLeftPane, paneFrozen, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
 import { askedForOthers, leftBefore, noteUndoAsked, undoRows } from './undoOffer';
 import { forgetListDrift, noteListDrift } from './listDrift';
@@ -831,6 +831,23 @@ function researchOnce(key: string, ids: string[], reopen = false) {
  * conversation that came back, as the snapshot showed it (it went to the
  * row below, QA 2026-12-17 E2).
  */
+/*
+ * z while reading: the email is back in the pane on a still copy until
+ * Gmail's list is searched again (~3s live). ← or Esc then closed nothing
+ * the user could see for good: it opened again once the list was in
+ * (QA 2026-12-22, Q232). It stays closed.
+ */
+let returning: (() => void) | null = null;
+/** The email back from Undo stands in the pane, Gmail's own not there yet. */
+export const returningShown = () => !!returning && paneFrozen();
+export function closeReturning() {
+  if (!returning) return;
+  returning();
+  returning = null;
+  widenSnapshot();
+  dbg('undo: the email back is closed, it stays closed');
+  readSoon();
+}
 function cursorToReturned(ids: string[], reopen: boolean) {
   const want = new Set(ids);
   // Once: 9s after one Undo it took the pane's copy away in the middle of the
@@ -840,9 +857,15 @@ function cursorToReturned(ids: string[], reopen: boolean) {
     if (over) return;
     over = true;
     clearTimeout(giveUp);
+    if (returning === close) returning = null;
     unfreezePane();
     releaseReaderHold();
   };
+  const close = () => {
+    done();
+    reopen = false;
+  };
+  returning = reopen ? close : null;
   const where = () => {
     const rows = readVisibleRows();
     return { to: rows.findIndex((r) => r.id && want.has(r.id)), had: rows.findIndex((r) => r.el.classList.contains('btb')) };
@@ -1033,6 +1056,15 @@ export function showBackEarly(): { ids: string[]; done: (undone: boolean) => voi
   holdUntilSearched(key);
   if (reading) holdPane(back.ids);
   backEarly = reading ? 'reading' : 'list';
+  let closed = false;
+  if (reading) {
+    returning = () => {
+      closed = true;
+      if (backEarly) backEarly = 'list';
+      unfreezePane();
+      releaseReaderHold();
+    };
+  }
   dbg('undo: back on a copy, Gmail’s Undo to come', back.ids.length);
   return {
     ids: back.ids,
@@ -1041,7 +1073,7 @@ export function showBackEarly(): { ids: string[]; done: (undone: boolean) => voi
       // Not searched for again: nothing to wait for under the copy.
       if (undone && !holdUntilSearched(null)) return;
       dropSnapshot(true);
-      if (!reading) return;
+      if (!reading || closed) return;
       // Gmail put it back in its list itself: it opens in a moment.
       const end = Date.now() + (undone ? 1500 : 0);
       const settle = () => {

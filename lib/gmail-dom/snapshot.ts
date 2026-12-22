@@ -772,6 +772,7 @@ export function showSnapshot(
   root.setAttribute('aria-hidden', 'true');
   root.inert = true;
   let parent: HTMLElement = root;
+  const boxes: HTMLElement[] = [];
   let tbody: HTMLElement | null = null;
   const scrolledNow = !!(scrollNext && scrollNext.key === key && Date.now() - scrollNext.at < 3000);
   const around = !!opts.around && !scrolledNow;
@@ -789,6 +790,7 @@ export function showSnapshot(
     // Gmail's list came (live 2026-12-19, Q90).
     if (!once && frame.classes?.[i] !== undefined) c.className = frame.classes[i]!;
     if (once) c.style.width = `${once.widths[i]}px`;
+    boxes.push(c);
     parent.append(c);
     // What Gmail shows beside the list inside its own boxes (its search page's
     // "Get a quick summary" above the rows) comes along: it went for the whole
@@ -933,6 +935,7 @@ export function showSnapshot(
   if (room !== null) root.style.setProperty('--gb-room', `${room}px`);
   bar = newBar;
   overlay = root;
+  narrow = once ? { root, boxes, frame } : null;
   startCopyWheel();
   followMain(root, frame);
   target = key;
@@ -940,6 +943,31 @@ export function showSnapshot(
   if (hovered && mouse) hoverSnapshot(mouse.x, mouse.y);
   dbg('snapshot up', key, rows.length);
   return true;
+}
+
+/** The copy up stands beside an open email (snapshotHereOnce). */
+let narrow: { root: HTMLElement; boxes: HTMLElement[]; frame: Frame } | null = null;
+/**
+ * The email beside the copy was closed: the copy takes the full-width list's
+ * place and look, or its rows stood narrow in half the page until Gmail's list
+ * was searched again (2026-12-22, Q232).
+ */
+export function widenSnapshot() {
+  const n = narrow;
+  narrow = null;
+  if (!n || overlay !== n.root || !ourFrame) return;
+  const f = ourFrame;
+  Object.assign(n.root.style, { left: `${f.left}px`, width: `${f.width}px` });
+  n.frame.mainLeft = f.mainLeft; // followMain goes by it
+  for (const [i, c] of n.boxes.entries()) {
+    c.style.width = '';
+    if (n.boxes.length === f.chain.length && f.classes?.[i] !== undefined) c.className = f.classes[i]!;
+  }
+  const count = n.root.querySelectorAll('tr.zA').length;
+  const wide = bar && toolbarCopy(count, count);
+  if (!wide) return;
+  bar!.replaceWith(wide);
+  bar = wide;
 }
 
 /** The height of what is in Gmail's rows, when all had the same as the copy went up. */
