@@ -8,7 +8,7 @@ import { advanceOrder, type Bundle } from '../bundles/group';
 import { go, searchHash } from '../gmail-dom/nav';
 import { emailOpen } from '../gmail-dom/reader';
 import { visibleRows } from '../gmail-dom/selectors';
-import { isInboxView, keyForHash, listLoading, markArchived, undoToast } from '../gmail-dom/watch';
+import { isInboxView, keyForHash, listLoading, markArchived, noteListActionAt, undoToast } from '../gmail-dom/watch';
 import { readVisibleRows } from '../gmail-dom/rows';
 import { sendPageKey } from '../probe/observe';
 import { holdToolbarUntil, rowsOut as slideOut } from './rowOut';
@@ -182,9 +182,10 @@ export function onBackToCleared(fn: (key: string) => void) {
   backListeners.add(fn);
   return () => backListeners.delete(fn);
 }
-/** e, d or # on a row or an email: its Undo is that action's, not a clear's. */
+/** e, d or # (or Gmail's own button for it) on a row or an email: its Undo is that action's, not a clear's or a label change's. */
 export function noteListAction() {
   advanced = null;
+  noteListActionAt();
 }
 
 /**
@@ -350,8 +351,20 @@ export function emptying(rows: number): (() => void) | null {
 export function moveOnOnceEmpty(rows: HTMLElement[]) {
   const go = emptying(rows.length);
   if (!go) return;
+  const key = activeKey.peek()!;
+  const ids = rows.map((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id')).filter((id): id is string => !!id);
   slideOut(rows, true);
-  void until(() => !visibleRows().length && !listLoading(), 5000).then((ok) => ok && go());
+  void until(() => !visibleRows().length && !listLoading(), 5000).then((ok) => {
+    if (!ok) return;
+    /*
+     * We leave before a read of the emptied list notes them gone. Unnoted, the
+     * panel kept counting them, and z was taken for the Undo of a label change
+     * made before: the label went back on for us alone, and the bundle never
+     * came back (live 2026-12-22, Q179).
+     */
+    markArchived(key, ids);
+    go();
+  });
 }
 
 function clearBundle(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Promise<ArchiveResult | null> {

@@ -36,7 +36,7 @@ import { installStaleFocusGuard } from './staleFocus';
 import { installJumpGlide } from './jumpGlide';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, undoLabelChange, undoToast } from '../gmail-dom/watch';
+import { bringBackAfterUndo, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, undoLabelChange, undoToast } from '../gmail-dom/watch';
 import { pressBox } from '../gmail-dom/cursor';
 import { isTicked } from '../gmail-dom/quietTick';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
@@ -1052,6 +1052,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       return;
     }
     const t0 = Date.now();
+    settleUndo(before);
     const kept = restoreRows(); // Gmail brings back the same row elements
     // Not one that never left the list (Home keeps an archived row): Gmail may draw it anew, but it isn't coming back.
     const here = archiveRemovesRow() ? [] : visibleRows().map((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id'));
@@ -1099,6 +1100,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const from = snoozeRow && performance.now() - snoozeRow.at < 60_000 ? snoozeRow.row : null;
     snoozeRow = null;
     if (when.getAttribute('aria-disabled') === 'true' || when.querySelector('.bsJ')) return;
+    noteListAction();
     if (from) {
       if (!from.isConnected || isOut(from) || from.closest('#gb-snap') || !from.closest('div[role="main"]')) return;
       if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return;
@@ -1199,6 +1201,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (btn) {
       const row = btn.closest<HTMLElement>('tr.zA');
       if (!row || isOut(row) || row.closest('#gb-snap') || !row.closest('div[role="main"]')) return;
+      noteListAction();
       if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return;
       if (lastOfBundle()) return moveOnOnceEmpty([row]);
       dbg('row button', btn.classList.contains('brq') ? 'archive' : 'delete', '→ row slides out');
@@ -1211,6 +1214,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const mine = t?.closest('div[gh="mtb"] [act="7"], div[gh="mtb"] [act="9"], div[gh="mtb"] [act="10"]');
     if (mine) {
       if (mine.getAttribute('aria-disabled') === 'true') return;
+      noteListAction();
       // With no email open, Gmail's list toolbar carries gh="mtb" too (vertical split, live
       // 2026-12-22): its Archive acts on the ticked rows, as the [gh=tm] one does (Q145).
       if (!emailOpen()) return mine.closest('#gb-lp-tb') ? undefined : tickedOut('toolbar ' + ACT_NAME[mine.getAttribute('act') ?? '']);
@@ -1218,16 +1222,19 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       return;
     }
     const bar = t?.closest('div[gh="tm"] [act="7"], div[gh="tm"] [act="9"], div[gh="tm"] [act="10"]');
+    if (bar && !bar.closest('#gb-lp-tb')) noteListAction();
     if (bar && !bar.closest('#gb-lp-tb')) return tickedOut('toolbar ' + ACT_NAME[bar.getAttribute('act') ?? '']);
     // Archive or Delete in Gmail's right-click menu on a row (the row is ticked
     // by the right-click): the same 1s wait, then a pop (live 2026-12-18, Q27).
     // Known by their icons, Archive .aDD and Delete .aDF, not by words.
     const item = t?.closest('[role="menuitem"]');
     const icon = item?.getAttribute('aria-disabled') === 'true' ? null : item?.querySelector('.aDD, .aDF');
+    if (icon) noteListAction();
     if (icon) return tickedOut('menu ' + (icon.classList.contains('aDD') ? 'archive' : 'delete'));
     // Mute, in the right-click menu (icon .aDE.s1) or the list toolbar's More
     // menu (icon .vObQUe): out of the inbox as Archive (live 2026-12-18, Q40).
     if (item?.getAttribute('aria-disabled') !== 'true' && item?.querySelector('.aDE.s1, .vObQUe')) {
+      noteListAction();
       // The open email's own More menu (right split): Gmail shows the next
       // email, as on m (live 2026-12-18, Q45: pane blank ~55ms, row stayed 1s).
       if (emailOpen() && !anyRowChecked()) {
