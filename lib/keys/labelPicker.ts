@@ -402,6 +402,12 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
   if (!open && !row && !tickedRows.length) return false;
   installStyle();
   document.body.classList.add(BODY);
+  /*
+   * The watch the last picker left behind (2s) ends here. With Esc right
+   * after this l it took the menu we were waiting for as a late one and shut
+   * it: we waited on 1.5s, the row ticked and the next l dead (QA Q164).
+   */
+  stopLate?.();
   returnTo = (document.activeElement as HTMLElement | null) ?? null;
   const target = open ? null : tickedRows.length ? null : row;
   const subj = open
