@@ -142,42 +142,59 @@ function shownY(r: HTMLElement): number {
 function setGoal(r: HTMLElement, y: number, by: object, from: number, delay = 0) {
   goal.set(r, { y, by, from, at: performance.now(), delay });
 }
-/** Moves `r` on by `dy`, from where it is going now (late: after CLOSE_AT). */
-function glideBy(r: HTMLElement, dy: number, by: object, late: boolean) {
-  const had = goal.get(r);
-  const y = (had?.y ?? 0) + dy;
-  const from = had ? shownY(r) : 0;
-  const lateNow = late && !had;
-  if (had) {
-    // On from where it shows, not from the page's (maybe stale) idea of it.
+/*
+ * Rows sent on from where they show: every start is written first, then one
+ * layout, then every goal. A layout per row (57 rows, ~4ms each with an email
+ * open) froze the page ~0.23s at the second of two quick e, and again as the
+ * first one's glide ended (live 2026-12-22, QA Q149).
+ */
+function sendOn(moves: { r: HTMLElement; from: number; y: number; by: object }[]) {
+  if (!moves.length) return;
+  for (const { r, from } of moves) {
     r.removeAttribute(CLOSE_ATTR);
     r.style.setProperty('transform', `translateY(${from}px)`);
-    void r.offsetWidth;
   }
-  r.setAttribute(CLOSE_ATTR, lateNow ? LATE : '');
-  r.style.setProperty('transform', `translateY(${y}px)`);
-  setGoal(r, y, by, from, lateNow ? CLOSE_AT : 0);
+  void moves[0]!.r.offsetWidth;
+  for (const { r, from, y, by } of moves) {
+    r.setAttribute(CLOSE_ATTR, '');
+    r.style.setProperty('transform', `translateY(${y}px)`);
+    setGoal(r, y, by, from);
+  }
+}
+/** Moves `rows` on by `dy`, from where they are going now (late: after CLOSE_AT). */
+function glideBy(rows: HTMLElement[], dy: number, by: object, late: boolean) {
+  const on: Parameters<typeof sendOn>[0] = [];
+  for (const r of rows) {
+    const had = goal.get(r);
+    if (had) {
+      // On from where it shows, not from the page's (maybe stale) idea of it.
+      on.push({ r, from: shownY(r), y: had.y + dy, by });
+      continue;
+    }
+    r.setAttribute(CLOSE_ATTR, late ? LATE : '');
+    r.style.setProperty('transform', `translateY(${dy}px)`);
+    setGoal(r, dy, by, 0, late ? CLOSE_AT : 0);
+  }
+  sendOn(on);
 }
 /**
  * The move `by` is over: its row is out of the layout now, which has moved
- * `r` by `dy`. Its own rows stand still where they are; a row a later move
- * is gliding keeps going, less what the layout took over.
+ * each row by its `dy`. Its own rows stand still where they are; a row a
+ * later move is gliding keeps going, less what the layout took over.
  */
-function settle(r: HTMLElement, by: object, dy: number) {
-  const g = goal.get(r);
-  if (!g || g.by === by) {
+function settle(rows: HTMLElement[], by: object, dy: (r: HTMLElement) => number) {
+  const on: Parameters<typeof sendOn>[0] = [];
+  for (const r of rows) {
+    const g = goal.get(r);
+    if (g && g.by !== by) {
+      on.push({ r, from: shownY(r) - dy(r), y: g.y - dy(r), by: g.by });
+      continue;
+    }
     goal.delete(r);
     r.removeAttribute(CLOSE_ATTR);
     r.style.removeProperty('transform');
-    return;
   }
-  const at = shownY(r);
-  r.removeAttribute(CLOSE_ATTR);
-  r.style.setProperty('transform', `translateY(${at - dy}px)`);
-  void r.offsetWidth;
-  r.setAttribute(CLOSE_ATTR, '');
-  r.style.setProperty('transform', `translateY(${g.y - dy}px)`);
-  setGoal(r, g.y - dy, g.by, at - dy);
+  sendOn(on);
 }
 const ownedElsewhere = (r: HTMLElement, by: object) => {
   const g = goal.get(r);
@@ -457,7 +474,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     if (slid) {
       // A later move's rows: Gmail's removal did this move's share.
       const later = [...slid.below, ...slid.above].filter((r) => ownedElsewhere(r, me));
-      for (const r of later) settle(r, me, share.get(r) ?? 0);
+      settle(later, me, (r) => share.get(r) ?? 0);
       for (const r of [...slid.below, ...slid.above]) {
         if (later.includes(r)) continue;
         now.set(r, shownY(r));
@@ -486,7 +503,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     for (const r of above) setGoal(r, 0, me, (now.get(r) ?? 0) - pulled);
     setTimeout(() => ghost.remove(), Math.max(60, FADE * (1 - k)) + 40);
     setTimeout(() => {
-      for (const r of [...below, ...above]) if (!ownedElsewhere(r, me)) settle(r, me, 0);
+      settle([...below, ...above].filter((r) => !ownedElsewhere(r, me)), me, () => 0);
     }, CLOSE + 20);
   });
   if (tbody) mo.observe(tbody, { childList: true });
@@ -505,14 +522,10 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     const rest = shownRows(tbody, [row]);
     const below = rest.filter((r) => r.getBoundingClientRect().top > top);
     const above = pull ? rest.filter((r) => !below.includes(r)) : [];
-    for (const r of below) {
-      glideBy(r, pull - h, me, true);
-      share.set(r, pull - h);
-    }
-    for (const r of above) {
-      glideBy(r, pull, me, true);
-      share.set(r, pull);
-    }
+    glideBy(below, pull - h, me, true);
+    glideBy(above, pull, me, true);
+    for (const r of below) share.set(r, pull - h);
+    for (const r of above) share.set(r, pull);
     slid = { below, above, end: performance.now() + CLOSE_AT + CLOSE, scroll: scrollNow() };
   };
   slide();
@@ -524,7 +537,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
       finished = true;
       mo.disconnect();
       cursorLeaving.delete(mine);
-      if (slid) for (const r of [...slid.below, ...slid.above]) settle(r, me, share.get(r) ?? 0);
+      if (slid) settle([...slid.below, ...slid.above], me, (r) => share.get(r) ?? 0);
       return; // Gmail took it out; the observer above did the motion
     }
     finished = true;
@@ -556,19 +569,15 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     const above = slid?.above ?? (pull ? shownRows(tbody, [row, ...below]) : []);
     // In the same frame: the row goes and the browser pulls the scroll back as the rows lose their offsets.
     const done = () => {
-      for (const r of [...below, ...above]) settle(r, me, share.get(r) ?? 0);
+      settle([...below, ...above], me, (r) => share.get(r) ?? 0);
       if (row.isConnected) row.style.setProperty('display', 'none');
     };
     if (reduced() || (!below.length && !above.length)) return done();
     if (slid) return void setTimeout(done, Math.max(0, slid.end - performance.now()));
-    for (const r of below) {
-      glideBy(r, pull - h, me, false);
-      share.set(r, pull - h);
-    }
-    for (const r of above) {
-      glideBy(r, pull, me, false);
-      share.set(r, pull);
-    }
+    glideBy(below, pull - h, me, false);
+    glideBy(above, pull, me, false);
+    for (const r of below) share.set(r, pull - h);
+    for (const r of above) share.set(r, pull);
     setTimeout(done, CLOSE);
   };
   setTimeout(close, reduced() ? 0 : FADE);
@@ -639,13 +648,17 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
         const sc = scrollNow();
         const pulled = Math.max(0, lastScroll - sc);
         lastScroll = sc;
-        for (const [r, to] of shift) {
-          const moved = ((topOf.get(r) ?? 0) > top ? -h : 0) + pulled;
-          if (Math.abs(moved) < 0.5) continue;
-          const now = new DOMMatrix(getComputedStyle(r).transform).m42;
+        // All starts, one layout, all goals (see sendOn).
+        const on = [...shift]
+          .map(([r, to]) => ({ r, to, moved: ((topOf.get(r) ?? 0) > top ? -h : 0) + pulled }))
+          .filter(({ moved }) => Math.abs(moved) >= 0.5)
+          .map((m) => ({ ...m, now: m42(m.r) }));
+        for (const { r, now, moved } of on) {
           r.removeAttribute(CLOSE_ATTR);
           r.style.setProperty('transform', `translateY(${now - moved}px)`);
-          void r.offsetWidth;
+        }
+        void on[0]?.r.offsetWidth;
+        for (const { r, to, moved } of on) {
           r.setAttribute(CLOSE_ATTR, '');
           r.style.setProperty('transform', `translateY(${to - moved}px)`);
           shift.set(r, to - moved);
