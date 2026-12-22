@@ -7,14 +7,14 @@ import { dbg, lap, lapStart, laps, slow } from '../debug';
 import { batch } from '@preact/signals';
 import { qa, visibleRows } from './selectors';
 import { closeReopened, noteClose, notePick, outSinceUndo, wentOut, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
-import { cursorTo } from './cursor';
+import { cursorJumping, cursorTo } from './cursor';
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { stillHome, trackHomeFacts } from '../home/homeCount';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, hideUnder, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, snapshotUp } from './snapshot';
 import { freezePane, justLeftPane, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
 import { askedForOthers, leftBefore, noteUndoAsked, undoRows } from './undoOffer';
@@ -22,7 +22,7 @@ import { forgetListDrift, noteListDrift } from './listDrift';
 import { noteKeptEmail } from './keptEmail';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
-import { bundleQuery, endPreview, flushPending, go, labelTerm, listWidened, noteWidened, ownHashChange, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
+import { bundleQuery, endPreview, flushPending, go, goAgain, labelTerm, listWidened, noteWidened, ownHashChange, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
 import { activeKey, allKey, bundles, heldView, inboxRows, inboxSeenAt, inboxTotal, inboxUnread, liveCounts, prefs, railOverride, readerOpen, scanning, settings, splitView } from '../state';
 import { HOME_KEY, NO_LABEL_KEY, type IncludedThread, type RowData } from '../bundles/group';
 
@@ -597,7 +597,7 @@ function includeMissed(key: string) {
       for (const id of gone) includeTried.add(label + '|' + id);
       // The search asked for them by subject: ask again without (Gmail's marks go with it).
       const nb = bundles.peek().find((x) => x.key === key);
-      if (nb && nb.query !== b.query) go(searchHash(nb.query));
+      if (nb && nb.query !== b.query) goAgain(key, searchHash(nb.query));
       return;
     }
   }
@@ -622,7 +622,7 @@ function includeMissed(key: string) {
     // Show them now, by subject: search the bundle again.
     settings.value = { ...s, include: { ...s.include, [label]: next } };
     const b = bundles.peek().find((x) => x.key === key);
-    if (b) go(searchHash(b.query));
+    if (b) goAgain(key, searchHash(b.query));
   }
   /*
    * Then fill the label in on those conversations, so plain label:X finds
@@ -854,6 +854,7 @@ function cursorToReturned(ids: string[], reopen: boolean) {
     const { to, had } = where();
     // j with an email in the pane opens each one on the way: only with the pane empty.
     if (to < 0 || shownEmailPane()) return true;
+    if (cursorJumping) return false;
     if (had === to) {
       // Gmail put it back ticked itself, and keeps it selected in the list it
       // searched (live 2026-12-20, Q92): untick under the snapshot. Only when
@@ -870,7 +871,9 @@ function cursorToReturned(ids: string[], reopen: boolean) {
     }
     if (!sent) {
       sent = true;
-      cursorTo(readVisibleRows().map((r) => r.el), to);
+      const rows = readVisibleRows().map((r) => r.el);
+      hideUnder([rows[to], rows[had]]);
+      cursorTo(rows, to, true);
       dbg('undo: cursor to the conversation back', had, to);
     }
     return false;
@@ -1673,7 +1676,7 @@ export function watchGmail(onChange?: () => void): () => void {
       rescan();
       return true;
     },
-    release: () => {
+    release: (going) => {
       holdSnapshot(false);
       if (heldView.peek()) heldView.value = null;
       /*
@@ -1683,7 +1686,7 @@ export function watchGmail(onChange?: () => void): () => void {
        * 2026-12-22, Q172: 13s, until a reload). Gmail's own list is under it:
        * it goes in the same frame as the highlight (the next read took 0.11-0.16s live).
        */
-      if (snapshotUp() && !listLoading() && !scanning.peek() && visibleRows().length) dropSnapshot(false);
+      if (!going && snapshotUp() && !listLoading() && !scanning.peek() && visibleRows().length) dropSnapshot(false);
       rescan();
     },
   });

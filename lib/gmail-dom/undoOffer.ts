@@ -25,6 +25,10 @@ const LAST_OFFER_MS = 1300;
 
 const idOf = (r: Element) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? '';
 
+/** Conversations Gmail offered to undo something for, and when: it did it. */
+const offered = new Map<string, number>();
+export const undoOfferedFor = (id: string | null) => !!id && Date.now() - (offered.get(id) ?? -Infinity) < 60000;
+
 /** See whether an offer came. */
 function look() {
   open = open.filter((a) => Date.now() - a.at < UNDO_OFFER_MS);
@@ -32,6 +36,7 @@ function look() {
   if (l && l !== link && l.offsetParent !== null) {
     link = l;
     offeredAt = Date.now();
+    for (const a of open) for (const id of a.ids) offered.set(id, offeredAt);
     open.shift();
   }
   if (open.length) return;
@@ -61,6 +66,7 @@ export const leftBefore = (id: string) => Date.now() - (before.get(id) ?? -Infin
 export const askedForOthers = (id: string) => !!asked?.ids.length && Date.now() - asked.at < BEFORE_MS && !asked.ids.includes(id);
 /** The last thing asked was undone. */
 export function noteUndone() {
+  for (const id of asked?.ids ?? []) offered.delete(id);
   if (asked) asked.ids = [];
 }
 /** Call right before Gmail is asked for something it will offer Undo for. */

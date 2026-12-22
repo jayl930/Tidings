@@ -8,7 +8,7 @@ import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
 import { coverToolbar, coverToolbarPlain, listScroller, listViewTop, noteBackIn } from '../gmail-dom/snapshot';
 import { noteRowsOut } from '../gmail-dom/reader';
-import { noteUndoRows } from '../gmail-dom/undoOffer';
+import { noteUndoRows, undoOfferedFor } from '../gmail-dom/undoOffer';
 import { keepThemeVars } from '../gmail-dom/themeVars';
 import { isTicked, lookUnticked } from '../gmail-dom/quietTick';
 
@@ -591,17 +591,31 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     setTimeout(done, CLOSE);
   };
   setTimeout(close, reduced() ? 0 : FADE);
-  // Gmail drops the row within a second. If it is still there after 4s, the
-  // action didn't happen: show it again.
+  showIfKept([row]);
+}
+
+const KEPT_MS = 4000;
+const KEPT_MAX = 20000;
+/**
+ * Gmail drops a row it archives within a second or so. Still there after 4s,
+ * the action didn't happen: it shows again. But not once Gmail offered Undo
+ * for it: with an email open it took up to 3s and more, and the archived
+ * row was back in the list at 4s (live 2026-12-22, Q224).
+ */
+function showIfKept(rows: HTMLElement[], t0 = performance.now()) {
   setTimeout(() => {
-    row = current(row);
-    if (row.isConnected && pending.has(row)) {
-      dbg('row out: Gmail kept the row, showing it again');
-      row.removeAttribute(OUT);
-      row.style.removeProperty('display');
+    const kept = rows.map(current).filter((r) => r.isConnected && pending.has(r));
+    if (kept.length && performance.now() - t0 < KEPT_MAX && kept.every((r) => undoOfferedFor(rowIdOf(r)))) return showIfKept(rows, t0);
+    if (kept.length) dbg('row out: Gmail kept the row, showing it again', kept.length);
+    for (const r of kept) {
+      r.removeAttribute(OUT);
+      r.style.removeProperty('display');
     }
-    pending.delete(row);
-  }, 4000);
+    for (const r of rows) {
+      pending.delete(r);
+      pending.delete(current(r));
+    }
+  }, performance.now() - t0 < KEPT_MS ? KEPT_MS : 500);
 }
 
 /**
@@ -718,17 +732,7 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
     shift.clear();
   };
   setTimeout(close, reduced() ? 0 : FADE);
-  // Gmail drops them within a second; still there after 4s, it didn't: show them again.
-  setTimeout(() => {
-    rows = rows.map(current);
-    for (const r of rows) {
-      if (r.isConnected && pending.has(r)) {
-        r.removeAttribute(OUT);
-        r.style.removeProperty('display');
-      }
-      pending.delete(r);
-    }
-  }, 4000);
+  showIfKept(rows);
 }
 
 /**
