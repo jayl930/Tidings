@@ -40,9 +40,10 @@ for (const many of [1, 2]) {
   await page.evaluate((ns) => {
     const row = [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].find((r) => r.offsetParent && r.querySelector('[name]').getAttribute('name') === ns[0]);
     const m = (window.__m = { esc: performance.now(), press: null, start: null });
-    // Gmail's own work on the label change: the page is busy.
-    window.addEventListener('mousedown', (e) => { if (m.press === null && e.target.closest?.('[role^="menuitem"]')) { m.press = performance.now(); while (performance.now() - m.press < 270); } }, { capture: true });
-    const look = () => { const a = row.getAnimations({ subtree: true }).map((x) => x.startTime).filter((x) => x !== null); if (a.length) m.start = Math.min(...a); else if (performance.now() - m.esc < 2000) requestAnimationFrame(look); };
+    const seen = () => { const a = row.getAnimations({ subtree: true }).map((x) => x.startTime).filter((x) => x !== null); if (a.length && m.start === null) m.start = Math.min(...a); return m.start !== null; };
+    // Gmail's own work on the label change: the page is busy. (Looked at first here: the fade can be over before the next frame.)
+    window.addEventListener('mousedown', (e) => { if (m.press === null && e.target.closest?.('[role^="menuitem"]')) { seen(); m.press = performance.now(); while (performance.now() - m.press < 270); } }, { capture: true });
+    const look = () => { if (!seen() && performance.now() - m.esc < 2000) requestAnimationFrame(look); };
     requestAnimationFrame(look);
   }, names);
   await page.keyboard.press('Escape');
