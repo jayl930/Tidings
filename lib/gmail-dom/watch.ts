@@ -401,7 +401,7 @@ function read() {
       if (rowsVisible) {
         const rows = readVisibleRows();
         // has:nouserlabels matches single emails: labelled conversations can show up in No label.
-        setLive(key, key === NO_LABEL_KEY ? rows.filter((r) => !r.labels.length) : rows);
+        setLive(key, key === NO_LABEL_KEY ? rows.filter((r) => !withLabelChanges(r).labels.length) : rows.filter((r) => !labelJustOff(r.id, key)));
         trackHomeFacts(key, rows);
         if (!open) bringBackAfterClose(rows, key);
         dropGone(rows, key);
@@ -972,6 +972,15 @@ const CATEGORY_NAMES = new Set<string>([...CATEGORY_TABS, 'primary']);
 export function noteLabelChange(ids: string[], label: string, on: boolean) {
   const set = new Set(ids.filter(Boolean));
   if (!set.size) return;
+  /*
+   * Gmail's categories (Social, Promotions...) stand in the picker beside the
+   * labels but aren't the user's: picking Social made a bundle "Social" (Q160).
+   * Only kept as the last change, so its Undo isn't taken for an archive's.
+   */
+  if (CATEGORY_NAMES.has(label.toLowerCase())) {
+    lastLabelChange = { ids: [...set], label, on, at: Date.now() };
+    return;
+  }
   if (on) for (const id of set) pickedAt.set(id, Date.now());
   for (const id of set) labelChanges.set(id, [...(labelChanges.get(id) ?? []).filter((c) => c.label !== label), { label, on, at: Date.now() }]);
   lastLabelChange = { ids: [...set], label, on, at: Date.now() };
@@ -1005,6 +1014,15 @@ let lastLabelChange: { ids: string[]; label: string; on: boolean; at: number } |
 function labelChangedJustNow(id: string) {
   const c = lastLabelChange;
   return !!c && Date.now() - c.at < 3000 && c.ids.includes(id);
+}
+/**
+ * The picker just took this bundle's own label off this row, and Gmail still
+ * draws it while it fades out. Counted with the rest, the panel went
+ * 65 → 64 → 65 → 64 in 0.3s (live 2026-12-22, Q159).
+ */
+function labelJustOff(id: string | null | undefined, key: string) {
+  const c = lastLabelChange;
+  return !!c && !!id && !c.on && key === 'label:' + c.label && Date.now() - c.at < LABEL_CHANGE_MS && c.ids.includes(id);
 }
 function labelUndoable() {
   const c = lastLabelChange;

@@ -53,7 +53,12 @@ const cat = await page.evaluate(() => window.__cat);
 console.log('after two clicks on Social:', after, '| Gmail has', cat, '| applied', JSON.stringify(await page.evaluate(() => window.__applied)));
 if (cat !== 'Social') console.log('FAIL Gmail should have moved it to Social');
 if (after !== 'Promotions ✓Social') console.log(`FAIL the picker should show Social ticked and Promotions not: ${after}`);
+// A category is not one of the user's labels: no bundle of its own in the panel.
+const social = () => page.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].some((b) => b.textContent.includes('Social')));
+let asBundle = await social();
 await page.keyboard.press('Escape');
 await page.waitForTimeout(800);
+asBundle ||= await social();
+if (asBundle) console.log('FAIL Gmail\'s Social category became a bundle in the panel');
 console.log('errors', JSON.stringify(errs));
 await ctx.close();

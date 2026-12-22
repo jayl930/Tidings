@@ -544,9 +544,9 @@ export function toggleLabel(name: string) {
   } else if (want === 'off' && viewLabels().has(norm(name))) {
     update(name, (x) => ({ ...x, state: 'off', later: true, failed: false }));
     return;
-  } else if (want === 'on' && noLabelView()) {
+  } else if (want === 'on' && noLabelView() && !CATEGORIES.has(name)) {
     /*
-     * In No label any label takes the conversation out of the list: Gmail
+     * In No label any label of the user's (not a Gmail category) takes the conversation out of the list: Gmail
      * kept the row ~0.7s under the open picker, then it popped out and the
      * picker shut (QA Q34, live 2026-12-18). As the list's own label: last.
      */
