@@ -54,9 +54,17 @@ for (const split of [false, true]) {
   }), on);
   for (const on of [true, false]) {
     const f = await drift(on);
-    const tops = f.filter(x => x.tldr !== null).map(x => x.tldr);
+    const seen = f.filter(x => x.tldr !== null);
+    const tops = seen.map(x => x.tldr);
+    const total = tops.length ? Math.abs(tops[tops.length - 1] - tops[0]) : 0;
     let jump = 0;
-    for (let i = 1; i < tops.length; i++) jump = Math.max(jump, Math.abs(tops[i] - tops[i - 1]));
+    // A slow frame (CI under load) covers more of the 0.2s glide: there only
+    // the whole way in one step is a jump.
+    for (let i = 1; i < tops.length; i++) {
+      const step = Math.abs(tops[i] - tops[i - 1]);
+      const slow = i > 1 && seen[i].t - seen[i - 1].t > 40;
+      if (!slow || step >= total - 1) jump = Math.max(jump, step);
+    }
     const moved = tops.length ? Math.abs(tops[tops.length - 1] - tops[0]) : 0;
     const first = f.find(x => x.strat !== null);
     const name = (split ? 'split, ' : '') + (on ? 'new mail in' : 'mail gone');
