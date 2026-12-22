@@ -110,5 +110,6 @@
   "home-read-step": 14,
   "e-after-cursor-j": 16,
   "jk-jump-glide": 18,
-  "refresh-slow": 60
+  "refresh-slow": 60,
+  "label-out-first-frame": 20
 }
