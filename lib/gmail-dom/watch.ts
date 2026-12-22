@@ -973,6 +973,9 @@ const LABEL_CHANGE_MS = 5000;
 // Conversations the picker just put a label on (no label fill for them in No label).
 const PICKED_MS = 10000;
 const pickedAt = new Map<string, number>();
+// When the user last changed a label on a conversation, or undid that.
+const labelledAt = new Map<string, number>();
+export const labelsChangedSince = (id: string, t: number) => (labelledAt.get(id) ?? 0) >= t;
 const labelChanges = new Map<string, { label: string; on: boolean; at: number }[]>();
 function withLabelChanges<T extends { id?: string | null; labels: string[] }>(r: T): T {
   const list = r.id ? labelChanges.get(r.id) : undefined;
@@ -1012,6 +1015,7 @@ const CATEGORY_NAMES = new Set<string>([...CATEGORY_TABS, 'primary']);
 export function noteLabelChange(ids: string[], label: string, on: boolean) {
   const set = new Set(ids.filter(Boolean));
   if (!set.size) return;
+  for (const id of set) labelledAt.set(id, Date.now());
   /*
    * Gmail's categories (Social, Promotions...) stand in the picker beside the
    * labels but aren't the user's: picking Social made a bundle "Social" (Q160).

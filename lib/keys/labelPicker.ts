@@ -25,7 +25,7 @@ import { emailOpen } from '../gmail-dom/reader';
 import { SEL, visibleRows } from '../gmail-dom/selectors';
 import { sendPageKey } from '../probe/observe';
 import { bundles, focusPanel, inboxRows } from '../state';
-import { noteLabelChange } from '../gmail-dom/watch';
+import { noteLabelChange, undoToast } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 import { quietTick } from '../gmail-dom/quietTick';
 import { emptying } from './bundleArchive';
@@ -79,6 +79,8 @@ function installStyle() {
   document.head.append(s);
 }
 
+/** How long Gmail may take to offer Undo for a label change. */
+const UNDO_MS = 1000;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(ok: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -653,6 +655,7 @@ export async function closeLabelPicker() {
         await painted();
       }
     }
+    const toastBefore = undoToast();
     if (!gone) for (const l of later) await apply(l.name, l.want);
     await closeGmailMenu();
     if (cursorOn?.isConnected && cursorOn.matches(SEL.cursorRow.join(','))) {
@@ -671,8 +674,13 @@ export async function closeLabelPicker() {
     quietRelease = null;
     // Gmail's last toast (with its Undo) may show now: the picker is gone.
     document.body.classList.remove(BODY);
+    // On to the next bundle once Gmail offers its Undo: gone to another list
+    // before that, it never offered one, and z did nothing (live 2026-12-22, Q169).
+    if (moveOn) {
+      await until(() => undoToast() !== '' && undoToast() !== toastBefore, UNDO_MS);
+      moveOn();
+    }
     // Opened from the bundles panel: back there, not to the row.
-    moveOn?.();
     if (returnTo?.isConnected && returnTo.closest('[data-gb-host]')) focusPanel();
     else {
       // Not a row on its way out (its label just went): the next l found nothing there.

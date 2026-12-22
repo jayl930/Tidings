@@ -26,7 +26,7 @@ import { cancelPending, flushPending, pauseNav, pendingKey } from '../gmail-dom/
 import { emailOpen } from '../gmail-dom/reader';
 import { visibleRows } from '../gmail-dom/selectors';
 import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom/snapshot';
-import { isInboxView, labelFillSafe, listHash, listLoading } from '../gmail-dom/watch';
+import { isInboxView, labelFillSafe, labelsChangedSince, listHash, listLoading } from '../gmail-dom/watch';
 import { syncHome } from '../home/view';
 import { closeGmailMenu, sendMenuL } from './labelPicker';
 import { activeKey, allKey, heldView, scanning, shownKey } from '../state';
@@ -243,7 +243,10 @@ export async function fillLabel(label: string, threads: IncludedThread[]): Promi
   const targets = () => visibleRows().filter((r) => ids.has(rowId(r) ?? ''));
   // In the list on screen: the bundle shows them by subject meanwhile (includeMissed).
   // And a list that keeps them while the label is off (labelFillSafe).
-  const here = () => targets().length === ids.size && labelFillSafe(label);
+  // Not once the user changed a label on them, or undid it: z in No label took
+  // the label off, and a fill asked for just before put it on again (Q169).
+  const asked = Date.now();
+  const here = () => targets().length === ids.size && labelFillSafe(label) && !threads.some((t) => labelsChangedSince(t.id, asked));
   if (!(await quietMoment(here)) || scanning.peek()) return false;
   // The view stays as it is, under a copy of itself, with its header and
   // place in the panel; the ticks and Gmail's menu happen under it.
