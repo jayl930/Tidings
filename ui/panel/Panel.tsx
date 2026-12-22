@@ -231,15 +231,26 @@ export function Panel() {
     };
   }, []);
 
+  /** Where the cursor's bundle was in the panel, for when it is gone. */
+  const lastAt = useRef(0);
+  const curAt = list.findIndex((b) => b.key === cursor.value);
+  if (curAt >= 0) lastAt.current = curAt;
+  const moveRef = useRef<(delta: number) => void>(() => {});
+
   // The keyboard layer asks for focus (← from the list).
   useEffect(() => {
-    registerPanelFocus(({ fromList }) => {
+    registerPanelFocus(({ fromList, step }) => {
       // The bundle on screen (a clicked one can show while Gmail still loads
       // another), so e / d here act on what the user sees.
-      cursor.value = shownKey.peek() ?? cursor.peek() ?? bundles.peek()[0]?.key ?? null;
+      const now = bundles.peek();
+      const k = shownKey.peek() ?? cursor.peek();
+      const here = now.some((b) => b.key === k);
+      // Its bundle was emptied and is gone from the panel: the one now in its place.
+      cursor.value = here ? k : (now[Math.min(lastAt.current, now.length - 1)]?.key ?? null);
       dbg('panel focus requested, cursor', cursor.peek());
       rowHoldUntil.current = fromList ? Date.now() + 1200 : 0;
       listRef.current?.focus({ preventScroll: true });
+      if (step) moveRef.current(here ? step : 0);
     });
     return () => registerPanelFocus(null);
   }, []);
@@ -270,6 +281,7 @@ export function Panel() {
       open(b, cur);
     }, 200);
   };
+  moveRef.current = move;
 
   const enter = () => {
     const b = list.find((x) => x.key === cursor.value);

@@ -77,6 +77,8 @@ export const keyLayerPaused = signal(false);
 export type PanelFocusOpts = {
   /** ← from Gmail's list: Gmail may focus its next row a moment later (an e just before). */
   fromList?: boolean;
+  /** ↓ (1) or ↑ (-1) on an empty list: focus the panel and take that step in it. */
+  step?: number;
 };
 let panelFocuser: ((o: PanelFocusOpts) => void) | null = null;
 export function registerPanelFocus(fn: ((o: PanelFocusOpts) => void) | null) {

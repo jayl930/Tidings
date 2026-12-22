@@ -20,13 +20,13 @@ import { openLabelPicker, picker, pickerClosing } from './labelPicker';
 import { isGoKey } from './goPrefix';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
 import { holdReaderFocus, installReaderHold } from './readerHold';
-import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, noteListAction, until, untickOnReturn } from './bundleArchive';
+import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, moveOnOnceEmpty, noteListAction, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { backInWhenGmailAdds, cursorMovingOn, isOut, restoreRows, rowOut, rowsOut } from './rowOut';
 import { archiveInPlace } from './archiveInPlace';
 import { archiveAndGoBack } from './archiveBack';
 import { HOME_KEY } from '../bundles/group';
-import { isInboxView, keyForHash } from '../gmail-dom/watch';
+import { emptyListShown, isInboxView, keyForHash } from '../gmail-dom/watch';
 import { isInboxName } from '../gmail-dom/system';
 import { inTrashOrSpam, listHash, viewHash } from '../gmail-dom/hash';
 import { moveSnapshotCursor, onSwap, snapshotUp } from '../gmail-dom/snapshot';
@@ -408,8 +408,9 @@ const INBOX_TABS = new Set(['Primary', 'Social', 'Promotions', 'Updates', 'Forum
 function tickedOut(what: string) {
   if (emailOpen() || !archiveRemovesRow() || inTrashOrSpam()) return;
   const rows = visibleRows().filter((r) => !isOut(r) && r.querySelector('[role="checkbox"][aria-checked="true"]')) as HTMLElement[];
-  // All of them: the bundle is cleared, and that has its own way out.
-  if (!rows.length || rows.length >= visibleRows().filter((r) => !isOut(r)).length) return;
+  if (!rows.length) return;
+  // All of them: the bundle is cleared, on to the next one once Gmail is done.
+  if (rows.length >= visibleRows().filter((r) => !isOut(r)).length) return moveOnOnceEmpty(rows.length);
   dbg(what, '→', rows.length, 'ticked rows slide out');
   rowsOut(rows);
 }
@@ -721,15 +722,18 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
      * Esc out of its menu: . then Esc leaves it on More). Gmail's menu
      * buttons open their menu on ↓ ↑ with the first item lit, "Mark all as
      * read" under More, so ↓ then Enter marked the whole bundle read (live
-     * 2026-12-19). In the list ↓ ↑ move the cursor, from there too.
+     * 2026-12-19). In the list ↓ ↑ move the cursor, from there too. And from
+     * nowhere (the page body): Gmail redrew the list under the focused row, and
+     * its own ↓ from there goes to its sidebar.
      */
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open && visibleRows().length) {
       const t = e.composedPath()[0];
       const button = t instanceof Element ? t.closest('div[role="main"] [gh="tm"] [role="button"]') : null;
-      if (button && button.getAttribute('aria-expanded') !== 'true') {
+      const nowhere = (t === document.body || t === document.documentElement) && !swapping() && !popupOpen();
+      if (nowhere || (button && button.getAttribute('aria-expanded') !== 'true')) {
         const down = e.key === 'ArrowDown';
-        claim('list step from the list toolbar');
-        (button as HTMLElement).blur();
+        claim(nowhere ? 'list step from the page' : 'list step from the list toolbar');
+        (button as HTMLElement | null)?.blur();
         if (!homeStep(down ? 1 : -1)) sendPageKey(down ? 'j' : 'k', down ? 'KeyJ' : 'KeyK', down ? 74 : 75, false, 'body');
         return;
       }
@@ -827,6 +831,17 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       if (stepEmail(step, e.repeat)) {
         holdReaderFocus(focusReader);
         return claim(step > 0 ? 'next email' : 'previous email');
+      }
+    }
+    // An empty list: the arrows go on in our panel. Gmail took them as a move
+    // to its own sidebar, which slid out over the panel (Jay 2026-12-22, Q167).
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open && !visibleRows().length && !snapshotUp() && emptyListShown()) {
+      const t = e.composedPath()[0];
+      if (t === document.body || t === document.documentElement || (t instanceof Element && t.closest('div[role="main"]'))) {
+        claim('empty list: on in the panel');
+        expandPanel();
+        focusPanel({ step });
+        return;
       }
     }
     // Home in sections: rows show in section order, not Gmail's date order.

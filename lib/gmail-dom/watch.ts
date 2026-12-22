@@ -489,6 +489,11 @@ function gmailSaysNoResults(): boolean {
   return [...document.querySelectorAll<HTMLElement>('div[role="main"] td.TC')].some((td) => td.offsetParent !== null && td.textContent!.trim().length > 0);
 }
 
+/** A mail list with nothing in it is on screen (not Settings, nor a list on its way). */
+export function emptyListShown(): boolean {
+  if (visibleRows().length || listLoading()) return false;
+  return gmailSaysNoResults() || (location.hash.startsWith('#search/') && !threadInHash());
+}
 
 function setLive(key: string, rows: { unread: boolean }[]) {
   const c = { total: rows.length, unread: rows.filter((r) => r.unread).length };

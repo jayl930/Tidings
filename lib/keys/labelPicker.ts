@@ -28,6 +28,7 @@ import { bundles, focusPanel, inboxRows } from '../state';
 import { noteLabelChange } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 import { quietTick } from '../gmail-dom/quietTick';
+import { emptying } from './bundleArchive';
 import { isOut, rowsOut } from './rowOut';
 import { openEmailRow } from '../gmail-dom/readMotion';
 import { noteInput } from './relabel';
@@ -627,13 +628,19 @@ export async function closeLabelPicker() {
     // out (QA Q32, live 2026-12-18). It slides out at once, as on e.
     let cursorOn: HTMLElement | null = null;
     let below = false;
+    let moveOn: (() => void) | null = null;
     if (!gone && later.length && target) {
       const open = target.email ? openEmailRow() : null;
       const out = open ? [open] : target.rows.filter((r) => r.isConnected && r.offsetParent !== null);
-      // All of them: the list empties, Gmail's own way. An open email stays
-      // open, as Gmail leaves it (its own Labels menu, Q44): moving Gmail's
-      // cursor opened the next email and marked it read (live 2026-12-18, Q53).
-      if (out.length < visibleRows().length) {
+      // All of them: the bundle is empty, on to the next one as after e. An
+      // open email stays open, as Gmail leaves it (its own Labels menu, Q44):
+      // moving Gmail's cursor opened the next email and marked it read (live
+      // 2026-12-18, Q53).
+      if (!open) moveOn = emptying(out.length);
+      if (moveOn) {
+        rowsOut(out, true);
+        await painted();
+      } else if (out.length < visibleRows().length) {
         // Gmail's cursor moves on to the next row once the label is off, not
         // during: a j sent while Gmail's menu was still up for the change
         // went to the menu (the rows had closed up, the cursor stayed behind).
@@ -665,6 +672,7 @@ export async function closeLabelPicker() {
     // Gmail's last toast (with its Undo) may show now: the picker is gone.
     document.body.classList.remove(BODY);
     // Opened from the bundles panel: back there, not to the row.
+    moveOn?.();
     if (returnTo?.isConnected && returnTo.closest('[data-gb-host]')) focusPanel();
     else {
       // Not a row on its way out (its label just went): the next l found nothing there.
