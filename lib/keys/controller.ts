@@ -1137,6 +1137,30 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
      * checkboxes; its Apply is the div.J-JK with no act (Create new and
      * Manage labels have one).
      */
+    /*
+     * A click on a label's name in Label as (not its box) applies that one
+     * change at once and closes the menu, no Apply (live 2026-12-22, Q147:
+     * open email, Null's name clicked: the row stayed 0.8s, then popped and
+     * the row below jumped a row). Known only once Gmail has closed the menu.
+     */
+    const box = t?.closest<HTMLElement>('div[role="menu"] [role="menuitemcheckbox"]');
+    if (box && box.getAttribute('aria-disabled') !== 'true') {
+      const boxMenu = box.closest<HTMLElement>('div[role="menu"]')!;
+      const name = box.getAttribute('title');
+      const was = box.getAttribute('aria-checked');
+      const ids = labelMenuIds();
+      if (!name || (was !== 'true' && was !== 'false')) return;
+      const t0 = performance.now();
+      const look = () => {
+        if (shownPopup(boxMenu)) {
+          if (performance.now() - t0 < 120) setTimeout(look, 10);
+          return;
+        }
+        labelMenuApplied(ids, [[name, was !== 'true']], 'label name');
+      };
+      setTimeout(look, 0);
+      return;
+    }
     const menu = item?.closest('div[role="menu"]');
     if (!item || !menu || item.getAttribute('aria-disabled') === 'true') return;
     const act = item.getAttribute('act');
@@ -1147,33 +1171,37 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     }
     if (!item.classList.contains('J-JK') || act !== null) return;
     const boxes = [...menu.querySelectorAll('[role="menuitemcheckbox"]')];
-    if (boxes.length) {
-      const open = emailOpen() && !anyRowChecked() ? document.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') : null;
-      const ids = open
-        ? ['#' + open]
-        : visibleRows()
-            .filter((r) => r.querySelector('[role="checkbox"][aria-checked="true"]'))
-            .map((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id'))
-            .filter((x): x is string => !!x);
-      const states = boxes.flatMap((c): [string, boolean][] => {
-        const name = c.getAttribute('title');
-        const st = c.getAttribute('aria-checked');
-        return name && (st === 'true' || st === 'false') ? [[name, st === 'true']] : [];
-      });
-      if (ids.length) noteLabelMenu(ids, states);
-    }
+    if (!boxes.length) return;
+    const states = boxes.flatMap((c): [string, boolean][] => {
+      const name = c.getAttribute('title');
+      const st = c.getAttribute('aria-checked');
+      return name && (st === 'true' || st === 'false') ? [[name, st === 'true']] : [];
+    });
+    labelMenuApplied(labelMenuIds(), states, 'label as');
+  };
+  /** The conversations Gmail's Label as acts on: the open email, else the ticked rows. */
+  const labelMenuIds = (): string[] => {
+    const open = emailOpen() && !anyRowChecked() ? document.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') : null;
+    return open
+      ? ['#' + open]
+      : visibleRows()
+          .filter((r) => r.querySelector('[role="checkbox"][aria-checked="true"]'))
+          .map((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id'))
+          .filter((x): x is string => !!x);
+  };
+  /** Gmail applied Label as with these label states: note them; off the bundle's own label, the rows leave. */
+  const labelMenuApplied = (ids: string[], states: [string, boolean][], how: string) => {
+    if (ids.length) noteLabelMenu(ids, states);
     const label = bundles.peek().find((b) => b.key === activeKey.peek())?.label;
-    if (!label) return;
-    const own = boxes.find((c) => c.getAttribute('title') === label);
-    if (own?.getAttribute('aria-checked') !== 'false') return;
+    if (!label || !states.some(([n, on]) => n === label && !on)) return;
     // The open email's own Labels menu (right split): Gmail keeps the email
     // open and its row popped out ~0.86s later (live 2026-12-18, Q44). The
     // row leaves now; the email stays, as Gmail leaves it.
     if (emailOpen() && !anyRowChecked()) {
-      openRowOut('email label as, ' + label + ' off', true);
+      openRowOut('email ' + how + ', ' + label + ' off', true);
       return;
     }
-    tickedOut('menu label as, ' + label + ' off');
+    tickedOut('menu ' + how + ', ' + label + ' off');
   };
   document.addEventListener('click', onRowButton, true);
   document.addEventListener('mouseup', onSnoozeUp, true);
