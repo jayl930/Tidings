@@ -1117,7 +1117,34 @@ function labelJustOff(id: string | null | undefined, key: string) {
  * the panel put the label back for us alone (live 2026-12-22, Q179).
  */
 let listAction: { at: number; toast: string } | null = null;
-export const noteListActionAt = () => void (listAction = { at: Date.now(), toast: undoToast() });
+export const noteListActionAt = () => {
+  listAction = { at: Date.now(), toast: undoToast() };
+  noteUndoAsked();
+};
+/*
+ * Gmail offers Undo well after it was asked for something: 0.8-1.8s after an
+ * e, 0.25s after a label. A z before that found no Undo, or the one of the
+ * thing before, and was lost: the email stayed archived (live 2026-12-22,
+ * Q190). z waits for the offer (controller). Each offer is a new element.
+ */
+let undoAsked: { at: number; link: Element | null } | null = null;
+const shownUndo = () => {
+  const l = document.getElementById('link_undo');
+  return l && l.offsetParent !== null ? l : null;
+};
+/** Call right before Gmail is asked for something it will offer Undo for. */
+export const noteUndoAsked = () => void (undoAsked = { at: Date.now(), link: shownUndo() });
+/** The offer for the last thing asked is still to come: a check for whether it has come. Null when there is none to wait for. */
+export function undoOnItsWay(): (() => boolean) | null {
+  const a = undoAsked;
+  const come = () => {
+    const l = shownUndo();
+    return !!l && l !== a?.link;
+  };
+  return a && Date.now() - a.at < UNDO_OFFER_MS && !come() ? come : null;
+}
+/** The longest Gmail may take to offer it. */
+export const UNDO_OFFER_MS = 4000;
 /** An Undo of the toast `offered`: not the last label change's, when an action since then brought a toast of its own. */
 export function settleUndo(offered: string) {
   if (lastLabelChange && listAction && listAction.at >= lastLabelChange.at && offered !== listAction.toast) lastLabelChange.over = true;

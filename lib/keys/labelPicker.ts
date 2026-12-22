@@ -25,13 +25,14 @@ import { emailOpen } from '../gmail-dom/reader';
 import { SEL, visibleRows } from '../gmail-dom/selectors';
 import { sendPageKey } from '../probe/observe';
 import { bundles, focusPanel, inboxRows } from '../state';
-import { noteLabelChange, undoToast } from '../gmail-dom/watch';
+import { noteLabelChange, noteUndoAsked, undoToast } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 import { quietTick } from '../gmail-dom/quietTick';
 import { emptying } from './bundleArchive';
 import { leavingTicked, isOut, rowsOut } from './rowOut';
 import { openEmailRow } from '../gmail-dom/readMotion';
 import { noteInput } from './relabel';
+import { isTypingTarget } from './typing';
 
 export type Check = 'on' | 'off' | 'some';
 export interface PickLabel {
@@ -126,6 +127,40 @@ export function registerPickerKeys(fn: PickerKey | null) {
   if (fn) for (const e of keys) fn(e, false);
 }
 
+/*
+ * l pressed, and the picker can't come up yet: Gmail's cursor is still on its
+ * way (l right after ↓ or e), a list is loading, the last picker is closing.
+ * What is typed meanwhile is the label's name: it went to the list as
+ * shortcuts, so "rec" archived the email with its e, and a d would have
+ * deleted it (2026-12-22, Q189). Kept for the picker, or dropped with it.
+ */
+let due: (() => void) | null = null;
+export function pickerDue(cancel: () => void) {
+  if (!due) early = [];
+  due = cancel;
+}
+export function pickerNotDue() {
+  if (!due) return;
+  due = null;
+  early = [];
+}
+/** True when the key was for the picker on its way. */
+function typedAhead(e: KeyboardEvent): boolean {
+  if (!due || picker.peek() || !e.isTrusted || e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (isTypingTarget(e) && !e.composedPath().some(inGmailMenu)) return false;
+  if (e.key === 'Escape' || e.key === 'ArrowLeft') {
+    if (e.type !== 'keydown') return false;
+    due();
+    pickerNotDue();
+    return e.key === 'Escape'; // ← goes on to do what it does
+  }
+  // l again before anything is typed: the l that is waiting already.
+  const text = e.key.length === 1 && (e.key !== 'l' || early.length > 0);
+  if (!text && !(early.length && (e.key === 'Enter' || e.key === 'Backspace'))) return false;
+  if (e.type === 'keydown') early.push(e);
+  return true;
+}
+
 const inPicker = (e: Event) => e.composedPath().some((n) => n instanceof HTMLElement && n.dataset?.gbLabels !== undefined);
 const pickerHasFocus = () => (document.activeElement as HTMLElement | null)?.dataset?.gbLabels !== undefined;
 
@@ -138,6 +173,12 @@ const pickerHasFocus = () => (document.activeElement as HTMLElement | null)?.dat
  */
 export function installPickerGuard(): () => void {
   const onKey = (e: KeyboardEvent) => {
+    if (typedAhead(e)) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      noteInput();
+      return;
+    }
     if (!picker.peek() && e.isTrusted && (closing || !gmailMenuShown()) && !document.body.classList.contains('gb-relabel') && e.composedPath().some(inGmailMenu)) {
       // Focus left in Gmail's hidden menu (closing, or a menu closed out of
       // sight): the key is ours, never its filter box's.
@@ -160,7 +201,7 @@ export function installPickerGuard(): () => void {
     if (pickerKey) pickerKey(e, inside);
     else if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) {
       e.preventDefault();
-      if (early.length < 8) early.push(e);
+      if (early.length < 40) early.push(e);
     }
   };
   let pending = 0;
@@ -398,6 +439,9 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
       removeEventListener('keydown', cancel, true);
     };
     addEventListener('keydown', cancel, true);
+    pickerDue(() => {
+      if (reopen === mine) reopen = null;
+    });
     setTimeout(() => removeEventListener('keydown', cancel, true), 3000);
     return true;
   }
@@ -422,6 +466,7 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
       ? ''
       : ((target ?? tickedRows[0])?.querySelector('.bog, .y6')?.textContent ?? '').trim();
   const from = open || tickedRows.length > 1 ? '' : ((target ?? tickedRows[0])?.querySelector('.yW [email], .yX [email], [email]')?.getAttribute('name') ?? '').trim();
+  due = null;
   picker.value = { subject: subj, from, labels: null, many: open ? 1 : Math.max(1, tickedRows.length) };
   const rows = open ? [] : target ? [target] : tickedRows;
   watch = { rows, ids: rows.map(idOf), email: open };
@@ -451,6 +496,7 @@ export function openLabelPickerAhead(on: { id: string; subject: string; from: st
   returnTo = null;
   watch = null;
   targetIds = [on.id];
+  due = null;
   picker.value = { subject: on.subject, from: on.from, labels: null, many: 1 };
   const mine = ++session;
   sent.clear();
@@ -563,6 +609,7 @@ async function apply(name: string, want: Check): Promise<boolean> {
       break;
     }
     const ids = targetIds;
+    noteUndoAsked();
     press(item);
     // One conversation: Gmail applies the click and closes its menu.
     // Several ticked: it waits for its Apply button.
@@ -762,6 +809,7 @@ export async function closeLabelPicker() {
   const again = reopen;
   reopen = null;
   again?.();
+  if (!picker.peek()) pickerNotDue();
 }
 
 /**
