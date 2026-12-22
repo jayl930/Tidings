@@ -466,7 +466,7 @@ export async function closeGmailMenu(): Promise<boolean> {
  * ends the watch, so a menu they open themselves shows as usual.
  */
 let stopLate: (() => void) | null = null;
-function guardLateMenu() {
+function guardLateMenu(row: HTMLElement | null = null) {
   stopLate?.();
   document.body.classList.add(LATE);
   const end = Date.now() + 2000;
@@ -487,7 +487,11 @@ function guardLateMenu() {
     if (busy || !menuOpen()) return;
     busy = true;
     dbg('label picker: Gmail’s menu came up after closing, closing it');
-    void closeGmailMenu().finally(() => (busy = false));
+    void closeGmailMenu().finally(() => {
+      busy = false;
+      // Its filter box had taken the focus from the row (l, Esc before the menu came).
+      if (row?.isConnected && row.dataset.gbOut === undefined && !picker.peek() && document.activeElement === document.body) row.focus({ preventScroll: true });
+    });
   }, 40);
   const stop = () => {
     clearInterval(t);
@@ -1040,7 +1044,7 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
       if (!a || a === document.body || a === cursorOn || !!a.closest('div[role="main"]')) stepCursor(below ? 1 : -1, 'active');
     }
     leaveGmailBox();
-    guardLateMenu();
+    guardLateMenu(letGo ? row : null);
     untick();
     // Gmail's last toast (with its Undo) may show now: the picker is gone.
     document.body.classList.remove(BODY);
