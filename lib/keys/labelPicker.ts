@@ -575,6 +575,21 @@ function applyButton(): HTMLElement | null {
   );
 }
 
+/*
+ * The rows start to leave on screen before Gmail is asked: its label change
+ * blocks the page ~0.27s, and set off in the same turn nothing moved until it
+ * was over (0.38s after Esc, live 2026-12-22, Q153). Once painted, the motion
+ * runs on beside it. (No frames in a hidden tab: 80ms at most.)
+ */
+const painted = () =>
+  new Promise<void>((done) => {
+    const late = setTimeout(done, 80);
+    requestAnimationFrame(() => {
+      clearTimeout(late);
+      setTimeout(done, 0);
+    });
+  });
+
 let closing = false;
 /** The picker is closing (its changes still on their way to Gmail): an l now opens it again after. */
 export const pickerClosing = () => closing;
@@ -617,6 +632,7 @@ export async function closeLabelPicker() {
           below = all.slice(all.indexOf(cursorOn) + 1).some((r) => !out.includes(r));
         }
         rowsOut(out, true);
+        await painted();
       }
     }
     if (!gone) for (const l of later) await apply(l.name, l.want);
