@@ -1,7 +1,8 @@
 // Reading, e, z: the email back stands in the pane on a still copy until the
 // list is searched again. ← then did not hold: it opened again ~3s later
 // (QA 2026-12-22, Q232). And e, →, z in the list, quickly: the z was taken for
-// the → still waiting, and the email stayed archived (Q233).
+// the → still waiting, and the email stayed archived (Q233). And ← in the moment
+// Gmail undoes it (~0.3s): Gmail still had the email in its pane, so it opened again (Q271).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -31,7 +32,7 @@ const check = async (what, gone, on, open) => {
 };
 for (let i = 0; i < 3; i++) await press('ArrowDown', 150);
 await press('ArrowRight', 1200);
-for (const gap of [150, 900]) {
+for (const gap of [150, 280, 300, 900]) {
   await press('e', 1500); await press('z', gap); await press('ArrowLeft', 700);
   if ((await look()).panel) console.log(`FAIL z, ${gap}ms, ←: the keys went to the panel`);
   // The copy still up is the full-width list's by now, not the narrow one beside the email.

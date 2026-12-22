@@ -653,7 +653,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   const onCapture = (e: KeyboardEvent) => {
     if (!CAPTURED.has(e.key) || !(e.isTrusted || replays.has(e)) || keyLayerPaused.value || isGoKey(e) || viewerOpen()) return;
     // → and ← before the email is there: it opened all the same, and the panel had the keys (Q263).
-    if (CLOSES.has(e.key) && !waiting.length && openOnItsWay() && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !popupOpen()) {
+    // (Not one back from a z in the pane: that is closed below.)
+    if (CLOSES.has(e.key) && !waiting.length && openOnItsWay() && !returningShown() && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !popupOpen()) {
       seen.add(e);
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -1032,7 +1033,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   /** e, d on a row that left the copy at once: Gmail takes it out before its list shows. */
   /** Or labels picked there (Q204): they stay in its order, `leaves` when that takes it out of the list. */
   /** `more`: the other rows ticked with it, in one go, so they have one Undo. */
-  type Out = { act: 'archive' | 'delete' | 'label'; id: string; bundle: string; more?: string[]; picks?: LabelPicks; leaves?: boolean };
+  type Out = { act: 'archive' | 'delete' | 'label'; id: string; bundle: string; more?: string[]; picks?: LabelPicks; leaves?: boolean; /** It was clicked open first. */ clicked?: boolean };
   const idsOf = (o: Out) => [o.id, ...(o.more ?? [])];
   const isOutAct = (k: HeldKey | Pick | Out): k is Out => k.act === 'archive' || k.act === 'delete' || k.act === 'label';
   const isMove = (k: HeldKey | Pick | Out) => 'key' in k && MOVES.has(k.key);
@@ -1101,7 +1102,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         // Opened there just before (a click, →): it goes, so it need not open. The replay ended with that, and it came back (Q214).
         const reading = !!document.querySelector(SPLIT_PANE) && held.some((k) => isOpening(k) && ('on' in k ? k.on : k.id) === id);
         held = held.filter((k) => !(isOpening(k) && ('on' in k ? k.on : k.id) === id));
-        held.push({ act, id, bundle: onScreen });
+        held.push({ act, id, bundle: onScreen, clicked: reading });
         // Reading goes on with the next one, as after any e on an open email: the pane stayed empty (QA 2026-12-22, Q249).
         const next = reading ? snapshotCursor() : null;
         if (next) held.push({ act: 'open', id: next });
@@ -1127,7 +1128,38 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * the other, so each has its own Undo, as with quick e's in the list.
    */
   let leaving = false;
-  const leaveGmailsList = async (outs: Out[], cursor: string | null) => {
+  /**
+   * An email clicked on the copy, and e: Gmail opens it first, as the user did,
+   * then e goes on to the next one by itself. Archived from the list, the next
+   * email opened just after Gmail offered its Undo, which took the offer away:
+   * z did nothing (live 2026-12-22, 4 of 4, Q268). It isn't seen in the pane.
+   */
+  const outWhileOpen = async (row: HTMLElement, o: Out, rows: HTMLElement[]): Promise<boolean> => {
+    dbg('copy: opened in Gmail first, then', o.act, o.id);
+    // No email in it, it can have no height yet: not what splitPane finds.
+    const pane = document.querySelector<HTMLElement>(SPLIT_PANE);
+    if (!pane) return false;
+    const id = o.id.replace(/^#/, '');
+    // (Not its opacity: the email's slide in runs over it.)
+    pane.style.clipPath = 'inset(100%)';
+    try {
+      cursorTo(rows, rows.indexOf(row));
+      await until(() => row.classList.contains('btb'), 300);
+      notePick(row);
+      sendPageKey('o', 'KeyO', 79, false, 'body');
+      if (!(await until(() => openThreadId() === id, 1500))) return false;
+      noteListAction();
+      openRowOut('copy: ' + o.act);
+      const send = () => (o.act === 'archive' ? sendPageKey('e', 'KeyE', 69, false, 'body') : sendPageKey('#', 'Digit3', 51, true, 'body'));
+      // Gmail can keep the one before it ticked: this e was for that one again.
+      if (!ticksOffFirst(send)) send();
+      await until(() => emailOpen() && openThreadId() !== id, 1500);
+      return true;
+    } finally {
+      pane.style.clipPath = '';
+    }
+  };
+  const leaveGmailsList = async (outs: Out[], cursor: string | null, opens = false) => {
     leaving = true;
     try {
       for (const [n, o] of outs.entries()) {
@@ -1162,6 +1194,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
           held.unshift({ key: e ? 'e' : '#', code: e ? 'KeyE' : 'Digit3', keyCode: e ? 69 : 51, shift: !e, bundle: o.bundle, on: o.id }, ...outs.slice(n + 1));
           return;
         }
+        if (opens && n === outs.length - 1 && o.clicked && !emailOpen() && (await outWhileOpen(row, o, rows))) return;
         dbg('copy:', o.act, 'in Gmail’s list', o.id);
         noteListAction();
         cursorTo(rows, rows.indexOf(row));
@@ -1196,7 +1229,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const next = n < 0 ? null : held[n]!;
     // What was done since on another bundle's copy waits for that list (2026-12-22, Q196: it was thrown away).
     held = [...first.filter((k) => 'bundle' in k && k.bundle !== bundle), ...held.slice(first.length)];
-    void leaveGmailsList(outs, next && 'on' in next ? next.on : snapshotCursor());
+    void leaveGmailsList(outs, next && 'on' in next ? next.on : snapshotCursor(), next?.act === 'open');
     return false;
   };
   /** l on the copy: the picker now, on the row the copy's cursor is on once Gmail's list is in. */
@@ -1482,9 +1515,11 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         dbg('key z → waits for Gmail to offer Undo');
         undoWaits = true;
         const early = leaving ? null : showBackEarly();
+        const askedThen = undoAskedAt();
         void (async () => {
           await until(() => !leaving, 3000);
-          const offered = come ?? undoOnItsWay();
+          // Gmail got the last e only now: its offer, not the one still to come for the e before it (that email came back instead, Q269).
+          const offered = undoAskedAt() === askedThen ? (come ?? undoOnItsWay()) : undoOnItsWay();
           const about = undoAskedAt();
           // None came: the one on screen is for something before it, never that one.
           // Nor for something done since: z, another bundle at once (Gmail then never

@@ -817,7 +817,7 @@ function researchOnce(key: string, ids: string[], reopen = false) {
   const again = h && listHash() === h ? h + '+' : h;
   if (headedElsewhere(key)) return dbg('undo: on the way to another bundle', again && goFirst(key, again) ? 'once this one is searched again' : '');
   // Reading in the right split, whoever asks: the email stays and opens again after.
-  reopen ||= backEarly === 'reading' || (!!shownEmailPane() && !!splitPane());
+  reopen ||= backEarly ? backEarly === 'reading' : !!shownEmailPane() && !!splitPane();
   stopBackInWatch();
   researched.add(tag);
   if (!again) return;
@@ -829,6 +829,8 @@ function researchOnce(key: string, ids: string[], reopen = false) {
     nextSnapshotScrolled(key);
   }
   cursorToReturned(ids, reopen);
+  // Closed just now, Gmail not done with that: the copy up stays, with its cursor (made anew, that was on the first row).
+  if (backEarly === 'list' && emailOpen()) backInSplit = Date.now();
   if (reopen) {
     backInSplit = Date.now();
     // The email stays on screen and the split as it is while Gmail searches.
@@ -1020,7 +1022,8 @@ export function bringBackAfterUndo(ids: string[], stale: string[] = []) {
   undoneSeq = inputSeq;
   const key = activeKey.peek();
   // Reading in the right split (QA 2026-12-17, E1): the list beside the email kept 15 of 16 until the email closed.
-  const reading = emailOpen() || backEarly === 'reading';
+  // Closed since the z (backEarly is 'list' then): Gmail can take a moment over that, and it opened again (Q271).
+  const reading = backEarly ? backEarly === 'reading' : emailOpen();
   if (reading && !splitPane()) {
     // Gmail's list behind it is from before the Undo: bring them back once it shows again.
     if (key && ids.length) backAfterClose = { key, ids, at: Date.now() };
