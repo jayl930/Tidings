@@ -6,7 +6,7 @@ import { dbg, lap, lapStart, laps, slow } from '../debug';
  */
 import { batch } from '@preact/signals';
 import { qa, visibleRows } from './selectors';
-import { closeReopened, noteClose, wentOut, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
+import { closeReopened, noteClose, notePick, wentOut, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
 import { cursorTo } from './cursor';
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
@@ -891,13 +891,16 @@ function cursorToReturned(ids: string[], reopen: boolean) {
       }
       const { to, had } = at;
       if (had === to) cursorInSight();
-      if (!reopen || to < 0 || had !== to || shownEmailPane()) {
+      // Archived again on the copy (e, z, e): reading goes on with the next one, as after any e.
+      const again = to < 0 && had >= 0 && ids.every((id) => wentOut(id, 10_000));
+      if (!reopen || (!again && (to < 0 || had !== to)) || shownEmailPane()) {
         if (reopen) dbg('undo: the email does not open again', to, had);
         return done();
       }
       // It was archived from the right split while being read: it opens there again.
+      if (again) notePick(readVisibleRows()[had]?.el); // asked for, not one Gmail opens by itself
       sendPageKey('o', 'KeyO', 79, false, 'body');
-      dbg('undo: the email archived while reading opens again');
+      dbg('undo: the email archived while reading opens again', again ? '(the next: it was archived again)' : '');
       const end = Date.now() + 2500;
       while (Date.now() < end && !emailOpen()) await new Promise((r) => setTimeout(r, 30));
       cursorInSight();

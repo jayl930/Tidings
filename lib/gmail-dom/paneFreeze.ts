@@ -43,12 +43,13 @@ export function freezePane(maxMs = 4000, back?: string): boolean {
   const still = same ? kept!.copy : stillCopy();
   if (!still) return false;
   const { wrap, copy, scrolled } = still;
+  const of = same ? back! : openId(); // read before the copy goes in (Q200)
   if (same) kept = null;
   document.body.append(wrap);
   if (scrolled) copy.scrollTop = scrolled; // the pane is its own scroller
   cover = wrap;
   coverNo++;
-  coverOf = same ? back! : openId();
+  coverOf = of;
   timer = setTimeout(unfreezePane, maxMs);
   dbg('pane frozen', same ? 'on the email coming back' : '');
   return true;
