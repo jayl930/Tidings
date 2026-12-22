@@ -44,5 +44,15 @@ await page.waitForTimeout(1200);
 const left = await page.evaluate(() => ({ picker: !!document.querySelector('gmail-bundles-labels')?.shadowRoot?.querySelector('.lp'), menu: !!document.querySelector('body > div.J-M'), ticked: document.querySelectorAll('#tb tr.zA [aria-checked=true]').length, open: [...document.querySelectorAll('h2.hP')].some((h) => h.offsetParent) }));
 console.log('l, Esc at once', JSON.stringify(left));
 if (left.picker || left.menu || left.ticked || left.open) console.log('FAIL l then Esc at once left something behind');
+// Again and again, Esc 20-36ms after l: the last picker's watch for a late menu shut the new one's, and the row stayed ticked 1.5s (Q164).
+const stuck = [];
+for (const gap of [20, 24, 28, 32, 36, 20, 24, 28, 32, 36, 26, 30]) {
+  await page.evaluate(() => { const c = document.querySelector('#tb tr.zA.btb'); c.tabIndex = -1; c.focus(); });
+  await page.keyboard.press('l'); await page.waitForTimeout(gap); await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
+  if (await page.evaluate(() => document.querySelectorAll('#tb tr.zA [aria-checked=true]').length)) { stuck.push(gap); await page.waitForTimeout(1300); }
+}
+console.log('l, Esc over and over: row left ticked at', JSON.stringify(stuck));
+if (stuck.length) console.log(`FAIL the row stayed ticked after l, Esc (${stuck.length} of 12)`);
 console.log('errors', JSON.stringify(errs));
 await ctx.close();

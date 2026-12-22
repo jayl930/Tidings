@@ -344,6 +344,15 @@ export function popupOpen(): boolean {
 }
 
 /**
+ * The open email's sender details ("to me" and its arrow) are out: a plain
+ * div.ajA with no role. Esc closes that box in Gmail and the email stays;
+ * ours closed the whole email (live 2026-12-22, QA Q163).
+ */
+function senderDetailsShown(): boolean {
+  return [...document.querySelectorAll<HTMLElement>('div[role="main"] .ajA')].some(shownPopup);
+}
+
+/**
  * Gmail's attachment viewer is up (?projector=1 in the hash, a full-window
  * [role=dialog].aLF-aPX): every key is the viewer's, none ours.
  */
@@ -797,6 +806,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
 
     if (e.key === 'Escape') {
       if (!open || popupOpen()) return;
+      // Its box is gone by the time the key gets to onKey: that one leaves it alone too.
+      if (senderDetailsShown()) return void seen.add(e);
       claim('close email');
       closeEmail();
       return;
