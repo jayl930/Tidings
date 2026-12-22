@@ -420,6 +420,10 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
   sent.clear();
   wanted.clear();
   opening = (async () => {
+    // The picker on screen first: Gmail ticking the row and opening its menu
+    // blocks the page 0.12s, and l showed nothing until then (live 2026-12-22, Q157).
+    await painted();
+    if (!picker.peek() || session !== mine) return; // l, Esc at once
     if (target && !ticked(target)) {
       const c = checkbox(target);
       // Gmail needs the row ticked; the tick, its blue and Gmail's bulk toolbar stay out of sight (QA C4).
@@ -576,10 +580,11 @@ function applyButton(): HTMLElement | null {
 }
 
 /*
- * The rows start to leave on screen before Gmail is asked: its label change
- * blocks the page ~0.27s, and set off in the same turn nothing moved until it
- * was over (0.38s after Esc, live 2026-12-22, Q153). Once painted, the motion
- * runs on beside it. (No frames in a hidden tab: 80ms at most.)
+ * What we just changed is on screen, before Gmail is asked for work that
+ * blocks the page. Its label change takes ~0.27s: the rows set off in the
+ * same turn didn't move until it was over (0.38s after Esc, live 2026-12-22,
+ * Q153). Once painted, the motion runs on beside it. (No frames in a hidden
+ * tab: 80ms at most.)
  */
 const painted = () =>
   new Promise<void>((done) => {

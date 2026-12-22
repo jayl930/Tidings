@@ -10,8 +10,9 @@
  * replaces it. ← goes back: from a search to all the labels, then closes;
  * Esc closes at once. Focus returns to the row (or the email).
  */
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { gmailMain } from '../../lib/gmail-dom/layout';
+import { bundles } from '../../lib/state';
 import { closeLabelPicker, picker, registerPickerInput, registerPickerKeys, toggleLabel, type PickLabel } from '../../lib/keys/labelPicker';
 
 const CHECK = (
@@ -61,6 +62,20 @@ function Name({ name, q }: { name: string; q: string }) {
       {mark(leaf)}
     </span>
   );
+}
+
+/** How tall the list of labels was the last time. */
+let lastHeight = 0;
+/**
+ * Room for the labels while Gmail's menu is on its way (~0.2s): the picker
+ * came up small and grew to three times its height once they were there (live
+ * 2026-12-22, Q157). As tall as last time; the first time, as the bundles'
+ * labels and Gmail's four categories would be, never more than the list's most.
+ */
+function loadingHeight(): string {
+  const n = new Set(bundles.peek().map((b) => b.label).filter(Boolean)).size + 4;
+  const h = (lastHeight || n * 36 + 60) - 6; // less the list's own 6px at the end
+  return `min(${h}px, 354px, calc(100vh - 266px))`;
 }
 
 export function LabelPicker() {
@@ -117,6 +132,11 @@ export function LabelPicker() {
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-i="${hi}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [hi]);
+
+  // The next one opens at this height (see loadingHeight).
+  useLayoutEffect(() => {
+    if (p?.labels && !q && listRef.current) lastHeight = listRef.current.offsetHeight;
+  }, [p?.labels, q]);
 
   const keyRef = useRef<((e: KeyboardEvent, inside: boolean) => void) | null>(null);
   keyRef.current = p ? (e: KeyboardEvent, inside: boolean) => onKey(e, inside) : null;
@@ -231,7 +251,7 @@ export function LabelPicker() {
         )}
         <div class="lp-list" ref={listRef} role="listbox">
           {p.error && <div class="lp-empty">{p.error}</div>}
-          {!p.labels && <div class="lp-loading" />}
+          {!p.labels && !p.error && <div class="lp-loading" style={{ height: loadingHeight() }} />}
           {shown.flat && (shown.flat.length ? shown.flat.map((l) => row(l, i++)) : <div class="lp-empty">No label named “{q}”</div>)}
           {!shown.flat && p.labels && (
             <>
