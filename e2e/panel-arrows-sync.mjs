@@ -67,6 +67,30 @@ for (const p of [[['ArrowDown', 0]], [['ArrowUp', 0]], [['ArrowDown', 120], ['Ar
   if (!ok) fails++;
   console.log(ok ? 'ok  ' : 'FAIL', 'late hash', late, JSON.stringify(p), JSON.stringify(s));
 }
+// Quickly on and back to the bundle Gmail never left: it draws nothing, and the last bundle passed over stayed on
+// screen as a copy (live 2026-12-22, Q172). The list comes back with the highlight.
+await page.evaluate(() => localStorage.removeItem('fake-route-delay'));
+for (const n of [1, 3]) {
+  await click('Newsletters'); await page.waitForTimeout(2500);
+  await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(400);
+  const hash = await page.evaluate(() => location.hash);
+  for (let i = 0; i < n; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(90); }
+  for (let i = 1; i < n; i++) { await page.keyboard.press('ArrowUp'); await page.waitForTimeout(90); }
+  const seen = page.evaluate(() => new Promise((done) => {
+    let t0 = 0, snapAtKey = false;
+    window.addEventListener('keydown', () => { t0 = performance.now(); snapAtKey = !!document.getElementById('gb-snap'); }, { capture: true, once: true });
+    const f = () => { if (t0 && !document.getElementById('gb-snap')) return done({ snapAtKey, gone: Math.round(performance.now() - t0) }); if (t0 && performance.now() - t0 > 2000) return done({ snapAtKey, gone: null }); requestAnimationFrame(f); };
+    requestAnimationFrame(f);
+  }));
+  await page.waitForTimeout(60);
+  await page.evaluate(() => 0);
+  await page.keyboard.press('ArrowUp');
+  const r = { ...(await seen), stayed: (await page.evaluate(() => location.hash)) === hash };
+  const ok = r.gone !== null && r.gone < 150;
+  if (!ok) fails++;
+  console.log(ok ? 'ok  ' : 'FAIL', `${n} on and back`, JSON.stringify(r));
+  await page.waitForTimeout(800);
+}
 console.log(fails ? `FAIL panel highlight and list out of step ${fails} times` : 'all in step');
 await page.evaluate(() => localStorage.removeItem('fake-route-delay'));
 console.log('errors', JSON.stringify(errs));
