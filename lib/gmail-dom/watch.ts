@@ -6,7 +6,7 @@ import { dbg, lap, lapStart, laps, slow } from '../debug';
  */
 import { batch } from '@preact/signals';
 import { qa, visibleRows } from './selectors';
-import { closeReopened, noteClose, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
+import { closeReopened, noteClose, wentOut, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
 import { cursorTo } from './cursor';
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
@@ -653,9 +653,19 @@ export function setOnMissed(fn: typeof onMissed) {
  * was archived (or moved) here: take it out of the inbox snapshot too, so
  * every bundle's count drops at once, not only this one's.
  */
+const OUT_MS = 10000;
 function dropGone(rows: { id: string | null }[], key: string) {
   const now = new Set(rows.map((r) => r.id).filter((x): x is string => !!x));
   const gone = [...seenInView].filter((id) => !now.has(id));
+  /*
+   * Archived just before this list's first read (back in a bundle, a row's
+   * Archive button at once): the read never saw it, so the search seemed to
+   * have missed it. The bundle was searched again by subject, and once more
+   * without 3s later (2026-12-22, Q182).
+   */
+  for (const r of inboxRows.peek()) {
+    if (r.id && !now.has(r.id) && !seenInView.has(r.id) && wentOut(r.id, OUT_MS) && inBundle(r, key)) gone.push(r.id);
+  }
   for (const id of now) seenInView.add(id);
   if (!gone.length) return;
   for (const id of gone) seenInView.delete(id);

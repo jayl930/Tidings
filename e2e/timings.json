@@ -121,6 +121,8 @@
   "unread-closes-pane": 18,
   "label-empties-bundle": 50,
   "undo-after-label": 45,
+  "quick-archive-on-entry": 22,
   "quick-two-bundles": 18,
+  "undo-same-bundle": 20,
   "undo-tick": 24
 }

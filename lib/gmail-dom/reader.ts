@@ -220,6 +220,9 @@ export function noteRowsOut(rows: Element[]) {
   }
 }
 
+/** Its row slid out here in the last `ms`, and nothing was undone since. */
+export const wentOut = (id: string, ms: number) => performance.now() - (outIds.get(id.replace(/^#/, '')) ?? -Infinity) < ms;
+
 /** Undo (z or the toast's Undo): what went out may come back, and may open. */
 export function noteUndo() {
   outIds.clear();
