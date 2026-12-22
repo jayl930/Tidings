@@ -44,5 +44,24 @@ for (const [what, late, esc, down] of [['menu never comes', 1, 80, false], ['men
   if (!open.up || open.ticked !== 1) console.log(`FAIL ${what}: the picker did not stay on one email`);
   if (end.up || end.menus || end.ticked) console.log(`FAIL ${what}: something left behind after Esc`);
 }
+// Esc 80ms after l and l again 40ms later, Gmail holding the page up over our l: both came before the picker's box was
+// drawn and were kept for it, Esc closed it and the l went with it (6 of 8 live 2026-12-22, Q275).
+await set({ 'fake-label-menu-ticked': 1, 'fake-label-menu-delay': 60 });
+await page.evaluate(() => addEventListener('keydown', (e) => { if (!e.isTrusted && e.key === 'l') for (const end = performance.now() + 120; performance.now() < end;); }));
+for (let i = 0; i < 3; i++) {
+  const keys = [page.keyboard.press('l')];
+  await new Promise((r) => setTimeout(r, 80));
+  keys.push(page.keyboard.press('Escape'));
+  await new Promise((r) => setTimeout(r, 40));
+  keys.push(page.keyboard.press('l'));
+  await Promise.all(keys);
+  await page.waitForTimeout(1200);
+  const open = await state();
+  await press('Escape', 900);
+  const end = await state();
+  console.log('page held up | open', JSON.stringify(open), '| closed', JSON.stringify(end));
+  if (!open.up) console.log('FAIL page held up: the second l was lost');
+  if (end.up || end.menus || end.ticked) console.log('FAIL page held up: something left behind after Esc');
+}
 console.log('errors', JSON.stringify(errs));
 process.exit(0);

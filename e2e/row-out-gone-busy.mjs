@@ -31,7 +31,8 @@ await page.evaluate(() => {
   window.__end = window.__top0 - (b.getBoundingClientRect().top - o.getBoundingClientRect().top);
   // Like Gmail's delete: busy, the row out, busy again, all in one task.
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'e') return;
+    // (The e we send it: the real one never gets there, and a first frame comes in between, Q276.)
+    if (e.key !== 'e' || e.isTrusted) return;
     setTimeout(() => {
       const out = document.querySelector('tr.zA[data-gb-out]');
       let t = performance.now(); while (performance.now() - t < 120);
@@ -40,8 +41,24 @@ await page.evaluate(() => {
       t = performance.now(); while (performance.now() - t < 130);
     }, 0);
   }, true);
+  // Where it shows. The page's clock stands still for the task and its first read is from before it, the glide went on
+  // (filmed: the same on screen): its place by the real time, worked out on an element of our own.
+  const y = (transform) => new DOMMatrix(transform).m42;
+  const probe = document.body.appendChild(document.createElement('i'));
+  const shownAt = () => {
+    const top = b.getBoundingClientRect().top;
+    const a = b.getAnimations().find((x) => x.effect.getKeyframes().some((k) => k.transform));
+    if (typeof a?.startTime !== 'number') return top;
+    const { delay, duration, easing } = a.effect.getTiming(), [from, to] = a.effect.getKeyframes().map((k) => y(k.transform));
+    const p = probe.animate([{ opacity: 0 }, { opacity: 1 }], { delay, duration, easing, fill: 'both' });
+    p.pause();
+    p.currentTime = performance.now() - a.startTime;
+    const part = +getComputedStyle(probe).opacity;
+    p.cancel();
+    return top - y(getComputedStyle(b).transform) + from + (to - from) * part;
+  };
   const loop = () => {
-    window.__s.push([Math.round(performance.now() - t0), Math.round(b.getBoundingClientRect().top * 10) / 10]);
+    window.__s.push([Math.round(performance.now() - t0), Math.round(shownAt() * 10) / 10]);
     if (performance.now() - t0 < 1000) requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

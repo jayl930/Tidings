@@ -15,6 +15,7 @@ import { activeKey, allKey, inboxRows, scanning, settings } from '../state';
 import { visibleRows } from './selectors';
 import { keepThemeVars } from './themeVars';
 import { dbg } from '../debug';
+import { afterGlide, glideAfter, glideOn, laidOut } from './rowGlide';
 import { signal } from '@preact/signals';
 
 /** Clones by thread id. Search views win over the inbox: their chips match what the bundle shows. */
@@ -1165,22 +1166,21 @@ export function leaveSnapshot(which?: string): string | null {
   row.dataset.gbLeft = '1';
   const below = rows.slice(i + 1);
   const h = below[0] ? below[0].getBoundingClientRect().top - row.getBoundingClientRect().top : 0;
-  let anims: Animation[] = [];
+  let fade: Animation | undefined;
   const end = () => {
+    if (!row.isConnected) return;
     row.remove();
-    for (const a of anims) a.cancel();
+    fade?.cancel();
+    laidOut(below.map((r) => [r, -h] as const));
   };
   places.set(id, { row, at: rows[i + 1] ?? null, body: row.parentElement!, end });
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) end();
   else {
     // As a row leaving Gmail's list (lib/keys/rowOut): it fades aside, the rows below close up in the same motion.
-    // Two quick ones add up: each takes off only its own share when it ends.
-    anims = [
-      row.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(32px)' }], { duration: 170, easing: 'ease', fill: 'forwards' }),
-      ...below.map((r) => r.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-h}px)` }], { duration: MAKE_ROOM, delay: 50, easing: 'cubic-bezier(.2,0,0,1)', fill: 'both', composite: 'add' })),
-    ];
+    fade = row.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(32px)' }], { duration: 170, easing: 'ease', fill: 'forwards' });
+    glideOn(below.map((r) => [r, -h] as const), MAKE_ROOM, 50);
     // Not once it came back meanwhile (z).
-    setTimeout(() => row.dataset.gbLeft && end(), MAKE_ROOM + 60);
+    afterGlide(MAKE_ROOM + 50)(() => row.dataset.gbLeft && end());
   }
   return id;
 }
@@ -1245,7 +1245,7 @@ export function returnToSnapshot(id: string) {
   const h = p.row.getBoundingClientRect().height;
   const easing = 'cubic-bezier(.2,0,0,1)';
   p.row.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: BACK_IN, delay: 60, easing, fill: 'backwards' });
-  for (const r of rows.slice(rows.indexOf(p.row) + 1)) r.animate([{ transform: `translateY(${-h}px)` }, { transform: 'translateY(0)' }], { duration: MAKE_ROOM, easing, composite: 'add' });
+  glideAfter(rows.slice(rows.indexOf(p.row) + 1).map((r) => [r, h] as const), MAKE_ROOM);
 }
 
 /** Take the snapshot down; `swapped` when Gmail's real list is there. */

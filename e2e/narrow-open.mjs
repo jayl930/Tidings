@@ -80,6 +80,31 @@ await page.waitForTimeout(1500);
 const closed = await top();
 console.log('closed', JSON.stringify(closed));
 if (!closed || Math.abs(closed.top - before.top) > 2) { console.log(`FAIL after close the row is at ${closed?.top}, was ${before.top}`); fail = true; }
+
+// Opened and closed again: the rows get their new shape in the same frame as the list its new width, not
+// ~60ms later when Gmail sets its class (live 2026-12-22, Q273).
+const shapes = () => page.evaluate((NAME) => {
+  window.__shapes = [];
+  window.__shapesOn = true;
+  const tick = () => {
+    if (!window.__shapesOn) return;
+    const r = [...document.querySelectorAll('div[role=main]:not([id]) tr.zA')].find((x) => x.offsetParent && x.textContent.includes(NAME));
+    const list = r?.closest('.ae4');
+    const at = r && `${list.offsetWidth < 700 ? 'narrow' : 'wide'} ${r.offsetHeight}`;
+    if (at && window.__shapes.at(-1) !== at) window.__shapes.push(at);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}, NAME);
+const seen = () => page.evaluate(() => { window.__shapesOn = false; return window.__shapes; });
+for (const key of ['ArrowRight', 'Escape']) {
+  await shapes();
+  await page.keyboard.press(key);
+  await page.waitForTimeout(1200);
+  const got = await seen();
+  console.log(key, JSON.stringify(got));
+  if (got.length !== 2) { console.log(`FAIL ${key}: the rows changed shape after the list its width: ${got.join(' → ')}`); fail = true; }
+}
 console.log('errors', JSON.stringify(errs));
 await ctx.close();
 process.exit(fail ? 1 : 0);

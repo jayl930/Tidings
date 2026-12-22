@@ -168,8 +168,10 @@
   "undo-count-once": 18,
   "undo-e-leave": 34,
   "undo-while-leaving": 24,
-  "l-esc-l": 27,
+  "l-esc-l": 35,
   "undo-clear-once": 22,
   "undo-second-only": 26,
-  "undo-unread-next": 40
+  "undo-unread-next": 40,
+  "glide-not-cut": 28,
+  "frame-before-gmail": 30
 }

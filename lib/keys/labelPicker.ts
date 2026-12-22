@@ -31,6 +31,7 @@ import { droppedRow, noteLabelChange, undoToast } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 import { quietTick } from '../gmail-dom/quietTick';
 import { emptying } from './bundleArchive';
+import { painted } from './afterPaint';
 import { isOut, rowsOut, untickLeaving } from './rowOut';
 import { openEmailRow } from '../gmail-dom/readMotion';
 import { noteInput } from './relabel';
@@ -134,11 +135,16 @@ export function registerPickerKeys(fn: PickerKey | null) {
   // Enter and Esc go once what was typed before them is on screen: Esc in the
   // same go found no name typed and closed with nothing picked (Q229).
   const later = (e: KeyboardEvent, inside: boolean) => void keys.push([e, inside]);
+  // Closed by one of them: the ones after it are for the list (l, a name, Enter, Esc, l at once: Q275).
+  const rest = () => {
+    for (const [e] of keys.splice(0)) if (waitsForPick(e)) keyForList?.(e);
+  };
   const next = () => {
-    if (pickerKey !== later && pickerKey !== fn) return; // closed meanwhile
+    if (pickerKey !== later && pickerKey !== fn) return rest();
     pickerKey = fn;
     for (let k = keys.shift(); k; k = keys.shift()) {
       fn(...k);
+      if (keys.length && !pickerShown()) return rest();
       if (!['Enter', 'Escape'].includes(keys[0]?.[0].key ?? '')) continue;
       pickerKey = later;
       setTimeout(next);
@@ -259,6 +265,9 @@ export function installPickerGuard(): () => void {
     if (pickerKey) pickerKey(e, inside);
     else if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) {
       e.preventDefault();
+      // Esc before the picker's box is drawn (Gmail holds the page up ~0.1s over our l): it closes now.
+      // Kept for the box, the next l was taken as text for it, and lost with it (6 of 8 live 2026-12-22, Q275).
+      if (e.key === 'Escape' && !early.length) return void closeLabelPicker();
       if (early.length < 40) early.push(e);
     }
   };
@@ -915,22 +924,6 @@ function applyButton(): HTMLElement | null {
     ) ?? null
   );
 }
-
-/*
- * What we just changed is on screen, before Gmail is asked for work that
- * blocks the page. Its label change takes ~0.27s: the rows set off in the
- * same turn didn't move until it was over (0.38s after Esc, live 2026-12-22,
- * Q153). Once painted, the motion runs on beside it. (No frames in a hidden
- * tab: 80ms at most.)
- */
-const painted = () =>
-  new Promise<void>((done) => {
-    const late = setTimeout(done, 80);
-    requestAnimationFrame(() => {
-      clearTimeout(late);
-      setTimeout(done, 0);
-    });
-  });
 
 let closing = false;
 /** Esc came while something picked early waits for Gmail's labels. */

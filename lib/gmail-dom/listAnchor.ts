@@ -85,6 +85,7 @@ export function watchListAnchor(): () => void {
     window.removeEventListener('keydown', key, true);
     document.removeEventListener('scroll', scrolled, true);
     unwatch();
+    clearTimeout(learning);
     anchor = null;
   };
 }
@@ -122,12 +123,48 @@ function inSight(row: HTMLElement, s: HTMLElement) {
   dbg('open row behind the pane: list scrolled', Math.round(s.scrollTop - from));
 }
 
+/*
+ * In that ~60ms the list stood narrow with one-line rows, their text cut off,
+ * and then every row grew: opening an email moved the list twice, and closing
+ * it too (live 2026-12-22, 1.0.421, Q273). Gmail's class goes by the list's
+ * width: known for that width, it is set here in the same frame, and
+ * Gmail finds it already there.
+ */
+const WRAP = 'Zs';
+const lists = () => [...document.querySelectorAll<HTMLElement>('div[role="main"]:not([id]) .ae4')].filter((l) => l.offsetWidth > 0);
+/** The widest list seen with its rows wrapped, and the narrowest without (from live: Gmail leaves the class as it is set here). */
+let wrapsTo = 505;
+let plainFrom = 886;
+function learnWrap() {
+  for (const l of lists()) {
+    const w = l.offsetWidth;
+    if (l.classList.contains(WRAP)) {
+      wrapsTo = Math.max(wrapsTo, w);
+      if (plainFrom <= w) plainFrom = Infinity; // Gmail's settings changed: from here on
+    } else {
+      plainFrom = Math.min(plainFrom, w);
+      if (wrapsTo >= w) wrapsTo = 0;
+    }
+  }
+}
+function wrapNow() {
+  for (const l of lists()) {
+    const w = l.offsetWidth;
+    if (w > wrapsTo && w < plainFrom) continue;
+    if (l.classList.contains(WRAP) !== w <= wrapsTo) l.classList.toggle(WRAP, w <= wrapsTo);
+  }
+}
+let learning: ReturnType<typeof setTimeout> | undefined;
+
 /**
  * An email opened or closed in a split, in the frame it shows: keep the row
  * noted last where it was, now and while Gmail re-wraps the rows, and in
  * the part of the list still in sight.
  */
 export function keepListAnchor() {
+  wrapNow();
+  clearTimeout(learning);
+  learning = setTimeout(learnWrap, 500);
   const a = anchor;
   if (!a || !a.row.isConnected || !shown(a.row) || performance.now() - a.at > FRESH_MS) return;
   putBack(a);
