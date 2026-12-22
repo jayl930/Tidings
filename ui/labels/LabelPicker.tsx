@@ -87,6 +87,13 @@ export function LabelPicker() {
   const [pos, setPos] = useState(place);
   const open = !!p;
 
+  // Clean as it closes: emptied only once open, the next one showed the last
+  // search and its few labels for ~0.2s first (live 2026-12-22, Q247).
+  useLayoutEffect(() => {
+    if (open) return;
+    setQ('');
+    setHi(0);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     setQ('');

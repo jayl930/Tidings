@@ -575,7 +575,7 @@ export function openLabelPickerAhead(
   watch = null;
   targetIds = [on.id];
   due = null;
-  picker.value = { subject: on.subject, from: on.from, labels: null, many: 1, soon: knownLabels(on.id) };
+  picker.value = { subject: on.subject, from: on.from, labels: null, many: 1, soon: knownLabels(on.id, true) };
   picks.clear();
   const mine = ++session;
   sent.clear();
@@ -654,6 +654,8 @@ export async function labelRow(row: HTMLElement, id: string, some: LabelPicks, l
     if (row.isConnected && ticked(row)) press(checkbox(row)!);
   } finally {
     release?.();
+    // Not for the picker that may be open by now, on another email: it waited ~1s for Gmail's menu to show this one's change (Q242).
+    sent.clear();
     notePicks(id, null);
     if (!picker.peek()) document.body.classList.remove(BODY);
   }
@@ -662,17 +664,25 @@ export async function labelRow(row: HTMLElement, id: string, some: LabelPicks, l
 /** Gmail's menu is mostly in by then. */
 const SOON_MS = 200;
 const picks = new Map<string, 'on' | 'off'>();
-function knownLabels(id: string): PickLabel[] | undefined {
+/**
+ * `copy`: the row stands in the bundle's list, so it has the bundle's label
+ * (none, in No label). Right after z it was still down as taken off, until
+ * Gmail's Undo was in: l and the label then put it on instead of taking it off
+ * once more, and nothing happened (QA 2026-12-22, Q241).
+ */
+function knownLabels(id: string, copy = false): PickLabel[] | undefined {
   // l soon after z: the email shows again, but is not back in the inbox until
   // Gmail's Undo is in; the list stood empty for 3s (live 2026-12-22, Q201).
   const r = inboxRows.peek().find((x) => x.id === id) ?? droppedRow(id);
   if (!r) return undefined;
   const col = colors();
   const inInbox = () => [...new Set([...inboxRows.peek().flatMap((x) => x.labels), ...bundles.peek().flatMap((b) => b.label ?? [])])].sort((a, b) => a.localeCompare(b));
+  const own = copy ? viewLabels() : null;
+  const sure = (name: string): Check | undefined => (own?.size === 1 && own.has(norm(name)) ? 'on' : own && noLabelView() && !CATEGORIES.has(name) ? 'off' : undefined);
   const names = known.length ? known : inInbox();
   if (!names.length) return undefined;
   return names.map((name) => {
-    const st: Check = onTheirWay.get(id)?.get(name) ?? (r.labels.includes(name) ? 'on' : 'off');
+    const st: Check = onTheirWay.get(id)?.get(name) ?? sure(name) ?? (r.labels.includes(name) ? 'on' : 'off');
     return { name, state: st, was: st, color: col.get(name) ?? '' };
   });
 }

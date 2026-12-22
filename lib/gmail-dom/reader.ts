@@ -203,6 +203,8 @@ export function noteClose() {
  */
 const OUT_WINDOW = 6000;
 const outIds = new Map<string, number>();
+/** The same, the open email's own row too (e while reading). */
+const leftIds = new Map<string, number>();
 let pickedId: string | null = null;
 
 function paneThreadId(): string | null {
@@ -216,18 +218,20 @@ export function noteRowsOut(rows: Element[]) {
   const now = performance.now();
   for (const r of rows) {
     const id = rowThreadId(r);
+    if (id) leftIds.set(id, now);
     if (id && id !== open) outIds.set(id, now);
   }
 }
 
 /** Its row slid out here in the last `ms`, and nothing was undone since. */
-export const wentOut = (id: string, ms: number) => performance.now() - (outIds.get(id.replace(/^#/, '')) ?? -Infinity) < ms;
+export const wentOut = (id: string, ms: number) => performance.now() - (leftIds.get(id.replace(/^#/, '')) ?? -Infinity) < ms;
 /** Some row slid out here since the last Undo. */
 export const outSinceUndo = () => [...outIds.values()].some((t) => performance.now() - t < 10_000);
 
 /** Undo (z or the toast's Undo): what went out may come back, and may open. */
 export function noteUndo() {
   outIds.clear();
+  leftIds.clear();
 }
 
 /** A row was clicked or opened with a key: an email is on its way. */

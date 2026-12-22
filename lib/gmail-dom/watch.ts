@@ -239,7 +239,20 @@ function markNav(to = location.hash) {
   // Keep a copy of the list we are leaving, unless Gmail never drew it.
   if (staleSig === null && !emailOpen()) capture(lastList, !isInboxView(lastList), ourList(lastList));
   const ids = pageTurnIds(lastList, here);
+  /*
+   * e on the open email, then another bundle within ~0.2s: this list was not
+   * read again in between, so the email still counted as in it. Back there,
+   * the copy showed it for seconds and Gmail was asked three times (QA 2026-12-22, Q243).
+   */
+  const left = keyForHash(lastList);
+  const out = left && left !== HOME_KEY ? [...seenInView].filter((id) => wentOut(id, OUT_MS)) : [];
+  if (out.length) dropGone([...seenInView].filter((id) => !out.includes(id)).map((id) => ({ id })), left!);
   const sameList = normHash(here) === normHash(lastList); // the same search spelled again: Gmail may draw nothing
+  // z while reading, then another list at once: the email on its way back goes with the list left. Its copy stood over the new one for seconds (QA 2026-12-22, Q244).
+  if (!sameList && returning) {
+    returning();
+    returning = null;
+  }
   lastList = here;
   const key = keyForHash(to);
   // Gmail's list as it is now, for telling the next one from it. Read before the
