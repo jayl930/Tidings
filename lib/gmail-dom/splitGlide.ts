@@ -13,6 +13,8 @@
  *   and glides right out from under it. The column used to pass over the
  *   panel's rows, so the list looked like it slid into the panel (Jay 2026-12-16).
  */
+import { actsOverEmailNow } from './readTop';
+
 export const GLIDE_MS = 200;
 const EASE = 'cubic-bezier(.2,0,0,1)';
 
@@ -54,7 +56,12 @@ export function glideSplit(slot: HTMLElement, from: number, to: number, pane: HT
     xs.push(d);
     slot.style.setProperty('box-shadow', xs.map((x) => `${x}px 0 0 0 ${bg}`).join(', '));
     backed = slot;
-    if (pane) running.push(pane.animate([{ opacity: 0, transform: 'translateX(16px)' }, { opacity: 1, transform: 'none' }], { duration: GLIDE_MS, delay: 60, easing: EASE, fill: 'backwards' }));
+    if (pane) {
+      const into: KeyframeAnimationOptions = { duration: GLIDE_MS, delay: 60, easing: EASE, fill: 'backwards' };
+      running.push(pane.animate([{ opacity: 0, transform: 'translateX(16px)' }, { opacity: 1, transform: 'none' }], into));
+      // The email's actions, which stand outside the pane, with it: alone they drifted 16px against it (live 2026-12-22, Q180).
+      for (const a of actsOverEmailNow()) running.push(a.animate([{ opacity: 0, translate: '16px 0' }, { opacity: 1, translate: '0 0' }], into));
+    }
   }
   // Unfold: the panel in front (the slot is position: relative), Gmail's list
   // card slides out from under it. No clip: a clip on the panel ran a frame

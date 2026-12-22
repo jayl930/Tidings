@@ -81,10 +81,22 @@ ${A} .G-atb .G-tF > .G-Ni:has([act="20"]) { order: 1; display: flex !important; 
    clicked). The buttons themselves still take theirs. */
 ${A} .G-atb > .aqK { pointer-events: none; }
 ${A} .G-atb .G-tF > * { pointer-events: auto; }
-/* They scroll away with the email, cut at the pane's top. Not before: a
-   button's round hover and pressed backdrop reaches 8px past its 20px box
-   and was cut flat at the top and bottom (Jay 2026-12-16). */
-${A} .G-atb .G-tF > :not(:first-child):not(:has([act="20"])) { transform: translateY(var(--gb-acts-y, 0px)); clip-path: inset(var(--gb-acts-clip, -16px) -12px -16px -12px); }
+/* They scroll away with the email, tied to the pane's own scroll: the browser
+   moves both in the same frame. Moved from a scroll listener they came a frame
+   or more after the email, and shook against it (Jay 2026-12-22). One px a
+   px of scroll, over a range that takes them far out of sight. */
+${A} { timeline-scope: --gb-pane; }
+/* No bounce past the email's ends on a Mac: it moves the email alone. The
+   email scrolls off the main thread, as the actions do, or they part by a frame. */
+${A} ${SPLIT_PANE} { scroll-timeline: --gb-pane block; overscroll-behavior-y: none; will-change: scroll-position; }
+@keyframes gb-acts-scroll {
+  from { transform: translateY(var(--gb-acts-y, 0px)); }
+  to { transform: translateY(calc(var(--gb-acts-y, 0px) - 10000px)); }
+}
+${A} .G-atb .G-tF > :not(:first-child):not(:has([act="20"])) { animation: gb-acts-scroll linear both; animation-timeline: --gb-pane; animation-range: 0px 10000px; }
+/* Cut at the pane's top once they are up there: by the row they stand in,
+   which stays put. */
+${A} .G-atb .G-tF { clip-path: inset(var(--gb-acts-clip, -200px) -100px -3000px -100px); }
 /* Gmail's dark themes draw these icons white for its dark toolbar, but the
    email under them stays white (live 2026-12-20: they vanished). Black here,
    at Gmail's own 0.7 opacity: about Gmail's light-theme grey, and the hover
@@ -213,7 +225,6 @@ function inputs(s: Split, slot: HTMLElement | null): string {
     // The pane's own scrollbar (16px) comes once the email is longer than the
     // pane, its pictures loaded: Gmail's icons move left by it (Q154).
     s.pane.clientWidth,
-    s.pane.scrollTop,
     subject?.offsetHeight ?? -1, h2?.offsetHeight ?? -1, h2?.nextElementSibling?.querySelectorAll('.hN').length ?? -1,
     s.pane.querySelectorAll('[aria-label]').length,
     s.bar.className, s.bar.offsetWidth, s.bar.offsetHeight, s.bar.querySelector('.G-tF')?.childElementCount ?? -1,
@@ -262,31 +273,14 @@ function measureSoon() {
   });
 }
 
-let scroller: HTMLElement | null = null;
-const onPaneScroll = () => {
-  if (column && scroller) scrolled(scroller, column);
-};
-
-/** The actions move up with the email when the pane scrolls (the pane is its own scroller). */
-function followScroll(pane: HTMLElement | null, col: HTMLElement | null) {
-  if (pane !== scroller) {
-    scroller?.removeEventListener('scroll', onPaneScroll);
-    scroller = pane;
-    pane?.addEventListener('scroll', onPaneScroll, { passive: true });
-  }
-  if (pane && col) scrolled(pane, col);
-}
-
-function scrolled(pane: HTMLElement, col: HTMLElement) {
-  const st = pane.scrollTop;
-  const bar = col.querySelector<HTMLElement>('.G-atb .G-tF');
-  // How far the actions' top may rise before it reaches the pane's top.
-  const room = bar ? bar.getBoundingClientRect().top - pane.getBoundingClientRect().top : 0;
+/** Where the actions start from as the email scrolls, and where they are cut (the scroll itself moves them: gb-acts-scroll). */
+function placeActs(pane: HTMLElement, col: HTMLElement) {
   const atb = col.querySelector<HTMLElement>('.G-atb');
-  if (!atb) return;
-  setVar(atb, '--gb-acts-y', actsDrop - st);
-  // Never above -16px: the room a button's round backdrop needs around it.
-  setVar(atb, '--gb-acts-clip', Math.max(-16, st - actsDrop - room));
+  const row = atb?.querySelector<HTMLElement>('.G-tF');
+  if (!atb || !row) return;
+  setVar(atb, '--gb-acts-y', actsDrop);
+  // The pane's top, from the row's.
+  setVar(atb, '--gb-acts-clip', pane.getBoundingClientRect().top - row.getBoundingClientRect().top);
 }
 
 /**
@@ -333,7 +327,8 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   const row = s.bar.querySelector<HTMLElement>('.G-tF');
   if (!row) return fitToolbar(s.bar, col);
   const pr = s.pane.getBoundingClientRect();
-  const st = s.pane.scrollTop;
+  // Places in the pane as if it were not scrolled, nor the email still rising in (↓ / ↑, readMotion).
+  const st = s.pane.scrollTop - (s.pane.firstElementChild ? shift(s.pane.firstElementChild, 'y') : 0);
   const icons = [...s.pane.querySelectorAll<HTMLElement>('[aria-label]')].filter((e) => {
     const r = e.getBoundingClientRect();
     return r.width > 0 && r.top + st < pr.top + 80 && r.right > pr.right - 120;
@@ -341,14 +336,16 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   // Line up the icons themselves, not their boxes: our last icon (⋮ More) ends where Gmail's last one does.
   const glyph = (e: HTMLElement) => (e.querySelector('svg, img') ?? e).getBoundingClientRect().right;
   /*
-   * The email slides in 16px as it opens (splitGlide), the toolbar doesn't:
-   * x read in the pane is taken where it will end. Measured mid-slide as it
+   * The email and its actions slide in 16px as it opens (splitGlide): x read
+   * on them is taken where it will end. Measured mid-slide as it
    * was, the actions and the subject's wrap were off by the slide and were
    * measured again every frame of it, 6-46ms each (live 2026-12-17).
    */
   const px = shift(s.pane);
   const end = (icons.length ? Math.max(...icons.map(glyph)) : pr.right - 32) - px;
   const paneLeft = pr.left - px;
+  const lead = leadAction(row);
+  const ax = lead ? parseFloat(getComputedStyle(lead).translate) || 0 : 0;
   // A pane too narrow for them (the split divider dragged far right): over the list, as with rows ticked.
   // The width they need is measured while they are over the email, so the choice doesn't flip back and forth.
   if (actsNeed && end - paneLeft - PANE_PAD < actsNeed) {
@@ -362,30 +359,29 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   const rr = row.getBoundingClientRect();
   const shown = [...row.querySelectorAll<HTMLElement>('.T-I')].filter((b) => b.offsetWidth > 0);
   const last = shown[shown.length - 1];
-  const tail = last ? Math.max(0, rr.right - last.getBoundingClientRect().right) : 0;
+  const tail = last ? Math.max(0, rr.right - (last.getBoundingClientRect().right - ax)) : 0;
   setVar(s.bar, '--gb-acts-w', end + tail - rr.left);
   // The row's end is empty space (its last icon's margins). In an email with
   // no scrollbar it went 16px past Gmail's column, and the whole view got a
   // sideways scrollbar (live 2026-12-22, Q154): cut at the column's edge.
   const box = s.bar.querySelector<HTMLElement>(':scope > .aqK');
   if (box) setVar(s.bar, '--gb-acts-room', col.getBoundingClientRect().left + col.clientWidth - box.getBoundingClientRect().left);
-  const lead = leadAction(row);
   if (lead?.offsetWidth) {
-    actsNeed = end - lead.getBoundingClientRect().left;
+    actsNeed = end - (lead.getBoundingClientRect().left - ax);
     if (end - paneLeft - PANE_PAD < actsNeed) {
       s.bar.classList.add(ACTS_LIST);
       return fitToolbar(s.bar, col);
     }
   }
-  followScroll(s.pane, col);
+  placeActs(s.pane, col);
   const subject = s.pane.querySelector<HTMLElement>(SUBJECT);
   const first = leadAction(row);
   if (!subject || !first) return;
   const h2 = subject.querySelector<HTMLElement>(':scope > h2.hP');
   if (!h2) return;
-  // The actions' line where the toolbar has it: their box moves with the email's scroll and the drop.
+  // The actions' line where the toolbar has it: as laid out, their box moves with the email's scroll and the drop.
   const ar = first.getBoundingClientRect();
-  const line = ar.top - (actsDrop - st) + ar.height / 2;
+  const line = row.getBoundingClientRect().top + first.offsetTop - row.offsetTop + ar.height / 2;
   // The chips' line right under the subject, as Gmail lays it out (no push down).
   const chips = h2.nextElementSibling as HTMLElement | null;
   const hasChips = !!chips?.querySelector('.hN');
@@ -400,7 +396,7 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   if (hasChips) {
     const cr = chips!.getBoundingClientRect();
     // The chips are in the pane, which may still be sliding in (px, as for the icons above).
-    const room = ar.left - (cr.left - px) - CHIPS_GAP;
+    const room = ar.left - ax - (cr.left - px) - CHIPS_GAP;
     const kids = [...chips!.children].filter((c) => (c as HTMLElement).offsetWidth > 0) as HTMLElement[];
     const one = kids.reduce((w, c) => {
       const cs = getComputedStyle(c);
@@ -428,7 +424,7 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   } else if (hasChips) setVar(subject, '--gb-chip-dy', Math.max(0, line - under));
   if (drop !== actsDrop) {
     actsDrop = drop;
-    scrolled(s.pane, col);
+    placeActs(s.pane, col);
   }
 }
 
@@ -583,7 +579,6 @@ export function syncReadTop(open = reading) {
   } else {
     on = false;
     watch(null);
-    followScroll(null, null);
     document.body.classList.remove(READ_TOP);
     if (column) clearVars(column);
     column = null;
@@ -633,10 +628,12 @@ function slideIcons(icons: HTMLElement, from: number) {
   once.observe(icons);
 }
 
-/** The x of an element's running transform. */
-function shift(el: HTMLElement): number {
+/** The x (or y) of an element's running transform. */
+function shift(el: Element, axis: 'x' | 'y' = 'x'): number {
   const t = getComputedStyle(el).transform;
-  return t && t !== 'none' ? new DOMMatrixReadOnly(t).m41 : 0;
+  if (!t || t === 'none') return 0;
+  const m = new DOMMatrixReadOnly(t);
+  return axis === 'x' ? m.m41 : m.m42;
 }
 
 function clearVars(el: HTMLElement) {
@@ -653,7 +650,6 @@ function clearVars(el: HTMLElement) {
 /** Bundles off: back to Gmail's own layout. */
 export function removeReadTop() {
   stopMotion();
-  followScroll(null, null);
   on = false;
   reading = false;
   watch(null);
