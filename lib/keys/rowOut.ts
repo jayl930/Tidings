@@ -11,7 +11,7 @@ import { noteRowsOut } from '../gmail-dom/reader';
 import { noteUndoRows, undoOfferedFor } from '../gmail-dom/undoOffer';
 import { keepThemeVars } from '../gmail-dom/themeVars';
 import { isTicked, lookUnticked } from '../gmail-dom/quietTick';
-import { stepCursor } from '../gmail-dom/cursor';
+import { pressBox, stepCursor } from '../gmail-dom/cursor';
 
 // Attributes, not classes: Gmail rewrites a row's className when it ticks it.
 const OUT = 'data-gb-out';
@@ -331,7 +331,18 @@ function plainToolbarWhileOut() {
 /** A row sliding out or slid out, that Gmail hasn't taken away yet. */
 export const isOut = (r: Element) => r.hasAttribute(OUT);
 /** Gmail still has a row on its way out ticked: what it is told now is about that one too. */
-export const leavingTicked = () => [...pending].some((r) => current(r).isConnected && tickedNow(current(r)));
+const leavingTicked = () => [...pending].some((r) => current(r).isConnected && tickedNow(current(r)));
+/**
+ * Gmail can keep such a row ticked for seconds, or until its list is loaded
+ * again: a label put on the next email went on the archived one too (QA
+ * 2026-12-22, Q240). Its e is in long before `ms`: then the tick goes.
+ */
+export async function untickLeaving(still: () => boolean, ms = 700) {
+  const t0 = performance.now();
+  while (leavingTicked() && still() && performance.now() - t0 < ms) await new Promise((r) => setTimeout(r, 20));
+  if (!still()) return;
+  for (const r of pending) if (current(r).isConnected && tickedNow(current(r))) pressBox(current(r));
+}
 /** Some row of ours is on its way out (shown or already hidden) and Gmail still has it. */
 export const rowsLeaving = () => [...pending].some((r) => current(r).isConnected);
 
@@ -403,7 +414,8 @@ function waitFor(done: () => boolean, max: number): Promise<void> {
 function queueAct(row: HTMLElement, act: () => void, ticks: boolean) {
   const others = () => [...pending].some((r) => r !== row && r.isConnected && tickedNow(r));
   queue = queue.then(async () => {
-    if (others()) {
+    // Nothing of ours to come (a label's row, Gmail at work already): clearing took that row's own tick, and the label went on nothing (Q236).
+    if (ticks && others()) {
       sendPageKey('*', 'Digit8', 56, true);
       sendPageKey('n', 'KeyN', 78);
       await waitFor(() => !others(), 600);
@@ -517,15 +529,17 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     }, CLOSE + 20);
   });
   if (tbody) mo.observe(tbody, { childList: true });
-  if (ticks) holdToolbar(row);
   let acted = false;
   queueAct(row, () => {
     acted = true;
     act();
   }, ticks);
-  const slide = () => {
+  // What the slide needs is read first, then the toolbar's copy goes in, then the
+  // rows move: a read after the copy styles the whole page once more (~70ms on
+  // every e in a long bundle, live 2026-12-22, Q237).
+  const slide = (cover: () => void) => {
     row = current(row);
-    if (finished || !row.isConnected || reduced()) return;
+    if (finished || !row.isConnected || reduced()) return cover();
     const top = row.getBoundingClientRect().top;
     const h = pitch(row);
     const pull = endPull(row, h);
@@ -533,13 +547,17 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     const below = rest.filter((r) => r.getBoundingClientRect().top > top);
     const above = pull ? rest.filter((r) => !below.includes(r)) : [];
     const scroll = scrollNow();
+    cover();
     glideBy(below, pull - h, me, true);
     glideBy(above, pull, me, true);
     for (const r of below) share.set(r, pull - h);
     for (const r of above) share.set(r, pull);
     slid = { below, above, end: performance.now() + CLOSE_AT + CLOSE, scroll };
   };
-  slide();
+  // (Gmail gets the keys that tick the row in a later turn: queueAct.)
+  slide(() => {
+    if (ticks) holdToolbar(row);
+  });
   const close = () => {
     // Gmail's cursor moves on only once the row's own keys are sent.
     if (!acted) return void setTimeout(close, 20);

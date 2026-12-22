@@ -20,18 +20,18 @@
  * picker would be left with nothing to work on.
  */
 import { signal } from '@preact/signals';
-import { hyphenLabel } from '../gmail-dom/nav';
+import { hyphenLabel, searchHash } from '../gmail-dom/nav';
 import { stepCursor } from '../gmail-dom/cursor';
 import { emailOpen } from '../gmail-dom/reader';
 import { SEL, visibleRows } from '../gmail-dom/selectors';
 import { sendPageKey } from '../probe/observe';
-import { bundles, focusPanel, inboxRows } from '../state';
+import { bundles, focusPanel, heldView, inboxRows } from '../state';
 import { noteUndoAsked } from '../gmail-dom/undoOffer';
 import { droppedRow, noteLabelChange, undoToast } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 import { quietTick } from '../gmail-dom/quietTick';
 import { emptying } from './bundleArchive';
-import { leavingTicked, isOut, rowsOut } from './rowOut';
+import { isOut, rowsOut, untickLeaving } from './rowOut';
 import { openEmailRow } from '../gmail-dom/readMotion';
 import { noteInput } from './relabel';
 import { isTypingTarget } from './typing';
@@ -195,7 +195,8 @@ function typedAhead(e: KeyboardEvent): boolean {
 export const pickerShown = () => !!picker.peek() && !picker.peek()!.shut;
 /** It closed with something picked that Gmail has not been told yet. */
 export const pickOnItsWay = () => !!picker.peek()?.shut;
-const WAITS = new Set(['e', 'd', 'l', 'j', 'k', 'ArrowDown', 'ArrowUp']);
+// (→ right after a label picked was lost while Gmail's menu was at work, 2026-12-22, Q234.)
+const WAITS = new Set(['e', 'd', 'l', 'j', 'k', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'Enter', 'o']);
 const waitsForPick = (e: KeyboardEvent) => WAITS.has(e.key) && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
 
 const inPicker = (e: Event) => e.composedPath().some((n) => n instanceof HTMLElement && n.dataset?.gbLabels !== undefined);
@@ -274,9 +275,20 @@ export function installPickerGuard(): () => void {
 
 /** Labels the list on screen is made of (#label/X, or label:X in a search). */
 const norm = hyphenLabel;
+/**
+ * The address of the list on screen. A bundle clicked while Gmail loads another
+ * is there on its copy, Gmail's address still the other's: a label taken off
+ * there was not known as the list's own, its row stayed on the copy, and →
+ * opened that email instead of the next (QA 2026-12-22, Q239).
+ */
+const viewHash = () => {
+  const key = heldView.peek()?.key;
+  const b = key ? bundles.peek().find((x) => x.key === key) : undefined;
+  return b ? searchHash(b.query) : location.hash;
+};
 /** The list shows No label (Gmail's has:nouserlabels search). */
 function noLabelView(): boolean {
-  return /^#(?:search|advanced-search)\/[^/]*has(?:%3A|:)nouserlabels/i.test(location.hash);
+  return /^#(?:search|advanced-search)\/[^/]*has(?:%3A|:)nouserlabels/i.test(viewHash());
 }
 
 function viewLabels(): Set<string> {
@@ -288,7 +300,7 @@ function viewLabels(): Set<string> {
       return x;
     }
   };
-  const hash = location.hash;
+  const hash = viewHash();
   const lab = /^#label\/([^/]+)/.exec(hash);
   if (lab) out.add(norm(dec(lab[1])));
   const srch = /^#(?:search|advanced-search)\/([^/]+)/.exec(hash);
@@ -625,7 +637,7 @@ export async function labelRow(row: HTMLElement, id: string, some: LabelPicks, l
   sent.clear();
   let release: (() => void) | null = null;
   try {
-    await until(() => !leavingTicked(), 1500);
+    await untickLeaving(() => true);
     row = nowRow(row);
     for (const r of visibleRows()) if (r !== row && !isOut(r) && ticked(r)) press(checkbox(r)!);
     if (!ticked(row)) {
@@ -685,7 +697,7 @@ async function readGmailMenu(target: HTMLElement | null, mine: number) {
    * e, then l at once: Gmail keeps the archived row ticked until it drops it
    * (~0.4-0.9s), and the label went on that conversation too (2026-12-22, Q188).
    */
-  await until(() => !leavingTicked() || !picker.peek() || session !== mine, 1500);
+  await untickLeaving(() => !!picker.peek() && session === mine);
   if (!picker.peek() || session !== mine) return;
   // Gmail can draw its list anew for that e: the row is another element, and
   // the menu never came for the old one (2026-12-22, Q203).
