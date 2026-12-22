@@ -22,6 +22,24 @@ export function installCopyPick(keep: (p: Pick) => void): () => void {
     e.stopPropagation();
     dbg('copy: click on', p.act, p.id, 'kept until the list is in');
   };
+  /*
+   * The rest of a press on a row of the copy never reaches the page: the copy
+   * takes no pointer, so it all went to the row hidden under it. During
+   * Refresh that is a row of another list (the inbox pages, ~3s), and a right
+   * click, a drag or Shift+click would have meant that email (live
+   * 2026-12-22, Q176).
+   */
+  const onPress = (e: MouseEvent) => {
+    if (!snapshotUp() || !e.isTrusted || !pickAt(e)) return;
+    if (e.type === 'click' && e.button === 0 && !(e.shiftKey || e.metaKey || e.ctrlKey || e.altKey)) return; // kept: above, or by Refresh
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const PRESS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu'] as const;
   window.addEventListener('click', onClick, true);
-  return () => window.removeEventListener('click', onClick, true);
+  for (const t of PRESS) window.addEventListener(t, onPress, true);
+  return () => {
+    window.removeEventListener('click', onClick, true);
+    for (const t of PRESS) window.removeEventListener(t, onPress, true);
+  };
 }

@@ -33,7 +33,15 @@ async function duringRefresh(i, where) {
     const b = c.getBoundingClientRect();
     return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
   }, { i, where });
-  await page.mouse.click(box.x, box.y);
+  if (where === 'other') {
+    // Nothing of a press on the copy gets to the rows hidden under it, which are the inbox's now (live 2026-12-22, Q176).
+    await page.evaluate(() => { window.__under = []; for (const t of ['mousedown', 'mouseup', 'click', 'contextmenu']) document.addEventListener(t, (e) => e.isTrusted && window.__under.push(t + (e.shiftKey ? '+shift' : '')), true); });
+    await page.mouse.click(box.x, box.y, { button: 'right' });
+    await page.keyboard.down('Shift'); await page.mouse.click(box.x, box.y); await page.keyboard.up('Shift');
+    const under = await page.evaluate(() => ({ under: window.__under, up: !!document.getElementById('gb-snap') }));
+    console.log('right click, Shift+click', JSON.stringify(under));
+    if (under.under.length) console.log('FAIL presses on the copy reached the page under it:', under.under.join(' '));
+  } else await page.mouse.click(box.x, box.y);
   await page.waitForFunction(() => !document.getElementById('gb-snap') && !/#inbox/.test(location.hash), null, { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(900);
   return true;
@@ -55,5 +63,6 @@ if (await duringRefresh(3, 'tick')) {
   if (t.length !== 1 || t[0] !== names[3]) console.log('FAIL a click on a row\'s checkbox while Refresh ran did not tick it', JSON.stringify(t));
 }
 
+await duringRefresh(1, 'other');
 console.log('errors', JSON.stringify(errs));
 await ctx.close();

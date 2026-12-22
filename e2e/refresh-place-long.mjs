@@ -31,6 +31,17 @@ const place = () => page.evaluate(() => {
 // Gmail's toolbar sits above the list's scroller, not in it (the fake's is inside: a click there would scroll it to the top).
 await page.evaluate(() => { const b = document.querySelector('div[role=main] .G-Ni'); b.style.cssText = 'position:fixed;top:0;right:300px;z-index:99'; document.body.append(b); });
 const before = await place();
+// Gmail scrolls the list after its cursor once more, a moment after the copy is gone (live 2026-12-22, Q177: 320px off).
+await page.evaluate(() => {
+  let was = false;
+  const f = () => {
+    const on = !!document.getElementById('gb-snap');
+    if (was && !on && !/#inbox/.test(location.hash)) return void setTimeout(() => document.querySelector('div[role=main]:not(#gb-snap) tr.zA.btb')?.scrollIntoView({ block: 'end' }), 150);
+    was = on;
+    requestAnimationFrame(f);
+  };
+  f();
+});
 await page.click('div[act="20"]');
 // Each frame: the list's scroll, and where the cursor row the user sees stands (the copy's while it is up), and that it is not cut away.
 await page.evaluate(() => { window.__tr = []; window.__cy = []; const t0 = performance.now(); const sc = document.querySelector('div[role=main] .Nu') || document.querySelector('.col');
