@@ -1720,6 +1720,8 @@ export function watchGmail(onChange?: () => void): () => void {
     if (readerOpen.peek()) noteClose();
     // Right after e or ↓ the last email stood there as a still copy, waiting for the
     // next one: over the new bundle's pane for 1.2s (live 2026-12-22, Q257).
+    // (Not for the same list searched again: that is z, with a copy of the email coming back.)
+    if (normHash(listHash(to)) === normHash(listHash())) return;
     stopStep();
     if (paneFrozen()) unfreezePane();
   });
