@@ -106,5 +106,6 @@
   "key-after-move": 16,
   "read-down-keeps": 16,
   "home-read-step": 14,
-  "e-after-cursor-j": 16
+  "e-after-cursor-j": 16,
+  "jk-jump-glide": 18
 }
