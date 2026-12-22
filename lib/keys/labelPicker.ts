@@ -211,6 +211,8 @@ let watch: { rows: HTMLElement[]; ids: string[]; email: boolean } | null = null;
 /** The conversations the picker works on, as the inbox snapshot names them. */
 let targetIds: string[] = [];
 const idOf = (r: HTMLElement) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? r.querySelector('[data-legacy-thread-id]')?.getAttribute('data-legacy-thread-id') ?? '';
+/** Gmail at times draws a row anew while the picker is open: the one standing for it now. */
+const nowRow = (r: HTMLElement) => (r.isConnected ? r : (visibleRows().find((v) => idOf(v) !== '' && idOf(v) === idOf(r)) ?? r));
 function targetGone(): boolean {
   if (!watch) return false;
   if (watch.email) return !emailOpen();
@@ -617,7 +619,7 @@ export async function closeLabelPicker() {
     clearInterval(watchTimer);
     const later = (p.labels ?? []).filter((l) => l.later).map((l) => ({ name: l.name, want: l.state === 'on' ? ('on' as const) : ('off' as const) }));
     const gone = targetGone();
-    const target = watch;
+    const target = watch && { ...watch, rows: watch.rows.map(nowRow) };
     watch = null;
     picker.value = null;
     early = [];
@@ -664,6 +666,8 @@ export async function closeLabelPicker() {
     }
     leaveGmailBox();
     guardLateMenu();
+    // Drawn anew meanwhile, the row stayed ticked: we unticked the old one (live 2026-12-22, Q171).
+    if (tickedByUs) tickedByUs = nowRow(tickedByUs);
     if (tickedByUs && ticked(tickedByUs)) {
       const c = checkbox(tickedByUs);
       if (c) press(c);

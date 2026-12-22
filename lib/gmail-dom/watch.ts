@@ -7,6 +7,7 @@ import { dbg, lap, lapStart, laps, slow } from '../debug';
 import { batch } from '@preact/signals';
 import { qa, visibleRows } from './selectors';
 import { closeReopened, noteClose, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
+import { cursorTo } from './cursor';
 import { sendPageKey } from '../probe/observe';
 import { markReadOnOpen } from './markRead';
 import { syncReadTop } from './readTop';
@@ -784,13 +785,8 @@ function cursorToReturned(ids: string[], reopen: boolean) {
     }
     if (!sent) {
       sent = true;
-      if (had < 0) sendPageKey('j', 'KeyJ', 74, false, 'body'); // no cursor yet: j puts one on the first row
-      const delta = to - Math.max(had, 0);
-      for (let k = 0; k < Math.abs(delta); k++) {
-        if (delta > 0) sendPageKey('j', 'KeyJ', 74, false, 'body');
-        else sendPageKey('k', 'KeyK', 75, false, 'body');
-      }
-      dbg('undo: cursor to the conversation back', delta);
+      cursorTo(readVisibleRows().map((r) => r.el), to);
+      dbg('undo: cursor to the conversation back', had, to);
     }
     return false;
     // Long enough for a j per row to the last row of a long bundle (Q120): the copy stays till the cursor is there.

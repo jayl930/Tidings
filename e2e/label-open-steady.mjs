@@ -54,5 +54,16 @@ for (const gap of [20, 24, 28, 32, 36, 20, 24, 28, 32, 36, 26, 30]) {
 }
 console.log('l, Esc over and over: row left ticked at', JSON.stringify(stuck));
 if (stuck.length) console.log(`FAIL the row stayed ticked after l, Esc (${stuck.length} of 12)`);
+// Gmail draws the row anew while the picker is open: the row it stands for now is unticked, not the old element (live 2026-12-22, Q171).
+await page.evaluate(() => { const c = document.querySelector('#tb tr.zA.btb'); c.tabIndex = -1; c.focus(); });
+await page.keyboard.press('l');
+await page.waitForTimeout(700);
+const anew = await page.evaluate(() => { const r = document.querySelector('#tb tr.zA [aria-checked=true]')?.closest('tr'); if (!r) return false; const n = r.cloneNode(true); n.removeAttribute('data-gb-keep'); r.replaceWith(n); return true; });
+await page.keyboard.press('Escape');
+await page.waitForTimeout(900);
+const after = await page.evaluate(() => ({ ticked: document.querySelectorAll('#tb tr.zA [aria-checked=true]').length, focus: document.activeElement.tagName }));
+console.log('row drawn anew under the picker', JSON.stringify(after));
+if (!anew) console.log('FAIL test set-up: no ticked row under the picker');
+if (after.ticked || after.focus !== 'TR') console.log('FAIL the row drawn anew stayed ticked, or focus was lost');
 console.log('errors', JSON.stringify(errs));
 await ctx.close();
