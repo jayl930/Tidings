@@ -105,6 +105,7 @@
   "label-stale-focus": 16,
   "row-out-gone-busy": 14,
   "key-while-cursor-moves": 20,
+  "keys-after-quick-undo": 45,
   "key-after-move": 16,
   "read-down-keeps": 16,
   "home-read-step": 14,

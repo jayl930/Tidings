@@ -566,6 +566,8 @@ async function readGmailMenu(target: HTMLElement | null, mine: number) {
    */
   await until(() => !leavingTicked() || !picker.peek() || session !== mine, 1500);
   if (!picker.peek() || session !== mine) return;
+  // Nothing was ticked at the l: a row ticked since is one Gmail put back (Undo) or drew anew, and the label went on it too (Q198).
+  if (target) for (const r of visibleRows()) if (r !== target && idOf(r) !== idOf(target) && !isOut(r) && ticked(r)) press(checkbox(r)!);
   if (target && !ticked(target)) {
     const c = checkbox(target);
     // Gmail needs the row ticked; the tick, its blue and Gmail's bulk toolbar stay out of sight (QA C4).

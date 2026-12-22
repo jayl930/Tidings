@@ -263,6 +263,13 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   // A move waits only behind keys already waiting, or a row leaving with the cursor:
   // held ↓ must not wait for each step.
   if (!waiting.length && !(act ? cursorSettling() : cursorMovingOn())) return false;
+  /*
+   * z right after e shows the email on a copy while Gmail's cursor is still
+   * leaving its row: the key is for that copy. It waited, and then acted on
+   * the row hidden under the copy: l opened on another email (live
+   * 2026-12-22, Q198).
+   */
+  if (!waiting.length && snapshotUp()) return false;
   if (isTypingTarget(e) || emailOpen() || anyRowChecked() || inTrashOrSpam() || picker.peek()) return false;
   if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return false;
   if (!act && currentZone() !== 'list') return false;
@@ -277,7 +284,8 @@ function waitForCursor(t0: number) {
   waitTimer = window.setTimeout(() => {
     waitTimer = 0;
     if (!waiting.length) return pickerNotDue();
-    const row = cursorMovingOn() || gmailCursorPending() ? null : cursorRow();
+    // Not on the rows under a copy: the user sees another list (Q198).
+    const row = snapshotUp() || cursorMovingOn() || gmailCursorPending() ? null : cursorRow();
     if (!row) {
       if (Date.now() - t0 < 1600) return waitForCursor(t0);
       waiting.length = 0;
@@ -1183,6 +1191,17 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   };
   // Any other key drops the keys waiting for Gmail's cursor (e, d, l and moves go through onCapture).
   const onOtherKey = (e: KeyboardEvent) => {
+    if (e.key === 'z' && waiting.length && e.isTrusted && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // e, e, z before the second e has reached Gmail: that one never goes. The z dropped it and undid the first as well (Q198).
+      let at = waiting.length - 1;
+      while (at >= 0 && MOVES.has(waiting[at]!.key)) at--;
+      if (at >= 0 && waiting[at]!.key !== 'l') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        waiting.length = at;
+        return dbg('key z → the one waiting for Gmail’s cursor never goes');
+      }
+    }
     if (!['e', 'd', 'l', 'j', 'k', 'ArrowDown', 'ArrowUp'].includes(e.key) || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) dropWaiting(e);
   };
   window.addEventListener('keydown', onOtherKey, true);
