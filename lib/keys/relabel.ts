@@ -118,8 +118,11 @@ const shield = (e: Event) => {
   e.preventDefault();
   e.stopImmediatePropagation();
 };
+/** Closing the tab in that moment would leave them without it: the browser asks first. */
+const stay = (e: BeforeUnloadEvent) => e.preventDefault();
 function shieldOn(on: boolean) {
   swapping = on;
+  (on ? addEventListener : removeEventListener)('beforeunload', stay as EventListener);
   for (const t of SHIELD) (on ? addEventListener : removeEventListener)(t, shield, true);
 }
 
@@ -243,8 +246,14 @@ async function swapLabel(label: string): Promise<{ removed: boolean; ok: boolean
   return { removed, ok };
 }
 
+/** Gmail takes longer the more there are (82 were ~14s without their label, live 2026-12-22, Q205): a few at a time. */
+const AT_ONCE = 10;
 export async function fillLabel(label: string, threads: IncludedThread[]): Promise<boolean> {
-  if (!threads.length) return false;
+  for (let i = 0; i < threads.length; i += AT_ONCE) if (!(await fillSome(label, threads.slice(i, i + AT_ONCE)))) return false;
+  return threads.length > 0;
+}
+
+async function fillSome(label: string, threads: IncludedThread[]): Promise<boolean> {
   installStyle();
   const ids = new Set(threads.map((t) => t.id));
   const targets = () => visibleRows().filter((r) => ids.has(rowId(r) ?? ''));
