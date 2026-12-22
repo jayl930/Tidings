@@ -244,6 +244,13 @@ export function notePick(row?: Element | null) {
   tickedWhileEmpty = false;
 }
 
+/** ← or Esc before the email picked is there: it need not open, closed unseen when it comes. */
+export function dropPick(row: Element | null) {
+  const id = rowThreadId(row);
+  if (id) outIds.set(id, performance.now());
+  noteClose();
+}
+
 /**
  * Whether the reader should count as open. `raw` is what the page shows now,
  * `wasOpen` what we showed last. Calls `wake` when a hold runs out.

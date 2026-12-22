@@ -39,7 +39,11 @@ jobs:
       - name: Build
         run: npm run build
       - name: Install headless Chromium for e2e
-        run: npx playwright install --with-deps chromium
+        # The runner has what Chromium needs; the extra packages are fonts. Their
+        # mirror took 12 minutes once (2026-12-22), and the job ran out of time.
+        run: |
+          timeout 120 npx playwright install-deps chromium || echo "::warning::Ubuntu's mirror is slow, going on without the extra fonts"
+          npx playwright install chromium
       - name: E2E against the fake Gmail page
         run: npm run e2e -- --shard=${{ matrix.shard }}/6
 

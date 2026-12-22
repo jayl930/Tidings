@@ -5,20 +5,21 @@
 // taken off at all while the picker said so (Q236), or went from the archived
 // email too when Gmail keeps that one ticked (Q240). l, z, l: the second one put
 // the label on (Q241). l l on a copy: the second waited
-// ~1s for Gmail's menu, 1 run in 3 (Q242).
+// ~1s for Gmail's menu, 1 run in 3 (Q242). While Gmail was still at the label,
+// → opened the email after the next one (6 of 6 live, Q264).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
 const ext = process.argv[2], fixture = fs.readFileSync(process.argv[3], 'utf8');
 const errs = [];
 const FAKE = { 'fake-split': 1, 'fake-split-read': 1, 'fake-label-menu': 1, 'fake-more-news': 30, 'fake-keep-place': 1, 'fake-late-out': 1700, 'fake-label-out-ms': 900, 'fake-label-toast-ms': 250, 'fake-route-delay': 1700, 'fake-undo-offer-ms': 900, 'fake-undo-toast-late': 300 };
-async function run(name, { back = false, e = false, first = '', gap = 50, late = 1700 }) {
+async function run(name, { back = false, e = false, first = '', gap = 50, late = 1700, work = 0 }) {
   const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1280, height: 800 } });
   closeWelcome(ctx);
   await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fixture }));
   const page = await ctx.newPage();
   page.on('pageerror', (x) => errs.push(name + ': ' + x));
-  await page.addInitScript((fake) => { for (const [k, v] of Object.entries(fake)) localStorage.setItem(k, String(v)); }, { ...FAKE, 'fake-late-out': late });
+  await page.addInitScript((fake) => { for (const [k, v] of Object.entries(fake)) localStorage.setItem(k, String(v)); }, { ...FAKE, 'fake-late-out': late, 'fake-label-work-ms': work });
   await page.goto('https://mail.google.com/mail/u/0/#inbox');
   await page.waitForTimeout(4500);
   const bundle = (n) => page.evaluate((n) => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find((b) => b.textContent.includes(n)).click(), n);
@@ -64,6 +65,6 @@ async function run(name, { back = false, e = false, first = '', gap = 50, late =
 }
 await Promise.all([run('l →', {}), run('back, l →', { back: true }), run('e l →', { e: true, gap: 50 })]);
 await Promise.all([run('e l → a little later', { e: true, gap: 90 }), run('e l →, Gmail keeps the row', { e: true, gap: 300, late: 600000 })]);
-await Promise.all([run('l z l →', { first: 'lz' }), run('back, l l →', { back: true, first: 'l' })]);
+await Promise.all([run('l z l →', { first: 'lz' }), run('back, l l →', { back: true, first: 'l' }), run('l →, Gmail takes a while', { work: 150 })]);
 console.log('errors', JSON.stringify(errs));
 process.exit(0);
