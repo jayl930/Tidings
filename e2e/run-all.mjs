@@ -6,8 +6,8 @@
 //        node e2e/run-all.mjs --shard=2/4  runs only the 2nd of 4 equal-time parts
 //        (CI runs the parts on parallel machines). --list prints the names only. Parts are balanced with the
 //        seconds in timings.json; a script missing there counts as 15s.
-//        node e2e/run-all.mjs --jobs=4  runs 4 scripts at a time (default 1). Each has its own
-//        browser and mostly waits, so 4 fit on a machine with 4 cores.
+//        node e2e/run-all.mjs --jobs=2  runs 2 scripts at a time (default 1). Each has its own
+//        browser and mostly waits. Too many at once starve the browsers and fail timing checks.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

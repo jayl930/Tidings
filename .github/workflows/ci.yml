@@ -41,18 +41,19 @@ jobs:
             echo "Tree $tree has no passed run: running all checks."
           fi
 
-  # The e2e scripts are split into 6 parts of about equal time (e2e/timings.json)
-  # that run at the same time on 6 machines, 4 scripts at a time on each. Every script still runs once.
+  # The e2e scripts are split into 10 parts of about equal time (e2e/timings.json)
+  # that run at the same time on 10 machines, 2 scripts at a time on each. Every script
+  # still runs once. (4 at a time starved the browsers: 5 timing checks failed, 2026-12-23.)
   checks:
     needs: already-tested
     if: ${{ !cancelled() && needs.already-tested.outputs.found != 'true' }}
-    name: checks (part ${{ matrix.shard }} of 6)
+    name: checks (part ${{ matrix.shard }} of 10)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,7 +78,7 @@ jobs:
           timeout 120 npx playwright install-deps chromium || echo "::warning::Ubuntu's mirror is slow, going on without the extra fonts"
           npx playwright install chromium
       - name: E2E against the fake Gmail page
-        run: npm run e2e -- --shard=${{ matrix.shard }}/6 --jobs=4
+        run: npm run e2e -- --shard=${{ matrix.shard }}/10 --jobs=2
 
   # Leaves the mark that "already-tested" looks for, once all parts passed.
   tested:
