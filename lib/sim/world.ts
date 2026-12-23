@@ -45,7 +45,8 @@ export interface World {
 export interface WorldOptions {
   seed?: number;
   habits?: Partial<Habits>;
-  split?: boolean;
+  /** Rows of the inbox on one page of Gmail's. All of them when left out. */
+  page?: number;
   grouping?: Grouping;
   /** Runs before each request reaches Gmail: where a test checks the rules at the door. */
   before?: (call: Call, w: World) => void;
@@ -56,7 +57,7 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
   const sched = new Sched();
   const grouping = o.grouping ?? DEFAULT_GROUPING;
   const habits = { ...NO_HABITS, ...o.habits };
-  const gmail = new FakeGmail(sched, rng(o.seed ?? 1), habits, grouping, o.split);
+  const gmail = new FakeGmail(sched, rng(o.seed ?? 1), habits, grouping, o.page);
   for (const f of mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
@@ -72,7 +73,7 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
     act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), gmail.act(cmd, op, ids, stamp)),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), gmail.undo(cmd, of)),
     read: (list, stamp) => (note({ type: 'read', list }), gmail.read(list, stamp)),
-    open: (id, list, stamp) => (note({ type: 'open', id }), gmail.open(id, list, stamp)),
+    open: (id) => (note({ type: 'open', id }), gmail.open(id)),
     close: () => (note({ type: 'close' }), gmail.close()),
   };
   const runner = new Runner(core, port);

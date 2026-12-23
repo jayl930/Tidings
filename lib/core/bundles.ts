@@ -23,12 +23,6 @@ export function bundleLabels(f: Facts, g: Grouping): string[] {
   return [...keys];
 }
 
-/**
- * A list whose rules are known here: the inbox or a bundle. Only of these
- * can anything be concluded from a conversation not being in them.
- */
-export const isBundleList = (view: ViewKey): boolean => view === INBOX || view === NO_LABEL || view.startsWith('label:');
-
 /** A conversation as it is now belongs on the screen `view`. Only mail in the inbox is in a bundle. */
 export function inView(view: ViewKey, f: Facts, g: Grouping): boolean {
   if (!f.inbox) return false;

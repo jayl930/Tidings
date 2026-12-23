@@ -16,6 +16,7 @@ import { mergeOrder } from './order';
 import { INBOX, type Evidence, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
 interface Change {
+  /** The command it belongs to. 0: a change Gmail made by itself. */
   cmd: number;
   op: Op;
   /** When Gmail was told (the counter's value); null while it has not been. */
@@ -24,7 +25,7 @@ interface Change {
 
 interface Rec {
   seen: Facts;
-  /** The number of the read that showed `seen`. */
+  /** When `seen` is from (the counter's value): what is older than this says nothing more of it. */
   seenAt: number;
   /** In the order the user made them. */
   changes: Change[];
@@ -35,21 +36,10 @@ const apply = (f: Facts, c: Change) => applyOp(c.op, f);
 export class Mail {
   private recs = new Map<ThreadId, Rec>();
   private order: ThreadId[] = [];
-  /** The conversations each of Gmail's lists held when last read in full. */
-  private members = new Map<ListKey, Set<ThreadId>>();
   private clock = 0;
-  /** A conversation left a bundle's list for no reason we know: only the inbox itself can tell what happened. */
-  doubt = false;
 
-  /**
-   * `inView(list, facts)`: the conversation belongs in that list of Gmail's.
-   * `known(list)`: a list whose rules inView knows. Of any other list the
-   * rows are taken as they are, and nothing is made of what it does not hold.
-   */
-  constructor(
-    private inView: (list: ViewKey, f: Facts) => boolean,
-    private known: (list: ListKey) => boolean = () => true,
-  ) {}
+  /** `inView(view, facts)`: the conversation belongs on that screen of ours. */
+  constructor(private inView: (view: ViewKey, f: Facts) => boolean) {}
 
   /** The next number of the one counter: for a request as it is made, for a change as it reaches Gmail. */
   tick(): number {
@@ -75,6 +65,14 @@ export class Mail {
   believed(id: ThreadId, without?: number): Facts | undefined {
     const r = this.recs.get(id);
     return r && r.changes.reduce((f, c) => (c.at === null || c.cmd === without ? f : applyOp(c.op, f)), r.seen);
+  }
+
+  /**
+   * Gmail was to change this by itself (see byGmail), and no look has shown
+   * yet whether it did: how the conversation is in that respect is not known.
+   */
+  unsure(id: ThreadId, op: Op): boolean {
+    return !!this.recs.get(id)?.changes.some((c) => c.cmd === 0 && aspect(c.op) === aspect(op));
   }
 
   /** The conversations on the screen `view`, newest first. */
@@ -105,6 +103,22 @@ export class Mail {
     return at;
   }
 
+  /**
+   * A change Gmail makes by itself, just now: an email it opens becomes
+   * read. It is on screen from now on like a change Gmail was told of, with
+   * no command behind it: the next fresh look at the conversation says how
+   * it is. It comes after what Gmail was told before, and before what Gmail
+   * has yet to be told: those changes of the user's still come on top.
+   */
+  byGmail(id: ThreadId, op: Op): void {
+    const r = this.recs.get(id);
+    if (!r) return;
+    const told = r.changes.filter((c) => c.at !== null);
+    const now = told.reduce(apply, r.seen);
+    if (applyOp(op, now) === now) return;
+    r.changes.splice(told.length, 0, { cmd: 0, op, at: this.tick() });
+  }
+
   /** The command is off: cancelled, or failed. Its conversations show as Gmail has them. */
   drop(cmd: number): void {
     for (const r of this.recs.values()) if (r.changes.some((c) => c.cmd === cmd)) r.changes = r.changes.filter((c) => c.cmd !== cmd);
@@ -113,31 +127,26 @@ export class Mail {
   // ---- what Gmail shows ----
 
   /**
-   * The rows of one of Gmail's lists, in Gmail's order. `stamp` is that of
-   * the request that loaded the list (from tick). `complete`: these are all
-   * the list has, so a conversation that is not among them is not in it.
+   * Rows Gmail shows, in Gmail's order. `stamp` is that of the request that
+   * loaded them (from tick): what Gmail was told after it, they do not
+   * show. `loaded`: Gmail loaded them just now, so they are newer than
+   * anything known, whatever came in while the request was on its way.
+   * Otherwise they are a list that has stood since then, and a row may be
+   * as old as `stamp`. `complete` is only ever said of the inbox: these are
+   * all its rows, so a conversation that is not among them is not in the
+   * inbox. Of any other rows nothing is made of what they leave out.
    * Returns what the rows prove about the commands Gmail was told of.
    */
-  observe(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean): Evidence[] {
+  observe(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, loaded = false): Evidence[] {
     const out: Evidence[] = [];
     const present = new Set<ThreadId>();
+    const asOf = loaded ? this.tick() : stamp;
     for (const f of rows) {
       present.add(f.id);
-      this.see(f, stamp, out);
+      this.see(f, stamp, asOf, out);
     }
-    if (this.known(list)) {
-      const before = this.members.get(list);
-      if (complete) {
-        for (const [id, r] of this.recs) {
-          if (present.has(id) || stamp < r.seenAt) continue;
-          // The inbox, read in full, speaks for every conversation: it is in it or it is not.
-          if (list === INBOX) this.gone(r, stamp, out);
-          else if (before?.has(id)) this.left(list, r, stamp);
-        }
-        this.members.set(list, present);
-      } else if (before) for (const id of present) before.add(id);
-      else this.members.set(list, present);
-    }
+    // The inbox, read in full, speaks for every conversation: it is in it or it is not.
+    if (list === INBOX && complete) for (const [id, r] of this.recs) if (!present.has(id)) this.gone(r, stamp, asOf, out);
     this.order = mergeOrder(
       this.order,
       rows.map((f) => f.id),
@@ -145,14 +154,32 @@ export class Mail {
     return out;
   }
 
-  /** A row, read at `stamp`. `can`: the changes this row is able to show (all of them, for a real row). */
-  private see(f: Facts, stamp: number, out: Evidence[], can: (c: Change) => boolean = () => true): void {
+  /**
+   * Gmail took these conversations out of the inbox it has on show, at
+   * `stamp`: each is out of the inbox, as when the whole inbox was read
+   * without it. Returns what that proves.
+   */
+  left(ids: readonly ThreadId[], stamp: number): Evidence[] {
+    const out: Evidence[] = [];
+    for (const id of ids) {
+      const r = this.recs.get(id);
+      if (r) this.gone(r, stamp, stamp, out);
+    }
+    return out;
+  }
+
+  /**
+   * A row that shows what Gmail was told before `stamp`, and is from
+   * `asOf`. `can`: the changes this row is able to show (all of them, for
+   * a real row).
+   */
+  private see(f: Facts, stamp: number, asOf: number, out: Evidence[], can: (c: Change) => boolean = () => true): void {
     const r = this.recs.get(f.id);
     if (!r) {
-      this.recs.set(f.id, { seen: f, seenAt: stamp, changes: [] });
+      this.recs.set(f.id, { seen: f, seenAt: asOf, changes: [] });
       return;
     }
-    if (stamp < r.seenAt) return; // older than what we have
+    if (asOf < r.seenAt) return; // older than what we have
     // Gmail had not been told of the rest when this was read: the row is old news for those, and they stay on top.
     const judged = r.changes.filter((c) => c.at !== null && c.at < stamp && can(c));
     const settled = new Set<string>();
@@ -164,10 +191,11 @@ export class Mail {
       settled.add(aspect(c.op));
       const ok = last ? verdict(c.op, f) : true;
       if (ok === null) unseen.push(c);
-      else out.push({ cmd: c.cmd, id: f.id, ok });
+      // No command stands behind a change Gmail made by itself: nothing to prove.
+      else if (c.cmd) out.push({ cmd: c.cmd, id: f.id, ok });
     }
     r.seen = f;
-    r.seenAt = stamp;
+    r.seenAt = asOf;
     if (judged.length) r.changes = r.changes.filter((c) => !judged.includes(c) || unseen.includes(c));
   }
 
@@ -178,25 +206,10 @@ export class Mail {
    * conversation is in Trash: changes to those stay unproven until the
    * conversation itself is looked at.
    */
-  private gone(r: Rec, stamp: number, out: Evidence[]): void {
+  private gone(r: Rec, stamp: number, asOf: number, out: Evidence[]): void {
     const place = (c: Change) => aspect(c.op) === 'place';
     if (!r.seen.inbox && !r.changes.some((c) => c.at !== null && c.at < stamp && place(c))) return; // known to be out, and nothing to judge
     // It has been in the inbox since it was last seen, or was told to be, and is not now: archived or deleted, there is no telling which.
-    this.see({ ...r.seen, inbox: false, trash: undefined }, stamp, out, place);
-  }
-
-  /**
-   * A bundle's list, read in full at `stamp`, no longer holds a conversation
-   * it held. A bundle's list cannot say why: out of the inbox, or only out
-   * of the bundle. So it proves nothing, and all it can do is raise a doubt.
-   */
-  private left(list: ListKey, r: Rec, stamp: number): void {
-    const told = r.changes.filter((c) => c.at !== null);
-    // Out as Gmail was told to make it, before the list was loaded or since (Gmail took the row out by itself): nothing new.
-    if (!this.inView(list, told.filter((c) => c.at! < stamp).reduce(apply, r.seen))) return;
-    if (!this.inView(list, told.reduce(apply, r.seen))) return;
-    // Not ours: changed somewhere else (another device, a filter). Archived, or only its label taken off: a
-    // guess would be acted on. It stays as it is until the inbox has been read.
-    this.doubt = true;
+    this.see({ ...r.seen, inbox: false, trash: undefined }, stamp, asOf, out, place);
   }
 }

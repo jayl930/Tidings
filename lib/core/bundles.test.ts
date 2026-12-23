@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, groupRows } from '../bundles/group';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
-import { bundleLabels, DEFAULT_GROUPING, inView, isBundleList, type Grouping } from './bundles';
+import { bundleLabels, DEFAULT_GROUPING, inView, type Grouping } from './bundles';
 import { INBOX, labelView, NO_LABEL } from './types';
 
 describe('inView', () => {
@@ -39,11 +39,6 @@ describe('inView', () => {
     expect(bundleLabels(mail('a', ['P/x', 'P/y', 'Q']), g)).toEqual(['P', 'Q']);
     expect(inView(labelView('P'), mail('a', ['P/x']), g)).toBe(true);
     expect(inView(labelView('P/x'), mail('a', ['P/x']), g)).toBe(false);
-  });
-
-  it('knows which lists it has rules for', () => {
-    expect([INBOX, NO_LABEL, labelView('A')].map(isBundleList)).toEqual([true, true, true]);
-    expect(['home', 'id:t1', 'sent'].map(isBundleList)).toEqual([false, false, false]);
   });
 });
 

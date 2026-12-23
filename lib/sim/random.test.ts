@@ -23,7 +23,7 @@ const SEEDS = Number(process.env.TIDINGS_SEEDS ?? 200);
 const FROM = Number(process.env.TIDINGS_FROM ?? 1);
 /** Runs are quick (a few hundredths of a second each), but there are many. */
 const TIMEOUT = 60_000 + SEEDS * 400;
-/** To look at one run: TIDINGS_ONE=59 (add ",split" and ",calm" for the reading mode and a Gmail without habits). */
+/** To look at one run: TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm" for a Gmail without habits). */
 const ONE = process.env.TIDINGS_ONE?.split(',');
 /** How many of the last steps a failure prints. */
 const TAIL = Number(process.env.TIDINGS_TAIL ?? 60);
@@ -40,11 +40,13 @@ type Entry =
 const face = (f: Facts) => ({ inbox: f.inbox, unread: f.unread, starred: f.starred, labels: [...f.labels].sort() });
 const whole = (f: Facts) => ({ ...face(f), trash: !!f.trash });
 
-function run(seed: number, split: boolean, habits: Habits, steps: number): void {
+function run(seed: number, paged: boolean, habits: Habits, steps: number): void {
   // The user's dice, apart from Gmail's.
   const dice = rng(seed * 7919 + 17);
   const int = (n: number) => Math.floor(dice() * n);
   const one = <T>(xs: readonly T[]): T => xs[int(xs.length)]!;
+  // How many rows of the inbox Gmail shows at a time: a few, so that most runs have mail on several pages.
+  const page = paged ? 3 + int(8) : 0;
 
   const grouping: Grouping = { hidden: dice() < 0.2 ? ['B'] : [], nested: dice() < 0.3 ? 'parent' : 'leaf' };
   const views = [INBOX, NO_LABEL, ...(grouping.nested === 'parent' ? ['A', 'B', 'C'] : LABELS).map(labelView)];
@@ -68,12 +70,25 @@ function run(seed: number, split: boolean, habits: Habits, steps: number): void 
   let pressed: { op: Op; ids: ThreadId[] } | undefined;
   /** What the user last set on a conversation: the screen has to keep showing it. */
   const held = new Map<ThreadId, Map<string, { op: Op; cmd: number }>>();
+  /**
+   * Commands about read or unread whose email Gmail opened before they were
+   * over. Opening makes the email read whatever became of the command, so
+   * no look can tell any more whether Gmail did it: it is over by courtesy,
+   * and only what Gmail really did counts for it.
+   */
+  const moot = new Set<number>();
 
-  const w = world(mails, { seed, split, habits, grouping, before: door });
+  const w = world(mails, { seed, page, habits, grouping, before: door });
   const { core, gmail, sched, runner } = w;
   const hear = gmail.emit;
   gmail.emit = (ev) => {
-    trace.push(`    < ${ev.type === 'rows' ? `rows of ${ev.list}${ev.asked ? '' : ' (redrawn)'}: ${ev.rows.map((r) => r.id).join(' ')}` : JSON.stringify(ev)}`);
+    const rows = ev.type === 'rows' || ev.type === 'page' || ev.type === 'news';
+    trace.push(`    < ${rows ? `${ev.type} of ${ev.list}${ev.type === 'rows' && !ev.asked ? ' (not asked)' : ''}${ev.type === 'news' || ev.complete ? '' : ', not all'}: ${ev.rows.map((r) => r.id).join(' ')}` : JSON.stringify(ev)}`);
+    // Reading an email is the user's own doing: what they had set about read or unread gives way to it.
+    if (ev.type === 'opened' && ev.id !== null) {
+      held.get(ev.id)?.delete('read');
+      for (const c of core.commands.open()) if (aspect(c.op) === 'read' && c.ids.includes(ev.id)) moot.add(c.id);
+    }
     hear(ev);
   };
   const settled = (id: ThreadId) => !core.commands.open().some((c) => c.ids.includes(id));
@@ -95,6 +110,7 @@ function run(seed: number, split: boolean, habits: Habits, steps: number): void 
       const c = core.commands.get(id)!;
       if (c.state !== 'done' && c.state !== 'failed' && c.state !== 'cancelled') continue;
       live.delete(id);
+      if (moot.has(id)) continue;
       if (c.state === 'done') {
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
@@ -216,7 +232,14 @@ function run(seed: number, split: boolean, habits: Habits, steps: number): void 
       say(`show ${key}`);
       return core.show(key);
     }
-    if (k < 70) return say('rest'), core.rest();
+    if (k < 67) {
+      // Gmail's own Back button, on whatever its reader shows: reading is over.
+      const up = gmail.opened !== null;
+      say(`back in Gmail${up ? '' : ' (no email is up)'}`);
+      gmail.back();
+      if (up) expect(core.view.open, "Gmail's Back button ends the reading").toBeNull();
+      return;
+    }
     if (k < 78) return say('open'), core.open();
     if (k < 82) return say('close'), core.close();
     if (k < 88 && rows.length) {
@@ -271,25 +294,44 @@ function run(seed: number, split: boolean, habits: Habits, steps: number): void 
     expect(core.view.picked, 'the ticks stay').toEqual(was);
   }
 
+  /**
+   * The screen is Gmail's mailbox: every bundle's list, and every
+   * conversation in the inbox. `ordered`: the rows are in Gmail's order too.
+   * That only holds once the whole inbox was read: mail that came back to a
+   * page Gmail does not have on show is put where it was, and other mail
+   * may have moved past that place meanwhile. `but`: conversations Gmail
+   * has not let anyone know the truth of. True: where they are is known
+   * all the same, so they are in the inbox on screen if they are in Gmail's.
+   */
+  function screenIsGmail(when: string, ordered: boolean, but: ReadonlyMap<ThreadId, boolean> = new Map()): void {
+    for (const v of views) {
+      const left = (id: ThreadId) => (v === INBOX ? but.get(id) === false : but.has(id));
+      const text = (ids: ThreadId[]) => (ordered ? ids : ids.slice().sort()).filter((id) => !left(id)).join(' ');
+      const [ours, theirs] = [text(core.rows(v)), text(gmail.query(v).map((f) => f.id))];
+      if (ours !== theirs) throw new Error(`${when}: the list of ${v} is [${ours}], and Gmail's is [${theirs}]`);
+    }
+    for (const f of gmail.box.values()) {
+      if (but.get(f.id) === false) continue;
+      const s = core.facts(f.id);
+      if (f.inbox && !but.has(f.id)) expect(s && face(s), `${when}: ${f.id} shows as Gmail has it`).toEqual(face(f));
+      else expect(s?.inbox ?? false, `${when}: ${f.id} is ${f.inbox ? '' : 'not '}in the inbox`).toBe(f.inbox);
+    }
+  }
+
   /** Everything comes to rest: then the screen is Gmail's mailbox, and the mailbox is what the keys said. */
   function rest(): void {
     trace.push(`${sched.now} --- rest ---`);
     core.close();
     sched.drain();
+    expect(runner.idle(), 'everything comes to rest').toBe(true);
+    // Whatever Gmail gave a sign of is on the screen by itself: nobody had to ask for a refresh.
+    screenIsGmail('left alone', false, gmail.behind);
     runner.refresh();
     sched.drain();
     check();
     expect(runner.idle(), 'everything comes to rest').toBe(true);
     for (const c of fixed.keys()) expect(['done', 'failed', 'cancelled'], `#${c} is over`).toContain(core.commands.get(c)!.state);
-
-    for (const v of views) {
-      expect(core.rows(v), `the list of ${v} is Gmail's`).toEqual(gmail.query(v).map((f) => f.id));
-    }
-    for (const f of gmail.box.values()) {
-      const s = core.facts(f.id);
-      if (f.inbox) expect(s && face(s), `${f.id} shows as Gmail has it`).toEqual(face(f));
-      else expect(s?.inbox ?? false, `${f.id} is not in the inbox`).toBe(false);
-    }
+    screenIsGmail('after a refresh', true);
 
     // Gmail changed only what a command named.
     for (const d of gmail.did) {
@@ -307,7 +349,7 @@ function run(seed: number, split: boolean, habits: Habits, steps: number): void 
       else {
         const c = core.commands.get(e.cmd)!;
         // Done: all of it happened. Given up or taken back in time: only what Gmail did before that.
-        const ids = c.state === 'done' ? c.ids : gmail.did.filter((d) => d.cmd === c.id).flatMap((d) => d.ids);
+        const ids = c.state === 'done' && !moot.has(c.id) ? c.ids : gmail.did.filter((d) => d.cmd === c.id).flatMap((d) => d.ids);
         for (const id of ids) if (want.has(id)) want.set(id, applyOp(c.op, want.get(id)!));
       }
     }
@@ -337,23 +379,30 @@ function run(seed: number, split: boolean, habits: Habits, steps: number): void 
     rest();
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e);
-    throw new Error(`seed ${seed}${split ? ', right split' : ', no split'}: ${text}\n${trace.slice(-TAIL).join('\n')}`);
+    throw new Error(`seed ${seed}${paged ? `, ${page} rows to a page` : ', one page'}: ${text}\n${trace.slice(-TAIL).join('\n')}`);
   }
 }
 
 describe.runIf(ONE)('one run', () => {
-  it(`seed ${ONE}`, () => run(Number(ONE![0]), ONE!.includes('split'), ONE!.includes('calm') ? NO_HABITS : ALL_HABITS, 300));
+  it(`seed ${ONE}`, () => run(Number(ONE![0]), ONE!.includes('paged'), ONE!.includes('calm') ? NO_HABITS : ALL_HABITS, 300));
 });
 
+/** Lets the test runner breathe: a long sweep in one go keeps it from hearing of its own worker. */
+const breathe = (seed: number) => (seed % 50 ? undefined : new Promise<void>((done) => setImmediate(done)));
+
 describe.skipIf(ONE)('random keys against the model of Gmail', () => {
-  it(`Gmail on its best behaviour, ${SEEDS} runs`, { timeout: TIMEOUT }, () => {
-    for (let seed = FROM; seed < FROM + SEEDS; seed++) run(seed, seed % 2 === 0, NO_HABITS, 300);
+  it(`Gmail on its best behaviour, ${SEEDS} runs`, { timeout: TIMEOUT }, async () => {
+    for (let seed = FROM; seed < FROM + SEEDS; seed++) {
+      run(seed, seed % 2 === 0, NO_HABITS, 300);
+      await breathe(seed);
+    }
   });
 
-  it(`Gmail with every habit it has, ${SEEDS} runs in each reading mode`, { timeout: TIMEOUT }, () => {
+  it(`Gmail with every habit it has, ${SEEDS} runs with the inbox on one page and ${SEEDS} with it on several`, { timeout: TIMEOUT }, async () => {
     for (let seed = FROM; seed < FROM + SEEDS; seed++) {
       run(seed, false, ALL_HABITS, 300);
       run(seed, true, ALL_HABITS, 300);
+      await breathe(seed);
     }
   });
 

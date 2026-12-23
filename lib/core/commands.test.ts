@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mail } from '../sim/world';
-import { DEFAULT_GROUPING, inView, isBundleList } from './bundles';
+import { DEFAULT_GROUPING, inView } from './bundles';
 import { Commands, MAX_TRIES } from './commands';
 import { Mail } from './mail';
 import { INBOX, type Command, type Facts, type Op } from './types';
@@ -9,7 +9,7 @@ const ARCHIVE: Op = { type: 'archive' };
 const always = () => true;
 
 function setup(): { m: Mail; cs: Commands; rows: Facts[] } {
-  const m = new Mail((v, f) => inView(v, f, DEFAULT_GROUPING), isBundleList);
+  const m = new Mail((v, f) => inView(v, f, DEFAULT_GROUPING));
   const rows = [mail('t1', ['A']), mail('t2', ['A']), mail('t3')];
   m.observe(INBOX, m.tick(), rows, true);
   return { m, cs: new Commands(m), rows };
@@ -60,6 +60,14 @@ describe('a command', () => {
     expect(ids).toEqual([]);
     cs.skip(c);
     expect(c.state).toBe('done');
+  });
+  it('is told to Gmail all the same when Gmail was to make that change by itself and no look has shown that it did', () => {
+    const { m, cs } = setup();
+    // The key is pressed while the email is on its way to the reader, still unread on screen.
+    const c = cs.add({ type: 'read', on: true }, ['t1'])!;
+    // Gmail shows the email: it marks it read by itself, as a rule.
+    m.byGmail('t1', { type: 'read', on: true });
+    expect(cs.next(always)).toEqual([c, ['t1']]);
   });
 });
 
