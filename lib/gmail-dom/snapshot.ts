@@ -17,6 +17,7 @@ import { keepThemeVars } from './themeVars';
 import { dbg } from '../debug';
 import { columnGlide, columnPlace, rideGlide } from './splitGlide';
 import { afterGlide, glideAfter, glideOn, laidOut } from './rowGlide';
+import { chipLook, putChipOn, takeChipOff, type ChipLook } from './rowChips';
 import { signal } from '@preact/signals';
 
 /** Clones by thread id. Search views win over the inbox: their chips match what the bundle shows. */
@@ -199,6 +200,50 @@ export function cloneRow(row: HTMLElement): HTMLElement {
   return c;
 }
 
+/*
+ * Labels the user just put on or took off, by conversation. Gmail's own rows
+ * show it a moment later, or never where it keeps an old row in the page: a
+ * copy taken meanwhile gets the change too.
+ */
+const RELABEL_MS = 30_000;
+const relabelled = new Map<string, Map<string, { on: boolean; at: number }>>();
+/** Chips taken off: how they looked, for an Undo. */
+const chipLooks = new Map<string, ChipLook>();
+function lookOf(label: string): ChipLook | undefined {
+  for (const from of [fromSearch, fromInbox, fromHome, fromSaved, fromSavedHome]) for (const c of from.values()) {
+    const look = chipLook(c, label);
+    if (look) return look;
+  }
+  return chipLooks.get(label);
+}
+function setChip(row: HTMLElement, label: string, on: boolean, look = on ? lookOf(label) : undefined) {
+  if (!on) {
+    const was = chipLook(row, label);
+    if (!was) return;
+    chipLooks.set(label, was);
+    takeChipOff(row, label);
+  } else if (look) putChipOn(row, label, look); // a label seen on no row yet: its chip comes with Gmail's rows
+}
+/** A label put on or taken off: on every copy of these conversations, and on the one on screen. */
+export function relabelCopies(ids: string[], label: string, on: boolean) {
+  const look = on ? lookOf(label) : undefined;
+  for (const id of new Set(ids)) {
+    const list = relabelled.get(id) ?? new Map<string, { on: boolean; at: number }>();
+    relabelled.set(id, list.set(label, { on, at: Date.now() }));
+    for (const from of [fromSearch, fromInbox, fromHome, fromSaved, fromSavedHome]) {
+      const c = from.get(id);
+      if (c) setChip(c, label, on, look);
+    }
+    for (const r of overlay?.querySelectorAll<HTMLElement>('tr.zA') ?? []) if (rowId(r) === id) setChip(r, label, on, look);
+  }
+  rowCopiesTaken.value++;
+}
+function copyOf(row: HTMLElement, id: string): HTMLElement {
+  const c = cloneRow(row);
+  for (const [label, { on, at }] of relabelled.get(id) ?? []) if (Date.now() - at < RELABEL_MS) setChip(c, label, on);
+  return c;
+}
+
 /** Let the rows of an archive or refresh rise in, rather than just appear. */
 export function riseSnapshot() {
   overlay?.classList.add('rise');
@@ -231,7 +276,7 @@ export function capture(hash: string, search: boolean, ours = true): string[] | 
     const id = rowId(r);
     if (!id) continue;
     ids.push(id);
-    into.set(id, cloneRow(r));
+    into.set(id, copyOf(r, id));
   }
   viewIds.set(vkey(hash), ids);
   if (search) captureFrame(rows, ours);
@@ -266,7 +311,7 @@ export function snapshotHereOnce() {
   if (!c) return;
   for (const r of rows) {
     const id = rowId(r);
-    if (id) fromSearch.set(id, cloneRow(r));
+    if (id) fromSearch.set(id, copyOf(r, id));
   }
   const state = new Set(['zE', 'yO', 'x7', 'btb', 'aqw', 'gb-cursor']);
   const look = [...rows[0]!.classList].filter((k) => !state.has(k) && rows.every((r) => r.classList.contains(k)));
@@ -335,7 +380,7 @@ export function captureSoon(hash: string, search: boolean, ours = true) {
 function fromPage(id: string): HTMLElement | undefined {
   for (const r of document.querySelectorAll<HTMLElement>('div[role="main"]:not(#gb-snap) tr.zA')) {
     if (rowId(r) !== id || r.classList.contains('gbh-row')) continue;
-    const c = cloneRow(r);
+    const c = copyOf(r, id);
     fromInbox.set(id, c);
     return c;
   }
@@ -780,6 +825,8 @@ export function showSnapshot(
     all = all.filter((id) => was.has(id) || !!pick(id));
   }
   if (left.size) all = all.filter((id) => !left.has(id));
+  // Its label was taken off since View all was last on screen.
+  if (opts.viewAll && !opts.ids && key.startsWith('label:')) all = all.filter((id) => relabelled.get(id)?.get(key.slice('label:'.length))?.on !== false);
   const ids = all.slice(0, MAX_ROWS);
   const clones = ids.map(pick);
   // A gap in the middle would show a list that jumps on swap; better none at all.

@@ -62,8 +62,8 @@ function expect(a: Asked) {
  */
 const before = new Map<string, number>();
 const BEFORE_MS = 10000;
-/** It left for something done before the last thing: an Undo now is not about it. */
-export const leftBefore = (id: string) => Date.now() - (before.get(id) ?? -Infinity) < BEFORE_MS;
+/** It left for something done before the last thing (and after `since`): an Undo now is not about it. */
+export const leftBefore = (id: string, since = 0) => Date.now() - (before.get(id) ?? -Infinity) < BEFORE_MS && before.get(id)! >= since;
 /** The last thing asked was about other emails than this one: so is the offer that comes. */
 export const askedForOthers = (id: string) => !!asked?.ids.length && Date.now() - asked.at < BEFORE_MS && !asked.ids.includes(id);
 /** The last thing asked was undone. */
