@@ -5,6 +5,7 @@
  * rows below close up, and Gmail's own removal happens out of sight.
  */
 import { dbg } from '../debug';
+import { onPage } from './typing';
 import { sendPageKey } from '../probe/observe';
 import { coverToolbar, coverToolbarPlain, listScroller, listViewTop, noteBackIn } from '../gmail-dom/snapshot';
 import { listHash } from '../gmail-dom/hash';
@@ -608,7 +609,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     // cursor on now, to the row that takes its place (it carries the cursor
     // up with it), or up when it was the last.
     const a = document.activeElement;
-    const inList = !a || a === document.body || a === row || !!a.closest('div[role="main"]');
+    const inList = onPage(a) || a === row || !!a?.closest('div[role="main"]');
     if (moveCursor && row.classList.contains('btb') && inList) {
       stepCursor(below.length ? 1 : -1, 'active');
       // Gmail takes that j a moment later (15-40ms): a key in between found no
@@ -692,7 +693,7 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
   const moveOn = () => {
     const at = cursorOn();
     const a = document.activeElement;
-    if (!cursorLeaving.has(mine) || !at || (a && a !== document.body && !a.closest('div[role="main"]'))) return void cursorLeaving.delete(mine);
+    if (!cursorLeaving.has(mine) || !at || (a && !onPage(a) && !a.closest('div[role="main"]'))) return void cursorLeaving.delete(mine);
     const all = [...(at.parentElement?.children ?? [])];
     const below = all.slice(all.indexOf(at) + 1).some((r) => r.matches('tr.zA') && !isOut(r));
     stepCursor(below ? 1 : -1, 'active');

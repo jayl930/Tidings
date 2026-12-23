@@ -36,7 +36,7 @@ import { painted } from './afterPaint';
 import { isOut, rowsOut, untickLeaving } from './rowOut';
 import { openEmailRow } from '../gmail-dom/readMotion';
 import { noteInput } from './relabel';
-import { isTypingTarget } from './typing';
+import { isTypingTarget, onPage } from './typing';
 
 export type Check = 'on' | 'off' | 'some';
 export interface PickLabel {
@@ -500,7 +500,7 @@ function guardLateMenu(row: HTMLElement | null = null) {
     void closeGmailMenu().finally(() => {
       busy = false;
       // Its filter box had taken the focus from the row (l, Esc before the menu came).
-      if (row?.isConnected && row.dataset.gbOut === undefined && !picker.peek() && document.activeElement === document.body) row.focus({ preventScroll: true });
+      if (row?.isConnected && row.dataset.gbOut === undefined && !picker.peek() && onPage(document.activeElement)) row.focus({ preventScroll: true });
     });
   }, 40);
   const stop = () => {
@@ -1050,7 +1050,7 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
     await closeGmailMenu();
     if (cursorOn?.isConnected && cursorOn.matches(SEL.cursorRow.join(','))) {
       const a = document.activeElement;
-      if (!a || a === document.body || a === cursorOn || !!a.closest('div[role="main"]')) stepCursor(below ? 1 : -1, 'active');
+      if (onPage(a) || a === cursorOn || !!a?.closest('div[role="main"]')) stepCursor(below ? 1 : -1, 'active');
     }
     leaveGmailBox();
     guardLateMenu(letGo ? row : null);
@@ -1066,7 +1066,7 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
     // Opened from the bundles panel: back there, not to the row.
     if (returnTo?.isConnected && returnTo.closest('[data-gb-host]')) focusPanel();
     // Let go already: not taken back from where the user went since.
-    else if (!letGo || document.activeElement === document.body) {
+    else if (!letGo || onPage(document.activeElement)) {
       // Not a row on its way out (its label just went): the next l found nothing there.
       const here = (r: HTMLElement | null) => !!r?.isConnected && r.dataset.gbOut === undefined;
       const back = here(row) ? row : here(returnTo) ? returnTo : null;

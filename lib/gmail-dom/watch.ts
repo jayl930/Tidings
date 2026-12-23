@@ -88,6 +88,8 @@ export function inboxHasTabs(): boolean {
 
 /** Which bundle's search is on screen, if any. */
 let seen: { key: string; hash: string; at: number } | null = null;
+/** Every bundle's search shown so far, and its bundle. */
+const searched = new Map<string, string>();
 export function keyForHash(h = location.hash): string | null {
   // Gmail's Trash-and-Spam rerun is not the bundle: don't count it, and let
   // a click on the bundle run the real search again.
@@ -95,7 +97,9 @@ export function keyForHash(h = location.hash): string | null {
   const l = normHash(listHash(h));
   for (const b of bundles.value) {
     const bh = normHash(searchHash(b.query));
-    if (l === bh || l.startsWith(bh + '/p')) return (seen = { key: b.key, hash: l, at: Date.now() }).key;
+    if (l !== bh && !l.startsWith(bh + '/p')) continue;
+    searched.set(l, b.key);
+    return (seen = { key: b.key, hash: l, at: Date.now() }).key;
   }
   // The plain label search (a bookmark, or before missed mail was added) is still that bundle,
   // and so is its search with mail added by subject whose label was filled in since.
@@ -107,6 +111,10 @@ export function keyForHash(h = location.hash): string | null {
   // while its search is still on screen: it stays the active bundle until the
   // next list takes over, or the header blinked out for a few frames (QA 2026-12-12).
   if (seen && seen.hash === l && Date.now() - seen.at < 1500) return seen.key;
+  // Longer while Gmail's list still has an email our count missed: taken for no bundle, e on it only took
+  // its Inbox chip off, as on Home, and stayed on the empty list (QA 2026-12-23, Q310).
+  // (Also when a z led back to it.)
+  if (searched.has(l) && normHash(listHash(location.hash)) === l && visibleRows().some((r) => !isOut(r))) return searched.get(l)!;
   return null;
 }
 
@@ -716,7 +724,8 @@ const OUT_MS = 10000;
  * it for archived there: gone from every bundle, and from the inbox total,
  * until Gmail listed it again.
  */
-const outSinceLabel = (id: string) => wentOut(id, Math.min(OUT_MS, Date.now() - (labelledAt.get(id) ?? 0)));
+// (A row that leaves for its label can start a few ms after the label is noted: Gmail's Labels menu on an open email.)
+const outSinceLabel = (id: string) => wentOut(id, Math.min(OUT_MS, Date.now() - (labelledAt.get(id) ?? 0) - 150));
 function dropGone(rows: { id: string | null }[], key: string) {
   const now = new Set(rows.map((r) => r.id).filter((x): x is string => !!x));
   const gone = [...seenInView].filter((id) => !now.has(id));
@@ -741,7 +750,9 @@ function dropGone(rows: { id: string | null }[], key: string) {
   const goneSet = new Set(
     gone.filter((id) => {
       const r = byId.get(id);
-      return !r || inBundle(r, key);
+      // (No label lists some with a label, for a moment: archived there, their own bundle went on counting them
+      // and came up empty once it was its turn, QA 2026-12-23, Q310.)
+      return !r || inBundle(r, key) || outSinceLabel(id);
     }),
   );
   if (!goneSet.size) return;

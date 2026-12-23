@@ -7,6 +7,8 @@
  * An open email has a visible subject heading `h2.hP`.
  */
 import { dbg } from '../debug';
+import { onPage } from '../keys/typing';
+import { noSideScrollOpening } from './sideBars';
 import { PANE_DEFER_CLASS, SEL, isVisible, visibleRows } from './selectors';
 import { nudgeGmailLayout } from './layout';
 
@@ -238,6 +240,7 @@ export function noteUndo() {
 export function notePick(row?: Element | null) {
   pickedId = rowThreadId(row);
   pickAt = performance.now();
+  if (row && !emailOpen() && document.querySelector(SPLIT_PANE)) noSideScrollOpening(row.closest<HTMLElement>('div[role="main"]'));
   if (guardAt !== -Infinity) setGuard(false);
   // The email the user picked may take a while to come (Reply from the
   // right-click menu): with rows ticked, it is not Gmail's re-open (Q29).
@@ -488,7 +491,7 @@ export function closeReopened(send: () => void): boolean {
     // Gmail may have moved focus into the email: back to its cursor row, so the next key is the list's.
     setTimeout(() => {
       const a = document.activeElement as HTMLElement | null;
-      if (a && a !== document.body && !a.closest(SPLIT_PANE)) return;
+      if (a && !onPage(a) && !a.closest(SPLIT_PANE)) return;
       const row = visibleRows().find((r) => r.matches(SEL.cursorRow.join(',')));
       row?.focus({ preventScroll: true });
     }, 120);

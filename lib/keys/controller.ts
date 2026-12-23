@@ -19,10 +19,10 @@ import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
 import { labelRow, notePicks, onKeyForList, openLabelPicker, openLabelPickerAhead, pickedAhead, picker, pickerClosing, pickerDue, pickerNotDue, pickerShown, pickOnItsWay, type LabelPicks } from './labelPicker';
 import { isGoKey } from './goPrefix';
-import { isTypingTarget } from './typing';
+import { isTypingTarget, onPage } from './typing';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
 import { holdReaderFocus, installReaderHold } from './readerHold';
-import { archiveBundle, backToCleared, cancelPreview, deleteBundle, endPreview, moveOnFrom, moveOnFromOpen, moveOnOnceEmpty, noteListAction, previewClear, stayOnBundle, until, untickOnReturn } from './bundleArchive';
+import { archiveBundle, backToCleared, bundleHere, cancelPreview, deleteBundle, endPreview, moveOnFrom, moveOnFromOpen, moveOnIfNoneLeft, moveOnOnceEmpty, noteListAction, previewClear, stayOnBundle, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { backInWhenGmailAdds, bringBackAhead, cursorMovingOn, isOut, onRowsOwedDone, restoreRows, rowOut, rowsOut, rowsOwed, ticksOffFirst } from './rowOut';
 import { afterPaint } from './afterPaint';
@@ -45,7 +45,7 @@ import { UNDO_OFFER_MS, noteUndone, undoIsForLast, undoAskedAt, undoOnItsWay, un
 import { cursorTo, pressBox, stepCursor, stepOffLeaving } from '../gmail-dom/cursor';
 import { isTicked } from '../gmail-dom/quietTick';
 import { homeActive, homeCursorToTop, homeStep } from '../home/view';
-import { activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
+import { inboxRows, activeKey, bundles, expandPanel, focusPanel, heldView, keyLayerPaused, prefs, readerOpen, scanning, splitView, zone } from '../state';
 import type { Bundle } from '../bundles/group';
 
 /**
@@ -191,7 +191,7 @@ function targetRow(e: Event): HTMLElement | null {
   if (own && !isOut(own) && (own.matches(SEL.cursorRow.join(',')) || !cursorRow())) return own;
   // Focus can stay on a row that slid out (Gmail takes it away ~0.7s later):
   // the row for a key is then the one Gmail's cursor is on.
-  if (!own && t !== document.body && t !== document.documentElement) return null;
+  if (!own && !onPage(t)) return null;
   const row = ensureCursorRow();
   row?.focus({ preventScroll: true });
   return row;
@@ -253,6 +253,16 @@ function openCursorRow(target: 'active' | 'body') {
  */
 type Waiting = { key: string; code: string; keyCode: number };
 const waiting: Waiting[] = [];
+/*
+ * The bundle they were pressed on. e waiting for the next email, another bundle clicked at once,
+ * and it archived the first email there, one nobody had touched (QA 2026-12-23, Q311).
+ */
+let waitingOn: string | null = null;
+const bundleOnScreen = () => heldView.peek()?.key ?? keyForHash();
+function toWait(...keys: Waiting[]) {
+  if (!waiting.length) waitingOn = bundleOnScreen();
+  waiting.push(...keys);
+}
 const replays = new WeakSet<Event>();
 let waitTimer = 0;
 const ACTS = new Set(['e', 'd', 'l']);
@@ -320,10 +330,13 @@ function oneOut(row: HTMLElement, act: 'e' | 'd', early = false) {
     else sendPageKey('#', 'Digit3', 51, true, 'active');
   }, true, true, early);
   if (lastLeft(row)) moveOnOnceEmpty([row], leave);
-  else leave();
+  else {
+    leave();
+    moveOnIfNoneLeft();
+  }
 }
 /** In a bundle, and no other row of it stays. */
-const lastLeft = (row: Element) => prefs.peek().autoAdvance && bundles.peek().some((b) => b.key === activeKey.peek() && b.kind !== 'home') && !visibleRows().some((r) => r !== row && !isOut(r));
+const lastLeft = (row: Element) => prefs.peek().autoAdvance && !!bundleHere() && bundleHere()!.kind !== 'home' && !visibleRows().some((r) => r !== row && !isOut(r));
 
 /**
  * e again while the row before it is still leaving with Gmail's cursor: the next
@@ -349,7 +362,8 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   const closes = CLOSES.has(e.key);
   if (closes && !nextOnItsWay()) return false;
   const opens = OPENS.has(e.key);
-  if (opens && (emailOpen() || nextOnItsWay())) return false;
+  // (Behind e waiting for that email it waits too: it dropped the e, Q311.)
+  if (opens && !waiting.length && (emailOpen() || nextOnItsWay())) return false;
   const act = ACTS.has(e.key) || MARKS.has(e.key) || closes || opens;
   if (!act && !MOVES.has(e.key)) return false;
   // A move waits only behind keys already waiting, or a row leaving with the cursor:
@@ -371,7 +385,7 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return false;
   if (!act && !pick && !next && currentZone() !== 'list') return false;
   if (e.key === 'e' && !pick && !next && archiveAhead(e)) return true;
-  waiting.push({ key: e.key, code: e.code, keyCode: e.keyCode });
+  toWait({ key: e.key, code: e.code, keyCode: e.keyCode });
   if (e.key === 'l') pickerDue(() => (waiting.length = 0));
   dbg('key', e.key, next ? '→ waits for the next email' : '→ waits for Gmail cursor to move on');
   if (!waitTimer) waitForCursor(Date.now());
@@ -379,7 +393,7 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
 }
 
 onKeyForList((e) => {
-  waiting.push({ key: e.key, code: e.code, keyCode: e.keyCode });
+  toWait({ key: e.key, code: e.code, keyCode: e.keyCode });
   dbg('key', e.key, '→ waits for the label menu to go');
   if (!waitTimer) waitForCursor(Date.now());
 });
@@ -396,6 +410,11 @@ function waitForCursor(t0: number) {
   waitTimer = window.setTimeout(() => {
     waitTimer = 0;
     if (!waiting.length) return pickerNotDue();
+    if (bundleOnScreen() !== waitingOn) {
+      dbg('key', waiting.map((k) => k.key).join(' '), '→ given up, another bundle is on screen');
+      waiting.length = 0;
+      return pickerNotDue();
+    }
     if (nextOnItsWay() && Date.now() - t0 < 2600) return waitForCursor(t0);
     if (splitPane() && emailOpen() && !snapshotUp() && !picker.peek()) {
       const k = waiting.shift()!;
@@ -524,7 +543,7 @@ function describeTarget(e: Event): string {
  */
 function lastOfBundle(): Bundle | null {
   if (!prefs.peek().autoAdvance) return null;
-  const b = bundles.peek().find((x) => x.key === activeKey.peek());
+  const b = bundleHere();
   if (!b || b.kind === 'home') return null;
   return visibleRows().length === 1 ? b : null;
 }
@@ -911,7 +930,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open && visibleRows().length) {
       const t = e.composedPath()[0];
       const button = t instanceof Element ? t.closest('div[role="main"] [gh="tm"] [role="button"]') : null;
-      const nowhere = (t === document.body || t === document.documentElement) && !swapping() && !popupOpen();
+      const nowhere = onPage(t) && !swapping() && !popupOpen();
       if (nowhere || (button && button.getAttribute('aria-expanded') !== 'true')) {
         const down = e.key === 'ArrowDown';
         claim(nowhere ? 'list step from the page' : 'list step from the list toolbar');
@@ -981,7 +1000,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       // From the list, or from nowhere in particular (an empty result leaves
       // focus on the page body). Elsewhere, Gmail keeps its own ←.
       const t = e.composedPath()[0];
-      const fromPage = t === document.body || t === document.documentElement;
+      const fromPage = onPage(t);
       if (!fromPage && !(t instanceof Element && t.closest('div[role="main"]'))) return;
       claim('focus panel');
       expandPanel();
@@ -1018,7 +1037,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     // to its own sidebar, which slid out over the panel (Jay 2026-12-22, Q167).
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open && !visibleRows().length && !snapshotUp() && emptyListShown()) {
       const t = e.composedPath()[0];
-      if (t === document.body || t === document.documentElement || (t instanceof Element && t.closest('div[role="main"]'))) {
+      if (onPage(t) || (t instanceof Element && t.closest('div[role="main"]'))) {
         claim('empty list: on in the panel');
         expandPanel();
         focusPanel({ step });
@@ -1073,7 +1092,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   const ROW_KEYS = new Set(['e', 'd', '#']);
   /** Sent on as if pressed on Gmail's row now: our own part first, then Gmail's. */
   const AS_PRESSED = new Set([...ROW_KEYS, 'm', '!', '[', ']']);
-  type HeldKey = { key: string; code: string; keyCode: number; shift: boolean; bundle: string | null; on: string | null; act?: undefined };
+  type HeldKey = { key: string; code: string; keyCode: number; shift: boolean; bundle: string | null; on: string | null; act?: undefined; /** The e or d on the copy's last row it stands for. */ was?: Out };
   /** e, d on a row that left the copy at once: Gmail takes it out before its list shows. */
   /** Or labels picked there (Q204): they stay in its order, `leaves` when that takes it out of the list. */
   /** `more`: the other rows ticked with it, in one go, so they have one Undo. */
@@ -1105,7 +1124,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     let at = held.length - 1;
     while (at >= 0 && (moved(held[at]!) || isOpening(held[at]!) || held[at]!.act === 'tick' || held[at]!.act === 'star' || ('key' in held[at]! && 'xs'.includes((held[at] as HeldKey).key)))) at--;
     const last = held[at];
-    return last && isOutAct(last) && last.bundle === keyOnScreen() ? at : -1;
+    return last && (isOutAct(last) || ('was' in last && last.was)) && last.bundle === keyOnScreen() ? at : -1;
   };
   const onHold = (e: KeyboardEvent) => {
     // ← or Esc after an email was opened on the copy: it need not open (it did, and the panel had the keys).
@@ -1121,11 +1140,22 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     }
     const undo = e.key === 'z' && !e.shiftKey;
     // The copy is gone, the keys held on it are going to Gmail's list: this one after them.
-    if (late && !snapshotUp() && e.isTrusted && HOLD.has(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !isGoKey(e) && !viewerOpen() && !isTypingTarget(e) && !emailOpen()
+    if (late && !snapshotUp() && e.isTrusted && (HOLD.has(e.key) || (e.key === 'z' && !e.shiftKey)) && !e.ctrlKey && !e.metaKey && !e.altKey && !isGoKey(e) && !viewerOpen() && !isTypingTarget(e) && !emailOpen()
       && !(e.key === 'd' && !e.shiftKey && !keyOn('deleteRow')) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) {
       seen.add(e);
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (e.key === 'z') {
+        // For the last e or d: not sent yet, it never goes; else its Undo, once Gmail has it.
+        const at = late.map((k) => ROW_KEYS.has(k.key)).lastIndexOf(true);
+        if (at >= 0) late.splice(at);
+        else void until(() => !late, 2000).then(() => {
+          const z = new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', bubbles: true, cancelable: true, composed: true });
+          replays.add(z);
+          if (document.body.dispatchEvent(z)) sendPageKey('z', 'KeyZ', 90, false, 'body');
+        });
+        return dbg('key z → after the keys held before it');
+      }
       late.push({ key: e.key, code: e.code, keyCode: e.keyCode, shift: e.shiftKey, bundle: keyOnScreen(), on: null });
       return dbg('key', e.key, '→ after the keys held before it');
     }
@@ -1137,7 +1167,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const onScreen = keyOnScreen();
     // z after an e Gmail doesn't know of yet: that one never goes.
     const at = undo ? heldOut() : -1;
-    const last = held[at];
+    const last = undo && at < 0 && going.at(-1)?.bundle === onScreen ? going.pop() : at >= 0 ? ((held[at] as HeldKey).was ?? held[at]) : undefined;
     if (undo && !last) return;
     seen.add(e);
     e.preventDefault();
@@ -1244,13 +1274,23 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       clip('');
     }
   };
+  /** Those Gmail has not been asked for yet: z takes the last of them back. */
+  let going: Out[] = [];
   const leaveGmailsList = async (outs: Out[], cursor: string | null, opens = false) => {
     leaving = true;
     let clearing = false;
+    going = [...outs];
     try {
-      for (const [n, o] of outs.entries()) {
-        const rows = visibleRows().filter((r) => !isOut(r));
+      for (let o = going[0]; o; o = going[0]) {
+        // It stays in `going` while we wait for its row: z then is for this one. Not seen there, z undid
+        // the e before it in Gmail, another email (QA 2026-12-23, Q312).
+        // Gmail can be drawing its list again after the one before: blank for a moment, and this one
+        // was taken for gone, so its e was lost (QA 2026-12-23, Q309).
+        if (!visibleRows().length) await until(() => going[0] !== o || visibleRows().length > 0, 1500);
+        if (going[0] !== o) continue;
         if (o.more) {
+          going.shift();
+          const rows = visibleRows().filter((r) => !isOut(r));
           const all = rows.filter((r) => idsOf(o).includes(rowId(r) ?? ''));
           dbg('copy:', o.act, all.length, 'ticked in Gmail’s list');
           for (const r of rows) if (isTicked(r) !== all.includes(r)) pressBox(r);
@@ -1264,7 +1304,13 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
           await until(() => all.every((r) => !r.isConnected || r.style.display === 'none'), 900);
           continue;
         }
-        const row = rows.find((r) => rowId(r) === o.id);
+        const its = () => visibleRows().find((r) => rowId(r) === o.id && !isOut(r));
+        // Just back by z, Gmail's search can have it a moment later (d, z, e: the e was lost, Q309).
+        if (!its() && inboxRows.peek().some((r) => r.id === o.id)) await until(() => going[0] !== o || !!its() || keyOnScreen() !== o.bundle, 1500);
+        if (going[0] !== o) continue;
+        going.shift();
+        const rows = visibleRows().filter((r) => !isOut(r));
+        const row = its();
         if (!row) {
           dbg('copy: not in Gmail’s list any more', o.id);
           continue;
@@ -1274,14 +1320,14 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
           await labelRow(row, o.id, o.picks!, !!o.leaves);
           continue;
         }
-        if (rows.length === 1 && o.bundle === keyOnScreen()) {
+        if (rows.length === 1 && o.bundle === keyOnScreen() && !pendingKey()) {
           // The bundle's last one: as e there, once its list shows.
           clearing = true;
           const e = o.act === 'archive';
-          held.unshift({ key: e ? 'e' : '#', code: e ? 'KeyE' : 'Digit3', keyCode: e ? 69 : 51, shift: !e, bundle: o.bundle, on: o.id }, ...outs.slice(n + 1));
+          held.unshift({ key: e ? 'e' : '#', code: e ? 'KeyE' : 'Digit3', keyCode: e ? 69 : 51, shift: !e, bundle: o.bundle, on: o.id, was: o }, ...going.splice(0));
           return;
         }
-        if (opens && n === outs.length - 1 && o.clicked && !emailOpen() && (await outWhileOpen(row, o, rows))) return;
+        if (opens && !going.length && o.clicked && !emailOpen() && (await outWhileOpen(row, o, rows))) return;
         dbg('copy:', o.act, 'in Gmail’s list', o.id);
         noteListAction();
         cursorTo(rows, rows.indexOf(row));
@@ -1309,15 +1355,22 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   /** Rows that left the copy of `bundle`, whose list Gmail has now: they go first. True when there is nothing (more) to do. */
   const outsGone = (bundle: string | null): boolean => {
     if (leaving) return false;
+    // Another bundle is on screen now: its last one goes from the list, not as a clear.
+    if (keyOnScreen() !== bundle || pendingKey()) held = held.map((k) => ('was' in k && k.was && k.bundle === bundle ? k.was : k));
     // Up to the first key that is about something else; moves in between end where the copy's cursor is.
     const n = held.findIndex((k) => !isOutAct(k) && !isMove(k));
     const first = held.slice(0, n < 0 ? held.length : n);
     const outs = first.filter(isOutAct).filter((o) => o.bundle === bundle);
     if (!outs.length) return true;
+    // Its rows are ticked for a label fill: an archive in between took the label off for good.
+    if (fillingLabel()) return false;
     const next = n < 0 ? null : held[n]!;
     // What was done since on another bundle's copy waits for that list (2026-12-22, Q196: it was thrown away).
     held = [...first.filter((k) => 'bundle' in k && k.bundle !== bundle), ...held.slice(first.length)];
-    void leaveGmailsList(outs, next && 'on' in next ? next.on : snapshotCursor(), next?.act === 'open');
+    void leaveGmailsList(outs, next && 'on' in next ? next.on : snapshotCursor(), next?.act === 'open').then(() => {
+      // Its last one, with no copy up to go: nothing else sends the key (Q309).
+      if (held.length && !snapshotUp() && !pendingKey()) void replay();
+    });
     return false;
   };
   /** l on the copy: the picker now, on the row the copy's cursor is on once Gmail's list is in. */
@@ -1379,6 +1432,22 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const wait = pendingKey() || copy || undoWaits || undoing || !visibleRows().length ? held.filter((k) => isOutAct(k) || (!!copy && forCopy(k))) : [];
     const keys = held.filter((k) => !wait.includes(k));
     held = wait;
+    /*
+     * Another bundle picked before they went, and Gmail still has the list they were pressed on (a label
+     * fill held them): what they opened stays closed, their e and d go from that list. The e went on to the
+     * other bundle's first email (QA 2026-12-23, Q311).
+     */
+    const here = keyForHash();
+    if (keyOnScreen() !== here) {
+      const outs = keys.flatMap((k): Out[] => ('key' in k && ROW_KEYS.has(k.key) && k.on && k.bundle && k.bundle === here ? [k.was ?? { act: k.key === 'e' ? 'archive' : 'delete', id: k.on, bundle: k.bundle }] : []));
+      // (During a fill nothing goes to Gmail: it has the fill's rows ticked.)
+      if (outs.length || keys.some(isOpening) || fillingLabel()) {
+        dbg('held keys: another bundle is on screen,', outs.length, 'go to the list they were on');
+        held = [...outs, ...held];
+        if (!fillingLabel()) readSoon();
+        return;
+      }
+    }
     if (keys.length) dbg('replaying held keys', keys.map((k) => k.act ?? k.key).join(' '));
     for (const k of keys) {
       if (!visibleRows().length) return;
@@ -1399,6 +1468,11 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         if (k.act === 'open') return readingOn([...keys.slice(keys.indexOf(k) + 1), ...takeLate()]);
         continue;
       }
+      /*
+       * Gmail's list can have more than the copy had: a new email on top, and Gmail's cursor on
+       * that. → on the copy opened it, and the e after archived it (QA 2026-12-23, Q311).
+       */
+      if (k.on && !ROW_KEYS.has(k.key) && k === keys.find((x) => 'key' in x) && !(await cursorOnto(k.on)) && !isMove(k)) continue;
       if (AS_PRESSED.has(k.key)) {
         if (k.bundle !== keyOnScreen()) continue;
         await pressAgain(k);
@@ -1422,21 +1496,25 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   const readingOn = async (rest: (HeldKey | Pick | Out)[]) => {
     const more = rest.filter((k): k is HeldKey => 'key' in k && (MOVES.has(k.key) || ACTS.has(k.key)));
     if (!more.length || !(await until(emailOpen, 2500)) || !splitPane()) return;
-    waiting.push(...more.map(({ key, code, keyCode }) => ({ key, code, keyCode })));
+    toWait(...more.map(({ key, code, keyCode }) => ({ key, code, keyCode })));
     dbg('the email is open: the keys after it', more.map((k) => k.key).join(' '));
     if (!waitTimer) waitForCursor(Date.now());
+  };
+  /** Gmail's cursor onto the email the copy's was on. False when it is not in Gmail's list. */
+  const cursorOnto = async (id: string): Promise<boolean> => {
+    const rows = visibleRows().filter((r) => !isOut(r));
+    const to = rows.findIndex((r) => rowId(r) === id);
+    if (to < 0) return dbg('a held key: its email is not in the list', id), false;
+    if (rows[to]!.classList.contains('btb')) return true;
+    cursorTo(rows, to);
+    if (await until(() => rows[to]!.classList.contains('btb'), 300)) return true;
+    return dbg('a held key: the cursor did not get there', id), false;
   };
   /** e, d, #, m, !, [ or ] held on the copy: on Gmail's list as the user's own key, on the same email. */
   const pressAgain = async (k: HeldKey) => {
     // Pressed after another one: Gmail's cursor has to come to the next row first.
     await until(() => !cursorSettling(), k.on ? 300 : 1500);
-    if (ROW_KEYS.has(k.key) && k.on && !emailOpen() && !anyRowChecked()) {
-      const rows = visibleRows().filter((r) => !isOut(r));
-      const to = rows.findIndex((r) => rowId(r) === k.on);
-      if (to < 0) return dbg('key', k.key, '→ its email is not in the list', k.on);
-      if (!rows[to]!.classList.contains('btb')) cursorTo(rows, to);
-      if (!(await until(() => rows[to]!.classList.contains('btb'), 300))) return dbg('key', k.key, '→ the cursor did not get there');
-    }
+    if (ROW_KEYS.has(k.key) && k.on && !emailOpen() && !anyRowChecked() && !(await cursorOnto(k.on))) return;
     const ev = new KeyboardEvent('keydown', { key: k.key, code: k.code, shiftKey: k.shift, bubbles: true, cancelable: true, composed: true });
     replays.add(ev);
     // Claimed by us, or Gmail's own part (ticked rows): it takes only a key with a keyCode.
@@ -1452,7 +1530,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     return (undoWaits || undoing) && held.some((k) => isOutAct(k) && k.bundle === here) ? false : outsGone(here);
   });
   onRowsOwedDone(readSoon);
-  setOwes((key) => ((key === null || key === keyForHash()) && rowsOwed()) || held.some((k) => isOutAct(k) && k.bundle === (key ?? keyForHash())));
+  // (Also those on their way there now, and the last one's key: a bundle clicked in that moment lost them, Q309.)
+  const owed = (k: HeldKey | Pick | Out, key: string | null) => (isOutAct(k) || ('was' in k && !!k.was)) && k.bundle === key;
+  setOwes((key) => ((key === null || key === keyForHash()) && (rowsOwed() || leaving)) || held.some((k) => owed(k, key ?? keyForHash())));
   setBeforeSwap(() => {
     if (!outsGone(keyForHash())) return false;
     if (!ticking) {
@@ -1637,7 +1717,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     });
   };
   const onUndoKey = (e: KeyboardEvent) => {
-    if (e.key === 'z' && e.isTrusted && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !isTypingTarget(e)) {
+    if (e.key === 'z' && (e.isTrusted || replays.has(e)) && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !isTypingTarget(e)) {
       stayOnBundle();
       if (bringBackAhead()) {
         e.preventDefault();
@@ -1661,7 +1741,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
           // None came: the one on screen is for something before it, never that one.
           // Nor for something done since: z, another bundle at once (Gmail then never
           // offers it) and an e there, and z took that e back 2s later (QA 2026-12-22, Q245).
-          if ((offered && !(await until(offered, UNDO_OFFER_MS))) || undoAskedAt() !== about || !undoToast() || labelToastHidden()) {
+          // (A fill's toast just before it lets go of the look a moment after this one came.)
+          if ((offered && !(await until(offered, UNDO_OFFER_MS))) || undoAskedAt() !== about || !undoToast() || !(await until(() => !labelToastHidden(), 300))) {
             early?.done(false);
             return dbg('undo: Gmail offers no Undo, nothing put back');
           }
@@ -1773,6 +1854,28 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const when = menu?.querySelector('[role="menuitem"].J-N-JT');
     if (when) snoozePicked(when);
   };
+  /*
+   * The same while another email is read in the right split: that one stays, and the row leaves at once
+   * as with its own button. It stood there ~2s, then it was gone with no motion (live 2026-12-23, Q314).
+   */
+  let menuRow: { row: HTMLElement; at: number } | null = null;
+  const onRowMenu = (e: MouseEvent) => {
+    const row = e.isTrusted && e.target instanceof Element ? e.target.closest<HTMLElement>('div[role="main"] tr.zA') : null;
+    menuRow = row && !row.closest('#gb-snap') ? { row, at: performance.now() } : null;
+  };
+  const menuRowOut = (what: string) => {
+    const row = menuRow && performance.now() - menuRow.at < 60_000 ? menuRow.row : null;
+    menuRow = null;
+    if (!row?.isConnected || isOut(row) || !splitPane() || !archiveRemovesRow() || inTrashOrSpam()) return;
+    // The open one: Gmail goes on from it itself. Several ticked: all of them go.
+    const ticked = visibleRows().filter((r) => !isOut(r) && isTicked(r));
+    const rows = ticked.includes(row) ? ticked : [row];
+    if (rows.some((r) => rowId(r) === openThreadId())) return;
+    if (rows.length >= visibleRows().filter((r) => !isOut(r)).length) return moveOnOnceEmpty(rows);
+    for (const r of rows) noteRowButton(rowId(r));
+    dbg('row menu', what, 'while reading →', rows.length, 'row slides out');
+    rowsOut(rows);
+  };
   const onRowButton = (e: MouseEvent) => {
     if (!e.isTrusted || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const t = e.target instanceof Element ? e.target : null;
@@ -1846,6 +1949,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const item = t?.closest('[role="menuitem"]');
     const icon = item?.getAttribute('aria-disabled') === 'true' ? null : item?.querySelector('.aDD, .aDF');
     if (icon) noteListAction();
+    if (icon && emailOpen()) return menuRowOut(icon.classList.contains('aDD') ? 'archive' : 'delete');
     if (icon) return tickedOut('menu ' + (icon.classList.contains('aDD') ? 'archive' : 'delete'));
     // Mute, in the right-click menu (icon .aDE.s1) or the list toolbar's More
     // menu (icon .vObQUe): out of the inbox as Archive (live 2026-12-18, Q40).
@@ -1913,6 +2017,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     tickedOut('menu ' + how + ', ' + label + ' off');
   };
   document.addEventListener('click', onRowButton, true);
+  document.addEventListener('contextmenu', onRowMenu, true);
   document.addEventListener('mouseup', onSnoozeUp, true);
   document.addEventListener('mouseup', onLabelNameUp, true);
   window.addEventListener('keydown', onSnoozeKey, true);
@@ -1941,6 +2046,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     window.removeEventListener('keydown', onUndoKey, true);
     document.removeEventListener('click', onUndoClick, true);
     document.removeEventListener('click', onRowButton, true);
+    document.removeEventListener('contextmenu', onRowMenu, true);
     document.removeEventListener('mouseup', onSnoozeUp, true);
     document.removeEventListener('mouseup', onLabelNameUp, true);
     window.removeEventListener('keydown', onSnoozeKey, true);

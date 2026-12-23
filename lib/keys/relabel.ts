@@ -22,12 +22,12 @@
  * nowhere. Keys pressed meanwhile wait and then run (lib/keys/controller).
  */
 import type { IncludedThread } from '../bundles/group';
-import { cancelPending, flushPending, pauseNav, pendingKey } from '../gmail-dom/nav';
+import { cancelPending, flushPending, owesHere, pauseNav, pendingKey } from '../gmail-dom/nav';
 import { emailOpen } from '../gmail-dom/reader';
-import { undoOffered } from '../gmail-dom/undoOffer';
+import { noteOwnUndo, undoOffered } from '../gmail-dom/undoOffer';
 import { visibleRows } from '../gmail-dom/selectors';
 import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom/snapshot';
-import { isInboxView, labelFillSafe, labelsChangedSince, listHash, listLoading } from '../gmail-dom/watch';
+import { isInboxView, labelFillSafe, labelsChangedSince, listHash, listLoading, readSoon } from '../gmail-dom/watch';
 import { syncHome } from '../home/view';
 import { closeGmailMenu, sendMenuL } from './labelPicker';
 import { activeKey, allKey, heldView, scanning, shownKey } from '../state';
@@ -207,6 +207,17 @@ async function closeMenu() {
   await closeGmailMenu();
 }
 
+/*
+ * Gmail's Undo on offer as it was last asked to change the label. The fill's own offer can come after the
+ * fill: an e right then took it for its own, and the z after it was dropped (QA 2026-12-23, Q309).
+ */
+let offerBefore: Element | null = null;
+const undoLink = () => document.getElementById('link_undo');
+const change = (item: HTMLElement) => {
+  offerBefore = undoLink();
+  press(item);
+};
+
 /** Set the label on the ticked rows to on or off. Gmail applies a click at once. */
 async function setLabel(label: string, on: boolean): Promise<boolean> {
   const item = await openMenuItem(label);
@@ -215,7 +226,7 @@ async function setLabel(label: string, on: boolean): Promise<boolean> {
     return false;
   }
   const isOn = item.getAttribute('aria-checked') === 'true';
-  if (isOn !== on) press(item);
+  if (isOn !== on) change(item);
   await wait(250);
   await closeMenu();
   // Read it back from a fresh menu.
@@ -242,7 +253,7 @@ async function swapLabel(label: string): Promise<{ removed: boolean; ok: boolean
   shieldOn(true);
   try {
     if (state() === 'true') {
-      press(item);
+      change(item);
       removed = true;
       // Off in the menu, or the menu closed with the click.
       await until(() => state() !== 'true', 1500);
@@ -251,7 +262,7 @@ async function swapLabel(label: string): Promise<{ removed: boolean; ok: boolean
     let again: HTMLElement | null = menuItem(label) ?? null;
     if (!again) again = await openMenuItem(label);
     if (again && again.getAttribute('aria-checked') !== 'true') {
-      press(again);
+      change(again);
       removed = true;
       await until(() => state() !== 'false', 1500);
     }
@@ -360,7 +371,8 @@ async function fillSome(label: string, threads: IncludedThread[]): Promise<boole
     if (pendingKey()) {
       // Gmail goes there now.
       frozen = false;
-      flushPending();
+      // (After what left this list's copy: the next read sends that, then goes.)
+      if (!owesHere()) flushPending();
     }
     if (frozen) {
       // Gmail's list under the copy is the same one: it takes over.
@@ -368,11 +380,13 @@ async function fillSome(label: string, threads: IncludedThread[]): Promise<boole
       heldView.value = null;
       dropSnapshot(true);
     }
+    if (removed && undoLink() === offerBefore) noteOwnUndo();
     quietToastAfter();
     document.body.classList.remove(QUIET);
     filling = false;
     fillEnded();
     scanning.value = false;
+    if (moved && !away) readSoon();
     // Gone elsewhere since: that was what they wanted last.
     if (moved) kept = null;
     clickKept();

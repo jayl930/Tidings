@@ -5,16 +5,18 @@
  * Home is never archived this way: it is the to-do list, not inbox mail.
  */
 import { advanceOrder, type Bundle } from '../bundles/group';
-import { go, searchedAgain, searchHash } from '../gmail-dom/nav';
+import { go, owesHere, pendingKey, searchedAgain, searchHash } from '../gmail-dom/nav';
 import { undoOnItsWay } from '../gmail-dom/undoOffer';
 import { emailOpen } from '../gmail-dom/reader';
 import { visibleRows } from '../gmail-dom/selectors';
-import { isInboxView, keyForHash, listLoading, markArchived, noteGoingEmpty, noteListActionAt, undoToast } from '../gmail-dom/watch';
+import { emptyListShown, isInboxView, keyForHash, listLoading, markArchived, noteGoingEmpty, noteListActionAt, undoToast } from '../gmail-dom/watch';
 import { readVisibleRows } from '../gmail-dom/rows';
 import { sendPageKey } from '../probe/observe';
 import { holdToolbarUntil, isOut, justLeft, rowsOut as slideOut } from './rowOut';
 import { activeKey, bundles, heldView, inboxRows, leaving, prefs } from '../state';
+import { effect } from '@preact/signals';
 import { dbg } from '../debug';
+import { onPage } from './typing';
 import { dropSnapshot, onSwap, riseSnapshot, settleSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 
 export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -206,12 +208,17 @@ export function backToCleared(): boolean {
   if (!a || Date.now() - a.at > 30_000) return false;
   const here = activeKey.peek();
   if (a.to ? here !== a.to : !isInboxView()) return false;
+  // Nor once they acted there, or picked another: that was lost (e, z, e on the next bundle, QA 2026-12-23, Q309).
+  if (pendingKey() || owesHere()) return false;
+  wentBack++;
   dbg('undo: back to the bundle cleared', a.from.key);
   go(searchHash(a.from.query));
   if (snapshotUp()) riseSnapshot();
   for (const fn of backListeners) fn(a.from.key);
   return true;
 }
+/** Counts those: a clear waiting for the bundle it went on to need not wait. */
+let wentBack = 0;
 let untickTimer: ReturnType<typeof setInterval> | undefined;
 
 /**
@@ -347,10 +354,26 @@ export function moveOnFrom(b: Bundle, order = bundles.peek().map((x) => x.key)) 
   // Focus went with the last row: on to Gmail's cursor in the new list, or the next ↓ is Gmail's (its sidebar).
   const there = () => (next ? activeKey.peek() === next.key : isInboxView());
   void until(() => there() && !listLoading() && visibleRows().length > 0, 4000).then((ok) => {
-    if (!ok || !there() || emailOpen() || document.activeElement !== document.body) return;
+    if (!ok || !there() || emailOpen() || !onPage(document.activeElement)) return;
     const rows = visibleRows();
     (rows.find((r) => r.classList.contains('btb')) ?? rows[0])?.focus({ preventScroll: true });
   });
+}
+
+/*
+ * The bundle on screen. Its last counted email gone, it leaves the panel, while Gmail's list can still show one
+ * more (No label: an email with a label on some of its messages). e on that one stayed on Gmail's empty list,
+ * nothing lit (QA 2026-12-23, Q310).
+ */
+const wasHere = new Map<string, Bundle>();
+effect(() => {
+  const b = bundles.value.find((x) => x.key === activeKey.value);
+  if (b) wasHere.set(b.key, b);
+});
+export function bundleHere(): Bundle | undefined {
+  const key = activeKey.peek();
+  const was = key ? wasHere.get(key) : undefined;
+  return bundles.peek().find((x) => x.key === key) ?? (was && { ...was, total: 0, unread: 0 });
 }
 
 /**
@@ -361,7 +384,7 @@ export function moveOnFrom(b: Bundle, order = bundles.peek().map((x) => x.key)) 
  * (Jay 2026-12-22, Q167). Null when there is nothing to move on from.
  */
 export function emptying(rows: number): (() => void) | null {
-  const b = bundles.peek().find((x) => x.key === activeKey.peek());
+  const b = bundleHere();
   // Those on their way out already go too (e e on the last two: the second was not seen as the last, Q296).
   const all = visibleRows(), out = all.filter((r) => isOut(r)).length;
   const left = new Set(justLeft());
@@ -381,6 +404,24 @@ let movingOn = 0;
 export function stayOnBundle() {
   movingOn++;
   noteGoingEmpty(null);
+}
+
+/**
+ * e or d on one of several, and the others left Gmail's list by themselves (No label, a label just
+ * filled in on the other one): we stood on the empty list, nothing lit (QA 2026-12-23, Q310).
+ */
+export function moveOnIfNoneLeft() {
+  const b = bundleHere();
+  if (!prefs.peek().autoAdvance || !b || b.kind === 'home') return;
+  const order = bundles.peek().map((x) => x.key);
+  const hash = location.hash;
+  const mine = movingOn;
+  const look = (n: number) => {
+    if (mine !== movingOn || location.hash !== hash || pendingKey()) return;
+    if (!emailOpen() && !snapshotUp() && !listLoading() && !visibleRows().length && emptyListShown()) return moveOnFrom(b, order);
+    if (n < 3) setTimeout(() => look(n + 1), 900);
+  };
+  setTimeout(() => look(0), 900);
 }
 
 /** The rows' conversations, as Gmail names them. */
@@ -544,9 +585,12 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
       go(target ? searchHash(target.query) : '#inbox');
       const snap = snapshotUp();
       if (snap) handOffToSnapshot();
+      const back = wentBack;
       // Keep the old list hidden until the next one is on screen.
-      await until(() => !listLoading() && (target ? activeKey.peek() === target.key : true) && visibleRows().length > 0, 3000);
+      await until(() => back !== wentBack || !listLoading() && (target ? activeKey.peek() === target.key : true) && visibleRows().length > 0, 3000);
       if (snap) {
+        // Undone: the copy of the bundle cleared is up, and goes by itself. (Waited out, an e there meanwhile did not move on, Q310.)
+        if (back !== wentBack && snapshotUp()) return { archived: n - left, more: n >= 50, next };
         endHandOff();
         return { archived: n - left, more: n >= 50, next };
       }
