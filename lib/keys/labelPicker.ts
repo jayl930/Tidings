@@ -956,12 +956,13 @@ async function apply(name: string, want: Check, ids = targetIds, own?: Tick): Pr
     const btn = applyButton();
     if (btn) press(btn);
     ok = await until(() => !menuOpen(), 1200);
+    // Told before the wait: a row that left the list meanwhile was no longer known, and No label missed the email (#362).
+    if (ok && want !== 'some') noteLabelChange(ids, name, want === 'on');
     if (ok && want !== 'some' && !CATEGORIES.has(name)) {
       if (!(await until(() => gmailShows(ids, name, want === 'on', toastBefore), SHOWS_MS))) dbg('label picker: Gmail does not show the label yet', name);
       // Back meanwhile, for the email just labelled: never the next one's menu. (Escape leaves that one there: 0.6s for nothing.)
       if (menuOpen()) hideGmailMenu();
     }
-    if (ok && want !== 'some') noteLabelChange(ids, name, want === 'on');
   }
   if (ok) sent.set(name, want);
   dbg('label picker', name, want, ok ? 'done' : 'FAILED');
