@@ -21,6 +21,25 @@ const EASE = 'cubic-bezier(.2,0,0,1)';
 let running: Animation[] = [];
 let backed: HTMLElement | null = null;
 let raised: HTMLElement | null = null;
+let held: (() => void)[] = [];
+
+/*
+ * The email starts 16px to the right of its place: a box around it that can
+ * scroll got a sideways scrollbar for as long as it slid. That took 15px of
+ * the list's height, and a list scrolled to its end moved by them once the
+ * scrollbar went (live 2026-12-23, 1.0.426).
+ */
+function noSideScroll(els: HTMLElement[]) {
+  const boxes = new Set<HTMLElement>();
+  for (const el of els) for (let n = el.parentElement; n && n !== document.body && !boxes.has(n); n = n.parentElement) boxes.add(n);
+  const open = [...boxes].filter((n) => /auto|scroll/.test(getComputedStyle(n).overflowX));
+  for (const n of open) {
+    const was = n.style.getPropertyValue('overflow-x');
+    const prio = n.style.getPropertyPriority('overflow-x');
+    n.style.setProperty('overflow-x', 'hidden', 'important');
+    held.push(() => (was ? n.style.setProperty('overflow-x', was, prio) : n.style.removeProperty('overflow-x')));
+  }
+}
 
 function stop() {
   for (const a of running) a.cancel();
@@ -29,6 +48,8 @@ function stop() {
   backed = null;
   raised?.style.removeProperty('z-index');
   raised = null;
+  for (const back of held) back();
+  held = [];
 }
 
 /** Gmail's column on its way: what stands on it, outside of it, moves along on this (snapshot's copy of the list). */
@@ -114,7 +135,9 @@ export function glideSplit(slot: HTMLElement, from: number, to: number, pane: HT
       const into: KeyframeAnimationOptions = { duration: GLIDE_MS, delay: 60, easing: EASE, fill: 'backwards' };
       running.push(pane.animate([{ opacity: 0, transform: 'translateX(16px)' }, { opacity: 1, transform: 'none' }], into));
       // The email's actions, which stand outside the pane, with it: alone they drifted 16px against it (live 2026-12-22, Q180).
-      for (const a of actsOverEmailNow()) running.push(a.animate([{ opacity: 0, translate: '16px 0' }, { opacity: 1, translate: '0 0' }], into));
+      const acts = actsOverEmailNow();
+      noSideScroll([pane, ...acts]);
+      for (const a of acts) running.push(a.animate([{ opacity: 0, translate: '16px 0' }, { opacity: 1, translate: '0 0' }], into));
     }
   }
   // Unfold: the panel in front (the slot is position: relative), Gmail's list
