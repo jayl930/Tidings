@@ -9,7 +9,7 @@ import { qa, visibleRows } from './selectors';
 import { closeReopened, noteClose, notePick, outSinceUndo, wentOut, emailOpen, shownEmailPane, healPaneHeight, holdReader, holdReaderFor, paneHoldsEmail, readerHeldLong, releaseReaderHold, readerRoot, splitPane, syncEmptyPane, unwantedReopen, watchPicks, watchSelection } from './reader';
 import { cursorJumping, cursorTo } from './cursor';
 import { sendPageKey } from '../probe/observe';
-import { markReadOnOpen } from './markRead';
+import { markReadOnOpen, toastIsOurMark } from './markRead';
 import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { stillHome, trackHomeFacts } from '../home/homeCount';
@@ -518,6 +518,7 @@ function read() {
   }
   // Reading in the right split: the list stands beside the email, and Gmail redraws it there too.
   if (ready && rowsVisible && open && key && splitPane()) noteListDrift(listHash());
+  if (rowsVisible && open && splitPane()) noteRead();
   noteKeptEmail(listHash(), emailOpen() && !!splitPane(), ready && rowsVisible);
 }
 
@@ -1364,6 +1365,19 @@ export function restoreDropped(): string[] {
   return all;
 }
 
+/** Read in the right split: our records of the inbox follow the rows beside the email, which are taken in only once it closes (Q300). */
+function noteRead() {
+  const now = new Map(readVisibleRows().map((r) => [r.id, r.unread]));
+  let changed = false;
+  const next = inboxRows.peek().map((r) => {
+    const unread = r.id ? now.get(r.id) : undefined;
+    if (unread === undefined || unread === r.unread) return r;
+    changed = true;
+    return { ...r, unread };
+  });
+  if (changed) inboxRows.value = next;
+}
+
 /*
  * Every row in an in:inbox search is inbox mail. Add any we don't know
  * (new mail, or mail back from Undo) so its bundle shows without a trip to
@@ -1676,8 +1690,10 @@ function trackOpenEmail() {
    * Not a label change on it (the picker taking the bundle's label off): the
    * email stays in the inbox. Taken for an archive, z's search swapping the
    * pane within 2.5s counted it gone, and the bundle lost it for good (QA Q82).
+   * Nor "marked as read", ours on opening it: on to another bundle and back, it was
+   * missing from its bundle's copy for ~0.6s (live 2026-12-23, 3 of 3, Q301).
    */
-  if (toast && toast !== toastShown && shownOpen && inputSeq !== undoneSeq && !askedForOthers(shownOpen) && !labelChangedJustNow(shownOpen)) pendingDrop = { id: shownOpen, at: Date.now(), seq: inputSeq };
+  if (toast && toast !== toastShown && shownOpen && inputSeq !== undoneSeq && !askedForOthers(shownOpen) && !labelChangedJustNow(shownOpen) && !toastIsOurMark(2500)) pendingDrop = { id: shownOpen, at: Date.now(), seq: inputSeq };
   toastShown = toast;
   if (pendingDrop && (Date.now() - pendingDrop.at > 2500 || inputSeq !== pendingDrop.seq)) pendingDrop = null;
   if (pendingDrop && now !== pendingDrop.id) {

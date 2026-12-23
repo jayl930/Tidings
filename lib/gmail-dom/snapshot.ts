@@ -19,6 +19,7 @@ import { columnGlide, columnPlace, rideGlide } from './splitGlide';
 import { afterGlide, glideAfter, glideOn, laidOut } from './rowGlide';
 import { chipLook, putChipOn, takeChipOff, type ChipLook } from './rowChips';
 import { signal } from '@preact/signals';
+import { droppedRow } from './watch';
 
 /** Clones by thread id. Search views win over the inbox: their chips match what the bundle shows. */
 const fromSearch = new Map<string, HTMLElement>();
@@ -590,6 +591,8 @@ let target: string | null = null;
 let shownAt = 0;
 /** Gmail's list may not replace the snapshot before this (a row's return motion is still playing). */
 let keepUntil = 0;
+/** The copy's first frame, 0 before it. */
+let drawnAt = 0;
 
 /*
  * Undo brought conversations back that Gmail's search list won't show until
@@ -813,7 +816,9 @@ export function showSnapshot(
   // View all: what it showed last time, or at first the bundle's inbox mail
   // (Gmail adds the archived ones when its list comes, QA 2026-12-12).
   let all = opts.ids ?? ((opts.viewAll && viewIds.get(vkey(hash))) || idsFor(key, hash));
-  const pick = (id: string) => (key === HOME_KEY && homeSectionsOn() ? fromHome.get(id) ?? savedCopy(id, fromSavedHome) : fromSearch.get(id) ?? fromInbox.get(id) ?? fromPage(id) ?? savedCopy(id));
+  const copy = (id: string) => (key === HOME_KEY && homeSectionsOn() ? fromHome.get(id) ?? fromSavedHome.get(id) : fromSearch.get(id) ?? fromInbox.get(id) ?? fromPage(id) ?? fromSaved.get(id));
+  const unread = new Map(inboxRows.peek().map((r) => [r.id, r.unread]));
+  const pick = (id: string) => readLook(copy(id), unread.get(id) ?? droppedRow(id)?.unread); // z shows it before Undo has it back in the inbox
   // A conversation the inbox files under the label that the bundle's own
   // search left out last time (Gmail matches labels per email): it has no
   // copy and isn't in Gmail's list either. As a gap it kept the bundle from
@@ -1035,6 +1040,14 @@ export function showSnapshot(
   bar = newBar;
   barFrom = liveBar ? mainAt?.rest : toolbar?.mainLeft;
   overlay = root;
+  drawnAt = 0;
+  const made = performance.now();
+  requestAnimationFrame(() => {
+    if (overlay !== root) return;
+    drawnAt = performance.now();
+    // Its motion starts with this frame, not when it was made: Gmail holds the page up ~0.1-0.3s right after (Q299).
+    if (keepUntil) keepUntil += Math.round(drawnAt - made);
+  });
   narrow = once ? { root, boxes, frame } : null;
   startCopyWheel();
   followMain(root, frame);
@@ -1206,8 +1219,7 @@ export function pickOnSnapshot(id: string | null, act: 'open' | 'tick' | 'star' 
   if (!row) return;
   if (act === 'read') {
     // Its envelope button: Gmail's cursor stays where it is.
-    const unread = row.classList.toggle('zE');
-    return void row.classList.toggle('yO', !unread);
+    return readClasses(row, !row.classList.contains('zE'));
   }
   for (const r of rows) r.classList.toggle('btb', r === row);
   if (act === 'tick') {
@@ -1378,8 +1390,17 @@ export function dropSnapshot(swapped = true) {
   for (const fn of swapListeners) fn();
 }
 
-/** Where each row of the copy stood on screen. */
+/**
+ * Where each row of the copy stands on screen now. With the page held up (Gmail drawing its
+ * list), a motion runs on beside it while the page still reads its last frame: rows long in
+ * place read 25px higher, and glided there a second time at the swap (z while reading, Q299).
+ */
 function shownTops(snap: HTMLElement): Map<string, number> {
+  for (const a of snap.getAnimations({ subtree: true })) {
+    // Not heard of its start yet: the copy's first frame.
+    const since = typeof a.startTime === 'number' ? a.startTime : drawnAt;
+    if (a.playState === 'running' && since) a.currentTime = performance.now() - since;
+  }
   const m = new Map<string, number>();
   for (const r of snap.querySelectorAll<HTMLElement>('tr.zA')) {
     const id = rowId(r);
@@ -1481,15 +1502,26 @@ export function noteFrame() {
 }
 
 
-/** A saved copy, its read look as the inbox has it now (it may have been read since). */
-function savedCopy(id: string, from = fromSaved): HTMLElement | undefined {
-  const c = from.get(id);
-  if (!c) return undefined;
-  const r = inboxRows.peek().find((x) => x.id === id);
-  if (r) {
-    c.classList.toggle('zE', r.unread);
-    c.classList.toggle('yO', !r.unread);
+/**
+ * Read or unread as the inbox has it now: it may have been read since the copy was taken. A copy
+ * is taken only with no email open, so one read in the right split was bold again for a moment,
+ * back from Undo or in its bundle after another one (film, QA 2026-12-23, Q300).
+ */
+function readClasses(r: Element, unread: boolean) {
+  if (r.classList.contains('zE') === unread) return;
+  r.classList.toggle('zE', unread);
+  r.classList.toggle('yO', !unread);
+  // The bold itself is on what is in it: sender, subject, date (verified live 2026-12-23).
+  for (const el of r.querySelectorAll('.zF, .yP')) {
+    el.classList.toggle('zF', unread);
+    el.classList.toggle('yP', !unread);
   }
+  for (const el of r.querySelectorAll('.bog > span')) el.classList.toggle('bqe', unread);
+  for (const el of r.querySelectorAll('td.xW > span > span')) el.classList.toggle('bq3', unread);
+}
+function readLook(c: HTMLElement | undefined, unread: boolean | undefined): HTMLElement | undefined {
+  if (!c || unread === undefined) return c;
+  readClasses(c, unread);
   return c;
 }
 

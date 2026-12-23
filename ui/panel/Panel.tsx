@@ -497,6 +497,8 @@ export function Panel() {
       const d = by - pulled;
       if (!d) return;
       const going = glides.current.get(el);
+      // Where it shows now, not at the page's last frame (Q299).
+      if (going?.playState === 'running' && typeof going.startTime === 'number') going.currentTime = performance.now() - going.startTime;
       const at = going?.playState === 'running' ? new DOMMatrix(getComputedStyle(el).transform).m42 : 0;
       const to = el.animate([{ transform: `translateY(${d + at}px)` }, { transform: 'none' }], { duration: wait ? 250 : 220, delay: wait, easing: 'cubic-bezier(.2,0,0,1)', fill: 'backwards' });
       glides.current.set(el, to);
