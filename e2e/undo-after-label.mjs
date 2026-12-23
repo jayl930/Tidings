@@ -56,6 +56,7 @@ async function run(name, { act, gap, empty }) {
   const back = await state();
   console.log(name, JSON.stringify({ before, gone, back }));
   if (empty && before.rows.split(' ').length !== 1) console.log(`FAIL ${name}: test did not reach the case (No label should hold one mail)`);
+  if (!empty && before.none !== '2') console.log(`FAIL ${name}: the email without its label is not in No label (${before.none}, not 2)`);
   if (JSON.stringify(back) !== JSON.stringify(before)) console.log(`FAIL ${name}: z should bring back what was there`);
   await ctx.close();
 }
