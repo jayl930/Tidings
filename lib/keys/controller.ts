@@ -1143,11 +1143,14 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   const outWhileOpen = async (row: HTMLElement, o: Out, rows: HTMLElement[]): Promise<boolean> => {
     dbg('copy: opened in Gmail first, then', o.act, o.id);
     // No email in it, it can have no height yet: not what splitPane finds.
-    const pane = document.querySelector<HTMLElement>(SPLIT_PANE);
-    if (!pane) return false;
+    // Every one: Gmail keeps those of lists drawn before, hidden, and the first
+    // found was one of them (the archived email flashed ~80ms, live 2026-12-22, Q278).
+    const panes = [...document.querySelectorAll<HTMLElement>(SPLIT_PANE)];
+    if (!panes.length) return false;
+    const clip = (by: string) => panes.forEach((p) => (p.style.clipPath = by));
     const id = o.id.replace(/^#/, '');
     // (Not its opacity: the email's slide in runs over it.)
-    pane.style.clipPath = 'inset(100%)';
+    clip('inset(100%)');
     try {
       cursorTo(rows, rows.indexOf(row));
       await until(() => row.classList.contains('btb'), 300);
@@ -1169,7 +1172,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       await until(() => emailOpen() && openThreadId() !== id, 1500);
       return true;
     } finally {
-      pane.style.clipPath = '';
+      clip('');
     }
   };
   const leaveGmailsList = async (outs: Out[], cursor: string | null, opens = false) => {

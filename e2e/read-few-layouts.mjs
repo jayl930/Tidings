@@ -39,7 +39,7 @@ for (let k = 0; k < 2; k++) {
   const was = await subject();
   // Where the cursor's sliding copy ends: exactly on the new row.
   await page.evaluate(() => {
-    window.__off = null;
+    window.__end = null;
     const t0 = performance.now();
     const step = () => {
       const c = document.querySelector('.gb-cursor-copy');
@@ -47,15 +47,17 @@ for (let k = 0; k < 2; k++) {
       const a = c?.getAnimations()[0];
       if (c && row && a) {
         const at = a.currentTime; a.pause(); a.currentTime = 149.9;
-        const x = c.getBoundingClientRect(), y = row.getBoundingClientRect();
-        window.__off = [Math.round(x.top - y.top), Math.round(x.left - y.left), Math.round(x.height - y.height)];
+        window.__end = c.getBoundingClientRect().toJSON(); // Gmail's cursor may not have moved yet
         a.currentTime = at; a.play();
       } else if (performance.now() - t0 < 1000) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   });
   const styles = await stylesIn('ArrowDown', 900);
-  const off = await page.evaluate(() => window.__off), now = await subject();
+  const off = await page.evaluate(() => {
+    const x = window.__end, y = [...document.querySelectorAll('div[role="main"] tr.zA.btb')].find(r => r.getBoundingClientRect().height > 0)?.getBoundingClientRect();
+    return x && y && [Math.round(x.top - y.top), Math.round(x.left - y.left), Math.round(x.height - y.height)];
+  }), now = await subject();
   console.log(`down ${k + 1}: ${was} -> ${now} | styled inside the key ${styles} times | cursor copy off by ${JSON.stringify(off)}`);
   if (styles < 0 || !now || now === was) console.log('FAIL the next email did not open: the test proves nothing');
   if (styles > 2) console.log('FAIL the page is styled anew more than twice for one key');
