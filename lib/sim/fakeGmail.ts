@@ -19,6 +19,7 @@ import { applyOp, inverse, isNoop } from '../core/ops';
 import type { Port, PortEvent } from '../core/port';
 import { BY_ID, byId, INBOX, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import type { Sched } from './sched';
+import type { Truth } from './truth';
 
 /** How often (0 to 1) each habit shows. */
 export interface Habits {
@@ -57,7 +58,7 @@ const PATIENCE = 2500;
 /** How long Gmail offers Undo for its last action. */
 const UNDO_FOR = 5000;
 
-export class FakeGmail implements Port {
+export class FakeGmail implements Port, Truth {
   /** The mailbox itself: the truth the tests compare the screen with. */
   readonly box = new Map<ThreadId, Facts>();
   /** Newest first. */

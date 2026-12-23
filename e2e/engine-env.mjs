@@ -1,0 +1,167 @@
+// The new engine's hold on the browser (lib/engine/browser.ts) in real Chromium, run in a world apart
+// from the page's, as the extension's content script is. What it must do there:
+// - sending Gmail somewhere as a new step makes the tab's history one step longer, and that step is
+//   known as ours for as long as it is there (written over, left with Back, come back to with Forward);
+// - sending it somewhere over the step it is on leaves the history as long as it was;
+// - a step someone else added is not ours;
+// - Gmail's open drafts ('?compose=…' in the address) go along, an attachment on show does not;
+// - the page's own history.state is never touched;
+// - a change of address, a change under an element and each change of one attribute are told.
+// The extension itself is not loaded: nothing in it uses this file yet.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const source = fs.readFileSync(path.join(here, '../lib/engine/browser.ts'), 'utf8');
+const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+
+const browser = await chromium.launch({ headless: true, channel: 'chromium' });
+const ctx = await browser.newContext();
+await ctx.route('https://mail.google.com/**', (r) =>
+  r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Inbox</title><body><div id="box"><div id="notice" class="vY nq"></div><p id="text">a</p></div></body>' }),
+);
+const page = await ctx.newPage();
+const errs = [];
+page.on('pageerror', (e) => errs.push(String(e)));
+await page.goto('https://mail.google.com/mail/u/0/#inbox');
+
+const cdp = await ctx.newCDPSession(page);
+const { frameTree } = await cdp.send('Page.getFrameTree');
+const { executionContextId } = await cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'tidings' });
+/** Runs in the world apart, where the engine lives. */
+const ours = async (expression) => {
+  const r = await cdp.send('Runtime.evaluate', { expression, contextId: executionContextId, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+};
+/** Runs in the page's own world, where Gmail's code and the user's Back button act. */
+const theirs = (fn, arg) => page.evaluate(fn, arg);
+const settle = () => page.waitForTimeout(150);
+
+await ours(`(() => { const exports = {}; ${js}; globalThis.env = exports.browserEnv(window); })()`);
+const state = () => ours('({ hash: env.hash(), mine: env.mine(), length: history.length })');
+
+const checks = [];
+const check = (what, got, want) => {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  checks.push({ what, ok });
+  if (!ok) console.log(`FAIL ${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
+};
+
+// ---- the tab's history ----
+const start = await state();
+check('at the start the step is not ours', { hash: start.hash, mine: start.mine }, { hash: 'inbox', mine: false });
+const L = start.length;
+
+await ours("env.go('inbox')");
+check('going where Gmail is does nothing', await state(), { hash: 'inbox', mine: false, length: L });
+
+// The answers are read in the same task as the call: the address and the step are there when `go` returns.
+check('a new step', await ours("(env.go('inbox/AAA', true), { hash: env.hash(), mine: env.mine(), length: history.length })"), { hash: 'inbox/AAA', mine: true, length: L + 1 });
+check('written over', await ours("(env.go('inbox/BBB'), { hash: env.hash(), mine: env.mine(), length: history.length })"), { hash: 'inbox/BBB', mine: true, length: L + 1 });
+check('the list written over it', await ours("(env.go('inbox'), { hash: env.hash(), mine: env.mine(), length: history.length })"), { hash: 'inbox', mine: true, length: L + 1 });
+
+await theirs(() => history.back());
+await settle();
+check("after the browser's Back the step is Gmail's own", await state(), { hash: 'inbox', mine: false, length: L + 1 });
+await theirs(() => history.forward());
+await settle();
+check("after the browser's Forward it is ours again", await state(), { hash: 'inbox', mine: true, length: L + 1 });
+
+await theirs(() => { location.hash = 'sent'; });
+await settle();
+check('a step someone else added is not ours', await state(), { hash: 'sent', mine: false, length: L + 2 });
+await ours("env.go('inbox')");
+check('written over a step of someone else, it stays theirs', await state(), { hash: 'inbox', mine: false, length: L + 2 });
+
+// ---- drafts in the address ----
+await theirs(() => { location.hash = 'inbox?compose=new'; });
+await settle();
+const D = (await state()).length;
+await ours("env.go('inbox')");
+check('the same view with a draft open is where Gmail is', await state(), { hash: 'inbox?compose=new', mine: false, length: D });
+check('a draft goes along to an email', await ours("(env.go('inbox/CCC', true), { hash: env.hash(), mine: env.mine(), length: history.length })"), { hash: 'inbox/CCC?compose=new', mine: true, length: D + 1 });
+check('and back to the list', await ours("(env.go('inbox'), { hash: env.hash(), mine: env.mine(), length: history.length })"), { hash: 'inbox?compose=new', mine: true, length: D + 1 });
+await theirs(() => { location.replace('#inbox/CCC?projector=1&messagePartId=0.1&compose=abc%2Cdef'); });
+await settle();
+check('an attachment on show does not go along, drafts do', await ours("(env.go('inbox'), env.hash())"), 'inbox?compose=abc%2Cdef');
+check("the page's own state object was never touched", await theirs(() => history.state), null);
+
+// ---- a change of address is told ----
+await ours('globalThis.heard = 0; globalThis.stopHash = env.onHash(() => heard++)');
+await ours("env.go('inbox/DDD', true)");
+await settle();
+check('our own change of address is told', (await ours('heard')) > 0, true);
+await ours('heard = 0');
+await theirs(() => { location.hash = 'inbox/EEE'; });
+await settle();
+check("someone else's is told", (await ours('heard')) > 0, true);
+// Two steps with the same address: only the step changes.
+await ours("env.go('inbox')");
+await theirs(() => { location.hash = 'sent'; });
+await theirs(() => { location.hash = 'inbox'; });
+await settle();
+await ours('heard = 0');
+await theirs(() => history.go(-2));
+await settle();
+check('a step to the same address elsewhere in the history is told', { heard: (await ours('heard')) > 0, hash: await ours('env.hash()') }, { heard: true, hash: 'inbox' });
+await ours('stopHash(); heard = 0');
+await theirs(() => { location.hash = 'starred'; });
+await settle();
+check('nothing is told once stopped', await ours('heard'), 0);
+
+// ---- what changes in the page is told ----
+await ours("globalThis.seen = 0; globalThis.stopWatch = env.watch(document.getElementById('box'), () => seen++)");
+await theirs(() => {
+  const box = document.getElementById('box');
+  box.append(document.createElement('div'));
+  box.firstElementChild.setAttribute('data-x', '1');
+  document.getElementById('text').firstChild.data = 'b';
+});
+await settle();
+check('all that changed together under an element is told once', await ours('seen'), 1);
+await theirs(() => document.getElementById('text').remove());
+await settle();
+check('and the next change again', await ours('seen'), 2);
+await ours('stopWatch()');
+await theirs(() => document.getElementById('box').append('x'));
+await settle();
+check('not once stopped', await ours('seen'), 2);
+
+await ours("globalThis.was = []; globalThis.stopAttr = env.attr(document.getElementById('notice'), 'class', (v) => was.push(v))");
+await theirs(() => {
+  const n = document.getElementById('notice');
+  // Up and down again within one script: nobody could have looked in between.
+  n.className = 'vY';
+  n.className = 'vY nq';
+  n.setAttribute('style', 'display: none');
+});
+await settle();
+check('each change of the attribute is told with what it was, another attribute is not', await ours('was'), ['vY nq', 'vY']);
+await ours('stopAttr()');
+await theirs(() => { document.getElementById('notice').className = 'vY'; });
+await settle();
+check('not once stopped', await ours('was.length'), 2);
+
+// ---- time ----
+check(
+  'a wait runs once its time is up, and not when it was taken back',
+  await ours(`new Promise((done) => {
+    const t0 = performance.now();
+    let ran = null, taken = false;
+    env.after(40, () => { ran = performance.now() - t0; });
+    env.after(40, () => { taken = true; })();
+    setTimeout(() => done({ inTime: ran !== null && ran >= 39, taken }), 200);
+  })`),
+  { inTime: true, taken: false },
+);
+
+const failed = checks.filter((c) => !c.ok);
+console.log(JSON.stringify({ checks: checks.length, failed: failed.map((c) => c.what), errs }));
+const ok = !failed.length && !errs.length;
+console.log(ok ? 'PASS' : 'FAIL');
+await browser.close();
+process.exit(ok ? 0 : 1);

@@ -134,6 +134,15 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   keys (part of `npm test`; `TIDINGS_SEEDS=500 npx vitest run lib/sim` runs
   more). `node lib/sim/mutants.mjs` breaks the core on purpose, one way at a
   time, and checks that a test notices each.
+- `lib/engine/` — the engine of the new structure, not wired in yet: the only
+  code that reads Gmail's page and makes Gmail do something. For now it reads
+  the inbox and opens and closes emails. The page, timers and the browser come
+  to it through one door (`env.ts`; in Gmail's tab that is `browser.ts`).
+- `lib/fakepage/` — Gmail's page for tests, drawn the way real Gmail was seen
+  to draw its own. The engine is tested against it scene by scene
+  (`lib/engine/*.test.ts`) and with random use (part of `npm test`;
+  `TIDINGS_PAGE_SEEDS=500 npx vitest run lib/fakepage` runs more).
+  `node lib/fakepage/mutants.mjs` breaks the engine on purpose, as above.
 - `ui/` — Preact components and design tokens.
 
 ### Rules for the keyboard layer

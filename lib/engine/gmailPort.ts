@@ -1,0 +1,895 @@
+/**
+ * The engine: the only code that makes Gmail do something, and the only
+ * code that reads Gmail's page. It speaks the Port (lib/core/port.ts) to
+ * the runner, and Gmail is spoken to the way a person would: its address,
+ * and its own buttons.
+ *
+ * It never waits in a loop and never assumes. Whenever something changed
+ * (Gmail drew, its address moved, time passed) it looks at how things
+ * stand now (`step`): it reads whatever Gmail drew in the list it has on
+ * show, takes the request in flight one step further when Gmail is ready
+ * for it, and otherwise tells the core what Gmail did by itself. Looking
+ * twice changes nothing.
+ *
+ * What it goes by, all of it looked up on real Gmail (2026-12-23):
+ * - Gmail's list stays on the inbox. An email opens by its id through the
+ *   address ('inbox/<id>'), in full view, without any list being loaded;
+ *   'inbox' brings the list back in 0.1-0.2s.
+ * - Only the first page of the inbox is kept by Gmail, and it is not kept
+ *   up to date: while an email or another page is on show it does not
+ *   change at all, and a change made elsewhere did not reach it in half a
+ *   minute. Gmail's own Refresh button brings it up to date in under a
+ *   second, and its "Loading…" notice going away says when. So rows count
+ *   as fresh only right after Refresh, or on a page just loaded.
+ * - A further page ('inbox/p2') is loaded anew every time, 1-2s.
+ * - Gmail's count of the inbox is not always right on a page just loaded:
+ *   it is used to find out that something is missing, never as proof.
+ * - Gmail keeps the view it had on screen until the next one is in. A list
+ *   is the one its address names only when it came on show under it.
+ *
+ * This part reads and shows. Changing mail (archive, labels, Gmail's Undo)
+ * and looking a conversation up by its id come with the next phase: until
+ * then those requests are answered "could not".
+ */
+import type { Port, PortEvent } from '../core/port';
+import { INBOX, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
+import { cleanHash, isList, loadingNotice, mainView, pageHash, pageOf, pagerOf, readRows, refreshButton, showsLoading, systemNames, where, type Row, type Where } from './dom';
+import type { Env } from './env';
+import { press } from './press';
+import { longId } from './token';
+
+/** How long Gmail gets to show an email asked for by its id (0.15-0.2s, 1.5s the first time) before it counts as not shown. */
+export const OPEN_MS = 10_000;
+/** How long it gets to bring its list back (0.1-0.4s). */
+export const BACK_MS = 5_000;
+/** How long it gets to load a further page of the inbox (1-2s). */
+export const PAGE_MS = 8_000;
+/** How long Refresh gets from the press until Gmail's "Loading…" is gone again (0.6-0.9s). */
+export const REFRESH_MS = 6_000;
+/** How long Gmail gets to be there at all, before a read of the inbox is given up. */
+export const START_MS = 30_000;
+/** While a request is with Gmail, it is looked at this often whatever else is noticed. */
+export const LOOK_MS = 100;
+/** Gmail's count and its rows move a moment apart: a difference between them counts once it has stood this long. */
+export const DOUBT_MS = 1_000;
+/** A longer inbox is not gone through to its end: it counts as not read in full. */
+export const MAX_PAGES = 20;
+/** A read that could not tell the whole inbox is made again by itself after this long, and after twice as long each further time. */
+export const RETRY_MS = 5_000;
+/** How many times in a row, before it is left to the next Refresh. */
+export const MAX_RETRIES = 3;
+
+/** A press of Gmail's Refresh on its way. */
+interface Fresh {
+  done: boolean;
+  /** Gmail did not come back in time: the rows are as they were. */
+  late: boolean;
+  stop(): void;
+}
+
+interface Scan {
+  type: 'read';
+  stamp: number;
+  phase: 'home' | 'fresh' | 'page' | 'back' | 'last';
+  fresh: Fresh | null;
+  /** The page being loaded (from 2). */
+  n: number;
+  /** The number of the last row of the page read before it. */
+  to: number;
+  /** The first page as it was read when the further pages were begun, and Gmail's count of the inbox then. */
+  first: Row[];
+  total: number | null;
+  /** The conversations of the further pages, in Gmail's order. */
+  more: ThreadId[];
+  /** A page did not come, or Refresh did not come back: the inbox was not read in full. */
+  holes: boolean;
+  /** There are more pages than are gone through. */
+  capped: boolean;
+  /** How many times the further pages were gone through. */
+  rounds: number;
+  /** Where this read last sent Gmail. Anywhere else, someone else sent it. */
+  expect: string | null;
+}
+
+type Job =
+  | { type: 'open'; id: ThreadId; sent: boolean }
+  | { type: 'close'; sent: boolean }
+  | Scan
+  /** A request this part cannot serve yet: its answer. */
+  | { type: 'answer'; ev: PortEvent };
+
+/** The first page of the inbox as it was last read. */
+interface Home {
+  view: HTMLElement;
+  rows: Row[];
+  /** The stamp of the load the rows are from. 0: Gmail's own, before anything was asked of it. */
+  stamp: number;
+  /** The page holds the whole inbox. */
+  whole: boolean;
+}
+
+const facts = (rows: readonly Row[]): Facts[] => rows.map((r) => r.facts);
+const ids = (rows: readonly Row[]): ThreadId[] => rows.map((r) => r.id);
+const same = (a: Facts, b: Facts): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * What changed between two readings of the first page of the inbox.
+ * - news: rows Gmail drew anew: a row of its own that was not there, one
+ *   that says something else, one put above rows it stood below.
+ * - gone: conversations Gmail took out of the inbox. A row that is no
+ *   longer on the page was taken out when a row that stood below it is
+ *   still in its place (mail coming in above pushes rows off the end of
+ *   the page, never out of its middle), and when the page holds the whole
+ *   inbox.
+ * - lost: no longer on the page, and there is no telling which.
+ */
+export function diff(was: readonly Row[], now: readonly Row[], whole: boolean): { news: Row[]; gone: ThreadId[]; lost: ThreadId[]; changed: boolean } {
+  const before = new Map(was.map((r) => [r.id, r]));
+  const at = new Map(now.map((r, i) => [r.id, i]));
+  // In place: still Gmail's same row, and not above a row it stood below.
+  const inPlace = new Set<ThreadId>();
+  let top = -1;
+  for (const r of was) {
+    const i = at.get(r.id);
+    if (i === undefined || now[i]!.el !== r.el || i < top) continue;
+    inPlace.add(r.id);
+    top = i;
+  }
+  const news = now.filter((r) => !inPlace.has(r.id) || !same(before.get(r.id)!.facts, r.facts));
+  const last = was.reduce((to, r, i) => (inPlace.has(r.id) ? i : to), -1);
+  const gone: ThreadId[] = [];
+  const lost: ThreadId[] = [];
+  was.forEach((r, i) => {
+    if (!at.has(r.id)) (whole || i < last ? gone : lost).push(r.id);
+  });
+  const changed = news.length > 0 || was.length !== now.length || was.some((r, i) => now[i]!.id !== r.id);
+  return { news, gone, lost, changed };
+}
+
+export class GmailPort implements Port {
+  private on = false;
+  private stops: (() => void)[] = [];
+  /** The container of Gmail's views (the whole page until it is there), watched for anything that changes in it. */
+  private watched: Node | null = null;
+  private unwatch: (() => void) | null = null;
+  private poll: (() => void) | null = null;
+
+  private settling = false;
+  private again = false;
+  private out: PortEvent[] = [];
+
+  /** The request Gmail is busy with. */
+  private job: Job | null = null;
+  /** Its time limit, and whether it ran out. */
+  private timer: (() => void) | null = null;
+  private late = false;
+  /** It can only go on once Gmail's address changes, which tells itself: no need to keep looking. */
+  private asleep = false;
+
+  /** The address under which each of Gmail's views was first seen on show: which list a list is. */
+  private born = new WeakMap<HTMLElement, string>();
+  /** Something changed under Gmail's views since the list on show was last read. */
+  private dirty = true;
+  private home: Home | null = null;
+  /** A further page of the inbox on show, as it was last read. */
+  private aside: { view: HTMLElement; rows: Row[] } | null = null;
+  /** A Refresh of our own on its way, and the stamp its rows will carry. */
+  private load: { stamp: number; fresh: Fresh } | null = null;
+  /** Conversations that left the first page, pushed off its end or taken out of the inbox: which, the count will tell. */
+  private unsure = new Set<ThreadId>();
+  /** Every conversation's row as it was last read: its ids, and Gmail's own row for the screen's copy. */
+  private store = new Map<ThreadId, Row>();
+  /** The id Gmail itself wrote into its address for a conversation, where it was not the one sent. */
+  private long = new Map<ThreadId, string>();
+  /** The conversations of the inbox, going by the last full read and what Gmail drew since. Null: not known. */
+  private inbox: Set<ThreadId> | null = null;
+  /** The email the core was last told the reader shows. */
+  private shown: ThreadId | null = null;
+  /** The first page is to be loaded afresh once Gmail is free: its kept rows are not kept up to date. */
+  private want = false;
+  /** The inbox is to be read again: a read was cut short, or Gmail was somewhere else for a while. */
+  private redo = false;
+  private away = false;
+  /** Gmail's count differs from the conversations known: waiting to see whether it stays so. */
+  private doubt: (() => void) | null = null;
+  private doubted = false;
+  private staleSaid = false;
+  /** A read that came out incomplete is made again later: the wait, and how many times in a row it was. */
+  private retry: (() => void) | null = null;
+  private tries = 0;
+  /**
+   * Gmail's page is not as this code knows it: its inbox did not come, or
+   * its Refresh could not be pressed or followed. Until a page comes back
+   * fresh again, nothing read here is to be gone by.
+   */
+  broken = false;
+  /** Refresh was not there to be pressed when a read needed it (it is not while rows are ticked): the inbox is read once it is. */
+  private blocked = false;
+
+  /**
+   * `emit`: where what Gmail says goes (the runner). `tick`: the core's one
+   * counter (Mail.tick), for the stamp of a load the engine makes by itself.
+   */
+  constructor(
+    private env: Env,
+    private emit: (ev: PortEvent) => void,
+    private tick: () => number,
+  ) {}
+
+  /** Begin to look at Gmail. */
+  start(): void {
+    if (this.on) return;
+    this.on = true;
+    this.dirty = true;
+    this.stops.push(this.env.onHash(this.settle));
+    this.later();
+  }
+
+  /** Leave Gmail alone: nothing is watched and nothing more is said. */
+  stop(): void {
+    this.on = false;
+    for (const s of this.stops.splice(0)) s();
+    this.unwatch?.();
+    this.unwatch = this.watched = null;
+    this.poll?.();
+    this.poll = null;
+    this.unlimit();
+    this.load?.fresh.stop();
+    this.load = null;
+    if (this.job?.type === 'read') this.job.fresh?.stop();
+    this.job = null;
+    this.out.length = 0;
+    this.undoubt();
+    this.retry?.();
+    this.retry = null;
+  }
+
+  // ---- for the screen ----
+
+  /** Gmail's own row of a conversation as it was last read, for the screen's copy of it. */
+  row(id: ThreadId): HTMLElement | undefined {
+    return this.store.get(id)?.el;
+  }
+
+  /** Gmail shows its inbox or an email of it: our screen can stand in its place. */
+  atHome(): boolean {
+    const h = cleanHash(this.env.hash());
+    return h === 'inbox' || h.startsWith('inbox/');
+  }
+
+  /**
+   * Bring the inbox up to date when Gmail is next free (the tab is looked
+   * at again, some time has passed): Gmail does not keep its list up to
+   * date by itself. The first page is loaded afresh, and Gmail's count
+   * tells whether more has to be read; when the last read could not tell
+   * the whole inbox, all of it is read again.
+   */
+  freshen(): void {
+    if (this.inbox) this.want = true;
+    else this.redo = true;
+    if (this.on && !this.settling) this.later();
+  }
+
+  // ---- the port ----
+
+  near(list: readonly ThreadId[]): boolean {
+    const w = this.where();
+    if (w.at === 'reader') return list.every((id) => id === w.id);
+    if (w.at !== 'list') return false;
+    const here = new Set(ids(readRows(w.view, systemNames(this.env.doc))));
+    return list.every((id) => here.has(id));
+  }
+
+  act(cmd: number, _op: Op, _ids: readonly ThreadId[], _stamp: number): void {
+    this.take({ type: 'answer', ev: { type: 'refused', cmd } });
+  }
+
+  undo(cmd: number, _of: number): void {
+    this.take({ type: 'answer', ev: { type: 'refused', cmd } });
+  }
+
+  read(list: ListKey, stamp: number): void {
+    if (list !== INBOX) return this.take({ type: 'answer', ev: { type: 'rows', list, stamp, rows: [], complete: false, asked: true } });
+    this.retry?.();
+    this.retry = null;
+    this.take({ type: 'read', stamp, phase: 'home', fresh: null, n: 1, to: 0, first: [], total: null, more: [], holes: false, capped: false, rounds: 0, expect: null });
+    this.limit(START_MS);
+  }
+
+  open(id: ThreadId): void {
+    this.take({ type: 'open', id, sent: false });
+  }
+
+  close(): void {
+    this.take({ type: 'close', sent: false });
+  }
+
+  private take(job: Job): void {
+    if (this.job) throw new Error('two requests were with Gmail at once');
+    this.job = job;
+    this.unlimit();
+    // Never answered from inside the call itself.
+    if (this.settling) this.again = true;
+    else this.later();
+  }
+
+  // ---- looking ----
+
+  private later(): void {
+    this.poll?.();
+    this.poll = this.env.after(0, () => {
+      this.poll = null;
+      this.settle();
+    });
+  }
+
+  private settle = (): void => {
+    if (!this.on) return;
+    if (this.settling) {
+      this.again = true;
+      return;
+    }
+    this.settling = true;
+    try {
+      do {
+        this.again = false;
+        this.step();
+        // What there is to say is said once the look is over: whatever it leads the core to ask comes in between two looks.
+        while (this.on && this.out.length) this.emit(this.out.shift()!);
+      } while (this.again && this.on);
+    } finally {
+      this.settling = false;
+      // Something is on its way, or Gmail is not there yet: look again soon, whatever is noticed meanwhile. (Also
+      // when whoever listens failed on something said: the rest is still said, and Gmail is still looked at.)
+      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length;
+      if (this.on && !this.poll && waits) {
+        this.poll = this.env.after(LOOK_MS, () => {
+          this.poll = null;
+          this.settle();
+        });
+      }
+    }
+  };
+
+  private say(ev: PortEvent): void {
+    this.out.push(ev);
+  }
+
+  private limit(ms: number): void {
+    this.unlimit();
+    this.timer = this.env.after(ms, () => {
+      this.timer = null;
+      this.late = true;
+      this.settle();
+    });
+  }
+
+  private unlimit(): void {
+    this.timer?.();
+    this.timer = null;
+    this.late = false;
+  }
+
+  /** Where Gmail is. The view on show is taken note of the first time it is seen. */
+  private where(): Where {
+    const view = mainView(this.env.doc);
+    const hash = this.env.hash();
+    if (view && !this.born.has(view)) this.born.set(view, cleanHash(hash));
+    return where(view, hash, view ? this.born.get(view) : undefined);
+  }
+
+  private step(): void {
+    this.asleep = false;
+    const w = this.where();
+    this.attach();
+    this.look();
+    if (this.load?.fresh.done) this.landed();
+    const job = this.job;
+    if (!job) {
+      this.track(w);
+      this.idle(w);
+    } else if (job.type === 'open') this.opening(job, w);
+    else if (job.type === 'close') this.closing(job, w);
+    else if (job.type === 'read') this.reading(job, w);
+    else this.over(job.ev);
+  }
+
+  /**
+   * The container of Gmail's views is watched, and until it is there the
+   * whole page: a view has to be seen the moment it comes on show, because
+   * the address it came under is what tells which list it is.
+   */
+  private attach(): void {
+    const doc = this.env.doc;
+    const lost = !!this.watched && !doc.contains(this.watched);
+    const box = mainView(doc)?.parentElement ?? (this.watched && !lost ? null : doc.body);
+    if (!box || box === this.watched) return;
+    this.unwatch?.();
+    this.watched = box;
+    this.dirty = true;
+    this.unwatch = this.env.watch(box, () => {
+      this.dirty = true;
+      this.settle();
+    });
+  }
+
+  /** The request in flight is over: this is its answer. */
+  private over(ev: PortEvent): void {
+    this.job = null;
+    this.unlimit();
+    this.say(ev);
+    // Gmail is free: what waited for that gets its turn in the same look.
+    this.again = true;
+  }
+
+  // ---- what Gmail draws ----
+
+  /**
+   * Whatever page of the inbox Gmail has on show is read whenever something
+   * changed in it, whichever request is in flight: every row Gmail draws
+   * is told the core once, as it is drawn. The list is known by the
+   * address it first came on show under, so it is read as the inbox's also
+   * while Gmail's address is already somewhere else.
+   */
+  private look(): void {
+    const view = mainView(this.env.doc);
+    if (!view || !isList(view)) return;
+    const page = pageOf(this.born.get(view) ?? '');
+    if (page === null) return;
+    if (!this.dirty && (page === 1 ? this.home?.view : this.aside?.view) === view) return;
+    this.dirty = false;
+    const rows = readRows(view, systemNames(this.env.doc));
+    for (const r of rows) this.store.set(r.id, r);
+    if (page === 1) this.firstPage(view, rows);
+    else this.further(view, rows);
+  }
+
+  /** The first page as it stands. The very first time: as Gmail has it, on our screen before anything is asked of Gmail. */
+  private firstPage(view: HTMLElement, rows: Row[]): void {
+    const whole = this.whole(view, rows);
+    const home = this.home;
+    if (!home) {
+      this.home = { view, rows, stamp: 0, whole };
+      this.say({ type: 'page', list: INBOX, stamp: 0, rows: facts(rows), complete: whole });
+      return;
+    }
+    const d = diff(home.rows, rows, whole);
+    const gone = this.left(rows, whole, d);
+    if (d.changed || (whole && !home.whole)) {
+      this.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(rows), complete: whole });
+      if (d.news.length) this.say({ type: 'news', list: INBOX, rows: facts(d.news) });
+    }
+    this.home = { view, rows, stamp: home.stamp, whole };
+    if (gone.length) this.say({ type: 'gone', ids: gone });
+    if (this.inbox) {
+      for (const r of d.news) this.inbox.add(r.id);
+      for (const id of gone) this.inbox.delete(id);
+    }
+    this.count(view);
+  }
+
+  /** A further page: the rows Gmail drew since it was last read. On a page that has just come, all of them. */
+  private further(view: HTMLElement, rows: Row[]): void {
+    const was = new Map((this.aside?.view === view ? this.aside.rows : []).map((r) => [r.id, r]));
+    const news = rows.filter((r) => {
+      const old = was.get(r.id);
+      return !old || old.el !== r.el || !same(old.facts, r.facts);
+    });
+    this.aside = { view, rows };
+    if (!news.length) return;
+    this.say({ type: 'news', list: INBOX, rows: facts(news) });
+    if (this.inbox) for (const r of news) this.inbox.add(r.id);
+  }
+
+  /** The page holds the whole inbox: Gmail's count says so, and the rows add up to it. */
+  private whole(view: HTMLElement, rows: readonly Row[]): boolean {
+    const p = pagerOf(view);
+    if (!p) return rows.length === 0 && !!view.querySelector('td.TC');
+    return p.from === 1 && p.total !== null && p.to === p.total && rows.length === p.total;
+  }
+
+  /**
+   * The conversations Gmail took out of the inbox, going by a new reading
+   * of the first page. Those that left the page with no telling why are
+   * kept in mind: once the page holds the whole inbox, they were not pushed
+   * anywhere.
+   */
+  private left(rows: readonly Row[], whole: boolean, d: { gone: ThreadId[]; lost: ThreadId[] }): ThreadId[] {
+    for (const r of rows) this.unsure.delete(r.id);
+    if (!whole) {
+      for (const id of d.lost) this.unsure.add(id);
+      return d.gone;
+    }
+    const gone = [...new Set([...d.gone, ...d.lost, ...this.unsure])];
+    this.unsure.clear();
+    return gone;
+  }
+
+  /**
+   * Our own account of the inbox against Gmail's count. When they differ
+   * and stay so, something happened that the rows on show cannot tell (on
+   * another page, or at the page's end): the inbox has to be read again.
+   */
+  private count(view: HTMLElement): void {
+    const total = pagerOf(view)?.total ?? (view.querySelector('td.TC') ? 0 : null);
+    const differs = !!this.inbox && total !== null && total !== this.inbox.size;
+    // While the inbox is being read anyway, there is nothing to ask for.
+    if (!differs || this.staleSaid || this.job?.type === 'read') return this.undoubt();
+    if (this.doubted) {
+      this.doubted = false;
+      this.staleSaid = true;
+      return this.say({ type: 'stale' });
+    }
+    this.doubt ??= this.env.after(DOUBT_MS, () => {
+      this.doubt = null;
+      this.doubted = true;
+      // Counted once more, as things stand then.
+      this.dirty = true;
+      this.settle();
+    });
+  }
+
+  private undoubt(): void {
+    this.doubt?.();
+    this.doubt = null;
+    this.doubted = false;
+  }
+
+  // ---- Gmail by itself ----
+
+  /** What the reader shows changed with nobody asking: the user's doing, with Gmail's own controls. */
+  private track(w: Where): void {
+    if (w.at === 'none') return;
+    if (w.at === 'away') this.away = true;
+    else if (this.away) {
+      this.away = false;
+      // Whatever happened to the inbox meanwhile was not seen.
+      this.redo = true;
+    }
+    if (w.at === 'reader') this.learn(w);
+    const now = w.at === 'reader' ? w.id : null;
+    if (now === this.shown) return;
+    this.shown = now;
+    if (now !== null) return this.say({ type: 'opened', id: now, asked: false });
+    this.want = true;
+    this.say({ type: 'left' });
+  }
+
+  /** The id Gmail writes into its address for the email on show is kept when it is not the one we would send. */
+  private learn(w: Extract<Where, { at: 'reader' }>): void {
+    const written = cleanHash(this.env.hash()).slice('inbox/'.length);
+    if (written && written !== w.legacy && written !== longId(w.id)) this.long.set(w.id, written);
+  }
+
+  private idle(w: Where): void {
+    if (w.at !== 'list') return;
+    if (w.page !== 1) {
+      // Left on a further page by a read that was cut short: Gmail's list stays on the first.
+      this.env.go('inbox');
+      return;
+    }
+    if (!this.home) return;
+    if (this.blocked && refreshButton(w.view) && loadingNotice(this.env.doc)) {
+      this.blocked = false;
+      this.redo = true;
+    }
+    if (this.redo) {
+      this.redo = false;
+      this.want = false;
+      this.staleSaid = true;
+      return this.say({ type: 'stale' });
+    }
+    if (this.load || !this.want) return;
+    const fresh = this.refresh(w.view);
+    // Not there to be pressed right now: it stays wanted, and is pressed at a later look.
+    if (!fresh) return;
+    this.want = false;
+    // The stamp is taken as Gmail is asked: what it is told from here on, these rows do not show.
+    this.load = { stamp: this.tick(), fresh };
+  }
+
+  // ---- Refresh ----
+
+  /**
+   * Press Gmail's Refresh over the list, and know when the list is up to
+   * date: when Gmail's "Loading…" notice has gone away again after the
+   * press. None when Refresh is not there to be pressed, or the notice is
+   * not there to go by.
+   */
+  private refresh(view: HTMLElement): Fresh | null {
+    const button = refreshButton(view);
+    const notice = loadingNotice(this.env.doc);
+    if (!button || !notice) return null;
+    const stops: (() => void)[] = [];
+    const fresh: Fresh = {
+      done: false,
+      late: false,
+      stop: () => {
+        for (const s of stops.splice(0)) s();
+      },
+    };
+    const end = (late: boolean) => {
+      if (fresh.done) return;
+      fresh.stop();
+      fresh.done = true;
+      fresh.late = late;
+      this.settle();
+    };
+    // Gmail is loading something as it is: a press now would be ignored. Ours goes once that is over.
+    let pressed = !showsLoading(notice.getAttribute('class'));
+    stops.push(
+      this.env.attr(notice, 'class', (was) => {
+        // Only the notice going away counts: that it comes says nothing.
+        if (!showsLoading(was)) return;
+        if (pressed) return end(false);
+        pressed = true;
+        press(button);
+      }),
+      this.env.after(REFRESH_MS, () => end(true)),
+    );
+    if (pressed) press(button);
+    return fresh;
+  }
+
+  /** Our own Refresh came back: the first page is fresh, as of the stamp taken when it was pressed. */
+  private landed(): void {
+    const { stamp, fresh } = this.load!;
+    this.load = null;
+    // Gmail did not come back, or has another view on show by now (an email that was opened meanwhile): nothing to go by.
+    if (fresh.late || !this.home || mainView(this.env.doc) !== this.home.view) return;
+    this.home.stamp = stamp;
+    this.broken = this.blocked = false;
+    this.say({ type: 'rows', list: INBOX, stamp, rows: facts(this.home.rows), complete: this.home.whole, asked: false });
+  }
+
+  // ---- open and close ----
+
+  private opening(job: Extract<Job, { type: 'open' }>, w: Where): void {
+    if (w.at === 'reader' && w.id === job.id) return this.answerOpen(w, job.sent);
+    if (!job.sent) {
+      const row = this.store.get(job.id);
+      // Not a conversation whose row was ever read, or Gmail is somewhere else altogether: it cannot be shown.
+      if (!row || w.at === 'away') return this.answerOpen(w, false);
+      job.sent = true;
+      this.limit(OPEN_MS);
+      // By the id Gmail itself writes there: by the row's short one Gmail writes its own over it as a new step, and the browser's Back would open the email again.
+      const to = 'inbox/' + (this.long.get(job.id) ?? longId(job.id) ?? row.legacy);
+      // From one email to the next the step Gmail is on is written over. From the list a step is added, so that
+      // the browser's Back comes back to the list, unless the step Gmail is on is one added for an email before:
+      // the tab's history grows by one step, however many emails are read.
+      return this.env.go(to, w.at !== 'reader' && !this.env.mine());
+    }
+    if (w.at === 'list' && cleanHash(this.env.hash()) === 'inbox') {
+      // Someone sent Gmail back to its list meanwhile (its Back button, the browser's): the reading is over, whichever email was asked for.
+      this.say({ type: 'left' });
+      return this.answerOpen(w, true);
+    }
+    if (!this.late) return;
+    // Gmail did not show it. Its address may still name the email while the list is on show: put right.
+    if (w.at === 'none' && pageOf(this.env.hash()) === null) this.env.go('inbox');
+    this.answerOpen(w, true);
+  }
+
+  /** `moved`: Gmail was sent somewhere for it. */
+  private answerOpen(w: Where, moved: boolean): void {
+    this.shown = w.at === 'reader' ? w.id : null;
+    if (w.at === 'reader') this.learn(w);
+    // Back on the list, sooner or later: its kept rows will be behind.
+    if (moved) this.want = true;
+    this.over({ type: 'opened', id: this.shown, asked: true });
+  }
+
+  private closing(job: Extract<Job, { type: 'close' }>, w: Where): void {
+    if (w.at === 'list' || w.at === 'away') return this.answerOpen(w, job.sent);
+    if (!job.sent) {
+      job.sent = true;
+      this.limit(BACK_MS);
+      // The list is written over the step Gmail is on: the tab's history is as long as it was.
+      return this.env.go('inbox');
+    }
+    if (this.late) this.answerOpen(w, true);
+  }
+
+  // ---- reading the inbox ----
+
+  private reading(job: Scan, w: Where): void {
+    // Sent somewhere by someone else while the pages were gone through: the read ends with what it has.
+    if (job.expect !== null && cleanHash(this.env.hash()) !== job.expect) return this.cut(job, true);
+    switch (job.phase) {
+      case 'home':
+        return this.toHome(job, w);
+      case 'fresh':
+      case 'last': {
+        if (!job.fresh?.done) return;
+        if (w.at !== 'list' || w.page !== 1 || !this.home) {
+          // The list is not on show at this very moment: it gets a little time to be.
+          if (this.late) return this.cut(job, true);
+          if (!this.timer) this.limit(BACK_MS);
+          return;
+        }
+        this.unlimit();
+        const late = job.fresh.late;
+        job.fresh = null;
+        if (!late) {
+          this.home.stamp = job.stamp;
+          this.broken = this.blocked = false;
+        } else if (job.phase === 'fresh') {
+          // Gmail did not come back from Refresh: nothing on show is known to be fresh. Once more in a while.
+          this.retryLater();
+          return this.cut(job, false);
+        } else job.holes = true;
+        return job.phase === 'fresh' ? this.first(job, w.view, this.home) : this.last(job, w.view, this.home);
+      }
+      case 'page':
+        return this.onPage(job, w);
+      case 'back':
+        if (w.at === 'list' && w.page === 1) return this.press(job, w.view, 'last');
+        if (this.late) this.cut(job, true);
+        return;
+    }
+  }
+
+  /** Before anything: Gmail's first page of the inbox on show, the reader left. */
+  private toHome(job: Scan, w: Where): void {
+    // A Refresh of our own comes to its end first: its rows are not this read's.
+    if (this.load) return;
+    if (w.at === 'away') {
+      // Gmail shows something else, and is left there: the read goes on when the inbox is back.
+      if (this.late || !this.timer) this.limit(START_MS);
+      this.asleep = true;
+      return;
+    }
+    if (w.at === 'list' && w.page === 1) {
+      if (this.shown !== null) {
+        // Gmail's reader is left for the list: said as it is, not as the user's doing.
+        this.shown = null;
+        this.say({ type: 'opened', id: null, asked: false });
+      }
+      return this.press(job, w.view, 'fresh');
+    }
+    if (this.late) {
+      // Gmail's inbox did not come. When it does, it is read.
+      this.broken = true;
+      return this.cut(job, true);
+    }
+    if (mainView(this.env.doc)) this.env.go('inbox');
+  }
+
+  private press(job: Scan, view: HTMLElement, phase: 'fresh' | 'last'): void {
+    this.unlimit();
+    job.fresh = this.refresh(view);
+    job.phase = phase;
+    job.expect = 'inbox';
+    if (job.fresh) return;
+    // No Refresh to press, or no way to tell when it is done: nothing fresh can be had from this page. Once more
+    // when Refresh is there again, and in a while.
+    this.broken = this.blocked = true;
+    this.retryLater();
+    this.cut(job, false);
+  }
+
+  /** The first page, fresh. */
+  private first(job: Scan, view: HTMLElement, home: Home): void {
+    const p = pagerOf(view);
+    if (p?.total == null || p.to >= p.total) return this.finish(job, ids(home.rows), !job.holes && home.whole);
+    // More pages follow: this one goes to the screen already.
+    this.say({ type: 'rows', list: INBOX, stamp: job.stamp, rows: facts(home.rows), complete: false, asked: false });
+    this.round(job, home.rows, p.total, p.to);
+  }
+
+  /** The further pages are gone through, from the second. */
+  private round(job: Scan, first: Row[], total: number, to: number): void {
+    job.first = first;
+    job.total = total;
+    job.more = [];
+    job.rounds++;
+    this.toPage(job, 2, to);
+  }
+
+  private toPage(job: Scan, n: number, to: number): void {
+    job.phase = 'page';
+    job.n = n;
+    job.to = to;
+    job.expect = pageHash(n);
+    this.limit(PAGE_MS);
+    this.env.go(job.expect);
+  }
+
+  private onPage(job: Scan, w: Where): void {
+    if (w.at === 'list' && w.page === job.n && this.aside?.view === w.view) {
+      const p = pagerOf(w.view);
+      const rows = this.aside.rows;
+      // The page is in when its rows go on where the last page ended, or when it says that nothing is on it.
+      if (p ? p.from > job.to && rows.length > 0 : rows.length === 0 && !!w.view.querySelector('td.TC')) {
+        job.more.push(...ids(rows));
+        // A page with fewer rows than the first has is the last. After a full one Gmail's count says whether more
+        // follow, and on a page just loaded that count may be an old one: the larger of it and the first page's decides.
+        if (p && rows.length >= job.first.length && p.to < Math.max(p.total ?? 0, job.total ?? 0)) {
+          if (job.n < MAX_PAGES) return this.toPage(job, job.n + 1, p.to);
+          job.holes = job.capped = true;
+        }
+        return this.toBack(job);
+      }
+    }
+    if (!this.late) return;
+    job.holes = true;
+    this.toBack(job);
+  }
+
+  private toBack(job: Scan): void {
+    job.phase = 'back';
+    job.expect = 'inbox';
+    this.limit(BACK_MS);
+    this.env.go('inbox');
+  }
+
+  /**
+   * Back on the first page, fresh again. While the further pages were read
+   * mail may have come in or gone out. Mail coming in only pushes rows
+   * down: a row is then read twice, never missed. Mail going out pulls
+   * rows up, from a page not read yet into one that was: that row is
+   * missed. So the pages tell the whole inbox only when nothing came into
+   * the first page or left it meanwhile, Gmail counts as many as before,
+   * and the pages add up to that count. Otherwise they are gone through
+   * once more.
+   */
+  private last(job: Scan, view: HTMLElement, home: Home): void {
+    const rows = home.rows;
+    // The inbox fits on one page by now: that page is all of it.
+    if (!job.holes && home.whole) return this.finish(job, ids(rows), true);
+    const p = pagerOf(view);
+    const still = p?.total != null && p.total === job.total && rows.length === job.first.length && rows.every((r, i) => r.id === job.first[i]!.id);
+    // No longer on the first page and not taken out of its middle: pushed to the next page, as far as anyone can tell.
+    const out = new Set(diff(job.first, rows, false).gone);
+    const all = [...new Set([...ids(rows), ...ids(job.first), ...job.more])].filter((id) => !out.has(id));
+    const complete = !job.holes && still && all.length === p!.total;
+    if (!complete && !job.holes && job.rounds < 2 && p?.total != null && p.to < p.total) return this.round(job, rows, p.total, p.to);
+    this.finish(job, all, complete);
+  }
+
+  private finish(job: Scan, all: ThreadId[], complete: boolean): void {
+    this.inbox = complete ? new Set(all) : null;
+    this.staleSaid = false;
+    // Whatever was to be caught up with, this read did.
+    this.redo = this.want = this.away = false;
+    this.undoubt();
+    if (this.inbox) {
+      this.unsure.clear();
+      this.tries = 0;
+      // Rows of mail that is no longer in the inbox are let go, but for the email being read.
+      for (const id of [...this.store.keys()]) {
+        if (this.inbox.has(id) || id === this.shown) continue;
+        this.store.delete(id);
+        this.long.delete(id);
+      }
+    } else if (!job.capped) this.retryLater();
+    this.answer(job, all, complete);
+  }
+
+  /** Not the whole inbox, for now: it is read once more in a while. */
+  private retryLater(): void {
+    if (this.tries >= MAX_RETRIES) return;
+    this.retry?.();
+    this.retry = this.env.after(RETRY_MS << this.tries++, () => {
+      this.retry = null;
+      this.redo = true;
+      this.settle();
+    });
+  }
+
+  /**
+   * The read ends early, with the rows it has. `redo`: it was only cut
+   * short, and the inbox is read again when Gmail is back on it.
+   */
+  private cut(job: Scan, redo: boolean): void {
+    job.fresh?.stop();
+    if (redo && this.tries++ < MAX_RETRIES) this.redo = true;
+    this.answer(job, [...new Set([...ids(job.first), ...job.more])], false);
+  }
+
+  /** Each conversation as it was last read, wherever that was. */
+  private answer(job: Scan, all: readonly ThreadId[], complete: boolean): void {
+    const rows = all.flatMap((id) => this.store.get(id)?.facts ?? []);
+    this.over({ type: 'rows', list: INBOX, stamp: job.stamp, rows, complete: complete && rows.length === all.length, asked: true });
+  }
+}

@@ -1,0 +1,46 @@
+/**
+ * The world the engine runs in: Gmail's page, its address, time, and a word
+ * when something changed. The engine itself never names the page, a timer
+ * or the clock (lib/structure.test.ts keeps it so): in Gmail's tab this is
+ * the browser (lib/engine/browser.ts), in a test it is a page made for the
+ * test, with time that only moves when the test moves it (lib/fakepage).
+ */
+export interface Env {
+  /** Gmail's page. */
+  readonly doc: Document;
+  /** Where Gmail is: its address after the '#', as it is written there. */
+  hash(): string;
+  /**
+   * Send Gmail there. `push`: as a new step in the tab's history, so the
+   * browser's Back comes back to where Gmail is now. Without it the step
+   * Gmail is on is written over, and the history is as long as before.
+   * Sending Gmail where it already is does nothing.
+   */
+  go(hash: string, push?: boolean): void;
+  /**
+   * The step of the tab's history Gmail is on is one `go` added, and only
+   * `go` has written over it since: one step back is where Gmail was when
+   * it was added.
+   */
+  mine(): boolean;
+  /** `fn` runs `ms` from now. The call it returns takes it back. */
+  after(ms: number, fn: () => void): () => void;
+  /**
+   * `fn` runs after something under `node` changed: an element came or
+   * went, or one is marked or worded another way. It runs once for all
+   * that changed together, after Gmail's own code is done with it. Returns
+   * the call that stops it.
+   */
+  watch(node: Node, fn: () => void): () => void;
+  /**
+   * `fn` runs for every change of one attribute of `node`, with the value
+   * it had before: each change is told, also one that was undone again
+   * before anyone could have looked. Returns the call that stops it.
+   */
+  attr(node: Element, name: string, fn: (was: string | null) => void): () => void;
+  /**
+   * `fn` runs after Gmail's address changed, or the tab went to another
+   * step of its history. Returns the call that stops it.
+   */
+  onHash(fn: () => void): () => void;
+}

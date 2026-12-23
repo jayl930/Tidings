@@ -1,0 +1,209 @@
+/**
+ * Reading Gmail's page: where Gmail is, the rows of the list it has on
+ * show, its count of the inbox, the email in its reader. Everything known
+ * about Gmail's markup for reading is here, and nothing here changes the
+ * page. Each fact was looked up on real Gmail (2026-12-23, five rounds):
+ *
+ * - Gmail's views are siblings in one container, and the one on show has
+ *   role=main. A list's view is div.bGI: it holds the list's own toolbar,
+ *   Gmail's count (span.Dj: three numbers in span.ts) and the table
+ *   (table.F.zt > tbody > tr.zA). The first page of the inbox is kept when
+ *   another view is on show; any other page's view is thrown away.
+ * - A row carries both ids of its conversation on one span:
+ *   data-thread-id ('#' and the id) and data-legacy-thread-id (the hex id
+ *   Gmail's address takes).
+ * - The reader (an email in full view) is a view that is not a list, with
+ *   h2.hP carrying data-thread-perm-id and data-legacy-thread-id.
+ */
+import type { Facts, ThreadId } from '../core/types';
+
+/** A conversation's row in a list of Gmail's, as it was read. */
+export interface Row {
+  id: ThreadId;
+  /** The id Gmail's address takes to show the conversation. */
+  legacy: string;
+  facts: Facts;
+  /** Gmail's own row. */
+  el: HTMLElement;
+}
+
+/** Gmail's count over a list: rows `from` to `to` are on the page, of `total` (null when Gmail does not say how many). */
+export interface Pager {
+  from: number;
+  to: number;
+  total: number | null;
+}
+
+export type Where =
+  /** Gmail is not there yet, or is on its way from one view to the next. */
+  | { at: 'none' }
+  /** A page of the inbox (from 1) is on show. */
+  | { at: 'list'; page: number; view: HTMLElement }
+  /** An email of the inbox is on show, in full view. */
+  | { at: 'reader'; id: ThreadId; legacy: string; view: HTMLElement }
+  /** Something else of Gmail's: another list, a search, the settings. */
+  | { at: 'away' };
+
+/** Gmail's address without the state it adds after a '?' (an attachment on show, a draft). */
+export const cleanHash = (hash: string): string => hash.replace(/^#/, '').replace(/\?.*$/, '');
+
+/** The address of a page of the inbox (from 1). */
+export const pageHash = (page: number): string => (page <= 1 ? 'inbox' : `inbox/p${page}`);
+
+/** The page of the inbox (from 1) an address names. None when it names something else. */
+export function pageOf(hash: string): number | null {
+  const m = /^inbox(?:\/p(\d+))?$/.exec(cleanHash(hash));
+  return m ? (m[1] ? Math.max(1, Number(m[1])) : 1) : null;
+}
+
+/** The view Gmail has on show. */
+export const mainView = (doc: Document): HTMLElement | null => doc.querySelector<HTMLElement>('div[role="main"]');
+
+/** The view is a list of conversations. */
+export const isList = (view: HTMLElement): boolean => view.classList.contains('bGI') || !!view.querySelector('table.F.zt');
+
+/**
+ * Where Gmail is, going by its address and the view it has on show
+ * together. Gmail keeps the view it had on screen until the next one is
+ * in, and a list does not say which list it is. So a list counts as the
+ * one the address names only when it came on show under that address:
+ * `first` is the address under which the view was first seen on show.
+ * Until then Gmail is on its way.
+ */
+export function where(view: HTMLElement | null, hash: string, first: string | undefined): Where {
+  const h = cleanHash(hash);
+  if (h !== 'inbox' && !h.startsWith('inbox/')) return { at: 'away' };
+  if (!view) return { at: 'none' };
+  const page = pageOf(h);
+  if (isList(view)) {
+    if (page === null || first === undefined || pageOf(first) !== page) return { at: 'none' };
+    return { at: 'list', page, view };
+  }
+  const head = view.querySelector('h2.hP[data-thread-perm-id]');
+  const id = head?.getAttribute('data-thread-perm-id');
+  if (page !== null || !id) return { at: 'none' };
+  return { at: 'reader', id, legacy: head!.getAttribute('data-legacy-thread-id') ?? '', view };
+}
+
+/** Gmail's own rows of a list, top to bottom. */
+export const rowEls = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('table.F.zt tr.zA')];
+
+/** A number as Gmail writes it: "1,234", "1 234". */
+const number = (text: string | null | undefined): number | null => {
+  const digits = (text ?? '').replace(/\D/g, '');
+  return digits ? Number(digits) : null;
+};
+
+/** Gmail's count over the list. None when it shows none (an empty list). */
+export function pagerOf(view: HTMLElement): Pager | null {
+  const parts = [...(view.querySelector('span.Dj')?.querySelectorAll('.ts') ?? [])].map((e) => number(e.textContent));
+  const [from, to, total] = parts;
+  if (from == null || to == null) return null;
+  return { from, to, total: total ?? null };
+}
+
+/** Gmail's Refresh button over the list, when it is there to be pressed (it is not while rows are ticked). */
+export function refreshButton(view: HTMLElement): HTMLElement | null {
+  const b = view.querySelector<HTMLElement>('div.T-I[role="button"][act="20"]');
+  if (!b) return null;
+  const group = b.closest<HTMLElement>('.G-Ni');
+  return group && group.style.display === 'none' ? null : b;
+}
+
+/**
+ * Gmail's "Loading…" notice at the top of the page: body > div.vY. It is
+ * always in the page, and hidden by its class nq. When it hides after
+ * Refresh was pressed, the list is up to date (live 2026-12-23: in 21 of
+ * 21 refreshes the rows had changed 0.08-0.2s before it hid). That it
+ * shows says nothing: it often shows only after Gmail's server answered,
+ * at times for less than a millisecond.
+ */
+export const loadingNotice = (doc: Document): HTMLElement | null => doc.querySelector<HTMLElement>('body > div.vY');
+
+/** A value of the notice's class with which it is on show. */
+export const showsLoading = (cls: string | null): boolean => cls !== null && !/(^|\s)nq(\s|$)/.test(cls);
+
+const FOLDERS: Record<string, string> = { Inbox: 'inbox', Starred: 'starred', Important: 'imp', Sent: 'sent', Drafts: 'drafts', Spam: 'spam', Trash: 'trash' };
+
+/**
+ * The names of Gmail's own folders, which it writes on rows the way it
+ * writes labels: in English, and as the sidebar's links name them in the
+ * page's language (a.J-Ke, address ending in #inbox, #starred, ...).
+ */
+export function systemNames(doc: Document): Set<string> {
+  const out = new Set(Object.keys(FOLDERS));
+  for (const h of Object.values(FOLDERS)) {
+    const name = doc.querySelector(`a.J-Ke[href$="#${h}"]`)?.textContent?.trim();
+    if (name) out.add(name);
+  }
+  return out;
+}
+
+const text = (el: Element | null | undefined): string => (el?.textContent ?? '').trim();
+
+/**
+ * What a row of the inbox says about its conversation. None when it is not
+ * a conversation's row (it carries no ids).
+ *
+ * - unread: the row has class zE (read: yO).
+ * - star: td.apU span.T-KT; aXw marks "not starred". Which star it is
+ *   stands in the label, in quotes ('Starred with "red-bang"').
+ * - labels: div.at[title], the title being the label's whole path; its
+ *   colour is written on the chip itself.
+ * - attachment: the paperclip, td.yf img.yE.
+ */
+export function readRow(tr: HTMLElement, system: ReadonlySet<string>): Row | null {
+  const ids = tr.querySelector('[data-thread-id][data-legacy-thread-id]');
+  const id = ids?.getAttribute('data-thread-id')?.replace(/^#/, '');
+  const legacy = ids?.getAttribute('data-legacy-thread-id');
+  if (!id || !legacy) return null;
+
+  const star = tr.querySelector('td.apU span.T-KT');
+  const starred = !!star && !star.classList.contains('aXw');
+  const said = star?.getAttribute('aria-label') ?? star?.getAttribute('data-tooltip') ?? '';
+
+  const labels: string[] = [];
+  const labelColors: Record<string, string> = {};
+  for (const chip of tr.querySelectorAll('.at[title]')) {
+    const name = (chip.getAttribute('title') ?? '').trim();
+    if (!name || system.has(name) || labels.includes(name)) continue;
+    labels.push(name);
+    labelColors[name] = /background-color:\s*([^;]+)/.exec(chip.getAttribute('style') ?? '')?.[1]?.trim() ?? '';
+  }
+
+  const senders: string[] = [];
+  for (const s of tr.querySelectorAll('.yW [email]')) {
+    const name = (s.getAttribute('name') || s.textContent || '').trim();
+    if (name && !senders.includes(name)) senders.push(name);
+  }
+
+  const marker = tr.querySelector('.pG[aria-label]')?.getAttribute('aria-label') ?? '';
+
+  const facts: Facts = {
+    id,
+    inbox: true,
+    unread: tr.classList.contains('zE'),
+    starred,
+    star: starred ? (/"([^"]+)"/.exec(said)?.[1] ?? null) : null,
+    important: /important/i.test(marker) && !/not important/i.test(marker),
+    attachment: !!tr.querySelector('td.yf img.yE'),
+    labels,
+    labelColors,
+    senders,
+    subject: text(tr.querySelector('.bog')),
+  };
+  return { id, legacy, facts, el: tr };
+}
+
+/** The rows of a list, read. A conversation is taken once, where it stands first. */
+export function readRows(view: HTMLElement, system: ReadonlySet<string>): Row[] {
+  const out: Row[] = [];
+  const seen = new Set<ThreadId>();
+  for (const tr of rowEls(view)) {
+    const row = readRow(tr, system);
+    if (!row || seen.has(row.id)) continue;
+    seen.add(row.id);
+    out.push(row);
+  }
+  return out;
+}

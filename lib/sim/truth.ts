@@ -1,0 +1,46 @@
+/**
+ * What a test knows that the code under test does not: Gmail's mailbox
+ * itself, and the world outside (new mail, another device, the user's hand
+ * on Gmail's own controls). Both stand-ins for Gmail offer it: the model
+ * that speaks the Port (fakeGmail.ts) and the page the engine is run
+ * against (lib/fakepage). The rules of the random test are written against
+ * this, so they hold for either.
+ */
+import type { PortEvent } from '../core/port';
+import type { Facts, ListKey, Op, ThreadId } from '../core/types';
+
+export interface Truth {
+  /** The mailbox itself: what the screen is compared with. */
+  readonly box: Map<ThreadId, Facts>;
+  /** Newest first. */
+  readonly order: ThreadId[];
+  /** Every change Gmail made for us, in order. */
+  readonly did: { cmd: number; op: Op; ids: ThreadId[] }[];
+  /** The email in Gmail's reader. */
+  opened: ThreadId | null;
+  /** Where what Gmail says goes: a test puts itself in between to listen. */
+  emit: (ev: PortEvent) => void;
+  /** Gmail changed the mailbox by itself (an opened email became read). */
+  self: (id: ThreadId, op: Op) => void;
+  /** Asked before Gmail changes a conversation by itself: false keeps it as it is. */
+  quiet: (id: ThreadId) => boolean;
+  /**
+   * Conversations that are not as Gmail has let anyone know. True: where it
+   * is (in the inbox or not) is as Gmail let know, the rest is not.
+   */
+  readonly behind: Map<ThreadId, boolean>;
+  /** These conversations are at hand in what Gmail shows right now. */
+  near(ids: readonly ThreadId[]): boolean;
+  /** The user leaves the reader with Gmail's own Back button. */
+  back(): void;
+  /** New mail. */
+  arrive(f: Facts): void;
+  /** A change made somewhere else: another device, a filter. */
+  elsewhere(id: ThreadId, op: Op): void;
+  /** A new reply: the conversation goes to the top, unread, and back in the inbox. */
+  bump(id: ThreadId): void;
+  /** Deleted for good somewhere else. */
+  vanish(id: ThreadId): void;
+  /** The mail a list of Gmail's holds right now, in Gmail's order. */
+  query(list: ListKey): Facts[];
+}
