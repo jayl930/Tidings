@@ -36,6 +36,9 @@ function shownId(): string | null {
  * went out at 0.3s, and a z took the mark's Undo for it (2026-12-22, Q193).
  */
 let ownToast = '';
+let markedAt = 0;
+/** Gmail's toast that came in the last `ms` is for our mark: nothing left the inbox. */
+export const toastIsOurMark = (ms: number) => Date.now() - markedAt < ms && undoAskedAt() < markedAt;
 const WAIT_MAX = 10_000;
 function undoOffered(): string {
   const l = document.getElementById('link_undo');
@@ -57,7 +60,7 @@ function markIfStill(id: string, since = performance.now()) {
   const a = document.activeElement as HTMLElement | null;
   if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
   noteOwnUndo();
-  const at = Date.now();
+  const at = (markedAt = Date.now());
   sendPageKey('I', 'KeyI', 73, true);
   // Our own mark's toast: no reason to hold the next email's mark for it.
   setTimeout(() => {

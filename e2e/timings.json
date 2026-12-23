@@ -188,5 +188,7 @@
   "copy-two-out": 17,
   "two-left": 17,
   "last-open-out": 20,
-  "clear-panel-still": 15
+  "clear-panel-still": 15,
+  "swap-held-page": 16,
+  "copy-read-look": 16
 }
