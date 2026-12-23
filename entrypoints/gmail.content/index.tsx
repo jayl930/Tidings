@@ -4,11 +4,11 @@ import { ProbeCard } from '../../ui/probe/ProbeCard';
 import { Panel } from '../../ui/panel/Panel';
 import { gmailIsDark } from '../../lib/gmail-dom/theme';
 import { findSlot, gmailMain, nudgeGmailLayout, otherApp } from '../../lib/gmail-dom/layout';
-import { GLIDE_MS, glideSplit } from '../../lib/gmail-dom/splitGlide';
+import { GLIDE_MS, columnGlide, columnPlace, glideSplit, rideGlide } from '../../lib/gmail-dom/splitGlide';
 import { keepListAnchor, watchListAnchor } from '../../lib/gmail-dom/listAnchor';
 import { go } from '../../lib/gmail-dom/nav';
 import { emailOpen, emailPane, installPageStyle } from '../../lib/gmail-dom/reader';
-import { dropSnapshot, snapshotUp, TOOLBAR_COVER_EVENT, toolbarCovered } from '../../lib/gmail-dom/snapshot';
+import { dropSnapshot, snapshotFollows, snapshotUp, TOOLBAR_COVER_EVENT, toolbarCovered } from '../../lib/gmail-dom/snapshot';
 import { IN_BUNDLE, PANEL_FOCUS, SKIN, clearPageMarks, installSkin, listCard, setBodyClass, setBundleLabel, toolbarAnchor } from '../../lib/gmail-dom/skin';
 import { installNoRowDrag } from '../../lib/gmail-dom/rowDrag';
 import { HINT_BUNDLE, OFF_KEY, installHintStyle, releaseHintHold, syncSearchHint, watchSearchFocus, watchSearchHint } from '../../lib/gmail-dom/searchHint';
@@ -276,7 +276,10 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     setBodyClass(SKIN, !overlay);
     // Opening or closing an email: the layout lands now, the motion follows
     // (splitGlide). Last, as it sets styles of its own on the slot.
-    if (instant && !overlay && was > 0 && was !== w) glideSplit(host, was, w, w < was ? emailPane() : null);
+    if (instant && !overlay && was > 0 && was !== w) {
+      glideSplit(host, was, w, w < was ? emailPane() : null);
+      snapshotFollows();
+    }
     // A narrow list's rows wrap or unwrap as the pane shows or goes: the row opened stays where it was (QA Q63).
     if (instant && !overlay) keepListAnchor();
   };
@@ -389,7 +392,35 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
   parking.className = 'gmail-bundles-header-parking';
   parking.style.cssText = 'position:fixed;z-index:4;margin:0;padding:0';
   // Where the header last sat on a bundle's toolbar (fixed coordinates).
-  let lastBox: DOMRect | null = null;
+  let lastBox: { off: number; right: number; top: number } | null = null;
+  // By the panel's edge, at rest: the panel may have another width by the time it parks.
+  const noteBox = () => {
+    const b = hdrHost.getBoundingClientRect();
+    const c = columnPlace();
+    if (c) lastBox = { off: b.left - c.shift - c.rest, right: b.right - c.shift, top: b.top };
+  };
+  // Parked, it goes where the list goes: with an email closing it stood at the
+  // folded panel's edge, over the unfolded one's bundles (Jay 2026-12-23).
+  let riding: Animation | null = null;
+  let stopRide: (() => void) | null = null;
+  const putParking = () => {
+    const c = columnPlace();
+    if (!lastBox || !c) return false;
+    const left = c.rest + lastBox.off;
+    Object.assign(parking.style, { left: `${left}px`, top: `${lastBox.top}px`, width: `${lastBox.right - left}px` });
+    return true;
+  };
+  const rideParked = () => {
+    const a = columnGlide();
+    if (a === riding) return;
+    stopRide?.();
+    stopRide = a ? rideGlide(parking, a) : null;
+    riding = a;
+  };
+  const unpark = () => {
+    stopRide?.();
+    stopRide = riding = null;
+  };
   /*
    * While parked, look for Gmail's toolbar in every frame, just before it is
    * painted (a ResizeObserver callback runs after all of the frame's other
@@ -414,6 +445,11 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
       // watcher sees, and the header was gone for a frame at every bundle
       // switch (QA 2026-12-17, live 4 of 4).
       else if (live && !parked && hdrHost.offsetHeight === 0 && hdrHost.style.display !== 'none' && shownKey.peek() !== null && (snapshotUp() || toolbarCovered()) && !emailOpen()) park();
+      // The panel folds or unfolds under it.
+      if (live && hdrHost.parentElement === parking && columnGlide() !== riding) {
+        putParking();
+        rideParked();
+      }
       const watching = hdrHost.parentElement === parking || snapshotUp() || toolbarCovered();
       if (!live || !watching || Date.now() >= until) stopParkWatch?.();
     });
@@ -431,10 +467,10 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     raf = requestAnimationFrame(tick);
   };
   const park = () => {
-    if (!lastBox) return false;
-    Object.assign(parking.style, { left: `${lastBox.left}px`, top: `${lastBox.top}px`, width: `${lastBox.width}px` });
+    if (!putParking()) return false;
     if (!parking.isConnected) document.body.append(parking);
     if (hdrHost.parentElement !== parking) parking.append(hdrHost);
+    rideParked();
     watchParked();
     return true;
   };
@@ -454,11 +490,12 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     // A pinned bundle's View all (allKey) keeps its header too.
     const show = !!bar && shownKey.peek() !== null && !(readerOpen.peek() && !splitView.peek());
     hdrHost.style.display = show ? 'block' : 'none';
+    if (bar && hdrHost.parentElement === parking) unpark();
     if (bar && hdrHost.nextElementSibling !== bar) bar.parentElement?.insertBefore(hdrHost, bar);
     // Where it sits now, beside an open email too: it parks there when Gmail
     // takes its whole view out (Q85). Kept only from mutations, it was the
     // full list's spot, 130px right of where the new list came in (Q87).
-    if (show && hdrHost.offsetHeight > 0) lastBox = hdrHost.getBoundingClientRect();
+    if (show && hdrHost.offsetHeight > 0 && hdrHost.parentElement !== parking) noteBox();
   };
   fx(() => {
     const b = shownBundle();
@@ -504,7 +541,7 @@ async function startBundles(ctx: Ctx, slide: boolean): Promise<() => Promise<voi
     // Changes in the list's rows only (a tick, the cursor, a row out) don't move it: no measuring, that styles the page once more (Q237).
     if (recs?.every(inRows) && hdrHost.isConnected && hdrHost.parentElement !== parking) return;
     if (hdrHost.offsetHeight > 0) {
-      if (hdrHost.parentElement !== parking) lastBox = hdrHost.getBoundingClientRect();
+      if (hdrHost.parentElement !== parking) noteBox();
       return;
     }
     if (toolbarAnchor()) return placeHeader();

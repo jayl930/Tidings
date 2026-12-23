@@ -37,6 +37,46 @@ export function columnGlide(): Animation | null {
   return a && a.playState !== 'finished' && a.playState !== 'idle' ? a : null;
 }
 
+/**
+ * Where Gmail's column stands, by our slot before it: `rest` once no motion is
+ * on, `shift` how far off that it is now. The slot is always in the page;
+ * Gmail's main area is out of it for some frames as it swaps its view.
+ */
+export function columnPlace(): { rest: number; shift: number } | null {
+  const slot = document.querySelector<HTMLElement>('.gmail-bundles-slot');
+  const r = slot?.getBoundingClientRect();
+  if (!slot || !r?.width) return null;
+  const column = slot.style.position === 'fixed' ? null : (slot.nextElementSibling as HTMLElement | null);
+  const moved = column && (columnGlide() || column.style.transform);
+  return { rest: r.right, shift: moved ? new DOMMatrix(getComputedStyle(column).transform).m41 : 0 };
+}
+
+/**
+ * `box`, a layer of ours in the page's body at its place at rest, makes the
+ * column's motion `a` too. No such layer can go behind the panel: where the
+ * column comes out from under it, the box is cut off at its left edge and what
+ * is in it moves. Returns the stop.
+ */
+export function rideGlide(box: HTMLElement, a: Animation): () => void {
+  const xs = (a.effect as KeyframeEffect).getKeyframes().map((k) => new DOMMatrix(k.transform as string).m41);
+  const { duration, easing } = a.effect!.getTiming();
+  const under = xs[0]! < 0;
+  const base = parseFloat(box.style.translate) || 0;
+  if (under) box.style.clipPath = 'inset(-100vh -100vw -100vh 0)';
+  const mine = (under ? [...box.children] : [box]).map((el) => {
+    const m = el.animate(xs.map((x) => ({ translate: `${under ? x : base + x}px 0` })), { duration, easing });
+    m.startTime = a.startTime; // not begun yet: both begin with the next frame
+    if (a.startTime === null) m.play();
+    return m;
+  });
+  const stop = () => {
+    for (const m of mine) m.cancel();
+    box.style.clipPath = '';
+  };
+  void a.finished.catch(() => {}).then(stop);
+  return stop;
+}
+
 function reduced(): boolean {
   return matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
