@@ -90,5 +90,21 @@ const w = await look();
 console.log('wide email', JSON.stringify(w));
 if (!(w.over > 0)) console.log('FAIL test setup: the email should be wider than its pane');
 if (!(w.more <= w.paneR && w.more > w.paneR - 60)) console.log(`FAIL wide email: our last icon ends at ${w.more}, the pane at ${w.paneR}`);
+// Gmail's Reply bar sticks to the pane's bottom (z-index auto); parts of the buttons in a message's header have z-index 1 (live 2026-12-23).
+const over = await page.evaluate(() => {
+  const pane = document.querySelector('.Nu.S3'), conv = pane.querySelector('.conv');
+  const d = document.createElement('div');
+  d.innerHTML = '<div style="height:20px"><button style="position:relative;width:40px;height:20px"><span id="test-hdr" style="position:absolute;inset:0;z-index:1;background:red"></span></button></div><div class="nH btDi4d" style="position:sticky;bottom:0;height:60px;background:#fff"></div>';
+  conv.append(d);
+  pane.scrollTop = 0;
+  const bar = d.lastChild, hdr = d.querySelector('#test-hdr');
+  hdr.scrollIntoView({ block: 'end' });
+  const r = hdr.getBoundingClientRect(), b = bar.getBoundingClientRect();
+  const e = document.elementFromPoint(r.left + 10, r.top + 10);
+  return { behind: r.top >= b.top && r.bottom <= b.bottom, top: e === bar ? 'bar' : e?.id || e?.className };
+});
+console.log('reply bar', JSON.stringify(over));
+if (!over.behind) console.log('FAIL test setup: the header button should be behind the Reply bar');
+if (over.top !== 'bar') console.log(`FAIL a message's header button is drawn over the Reply bar (${over.top})`);
 console.log('errors', JSON.stringify(errs));
 await ctx.close();

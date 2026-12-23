@@ -117,6 +117,11 @@ ${A} .Nu.S3 ${SUBJECT} > h2.hP + *:has(.hN) > * { flex-shrink: 0; max-width: var
 ${A} .Nu.S3 ${SUBJECT} > h2.hP + * .ahR > :has(.hN) { min-width: 0; }
 ${A} .Nu.S3 ${SUBJECT} > h2.hP + * .ahR > :has(.hO) { flex-shrink: 0; }
 ${A} .Nu.S3 ${SUBJECT} > h2.hP + * .hN { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+/* Gmail's Reply / Forward bar sticks to the pane's bottom with no z-index of
+   its own, and parts of the buttons in a message's header (emoji, reply, More)
+   have 1: they were drawn over the bar as they scrolled behind it (live
+   2026-12-23, Jay). */
+${B} ${SPLIT_PANE} .btDi4d { z-index: 2; }
 /* Out of the toolbar's flow and gone. The dissolve shows it where it was for
    its 120ms (syncReadTop, so nothing here is !important); then it sits inside
    the toolbar. Left where it was, it stuck out of the page once Gmail drew it
