@@ -461,10 +461,13 @@ function read() {
       upsertInbox();
     }
     if (key && !isInboxView()) {
+      let counted: (() => void) | null = null;
       if (rowsVisible) {
         const rows = readVisibleRows();
         // has:nouserlabels matches single emails: labelled conversations can show up in No label.
-        setLive(key, key === HOME_KEY ? stillHome(rows) : key === NO_LABEL_KEY ? rows.filter((r) => !withLabelChanges(r).labels.length) : rows.filter((r) => !labelJustOff(r.id, key)));
+        const count = () => setLive(key, key === HOME_KEY ? stillHome(rows) : key === NO_LABEL_KEY ? rows.filter((r) => !withLabelChanges(r).labels.length) : rows.filter((r) => !labelJustOff(r.id, key)));
+        if (key.startsWith('label:')) counted = count;
+        else count();
         trackHomeFacts(key, rows);
         if (!open) bringBackAfterClose(rows, key);
         dropGone(rows, key);
@@ -475,6 +478,8 @@ function read() {
       if (key === NO_LABEL_KEY && !open && (rowsVisible || gmailSaysNoResults())) catchUpNoLabel();
       if (key === NO_LABEL_KEY && !open && rowsVisible) fixLabelledInNoLabel();
       if (!open && (rowsVisible || gmailSaysNoResults()) && !headedElsewhere(key)) includeMissed(key);
+      // Mail its search left out is asked for now, and the copy has it: the number fell and came back 0.3s later (film, QA 2026-12-23, Q303).
+      if (counted && navAt === navBefore) counted();
       // Otherwise Gmail is still loading: keep the last counts.
     }
     if (rowsVisible && (!key || key === HOME_KEY) && !isInboxView() && !isInboxSearch()) trackInboxChips();
