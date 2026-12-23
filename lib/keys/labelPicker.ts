@@ -27,6 +27,7 @@ import { SEL, visibleRows } from '../gmail-dom/selectors';
 import { sendPageKey } from '../probe/observe';
 import { bundles, focusPanel, heldView, inboxRows } from '../state';
 import { noteUndoAsked } from '../gmail-dom/undoOffer';
+import { parseRow } from '../gmail-dom/rows';
 import { droppedRow, noteLabelChange, undoToast, readSoon } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 import { relabelCopies } from '../gmail-dom/snapshot';
@@ -138,7 +139,15 @@ export function registerPickerKeys(fn: PickerKey | null) {
   const later = (e: KeyboardEvent, inside: boolean) => void keys.push([e, inside]);
   // Closed by one of them: the ones after it are for the list (l, a name, Enter, Esc, l at once: Q275).
   const rest = () => {
-    for (const [e] of keys.splice(0)) if (waitsForPick(e)) keyForList?.(e);
+    const left = keys.splice(0).map(([e]) => e);
+    for (let e = left.shift(); e; e = left.shift()) {
+      if (waitsForPick(e)) keyForList?.(e);
+      if (e.key !== 'l') continue;
+      // The next picker's: what was typed after it is its own.
+      early.push(...left.splice(0));
+      // Up already, in the same box: nothing registers again.
+      setTimeout(() => pickerShown() && pickerKey && early.length && registerPickerKeys(pickerKey));
+    }
   };
   const next = () => {
     if (pickerKey !== later && pickerKey !== fn) return rest();
@@ -179,9 +188,20 @@ function typedAhead(e: KeyboardEvent): boolean {
   if (!due || pickerShown() || !e.isTrusted || e.metaKey || e.ctrlKey || e.altKey) return false;
   if (isTypingTarget(e) && !e.composedPath().some(inGmailMenu)) return false;
   // Typed, picked and closed before it could come up: what follows is for the list.
-  if (pickedAhead()) return false;
+  // But l is for the next label: it joined the first, and the e's of the name after it archived emails (QA 2026-12-23, Q332).
+  if (pickedAhead()) {
+    if (e.key !== 'l' || e.shiftKey) return false;
+    if (e.type === 'keydown' && !e.repeat) early.push(e);
+    return true;
+  }
   if (e.key === 'Escape' || e.key === 'ArrowLeft') {
     if (e.type !== 'keydown') return false;
+    // The second l is given up, the label picked before it stands.
+    const at = early.map((k) => k.key).lastIndexOf('Escape');
+    if (at >= 0 && !early.slice(at).some((k) => k.key === 'Enter')) {
+      early.splice(at + 1);
+      return e.key === 'Escape';
+    }
     // Esc after a pick only closes: the pick stands (it was dropped with the l, 2026-12-22, Q229).
     if (e.key === 'Escape' && early.some((k) => k.key === 'Enter')) {
       early.push(e);
@@ -455,6 +475,10 @@ export async function closeGmailMenu(): Promise<boolean> {
       return true;
     }
   }
+  return hideGmailMenu();
+}
+
+function hideGmailMenu(): boolean {
   /*
    * Gmail at times leaves its menu on screen with no hold on it any more
    * (live 2026-12-21, after l moved a mail to another bundle): Escape in its
@@ -480,7 +504,7 @@ export async function closeGmailMenu(): Promise<boolean> {
  * ends the watch, so a menu they open themselves shows as usual.
  */
 let stopLate: (() => void) | null = null;
-function guardLateMenu(row: HTMLElement | null = null) {
+export function guardLateMenu(row: HTMLElement | null = null) {
   stopLate?.();
   document.body.classList.add(LATE);
   const end = Date.now() + 2000;
@@ -770,6 +794,8 @@ async function readGmailMenu(target: HTMLElement | null, mine: number) {
     if (c) press(c);
     tickedByUs = target;
   }
+  // One still up is the last email's: its labels were taken for this one's (Q330).
+  if (menuOpen()) hideGmailMenu();
   const ok = await openGmailMenu();
   // Closed before Gmail's menu came up: closeLabelPicker waits for this, then closes it.
   if (!picker.peek() || session !== mine) return;
@@ -862,6 +888,19 @@ async function tickAgain(t: Tick): Promise<boolean> {
   return until(() => ticked(row), 300);
 }
 
+/*
+ * Gmail's menu can go at once and the label come only 0.4s later, its menu back on screen in
+ * between. Taken for done, an e right after archived nothing though the row left, and the next
+ * email's l met that menu and got no label (live 2026-12-23, Q330). Done is once Gmail shows it:
+ * on the row, or in its toast. Not waited for longer than this.
+ */
+const SHOWS_MS = 1200;
+function gmailShows(ids: string[], name: string, on: boolean, toastBefore: string): boolean {
+  if (undoToast() !== '' && undoToast() !== toastBefore) return true;
+  const its = visibleRows().filter((r) => ids.includes(idOf(r)));
+  return its.length === 0 || its.every((r) => parseRow(r).labels.includes(name) === on);
+}
+
 /** Gmail adds or takes off one label, through its hidden menu. */
 async function apply(name: string, want: Check, ids = targetIds, own?: Tick): Promise<boolean> {
   let ok = false;
@@ -909,6 +948,7 @@ async function apply(name: string, want: Check, ids = targetIds, own?: Tick): Pr
       break;
     }
     noteUndoAsked(emailOpen() ? undefined : ids);
+    const toastBefore = undoToast();
     press(item);
     // One conversation: Gmail applies the click and closes its menu.
     // Several ticked: it waits for its Apply button.
@@ -916,6 +956,11 @@ async function apply(name: string, want: Check, ids = targetIds, own?: Tick): Pr
     const btn = applyButton();
     if (btn) press(btn);
     ok = await until(() => !menuOpen(), 1200);
+    if (ok && want !== 'some' && !CATEGORIES.has(name)) {
+      if (!(await until(() => gmailShows(ids, name, want === 'on', toastBefore), SHOWS_MS))) dbg('label picker: Gmail does not show the label yet', name);
+      // Back meanwhile, for the email just labelled: never the next one's menu. (Escape leaves that one there: 0.6s for nothing.)
+      if (menuOpen()) hideGmailMenu();
+    }
     if (ok && want !== 'some') noteLabelChange(ids, name, want === 'on');
   }
   if (ok) sent.set(name, want);

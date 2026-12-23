@@ -1,5 +1,5 @@
 // l, a label's name, Enter, Esc typed at once, on a bundle just opened, and an e after it: the label goes on once,
-// the e takes the email seen under the cursor and nothing else (QA 2026-12-23, Q319-Q329). Before: the e's in the
+// the e takes the email seen under the cursor and nothing else (QA 2026-12-23, Q319-Q332). Before: the e's in the
 // label's name archived emails during a label fill, the email just labelled in No label was archived with the
 // next one, and the e was lost while the picker still waited for Gmail's labels.
 // node e2e/label-then-keys.mjs <extension dir> <fixture.html>
@@ -9,7 +9,7 @@ import { closeWelcome } from './lib/close-welcome.mjs';
 const [extDir, fixturePath] = process.argv.slice(2);
 const fixture = fs.readFileSync(fixturePath, 'utf8');
 const errs = [], fails = [];
-async function run(name, bundle, wait, steps, want, labelled, fake = {}) {
+async function run(name, bundle, wait, steps, want, labelled, fake = {}, maybe = []) {
   const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`], viewport: { width: 1280, height: 800 } });
   closeWelcome(ctx);
   await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fixture }));
@@ -46,7 +46,7 @@ async function run(name, bundle, wait, steps, want, labelled, fake = {}) {
   console.log(name, JSON.stringify(end));
   if (JSON.stringify(end.gone) !== JSON.stringify(want)) fails.push(`${name}: archived ${end.gone}, not ${want}`);
   if (!end.rows || !end.lit) fails.push(`${name}: left on an empty list`);
-  const others = end.labelled.filter((id) => id !== labelled && ![1002, 1004, 1005].includes(id) && !want.includes(id));
+  const others = end.labelled.filter((id) => id !== labelled && ![1002, 1004, 1005].includes(id) && !want.includes(id) && !maybe.includes(id));
   if (others.length) fails.push(`${name}: the label went on ${others}`);
   if (!end.labelled.includes(labelled)) fails.push(`${name}: ${labelled} has no Receipts label`);
   await ctx.close();
@@ -67,6 +67,17 @@ await Promise.all([
   run('two ticked, e while the label goes on', 'Newsletters', 3500, [['x', 200], ['ArrowDown', 200], ['x', 200], ['label', 60], ['e', 2500]], [1000, 1001], 1000, { 'fake-label-work-ms': 600 }),
   // While reading: the label went on the next email, or nowhere (Q326).
   run('reading, e while the label goes on', 'Newsletters', 3500, [['ArrowRight', 1500], ['label', 60], ['e', 1500]], [1000], 1000, { 'fake-label-work-ms': 700 }),
+  // Gmail's menu is gone, its label comes only later, its menu once more meanwhile: the e or the next label was lost (Q330).
+  ...[400, 700].flatMap((ms) => {
+    const late = { 'fake-label-work-ms': '', 'fake-label-late-ms': ms };
+    return [
+      run(`e before Gmail shows the label, ${ms}ms`, 'Newsletters', 3500, [['label', 150], ['e', 2500]], [1000], 1000, late),
+      run(`two labelled in a row, Gmail ${ms}ms late`, 'No label', 3500, [['label', 600], ['label', 3000]], [], 1005, late),
+    ];
+  }),
+  // Two labels typed before the first one's picker could show: the e's of the second name archived emails (Q332).
+  // (On and off again, on 1001: how far that got is not the point here.)
+  run('two labels ahead of the list', 'No label', 3500, [['label', 700], ['label', 750], ['Newsletters', 300], ['e', 300], ['label', 100], ['label', 3500]], [1000], 1005, { 'fake-label-work-ms': 600 }, [1001]),
   run('reading, ← while the label goes on', 'Newsletters', 3500, [['ArrowRight', 1500], ['label', 60], ['ArrowLeft', 1500]], [], 1000, { 'fake-label-work-ms': 700 }),
 ]);
 if (errs.length) fails.push(...errs);

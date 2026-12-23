@@ -29,7 +29,7 @@ import { visibleRows } from '../gmail-dom/selectors';
 import { dropSnapshot, freezeList, holdSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 import { isInboxView, labelFillSafe, labelsChangedSince, listHash, listLoading, readSoon } from '../gmail-dom/watch';
 import { syncHome } from '../home/view';
-import { closeGmailMenu, sendMenuL } from './labelPicker';
+import { closeGmailMenu, guardLateMenu, sendMenuL } from './labelPicker';
 import { activeKey, allKey, heldView, scanning, shownKey } from '../state';
 import { rowsIn, rowsOut, showNote, until, wait } from './bundleArchive';
 import { dbg } from '../debug';
@@ -382,6 +382,8 @@ async function fillSome(label: string, threads: IncludedThread[]): Promise<boole
     }
     if (removed && undoLink() === offerBefore) noteOwnUndo();
     quietToastAfter();
+    // Its menu back late, with the focus in its box, took the user's next keys (Q330).
+    if (!away) guardLateMenu();
     document.body.classList.remove(QUIET);
     filling = false;
     fillEnded();

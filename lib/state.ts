@@ -116,8 +116,13 @@ export const heldOrder = signal<string[] | null>(null);
 /** The pointer is over the panel or the panel has keyboard focus. */
 export const panelEngaged = signal(false);
 
+/** A bundle just cleared and on its way back (z, before Gmail has undone it): it keeps its place and its light. */
+export const backSoon = signal<{ bundle: Bundle; index: number } | null>(null);
+
 export const bundles = computed<Bundle[]>(() => {
-  const list = liveBundles.value;
+  const back = backSoon.value;
+  const list = [...liveBundles.value];
+  if (back && !list.some((b) => b.key === back.bundle.key)) list.splice(back.index, 0, back.bundle);
   const held = heldOrder.value;
   if (!held) return list;
   const live = list.filter(sortable);
