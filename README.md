@@ -127,6 +127,13 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   keys to Gmail the way Gmail expects them.
 - `lib/gmail-dom/` — the only code that knows Gmail's markup.
 - `lib/probe/` — debug checks against real Gmail (debug mode only).
+- `lib/core/` — the core of the new structure, not wired in yet: what Tidings
+  knows about the mail and what it has asked Gmail to do. Plain TypeScript:
+  no page, no timers.
+- `lib/sim/` — a model of Gmail that the core is tested against with random
+  keys (part of `npm test`; `TIDINGS_SEEDS=500 npx vitest run lib/sim` runs
+  more). `node lib/sim/mutants.mjs` breaks the core on purpose, one way at a
+  time, and checks that a test notices each.
 - `ui/` — Preact components and design tokens.
 
 ### Rules for the keyboard layer

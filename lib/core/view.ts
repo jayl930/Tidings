@@ -1,0 +1,45 @@
+/**
+ * Where the user is: the bundle on screen, the row the cursor is on, the
+ * ticked rows and the email being read. All by conversation id, and all
+ * about our own list: Gmail's cursor and Gmail's ticks are never asked.
+ */
+import type { ThreadId, ViewKey } from './types';
+
+export interface View {
+  key: ViewKey;
+  /** The row the keys act on. On a row whenever the list has one. */
+  cursor: ThreadId | null;
+  /** Ticked rows. */
+  picked: ThreadId[];
+  /** The email being read. The cursor is on its row. */
+  open: ThreadId | null;
+  /** The user has stayed on this bundle long enough for Gmail's list to follow. */
+  rested: boolean;
+}
+
+/** What a key pressed now acts on: the ticked rows, else the email being read, else the cursor's row. */
+export function targetsOf(v: View, rows: readonly ThreadId[]): ThreadId[] {
+  const picked = rows.filter((id) => v.picked.includes(id));
+  if (picked.length) return picked;
+  const one = v.open ?? v.cursor;
+  return one !== null && rows.includes(one) ? [one] : [];
+}
+
+/**
+ * After anything changed the list from `before` to `after`: a row that left
+ * takes its tick with it, and the cursor goes to the row that was below it
+ * (the nearest above when none is left below). An email being read gives
+ * way to that next one, or closes when the list is empty.
+ */
+export function settle(v: View, before: readonly ThreadId[], after: readonly ThreadId[]): void {
+  const here = new Set(after);
+  if (v.picked.some((id) => !here.has(id))) v.picked = v.picked.filter((id) => here.has(id));
+  if (v.cursor !== null && !here.has(v.cursor)) {
+    const i = before.indexOf(v.cursor);
+    const next = i < 0 ? undefined : (before.slice(i + 1).find((id) => here.has(id)) ?? before.slice(0, i).reverse().find((id) => here.has(id)));
+    if (v.open === v.cursor) v.open = next ?? null;
+    v.cursor = next ?? null;
+  }
+  if (v.open !== null && !here.has(v.open)) v.open = null;
+  if (v.cursor === null && after.length) v.cursor = after[0]!;
+}
