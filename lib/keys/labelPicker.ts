@@ -29,6 +29,7 @@ import { bundles, focusPanel, heldView, inboxRows } from '../state';
 import { noteUndoAsked } from '../gmail-dom/undoOffer';
 import { droppedRow, noteLabelChange, undoToast } from '../gmail-dom/watch';
 import { dbg } from '../debug';
+import { relabelCopies } from '../gmail-dom/snapshot';
 import { quietTick } from '../gmail-dom/quietTick';
 import { emptying } from './bundleArchive';
 import { painted } from './afterPaint';
@@ -657,8 +658,10 @@ let handOver: ((picks: LabelPicks, leaves: boolean) => boolean) | null = null;
 /** Picks handed over and not done yet, by conversation: an l there shows them as done. */
 const onTheirWay = new Map<string, Map<string, 'on' | 'off'>>();
 export function notePicks(id: string, picks: LabelPicks | null) {
-  if (picks) onTheirWay.set(id, new Map([...(onTheirWay.get(id) ?? []), ...picks]));
-  else onTheirWay.delete(id);
+  if (picks) {
+    onTheirWay.set(id, new Map([...(onTheirWay.get(id) ?? []), ...picks]));
+    for (const [name, want] of picks) showOnCopies([id], name, want === 'on');
+  } else onTheirWay.delete(id);
 }
 /** Its label is the list's own (or its first, in No label): it goes out of the list. */
 const takesItOut = ([name, want]: LabelPicks[number]) => (want === 'off' ? viewLabels().has(norm(name)) : noLabelView() && !CATEGORIES.has(name));
@@ -680,7 +683,7 @@ export async function labelRow(row: HTMLElement, id: string, some: LabelPicks, l
       if (c) press(c);
     }
     if (leaves) rowsOut([row], true);
-    for (const [name, want] of some) await apply(name, want, [id]);
+    for (const [name, want] of some) if (!(await apply(name, want, [id]))) showOnCopies([id], name, want !== 'on');
     await closeGmailMenu();
     leaveGmailBox();
     guardLateMenu();
@@ -875,6 +878,14 @@ async function apply(name: string, want: Check, ids = targetIds): Promise<boolea
  */
 const CATEGORIES = new Set(['Social', 'Promotions', 'Updates', 'Forums']);
 
+/**
+ * The other bundles' copies of these rows show the change before Gmail has
+ * made it (0.3-1s): ↑ to another bundle right after Esc showed the old chip.
+ */
+function showOnCopies(ids: string[], name: string, on: boolean) {
+  if (!CATEGORIES.has(name)) relabelCopies(ids, name, on);
+}
+
 /** Add or take off one label. Shows at once; Gmail applies it in the background, one at a time. */
 export function toggleLabel(name: string) {
   const p = picker.peek();
@@ -902,6 +913,8 @@ export function toggleLabel(name: string) {
   update(name, (x) => ({ ...x, state: want, pending: true, failed: false }));
   wanted.set(name, want);
   const was = l.was;
+  const ids = targetIds;
+  showOnCopies(ids, name, want === 'on');
   // Runs even if the picker closes first: a change you made is never dropped.
   queue = queue.then(async () => {
     const now = wanted.get(name) ?? want;
@@ -911,6 +924,7 @@ export function toggleLabel(name: string) {
       return;
     }
     const ok = await apply(name, now);
+    if (!ok && was !== 'some') showOnCopies(ids, name, (sent.get(name) ?? was) === 'on');
     if (picker.peek()) focusInput?.();
     if (wanted.get(name) === now) update(name, (x) => ({ ...x, pending: false, failed: !ok, state: ok ? now : x.was }));
     if (ok && category && now === 'on') for (const c of CATEGORIES) if (c !== name) update(c, (x) => ({ ...x, state: 'off' }));
@@ -965,6 +979,8 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
     clearInterval(watchTimer);
     const later = (p.labels ?? []).filter((l) => l.later).map((l) => ({ name: l.name, want: l.state === 'on' ? ('on' as const) : ('off' as const) }));
     const gone = targetGone();
+    const laterIds = targetIds;
+    if (!gone) for (const l of later) showOnCopies(laterIds, l.name, l.want === 'on');
     const target = watch && { ...watch, rows: watch.rows.map(nowRow) };
     watch = null;
     picker.value = null;
@@ -1030,7 +1046,7 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
       }
     }
     const toastBefore = undoToast();
-    if (!gone) for (const l of later) await apply(l.name, l.want);
+    if (!gone) for (const l of later) if (!(await apply(l.name, l.want))) showOnCopies(laterIds, l.name, l.want !== 'on');
     await closeGmailMenu();
     if (cursorOn?.isConnected && cursorOn.matches(SEL.cursorRow.join(','))) {
       const a = document.activeElement;

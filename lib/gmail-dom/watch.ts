@@ -14,7 +14,7 @@ import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { stillHome, trackHomeFacts } from '../home/homeCount';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, hideUnder, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, rowId, showSnapshot, shownIds, snapshotHereOnce, widenSnapshot, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, hideUnder, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, relabelCopies, rowId, showSnapshot, shownIds, snapshotHereOnce, widenSnapshot, snapshotUp } from './snapshot';
 import { stopStep } from './readMotion';
 import { freezePane, justLeftPane, paneFrozen, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
@@ -246,7 +246,7 @@ function markNav(to = location.hash) {
    * the copy showed it for seconds and Gmail was asked three times (QA 2026-12-22, Q243).
    */
   const left = keyForHash(lastList);
-  const out = left && left !== HOME_KEY ? [...seenInView].filter((id) => wentOut(id, OUT_MS)) : [];
+  const out = left && left !== HOME_KEY ? [...seenInView].filter(outSinceLabel) : [];
   if (out.length) dropGone([...seenInView].filter((id) => !out.includes(id)).map((id) => ({ id })), left!);
   const sameList = normHash(here) === normHash(lastList); // the same search spelled again: Gmail may draw nothing
   // z while reading, then another list at once: the email on its way back goes with the list left. Its copy stood over the new one for seconds (QA 2026-12-22, Q244).
@@ -699,6 +699,13 @@ export function setOnMissed(fn: typeof onMissed) {
  * every bundle's count drops at once, not only this one's.
  */
 const OUT_MS = 10000;
+/**
+ * Slid out just now, and not for a label: a mail that left one bundle for its
+ * label is still in its others. Passing through one of those within 10s took
+ * it for archived there: gone from every bundle, and from the inbox total,
+ * until Gmail listed it again.
+ */
+const outSinceLabel = (id: string) => wentOut(id, Math.min(OUT_MS, Date.now() - (labelledAt.get(id) ?? 0)));
 function dropGone(rows: { id: string | null }[], key: string) {
   const now = new Set(rows.map((r) => r.id).filter((x): x is string => !!x));
   const gone = [...seenInView].filter((id) => !now.has(id));
@@ -709,7 +716,7 @@ function dropGone(rows: { id: string | null }[], key: string) {
    * without 3s later (2026-12-22, Q182).
    */
   for (const r of inboxRows.peek()) {
-    if (r.id && !now.has(r.id) && !seenInView.has(r.id) && (wentOut(r.id, OUT_MS) || leftBefore(r.id)) && inBundle(r, key)) gone.push(r.id);
+    if (r.id && !now.has(r.id) && !seenInView.has(r.id) && (outSinceLabel(r.id) || leftBefore(r.id, labelledAt.get(r.id))) && inBundle(r, key)) gone.push(r.id);
   }
   for (const id of now) seenInView.add(id);
   if (!gone.length) return;
@@ -1221,6 +1228,7 @@ export function noteLabelChange(ids: string[], label: string, on: boolean) {
     return;
   }
   if (on) for (const id of set) pickedAt.set(id, Date.now());
+  relabelCopies([...set], label, on);
   for (const id of set) labelChanges.set(id, [...(labelChanges.get(id) ?? []).filter((c) => c.label !== label), { label, on, at: Date.now() }]);
   lastLabelChange = { ids: [...set], label, on, at: Date.now() };
   let changed = false;
