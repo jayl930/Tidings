@@ -600,7 +600,7 @@ let drawnAt = 0;
  * where they were: the reverse of the row's slide out (lib/keys/rowOut), the
  * rows below making room, Gmail's cursor on the first one.
  */
-let comeBack: { key: string; ids: string[]; at: number } | null = null;
+let comeBack: { key: string; ids: string[]; at: number; cursor: string | null } | null = null;
 /*
  * Gmail put a row back in its own list itself and its motion began there
  * (rowOut rowBackIn); then the search again came up as a copy that played
@@ -612,8 +612,9 @@ const backInAt = new Map<string, number>();
 export function noteBackIn(id: string | null) {
   if (id) backInAt.set(id, performance.now());
 }
-export function nextSnapshotBringsBack(key: string, ids: string[]) {
-  comeBack = { key, ids, at: Date.now() };
+/** `cursor`: the row that keeps the cursor (the email being read), not the first one back. */
+export function nextSnapshotBringsBack(key: string, ids: string[], cursor: string | null = null) {
+  comeBack = { key, ids, at: Date.now(), cursor };
 }
 /*
  * Asked before Gmail's list replaces the snapshot: false keeps the snapshot
@@ -951,6 +952,7 @@ export function showSnapshot(
     tbody.append(c);
   }
   const back = comeBack && comeBack.key === key && Date.now() - comeBack.at < 3000 ? new Set(comeBack.ids) : null;
+  const keeps = back ? comeBack!.cursor : null;
   comeBack = null;
   const scrolled = scrollNext && scrollNext.key === key && Date.now() - scrollNext.at < 3000 ? scrollNext : null;
   scrollNext = null;
@@ -965,7 +967,7 @@ export function showSnapshot(
     ? [...tbody.children].reduce<Element | null>((a, r) => (!a || (+(r as HTMLElement).style.order || 0) < (+(a as HTMLElement).style.order || 0) ? r : a), null)
     : null;
   for (const r of tbody.querySelectorAll(':scope > .btb')) r.classList.remove('btb');
-  (backRows[0] ?? cursorRow ?? homeFirst ?? tbody.firstElementChild)?.classList.add('btb');
+  ([...tbody.children].find((r) => keeps && rowId(r) === keeps) ?? backRows[0] ?? cursorRow ?? homeFirst ?? tbody.firstElementChild)?.classList.add('btb');
   keepUntil = 0;
   if (backRows.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const first = backRows[0]!;

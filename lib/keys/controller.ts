@@ -38,9 +38,9 @@ import { installCopyPick } from './copyPick';
 import { addPick, replayPick, type Pick } from './inboxScan';
 import { installStaleFocusGuard } from './staleFocus';
 import { installJumpGlide } from './jumpGlide';
-import { fillDone, fillLabel, fillingLabel, labelToastHidden, swappingLabel, trackInput } from './relabel';
+import { fillDone, fillLabel, fillingLabel, labelToastHidden, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { bringBackAfterUndo, closeReturning, returningShown, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, showBackEarly, undoLabelChange, undoToast } from '../gmail-dom/watch';
+import { bringBackAfterUndo, closeReturning, returningShown, droppedIds, labelUndoIds, noteLabelMenu, noteRowButton, readSoon, restoreDropped, settleUndo, showBackEarly, undoLabelChange, undoToast } from '../gmail-dom/watch';
 import { UNDO_OFFER_MS, noteUndone, undoIsForLast, undoAskedAt, undoOnItsWay, undoRows } from '../gmail-dom/undoOffer';
 import { cursorTo, pressBox, stepCursor, stepOffLeaving } from '../gmail-dom/cursor';
 import { isTicked } from '../gmail-dom/quietTick';
@@ -1484,7 +1484,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
      * A label fill takes under a second and happens out of sight (QA
      * 2026-12-14: keys pressed then were lost). Keys for the list wait on
      * the copy of it (onHold) and run after; in the panel a bundle picked
-     * shows at once and Gmail goes there after. Not while the label is off.
+     * shows at once and Gmail goes there after. While the label is off too:
+     * nothing goes to Gmail till the fill is done, and an e right then was
+     * lost (film, QA 2026-12-23, Q302).
      */
     /*
      * Refresh: moving through the panel's bundles stops the read and shows
@@ -1493,7 +1495,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (!fillingLabel() && PANEL_MOVES.has(e.key) && e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return;
     // For what was done on the copy: nothing of Gmail's (a bundle clicked during a fill, an email there, e, ← and z were lost, Q294).
     if (!inFillMenu && fillingLabel() && snapshotUp() && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && ((e.key === 'z' && heldOut() >= 0) || (CLOSES.has(e.key) && held.some(isOpening)))) return;
-    if (fillingLabel() && !swappingLabel()) {
+    if (fillingLabel()) {
       if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return;
       if (snapshotUp() && HOLD.has(e.key) && !((e.key === 'D' || e.key === 'E') && !e.shiftKey)) return;
     }
@@ -1657,6 +1659,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       if (!from.isConnected || isOut(from) || from.closest('#gb-snap') || !from.closest('div[role="main"]')) return;
       if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return;
       if (lastLeft(from)) return moveOnOnceEmpty([from]);
+      noteRowButton(rowId(from));
       dbg('row snoozed → row slides out');
       rowsOut([from]);
       return;
@@ -1756,6 +1759,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       noteListAction();
       if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return;
       if (lastLeft(row)) return moveOnOnceEmpty([row]);
+      noteRowButton(rowId(row));
       dbg('row button', btn.classList.contains('brq') ? 'archive' : 'delete', '→ row slides out');
       rowsOut([row]);
       return;

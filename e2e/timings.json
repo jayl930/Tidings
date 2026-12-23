@@ -190,5 +190,8 @@
   "last-open-out": 20,
   "clear-panel-still": 15,
   "swap-held-page": 16,
-  "copy-read-look": 16
+  "copy-read-look": 16,
+  "fill-swap-keys": 24,
+  "missed-count": 8,
+  "row-button-undo-reading": 14
 }
