@@ -106,7 +106,12 @@ ${A.replace('body.', `body.${DARK}.`)} .G-atb .G-tF > :not(:first-child):not(:ha
    under it, and the chips and the actions always share one line (Jay
    2026-12-17): the toolbar's line, or lower when a long subject reaches it. */
 ${A} .Nu.S3 ${SUBJECT} { display: flow-root; }
-${A} .Nu.S3 ${SUBJECT} > h2.hP + *:has(.hN) { display: flex !important; flex-wrap: wrap !important; width: max-content; max-width: var(--gb-chips-w, none); margin-top: var(--gb-chip-dy, 0px) !important; }
+/* The chips take the subject's width and never give it one: as wide as all of
+   them on one line, two long nested labels made the whole email wider than
+   its pane (sideways scroll, the actions past the right edge; Jay 2026-12-23).
+   They wrap, and one longer than the pane ends in "...". */
+${A} .Nu.S3 ${SUBJECT} > h2.hP + *:has(.hN) { display: flex !important; flex-wrap: wrap !important; width: 0; min-width: var(--gb-chips-w, 100%); margin-top: var(--gb-chip-dy, 0px) !important; }
+${A} .Nu.S3 ${SUBJECT} > h2.hP + *:has(.hN) > *, ${A} .Nu.S3 ${SUBJECT} > h2.hP + * .hN { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
 /* Out of the toolbar's flow and gone. The dissolve shows it where it was for
    its 120ms (syncReadTop, so nothing here is !important); then it sits inside
    the toolbar. Left where it was, it stuck out of the page once Gmail drew it
@@ -331,7 +336,8 @@ function actsOverEmail(s: Split, col: HTMLElement) {
   const st = s.pane.scrollTop - (s.pane.firstElementChild ? shift(s.pane.firstElementChild, 'y') : 0);
   const icons = [...s.pane.querySelectorAll<HTMLElement>('[aria-label]')].filter((e) => {
     const r = e.getBoundingClientRect();
-    return r.width > 0 && r.top + st < pr.top + 80 && r.right > pr.right - 120;
+    // Not one past the pane's edge (an email wider than its pane): the actions would follow it out of sight.
+    return r.width > 0 && r.top + st < pr.top + 80 && r.right > pr.right - 120 && r.right <= pr.right + 1;
   });
   // Line up the icons themselves, not their boxes: our last icon (⋮ More) ends where Gmail's last one does.
   const glyph = (e: HTMLElement) => (e.querySelector('svg, img') ?? e).getBoundingClientRect().right;
