@@ -74,6 +74,35 @@ const check = (name, g) => {
   if (!g.chips.every((c) => c.t >= g.archive.b || c.r <= g.archive.l)) console.log(`FAIL ${name}: a label lies under the actions`);
 };
 check('three long labels', await look());
+// ↓ to the next email: laid out right from its first frame. Its labels stood one a line until our measure ~30ms later (live
+// 2026-12-23). Gmail's actions can come a moment after the email: hidden for 60ms here.
+const settled = page.evaluate(() => new Promise((done) => {
+  const pane = document.querySelector('.Nu.S3'), old = pane.querySelector('h2.hP'), f = [], t0 = performance.now();
+  const grps = [...document.querySelectorAll('.G-atb .G-tF > .G-Ni:not(:first-child)')].filter((g) => !g.querySelector('[act="20"]'));
+  let shown = 0;
+  new MutationObserver((_, m) => { if (pane.querySelector('h2.hP') !== old && pane.querySelector('.ahR')) { m.disconnect(); shown = performance.now(); grps.forEach((g) => { g.style.display = 'none'; }); setTimeout(() => grps.forEach((g) => { g.style.display = 'flex'; }), 60); } }).observe(pane, { childList: true, subtree: true });
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:-9px;top:0;width:1px;height:1px';
+  document.documentElement.append(probe);
+  // After layout, before the paint: what each frame shows.
+  const ro = new ResizeObserver(() => {
+    const h = pane.querySelector('h2.hP');
+    if (!shown || !h || h === old) return;
+    const o = h.getBoundingClientRect();
+    f.push({ t: Math.round(performance.now() - shown), chips: [...pane.querySelectorAll('.ahR')].map((c) => { const r = c.getBoundingClientRect(); return `${Math.round(r.left - o.left)},${Math.round(r.top - o.top)}`; }).join(' ') });
+  });
+  ro.observe(probe);
+  let n = 0;
+  const loop = () => { probe.style.width = `${1 + (++n % 2)}px`; if (performance.now() - t0 < 1200) requestAnimationFrame(loop); else { ro.disconnect(); probe.remove(); done(f); } };
+  requestAnimationFrame(loop);
+}));
+await page.keyboard.press('ArrowDown');
+const steps = await settled;
+const looks = steps.filter((x, i) => !i || x.chips !== steps[i - 1].chips);
+console.log('next email, chips from its subject', JSON.stringify(looks));
+if (steps.length < 5 || !steps[0].chips) console.log('FAIL test setup: the next email should show its labels');
+if (looks.length !== 1) console.log('FAIL the next email: its labels moved after its first frame');
+check('next email', await look());
 // A short subject, the narrow part of Gmail's row: the chips still use the pane's whole width.
 await page.evaluate(() => { document.querySelector('.Nu.S3 h2.hP').textContent = 'Hi'; dispatchEvent(new Event('resize')); });
 await page.waitForTimeout(300);

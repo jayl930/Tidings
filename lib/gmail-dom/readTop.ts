@@ -135,6 +135,7 @@ let column: HTMLElement | null = null;
 let list: HTMLElement | null = null;
 let ro: ResizeObserver | null = null;
 let watchedPane: HTMLElement | null = null;
+let mo: MutationObserver | null = null;
 let running: Animation[] = [];
 let flipObs: ResizeObserver | null = null;
 
@@ -440,6 +441,7 @@ function actsOverEmail(s: Split, col: HTMLElement) {
       setVar(subject, '--gb-chip-dy', Math.max(0, dy + off));
     }
   } else if (hasChips) setVar(subject, '--gb-chip-dy', Math.max(0, line - under));
+  if (hasChips) lastFit = Object.fromEntries(['--gb-chips-w', '--gb-chips-line', '--gb-chip-dy'].map((n) => [n, subject.style.getPropertyValue(n)]));
   if (drop !== actsDrop) {
     actsDrop = drop;
     placeActs(s.pane, col);
@@ -525,6 +527,7 @@ function slack(bar: HTMLElement, col: HTMLElement): number {
 function watch(l: HTMLElement | null, pane: HTMLElement | null = null) {
   if (l === list && pane === watchedPane) return;
   ro?.disconnect();
+  mo?.disconnect();
   list = l;
   watchedPane = pane;
   if (!l) return;
@@ -534,7 +537,28 @@ function watch(l: HTMLElement | null, pane: HTMLElement | null = null) {
   ro.observe(l);
   // and the email's pane: its room changes when its scrollbar comes or goes (see inputs).
   if (pane) ro.observe(pane);
+  // The next email (↓, a click on another row) is measured as Gmail puts it in, before it is painted.
+  mo ??= new MutationObserver(nextEmail);
+  if (pane) mo.observe(pane, { childList: true, subtree: true });
 }
+
+/**
+ * Another email in the pane. Its chips had no width from us until the measure
+ * ~30ms later: stacked one a line, then a jump (live 2026-12-23). They start
+ * as the email before had them (Gmail may not show its actions yet, and then
+ * there is nothing to measure against), and are measured at once.
+ */
+function nextEmail() {
+  if (!on || !watchedPane) return;
+  const subject = watchedPane.querySelector<HTMLElement>(SUBJECT);
+  if (!subject || subject === lastSubject || subject === seeded) return;
+  seeded = subject;
+  for (const [n, v] of Object.entries(lastFit)) if (!subject.style.getPropertyValue(n)) subject.style.setProperty(n, v);
+  measure();
+}
+let seeded: Element | null = null;
+/** What the last measured email with chips got (see actsOverEmail). */
+let lastFit: Record<string, string> = {};
 
 function stopMotion() {
   for (const a of running) a.cancel();
@@ -673,6 +697,9 @@ export function removeReadTop() {
   watch(null);
   ro?.disconnect();
   ro = null;
+  mo?.disconnect();
+  mo = null;
+  lastFit = {};
   document.body.classList.remove(READ_TOP);
   if (column) clearVars(column);
   column = null;
