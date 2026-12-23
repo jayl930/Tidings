@@ -333,6 +333,8 @@ let targetIds: string[] = [];
 const idOf = (r: HTMLElement) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? r.querySelector('[data-legacy-thread-id]')?.getAttribute('data-legacy-thread-id') ?? '';
 /** Gmail at times draws a row anew while the picker is open: the one standing for it now. */
 const nowRow = (r: HTMLElement) => (r.isConnected ? r : (visibleRows().find((v) => idOf(v) !== '' && idOf(v) === idOf(r)) ?? r));
+/** The picker is about the open email, not rows. */
+let targetIsPane = false;
 function targetGone(): boolean {
   if (!watch) return false;
   if (watch.email) return !emailOpen();
@@ -580,6 +582,7 @@ export function openLabelPicker(row: HTMLElement | null): boolean {
   const soon = targetIds.length === 1 && known.length ? knownLabels(targetIds[0]!) : undefined;
   picker.value = { subject: subj, from, labels: null, many: open ? 1 : Math.max(1, tickedRows.length), ...(soon && { soon }) };
   picks.clear();
+  targetIsPane = open;
   watch = { rows, ids, email: open };
   startWatch();
   const mine = ++session;
@@ -609,6 +612,7 @@ export function openLabelPickerAhead(
   returnTo = null;
   watch = null;
   targetIds = [on.id];
+  targetIsPane = false;
   due = null;
   picker.value = { subject: on.subject, from: on.from, labels: null, many: 1, soon: knownLabels(on.id, true) };
   picks.clear();
@@ -672,25 +676,26 @@ export async function labelRow(row: HTMLElement, id: string, some: LabelPicks, l
   document.body.classList.add(BODY);
   stopLate?.();
   sent.clear();
-  let release: (() => void) | null = null;
+  const own: Tick = { row, release: null };
   try {
     await untickLeaving(() => true);
     row = nowRow(row);
     for (const r of visibleRows()) if (r !== row && !isOut(r) && ticked(r)) press(checkbox(r)!);
     if (!ticked(row)) {
-      release = quietTick(row);
+      own.release = quietTick(row);
       const c = checkbox(row);
       if (c) press(c);
     }
+    own.row = row;
     if (leaves) rowsOut([row], true);
-    for (const [name, want] of some) if (!(await apply(name, want, [id]))) showOnCopies([id], name, want !== 'on');
+    for (const [name, want] of some) if (!(await apply(name, want, [id], own))) showOnCopies([id], name, want !== 'on');
     await closeGmailMenu();
     leaveGmailBox();
     guardLateMenu();
     row = nowRow(row);
     if (row.isConnected && ticked(row)) press(checkbox(row)!);
   } finally {
-    release?.();
+    own.release?.();
     // Not for the picker that may be open by now, on another email: it waited ~1s for Gmail's menu to show this one's change (Q242).
     sent.clear();
     notePicks(id, null);
@@ -784,6 +789,8 @@ let session = 0;
 let dueAfterClose: (() => void) | null = null;
 /** The row the closing picker was on, for an l pressed while it closes. */
 let closingRow: HTMLElement | null = null;
+/** It ticked that row itself, for Gmail's label menu; else the ticks are the user's. */
+export const pickTickIsOurs = () => !!closingRow;
 
 let queue: Promise<unknown> = Promise.resolve();
 /*
@@ -809,25 +816,50 @@ function update(name: string, fn: (l: PickLabel) => PickLabel) {
  * go with that: l, a label, and the same on the next email soon after labelled
  * nothing, and the row that had left came back (QA 2026-12-22, Q262).
  */
-async function tickAgain() {
-  if (!tickedByUs) return;
-  const row = nowRow(tickedByUs);
-  if (!row.isConnected || ticked(row)) return;
+type Tick = { row: HTMLElement; release: (() => void) | null };
+/** The picker's own tick; a label handed on from a copy has another (labelRow). */
+const pickerTick = {
+  get row() {
+    return tickedByUs;
+  },
+  set row(r) {
+    tickedByUs = r;
+  },
+  get release() {
+    return quietRelease;
+  },
+  set release(f) {
+    quietRelease = f;
+  },
+};
+/** Off the page counts too: the old element still says ticked. */
+const lostTick = (t: Tick) => {
+  const row = nowRow(t.row);
+  return !row.isConnected || !ticked(row);
+};
+async function tickAgain(t: Tick): Promise<boolean> {
+  if (!lostTick(t)) return true;
   dbg('label picker: the row lost its tick, ticked again');
   // Its menu, open already, is for what was ticked before.
   await closeGmailMenu();
-  quietRelease?.();
-  quietRelease = quietTick(row);
-  tickedByUs = row;
+  // Gmail's list is empty for a moment as it is drawn again.
+  if (!(await until(() => nowRow(t.row).isConnected, 1500))) return false;
+  const row = nowRow(t.row);
+  t.release?.();
+  t.release = quietTick(row);
+  t.row = row;
   const c = checkbox(row);
-  if (c) press(c);
-  await until(() => ticked(row), 300);
+  if (c && !ticked(row)) press(c);
+  return until(() => ticked(row), 300);
 }
 
 /** Gmail adds or takes off one label, through its hidden menu. */
-async function apply(name: string, want: Check, ids = targetIds): Promise<boolean> {
+async function apply(name: string, want: Check, ids = targetIds, own?: Tick): Promise<boolean> {
   let ok = false;
-  await tickAgain();
+  const pane = targetIsPane;
+  const tick = () => own ?? (pickerTick.row ? (pickerTick as Tick) : null);
+  const first = tick();
+  if (first && !(await tickAgain(first))) return (dbg('label picker: its row is gone, not labelled', name), false);
   for (let attempt = 0; attempt < 2 && !ok; attempt++) {
     if (!(await openGmailMenu())) continue;
     let item = menuItem(name);
@@ -852,6 +884,19 @@ async function apply(name: string, want: Check, ids = targetIds): Promise<boolea
     if (!item) break;
     if (checkOf(item) === want) {
       ok = true;
+      break;
+    }
+    // Another email is in the pane by now: not that one.
+    const perm = pane && document.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id');
+    if (perm && ids.length && !ids.includes('#' + perm)) {
+      dbg('label picker: another email is open, not labelled');
+      await closeGmailMenu();
+      break;
+    }
+    // Gmail drew its list again with the menu open: the click would label nothing (QA 2026-12-23, Q328).
+    const now = tick();
+    if (now && lostTick(now)) {
+      if (await tickAgain(now)) continue;
       break;
     }
     noteUndoAsked(emailOpen() ? undefined : ids);

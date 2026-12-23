@@ -17,7 +17,7 @@ import { archivingOpen, clickedOnItsWay, keepForUndo, noteArchiving } from '../g
 import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
-import { labelRow, notePicks, onKeyForList, openLabelPicker, openLabelPickerAhead, pickedAhead, picker, pickBeingDone, pickerClosing, pickerDue, pickerNotDue, pickerShown, pickOnItsWay, type LabelPicks } from './labelPicker';
+import { labelRow, notePicks, onKeyForList, openLabelPicker, openLabelPickerAhead, pickedAhead, picker, pickBeingDone, pickTickIsOurs, pickerClosing, pickerDue, pickerNotDue, pickerShown, pickOnItsWay, type LabelPicks } from './labelPicker';
 import { isGoKey } from './goPrefix';
 import { isTypingTarget, onPage } from './typing';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
@@ -347,7 +347,8 @@ function archiveAhead(e: KeyboardEvent): boolean {
   // Its label still on its way to Gmail (Q325): the row leaves at once, and Gmail gets the e after the label.
   if (pickBeingDone() && !e.repeat && !waiting.length && !snapshotUp() && !emailOpen() && keyOn('archiveRow') && archiveRemovesRow()) {
     const on = cursorRow();
-    if (!on || isOut(on)) return false;
+    // Rows the user ticked: all of those go, after the label (one of two did, QA 2026-12-23, Q327).
+    if (!on || isOut(on) || !pickTickIsOurs()) return false;
     noteListAction();
     dbg('key e → its row leaves at once, Gmail gets the key after the label');
     oneOut(on, 'e', () => !pickerClosing());
@@ -413,9 +414,9 @@ onKeyForList((e) => {
 /** A key we made ourselves has no keyCode, and Gmail takes none without. */
 const KEY_CODES: Record<string, number> = { e: 69, m: 77, s: 83, '#': 51, '!': 49 };
 /** Gmail's own key, for the email under its cursor or in the pane: not for rows already out. */
-function sendGmails(k: Waiting) {
+function sendGmails(k: Waiting, ticked = anyRowChecked()) {
   const send = () => sendPageKey(k.key, k.code, k.keyCode, false, 'body');
-  if (k.key === 'x' || anyRowChecked() || !ticksOffFirst(send)) send();
+  if (k.key === 'x' || ticked || !ticksOffFirst(send)) send();
 }
 
 function waitForCursor(t0: number) {
@@ -473,7 +474,9 @@ function waitForCursor(t0: number) {
       replays.add(ev);
       // Gmail's part, for a tick, a star or the rows ticked: it takes only a key with a keyCode.
       const mark = MARKS.has(k.key);
-      if ((mark || row.dispatchEvent(ev)) && (mark || anyRowChecked())) sendGmails(k);
+      // (Asked before: rows on their way out by it no longer count as ticked.)
+      const ticked = anyRowChecked();
+      if ((mark || row.dispatchEvent(ev)) && (mark || ticked)) sendGmails(k, ticked);
     }
     if (waiting.length) waitForCursor(Date.now());
   }, 20);
@@ -725,12 +728,23 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
    * Never in fields, menus or dialogs, and never in Gmail's sidebar.
    */
   const CAPTURED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'e', 'E', 'd', 'D', '#', 'j', 'k', 'v', 'V', 'l', ' ', '[', ']', 'm', '!', ...MARKS]);
+  /*
+   * A label just picked for the open email, not on yet: Gmail's label menu is about the email in the
+   * pane, and an e or d brought the next one there: that one got the label (QA 2026-12-23, Q326).
+   */
+  const afterLabel = (send: () => void) => {
+    if (!pickBeingDone()) return false;
+    dbg('key → Gmail gets it after the label');
+    void until(() => !pickerClosing(), 6000).then(send);
+    return true;
+  };
   /** Gmail's own key goes on to it, or once the ticks of rows already out are gone. */
   const passOn = (e: KeyboardEvent) => {
     if (anyRowChecked()) return;
     const send = () => sendPageKey(e.key, e.code, e.keyCode || KEY_CODES[e.key]!, e.shiftKey, 'body');
     seen.add(e);
     e.preventDefault();
+    if (afterLabel(send)) return e.stopImmediatePropagation();
     if (ticksOffFirst(send)) return e.stopImmediatePropagation();
     // The row's leaving is on screen first.
     e.stopPropagation();
@@ -747,6 +761,16 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       openAsked = -Infinity;
       dropPick(cursorRow());
       return log(e, 'claimed before Gmail: the email on its way need not open');
+    }
+    // It would close the email before its label is on, and the label was lost (Q326).
+    if (CLOSES.has(e.key) && e.isTrusted && emailOpen() && pickBeingDone() && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      seen.add(e);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const k = new KeyboardEvent('keydown', { key: e.key, code: e.code, bubbles: true, cancelable: true, composed: true });
+      replays.add(k);
+      afterLabel(() => void document.body.dispatchEvent(k));
+      return;
     }
     if (keyWaitsForCursor(e)) {
       seen.add(e);
@@ -880,7 +904,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         }
         const send = () => sendPageKey('#', 'Digit3', 51, true, 'active');
         if (ticked) send();
-        else if (!ticksOffFirst(send)) afterPaint(send);
+        else if (!afterLabel(send) && !ticksOffFirst(send)) afterPaint(send);
         return;
       }
       seen.add(e);
