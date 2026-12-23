@@ -65,10 +65,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
   height: 34px; padding: 0 10px; margin-bottom: 1px;
   border-radius: var(--r-m);
   cursor: pointer;
-  transition: background var(--t) var(--ease), opacity var(--t) var(--ease);
+  transition: opacity var(--t) var(--ease);
 }
-.bun:hover { background: var(--bg-hover); }
-.bun.on { background: var(--bg-sel); }
+.bun:hover { background: var(--bg-hover); transition: background var(--t) var(--ease), opacity var(--t) var(--ease); }
+/* At once, with the list: a fade stands still while Gmail has the page to itself, and the mark came 0.1-0.3s behind the list (Q282). */
+.bun.on { background: var(--bg-sel); transition: opacity var(--t) var(--ease); }
 .focused .bun.cur { background: var(--bg-cur); }
 .focused .bun.on.cur { background: var(--bg-sel-cur); }
 .bun.done { opacity: 0.5; }

@@ -31,6 +31,12 @@ function stop() {
   raised = null;
 }
 
+/** Gmail's column on its way: what stands on it, outside of it, moves along on this (snapshot's copy of the list). */
+export function columnGlide(): Animation | null {
+  const a = running[0];
+  return a && a.playState !== 'finished' && a.playState !== 'idle' ? a : null;
+}
+
 function reduced(): boolean {
   return matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -45,7 +51,8 @@ export function glideSplit(slot: HTMLElement, from: number, to: number, pane: HT
   const d = from - to;
   if (!column || !d || reduced()) return;
   const opts: KeyframeAnimationOptions = { duration: GLIDE_MS, easing: EASE, fill: 'backwards' };
-  running.push(column.animate([{ transform: `translateX(${d}px)` }, { transform: 'none' }], opts));
+  const slide = column.animate([{ transform: `translateX(${d}px)` }, { transform: 'none' }], opts);
+  running.push(slide);
   if (d > 0) {
     // Behind the column, the panel's colour where the panel was: copies of
     // the slot's box (its shadow), overlapping so their rounded corners
@@ -56,6 +63,13 @@ export function glideSplit(slot: HTMLElement, from: number, to: number, pane: HT
     xs.push(d);
     slot.style.setProperty('box-shadow', xs.map((x) => `${x}px 0 0 0 ${bg}`).join(', '));
     backed = slot;
+    // Only while the column moves: a column at rest is no layer of its own, and the
+    // colour stood over the list for the 60ms the email still faded in (Q281).
+    slide.onfinish = () => {
+      if (backed !== slot || running[0] !== slide) return;
+      slot.style.removeProperty('box-shadow');
+      backed = null;
+    };
     if (pane) {
       const into: KeyframeAnimationOptions = { duration: GLIDE_MS, delay: 60, easing: EASE, fill: 'backwards' };
       running.push(pane.animate([{ opacity: 0, transform: 'translateX(16px)' }, { opacity: 1, transform: 'none' }], into));
