@@ -6,6 +6,8 @@
 //        node e2e/run-all.mjs --shard=2/4  runs only the 2nd of 4 equal-time parts
 //        (CI runs the parts on parallel machines). --list prints the names only. Parts are balanced with the
 //        seconds in timings.json; a script missing there counts as 15s.
+//        node e2e/run-all.mjs --jobs=4  runs 4 scripts at a time (default 1). Each has its own
+//        browser and mostly waits, so 4 fit on a machine with 4 cores.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,6 +25,15 @@ const TIMEOUT_MS = 150_000;
 const argv = process.argv.slice(2);
 const shardArg = argv.find((a) => a.startsWith('--shard='));
 const only = argv.filter((a) => !a.startsWith('--'));
+const jobs = Number(argv.find((a) => a.startsWith('--jobs='))?.slice('--jobs='.length) ?? 1);
+if (!(Number.isInteger(jobs) && jobs >= 1)) {
+  console.error('Bad --jobs: use --jobs=N with N >= 1.');
+  process.exit(2);
+}
+// The timings only decide the parts and the order.
+const secs = JSON.parse(fs.readFileSync(path.join(dir, 'timings.json'), 'utf8'));
+const cost = (name) => secs[name] ?? 15;
+const longestFirst = (a, b) => cost(b) - cost(a) || a.localeCompare(b);
 let names = fs.readdirSync(dir)
   .filter((f) => f.endsWith('.mjs') && f !== 'run-all.mjs')
   .map((f) => f.slice(0, -4))
@@ -37,10 +48,8 @@ if (shardArg) {
   }
   // Longest first, each to the part with the least time so far. The same
   // inputs always give the same parts, so every script runs in exactly one.
-  const secs = JSON.parse(fs.readFileSync(path.join(dir, 'timings.json'), 'utf8'));
-  const cost = (name) => secs[name] ?? 15;
   const parts = Array.from({ length: n }, () => ({ total: 0, names: [] }));
-  for (const name of [...names].sort((a, b) => cost(b) - cost(a) || a.localeCompare(b))) {
+  for (const name of [...names].sort(longestFirst)) {
     const part = parts.reduce((min, p) => (p.total < min.total ? p : min));
     part.total += cost(name);
     part.names.push(name);
@@ -80,10 +89,15 @@ function run(name) {
 }
 
 let failed = 0;
-for (const name of names) {
-  const r = await run(name);
-  console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${name} (${r.secs}s)${r.ok ? '' : ': ' + r.reasons.join(', ')}`);
-  if (!r.ok) { failed++; console.log(r.log.split('\n').map((l) => '     | ' + l).join('\n')); }
+// Longest first when several run at once, so no long one is left running alone at the end.
+const queue = jobs > 1 ? [...names].sort(longestFirst) : [...names];
+async function worker() {
+  for (let name = queue.shift(); name; name = queue.shift()) {
+    const r = await run(name);
+    console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${name} (${r.secs}s)${r.ok ? '' : ': ' + r.reasons.join(', ')}`);
+    if (!r.ok) { failed++; console.log(r.log.split('\n').map((l) => '     | ' + l).join('\n')); }
+  }
 }
+await Promise.all(Array.from({ length: jobs }, worker));
 console.log(`\n${names.length - failed} of ${names.length} e2e scripts passed. Screenshots: ${out}`);
 process.exit(failed ? 1 : 0);
