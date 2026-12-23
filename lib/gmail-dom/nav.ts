@@ -104,6 +104,7 @@ export function goOwn(hash: string): void {
 export function go(hash: string): void {
   hash = cleanHash(hash);
   if (!ownNav) userNav?.(hash);
+  asked = hash;
   endPreview();
   // Any other navigation wins over a click still waiting its turn.
   if (pending && pending.hash !== hash) dropPending();
@@ -122,6 +123,10 @@ export function go(hash: string): void {
  * (live 2026-12-17, ↓ then ↑ in the panel).
  */
 let lastGo = '';
+/** The address we last asked for, whatever Gmail did since. */
+let asked = '';
+/** Something of ours has asked for another list since (a '+' at the end is the same search again). */
+export const askedElsewhere = (hash: string) => asked.replace(/\++$/, '') !== hash.replace(/\++$/, '');
 /** This hashchange is the one our last go() caused (once). */
 export function ownHashChange(h: string = location.hash): boolean {
   if (!lastGo || h !== lastGo) return false;

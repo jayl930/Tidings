@@ -77,13 +77,17 @@ const home = (g: Glide) => Math.abs(g.to) < 0.5;
 
 function start(r: HTMLElement, from: number, to: number, ms: number, delay: number) {
   const old = glides.get(r);
-  const anim = r.animate(path(from, to), { duration: ms, delay, easing: EASE, fill: 'both' });
-  const g: Glide = { anim, from, to, frame: nextFrame(), ms, delay };
-  glides.set(r, g);
-  g.frame.anims.push(anim);
+  const g = play(r, { from, to, frame: nextFrame(), ms, delay });
+  g.frame.anims.push(g.anim);
   old?.anim.cancel();
+}
+function play(r: HTMLElement, way: Omit<Glide, 'anim'>): Glide {
+  const anim = r.animate(path(way.from, way.to), { duration: way.ms, delay: way.delay, easing: EASE, fill: 'both' });
+  const g: Glide = { ...way, anim };
+  glides.set(r, g);
   // Over, and where the layout has it: nothing left to hold. Otherwise it holds until the layout follows (laidOut).
   void anim.finished.then(() => glides.get(r) === g && (home(g) || !r.isConnected) && drop(r, g), () => {});
+  return g;
 }
 function drop(r: HTMLElement, g: Glide) {
   glides.delete(r);
@@ -97,11 +101,37 @@ function shift(g: Glide, from: number, to: number) {
   (g.anim.effect as KeyframeEffect).setKeyframes(path(g.from, g.to));
 }
 
+/*
+ * Gmail draws its whole list again once it has an archive done (~0.9s after
+ * the e): every row is a new element. In the middle of the next row's leaving
+ * the rows below stood still with a gap above them, then jumped up (QA
+ * 2026-12-23, Q289). The new row takes the old one's place, on the same clock.
+ */
+const standIn = new WeakMap<HTMLElement, HTMLElement>();
+const now = (r: HTMLElement) => {
+  for (let n = standIn.get(r); n; n = standIn.get(r)) r = n;
+  return r;
+};
+export function redrawn(rows: Iterable<readonly [old: HTMLElement, row: HTMLElement]>) {
+  for (const [old, row] of rows) {
+    standIn.set(old, row);
+    const g = glides.get(old);
+    if (!g) continue;
+    glides.delete(old);
+    const on = play(row, g);
+    if (g.frame.at) on.anim.startTime = began(g.anim) || g.frame.at;
+    const i = g.frame.anims.indexOf(g.anim);
+    if (i >= 0) g.frame.anims[i] = on.anim;
+    g.anim.cancel();
+  }
+}
+
 type Moves = Iterable<readonly [HTMLElement, number]>;
 /** Each row goes on by its share, ahead of the layout, which follows later (laidOut). */
 export function glideOn(moves: Moves, ms: number, delay = 0) {
-  for (const [r, by] of moves) {
+  for (const [was, by] of moves) {
     if (Math.abs(by) < 0.5) continue;
+    const r = now(was);
     const g = glides.get(r);
     // Set off in this same frame (several rows leaving at once): one glide for all.
     if (g && !g.frame.at && g.frame === frame) shift(g, 0, by);
@@ -115,7 +145,8 @@ export function glideOn(moves: Moves, ms: number, delay = 0) {
  * it ends where the layout has it all the same.
  */
 export function laidOut(moves: Iterable<readonly [r: HTMLElement, by: number, due?: number]>) {
-  for (const [r, by, due = by] of moves) {
+  for (const [was, by, due = by] of moves) {
+    const r = now(was);
     const g = glides.get(r);
     if (!g) continue;
     if (!r.isConnected) {
@@ -128,8 +159,9 @@ export function laidOut(moves: Iterable<readonly [r: HTMLElement, by: number, du
 }
 /** The layout has just moved each row by this much: it glides there from where it showed. */
 export function glideAfter(moves: Moves, ms: number) {
-  for (const [r, by] of moves) {
+  for (const [was, by] of moves) {
     if (Math.abs(by) < 0.5) continue;
+    const r = now(was);
     const g = glides.get(r);
     start(r, (g ? shown(g) : 0) - by, g?.to ?? 0, ms, 0);
   }

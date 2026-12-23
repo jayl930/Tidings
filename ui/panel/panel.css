@@ -74,37 +74,35 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .focused .bun.on.cur { background: var(--bg-sel-cur); }
 .bun.done { opacity: 0.5; }
 .bun.done .name { text-decoration: line-through; text-decoration-thickness: 1px; }
-/* An archived bundle: fades and slides out, then its space closes up. */
+/*
+ * An archived bundle: fades and slides out, then its space closes up. It takes no
+ * space from the start, and the rows below glide up from where they were (Panel.tsx):
+ * a height closing runs on the page's own thread, and Gmail, busy with the next
+ * bundle's list right then, held it still and it ended in a jump (QA 2026-12-23, Q290).
+ */
 .bun.leaving {
-  overflow: hidden; pointer-events: none;
-  animation: gb-leave 460ms var(--ease) forwards;
+  margin-bottom: -34px; pointer-events: none;
+  animation: gb-leave 210ms var(--ease) forwards;
 }
 .bun.leaving .name { text-decoration: line-through; text-decoration-thickness: 1px; }
 @keyframes gb-leave {
-  0% { opacity: 0.6; transform: none; max-height: 40px; }
-  45% { opacity: 0; transform: translateX(14px); max-height: 40px; height: 34px; margin-bottom: 1px; }
-  100% { opacity: 0; transform: translateX(14px); max-height: 0; height: 0; margin-bottom: 0; }
+  from { opacity: 0.6; transform: none; }
+  to { opacity: 0; transform: translateX(14px); }
 }
 .rail .bun.leaving { animation-name: gb-leave-rail; }
 @keyframes gb-leave-rail {
-  0% { opacity: 1; transform: none; max-height: 48px; }
-  50% { opacity: 0; transform: scale(0.6); max-height: 48px; }
-  100% { opacity: 0; transform: scale(0.6); max-height: 0; }
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.6); }
 }
-/* One that comes back (Undo): its space opens, then it fades in. */
-.bun.arriving { overflow: hidden; animation: gb-arrive 360ms var(--ease) both; }
-@keyframes gb-arrive {
-  0% { opacity: 0; max-height: 0; height: 0; margin-bottom: 0; }
-  55% { opacity: 0; max-height: 40px; height: 34px; margin-bottom: 1px; }
-  100% { opacity: 1; max-height: 40px; }
-}
+/* One that comes back (Undo): the rows below glide down to make room, then it fades in. */
+.bun.arriving { animation: gb-arrive 160ms var(--ease) 200ms both; }
+@keyframes gb-arrive { from { opacity: 0; } to { opacity: 1; } }
 .rail .bun.arriving { animation-name: gb-arrive-rail; }
 @keyframes gb-arrive-rail {
-  0% { opacity: 0; transform: scale(0.6); max-height: 0; }
-  55% { opacity: 0; transform: scale(0.6); max-height: 48px; }
-  100% { opacity: 1; transform: none; max-height: 48px; }
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
 }
-@media (prefers-reduced-motion: reduce) { .bun.leaving, .bun.arriving { animation-duration: 1ms; } }
+@media (prefers-reduced-motion: reduce) { .bun.leaving, .bun.arriving { animation-duration: 1ms; animation-delay: 0ms; } }
 
 .sq {
   width: 8px; height: 8px; border-radius: 2px; flex: none;
