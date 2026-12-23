@@ -39,7 +39,7 @@ async function run(key) {
   await page.waitForTimeout(2500);
   await bundle('Newsletters');
   await page.waitForTimeout(3000);
-  const now = await ids(), left = was.filter((x) => !now.includes(x)).join(), want = was.slice(1, key === 'e' ? 3 : 2).join(); // (the fake has no # on an open email)
+  const now = await ids(), left = was.filter((x) => !now.includes(x)).join(), want = was.slice(1, key === 's' ? 2 : 3).join();
   console.log(key, JSON.stringify({ was, now, ticked: at }));
   if (left !== want) console.log(`FAIL ${key}: ${left} left the bundle, not ${want}`);
   if (at.length !== 1 || at[0]) console.log(`FAIL ${key}: ${at.length} keys to Gmail, with "${at}" still ticked`);

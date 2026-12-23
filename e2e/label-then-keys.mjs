@@ -1,0 +1,62 @@
+// l, a label's name, Enter, Esc typed at once, on a bundle just opened, and an e after it: the label goes on once,
+// the e takes the email seen under the cursor and nothing else (QA 2026-12-23, Q319-Q325). Before: the e's in the
+// label's name archived emails during a label fill, the email just labelled in No label was archived with the
+// next one, and the e was lost while the picker still waited for Gmail's labels.
+// node e2e/label-then-keys.mjs <extension dir> <fixture.html>
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import { closeWelcome } from './lib/close-welcome.mjs';
+const [extDir, fixturePath] = process.argv.slice(2);
+const fixture = fs.readFileSync(fixturePath, 'utf8');
+const errs = [], fails = [];
+async function run(name, bundle, wait, steps, want, labelled, fake = {}) {
+  const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`], viewport: { width: 1280, height: 800 } });
+  closeWelcome(ctx);
+  await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fixture }));
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errs.push(`${name}: ${e}`));
+  await page.addInitScript((fake) => {
+    for (const [k, v] of Object.entries({ 'fake-split': 1, 'fake-split-read': 1, 'fake-keep-place': 1, 'fake-more-news': 1, 'fake-label-menu': 1, 'fake-label-menu-delay': 60, 'fake-label-work-ms': 150, 'fake-label-toast-ms': 250, 'fake-nav-closes': 70, 'fake-route-delay': 900, 'fake-undo-offer-ms': 300, ...fake })) localStorage.setItem(k, String(v));
+  }, fake);
+  await page.goto('https://mail.google.com/mail/u/0/#inbox');
+  await page.waitForTimeout(4200);
+  const pick = (b) => page.locator('gmail-bundles-panel .bun', { hasText: b }).first().click();
+  await pick(bundle);
+  await page.waitForTimeout(wait);
+  for (const [key, ms] of steps) {
+    if (key === 'label') {
+      await page.keyboard.press('l');
+      await page.waitForTimeout(60);
+      await page.keyboard.type('Receipts', { delay: 15 });
+      await page.waitForTimeout(120);
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(60);
+      await page.keyboard.press('Escape');
+    } else if (key.length > 1 && !key.startsWith('Arrow')) await pick(key);
+    else await page.keyboard.press(key);
+    await page.waitForTimeout(ms);
+  }
+  await page.waitForTimeout(5000);
+  const end = await page.evaluate(() => ({
+    gone: data.map((d, i) => (d[5] ? 1000 + i : 0)).filter(Boolean),
+    rows: [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter((r) => r.getClientRects().length).length > 0,
+    labelled: data.map((d, i) => (d[2].includes('Receipts') ? 1000 + i : 0)).filter(Boolean),
+    lit: !!document.querySelector('gmail-bundles-panel').shadowRoot.querySelector('.bun.on'),
+  }));
+  console.log(name, JSON.stringify(end));
+  if (JSON.stringify(end.gone) !== JSON.stringify(want)) fails.push(`${name}: archived ${end.gone}, not ${want}`);
+  if (!end.rows || !end.lit) fails.push(`${name}: left on an empty list`);
+  if (!end.labelled.includes(labelled)) fails.push(`${name}: ${labelled} has no Receipts label`);
+  await ctx.close();
+}
+await Promise.all([
+  run('then e on the next one', 'No label', 4500, [['label', 1500], ['e', 300]], [1005], 1002),
+  run('e, a label, e on a bundle just opened', 'Work', 80, [['e', 700], ['label', 700], ['e', 1500]], [1002, 1003], 1003),
+  run('in a label fill', 'No label', 2300, [['label', 300]], [], 1002),
+  run('on a bundle just opened', 'Work', 150, [['label', 1500]], [], 1002),
+  // The row left before its label was on in Gmail, and the label was lost (Q325).
+  run('e while the label goes on', 'Newsletters', 3500, [['label', 80], ['e', 1500]], [1000], 1000, { 'fake-label-work-ms': 700 }),
+]);
+if (errs.length) fails.push(...errs);
+console.log(fails.length ? `FAIL\n${fails.join('\n')}` : 'PASS');
+process.exit(fails.length ? 1 : 0);

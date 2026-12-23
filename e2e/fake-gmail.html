@@ -116,7 +116,7 @@ window.fakeOpen=(on)=>setTimeout(()=>{const r=on??document.querySelector('tr.zA.
  // localStorage fake-split-read: e on the open email (nothing ticked) archives it and the pane shows the next one, as live
  // (QA 2026-12-17, E1); going to another list empties the pane.
  if(localStorage.getItem('fake-split-read')){
-  document.addEventListener('keydown',e=>{if(e.keyCode!==69||!pane.querySelector('h2.hP')||document.querySelector('tr.zA [role=checkbox][aria-checked=true]'))return;e.__splitDone=1;
+  document.addEventListener('keydown',e=>{if((e.keyCode!==69&&e.key!=='#')||!pane.querySelector('h2.hP')||document.querySelector('tr.zA [role=checkbox][aria-checked=true]'))return;e.__splitDone=1;
    const id=pane.querySelector('h2.hP').getAttribute('data-thread-perm-id');setTimeout(()=>{const rows=[...document.querySelectorAll('#tb tr.zA')];const i=rows.findIndex(r=>r.querySelector('[data-thread-id]').getAttribute('data-thread-id').slice(1)===id);const nxt=rows[i+1]||rows[i-1];
     const k=+id.split(':')[1]-1000;data[k][5]=1;(window.__rm=window.__rm||[]).push(k);const nid=nxt&&nxt.querySelector('[data-thread-id]').getAttribute('data-thread-id');
     // fake-late-out (ms): the archived row stays in the list that long, the cursor and j / k stop on it (live 2026-12-22, Q227).

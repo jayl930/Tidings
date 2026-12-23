@@ -17,12 +17,12 @@ import { archivingOpen, clickedOnItsWay, keepForUndo, noteArchiving } from '../g
 import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
-import { labelRow, notePicks, onKeyForList, openLabelPicker, openLabelPickerAhead, pickedAhead, picker, pickerClosing, pickerDue, pickerNotDue, pickerShown, pickOnItsWay, type LabelPicks } from './labelPicker';
+import { labelRow, notePicks, onKeyForList, openLabelPicker, openLabelPickerAhead, pickedAhead, picker, pickBeingDone, pickerClosing, pickerDue, pickerNotDue, pickerShown, pickOnItsWay, type LabelPicks } from './labelPicker';
 import { isGoKey } from './goPrefix';
 import { isTypingTarget, onPage } from './typing';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
 import { holdReaderFocus, installReaderHold } from './readerHold';
-import { archiveBundle, backToCleared, bundleHere, cancelPreview, deleteBundle, endPreview, moveOnFrom, moveOnFromOpen, moveOnIfNoneLeft, moveOnOnceEmpty, noteListAction, previewClear, stayOnBundle, until, untickOnReturn } from './bundleArchive';
+import { archiveBundle, backToCleared, bundleHere, cancelPreview, clearSending, noteUndoneNow, setUndoBusy, deleteBundle, endPreview, moveOnFrom, moveOnFromOpen, moveOnIfNoneLeft, moveOnOnceEmpty, noteListAction, previewClear, stayOnBundle, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { backInWhenGmailAdds, bringBackAhead, cursorMovingOn, isOut, onRowsOwedDone, restoreRows, rowOut, rowsOut, rowsOwed, ticksOffFirst } from './rowOut';
 import { afterPaint } from './afterPaint';
@@ -251,7 +251,8 @@ function openCursorRow(target: 'active' | 'body') {
  * Keys pressed in that wait go after it, in order (moves too); any other
  * key drops them.
  */
-type Waiting = { key: string; code: string; keyCode: number };
+/** on: the email seen under the cursor, for a key behind a label not yet with Gmail. */
+type Waiting = { key: string; code: string; keyCode: number; on?: string | null };
 const waiting: Waiting[] = [];
 /*
  * The bundle they were pressed on. e waiting for the next email, another bundle clicked at once,
@@ -323,7 +324,7 @@ function openOnItsWay(): boolean {
  * bundle too, and goes on to the next one: e e on a bundle of two stayed on Gmail's empty
  * list, nothing lit in the panel (QA 2026-12-23, Q296).
  */
-function oneOut(row: HTMLElement, act: 'e' | 'd', early = false) {
+function oneOut(row: HTMLElement, act: 'e' | 'd', early: boolean | (() => boolean) = false) {
   const leave = () => rowOut(row, () => {
     sendPageKey('x', 'KeyX', 88, false, 'active');
     if (act === 'e') sendPageKey('e', 'KeyE', 69, false, 'active');
@@ -343,6 +344,15 @@ const lastLeft = (row: Element) => prefs.peek().autoAdvance && !!bundleHere() &&
  * row is known, and it leaves at once (rowOut.ts, AHEAD). Not a held key.
  */
 function archiveAhead(e: KeyboardEvent): boolean {
+  // Its label still on its way to Gmail (Q325): the row leaves at once, and Gmail gets the e after the label.
+  if (pickBeingDone() && !e.repeat && !waiting.length && !snapshotUp() && !emailOpen() && keyOn('archiveRow') && archiveRemovesRow()) {
+    const on = cursorRow();
+    if (!on || isOut(on)) return false;
+    noteListAction();
+    dbg('key e → its row leaves at once, Gmail gets the key after the label');
+    oneOut(on, 'e', () => !pickerClosing());
+    return true;
+  }
   if (e.repeat || waiting.length || !cursorMovingOn() || !keyOn('archiveRow') || !archiveRemovesRow() || emailOpen()) return false;
   const rows = visibleRows();
   let i = rows.findIndex((r) => isOut(r) && r.matches(SEL.cursorRow.join(',')));
@@ -369,7 +379,7 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   // A move waits only behind keys already waiting, or a row leaving with the cursor:
   // held ↓ must not wait for each step.
   // And behind a label picked just before, not yet with Gmail (Q204).
-  const pick = pickOnItsWay() || pickedAhead();
+  const pick = pickOnItsWay() || pickedAhead() || (act && pickBeingDone());
   // ↓ right after ↓ goes on at once; after e it waits, or Gmail archives the email it moves to.
   const next = act ? nextOnItsWay() : !!splitPane() && !snapshotUp() && (archivingOpen() || (waiting.length > 0 && (emailOpen() || nextOnItsWay())));
   if (!waiting.length && !pick && !next && !(act ? cursorSettling() : cursorMovingOn())) return false;
@@ -379,13 +389,15 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
    * the row hidden under the copy: l opened on another email (live
    * 2026-12-22, Q198).
    */
-  if (!waiting.length && snapshotUp()) return false;
+  // (Not behind a label picked there before Gmail's labels were in: that goes first. The e was lost, Q322.)
+  if (!waiting.length && snapshotUp() && !pickOnItsWay()) return false;
   // (Gmail's label menu may have the focus then: its box is not where they type.)
   if ((isTypingTarget(e) && !pick) || (emailOpen() && !next) || (anyRowChecked() && !pick && !waiting.length) || inTrashOrSpam() || pickerShown()) return false;
   if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return false;
   if (!act && !pick && !next && currentZone() !== 'list') return false;
-  if (e.key === 'e' && !pick && !next && archiveAhead(e)) return true;
-  toWait({ key: e.key, code: e.code, keyCode: e.keyCode });
+  if (e.key === 'e' && (!pick || pickBeingDone()) && !next && archiveAhead(e)) return true;
+  const seenRow = pick && !snapshotUp() && !waiting.length && !MOVES.has(e.key) ? cursorRow() : null;
+  toWait({ key: e.key, code: e.code, keyCode: e.keyCode, on: snapshotUp() && pick && !waiting.length ? snapshotTarget()?.id : seenRow && !isOut(seenRow) ? rowId(seenRow) : null });
   if (e.key === 'l') pickerDue(() => (waiting.length = 0));
   dbg('key', e.key, next ? '→ waits for the next email' : '→ waits for Gmail cursor to move on');
   if (!waitTimer) waitForCursor(Date.now());
@@ -429,13 +441,19 @@ function waitForCursor(t0: number) {
     // Not on the rows under a copy: the user sees another list (Q198).
     const row = snapshotUp() || cursorMovingOn() || gmailCursorPending() || picker.peek() || pickerClosing() ? null : cursorRow();
     if (!row) {
-      if (Date.now() - t0 < 1600 || ((pickOnItsWay() || pickedAhead()) && Date.now() - t0 < 6000)) return waitForCursor(t0);
+      if (Date.now() - t0 < 1600 || ((pickOnItsWay() || pickedAhead() || pickBeingDone()) && Date.now() - t0 < 6000)) return waitForCursor(t0);
       dbg('key', waiting.map((k) => k.key).join(' '), '→ given up, no row for it:', snapshotUp() ? 'copy up' : cursorMovingOn() ? 'cursor moving on' : gmailCursorPending() ? 'cursor pending' : picker.peek() ? 'picker open' : pickerClosing() ? 'picker closing' : 'no cursor');
       waiting.length = 0;
       pickerNotDue();
       return;
     }
     const k = waiting.shift()!;
+    // Its label took that email out of this list: not the one after it, which nobody meant (it was archived, QA 2026-12-23, Q322).
+    if (k.on && ACTS.has(k.key) && k.key !== 'l' && rowId(row) !== k.on) {
+      dbg('key', k.key, '→ given up, its email has left the list', k.on);
+      waiting.length = 0;
+      return pickerNotDue();
+    }
     dbg('key', k.key, '→ Gmail cursor moved on, now', row.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? '');
     if (k.key === 'l') {
       row.focus({ preventScroll: true });
@@ -1159,6 +1177,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       late.push({ key: e.key, code: e.code, keyCode: e.keyCode, shift: e.shiftKey, bundle: keyOnScreen(), on: null });
       return dbg('key', e.key, '→ after the keys held before it');
     }
+    if (pickOnItsWay() && !undo) return; // keyWaitsForCursor: after the label
     if (!snapshotUp() || !e.isTrusted || !(HOLD.has(e.key) || undo) || e.ctrlKey || e.metaKey || e.altKey || isGoKey(e) || viewerOpen()) return;
     if (isTypingTarget(e)) return;
     // Our panel's own keys. z isn't one: e, ← (now in the panel), z undid the e before in Gmail (Q293).
@@ -1376,10 +1395,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   /** l on the copy: the picker now, on the row the copy's cursor is on once Gmail's list is in. */
   const labelAhead = (): boolean => {
     const on = snapshotTarget();
-    if (!on || scanning.peek() || fillingLabel() || emailOpen()) return false;
+    if (!on || (scanning.peek() && !fillingLabel()) || emailOpen()) return false;
     const bundle = keyOnScreen();
     const opened = openLabelPickerAhead(on, async (still) => {
-      await until(() => !still() || (!snapshotUp() && !leaving), 8000);
+      await until(() => !still() || (!snapshotUp() && !leaving && !fillingLabel()), 8000);
       if (!still() || keyOnScreen() !== bundle) return null;
       const row = visibleRows().find((r) => rowId(r) === on.id && !isOut(r));
       if (!row) return null;
@@ -1414,6 +1433,12 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       await replayHeld();
     }
     late = null;
+    /*
+     * An e from this bundle's copy, back on it by a click before Gmail had its list: no copy is up to
+     * go, so nothing sent it (QA 2026-12-23, Q318).
+     */
+    const mine = () => !snapshotUp() && !pendingKey() && held.some((k) => isOutAct(k) && k.bundle === keyOnScreen());
+    if (mine() && !visibleRows().length) void until(() => !mine() || visibleRows().length > 0, 8000).then((ok) => ok && mine() && !leaving && void replay());
   };
   /** An email opens: the keys from here on are for that. */
   const takeLate = () => {
@@ -1464,6 +1489,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         continue;
       }
       if (k.act) {
+        // On its way, as after →: an e pressed before it was there did nothing (QA 2026-12-23, Q317).
+        if (k.act === 'open' && document.querySelector(SPLIT_PANE)) openAsked = performance.now();
         await replayPick(k);
         if (k.act === 'open') return readingOn([...keys.slice(keys.indexOf(k) + 1), ...takeLate()]);
         continue;
@@ -1472,6 +1499,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
        * Gmail's list can have more than the copy had: a new email on top, and Gmail's cursor on
        * that. → on the copy opened it, and the e after archived it (QA 2026-12-23, Q311).
        */
+      // From another bundle's copy.
+      if (k.bundle !== keyOnScreen()) continue;
       if (k.on && !ROW_KEYS.has(k.key) && k === keys.find((x) => 'key' in x) && !(await cursorOnto(k.on)) && !isMove(k)) continue;
       if (AS_PRESSED.has(k.key)) {
         if (k.bundle !== keyOnScreen()) continue;
@@ -1525,14 +1554,15 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   let ticking: { rows: HTMLElement[]; until: number } | null = null;
   // A z still waiting for its Undo goes first: it is for what left before them (Q265).
   setBeforeLeave(() => {
-    if (rowsOwed()) return false;
+    // (A label just picked too: Gmail's menu is about the rows ticked in this list, Q322.)
+    if (rowsOwed() || clearSending() || pickOnItsWay() || pickerClosing()) return false;
     const here = keyForHash();
     return (undoWaits || undoing) && held.some((k) => isOutAct(k) && k.bundle === here) ? false : outsGone(here);
   });
   onRowsOwedDone(readSoon);
   // (Also those on their way there now, and the last one's key: a bundle clicked in that moment lost them, Q309.)
   const owed = (k: HeldKey | Pick | Out, key: string | null) => (isOutAct(k) || ('was' in k && !!k.was)) && k.bundle === key;
-  setOwes((key) => ((key === null || key === keyForHash()) && (rowsOwed() || leaving)) || held.some((k) => owed(k, key ?? keyForHash())));
+  setOwes((key) => ((key === null || key === keyForHash()) && (rowsOwed() || leaving || clearSending() || pickOnItsWay() || pickerClosing())) || held.some((k) => owed(k, key ?? keyForHash())));
   setBeforeSwap(() => {
     if (!outsGone(keyForHash())) return false;
     if (!ticking) {
@@ -1608,14 +1638,20 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       if (isTypingTarget(e)) return;
     }
     if (fillingLabel() && e.key === 'l' && !e.shiftKey && keyOn('label')) {
-      // The label picker opens once the fill is done, on the row under the cursor.
       seen.add(e);
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (snapshotUp() && labelAhead()) return dbg('key l → label picker on the copy, during a fill');
+      /*
+       * The label picker opens once the fill is done, on the row under the cursor. What is typed till then
+       * is for it: it went to the list, and the e's of a label's name archived emails (QA 2026-12-23, Q320).
+       */
+      let off = false;
+      pickerDue(() => (off = true));
       void fillDone().then(() => {
-        if (emailOpen()) return void openLabelPicker(null);
-        const row = ensureCursorRow();
-        if (row) openLabelPicker(row);
+        if (off) return;
+        const row = emailOpen() ? null : ensureCursorRow();
+        if ((!row && !emailOpen()) || !openLabelPicker(row)) pickerNotDue();
       });
       dbg('key l → label picker after the fill');
       return;
@@ -1677,6 +1713,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   let undoWaits = false;
   /** Gmail was told to undo, and hasn't yet. */
   let undoing = false;
+  setUndoBusy(() => undoWaits || undoing);
   /** What waited for that z, with no copy up to take it along. */
   const goOnAfterUndo = () => {
     if (!undoWaits && !undoing && !snapshotUp() && !pendingKey() && held.some(isOutAct)) void replay();
@@ -1704,7 +1741,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       }
       dbg('undo: Gmail undid it after', Date.now() - t0, 'ms');
       // The last thing done was taking a bundle's label off (the l picker): it goes back on (QA Q33).
+      const clearing = noteUndoneNow();
       let ids = undoLabelChange() ?? restoreDropped();
+      if (!ids.length) ids = clearing;
       // Gmail's list was not read without them yet (it is under the copy): they never left ours.
       // With no copy put up for it, what was last asked for says which (a slow page, CI 2026-12-22).
       if (!ids.length) ids = early?.ids ?? undoRows()?.ids ?? [];

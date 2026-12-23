@@ -5,11 +5,12 @@
  * Home is never archived this way: it is the to-do list, not inbox mail.
  */
 import { advanceOrder, type Bundle } from '../bundles/group';
-import { go, owesHere, pendingKey, searchedAgain, searchHash } from '../gmail-dom/nav';
+import { go, owesHere, pendingKey, pickedHere, searchedAgain, searchHash } from '../gmail-dom/nav';
 import { undoOnItsWay } from '../gmail-dom/undoOffer';
 import { emailOpen } from '../gmail-dom/reader';
+import { pressBox } from '../gmail-dom/cursor';
 import { visibleRows } from '../gmail-dom/selectors';
-import { emptyListShown, isInboxView, keyForHash, listLoading, markArchived, noteGoingEmpty, noteListActionAt, undoToast } from '../gmail-dom/watch';
+import { emptyListShown, isInboxView, keyForHash, listLoading, markArchived, noteGoingEmpty, noteListActionAt, readSoon, undoToast } from '../gmail-dom/watch';
 import { readVisibleRows } from '../gmail-dom/rows';
 import { sendPageKey } from '../probe/observe';
 import { holdToolbarUntil, isOut, justLeft, rowsOut as slideOut } from './rowOut';
@@ -178,6 +179,31 @@ export function rowsIn() {
 const checked = (r: HTMLElement) => !!r.querySelector('[role="checkbox"][aria-checked="true"]');
 
 let busy = false;
+/*
+ * Another bundle clicked right after e cleared this one: Gmail is not done with these rows, so it waits its
+ * turn under its own copy (nav.ts owes). It went at once, and the clear then went on to its own next bundle:
+ * the click was lost (QA 2026-12-23, Q316).
+ */
+let sending: string | null = null;
+/*
+ * z before the clear had gone on: Gmail undid it, the email was back, and the clear went on to the next
+ * bundle all the same (live 2026-12-23, 2 of 3, Q323). It waits for that Undo, and stays.
+ */
+let undos = 0;
+let undoBusy = () => false;
+export const setUndoBusy = (fn: () => boolean) => void (undoBusy = fn);
+let sent: string[] = [];
+/** Gmail undid the last thing done. The emails of the clear under way, which nothing else knows of yet. */
+export function noteUndoneNow(): string[] {
+  undos++;
+  return sent;
+}
+export const clearSending = () => sending !== null;
+/** Picked by the user meanwhile: that is where they go, not on to the next one. */
+const pickedElse = (...keys: (string | undefined)[]) => {
+  const k = pendingKey();
+  return !!k && !keys.includes(k);
+};
 let lastClear = { key: '', at: 0 };
 /*
  * The last clear that moved on to another bundle: where from, where to. Its
@@ -193,8 +219,10 @@ export function onBackToCleared(fn: (key: string) => void) {
   return () => backListeners.delete(fn);
 }
 /** e, d or # (or Gmail's own button for it) on a row or an email: its Undo is that action's, not a clear's or a label change's. */
+let listActedAt = 0;
 export function noteListAction() {
   advanced = null;
+  listActedAt = Date.now();
   noteListActionAt();
 }
 
@@ -305,11 +333,17 @@ export function endPreview() {
 // Another bundle picked meanwhile: its list is not the one that goes.
 heldView.subscribe((h) => {
   if (previewed && h && h.key !== previewed) cancelPreview();
+  // Its copy shows as it is: the rows going out are the other bundle's.
+  if (sending && h && h.key !== sending) queueMicrotask(() => snapshotUp() && handOffToSnapshot());
 });
 let wasActive: string | null = null;
+/** The address the bundle was seen at last. */
+let lastHash = '';
 activeKey.subscribe((k) => {
   if (previewed && wasActive === previewed && k !== previewed) cancelPreview();
+  const from = pickedHere() ?? (location.hash === lastHash ? wasActive : null);
   wasActive = k;
+  if (k === null && from && listActedAt > Date.now() - 15_000) void leaveEmptied(from);
 });
 
 /*
@@ -366,9 +400,27 @@ export function moveOnFrom(b: Bundle, order = bundles.peek().map((x) => x.key)) 
  * nothing lit (QA 2026-12-23, Q310).
  */
 const wasHere = new Map<string, Bundle>();
+/** Every bundle the panel has had. */
+const known = new Map<string, Bundle>();
+effect(() => bundles.value.forEach((b) => known.set(b.key, b)));
+/*
+ * A bundle clicked while its last email was still on its way out (or went out with another label's bundle): its
+ * list came empty, it left the panel, nothing was lit, and we stood there (QA 2026-12-23, Q318).
+ */
+async function leaveEmptied(key: string) {
+  const b = known.get(key);
+  if (!b || b.kind === 'home') return;
+  const hash = location.hash;
+  const mine = movingOn;
+  const off = () => mine !== movingOn || busy || location.hash !== hash || !!pendingKey() || activeKey.peek() !== null || emailOpen();
+  if (!(await until(() => off() || (!snapshotUp() && !listLoading() && !visibleRows().length && emptyListShown()), 4000)) || off()) return;
+  await wait(300); // an Undo, or Gmail drawing the list again
+  if (!off() && !snapshotUp() && !visibleRows().length && emptyListShown()) moveOnFrom(b);
+}
 effect(() => {
   const b = bundles.value.find((x) => x.key === activeKey.value);
   if (b) wasHere.set(b.key, b);
+  if (b) lastHash = location.hash;
 });
 export function bundleHere(): Bundle | undefined {
   const key = activeKey.peek();
@@ -394,7 +446,7 @@ export function emptying(rows: number): (() => void) | null {
   const order = bundles.peek().map((x) => x.key);
   const hash = location.hash;
   return () => {
-    if (location.hash === hash || searchedAgain(b.key)) moveOnFrom(b, order);
+    if (!pickedElse(b.key) && (location.hash === hash || searchedAgain(b.key))) moveOnFrom(b, order);
   };
 }
 
@@ -508,6 +560,7 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
   busy = true;
   const wasPreviewed = previewed === b.key;
   previewed = null;
+  sending = null;
   try {
     // The order as the user sees it now, to find "the next one" afterwards.
     const order = bundles.peek().map((x) => x.key);
@@ -528,6 +581,7 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
         return null;
       }
     }
+    sending = b.key;
     const rows = visibleRows();
     const n = rows.length;
     // Gmail's keys go to the focused list; start from a clean selection.
@@ -545,13 +599,24 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
         return seen ? !t : !busy;
       }, 8000);
     }
-    if (rows.some(checked)) {
+    /*
+     * Rows on their way out for something else are still in Gmail's list, hidden: select all ticks those too.
+     * l, a label in No label, then e on the last one there: the email just labelled was archived with it
+     * (QA 2026-12-23, Q321).
+     */
+    const hidden = () => ([...(rows.find((r) => r.isConnected)?.parentElement?.children ?? [])] as HTMLElement[]).filter((r) => r.matches('tr.zA') && !rows.includes(r) && !visibleRows().includes(r));
+    if ([...rows, ...hidden()].some(checked)) {
       sendPageKey('*', 'Digit8', 56, true);
       sendPageKey('n', 'KeyN', 78);
-      await until(() => !visibleRows().some(checked), 1000);
+      await until(() => ![...visibleRows(), ...hidden()].some(checked), 1000);
     }
-    sendPageKey('*', 'Digit8', 56, true);
-    sendPageKey('a', 'KeyA', 65);
+    if (hidden().length) {
+      dbg('clear:', hidden().length, 'other rows still in Gmail’s list, not ticked');
+      for (const r of visibleRows()) pressBox(r);
+    } else {
+      sendPageKey('*', 'Digit8', 56, true);
+      sendPageKey('a', 'KeyA', 65);
+    }
     if (!(await until(() => visibleRows().length > 0 && visibleRows().every(checked), 1500))) {
       dbg('archive bundle: select all did not take');
       await out;
@@ -560,6 +625,8 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
     }
     const ids = readVisibleRows().map((r) => r.id).filter((x): x is string => !!x);
     const toastBefore = undoToast();
+    const undosBefore = undos;
+    sent = ids;
     if (how === 'delete') sendPageKey('#', 'Digit3', 51, true);
     else sendPageKey('e', 'KeyE', 69);
     showNote(noteText(b, how));
@@ -570,12 +637,29 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
     const taken = () => visibleRows().length < n || (undoToast() !== '' && undoToast() !== toastBefore);
     await until(whole ? taken : () => visibleRows().length < n, whole ? 250 : 4000);
     await out;
+    if (undoBusy()) await until(() => !undoBusy(), 4000);
+    sending = null;
+    if (undos !== undosBefore) {
+      dbg('clear: undone meanwhile, stays on', b.key);
+      hideNote();
+      if (!snapshotUp()) rowsIn();
+      else handOffToSnapshot();
+      return null;
+    }
     dbg(how, 'bundle', b.key, n);
     lastClear = { key: b.key, at: Date.now() };
 
     const left = whole ? 0 : visibleRows().length;
     if (whole) markArchived(b.key, ids);
     let next: Bundle | null = null;
+    if (pickedElse(b.key)) {
+      dbg('clear: another bundle was picked meanwhile', pendingKey());
+      advanced = null;
+      if (snapshotUp()) handOffToSnapshot();
+      else rowsIn();
+      readSoon();
+      return { archived: n - left, more: n >= 50, next };
+    }
     if (left === 0) leaving.value = { bundle: { ...b, done: true }, index, at: Date.now() };
     if (left === 0 && prefs.peek().autoAdvance) {
       next = nextBundle(order, b.key);
@@ -587,10 +671,11 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
       if (snap) handOffToSnapshot();
       const back = wentBack;
       // Keep the old list hidden until the next one is on screen.
-      await until(() => back !== wentBack || !listLoading() && (target ? activeKey.peek() === target.key : true) && visibleRows().length > 0, 3000);
+      await until(() => back !== wentBack || pickedElse(target?.key) || !listLoading() && (target ? activeKey.peek() === target.key : true) && visibleRows().length > 0, 3000);
       if (snap) {
         // Undone: the copy of the bundle cleared is up, and goes by itself. (Waited out, an e there meanwhile did not move on, Q310.)
-        if (back !== wentBack && snapshotUp()) return { archived: n - left, more: n >= 50, next };
+        // Another bundle clicked since: that copy is not ours to take down (the list of this one showed for a frame, Q316).
+        if ((back !== wentBack || pickedElse(target?.key) || (snapshotUp() && heldView.peek() && heldView.peek()!.key !== target?.key)) && snapshotUp()) return { archived: n - left, more: n >= 50, next };
         endHandOff();
         return { archived: n - left, more: n >= 50, next };
       }
@@ -599,5 +684,7 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
     return { archived: n - left, more: n >= 50, next };
   } finally {
     busy = false;
+    sent = [];
+    sending = null;
   }
 }
