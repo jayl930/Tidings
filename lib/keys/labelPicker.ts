@@ -237,6 +237,8 @@ export function installPickerGuard(): () => void {
       leaveGmailBox();
       if (e.key === 'l' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (closing) openLabelPicker(closingRow);
+        // Labels picked on a copy go on their row now: the l was lost and the name typed after it archived emails (QA 2026-12-23, Q329).
+        else if (rowBusy) keyForList?.(e);
         else labelWhatIsShown();
       } else {
         reopen = null;
@@ -670,6 +672,9 @@ export function notePicks(id: string, picks: LabelPicks | null) {
 /** Its label is the list's own (or its first, in No label): it goes out of the list. */
 const takesItOut = ([name, want]: LabelPicks[number]) => (want === 'off' ? viewLabels().has(norm(name)) : noLabelView() && !CATEGORIES.has(name));
 
+/** labelRow is at work, with Gmail's label menu open out of sight. */
+let rowBusy = false;
+export const labelRowBusy = () => rowBusy;
 /** Labels picked on the copy, on Gmail's own row under it. */
 export async function labelRow(row: HTMLElement, id: string, some: LabelPicks, leaves: boolean) {
   installStyle();
@@ -677,6 +682,8 @@ export async function labelRow(row: HTMLElement, id: string, some: LabelPicks, l
   stopLate?.();
   sent.clear();
   const own: Tick = { row, release: null };
+  const theirs = onTheirWay.get(id);
+  rowBusy = true;
   try {
     await untickLeaving(() => true);
     row = nowRow(row);
@@ -698,7 +705,9 @@ export async function labelRow(row: HTMLElement, id: string, some: LabelPicks, l
     own.release?.();
     // Not for the picker that may be open by now, on another email: it waited ~1s for Gmail's menu to show this one's change (Q242).
     sent.clear();
-    notePicks(id, null);
+    // Not what was picked for it since.
+    if (onTheirWay.get(id) === theirs) notePicks(id, null);
+    rowBusy = false;
     if (!picker.peek()) document.body.classList.remove(BODY);
   }
 }
@@ -990,7 +999,7 @@ let closingTakesOut = false;
 /** Esc came while something picked early waits for Gmail's labels. */
 let closeNext = false;
 /** The picker is closing (its changes still on their way to Gmail): an l now opens it again after. */
-export const pickerClosing = () => closing;
+export const pickerClosing = () => closing || rowBusy;
 /** The same, with a label not yet on in Gmail: an e then archived the email first, and the label was lost (QA 2026-12-23, Q325). */
 export const pickBeingDone = () => closing && !closingTakesOut && [...wanted].some(([name, want]) => sent.get(name) !== want);
 /** Close the picker. Waits for changes on their way, then gives Gmail its list back as it was. */

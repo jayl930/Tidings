@@ -17,7 +17,7 @@ import { archivingOpen, clickedOnItsWay, keepForUndo, noteArchiving } from '../g
 import { followNext, openEmailRow, pageEmail, stepEmail, stepEmailWith, stopStep, swapping } from '../gmail-dom/readMotion';
 import { scrollers, sendPageKey } from '../probe/observe';
 import { dbg } from '../debug';
-import { labelRow, notePicks, onKeyForList, openLabelPicker, openLabelPickerAhead, pickedAhead, picker, pickBeingDone, pickTickIsOurs, pickerClosing, pickerDue, pickerNotDue, pickerShown, pickOnItsWay, type LabelPicks } from './labelPicker';
+import { labelRow, labelRowBusy, notePicks, onKeyForList, openLabelPicker, openLabelPickerAhead, pickedAhead, picker, pickBeingDone, pickTickIsOurs, pickerClosing, pickerDue, pickerNotDue, pickerShown, pickOnItsWay, type LabelPicks } from './labelPicker';
 import { isGoKey } from './goPrefix';
 import { isTypingTarget, onPage } from './typing';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
@@ -380,7 +380,7 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   // A move waits only behind keys already waiting, or a row leaving with the cursor:
   // held ↓ must not wait for each step.
   // And behind a label picked just before, not yet with Gmail (Q204).
-  const pick = pickOnItsWay() || pickedAhead() || (act && pickBeingDone());
+  const pick = pickOnItsWay() || pickedAhead() || (act && pickBeingDone()) || (e.key === 'l' && labelRowBusy());
   // ↓ right after ↓ goes on at once; after e it waits, or Gmail archives the email it moves to.
   const next = act ? nextOnItsWay() : !!splitPane() && !snapshotUp() && (archivingOpen() || (waiting.length > 0 && (emailOpen() || nextOnItsWay())));
   if (!waiting.length && !pick && !next && !(act ? cursorSettling() : cursorMovingOn())) return false;
@@ -405,7 +405,14 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   return true;
 }
 
+/** The picker on the copy, at once (set by the key layer). */
+let aheadOnCopy: () => boolean = () => false;
+
 onKeyForList((e) => {
+  if (e.key === 'l') {
+    if (snapshotUp() && aheadOnCopy()) return dbg('key l → label picker on the copy, the last label still going on');
+    pickerDue(() => (waiting.length = 0));
+  }
   toWait({ key: e.key, code: e.code, keyCode: e.keyCode });
   dbg('key', e.key, '→ waits for the label menu to go');
   if (!waitTimer) waitForCursor(Date.now());
@@ -440,9 +447,9 @@ function waitForCursor(t0: number) {
       return;
     }
     // Not on the rows under a copy: the user sees another list (Q198).
-    const row = snapshotUp() || cursorMovingOn() || gmailCursorPending() || picker.peek() || pickerClosing() ? null : cursorRow();
+    const row = snapshotUp() || cursorMovingOn() || gmailCursorPending() || picker.peek() || pickerClosing() ? null : (cursorRow() ?? (waiting[0]!.key === 'l' && Date.now() - t0 > 250 ? ensureCursorRow() : null)); // the row with the cursor can have left for its label
     if (!row) {
-      if (Date.now() - t0 < 1600 || ((pickOnItsWay() || pickedAhead() || pickBeingDone()) && Date.now() - t0 < 6000)) return waitForCursor(t0);
+      if (Date.now() - t0 < 1600 || ((pickOnItsWay() || pickedAhead() || pickBeingDone() || labelRowBusy()) && Date.now() - t0 < 6000)) return waitForCursor(t0);
       dbg('key', waiting.map((k) => k.key).join(' '), '→ given up, no row for it:', snapshotUp() ? 'copy up' : cursorMovingOn() ? 'cursor moving on' : gmailCursorPending() ? 'cursor pending' : picker.peek() ? 'picker open' : pickerClosing() ? 'picker closing' : 'no cursor');
       waiting.length = 0;
       pickerNotDue();
@@ -1422,7 +1429,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (!on || (scanning.peek() && !fillingLabel()) || emailOpen()) return false;
     const bundle = keyOnScreen();
     const opened = openLabelPickerAhead(on, async (still) => {
-      await until(() => !still() || (!snapshotUp() && !leaving && !fillingLabel()), 8000);
+      await until(() => !still() || (!snapshotUp() && !leaving && !fillingLabel() && !labelRowBusy() && !held.some((k) => 'act' in k && k.act === 'label')), 8000);
       if (!still() || keyOnScreen() !== bundle) return null;
       const row = visibleRows().find((r) => rowId(r) === on.id && !isOut(r));
       if (!row) return null;
@@ -1442,6 +1449,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (opened && held.every(isMove)) held = [];
     return opened;
   };
+  aheadOnCopy = labelAhead;
   /*
    * Keys pressed while those held go to Gmail's list, null when none are going. They went
    * ahead of them: e, e as the copy went, and the second archived the email the first was
