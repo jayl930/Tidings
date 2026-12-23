@@ -1,3 +1,4 @@
+import type { Bundle } from '../bundles/group';
 import { visibleRows } from './selectors';
 
 /*
@@ -36,7 +37,8 @@ function look() {
   if (l && l !== link && l.offsetParent !== null) {
     link = l;
     offeredAt = Date.now();
-    for (const a of open) for (const id of a.ids) offered.add(id);
+    // (The first to come is a label's or our own: this one is that, not the archive's asked after it. The row Gmail had kept never came back, Q330.)
+    if (open[0]?.ids.length) for (const a of open) for (const id of a.ids) offered.add(id);
     // (More asks open than offers: this one may be the first's or, one offer for all, the last's.)
     if (open.length === 1) open[0]!.link = l;
     open.shift();
@@ -109,6 +111,8 @@ export function undoOnItsWay(): (() => boolean) | null {
 }
 /** The conversations that Undo will bring back, and the list as it was with them; null when no row left for it. */
 export const undoRows = () => (asked?.ids.length ? { ids: asked.ids, list: asked.list } : null);
+/** The bundle being cleared right now, and its emails (bundleArchive). */
+export const clearingNow: { of: { bundle: Bundle; index: number; ids: string[] } | null } = { of: null };
 /** The last thing asked, so the last Undo offered, is about this conversation. */
 export const undoIsAbout = (id: string) => !!asked?.ids.includes(id);
 /** The Undo on screen is for the rows that left last, from the list on screen. */

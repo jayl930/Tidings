@@ -200,6 +200,7 @@
   "focus-stop": 11,
   "small-bundles": 28,
   "clear-then-click": 16,
-  "label-then-keys": 17,
-  "menu-out-reading": 13
+  "label-then-keys": 24,
+  "menu-out-reading": 13,
+  "undo-one-mail": 12
 }

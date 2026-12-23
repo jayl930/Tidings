@@ -1752,6 +1752,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   };
   const undoPressed = (early?: { ids: string[]; done: (undone: boolean) => void }, before = undoToast()) => {
     if (!before) {
+      early?.done(false);
       dbg('undo: Gmail offers no Undo, nothing put back');
       return;
     }

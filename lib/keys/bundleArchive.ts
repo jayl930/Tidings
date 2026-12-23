@@ -11,6 +11,7 @@ import { emailOpen } from '../gmail-dom/reader';
 import { pressBox } from '../gmail-dom/cursor';
 import { visibleRows } from '../gmail-dom/selectors';
 import { emptyListShown, isInboxView, keyForHash, listLoading, markArchived, noteGoingEmpty, noteListActionAt, readSoon, undoToast } from '../gmail-dom/watch';
+import { clearingNow } from '../gmail-dom/undoOffer';
 import { readVisibleRows } from '../gmail-dom/rows';
 import { sendPageKey } from '../probe/observe';
 import { holdToolbarUntil, isOut, justLeft, rowsOut as slideOut } from './rowOut';
@@ -627,6 +628,7 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
     const toastBefore = undoToast();
     const undosBefore = undos;
     sent = ids;
+    clearingNow.of = { bundle: b, index, ids };
     if (how === 'delete') sendPageKey('#', 'Digit3', 51, true);
     else sendPageKey('e', 'KeyE', 69);
     showNote(noteText(b, how));
@@ -639,6 +641,7 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
     await out;
     if (undoBusy()) await until(() => !undoBusy(), 4000);
     sending = null;
+    clearingNow.of = null;
     if (undos !== undosBefore) {
       dbg('clear: undone meanwhile, stays on', b.key);
       hideNote();
@@ -686,5 +689,6 @@ async function clearNow(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Prom
     busy = false;
     sent = [];
     sending = null;
+    clearingNow.of = null;
   }
 }

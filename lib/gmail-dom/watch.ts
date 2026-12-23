@@ -14,17 +14,17 @@ import { syncReadTop } from './readTop';
 import { syncHome, syncHomeIfMoved } from '../home/view';
 import { stillHome, trackHomeFacts } from '../home/homeCount';
 import { onlyHover } from './hover';
-import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, hideUnder, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, noteMainBox, onSwap, relabelCopies, rowId, showSnapshot, shownIds, snapshotHereOnce, widenSnapshot, snapshotUp } from './snapshot';
+import { capture, captureSoon, checkSwap, dropSnapshot, gateSwap, hideUnder, holdSnapshot, holdUntilSearched, listScroller, listViewTop, nextSnapshotBringsBack, nextSnapshotScrolled, noteFrame, riseSnapshot, noteMainBox, onSwap, relabelCopies, rowId, showSnapshot, shownIds, snapshotHereOnce, widenSnapshot, snapshotUp } from './snapshot';
 import { stopStep } from './readMotion';
 import { freezePane, justLeftPane, paneFrozen, unfreezePane, watchRowSwitch } from './paneFreeze';
 import { isOut, stopBackInWatch } from '../keys/rowOut';
-import { askedForOthers, leftBefore, noteUndoAsked, undoIsAbout, undoRows } from './undoOffer';
+import { clearingNow, askedForOthers, leftBefore, noteUndoAsked, undoIsAbout, undoRows } from './undoOffer';
 import { forgetListDrift, noteListDrift } from './listDrift';
 import { noteKeptEmail } from './keptEmail';
 import { readVisibleRows, SYSTEM_CHIPS } from './rows';
 import { sawLabels } from '../labelLog';
 import { bundleQuery, endPreview, flushPending, go, goAgain, goFirst, labelTerm, listWidened, noteWidened, ownHashChange, pendingKey, searchHash, setBeforeGo, setNavHooks } from './nav';
-import { activeKey, allKey, bundles, heldView, inboxRows, inboxSeenAt, inboxTotal, inboxUnread, liveCounts, prefs, railOverride, readerOpen, scanning, settings, splitView } from '../state';
+import { activeKey, allKey, backSoon, bundles, heldView, inboxRows, inboxSeenAt, inboxTotal, inboxUnread, liveCounts, prefs, railOverride, readerOpen, scanning, settings, splitView } from '../state';
 import { HOME_KEY, NO_LABEL_KEY, type IncludedThread, type RowData } from '../bundles/group';
 
 import { listHash, threadInHash } from './hash';
@@ -1118,7 +1118,9 @@ let backEarly: false | 'list' | 'reading' = false;
 let earlyStay: string | null = null;
 export function showBackEarly(): { ids: string[]; done: (undone: boolean) => void } | null {
   const key = activeKey.peek();
-  const back = undoRows();
+  // e on a bundle's last email clears it: z showed an empty list, nothing lit, until Gmail had undone it (~1s, QA 2026-12-23, Q331).
+  const cleared = clearingNow.of;
+  const back = undoRows() ?? (cleared && cleared.bundle.key === key ? { ids: cleared.ids, list: cleared.ids } : null);
   if (!back || !key || key === HOME_KEY || allKey.peek() || isInboxView() || snapshotUp()) return null;
   const reading = !!splitPane() && (emailOpen() || back.ids.some(justLeftPane));
   if (emailOpen() && !reading) return null;
@@ -1130,6 +1132,11 @@ export function showBackEarly(): { ids: string[]; done: (undone: boolean) => voi
   if (reading) snapshotHereOnce();
   if (!showSnapshot(key, listHash(), { ids: list })) return null;
   holdUntilSearched(key);
+  if (cleared) {
+    // Its rows are still on their way out for the clear: the copy's would go with them.
+    riseSnapshot();
+    backSoon.value = cleared;
+  }
   if (reading) holdPane(back.ids);
   backEarly = reading ? 'reading' : 'list';
   let closed = false;
@@ -1146,6 +1153,7 @@ export function showBackEarly(): { ids: string[]; done: (undone: boolean) => voi
     ids: back.ids,
     done: (undone) => {
       backEarly = false;
+      if (cleared) backSoon.value = null;
       // Not searched for again: nothing to wait for under the copy.
       if (undone && !holdUntilSearched(null)) return;
       dropSnapshot(true);
