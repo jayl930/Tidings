@@ -93,6 +93,7 @@
   "read-after-offer": 20,
   "quick-open-close": 27,
   "copy-keys-away": 45,
+  "rows-unfold": 11,
   "row-late-out": 18,
   "undo-far-cursor": 30,
   "undo-then-e": 40,
