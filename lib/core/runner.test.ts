@@ -21,15 +21,21 @@ describe('start', () => {
     expect(w.runner.idle()).toBe(true);
   });
 
-  it("has Gmail's list follow the bundle on screen once the user stays on it", () => {
+  it("another bundle on screen is a part of the inbox's rows: Gmail is asked for nothing", () => {
     const w = started(five());
     w.core.show(A);
+    w.core.move(1);
     w.sched.drain();
-    expect(made(w, 'read')).toHaveLength(1);
-    w.core.rest();
-    w.sched.drain();
-    expect(made(w, 'read').map((c) => c.list)).toEqual([INBOX, A]);
+    expect(w.core.rows()).toEqual(['t1', 't2', 't4']);
+    expect(w.calls).toEqual([{ type: 'read', list: INBOX }]);
     expect(w.runner.idle()).toBe(true);
+  });
+
+  it('an inbox longer than one page of Gmail is read through all its pages', () => {
+    const w = started(five(), { page: 2 });
+    expect(w.calls).toEqual([{ type: 'read', list: INBOX }]);
+    expect(w.core.rows()).toEqual(['t1', 't2', 't3', 't4', 't5']);
+    expect(w.core.rows(A)).toEqual(['t1', 't2', 't4']);
   });
 });
 
@@ -77,16 +83,29 @@ describe('archive', () => {
     expect(w.core.rows()).toEqual(['t2', 't3', 't4', 't5']);
   });
 
-  it('mail in another bundle than the one Gmail shows is found and archived all the same', () => {
-    const w = started(five());
-    w.core.show(A);
-    w.core.rest();
-    w.sched.drain();
+  it("mail on another page of the inbox than the one Gmail has on show is found and archived all the same", () => {
+    const w = started(five(), { page: 2 });
+    // Gmail shows t1 and t2. On our screen: the mail without a label, t3 and t5.
     w.core.show('nolabel');
+    w.core.move(1);
+    expect(w.gmail.near(['t5'])).toBe(false);
     w.core.act(ARCHIVE);
     w.sched.drain();
-    expect(w.gmail.did).toEqual([{ cmd: 1, op: ARCHIVE, ids: ['t3'] }]);
-    expect(w.core.rows('nolabel')).toEqual(['t5']);
+    expect(w.gmail.did).toEqual([{ cmd: 1, op: ARCHIVE, ids: ['t5'] }]);
+    expect(w.core.rows('nolabel')).toEqual(['t3']);
+    expect(w.runner.idle()).toBe(true);
+  });
+
+  it('ticked rows from several pages of the inbox go as one command', () => {
+    const w = started(five(), { page: 2 });
+    w.core.pick('t1');
+    w.core.pick('t4');
+    w.core.pick('t5');
+    const c = w.core.act(ARCHIVE)!;
+    w.sched.drain();
+    expect(w.gmail.did).toEqual([{ cmd: 1, op: ARCHIVE, ids: ['t1', 't4', 't5'] }]);
+    expect(c.state).toBe('done');
+    expect(inboxOf(w)).toEqual(['t2', 't3']);
   });
 });
 
@@ -218,8 +237,16 @@ describe('when Gmail lets us down', () => {
     expect(w.runner.idle()).toBe(true);
   });
 
-  it('no notice from Gmail: the inbox is read, and the row being gone is the proof', () => {
+  it("no notice from Gmail: the row leaving Gmail's list is the proof, and nothing more is asked", () => {
     const w = started(five(), { habits: { noNotice: 1 } });
+    const c = w.core.act(ARCHIVE)!;
+    w.sched.drain();
+    expect(c).toMatchObject({ state: 'done', tries: 1 });
+    expect(made(w, 'read').map((r) => r.list)).toEqual([INBOX]);
+  });
+
+  it('no notice from Gmail, and its list keeps the row: the inbox is read, and the row being gone from it is the proof', () => {
+    const w = started(five(), { habits: { noNotice: 1, keptRow: 1 } });
     const c = w.core.act(ARCHIVE)!;
     w.sched.drain();
     expect(c).toMatchObject({ state: 'done', tries: 1 });
@@ -308,18 +335,85 @@ describe('the world outside', () => {
     expect(w.core.rows()).toEqual(['t1', 't2', 't4', 't5']);
   });
 
-  it("mail that leaves a bundle's list for no known reason: the inbox is read to find out what happened", () => {
-    const w = started(five());
-    w.core.show(A);
-    w.core.rest();
-    w.sched.drain();
-    const from = w.calls.length;
-    w.gmail.elsewhere('t2', { type: 'label', label: 'A', on: false });
+  it('one page of a longer inbox: new mail on it shows by itself, and nothing is made of the row it pushed off the page', () => {
+    const w = started(five(), { page: 2 });
+    w.gmail.arrive(mail('t0'));
     w.gmail.redraw();
+    // Gmail's page now shows t0 and t1: t2 is on the next page, not gone.
+    expect(w.core.rows()).toEqual(['t0', 't1', 't2', 't3', 't4', 't5']);
+  });
+
+  it('mail archived somewhere else on a page Gmail does not show: the inbox is read again when Gmail says it changed', () => {
+    const w = started(five(), { page: 2 });
+    const from = w.calls.length;
+    w.gmail.elsewhere('t4', ARCHIVE);
+    w.gmail.catchUp();
+    // The page on show has nothing to say about t4.
+    expect(w.core.rows()).toEqual(['t1', 't2', 't3', 't4', 't5']);
+    expect(made(w, 'read', from).map((r) => r.list)).toEqual([INBOX]);
     w.sched.drain();
-    expect(made(w, 'read', from).map((r) => r.list)).toEqual([INBOX, A]);
-    expect(w.core.rows(A)).toEqual(['t1', 't4']);
-    expect(w.core.rows('nolabel')).toEqual(['t2', 't3', 't5']);
+    expect(w.core.rows()).toEqual(['t1', 't2', 't3', 't5']);
+    expect(w.runner.idle()).toBe(true);
+  });
+
+  it('new mail deleted somewhere else a moment later leaves again when Gmail takes its row away', () => {
+    const w = started(five());
+    w.gmail.arrive(mail('t0'));
+    w.gmail.redraw();
+    expect(w.core.rows()).toEqual(['t0', 't1', 't2', 't3', 't4', 't5']);
+    w.gmail.elsewhere('t0', TRASH);
+    w.gmail.redraw();
+    // The list Gmail drew again is as old as the request that loaded it: only the row being taken away is news.
+    expect(w.core.rows()).toEqual(['t1', 't2', 't3', 't4', 't5']);
+    expect(made(w, 'read').map((r) => r.list)).toEqual([INBOX]);
+  });
+
+  it('a new reply to mail that was looked at by itself after the inbox was read shows when Gmail draws its row', () => {
+    const w = started(five(), { habits: { noNotice: 1 } });
+    w.core.act(TRASH);
+    w.sched.drain();
+    // The delete was proven by a look at t1 itself: that look is newer than the list Gmail keeps.
+    expect(made(w, 'read').map((r) => r.list)).toEqual([INBOX, INBOX, byId(['t1'])]);
+    w.gmail.bump('t1');
+    w.gmail.redraw();
+    expect(w.core.rows()).toEqual(['t1', 't2', 't3', 't4', 't5']);
+    expect(w.core.facts('t1')).toMatchObject({ inbox: true, unread: true });
+  });
+
+  it('one page of a longer inbox: mail archived somewhere else leaves at once when a row below it stays on the page', () => {
+    const w = started(five(), { page: 3 });
+    w.gmail.elsewhere('t2', ARCHIVE);
+    w.gmail.redraw();
+    // Gmail's page now shows t1, t3 and t4: nothing pushed t2 past t3, so it left the inbox.
+    expect(w.core.rows()).toEqual(['t1', 't3', 't4', 't5']);
+    expect(made(w, 'read').map((r) => r.list)).toEqual([INBOX]);
+  });
+
+  it('news Gmail draws while the inbox is being read does not hide what the read brings', () => {
+    const w = started(five());
+    w.runner.refresh();
+    // A new reply puts t3 at the top, and Gmail draws that row anew before the read is answered.
+    w.gmail.bump('t3');
+    w.gmail.redraw();
+    expect(w.core.rows()).toEqual(['t3', 't1', 't2', 't4', 't5']);
+    // It is read somewhere else before the answer is in: the answer has it read.
+    w.gmail.elsewhere('t3', { type: 'read', on: true });
+    w.sched.drain();
+    expect(w.core.facts('t3')!.unread).toBe(false);
+    expect(w.gmail.behind.size).toBe(0);
+  });
+
+  it('mail that left the page on show for no known reason stays until the whole inbox was read', () => {
+    const w = started(five(), { page: 2 });
+    w.gmail.elsewhere('t1', { type: 'label', label: 'A', on: false });
+    w.gmail.elsewhere('t2', ARCHIVE);
+    w.gmail.redraw();
+    // The page shows t1 without its label, and t3 where t2 was: t2 may be anywhere.
+    expect(w.core.rows(A)).toEqual(['t2', 't4']);
+    expect(w.core.rows('nolabel')).toEqual(['t1', 't3', 't5']);
+    w.runner.refresh();
+    w.sched.drain();
+    expect(w.core.rows(A)).toEqual(['t4']);
   });
 
   it('a new reply brings an archived conversation back to the top', () => {
@@ -335,74 +429,115 @@ describe('the world outside', () => {
 });
 
 describe('reading', () => {
-  for (const split of [false, true]) {
-    const mode = split ? 'right split' : 'no split';
+  it('Gmail opens the email being read by its id: no list is loaded for it', () => {
+    const w = started(five(), { page: 2 });
+    // t4 is on a page of the inbox Gmail does not have on show.
+    w.core.open('t4');
+    expect(w.runner.showing()).toBeNull();
+    w.sched.drain();
+    expect(w.runner.showing()).toBe('t4');
+    expect(w.calls.slice(1)).toEqual([{ type: 'open', id: 't4' }]);
+    w.core.close();
+    w.sched.drain();
+    expect(w.runner.showing()).toBeNull();
+    expect(w.runner.idle()).toBe(true);
+  });
 
-    it(`${mode}: Gmail opens the email being read`, () => {
-      const w = started(five(), { split });
-      w.core.open('t2');
-      expect(w.runner.showing()).toBeNull();
-      w.sched.drain();
-      expect(w.runner.showing()).toBe('t2');
-      expect(made(w, 'open')).toEqual([{ type: 'open', id: 't2' }]);
-      w.core.close();
-      w.sched.drain();
-      expect(w.runner.showing()).toBeNull();
-      expect(w.runner.idle()).toBe(true);
+  it('e while reading archives that email and opens the next', () => {
+    const w = started(five());
+    w.core.open();
+    w.sched.drain();
+    w.core.act(ARCHIVE);
+    expect(w.core.view.open).toBe('t2');
+    w.sched.drain();
+    expect(w.gmail.did).toEqual([{ cmd: 1, op: ARCHIVE, ids: ['t1'] }]);
+    expect(w.runner.showing()).toBe('t2');
+    expect(w.gmail.opened).toBe('t2');
+  });
+
+  it('e e e faster than Gmail: each email archived is the one that was open on screen', () => {
+    const w = started(five());
+    w.core.open();
+    w.sched.advance(100);
+    w.core.act(ARCHIVE);
+    w.sched.advance(100);
+    w.core.act(ARCHIVE);
+    w.sched.advance(100);
+    w.core.act(ARCHIVE);
+    expect(w.core.view.open).toBe('t4');
+    w.sched.drain();
+    expect(w.gmail.did.map((d) => d.ids)).toEqual([['t1'], ['t2'], ['t3']]);
+    expect(w.gmail.opened).toBe('t4');
+    expect(inboxOf(w)).toEqual(['t4', 't5']);
+  });
+
+  it('no list is loaded under the email being read', () => {
+    const w = started(five(), {
+      habits: { noNotice: 1 },
+      before: (call, world) => {
+        const reading = world.core.view.open !== null && world.gmail.opened === world.core.view.open;
+        if (reading && call.type === 'read') throw new Error('a list was loaded under the open email');
+      },
     });
+    w.core.open('t2');
+    w.sched.drain();
+    // Gmail gives no notice for the label: the proof has to wait until the reader is left.
+    const c = w.core.act({ type: 'label', label: 'B', on: true })!;
+    w.sched.drain();
+    expect(c.state).toBe('checking');
+    expect(w.core.facts('t2')!.labels).toEqual(['A', 'B']);
+    w.core.close();
+    w.sched.drain();
+    expect(c.state).toBe('done');
+    expect(w.runner.idle()).toBe(true);
+  });
 
-    it(`${mode}: e while reading archives that email and opens the next`, () => {
-      const w = started(five(), { split });
-      w.core.open();
-      w.sched.drain();
-      w.core.act(ARCHIVE);
-      expect(w.core.view.open).toBe('t2');
-      w.sched.drain();
-      expect(w.gmail.did).toEqual([{ cmd: 1, op: ARCHIVE, ids: ['t1'] }]);
-      expect(w.runner.showing()).toBe('t2');
-      expect(w.gmail.opened).toBe('t2');
-    });
+  it('a list that was being loaded takes the reader away from an email the user came back to: it is opened again', () => {
+    const w = started(five(), { habits: { noNotice: 1 } });
+    w.core.open('t2');
+    w.sched.drain();
+    w.core.act({ type: 'label', label: 'B', on: true });
+    w.sched.drain();
+    const from = w.calls.length;
+    // On to t3: Gmail is free between two emails, and reads the inbox for the proof it owes.
+    w.core.move(1);
+    expect(made(w, 'read', from).map((r) => r.list)).toEqual([INBOX]);
+    // Back on t2 before that list is in.
+    w.core.move(-1);
+    w.sched.drain();
+    expect(w.core.view.open).toBe('t2');
+    expect(w.runner.showing()).toBe('t2');
+    expect(made(w, 'open', from)).toEqual([{ type: 'open', id: 't2' }]);
+    expect(w.runner.idle()).toBe(true);
+  });
 
-    it(`${mode}: e e e faster than Gmail: each email archived is the one that was open on screen`, () => {
-      const w = started(five(), { split });
-      w.core.open();
-      w.sched.advance(100);
-      w.core.act(ARCHIVE);
-      w.sched.advance(100);
-      w.core.act(ARCHIVE);
-      w.sched.advance(100);
-      w.core.act(ARCHIVE);
-      expect(w.core.view.open).toBe('t4');
-      w.sched.drain();
-      expect(w.gmail.did.map((d) => d.ids)).toEqual([['t1'], ['t2'], ['t3']]);
-      expect(w.gmail.opened).toBe('t4');
-      expect(inboxOf(w)).toEqual(['t4', 't5']);
-    });
+  it("the user leaves with Gmail's own Back button: reading is over, and the email is not opened again", () => {
+    const w = started(five());
+    w.core.open('t2');
+    w.sched.drain();
+    const from = w.calls.length;
+    w.gmail.back();
+    expect(w.core.view.open).toBeNull();
+    expect(w.core.view.cursor).toBe('t2');
+    w.sched.drain();
+    expect(w.calls.slice(from)).toEqual([]);
+    expect(w.runner.idle()).toBe(true);
+  });
 
-    it(`${mode}: no list is loaded under the email being read`, () => {
-      const w = started(five(), {
-        split,
-        habits: { noNotice: 1 },
-        before: (call, world) => {
-          const reading = world.core.view.open !== null && world.gmail.opened === world.core.view.open;
-          if (reading && call.type === 'read') throw new Error('a list was loaded under the open email');
-        },
-      });
-      w.core.open('t2');
-      w.sched.drain();
-      // Gmail gives no notice for the label: the proof has to wait until the reader is left.
-      const c = w.core.act({ type: 'label', label: 'B', on: true })!;
-      w.sched.drain();
-      expect(c.state).toBe('checking');
-      expect(w.core.facts('t2')!.labels).toEqual(['A', 'B']);
-      w.core.close();
-      w.sched.drain();
-      expect(c.state).toBe('done');
-      expect(w.runner.idle()).toBe(true);
-    });
-  }
+  it("Gmail's own Back button pressed while the next email is on its way: that one is not shown either", () => {
+    const w = started(five());
+    w.core.open('t2');
+    w.sched.drain();
+    w.core.move(1);
+    w.gmail.back();
+    expect(w.core.view.open).toBeNull();
+    w.sched.drain();
+    expect(w.runner.showing()).toBeNull();
+    expect(w.gmail.opened).toBeNull();
+    expect(w.runner.idle()).toBe(true);
+  });
 
-  it('no split: a change to mail that is not the open email waits until the reader is left', () => {
+  it('a change to mail that is not the open email waits until the reader is left', () => {
     const w = started(five());
     w.core.act(ARCHIVE);
     w.sched.drain();
@@ -435,12 +570,42 @@ describe('reading', () => {
     expect(w.runner.showing()).toBeNull();
   });
 
-  it('Gmail marks the open email read, and our row follows', () => {
-    const w = started(five(), { split: true });
+  it('the email Gmail shows is read from that moment on our screen, as Gmail makes it by itself', () => {
+    const w = started(five());
+    w.core.open('t2');
+    expect(w.core.facts('t2')!.unread).toBe(true);
+    w.sched.advance(900);
+    expect(w.runner.showing()).toBe('t2');
+    expect(w.core.facts('t2')!.unread).toBe(false);
+    expect(w.core.facts('t1')!.unread).toBe(true);
+    // Gmail gets to it a little later, and its row says so once the list is back.
+    w.sched.drain();
+    expect(w.gmail.box.get('t2')!.unread).toBe(false);
+    w.core.close();
+    w.sched.drain();
+    expect(w.core.facts('t2')!.unread).toBe(false);
+  });
+
+  it('an email read from a page Gmail does not have on show stays read on our screen after it is closed', () => {
+    const w = started(five(), { page: 2 });
+    w.core.open('t4');
+    w.sched.drain();
+    w.core.close();
+    w.sched.drain();
+    // Gmail's page shows t1 and t2: no row is there to say that t4 is read now.
+    expect(w.core.facts('t4')!.unread).toBe(false);
+    expect(w.runner.idle()).toBe(true);
+  });
+
+  it('an email Gmail left unread after all is unread again once the inbox was read', () => {
+    const w = started(five(), { habits: { staysUnread: 1 } });
     w.core.open('t2');
     w.sched.drain();
     expect(w.core.facts('t2')!.unread).toBe(false);
-    expect(w.core.facts('t1')!.unread).toBe(true);
+    w.core.close();
+    w.runner.refresh();
+    w.sched.drain();
+    expect(w.core.facts('t2')!.unread).toBe(true);
   });
 });
 
@@ -450,7 +615,6 @@ describe('nothing is asked of Gmail twice at once', () => {
     const w = world(five());
     w.runner.refresh();
     w.core.show(A);
-    w.core.rest();
     w.core.act(ARCHIVE);
     w.core.open();
     w.core.act({ type: 'star', on: true });

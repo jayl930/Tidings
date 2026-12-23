@@ -13,8 +13,6 @@ export interface View {
   picked: ThreadId[];
   /** The email being read. The cursor is on its row. */
   open: ThreadId | null;
-  /** The user has stayed on this bundle long enough for Gmail's list to follow. */
-  rested: boolean;
 }
 
 /** What a key pressed now acts on: the ticked rows, else the email being read, else the cursor's row. */

@@ -132,6 +132,23 @@ describe('reading', () => {
     expect(c.view.cursor).toBe('t2');
   });
 
+  it('the reader closes when the email being read is marked unread: left up, Gmail would read it again at once', () => {
+    const c = new Core(() => DEFAULT_GROUPING);
+    c.observed(INBOX, c.mail.tick(), [mail('t1', [], { unread: false }), mail('t2', [], { unread: false })], true);
+    c.open();
+    c.act({ type: 'read', on: false });
+    expect(c.facts('t1')!.unread).toBe(true);
+    expect(c.view.open).toBeNull();
+    expect(c.view.cursor).toBe('t1');
+    // Another change to the email being read, or another email marked unread by its tick: the reader stays.
+    c.open();
+    c.act({ type: 'star', on: true });
+    c.pick('t2');
+    c.act({ type: 'read', on: false });
+    expect(c.facts('t2')!.unread).toBe(true);
+    expect(c.view.open).toBe('t1');
+  });
+
   it('the cursor and the open email are always the same row', () => {
     const c = core();
     c.open('t2');

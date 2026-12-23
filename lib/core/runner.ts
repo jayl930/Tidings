@@ -1,9 +1,8 @@
 /**
  * Keeps Gmail in step with the core: tells it the queued commands one at a
- * time, asks for the reads that prove them, has Gmail's reader show the
- * email being read and Gmail's list follow the bundle on screen. It never
- * waits: it looks at how things stand, makes at most one request, and looks
- * again when something comes back.
+ * time, asks for the reads that prove them, and has Gmail's reader show the
+ * email being read. It never waits: it looks at how things stand, makes at
+ * most one request, and looks again when something comes back.
  */
 import type { Core } from './core';
 import type { Port, PortEvent } from './port';
@@ -14,13 +13,11 @@ export class Runner {
   private busy = false;
   /** That request is Gmail's own Undo. */
   private viaUndo = false;
-  /** The list Gmail shows now, as far as we know. */
-  private at: ListKey | null = null;
   /** The conversation Gmail's reader shows. */
   private shows: ThreadId | null = null;
   /** The conversation the reader was last asked to show. */
   private opening: ThreadId | null = null;
-  /** The inbox has to be read to settle a command or a doubt. */
+  /** The inbox has to be read to settle a command. */
   private verify = false;
   /** The inbox is to be read again when Gmail is free. */
   private fresh = false;
@@ -56,21 +53,22 @@ export class Runner {
 
   /** Nothing is with Gmail and nothing waits to go. */
   idle(): boolean {
-    const { commands, mail, view } = this.core;
-    if (this.busy || commands.open().length || this.verify || this.fresh || this.look.length || mail.doubt) return false;
-    return this.shows === view.open && (view.open !== null || !view.rested || this.at === view.key);
+    const { commands, view } = this.core;
+    if (this.busy || commands.open().length || this.verify || this.fresh || this.look.length) return false;
+    return this.shows === view.open;
   }
 
   /** What Gmail says. */
   handle(ev: PortEvent): void {
     const cs = this.core.commands;
+    if (ev.type === 'page') return this.core.observed(ev.list, ev.stamp, ev.rows, ev.complete);
+    if (ev.type === 'news') return this.core.news(ev.list, ev.rows);
     if (ev.type === 'rows') {
-      this.at = ev.list;
-      if (!ev.asked) return this.core.observed(ev.list, ev.stamp, ev.rows, ev.complete);
+      if (!ev.asked) return this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete);
       this.busy = false;
       const looked = this.looking;
       this.looking = [];
-      this.core.observed(ev.list, ev.stamp, ev.rows, ev.complete);
+      this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete);
       // What the inbox cannot show (the labels of mail that is no longer in it) is looked at next.
       if (ev.list === INBOX) this.look = cs.unproven();
       return this.core.update(() => {
@@ -79,16 +77,25 @@ export class Runner {
         if (looked.length) cs.distrust(looked);
       });
     }
+    if (ev.type === 'stale') return this.refresh();
+    if (ev.type === 'gone') return this.core.left(ev.ids);
+    if (ev.type === 'left') {
+      this.shows = null;
+      return this.core.close();
+    }
     if (ev.type === 'opened') {
       this.shows = ev.id;
+      let failed = false;
       if (ev.asked) {
         this.busy = false;
         const wanted = this.opening;
         this.opening = null;
-        // Gmail could not show it: the reader closes, it never shows another email in its place.
-        if (wanted !== null && ev.id !== wanted && this.core.view.open === wanted) return this.core.close();
+        failed = wanted !== null && ev.id !== wanted && this.core.view.open === wanted;
       }
-      return this.core.update(() => {});
+      // Gmail marks the email it shows as read, by itself.
+      if (ev.id !== null) this.core.mail.byGmail(ev.id, { type: 'read', on: true });
+      // Gmail could not show it: the reader closes, it never shows another email in its place.
+      return failed ? this.core.close() : this.core.update(() => {});
     }
     const c = cs.get(ev.cmd);
     if (!c) return;
@@ -141,16 +148,14 @@ export class Runner {
     const next = commands.next((c, ids) => !reading || this.gmailUndo(c, ids) || this.port.near(ids));
     if (next) return this.tell(...next);
     // Between two emails Gmail is free: what waits for a look at the inbox gets it before the next one opens.
-    if (!reading && (this.verify || mail.doubt)) return this.read(INBOX);
+    if (!reading && this.verify) return this.read(INBOX);
     if (!reading && this.look.length) {
       this.looking = this.look;
       this.look = [];
       return this.read(byId(this.looking));
     }
     if (this.shows !== view.open) return this.open(view.open);
-    if (reading) return;
-    if (this.fresh) return this.read(INBOX);
-    if (view.rested && this.at !== view.key) this.read(view.key);
+    if (!reading && this.fresh) this.read(INBOX);
   }
 
   private tell(c: Command, ids: ThreadId[]): void {
@@ -178,15 +183,12 @@ export class Runner {
     this.busy = true;
     this.opening = id;
     if (id === null) this.port.close();
-    else this.port.open(id, this.core.view.key, this.core.mail.tick());
+    else this.port.open(id);
   }
 
   private read(list: ListKey): void {
     this.busy = true;
-    if (list === INBOX) {
-      this.verify = this.fresh = false;
-      this.core.mail.doubt = false;
-    }
+    if (list === INBOX) this.verify = this.fresh = false;
     this.port.read(list, this.core.mail.tick());
   }
 }

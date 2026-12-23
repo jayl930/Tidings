@@ -105,11 +105,15 @@ export class Commands {
     return undefined;
   }
 
-  /** The conversations the change would still change, as Gmail has them now. */
+  /**
+   * The conversations the change would still change, as Gmail has them now.
+   * Where that is not known (Gmail was to change the same thing by itself),
+   * Gmail is told all the same.
+   */
   targets(c: Command): ThreadId[] {
     return c.ids.filter((id) => {
       const f = this.mail.believed(id, c.id);
-      return !!f && !isNoop(c.op, f);
+      return !!f && (!isNoop(c.op, f) || this.mail.unsure(id, c.op));
     });
   }
 

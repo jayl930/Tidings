@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mail } from '../sim/world';
-import { DEFAULT_GROUPING, inView, isBundleList } from './bundles';
+import { DEFAULT_GROUPING, inView } from './bundles';
 import { Mail } from './mail';
 import { byId, INBOX, labelView, type Facts, type Op } from './types';
 
@@ -9,7 +9,7 @@ const A = labelView('A');
 
 /** A Mail that has read an inbox of t1 (A), t2 (A), t3 (no label), newest first. */
 function inbox(): { m: Mail; rows: Facts[]; stamp: number } {
-  const m = new Mail((v, f) => inView(v, f, DEFAULT_GROUPING), isBundleList);
+  const m = new Mail((v, f) => inView(v, f, DEFAULT_GROUPING));
   const rows = [mail('t1', ['A']), mail('t2', ['A']), mail('t3')];
   const stamp = m.tick();
   m.observe(INBOX, stamp, rows, true);
@@ -64,6 +64,31 @@ describe('old news', () => {
     expect(m.list(INBOX)).toEqual(['t2', 't3']);
   });
 
+  it('a list just loaded is the newest there is, whatever Gmail drew while the request was on its way', () => {
+    const { m, rows } = inbox();
+    // The request goes out, and before its answer is in Gmail draws t1 anew: starred.
+    const asked = m.tick();
+    m.observe(INBOX, m.tick(), [{ ...rows[0]!, starred: true }], false);
+    expect(m.shown('t1')!.starred).toBe(true);
+    // The answer was loaded after that: it has the last word, though its request is the older of the two.
+    m.observe(INBOX, asked, [{ ...rows[0]!, unread: false }, rows[1]!, rows[2]!], true, true);
+    expect(m.shown('t1')).toMatchObject({ starred: false, unread: false });
+    // The same rows as a list that has stood since that request would have been old news.
+    const again = m.tick();
+    m.observe(INBOX, m.tick(), [{ ...rows[0]!, starred: true }], false);
+    m.observe(INBOX, again, rows, true);
+    expect(m.shown('t1')!.starred).toBe(true);
+  });
+
+  it('a list just loaded still says nothing about a change Gmail was told after its request went out', () => {
+    const { m, rows } = inbox();
+    const asked = m.tick();
+    m.change(1, ARCHIVE, ['t1']);
+    m.told(1);
+    expect(m.observe(INBOX, asked, rows, true, true)).toEqual([]);
+    expect(m.list(A)).toEqual(['t2']);
+  });
+
   it('rows older than what is known are ignored', () => {
     const { m, rows, stamp } = inbox();
     const later = m.tick();
@@ -116,17 +141,14 @@ describe('proof', () => {
     ]);
   });
 
-  it("a bundle's list the mail left proves nothing: it cannot say why the mail is not in it", () => {
+  it('one page of the inbox without the mail proves nothing: the mail may be on another page', () => {
     const { m, rows } = inbox();
-    m.observe(A, m.tick(), rows.slice(0, 2), true);
     m.change(1, ARCHIVE, ['t1']);
     m.told(1);
-    // Archived as told, or the archive was lost and its label was taken off somewhere else: both look like this.
-    expect(m.observe(A, m.tick(), [rows[1]!], true)).toEqual([]);
-    // It is what Gmail was told to do, so there is nothing to wonder about either.
-    expect(m.doubt).toBe(false);
+    // Archived as told, or the archive was lost and new mail pushed the row to the next page: both look like this.
+    expect(m.observe(INBOX, m.tick(), [rows[1]!], false)).toEqual([]);
     expect(m.list(A)).toEqual(['t2']);
-    // The inbox is what proves it.
+    // The whole inbox is what proves it.
     expect(m.observe(INBOX, m.tick(), rows.slice(1), true)).toEqual([{ cmd: 1, id: 't1', ok: true }]);
   });
 
@@ -218,48 +240,122 @@ describe("Gmail's own changes", () => {
     const { m, rows } = inbox();
     m.observe(INBOX, m.tick(), rows.slice(1), true);
     expect(m.list(A)).toEqual(['t2']);
-    expect(m.doubt).toBe(false);
   });
 
-  it("mail gone from a bundle's list for no known reason: nothing is guessed, the inbox is asked", () => {
+  it('mail missing from one page of the inbox stays as it was: only the whole inbox says that it left', () => {
     const { m, rows } = inbox();
-    m.observe(A, m.tick(), rows.slice(0, 2), true);
-    m.observe(A, m.tick(), [rows[1]!], true);
-    expect(m.doubt).toBe(true);
-    // Archived somewhere else, or only its label taken off? Until the inbox says, it shows as it did,
-    // and Gmail is still believed to have it: a key pressed on it now is not thrown away.
+    // New mail pushed t1 off the page, or t1 was archived somewhere else: one page cannot tell which.
+    m.observe(INBOX, m.tick(), [rows[1]!, rows[2]!], false);
     expect(m.list(A)).toEqual(['t1', 't2']);
+    // Gmail is still believed to have it: a key pressed on it now is not thrown away.
     expect(m.believed('t1')!.inbox).toBe(true);
-    // It only lost its label: the inbox has it, and it moves to where it belongs.
-    m.observe(INBOX, m.tick(), [{ ...rows[0]!, labels: [] }, rows[1]!, rows[2]!], true);
+    m.observe(INBOX, m.tick(), [rows[1]!, rows[2]!], true);
     expect(m.list(A)).toEqual(['t2']);
-    expect(m.list('nolabel')).toEqual(['t1', 't3']);
   });
 
-  it('a row Gmail took out for a change it was told of after the list was loaded is nothing new', () => {
-    const { m, rows } = inbox();
-    const loaded = m.tick();
-    m.observe(A, loaded, rows.slice(0, 2), true);
+  it('mail Gmail took off its page of the inbox is out of the inbox, and that proves an archive', () => {
+    const { m } = inbox();
     m.change(1, ARCHIVE, ['t1']);
     m.told(1);
-    expect(m.observe(A, loaded, [rows[1]!], true)).toEqual([]);
-    expect(m.doubt).toBe(false);
+    expect(m.left(['t1', 't2'], m.tick())).toEqual([{ cmd: 1, id: 't1', ok: true }]);
+    expect(m.list(A)).toEqual([]);
+    expect(m.believed('t2')!.inbox).toBe(false);
   });
 
-  it('a list that is not the whole of it says nothing about what it does not hold', () => {
+  it('mail Gmail took off its page does not prove a delete: it does not say where the mail went', () => {
+    const { m } = inbox();
+    m.change(1, { type: 'trash' }, ['t1']);
+    m.told(1);
+    expect(m.left(['t1'], m.tick())).toEqual([]);
+    expect(m.shown('t1')).toMatchObject({ inbox: false, trash: true });
+    // Without the command, all that is known is that it is not in the inbox.
+    m.drop(1);
+    expect(m.shown('t1')).toMatchObject({ inbox: false });
+    expect(m.shown('t1')!.trash).toBeUndefined();
+  });
+
+  it('a row taken away before the mail was last seen is old news', () => {
     const { m, rows } = inbox();
-    m.observe(A, m.tick(), rows.slice(0, 2), true);
-    m.observe(A, m.tick(), [rows[1]!], false);
+    const old = m.tick();
+    m.observe(INBOX, m.tick(), rows, true);
+    expect(m.left(['t1'], old)).toEqual([]);
     expect(m.list(A)).toEqual(['t1', 't2']);
-    expect(m.doubt).toBe(false);
   });
 
-  it('nothing is made of a list it has no rules for', () => {
+  it('the inbox as it has stood since before the mail was last seen does not say that the mail left', () => {
+    const { m, rows, stamp } = inbox();
+    // New mail is drawn at the top of Gmail's page: the page says where, and the row is news as of now.
+    m.observe(INBOX, stamp, [mail('t0', ['A']), ...rows], true);
+    m.observe(INBOX, m.tick(), [mail('t0', ['A'])], false);
+    expect(m.list(A)).toEqual(['t0', 't1', 't2']);
+    // The page as it was before that does not have it: old news.
+    m.observe(INBOX, stamp, rows, true);
+    expect(m.list(A)).toEqual(['t0', 't1', 't2']);
+  });
+
+  it('only the inbox is taken at its word about what it does not hold', () => {
     const { m, rows } = inbox();
     m.observe('id:t1', m.tick(), [rows[0]!], true);
     m.observe('id:t1', m.tick(), [], true);
     expect(m.list(INBOX)).toEqual(['t1', 't2', 't3']);
-    expect(m.doubt).toBe(false);
+  });
+
+  it('an email Gmail opens shows as read from then on, though no look has shown it yet', () => {
+    const { m } = inbox();
+    expect(m.unsure('t1', { type: 'read', on: true })).toBe(false);
+    m.byGmail('t1', { type: 'read', on: true });
+    expect(m.shown('t1')!.unread).toBe(false);
+    expect(m.unsure('t1', { type: 'read', on: false })).toBe(true);
+    expect(m.unsure('t1', { type: 'star', on: true })).toBe(false);
+    expect(m.unsure('t2', { type: 'read', on: true })).toBe(false);
+  });
+
+  it('a row drawn before Gmail opened the email is old news: the email stays read on screen', () => {
+    const { m, rows, stamp } = inbox();
+    m.byGmail('t1', { type: 'read', on: true });
+    m.observe(INBOX, stamp, rows, true);
+    expect(m.shown('t1')!.unread).toBe(false);
+  });
+
+  it('a fresh look decides whether Gmail made its own change: nothing is proven or held against any command', () => {
+    const { m, rows } = inbox();
+    m.byGmail('t1', { type: 'read', on: true });
+    m.byGmail('t2', { type: 'read', on: true });
+    const found = m.observe(INBOX, m.tick(), [{ ...rows[0]!, unread: false }, rows[1]!, rows[2]!], true);
+    expect(found).toEqual([]);
+    expect(m.shown('t1')!.unread).toBe(false);
+    // Gmail left this one unread after all.
+    expect(m.shown('t2')!.unread).toBe(true);
+    expect(m.unsure('t1', { type: 'read', on: true })).toBe(false);
+    expect(m.unsure('t2', { type: 'read', on: true })).toBe(false);
+  });
+
+  it("a change of the user's that Gmail has yet to be told comes on top of what Gmail does meanwhile", () => {
+    const { m, rows } = inbox();
+    m.observe(INBOX, m.tick(), [{ ...rows[0]!, unread: false }], false);
+    m.change(1, { type: 'read', on: false }, ['t1']);
+    m.change(2, { type: 'read', on: false }, ['t2']);
+    // Gmail opens both. It was told nothing yet: "unread" will reach it after it marked them read.
+    m.byGmail('t1', { type: 'read', on: true });
+    m.byGmail('t2', { type: 'read', on: true });
+    expect(m.shown('t1')!.unread).toBe(true);
+    expect(m.shown('t2')!.unread).toBe(true);
+    // As Gmail has them now: t1 was read all along, t2 became read when it was opened.
+    expect(m.believed('t2')!.unread).toBe(false);
+  });
+
+  it('an email Gmail opens after it was told to mark it unread is read again', () => {
+    const { m, rows } = inbox();
+    m.observe(INBOX, m.tick(), [{ ...rows[0]!, unread: false }], false);
+    m.change(1, { type: 'read', on: false }, ['t1']);
+    m.told(1);
+    expect(m.shown('t1')!.unread).toBe(true);
+    m.byGmail('t1', { type: 'read', on: true });
+    expect(m.shown('t1')!.unread).toBe(false);
+    // The row read afterwards shows it read: Gmail did mark it unread, and then opened it. Nothing is held against the command.
+    const found = m.observe(INBOX, m.tick(), [{ ...rows[0]!, unread: false }, rows[1]!, rows[2]!], true);
+    expect(found).toEqual([{ cmd: 1, id: 't1', ok: true }]);
+    expect(m.shown('t1')!.unread).toBe(false);
   });
 });
 

@@ -4,7 +4,7 @@
  * through `change`, so the cursor, the ticks and the open email always
  * agree with the list on screen.
  */
-import { inView, isBundleList, type Grouping } from './bundles';
+import { inView, type Grouping } from './bundles';
 import { Commands } from './commands';
 import { Mail } from './mail';
 import { settle, targetsOf, type View } from './view';
@@ -13,11 +13,11 @@ import { INBOX, type Command, type Facts, type ListKey, type Op, type ThreadId, 
 export class Core {
   readonly mail: Mail;
   readonly commands: Commands;
-  readonly view: View = { key: INBOX, cursor: null, picked: [], open: null, rested: false };
+  readonly view: View = { key: INBOX, cursor: null, picked: [], open: null };
   private watchers = new Set<() => void>();
 
   constructor(grouping: () => Grouping) {
-    this.mail = new Mail((view, f) => inView(view, f, grouping()), isBundleList);
+    this.mail = new Mail((view, f) => inView(view, f, grouping()));
     this.commands = new Commands(this.mail);
   }
 
@@ -55,12 +55,7 @@ export class Core {
 
   /** Another bundle on screen, the cursor on its first row. */
   show(key: ViewKey): void {
-    this.change(() => Object.assign(this.view, { key, cursor: null, picked: [], open: null, rested: false }));
-  }
-
-  /** The user stayed on this bundle: Gmail's list may follow now. */
-  rest(): void {
-    this.change(() => (this.view.rested = true));
+    this.change(() => Object.assign(this.view, { key, cursor: null, picked: [], open: null }));
   }
 
   /** The cursor `by` rows down (up when negative). While an email is open, the one it lands on opens. */
@@ -119,8 +114,12 @@ export class Core {
    */
   act(op: Op): Command | null {
     return this.change(() => {
-      const c = this.commands.add(op, targetsOf(this.view, this.rows()));
-      if (c) this.view.picked = [];
+      const v = this.view;
+      const c = this.commands.add(op, targetsOf(v, this.rows()));
+      if (!c) return c;
+      v.picked = [];
+      // Marked unread, the email being read closes, as it does in Gmail: left up, it would be read again at once.
+      if (op.type === 'read' && !op.on && v.open !== null && c.ids.includes(v.open)) v.open = null;
       return c;
     });
   }
@@ -137,9 +136,24 @@ export class Core {
 
   // ---- Gmail, through the runner ----
 
-  /** A read of one of Gmail's lists (see Mail.observe). */
+  /** One of Gmail's lists, just loaded for the request made with `stamp` (see Mail.observe). */
+  loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean): void {
+    this.change(() => this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true)));
+  }
+
+  /** The list Gmail has on show as it stands, loaded with `stamp` a while ago (see Mail.observe). */
   observed(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean): void {
     this.change(() => this.commands.evidence(this.mail.observe(list, stamp, rows, complete)));
+  }
+
+  /** Rows Gmail drew just now by itself: they are as of this moment. */
+  news(list: ListKey, rows: readonly Facts[]): void {
+    this.change(() => this.commands.evidence(this.mail.observe(list, this.mail.tick(), rows, false)));
+  }
+
+  /** Gmail took these conversations out of the inbox it has on show, just now (see Mail.left). */
+  left(ids: readonly ThreadId[]): void {
+    this.change(() => this.commands.evidence(this.mail.left(ids, this.mail.tick())));
   }
 
   /** Something about a command changed (told, answered, given up). */
