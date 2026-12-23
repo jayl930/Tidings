@@ -143,9 +143,9 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
 `node e2e/smoke.mjs .output/chrome-mv3 e2e/fake-gmail.html <shots-dir>` loads
 the built extension in headless Chrome against it (needs `playwright`). It
 proves mounting, layout, grouping and the arrow-key flow, not Gmail itself.
-`node e2e/run-all.mjs` runs every script; `--jobs=2` runs 2 at a time and
-`--shard=2/10` one of 10 parts of about equal time (CI runs all 10 at
-once, balanced by `e2e/timings.json`). For real Gmail, set
+`node e2e/run-all.mjs` runs every script; `--shard=2/18` runs one of 18 parts
+of about equal time (CI runs the 18 parts at once, balanced by
+`e2e/timings.json`). For real Gmail, set
 `localStorage['gb-debug'] = '1'` in the Gmail tab and reload: a debug trace
 goes to the console and a "Bundles probe" pill (checks, reload) appears.
 
