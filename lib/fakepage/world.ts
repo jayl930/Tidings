@@ -1,0 +1,109 @@
+/**
+ * The core, the runner and the engine wired to a page made for the test:
+ * everything that will run in Gmail's tab, with a stand-in for Gmail's
+ * page and a clock the test moves.
+ */
+import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
+import { Core } from '../core/core';
+import type { Port, PortEvent } from '../core/port';
+import { Runner } from '../core/runner';
+import { INBOX, type Facts } from '../core/types';
+import { GmailPort } from '../engine/gmailPort';
+import { rng, Sched } from '../sim/sched';
+import type { Call } from '../sim/world';
+import { FakePage, NO_QUIRKS, type Quirks } from './page';
+
+export interface PageWorld {
+  sched: Sched;
+  /** The page, and the mailbox behind it. */
+  gmail: FakePage;
+  core: Core;
+  runner: Runner;
+  engine: GmailPort;
+  /** Every request made of the engine, in order. */
+  calls: Call[];
+  /** Everything the engine said, in order. */
+  said: PortEvent[];
+  /** The page is let go of. */
+  dispose(): void;
+}
+
+export interface PageWorldOptions {
+  seed?: number;
+  quirks?: Partial<Quirks>;
+  /** Rows of the inbox on one page of Gmail's. All of them when left out. */
+  page?: number;
+  grouping?: Grouping;
+  /** The address the tab is opened on. */
+  at?: string;
+  /** Runs before each request reaches the engine: where a test checks the rules at the door. */
+  before?: (call: Call, w: PageWorld) => void;
+}
+
+/** `mails` newest first. Gmail is loading, and nothing has been asked of it yet: `runner.refresh()` starts the first read. */
+export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): PageWorld {
+  const sched = new Sched();
+  const grouping = o.grouping ?? DEFAULT_GROUPING;
+  const gmail = new FakePage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, grouping, o.page, o.at);
+  for (const f of mails) {
+    gmail.box.set(f.id, f);
+    gmail.order.push(f.id);
+  }
+  const core = new Core(() => grouping);
+  const calls: Call[] = [];
+  const said: PortEvent[] = [];
+  /** When the read in flight was asked for. */
+  let readAt = 0;
+  const engine = new GmailPort(
+    gmail.env,
+    (ev) => {
+      said.push(ev);
+      // The whole inbox, read: it says where every conversation is that did not change after the read was asked for.
+      if (ev.type === 'rows' && ev.asked && ev.complete && ev.list === INBOX) gmail.wholeRead(readAt);
+      gmail.emit(ev);
+    },
+    () => core.mail.tick(),
+  );
+  const note = (call: Call) => {
+    o.before?.(call, w);
+    calls.push(call);
+  };
+  const port: Port = {
+    near: (ids) => engine.near(ids),
+    act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), engine.act(cmd, op, ids, stamp)),
+    undo: (cmd, of) => (note({ type: 'undo', cmd, of }), engine.undo(cmd, of)),
+    read: (list, stamp) => {
+      note({ type: 'read', list });
+      if (list === INBOX) readAt = sched.now;
+      engine.read(list, stamp);
+    },
+    open: (id) => (note({ type: 'open', id }), engine.open(id)),
+    close: () => (note({ type: 'close' }), engine.close()),
+  };
+  const runner = new Runner(core, port);
+  gmail.emit = (ev) => runner.handle(ev);
+  const w: PageWorld = {
+    sched,
+    gmail,
+    core,
+    runner,
+    engine,
+    calls,
+    said,
+    dispose: () => {
+      engine.stop();
+      gmail.dispose();
+    },
+  };
+  gmail.start();
+  engine.start();
+  return w;
+}
+
+/** A world where the inbox has been read and everything has come to rest. */
+export function pageStarted(mails: readonly Facts[], o: PageWorldOptions = {}): PageWorld {
+  const w = pageWorld(mails, o);
+  w.runner.refresh();
+  w.sched.drain();
+  return w;
+}

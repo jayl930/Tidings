@@ -1,0 +1,242 @@
+/**
+ * Reading Gmail's page. The markup here is Gmail's own as it was looked up
+ * live (2026-12-23), written out by hand: the classes and attributes the
+ * reading goes by, in the places Gmail has them.
+ */
+import { Window } from 'happy-dom';
+import { describe, expect, it } from 'vitest';
+import { cleanHash, isList, loadingNotice, mainView, pageHash, pageOf, pagerOf, readRow, readRows, refreshButton, rowEls, showsLoading, systemNames, where } from './dom';
+
+function page(body: string): Document {
+  const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
+  win.document.body.innerHTML = body;
+  return win.document as unknown as Document;
+}
+
+const SIDEBAR = `<div class="aeN">
+  <div class="TO nZ aiq"><div class="TN"><div class="aio"><span class="nU"><a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#inbox">받은편지함</a></span></div></div></div>
+  <div class="TO"><div class="TN"><div class="aio"><span class="nU"><a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#starred">별표편지함</a></span></div></div></div>
+  <div class="TO"><div class="TN"><div class="aio"><span class="nU"><a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#sent">보낸편지함</a></span></div></div></div>
+</div>`;
+
+const chip = (title: string, colour: string, shown = title) =>
+  `<div class="ar as"><div class="at" title="${title}" style="background-color: ${colour}; border-color: ${colour};"><div class="au" style="border-color:${colour}"><div class="av" style="color: #04502e">${shown}</div></div></div></div>`;
+
+interface RowSpec {
+  id?: string;
+  legacy?: string;
+  unread?: boolean;
+  star?: string;
+  chips?: string;
+  senders?: string;
+  subject?: string;
+  important?: string;
+  clip?: boolean;
+}
+
+const row = (o: RowSpec = {}) => `<tr class="zA ${o.unread ? 'zE' : 'yO'}" role="row" tabindex="-1">
+  <td class="PF xY"></td>
+  <td class="oZ-x3 xY"><div class="oZ-jc T-Jo J-J5-Ji" role="checkbox" aria-checked="false"></div></td>
+  <td class="apU xY">${o.star ?? '<span class="aXw T-KT" aria-label="Not starred" role="button" data-tooltip="Not starred"></span>'}</td>
+  <td class="WA xY"><div class="pG" aria-label="${o.important ?? 'Not important'}"><div class="T-ays-a45"></div></div></td>
+  <td class="yX xY"><div class="yW">${o.senders ?? '<span class="bA4"><span class="yP" email="ann@example.com" name="Ann Lee">Ann Lee</span></span>'}</div></td>
+  <td class="a4W xY" role="gridcell"><div class="xS" role="link"><div class="xT">${o.chips ? `<div class="yi">${o.chips}</div>` : ''}<div class="y6"><span class="bog"><span data-thread-id="#${o.id ?? 'thread-f:1786000000000000001'}" data-legacy-thread-id="${o.legacy ?? '18c92d0d44a48001'}">${o.subject ?? 'Quarterly numbers'}</span></span></div><span class="y2"><span class="Zt">&nbsp;-&nbsp;</span>A first look at the figures</span></div></div></td>
+  <td class="yf xY">${o.clip ? '<img class="yE" src="//ssl.gstatic.com/ui/v1/icons/mail/images/cleardot.gif" alt="Attachment">' : ''}</td>
+  <td class="xW xY"><span title="Wed, Dec 23, 2026, 9:14 AM"><span>9:14 AM</span></span></td>
+  <td class="bq4 xY"><ul class="bqY" role="toolbar"><li class="bqX brq" data-tooltip="Archive"></li><li class="bqX bru" data-tooltip="Delete"></li></ul></td>
+</tr>`;
+
+const pager = (text: string) => `<div class="ar5 J-J5-Ji"><span class="Di"><div class="amH J-J5-Ji"><span class="Dj">${text}</span></div></span></div>`;
+const NUMBERS = '<span><span class="ts">1</span>–<span class="ts">50</span></span> of <span class="ts">1,234</span>';
+
+const list = (rows: string, o: { count?: string; main?: boolean; ticked?: boolean } = {}) => `<div class="bGI nH oy8Mbf S4"${o.main === false ? ' style="display: none;"' : ' role="main"'}>
+  <div class="D E G-atb" gh="tm"><div class="nH aqK">
+    <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF">
+      <div class="G-Ni J-J5-Ji"${o.ticked ? ' style="display: none;"' : ''}><div class="T-I J-J5-Ji nu T-I-ax7 L3" role="button" act="20" aria-label="Refresh"><div class="asa"><div class="asf T-I-J3 J-J5-Ji"></div></div></div></div>
+    </div></div></div>
+    <div class="Cr aqJ">${pager(o.count ?? NUMBERS)}</div>
+  </div></div>
+  <div class="Nr UI vy S2"><div class="Nu tf aZ6"><div class="ae4 UI"><div class="Cp"><div><table class="F cf zt" role="grid"><colgroup><col class="k0vOLb"></colgroup><tbody>${rows}</tbody></table></div></div></div></div></div>
+</div>`;
+
+const reader = (id = 'thread-f:1786000000000000001', legacy = '18c92d0d44a48001') => `<div class="nH" role="main"><div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="nH"><div class="ha"><h2 class="hP" tabindex="-1" data-thread-perm-id="${id}" data-legacy-thread-id="${legacy}">Quarterly numbers</h2></div></div></div></div></div></div></div>`;
+
+const gmail = (views: string) => page(`<div class="vY nq"><div class="vX UC" style="display: none;"><div class="J-J5-Ji"><div class="UD"></div><div class="vh"><div class="J-J5-Ji">Loading...</div></div></div></div></div>${SIDEBAR}<div class="nH bkK"><div class="aeF"><div class="nH">${views}</div></div></div>`);
+
+const one = (doc: Document) => doc.querySelector<HTMLElement>('tr.zA')!;
+
+describe("Gmail's address", () => {
+  it('is read without the state Gmail adds to it', () => {
+    expect(cleanHash('#inbox')).toBe('inbox');
+    expect(cleanHash('inbox?compose=new')).toBe('inbox');
+    expect(cleanHash('#inbox/FMfcgzGwJRvf?projector=1')).toBe('inbox/FMfcgzGwJRvf');
+  });
+
+  it("names a page of the inbox, or does not", () => {
+    expect(pageOf('inbox')).toBe(1);
+    expect(pageOf('#inbox/p2')).toBe(2);
+    expect(pageOf('inbox/p14?compose=new')).toBe(14);
+    expect(pageOf('inbox/FMfcgzGwJRvf')).toBeNull();
+    expect(pageOf('inbox/p2x')).toBeNull();
+    expect(pageOf('sent')).toBeNull();
+    expect(pageOf('')).toBeNull();
+    expect(pageHash(1)).toBe('inbox');
+    expect(pageHash(3)).toBe('inbox/p3');
+    expect(pageOf(pageHash(7))).toBe(7);
+  });
+});
+
+describe('where Gmail is', () => {
+  it('is somewhere else when the address is not of the inbox', () => {
+    const doc = gmail(list(row()));
+    for (const hash of ['#sent', 'search/in%3Ainbox', 'label/Work', 'settings/general', 'all/FMfcgzGwJRvf', '']) expect(where(mainView(doc), hash, 'inbox').at, hash).toBe('away');
+  });
+
+  it('is not there yet while no view is on show', () => {
+    expect(where(mainView(gmail('')), 'inbox', undefined).at).toBe('none');
+    expect(where(mainView(gmail(list(row(), { main: false }))), 'inbox', undefined).at).toBe('none');
+  });
+
+  it('is on a page of the inbox when the list on show first came on show under that address', () => {
+    const view = mainView(gmail(list(row())));
+    expect(where(view, '#inbox', 'inbox')).toEqual({ at: 'list', page: 1, view });
+    expect(where(view, 'inbox?compose=new', 'inbox')).toEqual({ at: 'list', page: 1, view });
+    expect(where(view, '#inbox/p3', 'inbox/p3')).toEqual({ at: 'list', page: 3, view });
+  });
+
+  it('is on its way while the list on show is one that came under another address', () => {
+    const view = mainView(gmail(list(row())));
+    // Back from Sent, a label or a search: their list stays on screen until the inbox is in, and looks no different.
+    expect(where(view, 'inbox', 'sent').at).toBe('none');
+    expect(where(view, 'inbox', 'label/Work').at).toBe('none');
+    expect(where(view, 'inbox', 'search/in%3Ainbox').at).toBe('none');
+    // From one page to the next.
+    expect(where(view, 'inbox/p2', 'inbox').at).toBe('none');
+    expect(where(view, 'inbox', 'inbox/p2').at).toBe('none');
+    expect(where(view, 'inbox/p3', 'inbox/p2').at).toBe('none');
+    // A list nobody saw coming.
+    expect(where(view, 'inbox', undefined).at).toBe('none');
+  });
+
+  it('is on an email when a view that is no list names one', () => {
+    const view = mainView(gmail(list(row(), { main: false }) + reader()));
+    expect(where(view, '#inbox/FMfcgzGwJRvfgllNhSjnpzlJLtMsxXfg', 'inbox/x')).toEqual({ at: 'reader', id: 'thread-f:1786000000000000001', legacy: '18c92d0d44a48001', view });
+    // The email is still up while the address is the list's again, and the list while it names an email.
+    expect(where(view, 'inbox', 'inbox/x').at).toBe('none');
+    expect(where(mainView(gmail(list(row()))), 'inbox/FMfcgzGwJRvf', 'inbox').at).toBe('none');
+  });
+
+  it('tells a list from another view', () => {
+    expect(isList(mainView(gmail(list(row())))!)).toBe(true);
+    expect(isList(mainView(gmail(reader()))!)).toBe(false);
+  });
+});
+
+describe("Gmail's count over a list", () => {
+  it('is three numbers, with whatever Gmail puts between the digits', () => {
+    expect(pagerOf(mainView(gmail(list(row())))!)).toEqual({ from: 1, to: 50, total: 1234 });
+    const far = '<span><span class="ts">1 051</span>–<span class="ts">1 100</span></span> / <span class="ts">12.345</span>';
+    expect(pagerOf(mainView(gmail(list(row(), { count: far })))!)).toEqual({ from: 1051, to: 1100, total: 12345 });
+  });
+
+  it('has no total when Gmail does not say how many', () => {
+    const many = '<span><span class="ts">1</span>–<span class="ts">50</span></span> of many';
+    expect(pagerOf(mainView(gmail(list(row(), { count: many })))!)).toEqual({ from: 1, to: 50, total: null });
+  });
+
+  it('is not there over an empty list', () => {
+    expect(pagerOf(mainView(gmail(list('', { count: '' })))!)).toBeNull();
+  });
+});
+
+describe("Gmail's Refresh and its Loading notice", () => {
+  it('finds Refresh over the list, and not while rows are ticked', () => {
+    expect(refreshButton(mainView(gmail(list(row())))!)?.getAttribute('act')).toBe('20');
+    expect(refreshButton(mainView(gmail(list(row(), { ticked: true })))!)).toBeNull();
+    expect(refreshButton(mainView(gmail(reader()))!)).toBeNull();
+  });
+
+  it('finds the notice, and tells from its class whether it is up', () => {
+    expect(loadingNotice(gmail(list(row())))?.className).toBe('vY nq');
+    expect(loadingNotice(page('<div><div class="vY"></div></div>'))).toBeNull();
+    expect(showsLoading('vY')).toBe(true);
+    expect(showsLoading('vY nq')).toBe(false);
+    expect(showsLoading('nq vY')).toBe(false);
+    expect(showsLoading('vY nqx')).toBe(true);
+    expect(showsLoading(null)).toBe(false);
+  });
+});
+
+describe('what a row says', () => {
+  const NAMES = new Set(['Inbox', 'Starred', 'Sent', '받은편지함']);
+
+  it('gives both ids of its conversation', () => {
+    const r = readRow(one(gmail(list(row({ id: 'thread-f:1786000000000000123', legacy: '18c92d0d44a4807b' })))), NAMES)!;
+    expect(r.id).toBe('thread-f:1786000000000000123');
+    expect(r.legacy).toBe('18c92d0d44a4807b');
+    expect(r.facts.id).toBe(r.id);
+    expect(r.el.tagName).toBe('TR');
+  });
+
+  it('is read or unread, in the inbox', () => {
+    expect(readRow(one(gmail(list(row({ unread: true })))), NAMES)!.facts).toMatchObject({ unread: true, inbox: true });
+    expect(readRow(one(gmail(list(row()))), NAMES)!.facts.unread).toBe(false);
+  });
+
+  it('has a star or not, and which', () => {
+    const star = (s: string) => readRow(one(gmail(list(row({ star: s })))), NAMES)!.facts;
+    expect(readRow(one(gmail(list(row()))), NAMES)!.facts).toMatchObject({ starred: false, star: null });
+    expect(star('<span class="T-KT T-KT-Jp" aria-label="Starred" role="button"></span>')).toMatchObject({ starred: true, star: null });
+    expect(star(`<span class="T-KT xg" aria-label='Starred with "red-bang"' role="button"></span>`)).toMatchObject({ starred: true, star: 'red-bang' });
+    expect(star('<span class="T-KT xg" data-tooltip=\'Starred with "blue-info"\' role="button"></span>')).toMatchObject({ starred: true, star: 'blue-info' });
+  });
+
+  it('carries its labels by their whole path, with their colour, and leaves out Gmail\'s own folders in any language', () => {
+    const chips = chip('Inbox', '#ddd') + chip('받은편지함', '#ddd') + chip('Projects/Alpha/Design', '#16a765', 'Projects/…/Design') + chip('Work', 'rgb(73, 134, 231)') + chip('Work', '#000');
+    const f = readRow(one(gmail(list(row({ chips })))), NAMES)!.facts;
+    expect(f.labels).toEqual(['Projects/Alpha/Design', 'Work']);
+    expect(f.labelColors).toEqual({ 'Projects/Alpha/Design': '#16a765', Work: 'rgb(73, 134, 231)' });
+  });
+
+  it('names who wrote, each once, by the name Gmail has for them', () => {
+    const senders = '<span class="bA4"><span class="zF" email="ann@example.com" name="Ann Lee">Ann</span></span>, <span class="bA4"><span class="yP" email="bo@example.com" name="Bo">Bo</span></span> .. <span class="bA4"><span class="zF" email="ann@example.com" name="Ann Lee">Ann</span></span><span class="bx0">3</span>';
+    expect(readRow(one(gmail(list(row({ senders })))), NAMES)!.facts.senders).toEqual(['Ann Lee', 'Bo']);
+  });
+
+  it('says whether it is marked important and whether it has an attachment', () => {
+    expect(readRow(one(gmail(list(row()))), NAMES)!.facts).toMatchObject({ important: false, attachment: false });
+    expect(readRow(one(gmail(list(row({ important: 'Important mainly because of the people in the conversation.', clip: true })))), NAMES)!.facts).toMatchObject({ important: true, attachment: true });
+  });
+
+  it('has its subject', () => {
+    expect(readRow(one(gmail(list(row({ subject: 'Re: lunch &amp; plans' })))), NAMES)!.facts.subject).toBe('Re: lunch & plans');
+  });
+
+  it('is not a conversation when it carries no ids', () => {
+    const doc = gmail(list('<tr class="zA yO"><td class="xY"><span class="bog"><span>An ad</span></span></td></tr>'));
+    expect(readRow(one(doc), NAMES)).toBeNull();
+    expect(readRows(mainView(doc)!, NAMES)).toEqual([]);
+  });
+});
+
+describe('the rows of a list', () => {
+  it('are read top to bottom, a conversation once', () => {
+    const rows = row({ id: 'thread-f:3' }) + row({ id: 'thread-f:1', unread: true }) + row({ id: 'thread-f:3' }) + row({ id: 'thread-f:2' });
+    const doc = gmail(list(rows));
+    expect(rowEls(mainView(doc)!).length).toBe(4);
+    expect(readRows(mainView(doc)!, new Set()).map((r) => r.id)).toEqual(['thread-f:3', 'thread-f:1', 'thread-f:2']);
+  });
+
+  it('are those of the view asked for, not of a list Gmail keeps hidden', () => {
+    const doc = gmail(list(row({ id: 'thread-f:1' }), { main: false }) + list(row({ id: 'thread-f:9' })));
+    expect(readRows(mainView(doc)!, new Set()).map((r) => r.id)).toEqual(['thread-f:9']);
+  });
+});
+
+describe("the names of Gmail's own folders", () => {
+  it('are the English ones and those the sidebar shows in the page\'s language', () => {
+    const names = systemNames(gmail(list(row())));
+    for (const n of ['Inbox', 'Starred', 'Sent', 'Trash', '받은편지함', '별표편지함', '보낸편지함']) expect(names.has(n), n).toBe(true);
+    expect(names.has('Work')).toBe(false);
+  });
+});

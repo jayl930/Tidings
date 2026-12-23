@@ -1,0 +1,92 @@
+/**
+ * The engine's world in Gmail's tab: the page, its address, the browser's
+ * timers, and its word when something changed (env.ts says what each is
+ * for). The one file of the engine that names the browser.
+ *
+ * Tried in Chromium, in a world apart from the page's as a content script
+ * has it (2026-12-23, e2e/engine-env.mjs keeps trying it):
+ * - Assigning location.hash adds a step to the tab's history, and
+ *   location.replace('#…') writes over the step it is on. Both are done
+ *   when the call returns, and Gmail goes where they say (live, same day).
+ *   Assigning the address the tab is on already does nothing.
+ * - Each step has a key (navigation.currentEntry.key) that stays the same
+ *   when the step is written over, and is the same again when the browser's
+ *   Back or Forward comes to the step: by it a step of our own is known
+ *   again. The state object of a step (history.state) is not used for
+ *   that: once it is written from here, the page's own code can be handed
+ *   a stale one.
+ * - A change of address tells itself by popstate and by hashchange, a step
+ *   to the same address elsewhere in the history by popstate alone.
+ *
+ * Gmail keeps the drafts being written in its address ('?compose=…' after
+ * whatever view it is on) and takes that part along wherever it goes
+ * itself. It is taken along from here too, so that sending Gmail somewhere
+ * never closes a draft.
+ */
+import type { Env } from './env';
+
+/** The tab's window, with a history whose steps have keys. */
+type Tab = Window & typeof globalThis & { navigation?: { currentEntry?: { key: string } | null } };
+
+/** The part of an address, as written after the '#', that goes along when Gmail is sent elsewhere: its open drafts. */
+export function carried(written: string): string {
+  const at = written.indexOf('?');
+  if (at < 0) return '';
+  const drafts = written
+    .slice(at + 1)
+    .split('&')
+    .filter((part) => part.startsWith('compose='));
+  return drafts.length ? '?' + drafts.join('&') : '';
+}
+
+export function browserEnv(win: Tab): Env {
+  const written = (): string => win.location.hash.replace(/^#/, '');
+  const view = (address: string): string => address.replace(/\?.*$/, '');
+  /** The steps of the tab's history that `go` added, by their keys. */
+  const ours = new Set<string>();
+  const key = (): string | null => win.navigation?.currentEntry?.key || null;
+
+  return {
+    doc: win.document,
+    hash: written,
+    go(hash, push) {
+      const now = written();
+      if (view(now) === hash) return;
+      const to = hash + carried(now);
+      if (!push) return win.location.replace('#' + to);
+      win.location.hash = to;
+      const k = key();
+      if (k !== null) ours.add(k);
+    },
+    mine() {
+      const k = key();
+      return k !== null && ours.has(k);
+    },
+    after(ms, fn) {
+      const timer = win.setTimeout(fn, ms);
+      return () => win.clearTimeout(timer);
+    },
+    watch(node, fn) {
+      // Told after the script that made the changes is done, once for all of them.
+      const seen = new win.MutationObserver(() => fn());
+      seen.observe(node, { childList: true, subtree: true, attributes: true, characterData: true });
+      return () => seen.disconnect();
+    },
+    attr(node, name, fn) {
+      const seen = new win.MutationObserver((changes) => {
+        for (const c of changes) fn(c.oldValue);
+      });
+      seen.observe(node, { attributes: true, attributeFilter: [name], attributeOldValue: true });
+      return () => seen.disconnect();
+    },
+    onHash(fn) {
+      const heard = () => fn();
+      win.addEventListener('hashchange', heard);
+      win.addEventListener('popstate', heard);
+      return () => {
+        win.removeEventListener('hashchange', heard);
+        win.removeEventListener('popstate', heard);
+      };
+    },
+  };
+}

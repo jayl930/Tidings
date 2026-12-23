@@ -8,6 +8,14 @@
  *   an event that comes in.
  * - lib/sim: the model of Gmail the core is tested against. Its time and
  *   its chance are its own (lib/sim/sched.ts), so a run repeats exactly.
+ * - lib/engine: the only code that reads Gmail's page and makes Gmail do
+ *   something. The page, time and the browser's word when something
+ *   changed all come to it through one door (lib/engine/env.ts): no file
+ *   of it reaches for the browser by itself, and browser.ts, which is that
+ *   door in Gmail's tab, is handed its window. Only press.ts makes Gmail
+ *   believe the user did something.
+ * - lib/fakepage: Gmail's page for tests, drawn the way Gmail draws its
+ *   own, on the model's clock and chance.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
@@ -20,10 +28,21 @@ const PAGE = ['document', 'window', 'location', 'navigator', 'localStorage', 'se
 const TIME = ['setTimeout', 'setInterval', 'requestAnimationFrame', 'requestIdleCallback', 'queueMicrotask', 'Date', 'performance'];
 const CHANCE = ['Math.random', 'crypto'];
 
-/** Each new folder: the folders it may import from, and the names that must not appear in its code. */
-const LAYERS: Record<string, { may: string[]; without: string[] }> = {
+/** What makes a page believe the user did something. */
+const ACTS = ['dispatchEvent', 'MouseEvent', 'KeyboardEvent', 'PointerEvent', 'InputEvent', 'click', 'focus'];
+/** The one file that may. */
+const HANDS = 'lib/engine/press.ts';
+
+/**
+ * Each new folder: the folders it may import from, the packages it may
+ * (none when left out), and the names that must not appear in its code.
+ */
+const LAYERS: Record<string, { may: string[]; packages?: string[]; without: string[] }> = {
   'lib/core': { may: ['lib/core'], without: [...PAGE, ...TIME, ...CHANCE] },
-  'lib/sim': { may: ['lib/core', 'lib/sim'], without: [...PAGE, ...TIME, ...CHANCE] },
+  // The rules of the random run are written with the test runner's `expect`.
+  'lib/sim': { may: ['lib/core', 'lib/sim'], packages: ['vitest'], without: [...PAGE, ...TIME, ...CHANCE] },
+  'lib/engine': { may: ['lib/core', 'lib/engine'], without: [...PAGE, ...TIME, ...CHANCE] },
+  'lib/fakepage': { may: ['lib/core', 'lib/sim', 'lib/engine', 'lib/fakepage'], packages: ['happy-dom'], without: [...PAGE, ...TIME, ...CHANCE] },
 };
 
 /** The source files of a folder (tests left out), as paths from the repo root. */
@@ -88,15 +107,22 @@ describe('the new structure', () => {
     for (const layer of Object.keys(LAYERS)) expect(sources(layer).length, layer).toBeGreaterThan(0);
   });
 
-  it('each folder imports only from the folders it may: never from the old code, a package or the page', () => {
+  it('each folder imports only from the folders it may: never from the old code, and no package but the ones named for it', () => {
     const wrong: string[] = [];
     for (const f of files) {
-      const { may } = LAYERS[layerOf(f)!]!;
+      const { may, packages = [] } = LAYERS[layerOf(f)!]!;
       for (const target of imports(f, parsed.get(f)!.text)) {
-        if (!may.some((l) => target.startsWith(l + '/'))) wrong.push(`${f} imports ${target}`);
+        if (!may.some((l) => target.startsWith(l + '/')) && !packages.includes(target)) wrong.push(`${f} imports ${target}`);
       }
     }
     expect(wrong).toEqual([]);
+  });
+
+  it('keeps the core free of the engine and of everything made for tests', () => {
+    expect(LAYERS['lib/core']!.may).toEqual(['lib/core']);
+    expect(LAYERS['lib/engine']!.may).toEqual(['lib/core', 'lib/engine']);
+    expect(LAYERS['lib/core']!.packages ?? []).toEqual([]);
+    expect(LAYERS['lib/engine']!.packages ?? []).toEqual([]);
   });
 
   it('has no import cycles', () => {
@@ -117,7 +143,7 @@ describe('the new structure', () => {
     expect(cycles).toEqual([]);
   });
 
-  it('keeps the page, timers, the clock and chance out of the core and its model', () => {
+  it('keeps the page, timers, the clock and chance out of every folder: the engine is handed them', () => {
     const wrong: string[] = [];
     for (const f of files) {
       const { code } = parsed.get(f)!;
@@ -128,6 +154,22 @@ describe('the new structure', () => {
       }
     }
     expect(wrong).toEqual([]);
+  });
+
+  it('lets one file alone make Gmail believe the user did something', () => {
+    const wrong: string[] = [];
+    for (const f of files) {
+      if (f === HANDS) continue;
+      const { code } = parsed.get(f)!;
+      for (const name of ACTS) {
+        // Sent, made or called: `x.dispatchEvent(`, `new MouseEvent(`, `row.click()`.
+        const re = new RegExp(`(?<![\\w$])${name}\\s*\\(`);
+        const line = code.split('\n').findIndex((l) => re.test(l));
+        if (line >= 0) wrong.push(`${f}:${line + 1} uses ${name}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(parsed.get(HANDS)!.code).toMatch(/dispatchEvent\(/);
   });
 });
 
@@ -148,5 +190,16 @@ describe('the checks themselves', () => {
     // A field of our own with such a name is not the page.
     expect(find('this.view.location = 1; const windowed = 2;', 'location')).toBe(false);
     expect(find('const windowed = 2;', 'window')).toBe(false);
+    // What a file is handed is not reached for.
+    expect(find('win.setTimeout(fn, 5); new win.MutationObserver(fn);', 'setTimeout')).toBe(false);
+    expect(find('win.setTimeout(fn, 5); new win.MutationObserver(fn);', 'MutationObserver')).toBe(false);
+  });
+
+  it('would catch an event sent to the page', () => {
+    const find = (src: string, name: string) => new RegExp(`(?<![\\w$])${name}\\s*\\(`).test(strip(src).code);
+    expect(find("el.dispatchEvent(new view.MouseEvent('mousedown'))", 'dispatchEvent')).toBe(true);
+    expect(find("el.dispatchEvent(new view.MouseEvent('mousedown'))", 'MouseEvent')).toBe(true);
+    expect(find('row.click();', 'click')).toBe(true);
+    expect(find("button.addEventListener('click', fn); const clicked = 1; onclick(x);", 'click')).toBe(false);
   });
 });
