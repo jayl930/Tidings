@@ -31,16 +31,26 @@ await page.evaluate(() => {
   const put = () => {
     const conv = pane.querySelector('.conv');
     if (!conv || pane.querySelector('.test-t')) return;
-    const t = document.createElement('table');
-    t.className = 'test-t'; t.style.cssText = 'width:100%;border-collapse:collapse';
-    t.innerHTML = '<tr><td style="padding:0"><div class="test-icons"><span aria-label="Print all"></span><span aria-label="In new window"></span></div></td></tr>';
-    const chips = conv.querySelector('.chips');
-    chips.style.cssText = 'display:inline-block';
-    chips.innerHTML = window.__labels.map((l) => `<div class="hN" data-name="${l}" style="display:inline-block;white-space:nowrap;line-height:20px;padding:0 6px;margin-right:4px;background:#ddd">${l}</div>`).join('');
-    conv.replaceWith(t);
-    t.querySelector('td').append(conv);
+    // Live 2026-12-23: a flex row of .ha (subject, chips) and Gmail's icons; a chip is .ahR > .wYeeg > div > .hN and a second .wYeeg with its x.
+    const t = document.createElement('div');
+    t.className = 'test-t'; t.style.cssText = 'display:flex;padding:0 0 0 72px';
+    const subj = document.createElement('div');
+    subj.className = 'ha'; subj.style.flexGrow = window.__grow ? 1 : 0;
+    const h2 = conv.querySelector('h2.hP'), chips = conv.querySelector('.chips');
+    h2.style.cssText = 'display:inline;font-size:22px;line-height:28px';
+    if (window.__subject) h2.textContent = window.__subject;
+    chips.style.cssText = 'display:inline-flex;position:relative';
+    chips.innerHTML = window.__labels.map((l) => `<div class="ahR" style="display:flex;margin-right:4px;background:#ddd;line-height:20px"><span class="wYeeg" style="white-space:nowrap"><div><div class="hN" style="display:inline-block;padding:0 6px;vertical-align:top">${l}</div></div></span><span class="wYeeg" style="white-space:nowrap"><div><div class="hO" style="display:inline-block;width:15px;overflow:hidden">x</div></div></span></div>`).join('');
+    subj.append(h2, chips);
+    const icons = document.createElement('div');
+    icons.className = 'test-icons'; icons.style.cssText = 'margin-left:auto;flex:none;height:28px;width:174px';
+    icons.innerHTML = '<span aria-label="Print all"></span><span aria-label="In new window"></span>';
+    t.append(subj, icons);
+    conv.classList.remove('ha');
+    conv.prepend(t);
   };
   window.__labels = ['3.Projects/3. Production/First long customer', '3.Projects/3. Production/Second customer', 'Waiting for an answer'];
+  window.__subject = 'Re: a subject that wraps over two lines '.repeat(2);
   new MutationObserver(put).observe(pane, { childList: true, subtree: true });
 });
 await page.waitForTimeout(4500);
@@ -53,7 +63,7 @@ const look = () => page.evaluate(() => {
   const pane = document.querySelector('.Nu.S3'), main = document.querySelector('div[role=main]');
   const right = (sel) => { const e = document.querySelector(sel); return e ? Math.round(e.getBoundingClientRect().right) : null; };
   const box = (e) => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; };
-  return { over: pane.scrollWidth - pane.clientWidth, mainOver: main.scrollWidth - main.clientWidth, paneR: Math.round(pane.getBoundingClientRect().left + pane.clientWidth), more: right('.G-atb .T-I.nf'), archive: box(document.querySelector('.G-atb [act="7"]')), icon: right('.test-icons span:last-child'), chips: [...pane.querySelectorAll('.hN')].map(box) };
+  return { over: pane.scrollWidth - pane.clientWidth, mainOver: main.scrollWidth - main.clientWidth, paneR: Math.round(pane.getBoundingClientRect().left + pane.clientWidth), more: right('.G-atb .T-I.nf'), archive: box(document.querySelector('.G-atb [act="7"]')), icon: right('.test-icons span:last-child'), chips: [...pane.querySelectorAll('.ahR')].map(box) };
 });
 const check = (name, g) => {
   console.log(name, JSON.stringify(g));
@@ -64,11 +74,17 @@ const check = (name, g) => {
   if (!g.chips.every((c) => c.t >= g.archive.b || c.r <= g.archive.l)) console.log(`FAIL ${name}: a label lies under the actions`);
 };
 check('three long labels', await look());
+// A short subject, the narrow part of Gmail's row: the chips still use the pane's whole width.
+await page.evaluate(() => { document.querySelector('.Nu.S3 h2.hP').textContent = 'Hi'; dispatchEvent(new Event('resize')); });
+await page.waitForTimeout(300);
+const s1 = await look();
+check('short subject', s1);
+if (!(s1.chips[2]?.t === s1.chips[1]?.t)) console.log('FAIL short subject: the labels should fill the line, not stack one a line');
 await page.evaluate(() => { document.querySelector('.Nu.S3 .hN').textContent = 'A label far longer than the pane is wide / '.repeat(5); dispatchEvent(new Event('resize')); });
 await page.waitForTimeout(300);
 check('a label wider than the pane', await look());
 // An email wider than its pane by its own content: the actions stay in sight.
-await page.evaluate(() => { const d = document.createElement('div'); d.style.cssText = 'width:1400px;height:10px'; document.querySelector('.Nu.S3 td').append(d); dispatchEvent(new Event('resize')); });
+await page.evaluate(() => { const d = document.createElement('div'); d.style.cssText = 'width:1400px;height:10px'; document.querySelector('.Nu.S3 .conv').append(d); dispatchEvent(new Event('resize')); });
 await page.waitForTimeout(300);
 const w = await look();
 console.log('wide email', JSON.stringify(w));

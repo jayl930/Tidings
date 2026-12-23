@@ -105,13 +105,18 @@ ${A.replace('body.', `body.${DARK}.`)} .G-atb .G-tF > :not(:first-child):not(:ha
 /* The subject keeps its whole width: its label chips go on their own line
    under it, and the chips and the actions always share one line (Jay
    2026-12-17): the toolbar's line, or lower when a long subject reaches it. */
+/* Our measure gives the chips their width, and they take none in Gmail's
+   layout (the negative margin): as wide as all of them on one line, two long
+   nested labels pushed Gmail's icons, and our actions after them, past the
+   pane's right edge, and the email scrolled sideways (Jay 2026-12-23). They
+   wrap, and one longer than the pane ends in "...". */
 ${A} .Nu.S3 ${SUBJECT} { display: flow-root; }
-/* The chips take the subject's width and never give it one: as wide as all of
-   them on one line, two long nested labels made the whole email wider than
-   its pane (sideways scroll, the actions past the right edge; Jay 2026-12-23).
-   They wrap, and one longer than the pane ends in "...". */
-${A} .Nu.S3 ${SUBJECT} > h2.hP + *:has(.hN) { display: flex !important; flex-wrap: wrap !important; width: 0; min-width: var(--gb-chips-w, 100%); margin-top: var(--gb-chip-dy, 0px) !important; }
-${A} .Nu.S3 ${SUBJECT} > h2.hP + *:has(.hN) > *, ${A} .Nu.S3 ${SUBJECT} > h2.hP + * .hN { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+${A} .Nu.S3 ${SUBJECT} > h2.hP + *:has(.hN) { display: flex !important; flex-wrap: wrap !important; width: var(--gb-chips-w, 80px); margin-right: calc(-1 * var(--gb-chips-w, 80px)) !important; margin-top: var(--gb-chip-dy, 0px) !important; }
+${A} .Nu.S3 ${SUBJECT} > h2.hP + *:has(.hN) > * { flex-shrink: 0; max-width: var(--gb-chips-line, none); box-sizing: border-box; }
+/* Gmail nests a chip as .ahR > .wYeeg > div > .hN, its x in a second .wYeeg (live 2026-12-23). */
+${A} .Nu.S3 ${SUBJECT} > h2.hP + * .ahR > :has(.hN) { min-width: 0; }
+${A} .Nu.S3 ${SUBJECT} > h2.hP + * .ahR > :has(.hO) { flex-shrink: 0; }
+${A} .Nu.S3 ${SUBJECT} > h2.hP + * .hN { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
 /* Out of the toolbar's flow and gone. The dissolve shows it where it was for
    its 120ms (syncReadTop, so nothing here is !important); then it sits inside
    the toolbar. Left where it was, it stuck out of the page once Gmail drew it
@@ -403,14 +408,16 @@ function actsOverEmail(s: Split, col: HTMLElement) {
     const cr = chips!.getBoundingClientRect();
     // The chips are in the pane, which may still be sliding in (px, as for the icons above).
     const room = ar.left - ax - (cr.left - px) - CHIPS_GAP;
+    // A whole line, to the pane's right edge less its padding.
+    const full = Math.max(CHIPS_MIN_W, paneLeft + s.pane.clientWidth - PANE_PAD - (cr.left - px + s.pane.scrollLeft));
+    setVar(subject, '--gb-chips-line', full);
     const kids = [...chips!.children].filter((c) => (c as HTMLElement).offsetWidth > 0) as HTMLElement[];
     const one = kids.reduce((w, c) => {
       const cs = getComputedStyle(c);
       return w + c.getBoundingClientRect().width + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
     }, 0);
     below = one > room;
-    if (below) subject.style.removeProperty('--gb-chips-w');
-    else setVar(subject, '--gb-chips-w', Math.max(CHIPS_MIN_W, room));
+    setVar(subject, '--gb-chips-w', below ? full : Math.max(CHIPS_MIN_W, room));
     const r0 = kids[0] ? kids[0].getBoundingClientRect() : cr;
     const dy = parseFloat(subject.style.getPropertyValue('--gb-chip-dy')) || 0;
     under = below ? sub + NO_CHIPS_GAP + ar.height / 2 : r0.top + st - dy + r0.height / 2;
@@ -646,7 +653,7 @@ function clearVars(el: HTMLElement) {
   // On the column, and (see setVar's callers) on our header's slot, Gmail's toolbar and the email's subject block.
   const slot = document.querySelector<HTMLElement>(SLOT);
   for (const x of new Set([el, ...(slot ? [slot] : []), ...el.querySelectorAll<HTMLElement>(`.G-atb, ${SPLIT_PANE} ${SUBJECT}`)])) {
-    for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-acts-room', '--gb-acts-y', '--gb-acts-clip', '--gb-chip-dy', '--gb-chips-w']) x.style.removeProperty(n);
+    for (const n of ['--gb-read-h', '--gb-list-w', '--gb-tb-m', '--gb-tb-g', '--gb-acts-w', '--gb-acts-room', '--gb-acts-y', '--gb-acts-clip', '--gb-chip-dy', '--gb-chips-w', '--gb-chips-line']) x.style.removeProperty(n);
   }
   for (const b of el.querySelectorAll(`.${TIGHT}`)) b.classList.remove(TIGHT);
   for (const b of el.querySelectorAll(`.${DROP}`)) b.classList.remove(DROP);
