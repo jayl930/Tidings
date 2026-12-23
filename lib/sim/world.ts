@@ -1,0 +1,90 @@
+/**
+ * The core wired to the model of Gmail, for tests: one call builds a
+ * mailbox, the model, the core and the runner that keeps them in step.
+ */
+import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
+import { Core } from '../core/core';
+import type { Port } from '../core/port';
+import { Runner } from '../core/runner';
+import type { Facts, ListKey, Op, ThreadId } from '../core/types';
+import { FakeGmail, NO_HABITS, type Habits } from './fakeGmail';
+import { rng, Sched } from './sched';
+
+/** A conversation in the inbox, unread, with these labels. */
+export const mail = (id: ThreadId, labels: string[] = [], more: Partial<Facts> = {}): Facts => ({
+  id,
+  inbox: true,
+  unread: true,
+  starred: false,
+  important: false,
+  attachment: false,
+  labels,
+  labelColors: {},
+  senders: ['Sender'],
+  subject: 'Subject ' + id,
+  ...more,
+});
+
+/** One request the runner made of Gmail. */
+export type Call =
+  | { type: 'act'; cmd: number; op: Op; ids: ThreadId[] }
+  | { type: 'undo'; cmd: number; of: number }
+  | { type: 'read'; list: ListKey }
+  | { type: 'open'; id: ThreadId }
+  | { type: 'close' };
+
+export interface World {
+  sched: Sched;
+  gmail: FakeGmail;
+  core: Core;
+  runner: Runner;
+  /** Every request made of Gmail, in order. */
+  calls: Call[];
+}
+
+export interface WorldOptions {
+  seed?: number;
+  habits?: Partial<Habits>;
+  split?: boolean;
+  grouping?: Grouping;
+  /** Runs before each request reaches Gmail: where a test checks the rules at the door. */
+  before?: (call: Call, w: World) => void;
+}
+
+/** `mails` newest first. Nothing has been read yet: `runner.refresh()` starts it. */
+export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
+  const sched = new Sched();
+  const grouping = o.grouping ?? DEFAULT_GROUPING;
+  const habits = { ...NO_HABITS, ...o.habits };
+  const gmail = new FakeGmail(sched, rng(o.seed ?? 1), habits, grouping, o.split);
+  for (const f of mails) {
+    gmail.box.set(f.id, f);
+    gmail.order.push(f.id);
+  }
+  const core = new Core(() => grouping);
+  const calls: Call[] = [];
+  const note = (call: Call) => {
+    o.before?.(call, w);
+    calls.push(call);
+  };
+  const port: Port = {
+    near: (ids) => gmail.near(ids),
+    act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), gmail.act(cmd, op, ids, stamp)),
+    undo: (cmd, of) => (note({ type: 'undo', cmd, of }), gmail.undo(cmd, of)),
+    read: (list, stamp) => (note({ type: 'read', list }), gmail.read(list, stamp)),
+    open: (id, list, stamp) => (note({ type: 'open', id }), gmail.open(id, list, stamp)),
+    close: () => (note({ type: 'close' }), gmail.close()),
+  };
+  const runner = new Runner(core, port);
+  gmail.emit = (ev) => runner.handle(ev);
+  const w: World = { sched, gmail, core, runner, calls };
+  return w;
+}
+
+/** A world where the inbox has been read and everything has come to rest. */
+export function started(mails: readonly Facts[], o: WorldOptions = {}): World {
+  const w = world(mails, o);
+  w.runner.refresh();
+  w.sched.drain();
+  return w;
+}

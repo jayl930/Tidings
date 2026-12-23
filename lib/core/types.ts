@@ -1,0 +1,107 @@
+/**
+ * The core of the new structure (2026-12-23): what Tidings knows about the
+ * mail and what it has asked Gmail to do.
+ *
+ * Everything under lib/core is plain TypeScript: no DOM, no timers, no
+ * clock. It runs the same in a unit test as in Gmail's tab, and "later" is
+ * always an event that comes in, never a wait in here. lib/structure.test.ts
+ * keeps it that way.
+ */
+
+/** Gmail's id of a conversation, as on the open email's heading (no leading #). */
+export type ThreadId = string;
+
+/**
+ * What a conversation's row says. It has the fields of RowData (bundles) and
+ * of RowFacts (Home sections), so the functions written for those take it.
+ */
+export interface Facts {
+  id: ThreadId;
+  inbox: boolean;
+  unread: boolean;
+  starred: boolean;
+  /** Which star, as Gmail's has: spells it. Null when the row only says "Starred". */
+  star?: string | null;
+  important: boolean;
+  attachment: boolean;
+  /** User label paths. */
+  labels: string[];
+  labelColors: Record<string, string>;
+  senders: string[];
+  subject: string;
+  /**
+   * In Trash. Left out when not known: a row of the inbox or of a bundle
+   * never is, a conversation looked up by id says which, and one that only
+   * went missing from the inbox may be either.
+   */
+  trash?: boolean;
+}
+
+/** One change to a conversation. */
+export type Op =
+  | { type: 'archive' }
+  | { type: 'trash' }
+  /** Back to the inbox. `from` says where Gmail has to look for it. */
+  | { type: 'inbox'; from: 'archive' | 'trash' }
+  | { type: 'label'; label: string; on: boolean }
+  | { type: 'read'; on: boolean }
+  | { type: 'star'; on: boolean };
+
+/**
+ * A screen of ours: 'inbox' (all of it), 'nolabel', 'label:<path>' or 'home'.
+ * Gmail's list of the same mail goes by the same key.
+ */
+export type ViewKey = string;
+export type ListKey = ViewKey;
+
+/**
+ * Not a bundle: the named conversations themselves, looked up by id
+ * wherever they are, each row saying whether it is in the inbox and whether
+ * it is in Trash. For what the inbox cannot show: the labels of a
+ * conversation that is no longer in it, and where a deleted one went.
+ */
+export const BY_ID = 'id:';
+export const byId = (ids: readonly ThreadId[]): ListKey => BY_ID + ids.join(',');
+
+export const INBOX: ListKey = 'inbox';
+export const NO_LABEL: ViewKey = 'nolabel';
+export const labelView = (label: string): ViewKey => 'label:' + label;
+
+/**
+ * - queued: not with Gmail yet. Taking it back costs nothing.
+ * - running: Gmail is being told right now.
+ * - sent: Gmail was told, exactly for `asked`.
+ * - checking: Gmail could not be told, or did not say it took it: a fresh
+ *   read of the inbox will tell.
+ * - done / failed / cancelled: over.
+ */
+export type CmdState = 'queued' | 'running' | 'sent' | 'checking' | 'done' | 'failed' | 'cancelled';
+
+export interface Command {
+  id: number;
+  op: Op;
+  /** The conversations it is for: fixed when the key was pressed, never read from Gmail's cursor. */
+  ids: ThreadId[];
+  state: CmdState;
+  /** How many times telling Gmail was started. */
+  tries: number;
+  /** Gmail was told on the last try. */
+  told: boolean;
+  /** Gmail's notice for it came up, the one that carries Gmail's own Undo. */
+  heard: boolean;
+  /** The conversations Gmail was last told about: those of `ids` the change still had to change. */
+  asked: ThreadId[];
+  /** The command this one takes back. */
+  undoes?: number;
+  /** The command that takes this one back. Such a command is never tried again. */
+  undoneBy?: number;
+  /** Conversations a read has shown to be as the command left them. */
+  proven: ThreadId[];
+}
+
+/** What a read of Gmail says about a command: this conversation is as the command left it, or not. */
+export interface Evidence {
+  cmd: number;
+  id: ThreadId;
+  ok: boolean;
+}
