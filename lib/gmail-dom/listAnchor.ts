@@ -153,12 +153,19 @@ function inSight(row: HTMLElement, s: HTMLElement) {
  */
 const WRAP = 'Zs';
 const lists = () => [...document.querySelectorAll<HTMLElement>('div[role="main"]:not([id]) .ae4')].filter((l) => l.offsetWidth > 0);
+/**
+ * The list's width with its scrollbar, if it has one. Without, the same list
+ * was 16px narrower on a close, while its tall rows still scrolled (870px, 886
+ * known), so its width read as one not seen yet: the rows stood tall at the
+ * list's full width for 60-110ms (live 2026-12-23, 1.0.426).
+ */
+const widthOf = (list: HTMLElement) => (boxOf(list) ?? list).offsetWidth;
 /** The widest list seen with its rows wrapped, and the narrowest without (from live: Gmail leaves the class as it is set here). */
 let wrapsTo = 505;
 let plainFrom = 886;
 function learnWrap() {
   for (const l of lists()) {
-    const w = l.offsetWidth;
+    const w = widthOf(l);
     if (l.classList.contains(WRAP)) {
       wrapsTo = Math.max(wrapsTo, w);
       if (plainFrom <= w) plainFrom = Infinity; // Gmail's settings changed: from here on
@@ -170,7 +177,7 @@ function learnWrap() {
 }
 function wrapNow() {
   for (const l of lists()) {
-    const w = l.offsetWidth;
+    const w = widthOf(l);
     if (w > wrapsTo && w < plainFrom) continue;
     if (l.classList.contains(WRAP) !== w <= wrapsTo) l.classList.toggle(WRAP, w <= wrapsTo);
   }
@@ -235,8 +242,8 @@ function colourBehind(row: HTMLElement): string {
   return '#fff';
 }
 /** The box the list scrolls in, or would if it were longer. */
-function boxOf(row: HTMLElement): HTMLElement | null {
-  for (let n = row.parentElement; n && n !== document.body; n = n.parentElement) {
+function boxOf(el: HTMLElement): HTMLElement | null {
+  for (let n: HTMLElement | null = el; n && n !== document.body; n = n.parentElement) {
     if (/(auto|scroll)/.test(getComputedStyle(n).overflowY)) return n;
   }
   return null;

@@ -3,6 +3,9 @@
 // 360px off) while the list still glided to its place. They go from where they
 // were to where they are, over each other in their own order, and back on a
 // close, without a scrollbar coming and going meanwhile.
+// Live on 1.0.426 both moves also had a second step: a sideways scrollbar for
+// as long as the email slid in (the list 15px lower once it went), and on a
+// close the rows kept their tall shape 60-110ms at the list's full width.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { closeWelcome } from './lib/close-welcome.mjs';
@@ -36,7 +39,10 @@ const watch = () => page.evaluate(() => {
     const rects = rows.map((r) => r.getBoundingClientRect());
     // The row that shows just inside each row's top edge is that row.
     const under = rects.filter((r, i) => r.top > b.top + 1 && r.top + 6 < b.bottom && document.elementFromPoint(b.left + 200, r.top + 6)?.closest('tr.zA') !== rows[i]).length;
-    window.__u.push({ h: rows[0].offsetHeight, tops: rects.map((r) => Math.round(r.top)), under, bar: box.offsetWidth - box.clientWidth });
+    let side = 0;
+    for (let n = box; n && n !== document.body; n = n.parentElement) if (n.offsetHeight - n.clientHeight > 10) side++;
+    const shape = `${box.offsetWidth} ${rows[0].offsetHeight}`;
+    window.__u.push({ side, shape, h: rows[0].offsetHeight, tops: rects.map((r) => Math.round(r.top)), under, bar: box.offsetWidth - box.clientWidth });
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -52,6 +58,10 @@ const judge = (name, f) => {
   console.log(name, 'rows that go far', far.length, 'there in the first frame', jumped.length, JSON.stringify({ was, first, end }));
   if (!far.length) says.push(`${name}: no row goes anywhere: the test proves nothing`);
   if (jumped.length) says.push(`${name}: ${jumped.length} rows jumped to their place`);
+  const shapes = [...new Set(f.map((x) => x.shape))];
+  if (shapes.length !== 2) says.push(`${name}: the rows changed shape in another frame than the list its width: ${shapes.join(' → ')}`);
+  const side = f.filter((x) => x.side).length;
+  if (side) says.push(`${name}: a sideways scrollbar, ${side} frames`);
   const under = f.filter((x) => x.under).length;
   if (under) says.push(`${name}: a row lay under the one above it, ${under} frames`);
   const bars = [...new Set(f.slice(at).map((x) => x.bar))];
