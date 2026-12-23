@@ -1,4 +1,4 @@
-// e, z and e while reading: our motion is on screen before Gmail gets the key.
+// e, z, and e and ↓ while reading: our motion is on screen before Gmail gets the key.
 // Gmail has the page to itself for 0.1-0.4s over it, and given it first nothing
 // moved for that long (QA 2026-12-22, Q276). And a key right behind, before
 // that frame, does not overtake it: e, ↓ archives the email e was pressed on.
@@ -29,7 +29,7 @@ await page.addInitScript(() => {
     requestAnimationFrame(() => setTimeout(() => (drawn = true)));
   }, true);
   document.addEventListener('keydown', (e) => {
-    if (!['x', 'e', 'z'].includes(e.key)) return;
+    if (!['x', 'e', 'z', 'j'].includes(e.key)) return;
     window.__first[e.key] ??= drawn;
     for (const end = performance.now() + 100; performance.now() < end;);
   });
@@ -54,6 +54,10 @@ await first('e in the list', ['x']);
 await press('z', 3500);
 await first('z', ['z']);
 await press('ArrowRight', 1200);
+await page.evaluate(() => (window.__first = {}));
+await press('ArrowDown', 1200);
+await first('↓ while reading', ['j']);
+await press('ArrowUp', 1200);
 await press('e', 1600);
 await first('e while reading', ['e']);
 await press('z', 3500);

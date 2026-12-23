@@ -119,7 +119,6 @@ ${PFD} tr.zA.btb:not(:hover):not(.x7) { background: transparent !important; }
 ${PFD} tr.zA.x7.btb { background: #a8c7fa3d !important; }
 ${MD} tr.zA .y2 { color: #ffffff80 !important; }
 /* The cursor gliding to its new row (readMotion): a copy slides under the rows, the row's own background waits. */
-body.${CURSOR_GLIDING}.${IN_BUNDLE} div[role="main"] table.F { position: relative; z-index: 1; }
 body.${CURSOR_GLIDING}.${IN_BUNDLE} div[role="main"] tr.zA.btb:not(.x7) { background: transparent !important; transition: none !important; }
 `;
   document.head.append(st);

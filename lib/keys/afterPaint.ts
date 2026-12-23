@@ -21,6 +21,16 @@ export function afterPaint(then: () => void): void {
   const late = setTimeout(go, 80);
   requestAnimationFrame(() => setTimeout(go, 0));
 }
+/** `ms` from now, or right before the next key or press. */
+export function inAMoment(ms: number, then: () => void): void {
+  const go = () => {
+    if (!due.delete(go)) return;
+    clearTimeout(timer);
+    then();
+  };
+  due.add(go);
+  const timer = setTimeout(go, ms);
+}
 export const painted = () => new Promise<void>((done) => afterPaint(done));
 
 const INPUT = ['keydown', 'pointerdown', 'mousedown'] as const;

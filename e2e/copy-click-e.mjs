@@ -28,6 +28,8 @@ async function run(name, split) {
   await bundle('Newsletters');
   await page.waitForTimeout(2500);
   const { ids } = await look();
+  // Gmail keeps the split of a list drawn before, hidden, ahead of the one on screen (live, Q278: that one was clipped).
+  if (split) await page.evaluate(() => { const old = document.createElement('div'); old.style.display = 'none'; old.innerHTML = '<div class="Nr"><div class="Nu tf"></div><div class="Nu S3"></div></div>'; document.body.prepend(old); });
   await bundle('Work');
   await page.waitForTimeout(2500);
   await bundle('Newsletters');
