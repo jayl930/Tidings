@@ -87,7 +87,8 @@ if (end.shown !== name) console.log(`FAIL the pane shows ${end.shown}, not the e
 
 // 2. Gmail puts the row back in its list itself (it does at times live): no search, the row still
 // comes back with the motion, and the email opens again.
-await page.evaluate(() => localStorage.setItem('fake-undo-readd', '1'));
+// Its "Action undone" shows after the row (~140ms live): shown first, now and then on a busy machine, we search for it, as in 1.
+await page.evaluate(() => { localStorage.setItem('fake-undo-readd', '1'); localStorage.setItem('fake-undo-toast-late', '100'); });
 await page.keyboard.press('e');
 await page.waitForTimeout(1200);
 const after2 = await state();

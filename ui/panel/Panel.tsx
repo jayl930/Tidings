@@ -262,10 +262,18 @@ export function Panel() {
     return () => registerPanelFocus(null);
   }, []);
 
-  // Keep the cursor row in view.
+  /*
+   * Keep the cursor row in view, by where it stands in the list and not where it shows:
+   * below a bundle just cleared it still glides up from its old place, and brought into
+   * view there the whole panel jumped 20-35px first (live 2026-12-23, 3 of 3, Q298).
+   */
   useEffect(() => {
-    const el = listRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(cursor.value ?? '')}"]`);
-    el?.scrollIntoView({ block: 'nearest' });
+    const box = listRef.current;
+    const el = box?.querySelector<HTMLElement>(`[data-key="${CSS.escape(cursor.value ?? '')}"]:not(.leaving)`);
+    if (!box || !el) return;
+    const top = el.offsetTop - (el.offsetParent === box ? 0 : box.offsetTop);
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + el.offsetHeight - box.clientHeight;
   }, [cursor.value]);
 
   const move = (delta: number | 'first' | 'last') => {

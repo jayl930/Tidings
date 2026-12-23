@@ -8,6 +8,7 @@ import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
 import { coverToolbar, coverToolbarPlain, listScroller, listViewTop, noteBackIn } from '../gmail-dom/snapshot';
 import { listHash } from '../gmail-dom/hash';
+import { stillOnList } from '../gmail-dom/nav';
 import { noteRowsOut } from '../gmail-dom/reader';
 import { noteUndoRows, undoOfferedFor, undoRows } from '../gmail-dom/undoOffer';
 import { keepThemeVars } from '../gmail-dom/themeVars';
@@ -162,8 +163,9 @@ function carryReplacements(tbody: Element | null) {
     const gone = new Set(recs.flatMap((rec) => [...rec.removedNodes]).filter((n) => n instanceof HTMLElement && n.matches('tr.zA')));
     if (!gone.size) return;
     // Another list: the last label taken off a bundle's last email, and No label
-    // came up with that email hidden, one short (QA 2026-12-22, Q261).
-    if (listHash() !== carryList) return;
+    // came up with that email hidden, one short (QA 2026-12-22, Q261). The same bundle
+    // searched again meanwhile is no other list: its last row came back for ~0.2s (Q296).
+    if (!stillOnList(carryList)) return;
     if (gone.size > 1) {
       const back = new Set(
         recs.flatMap((rec) => [...rec.addedNodes]).filter((n): n is HTMLElement => n instanceof HTMLElement && n.matches('tr.zA')).map(rowIdOf),
@@ -278,6 +280,8 @@ function plainToolbarWhileOut() {
 
 /** A row sliding out or slid out, that Gmail hasn't taken away yet. */
 export const isOut = (r: Element) => r.hasAttribute(OUT);
+/** Rows on their way out that Gmail has taken from its list already: our counts can still have them for ~0.1s. */
+export const justLeft = () => [...pending].filter((r) => !current(r).isConnected).map(rowIdOf);
 /** Gmail still has a row on its way out ticked: what it is told now is about that one too. */
 const leavingTicked = () => [...pending].some((r) => current(r).isConnected && tickedNow(current(r)));
 /**
@@ -572,7 +576,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
       // The rows below give the place back in one glide.
       if (slid) glideOn(share.map(([r, by]) => [r, -by] as const), CLOSE);
       slid = null;
-      if (!reduced()) row.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,0,0,1)' });
+      if (!reduced()) row.animate([{ opacity: 0, translate: '32px 0' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: 'cubic-bezier(.2,0,0,1)' });
     });
   }
   const close = () => {
@@ -811,7 +815,7 @@ export function rowsBackIn(rows: HTMLElement[]) {
       return [r, back.reduce((h, b) => (t > b.top ? h + Math.round(b.height) : h), 0)] as const;
     });
   for (const r of rows) {
-    r.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 60, easing: ease, fill: 'backwards' });
+    r.animate([{ opacity: 0, translate: '32px 0' }, { opacity: 1, translate: '0 0' }], { duration: 240, delay: 60, easing: ease, fill: 'backwards' });
   }
   glideAfter(room, CLOSE);
   for (const r of rows) {

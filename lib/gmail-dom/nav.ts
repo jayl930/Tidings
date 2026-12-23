@@ -1,5 +1,7 @@
 /** Gmail navigation by URL hash. Each /mail/u/N tab is its own account. */
 
+import { listHash } from './hash';
+
 export function accountIndex(loc: Location = location): number {
   const m = loc.pathname.match(/\/mail\/u\/(\d+)/);
   return m ? Number(m[1]) : 0;
@@ -258,8 +260,16 @@ export function pauseNav(on: boolean): void {
  */
 export function goAgain(key: string, hash: string): void {
   if (pending?.key === key) pending.hash = cleanHash(hash);
-  else if (!pending) go(hash);
+  else if (!pending) {
+    again = { key, hash: cleanHash(hash), from: listHash() };
+    go(hash);
+  }
 }
+let again: { key: string; hash: string; from: string } | null = null;
+/** The list on screen is this bundle's, searched again under another address (its mail added by subject is gone, so the bundle can be too). */
+export const searchedAgain = (key: string) => again?.key === key && location.hash === again.hash;
+/** The list at `was` (listHash) is still the one on screen, searched again or not. */
+export const stillOnList = (was: string) => listHash() === was || (again?.from === was && location.hash === again.hash);
 
 /**
  * An Undo brought emails back to the bundle Gmail is on, whose list must be

@@ -5,14 +5,15 @@
  * Home is never archived this way: it is the to-do list, not inbox mail.
  */
 import { advanceOrder, type Bundle } from '../bundles/group';
-import { go, searchHash } from '../gmail-dom/nav';
+import { go, searchedAgain, searchHash } from '../gmail-dom/nav';
+import { undoOnItsWay } from '../gmail-dom/undoOffer';
 import { emailOpen } from '../gmail-dom/reader';
 import { visibleRows } from '../gmail-dom/selectors';
-import { isInboxView, keyForHash, listLoading, markArchived, noteListActionAt, undoToast } from '../gmail-dom/watch';
+import { isInboxView, keyForHash, listLoading, markArchived, noteGoingEmpty, noteListActionAt, undoToast } from '../gmail-dom/watch';
 import { readVisibleRows } from '../gmail-dom/rows';
 import { sendPageKey } from '../probe/observe';
-import { holdToolbarUntil, rowsOut as slideOut } from './rowOut';
-import { activeKey, bundles, heldView, leaving, prefs } from '../state';
+import { holdToolbarUntil, isOut, justLeft, rowsOut as slideOut } from './rowOut';
+import { activeKey, bundles, heldView, inboxRows, leaving, prefs } from '../state';
 import { dbg } from '../debug';
 import { dropSnapshot, onSwap, riseSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 
@@ -47,8 +48,9 @@ function installStyle() {
   // No !important on the rows' opacity: their fade would stand still while Gmail is busy (rowOut.ts, Q285).
   st.textContent = `
 body.${OUT} div[role="main"]:not(#gb-snap) tr.zA {
-  transition: opacity 160ms ease, transform 240ms cubic-bezier(.3,0,.8,.15);
-  opacity: 0; transform: translateX(32px);
+  /* Not transform: that is the glide a row can still be in (rowOut.ts). */
+  transition: opacity 160ms ease, translate 240ms cubic-bezier(.3,0,.8,.15);
+  opacity: 0; translate: 32px 0;
   pointer-events: none;
 }
 /* Gmail's ticks and blue selection never show: the rows just go: one motion, not select-then-act. */
@@ -60,7 +62,7 @@ body.${OUT} #gb-snap tr.zA {
   animation: gb-arch-fade 160ms ease forwards, gb-arch-aside 240ms cubic-bezier(.3,0,.8,.15) forwards;
 }
 @keyframes gb-arch-fade { to { opacity: 0; } }
-@keyframes gb-arch-aside { to { transform: translateX(32px); } }
+@keyframes gb-arch-aside { to { translate: 32px 0; } }
 ${Array.from({ length: 12 }, (_, i) => `body.${OUT} #gb-snap tr.zA:nth-child(${i + 1}){animation-delay:${i * 28}ms}`).join('\n')}
 body.${OUT} div[role="main"]:not(#gb-snap) td.TC,
 body.${OUT} [gh="tm"] > * { opacity: 0 !important; transition: opacity 120ms ease; }
@@ -78,7 +80,7 @@ body.${IN} [gh="tm"] > * { transition: opacity 200ms ease; }
 body.${IN} div[role="main"]:not(#gb-snap) tr.zA { animation: gb-rise 260ms cubic-bezier(.2,0,0,1) both; }
 ${rise}
 @media (prefers-reduced-motion: reduce) {
-  body.${OUT} div[role="main"]:not(#gb-snap) tr.zA { transition: none; transform: none; }
+  body.${OUT} div[role="main"]:not(#gb-snap) tr.zA { transition: none; translate: none; }
   body.${IN} div[role="main"]:not(#gb-snap) tr.zA { animation: none; }
 }`;
   document.head.append(st);
@@ -341,24 +343,76 @@ export function moveOnFrom(b: Bundle, order = bundles.peek().map((x) => x.key)) 
  */
 export function emptying(rows: number): (() => void) | null {
   const b = bundles.peek().find((x) => x.key === activeKey.peek());
+  // Those on their way out already go too (e e on the last two: the second was not seen as the last, Q296).
+  const all = visibleRows(), out = all.filter((r) => isOut(r)).length;
+  const left = new Set(justLeft());
+  const uncounted = inboxRows.peek().filter((r) => left.has(r.id ?? null)).length;
   // More of it on the next page: Gmail fills the list again.
-  if (!b || b.kind === 'home' || rows < visibleRows().length || b.total > rows) return null;
+  if (!b || b.kind === 'home' || rows < all.length - out || b.total > rows + out + uncounted) return null;
   const order = bundles.peek().map((x) => x.key);
   const hash = location.hash;
   return () => {
-    if (location.hash === hash && !emailOpen()) moveOnFrom(b, order);
+    if (location.hash === hash || searchedAgain(b.key)) moveOnFrom(b, order);
   };
 }
 
-/** As above, for an action Gmail carries out by itself: the rows slide out now, as on e (Gmail keeps them up to ~1s). */
-export function moveOnOnceEmpty(rows: HTMLElement[]) {
-  const go = emptying(rows.length);
-  if (!go) return;
+/** Waiting to go on from a bundle whose last emails are leaving; counted up, the one before is off. */
+let movingOn = 0;
+/** z meanwhile: they come back, so we stay (Q297). */
+export function stayOnBundle() {
+  movingOn++;
+  noteGoingEmpty(null);
+}
+
+/** The rows' conversations, as Gmail names them. */
+const idsOf = (rows: Element[]) => rows.map((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id')).filter((id): id is string => !!id);
+
+/**
+ * The bundle's last email leaves from the pane (e, d, its toolbar). Gmail has no next one to show:
+ * its empty list stood there with the archived email still beside it, for good (live 2026-12-23,
+ * 3 of 3, Q297). On to the next bundle as soon as Gmail offers its Undo, not once its list is
+ * empty (~1-2s more). `leave` takes the row out; false: not the last one, nothing done.
+ */
+export function moveOnFromOpen(row: HTMLElement, leave: () => void): boolean {
+  const go = emptying(1);
+  if (!go) return false;
   const key = activeKey.peek()!;
-  const ids = rows.map((r) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id')).filter((id): id is string => !!id);
-  slideOut(rows, true);
-  void until(() => !visibleRows().length && !listLoading(), 5000).then((ok) => {
-    if (!ok) return;
+  const ids = [...new Set([...idsOf([row]), ...idsOf(visibleRows())])];
+  const mine = ++movingOn;
+  leave();
+  noteGoingEmpty(key);
+  void new Promise((r) => setTimeout(r, LAST_OUT_MS)).then(async () => {
+    const offered = undoOnItsWay();
+    if (offered) await until(() => mine !== movingOn || offered(), 2500);
+    if (mine !== movingOn) return;
+    noteGoingEmpty(null);
+    // Gmail did not take it (offline): it is back.
+    if (row.isConnected && !isOut(row)) return;
+    markArchived(key, ids);
+    go();
+  });
+  return true;
+}
+/** The row's own way out, and the email's fade in the pane. */
+const LAST_OUT_MS = 260;
+
+/** As above, for an action Gmail carries out by itself: the rows slide out now, as on e (Gmail keeps them up to ~1s). `leave`: they go another way. */
+export function moveOnOnceEmpty(rows: HTMLElement[], leave?: () => void) {
+  const go = emptying(rows.length);
+  if (!go) return leave?.();
+  const key = activeKey.peek()!;
+  const ids = idsOf([...new Set([...rows, ...visibleRows()])]);
+  if (leave) leave();
+  else slideOut(rows, true);
+  const mine = ++movingOn;
+  noteGoingEmpty(key);
+  void until(() => mine !== movingOn || (!visibleRows().length && !listLoading()), 5000).then(async (ok) => {
+    // Gone to another list before Gmail offers its Undo, it never does, and z did nothing (as Q169).
+    const offered = ok ? undoOnItsWay() : null;
+    if (offered) await until(() => mine !== movingOn || offered(), 1000);
+    if (mine !== movingOn) return;
+    noteGoingEmpty(null);
+    if (!ok || emailOpen()) return;
     /*
      * We leave before a read of the emptied list notes them gone. Unnoted, the
      * panel kept counting them, and z was taken for the Undo of a label change

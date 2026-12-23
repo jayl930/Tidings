@@ -22,7 +22,7 @@ import { isGoKey } from './goPrefix';
 import { isTypingTarget } from './typing';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
 import { holdReaderFocus, installReaderHold } from './readerHold';
-import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, moveOnOnceEmpty, noteListAction, until, untickOnReturn } from './bundleArchive';
+import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, moveOnFromOpen, moveOnOnceEmpty, noteListAction, stayOnBundle, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { backInWhenGmailAdds, bringBackAhead, cursorMovingOn, isOut, onRowsOwedDone, restoreRows, rowOut, rowsOut, rowsOwed, ticksOffFirst } from './rowOut';
 import { afterPaint } from './afterPaint';
@@ -309,9 +309,25 @@ function openOnItsWay(): boolean {
 }
 
 /**
+ * e or d on one row. The last one left while others are still on their way out clears the
+ * bundle too, and goes on to the next one: e e on a bundle of two stayed on Gmail's empty
+ * list, nothing lit in the panel (QA 2026-12-23, Q296).
+ */
+function oneOut(row: HTMLElement, act: 'e' | 'd', early = false) {
+  const leave = () => rowOut(row, () => {
+    sendPageKey('x', 'KeyX', 88, false, 'active');
+    if (act === 'e') sendPageKey('e', 'KeyE', 69, false, 'active');
+    else sendPageKey('#', 'Digit3', 51, true, 'active');
+  }, true, true, early);
+  if (lastLeft(row)) moveOnOnceEmpty([row], leave);
+  else leave();
+}
+/** In a bundle, and no other row of it stays. */
+const lastLeft = (row: Element) => prefs.peek().autoAdvance && bundles.peek().some((b) => b.key === activeKey.peek() && b.kind !== 'home') && !visibleRows().some((r) => r !== row && !isOut(r));
+
+/**
  * e again while the row before it is still leaving with Gmail's cursor: the next
- * row is known, and it leaves at once (rowOut.ts, AHEAD). Not a held key, and not
- * the last email (that clears the bundle).
+ * row is known, and it leaves at once (rowOut.ts, AHEAD). Not a held key.
  */
 function archiveAhead(e: KeyboardEvent): boolean {
   if (e.repeat || waiting.length || !cursorMovingOn() || !keyOn('archiveRow') || !archiveRemovesRow() || emailOpen()) return false;
@@ -321,13 +337,10 @@ function archiveAhead(e: KeyboardEvent): boolean {
   const list = rows[i]!.parentElement;
   while (rows[i] && isOut(rows[i]!)) i++;
   const row = rows[i];
-  if (!row || row.parentElement !== list || rows.filter((r) => !isOut(r)).length < 2) return false;
+  if (!row || row.parentElement !== list) return false;
   noteListAction();
   dbg('key e → the next row leaves at once, Gmail gets the key when its cursor is there');
-  rowOut(row, () => {
-    sendPageKey('x', 'KeyX', 88, false, 'active');
-    sendPageKey('e', 'KeyE', 69, false, 'active');
-  }, true, true, true);
+  oneOut(row, 'e', true);
   return true;
 }
 
@@ -537,9 +550,16 @@ function tickedOut(what: string) {
  * It slides out now, as on e in the list. Returns whether it did.
  */
 function openRowOut(what: string, keepCursor = false): boolean {
-  if (!splitPane() || !archiveRemovesRow() || inTrashOrSpam() || anyRowChecked() || lastOfBundle()) return false;
+  if (!splitPane() || !archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return false;
   const row = openEmailRow();
   if (!row || isOut(row)) return false;
+  if (lastLeft(row)) {
+    return moveOnFromOpen(row, () => {
+      dbg(what, 'on the last open email → its row slides out, then the next bundle');
+      if (!keepCursor) keepForUndo();
+      rowsOut([row], keepCursor);
+    });
+  }
   dbg(what, 'on the open email → its row slides out');
   if (!keepCursor) {
     keepForUndo();
@@ -836,10 +856,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         return;
       }
       log(e, 'claimed before Gmail: delete cursor row');
-      rowOut(row as HTMLElement, () => {
-        sendPageKey('x', 'KeyX', 88, false, 'active');
-        sendPageKey('#', 'Digit3', 51, true, 'active');
-      });
+      oneOut(row as HTMLElement, 'd');
       return;
     }
     if (e.key === ' ') {
@@ -949,10 +966,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       }
       claim('archive cursor row');
       // One motion: the row slides out with its tick never showing (lib/keys/rowOut).
-      rowOut(row as HTMLElement, () => {
-        sendPageKey('x', 'KeyX', 88, false, 'active');
-        sendPageKey('e', 'KeyE', 69, false, 'active');
-      });
+      oneOut(row as HTMLElement, 'e');
       return;
     }
 
@@ -1562,6 +1576,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   };
   const onUndoKey = (e: KeyboardEvent) => {
     if (e.key === 'z' && e.isTrusted && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !isTypingTarget(e)) {
+      stayOnBundle();
       if (bringBackAhead()) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -1641,7 +1656,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (from) {
       if (!from.isConnected || isOut(from) || from.closest('#gb-snap') || !from.closest('div[role="main"]')) return;
       if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return;
-      if (lastOfBundle()) return moveOnOnceEmpty([from]);
+      if (lastLeft(from)) return moveOnOnceEmpty([from]);
       dbg('row snoozed → row slides out');
       rowsOut([from]);
       return;
@@ -1740,7 +1755,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       if (!row || isOut(row) || row.closest('#gb-snap') || !row.closest('div[role="main"]')) return;
       noteListAction();
       if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return;
-      if (lastOfBundle()) return moveOnOnceEmpty([row]);
+      if (lastLeft(row)) return moveOnOnceEmpty([row]);
       dbg('row button', btn.classList.contains('brq') ? 'archive' : 'delete', '→ row slides out');
       rowsOut([row]);
       return;

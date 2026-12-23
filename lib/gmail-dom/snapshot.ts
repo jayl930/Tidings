@@ -15,7 +15,7 @@ import { activeKey, allKey, inboxRows, scanning, settings } from '../state';
 import { visibleRows } from './selectors';
 import { keepThemeVars } from './themeVars';
 import { dbg } from '../debug';
-import { columnGlide } from './splitGlide';
+import { columnGlide, columnPlace, rideGlide } from './splitGlide';
 import { afterGlide, glideAfter, glideOn, laidOut } from './rowGlide';
 import { signal } from '@preact/signals';
 
@@ -48,7 +48,9 @@ function vkey(hash: string): string {
 }
 /**
  * Where a bundle's list sits, and the ancestor chain its rows' styles hang on.
- * mainLeft: where Gmail's list column started when the frame was taken.
+ * mainLeft: where Gmail's list column started when the frame was taken. Both
+ * this and left are the places at rest: a frame taken while the column slid
+ * back after an email closed is no other than one taken after.
  * classes: the boxes' classes then: Gmail sets some on the list later (its
  * rows wrap to two lines beside an open email, .ae4.Zs) and a copy of the
  * full list took them (Q90).
@@ -77,15 +79,33 @@ function listBottomIn(main: Element): number {
   const b = sc?.getBoundingClientRect();
   return b && b.height > 0 && b.bottom < mb - 1 ? b.bottom : mb;
 }
-/** Where Gmail's list column last started on screen (fixed), beside an open email too. */
-let mainLeft: number | null = null;
+/** Where Gmail's list column starts on screen (fixed), beside an open email too: at rest, and how far off that a motion has it now. */
+let mainAt: { rest: number; shift: number } | null = null;
+/** From the panel's edge to there. */
+let mainGap = 0;
+/*
+ * By the panel's edge while Gmail has its main area out of the page (it swaps
+ * its view as a bundle is picked with an email open). The place last read was
+ * the one beside the folded panel, or one midway in its unfolding: the copy
+ * stood there, over the panel's bundles, up to 200px (Jay 2026-12-23).
+ */
+function readMainAt(main = document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)')) {
+  const c = columnPlace();
+  const r = main?.getBoundingClientRect();
+  if (r && r.height > 0) {
+    const shift = c?.shift ?? 0;
+    mainAt = { rest: r.left - shift, shift };
+    if (c) mainGap = mainAt.rest - c.rest;
+  } else if (c) mainAt = { rest: c.rest + mainGap, shift: c.shift };
+  return mainAt;
+}
 
 /** Note where Gmail's list column is now (each page read). */
 export function noteMainBox() {
   const m = document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
   const r = m?.getBoundingClientRect();
   if (!r || r.height <= 0) return;
-  mainLeft = r.left;
+  readMainAt(m!);
   mainBottom = listBottomIn(m!);
 }
 
@@ -97,44 +117,43 @@ export function noteMainBox() {
  * toolbar sliding in left of its rows (live 2026-12-19, Q87).
  */
 function followMain(root: HTMLElement, frame: Frame) {
-  // The first step on the place showSnapshot just read: no second layout (Q199).
-  let along: Animation | null = null;
   /*
    * While the panel folds or unfolds the column moves on its own, and the copy
    * with it by the same motion. Moved here frame by frame it stood still in
    * between whenever Gmail had the page to itself (Q283).
    */
-  const goAlong = (a: Animation) => {
-    along = a;
-    const at = (a.effect as KeyframeEffect).getKeyframes().map((k) => new DOMMatrix(k.transform as string).m41);
-    const frames = at.map((x) => ({ translate: `${x}px 0` }));
-    const { duration, easing } = a.effect!.getTiming();
-    const copies = bar ? [root, bar] : [root];
-    for (const el of copies) el.style.translate = '';
-    // Out from under the panel, which no layer of ours in the page's body can go
-    // behind: the copy stands at its end place, cut off there, and what is in it moves.
-    for (const el of at[0]! < 0 ? copies.flatMap((c) => [...c.children]) : copies) {
-      const mine = el.animate(frames, { duration, easing });
-      mine.startTime = a.startTime; // not begun yet: both begin with the next frame
-      if (a.startTime === null) mine.play();
-    }
-    void a.finished.catch(() => {}).then(() => (along = null));
-  };
-  const step = (first?: boolean) => {
-    if (overlay !== root) return;
+  let along: Animation | null = null;
+  const put = (first?: boolean) => {
     const glide = columnGlide();
-    if (glide && !along) goAlong(glide);
-    if (along) return void requestAnimationFrame(() => step());
-    const m = first === true ? null : document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
-    const r = m?.getBoundingClientRect();
-    if (r && r.height > 0) mainLeft = r.left;
-    const dx = frame.mainLeft === undefined || mainLeft === null ? 0 : Math.round(mainLeft - frame.mainLeft);
-    const t = dx ? `${dx}px 0` : '';
-    if (root.style.translate !== t) root.style.translate = t;
-    if (bar && bar.style.translate !== t) bar.style.translate = t;
-    requestAnimationFrame(() => step());
+    if (!along || along !== glide) {
+      // The first step on the place showSnapshot just read: no second layout (Q199).
+      const at = first === true ? mainAt : readMainAt();
+      const move = (el: HTMLElement, from: number | undefined) => {
+        const dx = from === undefined || at === null ? 0 : Math.round(at.rest - from);
+        const t = dx ? `${dx}px 0` : '';
+        if (el.style.translate !== t) el.style.translate = t;
+      };
+      move(root, frame.mainLeft);
+      if (bar) move(bar, barFrom);
+      along = glide;
+      if (glide) for (const el of bar ? [root, bar] : [root]) rideGlide(el, glide);
+    }
   };
-  step(true);
+  const step = () => {
+    if (overlay !== root) return;
+    put();
+    requestAnimationFrame(step);
+  };
+  followNow = () => {
+    if (overlay === root) put();
+  };
+  put(true);
+  requestAnimationFrame(step);
+}
+let followNow: (() => void) | null = null;
+/** The panel just took another width: the copy goes along in this same frame, its own step in it may be over. */
+export function snapshotFollows() {
+  followNow?.();
 }
 let gmailFrame: Frame | null = null;
 /*
@@ -142,7 +161,7 @@ let gmailFrame: Frame | null = null;
  * until the search loads too (~0.5s). Keep a copy of it,
  * taken while nothing was ticked, and where it sat.
  */
-let toolbar: { el: HTMLElement; mainClass: string; left: number; top: number; width: number; height: number } | null = null;
+let toolbar: { el: HTMLElement; mainClass: string; mainLeft: number; left: number; top: number; width: number; height: number } | null = null;
 
 // As many rows as Gmail's list page holds (100 at most). At 50, Undo in a
 // longer bundle scrolled to its bottom showed blank rows where the row came
@@ -227,7 +246,9 @@ function chainOf(rows: HTMLElement[]) {
   if (!table || !main) return null;
   const chain: HTMLElement[] = [];
   for (let el: HTMLElement | null = table; el && el !== main; el = el.parentElement) chain.unshift(el);
-  return { main, chain, box: { ...boxOf(table, chain[0]!), mainLeft: main.getBoundingClientRect().left, classes: chain.map((el) => el.className) } };
+  const at = readMainAt(main)!;
+  const box = boxOf(table, chain[0]!);
+  return { main, chain, box: { ...box, left: box.left - at.shift, mainLeft: at.rest, classes: chain.map((el) => el.className) } };
 }
 
 /**
@@ -288,7 +309,8 @@ function captureFrame(rows: HTMLElement[], ours: boolean) {
       toolbar = {
         el,
         mainClass: main.className,
-        left: r.left - m(cs.marginLeft),
+        mainLeft: box.mainLeft,
+        left: r.left - m(cs.marginLeft) - mainAt!.shift,
         top: r.top - m(cs.marginTop),
         width: r.width + m(cs.marginLeft) + m(cs.marginRight),
         height: r.height + m(cs.marginTop) + m(cs.marginBottom),
@@ -349,6 +371,8 @@ function idsFor(key: string, hash: string): string[] {
 
 let overlay: HTMLElement | null = null;
 let bar: HTMLElement | null = null;
+/** Where the list column started when the toolbar copy up was taken: at times another moment than the rows' frame. */
+let barFrom: number | undefined;
 
 /** The toolbar copy, its pager saying what the snapshot shows ("1–3 of 3"). */
 function toolbarCopy(n: number, total: number): HTMLElement | null {
@@ -415,7 +439,7 @@ function liveToolbarCopy(): HTMLElement | null {
   root.setAttribute('aria-hidden', 'true');
   root.inert = true;
   Object.assign(root.style, {
-    left: `${r.left - m(cs.marginLeft)}px`,
+    left: `${r.left - m(cs.marginLeft) - (readMainAt(main)?.shift ?? 0)}px`,
     top: `${r.top - m(cs.marginTop)}px`,
     width: `${r.width + m(cs.marginLeft) + m(cs.marginRight)}px`,
     height: `${r.height + m(cs.marginTop) + m(cs.marginBottom)}px`,
@@ -686,7 +710,7 @@ body.gb-snap tr.zA[data-gb-under] { content-visibility: hidden; }
 #gb-snap tr.zA[data-gb-far] { content-visibility: auto; }
 #gb-snap.rise tr.zA { animation: gb-rise 260ms cubic-bezier(.2,0,0,1) both; }
 ${rise}
-@keyframes gb-back-in { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+@keyframes gb-back-in { from { opacity: 0; translate: 32px 0; } to { opacity: 1; translate: 0 0; } }
 @keyframes gb-make-room { from { transform: translateY(calc(var(--gb-room, 0px) * var(--gb-rooms, 1))); } to { transform: none; } }
 #gb-snap tr.zA[data-gb-back] { animation: gb-back-in ${BACK_IN}ms cubic-bezier(.2,0,0,1) 60ms both; }
 #gb-snap tr.zA[data-gb-room] { animation: gb-make-room ${MAKE_ROOM}ms cubic-bezier(.2,0,0,1) both; }
@@ -730,17 +754,17 @@ export function showSnapshot(
   // A frozen copy of one of Gmail's own lists (gmail) goes where that list is.
   const once = frameOnce && Date.now() - frameOnce.at < 3000 ? frameOnce : null;
   frameOnce = null;
-  const frame = once?.frame ?? ((opts.gmail && gmailFrame) || ourFrame);
-  if (!frame) return false;
+  const known = once?.frame ?? ((opts.gmail && gmailFrame) || ourFrame);
+  if (!known) return false;
+  // Its own: noteFrame changes ourFrame while the copy is up, and the copy moved by the difference, over the panel (Jay 2026-12-23).
+  const frame = { ...known };
   const main = [...document.querySelectorAll<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)')].find((m) => m.getBoundingClientRect().height > 0);
   // No list at all: Gmail took its whole view out and the new one is not in
   // yet (a bundle clicked with an email open in the right split, ~50ms live,
   // Q85). The copy goes where the list last ended, not a blank page meanwhile.
-  if (main) {
-    mainBottom = listBottomIn(main);
-    mainLeft = main.getBoundingClientRect().left;
-  }
+  if (main) mainBottom = listBottomIn(main);
   else if (!mainBottom) return false;
+  readMainAt(main);
   // View all: what it showed last time, or at first the bundle's inbox mail
   // (Gmail adds the archived ones when its list comes, QA 2026-12-12).
   let all = opts.ids ?? ((opts.viewAll && viewIds.get(vkey(hash))) || idsFor(key, hash));
@@ -787,7 +811,8 @@ export function showSnapshot(
   // copied as it is too: the saved one is the full-width list's, and Undo while
   // reading showed the email's actions in the list's column, the Select box
   // 200px to the right, for the whole search (QA Q81, live 2026-12-19).
-  const newBar = (opts.liveBar || once ? liveToolbarCopy() : null) ?? toolbarCopy(ids.length, all.length);
+  const liveBar = opts.liveBar || once ? liveToolbarCopy() : null;
+  const newBar = liveBar ?? toolbarCopy(ids.length, all.length);
   const hovered = !!mouse && visibleRows().some((r) => r.classList.contains('aqw'));
   // Rebuild the chain of containers Gmail's row styles depend on, classes only.
   const root = document.createElement('div');
@@ -961,6 +986,7 @@ export function showSnapshot(
   // Measured before the first paint, so the rows below start where they were.
   if (room !== null) root.style.setProperty('--gb-room', `${room}px`);
   bar = newBar;
+  barFrom = liveBar ? mainAt?.rest : toolbar?.mainLeft;
   overlay = root;
   narrow = once ? { root, boxes, frame } : null;
   startCopyWheel();
@@ -995,6 +1021,7 @@ export function widenSnapshot() {
   if (!wide) return;
   bar!.replaceWith(wide);
   bar = wide;
+  barFrom = toolbar?.mainLeft;
 }
 
 /** The height of what is in Gmail's rows, when all had the same as the copy went up. */
@@ -1203,7 +1230,8 @@ export function leaveSnapshot(which?: string): string | null {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) end();
   else {
     // As a row leaving Gmail's list (lib/keys/rowOut): it fades aside, the rows below close up in the same motion.
-    fade = row.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(32px)' }], { duration: 170, easing: 'ease', fill: 'forwards' });
+    // Aside on `translate`: `transform` is the glide it can still be in for the row before it (e e: it dropped back a whole row, Q295).
+    fade = row.animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '32px 0' }], { duration: 170, easing: 'ease', fill: 'forwards' });
     glideOn(below.map((r) => [r, -h] as const), MAKE_ROOM, 50);
     // Not once it came back meanwhile (z).
     afterGlide(MAKE_ROOM + 50)(() => row.dataset.gbLeft && end());
@@ -1270,7 +1298,7 @@ export function returnToSnapshot(id: string) {
   const rows = copyRows();
   const h = p.row.getBoundingClientRect().height;
   const easing = 'cubic-bezier(.2,0,0,1)';
-  p.row.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: BACK_IN, delay: 60, easing, fill: 'backwards' });
+  p.row.animate([{ opacity: 0, translate: '32px 0' }, { opacity: 1, translate: '0 0' }], { duration: BACK_IN, delay: 60, easing, fill: 'backwards' });
   glideAfter(rows.slice(rows.indexOf(p.row) + 1).map((r) => [r, h] as const), MAKE_ROOM);
 }
 
@@ -1350,7 +1378,7 @@ export function settleRows(was: Map<string, number>, tag: string) {
   if (kept < (kept + fresh.length) / 2) return;
   const ease = 'cubic-bezier(.2,0,0,1)';
   for (const { r, dy } of moves) r.animate([{ transform: `translateY(${Math.round(dy)}px)` }, { transform: 'none' }], { duration: MAKE_ROOM, easing: ease });
-  for (const r of fresh) r.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: BACK_IN, delay: 60, easing: ease, fill: 'backwards' });
+  for (const r of fresh) r.animate([{ opacity: 0, translate: '32px 0' }, { opacity: 1, translate: '0 0' }], { duration: BACK_IN, delay: 60, easing: ease, fill: 'backwards' });
   dbg(tag, fresh.length, 'new', moves.length, 'moved');
 }
 
@@ -1401,7 +1429,8 @@ export function noteFrame() {
   while (outer.parentElement && outer.parentElement !== main) outer = outer.parentElement;
   const box = boxOf(table, outer);
   if (box.top < main.getBoundingClientRect().top) return; // scrolled
-  Object.assign(ourFrame, box, { mainLeft: main.getBoundingClientRect().left });
+  const at = readMainAt(main as HTMLElement)!;
+  Object.assign(ourFrame, box, { left: box.left - at.shift, mainLeft: at.rest });
 }
 
 

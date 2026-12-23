@@ -504,7 +504,7 @@ function read() {
   // know of it (QA 2026-12-17). After a click on a bundle while an email was
   // open (no copy is drawn over an open email, D10), and back from an email
   // to a list Gmail searches again (← after an undo, K4).
-  if (key && !open && !rowsVisible && !snapshotUp() && !gmailSaysNoResults() && Date.now() - listNavAt < LOAD_MS && !threadInHash() && showSnapshot(key, listHash())) {
+  if (key && key !== goingEmpty && !open && !rowsVisible && !snapshotUp() && !gmailSaysNoResults() && Date.now() - listNavAt < LOAD_MS && !threadInHash() && showSnapshot(key, listHash())) {
     dbg('blank list: snapshot for', key);
   }
   // An open email is never under a snapshot: take one down at once, stale list or not.
@@ -575,6 +575,11 @@ const includeTried = new Set<string>();
  * this one's list. A search of our own for this list now won over it: click A,
  * click B, and A came back for good (2026-12-22, Q181). The next visit does it.
  */
+/** The user's last rows are leaving this bundle: its empty list is right, no copy with them in it (they flashed back for a frame, Q296). */
+let goingEmpty: string | null = null;
+export const noteGoingEmpty = (key: string | null) => {
+  goingEmpty = key;
+};
 const headedElsewhere = (key: string) => !!heldView.peek() && heldView.peek()!.key !== key;
 
 /*
