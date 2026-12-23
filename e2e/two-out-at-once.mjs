@@ -58,7 +58,15 @@ const list = () => page.evaluate(() => {
 async function round(name, keys, gone, ahead) {
   const was = await list(), i = was.ids.indexOf(was.at);
   await page.evaluate(() => { window.__out = []; window.__sent = []; });
-  for (const [k, ms] of keys) { await page.keyboard.press(k); await page.waitForTimeout(ms); }
+  // ms null: the next key is on its way before this one is answered. On a slow machine the answer took so long that the second e had reached Gmail before the z.
+  const sent = [];
+  for (const [k, ms] of keys) {
+    sent.push(page.keyboard.press(k));
+    if (ms === null) continue;
+    await sent.at(-1);
+    await page.waitForTimeout(ms);
+  }
+  await Promise.all(sent);
   await page.waitForTimeout(4200);
   const now = await list(), out = await page.evaluate(() => ({ out: window.__out, sent: window.__sent.length }));
   const want = was.ids.filter((_, n) => n < i || n >= i + gone);
@@ -73,7 +81,7 @@ async function round(name, keys, gone, ahead) {
 await round('e e', [['e', 150], ['e', 0]], 2, true);
 await round('e e, sooner', [['e', 70], ['e', 0]], 2, true);
 await round('e e e', [['e', 150], ['e', 150], ['e', 0]], 3, true);
-await round('e e z', [['e', 90], ['e', 15], ['z', 0]], 1, false);
+await round('e e z', [['e', 90], ['e', null], ['z', 0]], 1, false);
 
 const start = await list(), i = start.ids.indexOf(start.at);
 await page.keyboard.press('e');

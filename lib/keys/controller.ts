@@ -40,7 +40,7 @@ import { installStaleFocusGuard } from './staleFocus';
 import { installJumpGlide } from './jumpGlide';
 import { fillDone, fillLabel, fillingLabel, labelToastHidden, trackInput } from './relabel';
 import { setOnMissed } from '../gmail-dom/watch';
-import { bringBackAfterUndo, closeReturning, returningShown, droppedIds, labelUndoIds, noteLabelMenu, readSoon, restoreDropped, settleUndo, showBackEarly, undoLabelChange, undoToast } from '../gmail-dom/watch';
+import { bringBackAfterUndo, closeReturning, returningShown, droppedIds, labelUndoIds, noteLabelMenu, noteRowButton, readSoon, restoreDropped, settleUndo, showBackEarly, undoLabelChange, undoToast } from '../gmail-dom/watch';
 import { UNDO_OFFER_MS, noteUndone, undoIsForLast, undoAskedAt, undoOnItsWay, undoRows } from '../gmail-dom/undoOffer';
 import { cursorTo, pressBox, stepCursor, stepOffLeaving } from '../gmail-dom/cursor';
 import { isTicked } from '../gmail-dom/quietTick';
@@ -1659,6 +1659,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       if (!from.isConnected || isOut(from) || from.closest('#gb-snap') || !from.closest('div[role="main"]')) return;
       if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return;
       if (lastLeft(from)) return moveOnOnceEmpty([from]);
+      noteRowButton(rowId(from));
       dbg('row snoozed → row slides out');
       rowsOut([from]);
       return;
@@ -1758,6 +1759,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       noteListAction();
       if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return;
       if (lastLeft(row)) return moveOnOnceEmpty([row]);
+      noteRowButton(rowId(row));
       dbg('row button', btn.classList.contains('brq') ? 'archive' : 'delete', '→ row slides out');
       rowsOut([row]);
       return;

@@ -822,6 +822,23 @@ const researched = new Set<string>();
  * list), once per Undo. Per Undo, not per conversation: the same one archived
  * and brought back a second time stayed out of the list (QA 2026-12-14, D37).
  */
+/*
+ * Archived by its row's own button while another email was read: z puts the
+ * row back, and the email being read stays. The one back opened in its place
+ * and was marked read (film, QA 2026-12-23, Q304).
+ */
+const apart = new Set<string>();
+export function noteRowButton(id: string | null) {
+  if (!id) return;
+  const open = splitPane() && emailOpen() ? openThreadId() : null;
+  if (open && open !== id) apart.add(id);
+  else apart.delete(id);
+}
+/** The email that stays open when these come back; null when the one back opens. */
+function staysOpen(ids: string[]): string | null {
+  const open = shownEmailPane() ? openThreadId() : null;
+  return open && ids.length && !ids.includes(open) && ids.every((id) => apart.has(id)) ? open : null;
+}
 /** The pane shows the email coming back, or the one in it, until Gmail has its own there. */
 function holdPane(ids: string[]) {
   if (freezePane(7500, ids.length === 1 ? ids[0]!.replace(/^#/, '') : undefined)) holdReaderFor(8000);
@@ -836,6 +853,7 @@ function researchOnce(key: string, ids: string[], reopen = false) {
   if (headedElsewhere(key)) return dbg('undo: on the way to another bundle', again && goFirst(key, again) ? 'once this one is searched again' : '');
   // Reading in the right split, whoever asks: the email stays and opens again after.
   reopen ||= backEarly ? backEarly === 'reading' : !!shownEmailPane() && !!splitPane();
+  const stay = backEarly ? earlyStay : staysOpen(ids);
   stopBackInWatch();
   researched.add(tag);
   if (!again) return;
@@ -843,10 +861,10 @@ function researchOnce(key: string, ids: string[], reopen = false) {
   // The snapshot shows them back at once, in their places, while Gmail searches.
   // Up already when z came before Gmail's Undo (showBackEarly).
   if (!backEarly) {
-    nextSnapshotBringsBack(key, ids);
+    nextSnapshotBringsBack(key, ids, stay);
     nextSnapshotScrolled(key);
   }
-  cursorToReturned(ids, reopen);
+  cursorToReturned(ids, reopen, stay);
   // Closed just now, Gmail not done with that: the copy up stays, with its cursor (made anew, that was on the first row).
   if (backEarly === 'list' && emailOpen()) backInSplit = Date.now();
   if (reopen) {
@@ -883,8 +901,9 @@ export function closeReturning() {
   dbg('undo: the email back is closed, it stays closed');
   readSoon();
 }
-function cursorToReturned(ids: string[], reopen: boolean) {
+function cursorToReturned(ids: string[], reopen: boolean, stay: string | null = null) {
   const want = new Set(ids);
+  const aim = stay ? new Set([stay]) : want;
   // Once: 9s after one Undo it took the pane's copy away in the middle of the
   // next one, and the split closed and opened again (live 2026-12-22, Q210).
   let over = false;
@@ -903,7 +922,7 @@ function cursorToReturned(ids: string[], reopen: boolean) {
   returning = reopen ? close : null;
   const where = () => {
     const rows = readVisibleRows();
-    return { to: rows.findIndex((r) => r.id && want.has(r.id)), had: rows.findIndex((r) => r.el.classList.contains('btb')) };
+    return { to: rows.findIndex((r) => r.id && aim.has(r.id)), had: rows.findIndex((r) => r.el.classList.contains('btb')) };
   };
   let sent = false;
   let unticked = false;
@@ -971,7 +990,7 @@ function cursorToReturned(ids: string[], reopen: boolean) {
       // there with a tick, and the email was closed again (QA 2026-12-22, Q226).
       notePick(readVisibleRows()[had]?.el);
       sendPageKey('o', 'KeyO', 79, false, 'body');
-      dbg('undo: the email archived while reading opens again', again ? '(the next: one was archived on the copy)' : '');
+      dbg(stay ? 'undo: the email being read opens again' : 'undo: the email archived while reading opens again', again ? '(the next: one was archived on the copy)' : '');
       const end = Date.now() + 2500;
       while (Date.now() < end && !emailOpen()) await new Promise((r) => setTimeout(r, 30));
       cursorInSight();
@@ -1085,6 +1104,7 @@ export function bringBackAfterUndo(ids: string[], stale: string[] = []) {
  * lay over the pane (live 2026-12-22, Q209).
  */
 let backEarly: false | 'list' | 'reading' = false;
+let earlyStay: string | null = null;
 export function showBackEarly(): { ids: string[]; done: (undone: boolean) => void } | null {
   const key = activeKey.peek();
   const back = undoRows();
@@ -1093,7 +1113,8 @@ export function showBackEarly(): { ids: string[]; done: (undone: boolean) => voi
   if (emailOpen() && !reading) return null;
   const here = new Set(visibleRows().filter((r) => !isOut(r)).map(rowId));
   const list = back.list.filter((id) => here.has(id) || back.ids.includes(id));
-  nextSnapshotBringsBack(key, back.ids);
+  const stay = (earlyStay = reading ? staysOpen(back.ids) : null);
+  nextSnapshotBringsBack(key, back.ids, stay);
   nextSnapshotScrolled(key);
   if (reading) snapshotHereOnce();
   if (!showSnapshot(key, listHash(), { ids: list })) return null;
@@ -1121,7 +1142,7 @@ export function showBackEarly(): { ids: string[]; done: (undone: boolean) => voi
       // Gmail put it back in its list itself: it opens in a moment.
       const end = Date.now() + (undone ? 1500 : 0);
       const settle = () => {
-        if (Date.now() < end && !back.ids.includes(openThreadId() ?? '')) return void setTimeout(settle, 30);
+        if (Date.now() < end && openThreadId() !== stay && !back.ids.includes(openThreadId() ?? '')) return void setTimeout(settle, 30);
         unfreezePane();
         releaseReaderHold();
       };
