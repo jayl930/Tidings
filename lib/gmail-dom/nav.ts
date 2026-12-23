@@ -166,6 +166,8 @@ let owes: ((key: string | null) => boolean) | null = null;
 export function setOwes(fn: ((key: string | null) => boolean) | null) {
   owes = fn;
 }
+/** Something done on a copy is still to go to the list Gmail is at. */
+export const owesHere = () => !!owes?.(null);
 
 export function setNavHooks(h: NavHooks | null) {
   if (!h) dropPending();
@@ -203,7 +205,8 @@ export function goBundle(hash: string, key: string): void {
   if (hooks && (via || (location.hash !== hash && (paused || hooks.loading() || owes?.(null))))) {
     dropPending();
     // Only when the bundle can be shown meanwhile: never a header over another bundle's rows.
-    if (hooks.hold(key, hash)) {
+    // (Something owed goes first all the same: with no copy of the bundle, two e's on the one before were lost, Q309.)
+    if (hooks.hold(key, hash) || via || owes?.(null)) {
       pending = { hash, key, via };
       return;
     }

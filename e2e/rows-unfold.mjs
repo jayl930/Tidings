@@ -23,6 +23,16 @@ await page.addInitScript(() => {
     s.textContent = '.ae4 table,.ae4 tbody{display:block}.ae4 tr.zA{display:flex;height:40px;align-items:center}.ae4 tr.zA td{border:0!important;padding:0 6px!important}.ae4.Zs tr.zA{height:80px;flex-wrap:wrap;align-content:center}.ae4.Zs tr.zA td{width:100%}';
     document.body.append(s);
   });
+  // Gmail lays its toolbar out for the email's place first, too wide with our panel there (live 2026-12-23, Q315).
+  addEventListener('mousedown', (e) => {
+    const main = e.target.closest?.('tr.zA')?.closest('div[role=main]');
+    if (!main || document.querySelector('.Nu.S3 h2.hP')?.offsetParent) return;
+    main.parentElement.style.overflow = 'auto hidden';
+    const wide = document.createElement('div');
+    wide.style.cssText = `height:1px;width:${main.offsetWidth + 145}px`;
+    setTimeout(() => main.parentElement.append(wide), 10);
+    setTimeout(() => wide.remove(), 120);
+  }, true);
 });
 await page.goto('https://mail.google.com/mail/u/0/#inbox');
 await page.waitForTimeout(4500);
@@ -70,7 +80,7 @@ const judge = (name, f) => {
 const row = page.locator('div[role=main]:not([id]) tr.zA').nth(9);
 await row.evaluate((r) => r.addEventListener('mousedown', () => { document.querySelectorAll('tr.zA.btb').forEach((x) => x.classList.remove('btb')); r.classList.add('btb'); }, { once: true }));
 await watch();
-await row.click({ position: { x: 300, y: 15 } });
+await row.click({ position: { x: 300, y: 15 }, delay: 80 });
 await page.waitForTimeout(1000);
 judge('open', await seen());
 await watch();

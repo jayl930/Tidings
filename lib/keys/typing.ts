@@ -14,3 +14,14 @@ export function isTypingTarget(e: Event): boolean {
   }
   return false;
 }
+
+/**
+ * Focus on nothing of the user's: the page, or an empty stop Gmail keeps at its end (a div in a div on the
+ * body, no class, no role). Gmail puts it there when the row that had it is archived, and keeps it until
+ * the next key: that key, an e or an ↑, did nothing (live 2026-12-23, 3 of 24, Q313).
+ */
+export function onPage(t: EventTarget | null | undefined): boolean {
+  if (!t || t === document.body || t === document.documentElement) return true;
+  if (!(t instanceof HTMLElement) || t.tagName !== 'DIV' || t.className || t.getAttribute('role') || t.isContentEditable) return false;
+  return t.parentElement?.parentElement === document.body && (!t.textContent?.trim() || t.getBoundingClientRect().height < 2);
+}

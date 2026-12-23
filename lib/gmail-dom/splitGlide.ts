@@ -14,6 +14,7 @@
  *   panel's rows, so the list looked like it slid into the panel (Jay 2026-12-16).
  */
 import { actsOverEmailNow } from './readTop';
+import { noSideScroll, openingOver } from './sideBars';
 
 export const GLIDE_MS = 200;
 const EASE = 'cubic-bezier(.2,0,0,1)';
@@ -22,24 +23,6 @@ let running: Animation[] = [];
 let backed: HTMLElement | null = null;
 let raised: HTMLElement | null = null;
 let held: (() => void)[] = [];
-
-/*
- * The email starts 16px to the right of its place: a box around it that can
- * scroll got a sideways scrollbar for as long as it slid. That took 15px of
- * the list's height, and a list scrolled to its end moved by them once the
- * scrollbar went (live 2026-12-23, 1.0.426).
- */
-function noSideScroll(els: HTMLElement[]) {
-  const boxes = new Set<HTMLElement>();
-  for (const el of els) for (let n = el.parentElement; n && n !== document.body && !boxes.has(n); n = n.parentElement) boxes.add(n);
-  const open = [...boxes].filter((n) => /auto|scroll/.test(getComputedStyle(n).overflowX));
-  for (const n of open) {
-    const was = n.style.getPropertyValue('overflow-x');
-    const prio = n.style.getPropertyPriority('overflow-x');
-    n.style.setProperty('overflow-x', 'hidden', 'important');
-    held.push(() => (was ? n.style.setProperty('overflow-x', was, prio) : n.style.removeProperty('overflow-x')));
-  }
-}
 
 function stop() {
   for (const a of running) a.cancel();
@@ -136,7 +119,8 @@ export function glideSplit(slot: HTMLElement, from: number, to: number, pane: HT
       running.push(pane.animate([{ opacity: 0, transform: 'translateX(16px)' }, { opacity: 1, transform: 'none' }], into));
       // The email's actions, which stand outside the pane, with it: alone they drifted 16px against it (live 2026-12-22, Q180).
       const acts = actsOverEmailNow();
-      noSideScroll([pane, ...acts]);
+      // (The pane too: its email is laid out before its own scrollbar takes its 16px.)
+      held.push(...noSideScroll([pane, ...acts]));
       for (const a of acts) running.push(a.animate([{ opacity: 0, translate: '16px 0' }, { opacity: 1, translate: '0 0' }], into));
     }
   }
@@ -149,6 +133,8 @@ export function glideSplit(slot: HTMLElement, from: number, to: number, pane: HT
   }
   const all = running;
   void Promise.allSettled(all.map((a) => a.finished)).then(() => {
-    if (running === all) stop();
+    if (running !== all) return;
+    stop();
+    openingOver();
   });
 }

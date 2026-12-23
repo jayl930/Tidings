@@ -196,5 +196,8 @@
   "copy-read-look": 16,
   "fill-swap-keys": 24,
   "missed-count": 8,
-  "row-button-undo-reading": 14
+  "row-button-undo-reading": 14,
+  "focus-stop": 11,
+  "small-bundles": 15,
+  "menu-out-reading": 13
 }
