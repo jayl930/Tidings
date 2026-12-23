@@ -210,7 +210,10 @@ export function LabelPicker() {
     } else if (e.key === 'Escape') {
       e.preventDefault();
       // Enter, then Esc before any label was there: still done.
-      void closeLabelPicker(enter.current && q ? { q, at: hi } : undefined);
+      const typed = enter.current && q ? { q, at: hi } : undefined;
+      // Once: done here as well when the labels came, it went on and off again (a label no email in the inbox has, QA 2026-12-23, Q319).
+      enter.current = false;
+      void closeLabelPicker(typed);
     } else if (e.key === 'ArrowLeft') {
       // ← is "back" everywhere in Tidings (an open email to its list, the list
       // to the panel): here one step at a time. After a search it goes back to

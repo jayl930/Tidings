@@ -20,14 +20,14 @@
  * picker would be left with nothing to work on.
  */
 import { signal } from '@preact/signals';
-import { hyphenLabel, searchHash } from '../gmail-dom/nav';
+import { hyphenLabel, searchHash, pendingKey } from '../gmail-dom/nav';
 import { stepCursor } from '../gmail-dom/cursor';
 import { emailOpen } from '../gmail-dom/reader';
 import { SEL, visibleRows } from '../gmail-dom/selectors';
 import { sendPageKey } from '../probe/observe';
 import { bundles, focusPanel, heldView, inboxRows } from '../state';
 import { noteUndoAsked } from '../gmail-dom/undoOffer';
-import { droppedRow, noteLabelChange, undoToast } from '../gmail-dom/watch';
+import { droppedRow, noteLabelChange, undoToast, readSoon } from '../gmail-dom/watch';
 import { dbg } from '../debug';
 import { relabelCopies } from '../gmail-dom/snapshot';
 import { quietTick } from '../gmail-dom/quietTick';
@@ -940,10 +940,14 @@ function applyButton(): HTMLElement | null {
 }
 
 let closing = false;
+/** What was picked takes the row out of this list. */
+let closingTakesOut = false;
 /** Esc came while something picked early waits for Gmail's labels. */
 let closeNext = false;
 /** The picker is closing (its changes still on their way to Gmail): an l now opens it again after. */
 export const pickerClosing = () => closing;
+/** The same, with a label not yet on in Gmail: an e then archived the email first, and the label was lost (QA 2026-12-23, Q325). */
+export const pickBeingDone = () => closing && !closingTakesOut && [...wanted].some(([name, want]) => sent.get(name) !== want);
 /** Close the picker. Waits for changes on their way, then gives Gmail its list back as it was. */
 /** Enter on a search before any label was there, then Esc. */
 let typedLast: { q: string; at: number } | undefined;
@@ -961,7 +965,8 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
       return;
     }
     // Something was picked before Gmail's labels were in: done first. The picker is gone at once (not over an open email: its keys can't wait).
-    if (watch && !watch.email) picker.value = { ...picker.peek()!, shut: true };
+    // (Opened on a copy it has no row yet: it stayed on screen, and the e after Esc was typed into it, Q322.)
+    if (handOver || (watch && !watch.email)) picker.value = { ...picker.peek()!, shut: true };
     typedLast = typed;
     closeNext = true;
     await opening;
@@ -978,6 +983,7 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
   try {
     clearInterval(watchTimer);
     const later = (p.labels ?? []).filter((l) => l.later).map((l) => ({ name: l.name, want: l.state === 'on' ? ('on' as const) : ('off' as const) }));
+    closingTakesOut = later.length > 0;
     const gone = targetGone();
     const laterIds = targetIds;
     if (!gone) for (const l of later) showOnCopies(laterIds, l.name, l.want === 'on');
@@ -1077,6 +1083,8 @@ export async function closeLabelPicker(typed?: { q: string; at: number }) {
     closing = false;
     closingRow = null;
     letGoAt = 0;
+    // A bundle clicked meanwhile waited for the label.
+    if (pendingKey()) readSoon();
   }
   const again = reopen;
   reopen = null;

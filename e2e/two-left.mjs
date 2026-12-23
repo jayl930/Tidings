@@ -15,7 +15,7 @@ async function run(key) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errs.push(`${key}: ${e}`));
   await page.addInitScript(() => {
-    for (const [k, v] of Object.entries({ 'fake-split': 1, 'fake-split-read': 1, 'fake-keep-place': 1 })) localStorage.setItem(k, String(v));
+    for (const [k, v] of Object.entries({ 'fake-split': 1, 'fake-split-read': 1, 'fake-keep-place': 1, 'fake-route-delay': 200 })) localStorage.setItem(k, String(v));
     document.addEventListener('keydown', (e) => {
       if (['x', 'e', '#', 'j'].includes(e.key)) for (const end = performance.now() + 60; performance.now() < end;);
     });
@@ -44,7 +44,7 @@ async function run(key) {
     const gone = new Set();
     let was = new Set();
     const f = () => {
-      const now = new Set([...document.querySelectorAll('tr.zA')].filter((r) => r.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !r.hasAttribute('data-gb-out')).map((r) => r.querySelector('[data-thread-id]').getAttribute('data-thread-id')));
+      const now = new Set([...document.querySelectorAll('tr.zA')].filter((r) => r.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !r.hasAttribute('data-gb-out') && !r.closest('.gb-row-ghost')).map((r) => r.querySelector('[data-thread-id]').getAttribute('data-thread-id')));
       for (const id of was) if (!now.has(id)) gone.add(id);
       for (const id of now) if (gone.has(id)) window.__back.push(id);
       was = now;

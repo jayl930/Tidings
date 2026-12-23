@@ -194,6 +194,7 @@ const spelledHere = (hash: string) => (location.hash === hash + '+' ? location.h
 /** Go to a bundle the user picked: now, or as soon as Gmail has the list it is loading. */
 export function goBundle(hash: string, key: string): void {
   hash = spelledHere(cleanHash(hash));
+  picked = { key, hash };
   userNav?.(hash);
   // Back on the list under a label fill: its copy stays up until the fill is done.
   if (paused && previewing && previewHash === hash && location.hash === hash) return;
@@ -221,6 +222,9 @@ export function goBundle(hash: string, key: string): void {
  * ~225ms later: each step was two ticks. Now each step shows its bundle at
  * once (its snapshot, its header), and Gmail follows when the user stops.
  */
+/** The bundle the user went to last. */
+let picked: { key: string; hash: string } | null = null;
+export const pickedHere = () => (picked && picked.hash === location.hash ? picked.key : null);
 let previewing = false;
 let previewHash = '';
 /** Show a bundle the user is passing over, without sending Gmail there. */

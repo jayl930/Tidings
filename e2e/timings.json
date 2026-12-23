@@ -198,6 +198,8 @@
   "missed-count": 8,
   "row-button-undo-reading": 14,
   "focus-stop": 11,
-  "small-bundles": 15,
+  "small-bundles": 28,
+  "clear-then-click": 16,
+  "label-then-keys": 17,
   "menu-out-reading": 13
 }

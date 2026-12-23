@@ -70,8 +70,7 @@ function installStyle() {
 ${R} { opacity: 0; translate: 32px 0; pointer-events: none; transition: ${LEAVE} !important; }
 ${R}, ${R} > td, ${R}::after { background: transparent !important; box-shadow: none !important; }
 ${R} [role="checkbox"][aria-checked="true"] { visibility: hidden !important; }
-div.${GHOST} { position: fixed; z-index: 5; pointer-events: none; overflow: hidden;
-  transition: opacity ${FADE}ms ease, transform 240ms cubic-bezier(.3,0,.8,.15); }
+div.${GHOST} { position: fixed; z-index: 5; pointer-events: none; overflow: hidden; }
 div.${GHOST} table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 @media (prefers-reduced-motion: reduce) { ${R} { transition: none !important; translate: none; } }`;
   document.head.append(st);
@@ -90,10 +89,13 @@ function goOnLeaving(old: HTMLElement, row: HTMLElement) {
   const since = outSince.get(old);
   if (since === undefined) return;
   outSince.set(row, since);
-  const t = performance.now() - since;
+  leaveFrom(row, performance.now() - since);
+}
+/** The leaving motion, gone on with from t ms into it. */
+function leaveFrom(el: HTMLElement, t: number) {
   if (reduced() || t >= LEAVE_SLIDE.ms) return;
   const on = (frames: Keyframe[], { ms, easing }: { ms: number; easing: string }) => {
-    if (t < ms) row.animate(frames, { duration: ms, easing }).currentTime = t;
+    if (t < ms) el.animate(frames, { duration: ms, easing }).currentTime = t;
   };
   on([{ opacity: 1 }, { opacity: 0 }], LEAVE_FADE);
   on([{ translate: '0 0' }, { translate: '32px 0' }], LEAVE_SLIDE);
@@ -429,7 +431,7 @@ export function onRowsOwedDone(fn: (() => void) | null) {
   owedDone = fn;
 }
 
-export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCursor = true, early = false) {
+export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCursor = true, early: boolean | (() => boolean) = false) {
   installStyle();
   if (!early) {
     noteRowsOut([row]);
@@ -472,11 +474,10 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     pending.delete(row);
     // Gmail took the row out: its cursor went on with it.
     cursorLeaving.delete(mine);
-    const k = Math.min(1, (performance.now() - t0) / FADE);
     const ghost = document.createElement('div');
     ghost.className = GHOST;
     ghost.setAttribute('aria-hidden', 'true');
-    ghost.style.cssText = `left:${r0.left}px;top:${r0.top}px;width:${r0.width}px;height:${r0.height}px;opacity:${1 - k};transform:translateX(${Math.round(32 * k)}px)`;
+    ghost.style.cssText = `left:${r0.left}px;top:${r0.top}px;width:${r0.width}px;height:${r0.height}px;opacity:0;translate:32px 0`;
     const table = document.createElement('table');
     table.className = row.closest('table')?.className ?? '';
     const tb = document.createElement('tbody');
@@ -505,15 +506,17 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
       );
       glideAfter(below.map((r) => [r, pulled - step0] as const), CLOSE);
     }
-    void ghost.offsetWidth;
-    ghost.style.opacity = '0';
-    ghost.style.transform = 'translateX(32px)';
-    setTimeout(() => ghost.remove(), Math.max(60, FADE * (1 - k)) + 40);
+    // From where the row was in its own motion: it had nearly gone, and showed again, faint, for ~0.1s (QA 2026-12-23, Q324).
+    leaveFrom(ghost, performance.now() - (outSince.get(row) ?? t0));
+    setTimeout(() => ghost.remove(), LEAVE_SLIDE.ms);
   });
   if (tbody) mo.observe(tbody, { childList: true });
   let acted = false;
   const sent = row;
   const ready = async () => {
+    // (early as a function: true once Gmail is done with what comes before it.)
+    const held = typeof early === 'function' ? early : null;
+    if (held) await waitFor(() => finished || held(), 6000);
     const there = () => current(sent).classList.contains('btb');
     await waitFor(() => finished || there() || !current(sent).isConnected, 1500);
     if (finished || !ahead.has(sent)) return false;
