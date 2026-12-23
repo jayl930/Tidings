@@ -1120,6 +1120,15 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       return dbg('key', e.key, '→ the email opened on the copy stays closed');
     }
     const undo = e.key === 'z' && !e.shiftKey;
+    // The copy is gone, the keys held on it are going to Gmail's list: this one after them.
+    if (late && !snapshotUp() && e.isTrusted && HOLD.has(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !isGoKey(e) && !viewerOpen() && !isTypingTarget(e) && !emailOpen()
+      && !(e.key === 'd' && !e.shiftKey && !keyOn('deleteRow')) && !e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) {
+      seen.add(e);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      late.push({ key: e.key, code: e.code, keyCode: e.keyCode, shift: e.shiftKey, bundle: keyOnScreen(), on: null });
+      return dbg('key', e.key, '→ after the keys held before it');
+    }
     if (!snapshotUp() || !e.isTrusted || !(HOLD.has(e.key) || undo) || e.ctrlKey || e.metaKey || e.altKey || isGoKey(e) || viewerOpen()) return;
     if (isTypingTarget(e)) return;
     // Our panel's own keys. z isn't one: e, ← (now in the panel), z undid the e before in Gmail (Q293).
@@ -1337,7 +1346,29 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (opened && held.every(isMove)) held = [];
     return opened;
   };
+  /*
+   * Keys pressed while those held go to Gmail's list, null when none are going. They went
+   * ahead of them: e, e as the copy went, and the second archived the email the first was
+   * for, which then found it gone. One e was lost (QA 2026-12-23, Q308).
+   */
+  let late: HeldKey[] | null = null;
   const replay = async () => {
+    await replayHeld();
+    while (late?.length) {
+      held.push(...late.splice(0));
+      // Another copy is up: they wait there.
+      if (snapshotUp()) break;
+      await replayHeld();
+    }
+    late = null;
+  };
+  /** An email opens: the keys from here on are for that. */
+  const takeLate = () => {
+    const keys = late ?? [];
+    late = null;
+    return keys;
+  };
+  const replayHeld = async () => {
     // A bundle clicked meanwhile shows its copy now; Gmail's list for these is still on its way.
     // So do keys pressed on that copy: → opened whatever Gmail had under it, and
     // the e's before it were lost, their rows back in the list (QA 2026-12-22, Q219).
@@ -1365,7 +1396,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       }
       if (k.act) {
         await replayPick(k);
-        if (k.act === 'open') return readingOn(keys.slice(keys.indexOf(k) + 1));
+        if (k.act === 'open') return readingOn([...keys.slice(keys.indexOf(k) + 1), ...takeLate()]);
         continue;
       }
       if (AS_PRESSED.has(k.key)) {
@@ -1379,7 +1410,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         stepCursor(k.key === 'ArrowDown' ? 1 : -1);
       } else if (k.key === 'ArrowRight' || k.key === 'Enter') {
         openCursorRow('body');
-        return readingOn(keys.slice(keys.indexOf(k) + 1));
+        return readingOn([...keys.slice(keys.indexOf(k) + 1), ...takeLate()]);
       } else sendPageKey(k.key, k.code, k.keyCode, k.shift, 'body');
     }
   };
@@ -1397,7 +1428,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   };
   /** e, d, #, m, !, [ or ] held on the copy: on Gmail's list as the user's own key, on the same email. */
   const pressAgain = async (k: HeldKey) => {
-    await until(() => !cursorSettling(), 300);
+    // Pressed after another one: Gmail's cursor has to come to the next row first.
+    await until(() => !cursorSettling(), k.on ? 300 : 1500);
     if (ROW_KEYS.has(k.key) && k.on && !emailOpen() && !anyRowChecked()) {
       const rows = visibleRows().filter((r) => !isOut(r));
       const to = rows.findIndex((r) => rowId(r) === k.on);
@@ -1441,7 +1473,10 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     ticking = null;
     return true;
   });
-  const offSwap = onSwap(() => setTimeout(() => void replay(), 0));
+  const offSwap = onSwap(() => {
+    if (held.length) late ??= [];
+    setTimeout(() => void replay(), 0);
+  });
   const stopCopyPick = installCopyPick(
     (p) => (held = addPick(held, p)),
     (id, act) => {
