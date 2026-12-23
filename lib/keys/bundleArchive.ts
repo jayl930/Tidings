@@ -15,7 +15,7 @@ import { sendPageKey } from '../probe/observe';
 import { holdToolbarUntil, isOut, justLeft, rowsOut as slideOut } from './rowOut';
 import { activeKey, bundles, heldView, inboxRows, leaving, prefs } from '../state';
 import { dbg } from '../debug';
-import { dropSnapshot, onSwap, riseSnapshot, snapshotUp } from '../gmail-dom/snapshot';
+import { dropSnapshot, onSwap, riseSnapshot, settleSnapshot, snapshotUp } from '../gmail-dom/snapshot';
 
 export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function until(ok: () => boolean, ms: number): Promise<boolean> {
@@ -56,14 +56,16 @@ body.${OUT} div[role="main"]:not(#gb-snap) tr.zA {
 /* Gmail's ticks and blue selection never show: the rows just go: one motion, not select-then-act. */
 body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA [role="checkbox"][aria-checked="true"] { visibility: hidden !important; }
 body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA.x7, body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA.x7 > td, body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA.x7::after { background: transparent !important; }
-/* A bundle cleared while its rows are still the snapshot (the key came before Gmail's list): the copy goes the same way. */
-body.${OUT} #gb-snap tr.zA {
+/* A bundle cleared while its rows are still the snapshot (the key came before Gmail's list): the copy goes the same way.
+   Not the next bundle's copy, which rises in while Gmail's emptied list stays hidden: it faded out as well, and the
+   list was blank until Gmail's (~0.7s, up to 2.7s live 2026-12-23, Q306). */
+body.${OUT} #gb-snap:not(.rise) tr.zA {
   /* Its rows carry an opacity of their own (snapshot.ts): only an animation goes over that and still runs beside a busy page. */
   animation: gb-arch-fade 160ms ease forwards, gb-arch-aside 240ms cubic-bezier(.3,0,.8,.15) forwards;
 }
 @keyframes gb-arch-fade { to { opacity: 0; } }
 @keyframes gb-arch-aside { to { translate: 32px 0; } }
-${Array.from({ length: 12 }, (_, i) => `body.${OUT} #gb-snap tr.zA:nth-child(${i + 1}){animation-delay:${i * 28}ms}`).join('\n')}
+${Array.from({ length: 12 }, (_, i) => `body.${OUT} #gb-snap:not(.rise) tr.zA:nth-child(${i + 1}){animation-delay:${i * 28}ms}`).join('\n')}
 body.${OUT} div[role="main"]:not(#gb-snap) td.TC,
 body.${OUT} [gh="tm"] > * { opacity: 0 !important; transition: opacity 120ms ease; }
 body.${IN} [gh="tm"] > * { transition: opacity 200ms ease; }
@@ -73,7 +75,8 @@ body.${IN} [gh="tm"] > * { transition: opacity 200ms ease; }
   opacity: 0; transform: translateY(4px);
   transition: opacity 180ms ease, transform 220ms cubic-bezier(.2,0,0,1);
 }
-#gb-arch-note.on { opacity: 1; transform: none; transition-delay: 180ms; }
+/* The next bundle's copy is there ~0.3s after the key: before that the note came and went in ~0.15s. */
+#gb-arch-note.on { opacity: 1; transform: none; transition-delay: 340ms; }
 #gb-arch-note i { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e6f4ea; color: #137333; font-style: normal; font-size: 13px; }
 @media (prefers-color-scheme: dark) { #gb-arch-note { color: #bdc1c6; } #gb-arch-note i { background: #1e3a2a; color: #81c995; } }
 @keyframes gb-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -273,6 +276,7 @@ export function previewClear(b: Bundle, how: ClearAction) {
   if (b.kind === 'home') return;
   installStyle();
   previewed = b.key;
+  settleSnapshot();
   document.body.classList.add(OUT);
   showNote(noteText(b, how));
   // Never leave a list hidden: if the clear hasn't started by now, it won't.
@@ -287,6 +291,19 @@ export function cancelPreview() {
   previewed = null;
   rowsIn();
 }
+/** The key for it has run: if it cleared nothing, the rows show again. */
+export function endPreview() {
+  if (!clears) cancelPreview();
+}
+// Another bundle picked meanwhile: its list is not the one that goes.
+heldView.subscribe((h) => {
+  if (previewed && h && h.key !== previewed) cancelPreview();
+});
+let wasActive: string | null = null;
+activeKey.subscribe((k) => {
+  if (previewed && wasActive === previewed && k !== previewed) cancelPreview();
+  wasActive = k;
+});
 
 /*
  * One bundle at a time. A clear asked for while another runs (the replayed
@@ -296,6 +313,8 @@ export function cancelPreview() {
  * only if its bundle is still the one on screen.
  */
 let queue: Promise<unknown> = Promise.resolve();
+/** Clears running or waiting. */
+let clears = 0;
 
 /**
  * The bundle after `key` in `order` (the order as the user saw it) that still
@@ -438,7 +457,8 @@ function clearBundle(b: Bundle, how: ClearAction, opts: ClearOpts = {}): Promise
     }
     return clearNow(b, how, opts);
   });
-  queue = run.catch(() => null);
+  clears++;
+  queue = run.catch(() => null).finally(() => clears--);
   return run;
 }
 

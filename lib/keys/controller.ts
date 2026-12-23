@@ -22,7 +22,7 @@ import { isGoKey } from './goPrefix';
 import { isTypingTarget } from './typing';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
 import { holdReaderFocus, installReaderHold } from './readerHold';
-import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, moveOnFromOpen, moveOnOnceEmpty, noteListAction, stayOnBundle, until, untickOnReturn } from './bundleArchive';
+import { archiveBundle, backToCleared, cancelPreview, deleteBundle, endPreview, moveOnFrom, moveOnFromOpen, moveOnOnceEmpty, noteListAction, previewClear, stayOnBundle, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
 import { backInWhenGmailAdds, bringBackAhead, cursorMovingOn, isOut, onRowsOwedDone, restoreRows, rowOut, rowsOut, rowsOwed, ticksOffFirst } from './rowOut';
 import { afterPaint } from './afterPaint';
@@ -33,7 +33,7 @@ import { emptyListShown, isInboxView, keyForHash, setBeforeLeave } from '../gmai
 import { pendingKey, setOwes } from '../gmail-dom/nav';
 import { isInboxName } from '../gmail-dom/system';
 import { inTrashOrSpam, listHash, viewHash } from '../gmail-dom/hash';
-import { leaveSnapshot, leaveTicked, leftDone, moveSnapshotCursor, onSwap, pickOnSnapshot, returnToSnapshot, rowId, setBeforeSwap, snapshotCursor, snapshotTarget, snapshotUp } from '../gmail-dom/snapshot';
+import { leaveSnapshot, leaveTicked, leftDone, leftOnSnapshot, moveSnapshotCursor, onSwap, pickOnSnapshot, returnToSnapshot, rowId, setBeforeSwap, snapshotCursor, snapshotTarget, snapshotUp } from '../gmail-dom/snapshot';
 import { installCopyPick } from './copyPick';
 import { addPick, replayPick, type Pick } from './inboxScan';
 import { installStaleFocusGuard } from './staleFocus';
@@ -1094,6 +1094,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const h = heldView.peek();
     return h ? h.key : keyForHash();
   };
+  /** The bundle on the copy, when the copy has one row left: e or d there clears it, and we go on to the next. */
+  const lastOnCopy = (key: string | null) => (prefs.peek().autoAdvance && leftOnSnapshot() === 1 ? bundles.peek().find((b) => b.key === key && b.kind !== 'home') : undefined);
   const isOpening = (k: HeldKey | Pick | Out) => k.act === 'open' || ('key' in k && OPENS.has(k.key));
   // Moves, ticks and stars since are not what z undoes. (Nor where ← left the cursor: e, ←, z on a copy
   // undid the e before it in Gmail, another email, QA 2026-12-23, Q293.)
@@ -1136,6 +1138,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       const since = held.slice(at + 1), reads = since.some(isOpening);
       held = held.filter((k, i) => i < at || (i > at && !moved(k) && !isOpening(k)));
       if (reads || since.some((k) => k.act === 'cursor')) held.push({ act: reads ? 'open' : 'cursor', id: (last as Out).id });
+      cancelPreview();
       for (const id of idsOf(last as Out).reverse()) returnToSnapshot(id);
       if (last!.act === 'label') notePicks((last as Out).id, null);
       return dbg('key z → back on the copy, Gmail was not asked yet');
@@ -1151,8 +1154,17 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         held.push({ act, id: ticked[0]!, more: ticked.slice(1), bundle: onScreen });
         return dbg('key', e.key, '→', ticked.length, 'ticked rows leave the copy, Gmail does it once the list is in');
       }
-      const id = leaveSnapshot();
+      /*
+       * Its last one too: the bundle goes, as with e there on Gmail's list. It
+       * waited there for Gmail's list, 1-3s with nothing to see; a bundle picked
+       * meanwhile and it was lost, and z undid the e before it (QA 2026-12-23, Q307).
+       */
+      // No row left there: none is meant (Gmail's cursor may be on one nobody saw).
+      if (!leftOnSnapshot()) return dbg('key', e.key, '→ nothing left on the copy');
+      const last = lastOnCopy(onScreen);
+      const id = leaveSnapshot(undefined, !!last);
       if (id) {
+        if (last) previewClear(last, act);
         // Opened there just before (a click, →): it goes, so it need not open. The replay ended with that, and it came back (Q214).
         const reading = !!document.querySelector(SPLIT_PANE) && held.some((k) => isOpening(k) && ('on' in k ? k.on : k.id) === id);
         held = held.filter((k) => !(isOpening(k) && ('on' in k ? k.on : k.id) === id));
@@ -1225,6 +1237,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   };
   const leaveGmailsList = async (outs: Out[], cursor: string | null, opens = false) => {
     leaving = true;
+    let clearing = false;
     try {
       for (const [n, o] of outs.entries()) {
         const rows = visibleRows().filter((r) => !isOut(r));
@@ -1252,8 +1265,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
           await labelRow(row, o.id, o.picks!, !!o.leaves);
           continue;
         }
-        if (rows.length === 1) {
+        if (rows.length === 1 && o.bundle === keyOnScreen()) {
           // The bundle's last one: as e there, once its list shows.
+          clearing = true;
           const e = o.act === 'archive';
           held.unshift({ key: e ? 'e' : '#', code: e ? 'KeyE' : 'Digit3', keyCode: e ? 69 : 51, shift: !e, bundle: o.bundle, on: o.id }, ...outs.slice(n + 1));
           return;
@@ -1279,6 +1293,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     } finally {
       leftDone(outs.flatMap(idsOf));
       leaving = false;
+      if (!clearing) endPreview();
       readSoon();
     }
   };
@@ -1337,8 +1352,15 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     for (const k of keys) {
       if (!visibleRows().length) return;
       if (isOutAct(k)) {
-        if (k.bundle === keyOnScreen()) await leaveGmailsList([k], null);
-        else leftDone(idsOf(k));
+        if (k.bundle !== keyOnScreen()) {
+          leftDone(idsOf(k));
+          continue;
+        }
+        await leaveGmailsList([k], null);
+        // The bundle's last one: its key now, the copy is gone.
+        const first = held[0];
+        if (first && 'key' in first && first.on === k.id) await pressAgain(held.shift() as HeldKey);
+        endPreview();
         continue;
       }
       if (k.act) {
@@ -1349,6 +1371,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       if (AS_PRESSED.has(k.key)) {
         if (k.bundle !== keyOnScreen()) continue;
         await pressAgain(k);
+        endPreview();
         continue;
       }
       if (k.key === 'ArrowDown' || k.key === 'ArrowUp') {
@@ -1423,7 +1446,9 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     (p) => (held = addPick(held, p)),
     (id, act) => {
       const bundle = keyOnScreen();
-      if (!bundle || !leaveSnapshot(id)) return;
+      const last = lastOnCopy(bundle);
+      if (!bundle || !leaveSnapshot(id, !!last)) return;
+      if (last) previewClear(last, act);
       // Before anything held about other rows: the ticks there are not for it.
       const n = held.findIndex((k) => !isOutAct(k) && !isMove(k));
       held.splice(n < 0 ? held.length : n, 0, { act, id, bundle });

@@ -249,6 +249,10 @@ function copyOf(row: HTMLElement, id: string): HTMLElement {
 export function riseSnapshot() {
   overlay?.classList.add('rise');
 }
+/** Its rows stand still again: they leave now (bundleArchive.ts). */
+export function settleSnapshot() {
+  overlay?.classList.remove('rise');
+}
 
 /**
  * Where the copy goes: the outermost container's left and width (the
@@ -1234,6 +1238,9 @@ export function pickOnSnapshot(id: string | null, act: 'open' | 'tick' | 'star' 
 
 const copyRows = () => [...(overlay?.querySelectorAll<HTMLElement>('tr.zA') ?? [])].filter((r) => !r.dataset.gbLeft);
 
+/** How many rows the copy has left. */
+export const leftOnSnapshot = () => copyRows().length;
+
 /** The conversation the copy's cursor is on. */
 export function snapshotCursor(): string | null {
   const r = copyRows().find((x) => x.classList.contains('btb'));
@@ -1263,18 +1270,18 @@ const left = new Set<string>();
 const places = new Map<string, { row: HTMLElement; at: Element | null; body: Element; end: () => void }>();
 /**
  * The cursor's row leaves the copy, or the row `which` (its own button, whatever is ticked);
- * its id, or null when it can't (rows ticked, its last one, Home's sections).
+ * its id, or null when it can't (rows ticked, its last one unless `lastToo`, Home's sections).
  */
-export function leaveSnapshot(which?: string): string | null {
+export function leaveSnapshot(which?: string, lastToo = false): string | null {
   if (!overlay || overlay.classList.contains('gbh-snap')) return null;
   const rows = copyRows();
   const i = rows.findIndex((r) => (which ? rowId(r) === which : r.classList.contains('btb')));
   const row = rows[i];
   const id = row && rowId(row);
-  if (!row || !id || rows.length < 2 || (!which && rows.some((r) => r.classList.contains('x7')))) return null;
+  if (!row || !id || (rows.length < 2 && !lastToo) || (!which && rows.some((r) => r.classList.contains('x7')))) return null;
   if (row.classList.contains('btb')) {
     row.classList.remove('btb');
-    (rows[i + 1] ?? rows[i - 1])!.classList.add('btb');
+    (rows[i + 1] ?? rows[i - 1])?.classList.add('btb');
   }
   left.add(id);
   row.dataset.gbLeft = '1';
