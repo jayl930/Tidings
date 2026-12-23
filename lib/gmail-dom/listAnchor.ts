@@ -29,6 +29,8 @@ function cursorRow(): HTMLElement | null {
 
 function note(row: HTMLElement | null) {
   anchor = row && shown(row) ? { row, top: row.getBoundingClientRect().top, at: performance.now() } : anchor;
+  // The list's shape as it stands: known for the first open or close at this width too (measured just now anyway).
+  if (row && learning === undefined) learnWrap();
 }
 
 function scroller(row: HTMLElement): HTMLElement | null {
@@ -164,7 +166,10 @@ let learning: ReturnType<typeof setTimeout> | undefined;
 export function keepListAnchor() {
   wrapNow();
   clearTimeout(learning);
-  learning = setTimeout(learnWrap, 500);
+  learning = setTimeout(() => {
+    learning = undefined;
+    learnWrap();
+  }, 500);
   const a = anchor;
   if (!a || !a.row.isConnected || !shown(a.row) || performance.now() - a.at > FRESH_MS) return;
   putBack(a);

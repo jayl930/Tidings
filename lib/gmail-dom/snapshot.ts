@@ -15,6 +15,7 @@ import { activeKey, allKey, inboxRows, scanning, settings } from '../state';
 import { visibleRows } from './selectors';
 import { keepThemeVars } from './themeVars';
 import { dbg } from '../debug';
+import { columnGlide } from './splitGlide';
 import { afterGlide, glideAfter, glideOn, laidOut } from './rowGlide';
 import { signal } from '@preact/signals';
 
@@ -97,8 +98,33 @@ export function noteMainBox() {
  */
 function followMain(root: HTMLElement, frame: Frame) {
   // The first step on the place showSnapshot just read: no second layout (Q199).
+  let along: Animation | null = null;
+  /*
+   * While the panel folds or unfolds the column moves on its own, and the copy
+   * with it by the same motion. Moved here frame by frame it stood still in
+   * between whenever Gmail had the page to itself (Q283).
+   */
+  const goAlong = (a: Animation) => {
+    along = a;
+    const at = (a.effect as KeyframeEffect).getKeyframes().map((k) => new DOMMatrix(k.transform as string).m41);
+    const frames = at.map((x) => ({ translate: `${x}px 0` }));
+    const { duration, easing } = a.effect!.getTiming();
+    const copies = bar ? [root, bar] : [root];
+    for (const el of copies) el.style.translate = '';
+    // Out from under the panel, which no layer of ours in the page's body can go
+    // behind: the copy stands at its end place, cut off there, and what is in it moves.
+    for (const el of at[0]! < 0 ? copies.flatMap((c) => [...c.children]) : copies) {
+      const mine = el.animate(frames, { duration, easing });
+      mine.startTime = a.startTime; // not begun yet: both begin with the next frame
+      if (a.startTime === null) mine.play();
+    }
+    void a.finished.catch(() => {}).then(() => (along = null));
+  };
   const step = (first?: boolean) => {
     if (overlay !== root) return;
+    const glide = columnGlide();
+    if (glide && !along) goAlong(glide);
+    if (along) return void requestAnimationFrame(() => step());
     const m = first === true ? null : document.querySelector<HTMLElement>('div[role="main"]:not(#gb-snap):not(#gb-snap-tb)');
     const r = m?.getBoundingClientRect();
     if (r && r.height > 0) mainLeft = r.left;
