@@ -724,7 +724,8 @@ const OUT_MS = 10000;
  * it for archived there: gone from every bundle, and from the inbox total,
  * until Gmail listed it again.
  */
-const outSinceLabel = (id: string) => wentOut(id, Math.min(OUT_MS, Date.now() - (labelledAt.get(id) ?? 0)));
+// (A row that leaves for its label can start a few ms after the label is noted: Gmail's Labels menu on an open email.)
+const outSinceLabel = (id: string) => wentOut(id, Math.min(OUT_MS, Date.now() - (labelledAt.get(id) ?? 0) - 150));
 function dropGone(rows: { id: string | null }[], key: string) {
   const now = new Set(rows.map((r) => r.id).filter((x): x is string => !!x));
   const gone = [...seenInView].filter((id) => !now.has(id));
