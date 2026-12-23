@@ -13,10 +13,10 @@ await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 't
 const errs = [], says = [];
 
 // fake-view-swap acts once per page load: a page for each way.
-const run = async (name, close) => {
+const run = async (name, close, flags = { 'fake-view-swap': 1 }) => {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errs.push(String(e)));
-  await page.addInitScript(() => { for (const [k, v] of Object.entries({ 'fake-split': 1, 'fake-split-read': 1, 'fake-keep-place': 1, 'fake-more-news': 12, 'fake-narrow-rows': 1, 'fake-nav-closes': 1, 'fake-route-delay': 600, 'fake-view-swap': 1 })) localStorage.setItem(k, String(v)); });
+  await page.addInitScript((flags) => { for (const [k, v] of Object.entries({ 'fake-split': 1, 'fake-split-read': 1, 'fake-keep-place': 1, 'fake-more-news': 12, 'fake-narrow-rows': 1, 'fake-nav-closes': 1, 'fake-route-delay': 600, ...flags })) localStorage.setItem(k, String(v)); }, flags);
   await page.goto('https://mail.google.com/mail/u/0/#inbox');
   await page.evaluate(() => {
     const t = document.createElement('div');
@@ -77,6 +77,12 @@ await run('←, a bundle at once', async (page, pick) => {
   await pick('Work');
 });
 await run('a bundle while reading', (page, pick) => pick('Work'));
+// ↓ ↑ through the bundles with the email still open: the panel unfolds under a copy already up
+// (live 2026-12-23 on 1.0.426, 7 of 7: 25-88ms at the folded panel's edge).
+await run('↓ ↓ ↑ in the panel while reading', async (page) => {
+  await page.evaluate(() => document.querySelector('gmail-bundles-panel').shadowRoot.querySelector('[tabindex="0"]').focus());
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp']) { await page.keyboard.press(key); await page.waitForTimeout(400); }
+}, {});
 for (const s of says) console.log('FAIL', s);
 console.log('errors', JSON.stringify(errs));
 if (errs.length) console.log('FAIL page errors');
