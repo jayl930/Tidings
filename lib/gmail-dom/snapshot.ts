@@ -755,7 +755,7 @@ body.gb-snap tr.zA[data-gb-under] { content-visibility: hidden; }
 #gb-snap tr.zA[data-gb-far] { content-visibility: auto; }
 #gb-snap.rise tr.zA { animation: gb-rise 260ms cubic-bezier(.2,0,0,1) both; }
 ${rise}
-@keyframes gb-back-in { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+@keyframes gb-back-in { from { opacity: 0; translate: 32px 0; } to { opacity: 1; translate: 0 0; } }
 @keyframes gb-make-room { from { transform: translateY(calc(var(--gb-room, 0px) * var(--gb-rooms, 1))); } to { transform: none; } }
 #gb-snap tr.zA[data-gb-back] { animation: gb-back-in ${BACK_IN}ms cubic-bezier(.2,0,0,1) 60ms both; }
 #gb-snap tr.zA[data-gb-room] { animation: gb-make-room ${MAKE_ROOM}ms cubic-bezier(.2,0,0,1) both; }
@@ -1277,7 +1277,8 @@ export function leaveSnapshot(which?: string): string | null {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) end();
   else {
     // As a row leaving Gmail's list (lib/keys/rowOut): it fades aside, the rows below close up in the same motion.
-    fade = row.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(32px)' }], { duration: 170, easing: 'ease', fill: 'forwards' });
+    // Aside on `translate`: `transform` is the glide it can still be in for the row before it (e e: it dropped back a whole row, Q295).
+    fade = row.animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '32px 0' }], { duration: 170, easing: 'ease', fill: 'forwards' });
     glideOn(below.map((r) => [r, -h] as const), MAKE_ROOM, 50);
     // Not once it came back meanwhile (z).
     afterGlide(MAKE_ROOM + 50)(() => row.dataset.gbLeft && end());
@@ -1344,7 +1345,7 @@ export function returnToSnapshot(id: string) {
   const rows = copyRows();
   const h = p.row.getBoundingClientRect().height;
   const easing = 'cubic-bezier(.2,0,0,1)';
-  p.row.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: BACK_IN, delay: 60, easing, fill: 'backwards' });
+  p.row.animate([{ opacity: 0, translate: '32px 0' }, { opacity: 1, translate: '0 0' }], { duration: BACK_IN, delay: 60, easing, fill: 'backwards' });
   glideAfter(rows.slice(rows.indexOf(p.row) + 1).map((r) => [r, h] as const), MAKE_ROOM);
 }
 
@@ -1424,7 +1425,7 @@ export function settleRows(was: Map<string, number>, tag: string) {
   if (kept < (kept + fresh.length) / 2) return;
   const ease = 'cubic-bezier(.2,0,0,1)';
   for (const { r, dy } of moves) r.animate([{ transform: `translateY(${Math.round(dy)}px)` }, { transform: 'none' }], { duration: MAKE_ROOM, easing: ease });
-  for (const r of fresh) r.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: BACK_IN, delay: 60, easing: ease, fill: 'backwards' });
+  for (const r of fresh) r.animate([{ opacity: 0, translate: '32px 0' }, { opacity: 1, translate: '0 0' }], { duration: BACK_IN, delay: 60, easing: ease, fill: 'backwards' });
   dbg(tag, fresh.length, 'new', moves.length, 'moved');
 }
 

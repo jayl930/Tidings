@@ -22,9 +22,9 @@ import { isGoKey } from './goPrefix';
 import { isTypingTarget } from './typing';
 import { afterReplySaved, trackReplyDrafts } from './replyDraft';
 import { holdReaderFocus, installReaderHold } from './readerHold';
-import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, moveOnOnceEmpty, noteListAction, until, untickOnReturn } from './bundleArchive';
+import { archiveBundle, backToCleared, deleteBundle, moveOnFrom, moveOnFromOpen, moveOnOnceEmpty, noteListAction, stayOnBundle, until, untickOnReturn } from './bundleArchive';
 import { toggleViewAll } from './viewAll';
-import { backInWhenGmailAdds, cursorMovingOn, isOut, restoreRows, rowOut, rowsOut, ticksOffFirst } from './rowOut';
+import { backInWhenGmailAdds, bringBackAhead, cursorMovingOn, isOut, onRowsOwedDone, restoreRows, rowOut, rowsOut, rowsOwed, ticksOffFirst } from './rowOut';
 import { afterPaint } from './afterPaint';
 import { archiveInPlace } from './archiveInPlace';
 import { archiveAndGoBack } from './archiveBack';
@@ -308,6 +308,42 @@ function openOnItsWay(): boolean {
   return openAsked > 0;
 }
 
+/**
+ * e or d on one row. The last one left while others are still on their way out clears the
+ * bundle too, and goes on to the next one: e e on a bundle of two stayed on Gmail's empty
+ * list, nothing lit in the panel (QA 2026-12-23, Q296).
+ */
+function oneOut(row: HTMLElement, act: 'e' | 'd', early = false) {
+  const leave = () => rowOut(row, () => {
+    sendPageKey('x', 'KeyX', 88, false, 'active');
+    if (act === 'e') sendPageKey('e', 'KeyE', 69, false, 'active');
+    else sendPageKey('#', 'Digit3', 51, true, 'active');
+  }, true, true, early);
+  if (lastLeft(row)) moveOnOnceEmpty([row], leave);
+  else leave();
+}
+/** In a bundle, and no other row of it stays. */
+const lastLeft = (row: Element) => prefs.peek().autoAdvance && bundles.peek().some((b) => b.key === activeKey.peek() && b.kind !== 'home') && !visibleRows().some((r) => r !== row && !isOut(r));
+
+/**
+ * e again while the row before it is still leaving with Gmail's cursor: the next
+ * row is known, and it leaves at once (rowOut.ts, AHEAD). Not a held key.
+ */
+function archiveAhead(e: KeyboardEvent): boolean {
+  if (e.repeat || waiting.length || !cursorMovingOn() || !keyOn('archiveRow') || !archiveRemovesRow() || emailOpen()) return false;
+  const rows = visibleRows();
+  let i = rows.findIndex((r) => isOut(r) && r.matches(SEL.cursorRow.join(',')));
+  if (i < 0) return false;
+  const list = rows[i]!.parentElement;
+  while (rows[i] && isOut(rows[i]!)) i++;
+  const row = rows[i];
+  if (!row || row.parentElement !== list) return false;
+  noteListAction();
+  dbg('key e → the next row leaves at once, Gmail gets the key when its cursor is there');
+  oneOut(row, 'e', true);
+  return true;
+}
+
 function keyWaitsForCursor(e: KeyboardEvent): boolean {
   if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !e.isTrusted) return false;
   const closes = CLOSES.has(e.key);
@@ -334,6 +370,7 @@ function keyWaitsForCursor(e: KeyboardEvent): boolean {
   if ((isTypingTarget(e) && !pick) || (emailOpen() && !next) || (anyRowChecked() && !pick && !waiting.length) || inTrashOrSpam() || pickerShown()) return false;
   if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return false;
   if (!act && !pick && !next && currentZone() !== 'list') return false;
+  if (e.key === 'e' && !pick && !next && archiveAhead(e)) return true;
   waiting.push({ key: e.key, code: e.code, keyCode: e.keyCode });
   if (e.key === 'l') pickerDue(() => (waiting.length = 0));
   dbg('key', e.key, next ? '→ waits for the next email' : '→ waits for Gmail cursor to move on');
@@ -513,9 +550,16 @@ function tickedOut(what: string) {
  * It slides out now, as on e in the list. Returns whether it did.
  */
 function openRowOut(what: string, keepCursor = false): boolean {
-  if (!splitPane() || !archiveRemovesRow() || inTrashOrSpam() || anyRowChecked() || lastOfBundle()) return false;
+  if (!splitPane() || !archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return false;
   const row = openEmailRow();
   if (!row || isOut(row)) return false;
+  if (lastLeft(row)) {
+    return moveOnFromOpen(row, () => {
+      dbg(what, 'on the last open email → its row slides out, then the next bundle');
+      if (!keepCursor) keepForUndo();
+      rowsOut([row], keepCursor);
+    });
+  }
   dbg(what, 'on the open email → its row slides out');
   if (!keepCursor) {
     keepForUndo();
@@ -812,10 +856,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
         return;
       }
       log(e, 'claimed before Gmail: delete cursor row');
-      rowOut(row as HTMLElement, () => {
-        sendPageKey('x', 'KeyX', 88, false, 'active');
-        sendPageKey('#', 'Digit3', 51, true, 'active');
-      });
+      oneOut(row as HTMLElement, 'd');
       return;
     }
     if (e.key === ' ') {
@@ -925,10 +966,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       }
       claim('archive cursor row');
       // One motion: the row slides out with its tick never showing (lib/keys/rowOut).
-      rowOut(row as HTMLElement, () => {
-        sendPageKey('x', 'KeyX', 88, false, 'active');
-        sendPageKey('e', 'KeyE', 69, false, 'active');
-      });
+      oneOut(row as HTMLElement, 'e');
       return;
     }
 
@@ -1057,6 +1095,16 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     return h ? h.key : keyForHash();
   };
   const isOpening = (k: HeldKey | Pick | Out) => k.act === 'open' || ('key' in k && OPENS.has(k.key));
+  // Moves, ticks and stars since are not what z undoes. (Nor where ← left the cursor: e, ←, z on a copy
+  // undid the e before it in Gmail, another email, QA 2026-12-23, Q293.)
+  const moved = (k: HeldKey | Pick | Out) => isMove(k) || k.act === 'cursor';
+  /** What z is for on the copy: the last to leave it that Gmail doesn't know of yet. -1: none, it is for Gmail. */
+  const heldOut = () => {
+    let at = held.length - 1;
+    while (at >= 0 && (moved(held[at]!) || isOpening(held[at]!) || held[at]!.act === 'tick' || held[at]!.act === 'star' || ('key' in held[at]! && 'xs'.includes((held[at] as HeldKey).key)))) at--;
+    const last = held[at];
+    return last && isOutAct(last) && last.bundle === keyOnScreen() ? at : -1;
+  };
   const onHold = (e: KeyboardEvent) => {
     // ← or Esc after an email was opened on the copy: it need not open (it did, and the panel had the keys).
     if (CLOSES.has(e.key) && snapshotUp() && e.isTrusted && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && held.some(isOpening) && !isTypingTarget(e)) {
@@ -1072,22 +1120,22 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     const undo = e.key === 'z' && !e.shiftKey;
     if (!snapshotUp() || !e.isTrusted || !(HOLD.has(e.key) || undo) || e.ctrlKey || e.metaKey || e.altKey || isGoKey(e) || viewerOpen()) return;
     if (isTypingTarget(e)) return;
-    if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return; // our panel's own keys
+    // Our panel's own keys. z isn't one: e, ← (now in the panel), z undid the e before in Gmail (Q293).
+    if (!undo && e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return;
     if (e.key === 'd' && !e.shiftKey && !keyOn('deleteRow')) return; // Gmail's own d
     const onScreen = keyOnScreen();
-    // z after an e Gmail doesn't know of yet: that one never goes. Moves, ticks and stars since are not what z undoes.
-    let at = held.length - 1;
-    while (at >= 0 && (isMove(held[at]!) || isOpening(held[at]!) || held[at]!.act === 'tick' || held[at]!.act === 'star' || ('key' in held[at]! && 'xs'.includes((held[at] as HeldKey).key)))) at--;
+    // z after an e Gmail doesn't know of yet: that one never goes.
+    const at = undo ? heldOut() : -1;
     const last = held[at];
-    if (undo && !(last && isOutAct(last) && last.bundle === onScreen)) return;
+    if (undo && !last) return;
     seen.add(e);
     e.preventDefault();
     e.stopImmediatePropagation();
     if (undo) {
       // The cursor is on the email back: moves made since are not from there. One opened since: this one opens now, as after any z while reading.
-      const reads = held.slice(at + 1).some(isOpening);
-      held = held.filter((k, i) => i < at || (i > at && !isMove(k) && !isOpening(k)));
-      if (reads) held.push({ act: 'open', id: (last as Out).id });
+      const since = held.slice(at + 1), reads = since.some(isOpening);
+      held = held.filter((k, i) => i < at || (i > at && !moved(k) && !isOpening(k)));
+      if (reads || since.some((k) => k.act === 'cursor')) held.push({ act: reads ? 'open' : 'cursor', id: (last as Out).id });
       for (const id of idsOf(last as Out).reverse()) returnToSnapshot(id);
       if (last!.act === 'label') notePicks((last as Out).id, null);
       return dbg('key z → back on the copy, Gmail was not asked yet');
@@ -1344,10 +1392,12 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   let ticking: { rows: HTMLElement[]; until: number } | null = null;
   // A z still waiting for its Undo goes first: it is for what left before them (Q265).
   setBeforeLeave(() => {
+    if (rowsOwed()) return false;
     const here = keyForHash();
     return (undoWaits || undoing) && held.some((k) => isOutAct(k) && k.bundle === here) ? false : outsGone(here);
   });
-  setOwes((key) => held.some((k) => isOutAct(k) && k.bundle === (key ?? keyForHash())));
+  onRowsOwedDone(readSoon);
+  setOwes((key) => ((key === null || key === keyForHash()) && rowsOwed()) || held.some((k) => isOutAct(k) && k.bundle === (key ?? keyForHash())));
   setBeforeSwap(() => {
     if (!outsGone(keyForHash())) return false;
     if (!ticking) {
@@ -1441,6 +1491,8 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
      * the bundle, as a click does (QA 2026-12-14, D19: they were dropped).
      */
     if (!fillingLabel() && PANEL_MOVES.has(e.key) && e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return;
+    // For what was done on the copy: nothing of Gmail's (a bundle clicked during a fill, an email there, e, ← and z were lost, Q294).
+    if (!inFillMenu && fillingLabel() && snapshotUp() && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && ((e.key === 'z' && heldOut() >= 0) || (CLOSES.has(e.key) && held.some(isOpening)))) return;
     if (fillingLabel() && !swappingLabel()) {
       if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.gbHost !== undefined)) return;
       if (snapshotUp() && HOLD.has(e.key) && !((e.key === 'D' || e.key === 'E') && !e.shiftKey)) return;
@@ -1524,6 +1576,12 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
   };
   const onUndoKey = (e: KeyboardEvent) => {
     if (e.key === 'z' && e.isTrusted && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !isTypingTarget(e)) {
+      stayOnBundle();
+      if (bringBackAhead()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return dbg('key z → the last e had not gone to Gmail yet: its row is back');
+      }
       const come = undoOnItsWay();
       if (undoWaits || leaving || come) {
         e.preventDefault();
@@ -1598,7 +1656,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     if (from) {
       if (!from.isConnected || isOut(from) || from.closest('#gb-snap') || !from.closest('div[role="main"]')) return;
       if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return;
-      if (lastOfBundle()) return moveOnOnceEmpty([from]);
+      if (lastLeft(from)) return moveOnOnceEmpty([from]);
       dbg('row snoozed → row slides out');
       rowsOut([from]);
       return;
@@ -1697,7 +1755,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
       if (!row || isOut(row) || row.closest('#gb-snap') || !row.closest('div[role="main"]')) return;
       noteListAction();
       if (!archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return;
-      if (lastOfBundle()) return moveOnOnceEmpty([row]);
+      if (lastLeft(row)) return moveOnOnceEmpty([row]);
       dbg('row button', btn.classList.contains('brq') ? 'archive' : 'delete', '→ row slides out');
       rowsOut([row]);
       return;
@@ -1804,6 +1862,7 @@ export function installKeyLayer(opts: { toggleKey: string; onToggle: () => void 
     setBeforeSwap(null);
     setBeforeLeave(null);
     setOwes(null);
+    onRowsOwedDone(null);
     stopCopyPick();
     stopStaleFocus();
     stopJumpGlide();

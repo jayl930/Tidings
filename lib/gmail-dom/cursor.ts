@@ -32,7 +32,8 @@ export function stepCursor(dir: 1 | -1, target: 'active' | 'body' = 'body') {
   let n = 1;
   const next = (r: Element | null | undefined) => (dir > 0 ? r?.nextElementSibling : r?.previousElementSibling);
   let r = next(at);
-  while (r?.matches('tr.zA[data-gb-out]')) {
+  // (A row on its way out whose e Gmail still has to get is where the cursor goes: rowOut.ts, AHEAD.)
+  while (r?.matches('tr.zA[data-gb-out]:not([data-gb-out="next"])')) {
     n++;
     r = next(r);
   }

@@ -183,5 +183,10 @@
   "last-soon-after-open": 32,
   "panel-close-up": 19,
   "redraw-midway": 26,
-  "row-out-busy": 17
+  "row-out-busy": 17,
+  "two-out-at-once": 55,
+  "copy-two-out": 17,
+  "two-left": 17,
+  "last-open-out": 20,
+  "clear-panel-still": 15
 }

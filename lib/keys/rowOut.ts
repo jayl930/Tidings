@@ -8,6 +8,7 @@ import { dbg } from '../debug';
 import { sendPageKey } from '../probe/observe';
 import { coverToolbar, coverToolbarPlain, listScroller, listViewTop, noteBackIn } from '../gmail-dom/snapshot';
 import { listHash } from '../gmail-dom/hash';
+import { stillOnList } from '../gmail-dom/nav';
 import { noteRowsOut } from '../gmail-dom/reader';
 import { noteUndoRows, undoOfferedFor, undoRows } from '../gmail-dom/undoOffer';
 import { keepThemeVars } from '../gmail-dom/themeVars';
@@ -18,6 +19,13 @@ import { afterGlide, glideAfter, glideOn, laidOut, redrawn } from '../gmail-dom/
 
 // Attributes, not classes: Gmail rewrites a row's className when it ticks it.
 const OUT = 'data-gb-out';
+/*
+ * OUT's value for a row that leaves ahead of Gmail: e again while Gmail's cursor
+ * is still on the row before it. It waited for the cursor (0.2-0.3s live) and
+ * then left, so two quick e were two moves with a stop in between (live
+ * 2026-12-23, Q291). It leaves at once, and Gmail gets the keys once its cursor is on it.
+ */
+const AHEAD = 'next';
 const GHOST = 'gb-row-ghost';
 const STYLE_ID = 'gmail-bundles-rowout-style';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -71,13 +79,13 @@ div.${GHOST} table { width: 100%; border-collapse: collapse; table-layout: fixed
 const pending = new Set<HTMLElement>();
 /** When each row was sent off. */
 const outSince = new WeakMap<HTMLElement, number>();
-function setOut(r: HTMLElement) {
-  r.setAttribute(OUT, '');
+function setOut(r: HTMLElement, how = '') {
+  r.setAttribute(OUT, how);
   outSince.set(r, performance.now());
 }
 /** A leaving row drawn again goes on leaving: as a new element it was gone at once (Q289). */
 function goOnLeaving(old: HTMLElement, row: HTMLElement) {
-  row.setAttribute(OUT, '');
+  row.setAttribute(OUT, old.getAttribute(OUT) ?? '');
   const since = outSince.get(old);
   if (since === undefined) return;
   outSince.set(row, since);
@@ -155,8 +163,9 @@ function carryReplacements(tbody: Element | null) {
     const gone = new Set(recs.flatMap((rec) => [...rec.removedNodes]).filter((n) => n instanceof HTMLElement && n.matches('tr.zA')));
     if (!gone.size) return;
     // Another list: the last label taken off a bundle's last email, and No label
-    // came up with that email hidden, one short (QA 2026-12-22, Q261).
-    if (listHash() !== carryList) return;
+    // came up with that email hidden, one short (QA 2026-12-22, Q261). The same bundle
+    // searched again meanwhile is no other list: its last row came back for ~0.2s (Q296).
+    if (!stillOnList(carryList)) return;
     if (gone.size > 1) {
       const back = new Set(
         recs.flatMap((rec) => [...rec.addedNodes]).filter((n): n is HTMLElement => n instanceof HTMLElement && n.matches('tr.zA')).map(rowIdOf),
@@ -271,6 +280,8 @@ function plainToolbarWhileOut() {
 
 /** A row sliding out or slid out, that Gmail hasn't taken away yet. */
 export const isOut = (r: Element) => r.hasAttribute(OUT);
+/** Rows on their way out that Gmail has taken from its list already: our counts can still have them for ~0.1s. */
+export const justLeft = () => [...pending].filter((r) => !current(r).isConnected).map(rowIdOf);
 /** Gmail still has a row on its way out ticked: what it is told now is about that one too. */
 const leavingTicked = () => [...pending].some((r) => current(r).isConnected && tickedNow(current(r)));
 /**
@@ -300,7 +311,7 @@ function untilCursorLands(from: HTMLElement, mine: object) {
   const t0 = performance.now();
   const look = () => {
     const at = document.querySelector('div[role="main"]:not(#gb-snap) tr.zA.btb');
-    if ((at && at !== from && !isOut(at)) || performance.now() - t0 > 300) cursorLeaving.delete(mine);
+    if ((at && at !== from && (!isOut(at) || at.getAttribute(OUT) === AHEAD)) || performance.now() - t0 > 300) cursorLeaving.delete(mine);
     else setTimeout(look, 10);
   };
   look();
@@ -357,12 +368,13 @@ function waitFor(done: () => boolean, max: number): Promise<void> {
     poll();
   });
 }
-function queueAct(row: HTMLElement, act: () => void, ticks: boolean) {
-  const others = () => [...pending].some((r) => r !== row && r.isConnected && tickedNow(r));
+function queueAct(row: HTMLElement, act: () => void, ticks: boolean, ready?: () => Promise<boolean>) {
+  const others = () => [...pending].some((r) => r !== row && r !== current(row) && r.isConnected && tickedNow(r));
   queue = queue.then(async () => {
     // The row's leaving on screen first (Q276), and before the ticks are cleared too: a second
     // e ~0.7s after the first moved nothing for 0.5s with Gmail busy (QA 2026-12-23, Q286).
     if (ticks) await painted();
+    if (ready && !(await ready())) return;
     // Nothing of ours to come (a label's row, Gmail at work already): clearing took that row's own tick, and the label went on nothing (Q236).
     if (ticks && others()) {
       sendPageKey('*', 'Digit8', 56, true);
@@ -371,7 +383,7 @@ function queueAct(row: HTMLElement, act: () => void, ticks: boolean) {
     }
     act();
     // The next row's keys go once Gmail has ticked this one (or it is gone).
-    if (ticks) await waitFor(() => tickedNow(row) || !row.isConnected, 300);
+    if (ticks) await waitFor(() => tickedNow(current(row)) || !current(row).isConnected, 300);
   }).catch(() => {});
 }
 
@@ -396,23 +408,45 @@ export function ticksOffFirst(send: () => void): boolean {
   return true;
 }
 
-export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCursor = true) {
+/** Rows sent off ahead of Gmail (AHEAD) that it has not got the keys for, and how to bring each back. */
+const ahead = new Map<HTMLElement, () => void>();
+/** z before Gmail got the last such e: that row comes back, and Gmail is never asked. */
+export function bringBackAhead(): boolean {
+  const last = [...ahead.values()].pop();
+  last?.();
+  return !!last;
+}
+
+/**
+ * Such rows Gmail has not finished with: a bundle clicked meanwhile shows at once, and Gmail goes
+ * there after them. It went first, and the email was back the next time (QA 2026-12-23, Q292).
+ */
+const owedKeys = new Set<HTMLElement>();
+export const rowsOwed = () => owedKeys.size > 0;
+let owedDone: (() => void) | null = null;
+export function onRowsOwedDone(fn: (() => void) | null) {
+  owedDone = fn;
+}
+
+export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCursor = true, early = false) {
   installStyle();
-  noteRowsOut([row]);
-  noteUndoRows([row]);
+  if (!early) {
+    noteRowsOut([row]);
+    noteUndoRows([row]);
+  }
   // Read before anything changes: a read after a change lays the page out again (Q200).
   const r0 = row.getBoundingClientRect();
   // What the row takes in the list: its height and the spacing to the next row.
   const step0 = pitch(row);
   const scrollAt0 = scrollNow();
-  setOut(row);
+  setOut(row, early ? AHEAD : '');
   pending.add(row);
   const tbody = row.parentElement;
   const mine = {};
-  if (moveCursor && row.classList.contains('btb')) {
+  if (early || (moveCursor && row.classList.contains('btb'))) {
     cursorLeaving.add(mine);
     // Never longer than Gmail takes to drop the row.
-    setTimeout(() => cursorLeaving.delete(mine), 1500);
+    setTimeout(() => cursorLeaving.delete(mine), early ? 3000 : 1500);
   }
   plainToolbarWhileOut();
   // Before the observer below, so a redrawn row is known as one when it looks.
@@ -477,10 +511,36 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
   });
   if (tbody) mo.observe(tbody, { childList: true });
   let acted = false;
+  const sent = row;
+  const ready = async () => {
+    const there = () => current(sent).classList.contains('btb');
+    await waitFor(() => finished || there() || !current(sent).isConnected, 1500);
+    if (finished || !ahead.has(sent)) return false;
+    // Its cursor never came: another row must not go for this one.
+    if (!there()) {
+      dbg('row out: Gmail’s cursor did not come, the row is back');
+      ahead.get(sent)!();
+      return false;
+    }
+    ahead.delete(sent);
+    row = current(sent);
+    row.setAttribute(OUT, '');
+    noteRowsOut([row]);
+    noteUndoRows([row]);
+    row.focus({ preventScroll: true });
+    return true;
+  };
   queueAct(row, () => {
     acted = true;
     act();
-  }, ticks);
+  }, ticks, early ? ready : undefined);
+  if (early) {
+    owedKeys.add(sent);
+    void queue.then(() => {
+      owedKeys.delete(sent);
+      if (!owedKeys.size) owedDone?.();
+    });
+  }
   // What the slide needs is read first, then the toolbar's copy goes in, then the
   // rows move: a read after the copy styles the whole page once more (~70ms on
   // every e in a long bundle, live 2026-12-22, Q237).
@@ -503,7 +563,25 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
   slide(() => {
     if (ticks) holdToolbar(row);
   });
+  if (early) {
+    ahead.set(sent, () => {
+      ahead.delete(sent);
+      finished = true;
+      mo.disconnect();
+      cursorLeaving.delete(mine);
+      row = current(sent);
+      pending.delete(row);
+      row.removeAttribute(OUT);
+      row.style.removeProperty('display');
+      // The rows below give the place back in one glide.
+      if (slid) glideOn(share.map(([r, by]) => [r, -by] as const), CLOSE);
+      slid = null;
+      if (!reduced()) row.animate([{ opacity: 0, translate: '32px 0' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: 'cubic-bezier(.2,0,0,1)' });
+    });
+  }
   const close = () => {
+    // Brought back.
+    if (early && finished && !acted) return;
     // Gmail's cursor moves on only once the row's own keys are sent.
     if (!acted) return void setTimeout(close, 20);
     row = current(row);
@@ -737,7 +815,7 @@ export function rowsBackIn(rows: HTMLElement[]) {
       return [r, back.reduce((h, b) => (t > b.top ? h + Math.round(b.height) : h), 0)] as const;
     });
   for (const r of rows) {
-    r.animate([{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 60, easing: ease, fill: 'backwards' });
+    r.animate([{ opacity: 0, translate: '32px 0' }, { opacity: 1, translate: '0 0' }], { duration: 240, delay: 60, easing: ease, fill: 'backwards' });
   }
   glideAfter(room, CLOSE);
   for (const r of rows) {
