@@ -39,6 +39,20 @@ async function run(key, name, count, zAt = 0, sw = {}) {
   await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(900);
   const reading = await look();
+  // The email that left, frame by frame: faded out, it never shows again (Gmail keeps it in the pane a moment longer, Q305).
+  await page.evaluate((id) => {
+    const strength = (el) => { let o = 1; for (let n = el; n?.nodeType === 1; n = n.parentElement) o *= +getComputedStyle(n).opacity; return o; };
+    let faded = false;
+    window.__again = [];
+    const look = () => {
+      const h = [...document.querySelectorAll('div[role=main] h2.hP')].find((h) => h.dataset.threadPermId === id && h.checkVisibility());
+      const o = h ? strength(h) : 0;
+      if (h && o < 0.05) faded = true;
+      if (faded && o > 0.05) window.__again.push(+o.toFixed(2));
+      window.__look = requestAnimationFrame(look);
+    };
+    look();
+  }, reading.open);
   for (let i = 0; i < count; i++) {
     if (i) await page.waitForTimeout(900);
     await page.keyboard.press(key);
@@ -61,6 +75,8 @@ async function run(key, name, count, zAt = 0, sw = {}) {
   if (!now.lit || now.lit.includes(name)) fails.push(`${tag}: no next bundle, lit ${now.lit}`);
   if (!now.ids.length || now.ids.some((id) => was.ids.includes(id))) fails.push(`${tag}: the list shows ${now.ids}`);
   if (now.open) fails.push(`${tag}: ${now.open} is still open`);
+  const again = await page.evaluate(() => (cancelAnimationFrame(window.__look), window.__again));
+  if (count === 1 && again.length) fails.push(`${tag}: the email that left showed again, ${again.length} frames, ${again.slice(0, 4)}`);
   await page.keyboard.press('z');
   await page.waitForTimeout(2500);
   const back = await look();
@@ -68,7 +84,7 @@ async function run(key, name, count, zAt = 0, sw = {}) {
   if (!back.lit?.includes(name) || !back.ids.includes(was.ids.at(-1))) fails.push(`${tag}: z did not go back, lit ${back.lit}, ${back.ids}`);
   await ctx.close();
 }
-await Promise.all([run('e', 'Receipts', 1), run('d', 'Receipts', 1), run('e', 'Work', 2), run('e', 'Receipts', 1, 1000, { 'fake-undo-offer-ms': 1500 })]);
+await Promise.all([run('e', 'Receipts', 1), run('d', 'Receipts', 1), run('e', 'Work', 2), run('e', 'Receipts', 1, 1000, { 'fake-undo-offer-ms': 1500 }), run('e', 'Receipts', 1, 0, { 'fake-split-read': '', 'fake-nav-closes': 70, 'fake-undo-offer-ms': 300 })]);
 if (errs.length) fails.push(...errs);
 console.log(fails.length ? `FAIL\n${fails.join('\n')}` : 'PASS');
 process.exit(fails.length ? 1 : 0);

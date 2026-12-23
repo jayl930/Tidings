@@ -1789,7 +1789,7 @@ export function watchGmail(onChange?: () => void): () => void {
     // next one: over the new bundle's pane for 1.2s (live 2026-12-22, Q257).
     // (Not for the same list searched again: that is z, with a copy of the email coming back.)
     if (normHash(listHash(to)) === normHash(listHash())) return;
-    stopStep();
+    stopStep(true);
     if (paneFrozen()) unfreezePane();
   });
   setNavHooks({

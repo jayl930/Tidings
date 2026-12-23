@@ -87,17 +87,32 @@ export function swapping(): boolean {
   return swap !== null;
 }
 
-/** The email is being closed: stop waiting for the next one. */
-export function stopStep() {
-  endSwap();
+/** The email is being closed: stop waiting for the next one. `leaving`: for another list. */
+export function stopStep(leaving = false) {
+  endSwap(false, leaving);
 }
 
-function endSwap(late = false) {
+/*
+ * On to another list, Gmail keeps the email that has faded out in its pane for ~50-70ms more:
+ * it flashed back at full strength (last email of a bundle, e: live 2026-12-23, 3 of 3, Q305).
+ * It stays faded until the pane is gone or shows another one.
+ */
+function fadedTillGone(pane: HTMLElement, from: string | null, out: Animation[]) {
+  const until = performance.now() + 1500;
+  const look = () => {
+    if (swap || shownEmail(pane) !== from || !pane.checkVisibility() || performance.now() > until) return out.forEach((a) => a.cancel());
+    requestAnimationFrame(look);
+  };
+  look();
+}
+
+function endSwap(late = false, leaving = false) {
   if (!swap) return;
   const { pane, from, out } = swap;
   swap.stop();
-  out?.forEach((a) => a.cancel());
   swap = null;
+  if (leaving && out) fadedTillGone(pane, from, out);
+  else out?.forEach((a) => a.cancel());
   releaseShown();
   // No other email came: the one on screen comes back softly, no pop.
   if (late && out && shownEmail(pane) === from) moveEmail(pane, [{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
