@@ -44,10 +44,11 @@ function installStyle() {
   const st = document.createElement('style');
   st.id = STYLE_ID;
   const rise = Array.from({ length: 12 }, (_, i) => `body.${IN} div[role="main"]:not(#gb-snap) tr.zA:nth-child(${i + 1}){animation-delay:${i * 22}ms}`).join('\n');
+  // No !important on the rows' opacity: their fade would stand still while Gmail is busy (rowOut.ts, Q285).
   st.textContent = `
 body.${OUT} div[role="main"]:not(#gb-snap) tr.zA {
   transition: opacity 160ms ease, transform 240ms cubic-bezier(.3,0,.8,.15);
-  opacity: 0 !important; transform: translateX(32px);
+  opacity: 0; transform: translateX(32px);
   pointer-events: none;
 }
 /* Gmail's ticks and blue selection never show: the rows just go: one motion, not select-then-act. */
@@ -55,10 +56,12 @@ body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA [role="checkbo
 body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA.x7, body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA.x7 > td, body:is(.${OUT}, .${UNTICK}) div[role="main"]:not(#gb-snap) tr.zA.x7::after { background: transparent !important; }
 /* A bundle cleared while its rows are still the snapshot (the key came before Gmail's list): the copy goes the same way. */
 body.${OUT} #gb-snap tr.zA {
-  transition: opacity 160ms ease, transform 240ms cubic-bezier(.3,0,.8,.15);
-  opacity: 0 !important; transform: translateX(32px);
+  /* Its rows carry an opacity of their own (snapshot.ts): only an animation goes over that and still runs beside a busy page. */
+  animation: gb-arch-fade 160ms ease forwards, gb-arch-aside 240ms cubic-bezier(.3,0,.8,.15) forwards;
 }
-${Array.from({ length: 12 }, (_, i) => `body.${OUT} #gb-snap tr.zA:nth-child(${i + 1}){transition-delay:${i * 28}ms}`).join('\n')}
+@keyframes gb-arch-fade { to { opacity: 0; } }
+@keyframes gb-arch-aside { to { transform: translateX(32px); } }
+${Array.from({ length: 12 }, (_, i) => `body.${OUT} #gb-snap tr.zA:nth-child(${i + 1}){animation-delay:${i * 28}ms}`).join('\n')}
 body.${OUT} div[role="main"]:not(#gb-snap) td.TC,
 body.${OUT} [gh="tm"] > * { opacity: 0 !important; transition: opacity 120ms ease; }
 body.${IN} [gh="tm"] > * { transition: opacity 200ms ease; }

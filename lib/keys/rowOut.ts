@@ -14,7 +14,7 @@ import { keepThemeVars } from '../gmail-dom/themeVars';
 import { isTicked, lookUnticked } from '../gmail-dom/quietTick';
 import { pressBox, stepCursor } from '../gmail-dom/cursor';
 import { painted } from './afterPaint';
-import { afterGlide, glideAfter, glideOn, laidOut } from '../gmail-dom/rowGlide';
+import { afterGlide, glideAfter, glideOn, laidOut, redrawn } from '../gmail-dom/rowGlide';
 
 // Attributes, not classes: Gmail rewrites a row's className when it ticks it.
 const OUT = 'data-gb-out';
@@ -22,6 +22,8 @@ const GHOST = 'gb-row-ghost';
 const STYLE_ID = 'gmail-bundles-rowout-style';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FADE = 170;
+const LEAVE_FADE = { ms: 160, easing: 'ease' };
+const LEAVE_SLIDE = { ms: 240, easing: 'cubic-bezier(.3,0,.8,.15)' };
 const CLOSE = 200;
 /*
  * The rows below start closing up while the row is still fading, so leaving
@@ -48,9 +50,15 @@ function installStyle() {
    * had the glide's transition only, so it vanished in one frame, and the end
    * of that glide moved it a row up (live 2026-12-22, QA Q148).
    */
-  const LEAVE = 'opacity 160ms ease, translate 240ms cubic-bezier(.3,0,.8,.15)';
+  /*
+   * No !important on the opacity: the browser runs such a fade on the page's
+   * own thread. While Gmail had that to itself (~0.1s after e) the fade stood
+   * still and the row slid out at full strength over the next one's text (QA
+   * 2026-12-23, Q285). The id in the selector is weight enough.
+   */
+  const LEAVE = `opacity ${LEAVE_FADE.ms}ms ${LEAVE_FADE.easing}, translate ${LEAVE_SLIDE.ms}ms ${LEAVE_SLIDE.easing}`;
   st.textContent = `
-${R} { opacity: 0 !important; translate: 32px 0; pointer-events: none; transition: ${LEAVE} !important; }
+${R} { opacity: 0; translate: 32px 0; pointer-events: none; transition: ${LEAVE} !important; }
 ${R}, ${R} > td, ${R}::after { background: transparent !important; box-shadow: none !important; }
 ${R} [role="checkbox"][aria-checked="true"] { visibility: hidden !important; }
 div.${GHOST} { position: fixed; z-index: 5; pointer-events: none; overflow: hidden;
@@ -61,6 +69,26 @@ div.${GHOST} table { width: 100%; border-collapse: collapse; table-layout: fixed
 }
 
 const pending = new Set<HTMLElement>();
+/** When each row was sent off. */
+const outSince = new WeakMap<HTMLElement, number>();
+function setOut(r: HTMLElement) {
+  r.setAttribute(OUT, '');
+  outSince.set(r, performance.now());
+}
+/** A leaving row drawn again goes on leaving: as a new element it was gone at once (Q289). */
+function goOnLeaving(old: HTMLElement, row: HTMLElement) {
+  row.setAttribute(OUT, '');
+  const since = outSince.get(old);
+  if (since === undefined) return;
+  outSince.set(row, since);
+  const t = performance.now() - since;
+  if (reduced() || t >= LEAVE_SLIDE.ms) return;
+  const on = (frames: Keyframe[], { ms, easing }: { ms: number; easing: string }) => {
+    if (t < ms) row.animate(frames, { duration: ms, easing }).currentTime = t;
+  };
+  on([{ opacity: 1 }, { opacity: 0 }], LEAVE_FADE);
+  on([{ translate: '0 0' }, { translate: '32px 0' }], LEAVE_SLIDE);
+}
 const rowIdOf = (r: Element) => r.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ?? null;
 
 /*
@@ -95,7 +123,10 @@ function pitch(row: HTMLElement): number {
 function endPull(row: HTMLElement, h: number): number {
   const s = listScroller();
   if (!s || !s.contains(row)) return 0;
-  return Math.max(0, Math.min(h, Math.round(s.scrollTop - (s.scrollHeight - s.clientHeight - h))));
+  // Never more than it is scrolled: a list longer than its box by less than a row, not scrolled at all, had
+  // its upper rows come down and jump back (QA 2026-12-23, Q287).
+  const left = Math.max(0, s.scrollHeight - s.clientHeight - h);
+  return Math.max(0, Math.min(h, Math.round(s.scrollTop - left)));
 }
 const scrollNow = () => listScroller()?.scrollTop ?? 0;
 const shownRows = (tbody: Element | null, but: HTMLElement[]) =>
@@ -132,13 +163,17 @@ function carryReplacements(tbody: Element | null) {
       );
       if (![...pending].some((p) => gone.has(p) && !back.has(rowIdOf(p)))) return;
     }
+    const goneById = new Map([...gone].filter((r): r is HTMLElement => r instanceof HTMLElement && !r.isConnected).map((r) => [rowIdOf(r), r]));
     for (const rec of recs) {
       for (const n of rec.addedNodes) {
         if (!(n instanceof HTMLElement) || !n.matches('tr.zA') || pending.has(n)) continue;
         const id = rowIdOf(n);
-        const old = id ? [...pending].find((p) => gone.has(p) && !p.isConnected && rowIdOf(p) === id) : undefined;
-        if (!old) continue;
-        n.setAttribute(OUT, '');
+        const was = id ? goneById.get(id) : undefined;
+        if (!was || was === n) continue;
+        redrawn([[was, n]]);
+        if (!pending.has(was)) continue;
+        const old = was;
+        goOnLeaving(old, n);
         if (old.style.display === 'none') n.style.setProperty('display', 'none');
         pending.delete(old);
         pending.add(n);
@@ -325,14 +360,15 @@ function waitFor(done: () => boolean, max: number): Promise<void> {
 function queueAct(row: HTMLElement, act: () => void, ticks: boolean) {
   const others = () => [...pending].some((r) => r !== row && r.isConnected && tickedNow(r));
   queue = queue.then(async () => {
+    // The row's leaving on screen first (Q276), and before the ticks are cleared too: a second
+    // e ~0.7s after the first moved nothing for 0.5s with Gmail busy (QA 2026-12-23, Q286).
+    if (ticks) await painted();
     // Nothing of ours to come (a label's row, Gmail at work already): clearing took that row's own tick, and the label went on nothing (Q236).
     if (ticks && others()) {
       sendPageKey('*', 'Digit8', 56, true);
       sendPageKey('n', 'KeyN', 78);
       await waitFor(() => !others(), 600);
     }
-    // The row's leaving on screen first (Q276).
-    if (ticks) await painted();
     act();
     // The next row's keys go once Gmail has ticked this one (or it is gone).
     if (ticks) await waitFor(() => tickedNow(row) || !row.isConnected, 300);
@@ -369,7 +405,7 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
   // What the row takes in the list: its height and the spacing to the next row.
   const step0 = pitch(row);
   const scrollAt0 = scrollNow();
-  row.setAttribute(OUT, '');
+  setOut(row);
   pending.add(row);
   const tbody = row.parentElement;
   const mine = {};
@@ -562,7 +598,7 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
   noteUndoRows(rows);
   let lastScroll = scrollNow();
   for (const r of rows) {
-    r.setAttribute(OUT, '');
+    setOut(r);
     pending.add(r);
   }
   plainToolbarWhileOut();
@@ -609,6 +645,13 @@ export function rowsOut(rows: HTMLElement[], keepCursor = false) {
         if (h === undefined) continue;
         heights.delete(n as HTMLElement);
         const top = topOf.get(n as HTMLElement) ?? 0;
+        // Drawn again, not gone: still in the layout.
+        const again = replaced.get(n as HTMLElement);
+        if (again) {
+          heights.set(again, h);
+          topOf.set(again, top);
+          continue;
+        }
         const sc = scrollNow();
         const pulled = Math.max(0, lastScroll - sc);
         lastScroll = sc;

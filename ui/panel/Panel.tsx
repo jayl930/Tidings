@@ -2,7 +2,7 @@ import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { batch, useSignal, useSignalEffect } from '@preact/signals';
 import type { Bundle } from '../../lib/bundles/group';
-import { endPreview, go, goBundle, pendingKey, previewBundle, searchHash } from '../../lib/gmail-dom/nav';
+import { askedElsewhere, endPreview, go, goBundle, pendingKey, previewBundle, searchHash } from '../../lib/gmail-dom/nav';
 import { openCompose } from '../../lib/gmail-dom/compose';
 import { focusGmailList } from '../../lib/keys/controller';
 import { afterReplySaved } from '../../lib/keys/replyDraft';
@@ -75,6 +75,13 @@ function openNow(b: Bundle, cursorNow: () => string | null) {
       settleTimer = setTimeout(check, 250);
       return;
     }
+    /*
+     * We went on ourselves: e on the bundle's last email within ~3s of picking
+     * it. The highlight follows a moment after, and a look right in between, as
+     * after a busy moment of Gmail's, took Gmail back to the emptied bundle
+     * ("No messages matched", nothing lit; QA 2026-12-23, Q288).
+     */
+    if (askedElsewhere(hash)) return done();
     if (++tries > 3) return done();
     dbg('settle: Gmail is on', k, '→ back to', b.key);
     landedAt = 0;
@@ -447,6 +454,8 @@ export function Panel() {
   const prevPins = useRef('');
   const lastTops = useRef(new Map<string, number>());
   const lastSeps = useRef<number[]>([]);
+  const lastScroll = useRef(0);
+  const glides = useRef(new WeakMap<HTMLElement, Animation>());
   useLayoutEffect(() => {
     const keys = list.map((b) => b.key);
     const prev = prevKeys.current;
@@ -462,12 +471,29 @@ export function Panel() {
     const seps = [...box.querySelectorAll<HTMLElement>('.sep')];
     lastTops.current = new Map(keys.flatMap((k, i) => (els[i] ? [[k, els[i]!.offsetTop] as [string, number]] : [])));
     lastSeps.current = seps.map((el) => el.offsetTop);
-    if (prev.length !== keys.length || (prev.join('\n') === keys.join('\n') && !pinsMoved)) return;
-    if (!keys.every((k) => prev.includes(k))) return; // rows came or went: not a re-sort
+    const scrolled = lastScroll.current;
+    lastScroll.current = box.scrollTop;
+    if (!prev.length || snap || (prev.join('\n') === keys.join('\n') && !pinsMoved)) return;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     if (els.some((el) => !el)) return;
-    const slide = (el: HTMLElement, d: number) =>
-      d && el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,0,0,1)' });
+    /*
+     * A re-sort, or bundles that came or went: each row glides from where it
+     * showed to its new place, by a motion the browser runs beside a busy
+     * page. Below one just archived they wait until it has faded (panel.css).
+     */
+    const sorted = prev.length === keys.length && keys.every((k) => prev.includes(k));
+    const wait = !sorted && ghost ? 200 : 0;
+    // A shorter list at its scroll's end: the browser pulled it back.
+    const pulled = sorted ? 0 : Math.max(0, scrolled - box.scrollTop);
+    const slide = (el: HTMLElement, by: number) => {
+      const d = by - pulled;
+      if (!d) return;
+      const going = glides.current.get(el);
+      const at = going?.playState === 'running' ? new DOMMatrix(getComputedStyle(el).transform).m42 : 0;
+      const to = el.animate([{ transform: `translateY(${d + at}px)` }, { transform: 'none' }], { duration: wait ? 250 : 220, delay: wait, easing: 'cubic-bezier(.2,0,0,1)', fill: 'backwards' });
+      glides.current.set(el, to);
+      going?.cancel();
+    };
     keys.forEach((k, i) => {
       const from = was.get(k);
       if (from !== undefined) slide(els[i]!, from - els[i]!.offsetTop);
@@ -515,6 +541,7 @@ export function Panel() {
         aria-label="Bundles"
         aria-activedescendant={cursor.value ? `gb-${cursor.value}` : undefined}
         onKeyDown={onKeyDown}
+        onScroll={(e) => (lastScroll.current = e.currentTarget.scrollTop)}
         onMouseDown={(e) => {
           // A click goes to Gmail's list: the press alone must not focus the
           // panel and show the keyboard highlight until release (QA D3).
