@@ -31,6 +31,9 @@ export interface Setup {
   lateMs?: number;
   /** The address the page is signed in with, as its account button says. The page never says when left out. */
   account?: string;
+  /** Labels no conversation has, and those among all of them that Gmail's label menu only shows when they are searched for. */
+  labels?: string[];
+  tucked?: string[];
 }
 
 declare global {
@@ -70,6 +73,8 @@ window.setTimeout(() => {
   const gmail = new FakePage(clock, rng(setup.seed ?? 1), { ...NO_QUIRKS, ...setup.quirks }, DEFAULT_GROUPING, setup.page ?? 0, document, tab);
   gmail.split = !!setup.split;
   gmail.account = setup.account ?? null;
+  gmail.labels.push(...(setup.labels ?? []));
+  for (const label of setup.tucked ?? []) gmail.tucked.add(label);
   for (const f of setup.mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
