@@ -1,0 +1,37 @@
+/**
+ * A change is taken back with the Undo Gmail's notice offers for it: only
+ * the one offer that was seen to come for that command. (An offer is known
+ * only while it is on show and nothing else was told Gmail since:
+ * `hear`, at this very look, and `tell`, both in ../answers.ts.) Asked for
+ * before Gmail's notice for that command is up, it is waited for, for as
+ * long as that notice may still come.
+ */
+import { inverse } from '../../core/ops';
+import type { Where } from '../dom';
+import { tap } from '../press';
+import { refused, type Tools } from './way';
+
+/** The command `of` is to be taken back, as the command `cmd`. */
+export interface Undo {
+  type: 'undo';
+  cmd: number;
+  of: number;
+}
+
+/** The request is taken one step further, as things stand at this look. */
+export function undoing(job: Undo, w: Where, { loop, inbox, ticks, answers }: Tools): void {
+  const o = answers.offered();
+  if (!o || o.cmd !== job.of) {
+    // Gmail's notice for that change may still be on its way, and its Undo with it (z is often pressed before
+    // the notice is up): it is waited for. Once the time for it is up the change is no longer among those
+    // told, and that is looked at here again. Where the user takes Gmail meanwhile is told as ever.
+    if (answers.unheard()?.cmd === job.of) return loop.track(w);
+    return loop.over(refused(job));
+  }
+  tap(o.link);
+  // (Rows that were ticked for the change can come back ticked.)
+  if (o.ids.length > 1) ticks.owe(o.ids);
+  const back = inverse(o.op);
+  if (back.type === 'inbox') inbox.comingBack(o.ids);
+  answers.tell(job.cmd, back, o.ids, true);
+}
