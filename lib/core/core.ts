@@ -258,6 +258,11 @@ export class Core {
     this.sortDue = true;
   }
 
+  /** That read is still to come. (So it is before the inbox was read for the first time.) */
+  get resorting(): boolean {
+    return this.sortDue;
+  }
+
   /** The list Gmail has on show as it stands, loaded with `stamp` a while ago (see Mail.observe). */
   observed(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean): void {
     this.change(() => this.commands.evidence(this.mail.observe(list, stamp, rows, complete)));

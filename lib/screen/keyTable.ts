@@ -50,6 +50,9 @@
  * - The keys with the panel: down and j, up and k bring the next bundle
  *   and the one before on screen, Home and End the first and the last;
  *   the right arrow, Enter and Esc hand the keys back to the list.
+ * - r in the panel is ours: the inbox is read afresh and the bundles, which
+ *   keep their order while mail comes and goes, are sorted by it. Anywhere
+ *   else r is Gmail's key for a reply.
  * - \ folds the panel to its rail and unfolds it, wherever the panel is on
  *   show, and once however long it is held down.
  * - An email asked for and not up yet: only our own keys do anything.
@@ -93,6 +96,8 @@ export interface Hands {
   beside(): boolean;
   /** The panel folds to its rail, or unfolds. */
   fold(): void;
+  /** The inbox is read afresh, and the bundles are sorted by what is in them then. */
+  refresh(): void;
 }
 
 export interface KeyEntry {
@@ -154,6 +159,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['Home'], in: ['panel'], shift: 'any', repeat: true, what: 'the first of the panel', does: (h) => h.core.step(-Infinity) },
   { keys: ['End'], in: ['panel'], shift: 'any', repeat: true, what: 'the last of the panel', does: (h) => h.core.step(Infinity) },
   { keys: ['ArrowRight', 'Enter', 'Escape'], in: ['panel'], shift: 'any', repeat: true, what: 'hands the keys back to the list', does: (h) => h.core.zone('list') },
+  { keys: ['r'], in: ['panel'], off: 'refresh', what: 'reads the inbox afresh and sorts the bundles by it', does: (h) => h.refresh() },
   { keys: ['\\'], in: ['panel', ...MAIL, 'gmail'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
 ];
 

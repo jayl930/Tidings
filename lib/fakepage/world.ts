@@ -190,7 +190,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     w.prefs = { ...w.prefs, ...change };
     w.screen?.update();
   };
-  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { prefs: () => w.prefs, prefsKnown: () => true, setPrefs });
+  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh() }, { prefs: () => w.prefs, prefsKnown: () => true, setPrefs });
   return w;
 }
 

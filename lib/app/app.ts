@@ -20,7 +20,7 @@
 import { Core } from '../core/core';
 import type { PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
-import { panelOf, stageOf } from '../engine/column';
+import { panelOf, refreshSpot, stageOf } from '../engine/column';
 import { accountOf, accountSlot } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
@@ -53,6 +53,12 @@ export interface Setup {
 
 /** The screen of someone who never set anything, and whose changes are kept nowhere. */
 export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true, setPrefs: () => {} };
+
+/** What the user asks for on the screen that is not the screen's own to do. */
+export interface Asks {
+  /** The inbox is read afresh. */
+  refresh(): void;
+}
 
 export interface Screen {
   /** The screen is made to show how things stand now. */
@@ -108,7 +114,7 @@ export const unreadIn = (title: string): string => /\(([\d.,\s]+)\)/.exec(title)
  * so that it has heard of a change of address before the screen goes by
  * it. Whoever knows of a change in what the user set calls `update`.
  */
-export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setup = PLAIN_SETUP): Screen {
+export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks, setup: Setup = PLAIN_SETUP): Screen {
   const doc = env.doc;
   let on = true;
   /** Inside `during`: the screen is drawn when it is over. */
@@ -124,6 +130,15 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
     update();
   };
   const around = new Around(core, { goHome: () => engine.goHome(), fold: toggle });
+  /** The user asked for the inbox to be read afresh, and it is not in yet: where the sign of it stands. */
+  let reading: { x: number; y: number } | null = null;
+  const refresh = (): void => {
+    const home = engine.homeView();
+    reading ??= home && refreshSpot(home);
+    core.resort();
+    asks.refresh();
+    redraw();
+  };
   /** What the panel and the header were last drawn for, apart from the core: what is on show, the rail, the theme. */
   let drawn = '';
   const stage = new Stage(
@@ -157,7 +172,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
     const look = `${mode}|${stage.rail}|${stage.dark}`;
     if (stale || fresh || look !== drawn) {
       drawn = look;
-      around.render(mode, stage.rail, stage.dark);
+      if (!core.resorting) reading = null;
+      around.render(mode, stage.rail, stage.dark, reading);
     }
     if (!stale) return;
     stale = false;
@@ -186,6 +202,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
     core,
     beside: () => stage.sideBySide,
     fold: toggle,
+    refresh,
   };
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
   // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
@@ -339,7 +356,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
   const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled)];
   engine.start();
-  screen = startScreen(env, core, engine, stored);
+  screen = startScreen(env, core, engine, { refresh: () => runner.refresh() }, stored);
   who();
   runner.refresh();
   every();

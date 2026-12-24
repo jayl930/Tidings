@@ -16,6 +16,7 @@ import { INBOX, NO_LABEL, type ViewKey } from '../core/types';
 import type { Places, Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
 import { Panel } from '../widgets/panel';
+import { Spinner } from '../widgets/spinner';
 
 /** What a click in the panel asks for that is not the core's to do. */
 export interface PanelSource {
@@ -47,6 +48,7 @@ export function shownBundle(core: Core): BundleInfo {
 export class Around {
   private panel: Panel | null = null;
   private header: Header | null = null;
+  private spinner: Spinner | null = null;
   private places: Places | null = null;
 
   constructor(
@@ -61,6 +63,7 @@ export class Around {
     this.places = places;
     this.panel = new Panel(places.panel, { pick: (key) => this.pick(key), fold: () => this.does.fold() });
     this.header = new Header(places.head);
+    this.spinner = new Spinner(places.band);
     return true;
   }
 
@@ -72,21 +75,25 @@ export class Around {
   /**
    * `mode`: what is on show. While it is a view of Gmail's own, or nothing
    * of ours yet, no bundle is marked as the one on screen. `rail`: the
-   * panel stands folded. `dark`: Gmail is in a dark theme.
+   * panel stands folded. `dark`: Gmail is in a dark theme. `reading`: where
+   * the sign stands that the inbox is read because the user asked for it.
+   * Null: it is not.
    */
-  render(mode: Mode, rail: boolean, dark: boolean): void {
+  render(mode: Mode, rail: boolean, dark: boolean, reading: { x: number; y: number } | null = null): void {
     if (!this.panel || !this.header) return;
     const ours = mode !== 'native' && mode !== 'boot';
     const v = this.core.view;
     this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
+    this.spinner?.render({ at: reading, dark });
   }
 
   /** Nothing of ours stays in the places. */
   stop(): void {
     this.panel?.stop();
     this.header?.stop();
-    this.panel = this.header = null;
+    this.spinner?.stop();
+    this.panel = this.header = this.spinner = null;
     this.places = null;
   }
 }

@@ -1225,6 +1225,36 @@ describe('the panel of bundles', () => {
     });
   });
 
+  it('r with the keys in the panel reads the inbox afresh and sorts the bundles by it, with a sign until it is in', () => {
+    const w = up(MAILS);
+    const sign = (): Element | null => host(w).querySelector('.tidings-band > *');
+    // Gmail's Refresh button has its place in Gmail's toolbar, 62px from the left of Gmail's column.
+    const button = w.app.engine.homeView()!.querySelector<HTMLElement>('[act="20"]')!;
+    button.getBoundingClientRect = () => ({ left: 122, width: 20 }) as DOMRect;
+    column(w).getBoundingClientRect = () => ({ left: 70 }) as DOMRect;
+    click(w, bundleRow(w, WORK));
+    key(w, 'e');
+    key(w, 'e');
+    w.sched.advance(20_000);
+    // The bundles stay in their order as their mail goes, whatever Gmail's list is brought up to date by.
+    expect([panel(w), sign()]).toEqual(['Inbox:4 [Work:1] News:2 None:1', null]);
+    // In the list it is a key of Gmail's list, which is not on show.
+    expect(key(w, 'r')).toBe(false);
+    w.sched.advance(5000);
+    expect(panel(w)).toBe('Inbox:4 [Work:1] News:2 None:1');
+    key(w, 'ArrowLeft');
+    expect(key(w, 'r')).toBe(false);
+    const spinner = sign() as HTMLElement;
+    expect([spinner.style.left, spinner.style.top, !!spinner.shadowRoot!.querySelector('.spin')]).toEqual(['62px', '19px', true]);
+    expect(panel(w)).toBe('Inbox:4 [Work:1] News:2 None:1');
+    // Again while it is being read: it is the same sign, which goes on turning.
+    key(w, 'r');
+    expect(sign()).toBe(spinner);
+    w.sched.advance(10_000);
+    expect([panel(w), panelHasKeys(w), sign()]).toEqual(['Inbox:4 News:2 [Work:1] None:1', true, null]);
+    w.dispose();
+  });
+
   it('is as wide as the user set it, also when that changes while the tab is open', () => {
     const w = up(MAILS, { prefs: { width: 300 } });
     const width = () => doc(w).documentElement.style.getPropertyValue('--tidings-panel-w');
