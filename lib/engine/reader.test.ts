@@ -1,0 +1,178 @@
+/**
+ * Gmail's reader beside our list: which rules it is laid out by and when
+ * they hold, and where its buttons and label chips are put for the sizes
+ * things have. The page has no layout here: a small one is made of the
+ * same rules. In a real browser, against the structure in use:
+ * e2e/v2-parity.mjs.
+ */
+import { Window } from 'happy-dom';
+import { describe, expect, it } from 'vitest';
+import { setStage, STAGE } from './column';
+import { installReader, lineUp, readerCss, ReaderFit, removeReader } from './reader';
+
+const RULES = [...readerCss().replace(/@keyframes[^\n]*\n/, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector!.trim(), body: body!.trim() }));
+const body = (part: string): string => RULES.filter((r) => r.selector.includes(part)).map((r) => r.body).join(' ');
+
+const CARD = { left: 500, top: 64, right: 1200 };
+
+/** Gmail's column with an email of `lines` lines of subject and chips as wide as given; `icons`: where Gmail's own icons end. */
+function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?: number; buttons?: boolean } = {}) {
+  const doc = new Window().document as unknown as Document;
+  const { lines = 1, chips = [60], icons = [1130, 1168], scrolled = 0, buttons = true } = o;
+  const email = (n: number) => `<div class="ha"><h2 class="hP">Subject ${n}</h2>${chips.length ? `<div>${chips.map(() => '<div class="ahR"><span><i class="hN">Label</i></span></div>').join('')}</div>` : ''}</div>${icons.map(() => '<b aria-label="Icon"></b>').join('')}`;
+  doc.body.innerHTML = `<div class="nH bkK"><div class="nH"><div class="aeH"><div class="G-atb"><div gh="mtb"><div class="G-tF"><div class="G-Ni"><div class="T-I" act="19"></div></div><div class="G-Ni acts"><div class="T-I" act="7"></div></div></div></div></div></div><div class="Tm"><div role="main">${email(1)}</div></div></div></div>`;
+  const q = (s: string): HTMLElement => doc.querySelector<HTMLElement>(s)!;
+  const px = (el: HTMLElement, name: string, or: number): number => parseFloat(el.style.getPropertyValue(name) || String(or));
+  const state = { buttons, lines, told: null as (() => void) | null };
+  const rect = (left: number, top: number, width: number, height: number): DOMRect => ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
+  const proto = doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+  proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+    const bar = q('.aeH');
+    // The buttons: 300 wide, the last one's box ending 20 short of the toolbar's end.
+    const right = CARD.right - px(bar, '--tidings-acts-right', 12);
+    const top = CARD.top + px(bar, '--tidings-acts-top', 62);
+    if (this.matches('.nH.bkK > .nH')) return rect(CARD.left, CARD.top, CARD.right - CARD.left, 720);
+    if (this === bar) return rect(right - 300, top, state.buttons ? 300 : 0, 20);
+    if (this.matches('.acts')) return rect(right - 300, top, state.buttons ? 300 : 0, 20);
+    if (this.matches('[act="7"]')) return rect(right - 40, top, state.buttons ? 20 : 0, 20);
+    const under = CARD.top + 20 + 28 * state.lines - scrolled;
+    if (this.matches('h2')) return rect(572, CARD.top + 20 - scrolled, 200, 28 * state.lines);
+    const dy = this.closest('.ha') ? px(this.closest<HTMLElement>('.ha')!, '--tidings-chips-dy', 0) : 0;
+    if (this.matches('h2 + div')) return rect(572, under + dy, 400, 20);
+    const chip = this.matches('.ahR') ? [...this.parentElement!.children].indexOf(this) : -1;
+    if (chip >= 0) return rect(572 + chips.slice(0, chip).reduce((a, b) => a + b, 0), under + dy, chips[chip]!, 20);
+    const icon = this.matches('[aria-label]') ? [...this.parentElement!.querySelectorAll('[aria-label]')].indexOf(this) : -1;
+    if (icon >= 0) return rect(icons[icon]! - 20, CARD.top + 20 - scrolled, 20, 20);
+    return rect(0, 0, 0, 0);
+  };
+  Object.defineProperty(q('.Tm'), 'scrollTop', { value: scrolled });
+  Object.defineProperty(q('.Tm'), 'clientWidth', { value: CARD.right - CARD.left });
+  const fit = new ReaderFit({
+    doc,
+    sizes: (_els, fn) => {
+      state.told = fn;
+      return () => (state.told = null);
+    },
+  });
+  return {
+    doc,
+    fit,
+    state,
+    next: () => (q('[role="main"]').innerHTML = email(2)),
+    /** The middle of the buttons, from the card's top, and where the last one ends. */
+    acts: () => [q('.acts').getBoundingClientRect().top + 10 - CARD.top, q('[act="7"]').getBoundingClientRect().right],
+    /** The middle of the first line of chips, from the card's top as if nothing were scrolled, and the width they are given. */
+    chips: () => [q('.ahR').getBoundingClientRect().top + 10 - CARD.top + scrolled, q('.ha').style.getPropertyValue('--tidings-chips-w')],
+    left: () => [q('.aeH'), q('.ha')].map((el) => el.style.cssText),
+  };
+}
+
+describe('the rules', () => {
+  it('hold beside our list only', () => {
+    expect(RULES.length).toBeGreaterThan(10);
+    for (const { selector } of RULES) for (const one of selector.split(/,\s*(?=html)/)) expect(one).toMatch(new RegExp(`^html(\\[data-tidings-theme="dark"\\])?\\[${STAGE}="read-split"\\] `));
+  });
+
+  it("put the email at the top of the card and where the split layout's pane has it, the buttons over it", () => {
+    expect(body('div[role="main"]:has(h2.hP)')).toContain('padding-left: 26px !important');
+    expect(RULES.find((r) => r.selector.endsWith(' div.aeH'))!.body).toContain('position: absolute !important');
+    expect(body('.G-Ni:has([act="19"])')).toBe('display: none !important;');
+  });
+
+  it('tie the buttons to the scroll of the email', () => {
+    expect(body('div.Tm')).toContain('scroll-timeline: --tidings-read block');
+    expect(RULES.find((r) => r.selector.endsWith(' div.aeH'))!.body).toContain('animation-timeline: --tidings-read');
+    expect(RULES.some((r) => r.body.includes('timeline-scope: --tidings-read'))).toBe(true);
+  });
+
+  it('draw the buttons dark in a dark theme: the email under them stays white', () => {
+    expect(body('[data-tidings-theme="dark"]')).toBe('filter: brightness(0);');
+  });
+
+  it('are on the page once, and go', () => {
+    const { doc } = page();
+    installReader(doc);
+    installReader(doc);
+    expect([...doc.querySelectorAll('style')].map((s) => s.textContent)).toEqual([readerCss()]);
+    removeReader(doc);
+    expect(doc.querySelector('style')).toBeNull();
+  });
+});
+
+describe('the places', () => {
+  it('one line: the lower of the two gives way', () => {
+    expect(lineUp(136, 122, false)).toEqual({ drop: 0, push: 14 });
+    expect(lineUp(136, 150.4, false)).toEqual({ drop: 14, push: 0 });
+    expect(lineUp(136, 150, true)).toEqual({ drop: 14, push: 0 });
+  });
+
+  it("under a short subject: on the line of the band, the last button ending where Gmail's last icon does", () => {
+    const p = page();
+    p.fit.update(true);
+    expect(p.acts()).toEqual([72, 1168]);
+    expect(p.chips()).toEqual([72, '304px']);
+  });
+
+  it('without icons of Gmail there: 32px from the edge; one past the edge does not count', () => {
+    for (const icons of [[], [1260]]) {
+      const p = page({ icons });
+      p.fit.update(true);
+      expect(p.acts()).toEqual([72, 1168]);
+    }
+  });
+
+  it('a long subject pushes the chips and the buttons down together, scrolled or not', () => {
+    for (const scrolled of [0, 30]) {
+      const p = page({ lines: 3, scrolled });
+      p.fit.update(true);
+      expect([p.acts()[0], p.chips()[0]]).toEqual([114, 114]);
+    }
+  });
+
+  it('chips that do not fit beside the buttons go under them, with the whole width', () => {
+    const p = page({ chips: [160, 160] });
+    p.fit.update(true);
+    expect(p.acts()[0]).toBe(72);
+    expect(p.chips()).toEqual([72 + 10 + 4 + 10, '604px']);
+  });
+
+  it('without a chip the buttons stand right under a long subject', () => {
+    const p = page({ chips: [], lines: 3 });
+    p.fit.update(true);
+    expect(p.acts()[0]).toBe(20 + 84 + 8 + 10);
+  });
+
+  it('the next email is measured too, and starts with the chips of the last while Gmail has no buttons up', () => {
+    const p = page();
+    p.fit.update(true);
+    p.next();
+    p.state.buttons = false;
+    p.fit.update(true);
+    expect(p.chips()).toEqual([72, '304px']);
+  });
+
+  it('a size that changes while the email is up is gone by at once, and so is the next email Gmail puts in', () => {
+    const p = page();
+    p.fit.update(true);
+    p.state.lines = 3;
+    p.state.told!();
+    expect([p.acts()[0], p.chips()[0]]).toEqual([114, 114]);
+    p.next();
+    p.state.lines = 1;
+    p.state.told!();
+    expect([p.acts()[0], p.chips()[0]]).toEqual([72, 72]);
+    p.fit.update(false);
+    expect(p.state.told).toBeNull();
+  });
+
+  it('nothing is left on it once it does not stand beside our list, and nothing is put on it elsewhere', () => {
+    const p = page();
+    setStage(p.doc, 'read');
+    p.fit.update(false);
+    expect(p.left()).toEqual(['', '']);
+    p.fit.update(true);
+    expect(p.left().every((s) => s !== '')).toBe(true);
+    p.fit.update(false);
+    expect(p.left().map((s) => s.trim())).toEqual(['', '']);
+  });
+});

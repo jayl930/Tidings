@@ -173,6 +173,30 @@ const header = (w: AppWorld): string => {
   return [root.querySelector('h1')?.textContent ?? '', root.querySelector('.bh-new')?.textContent ?? ''].filter(Boolean).join(', ');
 };
 
+describe("Gmail's reader beside our list", () => {
+  it('is laid out in the step in which it comes up there, and left as Gmail has it anywhere else', () => {
+    for (const split of [true, false]) {
+      const w = up(box(3), { split });
+      // (The page has no layout: everything is given some width, so that there is something to measure.)
+      const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+      proto.getBoundingClientRect = () => ({ left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 }) as DOMRect;
+      const placed = (): boolean => doc(w).querySelector<HTMLElement>('div.aeH')!.style.getPropertyValue('--tidings-acts-right') !== '';
+      expect(placed()).toBe(false);
+      key(w, 'Enter');
+      let first: boolean | null = null;
+      for (let i = 0; i < 500 && first === null; i++) {
+        w.sched.advance(10);
+        if (stage(w)!.startsWith('read')) first = placed();
+      }
+      expect([stage(w), first]).toEqual(split ? ['read-split', true] : ['read', false]);
+      key(w, 'u');
+      expect([stage(w)!.startsWith('read'), placed()]).toEqual([false, false]);
+      // (The scenes that follow have no layout again.)
+      Reflect.deleteProperty(proto, 'getBoundingClientRect');
+    }
+  });
+});
+
 describe('our own list', () => {
   it('stands in front of Gmail\'s column once Gmail\'s first page is there, and Gmail\'s column gives way', () => {
     const w = appWorld(box(3), { quirks: { bySelf: 0 } });

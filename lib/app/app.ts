@@ -112,7 +112,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
   /** What the panel and the header were last drawn for, apart from the core: what is on show, the rail, the theme. */
   let drawn = '';
   const stage = new Stage(
-    doc,
+    env,
     core,
     {
       homeView: () => engine.homeView(),

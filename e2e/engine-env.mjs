@@ -6,7 +6,7 @@
 // - a step someone else added is not ours;
 // - Gmail's open drafts ('?compose=…' in the address) go along, an attachment on show does not;
 // - the page's own history.state is never touched;
-// - a change of address, a change under an element and each change of one attribute are told.
+// - a change of address, a change under an element, each change of one attribute and a change of size are told.
 // The extension itself is not loaded: nothing in it uses this file yet.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -130,6 +130,22 @@ await ours('stopWatch()');
 await theirs(() => document.getElementById('box').append('x'));
 await settle();
 check('not once stopped', await ours('seen'), 2);
+
+// ---- a size that changes is told, before it is painted, and an element that goes ----
+await ours("globalThis.sized = 0; globalThis.stopSizes = env.sizes([document.getElementById('notice')], () => sized++)");
+await settle();
+await ours('sized = 0');
+await theirs(() => (document.getElementById('notice').style.height = '50px'));
+await settle();
+check('a change of size is told', await ours('sized'), 1);
+await theirs(() => {
+  window.gone = document.getElementById('notice');
+  window.gone.after(window.gone.cloneNode());
+  window.gone.remove();
+});
+await settle();
+check('so is an element that goes', await ours('sized'), 2);
+await ours('stopSizes()');
 
 await ours("globalThis.was = []; globalThis.stopAttr = env.attr(document.getElementById('notice'), 'class', (v) => was.push(v))");
 await theirs(() => {

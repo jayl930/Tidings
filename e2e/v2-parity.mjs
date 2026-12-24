@@ -1,0 +1,136 @@
+// An email read in Gmail's split layout stands in the new structure exactly where it stands in the structure in
+// use, which is the approved look: the same email is opened in both, in the same window on the same page
+// (e2e/lib/v2.mjs), and every box is compared (1px at the most): the subject, each of Gmail's buttons for the
+// email, its label chips, the start of the email's text, the divider, our list and its header, the folded panel.
+// - For a subject of one line, one of several lines, a short one with more labels than fit beside the buttons,
+//   and one without any label. On a window as wide as the one measured live, and a wider one.
+// - Scrolled, the buttons go up with the email in both.
+// - A window that changes its width while an email is up leaves everything in its place.
+// - An email that comes after another is laid out as if it had come up first.
+// - An email that has the screen to itself stands as Gmail has it, the same in both.
+// With BOXES=1 every box is printed.
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
+
+const b = await launch(process.argv[2]);
+const page = await b.ctx.newPage();
+const LONG = 'A subject with enough words in it that it goes on for more than one line in any window we look at here';
+const kinds = {
+  12: { subject: 'Short', labels: ['Work'] },
+  2: { subject: 'The one after it', labels: ['Work'] },
+  9: { subject: LONG, labels: ['Work'] },
+  6: { subject: 'Labels', labels: ['Work', 'Receipts/Of a long name', 'Travel/Of a long name', 'Family'] },
+  3: { subject: 'Bare', labels: [], bare: true },
+};
+const MAILS = Array.from({ length: 12 }, (_, i) => mail(12 - i, { unread: false, ...kinds[12 - i] }));
+
+/** The page in one structure ('0' the one in use, '1' the new one), its list up. */
+async function open(mode, split) {
+  b.serve('<!doctype html><title>Gmail</title>');
+  await page.goto(ELSEWHERE);
+  await switchTab(page, mode);
+  b.serve(await fakeGmail({ mails: MAILS, split, quirks: { bySelf: 0 } }));
+  await page.goto(GMAIL + '#inbox');
+  if (mode === '1') await stageIs(page, 'list');
+  else await until(page, () => document.body.classList.contains('gb-in-bundle') && !!document.querySelector('gmail-bundles-header')?.offsetWidth, null, 30_000);
+}
+/** The email `n` up, and everything at rest. */
+async function read(mode, n, split) {
+  const row = mode === '1' ? `#tidings-list [data-tidings-row="${idOf(n)}"] .bog` : `div[role="main"] tr.zA:has([data-thread-id="#${idOf(n)}"]) .bog >> visible=true`;
+  await page.locator(row).first().click();
+  await upNow(mode, n, split);
+}
+async function upNow(mode, n, split) {
+  await until(page, (id) => [...document.querySelectorAll('div[role="main"] h2.hP')].some((h) => h.offsetWidth && h.getAttribute('data-thread-perm-id') === id), idOf(n));
+  if (mode === '1') await stageIs(page, split ? 'read-split' : 'read');
+  await page.waitForTimeout(700);
+}
+/** Without the label chips Gmail shows on it: an email that has none. */
+const bare = () => page.evaluate(() => {
+  document.querySelector('div[role="main"] h2.hP + *')?.remove();
+  dispatchEvent(new Event('resize'));
+});
+const boxesOf = (mode) => page.evaluate((mode) => {
+  const seen = (s) => [...document.querySelectorAll(s)].filter((e) => e.getBoundingClientRect().width > 0);
+  const box = (e, only) => {
+    if (!e) return null;
+    const r = e.getBoundingClientRect();
+    return (only ?? ['left', 'top', 'width', 'height']).map((k) => Math.round(r[k] * 10) / 10);
+  };
+  const one = (s, only) => box(seen(s)[0], only);
+  const old = mode === '0';
+  const out = {
+    subject: one('div[role="main"] h2.hP'),
+    body: one('div[role="main"] .a3s'),
+    panel: one(old ? 'gmail-bundles-panel' : '#tidings-panel'),
+    divider: one(old ? 'div[role="main"] .Nt' : '#tidings-divide'),
+    // (The structure in use has Gmail's own list there, which reaches up behind the header.)
+    list: one(old ? 'div[role="main"] .Nu.tf' : '#tidings-list'),
+    header: one(old ? '.gmail-bundles-header-slot' : '#tidings-list > .tidings-head'),
+  };
+  seen('div[role="main"] .ahR').forEach((e, i) => (out['chip ' + i] = box(e)));
+  for (const e of seen(old ? 'div[role="main"] .G-atb .T-I, div.aeH .T-I' : 'div.aeH .T-I')) if (!['', 'Select', 'Refresh', 'Back to Inbox'].includes(e.title)) out[e.title] = box(e);
+  return out;
+}, mode);
+const scroll = (y) => page.evaluate(async (y) => {
+  for (let e = document.querySelector('div[role="main"] h2.hP'); e; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowY)) { e.scrollTop = y; break; }
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+}, y);
+
+/** What differs by more than 1px, of what `was` has: nothing, it should be. */
+const apart = (was, is) => Object.fromEntries(Object.keys({ ...was, ...is }).filter((k) => (was[k] || is[k]) && (!was[k] || !is[k] || was[k].some((v, i) => Math.abs(v - is[k][i]) > 1))).map((k) => [k, [was[k] ?? null, is[k] ?? null]]));
+const show = (what, was, is) => process.env.BOXES && console.log(what, JSON.stringify({ was, is }));
+
+for (const width of [1275, 1600]) {
+  await page.setViewportSize({ width, height: 800 });
+  const all = {};
+  for (const mode of ['0', '1']) {
+    await open(mode, true);
+    // (One after the other on the same page: each next one is laid out as if it had come up first.)
+    for (const n of [9, 12, 6, 3]) {
+      await read(mode, n, true);
+      if (kinds[n].bare) {
+        await bare();
+        await page.waitForTimeout(200);
+      }
+      const at = (all[n] ??= {});
+      at[mode] = await boxesOf(mode);
+      await scroll(50);
+      at['scrolled' + mode] = await boxesOf(mode);
+      await scroll(0);
+    }
+  }
+  for (const [n, at] of Object.entries(all)) {
+    const what = `${width} wide, "${kinds[n].subject.slice(0, 20)}"`;
+    show(what, at[0], at[1]);
+    check(`${what}: the buttons are there`, Object.keys(at[1]).filter((k) => /Archive|Labels|More/.test(k)), ['Archive', 'Labels', 'More']);
+    check(`${what}: everything stands where it stands in the structure in use`, apart(at[0], at[1]), {});
+    check(`${what}: and so it does scrolled`, apart(at.scrolled0, at.scrolled1), {});
+  }
+  // By the keys, on from an email with no labels to one that has some.
+  await page.keyboard.press('j');
+  await upNow('1', 2, true);
+  const next = await boxesOf('1');
+  check(`${width} wide: the next email by the keys stands like the others`, [next.subject.slice(0, 2), next.Archive], [all[12][1].subject.slice(0, 2), all[12][1].Archive]);
+  // The window gets another width while an email is up: the same as if it had been so from the start.
+  await read('1', 9, true);
+  await page.setViewportSize({ width: width - 100, height: 800 });
+  await page.waitForTimeout(300);
+  await page.setViewportSize({ width, height: 800 });
+  await page.waitForTimeout(300);
+  check(`${width} wide: a window made narrower and wide again`, apart(all[9][0], await boxesOf('1')), {});
+}
+
+// The email alone on the screen: Gmail's reader is its own there.
+await page.setViewportSize({ width: 1275, height: 800 });
+const alone = {};
+for (const mode of ['0', '1']) {
+  await open(mode, false);
+  await read(mode, 9, false);
+  alone[mode] = await boxesOf(mode);
+}
+show('alone', alone[0], alone[1]);
+check('alone: everything stands where it stands in the structure in use', apart(alone[0], alone[1]), {});
+check("alone: Gmail's toolbar stands across the top, and the email under it", [alone[1].Archive[1], alone[1].subject[1] - 64 > 48], [78, true]);
+
+report(b.errs);
+await b.close();

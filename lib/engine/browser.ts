@@ -79,6 +79,11 @@ export function browserEnv(win: Tab): Env {
       seen.observe(node, { attributes: true, attributeFilter: [name], attributeOldValue: true });
       return () => seen.disconnect();
     },
+    sizes(els, fn) {
+      const seen = new win.ResizeObserver(() => fn());
+      for (const el of els) seen.observe(el);
+      return () => seen.disconnect();
+    },
     onHash(fn) {
       const heard = () => fn();
       win.addEventListener('hashchange', heard);

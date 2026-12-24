@@ -20,7 +20,9 @@
  *   share of the width Gmail's own split list has and its narrow rows.
  *   With no email up it has an empty pane beside it, as in Gmail, or the
  *   whole width and rows on one line when the user set it so (the setting
- *   the structure in use has for it, on unless turned off).
+ *   the structure in use has for it, on unless turned off). The email
+ *   beside our list is laid out as in the pane of that layout
+ *   (lib/engine/reader.ts).
  * - Between two emails our list stays as it stood beside the first, with
  *   an empty pane where the next one comes up: Gmail leaves its reader by
  *   itself when the email in it is archived, and the next one takes a
@@ -39,7 +41,9 @@ import type { Core } from '../core/core';
 import { INBOX, type ThreadId } from '../core/types';
 import { cardColor, installStage, isDark, mount, PANEL_W, setDark, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, type Frame } from '../engine/copy';
+import type { Env } from '../engine/env';
 import { installLook, removeLook } from '../engine/look';
+import { installReader, ReaderFit, removeReader } from '../engine/reader';
 
 /** What the stage asks of the engine and the runner. */
 export interface StageSource {
@@ -76,6 +80,7 @@ export const PLAIN_LOOK: StageLook = { known: () => true, hidePane: () => false,
 const ours = (mode: Mode | null): boolean => mode === 'list' || mode === 'list-split' || mode === 'read-split';
 
 export class Stage {
+  private doc: Document;
   private frame: Frame | null = null;
   private split = false;
   /** How Gmail shares the width between its split list and the pane, as it was last written to the page. */
@@ -98,17 +103,22 @@ export class Stage {
    * the user went to.
    */
   private between = false;
+  /** Gmail's reader laid out as the pane of its split layout, while it stands beside our list. */
+  private reader: ReaderFit;
 
   /** `onFrame`: our list's frame is on the page (again): the rows go in its body. */
   constructor(
-    private doc: Document,
+    env: Env,
     private core: Core,
     private gmail: StageSource,
     private onFrame: (frame: Frame) => void,
     private look: StageLook = PLAIN_LOOK,
   ) {
+    const doc = (this.doc = env.doc);
     installStage(doc);
     installLook(doc);
+    installReader(doc);
+    this.reader = new ReaderFit(env);
   }
 
   /** The word for how things stand now. Our list's frame is put on the page as soon as there is something to make it after. */
@@ -185,7 +195,7 @@ export class Stage {
     this.side(mode);
     const frame = this.frame;
     if (!frame || !ours(mode)) {
-      setStage(this.doc, mode);
+      this.show(mode);
       return mode;
     }
     // Beside an email or an empty pane the rows are the narrow ones of Gmail's split list. Alone, with the whole
@@ -195,7 +205,7 @@ export class Stage {
     const turned = isNarrow(frame) !== narrow;
     const at = row && seen && turned ? placeOf(frame, row) : null;
     narrowFrame(frame, narrow);
-    setStage(this.doc, mode);
+    this.show(mode);
     // The rows have another shape now, and another height: the ones out of sight are counted by the new one.
     if (turned) sizeRows(frame);
     if (!row) return mode;
@@ -204,6 +214,12 @@ export class Stage {
     // scrolled then.
     else if (!seen) reveal(frame, row);
     return mode;
+  }
+
+  /** The word goes on the page, and with it, in the same step, Gmail's reader is laid out for where it stands. */
+  private show(mode: Mode): void {
+    setStage(this.doc, mode);
+    this.reader.update(mode === 'read-split');
   }
 
   /** How the panel of bundles stands with `mode` on show: said on the page in the same step as the stage. */
@@ -243,11 +259,13 @@ export class Stage {
 
   /** Gmail as it is without us. */
   stop(): void {
+    this.reader.stop();
     this.frame?.root.remove();
     this.frame = null;
     this.where = null;
     unmount(this.doc);
     removeLook(this.doc);
+    removeReader(this.doc);
     for (const name of ['--tidings-card', '--tidings-list-grow', '--tidings-pane-grow', '--tidings-panel-w']) this.doc.documentElement.style.removeProperty(name);
   }
 }
