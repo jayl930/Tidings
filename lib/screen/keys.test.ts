@@ -5,6 +5,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
+import type { Op } from '../core/types';
 import { PANEL_ID } from '../engine/column';
 import { installKeys } from './keys';
 import { KEYS, type Hands, type KeyMode } from './keyTable';
@@ -31,7 +32,8 @@ function page(): Page {
   host.attachShadow({ mode: 'open' }).append(button);
   doc.body.append(host);
   const did: string[] = [];
-  const hands = { core: { move: (by: number) => did.push('move ' + by), open: () => did.push('open'), view: { open: null, cursor: null }, rows: () => ['a'] } } as unknown as Hands;
+  const core = { move: (by: number) => did.push('move ' + by), open: () => did.push('open'), act: (op: Op) => did.push(op.type), view: { open: null, cursor: null }, rows: () => ['a'] };
+  const hands = { core, beside: () => false } as unknown as Hands;
   const p: Page = {
     doc,
     button,
@@ -68,8 +70,22 @@ describe('the keys', () => {
     // (The same keys with our list on show.)
     p.mode = 'list';
     for (const key of ['j', '#', 'Delete']) expect(p.press(key), key).toEqual({ heard: [], prevented: ALL });
-    expect(p.did).toEqual(['move 1']);
+    expect(p.did).toEqual(['move 1', 'trash']);
     p.stop();
+  });
+
+  it('stay ours when something of ours fails over them: Gmail deletes nothing in the list it keeps out of sight', () => {
+    const p = page();
+    p.stop();
+    const failed: string[] = [];
+    p.doc.defaultView!.addEventListener('error', (e) => failed.push(e.message));
+    const act = () => {
+      throw new Error('it failed');
+    };
+    const stop = installKeys(p.doc, () => 'list', { core: { act }, beside: () => false } as unknown as Hands);
+    expect(p.press('#')).toEqual({ heard: [], prevented: ALL });
+    expect(failed).toHaveLength(1);
+    stop();
   });
 });
 

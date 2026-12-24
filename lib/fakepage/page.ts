@@ -243,9 +243,9 @@ const ICONS: Record<string, string> = { Labels: 'asb ', 'Move to': 'ase ' };
 /** A group of buttons in Gmail's toolbar: each with Gmail's number for it (some have none), its class and its name. */
 const group = (buttons: [act: string, cls: string, title: string][], more = ''): string =>
   `<div class="G-Ni J-J5-Ji"${more}>${buttons.map(([act, cls, title]) => `<div class="T-I J-J5-Ji ${cls} T-I-ax7 mA"${act ? ` act="${act}"` : ''} role="button" title="${title}"><div class="asa"><div class="${ICONS[title] ?? ''}T-I-J3 J-J5-Ji"></div></div></div>`).join('')}</div>`;
-/** The two that open a menu, side by side in every toolbar: Labels has no number. */
+/** The two that open a menu, side by side in every toolbar. They have no number. */
 const MENUS: [act: string, cls: string, title: string][] = [
-  ['8', 'T-I-Js-IF ns L3', 'Move to'],
+  ['', 'T-I-Js-IF ns L3', 'Move to'],
   ['', 'T-I-Js-Gs mw L3', 'Labels'],
 ];
 /** The buttons Gmail has for an email, the same over its reader and over a split list with an email beside it (live, 2026-12-16). */
@@ -871,8 +871,8 @@ export class FakePage implements Truth {
   }
 
   private headChips(f: Facts): string {
-    const chip = (l: string) => `<div class="ahR"><span class="wYeeg"><div><div class="hN">${esc(l)}</div></div></span><span class="wYeeg"><div><div class="hO">x</div></div></span></div>`;
-    return [...(f.inbox ? ['Inbox'] : []), ...f.labels].map(chip).join('');
+    const chip = (l: string) => `<div class="ahR"><span class="wYeeg"><div><div class="hN" data-name="${esc(l)}">${esc(l.split('/').pop()!)}</div></div></span><span class="wYeeg"><div><div class="hO">x</div></div></span></div>`;
+    return [...(f.inbox ? ['Inbox'] : f.trash ? ['Trash'] : []), ...f.labels].map(chip).join('');
   }
 
   /**
@@ -1009,7 +1009,7 @@ export class FakePage implements Truth {
     });
     this.menuButton(el, this.listMenu, () => this.list() === v && v.ticked.size > 0 && el.querySelector<HTMLElement>('.mw')!.closest<HTMLElement>('.G-Ni')!.style.display !== 'none');
     // The toolbar's buttons for ticked rows, of the same make: one press is for all of them.
-    for (const b of el.querySelectorAll<HTMLElement>('[act]:not([act="20"], [act="8"])')) {
+    for (const b of el.querySelectorAll<HTMLElement>('[act]:not([act="20"])')) {
       let held = false;
       b.addEventListener('mousedown', () => (held = true));
       b.addEventListener('mouseup', () => {
@@ -1157,16 +1157,16 @@ export class FakePage implements Truth {
     if (some) v.el.setAttribute('data-ticks', 'some');
     else v.el.removeAttribute('data-ticks');
     // (Beside an email that a click opened in the split layout the toolbar has other buttons: `beside`.)
-    const group = (act: number): HTMLElement | null | undefined => v.el.querySelector<HTMLElement>(`[act="${act}"]`)?.closest<HTMLElement>('.G-Ni');
-    const show = (act: number, on: boolean): void => {
-      const g = group(act);
+    const show = (button: string, on: boolean): void => {
+      const g = v.el.querySelector<HTMLElement>(button)?.closest<HTMLElement>('.G-Ni');
       if (g) g.style.display = on ? '' : 'none';
     };
-    show(20, !some);
+    show('[act="20"]', !some);
     this.swap(v);
     const rest = (): void => {
       v.late = false;
-      for (const act of [7, 10, 1, 2, 8]) show(act, v.ticked.size > 0);
+      for (const act of [7, 10, 1, 2]) show(`[act="${act}"]`, v.ticked.size > 0);
+      show('.ns', v.ticked.size > 0);
       this.touch(v.el);
     };
     if (some && v.late) return;
@@ -1281,11 +1281,11 @@ export class FakePage implements Truth {
    * conversation opened behind the inbox.
    */
   private toolbar(id: ThreadId): void {
-    this.bar.innerHTML = `<div class="G-atb D E"><div class="iH bzn" gh="mtb"><div class="G-tF">${group([['19', 'lS', 'Back to Inbox']])}${ACTIONS}${MORE}</div></div></div>`;
     const behind = this.visited === id;
+    this.bar.innerHTML = `<div class="G-atb D E"><div class="iH bzn" gh="mtb"><div class="G-tF">${group([['19', 'lS', 'Back to Inbox']])}${ACTIONS}${behind ? group([['8', 'fake-inbox', 'Move to Inbox']]) : ''}${MORE}</div></div></div>`;
     this.menuButton(this.bar, this.readerMenu, () => this.shown === 'reader' && (behind ? this.visited : this.opened) === id);
     // These take the mouse going down and up on them; a click alone does nothing.
-    for (const b of this.bar.querySelectorAll('[act]:not([act="8"])')) {
+    for (const b of this.bar.querySelectorAll('[act]')) {
       let down = false;
       b.addEventListener('mousedown', () => (down = true));
       b.addEventListener('mouseup', () => {
@@ -1360,7 +1360,7 @@ export class FakePage implements Truth {
           : op.type === 'read'
             ? `${several ? `${ids.length} conversations` : 'Conversation'} marked as ${op.on ? 'read' : 'unread'}.`
             : op.type === 'label'
-              ? `${several ? `${ids.length} conversations` : 'Conversation'} ${op.on ? 'added to' : 'removed from'} ${quoted(op.label)}.`
+              ? `${several ? `${ids.length} conversations` : 'Conversation'} ${op.on ? `added to ${quoted(op.label)}` : `removed from ${quoted(op.label)}`}.`
               : op.type === 'inbox' ? 'Conversation moved to Inbox.' : 'Done.';
     // Notices come in the order of the changes they are for.
     this.noteAt = Math.max(this.sched.now + this.between(...(soon ?? [80, 1800])), this.noteAt + 1);

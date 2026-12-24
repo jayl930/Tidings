@@ -19,6 +19,8 @@
  *   key that does something else of ours takes the focus off the button:
  *   Enter is the list's again then.
  * - A key the engine presses for Gmail is not the user's: it passes.
+ * - A key of ours that fails halfway is ours all the same: Gmail does not
+ *   get what is left of it.
  */
 import { PANEL_ID } from '../engine/column';
 import { isOurs } from '../engine/press';
@@ -99,9 +101,16 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
     if (m === 'off' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || elsewhere(doc, e)) return;
     const button = buttonOf(m, e);
     if (button && (e.key === 'Enter' || e.key === ' ')) return take(e, true);
-    if (!act(m, keyOf(e), e.shiftKey, e.repeat)) return;
-    button?.blur();
-    take(e, false);
+    let ours = true;
+    try {
+      ours = act(m, keyOf(e), e.shiftKey, e.repeat);
+    } finally {
+      // (Also when something of ours failed over it: on its own Gmail would do with it whatever it does to the row we do not show.)
+      if (ours) {
+        button?.blur();
+        take(e, false);
+      }
+    }
   };
   const after = (e: KeyboardEvent) => {
     if (isOurs(e)) return;
