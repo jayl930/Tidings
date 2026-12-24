@@ -127,35 +127,43 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   keys to Gmail the way Gmail expects them.
 - `lib/gmail-dom/` — the only code that knows Gmail's markup.
 - `lib/probe/` — debug checks against real Gmail (debug mode only).
-- `lib/core/` — the core of the new structure, not wired in yet: what Tidings
-  knows about the mail and what it has asked Gmail to do. Plain TypeScript:
-  no page, no timers.
+- `lib/core/` — the core of the new structure (it runs only in a tab switched
+  to it, see `lib/app/`): what Tidings knows about the mail and what it has
+  asked Gmail to do. Plain TypeScript: no page, no timers.
 - `lib/sim/` — a model of Gmail that the core is tested against with random
   keys (part of `npm test`; `TIDINGS_SEEDS=500 npx vitest run lib/sim` runs
   more). `node lib/sim/mutants.mjs` breaks the core on purpose, one way at a
   time, and checks that a test notices each.
-- `lib/engine/` — the engine of the new structure, not wired in yet: the only
+- `lib/engine/` — the engine of the new structure: the only
   code that reads Gmail's page and makes Gmail do something, and the only code
   that knows Gmail's markup (also for the copies our own list is made of:
   `copy.ts`, `column.ts`). For now it reads the inbox and opens and closes
   emails. The page, timers and the browser come to it through one door
   (`env.ts`; in Gmail's tab that is `browser.ts`).
-- `lib/screen/` — the screen of the new structure, not wired in yet: our own
+- `lib/screen/` — the screen of the new structure: our own
   list in front of Gmail's column (`list.ts`), what is on show at any moment
   (`stage.ts`) and the keys (`keys.ts`). It is drawn from the core in one go
   whenever something changed, and knows none of Gmail's markup.
 - `lib/app/` — the new structure put together (`app.ts`: core, engine, screen,
-  and when Gmail's list is brought up to date by itself) and the switch
-  between the old structure and the new one (`flag.ts`, off unless switched
-  on).
+  and when Gmail's list is brought up to date by itself; `boot.ts`: its first
+  moment in a tab; `outside.ts`: what it hears of the tab) and the switch
+  between the old structure and the new one (`flag.ts`). The switch is off
+  unless switched on, and a tab runs one structure or the other, never both.
+  For one tab: `sessionStorage['tidings-v2'] = '1'` in the Gmail tab, then
+  reload (`'0'` switches that tab off again). For the browser:
+  `localStorage['tidings-v2'] = '1'`.
 - `lib/fakepage/` — Gmail's page for tests, drawn the way real Gmail was seen
-  to draw its own. The engine and the screen are tested against it scene by
-  scene (`lib/engine/*.test.ts`, `lib/screen/screen.test.ts`) and with random
-  use, where what is in sight is checked at every single moment of a run
-  (part of `npm test`; `TIDINGS_PAGE_SEEDS=500 npx vitest run lib/fakepage`
-  runs more).
+  to draw its own (`page.ts`). The engine and the screen are tested against it
+  scene by scene (`lib/engine/*.test.ts`, `lib/screen/screen.test.ts`) and
+  with random use, where what is in sight is checked at every single moment
+  of a run (part of `npm test`; `TIDINGS_PAGE_SEEDS=300 npx vitest run
+  lib/fakepage` runs more, `TIDINGS_FROM=301` the next ones; a few hundred
+  runs at a time, they take memory).
   `node lib/fakepage/mutants.mjs` breaks the engine on purpose, as above, and
   `node lib/screen/mutants.mjs` the screen.
+  The same page runs in a real tab for the browser tests of the new structure
+  (`e2e/v2-*.mjs`; `e2e/v2/gmail.ts` hands it the browser's document, address
+  and timers, `e2e/lib/v2.mjs` bundles it and loads the extension beside it).
 - `ui/` — Preact components and design tokens.
 
 ### Rules for the keyboard layer

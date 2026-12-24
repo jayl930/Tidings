@@ -1,0 +1,76 @@
+/**
+ * Gmail's page in a real tab, for the browser tests of the new structure:
+ * the same stand-in the unit tests run against (lib/fakepage/page.ts),
+ * drawn in the browser's own document, with the browser's own address,
+ * history and timers. e2e/lib/v2.mjs bundles this file and answers Gmail's
+ * address with it.
+ *
+ * The test reaches the page's side as `gmail` on the window: the mailbox
+ * behind the page (mail coming in, changes made elsewhere) and the user's
+ * hands on Gmail's own controls. What our own code does it only ever sees
+ * as the user does: on the page.
+ */
+import { DEFAULT_GROUPING } from '../../lib/core/bundles';
+import type { Facts } from '../../lib/core/types';
+import { FakePage, NO_QUIRKS, type Quirks } from '../../lib/fakepage/page';
+import type { Tab } from '../../lib/fakepage/tab';
+import { rng } from '../../lib/sim/sched';
+
+/** What a test asks for when it makes the page. */
+export interface Setup {
+  /** The mailbox, newest first. */
+  mails: Facts[];
+  /** Gmail shows its lists with the reading pane beside them. */
+  split?: boolean;
+  /** Rows of the inbox on one page of Gmail's. All of them when left out. */
+  page?: number;
+  /** Gmail's habits (lib/fakepage/page.ts). None but the ones named. */
+  quirks?: Partial<Quirks>;
+  seed?: number;
+  /** Gmail builds its page this long after the document is there, as the real one does. */
+  lateMs?: number;
+}
+
+declare global {
+  interface Window {
+    tidingsSetup: Setup;
+    /** There once Gmail has built its page. */
+    gmail?: FakePage;
+  }
+}
+
+/** The tab as the browser has it. Gmail goes where its address says when the browser tells it of a change. */
+const tab: Tab = {
+  address: () => location.hash.replace(/^#/, ''),
+  go(hash, push) {
+    if (push) location.hash = hash;
+    else location.replace('#' + hash);
+  },
+  back: () => history.back(),
+  forward: () => history.forward(),
+  // Whose step it is and what is below it only the browser knows: the engine asks it itself.
+  mine: () => false,
+  below: () => null,
+  onMove: (fn) => window.addEventListener('hashchange', fn),
+};
+
+const clock = {
+  get now(): number {
+    return performance.now();
+  },
+  after(ms: number, fn: () => void): void {
+    window.setTimeout(fn, ms);
+  },
+};
+
+const setup = window.tidingsSetup;
+window.setTimeout(() => {
+  const gmail = new FakePage(clock, rng(setup.seed ?? 1), { ...NO_QUIRKS, ...setup.quirks }, DEFAULT_GROUPING, setup.page ?? 0, document, tab);
+  gmail.split = !!setup.split;
+  for (const f of setup.mails) {
+    gmail.box.set(f.id, f);
+    gmail.order.push(f.id);
+  }
+  gmail.start();
+  window.gmail = gmail;
+}, setup.lateMs ?? 0);

@@ -1,8 +1,10 @@
 /**
  * Gmail's page, as much of it as the engine deals with, for tests: a
- * mailbox, and a page drawn from it the way Gmail draws its own, in a
- * document without a browser (happy-dom). Time is the test's (lib/sim's
- * Sched) and chance comes from a seed, so a run repeats exactly.
+ * mailbox, and a page drawn from it the way Gmail draws its own. The
+ * document it is drawn in, the tab it is in and the clock it goes by are
+ * handed to it: in a unit test a document without a browser and time the
+ * test moves (testPage.ts), so that a run repeats exactly from its seed;
+ * in a browser test the tab's own (e2e/v2/gmail.ts).
  *
  * Every habit below was seen on real Gmail (2026-12-23, five rounds of
  * checks), with the times measured there:
@@ -30,14 +32,21 @@
  *   later; its row in the kept list only shows that 0.3-0.5s after the
  *   list is back.
  */
-import { Window } from 'happy-dom';
 import { inView, type Grouping } from '../core/bundles';
 import { applyOp } from '../core/ops';
 import type { PortEvent } from '../core/port';
 import { BY_ID, INBOX, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import type { Env } from '../engine/env';
-import type { Sched } from '../sim/sched';
 import type { Truth } from '../sim/truth';
+import type { Tab } from './tab';
+
+/** The time Gmail's page goes by. */
+export interface Clock {
+  /** Milliseconds, from wherever the clock began. */
+  readonly now: number;
+  /** `fn` runs `ms` from now. */
+  after(ms: number, fn: () => void): void;
+}
 
 /** How often (0 to 1) each of the page's habits shows. */
 export interface Quirks {
@@ -121,23 +130,13 @@ export class FakePage implements Truth {
   quiet: (id: ThreadId) => boolean = () => true;
   readonly behind = new Map<ThreadId, boolean>();
 
-  /** The page itself. */
-  readonly doc: Document;
-  /** What the engine runs in. */
+  /** What the engine runs in, where the page is not in a browser: there the engine has the browser itself. */
   readonly env: Env;
   /** How many times Refresh was pressed and taken. */
   presses = 0;
   /** Gmail is set to show its lists with the reading pane beside them. Set before the page starts. */
   split = false;
-  /**
-   * The tab's history, oldest first, and the step Gmail is on. `ours`: the
-   * step was added through the engine's own `go`, and only that has written
-   * over it since.
-   */
-  readonly history: { hash: string; ours: boolean }[];
-  step = 0;
 
-  private win: Window;
   private views: HTMLElement;
   private notice: HTMLElement;
   private home: ListView | null = null;
@@ -170,21 +169,21 @@ export class FakePage implements Truth {
 
   /**
    * `pageSize`: how many rows of the inbox Gmail shows at a time (100 at
-   * most on the real thing). 0: all of them, on one page. `at`: the address
-   * the tab is opened on.
+   * most on the real thing). 0: all of them, on one page.
    */
   constructor(
-    private sched: Sched,
+    private sched: Clock,
     private rand: () => number,
     /** Gmail's habits. A scene may give it others on the way. */
     public quirks: Quirks,
     private grouping: Grouping,
-    private pageSize = 0,
-    at = 'inbox',
+    private pageSize: number,
+    /** The page itself: the document Gmail draws in. */
+    readonly doc: Document,
+    /** The tab the page is in: its address and its history. */
+    readonly tab: Tab,
   ) {
-    this.history = [{ hash: at, ours: false }];
-    this.win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
-    const doc = (this.doc = this.win.document as unknown as Document);
+    tab.onMove(() => this.moved());
     doc.body.innerHTML = `
       <div class="vY nq"><div class="vX UC" style="display: none;"><div class="J-J5-Ji"><div class="UD"></div><div class="vh"><div class="J-J5-Ji">Loading...</div></div></div></div></div>
       <div class="nH aqk aql bkL">
@@ -199,7 +198,7 @@ export class FakePage implements Truth {
       doc,
       hash: () => this.address,
       go: (hash, push) => this.go(hash, !!push, true),
-      mine: () => this.history[this.step]!.ours,
+      mine: () => this.tab.mine(),
       after: (ms, fn) => {
         let on = true;
         this.sched.after(ms, () => on && fn());
@@ -231,7 +230,7 @@ export class FakePage implements Truth {
 
   /** Gmail's address after the '#'. */
   get address(): string {
-    return this.history[this.step]!.hash;
+    return this.tab.address();
   }
 
   /**
@@ -239,8 +238,9 @@ export class FakePage implements Truth {
    * Back leads to the list: the step below is the inbox.
    */
   backLeadsToList(): boolean {
-    if (this.shown !== 'reader' || !this.history[this.step]!.ours) return true;
-    return this.step > 0 && cleanHash(this.history[this.step - 1]!.hash) === 'inbox';
+    if (this.shown !== 'reader' || !this.tab.mine()) return true;
+    const below = this.tab.below();
+    return below !== null && cleanHash(below) === 'inbox';
   }
 
   /** The tab is opened on its address: Gmail loads. */
@@ -249,9 +249,7 @@ export class FakePage implements Truth {
   }
 
   /** The browser lets go of the page. */
-  dispose(): void {
-    void this.win.happyDOM.close();
-  }
+  dispose(): void {}
 
   // ---- the world outside (as the model of Gmail has it) ----
 
@@ -264,7 +262,8 @@ export class FakePage implements Truth {
   /** The user leaves the reader with Gmail's own Back button, or the browser's where that leads to the list. */
   back(): void {
     if (this.shown !== 'reader') return;
-    if (this.step > 0 && cleanHash(this.history[this.step - 1]!.hash) === 'inbox' && this.rand() < 0.5) this.browserBack();
+    const below = this.tab.below();
+    if (below !== null && cleanHash(below) === 'inbox' && this.rand() < 0.5) this.browserBack();
     else this.go('inbox', true, false);
   }
 
@@ -335,16 +334,12 @@ export class FakePage implements Truth {
 
   /** The browser's Back. */
   browserBack(): void {
-    if (this.step === 0) throw new Error('the browser was sent back out of Gmail');
-    this.step--;
-    this.moved();
+    this.tab.back();
   }
 
   /** The browser's Forward. */
   browserForward(): void {
-    if (this.step === this.history.length - 1) return;
-    this.step++;
-    this.moved();
+    this.tab.forward();
   }
 
   /** Gmail loads something of its own for `ms`: its "Loading…" is up meanwhile. */
@@ -386,14 +381,10 @@ export class FakePage implements Truth {
 
   private go(hash: string, push: boolean, ours: boolean): void {
     if (hash === this.address) return;
-    if (push) {
-      this.history.length = this.step + 1;
-      this.history.push({ hash, ours });
-      this.step++;
-    } else this.history[this.step] = { hash, ours: ours && this.history[this.step]!.ours };
-    this.moved();
+    this.tab.go(hash, push, ours);
   }
 
+  /** The tab is at another address or another step: whoever follows the address hears of it, and Gmail goes there. */
   private moved(): void {
     for (const fn of this.hashers) this.sched.after(0, () => this.hashers.has(fn) && fn());
     this.route(false);

@@ -13,8 +13,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { run, type Profile } from '../sim/randomRun';
-import { ALL_QUIRKS, NO_QUIRKS, type FakePage, type Quirks } from './page';
+import { ALL_QUIRKS, NO_QUIRKS, type Quirks } from './page';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
+import type { TestPage } from './testPage';
 import { pageWorld, type PageWorld } from './world';
 
 // With the screen on the page a run takes twice as long as without: fewer of them by default, to keep `npm test` short.
@@ -34,7 +35,7 @@ const page = (quirks: Quirks): Profile => ({
   // The user can press Gmail's Back on an email our screen shows (Gmail's reader is on screen for that email
   // alone), and while Gmail is not on its way back to the list already: then the press changes nothing.
   readerUp(w) {
-    const gmail = w.gmail as FakePage;
+    const gmail = w.gmail as TestPage;
     return w.core.view.open === gmail.opened && w.runner.showing() === gmail.opened && !/^inbox(\/p\d+)?$/.test(gmail.address);
   },
   // Ids as Gmail makes them: the engine works the address of an email out from its id.
@@ -42,7 +43,7 @@ const page = (quirks: Quirks): Profile => ({
   // Every other run has Gmail in its split layout: our list then stands beside the email.
   make: (mails, o) => pageWorld(mails, { seed: o.seed, page: o.page, quirks, grouping: o.grouping, before: o.before, screen: true, split: o.seed % 4 >= 2 }),
   check(w) {
-    const gmail = w.gmail as FakePage;
+    const gmail = w.gmail as TestPage;
     screenRules(w as PageWorld);
     // The browser's Back, pressed on an email this code opened, comes back to the list.
     if (!gmail.backLeadsToList()) throw new Error("the browser's Back would not come back to the list");
@@ -55,7 +56,7 @@ const page = (quirks: Quirks): Profile => ({
   atRest: (w) => screenAtRest(w as PageWorld),
   /** The user goes somewhere else in Gmail (another list, the settings), or comes back to the inbox, or comes back to the tab. */
   extra(w, dice) {
-    const gmail = w.gmail as FakePage;
+    const gmail = w.gmail as TestPage;
     if (dice() < 0.3) {
       (w as PageWorld).engine.freshen();
       return 'the user comes back to the tab';
@@ -66,7 +67,7 @@ const page = (quirks: Quirks): Profile => ({
     return `the user goes to ${to} in Gmail`;
   },
   settle(w) {
-    const gmail = w.gmail as FakePage;
+    const gmail = w.gmail as TestPage;
     if (!gmail.address.startsWith('inbox')) gmail.visit('inbox');
   },
 });

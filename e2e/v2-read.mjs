@@ -1,0 +1,181 @@
+// Reading mail in the new structure (lib/app), in a real browser with the extension loaded and the tab
+// switched to it: our own list where Gmail's stands, real keys, Gmail's reader for the email, the tab's own
+// history. Gmail's page is the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs).
+// - our list stands in place of Gmail's column, and the keys move its cursor without Gmail hearing them;
+// - Enter opens the cursor's email in Gmail's column: our list gives way only once that very email is up;
+// - j goes to the next email without our list showing in between; u closes, and our list is there at once;
+// - however many emails are read, the tab's history grows by one step, and the browser's Back from an email
+//   comes back to the list;
+// - mail that comes in shows in our list once Gmail's title says there is more unread;
+// - a click on a row opens it, and Gmail's own Back button ends the reading at once;
+// - Gmail's own keys reach Gmail only while the email being read is up;
+// - with Gmail in its split layout our list stands beside the email, and the arrows go on moving;
+// - an inbox Gmail shows in several pages is in our list whole, and reading its pages leaves the tab's
+//   history as long as it was.
+import { check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, stagesWith, switchTab, until } from './lib/v2.mjs';
+
+const ext = process.argv[2];
+const b = await launch(ext);
+const page = await b.ctx.newPage();
+const MAILS = [6, 5, 4, 3, 2, 1].map((n) => mail(n, n === 3 ? { unread: false } : {}));
+const ALL = [6, 5, 4, 3, 2, 1].map(idOf);
+
+/** A tab on Gmail's page with these settings, switched to the new structure, our list up. */
+async function open(setup) {
+  // A page of Gmail's site that is not its app: nothing of ours runs there, and the tab's storage is the same.
+  b.serve('<!doctype html><title>Gmail</title>');
+  await page.goto(ELSEWHERE);
+  await switchTab(page, '1');
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }));
+  await page.goto(GMAIL + '#inbox');
+  const steps = await page.evaluate(() => history.length);
+  await stageIs(page, setup.split ? 'list-split' : 'list');
+  // The keys Gmail gets to hear: what reaches its page.
+  await page.evaluate(() => {
+    window.__heard = [];
+    document.addEventListener('keydown', (e) => window.__heard.push(e.key));
+  });
+  return steps;
+}
+const heard = () => page.evaluate(() => window.__heard.splice(0));
+/** The email Gmail has up, as Gmail's page itself has it. */
+const up = () => page.evaluate(() => window.gmail.opened);
+const emailIs = (id) => until(page, (want) => window.gmail.opened === want && document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') === want, id);
+const press = (key) => page.keyboard.press(key);
+
+// ---- Gmail's usual layout: the email takes the place of the list ----
+let steps = await open({});
+let s = await sight(page);
+check('our list has the inbox, newest first', s.rows, ALL);
+check('rows say which mail is unread', s.unread, ALL.filter((id) => id !== idOf(3)));
+check("our list stands where Gmail's column does: between the sidebar and the window's edge", [s.listLeft, s.list, s.column], [272, 992, 0]);
+check("reading the inbox added no step to the tab's history", s.steps, steps);
+
+await press('j');
+await press('ArrowDown');
+s = await sight(page);
+check('j and the down arrow move the cursor', s.cursor, [idOf(4)]);
+await press('k');
+check('k moves it back', (await sight(page)).cursor, [idOf(5)]);
+check('Gmail hears none of them', await heard(), []);
+await press('e');
+await press('#');
+check("a key Gmail's list would act on stops at our list", [await heard(), (await sight(page)).rows], [[], ALL]);
+await press('?');
+check('a key that has nothing to do with a list goes on to Gmail', await heard(), ['?']);
+
+// Open: our list stays until the very email is up.
+await forget(page);
+await press('Enter');
+await emailIs(idOf(5));
+await stageIs(page, 'read');
+s = await sight(page);
+check("Enter opens the cursor's email in Gmail's column", [s.stage, s.email, s.list, s.column > 0], ['read', idOf(5), 0, true]);
+check("our list stood until that very email was up in Gmail's reader", (await stagesWith(page)).slice(1), [['read', idOf(5)]]);
+check("the tab's history is one step longer", s.steps, steps + 1);
+check('the row of an opened email is read', (await sight(page)).unread.includes(idOf(5)), false);
+
+// Next: the email that was up stays until the next one is.
+await forget(page);
+await press('j');
+await emailIs(idOf(4));
+await press('j');
+await emailIs(idOf(3));
+await press('k');
+await emailIs(idOf(4));
+s = await sight(page);
+check('j and k go from one email to the next', [s.email, s.cursor], [idOf(4), [idOf(4)]]);
+check('our list did not show in between', await stages(page), ['read']);
+check("the tab's history is no longer for it", s.steps, steps + 1);
+check('Gmail heard none of those keys', await heard(), []);
+// A key of Gmail's own is Gmail's while the email being read is up.
+await press('r');
+check("a key of Gmail's own reaches Gmail while the email is up", await heard(), ['r']);
+
+// Close: our list is there at once, before Gmail is back on its own.
+await press('u');
+s = await sight(page);
+check('u closes: our list is back at once, the cursor on the email that was read', [s.stage, s.cursor, s.column], ['list', [idOf(4)], 0]);
+await until(page, () => window.gmail.opened === null);
+check("the tab's history is as long as it was", (await sight(page)).steps, steps + 1);
+
+// Again, and out with the browser's Back.
+await press('Enter');
+await emailIs(idOf(4));
+await stageIs(page, 'read');
+check('an email opened after that adds no step', (await sight(page)).steps, steps + 1);
+await page.goBack();
+await stageIs(page, 'list');
+await until(page, () => window.gmail.opened === null);
+s = await sight(page);
+check("the browser's Back from an email comes back to the list", [s.stage, s.address], ['list', 'inbox']);
+await press('ArrowRight');
+await emailIs(idOf(4));
+await stageIs(page, 'read');
+check('the right arrow opens too', (await sight(page)).email, idOf(4));
+await press('Escape');
+await stageIs(page, 'list');
+await until(page, () => window.gmail.opened === null);
+
+// Mail comes in: Gmail's title says so, and our list has it once Gmail's own list was brought up to date.
+await page.evaluate((m) => {
+  window.gmail.arrive(m);
+  window.gmail.retitle('Inbox (6) - someone@example.com - Gmail');
+}, mail(7));
+await until(page, (id) => document.querySelector('#tidings-list [data-tidings-row]')?.getAttribute('data-tidings-row') === id, idOf(7));
+s = await sight(page);
+check('new mail shows at the top of our list, the cursor where it was', [s.rows, s.cursor], [[idOf(7), ...ALL], [idOf(4)]]);
+
+// The mouse: a click on a row opens it, and Gmail's own Back button ends the reading.
+await page.click(`#tidings-list [data-tidings-row="${idOf(2)}"] .bog`);
+await emailIs(idOf(2));
+await stageIs(page, 'read');
+await forget(page);
+await page.evaluate(() => window.gmail.visit('inbox'));
+await stageIs(page, 'list');
+check("Gmail's own Back button ends the reading: our list is back while Gmail still has the email up", (await stagesWith(page)).slice(1), [['list', idOf(2)]]);
+check('the cursor is on the email that was read', (await sight(page)).cursor, [idOf(2)]);
+await until(page, () => window.gmail.opened === null);
+await page.waitForTimeout(700);
+check('and it stays closed', [(await sight(page)).stage, await up()], ['list', null]);
+
+// ---- Gmail's split layout: our list beside the email ----
+await open({ split: true });
+s = await sight(page);
+check('split: our list stands at the width of Gmail\'s own split list, an empty pane beside it', [s.stage, s.list, s.column], ['list-split', 420, 0]);
+check('split: the empty pane fills the rest', await page.evaluate(() => Math.round(document.getElementById('tidings-pane').getBoundingClientRect().width)), 1280 - 272 - 420 - 16 - 16);
+await press('j');
+await forget(page);
+await press('Enter');
+await emailIs(idOf(5));
+await stageIs(page, 'read-split');
+s = await sight(page);
+check('split: the email is up beside our list', [s.email, s.list, s.column > 0, s.columnLeft >= s.listLeft + s.list], [idOf(5), 420, true, true]);
+check('split: our list never left, and the email came beside it once it was up', await stagesWith(page), [['list-split', null], ['read-split', idOf(5)]]);
+await press('ArrowDown');
+await emailIs(idOf(4));
+s = await sight(page);
+check('split: the arrows go on moving, and the email follows', [s.email, s.cursor, s.stage], [idOf(4), [idOf(4)], 'read-split']);
+await press('Escape');
+await stageIs(page, 'list-split');
+check('split: Esc closes', (await sight(page)).cursor, [idOf(4)]);
+
+// ---- an inbox of several pages ----
+steps = await open({ page: 3 });
+await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, ALL.length);
+// Gmail goes through its pages for it, and is back on the first when it is done.
+await until(page, () => location.hash === '#inbox' && document.querySelector('div[role="main"] span.Dj')?.textContent.startsWith('1–3'));
+s = await sight(page);
+check('pages: our list has the whole inbox, in order', s.rows, ALL);
+check('pages: our list stood all the while', (await stages(page)).filter((x) => x !== null), ['boot', 'list']);
+check("pages: going through them added no step to the tab's history", s.steps, steps);
+// An email Gmail has on its second page opens like any other.
+await page.click(`#tidings-list [data-tidings-row="${idOf(1)}"] .bog`);
+await emailIs(idOf(1));
+await stageIs(page, 'read');
+check('pages: an email from a further page opens', (await sight(page)).email, idOf(1));
+await press('u');
+await stageIs(page, 'list');
+
+report(b.errs);
+await b.close();

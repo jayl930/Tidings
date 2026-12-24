@@ -12,12 +12,13 @@ import { INBOX, type Facts } from '../core/types';
 import { GmailPort } from '../engine/gmailPort';
 import { rng, Sched } from '../sim/sched';
 import type { Call } from '../sim/world';
-import { FakePage, NO_QUIRKS, type Quirks } from './page';
+import { NO_QUIRKS, type Quirks } from './page';
+import { TestPage } from './testPage';
 
 export interface PageWorld {
   sched: Sched;
   /** The page, and the mailbox behind it. */
-  gmail: FakePage;
+  gmail: TestPage;
   core: Core;
   runner: Runner;
   engine: GmailPort;
@@ -51,7 +52,7 @@ export interface PageWorldOptions {
 export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): PageWorld {
   const sched = new Sched();
   const grouping = o.grouping ?? DEFAULT_GROUPING;
-  const gmail = new FakePage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, grouping, o.page, o.at);
+  const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, grouping, o.page, o.at);
   gmail.split = !!o.split;
   for (const f of mails) {
     gmail.box.set(f.id, f);
@@ -125,7 +126,7 @@ export function pageStarted(mails: readonly Facts[], o: PageWorldOptions = {}): 
 
 export interface AppWorld {
   sched: Sched;
-  gmail: FakePage;
+  gmail: TestPage;
   app: App;
   /** The tab is looked at again, or the network is back. */
   wake(): void;
@@ -139,7 +140,7 @@ export type AppWorldOptions = Omit<PageWorldOptions, 'before' | 'screen'>;
 /** The whole of the new structure, screen and all, on a page made for the test. Gmail is loading; time has not moved yet. */
 export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppWorld {
   const sched = new Sched();
-  const gmail = new FakePage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, o.grouping ?? DEFAULT_GROUPING, o.page, o.at);
+  const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, o.grouping ?? DEFAULT_GROUPING, o.page, o.at);
   gmail.split = !!o.split;
   for (const f of mails) {
     gmail.box.set(f.id, f);
