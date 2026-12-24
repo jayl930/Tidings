@@ -10,7 +10,8 @@
 //   Gmail's own place when nothing of ours runs. Both are 52px high (how wide goes by the words), 24px from
 //   the window's bottom, laid out alike inside, and cover no part of our panel;
 // - the button on ours takes it away, by a click and by Enter (which opens no email), and the next change that
-//   cannot be made shows it again;
+//   cannot be made shows it again; under the pointer it has the round shade Gmail's has, also where no rule of
+//   Gmail's reaches it;
 // - left alone it goes by itself after its ten seconds (waited for: the page has no way to shorten them).
 import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
 
@@ -23,11 +24,11 @@ const but = (...ns) => ALL.filter((id) => !ns.map(idOf).includes(id));
 const INSET = 24;
 
 /** A tab on Gmail's page: switched to the new structure ('1') or to neither ('none'). */
-async function open(mode, setup = {}) {
+async function open(mode, setup = {}, css = '') {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await switchTab(page, mode);
-  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }));
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, css));
   await page.goto(GMAIL + '#inbox');
   if (mode === 'none') await until(page, (n) => document.querySelectorAll('div[role="main"] tr.zA').length === n, MAILS.length);
   else await stageIs(page, 'list');
@@ -88,6 +89,21 @@ await gmailsUp();
 n = await notices();
 check("plain: Gmail's notice stands 24px right of where its menu ends", place(n.gmails), { ...at(68), covers: null });
 note('without us', "Gmail's", n.gmails);
+/** What stands behind the button of a notice, away from the pointer and under it. */
+const shade = async (sel) => {
+  const look = () => page.evaluate((s) => {
+    const cs = getComputedStyle(document.querySelector(s), '::before');
+    return [cs.content, cs.position, cs.top, cs.left, cs.width, cs.height, cs.borderRadius, cs.backgroundColor, cs.opacity];
+  }, sel);
+  await page.mouse.move(600, 300);
+  const off = await look();
+  await page.locator(sel).hover();
+  const on = await look();
+  await page.mouse.move(600, 300);
+  return { off: off[7], on };
+};
+const gmailsShade = await shade('div.b8.UC.bAp div.bBe');
+check("plain: Gmail's button has a round shade under the pointer", [gmailsShade.on[7], gmailsShade.off === gmailsShade.on[7]], ['rgba(255, 255, 255, 0.08)', false]);
 await page.locator('div.b8.UC.bAp div.bBe').click();
 n = await notices();
 check("plain: Gmail's own button takes Gmail's notice away", [n.gmails.up, n.gmails.box], [false, null]);
@@ -124,12 +140,14 @@ check("panel wide: Gmail's own notice stands where ours did", place(n.gmails), a
 note('panel wide', "Gmail's", n.gmails);
 
 // ---- the button that closes ours ----
-await open('1');
+// (No rule of Gmail's for it reaches ours here: the shade under the pointer is ours to give.)
+await open('1', {}, 'div.b8[data-tidings-notice] div.bBe::before { content: none; background: none; }');
 await taken(false);
 const sent = () => page.evaluate(() => [document.activeElement === document.body, window.gmail.opened, document.documentElement.getAttribute('data-tidings-stage')]);
 await press('e');
 await oursUp();
 check('our notice comes and the focus stays where it was', await sent(), [true, null, 'list']);
+check("under the pointer its button has the shade Gmail's has", (await shade('[data-tidings-notice] div.bBe')).on, gmailsShade.on);
 await page.locator('[data-tidings-notice] div.bBe').click();
 check('a click on its button takes our notice away at once', (await notices()).ours, null);
 await press('e');

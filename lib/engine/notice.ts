@@ -23,6 +23,11 @@
  * - Its button is ours to answer: Gmail knows nothing of it. A click on it,
  *   and Enter or Space while it has the focus, are taken before anyone
  *   else hears of them, and whoever put the notice up is told.
+ * - Under the pointer Gmail's button has a round shade behind it, 40px wide
+ *   (white at 8%). Ours was seen without one (live, 2026-12-24; whether
+ *   Gmail's rule does not reach it or the pointer was not a real one is not
+ *   known), so a rule of ours says the same for it, on the same part of the
+ *   button: where Gmail's rule reaches it, the shade is there once.
  *
  * And both start at our list, not over the foot of the panel of bundles:
  * Gmail puts its notice 24px right of where its menu ends, which is where
@@ -42,6 +47,7 @@ export const noticeCss = (): string => `
 html[${PANEL}="wide"] .b8.bAp .vh { translate: var(--tidings-panel-w, ${PANEL_W}px) 0; }
 html[${PANEL}="rail"] .b8.bAp .vh { translate: ${RAIL_W}px 0; }
 div.b8.UC:has(~ ${OURS}) { display: none !important; }
+${OURS} ${CLOSE}:hover:not(:focus)::before { content: ""; display: block; position: absolute; top: -10px; left: -10px; width: 40px; height: 40px; box-sizing: border-box; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.08); box-shadow: none; opacity: 1; transform: none; }
 `;
 
 /**
