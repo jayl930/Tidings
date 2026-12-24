@@ -1255,6 +1255,46 @@ describe('the panel of bundles', () => {
     w.dispose();
   });
 
+  it('p pins the bundle on screen below the ones pinned before, and unpins it to where it was: kept with everything else in the settings', () => {
+    const w = up(MAILS, { settings: { pinned: ['Elsewhere'], colors: { Work: 'red' } } });
+    const kept = (): unknown => w.kept.get(settingsKey(ACCOUNT));
+    expect(panel(w)).toBe('[Inbox:6] - Elsewhere:✓ - Work:3 News:2 None:1');
+    // The whole inbox is no bundle of a label.
+    key(w, 'ArrowLeft');
+    expect(key(w, 'p')).toBe(false);
+    key(w, 'End');
+    key(w, 'p');
+    w.sched.advance(100);
+    expect(kept()).toEqual({ pinned: ['Elsewhere'], colors: { Work: 'red' } });
+    key(w, 'ArrowUp');
+    expect(panel(w)).toBe('Inbox:6 - Elsewhere:✓ - Work:3 [News:2] None:1');
+    key(w, 'p');
+    // At once, the bundle still on screen and the keys still with the panel.
+    expect([panel(w), panelHasKeys(w), shown(w)]).toEqual(['Inbox:6 - Elsewhere:✓ [News:2] - Work:3 None:1', true, '5 2']);
+    w.sched.advance(100);
+    expect(kept()).toEqual({ pinned: ['Elsewhere', 'News'], colors: { Work: 'red' } });
+    key(w, 'p');
+    expect(panel(w)).toBe('Inbox:6 - Elsewhere:✓ - Work:3 [News:2] None:1');
+    // The pin on a row does the same to that row's bundle, and leaves the screen as it is.
+    click(w, bundleRow(w, WORK).querySelector('.pin')!);
+    expect([panel(w), shown(w)]).toEqual(['Inbox:6 - Elsewhere:✓ Work:3 - [News:2] None:1', '5 2']);
+    w.sched.advance(100);
+    expect(kept()).toEqual({ pinned: ['Elsewhere', 'Work'], colors: { Work: 'red' } });
+    w.dispose();
+  });
+
+  it('with a bundle per top-level label, unpinning one takes the pin off the labels below it too', () => {
+    const w = up([m(3, { labels: ['Shop/Orders'] }), m(2, { labels: ['Shop'] }), m(1, { labels: ['News'] })], { settings: { nested: 'parent', pinned: ['Shop/Orders'] } });
+    expect(panel(w)).toBe('[Inbox:3] - Shop:2 - News:1');
+    click(w, bundleRow(w, 'label:Shop').querySelector('.pin')!);
+    w.sched.advance(100);
+    expect(w.kept.get(settingsKey(ACCOUNT))).toEqual({ nested: 'parent', pinned: [] });
+    click(w, bundleRow(w, 'label:Shop').querySelector('.pin')!);
+    w.sched.advance(100);
+    expect(w.kept.get(settingsKey(ACCOUNT))).toEqual({ nested: 'parent', pinned: ['Shop'] });
+    w.dispose();
+  });
+
   it('is as wide as the user set it, also when that changes while the tab is open', () => {
     const w = up(MAILS, { prefs: { width: 300 } });
     const width = () => doc(w).documentElement.style.getPropertyValue('--tidings-panel-w');

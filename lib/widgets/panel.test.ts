@@ -29,7 +29,7 @@ function made(s: PanelState): { host: HTMLElement; panel: Panel; picked: string[
   const host = place();
   const picked: string[] = [];
   const asked: string[] = [];
-  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold') });
+  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold'), pin: (key) => asked.push('pin ' + key) });
   panel.render(s);
   return { host, panel, picked, asked };
 }
@@ -197,6 +197,20 @@ describe('the panel of bundles', () => {
     expect(says()).toEqual(['Expand panel (\\)', 'Expand panel', 'M8 5l5 5-5 5']);
   });
 
+  it('has a pin on the row of every label, filled on the pinned ones, and a click on it asks for that alone', () => {
+    const { host, panel, asked, picked } = made(state(ALL));
+    const pins = () => rows(host).map((r) => r.querySelector<HTMLElement>('button.pin'));
+    const says = () => pins().map((b) => b && [b.className, b.title, b.getAttribute('aria-label'), b.querySelector('path')!.getAttribute('fill')].join(', '));
+    expect(says()).toEqual([null, 'pin is, Unpin (p), Unpin Work, currentColor', 'pin, Pin (p), Pin Alpha, none', 'pin, Pin (p), Pin News, none', null]);
+    pins()[2]!.querySelector('path')!.dispatchEvent(new host.ownerDocument.defaultView!.MouseEvent('click', { bubbles: true }));
+    expect([asked, picked]).toEqual([['pin label:Projects/Alpha'], []]);
+    panel.render(state(ALL.map((b) => (b.name === 'Work' ? { ...b, pinned: false } : b))));
+    expect(says()[1]).toBe('pin, Pin (p), Pin Work, none');
+    // On the rail there is no room for them.
+    panel.render(state(ALL, { rail: true }));
+    expect(pins()).toEqual([null, null, null, null, null]);
+  });
+
   it("does not take the browser's focus from where it is when it is clicked", () => {
     const { host } = made(state(ALL));
     const win = host.ownerDocument.defaultView!;
@@ -214,7 +228,7 @@ describe('the panel of bundles', () => {
     panel.stop();
     expect(root(host).childNodes.length).toBe(0);
     // Made again in the same place: one panel, not two.
-    const again = new Panel(host, { pick: () => {}, fold: () => {} });
+    const again = new Panel(host, { pick: () => {}, fold: () => {}, pin: () => {} });
     again.render(state(ALL));
     expect(root(host).querySelectorAll('aside').length).toBe(1);
     expect(root(host).querySelectorAll('style').length).toBe(1);

@@ -13,7 +13,7 @@
  */
 import type { BundleInfo } from '../core/panel';
 import type { ViewKey } from '../core/types';
-import { arrange, el, HOUSE, icon, line, plainChip, rootOf, setTheme } from './el';
+import { arrange, el, HOUSE, icon, line, pin, plainChip, rootOf, setTheme } from './el';
 import { TOKENS } from './tokens';
 
 export interface PanelState {
@@ -35,6 +35,8 @@ export interface PanelAsks {
   pick(key: ViewKey): void;
   /** The button in the head: the panel is to fold to its rail, or to unfold. */
   fold(): void;
+  /** The pin on the row of a bundle: it is to be pinned, or unpinned. */
+  pin(key: ViewKey): void;
 }
 
 /** The attribute that names the bundle of a row. */
@@ -87,8 +89,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .new {
   position: absolute; right: 42px; top: 50%; margin-top: -3px;
   width: 6px; height: 6px; border-radius: 50%; background: var(--accent); pointer-events: none;
+  transition: opacity var(--t) var(--ease);
 }
+/* It gives way to the pin. */
+.bun:hover .new { opacity: 0; }
 .fill { flex: 1; }
+.pin {
+  width: 20px; height: 20px; border-radius: 50%; border: 0; padding: 0; flex: none; background: transparent;
+  display: grid; place-items: center; color: var(--ink-3); opacity: 0; margin-right: -4px;
+  transition: opacity var(--t) var(--ease), color var(--t) var(--ease), background var(--t) var(--ease);
+}
+.pin svg { display: block; }
+.bun:hover .pin { opacity: 1; }
+.pin:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.pin.is { color: var(--ink-2); }
 .c { font: 400 12.5px/1 var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-2); flex: none; }
 
 /* The rail: a mark per bundle, level with its wide row; only the one on screen in its colour. */
@@ -115,7 +129,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 `;
 
 /** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
-const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done]);
+const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done, b.pinned]);
 
 /** The button that folds the panel: an arrow to where the panel goes. */
 const FOLD = 'M12 5l-5 5 5 5';
@@ -155,7 +169,16 @@ function draw(row: HTMLElement, b: BundleInfo, on: boolean, cur: boolean, rail: 
     dot.setAttribute('aria-label', `${b.unread} unread`);
     kids.push(dot);
   }
-  kids.push(el(doc, 'span', 'fill'), el(doc, 'span', 'c', countOf(b)));
+  kids.push(el(doc, 'span', 'fill'));
+  if (b.kind === 'label') {
+    const button = el(doc, 'button', b.pinned ? 'pin is' : 'pin', pin(doc, 13, b.pinned));
+    const does = b.pinned ? 'Unpin' : 'Pin';
+    button.title = `${does} (p)`;
+    button.setAttribute('aria-label', `${does} ${b.name}`);
+    button.tabIndex = -1;
+    kids.push(button);
+  }
+  kids.push(el(doc, 'span', 'c', countOf(b)));
   row.replaceChildren(...kids);
 }
 
@@ -189,8 +212,9 @@ export class Panel {
     this.aside.setAttribute('aria-label', 'Bundles');
     this.root.append(this.aside);
     this.list.addEventListener('click', (e) => {
-      const key = (e.target as Element | null)?.closest?.(`[${KEY}]`)?.getAttribute(KEY);
-      if (key) asks.pick(key as ViewKey);
+      const at = e.target as Element | null;
+      const key = at?.closest?.(`[${KEY}]`)?.getAttribute(KEY);
+      if (key) asks[at!.closest('.pin') ? 'pin' : 'pick'](key as ViewKey);
     });
     // The mouse going down on the panel would give a button of it the browser's focus.
     this.aside.addEventListener('mousedown', (e) => e.preventDefault());

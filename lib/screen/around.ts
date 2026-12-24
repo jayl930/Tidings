@@ -24,6 +24,8 @@ export interface PanelSource {
   goHome(): void;
   /** The panel folds to its rail, or unfolds. */
   fold(): void;
+  /** The bundle of this label is pinned from now on (`on`), or it is not any more. */
+  pin(label: string, on: boolean): void;
 }
 
 /**
@@ -61,7 +63,7 @@ export class Around {
     if (places === this.places) return false;
     this.stop();
     this.places = places;
-    this.panel = new Panel(places.panel, { pick: (key) => this.pick(key), fold: () => this.does.fold() });
+    this.panel = new Panel(places.panel, { pick: (key) => this.pick(key), fold: () => this.does.fold(), pin: (key) => this.pin(key) });
     this.header = new Header(places.head);
     this.spinner = new Spinner(places.band);
     return true;
@@ -70,6 +72,12 @@ export class Around {
   private pick(key: ViewKey): void {
     this.does.goHome();
     this.core.show(key, 'list');
+  }
+
+  /** The bundle `key` is pinned, or unpinned when it is. (Only a label's bundle can be: not the whole inbox, nor "No label".) */
+  pin(key: ViewKey): void {
+    const b = this.core.bundles().find((x) => x.key === key);
+    if (b?.label !== undefined) this.does.pin(b.label, !b.pinned);
   }
 
   /**

@@ -129,7 +129,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
   }
-  const settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
+  let settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
   const core = new Core(() => settings);
   const calls: Call[] = [];
   const said: PortEvent[] = [];
@@ -190,7 +190,11 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     w.prefs = { ...w.prefs, ...change };
     w.screen?.update();
   };
-  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh() }, { prefs: () => w.prefs, prefsKnown: () => true, setPrefs });
+  const setSettings = (change: (now: PanelSettings) => Partial<PanelSettings>): void => {
+    settings = { ...settings, ...change(settings) };
+    core.regroup();
+  };
+  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh() }, { prefs: () => w.prefs, prefsKnown: () => true, setPrefs, setSettings });
   return w;
 }
 

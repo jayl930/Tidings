@@ -18,7 +18,7 @@
  * are bundles. Until the layout is known nothing of ours is on show.
  */
 import { Core } from '../core/core';
-import type { PanelSettings } from '../core/panel';
+import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
 import { panelOf, refreshSpot, stageOf } from '../engine/column';
 import { accountOf, accountSlot } from '../engine/dom';
@@ -31,6 +31,7 @@ import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { List } from '../screen/list';
 import { Notice } from '../screen/notice';
 import { Stage } from '../screen/stage';
+import type { Change } from './item';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
 
 /** What the app needs to know of the world around Gmail's page. */
@@ -49,10 +50,12 @@ export interface Setup {
   prefsKnown(): boolean;
   /** The user changed it on the screen itself: these fields of it. They count at once. */
   setPrefs(change: Partial<Prefs>): void;
+  /** The user changed something about the bundles on the screen itself. It counts at once. */
+  setSettings(change: Change<PanelSettings>): void;
 }
 
 /** The screen of someone who never set anything, and whose changes are kept nowhere. */
-export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true, setPrefs: () => {} };
+export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true, setPrefs: () => {}, setSettings: () => {} };
 
 /** What the user asks for on the screen that is not the screen's own to do. */
 export interface Asks {
@@ -129,7 +132,11 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     fold.toggle();
     update();
   };
-  const around = new Around(core, { goHome: () => engine.goHome(), fold: toggle });
+  const around = new Around(core, {
+    goHome: () => engine.goHome(),
+    fold: toggle,
+    pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
+  });
   /** The user asked for the inbox to be read afresh, and it is not in yet: where the sign of it stands. */
   let reading: { x: number; y: number } | null = null;
   const refresh = (): void => {
@@ -203,6 +210,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     beside: () => stage.sideBySide,
     fold: toggle,
     refresh,
+    pin: () => around.pin(core.view.key),
   };
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
   // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
