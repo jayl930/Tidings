@@ -21,8 +21,11 @@
 //   the backslash, by the button in its head and by the left arrow, gliding there in the time the structure in
 //   use takes; p and the pin on a row pin a bundle; r reads the inbox afresh and sorts the bundles by it;
 // - the buttons in its head and the pins on its rows stand where the structure in use has them, to the pixel,
-//   wide and folded: both are opened on the same page (screenshots: panel-old.png and panel-new.png, and the
-//   same folded, in the folder given as the last argument).
+//   wide and folded, and so do the menu at its foot and the sheet of keys: both are opened on the same page
+//   (screenshots: panel-old.png and panel-new.png, and the same folded, with the menu and with the sheet, in
+//   the folder given as the last argument);
+// - the menu takes the keys while it is open and goes to Gmail's other views; the sheet names the keys that
+//   work here.
 import { ACCOUNT, boxes, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
@@ -472,6 +475,10 @@ await press('p');
 await entriesAre(['inbox', 'label:Alpha', 'label:Work', 'label:Newsletters', 'label:Receipts', 'nolabel']);
 
 // The mail of a bundle goes elsewhere: it keeps its place until the user asks for the inbox to be read afresh.
+// (The first time is for the places themselves: one unpinned since they were last set has none to keep.)
+const read = () => until(page, () => !document.querySelector('#tidings-list > .tidings-band > *'));
+await press('r');
+await read();
 await page.evaluate((ids) => {
   for (const id of ids) window.gmail.elsewhere(id, { type: 'archive' });
   window.gmail.retitle('Inbox (2) - someone@example.com - Gmail');
@@ -480,7 +487,7 @@ await until(page, () => document.getElementById('tidings-panel').shadowRoot.quer
 check('the bundles stay in their order as their mail goes', keysOf(await panel(page)), ['inbox', 'label:Alpha', 'label:Work', 'label:Newsletters', 'label:Receipts', 'nolabel']);
 await press('r');
 await entriesAre(['inbox', 'label:Alpha', 'label:Work', 'label:Receipts', 'label:Newsletters', 'nolabel']);
-await until(page, () => !document.querySelector('#tidings-list > .tidings-band > *'));
+await read();
 check('r sorts them by what is in them now; the bundle on screen stays, and the keys with the panel', [onOf(await panel(page)), (await panel(page)).focused], [['label:Receipts'], true]);
 check('Gmail heard none of those keys', await heard(), []);
 
@@ -510,7 +517,38 @@ const furniture = (tag) => page.evaluate((name) => {
     foot: box(root.querySelector('.foot')),
   };
 }, tag);
+/** The menu at the foot, then the sheet of keys, opened by the mouse: where they stand and what they say. */
+const opened = async (tag, shot) => {
+  const at = (sel, n = 0) => page.evaluate(([name, s, i]) => {
+    const r = document.querySelector(name).shadowRoot.querySelectorAll(s)[i].getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  }, [tag, sel, n]);
+  const look = (sel) => page.evaluate(([name, s]) => {
+    const el = document.querySelector(name).shadowRoot.querySelector(s);
+    const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10); };
+    const cs = getComputedStyle(el);
+    const parts = [...el.querySelectorAll('.mi, .msep, svg')].map((e) => [e.textContent, box(e), getComputedStyle(e)[e.className === 'msep' ? 'backgroundColor' : 'color']]);
+    return { box: box(el), back: cs.backgroundColor, round: cs.borderRadius, shadow: cs.boxShadow, parts };
+  }, [tag, sel]);
+  await page.mouse.click(...(await at('.foot .dots')));
+  await page.waitForTimeout(300);
+  const menu = await look('.menu');
+  if (shot) await page.screenshot({ path: `${shot}-menu.png`, clip: { x: 56, y: 480, width: 420, height: 320 } });
+  await page.mouse.click(...(await at('.mi', 4)));
+  await page.waitForTimeout(300);
+  const sheet = await look('.sheet');
+  const words = await page.evaluate((name) => [...document.querySelector(name).shadowRoot.querySelectorAll('.sheet h2, .sheet .kr, .sheet .close')].map((e) => {
+    const cs = getComputedStyle(e.querySelector('dt') ?? e);
+    return [e.textContent, cs.color, cs.fontSize, Math.round(e.getBoundingClientRect().height * 10) / 10];
+  }), tag);
+  if (shot) await page.screenshot({ path: `${shot}-sheet.png`, clip: { x: 56, y: 380, width: 420, height: 420 } });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  const shut = await page.evaluate((name) => !document.querySelector(name).shadowRoot.querySelector('.sheet, .menu'), tag);
+  return { menu, sheet: { left: sheet.box[0], width: sheet.box[2], bottom: Math.round((sheet.box[1] + sheet.box[3]) * 10) / 10, back: sheet.back, round: sheet.round, shadow: sheet.shadow }, words, shut };
+};
 const looks = {};
+const opens = {};
 for (const [mode, tag] of [['0', 'gmail-bundles-panel'], ['1', '#tidings-panel']])
   for (const collapsed of [false, true]) {
     await b.keep(SETTINGS, { pinned: ['Work', 'Alpha'] });
@@ -528,9 +566,33 @@ for (const [mode, tag] of [['0', 'gmail-bundles-panel'], ['1', '#tidings-panel']
     await page.waitForTimeout(500);
     looks[mode + (collapsed ? ' rail' : ' wide')] = await furniture(tag);
     if (shots) await page.screenshot({ path: `${shots}/panel-${mode === '1' ? 'new' : 'old'}${collapsed ? '-rail' : ''}.png`, clip: { x: 56, y: 56, width: 420, height: 320 } });
+    if (!collapsed) opens[mode] = await opened(tag, shots && `${shots}/panel-${mode === '1' ? 'new' : 'old'}`);
   }
+check('the menu at the foot stands, looks and says what it does in the structure in use', opens[1].menu, opens[0].menu);
+check('the sheet of keys stands and looks as there, and Esc closes it', [opens[1].sheet, opens[1].shut], [opens[0].sheet, opens[0].shut]);
+if (process.env.WORDS) console.log(JSON.stringify([opens[0].words, opens[1].words]));
+check('it says less than there, in the same words: the keys that work here', [opens[1].words.map(([w]) => w), opens[1].words.filter((w) => !opens[0].words.some((o) => JSON.stringify(o) === JSON.stringify(w)))], [
+  ['Keyboard', 'Bundles panel←', 'Next, previous↑↓', 'Open→', 'Collapse panel\\', 'Archive the row under the cursore', 'Pinp', 'Refreshr', 'Esc or ? closes'],
+  [],
+]);
 check('the buttons in the head, the pins, the counts and the dots stand and look as in the structure in use', looks['1 wide'], looks['0 wide']);
 check('and so does what is left of them on the rail', looks['1 rail'], looks['0 rail']);
+
+// ---- the menu's own keys ----
+await b.keep('prefs', {});
+await open();
+await page.mouse.click(...(await inPanel('.foot .dots')));
+const litIs = (name) => until(page, (want) => (document.getElementById('tidings-panel').shadowRoot.querySelector('.mi.lit')?.textContent ?? null) === want, name);
+await press('ArrowDown');
+await litIs('Drafts');
+await press('ArrowUp');
+await litIs('Sent');
+const steps0 = await page.evaluate(() => history.length);
+await press('Enter');
+await stageIs(page, 'native');
+check('the menu goes to Gmail\'s other views, one step on in the history, and is closed; Gmail heard none of its keys', [(await sight(page)).address, (await page.evaluate(() => history.length)) - steps0, await page.evaluate(() => !!document.getElementById('tidings-panel').shadowRoot.querySelector('.menu')), await heard()], ['sent', 1, false, []]);
+await page.goBack();
+await stageIs(page, 'list');
 
 report(b.errs);
 await b.close();

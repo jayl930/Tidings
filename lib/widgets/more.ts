@@ -68,10 +68,8 @@ export const MORE_CSS = `
 .msep { height: 1px; background: var(--line); margin: 6px 4px; }
 .mi:hover, .mi.lit { background: var(--bg-hover); color: var(--ink); outline: none; }
 .mi.on { background: var(--bg-sel); color: var(--ink); }
-kbd {
-  font: 600 10.5px/1 var(--font-num); border: 1px solid var(--line); border-bottom-width: 2px;
-  border-radius: 4px; padding: 2px 4px; background: var(--bg); color: var(--ink-2);
-}
+/* (The keys have the look the label picker gives them there: its style sheet and the panel's are one.) */
+kbd { font: 500 11px/1 var(--font-num); border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; margin-right: 3px; background: var(--bg); color: var(--ink-2); }
 .sheet {
   position: absolute; left: 10px; right: 10px; bottom: 46px; z-index: 3;
   background: var(--bg); border-radius: var(--r-l); box-shadow: var(--shadow);
