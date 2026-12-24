@@ -11,6 +11,8 @@ import { OFF_KEY, bootSearchHint } from '../lib/gmail-dom/searchHint';
 import { bootPlaceholders } from '../lib/gmail-dom/bootSlot';
 import { bootViewerKeys } from '../lib/keys/viewerKeys';
 import { isGmailApp } from '../lib/gmail-dom/gmailApp';
+import { bootStage } from '../lib/app/boot';
+import { v2On } from '../lib/app/flag';
 
 const READY_ATTR = 'data-gb-ready';
 
@@ -19,6 +21,8 @@ export default defineContentScript({
   runAt: 'document_start',
   main() {
     if (!isGmailApp()) return; // not Gmail's app page (lib/gmail-dom/gmailApp)
+    // A tab switched to the new structure (lib/app/flag) has its own first moment, and nothing of what follows.
+    if (v2On(() => sessionStorage, () => localStorage)) return bootStage(document);
     const st = document.createElement('style');
     st.id = 'gmail-bundles-first-load';
     st.textContent = `

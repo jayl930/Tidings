@@ -1,0 +1,81 @@
+// The switch between the structure in use and the new one (lib/app/flag.ts), in a real browser with the
+// extension loaded:
+// - with nothing switched, a tab runs the structure in use and nothing of the new one;
+// - switched on for one tab (its own storage, as a live check does it), that tab runs the new structure alone:
+//   Gmail's column is out of sight before Gmail has built anything, our own list is the first list to show,
+//   and nothing of the structure in use is on the page; the tab stays switched through a reload;
+// - another tab is not switched by that;
+// - switched on for the browser, a new tab runs the new structure, and a tab switched off stays as it was.
+import fs from 'node:fs';
+import { check, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, until, V2_KEY } from './lib/v2.mjs';
+
+const ext = process.argv[2];
+const inUse = fs.readFileSync(process.argv[3], 'utf8');
+const fresh = await fakeGmail({ mails: [5, 4, 3, 2, 1].map((n) => mail(n)), lateMs: 500, quirks: { bySelf: 0 } });
+const b = await launch(ext);
+const page = await b.ctx.newPage();
+
+/** What each structure puts on the page. */
+const marks = (p) =>
+  p.evaluate(() => ({
+    panel: !!document.querySelector('gmail-bundles-panel'),
+    firstLoad: !!document.getElementById('gmail-bundles-first-load'),
+    stage: document.documentElement.getAttribute('data-tidings-stage'),
+    list: !!document.getElementById('tidings-list'),
+  }));
+const panelUp = (p) => until(p, () => !!document.querySelector('gmail-bundles-panel'));
+const OLD = { panel: true, firstLoad: true, stage: null, list: false };
+
+// ---- nothing switched ----
+b.serve(inUse);
+await page.goto(GMAIL + '#inbox');
+await panelUp(page);
+check('with nothing switched the tab runs the structure in use', await marks(page), OLD);
+
+// ---- switched on for this tab ----
+await switchTab(page, '1');
+b.serve(fresh);
+await page.reload({ waitUntil: 'commit' });
+// Gmail builds its page half a second after the document is there: its column is out of sight before that.
+const early = await until(page, () => document.documentElement.getAttribute('data-tidings-stage') === 'boot' && !window.gmail, null, 3000).then(
+  () => true,
+  () => false,
+);
+check("Gmail's column is kept out of sight before Gmail has built anything", early, true);
+await stageIs(page, 'list');
+check('the stage went from the first moment to our list, with nothing in between', (await stages(page)).filter((s) => s !== null), ['boot', 'list']);
+check('the tab runs the new structure alone', await marks(page), { panel: false, firstLoad: false, stage: 'list', list: true });
+check('nothing marks the page as the structure in use does', await page.evaluate(() => document.documentElement.hasAttribute('data-gb-ready')), false);
+const s = await sight(page);
+check('our list has the inbox, newest first', s.rows, [5, 4, 3, 2, 1].map(idOf));
+check('the cursor is on the first row', s.cursor, [idOf(5)]);
+check("Gmail's column has given way to it", [s.list > 0, s.column], [true, 0]);
+
+// ---- through a reload ----
+await page.reload();
+await stageIs(page, 'list');
+check('the tab stays switched through a reload', (await marks(page)).panel, false);
+
+// ---- another tab ----
+b.serve(inUse);
+const other = await b.ctx.newPage();
+await other.goto(GMAIL + '#inbox');
+await panelUp(other);
+check('another tab is not switched by it', await marks(other), OLD);
+
+// ---- switched on for the browser ----
+await other.evaluate((key) => localStorage.setItem(key, '1'), V2_KEY);
+b.serve(fresh);
+await other.reload();
+await stageIs(other, 'list');
+check('switched on for the browser, a tab runs the new structure', await marks(other), { panel: false, firstLoad: false, stage: 'list', list: true });
+// A tab switched off stays with the structure in use.
+await switchTab(page, '0');
+b.serve(inUse);
+await page.reload();
+await panelUp(page);
+check('a tab switched off runs the structure in use, whatever the browser says', await marks(page), OLD);
+await other.evaluate((key) => localStorage.removeItem(key), V2_KEY);
+
+report(b.errs);
+await b.close();

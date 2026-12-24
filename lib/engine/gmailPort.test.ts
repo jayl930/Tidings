@@ -14,7 +14,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GROUPING } from '../core/bundles';
 import type { PortEvent } from '../core/port';
 import { INBOX, type Facts, type ThreadId } from '../core/types';
-import { FakePage, gmailLongId, legacyOf, NO_QUIRKS, type Quirks } from '../fakepage/page';
+import { gmailLongId, legacyOf, NO_QUIRKS, type Quirks } from '../fakepage/page';
+import { TestPage } from '../fakepage/testPage';
 import { pageStarted, pageWorld, type PageWorld, type PageWorldOptions } from '../fakepage/world';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
@@ -62,7 +63,7 @@ interface Options {
 /** The engine alone on the page: the scene asks of it what the runner would, and hears what it says. */
 function bare(mails: readonly Facts[], o: Options = {}) {
   const sched = new Sched();
-  const gmail = new FakePage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, bySelf: 0, ...o.quirks }, DEFAULT_GROUPING, o.page, o.at);
+  const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, bySelf: 0, ...o.quirks }, DEFAULT_GROUPING, o.page, o.at);
   for (const f of mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
@@ -125,7 +126,7 @@ function bare(mails: readonly Facts[], o: Options = {}) {
 /** The whole of it on the page (core, runner, engine), read and at rest, with nothing reaching the list by itself. */
 const full = (mails: readonly Facts[], o: PageWorldOptions = {}): PageWorld => pageStarted(mails, { ...o, quirks: { bySelf: 0, ...o.quirks } });
 const log = (w: PageWorld): string[] => w.said.map(short);
-const steps = (gmail: FakePage): string[] => gmail.history.map((h, i) => (i === gmail.step ? '>' : '') + h.hash + (h.ours ? '*' : ''));
+const steps = (gmail: TestPage): string[] => gmail.history.map((h, i) => (i === gmail.step ? '>' : '') + h.hash + (h.ours ? '*' : ''));
 const addressOf = (id: ThreadId): string => 'inbox/' + longId(id);
 /** Gmail's rows and its count move a moment apart, in either order: a page told before its count caught up is left out. */
 const calm = (lines: string[]): string[] => lines.filter((x, i) => !(x.startsWith('page: ') && lines.slice(i + 1).includes(x.replace('page: ', 'page whole: '))));
