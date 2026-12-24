@@ -22,16 +22,33 @@ function shelf(values: Record<string, unknown> = {}) {
       watchers.get(key)!.add(fn);
       return () => watchers.get(key)!.delete(fn);
     },
+    // A write is done when the reads asked before it are answered, and everybody who follows the key hears of it.
+    write(key, value, done) {
+      written.push([key, value]);
+      waiting.push(() => {
+        set(key, value);
+        done();
+      });
+    },
+  };
+  const written: [string, unknown][] = [];
+  const set = (key: string, value: unknown): void => {
+    values[key] = value;
+    for (const fn of watchers.get(key) ?? []) fn(value);
   };
   return {
     kept,
-    /** Every read asked so far is answered. */
+    /** Every read and write asked so far is answered. */
     answer: () => waiting.splice(0).forEach((fn) => fn()),
-    /** A value changes, here or in another tab. */
-    set(key: string, value: unknown) {
-      values[key] = value;
-      for (const fn of watchers.get(key) ?? []) fn(value);
+    /** The same, and whatever is asked for in answer to that. */
+    settle() {
+      while (waiting.length) waiting.shift()!();
     },
+    /** A value changes, here or in another tab. */
+    set,
+    values,
+    /** Everything that was written, in order. */
+    written,
     watched: (key: string) => watchers.get(key)?.size ?? 0,
   };
 }

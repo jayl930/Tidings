@@ -26,8 +26,10 @@ import { TestPage } from './testPage';
 export class TestKept implements Kept {
   private values = new Map<string, unknown>();
   private watchers = new Map<string, Set<(value: unknown) => void>>();
-  /** How long a read takes to be answered. */
+  /** How long a read takes to be answered, and a write to be done. */
   delay = 5;
+  /** Everything that was written from the screen, in order. */
+  readonly written: [key: string, value: unknown][] = [];
 
   constructor(
     private sched: Sched,
@@ -45,6 +47,19 @@ export class TestKept implements Kept {
     if (!this.watchers.has(key)) this.watchers.set(key, new Set());
     this.watchers.get(key)!.add(fn);
     return () => this.watchers.get(key)!.delete(fn);
+  }
+
+  write(key: string, value: unknown, done: () => void): void {
+    this.written.push([key, value]);
+    this.sched.after(this.delay, () => {
+      this.set(key, value);
+      done();
+    });
+  }
+
+  /** What is kept under `key` now. */
+  get(key: string): unknown {
+    return this.values.get(key) ?? null;
   }
 
   /** A value is kept, here or in another tab: whoever follows it hears of it a moment later. */
