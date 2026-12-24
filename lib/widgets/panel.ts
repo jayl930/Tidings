@@ -15,6 +15,7 @@ import type { BundleInfo } from '../core/panel';
 import type { ViewKey } from '../core/types';
 import { arrange, el, HOUSE, icon, line, pin, plainChip, rootOf, setTheme } from './el';
 import { More, MORE_CSS, type MoreAsks, type MoreState } from './more';
+import { RailTip } from './railTip';
 import { TOKENS } from './tokens';
 
 export interface PanelState {
@@ -165,15 +166,17 @@ function draw(row: HTMLElement, b: BundleInfo, on: boolean, cur: boolean, rail: 
   const first = b.kind === 'inbox';
   row.className = ['bun', first ? 'home' : b.kind, on && 'on', cur && 'cur', b.done && 'done', b.unread > 0 && 'unread'].filter(Boolean).join(' ');
   row.setAttribute('aria-selected', String(on));
-  row.title = tipOf(b);
   const color = b.color && !plainChip(b.color) ? b.color : '';
   if (rail) {
+    // (Its name shows beside it: railTip.ts.)
+    row.removeAttribute('title');
     row.setAttribute('aria-label', tipOf(b));
     if (first) return row.replaceChildren(icon(doc, 'home-ic', '0 0 16 16', 14, HOUSE));
     const mark = el(doc, 'span', on ? 'mark sq' : 'mark dash');
     if (on && color) mark.style.setProperty('--sw', color);
     return row.replaceChildren(mark);
   }
+  row.title = tipOf(b);
   row.removeAttribute('aria-label');
   const kids: (Node | string)[] = [];
   if (first) kids.push(icon(doc, 'home-ic', '0 0 16 16', 14, HOUSE));
@@ -235,7 +238,9 @@ export class Panel {
   private more: More;
   /** How the button that folds is drawn. */
   private folded: boolean | null = null;
-  private rows = new Map<ViewKey, { el: HTMLElement; said: string }>();
+  private rows = new Map<ViewKey, { el: HTMLElement; said: string; b: BundleInfo }>();
+  /** The name of the bundle the mouse rests on, beside the rail. */
+  private tip: RailTip;
   private seps: HTMLElement[] = [];
   /** The bundle that was on screen when the panel was last drawn. */
   private on: ViewKey | null = null;
@@ -247,6 +252,7 @@ export class Panel {
   ) {
     const doc = host.ownerDocument;
     this.root = rootOf(host, CSS);
+    this.tip = new RailTip(doc);
     this.sum = el(doc, 'span', 'sum');
     this.folder = el(doc, 'button', 'icon');
     this.folder.addEventListener('click', () => asks.fold());
@@ -267,6 +273,7 @@ export class Panel {
     this.list.addEventListener('click', (e) => {
       const at = e.target as Element | null;
       const key = at?.closest?.(`[${KEY}]`)?.getAttribute(KEY);
+      this.tip.hide();
       if (key) asks[at!.closest('.pin') ? 'pin' : 'pick'](key as ViewKey);
     });
     // The mouse going down on a button would give it the browser's focus. (On a row it only takes the focus
@@ -291,6 +298,7 @@ export class Panel {
     if (this.aside.className !== cls) this.aside.className = cls;
     if (s.rail !== this.folded) {
       this.folded = s.rail;
+      this.tip.hide();
       const says = s.rail ? 'Expand panel' : 'Collapse panel';
       this.folder.title = `${says} (\\)`;
       this.folder.setAttribute('aria-label', says);
@@ -311,13 +319,8 @@ export class Panel {
       }
       prev = b;
       listed.add(b.key);
-      let row = this.rows.get(b.key);
-      if (!row) {
-        row = { el: el(doc, 'div'), said: '' };
-        row.el.setAttribute(KEY, b.key);
-        row.el.setAttribute('role', 'option');
-        this.rows.set(b.key, row);
-      }
+      const row = this.rows.get(b.key) ?? this.make(b);
+      row.b = b;
       const on = b.key === s.on;
       const cur = on && s.focused;
       const say = says(b, on, cur, s.rail);
@@ -327,7 +330,11 @@ export class Panel {
       }
       wanted.push(row.el);
     }
-    for (const key of [...this.rows.keys()]) if (!listed.has(key)) this.rows.delete(key);
+    for (const [key, row] of [...this.rows]) {
+      if (listed.has(key)) continue;
+      this.rows.delete(key);
+      this.tip.hide(row.el);
+    }
     arrange(this.list, wanted);
     const inbox = s.bundles.find((b) => b.kind === 'inbox');
     const sum = !inbox ? '' : inbox.unread ? `${inbox.unread} unread in ${inbox.total}` : `${inbox.total} in inbox`;
@@ -341,6 +348,19 @@ export class Panel {
     }
   }
 
+  /** The row of a bundle that has none yet. */
+  private make(b: BundleInfo): { el: HTMLElement; said: string; b: BundleInfo } {
+    const row = { el: el(this.host.ownerDocument, 'div'), said: '', b };
+    row.el.setAttribute(KEY, b.key);
+    row.el.setAttribute('role', 'option');
+    row.el.addEventListener('pointerenter', () => {
+      if (this.folded) this.tip.show(row.el, row.b);
+    });
+    row.el.addEventListener('pointerleave', () => this.tip.hide(row.el));
+    this.rows.set(b.key, row);
+    return row;
+  }
+
   private reveal(row: HTMLElement): void {
     const list = this.list;
     const r = row.getBoundingClientRect();
@@ -349,8 +369,9 @@ export class Panel {
     else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom + 12;
   }
 
-  /** Nothing of the panel stays in its element. */
+  /** Nothing of the panel stays in its element, or beside it. */
   stop(): void {
+    this.tip.hide();
     this.more.stop();
     this.rows.clear();
     this.root.replaceChildren();

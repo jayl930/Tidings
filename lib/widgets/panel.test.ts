@@ -8,6 +8,7 @@ import type { BundleInfo } from '../core/panel';
 import { INBOX, labelView, NO_LABEL } from '../core/types';
 import type { MoreState } from './more';
 import { countOf, KEY, Panel, tipOf, type PanelState } from './panel';
+import { TIP } from './railTip';
 
 function place(): HTMLElement {
   const win = new Window();
@@ -222,6 +223,51 @@ describe('the panel of bundles', () => {
     // On the rail there is no room for them.
     panel.render(state(ALL, { rail: true }));
     expect(pins()).toEqual([null, null, null, null, null]);
+  });
+
+  it("shows a bundle's name and how much is in it beside its mark on the rail, for as long as the mouse is on it", () => {
+    const { host, panel } = made(state([inbox(9), label('Projects/Alpha', 3, { unread: 1 }), label('News', 0, { pinned: true })], { rail: true }));
+    const doc = host.ownerDocument;
+    const tip = () => doc.querySelector<HTMLElement>(`[${TIP}]`);
+    const mouse = (type: string, key: string) => row(host, key).dispatchEvent(new (doc.defaultView as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent(type));
+    row(host, labelView('Projects/Alpha')).getBoundingClientRect = () => ({ right: 64, top: 100, height: 34 }) as DOMRect;
+    // (The browser's own tooltip would say it a second time.)
+    expect([tip(), row(host, INBOX).hasAttribute('title')]).toEqual([null, false]);
+    mouse('pointerenter', labelView('Projects/Alpha'));
+    expect([tip()!.textContent, tip()!.style.left, tip()!.style.top]).toEqual(['Projects/Alpha · 3', '56px', '117px']);
+    // In the page, out of the way of the mouse.
+    expect([tip()!.parentElement, tip()!.style.pointerEvents]).toEqual([doc.body, 'none']);
+    mouse('pointerleave', labelView('Projects/Alpha'));
+    expect(tip()).toBeNull();
+    for (const [key, says] of [[INBOX, 'Home · 9'], [labelView('News'), 'News · 0']] as const) {
+      mouse('pointerenter', key);
+      expect(tip()!.textContent).toBe(says);
+    }
+    // One that comes when the mouse has gone on to the next already leaves that one alone.
+    mouse('pointerleave', INBOX);
+    expect(tip()!.textContent).toBe('News · 0');
+    row(host, labelView('News')).click();
+    expect(tip()).toBeNull();
+    // It goes with its bundle, with the rail, and with the panel.
+    const again = (s: PanelState) => {
+      panel.render(state(ALL, { rail: true }));
+      mouse('pointerenter', labelView('Work'));
+      expect(tip()!.textContent).toBe('Work · 4');
+      panel.render(s);
+      expect(tip()).toBeNull();
+    };
+    again(state(ALL.slice(2), { rail: true }));
+    again(state(ALL));
+    // Wide, the panel has the names in its rows.
+    mouse('pointerenter', labelView('Work'));
+    expect([tip(), row(host, labelView('Work')).title]).toEqual([null, 'Work: 4, 2 unread']);
+    panel.render(state(ALL, { rail: true }));
+    expect(row(host, labelView('Work')).hasAttribute('title')).toBe(false);
+    panel.render(state([inbox(0)], { rail: true }));
+    mouse('pointerenter', INBOX);
+    expect(tip()!.textContent).toBe('Home');
+    panel.stop();
+    expect(tip()).toBeNull();
   });
 
   it('says how far its edge is dragged, from the main button going down on it until it goes up', () => {
