@@ -138,6 +138,8 @@ export const SIZED = 'tidings-sized';
 export const ROW_INNER = '--tidings-row-inner';
 /** On a row of our list that is drawn whatever the browser makes of where it stands. */
 export const NEAR = 'data-tidings-near';
+/** On a row of our list that is gliding to its place (slides.ts): it shows somewhere else than it stands. */
+export const GLIDES = 'data-tidings-glides';
 /** How many rows beyond the ones in sight are drawn as well, above and below. */
 const AROUND = 3;
 
@@ -179,7 +181,8 @@ export function sizeRows(frame: Frame): void {
  * which the browser then draws or not by where they stand. Told by
  * counting, the rows being as high as each other: nothing is asked of a
  * row but the first. Called whenever our rows or the place of our list
- * changed by our doing.
+ * changed by our doing. A row that is gliding is drawn as well, wherever it
+ * stands: it may be in sight on its way out of it.
  */
 export function drawNear(frame: Frame): void {
   if (!isSized(frame)) return;
@@ -188,16 +191,30 @@ export function drawNear(frame: Frame): void {
   const first = rows[0]?.getBoundingClientRect();
   // Our list is not on show, or has no row: nothing stands in sight.
   if (!first || !(first.height > 0) || !(sight > 0)) return;
-  const above = frame.scroller.getBoundingClientRect().top - first.top;
+  const above = frame.scroller.getBoundingClientRect().top - first.top + glideOf(rows[0]!);
   // The first row that is in sight at least in part, and the last one.
   const from = Math.floor(above / first.height) - AROUND;
   const to = Math.ceil((above + sight) / first.height) - 1 + AROUND;
-  for (let i = 0; i < rows.length; i++) rows[i]!.toggleAttribute(NEAR, i >= from && i <= to);
+  for (let i = 0; i < rows.length; i++) rows[i]!.toggleAttribute(NEAR, (i >= from && i <= to) || rows[i]!.hasAttribute(GLIDES));
 }
 
-/** How far down in the part of our list that is in sight a row of it stands, px. */
+/** How far down from where it stands a row of ours shows at this moment, px: a row that is gliding. */
+function glideOf(row: Element): number {
+  const view = row.hasAttribute(GLIDES) ? row.ownerDocument.defaultView : null;
+  const at = view && /^matrix\((.*)\)$/.exec(view.getComputedStyle(row).transform);
+  return at ? parseFloat(at[1]!.split(',')[5]!) || 0 : 0;
+}
+
+/** How our list stands for its rows to be counted: how high a row is, how much is in sight, how far it is scrolled. Null: it is not on show, or has no row. */
+export function standing(frame: Frame): { high: number; sight: number; scroll: number } | null {
+  const high = frame.body.firstElementChild?.getBoundingClientRect().height ?? 0;
+  const sight = frame.scroller.clientHeight;
+  return high > 0 && sight > 0 ? { high, sight, scroll: frame.scroller.scrollTop } : null;
+}
+
+/** How far down in the part of our list that is in sight a row of it stands, px. (Where it stands, not where it shows while it glides there.) */
 export function placeOf(frame: Frame, row: HTMLElement): number {
-  return row.getBoundingClientRect().top - frame.scroller.getBoundingClientRect().top;
+  return row.getBoundingClientRect().top - glideOf(row) - frame.scroller.getBoundingClientRect().top;
 }
 
 /**
@@ -209,7 +226,9 @@ export function placeOf(frame: Frame, row: HTMLElement): number {
  */
 export function reveal(frame: Frame, row: HTMLElement): void {
   const box = frame.scroller.getBoundingClientRect();
-  const at = row.getBoundingClientRect();
+  const now = row.getBoundingClientRect();
+  const glide = glideOf(row);
+  const at = { top: now.top - glide, bottom: now.bottom - glide };
   const bottom = box.top + frame.scroller.clientHeight;
   if (at.top < box.top) frame.scroller.scrollTop -= box.top - at.top;
   else if (at.bottom > bottom) frame.scroller.scrollTop += Math.min(at.bottom - bottom, at.top - box.top);
@@ -276,9 +295,6 @@ export function patchRow(copy: HTMLElement, f: Facts, m: Marks): void {
   const row = copy.classList;
   row.toggle('zE', f.unread);
   row.toggle('yO', !f.unread);
-  row.toggle('btb', m.cursor);
-  row.toggle('x7', m.picked);
-  copy.querySelector('td.PF')?.classList.toggle('PE', m.cursor);
   copy.querySelector('.bog > span')?.classList.toggle('bqe', f.unread);
   const was = said.get(copy);
   copy.querySelectorAll(NAMES).forEach((s, i) => {
@@ -287,6 +303,15 @@ export function patchRow(copy: HTMLElement, f: Facts, m: Marks): void {
     s.classList.toggle('yP', !bold);
   });
   copy.querySelector('td.xW span > span')?.classList.toggle('bq3', f.unread);
+  markRow(copy, m);
+}
+
+/** The marks of our screen on a copy, and nothing else about it (see patchRow). */
+export function markRow(copy: HTMLElement, m: Marks): void {
+  const row = copy.classList;
+  row.toggle('btb', m.cursor);
+  row.toggle('x7', m.picked);
+  copy.querySelector('td.PF')?.classList.toggle('PE', m.cursor);
   const box = copy.querySelector('.oZ-jc');
   box?.classList.toggle('T-Jo-Jp', m.picked);
   box?.setAttribute('aria-checked', String(m.picked));

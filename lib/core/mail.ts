@@ -17,6 +17,11 @@
  * Gmail may have made it. Until a row says, whatever is about the same
  * thing is told to Gmail all the same, also what would change nothing as
  * far as we know.
+ *
+ * What was last seen can also be behind Gmail with nothing to tell of it:
+ * the mail was changed somewhere else. So when each conversation was last
+ * looked at is kept too, and a change of the user's is only taken for made
+ * already on the strength of a look since its key was pressed (`vouched`).
  */
 import { applyOp, aspect, verdict } from './ops';
 import { mergeOrder } from './order';
@@ -40,6 +45,10 @@ interface Rec {
   seen: Facts;
   /** When `seen` is from (the counter's value): what is older than this says nothing more of it. */
   seenAt: number;
+  /** When a row of it last showed how it is. */
+  rowAt: number;
+  /** When it was last shown whether it is in the inbox: by a row, or by the inbox read in full without it. */
+  placeAt: number;
   /** In the order the user made them. */
   changes: Change[];
 }
@@ -47,6 +56,8 @@ interface Rec {
 const apply = (f: Facts, c: Change) => applyOp(c.op, f);
 /** On top of what was last seen: every change but a doubt. */
 const stands = (c: Change) => !c.doubt;
+/** What a real row can show: every change. */
+const any = () => true;
 
 export class Mail {
   private recs = new Map<ThreadId, Rec>();
@@ -59,6 +70,11 @@ export class Mail {
   /** The next number of the one counter: for a request as it is made, for a change as it reaches Gmail. */
   tick(): number {
     return ++this.clock;
+  }
+
+  /** The number the counter stands at: whatever is seen after this moment is from a higher one. */
+  now(): number {
+    return this.clock;
   }
 
   // ---- what is known ----
@@ -94,6 +110,20 @@ export class Mail {
   /** Gmail may have changed this without our knowing: it was told to, for a command that is off since (see drop). */
   doubted(id: ThreadId, op: Op): boolean {
     return !!this.recs.get(id)?.changes.some((c) => c.doubt && aspect(c.op) === aspect(op));
+  }
+
+  /**
+   * That `op` changes nothing (see `believed`) rests on more than what was
+   * seen before `since`: a look after that showed the conversation, or a
+   * change to the same thing Gmail was told of stands. Whether it is read,
+   * its labels and its star only a row of its own shows. That it is out of
+   * the inbox, the inbox read in full shows as well.
+   */
+  vouched(id: ThreadId, op: Op, since: number): boolean {
+    const r = this.recs.get(id);
+    if (!r) return false;
+    if (r.changes.some((c) => stands(c) && c.at !== null && aspect(c.op) === aspect(op))) return true;
+    return (op.type === 'archive' ? r.placeAt : r.rowAt) > since;
   }
 
   /** The conversations on the screen `view`, newest first. */
@@ -207,10 +237,10 @@ export class Mail {
    * `asOf`. `can`: the changes this row is able to show (all of them, for
    * a real row).
    */
-  private see(f: Facts, stamp: number, asOf: number, out: Evidence[], can: (c: Change) => boolean = () => true): void {
+  private see(f: Facts, stamp: number, asOf: number, out: Evidence[], can: (c: Change) => boolean = any): void {
     const r = this.recs.get(f.id);
     if (!r) {
-      this.recs.set(f.id, { seen: f, seenAt: asOf, changes: [] });
+      this.recs.set(f.id, { seen: f, seenAt: asOf, rowAt: asOf, placeAt: asOf, changes: [] });
       return;
     }
     if (asOf < r.seenAt) return; // older than what we have
@@ -229,7 +259,8 @@ export class Mail {
       else if (c.cmd) out.push({ cmd: c.cmd, id: f.id, ok });
     }
     r.seen = f;
-    r.seenAt = asOf;
+    r.seenAt = r.placeAt = asOf;
+    if (can === any) r.rowAt = asOf;
     if (judged.length) r.changes = r.changes.filter((c) => !judged.includes(c) || unseen.includes(c));
   }
 
@@ -242,7 +273,11 @@ export class Mail {
    */
   private gone(r: Rec, stamp: number, asOf: number, out: Evidence[]): void {
     const place = (c: Change) => aspect(c.op) === 'place';
-    if (!r.seen.inbox && !r.changes.some((c) => c.at !== null && c.at < stamp && place(c))) return; // known to be out, and nothing to judge
+    // Known to be out, and nothing to judge.
+    if (!r.seen.inbox && !r.changes.some((c) => c.at !== null && c.at < stamp && place(c))) {
+      r.placeAt = Math.max(r.placeAt, asOf);
+      return;
+    }
     // It has been in the inbox since it was last seen, or was told to be, and is not now: archived or deleted, there is no telling which.
     this.see({ ...r.seen, inbox: false, trash: undefined }, stamp, asOf, out, place);
   }

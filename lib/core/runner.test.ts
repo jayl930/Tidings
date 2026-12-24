@@ -37,6 +37,15 @@ describe('start', () => {
     expect(w.core.rows()).toEqual(['t1', 't2', 't3', 't4', 't5']);
     expect(w.core.rows(A)).toEqual(['t1', 't2', 't4']);
   });
+
+  it('a read that comes out incomplete is made again when Gmail says so, until the screen has the whole inbox', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const w = started(five(), { seed, page: 2, habits: { cutRead: 1 } });
+      expect(made(w, 'read').map((c) => c.list)).toEqual([INBOX, INBOX, INBOX, INBOX]);
+      expect(w.core.rows()).toEqual(['t1', 't2', 't3', 't4', 't5']);
+      expect(w.runner.idle()).toBe(true);
+    }
+  });
 });
 
 describe('archive', () => {

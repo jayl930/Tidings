@@ -101,6 +101,37 @@ describe('what a key acts on', () => {
     expect(c.act(ARCHIVE)!.ids).toEqual(['t3']);
   });
 
+  it('is the email that was opened, whatever was ticked before: opening one takes the ticks off, however it is opened', () => {
+    for (const open of [(c: Core) => c.open(), (c: Core) => c.open('t3'), (c: Core) => (c.open('t2'), c.pick('t4'), c.open('t3')), (c: Core) => (c.open('t2'), c.pick('t4'), c.point('t3'))]) {
+      const c = core();
+      c.move(2);
+      c.pick('t1');
+      c.pick('t5');
+      open(c);
+      expect([c.view.open, c.view.picked]).toEqual(['t3', []]);
+      expect(c.act(ARCHIVE)!.ids).toEqual(['t3']);
+    }
+    // Nothing was opened: the ticks stay. So they do where only the cursor goes to another row.
+    const c = core();
+    c.pick('t1');
+    c.open('t9');
+    c.point('t2');
+    expect([c.view.open, c.view.cursor, c.view.picked]).toEqual([null, 't2', ['t1']]);
+  });
+
+  it('is the rows ticked while an email is up: going on to the next email or the one before keeps them, and the email stays up', () => {
+    const c = core();
+    c.open('t1');
+    c.pick('t2');
+    c.pick('t5');
+    c.move(2);
+    c.move(1);
+    c.move(-1);
+    expect([c.view.open, c.view.picked]).toEqual(['t3', ['t2', 't5']]);
+    expect(c.act(ARCHIVE)!.ids).toEqual(['t2', 't5']);
+    expect([c.view.open, c.view.picked, c.rows()]).toEqual(['t3', [], ['t1', 't3', 't4']]);
+  });
+
   it('ticks can only be put on rows of the list on screen', () => {
     const c = core();
     c.show(labelView('A'));

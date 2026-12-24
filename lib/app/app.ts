@@ -24,9 +24,11 @@ import { stageOf } from '../engine/column';
 import { accountOf, accountSlot } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
+import { installNotice } from '../engine/notice';
 import { Around } from '../screen/around';
 import { installKeys, type KeyMode } from '../screen/keys';
 import { List } from '../screen/list';
+import { Notice } from '../screen/notice';
 import { Stage } from '../screen/stage';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
 
@@ -57,6 +59,8 @@ export interface Screen {
    * it made: for whoever hands the runner a word of the engine's.
    */
   during(fn: () => void): void;
+  /** What the user is told of changes that could not be made. */
+  notice: Notice;
   /** Nothing of ours stays on the page, and no key is taken any more. */
   stop(): void;
 }
@@ -65,6 +69,8 @@ export interface App {
   core: Core;
   runner: Runner;
   engine: GmailPort;
+  /** What the user is told of changes that could not be made. */
+  notice: Notice;
   /** What the user set, as it was read so far. */
   stored: Stored;
   /** Gmail as it is without us: nothing of ours stays on the page, nothing more is asked of Gmail. */
@@ -107,7 +113,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
   let owed = false;
   /** Something our list is drawn from changed since it was last drawn: the core, or what the engine read of Gmail's rows. */
   let stale = true;
-  const list = new List(core, engine);
+  const list = new List(core, engine, env);
   const around = new Around(core, engine);
   /** What the panel and the header were last drawn for, apart from the core: what is on show, the rail, the theme. */
   let drawn = '';
@@ -164,11 +170,16 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
     if (engine.moving || engine.showing() !== core.view.open) return s === 'read' ? 'changing' : 'coming';
     return s === 'read' ? 'reading' : 'reading-split';
   };
+  const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
+  // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
+  const removeNotice = installNotice(doc, () => notice.close());
   const stops = [core.watch(redraw), installKeys(doc, core, keyMode, () => stage.sideBySide), env.onHash(update)];
+  stops.push(core.watch(() => notice.take()));
   engine.onLook = redraw;
   update();
   return {
     update,
+    notice,
     during(fn) {
       held++;
       try {
@@ -188,6 +199,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
       list.stop();
       around.stop();
       stage.stop();
+      notice.stop();
+      removeNotice();
     },
   };
 }
@@ -318,6 +331,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
     core,
     runner,
     engine,
+    notice: screen.notice,
     stored,
     stop() {
       if (!on) return;

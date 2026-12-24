@@ -13,6 +13,27 @@
  * leaves the inbox's list in 0.05-0.3s and Gmail's notice with Undo comes
  * in 0.1-0.4s (live 2026-12-23); both have been seen to take a second or
  * more in other lists, and a row has been seen to stay.
+ *
+ * Two habits are the engine's (lib/engine/gmailPort.ts). It refuses a
+ * change that one of its conversations has no button for, as it is that way
+ * in Gmail already (acting, actingOnSeveral). And (finish, cut, answer,
+ * retryLater, idle) a read of the inbox that was asked for
+ * may come out incomplete, and is made again. What the core hears then:
+ * - 'rows' for that read, `asked` and not `complete`, with what there is.
+ *   No rows: Gmail did not come back with its list, so the list it keeps is
+ *   as old as before. Else its first page is fresh, and the rows are those
+ *   of the pages gone through; or all of them, where only Gmail's count did
+ *   not agree with them.
+ * - Later, 'stale': 5s after the first such read in a row, 10s after the
+ *   second, 20s after the third; or as soon as Gmail is back on its list,
+ *   where it had only been taken somewhere else. It is said only while
+ *   Gmail's list is on show and no request is with Gmail, and not at all
+ *   once another read was asked for meanwhile.
+ * The engine leaves it at that after three times in a row, until the next
+ * Refresh, and an inbox of more pages than it goes through never comes out
+ * whole. Not here: the fourth read in a row is whole, so that a run can come
+ * to rest with a screen to compare. Nor does the model report the first page
+ * by itself before the further ones, as the engine does.
  */
 import { inView, type Grouping } from '../core/bundles';
 import { applyOp, inverse, isNoop } from '../core/ops';
@@ -35,10 +56,14 @@ export interface Habits {
   undoGone: number;
   /** An email that is opened stays unread. */
   staysUnread: number;
+  /** A read of the inbox comes out incomplete, and is made again (the engine's habit, see above). */
+  cutRead: number;
+  /** A change that would change nothing in Gmail for one of its conversations is refused: mail that is read has no "Mark as read" to press (the engine's habit too). */
+  noButton: number;
 }
 
-export const NO_HABITS: Habits = { keptRow: 0, noNotice: 0, lost: 0, refused: 0, undoGone: 0, staysUnread: 0 };
-export const ALL_HABITS: Habits = { keptRow: 0.4, noNotice: 0.15, lost: 0.05, refused: 0.05, undoGone: 0.3, staysUnread: 0.1 };
+export const NO_HABITS: Habits = { keptRow: 0, noNotice: 0, lost: 0, refused: 0, undoGone: 0, staysUnread: 0, cutRead: 0, noButton: 0 };
+export const ALL_HABITS: Habits = { keptRow: 0.4, noNotice: 0.15, lost: 0.05, refused: 0.05, undoGone: 0.3, staysUnread: 0.1, cutRead: 0.6, noButton: 0.5 };
 
 /** A list as Gmail drew it: which page, the rows, the stamp of the request that loaded it, and the rows that stay as drawn. */
 interface Drawn {
@@ -57,6 +82,10 @@ interface Drawn {
 const PATIENCE = 2500;
 /** How long Gmail offers Undo for its last action. */
 const UNDO_FOR = 5000;
+/** How long the engine waits before it makes a read that came out incomplete again: twice as long each further time in a row. */
+const RETRY = 5000;
+/** How many reads in a row come out incomplete at most. */
+const MAX_CUTS = 3;
 
 export class FakeGmail implements Port, Truth {
   /** The mailbox itself: the truth the tests compare the screen with. */
@@ -91,6 +120,12 @@ export class FakeGmail implements Port, Truth {
   /** Conversations put at the top of Gmail's order (new mail, a new reply): the turn at which each was, last. */
   private topped = new Map<ThreadId, number>();
   private tops = 0;
+  /** How many reads of the inbox in a row came out incomplete. */
+  private cuts = 0;
+  /** The wait before such a read is made again: which one counts. A read that is asked for calls it off. */
+  private retry = 0;
+  /** The wait is over: the core is told as soon as Gmail's list is on show and no request is with Gmail. */
+  private redo = false;
 
   /**
    * `pageSize`: how many rows of the inbox Gmail shows at a time (100 at
@@ -114,7 +149,7 @@ export class FakeGmail implements Port, Truth {
   act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number): void {
     this.begin();
     this.sched.after(this.between(60, 250) + (this.near(ids) ? 0 : this.between(500, 1300)), () => {
-      this.busy = false;
+      this.free();
       if (!this.near(ids)) this.find(ids, stamp);
       this.tell(cmd, op, ids);
       this.goHome();
@@ -125,6 +160,7 @@ export class FakeGmail implements Port, Truth {
     // A conversation that left the inbox is not always found again.
     const missing = ids.some((id) => !this.box.has(id) || (op.type !== 'inbox' && !this.box.get(id)!.inbox && this.chance(0.5)));
     if (missing || this.chance(this.habits.refused)) return this.emit({ type: 'refused', cmd });
+    if (ids.some((id) => isNoop(op, this.box.get(id)!)) && this.chance(this.habits.noButton)) return this.emit({ type: 'refused', cmd });
     if (this.chance(this.habits.lost)) {
       this.emit({ type: 'told', cmd });
       this.sched.after(PATIENCE, () => this.emit({ type: 'silent', cmd }));
@@ -138,7 +174,7 @@ export class FakeGmail implements Port, Truth {
     // Gmail's notice for that action, the one that carries its Undo, may still be on its way: it is waited for.
     const coming = this.last?.cmd === of ? Math.max(0, this.last.from - this.sched.now) : 0;
     this.sched.after(coming + this.between(60, 250), () => {
-      this.busy = false;
+      this.free();
       const l = this.last;
       const gone = !l || l.cmd !== of || this.sched.now - l.at > UNDO_FOR || l.ids.some((id) => !this.box.has(id));
       if (gone || this.chance(this.habits.undoGone)) return this.emit({ type: 'refused', cmd });
@@ -149,10 +185,17 @@ export class FakeGmail implements Port, Truth {
 
   read(list: ListKey, stamp: number): void {
     this.begin();
+    if (list === INBOX) this.retry++;
     // The inbox is gone through page by page.
     const further = this.paged(list) ? Math.ceil(this.query(list).length / this.pageSize) - 1 : 0;
     this.sched.after(this.between(300, 1300) + (further > 0 ? further * this.between(100, 900) : 0), () => {
-      this.busy = false;
+      this.free();
+      if (list === INBOX) {
+        // Whatever was to be read again, this read does.
+        this.redo = false;
+        if (this.cuts < MAX_CUTS && this.chance(this.habits.cutRead)) return this.cut(stamp);
+        this.cuts = 0;
+      }
       this.load(list, stamp, 0, true);
       this.goHome();
     });
@@ -161,7 +204,7 @@ export class FakeGmail implements Port, Truth {
   open(id: ThreadId): void {
     this.begin();
     this.sched.after(this.between(150, 900), () => {
-      this.busy = false;
+      this.free();
       if (!this.box.has(id) || this.chance(this.habits.refused)) {
         // Gmail could not show it: it stays on the email it had, or is left with none.
         if (this.opened !== null && this.rand() < 0.5) this.opened = null;
@@ -180,7 +223,7 @@ export class FakeGmail implements Port, Truth {
   close(): void {
     this.begin();
     this.sched.after(this.between(50, 300), () => {
-      this.busy = false;
+      this.free();
       this.leave(true);
     });
   }
@@ -193,6 +236,7 @@ export class FakeGmail implements Port, Truth {
     this.opened = null;
     this.emit({ type: 'left' });
     this.redraw();
+    this.readAgain();
   }
 
   /** New mail. Gmail may put it in the list on show by itself. */
@@ -301,6 +345,41 @@ export class FakeGmail implements Port, Truth {
     this.busy = true;
   }
 
+  /** The request is answered. */
+  private free(): void {
+    this.busy = false;
+    this.readAgain();
+  }
+
+  /** The inbox is to be read again, where that is due and Gmail is on its list with nothing to do: said right after what is going on now. */
+  private readAgain(): void {
+    if (!this.redo) return;
+    this.sched.after(0, () => {
+      if (!this.redo || this.busy || this.opened !== null) return;
+      this.redo = false;
+      this.emit({ type: 'stale' });
+    });
+  }
+
+  /** A read of the inbox comes out incomplete: with no rows, or with those of its first pages. It is made again later. */
+  private cut(stamp: number): void {
+    const wait = RETRY << this.cuts++;
+    // Gmail was only taken somewhere else, and is back in a moment; or there is nothing to do but try again in a while.
+    const mine = ++this.retry;
+    this.sched.after(this.chance(0.3) ? this.between(100, 2000) : wait, () => {
+      if (mine !== this.retry) return;
+      this.redo = true;
+      this.readAgain();
+    });
+    if (this.chance(0.4)) {
+      if (this.opened !== null) this.leave(false);
+      this.emit({ type: 'rows', list: INBOX, stamp, rows: [], complete: false, asked: true });
+      return;
+    }
+    const pages = this.paged(INBOX) ? Math.ceil(this.query(INBOX).length / this.pageSize) : 1;
+    this.load(INBOX, stamp, 0, true, 1 + Math.floor(this.rand() * pages));
+  }
+
   /** The list on show. */
   private get shown(): Drawn | null {
     return this.aside ?? this.home;
@@ -336,8 +415,10 @@ export class FakeGmail implements Port, Truth {
    * Gmail loads a list: its rows are fresh, and the reader is left. A read
    * that was asked for reports the whole list, and leaves its first page on
    * show; otherwise the one page that is on show is all that is reported.
+   * `cut`: the read got no further than that many pages, or cannot tell
+   * that they are all.
    */
-  private load(list: ListKey, stamp: number, page: number, asked: boolean): void {
+  private load(list: ListKey, stamp: number, page: number, asked: boolean, cut?: number): void {
     if (this.opened !== null) {
       this.opened = null;
       this.emit({ type: 'opened', id: null, asked: false });
@@ -349,7 +430,8 @@ export class FakeGmail implements Port, Truth {
     const first = list === INBOX && page === 0;
     this.aside = first ? null : drawn;
     if (first) this.home = drawn;
-    const [said, complete] = asked ? [all, list === INBOX] : [rows, list === INBOX && whole];
+    const got = cut !== undefined && this.paged(list) ? all.slice(0, cut * this.pageSize) : all;
+    const [said, complete] = asked ? [got, list === INBOX && cut === undefined] : [rows, list === INBOX && whole];
     this.known(said, complete);
     this.emit({ type: 'rows', list, stamp, rows: said, complete, asked });
   }
@@ -405,6 +487,7 @@ export class FakeGmail implements Port, Truth {
     this.opened = null;
     this.emit({ type: 'opened', id: null, asked });
     this.redraw();
+    this.readAgain();
   }
 
   private markRead(id: ThreadId): void {

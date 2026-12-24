@@ -29,12 +29,25 @@ const script = async () =>
 // attachments has their chips under its subject, which makes its row 80px; in the narrow list (.Zs) the subject
 // has a line of its own and every row is 80px. Under one class (T1fcme, on the list's view) Gmail's style sheet
 // leaves the rows that are out of sight undrawn and counts each as 20px of cells until it has been drawn once.
-// (All of that as measured live; what the chips add to a row of the narrow list was not, here nothing.)
+// Gmail's notice is a dark box at the bottom left of the window, 24px right of where the menu ends and 24px from
+// the bottom, as wide as what it says; no motion. (Out of sight, without bAp, its element is moved off the
+// window by a style of its own and its box is empty: that the box itself has no look then is taken for granted.)
+// (All of the rest as measured live; what the chips add to a row of the narrow list was not, here nothing.)
 const LAYOUT = `
 html, body { margin: 0; height: 100%; overflow: hidden; font: 14px sans-serif; background: #f6f8fc; }
 header { position: fixed; top: 0; left: 0; right: 0; height: 64px; }
 div.vY { position: fixed; top: 0; left: 50%; z-index: 9; }
-div.tVu25 { position: fixed; left: 24px; bottom: 24px; z-index: 9; }
+div.b8 div.UD, div.b8 div.UB { display: none; }
+div.b8.bAp div.vh { position: fixed; left: 0; bottom: 0; margin: 24px 24px 24px 92px; display: flex; align-items: center; box-sizing: border-box; height: 52px; padding: 8px 52px 8px 24px; background: rgb(32, 33, 36); color: #fff; font: 400 14px/16px "Google Sans", Roboto, RobotoDraft, Helvetica, Arial, sans-serif; border-radius: 4px; max-width: 640px; min-width: 0; box-shadow: rgba(60, 64, 67, 0.3) 0 1px 3px 0, rgba(60, 64, 67, 0.15) 0 4px 8px 3px; z-index: 990; }
+span.aT { display: flex; position: relative; }
+span.bAq { display: block; margin: 10px 24px 10px 0; }
+span.bAo { font-size: 0; margin-left: -16px; }
+span.bAo span.a8k { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 36px; padding: 0 8px; margin-left: 8px; border-radius: 4px; color: rgb(138, 180, 248); font-size: 14px; font-weight: 500; cursor: pointer; }
+div.bBe { position: absolute; top: 16px; right: 16px; display: flex; width: 20px; height: 20px; cursor: pointer; outline: none; }
+div.bBe::before { content: ""; position: absolute; top: -10px; left: -10px; width: 40px; height: 40px; border-radius: 50%; }
+div.bBe:hover::before { background: rgba(255, 255, 255, 0.08); }
+div.bBe:focus::before { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px #fff; }
+div.bBf { width: 20px; height: 20px; opacity: 0.7; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 5l10 10M15 5L5 15' stroke='white' stroke-width='2'/%3E%3C/svg%3E"); }
 div.aqk { display: flex; margin-top: 64px; }
 div.aeN { flex: 0 0 68px; height: calc(100vh - 64px); overflow: hidden; }
 div.aqn { flex: 0 0 0px; }

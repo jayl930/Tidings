@@ -45,17 +45,46 @@
  * - Told to archive the email in its reader, or to mark it unread, Gmail
  *   leaves the reader for its list by itself, 0.13s later.
  *
- * For now a change is made to one conversation at a time, and only to one
- * that is at hand: a row of the list on show, or the email in the reader.
- * Several at once, a conversation on a page Gmail does not have on show,
- * one that left the inbox, and looking a conversation up by its id come
- * next: until then those requests are answered "could not".
+ * - Several conversations are changed at once the way a user would: their
+ *   rows are ticked (a click on each box, which shows at once) and the
+ *   list's toolbar button is pressed once (the mouse going down and up).
+ *   All rows leave or change 0.1-0.3s later, and one notice offers one
+ *   Undo for all of them (live 2026-12-24, also while the list is hidden).
+ *   After read and unread the rows stay ticked, also when an Undo takes
+ *   that back. Rows an Undo of archive brings back came back ticked once
+ *   (live 2026-12-20) and not ticked another time (live 2026-12-24). While
+ *   any row is ticked Gmail has no Refresh. So the ticks made here are
+ *   always taken off again (`tidy`).
+ * - Of the toolbar's "Mark as read" and "Mark as unread" only the one that
+ *   applies to the ticked rows is on show, some 50ms after the ticks
+ *   changed (live 2026-12-24). A button is pressed only while it is on
+ *   show, so a change to several is looked at again until it is.
+ * - Left for another list right after the press, Gmail makes the change all
+ *   the same, and its notice stays with its Undo. Once the rows then stood
+ *   in the kept list as before, ticked, though the notice said they were
+ *   archived (live 2026-12-24): the notice is what counts, such a row tells
+ *   nothing (`behind`), and its tick is taken off.
+ * - While Gmail's reader is up, a click on a row's own button in the list
+ *   Gmail keeps does nothing (live 2026-12-24). Rows are ticked, and their
+ *   buttons pressed, only in the list that is on show (`acting`).
+ * - Such a change is one change like any other: it waits for its turn with
+ *   nothing ticked yet, and the next one waits for its one notice. Its
+ *   ticks do not wait for that: they go as soon as its rows have shown it.
+ *   Whether a row's own button leaves the other ticked rows alone was not
+ *   looked up, so none is pressed while a tick made here still stands.
+ *
+ * For now a change is made only to conversations that are at hand: rows of
+ * the list on show, or the email in the reader. A conversation on a page
+ * Gmail does not have on show, one that left the inbox, and looking a
+ * conversation up by its id come next: until then those requests are
+ * answered "could not".
  */
 import { inverse, verdict } from '../core/ops';
 import type { Port, PortEvent } from '../core/port';
 import { INBOX, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
-import { cleanHash, isList, loadingNotice, mainView, notice, pageHash, pageOf, pagerOf, readerButton, readRows, refreshButton, rowButton, showsLoading, systemNames, undoLink, where, type ButtonAct, type Row, type Where } from './dom';
+import { cleanHash, isList, isTicked, listButton, loadingNotice, mainView, notice, pageHash, pageOf, pagerOf, readerButton, readRows, refreshButton, rowButton, rowEls, showsLoading, systemNames, tickBox, undoLink, where, type ButtonAct, type Row, type Where } from './dom';
 import type { Env } from './env';
+import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { press, tap } from './press';
 import { longId } from './token';
 
@@ -85,6 +114,10 @@ export const MAX_RETRIES = 3;
 export const HEARD_MS = 4_000;
 /** How long Gmail gets to leave its reader once it was told to archive the email in it, or to mark it unread (0.13s). */
 export const PART_MS = 2_000;
+/** How long Gmail gets to have exactly the rows of a change ticked and its button there (at once), before the change is given up. */
+export const TICK_MS = 2_000;
+/** How many looks in a row a tick is taken off again, where Gmail does not take the click, before it is left until something else happens. */
+export const UNTICK_LOOKS = 20;
 /** How many rows of conversations that left the inbox are kept, for the screen to show one that is brought back. */
 export const KEPT_LEFT = 200;
 
@@ -120,13 +153,18 @@ interface Scan {
   expect: string | null;
 }
 
-/** A change to make. `sent`: Gmail was sent to its list for it, away from an email nobody is reading any more. */
+/**
+ * A change to make. `sent`: Gmail was sent to its list for it, away from an
+ * email nobody is reading any more. `ticking`: rows of Gmail's list are
+ * being ticked for it.
+ */
 interface Act {
   type: 'act';
   cmd: number;
   op: Op;
   ids: ThreadId[];
   sent: boolean;
+  ticking: boolean;
 }
 
 type Job =
@@ -316,8 +354,19 @@ export class GmailPort implements Port {
    * out, drawn it anew, or loaded the list afresh.
    */
   private behind = new Map<ThreadId, HTMLElement>();
+  /** Conversations whose row in Gmail's list may carry a tick of our making, now or once an Undo brings it back. */
+  private owed = new Set<ThreadId>();
+  /** Such a tick stands and is to go: how many looks in a row it was taken off without Gmail taking the click. 0: none does. */
+  private unticks = 0;
   /** Gmail is leaving its reader by itself, because of what it was told about the email in it. */
   private parting: { id: ThreadId; told: Told; late: boolean; stop(): void } | null = null;
+
+  /** Our own notice is on show: Gmail's is looked for meanwhile, for ours gives way to it. */
+  private ownNotice = false;
+  /** Gmail's own notice as it was on show at the last look. */
+  private noticed: NoticeUp | null = null;
+  /** Runs when a notice of Gmail's own is seen to have come on show, before anything else that look finds is said. Set by the screen. */
+  onNotice: (() => void) | null = null;
 
   /**
    * `emit`: where what Gmail says goes (the runner). `tick`: the core's one
@@ -338,9 +387,14 @@ export class GmailPort implements Port {
     this.later();
   }
 
-  /** Leave Gmail alone: nothing is watched and nothing more is said. */
+  /** Leave Gmail alone: nothing is watched and nothing more is said, no tick of ours is left in its list, and no notice of ours on its page. */
   stop(): void {
     this.on = false;
+    for (const view of [this.home?.view, this.aside?.view]) {
+      if (view && this.owed.size) for (const r of readRows(view, new Set())) if (this.owed.has(r.id)) this.untick(r.el);
+    }
+    this.owed.clear();
+    this.unticks = 0;
     for (const s of this.stops.splice(0)) s();
     this.unwatch?.();
     this.unwatch = this.watched = null;
@@ -360,6 +414,7 @@ export class GmailPort implements Port {
     this.parting = null;
     this.offer = null;
     this.behind.clear();
+    this.hideNotice();
     this.stood?.stop();
     this.stood = null;
   }
@@ -434,6 +489,20 @@ export class GmailPort implements Port {
     if (this.on && !this.settling) this.later();
   }
 
+  /** Our own notice says `words`, where Gmail's own stands. What Gmail has up at this moment came before it. */
+  showNotice(words: string): void {
+    showNotice(this.env.doc, words);
+    this.noticed = noticeUp(this.env.doc);
+    this.ownNotice = true;
+    if (this.on && !this.settling) this.later();
+  }
+
+  /** Our own notice goes. */
+  hideNotice(): void {
+    this.ownNotice = false;
+    hideNotice(this.env.doc);
+  }
+
   // ---- the port ----
 
   near(list: readonly ThreadId[]): boolean {
@@ -445,7 +514,7 @@ export class GmailPort implements Port {
   }
 
   act(cmd: number, op: Op, list: readonly ThreadId[], _stamp: number): void {
-    this.take({ type: 'act', cmd, op, ids: [...list], sent: false });
+    this.take({ type: 'act', cmd, op, ids: [...list], sent: false, ticking: false });
     this.limit(START_MS);
   }
 
@@ -512,8 +581,8 @@ export class GmailPort implements Port {
       // when whoever listens failed on something said: the rest is still said, and Gmail is still looked at.)
       // (Gmail's notice is not among its views: nothing tells when it comes or goes. And a Refresh held back for an
       // Undo on offer is pressed once that is gone.)
-      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.told.length || this.parting || (this.want && this.offer);
-      if (this.on && !this.poll && waits) {
+      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.told.length || this.parting || (this.want && this.offer) || (this.unticks > 0 && this.unticks < UNTICK_LOOKS);
+      if (this.on && !this.poll && (waits || this.ownNotice)) {
         this.poll = this.env.after(LOOK_MS, () => {
           this.poll = null;
           this.settle();
@@ -576,6 +645,7 @@ export class GmailPort implements Port {
     this.look();
     if (this.load?.fresh.done) this.landed();
     this.hear();
+    this.tidy(w);
     // Gmail is on its way out of its reader by itself: until it is, nothing else is asked of it.
     if (this.leaves(w)) return;
     const job = this.job;
@@ -969,10 +1039,11 @@ export class GmailPort implements Port {
     }
     const button = buttonFor(job.op);
     const [id] = job.ids;
-    // Several at once come with Gmail's ticks, later.
-    if (!button || job.ids.length !== 1 || id === undefined) return refuse();
+    if (!button || id === undefined) return refuse();
+    // (Several are rows of the list, whichever email is up.)
+    const several = job.ids.length > 1;
     if (w.at === 'reader') {
-      if (w.id !== id) {
+      if (several || w.id !== id) {
         // An email is still up in Gmail's reader that nobody is reading any more (or this would not be asked): the
         // row is in the list.
         if (this.late) return refuse();
@@ -996,12 +1067,101 @@ export class GmailPort implements Port {
       this.want = true;
       this.say({ type: 'opened', id: null, asked: false });
     }
+    if (several) return this.actingOnSeveral(job, w.view, button);
+    // Ticks of a change before that Gmail does not take off (`tidy` tries at every look): rather not made at all than
+    // made to those rows too.
+    if (this.standing(w.view)) {
+      if (this.unticks >= UNTICK_LOOKS) refuse();
+      return;
+    }
     const row = readRows(w.view, systemNames(this.env.doc)).find((r) => r.id === id);
     const b = row && rowButton(row.el, button);
     if (!b) return refuse();
     tap(b);
     if (job.op.type === 'archive') this.behind.set(id, row.el);
     this.tell(job.cmd, job.op, job.ids, false);
+  }
+
+  /**
+   * A change to several conversations goes the way a user of Gmail's would
+   * make it, so that Gmail has one notice with one Undo for all of them:
+   * exactly their rows are ticked in the list on show, and the toolbar's
+   * button is pressed once. Every one of them has to be a row of that
+   * list, one that does not say so already (as with a row's own button):
+   * else nothing is ticked at all. Ticks that are not for this change go
+   * first. The button is pressed in the very look that found the ticks
+   * right and the button there. Until then it is all looked at again.
+   */
+  private actingOnSeveral(job: Act, view: HTMLElement, button: ButtonAct): void {
+    const wanted = new Set(job.ids);
+    const targets = (): Row[] => readRows(view, systemNames(this.env.doc)).filter((r) => wanted.has(r.id));
+    const rows = targets();
+    if (rows.length !== wanted.size || rows.some((r) => !rowButton(r.el, button))) return this.over({ type: 'refused', cmd: job.cmd });
+    if (!job.ticking) {
+      job.ticking = true;
+      this.limit(TICK_MS);
+    }
+    const strays = (els: ReadonlySet<HTMLElement>): HTMLElement[] => rowEls(view).filter((el) => !els.has(el) && isTicked(el));
+    const mine = new Set(rows.map((r) => r.el));
+    for (const el of strays(mine)) this.untick(el);
+    for (const r of rows) {
+      this.owed.add(r.id);
+      const box = isTicked(r.el) ? null : tickBox(r.el);
+      if (box) tap(box);
+    }
+    // As Gmail has it now: its rows may be other ones by the time it has taken the clicks.
+    const now = targets();
+    const right = now.length === wanted.size && now.every((r) => isTicked(r.el)) && !strays(new Set(now.map((r) => r.el))).length;
+    const b = right ? listButton(view, button) : null;
+    if (!b) {
+      if (this.late) this.over({ type: 'refused', cmd: job.cmd });
+      return;
+    }
+    press(b);
+    if (job.op.type === 'archive') for (const r of now) this.behind.set(r.id, r.el);
+    this.tell(job.cmd, job.op, job.ids, false);
+  }
+
+  private untick(el: HTMLElement): void {
+    const box = isTicked(el) ? tickBox(el) : null;
+    if (box) tap(box);
+  }
+
+  /**
+   * No tick of ours stays in Gmail's list: it would take Refresh away, and
+   * be part of whatever is done to ticked rows next. The ticks stand while
+   * a change is being made with them, and until Gmail has shown that it
+   * made it (or its time for that is up). They go before that when the
+   * list is being left: that is the last there is to see of it. A
+   * conversation that is not on the page is kept in mind: Gmail's Undo
+   * brings its row back ticked, also when the user presses it.
+   */
+  private tidy(w: Where): void {
+    const job = this.job?.type === 'act' ? this.job : null;
+    if (w.at !== 'list' && job) job.ticking = false;
+    if (!this.owed.size) return;
+    const view = this.view();
+    const rows = this.home?.view === view ? this.home?.rows : this.aside?.view === view ? this.aside?.rows : undefined;
+    if (w.at === 'list' && (job?.ticking || this.ticked())) return;
+    let left = false;
+    for (const r of rows ?? []) {
+      if (!this.owed.has(r.id)) continue;
+      this.untick(r.el);
+      if (isTicked(r.el)) left = true;
+      // (A row Gmail has yet to take out, or may still draw anew for an Undo, can come back ticked.)
+      else if (!this.behind.has(r.id) && !this.told.some((t) => t.ids.includes(r.id))) this.owed.delete(r.id);
+    }
+    this.unticks = left ? this.unticks + 1 : 0;
+  }
+
+  /** A tick of our making stands on a row of this list. */
+  private standing(view: HTMLElement): boolean {
+    return this.owed.size > 0 && readRows(view, systemNames(this.env.doc)).some((r) => this.owed.has(r.id) && isTicked(r.el));
+  }
+
+  /** A change of several was told, and Gmail has yet to show that it made it: the ticks it was told with stand. */
+  private ticked(): boolean {
+    return this.told.some((t) => t.ids.length > 1 && !t.said);
   }
 
   /**
@@ -1022,6 +1182,7 @@ export class GmailPort implements Port {
       return this.over({ type: 'refused', cmd: job.cmd });
     }
     tap(o.link);
+    if (o.ids.length > 1) for (const id of o.ids) this.owed.add(id);
     this.tell(job.cmd, inverse(o.op), o.ids, true);
   }
 
@@ -1055,6 +1216,7 @@ export class GmailPort implements Port {
    * change that waits for it. When none does, it is for nothing told here.
    */
   private hear(): void {
+    this.heed();
     const link = undoLink(this.env.doc);
     if (this.offer && this.offer.link !== link) this.offer = null;
     if (link !== this.link) {
@@ -1066,13 +1228,22 @@ export class GmailPort implements Port {
         this.say({ type: 'acked', cmd: t.cmd, undo: true });
       }
     }
-    // Gmail's notice with no Undo in it, after its Undo was pressed: "Action undone."
+    // Gmail's notice with no Undo in it, after its Undo was pressed: "Action undone." It is for the last Undo that was
+    // pressed: one pressed before that was answered before the change in between had its notice, or not at all.
     const plain = !link && !!notice(this.env.doc);
+    const last = this.told.filter((t) => t.undone).pop();
     for (const t of this.told) {
-      if (t.said || !(t.ids.every((id) => t.seen.has(id)) || (t.undone && plain))) continue;
+      if (t.said || !(t.ids.every((id) => t.seen.has(id)) || (t === last && plain))) continue;
       t.said = true;
       this.say({ type: 'acked', cmd: t.cmd, undo: false });
     }
+  }
+
+  /** A notice of Gmail's own that was not there at the last look: the screen is told. */
+  private heed(): void {
+    const was = this.noticed;
+    this.noticed = noticeUp(this.env.doc);
+    if (isNewNotice(was, this.noticed)) this.onNotice?.();
   }
 
   /**
@@ -1180,6 +1351,8 @@ export class GmailPort implements Port {
   private toHome(job: Scan, w: Where): void {
     // A Refresh of our own comes to its end first: its rows are not this read's.
     if (this.load) return;
+    // Gmail has no Refresh while rows are ticked: the ticks of a change just told go first.
+    if (w.at === 'list' && this.owed.size && !this.late && (this.ticked() || (this.unticks > 0 && this.unticks < UNTICK_LOOKS))) return;
     if (w.at === 'away') {
       // Gmail shows something else, and is left there: the read goes on when the inbox is back.
       if (this.late || !this.timer) this.limit(START_MS);

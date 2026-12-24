@@ -49,6 +49,8 @@ export interface Profile {
    * pressed then as well).
    */
   acts: boolean | readonly Op['type'][];
+  /** The user mostly ticks a few rows in one go, and often changes them right then: a run then has many changes to several conversations at once. */
+  ticksMany?: boolean;
   /** How long Gmail takes at most to be out of its reader once its Back button was pressed. 0: it is at once. */
   backMs: number;
   /** Gmail's reader is up in a way that lets the user press its Back button. Left out: whenever it shows an email. */
@@ -71,9 +73,21 @@ export interface Profile {
    * The stack cannot look at a conversation by itself yet. What became of
    * a change the inbox does not show (read, a star, a label), to a
    * conversation that is no longer in the inbox, it has no way to find
-   * out: such a change may be given up although Gmail made it.
+   * out: such a change may be given up although Gmail made it. So may any
+   * change when the inbox could not be read whole since (Refresh was not
+   * taken): looking at the conversation was the other way to find out.
+   * Both hold only where Gmail gave no sign of the change that the stack
+   * could see (Truth.signed). Interim: they go once the engine can look a
+   * conversation up by its id.
    */
   blind?: boolean;
+  /**
+   * The commands the user was told could not be done, by their numbers,
+   * where the stack has a screen that takes them out of the core and says
+   * so (at least the last ones: asked after every step). Left out: they
+   * are taken out of the core here.
+   */
+  told?(stack: Stack): readonly number[];
 }
 
 type Entry =
@@ -126,6 +140,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    * and only what Gmail really did counts for it.
    */
   const moot = new Set<number>();
+  /** Commands Gmail was told since the whole inbox was last read. */
+  const unread = new Set<number>();
 
   const w = profile.make(mails, { seed, page, grouping, before: door });
   if (profile.moment) w.sched.onMoment = () => profile.moment!(w);
@@ -134,6 +150,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   gmail.emit = (ev) => {
     const rows = ev.type === 'rows' || ev.type === 'page' || ev.type === 'news';
     trace.push(`    < ${rows ? `${ev.type} of ${ev.list}${ev.type === 'rows' && !ev.asked ? ' (not asked)' : ''}${ev.type === 'news' || ev.complete ? '' : ', not all'}: ${ev.rows.map((r) => r.id).join(' ')}` : JSON.stringify(ev)}`);
+    if (ev.type === 'told') unread.add(ev.cmd);
+    if (ev.type === 'rows' && ev.asked && ev.complete) unread.clear();
     // Reading an email is the user's own doing: what they had set about read or unread gives way to it.
     if (ev.type === 'opened' && ev.id !== null) {
       held.get(ev.id)?.delete('read');
@@ -168,8 +186,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
           if (f && !isNoop(c.op, f)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
         }
       } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.length)) {
-        // (No look could tell, where the conversations left the inbox meanwhile and nothing can look at them by themselves.)
-        if (profile.blind && aspect(c.op) !== 'place' && c.ids.every((t) => !gmail.box.get(t)?.inbox)) continue;
+        // (No look could tell, where one of the conversations left the inbox meanwhile and nothing can look at it by itself: a change to several is given up whole.)
+        // (Interim, until the engine can look a conversation up by its id. Never where Gmail gave a sign of the change.)
+        const unseen = !!profile.blind && !gmail.signed?.(id);
+        if (unseen && unread.has(id)) continue;
+        if (unseen && aspect(c.op) !== 'place' && c.ids.some((t) => !gmail.box.get(t)?.inbox)) continue;
         // Nothing is on its way to take it back, so it stands as Gmail did it.
         throw new Error(`#${id} is ${c.state === 'failed' ? 'given up' : 'taken back'}, but Gmail did it`);
       }
@@ -293,7 +314,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (k < 56) {
       const by = one([1, 1, 1, -1, -1, 2, -3, 5]);
       say(`move ${by}`);
-      return core.move(by);
+      const were = [...core.view.picked];
+      core.move(by);
+      expect(core.view.picked, 'moving on keeps the ticks, from one email to the next too').toEqual(were);
+      return;
     }
     if (k < 59) {
       const key = one(views);
@@ -340,25 +364,49 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (core.view.open === was) throw new Error("Gmail's Back button did not end the reading");
       return;
     }
-    if (k < 78) return say('open'), core.open();
+    if (k < 78) {
+      say('open');
+      core.open();
+      if (core.view.open !== null) expect(core.view.picked, 'opening an email takes the ticks off').toEqual([]);
+      return;
+    }
     if (k < 82) return say('close'), core.close();
     if (k < 88 && rows.length) {
       const id = one(rows);
       say(`tick ${id}`);
-      return core.pick(id);
+      core.pick(id);
+      if (!profile.ticksMany) return;
+      for (let n = int(4); n > 0; n--) {
+        const more = one(rows);
+        if (core.view.picked.includes(more)) continue;
+        say(`tick ${more} too`);
+        core.pick(more);
+      }
+      const next = dice();
+      if (next < 0.5) act(next < 0.25 ? { type: 'archive' } : { type: 'read', on: next < 0.375 });
+      return;
     }
     if (k < 89) return say('untick all'), core.unpick();
     if (k < 92 && rows.length) {
       const id = one(rows);
       say(`click ${id}`);
-      return core.point(id);
+      const were = [...core.view.picked];
+      core.point(id);
+      expect(core.view.picked, 'a click that opens an email takes the ticks off, and no other does').toEqual(core.view.open === null ? were : []);
+      return;
     }
     if (k < 94) return say('refresh'), runner.refresh();
     if (k < 100) return outside();
   }
 
+  /** What the user was told since this was last looked at. */
+  const hearTold = (): void => {
+    for (const id of profile.told?.(w) ?? core.failures().map((c) => c.id)) noticed.add(id);
+  };
+
   /** The rules that hold at every moment. */
   function check(): void {
+    hearTold();
     const v = core.view;
     const rows = core.rows();
     if (rows.length) expect(rows, 'the cursor is on a row of the list').toContain(v.cursor);
@@ -478,7 +526,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (is !== should) throw new Error(`${id} in Gmail is ${is}, the keys said ${should}`);
     }
     // Whatever was given up is in the notice, unless the user took it back.
-    for (const c of core.failures()) noticed.add(c.id);
+    hearTold();
     for (const id of fixed.keys()) {
       const c = core.commands.get(id)!;
       if (c.state === 'failed' && c.undoneBy === undefined) expect(noticed.has(id), `#${id} failed with a notice`).toBe(true);

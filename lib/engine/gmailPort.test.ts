@@ -10,7 +10,7 @@
  * read), each with "whole" when it is the whole inbox, then "news",
  * "gone", "opened", "left", "stale". Conversations go by their numbers.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_GROUPING } from '../core/bundles';
 import type { PortEvent } from '../core/port';
 import { INBOX, type Facts, type ThreadId } from '../core/types';
@@ -19,8 +19,8 @@ import { TestPage } from '../fakepage/testPage';
 import { pageStarted, pageWorld, type PageWorld, type PageWorldOptions } from '../fakepage/world';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { showsLoading } from './dom';
-import { DOUBT_MS, GmailPort, HEARD_MS, KEPT_LEFT, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, PART_MS, REFRESH_MS, RETRY_MS, START_MS } from './gmailPort';
+import { OUR_NOTICE, showsLoading } from './dom';
+import { DOUBT_MS, GmailPort, HEARD_MS, KEPT_LEFT, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, PART_MS, REFRESH_MS, RETRY_MS, START_MS, TICK_MS } from './gmailPort';
 import { longId } from './token';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -132,6 +132,12 @@ const steps = (gmail: TestPage): string[] => gmail.history.map((h, i) => (i === 
 const addressOf = (id: ThreadId): string => 'inbox/' + longId(id);
 /** Gmail's rows and its count move a moment apart, in either order: a page told before its count caught up is left out. */
 const calm = (lines: string[]): string[] => lines.filter((x, i) => !(x.startsWith('page: ') && lines.slice(i + 1).includes(x.replace('page: ', 'page whole: '))));
+
+/** Gmail's Undo, while a notice that offers it is up. */
+const undoLink = (gmail: TestPage): HTMLElement | null => gmail.doc.querySelector<HTMLElement>('.b8.UC.bAp #link_undo');
+
+/** The pages of a test are let go of only once the event loop has gone round: tests that wait for nothing would pile them up, gigabytes of them. */
+afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
 
 describe('when Gmail comes up', () => {
   it('tells the first page as Gmail has it, before anything is asked of Gmail', () => {
@@ -1035,7 +1041,6 @@ describe('a change', () => {
   const ARCHIVE = { type: 'archive' } as const;
   /** What the engine said since, whatever the order Gmail's rows and its notice came in. */
   const sorted = (lines: string[]): string[] => calm(lines).sort();
-  const undoLink = (gmail: TestPage): HTMLElement | null => gmail.doc.querySelector<HTMLElement>('.b8.UC.bAp #link_undo');
   const noticeOf = (gmail: TestPage): string | null => gmail.doc.querySelector('.b8.UC.bAp .bAq')?.textContent ?? null;
   const click = (el: Element): void => void el.dispatchEvent(new (el.ownerDocument.defaultView!.MouseEvent)('click', { bubbles: true }));
   /** The engine is asked for a change, as the runner asks. */
@@ -1243,8 +1248,8 @@ describe('a change', () => {
     expect(stood).toBeGreaterThan(0);
   });
 
-  it('to a row Gmail still changes before it takes it out (the email was read a moment ago, and turns read in the list): the row tells nothing', () => {
-    for (let seed = 1; seed <= 40; seed++) {
+  it.each([1, 11, 21, 31])('to a row Gmail still changes before it takes it out (the email was read a moment ago, and turns read in the list): the row tells nothing (ten runs from seed %s)', (from) => {
+    for (let seed = from; seed < from + 10; seed++) {
       const b = bare(box(4), { seed });
       b.readAll();
       b.engine.open(t(2));
@@ -1619,44 +1624,50 @@ describe('a change', () => {
     b.end();
   });
 
-  it("asked for while Gmail's notice for the one before is still to come is told in the very look that finds that notice up, and Gmail's Undo is then for the later one", () => {
+  it.each([
+    [0, 7],
+    [1, 7],
+    [50, 7],
+    [150, 5],
+    [400, 3],
+    [1000, 1],
+    [1700, 0],
+  ])("asked for %sms after the one before, whose notice from Gmail is still to come, is told in the very look that finds that notice up, and Gmail's Undo is then for the later one", (gap, least) => {
     let waited = 0;
-    for (const gap of [0, 1, 50, 150, 400, 1000, 1700]) {
-      for (let seed = 1; seed <= 8; seed++) {
-        const at = `${gap}ms between the two, seed ${seed}`;
-        const b = bare(box(5), { seed });
-        b.readAll();
-        act(b, 7, ARCHIVE, 2);
-        b.hears('told 7');
-        b.sched.advance(gap);
-        if (!undoLink(b.gmail)) waited++;
-        b.more();
-        /** Whether the first one's notice was up as the second was told, and for how many ms it had been. */
-        let up: boolean | null = null;
-        let stood = 0;
-        b.hear((ev) => {
-          if (ev.type === 'told' && ev.cmd === 8) up = !!undoLink(b.gmail);
-        });
-        act(b, 8, ARCHIVE, 4);
-        while (up === null) {
-          if (undoLink(b.gmail)) stood++;
-          expect(stood, at).toBeLessThanOrEqual(LOOK_MS + 1);
-          b.sched.advance(1);
-        }
-        expect(up, at).toBe(true);
-        const before = b.log();
-        expect(before.indexOf('told 8'), at).toBeGreaterThan(before.indexOf('acked 7 with Undo'));
-        expect(before, at).toContain('acked 7 with Undo');
-        b.hears('acked 8 with Undo');
-        b.gmail.cmd = 9;
-        b.engine.undo(9, 8);
-        b.sched.advance(HEARD_MS + 10);
-        expect(b.more(), at).toContain('told 9');
-        expect(b.gmail.did.map((d) => `${d.cmd} ${d.op.type} ${nums(d.ids)}`), at).toEqual(['7 archive 2', '8 archive 4', '9 inbox 4']);
-        b.end();
+    for (let seed = 1; seed <= 8; seed++) {
+      const at = `${gap}ms between the two, seed ${seed}`;
+      const b = bare(box(5), { seed });
+      b.readAll();
+      act(b, 7, ARCHIVE, 2);
+      b.hears('told 7');
+      b.sched.advance(gap);
+      if (!undoLink(b.gmail)) waited++;
+      b.more();
+      /** Whether the first one's notice was up as the second was told, and for how many ms it had been. */
+      let up: boolean | null = null;
+      let stood = 0;
+      b.hear((ev) => {
+        if (ev.type === 'told' && ev.cmd === 8) up = !!undoLink(b.gmail);
+      });
+      act(b, 8, ARCHIVE, 4);
+      while (up === null) {
+        if (undoLink(b.gmail)) stood++;
+        expect(stood, at).toBeLessThanOrEqual(LOOK_MS + 1);
+        b.sched.advance(1);
       }
+      expect(up, at).toBe(true);
+      const before = b.log();
+      expect(before.indexOf('told 8'), at).toBeGreaterThan(before.indexOf('acked 7 with Undo'));
+      expect(before, at).toContain('acked 7 with Undo');
+      b.hears('acked 8 with Undo');
+      b.gmail.cmd = 9;
+      b.engine.undo(9, 8);
+      b.sched.advance(HEARD_MS + 10);
+      expect(b.more(), at).toContain('told 9');
+      expect(b.gmail.did.map((d) => `${d.cmd} ${d.op.type} ${nums(d.ids)}`), at).toEqual(['7 archive 2', '8 archive 4', '9 inbox 4']);
+      b.end();
     }
-    expect(waited).toBeGreaterThan(20);
+    expect(waited).toBeGreaterThanOrEqual(least);
   });
 
   it('asked for while the one before gets no notice from Gmail is told once the time for that notice is up, not before and not much later: to a row, or to the email in the reader', () => {
@@ -1742,6 +1753,32 @@ describe('a change', () => {
       // The Undo that comes next is for this change.
       b.hears('acked 9 with Undo');
       expect(b.gmail.did.map((d) => `${d.cmd} ${d.op.type} ${nums(d.ids)}`), `seed ${seed}`).toEqual(['7 archive 2', '8 inbox 2', '9 archive 3']);
+      b.end();
+    }
+  });
+
+  it("whose Undo Gmail did not take, with another change made and taken back right after it: Gmail's answer to the second Undo is not one to the first", () => {
+    const READ = { type: 'read', on: true } as const;
+    for (let seed = 1; seed <= 12; seed++) {
+      const at = `seed ${seed}`;
+      const b = bare(box(4), { seed });
+      b.readAll();
+      act(b, 7, READ, 2);
+      b.hears('acked 7 with Undo');
+      b.gmail.quirks = { ...b.gmail.quirks, dropped: 1 };
+      b.gmail.cmd = 8;
+      b.engine.undo(8, 7);
+      b.hears('told 8');
+      b.gmail.quirks = { ...b.gmail.quirks, dropped: 0 };
+      act(b, 9, READ, 3);
+      b.hears('acked 9 with Undo');
+      b.gmail.cmd = 10;
+      b.engine.undo(10, 9);
+      b.sched.advance(HEARD_MS * 2);
+      expect(b.log(), at).toContain('acked 10');
+      expect(b.log(), at).toContain('silent 8');
+      expect(b.log(), at).not.toContain('acked 8');
+      expect([2, 3].map((n) => b.gmail.box.get(t(n))!.unread), at).toEqual([false, true]);
       b.end();
     }
   });
@@ -1858,6 +1895,619 @@ describe('a change', () => {
     expect(w.core.rows()).toEqual([t(2), t(1)]);
     expect(w.gmail.box.get(t(3))?.inbox).toBe(false);
     w.dispose();
+  });
+});
+
+describe('a change to several conversations at once', () => {
+  const ARCHIVE = { type: 'archive' } as const;
+  const READ = { type: 'read', on: true } as const;
+  const UNREAD = { type: 'read', on: false } as const;
+  const act = (b: ReturnType<typeof bare>, cmd: number, op: Parameters<GmailPort['act']>[1], ...ns: number[]): void => {
+    b.gmail.cmd = cmd;
+    b.engine.act(cmd, op, ns.map(t), 9);
+  };
+  /** Read and at rest, with nothing said yet. */
+  const ready = (mails: readonly Facts[], o: Options = {}): ReturnType<typeof bare> => {
+    const b = bare(mails, o);
+    b.readAll();
+    b.more();
+    return b;
+  };
+  const inInbox = (b: ReturnType<typeof bare>): string => nums(b.gmail.order.filter((id) => b.gmail.box.get(id)!.inbox));
+  const unread = (b: ReturnType<typeof bare>): string => nums(b.gmail.order.filter((id) => b.gmail.box.get(id)!.unread));
+  const rowsOf = (b: ReturnType<typeof bare>): string => nums([...b.gmail.doc.querySelectorAll('div[role="main"] tr.zA [data-thread-id]')].map((e) => e.getAttribute('data-thread-id')!.slice(1)));
+  /** The user ticks a row of Gmail's own list. */
+  const tick = (b: ReturnType<typeof bare>, n: number): void => {
+    const el = b.gmail.rowEl(t(n))!.querySelector('.oZ-jc')!;
+    el.dispatchEvent(new (el.ownerDocument.defaultView!.MouseEvent)('click', { bubbles: true }));
+  };
+
+  it('is made with one press for all of them: told once, gone together, with one notice and one Undo', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const at = `seed ${seed}`;
+      const b = ready(box(6), { seed });
+      act(b, 7, ARCHIVE, 5, 3, 2);
+      b.sched.advance(1);
+      expect(b.more(), at).toEqual(['told 7']);
+      expect(b.gmail.did, at).toEqual([{ cmd: 7, op: ARCHIVE, ids: [t(5), t(3), t(2)] }]);
+      b.sched.advance(HEARD_MS + 10);
+      const said = b.more();
+      expect(said, at).toContain('gone: 5 3 2');
+      expect(said.filter((x) => x === 'acked 7 with Undo'), at).toHaveLength(1);
+      expect(said, at).not.toContain('silent 7');
+      expect(b.gmail.doc.querySelector('.b8.UC.bAp .bAq')?.textContent, at).toBe('3 conversations archived.');
+      expect(inInbox(b), at).toBe('6 4 1');
+      expect(b.gmail.ticks(), at).toEqual([]);
+      expect(b.gmail.address, at).toBe('inbox');
+      b.end();
+    }
+  });
+
+  it("is taken back whole with the one Undo: every row is back in its place, and none of them stays ticked as Gmail's Undo brings them back", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const at = `seed ${seed}`;
+      const b = ready(box(6), { seed });
+      act(b, 7, ARCHIVE, 5, 3, 2);
+      b.hears('acked 7 with Undo');
+      b.gmail.cmd = 8;
+      b.engine.undo(8, 7);
+      b.sched.advance(HEARD_MS + 10);
+      expect(b.gmail.did.map((d) => `${d.cmd} ${d.op.type} ${nums(d.ids)}`), at).toEqual(['7 archive 5 3 2', '8 inbox 5 3 2']);
+      expect(b.more(), at).toContain('acked 8');
+      expect(rowsOf(b), at).toBe('6 5 4 3 2 1');
+      expect(b.gmail.ticks(), at).toEqual([]);
+      b.end();
+    }
+  });
+
+  it("whose Undo the user presses in Gmail's own notice: the rows come back, ticked one time and not another, and are not left ticked", () => {
+    const came = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const at = `seed ${seed}`;
+      const b = ready(box(6), { seed });
+      act(b, 7, ARCHIVE, 5, 3);
+      b.hears('acked 7 with Undo');
+      b.sched.advance(1000);
+      const link = b.gmail.doc.getElementById('link_undo')!;
+      link.dispatchEvent(new (link.ownerDocument.defaultView!.MouseEvent)('click', { bubbles: true }));
+      // (Looked at before the engine is: at every step of the clock.)
+      let ticked = '';
+      b.gmail.doc.addEventListener('click', () => (ticked ||= nums(b.gmail.ticks())), true);
+      b.sched.advance(2000);
+      came.add(ticked);
+      expect(rowsOf(b), at).toBe('6 5 4 3 2 1');
+      expect(b.gmail.ticks(), at).toEqual([]);
+      b.end();
+    }
+    expect([...came].sort()).toEqual(['', '5 3']);
+  });
+
+  it("presses only a button that is on show: the one that marks ticked rows unread takes the place of the one that marks them read a moment after the ticks", () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const at = `seed ${seed}`;
+      // Two read, two unread.
+      const b = ready([m(4), m(3), m(2, { unread: false }), m(1, { unread: false })], { seed });
+      // An unread row was ticked and unticked before: "Mark as read" is the one the toolbar has.
+      tick(b, 4);
+      b.sched.advance(200);
+      tick(b, 4);
+      b.sched.advance(200);
+      const began = b.sched.now;
+      act(b, 7, UNREAD, 2, 1);
+      b.sched.advance(40);
+      expect([nums(b.gmail.ticks()), b.gmail.did.length], at).toEqual(['2 1', 0]);
+      b.hears('told 7');
+      expect(b.sched.now - began, at).toBeLessThan(LOOK_MS);
+      expect(b.gmail.did.map((d) => [d.op, nums(d.ids)]), at).toEqual([[UNREAD, '2 1']]);
+      b.sched.advance(HEARD_MS * 2);
+      expect([unread(b), b.gmail.ticks()], at).toEqual(['4 3 2 1', []]);
+      // And the other way round.
+      act(b, 8, READ, 4, 3);
+      b.sched.advance(40);
+      expect(b.gmail.did.length, at).toBe(1);
+      b.sched.advance(HEARD_MS * 2);
+      expect([unread(b), b.gmail.ticks()], at).toEqual(['2 1', []]);
+      expect(b.gmail.outOfSight, at).toEqual([]);
+      b.end();
+    }
+  });
+
+  it('is given up when the button for it does not come on show in time: a hidden one is never pressed', () => {
+    const b = ready(box(4));
+    const button = b.gmail.doc.querySelector<HTMLElement>('div[role="main"] [act="1"]')!;
+    // Whatever Gmail does about it, the button stays hidden, in a group that is on show.
+    Object.defineProperty(button, 'style', { get: () => ({ display: 'none' }) });
+    act(b, 7, READ, 4, 2);
+    b.sched.advance(TICK_MS - 50);
+    expect([b.more(), nums(b.gmail.ticks())]).toEqual([[], '4 2']);
+    b.sched.advance(200);
+    expect(b.more()).toEqual(['refused 7']);
+    expect([b.gmail.did, b.gmail.ticks(), b.gmail.outOfSight]).toEqual([[], [], []]);
+    b.end();
+  });
+
+  it("with the list left right after the press, for 0.3s: the notice and its Undo are there, also where the rows still stand in Gmail's list then; they tell nothing, and no tick stays", () => {
+    let stood = 0;
+    for (const staysPut of [0, 1]) {
+      for (let seed = 1; seed <= 24; seed++) {
+        const at = `staysPut ${staysPut}, seed ${seed}`;
+        const b = ready(box(6), { seed, quirks: { staysPut } });
+        act(b, 7, ARCHIVE, 5, 3);
+        b.hears('told 7');
+        b.gmail.visit('sent');
+        b.until(() => b.gmail.onShow === 'other');
+        // (The rows may have gone before the other list came.)
+        const stands = !!staysPut && b.gmail.doc.querySelectorAll('div.bGI:not([role="main"]) tr.zA').length === 6;
+        if (stands) stood++;
+        b.sched.advance(300);
+        b.gmail.visit('inbox');
+        b.sched.advance(HEARD_MS);
+        const said = b.more();
+        expect(said.filter((x) => /^(acked|silent|refused)/.test(x)), at).toContain('acked 7 with Undo');
+        expect(said.filter((x) => x.startsWith('silent') || (x.startsWith('news') && /\b[53]\b/.test(x))), at).toEqual([]);
+        expect([rowsOf(b), b.gmail.ticks()], at).toEqual([stands ? '6 5 4 3 2 1' : '6 4 2 1', []]);
+        expect(undoLink(b.gmail), at).not.toBeNull();
+        b.gmail.cmd = 8;
+        b.engine.undo(8, 7);
+        b.sched.advance(HEARD_MS + 10);
+        expect(b.more(), at).toContain('acked 8');
+        expect([inInbox(b), rowsOf(b), b.gmail.ticks()], at).toEqual(['6 5 4 3 2 1', '6 5 4 3 2 1', []]);
+        expect(b.gmail.outOfSight, at).toEqual([]);
+        b.end();
+      }
+    }
+    expect(stood).toBeGreaterThan(3);
+  });
+
+  it("never touches a row or the toolbar of a list that is not on show: with an email up in Gmail's reader, with another list up, and on the way between them", () => {
+    for (const up of ['email', 'sent']) {
+      for (const op of [ARCHIVE, READ]) {
+        for (const ns of [[4], [4, 2]]) {
+          for (const ms of [0, 50, 200, 2000]) {
+            const at = `${up}, ${op.type} ${ns.join(' ')}, ${ms}ms`;
+            const b = ready(box(4));
+            // Every press on something of a list, and whether that list is the view on show.
+            const seen: boolean[] = [];
+            for (const type of ['click', 'mousedown']) b.gmail.doc.addEventListener(type, (e) => {
+              const view = (e.target as Element).closest('div.bGI');
+              if (view) seen.push(view.getAttribute('role') === 'main');
+            }, true);
+            if (up === 'email') {
+              b.engine.open(t(3));
+              b.hears('answer opened 3');
+            } else b.gmail.visit('sent');
+            b.sched.advance(ms);
+            act(b, 7, op, ...ns);
+            b.sched.advance(1000);
+            if (up === 'sent') {
+              expect(b.gmail.did, at).toEqual([]);
+              b.gmail.visit('inbox');
+            }
+            b.sched.advance(HEARD_MS * 2);
+            expect(b.gmail.did.map((d) => nums(d.ids)), at).toEqual([ns.join(' ')]);
+            expect([seen.length > 0, seen.includes(false), b.gmail.outOfSight, b.gmail.ticks()], at).toEqual([true, false, [], []]);
+            b.end();
+          }
+        }
+      }
+    }
+  });
+
+  it('marks them read, or unread, in place, and takes the ticks off that Gmail leaves on: not before Gmail has shown the change', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const at = `seed ${seed}`;
+      const b = ready(box(4), { seed });
+      act(b, 7, READ, 4, 2);
+      b.hears('told 7');
+      expect(nums(b.gmail.ticks()), at).toBe('4 2');
+      b.until(() => b.said.some((ev) => ev.type === 'acked' && ev.cmd === 7));
+      b.sched.advance(LOOK_MS);
+      expect(unread(b), at).toBe('3 1');
+      expect(b.gmail.ticks(), at).toEqual([]);
+      b.sched.advance(HEARD_MS);
+      expect(b.more().filter((x) => x === 'news: 4 2' || x === 'silent 7'), at).toEqual(['news: 4 2']);
+      act(b, 8, UNREAD, 4, 2);
+      b.sched.advance(HEARD_MS);
+      expect(unread(b), at).toBe('4 3 2 1');
+      expect(b.gmail.ticks(), at).toEqual([]);
+      expect(b.gmail.did.map((d) => `${d.cmd} ${nums(d.ids)}`), at).toEqual(['7 4 2', '8 4 2']);
+      b.end();
+    }
+  });
+
+  it('counts as made only when Gmail has shown it of every one of them: one row that changed elsewhere says nothing of the others', () => {
+    const b = ready(box(4), { quirks: { dropped: 1 } });
+    act(b, 7, READ, 4, 2);
+    b.sched.advance(50);
+    b.gmail.elsewhere(t(4), READ);
+    b.gmail.catchUp();
+    b.sched.advance(HEARD_MS);
+    const said = b.more();
+    expect(said).toContain('news: 4');
+    expect(said).toContain('silent 7');
+    expect(said).not.toContain('acked 7');
+    b.end();
+  });
+
+  it('is refused when one of them is not on the page Gmail has on show, and nothing is ticked', () => {
+    const b = ready(box(8), { page: 3 });
+    let ticked = 0;
+    b.gmail.doc.addEventListener('click', () => ticked++, true);
+    act(b, 7, ARCHIVE, 8, 7, 2);
+    b.sched.advance(HEARD_MS);
+    expect(b.more()).toEqual(['refused 7']);
+    expect([ticked, b.gmail.did, b.gmail.ticks()]).toEqual([0, [], []]);
+    b.end();
+  });
+
+  it('is refused when one of the rows says so already, and nothing is ticked', () => {
+    const b = ready([m(3), m(2, { unread: false }), m(1)]);
+    act(b, 7, READ, 3, 2);
+    b.sched.advance(HEARD_MS);
+    expect(b.more()).toEqual(['refused 7']);
+    expect([unread(b), b.gmail.did, b.gmail.ticks()]).toEqual(['3 1', [], []]);
+    b.end();
+  });
+
+  it('is made to exactly them: a row that was ticked before is unticked first', () => {
+    const b = ready(box(5));
+    tick(b, 4);
+    tick(b, 2);
+    act(b, 7, ARCHIVE, 5, 2);
+    b.sched.advance(HEARD_MS);
+    expect(b.gmail.did.map((d) => nums(d.ids))).toEqual(['5 2']);
+    expect(inInbox(b)).toBe('4 3 1');
+    expect(b.gmail.ticks()).toEqual([]);
+    b.end();
+  });
+
+  it('is made to exactly them, also when a ticked row was drawn anew just before, for an email read a moment ago', () => {
+    const b = ready(box(5));
+    b.engine.open(t(4));
+    b.until(() => !b.gmail.box.get(t(4))!.unread);
+    b.engine.close();
+    b.hears('answer opened none');
+    tick(b, 4);
+    // Back on the list Gmail draws the row as read a little later. It is still ticked, and shows it.
+    b.until(() => !b.gmail.rowEl(t(4))!.classList.contains('zE'));
+    expect(b.gmail.rowEl(t(4))!.classList.contains('x7')).toBe(true);
+    act(b, 7, ARCHIVE, 5, 2);
+    b.sched.advance(HEARD_MS);
+    expect(b.gmail.did.map((d) => nums(d.ids))).toEqual(['5 2']);
+    expect(inInbox(b)).toBe('4 3 1');
+    expect(b.gmail.ticks()).toEqual([]);
+    b.end();
+  });
+
+  it('is pressed for only once the ticks are right and the button is there, however often Gmail does not take a click at first', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const at = `seed ${seed}`;
+      const b = ready(box(6), { seed, quirks: { unticked: 0.4, slowBar: 0.5 } });
+      if (seed % 2) tick(b, 4);
+      act(b, 7, ARCHIVE, 5, 3, 2);
+      b.sched.advance(TICK_MS + HEARD_MS);
+      expect(b.gmail.did.map((d) => nums(d.ids)), at).toEqual(['5 3 2']);
+      expect(b.gmail.ticks(), at).toEqual([]);
+      b.end();
+    }
+  });
+
+  it('is given up when the ticks cannot be made right in time, and those that were made are taken off', () => {
+    const b = ready(box(4));
+    // Gmail does not take the clicks on one of the boxes.
+    b.gmail.rowEl(t(2))!.addEventListener('click', (e) => e.stopPropagation());
+    act(b, 7, ARCHIVE, 4, 2);
+    b.sched.advance(TICK_MS - 50);
+    expect(b.more()).toEqual([]);
+    expect(nums(b.gmail.ticks())).toBe('4');
+    b.sched.advance(200);
+    expect(b.more()).toEqual(['refused 7']);
+    expect([b.gmail.did, b.gmail.ticks()]).toEqual([[], []]);
+    b.end();
+  });
+
+  it('is given up when a row that was ticked before cannot be unticked: it would be changed along', () => {
+    const b = ready(box(4));
+    tick(b, 3);
+    b.gmail.rowEl(t(3))!.addEventListener('click', (e) => e.stopPropagation());
+    act(b, 7, ARCHIVE, 4, 2);
+    b.sched.advance(TICK_MS + 200);
+    expect(b.more()).toEqual(['refused 7']);
+    expect([nums(b.gmail.ticks()), b.gmail.did]).toEqual(['3', []]);
+    b.end();
+  });
+
+  it('to rows Gmail still changes before it takes them out (one was read a moment ago, and turns read in the list): those rows tell nothing', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const b = ready(box(4), { seed });
+      b.engine.open(t(2));
+      b.sched.drain();
+      b.engine.close();
+      b.hears('answer opened none');
+      b.more();
+      act(b, 7, ARCHIVE, 3, 2);
+      b.sched.drain();
+      const said = b.more();
+      expect(said.slice(said.indexOf('told 7')).filter((x) => x.startsWith('news')), `seed ${seed}`).toEqual([]);
+      expect(said, `seed ${seed}`).toContain('gone: 3 2');
+      b.end();
+    }
+  });
+
+  it('is refused when one of the rows leaves the list while the others are being ticked, and no tick is left', () => {
+    const b = ready(box(4));
+    b.gmail.rowEl(t(2))!.addEventListener('click', (e) => e.stopPropagation());
+    act(b, 7, ARCHIVE, 4, 2);
+    b.sched.advance(150);
+    expect(nums(b.gmail.ticks())).toBe('4');
+    b.gmail.elsewhere(t(2), ARCHIVE);
+    b.gmail.catchUp();
+    b.sched.advance(1000);
+    expect(b.more()).toContain('refused 7');
+    expect([b.gmail.did, b.gmail.ticks()]).toEqual([[], []]);
+    b.end();
+  });
+
+  it('whose press Gmail does not take is told as unanswered, with no tick left: the inbox can be read again', () => {
+    const b = ready(box(4), { quirks: { dropped: 1 } });
+    act(b, 7, ARCHIVE, 4, 2);
+    b.sched.advance(HEARD_MS + LOOK_MS);
+    expect(b.more()).toEqual(['told 7', 'silent 7']);
+    expect(inInbox(b)).toBe('4 3 2 1');
+    expect(b.gmail.ticks()).toEqual([]);
+    b.readAll();
+    expect(b.more()).toEqual(['answer whole: 4 3 2 1']);
+    expect(b.engine.broken).toBe(false);
+    b.end();
+  });
+
+  it('for which no notice comes is made all the same, as the rows show, and there is no Undo for it', () => {
+    for (const op of [ARCHIVE, READ]) {
+      const b = ready(box(4), { quirks: { noNotice: 1 } });
+      act(b, 7, op, 4, 2);
+      b.sched.advance(HEARD_MS + 10);
+      const said = b.more();
+      expect(said, op.type).toContain('acked 7');
+      expect(said, op.type).not.toContain('silent 7');
+      expect(b.gmail.ticks(), op.type).toEqual([]);
+      b.gmail.cmd = 8;
+      b.engine.undo(8, 7);
+      b.sched.advance(10);
+      expect(b.more(), op.type).toEqual(['refused 8']);
+      b.end();
+    }
+  });
+
+  it('followed at once by a read of the inbox: the read waits for the ticks to go, as Gmail has no Refresh while there are any', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const b = ready(box(4), { seed });
+      act(b, 7, READ, 4, 2);
+      b.hears('told 7');
+      b.read();
+      b.sched.drain();
+      expect(b.more().filter((x) => x.startsWith('answer')), `seed ${seed}`).toEqual(['answer whole: 4 3 2 1']);
+      expect(b.engine.broken, `seed ${seed}`).toBe(false);
+      expect(b.gmail.presses, `seed ${seed}`).toBe(2);
+      b.end();
+    }
+  });
+
+  it('leaves no tick behind when the user goes somewhere else in Gmail right after it, or an email is asked for', () => {
+    let early = 0;
+    for (const go of ['sent', 'email']) {
+      for (const ms of [0, 50, 150, 400]) {
+        for (let seed = 1; seed <= (ms < 100 ? 20 : 4); seed++) {
+          const at = `${go} after ${ms}ms, seed ${seed}`;
+          const b = ready(box(4), { seed });
+          act(b, 7, READ, 4, 2);
+          b.hears('told 7');
+          b.sched.advance(ms);
+          if (go === 'sent') b.gmail.visit('sent');
+          else b.engine.open(t(3));
+          b.until(() => b.gmail.onShow !== 'home');
+          // (Gmail had shown nothing of the change yet when its list went.)
+          if (!b.said.some((ev) => ev.type === 'acked')) early++;
+          expect(b.gmail.ticks(), at).toEqual([]);
+          b.sched.advance(HEARD_MS);
+          expect(b.gmail.ticks(), at).toEqual([]);
+          expect(nums(b.gmail.did[0]!.ids), at).toBe('4 2');
+          b.end();
+        }
+      }
+    }
+    expect(early).toBeGreaterThan(3);
+  });
+
+  it('is begun anew when the user leaves while the rows are being ticked, and comes back: no tick stands meanwhile', () => {
+    const b = ready(box(4), { quirks: { slowBar: 1 } });
+    act(b, 7, ARCHIVE, 4, 2);
+    b.sched.advance(2);
+    expect(nums(b.gmail.ticks())).toBe('4 2');
+    b.gmail.visit('sent');
+    b.sched.advance(START_MS);
+    expect([b.more().join(' / '), b.gmail.ticks(), b.gmail.did.length]).toEqual(['', [], 0]);
+    b.gmail.visit('inbox');
+    b.hears('told 7');
+    b.sched.advance(HEARD_MS);
+    expect(inInbox(b)).toBe('3 1');
+    b.end();
+  });
+
+  it('leaves no tick behind when the engine is stopped right after it', () => {
+    const b = ready(box(4));
+    act(b, 7, READ, 4, 2);
+    b.hears('told 7');
+    expect(nums(b.gmail.ticks())).toBe('4 2');
+    b.engine.stop();
+    expect(b.gmail.ticks()).toEqual([]);
+    b.end();
+  });
+
+  it('with our notice up for a change before it: the engine, when it is stopped, takes both the ticks and the notice away', () => {
+    const b = ready(box(4));
+    act(b, 7, READ, 4, 2);
+    b.hears('told 7');
+    b.engine.showNotice("Couldn't mark as read.");
+    expect([nums(b.gmail.ticks()), !!b.gmail.doc.querySelector(`[${OUR_NOTICE}]`)]).toEqual(['4 2', true]);
+    b.engine.stop();
+    expect([b.gmail.ticks(), b.gmail.doc.querySelector(`[${OUR_NOTICE}]`)]).toEqual([[], null]);
+    b.end();
+  });
+
+  it("while an email nobody reads any more is up in Gmail's reader: Gmail is sent to its list first", () => {
+    const b = ready(box(4));
+    b.engine.open(t(4));
+    b.hears('answer opened 4');
+    b.sched.advance(2000);
+    b.more();
+    act(b, 7, ARCHIVE, 4, 2);
+    b.hears('told 7');
+    b.sched.advance(HEARD_MS);
+    expect(b.more().slice(0, 2)).toEqual(['opened none', 'told 7']);
+    expect(b.gmail.did.map((d) => nums(d.ids))).toEqual(['4 2']);
+    expect(inInbox(b)).toBe('3 1');
+    b.end();
+  });
+
+  it('does not go on clicking for ever where Gmail does not take a tick off again', () => {
+    const b = ready(box(4));
+    act(b, 7, READ, 4, 2);
+    b.hears('told 7');
+    b.gmail.quirks = { ...b.gmail.quirks, unticked: 1 };
+    b.sched.advance(60_000);
+    expect(nums(b.gmail.ticks())).toBe('4 2');
+    expect(b.sched.pending()).toBe(0);
+    // The next thing that happens in the list has it tried again.
+    b.gmail.quirks = { ...b.gmail.quirks, unticked: 0 };
+    b.gmail.arrive(m(5));
+    b.gmail.catchUp();
+    b.sched.advance(1000);
+    expect(b.gmail.ticks()).toEqual([]);
+    b.end();
+  });
+
+  /** Whenever a tick box or a button of Gmail's list is pressed: what it was, the rows that are ticked at that moment, and whether Gmail's notice is up. */
+  const presses = (b: ReturnType<typeof bare>): { what: 'tick' | 'button'; at: number; ticks: string; up: boolean }[] => {
+    const all: { what: 'tick' | 'button'; at: number; ticks: string; up: boolean }[] = [];
+    b.gmail.doc.addEventListener(
+      'click',
+      (e) => {
+        const el = e.target as Element;
+        const what = el.closest('.oZ-jc') ? 'tick' : el.closest('li.bqX') ? 'button' : null;
+        if (what) all.push({ what, at: b.sched.now, ticks: nums(b.gmail.ticks()), up: !!undoLink(b.gmail) });
+      },
+      true,
+    );
+    return all;
+  };
+  const all = (b: ReturnType<typeof bare>): string[] => b.gmail.did.map((d) => `${d.cmd} ${d.op.type} ${nums(d.ids)}`);
+
+  it.each([0, 1, 50, 150, 400, 1000, 1700])("waits for its turn, %sms after a change before it: nothing is ticked in Gmail's list until the first one's notice is up, and the Undo that comes then is for all of the several", (gap) => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const at = `seed ${seed}`;
+      const b = ready(box(6), { seed });
+      act(b, 7, ARCHIVE, 5);
+      b.hears('told 7');
+      b.sched.advance(gap);
+      const seen = presses(b);
+      act(b, 8, ARCHIVE, 4, 2);
+      b.hears('told 8');
+      expect(seen.map((p) => [p.what, p.up]), at).toEqual([['tick', true], ['tick', true]]);
+      expect(b.log(), at).toContain('acked 7 with Undo');
+      b.hears('acked 8 with Undo');
+      b.gmail.cmd = 9;
+      b.engine.undo(9, 8);
+      b.sched.advance(HEARD_MS + 10);
+      expect(all(b), at).toEqual(['7 archive 5', '8 archive 4 2', '9 inbox 4 2']);
+      expect([rowsOf(b), b.gmail.ticks()], at).toEqual(['6 4 3 2 1', []]);
+      b.end();
+    }
+  });
+
+  it("waits for its turn as long as the notice of the change before may still come, where none does: nothing is ticked before that", () => {
+    for (const quirks of [{ noNotice: 1 }, { dropped: 1 }]) {
+      const at = JSON.stringify(quirks);
+      const b = ready(box(6), { quirks });
+      act(b, 7, ARCHIVE, 5);
+      b.hears('told 7');
+      const told = b.sched.now;
+      b.gmail.quirks = { ...b.gmail.quirks, dropped: 0 };
+      const seen = presses(b);
+      act(b, 8, ARCHIVE, 4, 2);
+      b.hears('told 8');
+      expect(seen.map((p) => p.what), at).toEqual(['tick', 'tick']);
+      expect(seen[0]!.at - told, at).toBeGreaterThanOrEqual(HEARD_MS - 5);
+      expect(seen[0]!.at - told, at).toBeLessThanOrEqual(HEARD_MS + LOOK_MS);
+      expect(nums(b.gmail.did.at(-1)!.ids), at).toBe('4 2');
+      b.end();
+    }
+  });
+
+  it.each([0, 1, 50, 150, 400, 1000, 1700])("has a single one asked for %sms after it wait: its row's button is pressed with none of the ticks standing, and Gmail's Undo is then for the single one", (gap) => {
+    for (const op of [ARCHIVE, READ]) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const at = `${op.type}, seed ${seed}`;
+        // (Gmail does not always take a click on a box.)
+        const b = ready(box(6), { seed, quirks: { unticked: seed % 2 ? 0 : 0.4 } });
+        act(b, 7, op, 5, 2);
+        b.hears('told 7');
+        b.sched.advance(gap);
+        const seen = presses(b);
+        act(b, 8, ARCHIVE, 4);
+        b.hears('told 8');
+        expect(seen.filter((p) => p.what === 'button').map((p) => [p.ticks, p.up]), at).toEqual([['', true]]);
+        b.hears('acked 8 with Undo');
+        b.gmail.cmd = 9;
+        b.engine.undo(9, 8);
+        b.sched.advance(HEARD_MS + 10);
+        expect(all(b), at).toEqual([`7 ${op.type} 5 2`, '8 archive 4', '9 inbox 4']);
+        expect(b.gmail.ticks(), at).toEqual([]);
+        b.end();
+      }
+    }
+  });
+
+  it.each([
+    ['one', [4]],
+    ['several', [4, 1]],
+    ['several that were in it', [5, 4]],
+  ])("takes its ticks off as soon as Gmail has shown it, also while the next change (to %s) still waits for its turn, and that is no part of the next change", (_, next) => {
+    let early = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const at = `seed ${seed}`;
+      const b = ready(box(6), { seed });
+      act(b, 7, READ, 5, 2);
+      b.hears('told 7');
+      act(b, 8, ARCHIVE, ...next);
+      b.until(() => b.said.some((ev) => ev.type === 'news'));
+      const waiting = !undoLink(b.gmail);
+      b.sched.advance(LOOK_MS);
+      if (waiting && !undoLink(b.gmail)) {
+        early++;
+        expect(b.gmail.ticks(), at).toEqual([]);
+        expect(b.log(), at).not.toContain('told 8');
+      }
+      b.sched.advance(HEARD_MS * 2);
+      expect(all(b), at).toEqual(['7 read 5 2', `8 archive ${nums(next.map(t))}`]);
+      expect(b.gmail.ticks(), at).toEqual([]);
+      b.end();
+    }
+    expect(early).toBeGreaterThan(10);
+  });
+
+  it('whose ticks Gmail does not take off again: a single change after it is refused, not made to those rows too, and is made once they are off', () => {
+    const b = ready(box(6));
+    act(b, 7, READ, 5, 2);
+    b.hears('told 7');
+    b.gmail.quirks = { ...b.gmail.quirks, unticked: 1 };
+    act(b, 8, ARCHIVE, 4);
+    b.hears('refused 8', HEARD_MS * 2);
+    expect(all(b)).toEqual(['7 read 5 2']);
+    b.gmail.quirks = { ...b.gmail.quirks, unticked: 0 };
+    act(b, 9, ARCHIVE, 4);
+    b.hears('told 9');
+    expect(all(b)).toEqual(['7 read 5 2', '9 archive 4']);
+    b.end();
   });
 });
 
@@ -1979,8 +2629,8 @@ describe('the engine', () => {
     const b = bare(box(8), { page: 3 });
     b.readAll();
     b.more();
-    // Several at once, a conversation on a page Gmail does not have on show, a change no button of a row makes.
-    b.engine.act(7, { type: 'archive' }, [t(8), t(7)], 9);
+    // Several of which one is on a page Gmail does not have on show, one that is on such a page, a change no button of a row makes.
+    b.engine.act(7, { type: 'archive' }, [t(8), t(2)], 9);
     b.sched.advance(10);
     b.engine.act(8, { type: 'archive' }, [t(2)], 9);
     b.sched.advance(10);

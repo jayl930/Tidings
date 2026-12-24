@@ -7,6 +7,8 @@
 // - Scrolled, the buttons go up with the email in both.
 // - A window that changes its width while an email is up leaves everything in its place.
 // - An email that comes after another is laid out as if it had come up first.
+// - So is one that comes up because the one before was archived, while the rows of our list close up (v2-motion.mjs
+//   looks at the frames of that).
 // - An email that has the screen to itself stands as Gmail has it, the same in both.
 // With BOXES=1 every box is printed.
 import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
@@ -118,6 +120,11 @@ for (const width of [1275, 1600]) {
   await page.setViewportSize({ width, height: 800 });
   await page.waitForTimeout(300);
   check(`${width} wide: a window made narrower and wide again`, apart(all[9][0], await boxesOf('1')), {});
+  // The email before it is archived while it is up.
+  await read('1', 10, true);
+  await page.keyboard.press('e');
+  await upNow('1', 9, true);
+  check(`${width} wide: the next email after e on the one before it`, apart(all[9][0], await boxesOf('1')), {});
 }
 
 // The email alone on the screen: Gmail's reader is its own there.

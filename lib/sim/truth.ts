@@ -16,6 +16,12 @@ export interface Truth {
   readonly order: ThreadId[];
   /** Every change Gmail made for us, in order. */
   readonly did: { cmd: number; op: Op; ids: ThreadId[] }[];
+  /**
+   * Gmail gave a sign that it made all of this command: a notice for it, or
+   * its rows in the list on show left or were drawn anew. Left out: the
+   * stand-in does not keep count.
+   */
+  signed?(cmd: number): boolean;
   /** The email in Gmail's reader. */
   opened: ThreadId | null;
   /** Where what Gmail says goes: a test puts itself in between to listen. */

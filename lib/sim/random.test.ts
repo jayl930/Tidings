@@ -19,11 +19,14 @@ const TIMEOUT = 60_000 + SEEDS * 400;
 /** To look at one run: TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm" for a Gmail without habits). */
 const ONE = process.env.TIDINGS_ONE?.split(',');
 
+/** How much of the habit of reads that come out incomplete a run has: two in five none of it, one in five all of it. */
+const share = (seed: number): number => [0, 0, 0.2, 0.5, 1][Math.floor(rng(seed * 31 + 7)() * 5)]!;
+
 /** The model of Gmail with these habits: the whole core against it, every key. */
 const model = (habits: Habits): Profile => ({
   acts: true,
   backMs: 0,
-  make: (mails, o) => world(mails, { seed: o.seed, page: o.page, habits, grouping: o.grouping, before: o.before }),
+  make: (mails, o) => world(mails, { seed: o.seed, page: o.page, habits: { ...habits, cutRead: habits.cutRead * share(o.seed) }, grouping: o.grouping, before: o.before }),
 });
 const CALM = model(NO_HABITS);
 const HABITS = model(ALL_HABITS);

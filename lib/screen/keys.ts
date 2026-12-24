@@ -16,9 +16,17 @@
  *   up after the one being read is archived; where an email has the
  *   screen to itself the list is back, the cursor on the row below. With
  *   the keys in the panel they do nothing: there they are about bundles.
+ * - x ticks the cursor's row and unticks it again, wherever our list is on
+ *   show with the keys. The cursor stays where it is. With an email up
+ *   alone, or the keys in the panel, there is no row in sight that it could
+ *   be about: it does nothing. Esc leaves the ticks as they are, as it does
+ *   in the structure in use. The keys that change mail use them up, and
+ *   opening an email (Enter, a click on a row) takes them off, as in Gmail.
+ *   Rows ticked with an email up beside the list stay ticked as j and k go
+ *   on to the next one, and are what e, Shift+I and Shift+U then change.
  * - z takes the last change back, wherever the keys are. With nothing of
  *   ours to take back it is like any other key.
- * - A key that changes mail does so once, however long it is held down.
+ * - A key that changes mail or ticks a row does so once, however long it is held down.
  * - A letter with Shift is a key of its own: it never moves the cursor.
  * - The keys with the panel: down and j, up and k bring the next bundle
  *   and the one before on screen, Home and End the first and the last;
@@ -31,7 +39,7 @@
  *   is not there to move in), and for as long as Gmail is on its way.
  * - Gmail's reader shows the email being read: Esc, u and the left arrow
  *   close it, j / k (and the arrows, with our list beside it) go to the
- *   next email. Everything else but the keys that change mail is Gmail's:
+ *   next email. Everything else but x and the keys that change mail is Gmail's:
  *   it is about the email on show.
  * - Gmail's own views, a text being typed, a menu or a dialog that is
  *   open, a key held with Ctrl, Alt or the command key: not ours.
@@ -122,6 +130,11 @@ export function installKeys(doc: Document, core: Core, mode: () => KeyMode, besi
       if (undid) return true;
     }
     if (key === 'e' && m !== 'panel') return change({ type: 'archive' }, again);
+    if (key === 'x') {
+      const id = core.view.cursor;
+      if (!again && id !== null && (m === 'list' || m === 'coming' || m === 'reading-split')) core.pick(id);
+      return true;
+    }
     if (m === 'panel') {
       if (key === 'j' || key === 'ArrowDown') return core.step(1), true;
       if (key === 'k' || key === 'ArrowUp') return core.step(-1), true;

@@ -86,12 +86,14 @@ export async function record(page) {
   const cdp = await page.context().newCDPSession(page);
   const shots = [];
   cdp.on('Page.screencastFrame', (f) => {
-    shots.push(f.data);
+    shots.push({ data: f.data, at: f.metadata.timestamp ?? 0, n: shots.length });
     cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
   });
   await cdp.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
   return {
-    cut: () => shots.splice(0).map((data) => decodePng(Buffer.from(data, 'base64'))),
+    // (In the order they were painted: the browser makes the pictures side by side, and now and then hands on a
+    // later one first.)
+    cut: () => shots.splice(0).sort((p, q) => p.at - q.at || p.n - q.n).map(({ data }) => decodePng(Buffer.from(data, 'base64'))),
     async stop() {
       await cdp.send('Page.stopScreencast').catch(() => {});
       await cdp.detach().catch(() => {});

@@ -7,7 +7,7 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
-import { copyFrame, copyRow, drawNear, holdPlace, isNarrow, isSized, isSplit, narrowFrame, NEAR, partOf, patchRow, placeOf, reveal, ROW_INNER, SIZED, sizeRows } from './copy';
+import { copyFrame, copyRow, drawNear, GLIDES, holdPlace, isNarrow, isSized, isSplit, narrowFrame, NEAR, partOf, patchRow, placeOf, reveal, ROW_INNER, SIZED, sizeRows } from './copy';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -250,6 +250,19 @@ describe('where a row of our list stands', () => {
     expect(placeOf(s.frame, s.row)).toBe(at);
   });
 
+  it('is where it stands in the list, not where it shows on its way there: a row that glides is not scrolled after', () => {
+    // It stands at the bottom of the part in sight, and shows 40 further down, half out of it.
+    const s = scene(380);
+    s.frame.body.ownerDocument.body.append(s.frame.root);
+    s.row.setAttribute(GLIDES, '');
+    s.row.style.transform = 'matrix(1, 0, 0, 1, 0, 40)';
+    expect(placeOf(s.frame, s.row)).toBe(240);
+    reveal(s.frame, s.row);
+    expect(s.scrolled()).toBe(0);
+    // Its way over, or not marked as gliding: it is where it shows.
+    s.row.style.transform = 'none';
+    expect(placeOf(s.frame, s.row)).toBe(280);
+  });
 });
 
 describe('which rows of our list are drawn', () => {

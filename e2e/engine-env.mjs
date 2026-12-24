@@ -174,6 +174,17 @@ check(
   })`),
   { inTime: true, taken: false },
 );
+check(
+  "a frame is told with its time, on the clock the page's animations go by, and not when it was taken back",
+  await ours(`new Promise((done) => {
+    const t0 = env.now();
+    let at = null, taken = false;
+    env.frame((t) => { at = t; });
+    env.frame(() => { taken = true; })();
+    setTimeout(() => done({ close: at !== null && Math.abs(at - t0) < 200 && env.now() >= at && at <= document.timeline.currentTime, taken }), 300);
+  })`),
+  { close: true, taken: false },
+);
 
 const failed = checks.filter((c) => !c.ok);
 console.log(JSON.stringify({ checks: checks.length, failed: failed.map((c) => c.what), errs }));

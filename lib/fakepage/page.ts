@@ -58,8 +58,31 @@
  *   Refresh is pressed. Each offer is an element of its own. Undo (a click
  *   alone) puts the conversation back where it was in 0.05-0.13s, as a
  *   new row, and the notice then says so, with no Undo in it.
+ * And of ticked rows (2026-12-24; 2026-12-20 for rows that come back ticked):
+ * - A click on a row's tick box ticks it and unticks it, at once. The
+ *   list's toolbar then has the groups of Archive, Mark as read and Mark as
+ *   unread in place of Refresh's, which is back in the same task as the
+ *   last untick. They take the mouse going down and up, and act on every
+ *   ticked row, with one notice and one Undo for all of them.
+ * - Of Mark as read and Mark as unread only one is on show: "unread" when
+ *   every ticked row is read, else "read". The other has display:none
+ *   itself, its group stays on show. They change places 47-60ms after the
+ *   ticks, or what the ticked rows say, changed. At the first tick after
+ *   the list was drawn both are on show, for some 25ms.
+ * - Marked read or unread that way, the rows stay ticked, also when Undo
+ *   takes it back. Archived, they leave, and Undo brings them back ticked
+ *   one time and not ticked another.
+ * - With the list left right after the press, the change is made and the
+ *   notice stays. Once the archived rows then stood in the list as before,
+ *   still ticked (`staysPut`: here until the list is loaded again).
+ * - In the split layout a click on a row that opens its email takes all
+ *   ticks off. Rows ticked with an email up stay ticked.
  *
- * Harsher than what was seen, on purpose, where nothing was measured: the
+ * Harsher than what was seen, on purpose, where nothing was measured: a
+ * click on a tick box may not be taken (`unticked`), and the toolbar may
+ * have its buttons only a moment after the tick (`slowBar`); ticks stay
+ * in a list that is not on show, and on a row that is drawn anew; a
+ * row's own button takes the ticked rows along; the
  * notice may take up to 1.8s here; of two changes made within a moment
  * only the second may get its notice; a press may not be taken at all
  * (`dropped`); a change may get no notice (`noNotice`); a notice that
@@ -108,10 +131,19 @@ export interface Quirks {
   dropped: number;
   /** No notice comes for a change. */
   noNotice: number;
+  /** A click on a row's tick box is not taken. */
+  unticked: number;
+  /** The list's toolbar shows the buttons for ticked rows only a moment after a row was ticked. */
+  slowBar: number;
+  /** Rows archived by their ticks still stand in the list, ticked, when it was left before they went and is back on show. */
+  staysPut: number;
 }
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15 };
+/** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
+const UNSEEN = 'position: relative; top: -10000px;';
+
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3 };
 
 /** A list as the page holds it: one page of the inbox. */
 interface ListView {
@@ -120,6 +152,14 @@ interface ListView {
   /** The conversations of its rows, top to bottom, and each one's row. */
   order: ThreadId[];
   trs: Map<ThreadId, HTMLElement>;
+  /** The conversations whose rows are ticked. */
+  ticked: Set<ThreadId>;
+  /** The toolbar has yet to show the buttons for ticked rows. */
+  late: boolean;
+  /** Which of Mark as read and Mark as unread is on show, by its number. 0: both, as the toolbar was drawn. */
+  mark: 0 | 1 | 2;
+  /** The two are about to change places: the number of that turn. 0: they are not. */
+  turn: number;
   /** What each row says, as it was last drawn. */
   said: Map<ThreadId, string>;
   /** How many conversations had been put at the top of Gmail's order when the rows were last drawn. */
@@ -204,7 +244,23 @@ export class FakePage implements Truth {
   private bar: HTMLElement;
   /** Gmail's notice of what it did, and the change its Undo would take back while it offers one. */
   private toast: HTMLElement;
-  private offer: { op: Op; ids: ThreadId[]; link: HTMLElement } | null = null;
+  private offer: { op: Op; ids: ThreadId[]; ticked: boolean; link: HTMLElement } | null = null;
+  /** Conversations an Undo brings back whose rows were ticked when they left: they come back ticked. */
+  private backTicked = new Set<ThreadId>();
+  /** Changes Gmail made whose rows have not all shown it yet, by command, and the conversations still to show it. */
+  private unseen = new Map<number, { op: Op; ids: Set<ThreadId> }>();
+  /** Conversations archived by their ticks: their rows may stay in a list that was left before they went. */
+  private mayStay = new Set<ThreadId>();
+  /** Counts the times Mark as read and Mark as unread were set to change places. */
+  private turns = 0;
+  /** What was pressed that no user could have pressed: a button that is hidden, anything of a list that is not on show. */
+  readonly outOfSight: string[] = [];
+  /** The commands Gmail gave a sign of. */
+  private signs = new Set<number>();
+  /** Gmail was told to archive the email in its reader, to delete it or to mark it unread, and is about to leave it by itself. */
+  leaving = false;
+  /** How many notices there were so far. (One may be gone again within the moment it came in.) */
+  noticesShown = 0;
   /** Each notice gets a number: one that another took the place of does nothing more. */
   private notes = 0;
   /** Each change that is to get a notice gets a number, and the time its notice is due. */
@@ -260,7 +316,7 @@ export class FakePage implements Truth {
     tab.onMove(() => this.moved());
     doc.body.innerHTML = `
       <div class="vY nq"><div class="vX UC" style="display: none;"><div class="J-J5-Ji"><div class="UD"></div><div class="vh"><div class="J-J5-Ji">Loading...</div></div></div></div></div>
-      <div class="tVu25"><div class="b8 UC" role="alert" aria-live="assertive"><div class="J-J5-Ji"><div class="UD"></div><div class="vh"></div><div class="UB"></div></div></div></div>
+      <div class="tVu25"><div class="nH"><div class="nH"><div class="nH"><div class="w-asV bbg aiw"><div><div id=":ns"><div class="b8 UC" aria-live="assertive" aria-atomic="true" role="alert" style="${UNSEEN}"><div class="J-J5-Ji"><div class="UD"></div><div class="vh"></div><div class="UB"></div></div></div></div></div></div></div></div></div></div>
       <div class="nH aqk aql bkL">
         <div class="aeN" role="navigation">${['inbox', 'starred', 'sent', 'drafts', 'spam', 'trash'].map((h) => `<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#${h}">${h[0]!.toUpperCase() + h.slice(1)}</a>`).join('')}</div>
         <div class="aqn aIH"></div><div class="aqn arL"></div>
@@ -285,6 +341,9 @@ export class FakePage implements Truth {
           on = false;
         };
       },
+      now: () => this.sched.now,
+      // (A frame every 16ms, counted from the asking.)
+      frame: (fn) => this.env.after(16, () => fn(this.sched.now)),
       watch: (node, fn) => {
         const w = { node, fn, due: false };
         this.watchers.add(w);
@@ -470,6 +529,28 @@ export class FakePage implements Truth {
     return this.list()?.trs.get(id);
   }
 
+  /** The conversations whose rows are ticked, in whichever list of Gmail's is in the page. */
+  ticks(): ThreadId[] {
+    return [this.home, this.aside].flatMap((v) => (v ? v.order.filter((id) => v.ticked.has(id)) : []));
+  }
+
+  /** Gmail gave a sign that it made this command whole: its notice, every one of its rows in a list on show, or it left the email by itself. */
+  signed(cmd: number): boolean {
+    return this.signs.has(cmd);
+  }
+
+  /** A row in the list on show says how its conversation is now, or was seen to leave the inbox (`left`). */
+  private shows(id: ThreadId, left = false): void {
+    const f = this.box.get(id);
+    for (const [cmd, u] of this.unseen) {
+      if (!f || !u.ids.has(id) || (left ? u.op.type !== 'archive' : !isNoop(u.op, f))) continue;
+      u.ids.delete(id);
+      if (u.ids.size) continue;
+      this.unseen.delete(cmd);
+      this.signs.add(cmd);
+    }
+  }
+
   // ---- the address ----
 
   private go(hash: string, push: boolean, ours: boolean): void {
@@ -501,6 +582,13 @@ export class FakePage implements Truth {
       return when(from === 'reader' ? this.between(110, 390) : this.between(30, 200), () => {
         this.show('home');
         if (from === 'reader') this.sched.after(this.between(300, 500), () => this.local());
+        // Archived by their ticks just before the list was left, the rows may stand there as before.
+        for (const id of this.mayStay) {
+          if (!this.actedHome.has(id) || this.box.get(id)?.inbox || !this.chance(this.quirks.staysPut)) continue;
+          this.acted.delete(id);
+          this.actedHome.delete(id);
+        }
+        this.mayStay.clear();
         // What Gmail itself did to conversations while the list was not on show, the list shows at once or a moment later.
         if (this.actedHome.size) this.sched.after(this.chance(0.5) ? 0 : this.between(1, 500), () => this.settleRows());
       });
@@ -656,6 +744,14 @@ export class FakePage implements Truth {
     const pane = view?.querySelector('.Nr.Nm > .Nu.S3');
     if (!f || !view) return;
     if (!pane) return this.sched.after(this.between(40, 80), () => this.read(f.id, false));
+    const v = this.list();
+    if (v?.el === view && v.ticked.size) {
+      const were = [...v.ticked];
+      v.ticked.clear();
+      for (const id of were) this.mark(v, id);
+      this.bars(v);
+      this.touch(view);
+    }
     this.sched.after(this.between(40, 80), () => {
       pane.innerHTML = this.emailHtml(f);
       view.querySelector('.G-tF')!.innerHTML = `${group([['', 'fake-select', 'Select']])}${ACTIONS}${group([['20', 'nu', 'Refresh']], ' style="display: none;"')}${MORE}`;
@@ -688,7 +784,11 @@ export class FakePage implements Truth {
       drew = true;
     }
     this.selfChanged.clear();
-    if (drew) this.touch(v.el);
+    if (!drew) return;
+    // A row drawn anew is still ticked, and shows it.
+    for (const id of v.ticked) this.mark(v, id);
+    this.bars(v);
+    this.touch(v.el);
   }
 
   // ---- lists ----
@@ -716,7 +816,7 @@ export class FakePage implements Truth {
     el.className = 'bGI nH oy8Mbf S4 T1fcme';
     el.innerHTML = `
       <div class="D E G-atb" gh="tm"><div class="nH aqK">
-        <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF"><div class="G-Ni J-J5-Ji"><div class="T-I J-J5-Ji nu T-I-ax7 L3" role="button" act="20"><div class="asa"><div class="asf T-I-J3 J-J5-Ji"></div></div></div></div></div></div></div>
+        <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF"><div class="G-Ni J-J5-Ji"><div class="T-I J-J5-Ji nu T-I-ax7 L3" role="button" act="20"><div class="asa"><div class="asf T-I-J3 J-J5-Ji"></div></div></div></div>${[[7, 'lR', 'Archive'], [1, '', 'Mark as read'], [2, 'bvt', 'Mark as unread']].map(([act, cls, title]) => `<div class="G-Ni J-J5-Ji" style="display: none;"><div class="T-I J-J5-Ji ${cls} T-I-ax7 mA" act="${act}" role="button" title="${title}"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div></div>`).join('')}</div></div></div>
         <div class="Cr aqJ"><div class="ar5 J-J5-Ji"><span class="Di"><div class="amH J-J5-Ji"><span class="Dj"></span></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-IF L3"></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-Gs L3"></div></span></div></div>
       </div></div>
       ${
@@ -748,7 +848,7 @@ export class FakePage implements Truth {
   /** A page of the inbox, built anew: its rows are as the mailbox is now. */
   private build(page: number): ListView {
     const el = this.listEl();
-    const v: ListView = { el, page, order: [], trs: new Map(), said: new Map(), at: this.tops, total: 0 };
+    const v: ListView = { el, page, order: [], trs: new Map(), ticked: new Set(), late: false, mark: 0, turn: 0, said: new Map(), at: this.tops, total: 0 };
     // Gmail's buttons take the mouse going down and up on them; a click alone does nothing.
     const button = el.querySelector('[act="20"]')!;
     let down = false;
@@ -757,15 +857,42 @@ export class FakePage implements Truth {
       if (down) this.pressed(v);
       down = false;
     });
+    // The toolbar's buttons for ticked rows, of the same make: one press is for all of them.
+    for (const b of el.querySelectorAll<HTMLElement>('[act]:not([act="20"])')) {
+      let held = false;
+      b.addEventListener('mousedown', () => (held = true));
+      b.addEventListener('mouseup', () => {
+        const pressed = held;
+        held = false;
+        const act = b.getAttribute('act');
+        const ids = v.order.filter((id) => v.ticked.has(id));
+        if (this.list() !== v || b.style.display === 'none' || b.closest<HTMLElement>('.G-Ni')!.style.display === 'none') return void this.outOfSight.push(`the toolbar's button ${act}`);
+        if (!pressed || !ids.length) return;
+        this.does(act === '7' ? { type: 'archive' } : { type: 'read', on: act === '1' }, ids, true);
+      });
+    }
+    // A click on a row's tick box.
+    el.addEventListener('click', (e) => {
+      const tr = (e.target as Element | null)?.closest?.('.oZ-jc')?.closest('tr.zA');
+      const id = tr ? [...v.trs].find(([, row]) => row === tr)?.[0] : undefined;
+      if (id !== undefined && this.list() !== v) this.outOfSight.push(`the tick box of ${id}`);
+      if (id === undefined || this.list() !== v || this.chance(this.quirks.unticked)) return;
+      if (!v.ticked.delete(id)) v.ticked.add(id);
+      this.mark(v, id);
+      this.bars(v, true);
+      this.touch(v.el);
+    });
     // The buttons a row carries take a click alone.
     el.addEventListener('click', (e) => {
       const li = (e.target as Element | null)?.closest?.('li.bqX');
       const tr = li?.closest('tr.zA');
       const id = tr ? [...v.trs].find(([, row]) => row === tr)?.[0] : undefined;
-      // (Not while the list is not on show: nobody can press there.)
+      // (Not while the list is not on show: with the reader up the real one did nothing at a click there either.)
+      if (li && id !== undefined && this.list() !== v) this.outOfSight.push(`a button of the row of ${id}`);
       if (!li || id === undefined || this.list() !== v) return;
       const op: Op | null = li.classList.contains('brq') ? { type: 'archive' } : li.classList.contains('bru') ? { type: 'trash' } : li.classList.contains('brr') ? { type: 'read', on: true } : li.classList.contains('SHFPQe') ? { type: 'read', on: false } : null;
-      if (op) this.does(op, [id]);
+      // (Where other rows are ticked they go along: whether Gmail's own buttons leave them alone was not looked up.)
+      if (op) this.does(op, v.order.filter((x) => x === id || v.ticked.has(x)), v.ticked.size > 0);
     });
     this.draw(v);
     this.fresh(v);
@@ -794,7 +921,10 @@ export class FakePage implements Truth {
     // That holds for the first page only: a row leaves a further page upwards too, when mail above it goes.
     const whole = want.length === this.query(INBOX).length;
     const last = was.reduce((at, id, i) => (here.has(id) && !moved(id) ? i : at), -1);
-    if (v.page === 1) for (const [i, id] of was.entries()) if (!here.has(id) && (whole || i < last) && this.behind.has(id)) this.behind.set(id, true);
+    if (v.page === 1) for (const [i, id] of was.entries()) if (!here.has(id) && (whole || i < last)) {
+      this.shows(id, true);
+      if (this.behind.has(id)) this.behind.set(id, true);
+    }
 
     for (const id of was) {
       if (here.has(id) && !moved(id)) continue;
@@ -820,10 +950,12 @@ export class FakePage implements Truth {
         v.trs.set(f.id, tr);
         body!.insertBefore(tr, before);
         this.behind.delete(f.id);
+        this.shows(f.id);
       } else {
         if (v.said.get(f.id) !== sig(f)) {
           this.paint(tr, f);
           this.behind.delete(f.id);
+          this.shows(f.id);
         }
         before = tr.nextElementSibling;
       }
@@ -831,7 +963,80 @@ export class FakePage implements Truth {
     }
     v.order = want.map((f) => f.id);
     v.at = this.tops;
+    for (const id of v.ticked) this.mark(v, id);
+    this.bars(v);
     this.touch(v.el);
+  }
+
+  /** A row shows whether it is ticked. */
+  private mark(v: ListView, id: ThreadId): void {
+    const on = v.ticked.has(id);
+    const tr = v.trs.get(id);
+    tr?.classList.toggle('x7', on);
+    const box = tr?.querySelector('.oZ-jc');
+    box?.classList.toggle('T-Jo-Jp', on);
+    box?.setAttribute('aria-checked', String(on));
+  }
+
+  /**
+   * The list's toolbar has what applies: Refresh while no row is ticked,
+   * else the groups of the buttons for ticked rows. `slow`: those may take
+   * a moment. Which of Mark as read and Mark as unread is on show in its
+   * group follows by itself (`swap`).
+   */
+  private bars(v: ListView, slow = false): void {
+    for (const id of v.ticked) if (!v.trs.has(id)) v.ticked.delete(id);
+    const was = v.el.getAttribute('data-ticks') === 'some';
+    const some = v.ticked.size > 0;
+    // (Left as it is while nothing is ticked: a scene may have hidden Refresh itself.)
+    if (!was && !some) return;
+    if (some) v.el.setAttribute('data-ticks', 'some');
+    else v.el.removeAttribute('data-ticks');
+    // (Beside an email that a click opened in the split layout the toolbar has other buttons: `beside`.)
+    const group = (act: number): HTMLElement | null | undefined => v.el.querySelector<HTMLElement>(`[act="${act}"]`)?.closest<HTMLElement>('.G-Ni');
+    const show = (act: number, on: boolean): void => {
+      const g = group(act);
+      if (g) g.style.display = on ? '' : 'none';
+    };
+    show(20, !some);
+    this.swap(v);
+    const rest = (): void => {
+      v.late = false;
+      for (const act of [7, 1, 2]) show(act, v.ticked.size > 0);
+      this.touch(v.el);
+    };
+    if (some && v.late) return;
+    if (!some || !slow || was || !this.chance(this.quirks.slowBar)) return rest();
+    v.late = true;
+    this.sched.after(this.between(10, 250), rest);
+  }
+
+  /**
+   * Of Mark as read and Mark as unread the one that applies to the ticked
+   * rows comes on show, and the other is hidden itself: a moment after the
+   * ticks, or what those rows say, changed. With nothing ticked they stay
+   * as they are, in groups that are hidden.
+   */
+  private swap(v: ListView): void {
+    const due = (): 0 | 1 | 2 => {
+      const rows = [...v.ticked].map((id) => v.trs.get(id));
+      return !rows.length ? v.mark : rows.every((tr) => tr?.classList.contains('yO')) ? 2 : 1;
+    };
+    if (due() === v.mark) {
+      v.turn = 0;
+      return;
+    }
+    const me = (v.turn = ++this.turns);
+    this.sched.after(v.mark === 0 ? this.between(20, 30) : this.between(47, 61), () => {
+      if (v.turn !== me) return;
+      v.turn = 0;
+      v.mark = due();
+      for (const act of [1, 2]) {
+        const b = v.el.querySelector<HTMLElement>(`[gh="tm"] [act="${act}"]`);
+        if (b) b.style.display = act === v.mark ? '' : 'none';
+      }
+      this.touch(v.el);
+    });
   }
 
   /** The list is known to be as the mailbox is (it was just loaded, or Refresh has come back): every row that says what is true says so as of now. */
@@ -921,8 +1126,13 @@ export class FakePage implements Truth {
         if (!op || !this.does(op, [id])) return;
         // Gmail leaves the email it has just archived, deleted or marked unread, for its list: whichever email its
         // reader has up by then.
+        this.leaving = true;
+        const cmd = this.cmd;
         this.sched.after(this.between(100, 160), () => {
-          if (this.shown === 'reader') this.back();
+          this.leaving = false;
+          if (this.shown !== 'reader') return;
+          if (this.opened === id) this.signs.add(cmd);
+          this.back();
         });
       });
     }
@@ -932,9 +1142,9 @@ export class FakePage implements Truth {
   /**
    * Gmail makes a change, told to by one of its own buttons: the mailbox
    * has it at once, the rows follow, and its notice comes after that.
-   * False when the press was not taken.
+   * False when the press was not taken. `ticked`: it was made to the ticked rows, with the list's toolbar.
    */
-  private does(op: Op, ids: readonly ThreadId[]): boolean {
+  private does(op: Op, ids: readonly ThreadId[], ticked = false): boolean {
     if (this.chance(this.quirks.dropped)) return false;
     const changed = ids.filter((id) => {
       const f = this.box.get(id);
@@ -942,16 +1152,20 @@ export class FakePage implements Truth {
     });
     for (const id of changed) this.box.set(id, applyOp(op, this.box.get(id)!));
     this.did.push({ cmd: this.cmd, op, ids: changed });
+    this.unseen.set(this.cmd, { op, ids: new Set(ids) });
+    if (ticked && op.type === 'archive') for (const id of ids) this.mayStay.add(id);
+    const cmd = this.cmd;
     this.rowsFollow(ids);
     if (this.chance(this.quirks.noNotice)) return true;
     const mine = ++this.changes;
-    const words = op.type === 'archive' ? 'Conversation archived.' : op.type === 'trash' ? 'Conversation moved to Trash.' : op.type === 'read' ? `Conversation marked as ${op.on ? 'read' : 'unread'}.` : 'Done.';
+    const words = op.type === 'archive' ? (ids.length > 1 ? `${ids.length} conversations archived.` : 'Conversation archived.') : op.type === 'trash' ? 'Conversation moved to Trash.' : op.type === 'read' ? `${ids.length > 1 ? `${ids.length} conversations` : 'Conversation'} marked as ${op.on ? 'read' : 'unread'}.` : 'Done.';
     // Notices come in the order of the changes they are for.
-    this.noteAt = Math.max(this.sched.now + this.between(120, 1800), this.noteAt + 1);
+    this.noteAt = Math.max(this.sched.now + this.between(80, 1800), this.noteAt + 1);
     this.sched.after(this.noteAt - this.sched.now, () => {
       // Of two changes made within a moment, only the second may get its notice.
       if (mine !== this.changes && this.chance(0.5)) return;
-      this.note(words, { op, ids: [...ids] });
+      this.note(words, { op, ids: [...ids], ticked });
+      this.signs.add(cmd);
     });
     return true;
   }
@@ -994,6 +1208,8 @@ export class FakePage implements Truth {
       const f = this.box.get(id);
       const tr = v.trs.get(id);
       if (tr && !f?.inbox) {
+        // (On a page of several the last row may as well have been pushed off its end, and a further page's rows move up.)
+        if (v.page === 1 && (total === v.order.length || v.order[v.order.length - 1] !== id)) this.shows(id, true);
         tr.remove();
         v.trs.delete(id);
         v.said.delete(id);
@@ -1004,12 +1220,14 @@ export class FakePage implements Truth {
         this.paint(tr, f);
         v.said.set(id, sig(f));
         this.behind.delete(id);
+        this.shows(id);
       } else if (!tr && f?.inbox) {
         total++;
         // Where it belongs: before the first row that is older than it. After the last row only on a page with room left.
         const next = v.order.find((x) => at(x) > at(id));
         if (next === undefined && (full || v.page !== 1)) continue;
         if (!body()) v.el.querySelector('.rows')!.innerHTML = '<table class="F cf zt" role="grid"><tbody></tbody></table>';
+        if (this.backTicked.has(id)) v.ticked.add(id);
         const row = this.doc.createElement('tr');
         this.paint(row, f);
         body()!.insertBefore(row, next === undefined ? null : v.trs.get(next)!);
@@ -1017,8 +1235,11 @@ export class FakePage implements Truth {
         v.said.set(id, sig(f));
         v.order.splice(next === undefined ? v.order.length : v.order.indexOf(next), 0, id);
         this.behind.delete(id);
+        this.shows(id);
       }
     }
+    // (A row that had not left yet when its change was taken back just stays, ticked or not.)
+    for (const id of ids) this.backTicked.delete(id);
     // Over its size, the page loses its last rows; under it, it is filled up from the conversations that come next.
     while (v.order.length > size) {
       const last = v.order.pop()!;
@@ -1042,38 +1263,54 @@ export class FakePage implements Truth {
       }
     }
     if (!v.order.length) v.el.querySelector('.rows')!.innerHTML = '<table class="cf TB"><tbody><tr class="TD"><td class="TC">No new mail!</td></tr></tbody></table>';
+    for (const id of v.ticked) this.mark(v, id);
+    this.bars(v);
     this.count(v, Math.max(total, 0), v.order.length);
     this.touch(v.el);
   }
 
-  /** Gmail's notice says `words`, in place of whatever it said. `undo`: with its Undo, for that change. It goes after some ten seconds. */
-  private note(words: string, undo: { op: Op; ids: ThreadId[] } | null): void {
+  /**
+   * Gmail's notice says `words`, in place of whatever it said, in Gmail's
+   * own markup (live 2026-12-24). `undo`: with its Undo, for that change.
+   * It goes when its button is clicked, else after some ten seconds (9975
+   * to 9987 ms on the real one).
+   */
+  private note(words: string, undo: { op: Op; ids: ThreadId[]; ticked: boolean } | null): void {
     const me = ++this.notes;
+    this.noticesShown++;
     const vh = this.toast.querySelector('.vh')!;
-    vh.innerHTML = `<span class="aT"><span class="bAq">${esc(words)}</span></span>`;
+    vh.innerHTML = `<span class="aT"><span class="bAq">${esc(words)}</span></span><div tabindex="0" role="button" class="bBe" aria-label="Close"><div class="bBf"></div></div>`;
+    vh.lastElementChild!.addEventListener('click', () => me === this.notes && this.unnote());
     this.offer = null;
     if (undo) {
       // Each offer is an element of its own.
       const link = this.doc.createElement('span');
       link.className = 'ag a8k';
       link.id = 'link_undo';
-      link.setAttribute('role', 'link');
       link.setAttribute('tabindex', '0');
+      link.setAttribute('role', 'link');
+      link.setAttribute('idlink', '');
+      link.setAttribute('aria-label', 'Undo link');
       link.textContent = 'Undo';
-      vh.firstElementChild!.append(link);
+      const offer = this.doc.createElement('span');
+      offer.className = 'bAo';
+      offer.append('\u00a0\u00a0', link);
+      vh.firstElementChild!.append(offer);
       link.addEventListener('click', () => this.undoes(link));
       this.offer = { ...undo, link };
     }
+    this.set(this.toast, 'style', '');
     this.set(this.toast, 'class', 'b8 UC bAp');
     this.touch(this.toast);
     this.sched.after(this.between(8000, 11000), () => me === this.notes && this.unnote());
   }
 
-  /** The notice goes. What it said may stay in the page, out of sight. */
+  /** The notice goes. What it said may stay in the page, out of sight (the real one was empty when it was looked at). */
   private unnote(): void {
     this.notes++;
     this.offer = null;
     this.set(this.toast, 'class', 'b8 UC');
+    this.set(this.toast, 'style', UNSEEN);
     if (this.chance(0.5)) this.toast.querySelector('.vh')!.innerHTML = '';
     this.touch(this.toast);
   }
@@ -1089,16 +1326,26 @@ export class FakePage implements Truth {
     });
     for (const id of changed) this.box.set(id, applyOp(op, this.box.get(id)!));
     this.did.push({ cmd: this.cmd, op, ids: changed });
+    this.unseen.set(this.cmd, { op, ids: new Set(o.ids) });
     // The notice says so at once, or a moment later: until then the old one is still up, and its Undo does nothing more.
     this.offer = null;
     const me = this.notes;
-    if (this.chance(0.5)) this.note('Action undone.', null);
-    else this.sched.after(this.between(20, 150), () => me === this.notes && this.note('Action undone.', null));
+    const cmd = this.cmd;
+    const undone = (): void => {
+      this.note('Action undone.', null);
+      this.signs.add(cmd);
+    };
+    if (this.chance(0.5)) undone();
+    else this.sched.after(this.between(20, 150), () => me === this.notes && undone());
+    // Rows archived by their ticks come back ticked, or not: both were seen.
+    const ticked = o.ticked && op.type === 'inbox' && this.chance(0.5);
     for (const id of o.ids) {
+      this.mayStay.delete(id);
+      if (ticked) this.backTicked.add(id);
       this.acted.add(id);
       this.actedHome.add(id);
     }
-    this.sched.after(this.between(50, 130), () => this.settleRows());
+    this.sched.after(this.between(35, 130), () => this.settleRows());
   }
 
   // ---- Refresh, and what comes by itself ----
@@ -1155,6 +1402,7 @@ export class FakePage implements Truth {
       const f = this.box.get(id);
       // Only what the row said already: this is no news.
       if (f && v.said.get(id) === sig(f)) this.paint(v.trs.get(id)!, f);
+      this.mark(v, id);
     }
     this.touch(v.el);
   }

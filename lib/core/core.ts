@@ -140,13 +140,15 @@ export class Core {
     });
   }
 
-  /** The cursor on a row (a click). */
+  /** The cursor on a row (a click). While an email is open, that row's opens, and the ticks go as they do in `open`. */
   point(id: ThreadId): void {
     this.change(() => {
       if (!this.rows().includes(id)) return;
       this.view.zone = 'list';
       this.view.cursor = id;
-      if (this.view.open !== null) this.view.open = id;
+      if (this.view.open === null) return;
+      this.view.open = id;
+      this.view.picked = [];
     });
   }
 
@@ -166,13 +168,20 @@ export class Core {
     this.change(() => (this.view.picked = []));
   }
 
-  /** Read a row's email: the cursor's when none is named. */
+  /**
+   * Read a row's email: the cursor's when none is named. The ticks go, as
+   * they do in Gmail when a click on a row opens its email (live
+   * 2026-12-24): a key that changes mail is then about the email that was
+   * opened. Rows ticked while it is up stay ticked, also on the way to the
+   * next email (`move`).
+   */
   open(id: ThreadId | null = this.view.cursor): void {
     this.change(() => {
       if (id === null || !this.rows().includes(id)) return;
       this.view.zone = 'list';
       this.view.cursor = id;
       this.view.open = id;
+      this.view.picked = [];
     });
   }
 

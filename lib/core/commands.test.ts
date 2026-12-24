@@ -3,7 +3,7 @@ import { mail } from '../sim/world';
 import { DEFAULT_GROUPING, inView } from './bundles';
 import { Commands, MAX_TRIES } from './commands';
 import { Mail } from './mail';
-import { INBOX, type Command, type Facts, type Op } from './types';
+import { byId, INBOX, type Command, type Facts, type Op } from './types';
 
 const ARCHIVE: Op = { type: 'archive' };
 const always = () => true;
@@ -207,6 +207,182 @@ describe('when Gmail does not do it', () => {
     expect(cs.next(always)).toBeUndefined();
     cs.recheck();
     expect(c.state).toBe('queued');
+  });
+
+  it('a last try that Gmail refused because it had made the change on the try before, without a word: the inbox read whole shows it, and nothing is given up', () => {
+    const { m, cs, rows } = setup();
+    cs.add(ARCHIVE, ['t1']);
+    const c = tell(cs);
+    cs.check(c);
+    // The inbox could not be read whole, and the mail could not be looked at by itself: once more, and Gmail cannot find it.
+    cs.distrust(['t1']);
+    const [again, ids] = cs.next(always)!;
+    expect(again).toBe(c);
+    cs.start(c, ids);
+    cs.check(c);
+    expect(c.tries).toBe(MAX_TRIES);
+    cs.evidence(m.observe(INBOX, m.tick(), rows.slice(1), true, true));
+    cs.recheck();
+    expect(c.state).toBe('done');
+    expect(cs.failures).toEqual([]);
+    expect(m.list(INBOX)).toEqual(['t2', 't3']);
+  });
+
+  it('z on a command Gmail could not be told, and the read after it did not show the mail: the z is dropped, not called done', () => {
+    const { m, cs, rows } = setup();
+    // t1 was deleted somewhere else, and nothing has shown it: here it is still in the inbox.
+    const c = cs.add(ARCHIVE, ['t1', 't2'])!;
+    cs.start(c, ['t1', 't2']);
+    cs.check(c);
+    const back = cs.undo()!;
+    // The read was cut short: it has t3 only, and does not say that this is all.
+    cs.evidence(m.observe(INBOX, m.tick(), rows.slice(2), false, true));
+    cs.recheck();
+    expect(c.state).toBe('failed');
+    const [next, ids] = cs.next(always)!;
+    expect(next).toBe(back);
+    expect(ids).toEqual([]);
+    cs.skip(back);
+    // Gmail was told neither, so there is nothing to take back, and nobody knows that t1 is in the inbox.
+    expect(back.state).toBe('cancelled');
+    expect(cs.failures).toEqual([]);
+    expect(cs.open()).toEqual([]);
+    expect(m.list(INBOX)).toEqual(['t1', 't2', 't3']);
+  });
+
+  it('z on a command Gmail could not be told leaves mail alone that turned out to be deleted somewhere else', () => {
+    const { m, cs, rows } = setup();
+    const c = cs.add(ARCHIVE, ['t1', 't2'])!;
+    cs.start(c, ['t1', 't2']);
+    const back = cs.undo()!;
+    // Gmail looked for them by their ids, and t1 is in Trash.
+    cs.evidence(m.observe(byId(['t1', 't2']), m.tick(), [{ ...rows[0]!, inbox: false, trash: true }, { ...rows[1]!, trash: false }], false, true));
+    cs.check(c);
+    cs.recheck();
+    expect(c.state).toBe('failed');
+    expect(cs.next(always)).toEqual([back, []]);
+    cs.skip(back);
+    expect(back.state).toBe('cancelled');
+    expect(m.shown('t1')).toMatchObject({ inbox: false, trash: true });
+  });
+
+  it('so does z while that command waits for another try', () => {
+    const { m, cs, rows } = setup();
+    const c = cs.add(ARCHIVE, ['t1', 't2'])!;
+    cs.start(c, ['t1', 't2']);
+    cs.evidence(m.observe(byId(['t1', 't2']), m.tick(), [{ ...rows[0]!, inbox: false, trash: true }, { ...rows[1]!, trash: false }], false, true));
+    cs.check(c);
+    cs.recheck();
+    expect(c).toMatchObject({ state: 'queued', tries: 1 });
+    expect(cs.undo()).toBe(c);
+    expect(c.state).toBe('cancelled');
+    expect(cs.open()).toEqual([]);
+  });
+
+  it('z on a command Gmail was told once and refused the second time is told to Gmail: it made the change the first time', () => {
+    const { m, cs, rows } = setup();
+    cs.add(ARCHIVE, ['t1', 't2']);
+    const c = tell(cs);
+    cs.check(c);
+    cs.distrust(['t1', 't2']);
+    const [again, ids] = cs.next(always)!;
+    expect(again).toBe(c);
+    cs.start(c, ids);
+    cs.check(c);
+    const back = cs.undo()!;
+    // A look shows t1 out of the inbox, and leaves t2 out.
+    cs.evidence(m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, inbox: false, trash: false }], false, true));
+    cs.recheck();
+    expect(c.state).toBe('failed');
+    expect(cs.next(always)).toEqual([back, ['t1', 't2']]);
+  });
+
+  it('z on a command Gmail was told and did not carry out is done without Gmail: a row has shown the mail in the inbox', () => {
+    const { m, cs, rows } = setup();
+    cs.add(ARCHIVE, ['t1']);
+    tell(cs);
+    const back = cs.undo()!;
+    cs.evidence(m.observe(INBOX, m.tick(), rows, true));
+    const [next, ids] = cs.next(always)!;
+    expect(next).toBe(back);
+    expect(ids).toEqual([]);
+    cs.skip(back);
+    expect(back.state).toBe('done');
+  });
+
+  /** Marked read somewhere else with nothing to show it, t1 is marked read and at once unread here, and Gmail refuses the first of the two. */
+  function refusedThenOpposite(ids: string[]) {
+    const s = setup();
+    const read = s.cs.add({ type: 'read', on: true }, ids)!;
+    const unread = s.cs.add({ type: 'read', on: false }, ids)!;
+    for (let i = 0; i < MAX_TRIES; i++) {
+      const [c, asked] = s.cs.next(always)!;
+      expect(c).toBe(read);
+      s.cs.start(c, asked);
+      s.cs.check(c);
+      // The read after it was cut short: it has t3 only, and does not say that this is all.
+      s.cs.evidence(s.m.observe(INBOX, s.m.tick(), s.rows.slice(2), false, true));
+      s.cs.recheck();
+    }
+    expect(read.state).toBe('failed');
+    return { ...s, unread };
+  }
+
+  it('the opposite change behind a command Gmail refused is told to Gmail, though the mail is that way already as last seen: nothing has shown it since the key', () => {
+    const { m, cs, unread } = refusedThenOpposite(['t1']);
+    expect(m.believed('t1')!.unread).toBe(true);
+    expect(cs.next(always)).toEqual([unread, ['t1']]);
+    cs.start(unread, ['t1']);
+    cs.told(unread);
+    cs.acked(unread);
+    expect(unread.state).toBe('done');
+  });
+
+  it('that opposite change is done without Gmail once a row has shown the mail that way since the key', () => {
+    const { m, cs, rows, unread } = refusedThenOpposite(['t1']);
+    m.observe(INBOX, m.tick(), rows.slice(0, 1), false, true);
+    expect(cs.next(always)).toEqual([unread, []]);
+  });
+
+  it('the inbox read whole without the mail does not say whether it is read: that opposite change is told all the same', () => {
+    const { m, cs, rows, unread } = refusedThenOpposite(['t1']);
+    m.observe(INBOX, m.tick(), rows.slice(1), true, true);
+    expect(cs.next(always)).toEqual([unread, ['t1']]);
+  });
+
+  it('that opposite change comes to an end when Gmail refuses it too and no read ever shows the mail: it is given up, not called done', () => {
+    const { m, cs, rows, unread } = refusedThenOpposite(['t1']);
+    for (let i = 0; i < MAX_TRIES; i++) {
+      const [c, asked] = cs.next(always)!;
+      expect(c).toBe(unread);
+      cs.start(c, asked);
+      cs.check(c);
+      cs.evidence(m.observe(INBOX, m.tick(), rows.slice(2), false, true));
+      cs.recheck();
+    }
+    expect(unread.state).toBe('failed');
+    expect(cs.failures.at(-1)).toBe(unread);
+    expect(cs.open()).toEqual([]);
+  });
+
+  it('an archive behind a z Gmail refused is done without Gmail when the inbox, read whole since the key, still does not have the mail', () => {
+    const { m, cs, rows } = setup();
+    cs.add(ARCHIVE, ['t1']);
+    cs.acked(tell(cs));
+    m.observe(INBOX, m.tick(), rows.slice(1), true, true);
+    const back = cs.undo()!;
+    const again = cs.add(ARCHIVE, ['t1'])!;
+    for (let i = 0; i < MAX_TRIES; i++) {
+      const [c, asked] = cs.next(always)!;
+      expect(c).toBe(back);
+      cs.start(c, asked);
+      cs.check(c);
+      cs.evidence(m.observe(INBOX, m.tick(), rows.slice(2), false, true));
+      cs.recheck();
+    }
+    expect(cs.next(always)).toEqual([again, ['t1']]);
+    m.observe(INBOX, m.tick(), rows.slice(1), true, true);
+    expect(cs.next(always)).toEqual([again, []]);
   });
 });
 

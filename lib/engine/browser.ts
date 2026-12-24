@@ -66,6 +66,11 @@ export function browserEnv(win: Tab): Env {
       const timer = win.setTimeout(fn, ms);
       return () => win.clearTimeout(timer);
     },
+    now: () => win.performance.now(),
+    frame(fn) {
+      const asked = win.requestAnimationFrame(fn);
+      return () => win.cancelAnimationFrame(asked);
+    },
     watch(node, fn) {
       // Told after the script that made the changes is done, once for all of them.
       const seen = new win.MutationObserver(() => fn());
