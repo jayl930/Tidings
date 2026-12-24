@@ -14,6 +14,12 @@
  *   of it reaches for the browser by itself, and browser.ts, which is that
  *   door in Gmail's tab, is handed its window. Only press.ts makes Gmail
  *   believe the user did something.
+ * - lib/screen: our own list, what is on show, the keys. It draws from the
+ *   core and asks the engine for what is Gmail's (its rows to copy, where
+ *   our list stands): Gmail's markup stays in lib/engine. No timers: the
+ *   screen is one computation, made again after anything changed.
+ * - lib/app: the layers put together, and the switch that decides whether
+ *   they run. Time and the page come to it through the engine's door too.
  * - lib/fakepage: Gmail's page for tests, drawn the way Gmail draws its
  *   own, on the model's clock and chance.
  */
@@ -42,7 +48,9 @@ const LAYERS: Record<string, { may: string[]; packages?: string[]; without: stri
   // The rules of the random run are written with the test runner's `expect`.
   'lib/sim': { may: ['lib/core', 'lib/sim'], packages: ['vitest'], without: [...PAGE, ...TIME, ...CHANCE] },
   'lib/engine': { may: ['lib/core', 'lib/engine'], without: [...PAGE, ...TIME, ...CHANCE] },
-  'lib/fakepage': { may: ['lib/core', 'lib/sim', 'lib/engine', 'lib/fakepage'], packages: ['happy-dom'], without: [...PAGE, ...TIME, ...CHANCE] },
+  'lib/screen': { may: ['lib/core', 'lib/engine', 'lib/screen'], without: [...PAGE, ...TIME, ...CHANCE] },
+  'lib/app': { may: ['lib/core', 'lib/engine', 'lib/screen', 'lib/app'], without: [...PAGE, ...TIME, ...CHANCE] },
+  'lib/fakepage': { may: ['lib/core', 'lib/sim', 'lib/engine', 'lib/screen', 'lib/app', 'lib/fakepage'], packages: ['happy-dom'], without: [...PAGE, ...TIME, ...CHANCE] },
 };
 
 /** The source files of a folder (tests left out), as paths from the repo root. */
@@ -56,13 +64,24 @@ function sources(dir: string): string[] {
   return out;
 }
 
+/** The folders that draw our own screen: Gmail's markup is not theirs to know. */
+const OURS = ['lib/screen', 'lib/app'];
+
+/**
+ * A class of the page named in a string: '.zA', 'td.xY', 'div.nH.bkK'. What
+ * a template fills in (`${f.unread}`) is not part of the string.
+ */
+const namesClass = (str: string): boolean => /(^|[\s>+~,(\]])[a-z0-9]*\.[A-Za-z_][\w-]*/.test(str.replace(/\$\{[^}]*\}/g, ''));
+
 /**
  * A file's text without its comments (`text`), and without its strings as
- * well (`code`): what is left is what runs.
+ * well (`code`): what is left is what runs. `strings`: what was between
+ * the quotes.
  */
-function strip(src: string): { text: string; code: string } {
+function strip(src: string): { text: string; code: string; strings: string[] } {
   let text = '';
   let code = '';
+  const strings: string[] = [];
   let i = 0;
   while (i < src.length) {
     const two = src.slice(i, i + 2);
@@ -76,6 +95,7 @@ function strip(src: string): { text: string; code: string } {
       let j = i + 1;
       while (j < src.length && src[j] !== quote) j += src[j] === '\\' ? 2 : 1;
       text += src.slice(i, j + 1);
+      strings.push(src.slice(i + 1, j));
       code += quote + quote;
       i = j + 1;
     } else {
@@ -84,7 +104,7 @@ function strip(src: string): { text: string; code: string } {
       i++;
     }
   }
-  return { text, code };
+  return { text, code, strings };
 }
 
 /** What a file imports, as paths from the repo root without extension; a package or an alias as it is written. */
@@ -171,6 +191,22 @@ describe('the new structure', () => {
     expect(wrong).toEqual([]);
     expect(parsed.get(HANDS)!.code).toMatch(/dispatchEvent\(/);
   });
+
+  it("keeps Gmail's markup in the engine: the screen and the app name no class of the page, and read or set none", () => {
+    const wrong: string[] = [];
+    for (const f of files) {
+      if (!OURS.includes(layerOf(f)!)) continue;
+      const { code, strings } = parsed.get(f)!;
+      for (const name of ['classList', 'className']) {
+        const line = code.split('\n').findIndex((l) => new RegExp(`(?<![\\w$])${name}(?![\\w$])`).test(l));
+        if (line >= 0) wrong.push(`${f}:${line + 1} uses ${name}`);
+      }
+      for (const str of strings) if (namesClass(str)) wrong.push(`${f} names a class of the page in '${str}'`);
+    }
+    expect(wrong).toEqual([]);
+    // The engine does: that is where the markup is known.
+    expect(parsed.get('lib/engine/copy.ts')!.strings.some(namesClass)).toBe(true);
+  });
 });
 
 describe('the checks themselves', () => {
@@ -193,6 +229,23 @@ describe('the checks themselves', () => {
     // What a file is handed is not reached for.
     expect(find('win.setTimeout(fn, 5); new win.MutationObserver(fn);', 'setTimeout')).toBe(false);
     expect(find('win.setTimeout(fn, 5); new win.MutationObserver(fn);', 'MutationObserver')).toBe(false);
+  });
+
+  it('would catch a class of the page named in a string', () => {
+    expect(namesClass('.zA')).toBe(true);
+    expect(namesClass('td.oZ-x3')).toBe(true);
+    expect(namesClass('div.nH.bkK')).toBe(true);
+    expect(namesClass('table.F.zt tr.zA')).toBe(true);
+    expect(namesClass('.bog > span')).toBe(true);
+    expect(namesClass('[role="main"] .Dj')).toBe(true);
+    // Our own marks, roles, tags, paths and what a template fills in are none.
+    expect(namesClass('[data-tidings-row]')).toBe(false);
+    expect(namesClass('input, textarea, [contenteditable="true"], [role="dialog"]')).toBe(false);
+    expect(namesClass('../core/core')).toBe(false);
+    expect(namesClass('./keys')).toBe(false);
+    expect(namesClass('${f.unread}|${cursor}|${picked}')).toBe(false);
+    expect(namesClass('[${ROW}]')).toBe(false);
+    expect(strip("const a = 'x'; const b = `y ${c}`; // 'z'").strings).toEqual(['x', 'y ${c}']);
   });
 
   it('would catch an event sent to the page', () => {

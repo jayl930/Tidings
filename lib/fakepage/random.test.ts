@@ -1,9 +1,10 @@
 /**
  * Random use against Gmail's page as the engine reads it: the same run and
  * the same rules as against the model (lib/sim/randomRun.ts), with the
- * engine, the runner and the core all in it. The engine reads and shows
- * for now, so the user moves about, reads, refreshes and wanders off in
- * Gmail, while mail comes in and changes elsewhere.
+ * engine, the runner, the core and our screen all in it, and the screen's
+ * own rules on top (screenRules.ts). The engine reads and shows for now,
+ * so the user moves about, reads, refreshes and wanders off in Gmail,
+ * while mail comes in and changes elsewhere.
  *
  * TIDINGS_PAGE_SEEDS=300 npx vitest run lib/fakepage runs more of them,
  * TIDINGS_FROM=301 the next ones. One run with its last steps:
@@ -13,9 +14,11 @@
 import { describe, expect, it } from 'vitest';
 import { run, type Profile } from '../sim/randomRun';
 import { ALL_QUIRKS, NO_QUIRKS, type FakePage, type Quirks } from './page';
-import { pageWorld } from './world';
+import { screenAtRest, screenRules, screenSight } from './screenRules';
+import { pageWorld, type PageWorld } from './world';
 
-const SEEDS = Number(process.env.TIDINGS_PAGE_SEEDS ?? 40);
+// With the screen on the page a run takes twice as long as without: fewer of them by default, to keep `npm test` short.
+const SEEDS = Number(process.env.TIDINGS_PAGE_SEEDS ?? 24);
 const FROM = Number(process.env.TIDINGS_FROM ?? 1);
 const ONE = process.env.TIDINGS_ONE?.split(',');
 const STEPS = 200;
@@ -36,9 +39,11 @@ const page = (quirks: Quirks): Profile => ({
   },
   // Ids as Gmail makes them: the engine works the address of an email out from its id.
   id: (n) => 'thread-f:' + (1000 + n),
-  make: (mails, o) => pageWorld(mails, { seed: o.seed, page: o.page, quirks, grouping: o.grouping, before: o.before }),
+  // Every other run has Gmail in its split layout: our list then stands beside the email.
+  make: (mails, o) => pageWorld(mails, { seed: o.seed, page: o.page, quirks, grouping: o.grouping, before: o.before, screen: true, split: o.seed % 4 >= 2 }),
   check(w) {
     const gmail = w.gmail as FakePage;
+    screenRules(w as PageWorld);
     // The browser's Back, pressed on an email this code opened, comes back to the list.
     if (!gmail.backLeadsToList()) throw new Error("the browser's Back would not come back to the list");
     // However many emails were read, the tab's history is one step longer for it at most.
@@ -46,9 +51,15 @@ const page = (quirks: Quirks): Profile => ({
     const others = gmail.history.length - ours;
     if (ours > others) throw new Error(`the tab's history has ${ours} steps of ours on ${others} of Gmail's`);
   },
-  /** The user goes somewhere else in Gmail (another list, the settings), or comes back to the inbox. */
+  moment: (w) => screenSight(w as PageWorld),
+  atRest: (w) => screenAtRest(w as PageWorld),
+  /** The user goes somewhere else in Gmail (another list, the settings), or comes back to the inbox, or comes back to the tab. */
   extra(w, dice) {
     const gmail = w.gmail as FakePage;
+    if (dice() < 0.3) {
+      (w as PageWorld).engine.freshen();
+      return 'the user comes back to the tab';
+    }
     const away = !gmail.address.startsWith('inbox');
     const to = away ? 'inbox' : AWAY[Math.floor(dice() * AWAY.length)]!;
     gmail.visit(to);

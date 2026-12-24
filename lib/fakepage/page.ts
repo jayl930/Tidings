@@ -127,6 +127,8 @@ export class FakePage implements Truth {
   readonly env: Env;
   /** How many times Refresh was pressed and taken. */
   presses = 0;
+  /** Gmail is set to show its lists with the reading pane beside them. Set before the page starts. */
+  split = false;
   /**
    * The tab's history, oldest first, and the step Gmail is on. `ours`: the
    * step was added through the engine's own `go`, and only that has written
@@ -174,7 +176,8 @@ export class FakePage implements Truth {
   constructor(
     private sched: Sched,
     private rand: () => number,
-    readonly quirks: Quirks,
+    /** Gmail's habits. A scene may give it others on the way. */
+    public quirks: Quirks,
     private grouping: Grouping,
     private pageSize = 0,
     at = 'inbox',
@@ -188,6 +191,7 @@ export class FakePage implements Truth {
         <div class="aeN">${['inbox', 'starred', 'sent', 'drafts', 'spam', 'trash'].map((h) => `<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#${h}">${h[0]!.toUpperCase() + h.slice(1)}</a>`).join('')}</div>
         <div class="nH bkK"><div class="nH"><div class="nH ar4 z"><div><div class="AO"><div class="Tm"><div class="aeF"><div class="nH" id="views"></div></div></div></div></div></div></div></div>
       </div>`;
+    doc.title = 'Inbox - Gmail';
     this.views = doc.getElementById('views')!;
     this.views.removeAttribute('id');
     this.notice = doc.querySelector<HTMLElement>('body > div.vY')!;
@@ -218,6 +222,11 @@ export class FakePage implements Truth {
         return () => this.hashers.delete(fn);
       },
     };
+  }
+
+  /** What Gmail's column has on show: the first page of the inbox, a further one, an email, something else of Gmail's, or nothing yet. */
+  get onShow(): 'home' | 'aside' | 'reader' | 'other' | null {
+    return this.shown;
   }
 
   /** Gmail's address after the '#'. */
@@ -341,6 +350,25 @@ export class FakePage implements Truth {
   /** Gmail loads something of its own for `ms`: its "Loading…" is up meanwhile. */
   busy(ms: number): void {
     this.sched.after(ms, this.loading(0));
+  }
+
+  /** Gmail writes something else into the tab's title (how much unread mail there is). */
+  retitle(text: string): void {
+    this.doc.title = text;
+    const el = this.doc.querySelector('title');
+    if (el) this.touch(el);
+  }
+
+  /**
+   * Gmail writes another preview into a row of the list on show: the same
+   * conversation, with nothing changed that anyone goes by.
+   */
+  reword(id: ThreadId, text: string): void {
+    const v = this.list();
+    const preview = v?.trs.get(id)?.querySelector('.y2');
+    if (!v || !preview) return;
+    preview.textContent = ' - ' + text;
+    this.touch(v.el);
   }
 
   /** Gmail brings the list it has on show up to date by itself, now. */
@@ -553,7 +581,11 @@ export class FakePage implements Truth {
         <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF"><div class="G-Ni J-J5-Ji"><div class="T-I J-J5-Ji nu T-I-ax7 L3" role="button" act="20"><div class="asa"><div class="asf T-I-J3 J-J5-Ji"></div></div></div></div></div></div></div>
         <div class="Cr aqJ"><div class="ar5 J-J5-Ji"><span class="Di"><div class="amH J-J5-Ji"><span class="Dj"></span></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-IF L3"></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-Gs L3"></div></span></div></div>
       </div></div>
-      <div class="Nr UI vy S2"><div class="Nu tf aZ6"><div class="ae4"><div class="Cp"><div class="rows"></div></div></div></div></div>`;
+      ${
+        this.split
+          ? '<div class="Nr UI vy Nm"><div class="Nu tf aZ6" style="width: 420px;"><div class="ae4 Zs"><div class="Cp"><div class="rows"></div></div></div></div><div class="Nt"></div><div class="Nu S3"><div class="aia">No conversations selected</div></div></div>'
+          : '<div class="Nr UI vy S2"><div class="Nu tf aZ6"><div class="ae4"><div class="Cp"><div class="rows"></div></div></div></div></div>'
+      }`;
     return el;
   }
 

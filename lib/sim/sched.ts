@@ -27,6 +27,13 @@ export class Sched {
   now = 0;
   private seq = 0;
   private due: Due[] = [];
+  /**
+   * Runs whenever the clock is about to move on: everything due at the
+   * moment that ends has happened, and this is how things stand for
+   * whoever looks. (Between two things that happen at the same moment
+   * nobody gets to look.)
+   */
+  onMoment: (() => void) | null = null;
 
   /** `fn` runs `ms` from now. */
   after(ms: number, fn: () => void): void {
@@ -53,9 +60,11 @@ export class Sched {
   advance(ms: number): void {
     const end = this.now + ms;
     for (let d = this.take(end); d; d = this.take(end)) {
+      if (d.at > this.now) this.onMoment?.();
       this.now = d.at;
       d.fn();
     }
+    if (end > this.now) this.onMoment?.();
     this.now = end;
   }
 
@@ -63,8 +72,10 @@ export class Sched {
   drain(limit = 100_000): void {
     for (let d = this.take(Infinity); d; d = this.take(Infinity)) {
       if (!limit--) throw new Error('the model of Gmail never comes to rest');
+      if (d.at > this.now) this.onMoment?.();
       this.now = d.at;
       d.fn();
     }
+    this.onMoment?.();
   }
 }

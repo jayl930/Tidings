@@ -51,8 +51,12 @@ export interface Profile {
   id?(n: number): ThreadId;
   /** Something only this stack's user can do. Says what it did, for the trace; nothing when there was nothing to do. */
   extra?(stack: Stack, dice: () => number): string | undefined;
-  /** More rules that hold at every moment. */
+  /** More rules that hold whenever the user has done something or some time has passed. */
   check?(stack: Stack): void;
+  /** Rules that hold at every single moment in between too: looked at each time the clock moves on. */
+  moment?(stack: Stack): void;
+  /** More rules that hold once everything has come to rest and the screen is Gmail's mailbox. */
+  atRest?(stack: Stack): void;
   /** Before everything is left to come to rest: the user puts Gmail back where the rest can be had. */
   settle?(stack: Stack): void;
 }
@@ -109,6 +113,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const moot = new Set<number>();
 
   const w = profile.make(mails, { seed, page, grouping, before: door });
+  if (profile.moment) w.sched.onMoment = () => profile.moment!(w);
   const { core, gmail, sched, runner } = w;
   const hear = gmail.emit;
   gmail.emit = (ev) => {
@@ -378,6 +383,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     expect(runner.idle(), 'everything comes to rest').toBe(true);
     for (const c of fixed.keys()) expect(['done', 'failed', 'cancelled'], `#${c} is over`).toContain(core.commands.get(c)!.state);
     screenIsGmail('after a refresh', true);
+    profile.atRest?.(w);
 
     // Gmail changed only what a command named.
     for (const d of gmail.did) {

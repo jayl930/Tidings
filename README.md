@@ -135,14 +135,27 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   more). `node lib/sim/mutants.mjs` breaks the core on purpose, one way at a
   time, and checks that a test notices each.
 - `lib/engine/` — the engine of the new structure, not wired in yet: the only
-  code that reads Gmail's page and makes Gmail do something. For now it reads
-  the inbox and opens and closes emails. The page, timers and the browser come
-  to it through one door (`env.ts`; in Gmail's tab that is `browser.ts`).
+  code that reads Gmail's page and makes Gmail do something, and the only code
+  that knows Gmail's markup (also for the copies our own list is made of:
+  `copy.ts`, `column.ts`). For now it reads the inbox and opens and closes
+  emails. The page, timers and the browser come to it through one door
+  (`env.ts`; in Gmail's tab that is `browser.ts`).
+- `lib/screen/` — the screen of the new structure, not wired in yet: our own
+  list in front of Gmail's column (`list.ts`), what is on show at any moment
+  (`stage.ts`) and the keys (`keys.ts`). It is drawn from the core in one go
+  whenever something changed, and knows none of Gmail's markup.
+- `lib/app/` — the new structure put together (`app.ts`: core, engine, screen,
+  and when Gmail's list is brought up to date by itself) and the switch
+  between the old structure and the new one (`flag.ts`, off unless switched
+  on).
 - `lib/fakepage/` — Gmail's page for tests, drawn the way real Gmail was seen
-  to draw its own. The engine is tested against it scene by scene
-  (`lib/engine/*.test.ts`) and with random use (part of `npm test`;
-  `TIDINGS_PAGE_SEEDS=500 npx vitest run lib/fakepage` runs more).
-  `node lib/fakepage/mutants.mjs` breaks the engine on purpose, as above.
+  to draw its own. The engine and the screen are tested against it scene by
+  scene (`lib/engine/*.test.ts`, `lib/screen/screen.test.ts`) and with random
+  use, where what is in sight is checked at every single moment of a run
+  (part of `npm test`; `TIDINGS_PAGE_SEEDS=500 npx vitest run lib/fakepage`
+  runs more).
+  `node lib/fakepage/mutants.mjs` breaks the engine on purpose, as above, and
+  `node lib/screen/mutants.mjs` the screen.
 - `ui/` — Preact components and design tokens.
 
 ### Rules for the keyboard layer
