@@ -6,14 +6,15 @@
  * its rail, where every bundle is a short line level with its row in the
  * wide panel and only the one on screen has its colour.
  *
- * It is drawn from the state it is handed, in one go, and says nothing
- * but which bundle was clicked. It never has the browser's focus: whether
- * the keys are with it is part of the state (the keys are taken in
- * lib/screen/keys.ts), and a click on it leaves the keys with the list.
+ * It is drawn from the state it is handed, in one go, and says what was
+ * clicked (PanelAsks). It never takes the browser's focus: whether the
+ * keys are with it is part of the state (the keys are taken in
+ * lib/screen/keys.ts), and a click on it leaves the keys where they are.
  */
 import type { BundleInfo } from '../core/panel';
 import type { ViewKey } from '../core/types';
-import { arrange, el, HOUSE, icon, plainChip, rootOf, setTheme } from './el';
+import { arrange, el, HOUSE, icon, line, pin, plainChip, rootOf, setTheme } from './el';
+import { More, MORE_CSS, type MoreAsks, type MoreState } from './more';
 import { TOKENS } from './tokens';
 
 export interface PanelState {
@@ -27,6 +28,20 @@ export interface PanelState {
   rail: boolean;
   /** Gmail is in a dark theme. */
   dark: boolean;
+  /** What is open at its foot: the menu, the sheet of keys, or nothing. */
+  more: MoreState;
+}
+
+/** What the user asks of the panel with the mouse. */
+export interface PanelAsks extends MoreAsks {
+  /** A bundle was clicked. */
+  pick(key: ViewKey): void;
+  /** The button in the head: the panel is to fold to its rail, or to unfold. */
+  fold(): void;
+  /** The other one: a new message. */
+  compose(): void;
+  /** The pin on the row of a bundle: it is to be pinned, or unpinned. */
+  pin(key: ViewKey): void;
 }
 
 /** The attribute that names the bundle of a row. */
@@ -42,7 +57,15 @@ const CSS = `${TOKENS}
 .head { display: flex; align-items: center; gap: 2px; padding: 12px 8px 4px 20px; min-height: 52px; }
 .rail .head { justify-content: center; padding: 12px 0 4px; }
 .title { font-weight: 600; font-size: 15px; letter-spacing: -0.005em; color: var(--ink); flex: 1; }
-.rail .title, .rail .foot { display: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.icon {
+  width: 30px; height: 30px; border-radius: 50%; border: 0; background: none;
+  display: grid; place-items: center; color: var(--ink-3); flex: none;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease);
+}
+.icon:hover { background: var(--bg-hover); color: var(--ink); }
+.icon:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.rail .title, .rail .compose, .rail .foot { display: none; }
 
 .list {
   overflow-y: auto; overflow-x: hidden; padding: 2px 10px 12px; outline: none;
@@ -71,8 +94,20 @@ const CSS = `${TOKENS}
 .new {
   position: absolute; right: 42px; top: 50%; margin-top: -3px;
   width: 6px; height: 6px; border-radius: 50%; background: var(--accent); pointer-events: none;
+  transition: opacity var(--t) var(--ease);
 }
+/* It gives way to the pin. */
+.bun:hover .new { opacity: 0; }
 .fill { flex: 1; }
+.pin {
+  width: 20px; height: 20px; border-radius: 50%; border: 0; padding: 0; flex: none; background: transparent;
+  display: grid; place-items: center; color: var(--ink-3); opacity: 0; margin-right: -4px;
+  transition: opacity var(--t) var(--ease), color var(--t) var(--ease), background var(--t) var(--ease);
+}
+.pin svg { display: block; }
+.bun:hover .pin { opacity: 1; }
+.pin:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.pin.is { color: var(--ink-2); }
 .c { font: 400 12.5px/1 var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-2); flex: none; }
 
 /* The rail: a mark per bundle, level with its wide row; only the one on screen in its colour. */
@@ -96,10 +131,17 @@ const CSS = `${TOKENS}
   padding: 8px 12px 12px 20px; color: var(--ink-2); font-size: 12px;
 }
 .sum { white-space: nowrap; }
-`;
+${MORE_CSS}`;
 
 /** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
-const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done]);
+const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done, b.pinned]);
+
+/** The pencil on the Compose button, as on Gmail's own (Material Symbols "edit", Apache 2.0). */
+const PENCIL = 'M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817-647L290-120H120Zm640-584-56-56 56 56Zm-141 85-28-29 57 57-29-28Z';
+
+/** The button that folds the panel: an arrow to where the panel goes. */
+const FOLD = 'M12 5l-5 5 5 5';
+const UNFOLD = 'M8 5l5 5-5 5';
 
 /** How much is in a bundle, as its row says it: nothing for an empty inbox, a tick for a bundle with nothing left. */
 export const countOf = (b: BundleInfo): string => (b.kind === 'inbox' && !b.total ? '' : b.done ? '✓' : String(b.total));
@@ -135,7 +177,16 @@ function draw(row: HTMLElement, b: BundleInfo, on: boolean, cur: boolean, rail: 
     dot.setAttribute('aria-label', `${b.unread} unread`);
     kids.push(dot);
   }
-  kids.push(el(doc, 'span', 'fill'), el(doc, 'span', 'c', countOf(b)));
+  kids.push(el(doc, 'span', 'fill'));
+  if (b.kind === 'label') {
+    const button = el(doc, 'button', b.pinned ? 'pin is' : 'pin', pin(doc, 13, b.pinned));
+    const does = b.pinned ? 'Unpin' : 'Pin';
+    button.title = `${does} (p)`;
+    button.setAttribute('aria-label', `${does} ${b.name}`);
+    button.tabIndex = -1;
+    kids.push(button);
+  }
+  kids.push(el(doc, 'span', 'c', countOf(b)));
   row.replaceChildren(...kids);
 }
 
@@ -144,28 +195,50 @@ export class Panel {
   private aside: HTMLElement;
   private list: HTMLElement;
   private sum: HTMLElement;
+  private folder: HTMLButtonElement;
+  private more: More;
+  /** How the button that folds is drawn. */
+  private folded: boolean | null = null;
   private rows = new Map<ViewKey, { el: HTMLElement; said: string }>();
   private seps: HTMLElement[] = [];
   /** The bundle that was on screen when the panel was last drawn. */
   private on: ViewKey | null = null;
 
-  /** `host`: the element the panel is drawn in. `pick`: a bundle was clicked. */
+  /** `host`: the element the panel is drawn in. */
   constructor(
     private host: HTMLElement,
-    pick: (key: ViewKey) => void,
+    asks: PanelAsks,
   ) {
     const doc = host.ownerDocument;
     this.root = rootOf(host, CSS);
     this.sum = el(doc, 'span', 'sum');
+    this.folder = el(doc, 'button', 'icon');
+    this.folder.addEventListener('click', () => asks.fold());
+    const compose = el(doc, 'button', 'icon compose', icon(doc, '', '0 -960 960 960', 18, PENCIL));
+    compose.title = 'Compose (c)';
+    compose.setAttribute('aria-label', 'Compose');
+    compose.addEventListener('click', () => asks.compose());
     this.list = el(doc, 'div', 'list');
     this.list.setAttribute('role', 'listbox');
     this.list.setAttribute('aria-label', 'Bundles');
-    this.aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox')), this.list, el(doc, 'footer', 'foot', this.sum));
+    const foot = el(doc, 'footer', 'foot', this.sum);
+    this.aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox'), compose, this.folder), this.list, foot);
+    this.more = new More(this.aside, asks);
+    foot.append(this.more.dots);
     this.aside.setAttribute('aria-label', 'Bundles');
     this.root.append(this.aside);
     this.list.addEventListener('click', (e) => {
-      const key = (e.target as Element | null)?.closest?.(`[${KEY}]`)?.getAttribute(KEY);
-      if (key) pick(key as ViewKey);
+      const at = e.target as Element | null;
+      const key = at?.closest?.(`[${KEY}]`)?.getAttribute(KEY);
+      if (key) asks[at!.closest('.pin') ? 'pin' : 'pick'](key as ViewKey);
+    });
+    // The mouse going down on a button would give it the browser's focus. (On a row it only takes the focus
+    // out of a field that was typed in, as anywhere on a page: for a button that is done by hand.)
+    this.aside.addEventListener('mousedown', (e) => {
+      if (!(e.target as Element).closest('button')) return;
+      e.preventDefault();
+      const at = doc.activeElement as HTMLElement | null;
+      if (at?.matches('input, textarea, [contenteditable="true"]')) at.blur();
     });
   }
 
@@ -179,6 +252,13 @@ export class Panel {
     setTheme(this.host, s.dark);
     const cls = `panel${s.rail ? ' rail' : ''}${s.focused ? ' focused' : ''}`;
     if (this.aside.className !== cls) this.aside.className = cls;
+    if (s.rail !== this.folded) {
+      this.folded = s.rail;
+      const says = s.rail ? 'Expand panel' : 'Collapse panel';
+      this.folder.title = `${says} (\\)`;
+      this.folder.setAttribute('aria-label', says);
+      this.folder.replaceChildren(line(doc, '0 0 20 20', 18, s.rail ? UNFOLD : FOLD, 1.8));
+    }
     const wanted: HTMLElement[] = [];
     const listed = new Set<ViewKey>();
     let lines = 0;
@@ -215,6 +295,7 @@ export class Panel {
     const inbox = s.bundles.find((b) => b.kind === 'inbox');
     const sum = !inbox ? '' : inbox.unread ? `${inbox.unread} unread in ${inbox.total}` : `${inbox.total} in inbox`;
     if (this.sum.textContent !== sum) this.sum.textContent = sum;
+    this.more.render(s.more);
     // The bundle that came on screen is brought into sight, by scrolling the panel's own list alone.
     if (s.on !== this.on) {
       this.on = s.on;
@@ -233,6 +314,7 @@ export class Panel {
 
   /** Nothing of the panel stays in its element. */
   stop(): void {
+    this.more.stop();
     this.rows.clear();
     this.root.replaceChildren();
   }

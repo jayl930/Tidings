@@ -22,16 +22,33 @@ function shelf(values: Record<string, unknown> = {}) {
       watchers.get(key)!.add(fn);
       return () => watchers.get(key)!.delete(fn);
     },
+    // A write is done when the reads asked before it are answered, and everybody who follows the key hears of it.
+    write(key, value, done) {
+      written.push([key, value]);
+      waiting.push(() => {
+        set(key, value);
+        done();
+      });
+    },
+  };
+  const written: [string, unknown][] = [];
+  const set = (key: string, value: unknown): void => {
+    values[key] = value;
+    for (const fn of watchers.get(key) ?? []) fn(value);
   };
   return {
     kept,
-    /** Every read asked so far is answered. */
+    /** Every read and write asked so far is answered. */
     answer: () => waiting.splice(0).forEach((fn) => fn()),
-    /** A value changes, here or in another tab. */
-    set(key: string, value: unknown) {
-      values[key] = value;
-      for (const fn of watchers.get(key) ?? []) fn(value);
+    /** The same, and whatever is asked for in answer to that. */
+    settle() {
+      while (waiting.length) waiting.shift()!();
     },
+    /** A value changes, here or in another tab. */
+    set,
+    values,
+    /** Everything that was written, in order. */
+    written,
     watched: (key: string) => watchers.get(key)?.size ?? 0,
   };
 }
@@ -53,10 +70,10 @@ describe('a kept value', () => {
 
   it('is the layout it holds, with a width the panel can have', () => {
     expect(asPrefs(undefined)).toEqual(DEFAULT_PREFS);
-    expect(asPrefs({ width: 300.4, collapsed: true, autoCollapse: false, hideEmptyPane: false, keysOff: ['pin'] })).toEqual({ width: 300, collapsed: true, autoCollapse: false, hideEmptyPane: false });
+    expect(asPrefs({ width: 300.4, collapsed: true, autoCollapse: false, hideEmptyPane: false, keysOff: ['pin'] })).toEqual({ width: 300, collapsed: true, autoCollapse: false, hideEmptyPane: false, keysOff: ['pin'] });
     expect(asPrefs({ width: 5 }).width).toBe(MIN_WIDTH);
     expect(asPrefs({ width: 5000 }).width).toBe(MAX_WIDTH);
-    expect(asPrefs({ width: 'wide', collapsed: 1 })).toEqual(DEFAULT_PREFS);
+    expect(asPrefs({ width: 'wide', collapsed: 1, keysOff: 'pin' })).toEqual(DEFAULT_PREFS);
     expect(asPrefs({ width: Number.NaN }).width).toBe(DEFAULT_PREFS.width);
   });
 });
@@ -116,7 +133,7 @@ describe("the user's settings", () => {
     expect(stored.prefs().collapsed).toBe(true);
     expect(told).toBe(2);
     // Written again as it is (something else in it changed, which is not ours): no word.
-    s.set(PREFS_KEY, { collapsed: true, keysOff: ['pin'] });
+    s.set(PREFS_KEY, { collapsed: true, autoAdvance: false });
     s.set(settingsKey('me@example.com'), { pinned: ['Work', 'News'], hidden: ['Ads'], home: [] });
     expect(told).toBe(2);
   });

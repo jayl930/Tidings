@@ -8,6 +8,7 @@
 import { inView } from './bundles';
 import { Commands } from './commands';
 import { Mail } from './mail';
+import { applyOp } from './ops';
 import { bundlesOf, inboxEntry, keepOrder, nextOf, orderOf, type BundleInfo, type PanelSettings } from './panel';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
 import { INBOX, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
@@ -201,16 +202,40 @@ export class Core {
    * as in Gmail where an email has the screen to itself.
    */
   act(op: Op, then: Then = 'next'): Command | null {
+    return this.actOn(targetsOf(this.view, this.rows()), op, then);
+  }
+
+  /**
+   * The same change to these conversations, whatever is under the keys:
+   * those the label picker was opened for, a whole bundle, the row a button
+   * stands on. The reading and the cursor go as they do for `act`. The
+   * ticks of these conversations are used up; a row ticked beside them
+   * keeps its tick, the change was not about it.
+   */
+  actOn(ids: readonly ThreadId[], op: Op, then: Then = 'next'): Command | null {
     return this.change(() => {
       const v = this.view;
-      const c = this.commands.add(op, targetsOf(v, this.rows()));
+      const c = this.commands.add(op, ids);
       if (!c) return c;
-      v.picked = [];
+      v.picked = v.picked.filter((id) => !ids.includes(id));
       if (v.open === null || !c.ids.includes(v.open)) return c;
       // Marked unread, the email being read closes, as it does in Gmail: left up, it would be read again at once.
       if (op.type === 'read' && !op.on) v.open = null;
       else if (then === 'list' && !this.rows().includes(v.open)) v.open = null;
       return c;
+    });
+  }
+
+  /**
+   * The change would take one of these conversations out of the list on
+   * screen, by the same rule that makes the list. For whoever has to leave
+   * the rows where they are for a while (the label picker while it is open).
+   */
+  takesOut(ids: readonly ThreadId[], op: Op): boolean {
+    const here = (f: Facts): boolean => inView(this.view.key, f, this.settings());
+    return ids.some((id) => {
+      const f = this.facts(id);
+      return !!f && here(f) && !here(applyOp(op, f));
     });
   }
 
@@ -256,6 +281,11 @@ export class Core {
   /** The panel's order is set by the counts again when the inbox is next read for the asking (the user asked for a refresh). */
   resort(): void {
     this.sortDue = true;
+  }
+
+  /** That read is still to come. (So it is before the inbox was read for the first time.) */
+  get resorting(): boolean {
+    return this.sortDue;
   }
 
   /** The list Gmail has on show as it stands, loaded with `stamp` a while ago (see Mail.observe). */

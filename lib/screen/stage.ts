@@ -30,20 +30,23 @@
  *   the panel stays folded.
  * - The panel of bundles stands at the left of all of it, once it is
  *   known how the user laid the screen out: beside our list, beside an
- *   email, beside a view of Gmail's own. Folded to its rail when the user
- *   folded it, and (unless turned off) while an email is read beside the
- *   list, where the room is needed. Not while Gmail's page is not as the
- *   engine knows it. Before our list first shows it is not there either;
- *   once it was on show it stays, also where Gmail is still on its way to
- *   its inbox.
+ *   email, beside a view of Gmail's own. Wide, or folded to its rail (what
+ *   folds it: fold.ts). Not while Gmail's page is not as the engine knows
+ *   it. Before our list first shows it is not there either; once it was on
+ *   show it stays, also where Gmail is still on its way to its inbox.
+ * - The panel glides to another width when the user gave it that. When an
+ *   email comes or goes beside our list it folds in one step with the rest
+ *   of the page: a glide would wrap the email anew in every frame.
  */
 import type { Core } from '../core/core';
 import { INBOX, type ThreadId } from '../core/types';
-import { cardColor, installStage, isDark, mount, PANEL_W, setDark, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
+import { cardColor, GLIDE_MS, installStage, isDark, mount, PANEL_W, setDark, setGlide, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, type Frame } from '../engine/copy';
 import type { Env } from '../engine/env';
 import { installLook, removeLook } from '../engine/look';
+import { resized } from '../engine/press';
 import { installReader, ReaderFit, removeReader } from '../engine/reader';
+import type { Folded } from './fold';
 
 /** What the stage asks of the engine and the runner. */
 export interface StageSource {
@@ -63,18 +66,14 @@ export interface StageLook {
   known(): boolean;
   /** In Gmail's split layout: no empty pane while no email is being read, the list has the whole width. */
   hidePane(): boolean;
-  /** The panel of bundles: its width (px), folded by hand, and whether it folds while an email is read beside the list. */
-  panel(): PanelLook;
-}
-
-export interface PanelLook {
-  width: number;
-  collapsed: boolean;
-  autoCollapse: boolean;
+  /** The width of the panel of bundles, px. */
+  width(): number;
+  /** How the panel stands. `beside`: an email stands beside our list, or its place there is kept between two. */
+  fold(beside: boolean): Folded;
 }
 
 /** The layout when nobody set one: an empty pane beside the list, as Gmail has it, and a panel that never folds. */
-export const PLAIN_LOOK: StageLook = { known: () => true, hidePane: () => false, panel: () => ({ width: PANEL_W, collapsed: false, autoCollapse: false }) };
+export const PLAIN_LOOK: StageLook = { known: () => true, hidePane: () => false, width: () => PANEL_W, fold: () => ({ rail: false, auto: false }) };
 
 /** Our list is in sight. */
 const ours = (mode: Mode | null): boolean => mode === 'list' || mode === 'list-split' || mode === 'read-split';
@@ -91,12 +90,14 @@ export class Stage {
   private where: Places | null = null;
   /** The panel was on show: from then on it is not taken away while Gmail is on its way to its inbox. */
   private paneled = false;
-  /** The panel's width as it was last written to the page. */
+  /** The width the user gave the panel, as it was last written to the page. */
   private wide = 0;
   /** Gmail's card is a dark one. */
   private night = false;
-  /** The panel stands folded to its rail. */
-  private folded = false;
+  /** The panel as it was last put on the page: folded to its rail or not, and whether an email folds it by itself. */
+  private folded: Folded = { rail: false, auto: false };
+  /** Takes back the word to Gmail that is due once the panel is done gliding. */
+  private unsay: (() => void) | null = null;
   /**
    * Our list stands in the place it keeps between two emails: an email is
    * being read, our list stood beside one, and Gmail's reader shows none
@@ -108,7 +109,7 @@ export class Stage {
 
   /** `onFrame`: our list's frame is on the page (again): the rows go in its body. */
   constructor(
-    env: Env,
+    private env: Env,
     private core: Core,
     private gmail: StageSource,
     private onFrame: (frame: Frame) => void,
@@ -224,17 +225,31 @@ export class Stage {
 
   /** How the panel of bundles stands with `mode` on show: said on the page in the same step as the stage. */
   private side(mode: Mode): void {
-    const look = this.look.panel();
     const there = !this.gmail.broken && this.look.known() && (mode !== 'boot' || this.paneled);
-    this.folded = look.collapsed || (look.autoCollapse && (mode === 'read-split' || this.between));
+    const was = this.folded;
+    const now = (this.folded = this.look.fold(mode === 'read-split' || this.between));
     if (there) {
+      const width = this.look.width();
+      if (now.rail !== was.rail || (!now.rail && width !== this.wide)) this.glide(this.paneled && now.auto === was.auto, mode);
       this.paneled = true;
-      if (look.width !== this.wide) {
-        this.wide = look.width;
-        this.doc.documentElement.style.setProperty('--tidings-panel-w', `${look.width}px`);
+      if (width !== this.wide) {
+        this.wide = width;
+        this.doc.documentElement.style.setProperty('--tidings-panel-w', `${width}px`);
       }
     }
-    setPanel(this.doc, !there ? null : this.folded ? 'rail' : 'wide');
+    setPanel(this.doc, !there ? null : now.rail ? 'rail' : 'wide');
+  }
+
+  /**
+   * The panel is about to have another width: `byHand`, it glides to it.
+   * Gmail sizes a view of its own by script, when it hears that the window
+   * has another size: it is told once the panel stands (as in the structure
+   * in use, lib/gmail-dom/layout.ts: a pane kept a stale size otherwise).
+   */
+  private glide(byHand: boolean, mode: Mode): void {
+    setGlide(this.doc, byHand);
+    this.unsay?.();
+    this.unsay = byHand && !ours(mode) ? this.env.after(GLIDE_MS + 60, () => resized(this.doc)) : null;
   }
 
   /** Our elements in Gmail's row: where the panel and the header are drawn. None before they could be put there. */
@@ -244,7 +259,7 @@ export class Stage {
 
   /** The panel stands folded to its rail. */
   get rail(): boolean {
-    return this.folded;
+    return this.folded.rail;
   }
 
   /** Gmail is in its split layout: our list stands beside the email being read. */
@@ -259,6 +274,7 @@ export class Stage {
 
   /** Gmail as it is without us. */
   stop(): void {
+    this.unsay?.();
     this.reader.stop();
     this.frame?.root.remove();
     this.frame = null;

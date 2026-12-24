@@ -167,6 +167,11 @@ export async function launch(ext) {
       const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'));
       await sw.evaluate(([k, v]) => chrome.storage.sync.set({ [k]: v }), [key, value]);
     },
+    /** What is kept there under `key`. None: nothing is. */
+    async kept(key) {
+      const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'));
+      return sw.evaluate(async (k) => (await chrome.storage.sync.get(k))[k] ?? null, key);
+    },
     close: () => ctx.close(),
   };
 }

@@ -16,11 +16,19 @@ import { INBOX, NO_LABEL, type ViewKey } from '../core/types';
 import type { Places, Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
 import { Panel } from '../widgets/panel';
+import { Spinner } from '../widgets/spinner';
+import type { MorePlace } from './more';
 
-/** What a click in the panel asks of the engine. */
-export interface HomeSource {
+/** What a click in the panel asks for that is not the core's to do. */
+export interface PanelSource {
   /** Gmail goes to its inbox when it shows something else. */
   goHome(): void;
+  /** The panel folds to its rail, or unfolds. */
+  fold(): void;
+  /** Gmail's window for a new message opens. */
+  compose(): void;
+  /** The bundle of this label is pinned from now on (`on`), or it is not any more. */
+  pin(label: string, on: boolean): void;
 }
 
 /**
@@ -45,11 +53,13 @@ export function shownBundle(core: Core): BundleInfo {
 export class Around {
   private panel: Panel | null = null;
   private header: Header | null = null;
+  private spinner: Spinner | null = null;
   private places: Places | null = null;
 
   constructor(
     private core: Core,
-    private gmail: HomeSource,
+    private does: PanelSource,
+    private more: MorePlace,
   ) {}
 
   /** Our elements are on the page: the panel and the header are drawn in them from now on. True when they were not before. */
@@ -57,34 +67,53 @@ export class Around {
     if (places === this.places) return false;
     this.stop();
     this.places = places;
-    this.panel = new Panel(places.panel, (key) => this.pick(key));
+    this.panel = new Panel(places.panel, {
+      pick: (key) => this.pick(key),
+      fold: () => this.does.fold(),
+      compose: () => this.does.compose(),
+      pin: (key) => this.pin(key),
+      menu: () => this.more.menu(),
+      choose: (id) => this.more.choose(id),
+      close: () => this.more.close(),
+    });
     this.header = new Header(places.head);
+    this.spinner = new Spinner(places.band);
     return true;
   }
 
   private pick(key: ViewKey): void {
-    this.gmail.goHome();
+    this.does.goHome();
     this.core.show(key, 'list');
+  }
+
+  /** The bundle `key` is pinned, or unpinned when it is. (Only a label's bundle can be: not the whole inbox, nor "No label".) */
+  pin(key: ViewKey): void {
+    const b = this.core.bundles().find((x) => x.key === key);
+    if (b?.label !== undefined) this.does.pin(b.label, !b.pinned);
   }
 
   /**
    * `mode`: what is on show. While it is a view of Gmail's own, or nothing
    * of ours yet, no bundle is marked as the one on screen. `rail`: the
-   * panel stands folded. `dark`: Gmail is in a dark theme.
+   * panel stands folded. `dark`: Gmail is in a dark theme. `reading`: where
+   * the sign stands that the inbox is read because the user asked for it.
+   * Null: it is not.
    */
-  render(mode: Mode, rail: boolean, dark: boolean): void {
+  render(mode: Mode, rail: boolean, dark: boolean, reading: { x: number; y: number } | null = null): void {
     if (!this.panel || !this.header) return;
     const ours = mode !== 'native' && mode !== 'boot';
     const v = this.core.view;
-    this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark });
+    this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail) });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
+    this.spinner?.render({ at: reading, dark });
   }
 
   /** Nothing of ours stays in the places. */
   stop(): void {
     this.panel?.stop();
     this.header?.stop();
-    this.panel = this.header = null;
+    this.spinner?.stop();
+    this.panel = this.header = this.spinner = null;
     this.places = null;
   }
 }

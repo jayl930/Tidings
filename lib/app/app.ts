@@ -18,18 +18,22 @@
  * are bundles. Until the layout is known nothing of ours is on show.
  */
 import { Core } from '../core/core';
-import type { PanelSettings } from '../core/panel';
+import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
-import { stageOf } from '../engine/column';
+import { panelOf, refreshSpot, stageOf } from '../engine/column';
 import { accountOf, accountSlot } from '../engine/dom';
+import { openCompose } from '../engine/compose';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { installNotice } from '../engine/notice';
 import { Around } from '../screen/around';
-import { installKeys, type KeyMode } from '../screen/keys';
+import { Fold } from '../screen/fold';
+import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { List } from '../screen/list';
+import { MorePlace } from '../screen/more';
 import { Notice } from '../screen/notice';
 import { Stage } from '../screen/stage';
+import type { Change } from './item';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
 
 /** What the app needs to know of the world around Gmail's page. */
@@ -38,6 +42,8 @@ export interface Outside {
   onWake(fn: () => void): () => void;
   /** The tab is on show. */
   visible(): boolean;
+  /** Our options page opens, on this account. Null: Gmail's page did not say yet whose mail it is. */
+  options(account: string | null): void;
 }
 
 /** What the user set, as far as the screen goes by it. */
@@ -46,10 +52,22 @@ export interface Setup {
   prefs(): Prefs;
   /** The layout is the user's own, not just the defaults for want of it. */
   prefsKnown(): boolean;
+  /** The user changed it on the screen itself: these fields of it. They count at once. */
+  setPrefs(change: Partial<Prefs>): void;
+  /** The user changed something about the bundles on the screen itself. It counts at once. */
+  setSettings(change: Change<PanelSettings>): void;
 }
 
-/** The screen of someone who never set anything. */
-export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true };
+/** The screen of someone who never set anything, and whose changes are kept nowhere. */
+export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true, setPrefs: () => {}, setSettings: () => {} };
+
+/** What the user asks for on the screen that is not the screen's own to do. */
+export interface Asks {
+  /** The inbox is read afresh. */
+  refresh(): void;
+  /** Our options page opens. */
+  options(): void;
+}
 
 export interface Screen {
   /** The screen is made to show how things stand now. */
@@ -105,7 +123,7 @@ export const unreadIn = (title: string): string => /\(([\d.,\s]+)\)/.exec(title)
  * so that it has heard of a change of address before the screen goes by
  * it. Whoever knows of a change in what the user set calls `update`.
  */
-export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setup = PLAIN_SETUP): Screen {
+export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks, setup: Setup = PLAIN_SETUP): Screen {
   const doc = env.doc;
   let on = true;
   /** Inside `during`: the screen is drawn when it is over. */
@@ -114,7 +132,34 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
   /** Something our list is drawn from changed since it was last drawn: the core, or what the engine read of Gmail's rows. */
   let stale = true;
   const list = new List(core, engine, env);
-  const around = new Around(core, engine);
+  const fold = new Fold(() => setup.prefs(), (collapsed) => setup.setPrefs({ collapsed }));
+  /** The user folds the panel, or unfolds it. */
+  const toggle = (): void => {
+    fold.toggle();
+    update();
+  };
+  const more = new MorePlace({
+    visit: (view) => env.go(view, true),
+    at: () => env.hash(),
+    options: () => asks.options(),
+    off: () => setup.prefs().keysOff,
+    changed: () => redraw(),
+  });
+  const around = new Around(core, {
+    goHome: () => engine.goHome(),
+    fold: toggle,
+    compose: () => openCompose(env),
+    pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
+  }, more);
+  /** The user asked for the inbox to be read afresh, and it is not in yet: where the sign of it stands. */
+  let reading: { x: number; y: number } | null = null;
+  const refresh = (): void => {
+    const home = engine.homeView();
+    reading ??= home && refreshSpot(home);
+    core.resort();
+    asks.refresh();
+    redraw();
+  };
   /** What the panel and the header were last drawn for, apart from the core: what is on show, the rail, the theme. */
   let drawn = '';
   const stage = new Stage(
@@ -132,7 +177,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
       list.into(frame);
       stale = true;
     },
-    { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane, panel: () => setup.prefs() },
+    { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane, width: () => setup.prefs().width, fold: (beside) => fold.stand(beside) },
   );
   const update = (): void => {
     if (!on) return;
@@ -148,7 +193,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
     const look = `${mode}|${stage.rail}|${stage.dark}`;
     if (stale || fresh || look !== drawn) {
       drawn = look;
-      around.render(mode, stage.rail, stage.dark);
+      if (!core.resorting) reading = null;
+      around.render(mode, stage.rail, stage.dark, reading);
     }
     if (!stale) return;
     stale = false;
@@ -162,18 +208,34 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
   /** What the keys go by, as things stand at the moment of the key. */
   const keyMode = (): KeyMode => {
     update();
+    if (more.open && panelOf(doc) === 'wide') return more.open;
     const s = stageOf(doc);
     if (s === 'list' || s === 'list-split') return core.view.open !== null ? 'coming' : core.view.zone === 'panel' ? 'panel' : 'list';
+    // (While Gmail's page is not as the engine knows it nothing of ours is there, the panel neither.)
+    if (s === 'native' && panelOf(doc)) return 'gmail';
     if (s !== 'read' && s !== 'read-split') return 'off';
     // Gmail's own keys are about the email in its reader: they get through only while that is the email being
     // read and Gmail is not on its way to another.
     if (engine.moving || engine.showing() !== core.view.open) return s === 'read' ? 'changing' : 'coming';
     return s === 'read' ? 'reading' : 'reading-split';
   };
+  /** What the keys do their work with. */
+  const hands: Hands = {
+    core,
+    beside: () => stage.sideBySide,
+    fold: toggle,
+    unfold: () => {
+      fold.unfold();
+      update();
+    },
+    refresh,
+    pin: () => around.pin(core.view.key),
+    more,
+  };
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
   // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
   const removeNotice = installNotice(doc, () => notice.close());
-  const stops = [core.watch(redraw), installKeys(doc, core, keyMode, () => stage.sideBySide), env.onHash(update)];
+  const stops = [core.watch(redraw), installKeys(doc, keyMode, hands, () => setup.prefs().keysOff), env.onHash(update)];
   stops.push(core.watch(() => notice.take()));
   engine.onLook = redraw;
   update();
@@ -322,7 +384,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
   const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled)];
   engine.start();
-  screen = startScreen(env, core, engine, stored);
+  screen = startScreen(env, core, engine, { refresh: () => runner.refresh(), options: () => outside.options(account) }, stored);
   who();
   runner.refresh();
   every();

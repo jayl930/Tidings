@@ -49,10 +49,10 @@ const SLIDE_MS = 160;
 const SLIDE = `flex-basis ${SLIDE_MS}ms cubic-bezier(.2,0,0,1), width ${SLIDE_MS}ms cubic-bezier(.2,0,0,1)`;
 const TOGGLE_KEY = '\\';
 
-/** The browser's synced storage, as the new structure reads the user's settings from it (lib/app/stored). */
+/** The browser's synced storage, as the new structure reads the user's settings from it and keeps them there (lib/app/stored). */
 const syncedKept = (): Kept => ({
-  // A value that cannot be read (the extension was reloaded under this tab) is as good as none kept.
-  read: (key, fn) => void storage.getItem(key as StorageItemKey).then(fn, () => fn(null)),
+  // (It cannot be read any more once the extension was reloaded under this tab.)
+  read: (key, fn) => void storage.getItem(key as StorageItemKey).then(fn, () => fn(undefined)),
   watch(key, fn) {
     try {
       return storage.watch(key as StorageItemKey, (value) => fn(value));
@@ -60,7 +60,12 @@ const syncedKept = (): Kept => ({
       return () => {};
     }
   },
+  // (Refused, for too many in a minute or for the same reason: the tab goes on with what the user set, as the structure in use does.)
+  write: (key, value, done) => void storage.setItem(key as StorageItemKey, value).then(done, done),
 });
+
+/** Our options page opens on this account (entrypoints/background.ts): a tab cannot open it by itself. */
+const options = (account: string | null): void => void browser.runtime.sendMessage({ type: 'gb:options', account });
 
 export default defineContentScript({
   matches: ['https://mail.google.com/*'],
@@ -75,7 +80,7 @@ export default defineContentScript({
     if (mode === 'none') return;
     // A tab switched to the new structure runs that alone: nothing below starts in it.
     if (mode === 'new') {
-      const app = startApp(browserEnv(window), browserOutside(window), syncedKept());
+      const app = startApp(browserEnv(window), browserOutside(window, options), syncedKept());
       ctx.onInvalidated(() => app.stop());
       return;
     }

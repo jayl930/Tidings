@@ -26,8 +26,10 @@ import { TestPage } from './testPage';
 export class TestKept implements Kept {
   private values = new Map<string, unknown>();
   private watchers = new Map<string, Set<(value: unknown) => void>>();
-  /** How long a read takes to be answered. */
+  /** How long a read takes to be answered, and a write to be done. */
   delay = 5;
+  /** Everything that was written from the screen, in order. */
+  readonly written: [key: string, value: unknown][] = [];
 
   constructor(
     private sched: Sched,
@@ -45,6 +47,19 @@ export class TestKept implements Kept {
     if (!this.watchers.has(key)) this.watchers.set(key, new Set());
     this.watchers.get(key)!.add(fn);
     return () => this.watchers.get(key)!.delete(fn);
+  }
+
+  write(key: string, value: unknown, done: () => void): void {
+    this.written.push([key, value]);
+    this.sched.after(this.delay, () => {
+      this.set(key, value);
+      done();
+    });
+  }
+
+  /** What is kept under `key` now. */
+  get(key: string): unknown {
+    return this.values.get(key) ?? null;
   }
 
   /** A value is kept, here or in another tab: whoever follows it hears of it a moment later. */
@@ -114,7 +129,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
   }
-  const settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
+  let settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
   const core = new Core(() => settings);
   const calls: Call[] = [];
   const said: PortEvent[] = [];
@@ -171,7 +186,15 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   };
   gmail.start();
   engine.start();
-  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { prefs: () => w.prefs, prefsKnown: () => true });
+  const setPrefs = (change: Partial<Prefs>): void => {
+    w.prefs = { ...w.prefs, ...change };
+    w.screen?.update();
+  };
+  const setSettings = (change: (now: PanelSettings) => Partial<PanelSettings>): void => {
+    settings = { ...settings, ...change(settings) };
+    core.regroup();
+  };
+  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), options: () => {} }, { prefs: () => w.prefs, prefsKnown: () => true, setPrefs, setSettings });
   return w;
 }
 
@@ -193,6 +216,8 @@ export interface AppWorld {
   wake(): void;
   /** Whether the tab is on show: the scene sets it. */
   shown: boolean;
+  /** The accounts our options page was opened on. */
+  options: (string | null)[];
   dispose(): void;
 }
 
@@ -234,6 +259,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
     app: undefined as unknown as App,
     wake: () => wakers.forEach((fn) => fn()),
     shown: true,
+    options: [],
     dispose: () => {
       w.app.stop();
       gmail.dispose();
@@ -248,6 +274,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
         return () => wakers.delete(fn);
       },
       visible: () => w.shown,
+      options: (account) => void w.options.push(account),
     },
     kept,
   );

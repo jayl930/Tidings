@@ -1,0 +1,60 @@
+/**
+ * The words the files of this folder share: a change to make (Act), a way
+ * of making one with Gmail (Way), what is known of a kind of change
+ * (Change), and what a way has to work with (Tools).
+ */
+import type { PortEvent } from '../../core/port';
+import type { Op, ThreadId } from '../../core/types';
+import type { Answers } from '../answers';
+import type { Asked } from '../inbox';
+import type { Reader, Turn, Upkeep } from '../loop';
+import type { Ticks } from './ticks';
+
+/**
+ * A change to make. `sent`: Gmail was sent to its list for it, away from an
+ * email nobody is reading any more. `ticking`: rows of Gmail's list are
+ * being ticked for it.
+ */
+export interface Act {
+  type: 'act';
+  cmd: number;
+  op: Op;
+  ids: ThreadId[];
+  sent: boolean;
+  ticking: boolean;
+}
+
+/**
+ * One way of making a change, in the view Gmail has on show (`view`). It
+ * runs at every look until the request is over: it does what can be done
+ * now, or refuses, or leaves it for the next look. The moment it has
+ * pressed the button that makes the change, it says what Gmail was asked to
+ * do with the rows (`inbox`), and then that Gmail was told (`answers.tell`,
+ * which ends the request).
+ */
+export type Way = (job: Act, view: HTMLElement, change: Change, tools: Tools) => void;
+
+/** What is known of one kind of change (the table is in changes.ts). */
+export interface Change {
+  /** How it is made to one conversation, whose row is in the list on show. */
+  row: Way | null;
+  /** How it is made to several at once, all of them rows of the list on show. */
+  several: Way | null;
+  /** How it is made to the email Gmail's reader has up. */
+  reader: Way | null;
+  /** Gmail leaves its reader by itself when the email in it is changed this way. */
+  parts: boolean;
+  /** The conversation leaves the inbox's list for it: the row that still stands there tells nothing any more. */
+  leaves: boolean;
+}
+
+/** What a change is made with: the parts of the engine, as far as that goes. */
+export interface Tools {
+  loop: Turn & Reader & Pick<Upkeep, 'freshen'>;
+  inbox: Asked;
+  ticks: Pick<Ticks, 'exactly' | 'owe' | 'standing' | 'stuck'>;
+  answers: Pick<Answers, 'tell' | 'unheard' | 'offered' | 'part'>;
+}
+
+/** The answer that a change cannot be made: Gmail was not told. */
+export const refused = (job: { cmd: number }): PortEvent => ({ type: 'refused', cmd: job.cmd });

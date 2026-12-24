@@ -107,6 +107,18 @@ export function bundlesOf(rows: readonly Facts[], s: PanelSettings): BundleInfo[
   return out;
 }
 
+/**
+ * The pinned labels once the bundle of `label` is pinned (`on`), after all
+ * the others, or is not any more. With a bundle per top-level label one
+ * pinned label below it pins the bundle too: it goes with it. Where the
+ * bundle is that already, nothing changes.
+ */
+export function pinnedWith(s: Pick<PanelSettings, 'pinned' | 'nested'>, label: string, on: boolean): string[] {
+  const its = (p: string): boolean => p === label || (s.nested === 'parent' && p.startsWith(label + '/'));
+  if (!on) return s.pinned.filter((p) => !its(p));
+  return s.pinned.some(its) ? [...s.pinned] : [...s.pinned, label];
+}
+
 /** A bundle whose place goes by its counts: a label's that is not pinned. */
 const sortable = (b: BundleInfo): boolean => b.kind === 'label' && !b.pinned;
 

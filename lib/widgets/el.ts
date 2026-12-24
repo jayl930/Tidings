@@ -29,6 +29,24 @@ export function icon(doc: Document, cls: string, box: string, size: number, d: s
   return svg;
 }
 
+/** A small drawing: one line, `width` wide, in the colour of the text around it. */
+export function line(doc: Document, box: string, size: number, d: string, width: number): SVGElement {
+  const svg = icon(doc, '', box, size, d);
+  const path = svg.firstElementChild!;
+  for (const [name, value] of [['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', String(width)], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']] as const) path.setAttribute(name, value);
+  return svg;
+}
+
+/** The pin (Lucide "pin", ISC): its outline, or filled. */
+export function pin(doc: Document, size: number, filled: boolean): SVGElement {
+  const svg = line(doc, '0 0 24 24', size, 'M12 17v5', 2);
+  const head = svg.firstElementChild!.cloneNode() as Element;
+  head.setAttribute('d', 'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z');
+  if (filled) for (const part of [svg.firstElementChild!, head]) part.setAttribute('fill', 'currentColor');
+  svg.append(head);
+  return svg;
+}
+
 /** The house that stands for the first entry of the panel, and for its screen. */
 export const HOUSE = 'M2.5 7.2 8 2.8l5.5 4.4V13a.5.5 0 0 1-.5.5H9.5V10h-3v3.5H3a.5.5 0 0 1-.5-.5z';
 

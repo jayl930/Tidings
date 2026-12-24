@@ -22,8 +22,9 @@ async function run(name, steps) {
   const wait = (ms) => page.waitForTimeout(ms), press = (k) => page.keyboard.press(k);
   const cursor = () => page.evaluate(() => [...(document.getElementById('gb-snap') ?? document).querySelectorAll('tr.zA.btb')].find((r) => r.offsetParent)?.querySelector('[data-thread-id]').getAttribute('data-thread-id').split(':').pop() ?? null);
   const archived = (id) => page.evaluate((i) => !!data[i][5], +id - 1000);
+  const inNews = (id) => page.evaluate((i) => data[i][2].includes('Newsletters'), +id - 1000);
   await press('ArrowDown'); await wait(300);
-  await steps({ page, bundle, wait, press, cursor, archived });
+  await steps({ page, bundle, wait, press, cursor, archived, inNews });
   await ctx.close();
 }
 await Promise.all([
@@ -38,7 +39,7 @@ await Promise.all([
     if (!up) console.log('FAIL no email on its way back: the test proves nothing');
     if (still) console.log('FAIL the email coming back stands over the next bundle');
   }),
-  run('l, click, z, leave, e', async ({ page, bundle, wait, press, cursor, archived }) => {
+  run('l, click, z, leave, e', async ({ page, bundle, wait, press, cursor, archived, inNews }) => {
     await press('l'); await wait(60);
     await page.keyboard.type('newsl', { delay: 15 });
     for (const k of ['Enter', 'Escape']) { await wait(40); await press(k); }
@@ -48,7 +49,10 @@ await Promise.all([
     await press('z'); await wait(100);
     await bundle('Work'); await wait(80);
     await bundle('Newsletters'); await wait(150);
-    const id = await cursor();
+    // The e is for the row the cursor has in that bundle. On a busy machine the bundle is not up yet after
+    // 150ms: there was no cursor to read, or it was still the one of the bundle before.
+    let id = await cursor();
+    for (let n = 0; n < 60 && !(id && (await inNews(id))); n++) { await wait(50); id = await cursor(); }
     await press('e'); await wait(4500);
     const gone = id && (await archived(id));
     console.log('l, click, z, leave, e', JSON.stringify({ id, gone }));

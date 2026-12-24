@@ -1,0 +1,118 @@
+/**
+ * The ticks made in Gmail's list, for a change to several conversations at
+ * once. No tick made here stays: it would take Refresh away, and be part of
+ * whatever is done to ticked rows next.
+ *
+ * What it goes by, looked up on real Gmail: after read and unread the rows
+ * stay ticked, also when an Undo takes that back. Rows an Undo of archive
+ * brings back came back ticked once (live 2026-12-20) and not ticked
+ * another time (live 2026-12-24). While any row is ticked Gmail has no
+ * Refresh. So the ticks made here are always taken off again (`tidy`).
+ */
+import type { ThreadId } from '../../core/types';
+import type { Answers } from '../answers';
+import { isTicked, readRows, rowEls, systemNames, tickBox, type Row, type Where } from '../dom';
+import type { Env } from '../env';
+import type { Asked, Pages } from '../inbox';
+import { tap } from '../press';
+
+/** How many looks in a row a tick is taken off again, where Gmail does not take the click, before it is left until something else happens. */
+export const UNTICK_LOOKS = 20;
+
+export class Ticks {
+  /** Conversations whose row in Gmail's list may carry a tick of our making, now or once an Undo brings it back. */
+  private owed = new Set<ThreadId>();
+  /** Such a tick stands and is to go: how many looks in a row it was taken off without Gmail taking the click. 0: none does. */
+  private unticks = 0;
+
+  constructor(
+    private env: Env,
+    private inbox: Pick<Pages, 'home' | 'aside'> & Pick<Asked, 'isBehind'>,
+    private answers: Pick<Answers, 'ticked' | 'pending'>,
+  ) {}
+
+  /** No tick of ours is left in Gmail's list. */
+  stop(): void {
+    for (const view of [this.inbox.home?.view, this.inbox.aside?.view]) {
+      if (view && this.owed.size) for (const r of readRows(view, new Set())) if (this.owed.has(r.id)) this.untick(r.el);
+    }
+    this.owed.clear();
+    this.unticks = 0;
+  }
+
+  /** The rows of these conversations may carry a tick of our making from here on. */
+  owe(list: readonly ThreadId[]): void {
+    for (const id of list) this.owed.add(id);
+  }
+
+  /**
+   * Exactly these rows of the list on show are to be ticked: the others are
+   * unticked, and each of these is ticked. The answer: the rows as Gmail
+   * has them now, once the ticks are right. None: they are not (yet).
+   */
+  exactly(view: HTMLElement, rows: readonly Row[]): Row[] | null {
+    const strays = (els: ReadonlySet<HTMLElement>): HTMLElement[] => rowEls(view).filter((el) => !els.has(el) && isTicked(el));
+    const mine = new Set(rows.map((r) => r.el));
+    for (const el of strays(mine)) this.untick(el);
+    for (const r of rows) {
+      this.owed.add(r.id);
+      const box = isTicked(r.el) ? null : tickBox(r.el);
+      if (box) tap(box);
+    }
+    // As Gmail has it now: its rows may be other ones by the time it has taken the clicks.
+    const wanted = new Set(rows.map((r) => r.id));
+    const now = readRows(view, systemNames(this.env.doc)).filter((r) => wanted.has(r.id));
+    const right = now.length === wanted.size && now.every((r) => isTicked(r.el)) && !strays(new Set(now.map((r) => r.el))).length;
+    return right ? now : null;
+  }
+
+  private untick(el: HTMLElement): void {
+    const box = isTicked(el) ? tickBox(el) : null;
+    if (box) tap(box);
+  }
+
+  /**
+   * The ticks stand while a change is being made with them (`job`), and
+   * until Gmail has shown that it made it (or its time for that is up).
+   * They go before that when the list is being left: that is the last there
+   * is to see of it. A conversation that is not on the page is kept in
+   * mind: Gmail's Undo brings its row back ticked, also when the user
+   * presses it. `view`: the one Gmail has on show.
+   */
+  tidy(w: Where, view: HTMLElement | null, job: { ticking: boolean } | null): void {
+    if (w.at !== 'list' && job) job.ticking = false;
+    if (!this.owed.size) return;
+    const { home, aside } = this.inbox;
+    const rows = home?.view === view ? home?.rows : aside?.view === view ? aside?.rows : undefined;
+    if (w.at === 'list' && (job?.ticking || this.answers.ticked())) return;
+    let left = false;
+    for (const r of rows ?? []) {
+      if (!this.owed.has(r.id)) continue;
+      this.untick(r.el);
+      if (isTicked(r.el)) left = true;
+      // (A row Gmail has yet to take out, or may still draw anew for an Undo, can come back ticked.)
+      else if (!this.inbox.isBehind(r.id) && !this.answers.pending(r.id)) this.owed.delete(r.id);
+    }
+    this.unticks = left ? this.unticks + 1 : 0;
+  }
+
+  /** A tick of our making stands on a row of this list. */
+  standing(view: HTMLElement): boolean {
+    return this.owed.size > 0 && readRows(view, systemNames(this.env.doc)).some((r) => this.owed.has(r.id) && isTicked(r.el));
+  }
+
+  /** Such a tick is being taken off, look by look. */
+  going(): boolean {
+    return this.unticks > 0 && this.unticks < UNTICK_LOOKS;
+  }
+
+  /** Gmail does not take the clicks that would take it off: it is left for now. */
+  stuck(): boolean {
+    return this.unticks >= UNTICK_LOOKS;
+  }
+
+  /** Ticks of ours stand in the list on show, or did a moment ago, and are to go very soon. */
+  leaving(): boolean {
+    return this.owed.size > 0 && (this.answers.ticked() || this.going());
+  }
+}

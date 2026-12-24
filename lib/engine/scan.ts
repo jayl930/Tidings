@@ -1,0 +1,267 @@
+/**
+ * A read of the whole inbox, through all its pages: Refresh on the first
+ * page, then the further pages one after the other, then the first page
+ * again, fresh once more. What was drawn on each page is said by inbox.ts
+ * as it is drawn; what is said here is the answer, and whether it is the
+ * whole inbox. A read that could not tell is made again a little later.
+ *
+ * What it goes by (looked up on real Gmail, 2026-12-23):
+ * - A further page ('inbox/p2') is loaded anew every time, 1-2s.
+ */
+import { INBOX, type ThreadId } from '../core/types';
+import type { Ticks } from './act/ticks';
+import { cleanHash, pageHash, pagerOf, type Row, type Where } from './dom';
+import { diff, facts, ids, type Home, type Pages } from './inbox';
+import { BACK_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
+import { refresh, type Fresh } from './refresh';
+
+/** How long Gmail gets to load a further page of the inbox (1-2s). */
+export const PAGE_MS = 8_000;
+/** A longer inbox is not gone through to its end: it counts as not read in full. */
+export const MAX_PAGES = 20;
+/** A read that could not tell the whole inbox is made again by itself after this long, and after twice as long each further time. */
+export const RETRY_MS = 5_000;
+/** How many times in a row, before it is left to the next Refresh. */
+export const MAX_RETRIES = 3;
+
+/** One read, on its way. */
+export interface Scan {
+  type: 'read';
+  stamp: number;
+  phase: 'home' | 'fresh' | 'page' | 'back' | 'last';
+  fresh: Fresh | null;
+  /** The page being loaded (from 2). */
+  n: number;
+  /** The number of the last row of the page read before it. */
+  to: number;
+  /** The first page as it was read when the further pages were begun, and Gmail's count of the inbox then. */
+  first: Row[];
+  total: number | null;
+  /** The conversations of the further pages, in Gmail's order. */
+  more: ThreadId[];
+  /** A page did not come, or Refresh did not come back: the inbox was not read in full. */
+  holes: boolean;
+  /** There are more pages than are gone through. */
+  capped: boolean;
+  /** How many times the further pages were gone through. */
+  rounds: number;
+  /** Where this read last sent Gmail. Anywhere else, someone else sent it. */
+  expect: string | null;
+}
+
+export class Scans {
+  /** A read that came out incomplete is made again later: the wait, and how many times in a row it was. */
+  private retry: (() => void) | null = null;
+  private tries = 0;
+
+  constructor(
+    private loop: Turn & Reader & Upkeep,
+    private inbox: Pages,
+    private ticks: Pick<Ticks, 'leaving'>,
+  ) {}
+
+  /** A read is asked for: its rows are as of `stamp`. */
+  begin(stamp: number): Scan {
+    this.stop();
+    return { type: 'read', stamp, phase: 'home', fresh: null, n: 1, to: 0, first: [], total: null, more: [], holes: false, capped: false, rounds: 0, expect: null };
+  }
+
+  /** None is made again by itself any more. */
+  stop(): void {
+    this.retry?.();
+    this.retry = null;
+  }
+
+  /** The read is taken one step further, as things stand at this look. */
+  step(job: Scan, w: Where): void {
+    // Sent somewhere by someone else while the pages were gone through: the read ends with what it has.
+    if (job.expect !== null && cleanHash(this.loop.env.hash()) !== job.expect) return this.cut(job, true);
+    const { home } = this.inbox;
+    switch (job.phase) {
+      case 'home':
+        return this.toHome(job, w);
+      case 'fresh':
+      case 'last': {
+        if (!job.fresh?.done) return;
+        if (w.at !== 'list' || w.page !== 1 || !home) {
+          // The list is not on show at this very moment: it gets a little time to be.
+          if (this.loop.late()) return this.cut(job, true);
+          if (!this.loop.limited()) this.loop.limit(BACK_MS);
+          return;
+        }
+        this.loop.unlimit();
+        const late = job.fresh.late;
+        job.fresh = null;
+        if (!late) {
+          this.inbox.loaded(job.stamp);
+          this.loop.sound();
+        } else if (job.phase === 'fresh') {
+          // Gmail did not come back from Refresh: nothing on show is known to be fresh. Once more in a while.
+          this.retryLater();
+          return this.cut(job, false);
+        } else job.holes = true;
+        return job.phase === 'fresh' ? this.first(job, w.view, home) : this.last(job, w.view, home);
+      }
+      case 'page':
+        return this.onPage(job, w);
+      case 'back':
+        if (w.at === 'list' && w.page === 1) return this.press(job, w.view, 'last');
+        if (this.loop.late()) this.cut(job, true);
+        return;
+    }
+  }
+
+  /** Before anything: Gmail's first page of the inbox on show, the reader left. */
+  private toHome(job: Scan, w: Where): void {
+    // A Refresh of our own comes to its end first: its rows are not this read's.
+    if (this.loop.freshening()) return;
+    // Gmail has no Refresh while rows are ticked: the ticks of a change just told go first.
+    if (w.at === 'list' && !this.loop.late() && this.ticks.leaving()) return;
+    if (w.at === 'away') {
+      // Gmail shows something else, and is left there: the read goes on when the inbox is back.
+      if (this.loop.late() || !this.loop.limited()) this.loop.limit(START_MS);
+      this.loop.sleep();
+      return;
+    }
+    if (w.at === 'list' && w.page === 1) {
+      // Gmail's reader is left for the list: said as it is, not as the user's doing.
+      if (this.loop.shown() !== null) this.loop.moved(null);
+      return this.press(job, w.view, 'fresh');
+    }
+    if (this.loop.late()) {
+      // Gmail's inbox did not come. When it does, it is read.
+      this.loop.broken(false);
+      return this.cut(job, true);
+    }
+    if (this.loop.view()) this.loop.env.go('inbox');
+  }
+
+  private press(job: Scan, view: HTMLElement, phase: 'fresh' | 'last'): void {
+    this.loop.unlimit();
+    job.fresh = refresh(this.loop.env, view, () => this.loop.settle());
+    job.phase = phase;
+    job.expect = 'inbox';
+    if (job.fresh) return;
+    // No Refresh to press, or no way to tell when it is done: nothing fresh can be had from this page. Once more
+    // when Refresh is there again, and in a while.
+    this.loop.broken(true);
+    this.retryLater();
+    this.cut(job, false);
+  }
+
+  /** The first page, fresh. */
+  private first(job: Scan, view: HTMLElement, home: Readonly<Home>): void {
+    const p = pagerOf(view);
+    if (p?.total == null || p.to >= p.total) return this.finish(job, ids(home.rows), !job.holes && home.whole);
+    // More pages follow: this one goes to the screen already.
+    this.loop.say({ type: 'rows', list: INBOX, stamp: job.stamp, rows: facts(home.rows), complete: false, asked: false });
+    this.round(job, home.rows, p.total, p.to);
+  }
+
+  /** The further pages are gone through, from the second. */
+  private round(job: Scan, first: Row[], total: number, to: number): void {
+    job.first = first;
+    job.total = total;
+    job.more = [];
+    job.rounds++;
+    this.toPage(job, 2, to);
+  }
+
+  private toPage(job: Scan, n: number, to: number): void {
+    job.phase = 'page';
+    job.n = n;
+    job.to = to;
+    job.expect = pageHash(n);
+    this.loop.limit(PAGE_MS);
+    this.loop.env.go(job.expect);
+  }
+
+  private onPage(job: Scan, w: Where): void {
+    const { aside } = this.inbox;
+    if (w.at === 'list' && w.page === job.n && aside?.view === w.view) {
+      const p = pagerOf(w.view);
+      const rows = aside.rows;
+      // The page is in when its rows go on where the last page ended, or when it says that nothing is on it.
+      if (p ? p.from > job.to && rows.length > 0 : rows.length === 0 && !!w.view.querySelector('td.TC')) {
+        job.more.push(...ids(rows));
+        // A page with fewer rows than the first has is the last. After a full one Gmail's count says whether more
+        // follow, and on a page just loaded that count may be an old one: the larger of it and the first page's decides.
+        if (p && rows.length >= job.first.length && p.to < Math.max(p.total ?? 0, job.total ?? 0)) {
+          if (job.n < MAX_PAGES) return this.toPage(job, job.n + 1, p.to);
+          job.holes = job.capped = true;
+        }
+        return this.toBack(job);
+      }
+    }
+    if (!this.loop.late()) return;
+    job.holes = true;
+    this.toBack(job);
+  }
+
+  private toBack(job: Scan): void {
+    job.phase = 'back';
+    job.expect = 'inbox';
+    this.loop.limit(BACK_MS);
+    this.loop.env.go('inbox');
+  }
+
+  /**
+   * Back on the first page, fresh again. While the further pages were read
+   * mail may have come in or gone out. Mail coming in only pushes rows
+   * down: a row is then read twice, never missed. Mail going out pulls
+   * rows up, from a page not read yet into one that was: that row is
+   * missed. So the pages tell the whole inbox only when nothing came into
+   * the first page or left it meanwhile, Gmail counts as many as before,
+   * and the pages add up to that count. Otherwise they are gone through
+   * once more.
+   */
+  private last(job: Scan, view: HTMLElement, home: Readonly<Home>): void {
+    const rows = home.rows;
+    // The inbox fits on one page by now: that page is all of it.
+    if (!job.holes && home.whole) return this.finish(job, ids(rows), true);
+    const p = pagerOf(view);
+    const still = p?.total != null && p.total === job.total && rows.length === job.first.length && rows.every((r, i) => r.id === job.first[i]!.id);
+    // No longer on the first page and not taken out of its middle: pushed to the next page, as far as anyone can tell.
+    const out = new Set(diff(job.first, rows).gone);
+    const all = [...new Set([...ids(rows), ...ids(job.first), ...job.more])].filter((id) => !out.has(id));
+    const complete = !job.holes && still && all.length === p!.total;
+    if (!complete && !job.holes && job.rounds < 2 && p?.total != null && p.to < p.total) return this.round(job, rows, p.total, p.to);
+    this.finish(job, all, complete);
+  }
+
+  private finish(job: Scan, all: ThreadId[], complete: boolean): void {
+    this.inbox.known(complete ? all : null, this.loop.shown());
+    // Whatever was to be caught up with, this read did.
+    this.loop.caughtUp();
+    if (complete) this.tries = 0;
+    else if (!job.capped) this.retryLater();
+    this.answer(job, all, complete);
+  }
+
+  /** Not the whole inbox, for now: it is read once more in a while. */
+  private retryLater(): void {
+    if (this.tries >= MAX_RETRIES) return;
+    this.retry?.();
+    this.retry = this.loop.env.after(RETRY_MS << this.tries++, () => {
+      this.retry = null;
+      this.loop.again();
+      this.loop.settle();
+    });
+  }
+
+  /**
+   * The read ends early, with the rows it has. `redo`: it was only cut
+   * short, and the inbox is read again when Gmail is back on it.
+   */
+  private cut(job: Scan, redo: boolean): void {
+    job.fresh?.stop();
+    if (redo && this.tries++ < MAX_RETRIES) this.loop.again();
+    this.answer(job, [...new Set([...ids(job.first), ...job.more])], false);
+  }
+
+  /** Each conversation as it was last read, wherever that was. */
+  private answer(job: Scan, all: readonly ThreadId[], complete: boolean): void {
+    const rows = this.inbox.facts(all);
+    this.loop.over({ type: 'rows', list: INBOX, stamp: job.stamp, rows, complete: complete && rows.length === all.length, asked: true });
+  }
+}

@@ -145,19 +145,27 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   timers and the browser come to it through one door
   (`env.ts`; in Gmail's tab that is `browser.ts`).
 - `lib/widgets/` — what the new structure draws itself: the panel of bundles
-  (`panel.ts`) and the header of the bundle on screen (`header.ts`). Plain
-  DOM in a shadow root, drawn from the state they are handed; they know
-  nothing of Gmail, of the engine or of the keys.
+  (`panel.ts`) with the menu and the sheet of keys at its foot (`more.ts`),
+  the header of the bundle on screen (`header.ts`), the sign that the inbox is
+  being read (`spinner.ts`) and the label picker (`picker.ts`). Plain DOM in a
+  shadow root, drawn from the state they are handed; they know nothing of
+  Gmail, of the engine or of the keys.
 - `lib/screen/` — the screen of the new structure: our own
   list in front of Gmail's column (`list.ts`), the panel and the header around
-  it (`around.ts`), what is on show at any moment (`stage.ts`) and the keys
-  (`keys.ts`: moving, opening, and for now four that change the one
-  conversation under them: `e`, `z`, Shift+I, Shift+U). It is drawn from the
-  core in one go whenever something changed, and knows none of Gmail's markup.
+  it (`around.ts`), what folds the panel (`fold.ts`), its menu (`more.ts`),
+  what is on show at any moment (`stage.ts`) and the keys. What every key does
+  is one table (`keyTable.ts`, whose head says how to add one;
+  `keyTable.test.ts` lists what each of them does everywhere), and `keys.ts`
+  takes them from Gmail. The screen is drawn from the core in one go whenever
+  something changed, and knows none of Gmail's markup.
+  The label picker is there too (`picker.ts`: open, close and its keys;
+  `picking.ts`: what it is about and what a label picked does), not yet on a
+  key: Gmail's side of it is still to come.
 - `lib/app/` — the new structure put together (`app.ts`: core, engine, screen,
   and when Gmail's list is brought up to date by itself; `boot.ts`: its first
   moment in a tab; `outside.ts`: what it hears of the tab; `stored.ts`: what
-  the user set, read from where the structure in use keeps it) and the switch
+  the user set, read and kept where the structure in use keeps it, `item.ts`:
+  so that nothing else there is lost) and the switch
   between the old structure and the new one (`flag.ts`). The switch is off
   unless switched on, and a tab runs one structure or the other, never both.
   For one tab: `sessionStorage['tidings-v2'] = '1'` in the Gmail tab, then
@@ -178,7 +186,9 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   and timers, `e2e/lib/v2.mjs` bundles it and loads the extension beside it).
   One of them reads what the browser really painted, frame by frame
   (`e2e/v2-frames.mjs`, `e2e/lib/frames.mjs`): a list that is painted empty
-  for one frame shows in nothing the page says of itself.
+  for one frame shows in nothing the page says of itself. Another holds the
+  label picker against the one of the structure in use, element by element
+  (`e2e/v2-picker.mjs`, with ours in a page of its own: `e2e/v2/picker.ts`).
 - `ui/` — Preact components and design tokens.
 
 ### The long checks
@@ -195,6 +205,7 @@ npm run breakages                       # all three lists
 npm run breakages:screen                # one of them (:core, :engine, :screen)
 npm run breakages:screen -- --only=3,12-20   # only these numbers of it
 npm run random -- 301 300               # random use of the whole stack, seeds 301 to 600
+npm run breakages -- --part=3/10 --list # what the third of ten machines would run (without --list: runs it)
 ```
 
 Each line says which test noticed the breakage first. `NO TEST NAMED` means
@@ -209,6 +220,12 @@ less than the machine has cores, three at most, and fewer when less than 4 GB
 of memory is free for each. Do not ask for more: each run keeps more than one
 core busy, a test that is only slow fails by its time limit, and that would
 count as noticing the breakage.
+
+On GitHub all of it runs on 10 machines at once, each with a part of the lists
+and seeds of its own (`.github/workflows/long-checks.yml`): give the pull request
+the label `long checks`, or start "Long checks" by hand under Actions, where the
+seeds can be chosen. Each machine's page ends with the breakages no test noticed
+and the seeds that failed.
 
 ### Rules for the keyboard layer
 

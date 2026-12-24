@@ -49,12 +49,15 @@
  * rounding on its left side (as the panel of the structure in use,
  * measured live 2026-12-24: 264px wide, the rail 64px). With it there,
  * nothing after it has a left margin: our list and Gmail's column start
- * where the panel ends.
+ * where the panel ends. Folded or given another width by the user, it glides
+ * there (GLIDE: the time and the curve of the structure in use).
  *
  * Our list's element holds, from the top: the place of the header of the
  * bundle on screen, a band as high as Gmail's toolbar is in the structure
  * in use (38px: the rows start where they start there), and the rows.
  */
+
+import { refreshButton } from './dom';
 
 /** The attribute on the page's root element that says what is on show. */
 export const STAGE = 'data-tidings-stage';
@@ -70,6 +73,14 @@ export type PanelMode = 'wide' | 'rail';
 export const RAIL_W = 64;
 /** The width of the panel when nobody set one, px. */
 export const PANEL_W = 264;
+
+/** The height of the band between the header of our list and its rows, px. */
+export const BAND_H = 38;
+
+/** The attribute on the page's root element that is there when the panel glides to the width it was last given. */
+export const GLIDE = 'data-tidings-glide';
+/** How long it glides, ms. */
+export const GLIDE_MS = 160;
 
 /** The ids of our own elements in Gmail's row. */
 export const PANEL_ID = 'tidings-panel';
@@ -99,6 +110,7 @@ html[${STAGE}="read-split"] ${COLUMN} > div.nH { border-top-left-radius: 0 !impo
 html[${PANEL}] #${PANEL_ID} { display: block; }
 html[${PANEL}="wide"] #${PANEL_ID} { flex: 0 0 var(--tidings-panel-w, ${PANEL_W}px); width: var(--tidings-panel-w, ${PANEL_W}px); }
 html[${PANEL}="rail"] #${PANEL_ID} { flex: 0 0 ${RAIL_W}px; width: ${RAIL_W}px; }
+html[${GLIDE}] #${PANEL_ID} { transition: flex-basis ${GLIDE_MS}ms cubic-bezier(.2,0,0,1), width ${GLIDE_MS}ms cubic-bezier(.2,0,0,1); }
 ${each(['list', 'list-split', 'read-split'], '#' + HOST_ID)} { display: flex; flex-direction: column; }
 html:not([${PANEL}]) #${HOST_ID} { margin-left: 16px; }
 html[${STAGE}="list"] #${HOST_ID} { flex: 1 1 auto; border-radius: 16px; }
@@ -108,7 +120,7 @@ html[${THEME}="dark"] #${DIVIDE_ID} { --tidings-divide: #ffffff1f; }
 ${each(['list-split', 'read-split'], '#' + DIVIDE_ID)} { display: block; flex: 0 0 3px; background: linear-gradient(var(--tidings-divide), var(--tidings-divide)) center / 1px 100% no-repeat var(--tidings-card, #fff); }
 html[${STAGE}="list-split"] #${PANE_ID} { display: block; flex: var(--tidings-pane-grow, 60) 0 0px; min-width: 344px; border-radius: 0 16px 16px 0; }
 #${HOST_ID} > .tidings-head { display: block; flex: 0 0 auto; min-height: 60px; }
-#${HOST_ID} > .tidings-band { flex: 0 0 38px; }
+#${HOST_ID} > .tidings-band { position: relative; flex: 0 0 ${BAND_H}px; }
 `;
 
 /** Our style sheet is on the page (once). */
@@ -135,6 +147,9 @@ export function setPanel(doc: Document, mode: PanelMode | null): void {
   else if (root.getAttribute(PANEL) !== mode) root.setAttribute(PANEL, mode);
 }
 
+/** The panel glides to the width it is given next, or takes it in one step. Said before the width, in the same step. */
+export const setGlide = (doc: Document, on: boolean): void => void doc.documentElement.toggleAttribute(GLIDE, on);
+
 export const panelOf = (doc: Document): PanelMode | null => doc.documentElement.getAttribute(PANEL) as PanelMode | null;
 
 /** Gmail is in a dark theme, or in a light one: what we draw on its page takes its colours for it. */
@@ -152,6 +167,8 @@ export interface Places {
   host: HTMLElement;
   /** In the host, above the rows: where the header of the bundle on screen goes. */
   head: HTMLElement;
+  /** In the host, between the header and the rows: the place of Gmail's toolbar. */
+  band: HTMLElement;
   /** The line between the list and what stands beside it, in the split layout. */
   divide: HTMLElement;
   /** The empty pane of the split layout. */
@@ -191,12 +208,26 @@ export function mount(doc: Document): Places | null {
       div.className = name;
       return div;
     };
-    places = { panel: el(PANEL_ID), host: el(HOST_ID), head: part('tidings-head'), divide: el(DIVIDE_ID), pane: el(PANE_ID) };
-    places.host.append(places.head, part('tidings-band'));
+    places = { panel: el(PANEL_ID), host: el(HOST_ID), head: part('tidings-head'), band: part('tidings-band'), divide: el(DIVIDE_ID), pane: el(PANE_ID) };
+    places.host.append(places.head, places.band);
     made.set(doc, places);
   }
   for (const el of inRow(places)) row.insertBefore(el, column);
   return places;
+}
+
+/**
+ * Where the middle of Gmail's Refresh button would stand in our band: as
+ * far from the left as in Gmail's own toolbar, which starts where our band
+ * does. Gmail's column has no width while our list is on show, and what
+ * stands at the left of its toolbar keeps its place all the same. None when
+ * the button is not there or has no box.
+ */
+export function refreshSpot(view: HTMLElement): { x: number; y: number } | null {
+  const column = gmailColumn(view.ownerDocument);
+  const box = refreshButton(view)?.getBoundingClientRect();
+  if (!column || !box?.width) return null;
+  return { x: Math.round(box.left + box.width / 2 - column.getBoundingClientRect().left), y: BAND_H / 2 };
 }
 
 /** Our elements and our style sheet are taken off the page: Gmail as it is without us. */
@@ -207,6 +238,7 @@ export function unmount(doc: Document): void {
   doc.getElementById(STYLE_ID)?.remove();
   setStage(doc, null);
   setPanel(doc, null);
+  setGlide(doc, false);
   setDark(doc, false);
 }
 

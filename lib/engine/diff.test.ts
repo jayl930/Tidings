@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
 import type { Row } from './dom';
-import { diff } from './gmailPort';
+import { diff } from './inbox';
 
 /** A row of Gmail's own: the element stands for the `tr` it is. */
 const row = (n: number, more: Partial<Facts> = {}, el: object = {}): Row => {

@@ -14,11 +14,11 @@
  * in 0.1-0.4s (live 2026-12-23); both have been seen to take a second or
  * more in other lists, and a row has been seen to stay.
  *
- * Two habits are the engine's (lib/engine/gmailPort.ts). It refuses a
- * change that one of its conversations has no button for, as it is that way
- * in Gmail already (acting, actingOnSeveral). And (finish, cut, answer,
- * retryLater, idle) a read of the inbox that was asked for
- * may come out incomplete, and is made again. What the core hears then:
+ * Two habits are the engine's. It refuses a change that one of its
+ * conversations has no button for, as it is that way in Gmail already
+ * (lib/engine/act/row.ts and several.ts). And a read of the inbox that was
+ * asked for may come out incomplete, and is made again (lib/engine/scan.ts,
+ * and `idle` in gmailPort.ts). What the core hears then:
  * - 'rows' for that read, `asked` and not `complete`, with what there is.
  *   No rows: Gmail did not come back with its list, so the list it keeps is
  *   as old as before. Else its first page is fresh, and the rows are those

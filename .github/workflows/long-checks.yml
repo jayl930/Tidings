@@ -1,0 +1,83 @@
+# The long checks of the new structure (README, "The long checks"): the three
+# lists of breakages and random use of the whole stack. On one machine they take
+# many hours, so they are dealt out to 10 machines here, and they run only when
+# asked for: by hand, or when a pull request is given the label "long checks"
+# (taken off and given again, they run once more).
+name: Long checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: The first seed of random use
+        type: number
+        default: 101
+      count:
+        description: Seeds per machine
+        type: number
+        default: 20
+  pull_request:
+    types: [labeled]
+
+# A group of its own: the CI runs beside it. The label is part of the name, or any
+# other label given to the pull request would end the run that is going on. On a pull
+# request the newest state counts; runs started by hand wait for each other.
+concurrency:
+  group: long-checks-${{ github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  long-checks:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'long checks'
+    name: long checks (part ${{ matrix.part }} of 10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    env:
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Its own time limit, so that random use gets its turn whatever happens here.
+      - name: Breakages
+        id: breakages
+        timeout-minutes: 60
+        run: node lib/sim/parallel.mjs all --part="$PART/10" 2 --wrong=wrong-breakages.txt
+      - name: Random use
+        id: random
+        if: ${{ !cancelled() }}
+        env:
+          # (On a pull request there are no inputs. The first 100 seeds are run by the tests and the lists already.)
+          FROM: ${{ inputs.from || 101 }}
+          COUNT: ${{ inputs.count || 20 }}
+        run: |
+          case "$FROM$COUNT" in *[!0-9]*) echo "Not numbers: $FROM, $COUNT"; exit 2 ;; esac
+          npm run random -- "$((FROM + (PART - 1) * COUNT))" "$COUNT" 2 --wrong=wrong-seeds.txt
+      # The end of the log and the page of the run say the same: how both went, the
+      # breakages no test noticed and the seeds that failed.
+      - name: What went wrong
+        if: ${{ always() }}
+        env:
+          BREAKAGES: ${{ steps.breakages.outcome }}
+          SEEDS: ${{ steps.random.outcome }}
+        run: |
+          {
+            echo "### Part $PART of 10"
+            echo '```'
+            echo "Breakages: $BREAKAGES"
+            cat wrong-breakages.txt 2>/dev/null || true
+            echo
+            echo "Random use: $SEEDS"
+            cat wrong-seeds.txt 2>/dev/null || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
