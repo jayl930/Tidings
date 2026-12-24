@@ -22,6 +22,8 @@ export interface Tab {
    * engine asks the browser itself.
    */
   mine(): boolean;
+  /** Back to the step below the one last added through the engine's own door, as the engine asks for it (Env.rewind). False: not done. A real tab cannot tell. */
+  rewind(): boolean;
   /** The address one step back. None at the first step, and where it cannot be told. */
   below(): string | null;
   /** `fn` runs whenever the tab came to be at another address or another step, however it did. */
@@ -67,6 +69,17 @@ export class ModelTab implements Tab {
 
   mine(): boolean {
     return this.history[this.step]!.ours;
+  }
+
+  rewind(): boolean {
+    for (let i = this.step; i > 0 && i >= this.step - 1; i--) {
+      if (!this.history[i]!.ours) continue;
+      if (!/^(inbox)?(\?|$)/.test(this.history[i - 1]!.hash)) return false;
+      this.step = i - 1;
+      this.moved();
+      return true;
+    }
+    return false;
   }
 
   below(): string | null {

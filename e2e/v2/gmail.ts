@@ -52,6 +52,7 @@ const tab: Tab = {
   forward: () => history.forward(),
   // Whose step it is and what is below it only the browser knows: the engine asks it itself.
   mine: () => false,
+  rewind: () => false,
   below: () => null,
   onMove: (fn) => window.addEventListener('hashchange', fn),
 };
