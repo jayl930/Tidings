@@ -12,7 +12,7 @@
  * lib/screen/keys.ts), and a click on it leaves the keys where they are.
  */
 import type { BundleInfo } from '../core/panel';
-import type { ViewKey } from '../core/types';
+import { INBOX, type ViewKey } from '../core/types';
 import { arrange, el, HOUSE, icon, line, pin, plainChip, rootOf, setTheme } from './el';
 import { More, MORE_CSS, type MoreAsks, type MoreState } from './more';
 import { Moves } from './moves';
@@ -34,6 +34,8 @@ export interface PanelState {
   more: MoreState;
   /** The bundles are listed by the user's own settings. Until those are known they are by the defaults, and nothing moves as that is put right. */
   known: boolean;
+  /** The inbox was read. Until then what the panel lists says nothing of what is in it. */
+  read: boolean;
 }
 
 /** A bundle's row: its element, what that was drawn from as one word, and the bundle as it was then. */
@@ -128,6 +130,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pin:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 9%, transparent); }
 .pin.is { color: var(--ink-2); }
 .c { font: 400 12.5px/1 var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-2); flex: none; }
+
+/* Under the bundles: there is nothing left in any of them, or the inbox was not read yet. */
+.words { margin: 24px 12px; color: var(--ink-2); font-size: 13px; }
+.words p { margin: 0 0 10px; }
+.words.zero { text-align: center; }
+.zero b { display: block; color: var(--ink); font-size: 15px; font-weight: 600; margin-top: 10px; }
+.zero p { margin: 2px 0 0; }
+.zero-mark {
+  width: 44px; height: 44px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center;
+  background: var(--ok-bg); color: var(--ok); animation: pop 320ms var(--ease);
+}
+@keyframes pop { from { transform: scale(0.6); opacity: 0; } }
+.pillbtn { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 14px; font-weight: 500; font-size: 13px; }
+.pillbtn:hover { background: var(--bg-hover); }
 
 /* The rail: a mark per bundle, level with its wide row; only the one on screen in its colour. */
 .rail .bun { justify-content: center; gap: 0; padding: 0; border-radius: 0; background: none; }
@@ -245,6 +261,20 @@ function edge(doc: Document, drag: (by: number | null) => void): HTMLElement {
   return at;
 }
 
+/** Nothing is left in any bundle. */
+function zero(doc: Document): HTMLElement {
+  const mark = el(doc, 'div', 'zero-mark', '✓');
+  mark.setAttribute('aria-hidden', 'true');
+  return el(doc, 'div', 'words zero', mark, el(doc, 'b', '', 'Inbox zero'), el(doc, 'p', '', 'Every bundle is clear.'));
+}
+
+/** The tab was opened on another view of Gmail's: the inbox is read when Gmail comes to it, and `go` sends it there. */
+function unread(doc: Document, go: () => void): HTMLElement {
+  const button = el(doc, 'button', 'pillbtn', 'Go to Inbox');
+  button.addEventListener('click', go);
+  return el(doc, 'div', 'words', el(doc, 'p', '', 'Open your inbox once so bundles can be built from it.'), button);
+}
+
 export class Panel {
   private root: ShadowRoot;
   private aside: HTMLElement;
@@ -263,13 +293,15 @@ export class Panel {
   /** The name of the bundle the mouse rests on, beside the rail. */
   private tip: RailTip;
   private seps: HTMLElement[] = [];
+  /** What stands under the bundles in words: that nothing is left, or that the inbox was not read yet. It stays the same element while it says the same (it comes up with a motion). */
+  private words: { el: HTMLElement; says: 'zero' | 'unread' } | null = null;
   /** The bundle that was on screen when the panel was last drawn. */
   private on: ViewKey | null = null;
 
   /** `host`: the element the panel is drawn in. */
   constructor(
     private host: HTMLElement,
-    asks: PanelAsks,
+    private asks: PanelAsks,
   ) {
     const doc = host.ownerDocument;
     this.root = rootOf(host, CSS);
@@ -371,7 +403,10 @@ export class Panel {
       this.gone.set(key, row);
       this.moves.leave(row.el, was, s.rail);
     }
-    arrange(this.list, [...this.moves.leaving, ...wanted]);
+    const left = s.bundles.some((b) => b.kind !== 'inbox' && !b.done);
+    const say = s.rail || left ? null : s.read ? 'zero' : s.bundles.some((b) => b.total) ? null : 'unread';
+    if (say !== (this.words?.says ?? null)) this.words = say && { el: say === 'zero' ? zero(doc) : unread(doc, () => this.asks.pick(INBOX)), says: say };
+    arrange(this.list, [...this.moves.leaving, ...wanted, ...(this.words ? [this.words.el] : [])]);
     if (was) this.moves.run(was, s.rail);
     const inbox = s.bundles.find((b) => b.kind === 'inbox');
     const sum = !inbox ? '' : inbox.unread ? `${inbox.unread} unread in ${inbox.total}` : `${inbox.total} in inbox`;

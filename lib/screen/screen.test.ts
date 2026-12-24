@@ -153,7 +153,7 @@ const bundleRow = (w: AppWorld, key: string): HTMLElement => bundleRows(w).find(
  * (On the rail, where the rows have no words: by the name alone.)
  */
 const panel = (w: AppWorld): string =>
-  [...panelRoot(w).querySelector('.list')!.children]
+  [...panelRoot(w).querySelectorAll('.list > :not(.words)')]
     .map((el) => {
       if (el.className === 'sep') return '-';
       const key = el.getAttribute('data-key')!;
@@ -1147,6 +1147,25 @@ describe('the panel of bundles', () => {
     w.dispose();
   });
 
+  it("says that the inbox has to be opened once where the tab came up on another view of Gmail's, and goes there; says when nothing is left in any bundle", () => {
+    const w = appWorld(MAILS, { at: 'sent', quirks: { bySelf: 0 } });
+    w.sched.advance(10_000);
+    const words = () => panelRoot(w).querySelector<HTMLElement>('.list > .words');
+    expect([stage(w), panel(w), words()!.textContent]).toEqual(['native', 'Inbox:', 'Open your inbox once so bundles can be built from it.Go to Inbox']);
+    click(w, words()!.querySelector('button')!);
+    w.sched.advance(10_000);
+    expect([stage(w), panel(w), words()]).toEqual(['list', '[Inbox:6] Work:3 News:2 None:1', null]);
+    for (const id of MAILS.map((f) => f.id)) w.gmail.elsewhere(id, { type: 'archive' });
+    w.wake();
+    w.sched.advance(30_000);
+    expect([panel(w), words()?.textContent]).toEqual(['Inbox:', '✓Inbox zeroEvery bundle is clear.']);
+    // The user asks for the inbox to be read afresh: it is still known to be empty.
+    w.app.core.resort();
+    w.app.runner.refresh();
+    expect(words()?.textContent).toBe('✓Inbox zeroEvery bundle is clear.');
+    w.dispose();
+  });
+
   it("moves its bundles for what the user does, and not while the page loads and their settings come in after the first mail", () => {
     const w = appWorld(MAILS, { settings: { pinned: ['News'] }, keptDelay: 300, quirks: { bySelf: 0 } });
     // (The panel has a layout: every row one down from the one before it.)
@@ -1165,6 +1184,8 @@ describe('the panel of bundles', () => {
     key(w, 'p');
     expect([panel(w), moved]).toEqual(['Inbox:6 - News:2 [Work:3] - None:1', ['label:Work', 'line']]);
     w.dispose();
+    // (Every page of these scenes is made of the same elements.)
+    for (const name of ['clientHeight', 'offsetTop', 'animate']) Reflect.deleteProperty(proto, name);
   });
 
   describe('folded and unfolded by hand', () => {

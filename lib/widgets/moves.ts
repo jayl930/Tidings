@@ -71,7 +71,8 @@ export class Moves {
 
   /** The list is another one now than `was` says: what is in it goes from there to where it stands. */
   run(was: Stand, rail: boolean): void {
-    const here = [...this.list.children].filter((el) => !this.going.has(el as HTMLElement)) as HTMLElement[];
+    // (The rows and the lines between them. The words under them stand where they are.)
+    const here = [...this.list.children].filter((el) => el.matches('[role]') && !this.going.has(el as HTMLElement)) as HTMLElement[];
     const came = here.filter((el) => el.matches('[role="option"]') && (this.turned.has(el) || !was.tops.has(el)));
     // (A list that got shorter at the end of its scroll was pulled back by the browser.)
     const pulled = was.scroll - this.list.scrollTop;

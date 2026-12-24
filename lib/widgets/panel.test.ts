@@ -25,7 +25,7 @@ const label = (path: string, total: number, more: Partial<BundleInfo> = {}): Bun
 const none = (total: number, unread = 0): BundleInfo => ({ key: NO_LABEL, kind: 'nolabel', name: 'No label', total, unread, color: '', pinned: false, done: total === 0 });
 
 const SHUT: MoreState = { open: null, lit: null, on: null, rows: [] };
-const state = (bundles: BundleInfo[], more: Partial<PanelState> = {}): PanelState => ({ bundles, on: INBOX, focused: false, rail: false, dark: false, more: SHUT, known: true, ...more });
+const state = (bundles: BundleInfo[], more: Partial<PanelState> = {}): PanelState => ({ bundles, on: INBOX, focused: false, rail: false, dark: false, more: SHUT, known: true, read: true, ...more });
 
 /** A panel, the bundles that were clicked, and everything else that was asked of it. */
 function made(s: PanelState): { host: HTMLElement; panel: Panel; picked: string[]; asked: string[] } {
@@ -41,7 +41,7 @@ const aside = (host: HTMLElement): HTMLElement => root(host).querySelector('asid
 const rows = (host: HTMLElement): HTMLElement[] => [...root(host).querySelectorAll<HTMLElement>('.bun')];
 /** The list top to bottom: each row by its name and count, a line as '-'. */
 const listed = (host: HTMLElement): string =>
-  [...root(host).querySelector('.list')!.children].map((el) => (el.className === 'sep' ? '-' : `${el.querySelector('.name')?.textContent}:${el.querySelector('.c')?.textContent}`)).join(' ');
+  [...root(host).querySelectorAll('.list > :not(.words)')].map((el) => (el.className === 'sep' ? '-' : `${el.querySelector('.name')?.textContent}:${el.querySelector('.c')?.textContent}`)).join(' ');
 const row = (host: HTMLElement, key: string): HTMLElement => rows(host).find((r) => r.getAttribute(KEY) === key)!;
 
 const ALL = [inbox(9, 3), label('Work', 4, { pinned: true, unread: 2, color: 'rgb(66, 133, 244)' }), label('Projects/Alpha', 3, { unread: 1 }), label('News', 2), none(1)];
@@ -223,6 +223,31 @@ describe('the panel of bundles', () => {
     // On the rail there is no room for them.
     panel.render(state(ALL, { rail: true }));
     expect(pins()).toEqual([null, null, null, null, null]);
+  });
+
+  it('says under the bundles when nothing is left in any of them, and when the inbox was not read yet', () => {
+    const { host, panel, picked } = made(state([inbox(0)], { read: false }));
+    const words = () => root(host).querySelector<HTMLElement>('.list > .words');
+    expect(words()!.textContent).toBe('Open your inbox once so bundles can be built from it.Go to Inbox');
+    words()!.querySelector('button')!.click();
+    expect(picked).toEqual([INBOX]);
+    // Some of it is known by now: there is nothing to say yet.
+    panel.render(state([inbox(3)], { read: false }));
+    expect(words()).toBeNull();
+    // The whole of it is: nothing in any bundle. (Mail that is in none does not count, as in the structure in use.)
+    panel.render(state([inbox(0), label('Work', 0, { pinned: true })]));
+    const zero = words()!;
+    expect(zero.textContent).toBe('✓Inbox zeroEvery bundle is clear.');
+    panel.render(state([inbox(3), label('Work', 0, { pinned: true })]));
+    // (The same element: it would come up with its motion again.)
+    expect(words()).toBe(zero);
+    // Not on the rail, and not once there is something again.
+    panel.render(state([inbox(0)], { rail: true }));
+    expect(words()).toBeNull();
+    panel.render(state([inbox(0)]));
+    expect(words()!.textContent).toBe('✓Inbox zeroEvery bundle is clear.');
+    panel.render(state([inbox(2), label('News', 2)]));
+    expect(words()).toBeNull();
   });
 
   it('folds and unfolds in one step: no colour fades on the way from one look to the other', () => {

@@ -59,6 +59,8 @@ export class Around {
   private header: Header | null = null;
   private spinner: Spinner | null = null;
   private places: Places | null = null;
+  /** The inbox was read once. */
+  private read = false;
 
   constructor(
     private core: Core,
@@ -107,8 +109,10 @@ export class Around {
   render(mode: Mode, rail: boolean, dark: boolean, reading: { x: number; y: number } | null = null): void {
     if (!this.panel || !this.header) return;
     const ours = mode !== 'native' && mode !== 'boot';
+    // (A refresh the user asked for makes the order due again, not the reading.)
+    this.read ||= !this.core.resorting || this.core.rows(INBOX).length > 0;
     const v = this.core.view;
-    this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known() });
+    this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
     this.spinner?.render({ at: reading, dark });
   }
