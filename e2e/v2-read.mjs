@@ -64,7 +64,7 @@ await press('k');
 check('k moves it back', (await sight(page)).cursor, [idOf(5)]);
 check('Gmail hears none of them', await heard(), []);
 await press('x');
-await press('#');
+await press('!');
 check("a key Gmail's list would act on stops at our list", [await heard(), (await sight(page)).rows], [[], ALL]);
 await press('?');
 check('a key that has nothing to do with a list goes on to Gmail', await heard(), ['?']);

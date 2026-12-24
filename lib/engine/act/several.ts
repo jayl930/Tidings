@@ -47,5 +47,5 @@ export const byTicks =
     }
     press(b);
     if (change.leaves) inbox.takenOut(now);
-    answers.tell(job.cmd, job.op, job.ids, false);
+    answers.tell(job.cmd, job.op, job.ids, false, change);
   };

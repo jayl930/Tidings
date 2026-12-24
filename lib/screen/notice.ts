@@ -49,10 +49,17 @@ export function wordsFor(c: Pick<Command, 'op' | 'ids' | 'undoes'>): string {
   // (Whatever z was to take back: the change is the opposite one, which the user never asked for in so many words.)
   if (c.undoes !== undefined) return "Couldn't undo.";
   const n = c.ids.length;
-  if (c.op.type === 'archive') return n === 1 ? "Couldn't archive the conversation." : `Couldn't archive ${n} conversations.`;
+  if (c.op.type === 'archive' || c.op.type === 'trash') {
+    const verb = c.op.type === 'archive' ? 'archive' : 'delete';
+    return n === 1 ? `Couldn't ${verb} the conversation.` : `Couldn't ${verb} ${n} conversations.`;
+  }
   if (c.op.type === 'read') {
     const as = c.op.on ? 'read' : 'unread';
     return n === 1 ? `Couldn't mark as ${as}.` : `Couldn't mark ${n} conversations as ${as}.`;
+  }
+  if (c.op.type === 'star') {
+    const verb = c.op.on ? 'star' : 'unstar';
+    return n === 1 ? `Couldn't ${verb} the conversation.` : `Couldn't ${verb} ${n} conversations.`;
   }
   return "Couldn't make the change.";
 }

@@ -18,8 +18,10 @@
  *   hears of it. It is pressed once, however long the key is held down. A
  *   key that does something else of ours takes the focus off the button:
  *   Enter is the list's again then.
+ * - A key the engine presses for Gmail is not the user's: it passes.
  */
 import { PANEL_ID } from '../engine/column';
+import { isOurs } from '../engine/press';
 import { entryOf, stops, type Hands, type KeyEntry, type KeyMode } from './keyTable';
 
 export type { Hands, KeyMode } from './keyTable';
@@ -92,6 +94,7 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
   };
 
   const down = (e: KeyboardEvent) => {
+    if (isOurs(e)) return;
     const m = mode();
     if (m === 'off' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || elsewhere(doc, e)) return;
     const button = buttonOf(m, e);
@@ -101,6 +104,7 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
     take(e, false);
   };
   const after = (e: KeyboardEvent) => {
+    if (isOurs(e)) return;
     if (!held.has(e.code)) return;
     take(e, held.get(e.code)!);
     if (e.type === 'keyup') held.delete(e.code);

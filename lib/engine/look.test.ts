@@ -99,6 +99,12 @@ describe('the look of our rows', () => {
     expect(clip).toMatch(/mask: url\("data:image\/svg\+xml,[^"]+"\) center \/ contain no-repeat;/);
   });
 
+  it('leaves Snooze out of the buttons of a row: nothing here works its menu yet', () => {
+    expect(of(`${L} tr.zA li.bqX.brv`)).toBe('display: none !important;');
+    // The others are Gmail's own to show and to hide.
+    expect(RULES.filter((r) => r.selectors.some((s) => /bqX|bqY|bq4|aqw/.test(s))).length).toBe(1);
+  });
+
   it('is put on the page once, and taken off again', () => {
     const doc = page();
     installLook(doc);

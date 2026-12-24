@@ -3,9 +3,10 @@
  * the same rules as against the model (lib/sim/randomRun.ts), with the
  * engine, the runner, the core and our screen all in it, and the screen's
  * own rules on top (screenRules.ts). The user moves about, reads,
- * ticks rows, archives, marks read and unread (one conversation, or all
- * that are ticked), takes it back with z, refreshes and wanders off in Gmail, while mail comes in and changes elsewhere. (The
- * changes the engine does not make yet are left out.)
+ * ticks rows, archives, deletes, marks read and unread, stars and unstars
+ * (one conversation, or all that are ticked), takes it back with z,
+ * refreshes and wanders off in Gmail, while mail comes in and changes
+ * elsewhere. (The changes the engine does not make yet are left out.)
  *
  * TIDINGS_PAGE_SEEDS=300 npx vitest run lib/fakepage runs more of them,
  * TIDINGS_FROM=301 the next ones. One run with its last steps:
@@ -38,7 +39,7 @@ let several = 0;
 /** Gmail's page with these habits, the engine reading it. */
 const page = (quirks: Quirks): Profile => ({
   // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
-  acts: ['archive', 'read'],
+  acts: ['archive', 'trash', 'read', 'star'],
   ticksMany: true,
   // And it cannot look at a conversation by itself yet.
   blind: true,
@@ -56,8 +57,9 @@ const page = (quirks: Quirks): Profile => ({
   // Every other run has Gmail in its split layout: our list then stands beside the email, and in half of those
   // the user keeps the empty pane beside the list to begin with. One in five is a tab opened with no address at all.
   // One in three has the panel never folding beside an email, one in seven has it folded by hand to begin with.
-  make: (mails, o) =>
-    pageWorld(mails, {
+  // Every other one has Gmail's keys on, one in three has several kinds of star.
+  make(mails, o) {
+    const w = pageWorld(mails, {
       seed: o.seed,
       page: o.page,
       quirks,
@@ -67,7 +69,11 @@ const page = (quirks: Quirks): Profile => ({
       split: o.seed % 4 >= 2,
       prefs: { hideEmptyPane: o.seed % 4 !== 3, autoCollapse: o.seed % 3 !== 0, collapsed: o.seed % 7 === 3 },
       at: o.seed % 5 === 0 ? '' : undefined,
-    }),
+    });
+    w.gmail.keys = o.seed % 2 === 1;
+    w.gmail.kinds = o.seed % 3 === 2 ? 3 : 1;
+    return w;
+  },
   // A click on the bundle's row in the panel, as the page has it. (Where the panel is not there, the core is told.)
   pick(w, key) {
     const doc = (w.gmail as TestPage).doc;

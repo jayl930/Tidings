@@ -30,3 +30,28 @@ export function resized(doc: Document): void {
   const view = doc.defaultView;
   if (view) view.dispatchEvent(new view.Event('resize'));
 }
+
+/** The keys pressed here, which are not the user's. */
+const ours = new WeakSet<Event>();
+
+/** The key was pressed by the engine: whoever takes the user's keys before Gmail lets it pass. */
+export const isOurs = (e: Event): boolean => ours.has(e);
+
+/**
+ * A letter is typed at Gmail's page itself, in no box of it: for one of
+ * Gmail's own keys, which it takes only where the user has turned them on
+ * in its settings. Gmail goes by the number of a key (keyCode), so each of
+ * the three events has the one the browser gives it: the key's going down
+ * and up, the letter's for what it types.
+ */
+export function pressKey(doc: Document, letter: string): void {
+  const view = doc.defaultView;
+  if (!view) return;
+  const upper = letter.toUpperCase();
+  for (const name of ['keydown', 'keypress', 'keyup']) {
+    const n = (name === 'keypress' ? letter : upper).charCodeAt(0);
+    const e = new view.KeyboardEvent(name, { key: letter, code: `Key${upper}`, keyCode: n, which: n, charCode: name === 'keypress' ? n : 0, bubbles: true, cancelable: true, composed: true });
+    ours.add(e);
+    doc.body.dispatchEvent(e);
+  }
+}
