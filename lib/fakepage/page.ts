@@ -780,7 +780,8 @@ export class FakePage implements Truth {
       if (!f || !tr || v.said.get(id) === sig(f)) continue;
       this.paint(tr, f);
       v.said.set(id, sig(f));
-      this.behind.delete(id);
+      // (Archived elsewhere meanwhile, it stands there all the same: where it is, nobody knows.)
+      if (f.inbox) this.behind.delete(id);
       drew = true;
     }
     this.selfChanged.clear();
@@ -1039,11 +1040,15 @@ export class FakePage implements Truth {
     });
   }
 
-  /** The list is known to be as the mailbox is (it was just loaded, or Refresh has come back): every row that says what is true says so as of now. */
+  /**
+   * The list is known to be as the mailbox is (it was just loaded, or Refresh has come back): every row that says what
+   * is true says so as of now. That a row stands there says "in the inbox" too: it is not true of a conversation that
+   * was archived elsewhere since the rows were drawn (Refresh is over 0.08-0.2s after that).
+   */
   private fresh(v: ListView): void {
     for (const id of v.order) {
       const f = this.box.get(id);
-      if (f && v.said.get(id) === sig(f)) this.behind.delete(id);
+      if (f?.inbox && v.said.get(id) === sig(f)) this.behind.delete(id);
     }
   }
 
