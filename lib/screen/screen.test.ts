@@ -1336,6 +1336,24 @@ describe('the panel of bundles', () => {
       w.dispose();
     });
 
+    it('leaves an email that is up for the view it goes to, and a click on a bundle is back in our list', () => {
+      const w = up(MAILS);
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect(stage(w)).toBe('read');
+      dots(w);
+      // The keys are the menu's, not the email's.
+      key(w, 'j');
+      key(w, 'ArrowDown');
+      key(w, 'Enter');
+      w.sched.advance(5000);
+      expect([w.gmail.address, stage(w), w.gmail.opened, w.app.core.view.open]).toEqual(['drafts', 'native', null, null]);
+      click(w, bundleRow(w, WORK));
+      w.sched.advance(5000);
+      expect([w.gmail.address, stage(w), panel(w)]).toEqual(['inbox', 'list', 'Inbox:6 [Work:3] News:2 None:1']);
+      w.dispose();
+    });
+
     it('? opens the sheet from the panel and closes it, with the keys that are not turned off; from the list it is Gmail\'s', () => {
       const w = up(MAILS, { prefs: { keysOff: ['pin'] } });
       expect(key(w, '?', { shiftKey: true })).toBe(true);

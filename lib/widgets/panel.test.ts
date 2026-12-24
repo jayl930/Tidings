@@ -268,12 +268,17 @@ describe('the panel of bundles', () => {
 
   it("does not take the browser's focus from where it is when it is clicked", () => {
     const { host } = made(state(ALL));
-    const win = host.ownerDocument.defaultView!;
-    for (const on of ['.icon', '.bun', '.head']) {
-      const down = new win.MouseEvent('mousedown', { bubbles: true, cancelable: true });
-      root(host).querySelector(on)!.dispatchEvent(down);
-      expect(down.defaultPrevented, on).toBe(true);
-    }
+    const doc = host.ownerDocument;
+    /** The mouse goes down on something of the panel's. True: the browser gives it the focus, or takes it from where it is. */
+    const down = (on: string): boolean => root(host).querySelector(on)!.dispatchEvent(new doc.defaultView!.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    const [link, search] = [doc.createElement('button'), doc.createElement('input')];
+    doc.body.append(link, search);
+    link.focus();
+    expect([down('.icon'), down('.pin svg'), doc.activeElement === link]).toEqual([false, false, true]);
+    // A field that was typed in is left, by the browser itself where the panel has no button.
+    expect(down('.bun')).toBe(true);
+    search.focus();
+    expect([down('.icon'), doc.activeElement === search]).toEqual([false, false]);
   });
 
   it('is drawn in a place of its own that Gmail\'s style sheets do not reach, and leaves nothing there when stopped', () => {

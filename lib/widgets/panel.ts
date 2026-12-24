@@ -232,8 +232,14 @@ export class Panel {
       const key = at?.closest?.(`[${KEY}]`)?.getAttribute(KEY);
       if (key) asks[at!.closest('.pin') ? 'pin' : 'pick'](key as ViewKey);
     });
-    // The mouse going down on the panel would give a button of it the browser's focus.
-    this.aside.addEventListener('mousedown', (e) => e.preventDefault());
+    // The mouse going down on a button would give it the browser's focus. (On a row it only takes the focus
+    // out of a field that was typed in, as anywhere on a page: for a button that is done by hand.)
+    this.aside.addEventListener('mousedown', (e) => {
+      if (!(e.target as Element).closest('button')) return;
+      e.preventDefault();
+      const at = doc.activeElement as HTMLElement | null;
+      if (at?.matches('input, textarea, [contenteditable="true"]')) at.blur();
+    });
   }
 
   /** The row of a bundle, when it is listed. */

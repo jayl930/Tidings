@@ -15,9 +15,9 @@ import type { BundleInfo } from '../core/panel';
 import { INBOX, NO_LABEL, type ViewKey } from '../core/types';
 import type { Places, Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
-import type { MorePlace } from './more';
 import { Panel } from '../widgets/panel';
 import { Spinner } from '../widgets/spinner';
+import type { MorePlace } from './more';
 
 /** What a click in the panel asks for that is not the core's to do. */
 export interface PanelSource {
@@ -67,7 +67,15 @@ export class Around {
     if (places === this.places) return false;
     this.stop();
     this.places = places;
-    this.panel = new Panel(places.panel, { pick: (key) => this.pick(key), fold: () => this.does.fold(), compose: () => this.does.compose(), pin: (key) => this.pin(key), menu: () => this.more.menu(), choose: (id) => this.more.choose(id), close: () => this.more.close() });
+    this.panel = new Panel(places.panel, {
+      pick: (key) => this.pick(key),
+      fold: () => this.does.fold(),
+      compose: () => this.does.compose(),
+      pin: (key) => this.pin(key),
+      menu: () => this.more.menu(),
+      choose: (id) => this.more.choose(id),
+      close: () => this.more.close(),
+    });
     this.header = new Header(places.head);
     this.spinner = new Spinner(places.band);
     return true;
