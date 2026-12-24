@@ -146,10 +146,10 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   (`env.ts`; in Gmail's tab that is `browser.ts`).
 - `lib/widgets/` — what the new structure draws itself: the panel of bundles
   (`panel.ts`) with the menu and the sheet of keys at its foot (`more.ts`),
-  the header of the bundle on screen (`header.ts`) and the sign that the inbox
-  is being read (`spinner.ts`). Plain DOM in a shadow root, drawn from the
-  state they are handed; they know nothing of Gmail, of the engine or of the
-  keys.
+  the header of the bundle on screen (`header.ts`), the sign that the inbox is
+  being read (`spinner.ts`) and the label picker (`picker.ts`). Plain DOM in a
+  shadow root, drawn from the state they are handed; they know nothing of
+  Gmail, of the engine or of the keys.
 - `lib/screen/` — the screen of the new structure: our own
   list in front of Gmail's column (`list.ts`), the panel and the header around
   it (`around.ts`), what folds the panel (`fold.ts`), its menu (`more.ts`),
@@ -158,6 +158,9 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   `keyTable.test.ts` lists what each of them does everywhere), and `keys.ts`
   takes them from Gmail. The screen is drawn from the core in one go whenever
   something changed, and knows none of Gmail's markup.
+  The label picker is there too (`picker.ts`: open, close and its keys;
+  `picking.ts`: what it is about and what a label picked does), not yet on a
+  key: Gmail's side of it is still to come.
 - `lib/app/` — the new structure put together (`app.ts`: core, engine, screen,
   and when Gmail's list is brought up to date by itself; `boot.ts`: its first
   moment in a tab; `outside.ts`: what it hears of the tab; `stored.ts`: what

@@ -15,10 +15,11 @@
  *   door in Gmail's tab, is handed its window. Only press.ts makes Gmail
  *   believe the user did something.
  * - lib/widgets: what we draw ourselves, from nothing of Gmail's: the
- *   panel of bundles, the header of the bundle on screen. Each is handed
- *   the element it draws in and the state to draw, and says what was
- *   clicked: it knows the core's words and nothing else, not the engine,
- *   not the page. Its classes are its own, inside its own shadow root.
+ *   panel of bundles, the header of the bundle on screen, the label
+ *   picker. Each is handed the element it draws in and the state to draw,
+ *   and says what was clicked: it knows the core's words and nothing else,
+ *   not the engine, not the page. Its classes are its own, inside its own
+ *   shadow root.
  * - lib/screen: our own list, what is on show, the keys. It draws from the
  *   core and asks the engine for what is Gmail's (its rows to copy, where
  *   our list stands): Gmail's markup stays in lib/engine. No timers of
@@ -50,6 +51,8 @@ const CHANCE = ['Math.random', 'crypto'];
 const ACTS = ['dispatchEvent', 'MouseEvent', 'KeyboardEvent', 'PointerEvent', 'InputEvent', 'click', 'focus'];
 /** The one file that may. */
 const HANDS = 'lib/engine/press.ts';
+/** The one thing we draw that is typed into: its own box has the browser's focus while it is up, and whoever had it before gets it back. */
+const BOX = 'lib/widgets/picker.ts';
 
 /**
  * Each new folder: the folders it may import from, the packages it may
@@ -198,6 +201,7 @@ describe('the new structure', () => {
       if (f === HANDS) continue;
       const { code } = parsed.get(f)!;
       for (const name of ACTS) {
+        if (f === BOX && name === 'focus') continue;
         // Sent, made or called: `x.dispatchEvent(`, `new MouseEvent(`, `row.click()`.
         const re = new RegExp(`(?<![\\w$])${name}\\s*\\(`);
         const line = code.split('\n').findIndex((l) => re.test(l));

@@ -21,6 +21,7 @@ export const TOKENS = `
   --accent-ink: #ffffff;
   --ok: #146c2e;
   --ok-bg: #e6f4ea;
+  --bad: #b3261e;
   --focus: #0b57d0;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.12);
   --r-s: 6px;
@@ -45,6 +46,7 @@ export const TOKENS = `
   --accent-ink: #062e6f;
   --ok: #6dd58c;
   --ok-bg: #0f3b1d;
+  --bad: #f2b8b5;
   --focus: #a8c7fa;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.5);
   color-scheme: dark;

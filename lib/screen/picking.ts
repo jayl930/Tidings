@@ -27,9 +27,7 @@
 import type { Core } from '../core/core';
 import { INBOX, type Command, type Op, type ThreadId } from '../core/types';
 import type { Then } from '../core/view';
-
-/** A label on all of the conversations, on none, or on some of them. */
-export type Check = 'on' | 'off' | 'some';
+import type { Check, PickerRow } from '../widgets/picker';
 
 /** A label as Gmail has it. */
 export interface LabelInfo {
@@ -47,15 +45,6 @@ export interface LabelSource {
   readLabels(): void;
   /** Runs when that reading is over: also when the labels are as they were, or could not be read. */
   onLabels: (() => void) | null;
-}
-
-/** One label as the picker lists it. */
-export interface PickerRow extends LabelInfo {
-  check: Check;
-  /** Gmail has yet to make the change. */
-  pending: boolean;
-  /** Gmail did not make it. */
-  failed: boolean;
 }
 
 /** The labels a search shows: those with a part of their path that starts with it first, each group in the order of the list. */
