@@ -55,7 +55,9 @@ function page(o: { key?: string; area?: Area | null; beside?: boolean } = {}) {
     e.stopImmediatePropagation();
   };
   for (const type of ['keydown', 'keyup']) doc.defaultView!.addEventListener(type, onL, true);
-  installKeys(doc, core, () => 'list');
+  const no = (): void => {};
+  const more = { sheet: no, close: no, step: no, to: no, choose: no };
+  installKeys(doc, () => 'list', { core, beside: () => false, fold: no, unfold: no, refresh: no, pin: no, more });
   /** What Gmail got to hear. */
   const heard: string[] = [];
   for (const type of ['keydown', 'keypress', 'keyup']) doc.addEventListener(type, (e) => heard.push(`${type} ${(e as KeyboardEvent).key}`));
