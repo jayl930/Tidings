@@ -3098,7 +3098,7 @@ describe('the engine', () => {
     b.sched.advance(10);
     b.engine.act(8, { type: 'archive' }, [t(2)], 9);
     b.sched.advance(10);
-    b.engine.act(9, { type: 'label', label: 'Work', on: true }, [t(8)], 9);
+    b.engine.act(9, { type: 'inbox', from: 'trash' }, [t(8)], 9);
     b.sched.advance(10);
     b.engine.act(10, { type: 'inbox', from: 'archive' }, [t(8)], 9);
     b.sched.advance(10);
