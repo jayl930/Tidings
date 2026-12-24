@@ -129,8 +129,9 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
 - `lib/probe/` — debug checks against real Gmail (debug mode only).
 - `lib/core/` — the core of the new structure (it runs only in a tab switched
   to it, see `lib/app/`): what Tidings knows about the mail and what it has
-  asked Gmail to do, and which bundles the panel lists (`panel.ts`). Plain
-  TypeScript: no page, no timers.
+  asked Gmail to do, which bundles the panel lists and in what order
+  (`panel.ts`), which one is on screen and whether the keys are with the
+  panel or with the list. Plain TypeScript: no page, no timers.
 - `lib/sim/` — a model of Gmail that the core is tested against with random
   keys (part of `npm test`; `TIDINGS_SEEDS=500 npx vitest run lib/sim` runs
   more). `node lib/sim/mutants.mjs` breaks the core on purpose, one way at a
@@ -141,10 +142,15 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   `copy.ts`, `column.ts`). For now it reads the inbox and opens and closes
   emails. The page, timers and the browser come to it through one door
   (`env.ts`; in Gmail's tab that is `browser.ts`).
+- `lib/widgets/` — what the new structure draws itself: the panel of bundles
+  (`panel.ts`) and the header of the bundle on screen (`header.ts`). Plain
+  DOM in a shadow root, drawn from the state they are handed; they know
+  nothing of Gmail, of the engine or of the keys.
 - `lib/screen/` — the screen of the new structure: our own
-  list in front of Gmail's column (`list.ts`), what is on show at any moment
-  (`stage.ts`) and the keys (`keys.ts`). It is drawn from the core in one go
-  whenever something changed, and knows none of Gmail's markup.
+  list in front of Gmail's column (`list.ts`), the panel and the header around
+  it (`around.ts`), what is on show at any moment (`stage.ts`) and the keys
+  (`keys.ts`). It is drawn from the core in one go whenever something changed,
+  and knows none of Gmail's markup.
 - `lib/app/` — the new structure put together (`app.ts`: core, engine, screen,
   and when Gmail's list is brought up to date by itself; `boot.ts`: its first
   moment in a tab; `outside.ts`: what it hears of the tab; `stored.ts`: what

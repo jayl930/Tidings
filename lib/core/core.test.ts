@@ -342,6 +342,11 @@ describe('the panel', () => {
     expect(keys(c)).toEqual([INBOX, labelView('A'), labelView('B'), NO_LABEL].filter((k) => k !== NO_LABEL));
     c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], false);
     expect(keys(c)).toEqual([INBOX, labelView('B'), labelView('A')]);
+    // Another page Gmail loaded by itself: still by the counts, nothing is held yet.
+    c.loaded(INBOX, c.mail.tick(), [mail('a3', ['A']), mail('a2', ['A']), mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], false);
+    expect(keys(c)).toEqual([INBOX, labelView('A'), labelView('B')]);
+    c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], true);
+    expect(keys(c)).toEqual([INBOX, labelView('B'), labelView('A')]);
     // The read that was asked for: from here on the order holds.
     c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], true, true);
     c.loaded(INBOX, c.mail.tick(), [mail('a3', ['A']), mail('a2', ['A']), mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], true, true);

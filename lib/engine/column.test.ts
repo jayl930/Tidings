@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { cardColor, DIVIDE_ID, dividerColor, gmailColumn, HOST_ID, installStage, mount, PANE_ID, setStage, splitOf, STAGE, stageCss, stageOf, unmount } from './column';
+import { cardColor, DIVIDE_ID, dividerColor, gmailColumn, HOST_ID, installStage, isDark, mount, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, unmount } from './column';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -20,23 +20,23 @@ const GMAIL = `<div class="nH"><div class="nH aqk aql bkL" id="row"><div class="
 
 const ids = (doc: Document): string[] => [...doc.getElementById('row')!.children].map((el) => el.id || el.className);
 
-const OURS = [HOST_ID, DIVIDE_ID, PANE_ID];
+const OURS = [PANEL_ID, HOST_ID, DIVIDE_ID, PANE_ID];
 
 describe("our places in Gmail's row", () => {
-  it("are in front of Gmail's column: the list's, the divider, then the empty pane of the split layout", () => {
+  it("are in front of Gmail's column: the panel's, the list's, the divider, then the empty pane of the split layout", () => {
     const doc = page(GMAIL);
     const places = mount(doc)!;
     expect(ids(doc)).toEqual(['aeN', ...OURS, 'nH bkK']);
+    expect(places.panel.id).toBe(PANEL_ID);
     expect(places.host.id).toBe(HOST_ID);
     expect(places.divide.id).toBe(DIVIDE_ID);
     expect(places.pane.id).toBe(PANE_ID);
-    // The list's place has a band at its top where Gmail's list has its toolbar.
-    expect(places.host.firstElementChild!.className).toBe('tidings-head');
+    // The list's place has, above the rows: the place of the bundle's header, then a band where Gmail's list has its toolbar.
+    expect([...places.host.children].map((el) => el.className)).toEqual(['tidings-head', 'tidings-band']);
+    expect(places.head).toBe(places.host.firstElementChild);
     // Asked for again: the same ones, where they are.
     const again = mount(doc)!;
-    expect(again.host).toBe(places.host);
-    expect(again.divide).toBe(places.divide);
-    expect(again.pane).toBe(places.pane);
+    expect(again).toBe(places);
     expect(ids(doc)).toEqual(['aeN', ...OURS, 'nH bkK']);
   });
 
@@ -98,8 +98,19 @@ describe("our places in Gmail's row", () => {
     installStage(doc);
     mount(doc);
     setStage(doc, 'list');
+    setPanel(doc, 'wide');
     unmount(doc);
     expect(doc.documentElement.outerHTML).toBe(before);
+  });
+
+  it('are put back in their order when one of them was moved', () => {
+    const doc = page(GMAIL);
+    const places = mount(doc)!;
+    // The panel's place ends up behind the list's.
+    doc.getElementById('row')!.insertBefore(places.panel, places.divide);
+    expect(ids(doc)).toEqual(['aeN', HOST_ID, PANEL_ID, DIVIDE_ID, PANE_ID, 'nH bkK']);
+    expect(mount(doc)).toBe(places);
+    expect(ids(doc)).toEqual(['aeN', ...OURS, 'nH bkK']);
   });
 });
 
@@ -145,6 +156,11 @@ describe('what is on show', () => {
   it("gives Gmail's column, alone on show, the margin Gmail gives it when nothing of ours stands before it", () => {
     for (const stage of ['boot', 'native', 'read']) expect(rules(`[${STAGE}="${stage}"]`, 'div.nH.bkK'), stage).toContain('margin-left: 16px');
     for (const stage of ['list', 'list-split', 'read-split']) expect(rules(`[${STAGE}="${stage}"]`, 'div.nH.bkK'), stage).not.toContain('margin-left: 16px');
+    // With the panel before it, it starts where the panel ends: the margin is for the page without the panel alone.
+    for (const stage of ['boot', 'native', 'read']) {
+      expect(rules(`:not([${PANEL}])[${STAGE}="${stage}"]`, 'div.nH.bkK'), stage).toContain('margin-left: 16px');
+      expect(stageCss(), stage).not.toMatch(new RegExp(`html\\[${STAGE}="${stage}"\\] div\\.nH\\.bkK[^{]*\\{[^}]*margin-left: 16px`));
+    }
   });
 
   it("keeps Gmail's column out of sight before anything of ours is there, and lets it come back by itself", () => {
@@ -184,11 +200,74 @@ describe('what is on show', () => {
   });
 
   it("never lets our elements make Gmail's row higher: their content does not count for their size", () => {
-    const css = rules(`#${HOST_ID}`, `#${DIVIDE_ID}`, `#${PANE_ID}`);
+    const css = rules(`#${PANEL_ID}`, `#${HOST_ID}`, `#${DIVIDE_ID}`, `#${PANE_ID}`);
     expect(css).toContain('contain: size');
     expect(css).toContain('align-self: stretch');
     // As Gmail's card: 16px above the window's bottom, nothing at the right.
     expect(css).toContain('margin: 0 0 16px 0');
+  });
+
+  it('has above the rows the header of the bundle, at least 60px high, and a band of 38px: the rows start where they do in the structure in use', () => {
+    expect(rules(`#${HOST_ID} > .tidings-head`)).toContain('min-height: 60px');
+    expect(rules(`#${HOST_ID} > .tidings-head`)).toContain('flex: 0 0 auto');
+    expect(rules(`#${HOST_ID} > .tidings-band`)).toContain('flex: 0 0 38px');
+  });
+});
+
+describe('the panel of bundles', () => {
+  /** The declarations of the rules whose selector has all of `parts`. */
+  const rules = (...parts: string[]): string =>
+    [...stageCss().matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selector]) => parts.every((p) => selector!.split(',').some((one) => one.includes(p))))
+      .map(([, , body]) => body!.trim())
+      .join(' ');
+
+  it('stands wide, folded to its rail, or not at all: one word on the root of the page', () => {
+    const doc = page(GMAIL);
+    expect(panelOf(doc)).toBeNull();
+    setPanel(doc, 'wide');
+    expect(doc.documentElement.getAttribute(PANEL)).toBe('wide');
+    expect(panelOf(doc)).toBe('wide');
+    setPanel(doc, 'rail');
+    expect(panelOf(doc)).toBe('rail');
+    setPanel(doc, null);
+    expect(doc.documentElement.hasAttribute(PANEL)).toBe(false);
+  });
+
+  it('is out of sight without that word, and takes its width by it: the one the user set, or the rail', () => {
+    expect(rules(`#${PANEL_ID}`, `#${HOST_ID}`)).toContain('display: none');
+    expect(rules(`html[${PANEL}] #${PANEL_ID}`)).toContain('display: block');
+    const wide = rules(`[${PANEL}="wide"]`, '#' + PANEL_ID);
+    expect(wide).toContain(`flex: 0 0 var(--tidings-panel-w, ${PANEL_W}px)`);
+    expect(wide).toContain(`width: var(--tidings-panel-w, ${PANEL_W}px)`);
+    const rail = rules(`[${PANEL}="rail"]`, '#' + PANEL_ID);
+    expect(rail).toContain(`flex: 0 0 ${RAIL_W}px`);
+    expect(rail).toContain(`width: ${RAIL_W}px`);
+    expect([PANEL_W, RAIL_W]).toEqual([264, 64]);
+  });
+
+  it("has the card's colour faintly tinted and the card's rounding on its left side", () => {
+    const css = rules('#' + PANEL_ID);
+    expect(css).toContain('background: color-mix(in srgb, var(--tidings-card, #fff) 96%, #6f8fbf)');
+    expect(css).toContain('border-radius: 16px 0 0 16px');
+  });
+
+  it('leaves no margin between it and our list: the list has its left margin only without the panel', () => {
+    expect(rules(`html:not([${PANEL}]) #${HOST_ID}`)).toContain('margin-left: 16px');
+    expect(stageCss()).not.toMatch(new RegExp(`html\\[${STAGE}="[a-z-]+"\\] #${HOST_ID}[^{]*\\{[^}]*margin-left`));
+  });
+
+  it('tells a dark card from a light one', () => {
+    expect(isDark('rgb(32, 33, 36)')).toBe(true);
+    expect(isDark('rgba(31, 31, 31, 1)')).toBe(true);
+    expect(isDark('rgb(255, 255, 255)')).toBe(false);
+    expect(isDark('rgb(246, 248, 252)')).toBe(false);
+    // Green counts most, blue least.
+    expect(isDark('rgb(0, 170, 0)')).toBe(true);
+    expect(isDark('rgb(0, 190, 0)')).toBe(false);
+    expect(isDark('rgb(0, 0, 255)')).toBe(true);
+    expect(isDark('')).toBe(false);
+    expect(isDark('transparent')).toBe(false);
   });
 });
 

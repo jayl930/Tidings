@@ -4,9 +4,13 @@
  * whatever a key did there would be done to a row the user cannot see.
  *
  * - Our list on show: the arrows and j / k move the cursor, Enter, o and
- *   the right arrow open its email. Every other key Gmail's list could act
- *   on stops here, but for the few that have nothing to do with a list
- *   (KEEP).
+ *   the right arrow open its email, the left arrow hands the keys to the
+ *   panel of bundles. Every other key Gmail's list could act on stops
+ *   here, but for the few that have nothing to do with a list (KEEP).
+ * - The keys with the panel: down and j, up and k bring the next bundle
+ *   and the one before on screen, Home and End the first and the last;
+ *   the right arrow, Enter and Esc hand the keys back to the list. The
+ *   rest stops here as it does in the list.
  * - An email asked for and not up yet: only our own keys do anything.
  *   What Gmail would do with a key, it would do to whatever it has up.
  *   So too on the way from one email to the next, while the one before
@@ -26,6 +30,8 @@ export type KeyMode =
   | 'off'
   /** Our list, no email. */
   | 'list'
+  /** Our list, no email, and the keys are with the panel of bundles. */
+  | 'panel'
   /** An email was asked for and Gmail's reader does not show it yet: our list is on show, alone or beside the email that was up. */
   | 'coming'
   /** The same with no list of ours on show: Gmail's reader is still up with the email before, alone. */
@@ -76,6 +82,14 @@ export function installKeys(doc: Document, core: Core, mode: () => KeyMode): () 
 
   /** What a key does here. True: it is ours, and Gmail does not get it. */
   const act = (m: KeyMode, key: string): boolean => {
+    if (m === 'panel') {
+      if (key === 'j' || key === 'ArrowDown') return core.step(1), true;
+      if (key === 'k' || key === 'ArrowUp') return core.step(-1), true;
+      if (key === 'Home') return core.step(-Infinity), true;
+      if (key === 'End') return core.step(Infinity), true;
+      if (key === 'ArrowRight' || key === 'Enter' || key === 'Escape') return core.zone('list'), true;
+      return forList(key);
+    }
     const reading = m === 'reading' || m === 'reading-split';
     // With an email up alone the up and down arrows are not ours: they scroll it (and do nothing while it is on its way out).
     const arrows = m !== 'reading' && m !== 'changing';
@@ -83,6 +97,7 @@ export function installKeys(doc: Document, core: Core, mode: () => KeyMode): () 
     if (key === 'k' || (arrows && key === 'ArrowUp')) return core.move(-1), true;
     if (m === 'list') {
       if (key === 'Enter' || key === 'o' || key === 'ArrowRight') core.open();
+      else if (key === 'ArrowLeft') core.zone('panel');
       return forList(key);
     }
     if (key === 'Escape' || key === 'u' || key === 'ArrowLeft') return core.close(), true;

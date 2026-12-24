@@ -19,13 +19,26 @@
  *   each a row of ours, saying what the core says: read or unread, the
  *   cursor, the ticks.
  * - At rest every row says what Gmail's mailbox says of its conversation.
+ * - The panel of bundles stands beside whatever is on show, and is never
+ *   there while Gmail's page is not as the engine knows it. It is folded
+ *   to its rail exactly when the user folded it, or (unless turned off)
+ *   while an email is read beside our list.
+ * - The panel has the core's entries, all of them, in order, each saying
+ *   how much is in it; the bundle on screen is marked, and no bundle is
+ *   while a view of Gmail's own is on show; it shows the keys' mark
+ *   exactly when the keys are with it. The header above our list names
+ *   the bundle on screen.
  */
 import { INBOX, type ThreadId } from '../core/types';
-import { HOST_ID, STAGE } from '../engine/column';
+import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
+import { shownBundle } from '../screen/around';
 import { ROW } from '../screen/list';
+import { freshOf } from '../widgets/header';
+import { countOf, KEY } from '../widgets/panel';
 import type { PageWorld } from './world';
 
 const stageOf = (w: PageWorld): string | null => w.gmail.doc.documentElement.getAttribute(STAGE);
+const panelOf = (w: PageWorld): string | null => w.gmail.doc.documentElement.getAttribute(PANEL);
 /** Whatever stands where our rows go, top to bottom. */
 const ourRows = (w: PageWorld): HTMLElement[] => [...(w.gmail.doc.getElementById(HOST_ID)?.querySelector('tbody')?.children ?? [])] as HTMLElement[];
 /** Rows of ours that were looked through already: a row is made once and only marked after. */
@@ -86,6 +99,55 @@ export function screenSight(w: PageWorld): void {
     const narrow = !!gmail.doc.getElementById(HOST_ID)?.querySelector('.ae4.Zs');
     if (narrow !== beside) fail(`our rows are ${narrow ? 'narrow' : 'on one line'}`);
   }
+  // The panel of bundles.
+  const side = panelOf(w);
+  if (engine.broken && side !== null) fail("the panel is there, and Gmail's page is not as the engine knows it");
+  if (!engine.broken && stage !== 'boot' && side === null) fail('the panel is not there');
+  if (side !== null) {
+    if (!gmail.doc.getElementById(PANEL_ID)?.isConnected) fail('the panel is said to be there, and its place is not on the page');
+    const rail = w.prefs.collapsed || (w.prefs.autoCollapse && stage === 'read-split');
+    if ((side === 'rail') !== rail) fail(`the panel stands ${side}, and should be ${rail ? 'folded to its rail' : 'wide'}`);
+  }
+}
+
+/** What the panel and the header say, against the core. */
+function aroundRules(w: PageWorld, fail: (text: string) => never): void {
+  const { core, gmail } = w;
+  const stage = stageOf(w);
+  const v = core.view;
+  const side = panelOf(w);
+  const root = gmail.doc.getElementById(PANEL_ID)?.shadowRoot;
+  if (side === null || !root) return;
+  const ours = stage !== 'native' && stage !== 'boot';
+  const rail = side === 'rail';
+  const aside = root.querySelector('aside');
+  if (!aside) return fail('the panel is there with nothing drawn in it');
+  if (aside.classList.contains('rail') !== rail) fail(`the panel stands ${side} and is drawn ${rail ? 'wide' : 'as the rail'}`);
+  const keys = ours && v.zone === 'panel';
+  if (aside.classList.contains('focused') !== keys) fail(`the keys are ${keys ? '' : 'not '}with the panel, and it shows otherwise`);
+  const rows = [...root.querySelectorAll<HTMLElement>(`[${KEY}]`)];
+  const entries = core.bundles();
+  const drawn = rows.map((r) => r.getAttribute(KEY)).join(' ');
+  if (drawn !== entries.map((b) => b.key).join(' ')) fail(`the panel has [${drawn}], and the core's entries are [${entries.map((b) => b.key).join(' ')}]`);
+  rows.forEach((r, i) => {
+    const b = entries[i]!;
+    const on = ours && b.key === v.key;
+    if (r.classList.contains('on') !== on) fail(`${b.key} is ${on ? '' : 'not '}on screen, and its row in the panel shows otherwise`);
+    if (r.classList.contains('cur') !== (on && keys)) fail(`${b.key} ${on && keys ? 'has' : 'has not'} the keys, and its row in the panel shows otherwise`);
+    if (rail) return;
+    const count = r.querySelector('.c')?.textContent;
+    if (count !== countOf(b)) fail(`the panel says ${count} of ${b.key}, and there is ${countOf(b)}`);
+    if (r.querySelector('.name')?.textContent !== b.name) fail(`the panel calls ${b.key} "${r.querySelector('.name')?.textContent}"`);
+    if (!!r.querySelector('.new') !== (b.unread > 0 && !b.done)) fail(`${b.key} has ${b.unread} unread, and its row in the panel shows otherwise`);
+  });
+  // The header above our list, wherever our list is in sight.
+  if (stage !== 'list' && stage !== 'list-split' && stage !== 'read-split') return;
+  const head = gmail.doc.getElementById(HOST_ID)?.firstElementChild?.shadowRoot;
+  const b = shownBundle(core);
+  const title = head?.querySelector('h1')?.textContent;
+  if (title !== b.name) fail(`the header says "${title}", and the bundle on screen is ${v.key}`);
+  const fresh = head?.querySelector('.bh-new')?.textContent ?? '';
+  if (fresh !== freshOf(b)) fail(`the header says "${fresh}" of what is new, and should say "${freshOf(b)}"`);
 }
 
 /** The rules that hold whenever the user has done something or some time has passed: what is in sight, and what our list says. */
@@ -97,6 +159,7 @@ export function screenRules(w: PageWorld): void {
   const fail = (text: string): never => {
     throw new Error(`the screen (${stage}): ${text}`);
   };
+  aroundRules(w, fail);
   if (stage !== 'list' && stage !== 'list-split' && stage !== 'read-split') return;
   const rows = ourRows(w);
   const ids = rows.map((r) => r.getAttribute(ROW) ?? '?');

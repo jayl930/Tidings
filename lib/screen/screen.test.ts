@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, FRESHEN_EVERY_MS, FRESHEN_GAP_MS } from '../app/app';
 import { settingsKey } from '../app/stored';
 import type { Facts, ThreadId } from '../core/types';
-import { DIVIDE_ID, HOST_ID, PANE_ID, STAGE } from '../engine/column';
+import { DIVIDE_ID, HOST_ID, PANE_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { gmailLongId } from '../fakepage/page';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
@@ -123,6 +123,37 @@ function click(w: AppWorld, el: Element): void {
   const win = doc(w).defaultView!;
   el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
 }
+
+/** How the panel of bundles stands: wide, rail, or none when it is not there. */
+const side = (w: AppWorld): string => doc(w).documentElement.getAttribute(PANEL) ?? 'none';
+const panelRoot = (w: AppWorld): ShadowRoot => doc(w).getElementById(PANEL_ID)!.shadowRoot!;
+const bundleRows = (w: AppWorld): HTMLElement[] => [...panelRoot(w).querySelectorAll<HTMLElement>('.bun')];
+const bundleRow = (w: AppWorld, key: string): HTMLElement => bundleRows(w).find((r) => r.getAttribute('data-key') === key)!;
+/**
+ * The panel top to bottom: each bundle by its name and what its row says
+ * is in it, the one on screen in brackets, a line between groups as '-'.
+ * (On the rail, where the rows have no words: by the name alone.)
+ */
+const panel = (w: AppWorld): string =>
+  [...panelRoot(w).querySelector('.list')!.children]
+    .map((el) => {
+      if (el.className === 'sep') return '-';
+      const key = el.getAttribute('data-key')!;
+      const name = key === 'inbox' ? 'Inbox' : key === 'nolabel' ? 'None' : key.replace(/^label:/, '');
+      const count = el.querySelector('.c');
+      const said = count ? `${name}:${count.textContent}` : name;
+      return el.classList.contains('on') ? `[${said}]` : said;
+    })
+    .join(' ');
+/** The keys are with the panel, as it shows it. */
+const panelHasKeys = (w: AppWorld): boolean => panelRoot(w).querySelector('aside')!.classList.contains('focused');
+/** The bundles that carry the keys' mark: the one on screen, when the keys are with the panel. */
+const keysOn = (w: AppWorld): string[] => bundleRows(w).filter((r) => r.classList.contains('cur')).map((r) => r.getAttribute('data-key')!);
+/** What the header above our list says: the bundle's name, and what is new in it. */
+const header = (w: AppWorld): string => {
+  const root = host(w).querySelector('.tidings-head')!.shadowRoot!;
+  return [root.querySelector('h1')?.textContent ?? '', root.querySelector('.bh-new')?.textContent ?? ''].filter(Boolean).join(', ');
+};
 
 describe('our own list', () => {
   it('stands in front of Gmail\'s column once Gmail\'s first page is there, and Gmail\'s column gives way', () => {
@@ -701,6 +732,10 @@ describe('what is on show', () => {
     expect(doc(w).getElementById(PANE_ID)!.nextElementSibling).toBe(column(w));
     expect(shown(w)).toBe('3 2 1');
     expect(stage(w)).toBe('list');
+    // The panel and the header with it, as they were drawn.
+    expect(host(w).previousElementSibling?.id).toBe(PANEL_ID);
+    expect(panel(w)).toBe('[Inbox:3] None:3');
+    expect(header(w)).toBe('Inbox, 3 new');
     w.dispose();
   });
 
@@ -730,6 +765,8 @@ describe('what is on show', () => {
     expect(doc(w).getElementById(HOST_ID)).toBeNull();
     expect(doc(w).getElementById(DIVIDE_ID)).toBeNull();
     expect(doc(w).getElementById(PANE_ID)).toBeNull();
+    expect(doc(w).getElementById(PANEL_ID)).toBeNull();
+    expect(side(w)).toBe('none');
     expect(doc(w).querySelector('style#tidings-stage')).toBeNull();
     expect(doc(w).querySelectorAll(`[${ROW}]`).length).toBe(0);
     expect(doc(w).documentElement.getAttribute('style') ?? '').toBe('');
@@ -747,6 +784,456 @@ describe('what is on show', () => {
     expect(w.gmail.address).toBe('inbox');
     expect(stage(w)).toBeNull();
     w.gmail.dispose();
+  });
+});
+
+describe('the panel of bundles', () => {
+  const lm = (n: number, labels: string[], more: Partial<Facts> = {}): Facts => mail(t(n), labels, more);
+  /** Newest first. Work: 6, 4, 1 (6 unread). News: 5, 2 (read). No label: 3 (unread). */
+  const MAILS = [lm(6, ['Work']), lm(5, ['News'], { unread: false }), lm(4, ['Work'], { unread: false }), lm(3, []), lm(2, ['News'], { unread: false }), lm(1, ['Work'], { unread: false })];
+  const WORK = 'label:Work';
+  const NEWS = 'label:News';
+
+  it('stands at the left of our list, with the whole inbox first and every bundle of it, and the header says which one is on screen', () => {
+    const w = up(MAILS);
+    expect(side(w)).toBe('wide');
+    expect(host(w).previousElementSibling?.id).toBe(PANEL_ID);
+    expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
+    expect(header(w)).toBe('Inbox, 2 new');
+    expect(panelRoot(w).querySelector('.sum')!.textContent).toBe('2 unread in 6');
+    // As wide as the user set it (the default here).
+    expect(doc(w).documentElement.style.getPropertyValue('--tidings-panel-w')).toBe('264px');
+    // The keys are with the list.
+    expect(panelHasKeys(w)).toBe(false);
+    w.dispose();
+  });
+
+  it('is not there before our list first shows, nor before the layout the user set is known', () => {
+    const w = appWorld(MAILS, { keptDelay: 4000, quirks: { bySelf: 0 } });
+    expect(side(w)).toBe('none');
+    w.sched.advance(3900);
+    // Gmail's inbox is read, and how wide the user has the panel is not known yet.
+    expect(w.app.core.rows().length).toBe(6);
+    expect([stage(w), side(w)]).toEqual(['boot', 'none']);
+    w.sched.advance(200);
+    expect([stage(w), side(w)]).toEqual(['list', 'wide']);
+    w.dispose();
+    // Beside a view of Gmail's own it waits for the layout too: it never stands at a width that is not the user's.
+    const sent = appWorld(MAILS, { at: 'sent', keptDelay: 4000, quirks: { bySelf: 0 } });
+    sent.sched.advance(3900);
+    expect([stage(sent), side(sent)]).toEqual(['native', 'none']);
+    sent.sched.advance(200);
+    expect([stage(sent), side(sent)]).toEqual(['native', 'wide']);
+    sent.dispose();
+  });
+
+  it('brings the bundle that is clicked on screen, with the keys in its list', () => {
+    const w = up(MAILS);
+    click(w, bundleRow(w, WORK).querySelector('.name')!);
+    expect(panel(w)).toBe('Inbox:6 [Work:3] News:2 None:1');
+    expect(shown(w)).toBe('6 4 1');
+    expect(cursorAt(w)).toBe('6');
+    expect(header(w)).toBe('Work, 1 new');
+    expect(panelHasKeys(w)).toBe(false);
+    key(w, 'j');
+    expect(cursorAt(w)).toBe('4');
+    // With the keys in the panel too: a click leaves them with the list of the bundle it brought.
+    key(w, 'ArrowLeft');
+    expect([panelHasKeys(w), keysOn(w)]).toEqual([true, [WORK]]);
+    click(w, bundleRow(w, NEWS));
+    expect(panel(w)).toBe('Inbox:6 Work:3 [News:2] None:1');
+    expect([panelHasKeys(w), keysOn(w)]).toEqual([false, []]);
+    key(w, 'j');
+    expect(cursorAt(w)).toBe('2');
+    // Back to the whole inbox by its entry: the cursor is on its first row.
+    click(w, bundleRow(w, 'inbox'));
+    expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
+    expect(shown(w)).toBe('6 5 4 3 2 1');
+    expect(cursorAt(w)).toBe('6');
+    w.dispose();
+  });
+
+  it('takes the keys with the left arrow: down and up, j and k, Home and End change the bundle on screen, and Gmail hears none of it', () => {
+    const w = up(MAILS);
+    expect(key(w, 'ArrowLeft')).toBe(false);
+    expect(panelHasKeys(w)).toBe(true);
+    expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
+    expect(bundleRow(w, 'inbox').className).toBe('bun home on cur unread');
+    expect(keysOn(w)).toEqual(['inbox']);
+    expect(key(w, 'ArrowDown')).toBe(false);
+    expect(panel(w)).toBe('Inbox:6 [Work:3] News:2 None:1');
+    expect(keysOn(w)).toEqual([WORK]);
+    expect(shown(w)).toBe('6 4 1');
+    expect(header(w)).toBe('Work, 1 new');
+    expect(key(w, 'j')).toBe(false);
+    expect(panel(w)).toBe('Inbox:6 Work:3 [News:2] None:1');
+    expect(shown(w)).toBe('5 2');
+    expect(header(w)).toBe('News');
+    expect(key(w, 'k')).toBe(false);
+    expect(key(w, 'ArrowUp')).toBe(false);
+    expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
+    // At the ends nothing moves.
+    key(w, 'ArrowUp');
+    expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
+    expect(key(w, 'End')).toBe(false);
+    expect(panel(w)).toBe('Inbox:6 Work:3 News:2 [None:1]');
+    expect(shown(w)).toBe('3');
+    key(w, 'ArrowDown');
+    expect(panel(w)).toBe('Inbox:6 Work:3 News:2 [None:1]');
+    expect(key(w, 'Home')).toBe(false);
+    expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
+    expect(panelHasKeys(w)).toBe(true);
+    // Nothing was opened, and Gmail was asked nothing.
+    expect(w.app.core.view.open).toBeNull();
+    expect(w.gmail.opened).toBeNull();
+    w.dispose();
+  });
+
+  it('hands the keys back to the list with the right arrow, Enter or Esc: there they move the cursor again', () => {
+    for (const back of ['ArrowRight', 'Enter', 'Escape']) {
+      const w = up(MAILS);
+      key(w, 'ArrowLeft');
+      key(w, 'ArrowDown');
+      expect(key(w, back), back).toBe(false);
+      expect(panelHasKeys(w), back).toBe(false);
+      expect(panel(w), back).toBe('Inbox:6 [Work:3] News:2 None:1');
+      // Nothing was opened by it.
+      expect(w.app.core.view.open, back).toBeNull();
+      expect(cursorAt(w), back).toBe('6');
+      key(w, 'ArrowDown');
+      expect(cursorAt(w), back).toBe('4');
+      expect(panel(w), back).toBe('Inbox:6 [Work:3] News:2 None:1');
+      w.dispose();
+    }
+  });
+
+  it("with the keys in the panel, the keys Gmail's list would act on stop there, and the few that have nothing to do with a list go on", () => {
+    const w = up(MAILS);
+    key(w, 'ArrowLeft');
+    for (const k of ['e', 'x', '#', 'o', 'ArrowLeft', 'Delete', 's']) expect(key(w, k), k).toBe(false);
+    expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
+    expect(panelHasKeys(w)).toBe(true);
+    for (const k of ['/', 'c', '?']) expect(key(w, k), k).toBe(true);
+    // Keys held with Ctrl are the browser's, as in the list.
+    expect(key(w, 'j', { ctrlKey: true })).toBe(true);
+    expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
+    // A click on a row of the list takes the keys back to the list.
+    click(w, ours(w)[1]!.querySelector('.bog')!);
+    expect(panelHasKeys(w)).toBe(false);
+    w.dispose();
+  });
+
+  it('closes the email that is up when a bundle is clicked, as the keys would: the tab gets no step more for it', () => {
+    const w = up(MAILS);
+    const [at, steps] = [w.gmail.step, w.gmail.history.length];
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect([stage(w), w.gmail.step, w.gmail.history.length]).toEqual(['read', at + 1, steps + 1]);
+    click(w, bundleRow(w, NEWS));
+    // Our list is back at once, with that bundle.
+    expect(stage(w)).toBe('list');
+    expect(panel(w)).toBe('Inbox:6 Work:3 [News:2] None:1');
+    expect(shown(w)).toBe('5 2');
+    w.sched.advance(5000);
+    // Gmail was taken back to its list the way it is when an email is closed: the email's step is the list's now.
+    expect([w.gmail.opened, w.gmail.address, w.gmail.step, w.gmail.history.map((h) => h.hash)]).toEqual([null, 'inbox', at + 1, ['inbox', 'inbox']]);
+    expect(stage(w)).toBe('list');
+    expect(shown(w)).toBe('5 2');
+    w.dispose();
+  });
+
+  it('with an email up the left arrow closes it first, and only then goes to the panel', () => {
+    const w = up(MAILS);
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect(stage(w)).toBe('read');
+    // Beside the email alone the panel stays as it is, the inbox still marked.
+    expect(side(w)).toBe('wide');
+    expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
+    key(w, 'ArrowLeft');
+    expect(stage(w)).toBe('list');
+    expect(panelHasKeys(w)).toBe(false);
+    w.sched.advance(3000);
+    key(w, 'ArrowLeft');
+    expect(panelHasKeys(w)).toBe(true);
+    w.dispose();
+  });
+
+  it('folds to its rail while an email is read beside the list, and is wide again the moment it is closed', () => {
+    const w = up(MAILS, { split: true });
+    click(w, bundleRow(w, WORK));
+    expect([stage(w), side(w)]).toEqual(['list', 'wide']);
+    key(w, 'Enter');
+    // Until the email is up nothing moves.
+    expect([stage(w), side(w)]).toEqual(['list', 'wide']);
+    w.sched.advance(3000);
+    expect([stage(w), side(w)]).toEqual(['read-split', 'rail']);
+    // On the rail: a mark per bundle, the one on screen marked.
+    expect(panel(w)).toBe('Inbox [Work] News None');
+    expect(bundleRows(w).map((r) => r.firstElementChild!.getAttribute('class'))).toEqual(['home-ic', 'mark sq', 'mark dash', 'mark dash']);
+    expect(header(w)).toBe('Work');
+    key(w, 'j');
+    w.sched.advance(3000);
+    expect([stage(w), side(w)]).toEqual(['read-split', 'rail']);
+    key(w, 'Escape');
+    expect([stage(w), side(w)]).toEqual(['list', 'wide']);
+    expect(panel(w)).toBe('Inbox:6 [Work:3] News:2 None:1');
+    w.dispose();
+  });
+
+  it('stays wide beside the email when the user turned the folding off, and is the rail everywhere when the user folded it', () => {
+    const wide = up(MAILS, { split: true, prefs: { autoCollapse: false } });
+    key(wide, 'Enter');
+    wide.sched.advance(3000);
+    expect([stage(wide), side(wide)]).toEqual(['read-split', 'wide']);
+    wide.dispose();
+    const w = up(MAILS, { split: true, prefs: { collapsed: true, autoCollapse: false } });
+    expect([stage(w), side(w)]).toEqual(['list', 'rail']);
+    expect(panel(w)).toBe('[Inbox] Work News None');
+    // The keys work on the rail as in the wide panel.
+    key(w, 'ArrowLeft');
+    key(w, 'ArrowDown');
+    expect(panel(w)).toBe('Inbox [Work] News None');
+    expect(panelHasKeys(w)).toBe(true);
+    key(w, 'ArrowRight');
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect([stage(w), side(w)]).toEqual(['read-split', 'rail']);
+    w.gmail.visit('sent');
+    w.sched.advance(5000);
+    expect([stage(w), side(w)]).toEqual(['native', 'rail']);
+    // Unfolded on the options page, or in another tab: followed at once.
+    w.kept.setPrefs({ collapsed: false });
+    w.sched.advance(10);
+    expect(side(w)).toBe('wide');
+    // Drawn as it stands: wide again, each bundle with its count (and none marked beside Gmail's own view).
+    expect(panel(w)).toBe('Inbox:6 Work:3 News:2 None:1');
+    w.kept.setPrefs({ collapsed: true });
+    w.sched.advance(10);
+    expect([side(w), panel(w)]).toEqual(['rail', 'Inbox Work News None']);
+    w.dispose();
+  });
+
+  it('is as wide as the user set it, also when that changes while the tab is open', () => {
+    const w = up(MAILS, { prefs: { width: 300 } });
+    const width = () => doc(w).documentElement.style.getPropertyValue('--tidings-panel-w');
+    expect(width()).toBe('300px');
+    w.kept.setPrefs({ width: 240 });
+    w.sched.advance(10);
+    expect(width()).toBe('240px');
+    w.dispose();
+  });
+
+  it("stays beside a view of Gmail's own with no bundle marked, and a click on a bundle there sends Gmail to its inbox", () => {
+    const w = up(MAILS);
+    // (The keys were with the panel when the user went there.)
+    key(w, 'ArrowLeft');
+    expect([panelHasKeys(w), keysOn(w)]).toEqual([true, ['inbox']]);
+    w.gmail.visit('sent');
+    // From the first moment Gmail's own view is on show, nothing in the panel is marked: no bundle, no keys.
+    let moments = 0;
+    for (let ms = 0; ms < 5000; ms += 10) {
+      w.sched.advance(10);
+      if (stage(w) !== 'native') continue;
+      moments++;
+      expect([panel(w), panelHasKeys(w), keysOn(w)], `${ms} ms on`).toEqual(['Inbox:6 Work:3 News:2 None:1', false, []]);
+    }
+    expect(moments).toBeGreaterThan(400);
+    expect([stage(w), side(w)]).toEqual(['native', 'wide']);
+    expect(panel(w)).toBe('Inbox:6 Work:3 News:2 None:1');
+    // Gmail's own keys are Gmail's there: the panel takes none.
+    expect(key(w, 'ArrowLeft')).toBe(true);
+    expect(panelHasKeys(w)).toBe(false);
+    click(w, bundleRow(w, NEWS));
+    // Our list is there at once with that bundle, Gmail still on its way to its inbox.
+    expect(w.gmail.address).toBe('inbox');
+    expect(stage(w)).toBe('list');
+    expect(panel(w)).toBe('Inbox:6 Work:3 [News:2] None:1');
+    expect(shown(w)).toBe('5 2');
+    expect(header(w)).toBe('News');
+    w.sched.advance(5000);
+    expect(w.gmail.onShow).toBe('home');
+    expect(stage(w)).toBe('list');
+    expect(shown(w)).toBe('5 2');
+    // On the inbox already: a click sends Gmail nowhere.
+    const steps = w.gmail.history.length;
+    click(w, bundleRow(w, WORK));
+    expect(w.gmail.history.length).toBe(steps);
+    expect(shown(w)).toBe('6 4 1');
+    w.dispose();
+  });
+
+  it('leaves Gmail where it is when a bundle is clicked while Gmail is on its inbox, also on a further page of it', () => {
+    const w = up(MAILS, { page: 2 });
+    expect(shown(w)).toBe('6 5 4 3 2 1');
+    // The inbox is read anew, page by page, under our list.
+    w.app.runner.refresh();
+    let paged = false;
+    for (let ms = 0; ms < 20_000 && !paged; ms += 10) {
+      w.sched.advance(10);
+      paged = /^inbox\/p\d/.test(w.gmail.address);
+    }
+    expect(paged).toBe(true);
+    const [at, step, steps] = [w.gmail.address, w.gmail.step, w.gmail.history.length];
+    click(w, bundleRow(w, WORK));
+    expect([w.gmail.address, w.gmail.step, w.gmail.history.length]).toEqual([at, step, steps]);
+    expect(shown(w)).toBe('6 4 1');
+    w.sched.advance(20_000);
+    // The reading went on undisturbed: the inbox is whole, the bundle on screen.
+    expect(w.app.core.rows('inbox').length).toBe(6);
+    expect(panel(w)).toBe('Inbox:6 [Work:3] News:2 None:1');
+    expect(shown(w)).toBe('6 4 1');
+    w.dispose();
+  });
+
+  it('is there in a tab opened on something else of Gmail\'s, and stays while Gmail is on its way to the inbox it was sent to', () => {
+    const w = appWorld(MAILS, { at: 'sent', quirks: { bySelf: 0 } });
+    w.sched.advance(10_000);
+    expect([stage(w), side(w)]).toEqual(['native', 'wide']);
+    // Nothing is known of the inbox yet: the panel has its first entry alone, with no count.
+    expect(panel(w)).toBe('Inbox:');
+    click(w, bundleRow(w, 'inbox'));
+    expect(w.gmail.address).toBe('inbox');
+    const seen: string[] = [];
+    for (let ms = 0; ms < 10_000; ms += 10) {
+      const now = `${stage(w)} ${side(w)}`;
+      if (seen[seen.length - 1] !== now) seen.push(now);
+      w.sched.advance(10);
+    }
+    // Gmail's own list never shows on the way, and the panel is never taken away.
+    expect(seen).toEqual(['boot wide', 'list wide']);
+    expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
+    expect(shown(w)).toBe('6 5 4 3 2 1');
+    w.dispose();
+  });
+
+  it("is not there while Gmail's page is not as the engine knows it", () => {
+    const w = up(MAILS);
+    const group = column(w).querySelector<HTMLElement>('.G-Ni')!;
+    group.style.display = 'none';
+    w.app.runner.refresh();
+    w.sched.advance(2000);
+    expect(w.app.engine.broken).toBe(true);
+    expect([stage(w), side(w)]).toEqual(['native', 'none']);
+    group.style.display = '';
+    w.gmail.catchUp();
+    w.sched.advance(5000);
+    expect([stage(w), side(w)]).toEqual(['list', 'wide']);
+    w.dispose();
+  });
+
+  it('follows the mail: counts move, a bundle with nothing left goes, a new label comes in, and the bundles stay in their order meanwhile', () => {
+    const w = up(MAILS);
+    // News gets unread mail and Work none: by the counts News would stand first now.
+    w.gmail.elsewhere(t(6), { type: 'read', on: true });
+    w.gmail.arrive(lm(7, ['News']));
+    w.gmail.catchUp();
+    w.sched.advance(2000);
+    expect(panel(w)).toBe('[Inbox:7] Work:3 News:3 None:1');
+    expect(header(w)).toBe('Inbox, 2 new');
+    expect(panelRoot(w).querySelector('.sum')!.textContent).toBe('2 unread in 7');
+    // A label not seen before comes in after the bundles that were there.
+    w.gmail.arrive(lm(8, ['Pay']));
+    w.gmail.elsewhere(t(3), { type: 'archive' });
+    w.gmail.catchUp();
+    w.sched.advance(2000);
+    expect(panel(w)).toBe('[Inbox:7] Work:3 News:3 Pay:1');
+    w.dispose();
+  });
+
+  it('goes on to the next bundle when the last mail of the one on screen leaves: the one below, else the nearest above, else the inbox', () => {
+    const w = up(MAILS);
+    click(w, bundleRow(w, NEWS));
+    expect(shown(w)).toBe('5 2');
+    w.gmail.elsewhere(t(5), { type: 'archive' });
+    w.gmail.elsewhere(t(2), { type: 'archive' });
+    w.gmail.catchUp();
+    w.sched.advance(2000);
+    // Below News: the mail with no label.
+    expect(panel(w)).toBe('Inbox:4 Work:3 [None:1]');
+    expect(shown(w)).toBe('3');
+    expect(cursorAt(w)).toBe('3');
+    expect(header(w)).toBe('No label, 1 new');
+    // Nothing below that: the nearest above.
+    w.gmail.elsewhere(t(3), { type: 'archive' });
+    w.gmail.catchUp();
+    w.sched.advance(2000);
+    expect(panel(w)).toBe('Inbox:3 [Work:3]');
+    expect(shown(w)).toBe('6 4 1');
+    // And with no bundle left, the inbox, which is Gmail's own empty list by then.
+    for (const n of [6, 4, 1]) w.gmail.elsewhere(t(n), { type: 'archive' });
+    w.gmail.catchUp();
+    w.sched.advance(2000);
+    expect(w.app.core.view.key).toBe('inbox');
+    expect(stage(w)).toBe('native');
+    expect(panel(w)).toBe('Inbox:');
+    w.dispose();
+  });
+
+  it('follows what the user set about the bundles: pinned ones first with a line after them, hidden ones not at all', () => {
+    const w = up(MAILS, { settings: { pinned: ['News'] } });
+    expect(panel(w)).toBe('[Inbox:6] - News:2 - Work:3 None:1');
+    w.kept.set(settingsKey(ACCOUNT), { pinned: ['News'], hidden: ['Work'], showNoLabel: false });
+    w.sched.advance(10);
+    expect(panel(w)).toBe('[Inbox:6] - News:2');
+    // A pinned bundle is listed with nothing in it, with a tick for its count.
+    w.gmail.elsewhere(t(5), { type: 'archive' });
+    w.gmail.elsewhere(t(2), { type: 'archive' });
+    w.gmail.catchUp();
+    w.sched.advance(2000);
+    expect(panel(w)).toBe('[Inbox:4] - News:✓');
+    // On screen it is an empty list under its header: nothing to go on to from one that was empty when it was shown.
+    click(w, bundleRow(w, NEWS));
+    expect(panel(w)).toBe('Inbox:4 - [News:✓]');
+    expect(shown(w)).toBe('');
+    expect(header(w)).toBe('News, All clear');
+    expect(stage(w)).toBe('list');
+    w.dispose();
+  });
+
+  it('names the bundle on screen in the header also when the panel does not list it any more', () => {
+    const w = up(MAILS, { settings: { pinned: ['Team/Ops', 'Solo'] } });
+    const title = (): string | null => doc(w).getElementById(HOST_ID)!.querySelector('.tidings-head')!.shadowRoot!.querySelector('h1')!.getAttribute('title');
+    click(w, bundleRow(w, 'label:Team/Ops'));
+    expect([header(w), title()]).toEqual(['Ops, All clear', 'Team/Ops']);
+    // Unpinned: with nothing in it, it is no entry of the panel any more, and still the screen the user is on.
+    w.kept.set(settingsKey(ACCOUNT), { pinned: ['Solo'] });
+    w.sched.advance(10);
+    expect(panel(w)).toBe('Inbox:6 - Solo:✓ - Work:3 News:2 None:1');
+    expect([header(w), title()]).toEqual(['Ops, All clear', 'Team/Ops']);
+    // A label that is not nested is named whole.
+    click(w, bundleRow(w, 'label:Solo'));
+    w.kept.set(settingsKey(ACCOUNT), {});
+    w.sched.advance(10);
+    expect(panel(w)).toBe('Inbox:6 Work:3 News:2 None:1');
+    expect([header(w), title()]).toEqual(['Solo, All clear', 'Solo']);
+    // From there the keys in the panel start at its first entry.
+    key(w, 'ArrowLeft');
+    key(w, 'ArrowDown');
+    expect(panel(w)).toBe('Inbox:6 [Work:3] News:2 None:1');
+    w.dispose();
+  });
+
+  it("takes Gmail's dark colours with Gmail's card, and is drawn where Gmail's style sheets do not reach", () => {
+    const w = up(MAILS);
+    const panelHost = doc(w).getElementById(PANEL_ID)!;
+    const head = host(w).querySelector<HTMLElement>('.tidings-head')!;
+    expect([panelHost.getAttribute('data-theme'), head.getAttribute('data-theme')]).toEqual(['light', 'light']);
+    // Nothing of the panel or the header is in the page's own tree.
+    expect(panelHost.children.length).toBe(0);
+    expect(head.children.length).toBe(0);
+    // Gmail in a dark theme, and its list drawn in the split layout from now on (the scene plays Gmail here): our frame is made anew after it.
+    const home = w.app.engine.homeView()!;
+    column(w).querySelector<HTMLElement>('.aeF')!.style.backgroundColor = 'rgb(32, 33, 36)';
+    home.querySelector('.Nr')!.className = 'Nr UI Nm vy';
+    home.querySelector<HTMLElement>('.Nu.tf')!.style.flexGrow = '45';
+    const pane = doc(w).createElement('div');
+    pane.className = 'Nu S3 aZ6';
+    pane.style.flexGrow = '55';
+    home.querySelector('.Nr')!.append(pane);
+    w.wake();
+    expect([panelHost.getAttribute('data-theme'), head.getAttribute('data-theme')]).toEqual(['dark', 'dark']);
+    w.dispose();
   });
 });
 

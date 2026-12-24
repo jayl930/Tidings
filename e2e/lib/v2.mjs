@@ -145,6 +145,8 @@ export const sight = (page) =>
       rows: rows.map(id),
       cursor: rows.filter((r) => r.classList.contains('btb')).map(id),
       unread: rows.filter((r) => r.classList.contains('zE')).map(id),
+      // The panel of bundles: there or not, and how (wide, rail).
+      panel: document.documentElement.getAttribute('data-tidings-panel'),
       // Our list and Gmail's column: how wide each stands on the page, and where.
       list: width(host),
       column: width(column),
@@ -170,9 +172,18 @@ export const boxes = (page) =>
     const q = (s) => document.querySelector(s);
     const main = q('div[role="main"]');
     const ours = document.getElementById('tidings-list');
+    const side = document.getElementById('tidings-panel');
     const card = q('div.nH.bkK > div.nH');
     return {
       row: box(q('div.aqk')),
+      menu: box(q('div.aeN')),
+      // The panel of bundles: whether it is there and how (wide, rail), where it stands, its corners.
+      panelWord: document.documentElement.getAttribute('data-tidings-panel'),
+      panel: box(side),
+      panelCorners: side ? getComputedStyle(side).borderRadius : null,
+      // The header of our list, and the band under it.
+      head: box(ours?.querySelector(':scope > .tidings-head')),
+      band: box(ours?.querySelector(':scope > .tidings-band')),
       column: box(q('div.nH.bkK')),
       card: box(card),
       // The corners of the card on its left side.
@@ -193,6 +204,70 @@ export const boxes = (page) =>
       over: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight) - innerHeight,
     };
   });
+
+/**
+ * The panel of bundles as the user sees it: how it stands (wide, rail, null when it is not there), whether
+ * it shows the keys' mark, what its footer says, and its entries from the top: each with its key, its name,
+ * its count and whether it shows something new (the wide panel only), whether it is the one on screen (`on`)
+ * and the one the keys are on (`cur`), and where it stands. `lines`: where the lines between the groups stand.
+ */
+export const panel = (page) =>
+  page.evaluate(() => {
+    const box = (el) => {
+      const r = el?.getBoundingClientRect();
+      return r && (r.width || r.height) ? [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10) : null;
+    };
+    const root = document.getElementById('tidings-panel')?.shadowRoot;
+    const aside = root?.querySelector('aside');
+    return {
+      word: document.documentElement.getAttribute('data-tidings-panel'),
+      focused: !!aside?.classList.contains('focused'),
+      head: box(root?.querySelector('.head')),
+      title: root?.querySelector('.head .title')?.textContent ?? null,
+      list: box(root?.querySelector('.list')),
+      foot: box(root?.querySelector('.foot')),
+      sum: root?.querySelector('.foot .sum')?.textContent ?? null,
+      lines: [...(root?.querySelectorAll('.sep') ?? [])].map(box),
+      rows: [...(root?.querySelectorAll('[data-key]') ?? [])].map((r) => ({
+        key: r.getAttribute('data-key'),
+        name: r.querySelector('.name')?.textContent ?? null,
+        count: r.querySelector('.c')?.textContent ?? null,
+        fresh: !!r.querySelector('.new'),
+        on: r.classList.contains('on'),
+        cur: r.classList.contains('cur'),
+        done: r.classList.contains('done'),
+        // Its mark: the house, a square in its colour, or (on the rail) a short line.
+        mark: r.querySelector('.home-ic') ? 'house' : r.querySelector('.mark.dash') ? 'line' : 'square',
+        color: r.querySelector('.sq') ? getComputedStyle(r.querySelector('.sq')).backgroundColor : null,
+        box: box(r),
+      })),
+    };
+  });
+
+/** The header above our list: where it stands, the name it says, what it says is new, and whether it shows the house. */
+export const header = (page) =>
+  page.evaluate(() => {
+    const host = document.querySelector('#tidings-list > .tidings-head');
+    const root = host?.shadowRoot;
+    const r = host?.getBoundingClientRect();
+    return {
+      box: r && (r.width || r.height) ? [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10) : null,
+      name: root?.querySelector('h1')?.textContent ?? null,
+      fresh: root?.querySelector('.bh-new')?.textContent ?? null,
+      home: !!root?.querySelector('.bh-home'),
+    };
+  });
+
+/** A click on the bundle `key` in the panel, with the mouse, in the middle of its row. */
+export async function clickBundle(page, key) {
+  const at = await page.evaluate((k) => {
+    const row = [...(document.getElementById('tidings-panel')?.shadowRoot?.querySelectorAll('[data-key]') ?? [])].find((r) => r.getAttribute('data-key') === k);
+    const r = row?.getBoundingClientRect();
+    return r ? [r.left + r.width / 2, r.top + r.height / 2] : null;
+  }, key);
+  if (!at) throw new Error(`the panel has no bundle ${key}`);
+  await page.mouse.click(at[0], at[1]);
+}
 
 /** Waits until the page stands as `test` (run in the page, handed `arg`) says. */
 export const until = (page, test, arg, ms = 15_000) => page.waitForFunction(test, arg, { timeout: ms, polling: 20 });

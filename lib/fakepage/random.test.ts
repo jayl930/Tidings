@@ -12,7 +12,9 @@
  * for a Gmail without habits).
  */
 import { describe, expect, it } from 'vitest';
+import { PANEL, PANEL_ID } from '../engine/column';
 import { run, type Profile } from '../sim/randomRun';
+import { KEY } from '../widgets/panel';
 import { ALL_QUIRKS, NO_QUIRKS, type Quirks } from './page';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
 import type { TestPage } from './testPage';
@@ -44,6 +46,7 @@ const page = (quirks: Quirks): Profile => ({
   id: (n) => 'thread-f:' + (1000 + n),
   // Every other run has Gmail in its split layout: our list then stands beside the email, and in half of those
   // the user keeps the empty pane beside the list to begin with. One in five is a tab opened with no address at all.
+  // One in three has the panel never folding beside an email, one in seven has it folded by hand to begin with.
   make: (mails, o) =>
     pageWorld(mails, {
       seed: o.seed,
@@ -53,9 +56,16 @@ const page = (quirks: Quirks): Profile => ({
       before: o.before,
       screen: true,
       split: o.seed % 4 >= 2,
-      prefs: { hideEmptyPane: o.seed % 4 !== 3 },
+      prefs: { hideEmptyPane: o.seed % 4 !== 3, autoCollapse: o.seed % 3 !== 0, collapsed: o.seed % 7 === 3 },
       at: o.seed % 5 === 0 ? '' : undefined,
     }),
+  // A click on the bundle's row in the panel, as the page has it. (Where the panel is not there, the core is told.)
+  pick(w, key) {
+    const doc = (w.gmail as TestPage).doc;
+    const row = doc.documentElement.hasAttribute(PANEL) ? [...(doc.getElementById(PANEL_ID)?.shadowRoot?.querySelectorAll(`[${KEY}]`) ?? [])].find((r) => r.getAttribute(KEY) === key) : undefined;
+    if (!row) return w.core.show(key, 'list');
+    row.dispatchEvent(new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
+  },
   check(w) {
     const gmail = w.gmail as TestPage;
     screenRules(w as PageWorld);
@@ -70,7 +80,8 @@ const page = (quirks: Quirks): Profile => ({
   atRest: (w) => screenAtRest(w as PageWorld),
   /**
    * The user goes somewhere else in Gmail (another list, the settings), or comes back to the inbox, or comes
-   * back to the tab, or sets the empty pane beside the list the other way (on the options page, or in another tab).
+   * back to the tab, or sets the empty pane beside the list the other way, or folds or unfolds the panel (on the
+   * options page, or in another tab).
    */
   extra(w, dice) {
     const gmail = w.gmail as TestPage;
@@ -84,6 +95,11 @@ const page = (quirks: Quirks): Profile => ({
       pw.prefs = { ...pw.prefs, hideEmptyPane: !pw.prefs.hideEmptyPane };
       pw.screen?.update();
       return `the user sets the empty pane beside the list to ${pw.prefs.hideEmptyPane ? 'hidden' : 'kept'}`;
+    }
+    if (roll < 0.5) {
+      pw.prefs = { ...pw.prefs, collapsed: !pw.prefs.collapsed };
+      pw.screen?.update();
+      return `the user ${pw.prefs.collapsed ? 'folds' : 'unfolds'} the panel`;
     }
     const away = !atInbox(gmail.address);
     const to = away ? 'inbox' : AWAY[Math.floor(dice() * AWAY.length)]!;

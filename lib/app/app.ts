@@ -24,6 +24,7 @@ import { stageOf } from '../engine/column';
 import { accountOf, accountSlot } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
+import { Around } from '../screen/around';
 import { installKeys, type KeyMode } from '../screen/keys';
 import { List } from '../screen/list';
 import { Stage } from '../screen/stage';
@@ -88,7 +89,8 @@ export const ACCOUNT_ASK_MS = 250;
 export const unreadIn = (title: string): string => /\(([\d.,\s]+)\)/.exec(title)?.[1]?.replace(/\D/g, '') ?? '';
 
 /**
- * Our screen on Gmail's page: our own list, what is on show, the keys. It
+ * Our screen on Gmail's page: our own list, the panel of bundles and the
+ * header around it, what is on show, the keys. It
  * is one computation from how things stand, made again after anything
  * changed: in the core, in what the engine saw of Gmail's page, in
  * Gmail's address. Whoever hands the engine's words to the runner does so
@@ -106,6 +108,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
   /** Something our list is drawn from changed since it was last drawn: the core, or what the engine read of Gmail's rows. */
   let stale = true;
   const list = new List(core, engine);
+  const around = new Around(core, engine);
+  /** What the panel and the header were last drawn for, apart from the core: what is on show, the rail, the theme. */
+  let drawn = '';
   const stage = new Stage(
     doc,
     core,
@@ -121,7 +126,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
       list.into(frame);
       stale = true;
     },
-    { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane },
+    { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane, panel: () => setup.prefs() },
   );
   const update = (): void => {
     if (!on) return;
@@ -131,7 +136,14 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
     }
     // (The row the user is on stays where it stands when the rows change their shape.)
     const at = core.view.open ?? core.view.cursor;
-    stage.update(at === null ? null : list.rowOf(at));
+    const mode = stage.update(at === null ? null : list.rowOf(at));
+    const places = stage.places;
+    const fresh = !!places && around.into(places);
+    const look = `${mode}|${stage.rail}|${stage.dark}`;
+    if (stale || fresh || look !== drawn) {
+      drawn = look;
+      around.render(mode, stage.rail, stage.dark);
+    }
     if (!stale) return;
     stale = false;
     list.render();
@@ -145,7 +157,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
   const keyMode = (): KeyMode => {
     update();
     const s = stageOf(doc);
-    if (s === 'list' || s === 'list-split') return core.view.open === null ? 'list' : 'coming';
+    if (s === 'list' || s === 'list-split') return core.view.open !== null ? 'coming' : core.view.zone === 'panel' ? 'panel' : 'list';
     if (s !== 'read' && s !== 'read-split') return 'off';
     // Gmail's own keys are about the email in its reader: they get through only while that is the email being
     // read and Gmail is not on its way to another.
@@ -174,6 +186,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
       engine.onLook = null;
       for (const s of stops.splice(0)) s();
       list.stop();
+      around.stop();
       stage.stop();
     },
   };
