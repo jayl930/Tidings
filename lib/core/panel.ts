@@ -6,7 +6,7 @@
  * the panel's count and the list it opens always agree.
  */
 import type { Grouping } from './bundles';
-import { labelView, NO_LABEL, type Facts, type ViewKey } from './types';
+import { INBOX, labelView, NO_LABEL, type Facts, type ViewKey } from './types';
 
 /** The settings that decide what the panel lists. */
 export interface PanelSettings extends Grouping {
@@ -24,7 +24,8 @@ export const DEFAULT_PANEL: PanelSettings = { hidden: [], nested: 'leaf', pinned
 export interface BundleInfo {
   /** The key of its screen. */
   key: ViewKey;
-  kind: 'label' | 'nolabel';
+  /** 'inbox': not a bundle, the whole inbox, which the panel lists first. */
+  kind: 'inbox' | 'label' | 'nolabel';
   /** The full label path, for a label's bundle. */
   label?: string;
   /** What the panel calls it: the last part of the path. */
@@ -134,4 +135,33 @@ export function keepOrder(held: readonly ViewKey[] | null, live: readonly Bundle
   const rest = live.filter((b) => !sortable(b));
   rest.splice(first, 0, ...out);
   return rest;
+}
+
+/**
+ * The whole inbox, as the panel's first entry: every conversation in it,
+ * whatever its labels. It is never "done": with nothing in it, it shows no
+ * count.
+ */
+export function inboxEntry(rows: readonly Facts[]): BundleInfo {
+  return { key: INBOX, kind: 'inbox', name: 'Inbox', total: rows.length, unread: rows.filter((r) => r.unread).length, color: '', pinned: false, done: false };
+}
+
+/**
+ * Where the screen goes when the bundle `key` has nothing left: to the
+ * first bundle below it that has something left, else to the nearest such
+ * one above it, else to the whole inbox. `order`: the panel's keys as they
+ * stood while the bundle was still among them; `live`: the bundles as they
+ * are now. (The rule the structure in use has: at the bottom of the panel
+ * the screen went to the top, and the bundle just above was wanted,
+ * decided 2026-12-17.)
+ */
+export function nextOf(order: readonly ViewKey[], key: ViewKey, live: readonly BundleInfo[]): ViewKey {
+  const i = order.indexOf(key);
+  const onward = [...order.slice(i + 1), ...order.slice(0, Math.max(i, 0)).reverse()];
+  const now = new Map(live.map((b) => [b.key, b]));
+  for (const k of onward) {
+    const b = now.get(k);
+    if (b && b.kind !== 'inbox' && !b.done && b.total > 0) return k;
+  }
+  return INBOX;
 }

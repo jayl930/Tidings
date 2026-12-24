@@ -2,22 +2,42 @@
  * The one door to the core. The screen reads from it and sends the user's
  * intents in; the runner sends in what Gmail shows. Every change goes
  * through `change`, so the cursor, the ticks and the open email always
- * agree with the list on screen.
+ * agree with the list on screen, and the list on screen is one the panel
+ * can lead back to.
  */
-import { inView, type Grouping } from './bundles';
+import { inView } from './bundles';
 import { Commands } from './commands';
 import { Mail } from './mail';
-import { settle, targetsOf, type View } from './view';
+import { bundlesOf, inboxEntry, keepOrder, nextOf, orderOf, type BundleInfo, type PanelSettings } from './panel';
+import { settle, targetsOf, type View, type Zone } from './view';
 import { INBOX, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
 export class Core {
   readonly mail: Mail;
   readonly commands: Commands;
-  readonly view: View = { key: INBOX, cursor: null, picked: [], open: null };
+  readonly view: View = { key: INBOX, cursor: null, picked: [], open: null, zone: 'list' };
   private watchers = new Set<() => void>();
+  /**
+   * The order the panel keeps its bundles in while the counts change (see
+   * keepOrder). None until the inbox was first read for the asking: until
+   * then the bundles stand as their counts have them.
+   */
+  private held: ViewKey[] | null = null;
+  /** The panel's order is set by the counts again when the inbox is next read for the asking. */
+  private sortDue = true;
+  /** The panel's entries as they stand, until the next change. */
+  private listed: readonly BundleInfo[] | null = null;
+  /**
+   * The list on screen and the panel's keys as they stood after the last
+   * change: what the next one is measured against. (Not asked for anew
+   * when it begins: a change of the settings has happened by then.)
+   */
+  private was: ThreadId[] = [];
+  private order: ViewKey[] = [INBOX];
 
-  constructor(grouping: () => Grouping) {
-    this.mail = new Mail((view, f) => inView(view, f, grouping()));
+  /** `settings`: what the user set about the bundles, as it is at the moment of asking. */
+  constructor(private settings: () => PanelSettings) {
+    this.mail = new Mail((view, f) => inView(view, f, settings()));
     this.commands = new Commands(this.mail);
   }
 
@@ -32,6 +52,18 @@ export class Core {
     return this.mail.shown(id);
   }
 
+  /**
+   * The panel's entries: the whole inbox, then the bundles, in the order
+   * the panel keeps them in. Each one's key is the key of its screen.
+   */
+  bundles(): readonly BundleInfo[] {
+    if (!this.listed) {
+      const rows = this.rows(INBOX).map((id) => this.facts(id)!);
+      this.listed = [inboxEntry(rows), ...keepOrder(this.held, bundlesOf(rows, this.settings()))];
+    }
+    return this.listed;
+  }
+
   /** The commands that could not be done since this was last asked, for the notice. */
   failures(): Command[] {
     return this.commands.failures.splice(0);
@@ -44,18 +76,55 @@ export class Core {
   }
 
   private change<T>(fn: () => T): T {
-    const before = this.rows();
+    const key = this.view.key;
+    const before = this.was;
     const out = fn();
-    settle(this.view, before, this.rows());
+    this.listed = null;
+    let rows = this.rows();
+    // The bundle on screen had something in it and has nothing left: the screen goes on to the next one (see
+    // nextOf), with no email up.
+    if (key !== INBOX && this.view.key === key && before.length && !rows.length) {
+      Object.assign(this.view, { key: nextOf(this.order, key, this.bundles()), cursor: null, picked: [], open: null });
+      rows = this.rows();
+    }
+    settle(this.view, before, rows);
+    this.was = rows;
+    this.order = this.bundles().map((b) => b.key);
     for (const w of this.watchers) w();
     return out;
   }
 
   // ---- the user ----
 
-  /** Another bundle on screen, the cursor on its first row. */
-  show(key: ViewKey): void {
-    this.change(() => Object.assign(this.view, { key, cursor: null, picked: [], open: null }));
+  /** Another bundle on screen, the cursor on its first row. `zone`: where the keys are from now on (where they were, when left out). */
+  show(key: ViewKey, zone: Zone = this.view.zone): void {
+    this.change(() => Object.assign(this.view, { key, cursor: null, picked: [], open: null, zone }));
+  }
+
+  /**
+   * The panel's entry `by` places down from the one on screen comes on
+   * screen (up when negative), the first or the last one at the ends. From
+   * a screen the panel does not list, the count starts at its first entry.
+   */
+  step(by: number): void {
+    this.change(() => {
+      const list = this.bundles();
+      const i = list.findIndex((b) => b.key === this.view.key);
+      const to = list[Math.max(0, Math.min(list.length - 1, Math.max(i, 0) + by))]!;
+      if (to.key !== this.view.key) Object.assign(this.view, { key: to.key, cursor: null, picked: [], open: null });
+    });
+  }
+
+  /**
+   * The keys go to the panel's bundles, or to the rows of the list. With
+   * them in the panel an email being read closes: the keys there change
+   * the bundle on screen, and the email would be left up from another one.
+   */
+  zone(to: Zone): void {
+    this.change(() => {
+      this.view.zone = to;
+      if (to === 'panel') this.view.open = null;
+    });
   }
 
   /** The cursor `by` rows down (up when negative). While an email is open, the one it lands on opens. */
@@ -63,6 +132,7 @@ export class Core {
     this.change(() => {
       const rows = this.rows();
       const v = this.view;
+      v.zone = 'list';
       if (!rows.length) return;
       const i = v.cursor === null ? -1 : rows.indexOf(v.cursor);
       v.cursor = rows[Math.max(0, Math.min(rows.length - 1, i + by))]!;
@@ -74,6 +144,7 @@ export class Core {
   point(id: ThreadId): void {
     this.change(() => {
       if (!this.rows().includes(id)) return;
+      this.view.zone = 'list';
       this.view.cursor = id;
       if (this.view.open !== null) this.view.open = id;
     });
@@ -84,6 +155,7 @@ export class Core {
     this.change(() => {
       const v = this.view;
       if (!this.rows().includes(id)) return;
+      v.zone = 'list';
       const has = v.picked.includes(id);
       if ((on ?? !has) === has) return;
       v.picked = has ? v.picked.filter((x) => x !== id) : [...v.picked, id];
@@ -98,6 +170,7 @@ export class Core {
   open(id: ThreadId | null = this.view.cursor): void {
     this.change(() => {
       if (id === null || !this.rows().includes(id)) return;
+      this.view.zone = 'list';
       this.view.cursor = id;
       this.view.open = id;
     });
@@ -136,8 +209,8 @@ export class Core {
 
   /**
    * The settings that decide what is a bundle changed: every list is as
-   * they say from now on, and the cursor, the ticks and the email being
-   * read go by the list on screen as it is now.
+   * they say from now on, and the cursor, the ticks, the email being read
+   * and the bundle on screen follow as they do when mail leaves a list.
    */
   regroup(): void {
     this.change(() => {});
@@ -145,9 +218,27 @@ export class Core {
 
   // ---- Gmail, through the runner ----
 
-  /** One of Gmail's lists, just loaded for the request made with `stamp` (see Mail.observe). */
-  loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean): void {
-    this.change(() => this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true)));
+  /**
+   * One of Gmail's lists, just loaded for the request made with `stamp`
+   * (see Mail.observe). `asked`: it is the answer to a read that was asked
+   * for. When that was the inbox, and it is due (the first time, and after
+   * `resort`), the panel's order is set by the counts as they are now, and
+   * kept from there: the counts change as the user reads and archives, and
+   * the bundles stay where they are.
+   */
+  loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, asked = false): void {
+    this.change(() => {
+      this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true));
+      if (list !== INBOX || !asked || !this.sortDue) return;
+      this.sortDue = false;
+      this.listed = null;
+      this.held = orderOf(bundlesOf(this.rows(INBOX).map((id) => this.facts(id)!), this.settings()));
+    });
+  }
+
+  /** The panel's order is set by the counts again when the inbox is next read for the asking (the user asked for a refresh). */
+  resort(): void {
+    this.sortDue = true;
   }
 
   /** The list Gmail has on show as it stands, loaded with `stamp` a while ago (see Mail.observe). */

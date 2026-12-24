@@ -68,7 +68,7 @@ export class Runner {
       this.busy = false;
       const looked = this.looking;
       this.looking = [];
-      this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete);
+      this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true);
       // What the inbox cannot show (the labels of mail that is no longer in it) is looked at next.
       if (ev.list === INBOX) this.look = cs.unproven();
       return this.core.update(() => {

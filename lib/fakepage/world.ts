@@ -7,6 +7,7 @@ import { startApp, startScreen, type App, type Screen } from '../app/app';
 import { DEFAULT_PREFS, PREFS_KEY, settingsKey, type Kept, type Prefs } from '../app/stored';
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
+import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
 import type { Port, PortEvent } from '../core/port';
 import { Runner } from '../core/runner';
 import { INBOX, type Facts } from '../core/types';
@@ -89,7 +90,8 @@ export interface PageWorldOptions {
   quirks?: Partial<Quirks>;
   /** Rows of the inbox on one page of Gmail's. All of them when left out. */
   page?: number;
-  grouping?: Grouping;
+  /** What is a bundle, and anything else the user set about the bundles. */
+  grouping?: Grouping & Partial<PanelSettings>;
   /** The address the tab is opened on. */
   at?: string;
   /** Runs before each request reaches the engine: where a test checks the rules at the door. */
@@ -112,7 +114,8 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
   }
-  const core = new Core(() => grouping);
+  const settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
+  const core = new Core(() => settings);
   const calls: Call[] = [];
   const said: PortEvent[] = [];
   /** When the read in flight was asked for. */
