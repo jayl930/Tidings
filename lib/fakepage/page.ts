@@ -595,10 +595,17 @@ export class FakePage implements Truth {
     return this.paged() ? all.slice((page - 1) * this.pageSize, page * this.pageSize) : page === 1 ? all : [];
   }
 
-  /** A list's view as Gmail makes it, without rows yet: its toolbar with Refresh, its count, the place of its table. */
+  /**
+   * A list's view as Gmail makes it, without rows yet: its toolbar with Refresh, its count, the place of its table.
+   *
+   * It carries a class (T1fcme) under which Gmail's style sheet leaves rows that are out of sight undrawn, counted
+   * by a guess of their height. A copy of the frame of Gmail's list was seen with it, and Gmail's own list on show
+   * without it (live, 2026-12-24); when Gmail's script puts it on and takes it off is not known. Here it stays on:
+   * the case in which a copy has to see to its rows itself.
+   */
   private listEl(): HTMLElement {
     const el = this.doc.createElement('div');
-    el.className = 'bGI nH oy8Mbf S4';
+    el.className = 'bGI nH oy8Mbf S4 T1fcme';
     el.innerHTML = `
       <div class="D E G-atb" gh="tm"><div class="nH aqK">
         <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF"><div class="G-Ni J-J5-Ji"><div class="T-I J-J5-Ji nu T-I-ax7 L3" role="button" act="20"><div class="asa"><div class="asf T-I-J3 J-J5-Ji"></div></div></div></div></div></div></div>
@@ -717,7 +724,12 @@ export class FakePage implements Truth {
     }
   }
 
-  /** One row, as Gmail writes it. */
+  /**
+   * One row, as Gmail writes it. A conversation with an attachment has it
+   * listed as a chip under the subject (.brd), which makes its row twice as
+   * high as the others where the rows are on one line (seen live,
+   * 2026-12-24).
+   */
   private paint(tr: HTMLElement, f: Facts): void {
     tr.className = `zA ${f.unread ? 'zE' : 'yO'}`;
     tr.setAttribute('role', 'row');
@@ -739,7 +751,7 @@ export class FakePage implements Truth {
       <td class="apU xY">${star}</td>
       <td class="WA xY"><div class="pG" aria-label="${f.important ? 'Important' : 'Not important'}"></div></td>
       <td class="yX xY"><div class="yW"><span class="bA4">${senders}</span></div></td>
-      <td class="a4W xY"><div class="xS"><div class="xT">${chips ? `<div class="yi">${chips}</div>` : ''}<div class="y6"><span class="bog"><span data-thread-id="#${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}"${f.unread ? ' class="bqe"' : ''}>${esc(f.subject)}</span></span></div><span class="y2"> - Text</span></div></div></td>
+      <td class="a4W xY"><div class="xS"><div class="xT">${chips ? `<div class="yi">${chips}</div>` : ''}<div class="y6"><span class="bog"><span data-thread-id="#${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}"${f.unread ? ' class="bqe"' : ''}>${esc(f.subject)}</span></span></div><span class="y2"> - Text</span></div></div>${f.attachment ? '<div class="brd"><div class="brc" role="link" title="file.pdf"><span class="brg">file.pdf</span></div></div>' : ''}</td>
       <td class="yf xY">${f.attachment ? '<img class="yE" alt="Attachment">' : ''}</td>
       <td class="xW xY"><span title="Wed, Dec 23"><span${f.unread ? ' class="bq3"' : ''}>Dec 23</span></span></td>
       <td class="bq4 xY"><ul class="bqY" role="toolbar"><li class="bqX brq" data-tooltip="Archive"></li><li class="bqX bru" data-tooltip="Delete"></li><li class="bqX ${f.unread ? 'brr' : 'SHFPQe'}" data-tooltip="${f.unread ? 'Mark as read' : 'Mark as unread'}"></li><li class="bqX brv" data-tooltip="Snooze"></li></ul></td>`;

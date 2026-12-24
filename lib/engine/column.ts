@@ -17,7 +17,11 @@
  *
  * Our list is an element of its own in that row, in front of the column,
  * with a divider and an empty pane after it for the split layout, and the
- * panel of bundles before it:
+ * panel of bundles before it. The divider is the one of the structure in
+ * use: 3px wide, a 1px line in its middle (Gmail's own 5px one with its
+ * two lines taken off, measured live 2026-12-24). So our list and what
+ * stands beside it share 2px more than Gmail's own split list and pane do.
+ * About all of them:
  * - They never make the row higher: their own content does not count for
  *   their size (contain: size), the row stretches them. Otherwise the row
  *   grew past the window and the whole page could be scrolled (seen live).
@@ -54,6 +58,9 @@
 /** The attribute on the page's root element that says what is on show. */
 export const STAGE = 'data-tidings-stage';
 export type Stage = 'boot' | 'list' | 'list-split' | 'read' | 'read-split' | 'native';
+
+/** The attribute on the page's root element that says Gmail is in a dark theme ("dark"). Absent: a light one. */
+export const THEME = 'data-tidings-theme';
 
 /** The attribute on the page's root element that says how the panel of bundles stands. Absent: no panel. */
 export const PANEL = 'data-tidings-panel';
@@ -95,7 +102,9 @@ ${each(['list', 'list-split', 'read-split'], '#' + HOST_ID)} { display: flex; fl
 html:not([${PANEL}]) #${HOST_ID} { margin-left: 16px; }
 html[${STAGE}="list"] #${HOST_ID} { flex: 1 1 auto; border-radius: 16px; }
 ${each(['list-split', 'read-split'], '#' + HOST_ID)} { flex: var(--tidings-list-grow, 40) 0 0px; min-width: 360px; border-radius: 16px 0 0 16px; }
-${each(['list-split', 'read-split'], '#' + DIVIDE_ID)} { display: block; flex: 0 0 5px; border: solid var(--tidings-line, rgba(100, 121, 143, 0.12)); border-width: 0 1px; }
+#${DIVIDE_ID} { --tidings-divide: #e3e6ea; }
+html[${THEME}="dark"] #${DIVIDE_ID} { --tidings-divide: #ffffff1f; }
+${each(['list-split', 'read-split'], '#' + DIVIDE_ID)} { display: block; flex: 0 0 3px; background: linear-gradient(var(--tidings-divide), var(--tidings-divide)) center / 1px 100% no-repeat var(--tidings-card, #fff); }
 html[${STAGE}="list-split"] #${PANE_ID} { display: block; flex: var(--tidings-pane-grow, 60) 0 0px; min-width: 344px; border-radius: 0 16px 16px 0; }
 #${HOST_ID} > .tidings-head { display: block; flex: 0 0 auto; min-height: 60px; }
 #${HOST_ID} > .tidings-band { flex: 0 0 38px; }
@@ -126,6 +135,13 @@ export function setPanel(doc: Document, mode: PanelMode | null): void {
 }
 
 export const panelOf = (doc: Document): PanelMode | null => doc.documentElement.getAttribute(PANEL) as PanelMode | null;
+
+/** Gmail is in a dark theme, or in a light one: what we draw on its page takes its colours for it. */
+export function setDark(doc: Document, dark: boolean): void {
+  const root = doc.documentElement;
+  if (!dark) root.removeAttribute(THEME);
+  else if (root.getAttribute(THEME) !== 'dark') root.setAttribute(THEME, 'dark');
+}
 
 /** Our elements in Gmail's row. */
 export interface Places {
@@ -190,6 +206,7 @@ export function unmount(doc: Document): void {
   doc.getElementById(STYLE_ID)?.remove();
   setStage(doc, null);
   setPanel(doc, null);
+  setDark(doc, false);
 }
 
 /**
@@ -228,13 +245,4 @@ export function splitOf(view: HTMLElement): { list: number; pane: number } | nul
   const list = grow('tf');
   const pane = grow('S3');
   return list > 0 && pane > 0 ? { list, pane } : null;
-}
-
-/** The colour of the lines of the divider in Gmail's split layout (it follows Gmail's theme). None when it cannot be told. */
-export function dividerColor(view: HTMLElement): string | null {
-  const line = view.querySelector<HTMLElement>('.Nr.Nm > .Nt');
-  const win = view.ownerDocument.defaultView;
-  if (!line || !win) return null;
-  const css = win.getComputedStyle(line);
-  return css.borderLeftStyle === 'solid' && css.borderLeftColor ? css.borderLeftColor : null;
 }

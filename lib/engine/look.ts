@@ -1,0 +1,100 @@
+/**
+ * How the rows of our own list look. They are copies of Gmail's rows, so
+ * Gmail's own style sheet draws them first; the rules here make them the
+ * rows of the structure in use (lib/gmail-dom/skin.ts, its row style B),
+ * which is the approved look: soft rows without lines, rounded and inset
+ * 8px from the card, the cursor and the ticks as a tint on the whole row,
+ * a dot before the senders of unread mail, a clip where Gmail lists the
+ * attachments. Everything known about Gmail's markup for that is here.
+ * CSS only: nothing here runs per row.
+ *
+ * Two things go beyond the colours (measured live, 2026-12-24):
+ * - Attachments: Gmail lists them as chips (.brd) under the subject, which
+ *   makes such a row 80px high where the others are 40px. With the chips
+ *   gone and the clip after the subject every row is as high as the next.
+ * - Gmail leaves rows that are out of sight undrawn when its list's frame
+ *   carries a certain class (content-visibility: auto, with a guess of
+ *   their height), and a copy of that frame may carry it when Gmail's own
+ *   list on show does not. Rows counted by a guess changed their height as
+ *   they came into sight, and the cursor's row stood out of sight after the
+ *   list had been away. Our rows are always drawn, as Gmail's own are on
+ *   show, whatever the frame says.
+ *
+ * The colours follow Gmail's theme by the word for it on the page's root
+ * element (column.ts, THEME), set when our list's frame is made.
+ */
+import { HOST_ID, THEME } from './column';
+
+const STYLE_ID = 'tidings-look';
+const CHIP_ID = 'tidings-look-chip';
+
+const L = `#${HOST_ID}`;
+const DARK = `html[${THEME}="dark"]`;
+
+const CLIP =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7'/%3E%3C/svg%3E\")";
+
+/** The style sheet for the rows of our list. */
+export const lookCss = (): string => `
+${L} { --tidings-row-hover: #f3f4f6; --tidings-row-cursor: #eef2f7; --tidings-row-picked: #d3e3fd; --tidings-row-both: #c3d7fb; --tidings-row-faint: #80868b; }
+${DARK} ${L} { --tidings-row-hover: #ffffff14; --tidings-row-cursor: #ffffff1a; --tidings-row-picked: #a8c7fa3d; --tidings-row-both: #a8c7fa52; --tidings-row-faint: #ffffff80; }
+${L} table.F.zt { margin: 0 8px; width: calc(100% - 16px) !important; }
+${L} tr.zA { content-visibility: visible !important; background: transparent !important; box-shadow: none !important; border-radius: 12px; transition: background-color 100ms; }
+${L} tr.zA > td { background: transparent !important; box-shadow: none !important; border: 0 !important; }
+${L} tr.zA td.PF > *, ${L} tr.zA td.PF::before { visibility: hidden !important; }
+${L} tr.zA:hover { background: var(--tidings-row-hover) !important; }
+${L} tr.zA.btb { background: var(--tidings-row-cursor) !important; }
+${L} tr.zA.x7 { background: var(--tidings-row-picked) !important; }
+/* Ticked rows next to each other join into one block; the cursor inside it is a shade deeper. */
+${L} tr.zA.x7 + tr.zA.x7 { border-top-left-radius: 0; border-top-right-radius: 0; }
+${L} tr.zA.x7:has(+ tr.zA.x7) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+${L} tr.zA.x7.btb { background: var(--tidings-row-both) !important; }
+${L} tr.zA td.yX { position: relative; padding-left: 14px !important; }
+${L} tr.zE td.yX::before {
+  content: ""; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px;
+  border-radius: 50%; background: currentColor;
+}
+${L} tr.zA .y2 { color: var(--tidings-row-faint) !important; }
+${L} tr.zA .brd { display: none !important; }
+${L} tr.zA:has(.brd) .bog::after {
+  content: ""; display: inline-block; width: 13px; height: 13px; margin-left: 6px; vertical-align: -2px;
+  background: currentColor; opacity: 0.55; -webkit-mask: ${CLIP} center / contain no-repeat; mask: ${CLIP} center / contain no-repeat;
+}
+`;
+
+/** Our style sheet for the rows is on the page (once). */
+export function installLook(doc: Document): void {
+  if (doc.getElementById(STYLE_ID)) return;
+  const st = doc.createElement('style');
+  st.id = STYLE_ID;
+  st.textContent = lookCss();
+  (doc.head ?? doc.documentElement).append(st);
+}
+
+/** A text as CSS takes it between quotes. */
+const quoted = (text: string): string => `"${text.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
+
+/** The rule that takes the chip of `label` off every row of ours. */
+export const chipCss = (label: string | null): string => (label === null ? '' : `${L} tr.zA div.ar.as:has(> .at[title=${quoted(label)}]) { display: none !important; }`);
+
+/**
+ * The bundle on screen is that of `label`: its own chip says nothing on
+ * its rows, and is not shown there. None: every chip shows.
+ */
+export function hideChip(doc: Document, label: string | null): void {
+  const css = chipCss(label);
+  let st = doc.getElementById(CHIP_ID);
+  if (!st) {
+    if (!css) return;
+    st = doc.createElement('style');
+    st.id = CHIP_ID;
+    (doc.head ?? doc.documentElement).append(st);
+  }
+  if (st.textContent !== css) st.textContent = css;
+}
+
+/** Our style sheets for the rows are taken off the page. */
+export function removeLook(doc: Document): void {
+  doc.getElementById(STYLE_ID)?.remove();
+  doc.getElementById(CHIP_ID)?.remove();
+}

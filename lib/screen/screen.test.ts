@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, FRESHEN_EVERY_MS, FRESHEN_GAP_MS } from '../app/app';
 import { settingsKey } from '../app/stored';
 import type { Facts, ThreadId } from '../core/types';
-import { DIVIDE_ID, HOST_ID, PANE_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
+import { DIVIDE_ID, HOST_ID, PANE_ID, PANEL, PANEL_ID, STAGE, THEME } from '../engine/column';
+import { chipCss, lookCss } from '../engine/look';
 import { gmailLongId } from '../fakepage/page';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
@@ -206,12 +207,24 @@ describe('our own list', () => {
     w.dispose();
   });
 
+  it('has the style sheet for the look of its rows on the page, once', () => {
+    const w = up(box(3));
+    const sheets = doc(w).querySelectorAll('style#tidings-look');
+    expect(sheets.length).toBe(1);
+    expect(sheets[0]!.textContent).toBe(lookCss());
+    w.gmail.arrive(m(4));
+    w.sched.advance(5000);
+    w.wake();
+    expect(doc(w).querySelectorAll('style#tidings-look').length).toBe(1);
+    w.dispose();
+  });
+
   it('stands in a frame with the classes Gmail\'s list stands in, and nothing else of Gmail\'s view', () => {
     const w = up(box(3));
     const body = ours(w)[0]!.parentElement!;
     const chain: string[] = [];
     for (let el: HTMLElement | null = body.parentElement; el && el !== host(w); el = el.parentElement) chain.unshift(el.className);
-    expect(chain).toEqual(['bGI nH oy8Mbf S4', 'Nr UI vy S2', 'Nu tf aZ6', 'ae4', 'Cp', 'rows', 'F cf zt']);
+    expect(chain).toEqual(['bGI nH oy8Mbf S4 T1fcme', 'Nr UI vy S2', 'Nu tf aZ6', 'ae4', 'Cp', 'rows', 'F cf zt']);
     expect(host(w).querySelector('[act]')).toBeNull();
     expect(host(w).querySelector('.Dj')).toBeNull();
     w.dispose();
@@ -768,6 +781,8 @@ describe('what is on show', () => {
     expect(doc(w).getElementById(PANEL_ID)).toBeNull();
     expect(side(w)).toBe('none');
     expect(doc(w).querySelector('style#tidings-stage')).toBeNull();
+    expect(doc(w).querySelectorAll('style[id^="tidings-"]').length).toBe(0);
+    expect(doc(w).documentElement.hasAttribute(THEME)).toBe(false);
     expect(doc(w).querySelectorAll(`[${ROW}]`).length).toBe(0);
     expect(doc(w).documentElement.getAttribute('style') ?? '').toBe('');
     // The settings are not followed any more.
@@ -855,8 +870,11 @@ describe('the panel of bundles', () => {
 
   it('takes the keys with the left arrow: down and up, j and k, Home and End change the bundle on screen, and Gmail hears none of it', () => {
     const w = up(MAILS);
+    expect(cursorAt(w)).toBe('6');
     expect(key(w, 'ArrowLeft')).toBe(false);
     expect(panelHasKeys(w)).toBe(true);
+    // The mark is where the keys are: on the bundle, and on no row of the list.
+    expect(cursorAt(w)).toBe('');
     expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
     expect(bundleRow(w, 'inbox').className).toBe('bun home on cur unread');
     expect(keysOn(w)).toEqual(['inbox']);
@@ -864,6 +882,7 @@ describe('the panel of bundles', () => {
     expect(panel(w)).toBe('Inbox:6 [Work:3] News:2 None:1');
     expect(keysOn(w)).toEqual([WORK]);
     expect(shown(w)).toBe('6 4 1');
+    expect(cursorAt(w)).toBe('');
     expect(header(w)).toBe('Work, 1 new');
     expect(key(w, 'j')).toBe(false);
     expect(panel(w)).toBe('Inbox:6 Work:3 [News:2] None:1');
@@ -1231,8 +1250,29 @@ describe('the panel of bundles', () => {
     pane.className = 'Nu S3 aZ6';
     pane.style.flexGrow = '55';
     home.querySelector('.Nr')!.append(pane);
+    expect(doc(w).documentElement.hasAttribute(THEME)).toBe(false);
     w.wake();
     expect([panelHost.getAttribute('data-theme'), head.getAttribute('data-theme')]).toEqual(['dark', 'dark']);
+    // The rows of our list and the line beside it go by one word on the page's root.
+    expect(doc(w).documentElement.getAttribute(THEME)).toBe('dark');
+    w.dispose();
+  });
+
+  it("does not show a bundle's own chip on the rows of that bundle: every row there has it", () => {
+    const w = up(MAILS);
+    const chip = (): string => doc(w).getElementById('tidings-look-chip')?.textContent ?? '';
+    // The whole inbox: every chip shows.
+    expect(chip()).toBe('');
+    click(w, bundleRow(w, WORK));
+    expect(chip()).toBe(chipCss('Work'));
+    click(w, bundleRow(w, NEWS));
+    expect(chip()).toBe(chipCss('News'));
+    // Mail without a label, and the whole inbox again: nothing to hide.
+    click(w, bundleRow(w, 'nolabel'));
+    expect(chip()).toBe('');
+    click(w, bundleRow(w, WORK));
+    click(w, bundleRow(w, 'inbox'));
+    expect(chip()).toBe('');
     w.dispose();
   });
 });
