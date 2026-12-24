@@ -120,7 +120,7 @@ describe('where Gmail is', () => {
 
   it('is on an email when a view that is no list names one', () => {
     const view = mainView(gmail(list(row(), { main: false }) + reader()));
-    expect(where(view, '#inbox/FMfcgzGwJRvfgllNhSjnpzlJLtMsxXfg', 'inbox/x')).toEqual({ at: 'reader', id: 'thread-f:1786000000000000001', legacy: '18c92d0d44a48001', view });
+    expect(where(view, '#inbox/FMfcgzGwJRvfgllNhSjnpzlJLtMsxXfg', 'inbox/x')).toEqual({ at: 'reader', id: 'thread-f:1786000000000000001', view });
     // The email is still up while the address is the list's again, and the list while it names an email.
     expect(where(view, 'inbox', 'inbox/x').at).toBe('none');
     expect(where(mainView(gmail(list(row()))), 'inbox/FMfcgzGwJRvf', 'inbox').at).toBe('none');

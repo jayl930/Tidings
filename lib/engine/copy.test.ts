@@ -1,0 +1,162 @@
+/**
+ * Copies of Gmail's list for our own. The markup here is Gmail's own as it
+ * was looked up live (2026-12-23), written out by hand with everything a
+ * copy must not take along: ids, Gmail's action attributes, the
+ * conversation's id.
+ */
+import { Window } from 'happy-dom';
+import { describe, expect, it } from 'vitest';
+import type { Facts } from '../core/types';
+import { copyFrame, copyRow, isSplit, partOf, patchRow } from './copy';
+
+function page(body: string): Document {
+  const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
+  win.document.body.innerHTML = body;
+  return win.document as unknown as Document;
+}
+
+const ROW = `<tr class="zA zE" id=":2a" jscontroller="ZdOxDb" jsaction="mouseenter:xUjgsb; click:JIbuQc" jsmodel="y8Aajc" tabindex="-1" role="row" aria-labelledby=":2b" draggable="true">
+  <td class="PF xY" jslog="12345"></td>
+  <td class="oZ-x3 xY" id=":2c" data-tooltip="Select"><div id=":2d" class="oZ-jc T-Jo J-J5-Ji" role="checkbox" aria-checked="false" dir="ltr" tabindex="-1"><div class="T-Jo-auh"></div></div></td>
+  <td class="apU xY"><span id=":2e" class="aXw T-KT" title="Not starred" aria-label="Not starred" role="button" data-tooltip="Not starred" jsaction="click:star"></span></td>
+  <td class="WA xY"><div class="pG" aria-label="Not important" data-tooltip-contained="true" data-tooltip-align="b,l"><div class="T-ays-a45"></div></div></td>
+  <td class="yX xY" id=":2f"><div class="yW"><span class="bA4"><span class="zF" email="ann@example.com" name="Ann Lee" data-hovercard-id="ann@example.com" translate="no">Ann Lee</span></span>, <span class="bA4"><span class="zF" email="bo@example.com" name="Bo">Bo</span></span></div></td>
+  <td class="a4W xY" role="gridcell" tabindex="-1"><div class="xS" role="link"><div class="xT"><div class="yi"><div class="ar as"><div class="at" title="Work" style="background-color: rgb(22, 167, 101); border-color: rgb(22, 167, 101);"><div class="au" style="border-color: rgb(22, 167, 101);"><div class="av" style="color: rgb(4, 80, 46);">Work</div></div></div></div></div><div class="y6"><span class="bog" id=":2b"><span class="bqe" data-thread-id="#thread-f:1786000000000000001" data-legacy-thread-id="18c92d0d44a48001" data-legacy-last-message-id="18c92d0d44a48002">Quarterly numbers</span></span></div><span class="y2"><span class="Zt">&nbsp;-&nbsp;</span>A first look</span></div></div></td>
+  <td class="yf xY"><img class="yE" src="//ssl.gstatic.com/ui/v1/icons/mail/images/cleardot.gif" alt="Attachment" title="Attachment"></td>
+  <td class="xW xY"><span title="Wed, Dec 23, 2026, 9:14 AM" id=":2g" aria-label="Wed, Dec 23, 2026, 9:14 AM"><span class="bq3">9:14 AM</span></span></td>
+  <td class="bq4 xY"><ul class="bqY" role="toolbar"><li class="bqX brq" data-tooltip="Archive" jsaction="click:archive" id=":2h"></li><li class="bqX bru" data-tooltip="Delete"></li><li><a href="https://example.com/out">out</a></li></ul></td>
+</tr>`;
+
+const list = (rows: string, split = false) => `<div class="nH bkK"><div class="aeF"><div class="nH" id="views">
+  <div class="bGI nH oy8Mbf S4" role="main" id=":3">
+    <div class="D E G-atb" gh="tm"><div class="T-I" act="20" role="button"></div><span class="Dj">1–1 of 1</span></div>
+    ${
+      split
+        ? `<div class="Nr UI vy Nm" style="height: 714px;"><div class="Nu tf aZ6" style="width: 532px; height: 714px;" id=":4"><div class="ae4 Zs"><div class="Cp"><div><table class="F cf zt" role="grid" id=":5"><colgroup><col class="k0vOLb" id=":6"><col class="Ci"></colgroup><tbody>${rows}</tbody></table></div></div></div></div><div class="Nt"></div><div class="Nu S3 aZ6"></div></div>`
+        : `<div class="Nr UI vy S2"><div class="Nu tf aZ6" style="height: 714px;"><div class="ae4 UI"><div class="Cp"><div><table class="F cf zt" role="grid" id=":5"><colgroup><col class="k0vOLb" id=":6"><col class="Ci"></colgroup><tbody>${rows}</tbody></table></div></div></div></div></div>`
+    }
+  </div>
+</div></div></div>`;
+
+const view = (doc: Document) => doc.querySelector<HTMLElement>('div.bGI')!;
+const facts = (more: Partial<Facts> = {}): Facts => ({ id: 'thread-f:1786000000000000001', inbox: true, unread: true, starred: false, important: false, attachment: true, labels: ['Work'], labelColors: {}, senders: ['Ann Lee', 'Bo'], subject: 'Quarterly numbers', ...more });
+
+describe("a copy of one of Gmail's rows", () => {
+  it('looks and reads the same, and carries nothing Gmail could find it by or act on', () => {
+    const doc = page(list(ROW));
+    const own = doc.querySelector<HTMLElement>('tr.zA')!;
+    const before = own.outerHTML;
+    const copy = copyRow(own);
+    expect(copy).not.toBe(own);
+    expect(copy.textContent).toBe(own.textContent);
+    expect(copy.className).toBe('zA zE');
+    const names = new Set([copy, ...copy.querySelectorAll('*')].flatMap((el) => el.getAttributeNames()));
+    expect([...names].sort()).toEqual(['alt', 'aria-checked', 'aria-label', 'class', 'data-tooltip', 'dir', 'email', 'name', 'role', 'src', 'style', 'title']);
+    // What draws it is all there: the chip's colours, the icon, the tooltips, what a screen reader is told.
+    expect(copy.querySelector('.at')!.getAttribute('style')).toBe('background-color: rgb(22, 167, 101); border-color: rgb(22, 167, 101);');
+    expect(copy.querySelector('img.yE')!.getAttribute('src')).toBe('//ssl.gstatic.com/ui/v1/icons/mail/images/cleardot.gif');
+    expect(copy.querySelector('li.brq')!.getAttribute('data-tooltip')).toBe('Archive');
+    expect(copy.querySelector('.yW [email]')!.getAttribute('name')).toBe('Ann Lee');
+    // Gmail's own row is as it was.
+    expect(own.outerHTML).toBe(before);
+    expect(doc.querySelectorAll('[data-thread-id]').length).toBe(1);
+  });
+
+  it('is made to say what the core says: unread or read', () => {
+    const doc = page(list(ROW));
+    const copy = copyRow(doc.querySelector<HTMLElement>('tr.zA')!);
+    patchRow(copy, facts({ unread: false }), { cursor: false, picked: false });
+    expect(copy.className).toBe('zA yO');
+    expect(copy.querySelector('.bog > span')!.classList.contains('bqe')).toBe(false);
+    expect([...copy.querySelectorAll('.yW [email]')].map((s) => s.className)).toEqual(['yP', 'yP']);
+    expect(copy.querySelector('td.xW span > span')!.classList.contains('bq3')).toBe(false);
+    patchRow(copy, facts({ unread: true }), { cursor: false, picked: false });
+    expect(copy.className).toBe('zA zE');
+    expect(copy.querySelector('.bog > span')!.classList.contains('bqe')).toBe(true);
+    expect([...copy.querySelectorAll('.yW [email]')].map((s) => s.className)).toEqual(['zF', 'zF']);
+    expect(copy.querySelector('td.xW span > span')!.classList.contains('bq3')).toBe(true);
+  });
+
+  it("carries our screen's marks the way Gmail marks its own rows: the cursor and the tick", () => {
+    const doc = page(list(ROW));
+    const copy = copyRow(doc.querySelector<HTMLElement>('tr.zA')!);
+    patchRow(copy, facts(), { cursor: true, picked: true });
+    expect(copy.classList.contains('btb')).toBe(true);
+    expect(copy.querySelector('td.PF')!.classList.contains('PE')).toBe(true);
+    expect(copy.classList.contains('x7')).toBe(true);
+    const box = copy.querySelector('.oZ-jc')!;
+    expect(box.classList.contains('T-Jo-Jp')).toBe(true);
+    expect(box.getAttribute('aria-checked')).toBe('true');
+    patchRow(copy, facts(), { cursor: false, picked: false });
+    expect(copy.className).toBe('zA zE');
+    expect(copy.querySelector('td.PF')!.className).toBe('PF xY');
+    expect(box.className).toBe('oZ-jc T-Jo J-J5-Ji');
+    expect(box.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('tells which part of it a click landed on', () => {
+    const doc = page(list(ROW));
+    const copy = copyRow(doc.querySelector<HTMLElement>('tr.zA')!);
+    expect(partOf(copy.querySelector('.T-Jo-auh')!)).toBe('tick');
+    expect(partOf(copy.querySelector('.oZ-x3')!)).toBe('tick');
+    expect(partOf(copy.querySelector('.T-KT')!)).toBe('star');
+    expect(partOf(copy.querySelector('li.brq')!)).toBe('action');
+    expect(partOf(copy.querySelector('.bog span')!)).toBe('row');
+    expect(partOf(copy.querySelector('.yW [email]')!)).toBe('row');
+    expect(partOf(copy)).toBe('row');
+  });
+});
+
+describe("the frame of our list, after Gmail's", () => {
+  const chain = (root: HTMLElement, body: HTMLElement): string[] => {
+    const out: string[] = [];
+    for (let el: HTMLElement | null = body; el; el = el === root ? null : el.parentElement) out.unshift(el.tagName === 'DIV' ? el.className : el.tagName.toLowerCase() + (el.className ? '.' + el.className : ''));
+    return out;
+  };
+
+  it("has the elements Gmail's rows stand in, with their classes, down to the table, and nothing else of the view", () => {
+    const doc = page(list(ROW));
+    const frame = copyFrame(view(doc))!;
+    expect(chain(frame.root, frame.body)).toEqual(['bGI nH oy8Mbf S4', 'Nr UI vy S2', 'Nu tf aZ6', 'ae4 UI', 'Cp', '', 'table.F cf zt', 'tbody']);
+    expect(frame.scroller.className).toBe('Nu tf aZ6');
+    // No toolbar, no count, no rows, and nothing Gmail could find it by.
+    expect(frame.root.querySelector('[act], .Dj, tr')).toBeNull();
+    expect([frame.root, ...frame.root.querySelectorAll('*')].flatMap((el) => el.getAttributeNames().filter((n) => n !== 'class' && n !== 'style'))).toEqual([]);
+    expect(frame.root.getAttribute('role')).toBeNull();
+    // The columns of Gmail's table come along: they size the cells.
+    expect([...frame.root.querySelectorAll('colgroup > col')].map((c) => c.className)).toEqual(['k0vOLb', 'Ci']);
+    expect(frame.body.parentElement!.firstElementChild!.tagName).toBe('COLGROUP');
+    // Gmail's own view is untouched.
+    expect(view(doc).querySelectorAll('tr.zA').length).toBe(1);
+  });
+
+  it("is sized by itself, not by the sizes Gmail's script wrote on its own: it fills its place, and the list part scrolls", () => {
+    const doc = page(list(ROW));
+    const frame = copyFrame(view(doc))!;
+    expect(frame.scroller.style.overflowY).toBe('auto');
+    expect(frame.scroller.style.height).toBe('auto');
+    expect(parseFloat(frame.scroller.style.minHeight)).toBe(0);
+    for (let el = frame.scroller.parentElement; el; el = el.parentElement) {
+      expect(el.style.display).toBe('flex');
+      expect(el.style.flexDirection).toBe('column');
+      expect(parseFloat(el.style.minHeight)).toBe(0);
+    }
+    // Below the part that scrolls nothing is set: Gmail's own style sheet lays the rows out.
+    expect(frame.scroller.firstElementChild!.getAttribute('style')).toBeNull();
+  });
+
+  it("follows Gmail's split layout, without the pane and the divider", () => {
+    const doc = page(list(ROW, true));
+    expect(isSplit(view(doc))).toBe(true);
+    const frame = copyFrame(view(doc))!;
+    expect(chain(frame.root, frame.body)).toEqual(['bGI nH oy8Mbf S4', 'Nr UI vy Nm', 'Nu tf aZ6', 'ae4 Zs', 'Cp', '', 'table.F cf zt', 'tbody']);
+    expect(frame.root.querySelector('.Nt, .S3')).toBeNull();
+    expect(frame.scroller.style.width).toBe('');
+    expect(isSplit(view(page(list(ROW))))).toBe(false);
+  });
+
+  it('is not made after a view without a list (an empty inbox)', () => {
+    const doc = page('<div class="bGI nH" role="main"><div class="Nr UI vy S2"><div class="Nu tf aZ6"><div class="ae4"><div class="Cp"><div><table class="cf TB"><tbody><tr class="TD"><td class="TC">No new mail!</td></tr></tbody></table></div></div></div></div></div></div>');
+    expect(copyFrame(view(doc))).toBeNull();
+  });
+});

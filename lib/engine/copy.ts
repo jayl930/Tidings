@@ -1,0 +1,141 @@
+/**
+ * Our own list is made of copies of Gmail's: the frame its rows stand in
+ * and the rows themselves, so that Gmail's own style sheet draws them, to
+ * the pixel, as it draws its own (tried on real Gmail, 2026-12-23: a list
+ * of such copies stood 0px off Gmail's own). Everything known about
+ * Gmail's markup for that is here.
+ *
+ * A copy is ours alone. It carries nothing Gmail's own code could find it
+ * by or act on (no ids, none of its action attributes, no conversation
+ * id), so a click on a copy never reaches Gmail as a click on a row of
+ * its own, and nothing Gmail looks up by id lands on a copy.
+ */
+import type { Facts } from '../core/types';
+
+/** What our screen marks on a row, apart from what the conversation is. */
+export interface Marks {
+  /** The cursor is on it. */
+  cursor: boolean;
+  /** It is ticked. */
+  picked: boolean;
+}
+
+/** Our list's frame: the element to put on the page, the one that scrolls, and the one the rows go in. */
+export interface Frame {
+  root: HTMLElement;
+  scroller: HTMLElement;
+  body: HTMLElement;
+}
+
+/** The part of a row a click landed on. */
+export type Part = 'tick' | 'star' | 'action' | 'row';
+
+/** An attribute of Gmail's that a copy keeps: how it looks, what it says to a screen reader, its tooltip. */
+const kept = (name: string): boolean => name === 'class' || name === 'style' || name === 'title' || name === 'role' || name === 'email' || name === 'name' || name === 'alt' || name === 'src' || name === 'dir' || name === 'data-tooltip' || name === 'aria-label' || name === 'aria-checked';
+
+function strip(el: Element): void {
+  for (const name of el.getAttributeNames()) if (!kept(name)) el.removeAttribute(name);
+}
+
+/**
+ * The frame of a list of our own, after the one Gmail's list `view` has:
+ * the same elements with the same classes from the view down to the table,
+ * and nothing else of the view (not its toolbar, not its count). Gmail's
+ * sizes are set by its script on its own elements, so ours gets its own:
+ * the frame fills the place it is put in, and the list part scrolls.
+ * None when the view has no table to go by (an empty list).
+ */
+export function copyFrame(view: HTMLElement): Frame | null {
+  const table = view.querySelector<HTMLElement>('table.F.zt');
+  if (!table) return null;
+  const doc = view.ownerDocument;
+  const chain: HTMLElement[] = [];
+  for (let el: HTMLElement | null = table.parentElement; el; el = el.parentElement) {
+    chain.unshift(el);
+    if (el === view) break;
+  }
+  if (chain[0] !== view) return null;
+  let root: HTMLElement | null = null;
+  let scroller: HTMLElement | null = null;
+  let last: HTMLElement | null = null;
+  for (const el of chain) {
+    const copy = doc.createElement('div');
+    copy.className = el.className;
+    // Above the part that scrolls each element hands its height down; the part itself scrolls.
+    if (!scroller) copy.style.cssText = 'display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;';
+    if (!scroller && el.classList.contains('tf')) {
+      scroller = copy;
+      copy.style.cssText = 'flex:1 1 auto;min-height:0;min-width:0;height:auto;overflow-y:auto;';
+    }
+    last?.append(copy);
+    root ??= copy;
+    last = copy;
+  }
+  const grid = doc.createElement('table');
+  grid.className = table.className;
+  const cols = [...table.children].find((c) => c.tagName === 'COLGROUP');
+  if (cols) {
+    const copy = cols.cloneNode(true) as Element;
+    for (const el of [copy, ...copy.querySelectorAll('*')]) strip(el);
+    grid.append(copy);
+  }
+  const body = doc.createElement('tbody');
+  grid.append(body);
+  last!.append(grid);
+  return { root: root!, scroller: scroller ?? root!, body };
+}
+
+/**
+ * Gmail shows its lists with the reading pane beside them (its split
+ * layout): the rows are drawn narrow, on three lines. Told by what the
+ * table stands in, without going through the rows.
+ */
+export function isSplit(view: HTMLElement): boolean {
+  const table = view.querySelector('table.F.zt');
+  if (!table) return !!view.querySelector('.Nr.Nm');
+  for (let el = table.parentElement; el && el !== view; el = el.parentElement) if (el.classList.contains('Nr')) return el.classList.contains('Nm');
+  return false;
+}
+
+/** A copy of one of Gmail's rows, for our own list. */
+export function copyRow(el: HTMLElement): HTMLElement {
+  const copy = el.cloneNode(true) as HTMLElement;
+  for (const e of [copy, ...copy.querySelectorAll('*')]) strip(e);
+  return copy;
+}
+
+/**
+ * A copy is made to say what the core says of its conversation, and to
+ * carry our screen's marks, whatever Gmail's own row said and carried when
+ * it was copied.
+ *
+ * - unread: the row zE (read: yO), its subject bqe, its senders zF (read:
+ *   yP), its date bq3.
+ * - the cursor: the row btb, its first cell PE.
+ * - a tick: the row x7, its box T-Jo-Jp and aria-checked.
+ */
+export function patchRow(copy: HTMLElement, f: Facts, m: Marks): void {
+  const row = copy.classList;
+  row.toggle('zE', f.unread);
+  row.toggle('yO', !f.unread);
+  row.toggle('btb', m.cursor);
+  row.toggle('x7', m.picked);
+  copy.querySelector('td.PF')?.classList.toggle('PE', m.cursor);
+  copy.querySelector('.bog > span')?.classList.toggle('bqe', f.unread);
+  for (const s of copy.querySelectorAll('.yW [email]')) {
+    s.classList.toggle('zF', f.unread);
+    s.classList.toggle('yP', !f.unread);
+  }
+  copy.querySelector('td.xW span > span')?.classList.toggle('bq3', f.unread);
+  const box = copy.querySelector('.oZ-jc');
+  box?.classList.toggle('T-Jo-Jp', m.picked);
+  box?.setAttribute('aria-checked', String(m.picked));
+}
+
+/** Which part of a row of ours a click on `target` landed on. */
+export function partOf(target: Element): Part {
+  if (target.closest('td.oZ-x3')) return 'tick';
+  if (target.closest('td.apU')) return 'star';
+  if (target.closest('td.bq4')) return 'action';
+  return 'row';
+}

@@ -3,6 +3,7 @@
  * everything that will run in Gmail's tab, with a stand-in for Gmail's
  * page and a clock the test moves.
  */
+import { startApp, startScreen, type App, type Screen } from '../app/app';
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
 import type { Port, PortEvent } from '../core/port';
@@ -24,6 +25,8 @@ export interface PageWorld {
   calls: Call[];
   /** Everything the engine said, in order. */
   said: PortEvent[];
+  /** Our screen on the page, when the world was made with one. */
+  screen: Screen | null;
   /** The page is let go of. */
   dispose(): void;
 }
@@ -38,6 +41,10 @@ export interface PageWorldOptions {
   at?: string;
   /** Runs before each request reaches the engine: where a test checks the rules at the door. */
   before?: (call: Call, w: PageWorld) => void;
+  /** Our screen stands on the page too: our own list, what is on show, the keys. */
+  screen?: boolean;
+  /** Gmail shows its lists with the reading pane beside them. */
+  split?: boolean;
 }
 
 /** `mails` newest first. Gmail is loading, and nothing has been asked of it yet: `runner.refresh()` starts the first read. */
@@ -45,6 +52,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   const sched = new Sched();
   const grouping = o.grouping ?? DEFAULT_GROUPING;
   const gmail = new FakePage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, grouping, o.page, o.at);
+  gmail.split = !!o.split;
   for (const f of mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
@@ -60,7 +68,11 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
       said.push(ev);
       // The whole inbox, read: it says where every conversation is that did not change after the read was asked for.
       if (ev.type === 'rows' && ev.asked && ev.complete && ev.list === INBOX) gmail.wholeRead(readAt);
-      gmail.emit(ev);
+      if (!w.screen) return gmail.emit(ev);
+      w.screen.during(() => {
+        gmail.emit(ev);
+        w.screen!.update();
+      });
     },
     () => core.mail.tick(),
   );
@@ -90,13 +102,16 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     engine,
     calls,
     said,
+    screen: null,
     dispose: () => {
       engine.stop();
+      w.screen?.stop();
       gmail.dispose();
     },
   };
   gmail.start();
   engine.start();
+  if (o.screen) w.screen = startScreen(gmail.env, core, engine);
   return w;
 }
 
@@ -105,5 +120,50 @@ export function pageStarted(mails: readonly Facts[], o: PageWorldOptions = {}): 
   const w = pageWorld(mails, o);
   w.runner.refresh();
   w.sched.drain();
+  return w;
+}
+
+export interface AppWorld {
+  sched: Sched;
+  gmail: FakePage;
+  app: App;
+  /** The tab is looked at again, or the network is back. */
+  wake(): void;
+  /** Whether the tab is on show: the scene sets it. */
+  shown: boolean;
+  dispose(): void;
+}
+
+export type AppWorldOptions = Omit<PageWorldOptions, 'before' | 'screen'>;
+
+/** The whole of the new structure, screen and all, on a page made for the test. Gmail is loading; time has not moved yet. */
+export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppWorld {
+  const sched = new Sched();
+  const gmail = new FakePage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, o.grouping ?? DEFAULT_GROUPING, o.page, o.at);
+  gmail.split = !!o.split;
+  for (const f of mails) {
+    gmail.box.set(f.id, f);
+    gmail.order.push(f.id);
+  }
+  const wakers = new Set<() => void>();
+  const w: AppWorld = {
+    sched,
+    gmail,
+    app: undefined as unknown as App,
+    wake: () => wakers.forEach((fn) => fn()),
+    shown: true,
+    dispose: () => {
+      w.app.stop();
+      gmail.dispose();
+    },
+  };
+  gmail.start();
+  w.app = startApp(gmail.env, {
+    onWake: (fn) => {
+      wakers.add(fn);
+      return () => wakers.delete(fn);
+    },
+    visible: () => w.shown,
+  });
   return w;
 }

@@ -99,8 +99,8 @@ export type PortEvent =
   | { type: 'opened'; id: ThreadId | null; asked: boolean }
   /**
    * The user left Gmail's reader through Gmail's own controls (its Back
-   * button, the browser's Back): the reader shows nothing, and reading is
-   * over.
+   * button, the browser's Back): the email is gone from it or on its way
+   * out, and reading is over.
    */
   | { type: 'left' }
   /**

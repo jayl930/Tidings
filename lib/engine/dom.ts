@@ -40,7 +40,7 @@ export type Where =
   /** A page of the inbox (from 1) is on show. */
   | { at: 'list'; page: number; view: HTMLElement }
   /** An email of the inbox is on show, in full view. */
-  | { at: 'reader'; id: ThreadId; legacy: string; view: HTMLElement }
+  | { at: 'reader'; id: ThreadId; view: HTMLElement }
   /** Something else of Gmail's: another list, a search, the settings. */
   | { at: 'away' };
 
@@ -82,7 +82,7 @@ export function where(view: HTMLElement | null, hash: string, first: string | un
   const head = view.querySelector('h2.hP[data-thread-perm-id]');
   const id = head?.getAttribute('data-thread-perm-id');
   if (page !== null || !id) return { at: 'none' };
-  return { at: 'reader', id, legacy: head!.getAttribute('data-legacy-thread-id') ?? '', view };
+  return { at: 'reader', id, view };
 }
 
 /** Gmail's own rows of a list, top to bottom. */

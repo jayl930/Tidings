@@ -19,7 +19,7 @@ import { pageStarted, pageWorld, type PageWorld, type PageWorldOptions } from '.
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { showsLoading } from './dom';
-import { DOUBT_MS, GmailPort, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, REFRESH_MS, RETRY_MS, START_MS } from './gmailPort';
+import { DOUBT_MS, GmailPort, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, REFRESH_MS, RETRY_MS, START_MS } from './gmailPort';
 import { longId } from './token';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -815,22 +815,39 @@ describe('an email', () => {
     w.dispose();
   });
 
-  it('is found by the short id of its row where its id is not of a make the address can be worked out for, and Gmail\'s own is kept for the next time', () => {
+  it('is found by the short id of its row where its id is not of a make the address can be worked out for', () => {
     const b = bare([mail('a3'), mail('a2'), mail('a1')]);
     b.readAll();
     b.engine.open('a2');
     b.sched.drain();
+    expect(b.gmail.opened).toBe('a2');
     // Gmail wrote its own id over the short one, as a step of its own.
     expect(steps(b.gmail)).toEqual(['inbox', 'inbox/' + legacyOf('a2') + '*', '>inbox/' + gmailLongId('a2')]);
+    b.end();
+  });
+
+  it('is asked for by its own address every time: what Gmail\'s address said while another email did not come up is not taken for its own', () => {
+    const b = bare(box(3));
+    b.readAll();
+    b.engine.open(t(1));
+    b.sched.drain();
+    expect(b.gmail.opened).toBe(t(1));
+    // The next one does not come up: all the while Gmail's address names it, with the first one still on show.
+    b.gmail.quirks = { ...b.gmail.quirks, refused: 1 };
+    b.more();
+    b.engine.open(t(2));
+    b.sched.drain();
+    expect(b.more()).toEqual(['answer opened 1']);
+    expect(b.gmail.address).toBe(addressOf(t(2)));
+    b.gmail.quirks = { ...b.gmail.quirks, refused: 0 };
     b.engine.close();
     b.sched.drain();
-    b.engine.open('a2');
+    b.more();
+    b.engine.open(t(1));
     b.sched.drain();
-    expect(b.gmail.opened).toBe('a2');
-    expect(b.gmail.address).toBe('inbox/' + gmailLongId('a2'));
-    const length = b.gmail.history.length;
-    b.sched.advance(5000);
-    expect(b.gmail.history.length).toBe(length);
+    expect(b.more()).toEqual(['answer opened 1']);
+    expect(b.gmail.opened).toBe(t(1));
+    expect(b.gmail.address).toBe(addressOf(t(1)));
     b.end();
   });
 
@@ -880,6 +897,10 @@ describe('an email', () => {
     const said = w.said.length;
     const presses = w.gmail.presses;
     w.gmail.visit('inbox');
+    // The email is still up, on its way out: the reading is over all the same.
+    w.sched.advance(1);
+    expect(w.gmail.opened).toBe(t(2));
+    expect(w.core.view.open).toBeNull();
     w.sched.drain();
     expect(log(w).slice(said)[0]).toBe('left');
     expect(log(w).at(-1)).toBe('rows whole: 3 2 1');
@@ -1153,5 +1174,206 @@ describe('the engine', () => {
     w.sched.advance(600_000);
     expect(w.said.length).toBe(said);
     w.dispose();
+  });
+});
+
+describe('for the screen', () => {
+  const revs = (b: ReturnType<typeof bare>, ...ns: number[]) => ns.map((n) => b.engine.rev(t(n)));
+
+  it("keeps Gmail's own row of every conversation it read, on whichever page, and lets go of those that left the inbox", () => {
+    const b = bare(box(5), { page: 3 });
+    expect(b.engine.row(t(5))).toBeUndefined();
+    expect(b.engine.rev(t(5))).toBe(0);
+    b.readAll();
+    for (const n of [5, 4, 3, 2, 1]) {
+      const row = b.engine.row(t(n))!;
+      expect(row.querySelector('[data-thread-id]')!.getAttribute('data-thread-id'), `row of ${n}`).toBe('#' + t(n));
+      expect(b.engine.rev(t(n))).toBeGreaterThan(0);
+    }
+    // The first page's rows are the ones Gmail has on show.
+    expect(b.engine.row(t(4))).toBe(b.gmail.rowEl(t(4)));
+    b.gmail.elsewhere(t(4), { type: 'archive' });
+    b.readAll();
+    expect(b.engine.row(t(4))).toBeUndefined();
+    expect(b.engine.rev(t(4))).toBe(0);
+    expect(b.engine.row(t(1))).toBeDefined();
+    b.end();
+  });
+
+  it('numbers a row anew when Gmail makes it say something else, and leaves the number when the row is only loaded or drawn again as it was', () => {
+    const b = bare(box(3), { quirks: { redraw: 1 } });
+    b.readAll();
+    const was = revs(b, 3, 2, 1);
+    // Refresh, and Gmail drawing every cell once more: the same rows saying the same.
+    b.readAll();
+    b.sched.advance(1000);
+    expect(revs(b, 3, 2, 1)).toEqual(was);
+    // Read elsewhere: what the core goes by changed.
+    b.gmail.elsewhere(t(2), { type: 'read', on: true });
+    b.gmail.catchUp();
+    b.sched.advance(100);
+    const then = revs(b, 3, 2, 1);
+    expect(then[1]).toBeGreaterThan(was[1]!);
+    expect([then[0], then[2]]).toEqual([was[0], was[2]]);
+    // Another preview: nothing the core goes by changed, and nothing is said. The row says something else all the same.
+    b.more();
+    b.gmail.reword(t(1), 'See you at four');
+    b.sched.advance(100);
+    expect(b.more()).toEqual([]);
+    const last = revs(b, 3, 2, 1);
+    expect(last[2]).toBeGreaterThan(then[2]!);
+    expect([last[0], last[1]]).toEqual([then[0], then[1]]);
+    b.end();
+  });
+
+  it('numbers a row anew when it is another row of Gmail\'s: the conversation went to the top', () => {
+    const b = bare(box(3));
+    b.readAll();
+    const [was] = revs(b, 1);
+    const row = b.engine.row(t(1));
+    b.gmail.bump(t(1));
+    b.gmail.catchUp();
+    b.sched.advance(100);
+    expect(b.engine.row(t(1))).not.toBe(row);
+    expect(b.engine.rev(t(1))).toBeGreaterThan(was!);
+    b.end();
+  });
+
+  it("has Gmail's view of the first page from the moment it is seen, and keeps it while Gmail shows something else", () => {
+    const b = bare(box(3), { unstarted: true });
+    expect(b.engine.homeView()).toBeNull();
+    b.gmail.start();
+    b.hears('page whole: 3 2 1');
+    const home = b.engine.homeView()!;
+    expect(home.getAttribute('role')).toBe('main');
+    expect(home.querySelectorAll('tr.zA').length).toBe(3);
+    b.gmail.visit('sent');
+    b.sched.advance(2000);
+    expect(b.engine.homeView()).toBe(home);
+    b.end();
+  });
+
+  it('says our screen can stand while Gmail is on its inbox or an email of it, and until its next view is in when it goes elsewhere', () => {
+    const b = bare(box(3));
+    b.readAll();
+    expect(b.engine.atHome()).toBe(true);
+    // On its way to Sent, Gmail still has the inbox's list on show.
+    b.gmail.visit('sent');
+    expect(b.gmail.onShow).toBe('home');
+    expect(b.engine.atHome()).toBe(true);
+    b.until(() => b.gmail.onShow === 'other');
+    expect(b.engine.atHome()).toBe(false);
+    b.sched.advance(1000);
+    expect(b.engine.atHome()).toBe(false);
+    // On its way back, the address says so at once: Sent's list is still on show.
+    b.gmail.visit('inbox');
+    expect(b.gmail.onShow).toBe('other');
+    expect(b.engine.atHome()).toBe(true);
+    b.sched.advance(1000);
+    // An email of the inbox, and leaving from it: the email is Gmail's own to show until the next view is in.
+    b.engine.open(t(2));
+    b.hears('answer opened 2');
+    expect(b.engine.atHome()).toBe(true);
+    b.gmail.visit('settings/general');
+    expect(b.gmail.onShow).toBe('reader');
+    expect(b.engine.atHome()).toBe(false);
+    b.end();
+  });
+
+  it('tells the screen when Gmail has another view on show or its list was read anew, also when there is nothing to say', () => {
+    const b = bare(box(3));
+    let looks = 0;
+    b.engine.onLook = () => looks++;
+    b.readAll();
+    expect(looks).toBeGreaterThan(0);
+    // Nothing happens: nothing is told.
+    looks = 0;
+    b.more();
+    b.sched.advance(60_000);
+    expect(looks).toBe(0);
+    // Gmail goes somewhere else: no word for the core, and the screen has to know.
+    b.gmail.visit('settings/general');
+    b.sched.advance(2000);
+    expect(b.more()).toEqual([]);
+    expect(looks).toBe(1);
+    b.gmail.visit('inbox');
+    b.sched.advance(2000);
+    expect(looks).toBeGreaterThanOrEqual(2);
+    // A row says something else with nothing for the core in it.
+    looks = 0;
+    b.more();
+    b.gmail.reword(t(1), 'Moved to five');
+    b.sched.advance(100);
+    expect(b.more()).toEqual([]);
+    expect(looks).toBe(1);
+    // After everything there was to say was said.
+    const order: string[] = [];
+    b.hear((ev) => order.push(ev.type));
+    b.engine.onLook = () => order.push('look');
+    b.gmail.arrive(m(4));
+    b.gmail.catchUp();
+    b.sched.advance(100);
+    // (Gmail's count follows its rows a moment later: the page is told once more then, as the whole inbox.)
+    expect(order.slice(0, 3)).toEqual(['page', 'news', 'look']);
+    expect(order.at(-1)).toBe('look');
+    b.end();
+  });
+
+  it("says which email Gmail's reader has up at the very moment it is asked, and none once Gmail was told to leave it", () => {
+    const b = bare(box(3));
+    b.readAll();
+    expect(b.engine.showing()).toBeNull();
+    expect(b.engine.moving).toBe(false);
+    b.engine.open(t(3));
+    expect(b.engine.moving).toBe(true);
+    expect(b.engine.showing()).toBeNull();
+    b.sched.drain();
+    expect(b.engine.moving).toBe(false);
+    expect(b.engine.showing()).toBe(t(3));
+    // The next one is asked for: the one that is up is the one on show until the other is.
+    b.engine.open(t(2));
+    expect(b.engine.moving).toBe(true);
+    b.until(() => b.gmail.address === addressOf(t(2)));
+    expect(b.gmail.opened).toBe(t(3));
+    expect(b.engine.showing()).toBe(t(3));
+    b.sched.drain();
+    expect(b.engine.showing()).toBe(t(2));
+    // Gmail comes up with another one by itself: it is read off the page, whatever was said last.
+    b.gmail.visit(addressOf(t(1)));
+    b.until(() => b.gmail.opened === t(1));
+    expect(b.engine.showing()).toBe(t(1));
+    b.sched.drain();
+    // Told to go back to its list: the email still up is on its way out.
+    b.engine.close();
+    expect(b.gmail.opened).toBe(t(1));
+    expect(b.engine.moving).toBe(true);
+    expect(b.engine.showing()).toBeNull();
+    b.sched.drain();
+    expect(b.engine.moving).toBe(false);
+    expect(b.engine.showing()).toBeNull();
+    b.end();
+  });
+
+  it("tells the screen when Gmail's reader comes to show another email, also in the view it had up and with nothing to say about it", () => {
+    const b = bare(box(3));
+    b.readAll();
+    b.engine.open(t(3));
+    b.sched.drain();
+    // The next one does not come up, and all the while nothing is said.
+    b.gmail.quirks = { ...b.gmail.quirks, refused: 1 };
+    b.engine.open(t(2));
+    b.sched.advance(1000);
+    let looks = 0;
+    b.engine.onLook = () => looks++;
+    b.more();
+    b.sched.advance(1000);
+    expect(looks).toBe(0);
+    b.gmail.doc.querySelector('div[role="main"] h2.hP')!.setAttribute('data-thread-perm-id', t(1));
+    b.sched.advance(LOOK_MS);
+    expect(b.more()).toEqual([]);
+    expect(looks).toBe(1);
+    expect(b.engine.showing()).toBe(t(1));
+    b.sched.drain();
+    b.end();
   });
 });
