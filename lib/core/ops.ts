@@ -4,6 +4,18 @@
  */
 import type { Facts, Op } from './types';
 
+/**
+ * The names under which Gmail's label menu lists its own categories, among
+ * the user's labels. A conversation is in one of them at most: put into
+ * another it leaves the one it was in, and it cannot be taken out of the one
+ * it is in. No row shows which one that is, so a category is no label of the
+ * conversation's here: it makes no bundle, and takes no mail out of "No
+ * label" (in the structure in use picking Social once made a bundle
+ * "Social").
+ */
+export const CATEGORIES: ReadonlySet<string> = new Set(['Social', 'Promotions', 'Updates', 'Forums']);
+const toCategory = (op: Op): boolean => op.type === 'label' && CATEGORIES.has(op.label);
+
 /** `f` after `op`. The very same object when the change changes nothing. */
 export function applyOp(op: Op, f: Facts): Facts {
   switch (op.type) {
@@ -14,7 +26,7 @@ export function applyOp(op: Op, f: Facts): Facts {
     case 'inbox':
       return !f.inbox || f.trash ? { ...f, inbox: true, trash: false } : f;
     case 'label': {
-      if (f.labels.includes(op.label) === op.on) return f;
+      if (f.labels.includes(op.label) === op.on || toCategory(op)) return f;
       return { ...f, labels: op.on ? [...f.labels, op.label] : f.labels.filter((l) => l !== op.label) };
     }
     case 'read':
@@ -24,8 +36,8 @@ export function applyOp(op: Op, f: Facts): Facts {
   }
 }
 
-/** Nothing for Gmail to do: the conversation is already that way. */
-export const isNoop = (op: Op, f: Facts): boolean => applyOp(op, f) === f;
+/** Nothing for Gmail to do: the conversation is already that way. (Of a category that is never known.) */
+export const isNoop = (op: Op, f: Facts): boolean => !toCategory(op) && applyOp(op, f) === f;
 
 /**
  * What a look at a conversation, taken after Gmail was told, says about the
@@ -43,7 +55,8 @@ export function verdict(op: Op, seen: Facts): boolean | null {
     case 'inbox':
       return seen.inbox;
     case 'label':
-      return seen.labels.includes(op.label) === op.on;
+      // (No look ever shows a category: Gmail was told, and that has to do.)
+      return toCategory(op) || seen.labels.includes(op.label) === op.on;
     case 'read':
       return seen.unread !== op.on;
     case 'star':
@@ -52,8 +65,8 @@ export function verdict(op: Op, seen: Facts): boolean | null {
 }
 
 /**
- * What of a conversation a change is about: where it is, one label, read or
- * not, the star. Two changes to the same thing: the later one decides.
+ * What of a conversation a change is about: where it is, one label, its
+ * category, read or not, the star. Two changes to the same thing: the later one decides.
  */
 export function aspect(op: Op): string {
   switch (op.type) {
@@ -62,7 +75,7 @@ export function aspect(op: Op): string {
     case 'inbox':
       return 'place';
     case 'label':
-      return 'label:' + op.label;
+      return toCategory(op) ? 'category' : 'label:' + op.label;
     case 'read':
       return 'read';
     case 'star':
