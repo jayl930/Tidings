@@ -25,6 +25,14 @@ export interface Env {
   mine(): boolean;
   /** `fn` runs `ms` from now. The call it returns takes it back. */
   after(ms: number, fn: () => void): () => void;
+  /** The time, in ms, on the clock the browser's own animations go by. */
+  now(): number;
+  /**
+   * `fn` runs just before the next frame is painted, with the time of that
+   * frame. Not at all while the tab is not on show. The call it returns
+   * takes it back.
+   */
+  frame(fn: (at: number) => void): () => void;
   /**
    * `fn` runs after something under `node` changed: an element came or
    * went, or one is marked or worded another way. It runs once for all

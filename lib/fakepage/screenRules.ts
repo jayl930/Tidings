@@ -33,11 +33,19 @@
  *   while a view of Gmail's own is on show; it shows the keys' mark
  *   exactly when the keys are with it. The header above our list names
  *   the bundle on screen.
+ * - A change the core gives up is on screen as our notice from that
+ *   moment, in the words for it, until its time is over, a later one takes
+ *   its place or a later notice of Gmail's own comes; then it is gone. It
+ *   never shows when nothing was given up, stands right after Gmail's own
+ *   and is never read as Gmail's (noticeRules).
  */
 import { INBOX, type ThreadId } from '../core/types';
 import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
+import { notice, OUR_NOTICE, undoLink } from '../engine/dom';
+import { LOOK_MS } from '../engine/gmailPort';
 import { shownBundle } from '../screen/around';
 import { ROW } from '../screen/list';
+import { NOTICE_MS, wordsFor } from '../screen/notice';
 import { freshOf } from '../widgets/header';
 import { countOf, KEY } from '../widgets/panel';
 import type { PageWorld } from './world';
@@ -99,6 +107,72 @@ function besideOf(w: PageWorld): Beside {
   return beside;
 }
 
+/** What our notice has to say, followed here from the core's own commands and from Gmail's page. */
+interface Due {
+  /** The words for the last change that was given up, and when that was. None yet: nothing was. */
+  words: string | null;
+  at: number;
+  /** When Gmail showed a notice of its own after that. */
+  gmails: number | null;
+  /** How many notices Gmail had shown by the last moment. */
+  shown: number;
+  /** Changes given up since the last moment. */
+  fresh: boolean;
+}
+const dues = new WeakMap<PageWorld, Due>();
+function dueOf(w: PageWorld): Due {
+  const kept = dues.get(w);
+  if (kept) return kept;
+  const due: Due = { words: null, at: 0, gmails: null, shown: w.gmail.noticesShown, fresh: false };
+  const over = new Set<number>();
+  let from = 1;
+  w.core.watch(() => {
+    // (Every command has its number, one after the other. The ones at the start that are over are not gone through again.)
+    for (let id = from, c = w.core.commands.get(id); c; c = w.core.commands.get(++id)) {
+      if (over.has(id)) {
+        if (id === from) from++;
+        continue;
+      }
+      if (c.state !== 'failed' && c.state !== 'done' && c.state !== 'cancelled') continue;
+      over.add(id);
+      // (One the user took back meanwhile is nothing to tell.)
+      if (c.state === 'failed' && c.undoneBy === undefined) Object.assign(due, { words: wordsFor(c), at: w.sched.now, gmails: null, fresh: true });
+    }
+  });
+  dues.set(w, due);
+  return due;
+}
+
+/** Our notice, at every single moment. */
+function noticeRules(w: PageWorld, fail: (text: string) => never): void {
+  const { doc } = w.gmail;
+  const { now } = w.sched;
+  const due = dueOf(w);
+  const all = [...doc.querySelectorAll<HTMLElement>(`[${OUR_NOTICE}]`)];
+  const ours = all[0] ?? null;
+  const said = ours?.textContent ?? null;
+  // Gmail's own. (Counted by the page: one that Refresh took away in the very moment it came was a later one too.)
+  const gmails = [...doc.querySelectorAll<HTMLElement>('div.b8.UC')].find((el) => !all.includes(el))!;
+  const came = w.gmail.noticesShown !== due.shown;
+  due.shown = w.gmail.noticesShown;
+  if (came && due.words !== null && due.gmails === null) due.gmails = now;
+  // (Both within one moment: either may have been the later one.)
+  const both = due.gmails === due.at;
+  const fresh = due.fresh;
+  due.fresh = false;
+  if (all.length > 1) fail(`${all.length} notices of ours are up at once`);
+  if (ours) {
+    if (due.words === null) return fail(`our notice says "${said}", and nothing was given up`);
+    if (said !== due.words) fail(`our notice says "${said}", and the last change given up is "${due.words}"`);
+    if (now - due.at >= NOTICE_MS) fail(`our notice is still up ${now - due.at}ms after "${said}" was given up`);
+    if (due.gmails !== null && !both && now - due.gmails > LOOK_MS) fail(`our notice is still up ${now - due.gmails}ms after Gmail showed a later one`);
+    if (ours.previousElementSibling !== gmails) fail("our notice does not stand right after Gmail's own");
+    if (notice(doc) === ours || (undoLink(doc) && ours.contains(undoLink(doc)))) fail("our notice is read as Gmail's own");
+  } else if (due.words !== null && now - due.at < NOTICE_MS && due.gmails === null) {
+    fail(`"${due.words}" was given up ${fresh ? 'at this moment' : `${now - due.at}ms ago`}, and no notice says so`);
+  }
+}
+
 /**
  * What is in sight, at every single moment: looked at each time the clock
  * of the run moves on, also in the middle of whatever is under way.
@@ -114,6 +188,7 @@ export function screenSight(w: PageWorld): void {
   const fail = (text: string): never => {
     throw new Error(`the screen (${stage}): ${text}`);
   };
+  noticeRules(w, fail);
   if (stage === null) fail('nothing says what is on show');
   if (stage === 'boot' && engine.homeView()) fail("Gmail's inbox is there and nothing of ours is on show");
   const reads = stage === 'read' || stage === 'read-split';

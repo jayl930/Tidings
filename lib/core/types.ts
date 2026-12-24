@@ -85,10 +85,14 @@ export interface Command {
   /** The conversations it is for: fixed when the key was pressed, never read from Gmail's cursor. */
   ids: ThreadId[];
   state: CmdState;
+  /** When its key was pressed (the counter's value, see Mail.now): a look at a conversation after that is news to it. */
+  given: number;
   /** How many times telling Gmail was started. */
   tries: number;
   /** Gmail was told on the last try. */
   told: boolean;
+  /** Gmail was told on any try: it may have made the change, or part of it. */
+  heard: boolean;
   /** The conversations Gmail was last told about: those of `ids` the change still had to change. */
   asked: ThreadId[];
   /** The command this one takes back. */

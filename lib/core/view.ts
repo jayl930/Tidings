@@ -13,7 +13,7 @@ export interface View {
   key: ViewKey;
   /** The row the keys act on. On a row whenever the list has one. */
   cursor: ThreadId | null;
-  /** Ticked rows. */
+  /** Ticked rows. None is left when an email is opened from the list; going on to the next email keeps them. */
   picked: ThreadId[];
   /** The email being read. The cursor is on its row. */
   open: ThreadId | null;

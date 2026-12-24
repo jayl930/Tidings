@@ -10,6 +10,8 @@
 // - Shift+I and Shift+U mark the cursor's row as read and unread;
 // - a key held down changes one conversation, not row after row;
 // - a row ticked with the mouse is what the key acts on;
+// - x ticks the cursor's row, and e then archives both ticked rows at once: Gmail has one notice for them, and
+//   z brings both back, with no tick left on our rows or on Gmail's own;
 // - with an email up alone, e archives it and our list is back at once, the cursor on the row below, and
 //   z brings the mail back to the list without opening it again;
 // - with Gmail in its split layout, e archives the email being read and the next one comes up beside our
@@ -121,6 +123,26 @@ s = await sight(page);
 check('e acts on the ticked row', [s.rows, s.cursor], [but(7, 3), [idOf(6)]]);
 await archivedAre(3, 7);
 await settled();
+
+// x on two rows: they are changed together.
+const ticks = () => page.evaluate(() => [[...document.querySelectorAll('#tidings-list [data-tidings-row].x7')].map((r) => r.getAttribute('data-tidings-row')), window.gmail.ticks()]);
+await press('x');
+await press('j');
+await press('x');
+check('x, j, x: both rows are ticked in our list, and none in Gmail\'s own', await ticks(), [[idOf(6), idOf(5)], []]);
+await page.evaluate(() => void (window.__did = window.gmail.did.length));
+await press('e');
+s = await sight(page);
+check('e on two ticked rows: both leave our list at once, the cursor on the row below', [s.rows, s.cursor], [but(7, 3, 6, 5), [idOf(4)]]);
+await archivedAre(3, 5, 6, 7);
+await settled();
+check('e on two ticked rows: Gmail made one change of it, with one notice', [await page.evaluate(() => window.gmail.did.slice(window.__did).map((d) => d.ids)), await page.evaluate(() => document.querySelector('.b8.UC.bAp .bAq')?.textContent)], [[[idOf(6), idOf(5)]], '2 conversations archived.']);
+await press('z');
+s = await sight(page);
+check('z after it: both rows are back at once, the cursor on the first of them', [s.rows, s.cursor], [but(7, 3), [idOf(6)]]);
+await archivedAre(3, 7);
+await settled();
+check('z after it: our list stays so, no row is left ticked anywhere, and Gmail never heard a key', [(await sight(page)).rows, await ticks(), await heard()], [but(7, 3), [[], []], []]);
 
 // ---- an email up alone ----
 await press('Enter');

@@ -168,7 +168,37 @@ export function rowButton(tr: HTMLElement, act: ButtonAct): HTMLElement | null {
   return found.length === 1 ? found[0]! : null;
 }
 
-/** The numbers Gmail gives its toolbar buttons. */
+/**
+ * A row of Gmail's list is ticked: it has class x7, and its box says so.
+ * (Either is enough: a tick that shows in one of them only is still a
+ * tick a button of the toolbar may go by.)
+ */
+export const isTicked = (tr: HTMLElement): boolean => tr.classList.contains('x7') || tickBox(tr)?.getAttribute('aria-checked') === 'true';
+
+/** A row's tick box (td.oZ-x3 > div.oZ-jc.T-Jo). A plain click on it ticks the row, within the click, and unticks it (live 2026-12-24). */
+export const tickBox = (tr: HTMLElement): HTMLElement | null => tr.querySelector<HTMLElement>('.oZ-jc[role="checkbox"]');
+
+const LIST_ACT: Record<ButtonAct, string> = { archive: '7', read: '1', unread: '2' };
+
+/**
+ * The button for `act` in the toolbar over a list, which acts on every
+ * ticked row of it at once. It stands in the list's own view, where
+ * Refresh is (.G-Ni in .G-tF in .bzn in .Cq.aqL[gh=mtb] in .nH.aqK in
+ * .G-atb[gh=tm]). With nothing ticked its group (.G-Ni) has display:none.
+ * With rows ticked the groups are on show, and of "Mark as read" and "Mark
+ * as unread" the one that does not apply is hidden by a display:none of
+ * its own: "unread" is on show when every ticked row is read, else "read"
+ * is. They change places 47-60ms after the ticks did; until then the one
+ * for the ticks of before is on show, or, at the first tick after the
+ * page was loaded, both are for some 25ms (live 2026-12-24). None when it
+ * is not there to be pressed, or when there is more than one.
+ */
+export function listButton(view: HTMLElement, act: ButtonAct): HTMLElement | null {
+  const found = [...view.querySelectorAll<HTMLElement>(`div.G-atb div.T-I[act="${LIST_ACT[act]}"]`)].filter((b) => b.style.display !== 'none' && b.closest<HTMLElement>('.G-Ni')?.style.display !== 'none');
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** The numbers Gmail gives the buttons of its reader's toolbar. */
 const READER_ACT: Partial<Record<ButtonAct, string>> = { archive: '7', unread: '2' };
 
 /**
@@ -189,21 +219,26 @@ export function readerButton(doc: Document, act: ButtonAct): HTMLElement | null 
   return found.length === 1 ? found[0]! : null;
 }
 
+/** The mark on our own notice (notice.ts), a copy that stands beside Gmail's: whoever reads Gmail's notice passes it over. */
+export const OUR_NOTICE = 'data-tidings-notice';
+
 /**
- * Gmail's notice at the bottom of the page (body > div > div.b8.UC, role
- * alert, outside Gmail's column). While it is on show it has class bAp.
+ * Gmail's notice at the bottom of the page (div.b8.UC, role alert, in
+ * body > div.tVu25, outside Gmail's column). While it is on show it has class bAp.
+ * Never our own copy of it.
  */
-export const notice = (doc: Document): HTMLElement | null => doc.querySelector<HTMLElement>('div.b8.UC.bAp');
+export const notice = (doc: Document): HTMLElement | null => doc.querySelector<HTMLElement>(`div.b8.UC.bAp:not([${OUR_NOTICE}])`);
 
 /**
  * Gmail's Undo, as its notice offers it for the last thing Gmail was told:
  * span#link_undo in the notice. Each offer is an element of its own (live
  * 2026-12-22): the same element is the same offer, another one is another
- * offer. None when no notice with Undo is on show.
+ * offer. None when no notice with Undo is on show. Our own notice never
+ * offers one.
  */
 export function undoLink(doc: Document): HTMLElement | null {
   const link = doc.getElementById('link_undo');
-  return link && link.closest('div.b8.UC')?.classList.contains('bAp') ? link : null;
+  return link && link.closest(`div.b8.UC:not([${OUR_NOTICE}])`)?.classList.contains('bAp') ? link : null;
 }
 
 const FOLDERS: Record<string, string> = { Inbox: 'inbox', Starred: 'starred', Important: 'imp', Sent: 'sent', Drafts: 'drafts', Spam: 'spam', Trash: 'trash' };

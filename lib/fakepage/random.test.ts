@@ -3,8 +3,8 @@
  * the same rules as against the model (lib/sim/randomRun.ts), with the
  * engine, the runner, the core and our screen all in it, and the screen's
  * own rules on top (screenRules.ts). The user moves about, reads,
- * archives, marks read and unread, takes it back with z, refreshes and
- * wanders off in Gmail, while mail comes in and changes elsewhere. (The
+ * ticks rows, archives, marks read and unread (one conversation, or all
+ * that are ticked), takes it back with z, refreshes and wanders off in Gmail, while mail comes in and changes elsewhere. (The
  * changes the engine does not make yet are left out.)
  *
  * TIDINGS_PAGE_SEEDS=300 npx vitest run lib/fakepage runs more of them,
@@ -32,19 +32,24 @@ const AWAY = ['sent', 'search/in%3Asent', 'settings/general', 'label/A'];
 /** Gmail's address is the inbox's, or one of its emails': also no address at all. */
 const atInbox = (address: string): boolean => address === '' || address.startsWith('inbox');
 
+/** How often Gmail made a change to several conversations at once, in all the runs so far (counted at each rest). */
+let several = 0;
+
 /** Gmail's page with these habits, the engine reading it. */
 const page = (quirks: Quirks): Profile => ({
-  // What the engine does to mail so far: one conversation at a time, with Gmail's own buttons.
+  // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
   acts: ['archive', 'read'],
+  ticksMany: true,
   // And it cannot look at a conversation by itself yet.
   blind: true,
   // The list is back 0.1-0.4s after Gmail's Back button.
   backMs: 450,
   // The user can press Gmail's Back on an email our screen shows (Gmail's reader is on screen for that email
-  // alone), and while Gmail is not on its way back to the list already: then the press changes nothing.
+  // alone), and while Gmail is not on its way back to the list already: then the press changes nothing. Nor while it
+  // is about to leave the email by itself, for a change to it: that it left is then taken for Gmail's own doing.
   readerUp(w) {
     const gmail = w.gmail as TestPage;
-    return w.core.view.open === gmail.opened && w.runner.showing() === gmail.opened && !/^inbox(\/p\d+)?$/.test(gmail.address);
+    return w.core.view.open === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
   },
   // Ids as Gmail makes them: the engine works the address of an email out from its id.
   id: (n) => 'thread-f:' + (1000 + n),
@@ -81,7 +86,16 @@ const page = (quirks: Quirks): Profile => ({
     if (ours > others) throw new Error(`the tab's history has ${ours} steps of ours on ${others} of Gmail's`);
   },
   moment: (w) => screenSight(w as PageWorld),
-  atRest: (w) => screenAtRest(w as PageWorld),
+  atRest(w) {
+    screenAtRest(w as PageWorld);
+    const ticks = (w.gmail as TestPage).ticks();
+    if (ticks.length) throw new Error(`rows are left ticked in Gmail's own list: ${ticks.join(' ')}`);
+    const pressed = (w.gmail as TestPage).outOfSight;
+    if (pressed.length) throw new Error(`something was pressed that is not on show: ${pressed.join(', ')}`);
+    several += w.gmail.did.filter((d) => d.ids.length > 1 && d.op.type !== 'inbox').length;
+  },
+  // Our screen takes the failures out of the core: what the user was told is what its notice said.
+  told: (w) => (w as PageWorld).screen!.notice.told.map((n) => n.command.id),
   /**
    * The user goes somewhere else in Gmail (another list, the settings), or comes back to the inbox, or comes
    * back to the tab, or sets the empty pane beside the list the other way, or folds or unfolds the panel (on the
@@ -120,14 +134,18 @@ describe.runIf(ONE)('one run', () => {
   it(`seed ${ONE}`, () => run(page(ONE!.includes('calm') ? NO_QUIRKS : ALL_QUIRKS), Number(ONE![0]), ONE!.includes('paged'), STEPS));
 });
 
-/** Lets the test runner breathe: a long sweep in one go keeps it from hearing of its own worker. */
-const breathe = (seed: number) => (seed % 10 ? undefined : new Promise<void>((done) => setImmediate(done)));
+/**
+ * Lets the test runner breathe after each seed: a long sweep in one go keeps it from hearing of its own worker,
+ * and what a page's look-ups remember is only let go of between two turns of the event loop: ten runs in one
+ * turn came to more than 3.5 GB.
+ */
+const breathe = () => new Promise<void>((done) => setImmediate(done));
 
 describe.skipIf(ONE)('random use against the page the engine reads', () => {
   it(`Gmail on its best behaviour, ${SEEDS} runs`, { timeout: TIMEOUT }, async () => {
     for (let seed = FROM; seed < FROM + SEEDS; seed++) {
       run(page(NO_QUIRKS), seed, seed % 2 === 0, STEPS);
-      await breathe(seed);
+      await breathe();
     }
   });
 
@@ -135,8 +153,12 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
     for (let seed = FROM; seed < FROM + SEEDS; seed++) {
       run(page(ALL_QUIRKS), seed, false, STEPS);
       run(page(ALL_QUIRKS), seed, true, STEPS);
-      await breathe(seed);
+      await breathe();
     }
+  });
+
+  it('several conversations were changed at once in these runs, time and again', () => {
+    expect(several).toBeGreaterThan(SEEDS * 3);
   });
 
   it('a run comes out the same from the same seed', () => {

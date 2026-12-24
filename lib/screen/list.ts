@@ -10,11 +10,18 @@
  *   keys are (as in the structure in use).
  * - In a label's bundle the rows do not show that label's own chip: every
  *   row there has it.
+ * - When rows leave the bundle on screen, or come back to it, the rows are
+ *   shown moving to where they stand (motion.ts says how). Only shown: the
+ *   rows are where they belong as soon as they are drawn, and a row that
+ *   left is not in our list any more. Anything else that changes our list
+ *   just shows, and ends a motion that is under way.
  */
 import type { Core } from '../core/core';
-import { labelOf, type ThreadId } from '../core/types';
-import { copyRow, drawNear, isSized, partOf, patchRow, reveal, sizeRows, type Frame } from '../engine/copy';
+import { labelOf, type ThreadId, type ViewKey } from '../core/types';
+import { copyRow, drawNear, isNarrow, isSized, partOf, patchRow, reveal, sizeRows, standing, type Frame } from '../engine/copy';
 import { hideChip } from '../engine/look';
+import { maySlide, Slides, type Moving } from '../engine/slides';
+import { leftOrBack, Motion, type Clock } from './motion';
 
 /** Where Gmail's own rows come from: the engine. */
 export interface RowSource {
@@ -41,17 +48,37 @@ export class List {
   private body: HTMLElement | null = null;
   private cursor: ThreadId | null = null;
   private unhook: (() => void) | null = null;
+  /** The rows our list was last drawn with, of which bundle, and in which shape. */
+  private ids: ThreadId[] = [];
+  private key: ViewKey | null = null;
+  private narrow = false;
+  /** Rows that left a list while it was on screen: one of them in it again is a row that came back, not new mail. */
+  private gone = new Set<ThreadId>();
+  private motion: Motion;
+  private slides: Slides | null = null;
+  /** The rows that are leaving: ours no more, on the page for as long as they show. */
+  private leaving = new Map<ThreadId, HTMLElement>();
 
   constructor(
     private core: Core,
     private source: RowSource,
-  ) {}
+    clock: Clock,
+  ) {
+    this.motion = new Motion(clock, () => {
+      this.slide();
+      // The rows that glided out of sight are left undrawn again.
+      if (this.frame && this.motion.idle) drawNear(this.frame);
+    });
+  }
 
   /** The frame the rows go in. Rows that stood in another one move over at the next `render`. */
   into(frame: Frame): void {
     const body = frame.body;
     if (body === this.body) return;
     this.unhook?.();
+    this.still();
+    this.ids = [];
+    this.slides = new Slides(frame);
     this.frame = frame;
     this.body = body;
     const onClick = (e: Event) => {
@@ -72,6 +99,28 @@ export class List {
     return this.entries.get(id)?.el;
   }
 
+  /** The rows in motion are shown so on the page, as things stand in the motion now. */
+  private slide(): void {
+    const all: Moving[] = [];
+    for (const [id, m] of this.motion.rows) {
+      const el = this.entries.get(id)?.el;
+      if (el) all.push({ el, acts: m.acts });
+    }
+    for (const [id, el] of this.leaving) {
+      const m = this.motion.leaving.get(id);
+      if (m) all.push({ el, acts: m.acts, top: m.top });
+      else this.leaving.delete(id);
+    }
+    this.slides?.show(all);
+  }
+
+  /** Every row shows where it stands, and what was leaving is gone. */
+  private still(): void {
+    this.motion.stop();
+    this.leaving.clear();
+    this.slides?.stop();
+  }
+
   /** The rows on the page are those of the bundle on screen, in its order, each saying what the core says. */
   render(): void {
     const frame = this.frame;
@@ -80,11 +129,27 @@ export class List {
     const v = this.core.view;
     const ids = this.core.rows().filter((id) => this.source.row(id) && this.core.facts(id));
     const wanted = new Set(ids);
+    // What this change is: rows leaving the list on screen or coming back to it, which moves, or anything else.
+    const same = ids.length === this.ids.length && ids.every((id, i) => id === this.ids[i]);
+    const there = this.key === v.key && this.narrow === isNarrow(frame);
+    const moves = !same && there && maySlide(body.ownerDocument) ? leftOrBack(this.ids, ids, this.gone) : null;
+    const was = moves && standing(frame);
+    if (moves && was) this.slides?.rest();
+    else if (!same || !there) this.still();
+    if (this.key === v.key) for (const id of this.ids) if (!wanted.has(id)) this.gone.add(id);
+    for (const id of ids) this.gone.delete(id);
+    const before = this.ids;
+    this.ids = ids;
+    this.key = v.key;
+    this.narrow = isNarrow(frame);
     // Rows whose conversations left the bundle go first, so that the rest only moves where it has to.
     for (const [id, e] of this.entries) {
       if (wanted.has(id)) continue;
       e.el.remove();
       this.entries.delete(id);
+      if (!moves || !was) continue;
+      e.el.removeAttribute(ROW);
+      this.leaving.set(id, e.el);
     }
     hideChip(body.ownerDocument, labelOf(v.key));
     const ticked = new Set(v.picked);
@@ -126,12 +191,16 @@ export class List {
     for (const el of here.slice(at)) el.remove();
     // How high a row is, once there is one on show to tell: the rows out of sight are then counted, not drawn.
     if (!isSized(frame)) sizeRows(frame);
+    // (A list that got shorter may not be scrolled as far any more: read before the cursor's row is seen to.)
+    if (moves && was) this.motion.change({ ...moves, before, after: ids, high: was.high, sight: was.sight, was: was.scroll, scroll: frame.scroller.scrollTop });
     // The cursor's row is brought into sight when the cursor moved.
     if (v.cursor !== this.cursor) {
       this.cursor = v.cursor;
       const row = v.cursor === null ? undefined : this.entries.get(v.cursor)?.el;
       if (row) reveal(frame, row);
     }
+    // (Also when nothing left or came back: a row in motion may have been drawn anew.)
+    this.slide();
     // Other rows may stand in sight now than before: they are drawn in this step, not a frame late.
     drawNear(frame);
   }
@@ -140,8 +209,12 @@ export class List {
   stop(): void {
     this.unhook?.();
     this.unhook = null;
+    this.still();
+    this.slides = null;
     for (const e of this.entries.values()) e.el.remove();
     this.entries.clear();
+    this.ids = [];
+    this.gone.clear();
     this.body = null;
     this.frame = null;
   }

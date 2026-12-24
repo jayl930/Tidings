@@ -5,7 +5,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { accountOf, accountSlot, cleanHash, isList, loadingNotice, mainView, pageHash, pageOf, pagerOf, readRow, readRows, refreshButton, rowEls, showsLoading, systemNames, where } from './dom';
+import { accountOf, accountSlot, cleanHash, isList, isTicked, listButton, loadingNotice, mainView, pageHash, pageOf, pagerOf, readRow, readRows, refreshButton, rowEls, showsLoading, systemNames, tickBox, where } from './dom';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -240,6 +240,33 @@ describe('the rows of a list', () => {
   it('are those of the view asked for, not of a list Gmail keeps hidden', () => {
     const doc = gmail(list(row({ id: 'thread-f:1' }), { main: false }) + list(row({ id: 'thread-f:9' })));
     expect(readRows(mainView(doc)!, new Set()).map((r) => r.id)).toEqual(['thread-f:9']);
+  });
+});
+
+describe('ticked rows', () => {
+  it('are known by their class or by what their box says, and the box is found in the row', () => {
+    const [tr] = rowEls(mainView(gmail(list(row())))!);
+    expect(isTicked(tr!)).toBe(false);
+    tickBox(tr!)!.setAttribute('aria-checked', 'true');
+    expect(isTicked(tr!)).toBe(true);
+    tickBox(tr!)!.setAttribute('aria-checked', 'false');
+    tr!.classList.add('x7');
+    expect(isTicked(tr!)).toBe(true);
+  });
+
+  it("have their buttons in the list's toolbar, there to be pressed while their group is on show", () => {
+    const button = (act: number, style = '') => `<div class="G-Ni J-J5-Ji"${style}><div class="T-I J-J5-Ji" act="${act}" role="button"></div></div>`;
+    const view = page(`<div role="main"><div class="G-atb">${button(7)}${button(1, ' style="display: none;"')}${button(2)}${button(2)}</div></div>`).querySelector<HTMLElement>('[role="main"]')!;
+    expect(listButton(view, 'archive')?.getAttribute('act')).toBe('7');
+    expect(listButton(view, 'read')).toBeNull();
+    // Two of a kind: there is no telling which.
+    expect(listButton(view, 'unread')).toBeNull();
+  });
+
+  it("have only the one of Mark as read and Mark as unread that is not hidden itself: its group is on show either way", () => {
+    const button = (act: number, hidden = false) => `<div class="G-Ni J-J5-Ji"><div class="T-I J-J5-Ji" act="${act}" role="button"${hidden ? ' style="display: none;"' : ''}></div></div>`;
+    const view = page(`<div role="main"><div class="G-atb">${button(7)}${button(1, true)}${button(2)}</div></div>`).querySelector<HTMLElement>('[role="main"]')!;
+    expect([listButton(view, 'archive'), listButton(view, 'read'), listButton(view, 'unread')].map((b) => b?.getAttribute('act') ?? null)).toEqual(['7', null, '2']);
   });
 });
 

@@ -3,12 +3,12 @@
  * (lib/fakepage), with everything behind it: what is on show, what our own
  * list says, what the keys do, and what never reaches Gmail.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, FRESHEN_EVERY_MS, FRESHEN_GAP_MS } from '../app/app';
 import { settingsKey } from '../app/stored';
-import type { Facts, ThreadId } from '../core/types';
+import type { Command, Facts, ThreadId } from '../core/types';
 import { DIVIDE_ID, HOST_ID, PANE_ID, PANEL, PANEL_ID, STAGE, THEME } from '../engine/column';
-import { NEAR, ROW_INNER, SIZED } from '../engine/copy';
+import { GLIDES, NEAR, ROW_INNER, SIZED } from '../engine/copy';
 import { chipCss, lookCss } from '../engine/look';
 import { gmailLongId } from '../fakepage/page';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
@@ -196,6 +196,9 @@ describe("Gmail's reader beside our list", () => {
     }
   });
 });
+
+/** The pages of a test are let go of only once the event loop has gone round: tests that wait for nothing would pile them up, gigabytes of them. */
+afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
 
 describe('our own list', () => {
   it('stands in front of Gmail\'s column once Gmail\'s first page is there, and Gmail\'s column gives way', () => {
@@ -1502,7 +1505,7 @@ describe('the keys', () => {
 
   it('that Gmail\'s list would act on stop at our list: Gmail\'s own list is not on show', () => {
     const w = up(box(3));
-    for (const k of ['#', 'x', 'z', 'm', '!', 's', 'g', 'I', '*', 'Delete', 'Backspace', 'Escape']) expect(key(w, k), k).toBe(false);
+    for (const k of ['#', 'z', 'm', '!', 's', 'g', 'I', '*', 'Delete', 'Backspace', 'Escape']) expect(key(w, k), k).toBe(false);
     // Nothing changed for it.
     expect(shown(w)).toBe('3 2 1');
     expect(w.app.runner.idle()).toBe(true);
@@ -1665,6 +1668,12 @@ const archived = (w: AppWorld): string => [...w.gmail.box.values()].filter((f) =
 /** The changes Gmail made, in order: what, and to which conversations. */
 const did = (w: AppWorld): string => w.gmail.did.map((d) => `${d.op.type}${'on' in d.op ? (d.op.on ? ' on' : ' off') : ''} ${d.ids.map(num).join(' ')}`).join(', ');
 
+/** The commands the user was told could not be done, in order. (The screen takes them out of the core: nobody else can ask it.) */
+const gaveUp = (w: AppWorld): Command[] => {
+  expect(w.app.core.failures(), 'a failure nobody told the user of').toEqual([]);
+  return w.app.notice.told.map((n) => n.command);
+};
+
 describe('the keys that change mail', () => {
   it("e archives the cursor's row: it leaves our list at once, the cursor is on the row below, and Gmail is told with its own button", () => {
     const w = up(box(4));
@@ -1721,7 +1730,7 @@ describe('the keys that change mail', () => {
     w.sched.advance(120_000);
     expect(shown(w)).toBe('4 2 1');
     expect(cursorAt(w)).toBe('2');
-    expect(w.app.core.failures()).toEqual([]);
+    expect(gaveUp(w)).toEqual([]);
     w.dispose();
   });
 
@@ -1735,8 +1744,21 @@ describe('the keys that change mail', () => {
     w.sched.advance(30_000);
     expect(did(w)).toBe('read on 3');
     expect(shown(w)).toBe('4 2 1');
-    expect(w.app.core.failures().map((c) => c.op)).toEqual([{ type: 'read', on: true }]);
+    expect(gaveUp(w).map((c) => c.op)).toEqual([{ type: 'read', on: true }]);
     expect(w.app.runner.idle()).toBe(true);
+    w.dispose();
+  });
+
+  it('a change Gmail makes without a sign, to the last row of a page of several, with a Refresh Gmail does not take after it: there is no way yet to find out, so it is given up and the user is told, and the row stays gone once the inbox is read', () => {
+    const w = up(box(6), { page: 3, quirks: { noNotice: 1 } });
+    for (const k of ['j', 'j', 'e']) key(w, k);
+    w.gmail.quirks = { ...w.gmail.quirks, deaf: 1 };
+    w.sched.advance(25_000);
+    expect(did(w)).toBe('archive 4');
+    expect(gaveUp(w).map((c) => c.op)).toEqual([{ type: 'archive' }]);
+    w.gmail.quirks = { ...w.gmail.quirks, deaf: 0 };
+    w.sched.advance(130_000);
+    expect([shown(w), did(w)]).toEqual(['6 5 3 2 1', 'archive 4']);
     w.dispose();
   });
 
@@ -1752,86 +1774,80 @@ describe('the keys that change mail', () => {
     w.sched.advance(30_000);
     // Gmail did mark it read, and cannot be told to take that back for mail that is not on its page (yet): the user is told.
     expect(w.gmail.box.get(t(3))!.unread).toBe(false);
-    expect(w.app.core.failures().map((c) => c.op)).toEqual([{ type: 'read', on: false }]);
+    expect(gaveUp(w).map((c) => c.op)).toEqual([{ type: 'read', on: false }]);
     expect(w.app.runner.idle()).toBe(true);
     w.dispose();
   });
 
-  it("z at any moment after the key brings the mail back with one press of Gmail's own Undo: before Gmail's notice is up, the Undo is waited for", () => {
-    for (const ms of [0, 20, 50, 100, 200, 300, 500, 700, 1000, 1500, 2500]) {
+  it.each([0, 20, 50, 100, 200, 300, 500, 700, 1000, 1500, 2500])("z %sms after the key brings the mail back with one press of Gmail's own Undo: before Gmail's notice is up, the Undo is waited for", (ms) => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const at = `z ${ms}ms after e, seed ${seed}`;
+      const w = up(box(4), { seed });
+      key(w, 'j');
+      key(w, 'e');
+      w.sched.advance(ms);
+      expect(key(w, 'z'), at).toBe(false);
+      expect(shown(w), at).toBe('4 3 2 1');
+      expect(cursorAt(w), at).toBe('3');
+      w.sched.advance(20_000);
+      expect(archived(w), at).toBe('');
+      expect(did(w), at).toBe('archive 3, inbox 3');
+      expect(shown(w), at).toBe('4 3 2 1');
+      // Gmail was told once for each: nothing was tried a second time, and nothing is left to tell the user.
+      expect([1, 2].map((id) => w.app.core.commands.get(id)!).map((c) => `${c.state} ${c.tries}`), at).toEqual(['done 1', 'done 1']);
+      expect(gaveUp(w), at).toEqual([]);
+      expect(w.app.runner.idle(), at).toBe(true);
+      w.dispose();
+    }
+  });
+
+  describe.each([false, true])('z after e on the email that is up (beside our list: %s)', (split) => {
+    it.each([0, 50, 150, 300, 600, 1000, 2000])('%sms later: the mail is back in our list, and what is on show stays as e left it', (ms) => {
       for (let seed = 1; seed <= 6; seed++) {
-        const at = `z ${ms}ms after e, seed ${seed}`;
-        const w = up(box(4), { seed });
+        const at = `${split ? 'beside our list' : 'alone'}, z ${ms}ms after e, seed ${seed}`;
+        const w = up(box(4), { seed, split });
         key(w, 'j');
+        key(w, 'Enter');
+        w.sched.advance(3000);
         key(w, 'e');
         w.sched.advance(ms);
         expect(key(w, 'z'), at).toBe(false);
         expect(shown(w), at).toBe('4 3 2 1');
-        expect(cursorAt(w), at).toBe('3');
-        w.sched.advance(20_000);
+        // Alone, our list is back, and the cursor goes to the mail that came back. Beside our list the next email is
+        // being read, and goes on being read.
+        expect([cursorAt(w), num(w.app.core.view.open)], at).toEqual(split ? ['2', '2'] : ['3', '']);
+        const seen = stages(w, 20_000);
+        if (split) expect([seen.filter((x) => x !== 'read-split' && x !== 'list-split'), seen[seen.length - 1]], at).toEqual([[], 'read-split']);
+        else expect(seen, at).toEqual(['list']);
         expect(archived(w), at).toBe('');
         expect(did(w), at).toBe('archive 3, inbox 3');
         expect(shown(w), at).toBe('4 3 2 1');
-        // Gmail was told once for each: nothing was tried a second time, and nothing is left to tell the user.
+        expect(num(w.gmail.opened), at).toBe(split ? '2' : '');
         expect([1, 2].map((id) => w.app.core.commands.get(id)!).map((c) => `${c.state} ${c.tries}`), at).toEqual(['done 1', 'done 1']);
-        expect(w.app.core.failures(), at).toEqual([]);
+        expect(gaveUp(w), at).toEqual([]);
         expect(w.app.runner.idle(), at).toBe(true);
         w.dispose();
       }
-    }
+    });
   });
 
-  it('z at any moment after e on the email that is up: the mail is back in our list, and what is on show stays as e left it', () => {
-    for (const split of [false, true]) {
-      for (const ms of [0, 50, 150, 300, 600, 1000, 2000]) {
-        for (let seed = 1; seed <= 6; seed++) {
-          const at = `${split ? 'beside our list' : 'alone'}, z ${ms}ms after e, seed ${seed}`;
-          const w = up(box(4), { seed, split });
-          key(w, 'j');
-          key(w, 'Enter');
-          w.sched.advance(3000);
-          key(w, 'e');
-          w.sched.advance(ms);
-          expect(key(w, 'z'), at).toBe(false);
-          expect(shown(w), at).toBe('4 3 2 1');
-          // Alone, our list is back, and the cursor goes to the mail that came back. Beside our list the next email is
-          // being read, and goes on being read.
-          expect([cursorAt(w), num(w.app.core.view.open)], at).toEqual(split ? ['2', '2'] : ['3', '']);
-          const seen = stages(w, 20_000);
-          if (split) expect([seen.filter((x) => x !== 'read-split' && x !== 'list-split'), seen[seen.length - 1]], at).toEqual([[], 'read-split']);
-          else expect(seen, at).toEqual(['list']);
-          expect(archived(w), at).toBe('');
-          expect(did(w), at).toBe('archive 3, inbox 3');
-          expect(shown(w), at).toBe('4 3 2 1');
-          expect(num(w.gmail.opened), at).toBe(split ? '2' : '');
-          expect([1, 2].map((id) => w.app.core.commands.get(id)!).map((c) => `${c.state} ${c.tries}`), at).toEqual(['done 1', 'done 1']);
-          expect(w.app.core.failures(), at).toEqual([]);
-          expect(w.app.runner.idle(), at).toBe(true);
-          w.dispose();
-        }
+  it.each([0, 50, 150, 300, 600])('a burst of e, %sms apart, archives one conversation a press', (gap) => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const at = `${gap}ms between the presses, seed ${seed}`;
+      const w = up(box(6), { seed });
+      for (let i = 0; i < 3; i++) {
+        expect(key(w, 'e'), at).toBe(false);
+        w.sched.advance(gap);
       }
-    }
-  });
-
-  it('a burst of e archives one conversation a press, however fast the presses come', () => {
-    for (const gap of [0, 50, 150, 300, 600]) {
-      for (let seed = 1; seed <= 6; seed++) {
-        const at = `${gap}ms between the presses, seed ${seed}`;
-        const w = up(box(6), { seed });
-        for (let i = 0; i < 3; i++) {
-          expect(key(w, 'e'), at).toBe(false);
-          w.sched.advance(gap);
-        }
-        expect(shown(w), at).toBe('3 2 1');
-        expect(cursorAt(w), at).toBe('3');
-        w.sched.advance(20_000);
-        expect(archived(w), at).toBe('4 5 6');
-        expect(shown(w), at).toBe('3 2 1');
-        expect(cursorAt(w), at).toBe('3');
-        expect(w.app.core.failures(), at).toEqual([]);
-        expect(w.app.runner.idle(), at).toBe(true);
-        w.dispose();
-      }
+      expect(shown(w), at).toBe('3 2 1');
+      expect(cursorAt(w), at).toBe('3');
+      w.sched.advance(20_000);
+      expect(archived(w), at).toBe('4 5 6');
+      expect(shown(w), at).toBe('3 2 1');
+      expect(cursorAt(w), at).toBe('3');
+      expect(gaveUp(w), at).toEqual([]);
+      expect(w.app.runner.idle(), at).toBe(true);
+      w.dispose();
     }
   });
 
@@ -1842,35 +1858,33 @@ describe('the keys that change mail', () => {
     return out;
   };
 
-  it('z after two e in a row, at any pace, brings the later mail back and leaves the earlier one archived', () => {
+  it.each([0, 150, 400, 1000, 2500])('z after two e, %sms apart, brings the later mail back and leaves the earlier one archived', (gap) => {
     let undone = 0;
-    for (const gap of [0, 150, 400, 1000, 2500]) {
-      for (const wait of [0, 50, 300, 1000]) {
-        for (let seed = 1; seed <= 4; seed++) {
-          const at = `e, ${gap}ms, e, ${wait}ms, z, seed ${seed}`;
-          const w = up(box(6), { seed });
-          key(w, 'e');
-          w.sched.advance(gap);
-          key(w, 'e');
-          w.sched.advance(wait);
-          expect(key(w, 'z'), at).toBe(false);
-          expect(shown(w), at).toBe('5 4 3 2 1');
-          expect(cursorAt(w), at).toBe('5');
-          w.sched.advance(20_000);
-          expect(archived(w), at).toBe('6');
-          expect(shown(w), at).toBe('5 4 3 2 1');
-          expect(cursorAt(w), at).toBe('5');
-          // z found the second e still in the queue (Gmail never heard of it), or Gmail made it and took it back.
-          const all = states(w);
-          if (all.length === 3) undone++;
-          expect([all, did(w)], at).toEqual(all.length === 3 ? [['done', 'done', 'done'], 'archive 6, archive 5, inbox 5'] : [['done', 'cancelled'], 'archive 6']);
-          expect(w.app.core.failures(), at).toEqual([]);
-          expect(w.app.runner.idle(), at).toBe(true);
-          w.dispose();
-        }
+    for (const wait of [0, 50, 300, 1000]) {
+      for (let seed = 1; seed <= 4; seed++) {
+        const at = `e, ${gap}ms, e, ${wait}ms, z, seed ${seed}`;
+        const w = up(box(6), { seed });
+        key(w, 'e');
+        w.sched.advance(gap);
+        key(w, 'e');
+        w.sched.advance(wait);
+        expect(key(w, 'z'), at).toBe(false);
+        expect(shown(w), at).toBe('5 4 3 2 1');
+        expect(cursorAt(w), at).toBe('5');
+        w.sched.advance(20_000);
+        expect(archived(w), at).toBe('6');
+        expect(shown(w), at).toBe('5 4 3 2 1');
+        expect(cursorAt(w), at).toBe('5');
+        // z found the second e still in the queue (Gmail never heard of it), or Gmail made it and took it back.
+        const all = states(w);
+        if (all.length === 3) undone++;
+        expect([all, did(w)], at).toEqual(all.length === 3 ? [['done', 'done', 'done'], 'archive 6, archive 5, inbox 5'] : [['done', 'cancelled'], 'archive 6']);
+        expect(gaveUp(w), at).toEqual([]);
+        expect(w.app.runner.idle(), at).toBe(true);
+        w.dispose();
       }
     }
-    expect(undone).toBeGreaterThan(50);
+    expect(undone).toBeGreaterThan(10);
   });
 
   /** Four e, `gap` ms apart, and `wait` ms. */
@@ -1884,106 +1898,98 @@ describe('the keys that change mail', () => {
     return w;
   };
 
-  it('z after a burst of four e brings the fourth mail back, and the other three stay archived', () => {
+  it.each([0, 150, 400])('z after a burst of four e, %sms apart, brings the fourth mail back, and the other three stay archived', (gap) => {
     let undone = 0;
-    for (const gap of [0, 150, 400]) {
-      for (const wait of [0, 300, 1000, 3000, 8000]) {
-        for (let seed = 1; seed <= 4; seed++) {
-          const at = `four e ${gap}ms apart, ${wait}ms, z, seed ${seed}`;
-          const w = burst(seed, gap, wait);
-          expect(key(w, 'z'), at).toBe(false);
-          expect([shown(w), cursorAt(w)], at).toEqual(['4 3 2 1', '4']);
-          w.sched.advance(20_000);
-          if (did(w).endsWith('archive 4, inbox 4')) undone++;
-          expect([archived(w), shown(w), cursorAt(w)], at).toEqual(['5 6 7', '4 3 2 1', '4']);
-          expect(w.app.core.failures(), at).toEqual([]);
-          expect(w.app.runner.idle(), at).toBe(true);
-          w.dispose();
-        }
+    for (const wait of [0, 300, 1000, 3000, 8000]) {
+      for (let seed = 1; seed <= 4; seed++) {
+        const at = `four e ${gap}ms apart, ${wait}ms, z, seed ${seed}`;
+        const w = burst(seed, gap, wait);
+        expect(key(w, 'z'), at).toBe(false);
+        expect([shown(w), cursorAt(w)], at).toEqual(['4 3 2 1', '4']);
+        w.sched.advance(20_000);
+        if (did(w).endsWith('archive 4, inbox 4')) undone++;
+        expect([archived(w), shown(w), cursorAt(w)], at).toEqual(['5 6 7', '4 3 2 1', '4']);
+        expect(gaveUp(w), at).toEqual([]);
+        expect(w.app.runner.idle(), at).toBe(true);
+        w.dispose();
       }
     }
-    expect(undone).toBeGreaterThan(10);
+    expect(undone).toBeGreaterThan(3);
   });
 
   // For now a change is taken back with Gmail's own Undo only, and that is for the last thing Gmail was told: the way
   // by id is not built. (Where the first z found its own e still in the queue, the third is the last Gmail was told.)
-  it('a second z right after it touches no other mail: where Gmail was told all four it cannot be done yet and the user is told, else the third is back too', () => {
+  it.each([0, 150, 400])('a second z right after such a z (the four e %sms apart) touches no other mail: where Gmail was told all four it cannot be done yet and the user is told, else the third is back too', (gap) => {
     const ended = { told: 0, back: 0 };
-    for (const gap of [0, 150, 400]) {
-      for (const wait of [0, 1000, 3000, 8000]) {
-        for (let seed = 1; seed <= 4; seed++) {
-          const at = `four e ${gap}ms apart, ${wait}ms, z twice, seed ${seed}`;
-          const w = burst(seed, gap, wait);
-          expect([key(w, 'z'), key(w, 'z')], at).toEqual([false, false]);
-          expect([shown(w), cursorAt(w)], at).toEqual(['5 4 3 2 1', '5']);
-          w.sched.advance(40_000);
-          const failures = w.app.core.failures().map((c) => [c.op, c.ids.map(num)]);
-          if (did(w).includes('archive 4')) {
-            ended.told++;
-            expect(did(w), at).toBe('archive 7, archive 6, archive 5, archive 4, inbox 4');
-            expect(failures, at).toEqual([[{ type: 'inbox', from: 'archive' }, ['5']]]);
-            expect([archived(w), shown(w)], at).toEqual(['5 6 7', '4 3 2 1']);
-          } else {
-            ended.back++;
-            expect(failures, at).toEqual([]);
-            expect([archived(w), shown(w)], at).toEqual(['6 7', '5 4 3 2 1']);
-          }
-          expect(w.app.runner.idle(), at).toBe(true);
-          w.dispose();
+    for (const wait of [0, 1000, 3000, 8000]) {
+      for (let seed = 1; seed <= 4; seed++) {
+        const at = `four e ${gap}ms apart, ${wait}ms, z twice, seed ${seed}`;
+        const w = burst(seed, gap, wait);
+        expect([key(w, 'z'), key(w, 'z')], at).toEqual([false, false]);
+        expect([shown(w), cursorAt(w)], at).toEqual(['5 4 3 2 1', '5']);
+        w.sched.advance(40_000);
+        const failures = gaveUp(w).map((c) => [c.op, c.ids.map(num)]);
+        if (did(w).includes('archive 4')) {
+          ended.told++;
+          expect(did(w), at).toBe('archive 7, archive 6, archive 5, archive 4, inbox 4');
+          expect(failures, at).toEqual([[{ type: 'inbox', from: 'archive' }, ['5']]]);
+          expect([archived(w), shown(w)], at).toEqual(['5 6 7', '4 3 2 1']);
+        } else {
+          ended.back++;
+          expect(failures, at).toEqual([]);
+          expect([archived(w), shown(w)], at).toEqual(['6 7', '5 4 3 2 1']);
         }
-      }
-    }
-    expect(ended.told).toBeGreaterThan(10);
-    expect(ended.back).toBeGreaterThan(5);
-  });
-
-  it('e on the email that is up beside our list, and e again at any moment: one email each, and the one after them comes up', () => {
-    for (const gap of [0, 100, 300, 700, 1500, 3000]) {
-      for (let seed = 1; seed <= 6; seed++) {
-        const at = `${gap}ms between the presses, seed ${seed}`;
-        const w = up(box(6), { seed, split: true });
-        key(w, 'Enter');
-        w.sched.advance(3000);
-        expect(key(w, 'e'), at).toBe(false);
-        w.sched.advance(gap);
-        expect(key(w, 'e'), at).toBe(false);
-        expect(shown(w), at).toBe('4 3 2 1');
-        expect(cursorAt(w), at).toBe('4');
-        w.sched.advance(20_000);
-        expect(archived(w), at).toBe('5 6');
-        expect(shown(w), at).toBe('4 3 2 1');
-        expect(num(w.gmail.opened), at).toBe('4');
-        expect(stage(w), at).toBe('read-split');
-        expect(w.app.core.failures(), at).toEqual([]);
         expect(w.app.runner.idle(), at).toBe(true);
         w.dispose();
       }
     }
+    expect(ended.told).toBeGreaterThan(3);
+    expect(ended.back).toBeGreaterThan(2);
   });
 
-  it('e on the email that is up alone, Enter on the next and e again, at any pace: one email each, and the list is back', () => {
-    for (const gap of [0, 100, 300, 700, 1500]) {
-      for (let seed = 1; seed <= 6; seed++) {
-        const at = `${gap}ms between the presses, seed ${seed}`;
-        const w = up(box(6), { seed });
-        key(w, 'Enter');
-        w.sched.advance(3000);
-        expect(key(w, 'e'), at).toBe(false);
-        w.sched.advance(gap);
-        key(w, 'Enter');
-        w.sched.advance(gap);
-        expect(key(w, 'e'), at).toBe(false);
-        expect(shown(w), at).toBe('4 3 2 1');
-        w.sched.advance(20_000);
-        expect(archived(w), at).toBe('5 6');
-        expect(shown(w), at).toBe('4 3 2 1');
-        expect(cursorAt(w), at).toBe('4');
-        expect(num(w.gmail.opened), at).toBe('');
-        expect(stage(w), at).toBe('list');
-        expect(w.app.core.failures(), at).toEqual([]);
-        expect(w.app.runner.idle(), at).toBe(true);
-        w.dispose();
-      }
+  it.each([0, 100, 300, 700, 1500, 3000])('e on the email that is up beside our list, and e again %sms later: one email each, and the one after them comes up', (gap) => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const at = `${gap}ms between the presses, seed ${seed}`;
+      const w = up(box(6), { seed, split: true });
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect(key(w, 'e'), at).toBe(false);
+      w.sched.advance(gap);
+      expect(key(w, 'e'), at).toBe(false);
+      expect(shown(w), at).toBe('4 3 2 1');
+      expect(cursorAt(w), at).toBe('4');
+      w.sched.advance(20_000);
+      expect(archived(w), at).toBe('5 6');
+      expect(shown(w), at).toBe('4 3 2 1');
+      expect(num(w.gmail.opened), at).toBe('4');
+      expect(stage(w), at).toBe('read-split');
+      expect(gaveUp(w), at).toEqual([]);
+      expect(w.app.runner.idle(), at).toBe(true);
+      w.dispose();
+    }
+  });
+
+  it.each([0, 100, 300, 700, 1500])('e on the email that is up alone, Enter on the next and e again, %sms between them: one email each, and the list is back', (gap) => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const at = `${gap}ms between the presses, seed ${seed}`;
+      const w = up(box(6), { seed });
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect(key(w, 'e'), at).toBe(false);
+      w.sched.advance(gap);
+      key(w, 'Enter');
+      w.sched.advance(gap);
+      expect(key(w, 'e'), at).toBe(false);
+      expect(shown(w), at).toBe('4 3 2 1');
+      w.sched.advance(20_000);
+      expect(archived(w), at).toBe('5 6');
+      expect(shown(w), at).toBe('4 3 2 1');
+      expect(cursorAt(w), at).toBe('4');
+      expect(num(w.gmail.opened), at).toBe('');
+      expect(stage(w), at).toBe('list');
+      expect(gaveUp(w), at).toEqual([]);
+      expect(w.app.runner.idle(), at).toBe(true);
+      w.dispose();
     }
   });
 
@@ -2179,6 +2185,27 @@ describe('the keys that change mail', () => {
     }
   });
 
+  it("Shift+U on the email that is up, Enter on it again, and Gmail's own Back before Gmail has left it by itself: that cannot be told from Gmail leaving it, so the email comes up again, and Back then ends the reading", () => {
+    for (const ms of [0, 30, 60, 90]) {
+      for (let seed = 1; seed <= 4; seed++) {
+        const at = `Back after ${ms}ms, seed ${seed}`;
+        const w = up(box(4), { seed });
+        key(w, 'Enter');
+        w.sched.advance(3000);
+        key(w, 'U', { shiftKey: true });
+        key(w, 'Enter');
+        w.sched.advance(ms);
+        w.gmail.back();
+        w.sched.advance(5000);
+        expect([num(w.app.core.view.open), num(w.gmail.opened), stage(w)], at).toEqual(['4', '4', 'read']);
+        w.gmail.back();
+        w.sched.advance(5000);
+        expect([w.app.core.view.open, stage(w), w.app.runner.idle()], at).toEqual([null, 'list', true]);
+        w.dispose();
+      }
+    }
+  });
+
   it('e on an email that is still coming up archives that very email, whatever Gmail has up at that moment', () => {
     const w = up(box(4));
     key(w, 'Enter');
@@ -2207,6 +2234,312 @@ describe('the keys that change mail', () => {
     // Held down, it stays whose it was when it went down.
     expect(key(w, 'z', { held: 3 })).toBe(true);
     w.dispose();
+  });
+});
+
+describe('ticked rows', () => {
+  /** The rows of ours that show a tick, by their numbers. */
+  const ticked = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('x7') && r.querySelector('.oZ-jc')!.getAttribute('aria-checked') === 'true').map((r) => num(r.getAttribute(ROW))).join(' ');
+  const unread = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('zE')).map((r) => num(r.getAttribute(ROW))).join(' ');
+  const commands = (w: AppWorld, n: number): string => Array.from({ length: n }, (_, i) => w.app.core.commands.get(i + 1)!).map((c) => `${c.state} ${c.tries}`).join(', ');
+
+  it("x ticks the cursor's row and unticks it again: the cursor stays, and neither Gmail nor its own rows hear of it", () => {
+    const w = up(box(4));
+    key(w, 'j');
+    expect(key(w, 'x')).toBe(false);
+    expect([ticked(w), cursorAt(w)]).toEqual(['3', '3']);
+    key(w, 'j');
+    // (By the letter on the key, whichever language is being typed.)
+    expect(key(w, 'ㅌ', { code: 'KeyX' })).toBe(false);
+    expect([ticked(w), cursorAt(w)]).toEqual(['3 2', '2']);
+    expect(key(w, 'x')).toBe(false);
+    expect(ticked(w)).toBe('3');
+    w.sched.advance(3000);
+    expect([ticked(w), did(w), w.gmail.ticks()]).toEqual(['3', '', []]);
+    w.dispose();
+  });
+
+  it('x held down ticks once', () => {
+    for (const held of [1, 2, 5]) {
+      const w = up(box(3));
+      expect(key(w, 'x', { held })).toBe(false);
+      expect(ticked(w), String(held)).toBe('3');
+      w.dispose();
+    }
+  });
+
+  it("Esc leaves the ticks as they are, and so does Shift+X", () => {
+    const w = up(box(3));
+    key(w, 'x');
+    expect(key(w, 'Escape')).toBe(false);
+    expect(key(w, 'X', { shiftKey: true })).toBe(false);
+    expect(ticked(w)).toBe('3');
+    w.dispose();
+  });
+
+  it('x ticks nothing with the keys in the panel or an email up alone, where no row is in sight for it, and Gmail does not get it', () => {
+    const w = up(box(3));
+    key(w, 'ArrowLeft');
+    expect(key(w, 'x')).toBe(false);
+    expect(w.app.core.view.picked).toEqual([]);
+    expect(w.app.core.view.zone).toBe('panel');
+    key(w, 'ArrowRight');
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect(stage(w)).toBe('read');
+    expect(key(w, 'x')).toBe(false);
+    expect(w.app.core.view.picked).toEqual([]);
+    // On the way to the next email too.
+    key(w, 'j');
+    expect(stage(w)).toBe('read');
+    expect(key(w, 'x')).toBe(false);
+    expect(w.app.core.view.picked).toEqual([]);
+    w.dispose();
+  });
+
+  it('x ticks the row of the email that is up beside our list, or still coming up', () => {
+    for (const split of [false, true]) {
+      const w = up(box(3), { split });
+      key(w, 'Enter');
+      expect(key(w, 'x'), String(split)).toBe(false);
+      expect(ticked(w), String(split)).toBe('3');
+      expect(w.app.core.view.open, String(split)).toBe(t(3));
+      if (split) {
+        w.sched.advance(3000);
+        expect(stage(w)).toBe('read-split');
+        expect(key(w, 'x')).toBe(false);
+        expect(ticked(w)).toBe('');
+      }
+      w.dispose();
+    }
+  });
+
+  it("go when an email is opened, with Enter or a click on a row: e then archives that email alone", () => {
+    for (const split of [false, true]) {
+      for (const how of ['Enter', 'click', 'click with an email up']) {
+        const at = `${how}, ${split ? 'split' : 'full'}`;
+        if (how === 'click with an email up' && !split) continue;
+        const w = up(box(5), { split });
+        if (how === 'click with an email up') {
+          key(w, 'Enter');
+          w.sched.advance(3000);
+        }
+        for (const k of ['x', 'j', 'x', 'j']) key(w, k);
+        expect(ticked(w), at).toBe('5 4');
+        if (how === 'Enter') key(w, 'Enter');
+        else click(w, ours(w)[2]!.querySelector('.bog')!);
+        expect([w.app.core.view.open, ticked(w)], at).toEqual([t(3), '']);
+        w.sched.advance(3000);
+        expect(key(w, 'e'), at).toBe(false);
+        w.sched.advance(8000);
+        expect([did(w), shown(w)], at).toEqual(['archive 3', '5 4 2 1']);
+        w.dispose();
+      }
+    }
+  });
+
+  it("ticked with an email up beside our list stay so on the way to the next email, and e then changes them alone: Gmail is told once the email is closed, and nothing of its kept list is pressed before", () => {
+    const w = up(box(6), { split: true });
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    for (const k of ['j', 'x', 'j', 'x', 'j']) key(w, k);
+    expect([ticked(w), w.app.core.view.open]).toEqual(['5 4', t(3)]);
+    w.sched.advance(3000);
+    expect([stage(w), ticked(w)]).toEqual(['read-split', '5 4']);
+    key(w, 'e');
+    expect([shown(w), ticked(w), w.app.core.view.open]).toEqual(['6 3 2 1', '', t(3)]);
+    w.sched.advance(3000);
+    expect([did(w), w.gmail.opened, stage(w)]).toEqual(['', t(3), 'read-split']);
+    key(w, 'Escape');
+    w.sched.advance(8000);
+    expect([did(w), shown(w), w.gmail.ticks(), w.gmail.outOfSight]).toEqual(['archive 5 4', '6 3 2 1', [], []]);
+    w.dispose();
+  });
+
+  it("x is Gmail's in its own views, while something is typed, and with Ctrl", () => {
+    const w = up(box(3));
+    const input = doc(w).createElement('input');
+    doc(w).body.append(input);
+    expect(key(w, 'x', { on: input })).toBe(true);
+    expect(key(w, 'x', { ctrlKey: true })).toBe(true);
+    w.gmail.visit('sent');
+    w.sched.advance(1000);
+    expect(key(w, 'x')).toBe(true);
+    expect(w.app.core.view.picked).toEqual([]);
+    w.dispose();
+  });
+
+  it.each([0, 100, 200, 300, 600, 1000, 2000])('e archives all of them in one go, and z %sms after it brings all of them back with one Undo', (ms) => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const at = `z ${ms}ms after e, seed ${seed}`;
+      const w = up(box(5), { seed });
+      key(w, 'j');
+      key(w, 'x');
+      key(w, 'j');
+      key(w, 'x');
+      expect(key(w, 'e'), at).toBe(false);
+      // The cursor's row is gone too: the cursor is on the one below.
+      expect([shown(w), cursorAt(w), ticked(w)], at).toEqual(['5 2 1', '2', '']);
+      w.sched.advance(ms);
+      expect(key(w, 'z'), at).toBe(false);
+      expect([shown(w), cursorAt(w), ticked(w)], at).toEqual(['5 4 3 2 1', '4', '']);
+      w.sched.advance(20_000);
+      expect([did(w), archived(w)], at).toEqual(['archive 4 3, inbox 4 3', '']);
+      expect([shown(w), ticked(w), w.gmail.ticks()], at).toEqual(['5 4 3 2 1', '', []]);
+      expect(commands(w, 2), at).toBe('done 1, done 1');
+      expect(gaveUp(w), at).toEqual([]);
+      expect(w.app.runner.idle(), at).toBe(true);
+      w.dispose();
+    }
+  });
+
+  it.each([true, false])('Shift+I (true) or Shift+U (false), here %s, marks all of them, the ticks are used up, the cursor stays, and z takes the whole change back', (on) => {
+    for (const ms of [0, 100, 300, 1000, 2500]) {
+      for (let seed = 1; seed <= 4; seed++) {
+        const at = `${on ? 'Shift+I' : 'Shift+U'}, z after ${ms}ms, seed ${seed}`;
+        const w = up(box(4).map((f) => ({ ...f, unread: on })), { seed });
+        for (const k of ['x', 'j', 'j', 'x', 'j']) key(w, k);
+        expect([ticked(w), cursorAt(w)], at).toEqual(['4 2', '1']);
+        expect(key(w, on ? 'I' : 'U', { shiftKey: true }), at).toBe(false);
+        expect([unread(w), ticked(w), cursorAt(w)], at).toEqual([on ? '3 1' : '4 2', '', '1']);
+        w.sched.advance(ms);
+        key(w, 'z');
+        expect([unread(w), ticked(w)], at).toEqual([on ? '4 3 2 1' : '', '']);
+        w.sched.advance(20_000);
+        expect(did(w), at).toBe(on ? 'read on 4 2, read off 4 2' : 'read off 4 2, read on 4 2');
+        expect([unread(w), w.gmail.ticks()], at).toEqual([on ? '4 3 2 1' : '', []]);
+        expect(commands(w, 2), at).toBe('done 1, done 1');
+        expect(w.app.runner.idle(), at).toBe(true);
+        w.dispose();
+      }
+    }
+  });
+
+  it('are changed only where the change changes something: Shift+U on a read and an unread one marks the read one', () => {
+    const w = up([m(3), m(2, { unread: false }), m(1)]);
+    for (const k of ['x', 'j', 'x']) key(w, k);
+    key(w, 'U', { shiftKey: true });
+    expect([unread(w), ticked(w)]).toEqual(['3 2 1', '']);
+    w.sched.advance(5000);
+    expect(did(w)).toBe('read off 2');
+    w.dispose();
+  });
+
+  it('of which one left the inbox by another hand, with no sign from Gmail for the change: it cannot be looked at yet, so the whole change is given up and the user is told, and the others show as Gmail has them', () => {
+    // (Until the engine can look at a conversation by itself: then it is found done.)
+    const w = up(box(4), { quirks: { noNotice: 1 } });
+    for (const k of ['j', 'x', 'j', 'x']) key(w, k);
+    w.gmail.elsewhere(t(3), { type: 'archive' });
+    key(w, 'I', { shiftKey: true });
+    w.sched.advance(40_000);
+    expect(did(w)).toBe('read on 3 2');
+    expect([shown(w), unread(w)]).toEqual(['4 2 1', '4 1']);
+    expect(gaveUp(w).map((c) => c.op)).toEqual([{ type: 'read', on: true }]);
+    expect([w.app.runner.idle(), w.gmail.ticks()]).toEqual([true, []]);
+    w.dispose();
+  });
+
+  it('that Gmail does not take the first press for are changed on the second try', () => {
+    const w = up(box(4));
+    w.gmail.quirks = { ...w.gmail.quirks, dropped: 1 };
+    for (const k of ['x', 'j', 'x', 'e']) key(w, k);
+    w.sched.advance(1000);
+    w.gmail.quirks = { ...w.gmail.quirks, dropped: 0 };
+    expect(shown(w)).toBe('2 1');
+    w.sched.advance(20_000);
+    expect([did(w), shown(w), w.gmail.ticks()]).toEqual(['archive 4 3', '2 1', []]);
+    expect(gaveUp(w)).toEqual([]);
+    w.dispose();
+  });
+
+  /** What became of every command, in order. */
+  const ends = (w: AppWorld): string => {
+    const out: string[] = [];
+    for (let id = 1, c = w.app.core.commands.get(id); c; c = w.app.core.commands.get(++id)) out.push(c.state);
+    return out.join(', ');
+  };
+  const PACE = [0, 50, 150, 400, 1000, 2500];
+
+  it.each(PACE)('e on one row and %sms after it x, j, x, e on two others: z brings those two back, and the first stays archived', (gap) => {
+    let undone = 0;
+    for (const wait of [0, 50, 300, 1000, 3000]) {
+      for (let seed = 1; seed <= 4; seed++) {
+        const at = `z after ${wait}ms, seed ${seed}`;
+        const w = up(box(6), { seed });
+        key(w, 'e');
+        w.sched.advance(gap);
+        for (const k of ['x', 'j', 'x', 'e']) key(w, k);
+        expect([shown(w), cursorAt(w)], at).toEqual(['3 2 1', '3']);
+        w.sched.advance(wait);
+        expect(key(w, 'z'), at).toBe(false);
+        expect([shown(w), cursorAt(w)], at).toEqual(['5 4 3 2 1', '5']);
+        w.sched.advance(20_000);
+        expect([archived(w), shown(w), ticked(w), w.gmail.ticks()], at).toEqual(['6', '5 4 3 2 1', '', []]);
+        // z found the change of several still in the queue, or Gmail made it and took it back whole.
+        const made = did(w) !== 'archive 6';
+        if (made) undone++;
+        expect([did(w), ends(w)], at).toEqual(made ? ['archive 6, archive 5 4, inbox 5 4', 'done, done, done'] : ['archive 6', 'done, cancelled']);
+        expect([gaveUp(w), w.app.runner.idle()], at).toEqual([[], true]);
+        w.dispose();
+      }
+    }
+    expect(undone).toBeGreaterThan(10);
+  });
+
+  it.each(PACE)('x, j, x, e on two rows and %sms after it e on the next: z brings that one back, and the two stay archived', (gap) => {
+    let undone = 0;
+    for (const wait of [0, 50, 300, 1000, 3000]) {
+      for (let seed = 1; seed <= 4; seed++) {
+        const at = `z after ${wait}ms, seed ${seed}`;
+        const w = up(box(6), { seed });
+        for (const k of ['x', 'j', 'x', 'e']) key(w, k);
+        w.sched.advance(gap);
+        key(w, 'e');
+        w.sched.advance(wait);
+        expect(key(w, 'z'), at).toBe(false);
+        expect([shown(w), cursorAt(w)], at).toEqual(['4 3 2 1', '4']);
+        w.sched.advance(20_000);
+        expect([archived(w), shown(w), w.gmail.ticks()], at).toEqual(['5 6', '4 3 2 1', []]);
+        const made = did(w) !== 'archive 6 5';
+        if (made) undone++;
+        expect([did(w), ends(w)], at).toEqual(made ? ['archive 6 5, archive 4, inbox 4', 'done, done, done'] : ['archive 6 5', 'done, cancelled']);
+        expect([gaveUp(w), w.app.runner.idle()], at).toEqual([[], true]);
+        w.dispose();
+      }
+    }
+    expect(undone).toBeGreaterThan(10);
+  });
+
+  it.each([0, 50, 150, 400, 1000])('x, j, x, e, then e on the next while Gmail has yet to be told of the two (it waits for the notice of one before): z drops the last from the queue, and z again %sms later takes the two back', (gap) => {
+    let queued = 0;
+    for (const pause of [0, 30, 100]) {
+      for (let seed = 1; seed <= 8; seed++) {
+        const at = `${pause}ms between the changes, seed ${seed}`;
+        const w = up(box(7), { seed });
+        key(w, 'e');
+        w.sched.advance(pause);
+        for (const k of ['x', 'j', 'x', 'e']) key(w, k);
+        w.sched.advance(pause);
+        key(w, 'e');
+        expect(shown(w), at).toBe('3 2 1');
+        key(w, 'z');
+        expect([shown(w), cursorAt(w)], at).toEqual(['4 3 2 1', '4']);
+        const dropped = w.app.core.commands.get(3)!.state === 'cancelled';
+        w.sched.advance(gap);
+        key(w, 'z');
+        expect([shown(w), cursorAt(w)], at).toEqual(['6 5 4 3 2 1', '6']);
+        w.sched.advance(30_000);
+        if (dropped) {
+          queued++;
+          expect([archived(w), shown(w), w.gmail.ticks()], at).toEqual(['7', '6 5 4 3 2 1', []]);
+          expect(['archive 7', 'archive 7, archive 6 5, inbox 6 5'], at).toContain(did(w));
+          expect(gaveUp(w), at).toEqual([]);
+        }
+        expect(w.app.runner.idle(), at).toBe(true);
+        w.dispose();
+      }
+    }
+    expect(queued).toBeGreaterThan(15);
   });
 });
 
@@ -2290,5 +2623,271 @@ describe('bringing Gmail\'s list up to date', () => {
     w.sched.advance(FRESHEN_EVERY_MS);
     expect(w.gmail.presses).toBe(presses + 2);
     w.dispose();
+  });
+});
+
+describe('the motion of our list', () => {
+  /** An animation the browser was asked for. */
+  interface Run {
+    el: HTMLElement;
+    what: string;
+    startTime: number | null;
+    on: boolean;
+  }
+  /** Our list on a page with a layout and a browser that can animate: what it is asked for is kept. */
+  function moving(mails: readonly Facts[], o: AppWorldOptions = {}, start: (w: AppWorld) => void = () => {}) {
+    const w = up(mails, o);
+    start(w);
+    const g = layout(w);
+    const runs: Run[] = [];
+    const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    const text = (k: Keyframe): string => String(k.transform ?? k.translate ?? k.opacity);
+    proto.animate = function (this: HTMLElement, frames: Keyframe[], how: KeyframeAnimationOptions): Animation {
+      const run = { el: this, what: `${text(frames[0]!)} > ${text(frames[1]!)} in ${how.duration} after ${how.delay}`, startTime: null, on: true, cancel: () => void (run.on = false) };
+      runs.push(run);
+      return run as unknown as Animation;
+    } as typeof proto.animate;
+    // (The height of a row is known from here on.)
+    key(w, 'j');
+    key(w, 'k');
+    /** What a row of ours does now, or one that is leaving. */
+    const of = (el: HTMLElement): string[] => runs.filter((r) => r.on && r.el === el).map((r) => r.what);
+    const row = (n: number): HTMLElement => ours(w).find((r) => r.getAttribute(ROW) === t(n))!;
+    return {
+      w,
+      g,
+      runs,
+      row,
+      of,
+      does: (n: number): string[] => of(row(n)),
+      /** The rows of ours that are on their way, by their conversations. */
+      going: (): string => ours(w).filter((r) => of(r).length).map((r) => num(r.getAttribute(ROW))).join(' '),
+      /** The rows on the page that are not in our list any more. */
+      leaving: (): HTMLElement[] => [...host(w).querySelectorAll<HTMLElement>('[aria-hidden="true"] tbody > tr')],
+      /** What a motion left behind on the page. */
+      left(): string[] {
+        const out: string[] = [];
+        if (runs.some((r) => r.on)) out.push('something moves');
+        if (host(w).querySelector(`[${GLIDES}]`)) out.push('a row is marked as gliding');
+        if (host(w).querySelectorAll('table').length !== 1) out.push('a row that left is on the page');
+        if (host(w).querySelector<HTMLElement>('.tf')!.style.getPropertyValue('overflow-anchor')) out.push('the browser may not hold the list in place');
+        if (ours(w).some((r) => r.getAttribute('style'))) out.push('a row has a style of its own');
+        return out;
+      },
+    };
+  }
+
+  it('e: the row is out of our list and shows leaving where it stood, unmarked; the rows below glide up; the cursor is on its row at once', () => {
+    const s = moving(box(20));
+    key(s.w, 'j');
+    const el = s.row(19);
+    key(s.w, 'e');
+    expect([shown(s.w).startsWith('20 18 17 '), cursorAt(s.w)]).toEqual([true, '18']);
+    expect(s.leaving()).toEqual([el]);
+    expect(s.of(el)).toEqual(['1 > 0 in 160 after 0', '0px 0 > 32px 0 in 240 after 0']);
+    expect([el.hasAttribute(ROW), el.classList.contains('btb'), el.hasAttribute(NEAR)]).toEqual([false, false, true]);
+    expect(el.closest('table')!.style.top).toBe('40px');
+    expect(s.does(18)).toEqual(['translateY(40px) > translateY(0px) in 200 after 50']);
+    expect(s.does(20)).toEqual([]);
+    // The rows in sight and a few around them: not the whole list.
+    expect(s.going()).toBe('18 17 16 15 14 13 12 11 10 9 8 7');
+    s.w.sched.advance(400);
+    expect([s.left(), near(s.w)]).toEqual([[], '20 to 7']);
+    s.w.dispose();
+  });
+
+  it('z: the row comes in and the rows below make room, the cursor on it at once; rows that glide out of sight are drawn until they are there', () => {
+    const s = moving(box(30));
+    key(s.w, 'j');
+    key(s.w, 'e');
+    s.w.sched.advance(3000);
+    key(s.w, 'z');
+    expect(cursorAt(s.w)).toBe('29');
+    expect(s.does(29)).toEqual(['0 > 1 in 240 after 60', '32px 0 > 0px 0 in 240 after 60']);
+    expect(s.does(28)).toEqual(['translateY(-40px) > translateY(0px) in 200 after 0']);
+    expect(ours(s.w).filter((r) => s.of(r).length && !r.hasAttribute(NEAR))).toEqual([]);
+    s.w.sched.advance(400);
+    expect([s.left(), near(s.w)]).toEqual([[], '30 to 18']);
+    s.w.dispose();
+  });
+
+  it('several ticked rows leave at once, and the last row of the list alone', () => {
+    const s = moving(box(8));
+    for (const n of [7, 5, 4]) s.w.app.core.pick(t(n), true);
+    key(s.w, 'e');
+    expect([shown(s.w), s.leaving().length]).toEqual(['8 6 3 2 1', 3]);
+    expect(s.leaving().some((r) => r.classList.contains('x7'))).toBe(false);
+    expect([s.does(6), s.does(3)].map((d) => d[0]!.split(' ')[0])).toEqual(['translateY(40px)', 'translateY(120px)']);
+    s.w.sched.advance(400);
+    expect(s.left()).toEqual([]);
+    s.w.dispose();
+    const l = moving(box(5));
+    for (let i = 0; i < 4; i++) key(l.w, 'j');
+    key(l.w, 'e');
+    expect([shown(l.w), cursorAt(l.w), l.going(), l.leaving().length]).toEqual(['5 4 3 2', '2', '', 1]);
+    l.w.sched.advance(400);
+    expect(l.left()).toEqual([]);
+    l.w.dispose();
+  });
+
+  it('z after e on several ticked rows brings all of them back with the motion, and with more than six neither moves', () => {
+    const s = moving(box(12));
+    for (const k of ['j', 'x', 'j', 'j', 'x', 'j', 'x', 'e']) key(s.w, k);
+    expect([shown(s.w), s.leaving().length]).toEqual(['12 10 7 6 5 4 3 2 1', 3]);
+    s.w.sched.advance(3000);
+    expect(s.left()).toEqual([]);
+    key(s.w, 'z');
+    expect([shown(s.w), cursorAt(s.w)]).toEqual(['12 11 10 9 8 7 6 5 4 3 2 1', '11']);
+    for (const n of [11, 9, 8]) expect(s.does(n), String(n)).toEqual(['0 > 1 in 240 after 60', '32px 0 > 0px 0 in 240 after 60']);
+    expect([s.does(12), s.does(10), s.does(7)].map((d) => d[0]?.split(' ')[0])).toEqual([undefined, 'translateY(-40px)', 'translateY(-120px)']);
+    s.w.sched.advance(400);
+    expect(s.left()).toEqual([]);
+    s.w.sched.advance(8000);
+    expect([did(s.w), s.left()]).toEqual(['archive 11 9 8, inbox 11 9 8', []]);
+    s.w.dispose();
+    const many = moving(box(12));
+    for (let i = 0; i < 7; i++) for (const k of ['x', 'j']) key(many.w, k);
+    key(many.w, 'e');
+    expect([shown(many.w), many.runs.length, many.left()]).toEqual(['5 4 3 2 1', 0, []]);
+    many.w.sched.advance(3000);
+    key(many.w, 'z');
+    expect([ours(many.w).length, many.runs.length, many.left()]).toEqual([12, 0, []]);
+    many.w.dispose();
+  });
+
+  it('beside an email the narrow rows move the same way, by their own height', () => {
+    const s = moving(box(20), { split: true }, (w) => {
+      key(w, 'j');
+      key(w, 'Enter');
+      w.sched.advance(3000);
+    });
+    expect([stage(s.w), narrow(s.w)]).toEqual(['read-split', true]);
+    const n = Number(cursorAt(s.w));
+    key(s.w, 'e');
+    expect(s.does(n - 1)).toEqual(['translateY(80px) > translateY(0px) in 200 after 50']);
+    s.w.sched.advance(400);
+    expect(s.left()).toEqual([]);
+    s.w.dispose();
+  });
+
+  it('a second e at any moment while the first row is still leaving: both are gone, the cursor is where it belongs, and nothing is left behind', () => {
+    for (let gap = 0; gap <= 320; gap += 20) {
+      const s = moving(box(12));
+      key(s.w, 'e');
+      s.w.sched.advance(gap);
+      key(s.w, 'e');
+      expect([shown(s.w), cursorAt(s.w)], `${gap}ms`).toEqual(['10 9 8 7 6 5 4 3 2 1', '10']);
+      s.w.sched.advance(500);
+      expect([s.left(), s.g.at(10), near(s.w)], `${gap}ms`).toEqual([[], 0, '10 to 1']);
+      s.w.dispose();
+    }
+  });
+
+  it('z while two rows are still leaving: the one that comes back is on the page once, and the other goes on leaving', () => {
+    const s = moving(box(8));
+    key(s.w, 'e');
+    s.w.sched.advance(60);
+    const first = s.leaving()[0];
+    key(s.w, 'e');
+    s.w.sched.advance(40);
+    key(s.w, 'z');
+    expect([shown(s.w), cursorAt(s.w)]).toEqual(['7 6 5 4 3 2 1', '7']);
+    expect(s.leaving()).toEqual([first]);
+    s.w.sched.advance(500);
+    expect(s.left()).toEqual([]);
+    s.w.dispose();
+  });
+
+  it('the arrows move the cursor at once in the middle of a motion, and the motion goes on as it was', () => {
+    const s = moving(box(12));
+    key(s.w, 'e');
+    s.w.sched.advance(60);
+    const n = s.runs.length;
+    key(s.w, 'j');
+    key(s.w, 'j');
+    expect([cursorAt(s.w), s.runs.length, s.going()]).toEqual(['9', n, '11 10 9 8 7 6 5 4 3 2 1']);
+    expect(s.leaving().length).toBe(1);
+    s.w.sched.advance(400);
+    expect(s.left()).toEqual([]);
+    s.w.dispose();
+  });
+
+  it("a row Gmail draws anew in the middle of a motion goes on in the new copy, from the same moment", () => {
+    const s = moving(box(8));
+    key(s.w, 'e');
+    s.w.sched.advance(80);
+    const old = s.row(5);
+    s.runs.find((r) => r.on && r.el === old)!.startTime = 123;
+    s.w.gmail.reword(t(5), 'Now at five');
+    for (let i = 0; i < 10 && s.row(5) === old; i++) s.w.sched.advance(10);
+    expect(s.row(5)).not.toBe(old);
+    expect(s.runs.filter((r) => r.on && r.el === s.row(5)).map((r) => [r.what, r.startTime])).toEqual([['translateY(40px) > translateY(0px) in 200 after 50', 123]]);
+    expect(s.of(old)).toEqual([]);
+    s.w.dispose();
+  });
+
+  it('nothing moves when the list is first drawn, when another bundle comes on screen, for new mail, and for a great many rows at once', () => {
+    const s = moving(Array.from({ length: 20 }, (_, i) => mail(t(20 - i), i % 2 ? ['Work'] : [])));
+    expect(s.runs).toEqual([]);
+    click(s.w, bundleRow(s.w, 'label:Work'));
+    expect([shown(s.w), s.runs.length]).toEqual(['19 17 15 13 11 9 7 5 3 1', 0]);
+    // Few enough rows to move, were it not another bundle.
+    click(s.w, bundleRow(s.w, 'inbox'));
+    expect([ours(s.w).length, s.runs.length]).toEqual([20, 0]);
+    s.w.gmail.arrive(m(21));
+    s.w.gmail.catchUp();
+    s.w.sched.advance(2000);
+    expect([ours(s.w).length, s.runs.length]).toEqual([21, 0]);
+    for (const n of [20, 19, 18, 17, 16, 15, 14]) s.w.app.core.pick(t(n), true);
+    key(s.w, 'e');
+    expect([ours(s.w).length, s.runs.length, s.left()]).toEqual([14, 0, []]);
+    s.w.dispose();
+  });
+
+  it('nothing moves on the way to a bundle that a few rows tell from the one before', () => {
+    const s = moving([m(5), m(4), mail(t(3), ['Work']), mail(t(2), ['Work']), mail(t(1), ['Work'])]);
+    click(s.w, bundleRow(s.w, 'label:Work'));
+    expect([shown(s.w), s.runs.length]).toEqual(['3 2 1', 0]);
+    s.w.dispose();
+  });
+
+  it('a motion ends where it is when the rows change their shape: the email beside the list is closed right after e', () => {
+    const s = moving(box(20), { split: true }, (w) => {
+      key(w, 'Enter');
+      w.sched.advance(3000);
+    });
+    key(s.w, 'e');
+    s.w.sched.advance(60);
+    expect([narrow(s.w), s.left().length > 0]).toEqual([true, true]);
+    key(s.w, 'ArrowLeft');
+    expect([narrow(s.w), s.left()]).toEqual([false, []]);
+    s.w.dispose();
+  });
+
+  it('a motion ends where it is when another bundle comes on screen', () => {
+    const s = moving(Array.from({ length: 10 }, (_, i) => mail(t(10 - i), i % 2 ? ['Work'] : [])));
+    key(s.w, 'e');
+    s.w.sched.advance(80);
+    click(s.w, bundleRow(s.w, 'label:Work'));
+    expect([shown(s.w), s.left()]).toEqual(['9 7 5 3 1', []]);
+    s.w.dispose();
+  });
+
+  it('nothing moves for a user who asked for less motion', () => {
+    const s = moving(box(8));
+    (doc(s.w).defaultView as unknown as { matchMedia: (q: string) => unknown }).matchMedia = (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' });
+    key(s.w, 'e');
+    expect([shown(s.w), cursorAt(s.w), s.runs.length, s.left()]).toEqual(['7 6 5 4 3 2 1', '7', 0, []]);
+    key(s.w, 'z');
+    expect([shown(s.w), s.runs.length]).toEqual(['8 7 6 5 4 3 2 1', 0]);
+    s.w.dispose();
+  });
+
+  it('nothing of a motion stays when the new structure is gone from the page', () => {
+    const s = moving(box(8));
+    key(s.w, 'e');
+    s.w.app.stop();
+    expect(s.runs.filter((r) => r.on)).toEqual([]);
+    s.w.dispose();
   });
 });

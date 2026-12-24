@@ -53,7 +53,7 @@ export class Commands {
       return !!f && (!isNoop(op, f) || (undoes !== undefined && this.mail.doubted(id, op)));
     });
     if (!targets.length) return null;
-    const c: Command = { id: ++this.seq, op, ids: targets, state: 'queued', tries: 0, told: false, asked: [], proven: [] };
+    const c: Command = { id: ++this.seq, op, ids: targets, state: 'queued', given: this.mail.now(), tries: 0, told: false, heard: false, asked: [], proven: [] };
     if (undoes !== undefined) c.undoes = undoes;
     this.all.set(c.id, c);
     this.live.push(c);
@@ -79,7 +79,7 @@ export class Commands {
       if (c.state === 'queued') {
         c.state = 'cancelled';
         this.mail.drop(c.id);
-        if (c.tries === 0) return c;
+        if (!c.heard) return c;
         // It waited for another try: Gmail may have done part of it the first time.
       }
       const back = this.add(inverse(c.op), c.ids, c.id);
@@ -110,14 +110,31 @@ export class Commands {
 
   /**
    * The conversations the change would still change, as Gmail has them now.
-   * Where that is not known (Gmail was to change the same thing by itself),
-   * Gmail is told all the same.
+   * Where that is not known, Gmail is told all the same: it was to change
+   * the same thing by itself, or no look has shown the conversation since
+   * the key was pressed. The key would have changed something then, so a
+   * change before it is off that should have made the difference: Gmail
+   * refused that one, and may well have because the mail is not as it was
+   * last seen. (Marked read somewhere else, it has no "Mark as read" to
+   * press.) Nothing waits for such a look: Gmail's answer to this change
+   * settles it, or the change is given up like any other.
    */
   targets(c: Command): ThreadId[] {
+    if (this.vain(c)) return [];
     return c.ids.filter((id) => {
       const f = this.mail.believed(id, c.id);
-      return !!f && (!isNoop(c.op, f) || this.mail.unsure(id, c.op));
+      return !!f && (!isNoop(c.op, f) || this.mail.unsure(id, c.op) || !this.mail.vouched(id, c.op, c.given));
     });
+  }
+
+  /**
+   * A z that was to take back a change Gmail was never told: there is
+   * nothing to take back. However the mail is in Gmail, that was not this
+   * change's doing: mail deleted somewhere else stays in Trash.
+   */
+  private vain(c: Command): boolean {
+    const of = c.undoes === undefined ? undefined : this.all.get(c.undoes);
+    return of?.state === 'failed' && !of.heard;
   }
 
   /** Gmail is being told now, about `ids` (from next). */
@@ -135,9 +152,16 @@ export class Commands {
     c.asked = [];
   }
 
-  /** Nothing for Gmail to do. */
+  /**
+   * Nothing for Gmail to do. Done, as Gmail has it that way already. But
+   * where a z was to take back a change Gmail could not be told, there is
+   * nothing to take back, and the z is dropped as if that change had still
+   * been waiting. It is not called done: how the mail is in Gmail is not
+   * known. It could not be found there, and the read after that may have
+   * been cut short.
+   */
   skip(c: Command): void {
-    c.state = 'done';
+    c.state = this.vain(c) ? 'cancelled' : 'done';
     this.mail.drop(c.id);
   }
 
@@ -145,7 +169,7 @@ export class Commands {
   told(c: Command): void {
     if (c.state !== 'running') return;
     c.state = 'sent';
-    c.told = true;
+    c.told = c.heard = true;
     this.mail.told(c.id);
     this.lastTold = c.id;
   }
@@ -194,9 +218,18 @@ export class Commands {
     }
   }
 
-  /** After a fresh read: the commands Gmail could not be told (they have no proof to wait for) go back in the queue. */
+  /**
+   * After a fresh read: the commands Gmail could not be told (they have no
+   * proof to wait for) go back in the queue. One that has nothing left to
+   * change is over: Gmail may well have made the change on an earlier try
+   * without a word, and could not find the mail again because of it.
+   */
   recheck(): void {
-    for (const c of this.open()) if (c.state === 'checking' && !c.told) this.retry(c);
+    for (const c of this.open()) {
+      if (c.state !== 'checking' || c.told) continue;
+      if (this.targets(c).length) this.retry(c);
+      else this.skip(c);
+    }
   }
 
   /**
