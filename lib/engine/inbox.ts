@@ -79,7 +79,7 @@ export interface Asked {
   takenOutUnseen(id: ThreadId): void;
   /** Gmail was told to bring these conversations back into the inbox. */
   comingBack(list: readonly ThreadId[]): void;
-  /** Gmail was told to take this conversation out, and its row still stands as it stood then. */
+  /** The row is not to be gone by: Gmail was told to take this conversation out, and it still stands there, or to bring it back, and it was not seen to since. */
   isBehind(id: ThreadId): boolean;
 }
 
@@ -122,6 +122,19 @@ export function diff(was: readonly Row[], now: readonly Row[]): { news: Row[]; g
   return { news, gone, lost, changed };
 }
 
+/**
+ * Gmail drew the row anew where it stood, and it is the same as before:
+ * Gmail draws its whole list anew 0.9s after a label (Q262). Mail that is
+ * new in its conversation would have put it on top, or made it unread.
+ */
+export function stands(row: Row, was: readonly Row[], now: readonly Row[]): boolean {
+  const old = was.findIndex((r) => r.id === row.id);
+  if (old < 0 || (row.facts.unread && !was[old]!.facts.unread)) return false;
+  const above = new Set(now.slice(0, now.indexOf(row)).map((r) => r.id));
+  const below = new Set(now.slice(now.indexOf(row) + 1).map((r) => r.id));
+  return !was.slice(0, old).some((r) => below.has(r.id)) && !was.slice(old + 1).some((r) => above.has(r.id));
+}
+
 export class Inbox implements Pages, Asked {
   home: Home | null = null;
   aside: Page | null = null;
@@ -150,7 +163,8 @@ export class Inbox implements Pages, Asked {
    * it says (an email read a moment ago turns read in the list), and when
    * Gmail was told through its reader the list was not even on show: back
    * on show it is behind. The row tells nothing until Gmail has taken it
-   * out, drawn it anew, or loaded the list afresh.
+   * out, put it somewhere else, or loaded the list afresh. (Drawn anew
+   * where it stood, it is behind as before: `stands`.)
    */
   private behind = new Map<ThreadId, HTMLElement>();
   /**
@@ -228,8 +242,13 @@ export class Inbox implements Pages, Asked {
     const missed = (id: ThreadId): boolean => !this.returning.has(id);
     const gone = this.left(view, rows, whole, { gone: d.gone.filter(missed), lost: d.lost.filter(missed) });
     // A row that still stands as it stood when Gmail was told to take its conversation out is not news, whatever it says.
-    const here = new Map(rows.map((r) => [r.id, r.el]));
-    for (const [id, el] of this.behind) if (here.get(id) !== el) this.behind.delete(id);
+    for (const [id, el] of this.behind) {
+      const now = rows.find((r) => r.id === id);
+      if (now?.el === el) continue;
+      // (Told to bring it back meanwhile, Gmail did just that when it draws the row anew.)
+      if (now && !this.returning.has(id) && stands(now, home.rows, rows)) this.behind.set(id, now.el);
+      else this.behind.delete(id);
+    }
     const news = d.news.filter((r) => !this.behind.has(r.id));
     for (const r of news) this.returning.delete(r.id);
     if (d.changed || (whole && !home.whole)) {
@@ -392,6 +411,6 @@ export class Inbox implements Pages, Asked {
   }
 
   isBehind(id: ThreadId): boolean {
-    return this.behind.has(id);
+    return this.behind.has(id) || this.returning.has(id);
   }
 }

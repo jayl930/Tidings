@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
 import type { Row } from './dom';
-import { diff } from './inbox';
+import { diff, stands } from './inbox';
 
 /** A row of Gmail's own: the element stands for the `tr` it is. */
 const row = (n: number, more: Partial<Facts> = {}, el: object = {}): Row => {
@@ -98,5 +98,26 @@ describe('two readings of the first page', () => {
     const out = diff([a, b, c, d], [n, again(a, { starred: true }), again(d), e]);
     expect(names(out.news)).toEqual(['t9', 't1', 't5']);
     expect(out).toMatchObject({ gone: ['t2', 't3'], lost: [], changed: true });
+  });
+});
+
+describe('a row Gmail draws anew', () => {
+  const [a, b, c] = [row(1), row(2, { unread: true }), row(3)];
+
+  it('is the one that stood there, where the whole page is drawn anew around it, and also where rows above and below it left or came', () => {
+    const now = [row(1), row(2, { unread: true }), row(3)];
+    for (const r of now) expect(stands(r, [a, b, c], now), r.id).toBe(true);
+    // (Its label is on it now, and it was read meanwhile.)
+    const changed = row(2, { labels: ['A'] });
+    expect(stands(changed, [a, b, c], [row(9), changed])).toBe(true);
+  });
+
+  it('is there again, with something new in it, where it came up in the list or turned unread', () => {
+    const top = row(3);
+    expect(stands(top, [a, b, c], [top, again(a), again(b)])).toBe(false);
+    const down = row(1);
+    expect(stands(down, [a, b, c], [again(b), down, again(c)])).toBe(false);
+    const unread = row(3, { unread: true });
+    expect(stands(unread, [a, b, c], [again(a), again(b), unread])).toBe(false);
   });
 });

@@ -198,6 +198,69 @@ describe('a label is put on and taken off', () => {
     s.dispose();
   });
 
+  it("on an email the user leaves with Gmail's own Back meanwhile: the reading is over from that moment on, and the label goes on in the list", () => {
+    for (const ms of [5, 15, 25]) {
+      const s = scene([mail(t(2)), mail(t(1))], { labels: ['A'] });
+      s.open(2);
+      const from = s.said.length;
+      s.ask(label('A'), 2);
+      s.pass(ms);
+      s.gmail.back();
+      s.pass(5);
+      expect(s.said.slice(from).map((e) => e.type), `${ms}ms`).toEqual(['left']);
+      expect([s.end(), s.gmail.opened]).toEqual(['told', null]);
+      s.rest();
+      expect(s.said.slice(from).filter((e) => e.type === 'opened' || e.type === 'left')).toHaveLength(1);
+      expect(s.labels()).toBe('2: A, 1: ');
+      s.clean();
+      s.dispose();
+    }
+  });
+
+  it('Gmail draws its list anew for it 0.9s later: a row it was told to take out by then, and has yet to, is no news', () => {
+    let between = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = scene([mail(t(3)), mail(t(2)), mail(t(1))], { seed, labels: ['A'] });
+      s.make(label('A'), 2);
+      s.pass(700 + 5 * seed);
+      const from = s.said.length;
+      s.ask({ type: 'archive' }, 2);
+      s.end();
+      s.rest();
+      const since = s.said.slice(from).slice(s.said.slice(from).findIndex((e) => e.type === 'told'));
+      const news = since.flatMap((e) => (e.type === 'news' ? [e.rows.map((f) => f.id)] : []));
+      expect(news.flat(), `seed ${seed}`).not.toContain(t(2));
+      expect(since.filter((e) => e.type === 'gone'), `seed ${seed}`).toEqual([{ type: 'gone', ids: [t(2)] }]);
+      if (since.slice(0, since.findIndex((e) => e.type === 'gone')).some((e) => e.type === 'news')) between++;
+      s.dispose();
+    }
+    expect(between).toBeGreaterThan(5);
+  });
+
+  it('and once it was told to bring such a row back, that one drawn anew is the mail being there again', () => {
+    let stood = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const s = scene([mail(t(3)), mail(t(2)), mail(t(1))], { seed, labels: ['A'] });
+      s.make(label('A'), 2);
+      s.pass(500 + 5 * seed);
+      const archive = s.ask({ type: 'archive' }, 2);
+      s.end();
+      const was = s.gmail.rowEl(t(2));
+      s.gmail.cmd = 90;
+      s.engine.undo(90, archive);
+      expect(s.end(90)).toBe('told');
+      const from = s.said.length;
+      if (s.gmail.rowEl(t(2)) === was) stood++;
+      s.rest();
+      const news = s.said.slice(from).flatMap((e) => (e.type === 'news' ? e.rows.map((f) => f.id) : []));
+      expect(news.includes(t(2)), `seed ${seed}`).toBe(s.gmail.rowEl(t(2)) !== was);
+      expect(s.labels()).toBe('3: , 2: A, 1: ');
+      s.dispose();
+    }
+    // (Seldom: Gmail mostly takes the row out before its Undo can be pressed.)
+    expect(stood).toBeGreaterThan(0);
+  });
+
   it('the label is the one with exactly that path, not one that only looks like it; one the menu keeps back is found with its filter box', () => {
     const s = scene([mail(t(2)), mail(t(1), ['A', 'Work/A', 'A/B'])], { labels: ['a', 'Deep/Down/A', 'Play/Work', 'Work'], tucked: ['Deep/Down/A'] });
     // (Before Work the menu has Play/Work, and behind it Work/A.)

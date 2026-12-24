@@ -348,7 +348,7 @@ export class GmailPort implements Port {
   }
 
   kept(list: readonly ThreadId[]): ThreadId[] {
-    // (Not a row Gmail was told to take out: that is about to go.)
+    // (Not a row Gmail was told to take out, that is about to go, nor one it was told to bring back, that may not be there yet.)
     const rows = new Set(ids(this.inbox.home?.rows ?? []));
     return list.filter((id) => rows.has(id) && !this.inbox.isBehind(id));
   }
