@@ -200,6 +200,7 @@ npm run breakages                       # all three lists
 npm run breakages:screen                # one of them (:core, :engine, :screen)
 npm run breakages:screen -- --only=3,12-20   # only these numbers of it
 npm run random -- 301 300               # random use of the whole stack, seeds 301 to 600
+npm run breakages -- --part=3/10 --list # what the third of ten machines would run (without --list: runs it)
 ```
 
 Each line says which test noticed the breakage first. `NO TEST NAMED` means
@@ -214,6 +215,12 @@ less than the machine has cores, three at most, and fewer when less than 4 GB
 of memory is free for each. Do not ask for more: each run keeps more than one
 core busy, a test that is only slow fails by its time limit, and that would
 count as noticing the breakage.
+
+On GitHub all of it runs on 10 machines at once, each with a part of the lists
+and seeds of its own (`.github/workflows/long-checks.yml`): give the pull request
+the label `long checks`, or start "Long checks" by hand under Actions, where the
+seeds can be chosen. Each machine's page ends with the breakages no test noticed
+and the seeds that failed.
 
 ### Rules for the keyboard layer
 
