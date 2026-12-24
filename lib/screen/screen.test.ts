@@ -1202,6 +1202,58 @@ describe('the panel of bundles', () => {
       w.dispose();
     });
 
+    it('its edge is dragged: it follows the mouse with no glide behind it, and its width is kept once, when the mouse lets go', () => {
+      const w = up(MAILS, { prefs: { width: 300 } });
+      const win = doc(w).defaultView!;
+      const mouse = (type: string, clientX: number) => {
+        const edge = panelRoot(w).querySelector<HTMLElement>('.resize')!;
+        edge.setPointerCapture = () => {};
+        edge.dispatchEvent(new win.PointerEvent(type, { bubbles: true, cancelable: true, clientX, pointerId: 1 }) as unknown as Event);
+      };
+      const wide = (): string => doc(w).documentElement.style.getPropertyValue('--tidings-panel-w');
+      const heard: number[] = [];
+      win.addEventListener('resize', () => heard.push(parseInt(wide())));
+      let writes = 0;
+      const set = w.kept.set.bind(w.kept);
+      w.kept.set = (k, v) => (writes++, set(k, v));
+      // (Folded and unfolded by hand first: that glides.)
+      key(w, '\\');
+      key(w, '\\');
+      w.sched.advance(1000);
+      writes = 0;
+      expect([wide(), glides(w)]).toEqual(['300px', true]);
+      mouse('pointerdown', 500);
+      for (const x of [510, 530, 560]) {
+        mouse('pointermove', x);
+        w.sched.advance(20);
+        expect([wide(), glides(w)]).toEqual([`${x - 200}px`, false]);
+      }
+      mouse('pointermove', 2000);
+      w.sched.advance(20);
+      expect([wide(), writes]).toEqual(['440px', 0]);
+      mouse('pointermove', 520);
+      mouse('pointerup', 520);
+      expect(wide()).toBe('320px');
+      w.sched.advance(1000);
+      expect([kept(w), writes]).toEqual([{ width: 320, collapsed: false }, 1]);
+      // (Our own list needs no word to Gmail.)
+      expect(heard).toEqual([]);
+
+      // Beside a view of Gmail's own: Gmail sizes that by script, and hears of every width, and once more when it stands.
+      w.gmail.visit('sent');
+      w.sched.advance(5000);
+      mouse('pointerdown', 500);
+      for (const x of [510, 530]) {
+        mouse('pointermove', x);
+        w.sched.advance(20);
+      }
+      expect(heard).toEqual([330, 350]);
+      mouse('pointerup', 530);
+      w.sched.advance(1000);
+      expect([heard, wide()]).toEqual([[330, 350, 350], '350px']);
+      w.dispose();
+    });
+
     it("beside a view of Gmail's own too: Gmail is told to measure again once the panel stands, and gets every other key", () => {
       const w = up(MAILS);
       const heard: number[] = [];

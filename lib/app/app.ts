@@ -35,6 +35,7 @@ import { Notice } from '../screen/notice';
 import { Stage } from '../screen/stage';
 import type { Change } from './item';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
+import { Width } from './width';
 
 /** What the app needs to know of the world around Gmail's page. */
 export interface Outside {
@@ -145,9 +146,19 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     off: () => setup.prefs().keysOff,
     changed: () => redraw(),
   });
+  const width = new Width(
+    env,
+    () => setup.prefs().width,
+    (to) => {
+      stage.drag(to);
+      update();
+    },
+    (to) => setup.setPrefs({ width: to }),
+  );
   const around = new Around(core, {
     goHome: () => engine.goHome(),
     fold: toggle,
+    drag: (by) => width.drag(by),
     compose: () => openCompose(env),
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
   }, more);
@@ -259,6 +270,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       engine.onLook = null;
       for (const s of stops.splice(0)) s();
       list.stop();
+      width.stop();
       around.stop();
       stage.stop();
       notice.stop();

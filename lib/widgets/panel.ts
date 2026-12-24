@@ -42,6 +42,8 @@ export interface PanelAsks extends MoreAsks {
   compose(): void;
   /** The pin on the row of a bundle: it is to be pinned, or unpinned. */
   pin(key: ViewKey): void;
+  /** Its edge is dragged: the mouse stands `by` px right of where it took hold of it. Null: it let go. */
+  drag(by: number | null): void;
 }
 
 /** The attribute that names the bundle of a row. */
@@ -131,6 +133,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
   padding: 8px 12px 12px 20px; color: var(--ink-2); font-size: 12px;
 }
 .sum { white-space: nowrap; }
+
+/* The edge that gives the panel its width: wholly inside it, for what stands beside the panel lies over anything that sticks out. */
+.resize { position: absolute; top: 0; right: 0; width: 8px; height: 100%; cursor: col-resize; z-index: 2; }
+.resize::after {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 2px;
+  background: var(--line); opacity: 0; transition: opacity var(--t) var(--ease);
+}
+.resize:hover::after, .resize:active::after { opacity: 1; }
+.rail .resize { display: none; }
 ${MORE_CSS}`;
 
 /** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
@@ -190,6 +201,31 @@ function draw(row: HTMLElement, b: BundleInfo, on: boolean, cur: boolean, rail: 
   row.replaceChildren(...kids);
 }
 
+/**
+ * The edge of the panel, to be dragged: from the mouse going down on it
+ * until it goes up again, wherever on the page that is (the edge has the
+ * pointer to itself, and its look with it), `drag` hears how far it went.
+ */
+function edge(doc: Document, drag: (by: number | null) => void): HTMLElement {
+  const at = el(doc, 'div', 'resize');
+  at.title = 'Drag to resize';
+  at.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    // (No text is marked on the way, and the browser's focus stays where it is.)
+    e.preventDefault();
+    at.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent): void => drag(m.clientX - e.clientX);
+    const up = (): void => {
+      at.removeEventListener('pointermove', move);
+      for (const type of ['pointerup', 'pointercancel']) at.removeEventListener(type, up);
+      drag(null);
+    };
+    at.addEventListener('pointermove', move);
+    for (const type of ['pointerup', 'pointercancel']) at.addEventListener(type, up);
+  });
+  return at;
+}
+
 export class Panel {
   private root: ShadowRoot;
   private aside: HTMLElement;
@@ -226,6 +262,7 @@ export class Panel {
     this.more = new More(this.aside, asks);
     foot.append(this.more.dots);
     this.aside.setAttribute('aria-label', 'Bundles');
+    this.aside.append(edge(doc, (by) => asks.drag(by)));
     this.root.append(this.aside);
     this.list.addEventListener('click', (e) => {
       const at = e.target as Element | null;

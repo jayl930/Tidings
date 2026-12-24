@@ -29,6 +29,8 @@ export interface PanelSource {
   compose(): void;
   /** The bundle of this label is pinned from now on (`on`), or it is not any more. */
   pin(label: string, on: boolean): void;
+  /** The panel's edge is dragged: the mouse stands `by` px right of where it took hold of it. Null: it let go. */
+  drag(by: number | null): void;
 }
 
 /**
@@ -72,6 +74,7 @@ export class Around {
       fold: () => this.does.fold(),
       compose: () => this.does.compose(),
       pin: (key) => this.pin(key),
+      drag: (by) => this.does.drag(by),
       menu: (keyed) => this.more.menu(keyed),
       choose: (id) => this.more.choose(id),
       close: () => this.more.close(),

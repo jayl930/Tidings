@@ -31,7 +31,7 @@ function made(s: PanelState): { host: HTMLElement; panel: Panel; picked: string[
   const host = place();
   const picked: string[] = [];
   const asked: string[] = [];
-  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold'), compose: () => asked.push('compose'), pin: (key) => asked.push('pin ' + key), menu: (keyed) => asked.push(keyed ? 'menu by key' : 'menu'), choose: (id) => asked.push('choose ' + id), close: () => asked.push('close') });
+  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold'), compose: () => asked.push('compose'), pin: (key) => asked.push('pin ' + key), drag: (by) => asked.push('drag ' + by), menu: (keyed) => asked.push(keyed ? 'menu by key' : 'menu'), choose: (id) => asked.push('choose ' + id), close: () => asked.push('close') });
   panel.render(s);
   return { host, panel, picked, asked };
 }
@@ -224,6 +224,34 @@ describe('the panel of bundles', () => {
     expect(pins()).toEqual([null, null, null, null, null]);
   });
 
+  it('says how far its edge is dragged, from the main button going down on it until it goes up', () => {
+    const { host, asked } = made(state(ALL));
+    const edge = root(host).querySelector<HTMLElement>('.resize')!;
+    const held: number[] = [];
+    edge.setPointerCapture = (id) => void held.push(id);
+    const win = host.ownerDocument.defaultView as unknown as { PointerEvent: typeof PointerEvent };
+    const does = (type: string, clientX: number, button = 0): boolean => edge.dispatchEvent(new win.PointerEvent(type, { bubbles: true, cancelable: true, clientX, button, pointerId: 7 }));
+    expect(edge.title).toBe('Drag to resize');
+    // The mouse on its way over it, and another button, drag nothing.
+    does('pointermove', 250);
+    does('pointerdown', 260, 2);
+    does('pointermove', 280);
+    expect([asked, held]).toEqual([[], []]);
+    // (No text gets marked on the way: the browser is told that the press is dealt with. The pointer is the edge's, wherever it goes.)
+    expect(does('pointerdown', 260)).toBe(false);
+    expect(held).toEqual([7]);
+    does('pointermove', 270);
+    does('pointermove', 251);
+    does('pointerup', 251);
+    does('pointermove', 300);
+    expect(asked).toEqual(['drag 10', 'drag -9', 'drag null']);
+    // The browser takes the pointer away: that ends it too.
+    does('pointerdown', 260);
+    does('pointercancel', 260);
+    does('pointermove', 300);
+    expect(asked.slice(3)).toEqual(['drag null']);
+  });
+
   it('has a menu behind the three dots at its foot, with the entry the keys are on and the view on show marked', () => {
     const { host, panel, asked } = made(state(ALL));
     const dots = root(host).querySelector<HTMLElement>('.foot > .dots')!;
@@ -292,7 +320,7 @@ describe('the panel of bundles', () => {
     panel.stop();
     expect(root(host).childNodes.length).toBe(0);
     // Made again in the same place: one panel, not two.
-    const again = new Panel(host, { pick: () => {}, fold: () => {}, compose: () => {}, pin: () => {}, menu: () => {}, choose: () => {}, close: () => {} });
+    const again = new Panel(host, { pick: () => {}, fold: () => {}, compose: () => {}, pin: () => {}, drag: () => {}, menu: () => {}, choose: () => {}, close: () => {} });
     again.render(state(ALL));
     expect(root(host).querySelectorAll('aside').length).toBe(1);
     expect(root(host).querySelectorAll('style').length).toBe(1);
