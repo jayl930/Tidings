@@ -153,10 +153,23 @@ export function isSplit(view: HTMLElement): boolean {
   return false;
 }
 
+/** The names of a row's senders. */
+const NAMES = '.yW [email]';
+
+/**
+ * What Gmail's own row said when a copy was made of it: whether its
+ * conversation was unread, and which of its senders' names were in bold.
+ * In an unread conversation Gmail sets in bold only the senders of the
+ * mail that is unread (zF), not the ones whose mail was read (yP): seen
+ * live, 2026-12-24.
+ */
+const said = new WeakMap<HTMLElement, { unread: boolean; bold: boolean[] }>();
+
 /** A copy of one of Gmail's rows, for our own list. */
 export function copyRow(el: HTMLElement): HTMLElement {
   const copy = el.cloneNode(true) as HTMLElement;
   for (const e of [copy, ...copy.querySelectorAll('*')]) strip(e);
+  said.set(copy, { unread: copy.classList.contains('zE'), bold: [...copy.querySelectorAll(NAMES)].map((s) => s.classList.contains('zF')) });
   return copy;
 }
 
@@ -165,8 +178,11 @@ export function copyRow(el: HTMLElement): HTMLElement {
  * carry our screen's marks, whatever Gmail's own row said and carried when
  * it was copied.
  *
- * - unread: the row zE (read: yO), its subject bqe, its senders zF (read:
- *   yP), its date bq3.
+ * - unread: the row zE (read: yO), its subject bqe, its date bq3, and its
+ *   senders zF (read: yP): each name as Gmail's own row had it while the
+ *   copy says what that row said, and every name when it is we who say
+ *   "unread" (Gmail draws the row anew then, and the new copy has its
+ *   names as Gmail set them).
  * - the cursor: the row btb, its first cell PE.
  * - a tick: the row x7, its box T-Jo-Jp and aria-checked.
  */
@@ -178,10 +194,12 @@ export function patchRow(copy: HTMLElement, f: Facts, m: Marks): void {
   row.toggle('x7', m.picked);
   copy.querySelector('td.PF')?.classList.toggle('PE', m.cursor);
   copy.querySelector('.bog > span')?.classList.toggle('bqe', f.unread);
-  for (const s of copy.querySelectorAll('.yW [email]')) {
-    s.classList.toggle('zF', f.unread);
-    s.classList.toggle('yP', !f.unread);
-  }
+  const was = said.get(copy);
+  copy.querySelectorAll(NAMES).forEach((s, i) => {
+    const bold = f.unread && (was?.unread ? (was.bold[i] ?? true) : true);
+    s.classList.toggle('zF', bold);
+    s.classList.toggle('yP', !bold);
+  });
   copy.querySelector('td.xW span > span')?.classList.toggle('bq3', f.unread);
   const box = copy.querySelector('.oZ-jc');
   box?.classList.toggle('T-Jo-Jp', m.picked);

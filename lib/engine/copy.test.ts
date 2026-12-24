@@ -77,6 +77,31 @@ describe("a copy of one of Gmail's rows", () => {
     expect(copy.querySelector('td.xW span > span')!.classList.contains('bq3')).toBe(true);
   });
 
+  it("keeps each sender's name as Gmail had it in an unread conversation: bold only for the ones whose mail is unread", () => {
+    // Ann's mail was read, Bo's is new: Gmail has only Bo in bold.
+    const doc = page(list(ROW.replace('<span class="zF" email="ann@example.com"', '<span class="yP" email="ann@example.com"')));
+    const copy = copyRow(doc.querySelector<HTMLElement>('tr.zA')!);
+    const names = () => [...copy.querySelectorAll('.yW [email]')].map((s) => s.className);
+    patchRow(copy, facts({ unread: true }), { cursor: true, picked: false });
+    expect(names()).toEqual(['yP', 'zF']);
+    // Read (the email was opened): none is in bold.
+    patchRow(copy, facts({ unread: false }), { cursor: true, picked: false });
+    expect(names()).toEqual(['yP', 'yP']);
+    // Unread again, as Gmail's row had it: the names as Gmail had them.
+    patchRow(copy, facts({ unread: true }), { cursor: false, picked: false });
+    expect(names()).toEqual(['yP', 'zF']);
+  });
+
+  it('sets every name in bold when it is not Gmail that said "unread": Gmail\'s row was read when it was copied', () => {
+    const doc = page(list(ROW.replace('class="zA zE"', 'class="zA yO"').replaceAll('<span class="zF"', '<span class="yP"')));
+    const copy = copyRow(doc.querySelector<HTMLElement>('tr.zA')!);
+    const names = () => [...copy.querySelectorAll('.yW [email]')].map((s) => s.className);
+    patchRow(copy, facts({ unread: false }), { cursor: false, picked: false });
+    expect(names()).toEqual(['yP', 'yP']);
+    patchRow(copy, facts({ unread: true }), { cursor: false, picked: false });
+    expect(names()).toEqual(['zF', 'zF']);
+  });
+
   it("carries our screen's marks the way Gmail marks its own rows: the cursor and the tick", () => {
     const doc = page(list(ROW));
     const copy = copyRow(doc.querySelector<HTMLElement>('tr.zA')!);

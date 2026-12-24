@@ -63,6 +63,7 @@ div.ae4.Zs tr.zA { flex-wrap: wrap; }
 div.ae4.Zs tr.zA td.a4W { flex: 0 0 100%; height: 20px; }
 .T1fcme tr.zA { content-visibility: auto; contain-intrinsic-height: auto 20px; }
 tr.btb { outline: 1px solid #888; outline-offset: -1px; }
+span.zF { font-weight: 700; }
 `;
 
 /** The address Gmail's page is signed in with. */
