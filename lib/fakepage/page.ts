@@ -50,8 +50,9 @@
  *   the next conversation is added at the page's end, and the count moves
  *   with it.
  * - The reader's toolbar stands over Gmail's views, not in the reader's
- *   own. Its buttons take the mouse going down and up. After Archive or
- *   Mark as unread Gmail leaves the reader for its list, 0.13s later.
+ *   own. Its buttons take the mouse going down and up. After Archive,
+ *   Delete or Mark as unread Gmail leaves the reader for its list, 0.13s
+ *   later.
  * - Gmail's notice (bottom left, outside its column) comes 0.13-0.4s
  *   after a change, offering Undo for that one change, in place of
  *   whatever notice was up; it goes after some ten seconds, and when
@@ -60,9 +61,9 @@
  *   new row, and the notice then says so, with no Undo in it.
  * And of ticked rows (2026-12-24; 2026-12-20 for rows that come back ticked):
  * - A click on a row's tick box ticks it and unticks it, at once. The
- *   list's toolbar then has the groups of Archive, Mark as read and Mark as
- *   unread in place of Refresh's, which is back in the same task as the
- *   last untick. They take the mouse going down and up, and act on every
+ *   list's toolbar then has the groups of Archive, Delete, Mark as read and
+ *   Mark as unread in place of Refresh's, which is back in the same task as
+ *   the last untick. They take the mouse going down and up, and act on every
  *   ticked row, with one notice and one Undo for all of them.
  * - Of Mark as read and Mark as unread only one is on show: "unread" when
  *   every ticked row is read, else "read". The other has display:none
@@ -71,7 +72,7 @@
  *   the list was drawn both are on show, for some 25ms.
  * - Marked read or unread that way, the rows stay ticked, also when Undo
  *   takes it back. Archived, they leave, and Undo brings them back ticked
- *   one time and not ticked another.
+ *   one time and not ticked another. (Deleted ones are taken to do the same.)
  * - With the list left right after the press, the change is made and the
  *   notice stays. Once the archived rows then stood in the list as before,
  *   still ticked (`staysPut`: here until the list is loaded again).
@@ -208,6 +209,8 @@ const MORE = group([['', 'nf', 'More']]);
 
 const sig = (f: Facts): string => JSON.stringify([f.unread, f.starred, f.star ?? null, f.important, f.attachment, f.labels, f.labelColors, f.senders, f.subject]);
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+/** The change takes a conversation out of the inbox: its row leaves the list for it. */
+const takesOut = (op: Op): boolean => op.type === 'archive' || op.type === 'trash';
 /** (Gmail shows its inbox for no address at all, and writes none.) */
 const cleanHash = (hash: string): string => hash.replace(/\?.*$/, '') || 'inbox';
 
@@ -543,7 +546,7 @@ export class FakePage implements Truth {
   private shows(id: ThreadId, left = false): void {
     const f = this.box.get(id);
     for (const [cmd, u] of this.unseen) {
-      if (!f || !u.ids.has(id) || (left ? u.op.type !== 'archive' : !isNoop(u.op, f))) continue;
+      if (!f || !u.ids.has(id) || (left ? !takesOut(u.op) : !isNoop(u.op, f))) continue;
       u.ids.delete(id);
       if (u.ids.size) continue;
       this.unseen.delete(cmd);
@@ -816,7 +819,7 @@ export class FakePage implements Truth {
     el.className = 'bGI nH oy8Mbf S4 T1fcme';
     el.innerHTML = `
       <div class="D E G-atb" gh="tm"><div class="nH aqK">
-        <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF"><div class="G-Ni J-J5-Ji"><div class="T-I J-J5-Ji nu T-I-ax7 L3" role="button" act="20"><div class="asa"><div class="asf T-I-J3 J-J5-Ji"></div></div></div></div>${[[7, 'lR', 'Archive'], [1, '', 'Mark as read'], [2, 'bvt', 'Mark as unread']].map(([act, cls, title]) => `<div class="G-Ni J-J5-Ji" style="display: none;"><div class="T-I J-J5-Ji ${cls} T-I-ax7 mA" act="${act}" role="button" title="${title}"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div></div>`).join('')}</div></div></div>
+        <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF"><div class="G-Ni J-J5-Ji"><div class="T-I J-J5-Ji nu T-I-ax7 L3" role="button" act="20"><div class="asa"><div class="asf T-I-J3 J-J5-Ji"></div></div></div></div>${[[7, 'lR', 'Archive'], [10, 'nX', 'Delete'], [1, '', 'Mark as read'], [2, 'bvt', 'Mark as unread']].map(([act, cls, title]) => `<div class="G-Ni J-J5-Ji" style="display: none;"><div class="T-I J-J5-Ji ${cls} T-I-ax7 mA" act="${act}" role="button" title="${title}"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div></div>`).join('')}</div></div></div>
         <div class="Cr aqJ"><div class="ar5 J-J5-Ji"><span class="Di"><div class="amH J-J5-Ji"><span class="Dj"></span></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-IF L3"></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-Gs L3"></div></span></div></div>
       </div></div>
       ${
@@ -868,7 +871,7 @@ export class FakePage implements Truth {
         const ids = v.order.filter((id) => v.ticked.has(id));
         if (this.list() !== v || b.style.display === 'none' || b.closest<HTMLElement>('.G-Ni')!.style.display === 'none') return void this.outOfSight.push(`the toolbar's button ${act}`);
         if (!pressed || !ids.length) return;
-        this.does(act === '7' ? { type: 'archive' } : { type: 'read', on: act === '1' }, ids, true);
+        this.does(act === '7' ? { type: 'archive' } : act === '10' ? { type: 'trash' } : { type: 'read', on: act === '1' }, ids, true);
       });
     }
     // A click on a row's tick box.
@@ -1002,7 +1005,7 @@ export class FakePage implements Truth {
     this.swap(v);
     const rest = (): void => {
       v.late = false;
-      for (const act of [7, 1, 2]) show(act, v.ticked.size > 0);
+      for (const act of [7, 10, 1, 2]) show(act, v.ticked.size > 0);
       this.touch(v.el);
     };
     if (some && v.late) return;
@@ -1153,12 +1156,20 @@ export class FakePage implements Truth {
     for (const id of changed) this.box.set(id, applyOp(op, this.box.get(id)!));
     this.did.push({ cmd: this.cmd, op, ids: changed });
     this.unseen.set(this.cmd, { op, ids: new Set(ids) });
-    if (ticked && op.type === 'archive') for (const id of ids) this.mayStay.add(id);
+    if (ticked && takesOut(op)) for (const id of ids) this.mayStay.add(id);
     const cmd = this.cmd;
     this.rowsFollow(ids);
-    if (this.chance(this.quirks.noNotice)) return true;
+    // (Interim: a delete always gets its notice. Where neither the notice nor its row leaving shows it, only a look at
+    // the conversation itself could tell that it is in Trash, and the engine has no such look yet.)
+    if (op.type !== 'trash' && this.chance(this.quirks.noNotice)) return true;
     const mine = ++this.changes;
-    const words = op.type === 'archive' ? (ids.length > 1 ? `${ids.length} conversations archived.` : 'Conversation archived.') : op.type === 'trash' ? 'Conversation moved to Trash.' : op.type === 'read' ? `${ids.length > 1 ? `${ids.length} conversations` : 'Conversation'} marked as ${op.on ? 'read' : 'unread'}.` : 'Done.';
+    const several = ids.length > 1;
+    const words =
+      op.type === 'archive'
+        ? several ? `${ids.length} conversations archived.` : 'Conversation archived.'
+        : op.type === 'trash'
+          ? several ? `${ids.length} conversations moved to Trash.` : 'Conversation moved to Trash.'
+          : op.type === 'read' ? `${several ? `${ids.length} conversations` : 'Conversation'} marked as ${op.on ? 'read' : 'unread'}.` : 'Done.';
     // Notices come in the order of the changes they are for.
     this.noteAt = Math.max(this.sched.now + this.between(80, 1800), this.noteAt + 1);
     this.sched.after(this.noteAt - this.sched.now, () => {

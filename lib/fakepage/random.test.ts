@@ -3,7 +3,7 @@
  * the same rules as against the model (lib/sim/randomRun.ts), with the
  * engine, the runner, the core and our screen all in it, and the screen's
  * own rules on top (screenRules.ts). The user moves about, reads,
- * ticks rows, archives, marks read and unread (one conversation, or all
+ * ticks rows, archives, deletes, marks read and unread (one conversation, or all
  * that are ticked), takes it back with z, refreshes and wanders off in Gmail, while mail comes in and changes elsewhere. (The
  * changes the engine does not make yet are left out.)
  *
@@ -38,7 +38,7 @@ let several = 0;
 /** Gmail's page with these habits, the engine reading it. */
 const page = (quirks: Quirks): Profile => ({
   // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
-  acts: ['archive', 'read'],
+  acts: ['archive', 'trash', 'read'],
   ticksMany: true,
   // And it cannot look at a conversation by itself yet.
   blind: true,

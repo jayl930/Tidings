@@ -27,5 +27,5 @@ export const byRow =
     if (!b) return loop.over(refused(job));
     tap(b);
     if (change.leaves) inbox.takenOut([row]);
-    answers.tell(job.cmd, job.op, job.ids, false);
+    answers.tell(job.cmd, job.op, job.ids, false, change);
   };

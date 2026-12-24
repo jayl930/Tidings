@@ -27,16 +27,24 @@
  *   the right arrow open its email, the left arrow hands the keys to the
  *   panel of bundles, which unfolds if it is folded. So do the arrows down
  *   and up in a bundle with nothing in it, and go on from there.
- * - The keys that change mail are Gmail's own for it: e archives, Shift+I
- *   marks as read, Shift+U as unread. They act on what is under the keys
- *   at that moment (the ticked rows, else the email being read, else the
- *   cursor's row), named by conversation, and Gmail is told by the core:
- *   Gmail itself never gets such a key, not with an email up either. With
- *   our list beside the email (Gmail's split layout) the next email comes
- *   up after the one being read is archived; where an email has the
- *   screen to itself the list is back, the cursor on the row below. With
- *   the keys in the panel they do nothing: there they are about bundles.
- *   They do it once, however long the key is held down.
+ * - The keys that change mail are Gmail's own for it: e archives, #
+ *   deletes, Shift+I marks as read, Shift+U as unread. They act on what is
+ *   under the keys at that moment (the ticked rows, else the email being
+ *   read, else the cursor's row), named by conversation, and Gmail is told
+ *   by the core: Gmail itself never gets such a key, not with an email up
+ *   either. With our list beside the email (Gmail's split layout) the next
+ *   email comes up after the one being read is archived or deleted; where
+ *   an email has the screen to itself the list is back, the cursor on the
+ *   row below. With the keys in the panel they do nothing: there they are
+ *   about bundles. They do it once, however long the key is held down.
+ * - d deletes too, as in the structure in use. In Gmail it opens a new
+ *   message in a tab of its own, which has nothing to do with a list: that
+ *   is what it does again once the user turns this key off. (# is then
+ *   Gmail's with an email up, and stops at our list.) To the panel d will
+ *   be the key that deletes a whole bundle: until then it stops there.
+ * - Shift+E and Shift+D do nothing, and Gmail does not get them: with Caps
+ *   Lock on they arrive as a small letter, and Gmail archived the email
+ *   that was up (live 2026-12-14, in the structure in use).
  * - x ticks the cursor's row and unticks it again, wherever our list is on
  *   show with the keys. The cursor stays where it is. With an email up
  *   alone, or the keys in the panel, there is no row in sight that it could
@@ -171,6 +179,10 @@ export const KEYS: readonly KeyEntry[] = [
 
   // ---- the mail under the keys ----
   { keys: ['e'], in: MAIL, off: 'archiveRow', what: 'archives', does: (h) => change(h, { type: 'archive' }) },
+  { keys: ['d'], in: MAIL, off: 'deleteRow', what: 'deletes', does: (h) => change(h, { type: 'trash' }) },
+  { keys: ['#'], in: MAIL, shift: 'any', off: 'deleteRow', what: 'deletes', does: (h) => change(h, { type: 'trash' }) },
+  { keys: ['e', 'd'], in: MAIL, shift: 'with', what: 'nothing: with Caps Lock on, Gmail would take it for the key without Shift', does: () => {} },
+  { keys: ['d', '#'], in: ['panel'], shift: 'any', what: 'nothing yet: deleting a whole bundle comes later', does: () => {} },
   { keys: ['i'], in: MAIL, shift: 'with', what: 'marks as read', does: (h) => change(h, { type: 'read', on: true }) },
   { keys: ['u'], in: MAIL, shift: 'with', what: 'marks as unread', does: (h) => change(h, { type: 'read', on: false }) },
   { keys: ['x'], in: ROWS, what: 'ticks the row, or unticks it', does: (h) => tick(h) },
@@ -220,8 +232,8 @@ function tick(h: Hands): void {
   if (id !== null) h.core.pick(id);
 }
 
-/** Keys that type something and still go on to Gmail from our list: search, compose, Gmail's help, a page down. */
-const KEEP = new Set(['/', 'c', '?', ' ']);
+/** Keys that type something and still go on to Gmail from our list: search, compose, compose in a tab of its own (once our d is turned off), Gmail's help, a page down. */
+const KEEP = new Set(['/', 'c', 'd', '?', ' ']);
 /** Keys that type nothing and that Gmail's list acts on. The others (F5, Tab, Shift by itself) are never taken. */
 const NAMED = new Set(['Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', 'Backspace', 'Delete']);
 /** A key Gmail's list could act on. */

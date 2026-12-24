@@ -1981,6 +1981,115 @@ describe('a change', () => {
   });
 });
 
+describe('a delete', () => {
+  const TRASH = { type: 'trash' } as const;
+  const act = (b: ReturnType<typeof bare>, cmd: number, ...ns: number[]): void => {
+    b.gmail.cmd = cmd;
+    b.engine.act(cmd, TRASH, ns.map(t), 9);
+  };
+  /** Read and at rest, with nothing said yet. */
+  const ready = (o: Options = {}): ReturnType<typeof bare> => {
+    const b = bare(box(6), o);
+    b.readAll();
+    b.more();
+    return b;
+  };
+  const did = (b: ReturnType<typeof bare>): string[] => b.gmail.did.map((d) => `${d.cmd} ${d.op.type} ${nums(d.ids)}`);
+  const inTrash = (b: ReturnType<typeof bare>): string => nums(b.gmail.order.filter((id) => b.gmail.box.get(id)!.trash));
+  const noticeOf = (b: ReturnType<typeof bare>): string | null => b.gmail.doc.querySelector('.b8.UC.bAp .bAq')?.textContent ?? null;
+
+  it("is made with Gmail's own Delete, on the row or, for several, once in the list's toolbar: Gmail's one Undo brings all of them back from Trash", () => {
+    for (const [ns, words] of [[[3], 'Conversation moved to Trash.'], [[5, 3, 2], '3 conversations moved to Trash.']] as const) {
+      for (let seed = 1; seed <= 12; seed++) {
+        const at = `${ns.join(' ')}, seed ${seed}`;
+        const b = ready({ seed });
+        act(b, 7, ...ns);
+        b.sched.advance(1);
+        // Told, and nothing before it that shows the change.
+        expect(b.more(), at).toEqual(['told 7']);
+        expect(did(b), at).toEqual([`7 trash ${ns.join(' ')}`]);
+        b.sched.advance(HEARD_MS + 10);
+        const said = b.more();
+        expect(said, at).toContain(`gone: ${ns.join(' ')}`);
+        expect(said.filter((x) => x.startsWith('acked')).at(-1), at).toBe('acked 7 with Undo');
+        expect([inTrash(b), noticeOf(b), b.gmail.ticks()], at).toEqual([ns.join(' '), words, []]);
+        b.gmail.cmd = 8;
+        b.engine.undo(8, 7);
+        b.sched.advance(HEARD_MS + 10);
+        expect(b.more(), at).toContain('acked 8');
+        expect([did(b)[1], inTrash(b), b.gmail.ticks()], at).toEqual([`8 inbox ${ns.join(' ')}`, '', []]);
+        expect(b.gmail.outOfSight, at).toEqual([]);
+        b.end();
+      }
+    }
+  });
+
+  it('is said to be made when its row leaves the list, also before the notice is up', () => {
+    const b = ready({ seed: 1 });
+    act(b, 7, 3);
+    b.until(() => !b.gmail.rowEl(t(3)) && b.said.some((ev) => ev.type === 'gone'));
+    expect(undoLink(b.gmail)).toBeNull();
+    expect(b.more()).toEqual(['told 7', 'page whole: 6 5 4 2 1', 'gone: 3', 'acked 7']);
+    b.end();
+  });
+
+  it("to the email in Gmail's reader is made with the reader's toolbar: Gmail leaves the reader by itself, and the row it kept tells nothing meanwhile", () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const at = `seed ${seed}`;
+      const b = ready({ seed });
+      b.engine.open(t(3));
+      b.sched.drain();
+      b.more();
+      act(b, 7, 3);
+      b.sched.advance(1);
+      expect([b.more(), inTrash(b)], at).toEqual([['told 7'], '3']);
+      // The next request is not begun while Gmail is on its way out.
+      b.engine.open(t(2));
+      b.hears('answer opened 2');
+      const said = b.more();
+      // (By Gmail leaving its reader, or by the notice where that was the first to come.)
+      expect(said.some((x) => x.startsWith('acked 7')), at).toBe(true);
+      expect(said, at).not.toContain('left');
+      expect(said, at).not.toContain('news: 3');
+      expect(said.indexOf('opened none'), at).toBeGreaterThanOrEqual(0);
+      expect(said.indexOf('opened none'), at).toBeLessThan(said.indexOf('answer opened 2'));
+      b.end();
+    }
+  });
+
+  it('to a row Gmail still changes before it takes it out (the email was read a moment ago, and turns read in the list): the row tells nothing', () => {
+    for (let seed = 1; seed <= 16; seed++) {
+      const at = `seed ${seed}`;
+      const b = ready({ seed });
+      b.engine.open(t(3));
+      b.sched.drain();
+      b.engine.close();
+      b.hears('answer opened none');
+      b.more();
+      act(b, 7, 3);
+      b.sched.drain();
+      const said = b.more();
+      expect(said.slice(said.indexOf('told 7')), at).not.toContain('news: 3');
+      expect(said, at).toContain('gone: 3');
+      b.end();
+    }
+  });
+
+  it('with the core in it: one Gmail did not take is found out by reading the inbox, and made on the second try', () => {
+    const w = full(box(3), { quirks: { dropped: 1 } });
+    const c = w.core.act(TRASH)!;
+    w.sched.advance(HEARD_MS + 10);
+    expect(c.state).toBe('checking');
+    w.gmail.quirks = { ...w.gmail.quirks, dropped: 0 };
+    w.sched.drain();
+    expect([c.state, c.tries]).toEqual(['done', 2]);
+    expect(w.gmail.box.get(t(3))).toMatchObject({ inbox: false, trash: true });
+    expect(w.core.rows()).toEqual([t(2), t(1)]);
+    expect(w.core.failures()).toEqual([]);
+    w.dispose();
+  });
+});
+
 describe('a change to several conversations at once', () => {
   const ARCHIVE = { type: 'archive' } as const;
   const READ = { type: 'read', on: true } as const;

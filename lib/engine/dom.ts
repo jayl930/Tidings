@@ -151,10 +151,10 @@ export const loadingNotice = (doc: Document): HTMLElement | null => doc.querySel
 /** A value of the notice's class with which it is on show. */
 export const showsLoading = (cls: string | null): boolean => cls !== null && !/(^|\s)nq(\s|$)/.test(cls);
 
-/** What one of Gmail's own buttons does to a conversation. */
-export type ButtonAct = 'archive' | 'read' | 'unread';
+/** What one of Gmail's own buttons does to a conversation. ('trash' is its Delete. Its "Delete forever", act 17, stands in its Trash view only and is known nowhere here: nothing ever presses it.) */
+export type ButtonAct = 'archive' | 'trash' | 'read' | 'unread';
 
-const ROW_BUTTON: Record<ButtonAct, string> = { archive: 'brq', read: 'brr', unread: 'SHFPQe' };
+const ROW_BUTTON: Record<ButtonAct, string> = { archive: 'brq', trash: 'bru', read: 'brr', unread: 'SHFPQe' };
 
 /**
  * A row's own button for `act`. Every row has its buttons always, on show
@@ -178,7 +178,7 @@ export const isTicked = (tr: HTMLElement): boolean => tr.classList.contains('x7'
 /** A row's tick box (td.oZ-x3 > div.oZ-jc.T-Jo). A plain click on it ticks the row, within the click, and unticks it (live 2026-12-24). */
 export const tickBox = (tr: HTMLElement): HTMLElement | null => tr.querySelector<HTMLElement>('.oZ-jc[role="checkbox"]');
 
-const LIST_ACT: Record<ButtonAct, string> = { archive: '7', read: '1', unread: '2' };
+const LIST_ACT: Record<ButtonAct, string> = { archive: '7', trash: '10', read: '1', unread: '2' };
 
 /**
  * The button for `act` in the toolbar over a list, which acts on every
@@ -199,7 +199,7 @@ export function listButton(view: HTMLElement, act: ButtonAct): HTMLElement | nul
 }
 
 /** The numbers Gmail gives the buttons of its reader's toolbar. */
-const READER_ACT: Partial<Record<ButtonAct, string>> = { archive: '7', unread: '2' };
+const READER_ACT: Partial<Record<ButtonAct, string>> = { archive: '7', trash: '10', unread: '2' };
 
 /**
  * The button for `act` in the toolbar of Gmail's reader. That toolbar is

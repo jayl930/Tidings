@@ -18,9 +18,10 @@ import type { Change } from './way';
 type Kind = Op['type'] | 'unread';
 const kindOf = (op: Op): Kind => (op.type === 'read' && !op.on ? 'unread' : op.type);
 
-// (Not here yet: Delete. Gmail leaves its reader by itself after that too.)
 const CHANGES: Partial<Record<Kind, Change>> = {
-  archive: { row: byRow('archive'), several: byTicks('archive'), reader: byToolbar('archive'), parts: true, leaves: true },
+  archive: { row: byRow('archive'), several: byTicks('archive'), reader: byToolbar('archive'), parts: true, leaves: true, gone: true },
+  // (To Gmail's Trash, where its Undo and its Trash view bring it back from. Nothing here deletes mail for good.)
+  trash: { row: byRow('trash'), several: byTicks('trash'), reader: byToolbar('trash'), parts: true, leaves: true, gone: true },
   // (An email that is up has no "Mark as read": Gmail marks it by itself.)
   read: { row: byRow('read'), several: byTicks('read'), reader: null, parts: false, leaves: false },
   unread: { row: byRow('unread'), several: byTicks('unread'), reader: byToolbar('unread'), parts: true, leaves: false },

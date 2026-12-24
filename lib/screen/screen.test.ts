@@ -1360,7 +1360,7 @@ describe('the panel of bundles', () => {
       key(w, 'ArrowLeft');
       expect(key(w, '?', { shiftKey: true })).toBe(false);
       expect(open(w)).toBe('sheet');
-      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Open', 'Collapse panel', 'Archive the row under the cursor', 'Refresh']);
+      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Open', 'Collapse panel', 'Archive the row under the cursor', 'Delete the row under the cursor', 'Refresh']);
       key(w, 'ArrowDown');
       expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
       key(w, '?', { shiftKey: true });
@@ -1769,7 +1769,7 @@ describe('the keys', () => {
 
   it('that Gmail\'s list would act on stop at our list: Gmail\'s own list is not on show', () => {
     const w = up(box(3));
-    for (const k of ['#', 'z', 'm', '!', 's', 'g', 'I', '*', 'Delete', 'Backspace', 'Escape']) expect(key(w, k), k).toBe(false);
+    for (const k of ['z', 'm', '!', 's', 'g', 'I', '*', 'Delete', 'Backspace', 'Escape']) expect(key(w, k), k).toBe(false);
     // Nothing changed for it.
     expect(shown(w)).toBe('3 2 1');
     expect(w.app.runner.idle()).toBe(true);
@@ -1808,7 +1808,7 @@ describe('the keys', () => {
     expect(w.app.core.view.open).toBe(t(3));
     // Gmail's reader is not up yet: what it would do with a key, it would do to something else.
     expect(key(w, 'r')).toBe(false);
-    expect(key(w, '#')).toBe(false);
+    expect(key(w, '!')).toBe(false);
     expect(key(w, 'j')).toBe(false);
     expect(w.app.core.view.open).toBe(t(2));
     w.sched.advance(3000);
@@ -1838,7 +1838,7 @@ describe('the keys', () => {
     w.sched.advance(3000);
     expect(stage(w)).toBe('read');
     // The email on show is the one a key of Gmail's acts on.
-    expect(key(w, '#')).toBe(true);
+    expect(key(w, '!')).toBe(true);
     expect(key(w, 'r')).toBe(true);
     expect(key(w, 'R', { shiftKey: true })).toBe(true);
     // The arrows scroll the email.
@@ -1867,14 +1867,14 @@ describe('the keys, on the way from one email to the next', () => {
     expect(key(w, 'j')).toBe(false);
     expect(stage(w)).toBe('read');
     expect(w.gmail.opened).toBe(t(4));
-    expect(key(w, '#')).toBe(false);
+    expect(key(w, '!')).toBe(false);
     expect(key(w, 'r')).toBe(false);
     // With the email up alone the arrows are not for our list, which is not on show.
     expect(key(w, 'ArrowDown')).toBe(false);
     expect(w.app.core.view.open).toBe(t(3));
     w.sched.advance(5000);
     expect(w.gmail.opened).toBe(t(3));
-    expect(key(w, '#')).toBe(true);
+    expect(key(w, '!')).toBe(true);
     expect(key(w, 'ArrowDown')).toBe(true);
     w.dispose();
   });
@@ -1888,11 +1888,11 @@ describe('the keys, on the way from one email to the next', () => {
     expect(w.app.core.view.open).toBe(t(4));
     expect(w.gmail.opened).toBe(t(4));
     expect(stage(w)).toBe('read');
-    expect(key(w, '#')).toBe(false);
+    expect(key(w, '!')).toBe(false);
     w.sched.advance(5000);
     expect(w.gmail.opened).toBe(t(4));
     expect(stage(w)).toBe('read');
-    expect(key(w, '#')).toBe(true);
+    expect(key(w, '!')).toBe(true);
     w.dispose();
   });
 
@@ -1903,10 +1903,10 @@ describe('the keys, on the way from one email to the next', () => {
     key(w, 'j');
     w.sched.advance(5000);
     expect(w.gmail.opened).toBe(t(3));
-    expect(key(w, '#')).toBe(true);
+    expect(key(w, '!')).toBe(true);
     // Gmail's reader has the one before in it again, and nobody was told yet.
     doc(w).querySelector('div[role="main"] h2.hP')!.setAttribute('data-thread-perm-id', t(4));
-    expect(key(w, '#')).toBe(false);
+    expect(key(w, '!')).toBe(false);
     expect(key(w, 'r')).toBe(false);
     w.dispose();
   });
@@ -1918,11 +1918,11 @@ describe('the keys, on the way from one email to the next', () => {
     expect(key(w, 'ArrowDown')).toBe(false);
     expect(key(w, 'ArrowDown')).toBe(false);
     expect(w.app.core.view.open).toBe(t(2));
-    expect(key(w, '#')).toBe(false);
+    expect(key(w, '!')).toBe(false);
     w.sched.advance(5000);
     expect(w.gmail.opened).toBe(t(2));
     expect(stage(w)).toBe('read-split');
-    expect(key(w, '#')).toBe(true);
+    expect(key(w, '!')).toBe(true);
     w.dispose();
   });
 });
@@ -2501,6 +2501,133 @@ describe('the keys that change mail', () => {
   });
 });
 
+describe('the keys that delete', () => {
+  /** The conversations in Gmail's Trash, by their numbers. */
+  const deleted = (w: AppWorld): string => [...w.gmail.box.values()].filter((f) => f.trash).map((f) => num(f.id)).sort().join(' ');
+  /** What Gmail's own notice says. */
+  const says = (w: AppWorld): string | null => doc(w).querySelector('.b8.UC .vh .bAq')?.textContent ?? null;
+  const press = (w: AppWorld, k: 'd' | '#', more: { held?: number } = {}): boolean => key(w, k, k === '#' ? { code: 'Digit3', shiftKey: true, ...more } : more);
+
+  it.each(['d', '#'] as const)("%s deletes the cursor's row as e archives it, once however long it is held, and z brings it back by Gmail's own Undo", (k) => {
+    const w = up(box(4));
+    key(w, 'j');
+    expect(press(w, k, { held: 4 })).toBe(false);
+    expect([shown(w), cursorAt(w)]).toEqual(['4 2 1', '2']);
+    w.sched.advance(3000);
+    expect([did(w), deleted(w), says(w)]).toEqual(['trash 3', '3', 'Conversation moved to Trash.']);
+    expect([shown(w), cursorAt(w), w.app.runner.idle()]).toEqual(['4 2 1', '2', true]);
+    expect(key(w, 'z')).toBe(false);
+    expect([shown(w), cursorAt(w)]).toEqual(['4 3 2 1', '3']);
+    w.sched.advance(3000);
+    expect([did(w), deleted(w), says(w)]).toEqual(['trash 3, inbox 3', '', 'Action undone.']);
+    expect([gaveUp(w), w.app.runner.idle()]).toEqual([[], true]);
+    w.dispose();
+  });
+
+  it.each(['d', '#'] as const)("%s deletes the ticked rows rather than the cursor's, in one go, and one z brings all of them back", (k) => {
+    for (const ms of [0, 100, 1000, 3000]) {
+      const at = `z after ${ms}ms`;
+      const w = up(box(6));
+      for (const n of ['j', 'x', 'j', 'x', 'j', 'j', 'x', 'k']) key(w, n);
+      expect(press(w, k), at).toBe(false);
+      expect([shown(w), w.app.core.view.picked], at).toEqual(['6 3 1', []]);
+      w.sched.advance(ms);
+      key(w, 'z');
+      expect(shown(w), at).toBe('6 5 4 3 2 1');
+      w.sched.advance(20_000);
+      expect([did(w), deleted(w), w.gmail.ticks(), gaveUp(w)], at).toEqual(['trash 5 4 2, inbox 5 4 2', '', [], []]);
+      w.dispose();
+    }
+  });
+
+  it.each(['d', '#'] as const)('%s with an email up deletes that email and never reaches Gmail: the list is back, or the next email comes up beside it', (k) => {
+    for (const split of [false, true]) {
+      const at = split ? 'split' : 'full';
+      const w = up(box(4), { split });
+      key(w, 'j');
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect(stage(w), at).toBe(split ? 'read-split' : 'read');
+      expect(press(w, k), at).toBe(false);
+      expect([shown(w), cursorAt(w), num(w.app.core.view.open)], at).toEqual(['4 2 1', '2', split ? '2' : '']);
+      expect(stages(w, 5000), at).toEqual(split ? ['read-split', 'list-split', 'read-split'] : ['list']);
+      expect([did(w), deleted(w), num(w.gmail.opened)], at).toEqual(['trash 3', '3', split ? '2' : '']);
+      expect(w.app.runner.idle(), at).toBe(true);
+      w.dispose();
+    }
+  });
+
+  it.each(['d', '#'] as const)('%s never reaches Gmail while an email is still coming up, or the one before is still on show: it deletes the one asked for', (k) => {
+    for (const split of [false, true]) {
+      const at = split ? 'split' : 'full';
+      const w = up(box(4), { split });
+      key(w, 'Enter');
+      expect(press(w, k), at).toBe(false);
+      w.sched.advance(8000);
+      expect(did(w), at).toBe('trash 4');
+      if (!split) key(w, 'Enter');
+      w.sched.advance(3000);
+      expect(w.gmail.opened, at).toBe(t(3));
+      // On to the next one: Gmail still shows the one before.
+      key(w, 'j');
+      expect(w.gmail.opened, at).toBe(t(3));
+      expect(press(w, k), at).toBe(false);
+      w.sched.advance(8000);
+      expect([did(w), deleted(w)], at).toEqual(['trash 4, trash 2', '2 4']);
+      w.dispose();
+    }
+  });
+
+  it('do nothing with the keys in the panel, and Gmail does not get them either', () => {
+    const w = up(box(3));
+    key(w, 'ArrowLeft');
+    for (const k of ['d', '#'] as const) expect(press(w, k), k).toBe(false);
+    expect(key(w, 'D', { shiftKey: true })).toBe(false);
+    w.sched.advance(3000);
+    expect([did(w), shown(w), w.app.core.view.zone]).toEqual(['', '3 2 1', 'panel']);
+    w.dispose();
+  });
+
+  it("with Shift e and d do nothing, and with an email up Gmail never gets them: with Caps Lock on they come as small letters, and Gmail would take them for the keys without Shift", () => {
+    const w = up(box(3));
+    for (const up of [false, true]) {
+      if (up) {
+        key(w, 'Enter');
+        w.sched.advance(3000);
+      }
+      for (const k of ['e', 'E', 'd', 'D']) expect(key(w, k, { shiftKey: true }), `${k}, ${stage(w)}`).toBe(false);
+      w.sched.advance(3000);
+      expect([did(w), shown(w)]).toEqual(['', '3 2 1']);
+    }
+    // Caps Lock alone is no Shift.
+    expect(key(w, 'D')).toBe(false);
+    w.sched.advance(3000);
+    expect(did(w)).toBe('trash 3');
+    w.dispose();
+  });
+
+  it("turned off, d is Gmail's own again, in our list too (a new message in a tab of its own), and # is Gmail's with an email up and stops at our list", () => {
+    const w = up(box(3), { prefs: { keysOff: ['deleteRow'] } });
+    expect([press(w, 'd'), press(w, '#')]).toEqual([true, false]);
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect([press(w, 'd'), press(w, '#')]).toEqual([true, true]);
+    w.sched.advance(3000);
+    expect([did(w), shown(w)]).toEqual(['', '3 2 1']);
+    w.dispose();
+  });
+
+  it('say so when Gmail does not do it: the row is back, and the notice names the change', () => {
+    const w = up(box(3), { quirks: { dropped: 1 } });
+    key(w, 'd');
+    expect(shown(w)).toBe('2 1');
+    w.sched.advance(12_000);
+    expect(shown(w)).toBe('3 2 1');
+    expect(w.app.notice.told.map((n) => n.words)).toEqual(["Couldn't delete the conversation."]);
+    w.dispose();
+  });
+});
+
 describe('a key the user turned off', () => {
   it("does nothing in our list, and Gmail does not get it: what it did there would be done to a row nobody sees", () => {
     const w = up(box(4), { prefs: { keysOff: ['archiveRow'] } });
@@ -2986,11 +3113,11 @@ describe('the motion of our list', () => {
     };
   }
 
-  it('e: the row is out of our list and shows leaving where it stood, unmarked; the rows below glide up; the cursor is on its row at once', () => {
+  it.each(['e', 'd'])('%s: the row is out of our list and shows leaving where it stood, unmarked; the rows below glide up; the cursor is on its row at once', (k) => {
     const s = moving(box(20));
     key(s.w, 'j');
     const el = s.row(19);
-    key(s.w, 'e');
+    key(s.w, k);
     expect([shown(s.w).startsWith('20 18 17 '), cursorAt(s.w)]).toEqual([true, '18']);
     expect(s.leaving()).toEqual([el]);
     expect(s.of(el)).toEqual(['1 > 0 in 160 after 0', '0px 0 > 32px 0 in 240 after 0']);
