@@ -61,6 +61,12 @@ export interface Profile {
   extra?(stack: Stack, dice: () => number): string | undefined;
   /** The user clicks a bundle in the panel, where the stack has one on a page. Left out: the core is told directly. */
   pick?(stack: Stack, key: ViewKey): void;
+  /**
+   * The user labels with the stack's own label picker, key after key, with
+   * `pass` for the time from one to the next. Says what was pressed, for
+   * the trace. Left out: the core is told directly.
+   */
+  label?(stack: Stack, dice: () => number, pass: (ms: number) => void): string;
   /** More rules that hold whenever the user has done something or some time has passed. */
   check?(stack: Stack): void;
   /** Rules that hold at every single moment in between too: looked at each time the clock moves on. */
@@ -129,6 +135,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const timeline: Entry[] = [];
   /** The commands the user was told could not be done. */
   const noticed = new Set<number>();
+  /** What the label picker was about, each time it was opened. */
+  const pickers: ThreadId[][] = [];
+  /** The conversations a label was picked for since time last began to pass: that uses their ticks up, as every change does. */
+  const usedUp = new Set<ThreadId>();
   /** The key being pressed right now: its change, and what was under it. */
   let pressed: { op: Op; ids: ThreadId[] } | undefined;
   /** What the user last set on a conversation: the screen has to keep showing it. */
@@ -174,6 +184,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    */
   const live = new Set<number>();
   core.watch(() => {
+    hearPicked();
     for (const id of live) {
       const c = core.commands.get(id)!;
       if (c.state !== 'done' && c.state !== 'failed' && c.state !== 'cancelled') continue;
@@ -206,7 +217,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const c = core.commands.get(call.cmd);
       // Gmail can be told within the key press itself: then the command is the one that key is giving.
       const of = c?.undoes === undefined ? undefined : fixed.get(c.undoes);
-      const was = fixed.get(call.cmd) ?? pressed ?? (of && { op: inverse(of.op), ids: of.ids });
+      const was = fixed.get(call.cmd) ?? pressed ?? (of && { op: inverse(of.op), ids: of.ids }) ?? (c && picked(c));
       if (!c || !was) throw new Error('Gmail was told a command no key gave');
       expect(c.state).toBe('running');
       expect(call.op, 'the change is the one the key asked for').toEqual(was.op);
@@ -235,12 +246,42 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     }
   }
 
+  /** What a key acts on at this moment: the ticked rows, else the email being read, else the row under the cursor. */
+  function underKeys(): ThreadId[] {
+    const v = core.view;
+    const ticked = core.rows().filter((id) => v.picked.includes(id));
+    return ticked.length ? ticked : v.open !== null ? [v.open] : v.cursor !== null ? [v.cursor] : [];
+  }
+
+  /**
+   * A command that came out of the label picker is given the moment it is
+   * heard of: that can be after its keys, once the labels are read. It is
+   * about what was under the keys as a picker was opened, and nothing else.
+   */
+  function picked(c: Command): { op: Op; ids: ThreadId[] } | undefined {
+    if (c.op.type !== 'label' || c.undoes !== undefined || !pickers.some((ids) => c.ids.every((id) => ids.includes(id)))) return undefined;
+    if (!fixed.has(c.id)) {
+      given(c);
+      for (const id of c.ids) usedUp.add(id);
+    }
+    return fixed.get(c.id);
+  }
+  function hearPicked(): void {
+    if (pickers.length && !pressed) for (const c of core.commands.open()) if (!fixed.has(c.id)) picked(c);
+  }
+
+  /** The label picker, for what is under the keys, and out of it again. */
+  function label(): void {
+    pickers.push(underKeys());
+    const from = sched.now;
+    const did = profile.label!(w, dice, (ms) => (check(), pass(ms), check()));
+    trace.push(`${from}-${sched.now} label picker on ${JSON.stringify(pickers.at(-1))}: ${did}`);
+  }
+
   /** A key that changes mail: it acts on what is under it at this moment. */
   function act(op: Op): void {
-    const rows = core.rows();
     const v = core.view;
-    const ticked = rows.filter((id) => v.picked.includes(id));
-    const under = ticked.length ? ticked : v.open !== null ? [v.open] : v.cursor !== null ? [v.cursor] : [];
+    const under = underKeys();
     const expected = under.filter((id) => !isNoop(op, core.facts(id)!));
     // What is to follow when the change takes the email being read out of the list: the next email, or the list.
     // (Not by the dice: a run is the same keys as before, whichever of the two it is.)
@@ -302,15 +343,21 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     }
     if (k < 13) return act({ type: 'archive' });
     if (k < 16) return act({ type: 'trash' });
-    if (k < 24) return act({ type: 'label', label: one(LABELS), on: dice() < 0.6 });
-    if (k < 28) return act({ type: 'read', on: dice() < 0.5 });
-    if (k < 32) return act({ type: 'star', on: dice() < 0.5 });
-    if (k < 41) {
+    const z = (): void => {
       const c = core.undo();
       say(`z${c ? ' = #' + c.id + ' ' + c.state : ''}`);
       if (c && c.undoes !== undefined && !fixed.has(c.id)) given(c);
-      return;
+    };
+    if (k < 24) {
+      if (!profile.label || dice() < 0.3) return act({ type: 'label', label: one(LABELS), on: dice() < 0.6 });
+      label();
+      // And right behind it, often, e or z.
+      const next = dice();
+      return next < 0.4 ? act({ type: 'archive' }) : next < 0.6 ? z() : undefined;
     }
+    if (k < 28) return act({ type: 'read', on: dice() < 0.5 });
+    if (k < 32) return act({ type: 'star', on: dice() < 0.5 });
+    if (k < 41) return z();
     if (k < 56) {
       const by = one([1, 1, 1, -1, -1, 2, -3, 5]);
       say(`move ${by}`);
@@ -438,6 +485,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   function pass(ms: number): void {
     const { cursor, picked, key, zone } = core.view;
     const was = [...picked];
+    usedUp.clear();
     let left = false;
     /** What the bundle on screen still had in it at the moment the screen left it. */
     let behind: ThreadId[] | undefined;
@@ -456,7 +504,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     expect(core.view.zone, 'the keys stay where they are').toBe(zone);
     if (left) return;
     if (cursor !== null) expect(core.view.cursor, 'the cursor stays on its row').toBe(cursor);
-    expect(core.view.picked, 'the ticks stay').toEqual(was);
+    expect(core.view.picked, 'the ticks stay').toEqual(was.filter((id) => !usedUp.has(id)));
   }
 
   /**
