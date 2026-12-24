@@ -31,6 +31,17 @@
  * - An email that is opened becomes read by itself, at once or seconds
  *   later; its row in the kept list only shows that 0.3-0.5s after the
  *   list is back.
+ * And, seen on 2026-12-24:
+ * - The page is a row: Gmail's menu, two empty elements, the one column
+ *   with everything else, the side panel.
+ * - In the split layout a list and the pane beside it share the width by
+ *   a ratio Gmail writes on each of them (where the user left the
+ *   divider), and Gmail's script marks the list as a narrow one a moment
+ *   after it drew it.
+ * - The tab has no title until Gmail has something to show. The button
+ *   that says whose mail it is comes with Gmail's top bar, no sooner.
+ * - A tab opened with no address at all shows the inbox, and Gmail writes
+ *   no address for it.
  */
 import { inView, type Grouping } from '../core/bundles';
 import { applyOp } from '../core/ops';
@@ -118,7 +129,8 @@ export function gmailLongId(id: ThreadId): string {
 
 const sig = (f: Facts): string => JSON.stringify([f.unread, f.starred, f.star ?? null, f.important, f.attachment, f.labels, f.labelColors, f.senders, f.subject]);
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-const cleanHash = (hash: string): string => hash.replace(/\?.*$/, '');
+/** (Gmail shows its inbox for no address at all, and writes none.) */
+const cleanHash = (hash: string): string => hash.replace(/\?.*$/, '') || 'inbox';
 
 export class FakePage implements Truth {
   readonly box = new Map<ThreadId, Facts>();
@@ -136,6 +148,10 @@ export class FakePage implements Truth {
   presses = 0;
   /** Gmail is set to show its lists with the reading pane beside them. Set before the page starts. */
   split = false;
+  /** How the split layout shares the width between the list and the pane: where the user left the divider. */
+  share = { list: 39.4107, pane: 60.5893 };
+  /** The address the page is signed in with, as its account button says once Gmail has drawn. Null: the page never says. */
+  account: string | null = null;
 
   private views: HTMLElement;
   private notice: HTMLElement;
@@ -188,9 +204,10 @@ export class FakePage implements Truth {
       <div class="vY nq"><div class="vX UC" style="display: none;"><div class="J-J5-Ji"><div class="UD"></div><div class="vh"><div class="J-J5-Ji">Loading...</div></div></div></div></div>
       <div class="nH aqk aql bkL">
         <div class="aeN">${['inbox', 'starred', 'sent', 'drafts', 'spam', 'trash'].map((h) => `<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#${h}">${h[0]!.toUpperCase() + h.slice(1)}</a>`).join('')}</div>
+        <div class="aqn aIH"></div><div class="aqn arL"></div>
         <div class="nH bkK"><div class="nH"><div class="nH ar4 z"><div><div class="AO"><div class="Tm"><div class="aeF"><div class="nH" id="views"></div></div></div></div></div></div></div></div>
+        <div class="nH"></div>
       </div>`;
-    doc.title = 'Inbox - Gmail';
     this.views = doc.getElementById('views')!;
     this.views.removeAttribute('id');
     this.notice = doc.querySelector<HTMLElement>('body > div.vY')!;
@@ -347,6 +364,18 @@ export class FakePage implements Truth {
     this.sched.after(ms, this.loading(0));
   }
 
+  /** Gmail's top bar says whose mail this is: its account button is there (from now on). */
+  signIn(address: string): void {
+    this.account = address;
+    let bar = this.doc.querySelector('header');
+    if (!bar) {
+      bar = this.doc.createElement('header');
+      this.doc.body.prepend(bar);
+    }
+    bar.innerHTML = `<a class="gb_C" aria-label="Google Account: Some One  \n(${esc(address)})" href="https://accounts.google.com/SignOutOptions"></a>`;
+    this.touch(bar);
+  }
+
   /** Gmail writes something else into the tab's title (how much unread mail there is). */
   retitle(text: string): void {
     this.doc.title = text;
@@ -445,6 +474,9 @@ export class FakePage implements Truth {
   }
 
   private show(what: Exclude<Shown, null>): void {
+    // The tab has no title while Gmail loads: Gmail writes it once it has something to show (seen live, 2026-12-24).
+    if (!this.doc.querySelector('title')) this.retitle('Inbox - Gmail');
+    if (this.account !== null && !this.doc.querySelector('header')) this.signIn(this.account);
     // What was on show goes: the first page is kept, hidden; the rest is thrown away.
     for (const old of [...this.views.children] as HTMLElement[]) {
       if (old.getAttribute('role') !== 'main') continue;
@@ -574,10 +606,28 @@ export class FakePage implements Truth {
       </div></div>
       ${
         this.split
-          ? '<div class="Nr UI vy Nm"><div class="Nu tf aZ6" style="width: 420px;"><div class="ae4 Zs"><div class="Cp"><div class="rows"></div></div></div></div><div class="Nt"></div><div class="Nu S3"><div class="aia">No conversations selected</div></div></div>'
+          ? `<div class="Nr UI Nm vy"><div class="Nu tf aZ6" style="flex-grow: ${this.share.list}; height: 799px;"><div class="ae4"><div class="Cp"><div class="rows"></div></div></div></div><div class="Nt"></div><div class="Nu S3 aZ6" style="flex-grow: ${this.share.pane}; height: 799px;"><div class="aia"><div><div class="nH ao8">No conversations selected</div></div></div></div></div>`
           : '<div class="Nr UI vy S2"><div class="Nu tf aZ6"><div class="ae4"><div class="Cp"><div class="rows"></div></div></div></div></div>'
       }`;
+    // Gmail's script marks a split list narrow a moment after it drew it (seen live, 2026-12-24).
+    if (this.split) {
+      this.sched.after(this.between(50, 400), () => {
+        el.querySelector('.ae4')?.classList.add('Zs');
+        this.touch(el);
+      });
+    }
     return el;
+  }
+
+  /** The user moves the divider of the split layout (in this tab's Gmail, or in another tab): the lists on the page get the new shares. */
+  moveDivider(list: number, pane: number): void {
+    this.share = { list, pane };
+    for (const tf of this.doc.querySelectorAll<HTMLElement>('.Nr.Nm > .Nu.tf')) {
+      tf.style.flexGrow = String(list);
+      const s3 = tf.parentElement!.querySelector<HTMLElement>('.Nu.S3');
+      if (s3) s3.style.flexGrow = String(pane);
+      this.touch(tf);
+    }
   }
 
   /** A page of the inbox, built anew: its rows are as the mailbox is now. */

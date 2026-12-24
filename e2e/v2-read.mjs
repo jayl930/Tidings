@@ -9,7 +9,8 @@
 // - mail that comes in shows in our list once Gmail's title says there is more unread;
 // - a click on a row opens it, and Gmail's own Back button ends the reading at once;
 // - Gmail's own keys reach Gmail only while the email being read is up;
-// - with Gmail in its split layout our list stands beside the email, and the arrows go on moving;
+// - with Gmail in its split layout our list has the whole width until an email is up, then stands beside it,
+//   and the arrows go on moving;
 // - an inbox Gmail shows in several pages is in our list whole, and reading its pages leaves the tab's
 //   history as long as it was.
 import { check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, stagesWith, switchTab, until } from './lib/v2.mjs';
@@ -29,7 +30,7 @@ async function open(setup) {
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }));
   await page.goto(GMAIL + '#inbox');
   const steps = await page.evaluate(() => history.length);
-  await stageIs(page, setup.split ? 'list-split' : 'list');
+  await stageIs(page, 'list');
   // The keys Gmail gets to hear: what reaches its page.
   await page.evaluate(() => {
     window.__heard = [];
@@ -48,7 +49,7 @@ let steps = await open({});
 let s = await sight(page);
 check('our list has the inbox, newest first', s.rows, ALL);
 check('rows say which mail is unread', s.unread, ALL.filter((id) => id !== idOf(3)));
-check("our list stands where Gmail's column does: between the sidebar and the window's edge", [s.listLeft, s.list, s.column], [272, 992, 0]);
+check("our list stands where Gmail's column does: between the menu and the side panel", [s.listLeft, s.list, s.column], [84, 1140, 0]);
 check("reading the inbox added no step to the tab's history", s.steps, steps);
 
 await press('j');
@@ -139,26 +140,25 @@ await until(page, () => window.gmail.opened === null);
 await page.waitForTimeout(700);
 check('and it stays closed', [(await sight(page)).stage, await up()], ['list', null]);
 
-// ---- Gmail's split layout: our list beside the email ----
+// ---- Gmail's split layout: our list beside the email (to the pixel: e2e/v2-layout.mjs) ----
 await open({ split: true });
 s = await sight(page);
-check('split: our list stands at the width of Gmail\'s own split list, an empty pane beside it', [s.stage, s.list, s.column], ['list-split', 420, 0]);
-check('split: the empty pane fills the rest', await page.evaluate(() => Math.round(document.getElementById('tidings-pane').getBoundingClientRect().width)), 1280 - 272 - 420 - 16 - 16);
+check('split: with no email up our list has the whole width', [s.stage, s.list, s.column], ['list', 1140, 0]);
 await press('j');
 await forget(page);
 await press('Enter');
 await emailIs(idOf(5));
 await stageIs(page, 'read-split');
 s = await sight(page);
-check('split: the email is up beside our list', [s.email, s.list, s.column > 0, s.columnLeft >= s.listLeft + s.list], [idOf(5), 420, true, true]);
-check('split: our list never left, and the email came beside it once it was up', await stagesWith(page), [['list-split', null], ['read-split', idOf(5)]]);
+check('split: the email is up beside our list', [s.email, s.list, s.column > 0, s.columnLeft >= s.listLeft + s.list], [idOf(5), 447, true, true]);
+check('split: our list never left, and the email came beside it once it was up', await stagesWith(page), [['list', null], ['read-split', idOf(5)]]);
 await press('ArrowDown');
 await emailIs(idOf(4));
 s = await sight(page);
 check('split: the arrows go on moving, and the email follows', [s.email, s.cursor, s.stage], [idOf(4), [idOf(4)], 'read-split']);
 await press('Escape');
-await stageIs(page, 'list-split');
-check('split: Esc closes', (await sight(page)).cursor, [idOf(4)]);
+await stageIs(page, 'list');
+check('split: Esc closes, and our list has the whole width again', [(await sight(page)).cursor, (await sight(page)).list], [[idOf(4)], 1140]);
 
 // ---- an inbox of several pages ----
 steps = await open({ page: 3 });

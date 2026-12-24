@@ -26,6 +26,8 @@ const STEPS = 200;
 const TIMEOUT = 60_000 + SEEDS * 3_000;
 
 const AWAY = ['sent', 'search/in%3Asent', 'settings/general', 'label/A'];
+/** Gmail's address is the inbox's, or one of its emails': also no address at all. */
+const atInbox = (address: string): boolean => address === '' || address.startsWith('inbox');
 
 /** Gmail's page with these habits, the engine reading it. */
 const page = (quirks: Quirks): Profile => ({
@@ -40,8 +42,20 @@ const page = (quirks: Quirks): Profile => ({
   },
   // Ids as Gmail makes them: the engine works the address of an email out from its id.
   id: (n) => 'thread-f:' + (1000 + n),
-  // Every other run has Gmail in its split layout: our list then stands beside the email.
-  make: (mails, o) => pageWorld(mails, { seed: o.seed, page: o.page, quirks, grouping: o.grouping, before: o.before, screen: true, split: o.seed % 4 >= 2 }),
+  // Every other run has Gmail in its split layout: our list then stands beside the email, and in half of those
+  // the user keeps the empty pane beside the list to begin with. One in five is a tab opened with no address at all.
+  make: (mails, o) =>
+    pageWorld(mails, {
+      seed: o.seed,
+      page: o.page,
+      quirks,
+      grouping: o.grouping,
+      before: o.before,
+      screen: true,
+      split: o.seed % 4 >= 2,
+      prefs: { hideEmptyPane: o.seed % 4 !== 3 },
+      at: o.seed % 5 === 0 ? '' : undefined,
+    }),
   check(w) {
     const gmail = w.gmail as TestPage;
     screenRules(w as PageWorld);
@@ -54,21 +68,31 @@ const page = (quirks: Quirks): Profile => ({
   },
   moment: (w) => screenSight(w as PageWorld),
   atRest: (w) => screenAtRest(w as PageWorld),
-  /** The user goes somewhere else in Gmail (another list, the settings), or comes back to the inbox, or comes back to the tab. */
+  /**
+   * The user goes somewhere else in Gmail (another list, the settings), or comes back to the inbox, or comes
+   * back to the tab, or sets the empty pane beside the list the other way (on the options page, or in another tab).
+   */
   extra(w, dice) {
     const gmail = w.gmail as TestPage;
-    if (dice() < 0.3) {
-      (w as PageWorld).engine.freshen();
+    const pw = w as PageWorld;
+    const roll = dice();
+    if (roll < 0.3) {
+      pw.engine.freshen();
       return 'the user comes back to the tab';
     }
-    const away = !gmail.address.startsWith('inbox');
+    if (roll < 0.4 && gmail.split) {
+      pw.prefs = { ...pw.prefs, hideEmptyPane: !pw.prefs.hideEmptyPane };
+      pw.screen?.update();
+      return `the user sets the empty pane beside the list to ${pw.prefs.hideEmptyPane ? 'hidden' : 'kept'}`;
+    }
+    const away = !atInbox(gmail.address);
     const to = away ? 'inbox' : AWAY[Math.floor(dice() * AWAY.length)]!;
     gmail.visit(to);
     return `the user goes to ${to} in Gmail`;
   },
   settle(w) {
     const gmail = w.gmail as TestPage;
-    if (!gmail.address.startsWith('inbox')) gmail.visit('inbox');
+    if (!atInbox(gmail.address)) gmail.visit('inbox');
   },
 });
 

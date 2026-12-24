@@ -25,9 +25,23 @@ export interface Frame {
   root: HTMLElement;
   scroller: HTMLElement;
   body: HTMLElement;
+  /** The element whose class makes the rows narrow ones, on three lines. None when Gmail's list has no such element. */
+  narrower: HTMLElement | null;
 }
 
-/** The part of a row a click landed on. */
+/**
+ * The class on a list (div.ae4) that draws its rows narrow, on three lines.
+ * Gmail's script sets it on its own list, in its split layout, some time
+ * after the list is drawn: a copy of the list's frame may or may not have
+ * it (seen live, 2026-12-24: ours had it on one day and not on another).
+ * So our list has its own word on it: narrow beside an email or an empty
+ * pane, on one line when it has the whole width. (Gmail goes by the list's
+ * width: its split list was seen narrow at 534px and on one line at 886px.
+ * Where it turns is not known yet, so a very wide split list of ours is
+ * narrow where Gmail's would not be.)
+ */
+const NARROW = 'Zs';
+
 export type Part = 'tick' | 'star' | 'action' | 'row';
 
 /** An attribute of Gmail's that a copy keeps: how it looks, what it says to a screen reader, its tooltip. */
@@ -57,10 +71,12 @@ export function copyFrame(view: HTMLElement): Frame | null {
   if (chain[0] !== view) return null;
   let root: HTMLElement | null = null;
   let scroller: HTMLElement | null = null;
+  let narrower: HTMLElement | null = null;
   let last: HTMLElement | null = null;
   for (const el of chain) {
     const copy = doc.createElement('div');
     copy.className = el.className;
+    if (el.classList.contains('ae4')) narrower = copy;
     // Above the part that scrolls each element hands its height down; the part itself scrolls.
     if (!scroller) copy.style.cssText = 'display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;';
     if (!scroller && el.classList.contains('tf')) {
@@ -82,7 +98,47 @@ export function copyFrame(view: HTMLElement): Frame | null {
   const body = doc.createElement('tbody');
   grid.append(body);
   last!.append(grid);
-  return { root: root!, scroller: scroller ?? root!, body };
+  // (Whether Gmail's own list was narrow at the moment of the copy says nothing about ours.)
+  narrower?.classList.remove(NARROW);
+  return { root: root!, scroller: scroller ?? root!, body, narrower };
+}
+
+/** The rows of our list are drawn narrow, on three lines. */
+export const isNarrow = (frame: Frame): boolean => !!frame.narrower?.classList.contains(NARROW);
+
+/** The rows of our list are drawn narrow, on three lines, or wide, on one. */
+export function narrowFrame(frame: Frame, on: boolean): void {
+  frame.narrower?.classList.toggle(NARROW, on);
+}
+
+/** How far down in the part of our list that is in sight a row of it stands, px. */
+export function placeOf(frame: Frame, row: HTMLElement): number {
+  return row.getBoundingClientRect().top - frame.scroller.getBoundingClientRect().top;
+}
+
+/**
+ * A row of our list is brought into sight whole, by scrolling our list and
+ * nothing else, and no further than it takes. (Not the browser's own
+ * scrollIntoView: that scrolls whatever can be scrolled around the row,
+ * Gmail's page included, seen live 2026-12-24.)
+ */
+export function reveal(frame: Frame, row: HTMLElement): void {
+  const box = frame.scroller.getBoundingClientRect();
+  const at = row.getBoundingClientRect();
+  const bottom = box.top + frame.scroller.clientHeight;
+  if (at.top < box.top) frame.scroller.scrollTop -= box.top - at.top;
+  else if (at.bottom > bottom) frame.scroller.scrollTop += Math.min(at.bottom - bottom, at.top - box.top);
+}
+
+/**
+ * The list is scrolled so that `row` stands `at` px down in the part in
+ * sight, as it did before the rows above it changed their height, and is
+ * in sight whole.
+ */
+export function holdPlace(frame: Frame, row: HTMLElement, at: number): void {
+  const off = placeOf(frame, row) - at;
+  if (off) frame.scroller.scrollTop += off;
+  reveal(frame, row);
 }
 
 /**

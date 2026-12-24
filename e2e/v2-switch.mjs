@@ -5,7 +5,8 @@
 //   Gmail's column is out of sight before Gmail has built anything, our own list is the first list to show,
 //   and nothing of the structure in use is on the page; the tab stays switched through a reload;
 // - another tab is not switched by that;
-// - switched on for the browser, a new tab runs the new structure, and a tab switched off stays as it was.
+// - switched on for the browser, a new tab runs the new structure, and a tab switched off stays as it was;
+// - a tab switched to neither runs nothing of ours at all: Gmail as it is, to measure against.
 import fs from 'node:fs';
 import { check, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, until, V2_KEY } from './lib/v2.mjs';
 
@@ -76,6 +77,22 @@ await page.reload();
 await panelUp(page);
 check('a tab switched off runs the structure in use, whatever the browser says', await marks(page), OLD);
 await other.evaluate((key) => localStorage.removeItem(key), V2_KEY);
+
+// ---- neither, for one tab ----
+await switchTab(page, 'none');
+b.serve(fresh);
+await page.reload();
+await until(page, () => document.querySelectorAll('div[role="main"] tr.zA').length === 5);
+check('a tab switched to neither runs nothing of ours', await marks(page), { panel: false, firstLoad: false, stage: null, list: false });
+check('nothing was ever said about what is on show there', await stages(page), [null]);
+check(
+  "Gmail's own list is in sight there",
+  await page.evaluate(() => {
+    const column = document.querySelector('div.nH.bkK');
+    return [getComputedStyle(column).visibility, column.getBoundingClientRect().width > 0];
+  }),
+  ['visible', true],
+);
 
 report(b.errs);
 await b.close();

@@ -42,10 +42,16 @@ async function run(name, bundle, wait, steps, want, labelled, fake = {}, maybe =
     rows: [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].filter((r) => r.getClientRects().length).length > 0,
     labelled: data.map((d, i) => (d[2].includes('Receipts') ? 1000 + i : 0)).filter(Boolean),
     lit: !!document.querySelector('gmail-bundles-panel').shadowRoot.querySelector('.bun.on'),
+    // How many times Gmail was sent on to the next email with one in its pane (its j / k).
+    next: window.__jk || 0,
   }));
   console.log(name, JSON.stringify(end));
   if (JSON.stringify(end.gone) !== JSON.stringify(want)) fails.push(`${name}: archived ${end.gone}, not ${want}`);
   if (!end.rows || !end.lit) fails.push(`${name}: left on an empty list`);
+  // The e waits for the label, and Gmail goes on to the next email by itself once it has it. Sent on before that
+  // (a j while the label went on), Gmail went as soon as the label was on, and the e met an empty pane or the
+  // next email: the archive was lost in about half the runs (CI 2026-12-24).
+  if (name.startsWith('reading, e') && end.next) fails.push(`${name}: Gmail was sent on to the next email before it had the e (${end.next})`);
   const others = end.labelled.filter((id) => id !== labelled && ![1002, 1004, 1005].includes(id) && !want.includes(id) && !maybe.includes(id));
   if (others.length) fails.push(`${name}: the label went on ${others}`);
   if (!end.labelled.includes(labelled)) fails.push(`${name}: ${labelled} has no Receipts label`);

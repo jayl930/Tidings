@@ -134,6 +134,15 @@ export class Core {
     });
   }
 
+  /**
+   * The settings that decide what is a bundle changed: every list is as
+   * they say from now on, and the cursor, the ticks and the email being
+   * read go by the list on screen as it is now.
+   */
+  regroup(): void {
+    this.change(() => {});
+  }
+
   // ---- Gmail, through the runner ----
 
   /** One of Gmail's lists, just loaded for the request made with `stamp` (see Mail.observe). */

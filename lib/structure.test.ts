@@ -20,7 +20,9 @@
  *   screen is one computation, made again after anything changed.
  * - lib/app: the layers put together, and the switch that decides whether
  *   they run. Time and the page come to it through the engine's door too,
- *   and what it hears of the tab it is handed the tab's window for.
+ *   and what it hears of the tab it is handed the tab's window for. What
+ *   the user set comes to it through a door of its own (stored.ts): the
+ *   browser's storage stays with the script that starts everything.
  * - lib/fakepage: Gmail's page for tests, drawn the way Gmail draws its
  *   own. Its document, its tab and its clock are handed to it: the model's
  *   in a unit test (testPage.ts), the browser's own in a browser test.

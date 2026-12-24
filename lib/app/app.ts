@@ -12,16 +12,22 @@
  * - every two minutes while the tab is on show.
  * Never more often than once in ten seconds, and the engine only presses
  * when Gmail's list is on show and nothing else is asked of Gmail.
+ *
+ * What the user set (lib/app/stored.ts) is read here too: how the screen
+ * is laid out, and, once Gmail's page says whose mail it is, which labels
+ * are bundles. Until the layout is known nothing of ours is on show.
  */
-import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
+import type { PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
 import { stageOf } from '../engine/column';
+import { accountOf, accountSlot } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { installKeys, type KeyMode } from '../screen/keys';
 import { List } from '../screen/list';
 import { Stage } from '../screen/stage';
+import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
 
 /** What the app needs to know of the world around Gmail's page. */
 export interface Outside {
@@ -30,6 +36,17 @@ export interface Outside {
   /** The tab is on show. */
   visible(): boolean;
 }
+
+/** What the user set, as far as the screen goes by it. */
+export interface Setup {
+  /** How the screen is laid out. */
+  prefs(): Prefs;
+  /** The layout is the user's own, not just the defaults for want of it. */
+  prefsKnown(): boolean;
+}
+
+/** The screen of someone who never set anything. */
+export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true };
 
 export interface Screen {
   /** The screen is made to show how things stand now. */
@@ -47,6 +64,8 @@ export interface App {
   core: Core;
   runner: Runner;
   engine: GmailPort;
+  /** What the user set, as it was read so far. */
+  stored: Stored;
   /** Gmail as it is without us: nothing of ours stays on the page, nothing more is asked of Gmail. */
   stop(): void;
 }
@@ -55,6 +74,15 @@ export interface App {
 export const FRESHEN_GAP_MS = 10_000;
 /** While the tab is on show the inbox is brought up to date this often, whatever else tells. */
 export const FRESHEN_EVERY_MS = 120_000;
+
+/**
+ * How long Gmail's page gets to say whose mail it is once its inbox is
+ * there. After that its place among the signed-in accounts stands in for
+ * the address, as it does in the structure in use.
+ */
+export const ACCOUNT_WAIT_MS = 5000;
+/** How often it is asked meanwhile. */
+export const ACCOUNT_ASK_MS = 250;
 
 /** The number of unread mail as Gmail writes it into the tab's title ("Inbox (3) - …"). */
 export const unreadIn = (title: string): string => /\(([\d.,\s]+)\)/.exec(title)?.[1]?.replace(/\D/g, '') ?? '';
@@ -67,9 +95,9 @@ export const unreadIn = (title: string): string => /\(([\d.,\s]+)\)/.exec(title)
  * through `during`: a word can change the core several times over, and
  * the screen is drawn once for it. The engine has to be started already,
  * so that it has heard of a change of address before the screen goes by
- * it.
+ * it. Whoever knows of a change in what the user set calls `update`.
  */
-export function startScreen(env: Env, core: Core, engine: GmailPort): Screen {
+export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setup = PLAIN_SETUP): Screen {
   const doc = env.doc;
   let on = true;
   /** Inside `during`: the screen is drawn when it is over. */
@@ -90,9 +118,10 @@ export function startScreen(env: Env, core: Core, engine: GmailPort): Screen {
       showing: () => engine.showing(),
     },
     (frame) => {
-      list.into(frame.body);
+      list.into(frame);
       stale = true;
     },
+    { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane },
   );
   const update = (): void => {
     if (!on) return;
@@ -100,7 +129,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort): Screen {
       owed = true;
       return;
     }
-    stage.update();
+    // (The row the user is on stays where it stands when the rows change their shape.)
+    const at = core.view.open ?? core.view.cursor;
+    stage.update(at === null ? null : list.rowOf(at));
     if (!stale) return;
     stale = false;
     list.render();
@@ -148,14 +179,39 @@ export function startScreen(env: Env, core: Core, engine: GmailPort): Screen {
   };
 }
 
-export function startApp(env: Env, outside: Outside, grouping: () => Grouping = () => DEFAULT_GROUPING): App {
+/** `kept`: where the user's settings are kept (the browser's synced storage, in Gmail's tab). */
+export function startApp(env: Env, outside: Outside, kept: Kept): App {
   const doc = env.doc;
-  const core = new Core(grouping);
   let on = true;
   let screen: Screen | null = null;
+
+  // ---- what the user set ----
+  /** The bundle settings the core's lists were last made by. */
+  let rules: PanelSettings | null = null;
+  const settled = (): void => {
+    // (An answer that came while the settings' own door was being made: nothing goes by them yet.)
+    if (!on || rules === null) return;
+    const now = stored.settings();
+    const regroup = now !== rules;
+    rules = now;
+    if (!screen) {
+      if (regroup) core.regroup();
+      return;
+    }
+    screen.during(() => {
+      // Which labels are bundles changed: every list is as the settings say now.
+      if (regroup) core.regroup();
+      screen!.update();
+    });
+  };
+  const stored = new Stored(kept, settled);
+  rules = stored.settings();
+  const core = new Core(() => stored.settings());
+
   const engine: GmailPort = new GmailPort(
     env,
     (ev) => {
+      who();
       if (!screen) return runner.handle(ev);
       screen.during(() => {
         runner.handle(ev);
@@ -165,6 +221,38 @@ export function startApp(env: Env, outside: Outside, grouping: () => Grouping = 
     () => core.mail.tick(),
   );
   const runner = new Runner(core, engine);
+
+  // ---- whose mail this is: the bundle settings are kept per account ----
+  let account: string | null = null;
+  let waiting: (() => void) | null = null;
+  const use = (name: string): void => {
+    account = name;
+    waiting?.();
+    waiting = null;
+    stored.use(name);
+  };
+  /** Gmail's page is asked whose it is, until it says. */
+  const who = (): void => {
+    if (!on || account !== null) return;
+    const found = accountOf(doc);
+    if (found !== null) return use(found);
+    // The inbox is there and the page still does not say: it is asked a while longer (its account button can come
+    // with nothing else that is noticed here), then the account's place in the address stands in.
+    if (waiting || !engine.homeView()) return;
+    let left = ACCOUNT_WAIT_MS;
+    const ask = (): void => {
+      waiting = env.after(Math.min(ACCOUNT_ASK_MS, left), () => {
+        waiting = null;
+        if (!on || account !== null) return;
+        left -= ACCOUNT_ASK_MS;
+        const late = accountOf(doc);
+        if (late !== null) use(late);
+        else if (left > 0) ask();
+        else use(accountSlot(doc.location?.pathname ?? ''));
+      });
+    };
+    ask();
+  };
 
   // ---- bringing Gmail's list up to date ----
   let cool: (() => void) | null = null;
@@ -185,6 +273,7 @@ export function startApp(env: Env, outside: Outside, grouping: () => Grouping = 
   };
   let unread = unreadIn(doc.title);
   const retitled = (): void => {
+    who();
     const now = unreadIn(doc.title);
     if (now === unread) return;
     unread = now;
@@ -199,14 +288,16 @@ export function startApp(env: Env, outside: Outside, grouping: () => Grouping = 
   };
   /** The tab is looked at (again): the screen is seen to as well, should anything have gone unnoticed. */
   const woken = (): void => {
+    who();
     screen?.update();
     freshen();
   };
 
-  const title = doc.querySelector('title');
-  const stops = [outside.onWake(woken), ...(title ? [env.watch(title, retitled)] : [])];
+  // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
+  const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled)];
   engine.start();
-  screen = startScreen(env, core, engine);
+  screen = startScreen(env, core, engine, stored);
+  who();
   runner.refresh();
   every();
 
@@ -214,12 +305,15 @@ export function startApp(env: Env, outside: Outside, grouping: () => Grouping = 
     core,
     runner,
     engine,
+    stored,
     stop() {
       if (!on) return;
       on = false;
       for (const s of stops.splice(0)) s();
       cool?.();
       tick?.();
+      waiting?.();
+      stored.stop();
       engine.stop();
       screen?.stop();
     },
