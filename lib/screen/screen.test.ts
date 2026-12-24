@@ -1123,6 +1123,8 @@ describe('the panel of bundles', () => {
     expect(panel(w)).toBe('[Inbox] Work News None');
     // The keys work on the rail as in the wide panel.
     key(w, 'ArrowLeft');
+    key(w, '\\');
+    expect(side(w)).toBe('rail');
     key(w, 'ArrowDown');
     expect(panel(w)).toBe('Inbox [Work] News None');
     expect(panelHasKeys(w)).toBe(true);
@@ -1252,6 +1254,31 @@ describe('the panel of bundles', () => {
     expect(sign()).toBe(spinner);
     w.sched.advance(10_000);
     expect([panel(w), panelHasKeys(w), sign()]).toEqual(['Inbox:4 News:2 [Work:1] None:1', true, null]);
+    w.dispose();
+  });
+
+  it('unfolds when the left arrow hands it the keys, and that is kept', () => {
+    const w = up(MAILS, { prefs: { collapsed: true } });
+    expect([side(w), panelHasKeys(w)]).toEqual(['rail', false]);
+    key(w, 'ArrowLeft');
+    expect([side(w), panelHasKeys(w), panel(w)]).toEqual(['wide', true, '[Inbox:6] Work:3 News:2 None:1']);
+    w.sched.advance(100);
+    expect(w.kept.get(PREFS_KEY)).toEqual({ collapsed: false });
+    w.dispose();
+  });
+
+  it('goes on with the arrows from a bundle that has nothing in it, and is unfolded for them', () => {
+    const w = up(MAILS, { prefs: { collapsed: true }, settings: { pinned: ['Elsewhere'] } });
+    click(w, bundleRow(w, 'label:Elsewhere'));
+    expect([shown(w), panelHasKeys(w)]).toEqual(['', false]);
+    // j and k are about the rows of the list alone.
+    key(w, 'j');
+    expect([panel(w), panelHasKeys(w)]).toEqual(['Inbox - [Elsewhere] - Work News None', false]);
+    key(w, 'ArrowDown');
+    expect([panel(w), panelHasKeys(w), shown(w)]).toEqual(['Inbox:6 - Elsewhere:✓ - [Work:3] News:2 None:1', true, '6 4 1']);
+    click(w, bundleRow(w, 'label:Elsewhere'));
+    key(w, 'ArrowUp');
+    expect([panel(w), panelHasKeys(w)]).toEqual(['[Inbox:6] - Elsewhere:✓ - Work:3 News:2 None:1', true]);
     w.dispose();
   });
 

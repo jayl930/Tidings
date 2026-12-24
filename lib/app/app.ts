@@ -209,6 +209,10 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     core,
     beside: () => stage.sideBySide,
     fold: toggle,
+    unfold: () => {
+      fold.unfold();
+      update();
+    },
     refresh,
     pin: () => around.pin(core.view.key),
   };

@@ -25,7 +25,8 @@
  * Why the keys are as they are:
  * - Our list on show: the arrows and j / k move the cursor, Enter, o and
  *   the right arrow open its email, the left arrow hands the keys to the
- *   panel of bundles.
+ *   panel of bundles, which unfolds if it is folded. So do the arrows down
+ *   and up in a bundle with nothing in it, and go on from there.
  * - The keys that change mail are Gmail's own for it: e archives, Shift+I
  *   marks as read, Shift+U as unread. They act on what is under the keys
  *   at that moment (the ticked rows, else the email being read, else the
@@ -98,6 +99,8 @@ export interface Hands {
   beside(): boolean;
   /** The panel folds to its rail, or unfolds. */
   fold(): void;
+  /** The panel unfolds, whatever folded it. */
+  unfold(): void;
   /** The inbox is read afresh, and the bundles are sorted by what is in them then. */
   refresh(): void;
   /** The bundle on screen is pinned to the top of the panel, or unpinned. */
@@ -139,8 +142,8 @@ export const KEYS: readonly KeyEntry[] = [
   // ---- the cursor, and the email that goes with it ----
   { keys: ['j'], in: MAIL, repeat: true, what: 'the next row, or the next email', does: (h) => h.core.move(1) },
   { keys: ['k'], in: MAIL, repeat: true, what: 'the row above, or the email before', does: (h) => h.core.move(-1) },
-  { keys: ['ArrowDown'], in: ROWS, shift: 'any', repeat: true, what: 'the next row, or the next email', does: (h) => h.core.move(1) },
-  { keys: ['ArrowUp'], in: ROWS, shift: 'any', repeat: true, what: 'the row above, or the email before', does: (h) => h.core.move(-1) },
+  { keys: ['ArrowDown'], in: ROWS, shift: 'any', repeat: true, what: 'the next row, or the next email', does: (h) => arrow(h, 1) },
+  { keys: ['ArrowUp'], in: ROWS, shift: 'any', repeat: true, what: 'the row above, or the email before', does: (h) => arrow(h, -1) },
   { keys: ['o'], in: ['list'], repeat: true, what: "opens the row's email", does: (h) => h.core.open() },
   { keys: ['Enter', 'ArrowRight'], in: ['list'], shift: 'any', repeat: true, what: "opens the row's email", does: (h) => h.core.open() },
   { keys: ['u'], in: EMAIL, repeat: true, what: 'closes the email', does: (h) => h.core.close() },
@@ -155,7 +158,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['z'], in: ['panel', ...MAIL], what: 'takes the last change back, if there is one', does: (h) => h.core.undo() !== null },
 
   // ---- the panel of bundles ----
-  { keys: ['ArrowLeft'], in: ['list'], shift: 'any', repeat: true, what: 'hands the keys to the panel', does: (h) => h.core.zone('panel') },
+  { keys: ['ArrowLeft'], in: ['list'], shift: 'any', repeat: true, what: 'hands the keys to the panel', does: (h) => toPanel(h) },
   { keys: ['j'], in: ['panel'], repeat: true, what: 'the next bundle', does: (h) => h.core.step(1) },
   { keys: ['k'], in: ['panel'], repeat: true, what: 'the bundle above', does: (h) => h.core.step(-1) },
   { keys: ['ArrowDown'], in: ['panel'], shift: 'any', repeat: true, what: 'the next bundle', does: (h) => h.core.step(1) },
@@ -167,6 +170,19 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['r'], in: ['panel'], off: 'refresh', what: 'reads the inbox afresh and sorts the bundles by it', does: (h) => h.refresh() },
   { keys: ['\\'], in: ['panel', ...MAIL, 'gmail'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
 ];
+
+/** The keys go to the panel. Folded to its rail it unfolds: there would be no names to go by. */
+function toPanel(h: Hands): void {
+  h.unfold();
+  h.core.zone('panel');
+}
+
+/** The arrows down and up in our list. In a bundle with nothing in it they go on in the panel, from that bundle. */
+function arrow(h: Hands, by: 1 | -1): void {
+  if (h.core.view.open !== null || h.core.rows().length) return h.core.move(by);
+  toPanel(h);
+  h.core.step(by);
+}
 
 /** x: the tick of the cursor's row, on or off. */
 function tick(h: Hands): void {
