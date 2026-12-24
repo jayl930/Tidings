@@ -72,7 +72,7 @@ export class Around {
       fold: () => this.does.fold(),
       compose: () => this.does.compose(),
       pin: (key) => this.pin(key),
-      menu: () => this.more.menu(),
+      menu: (keyed) => this.more.menu(keyed),
       choose: (id) => this.more.choose(id),
       close: () => this.more.close(),
     });

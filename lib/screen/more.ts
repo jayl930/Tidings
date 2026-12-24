@@ -46,9 +46,9 @@ export class MorePlace {
 
   constructor(private does: MoreSource) {}
 
-  /** The dots were clicked. */
-  menu(): void {
-    this.set(this.open === 'menu' ? null : 'menu');
+  /** The dots were clicked, or pressed with a key (`keyed`): then the keys show at once where they are, on the first entry. */
+  menu(keyed = false): void {
+    this.set(this.open === 'menu' ? null : 'menu', keyed);
   }
 
   sheet(): void {
@@ -91,11 +91,11 @@ export class MorePlace {
     };
   }
 
-  private set(open: MoreState['open']): void {
+  private set(open: MoreState['open'], keyed = false): void {
     if (open === this.open) return;
     this.open = open;
     this.at = 0;
-    this.keyed = false;
+    this.keyed = keyed;
     this.does.changed();
   }
 }

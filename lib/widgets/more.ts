@@ -40,10 +40,10 @@ export interface MoreState {
   rows: readonly SheetRow[];
 }
 
-/** What the user asks of them with the mouse. */
+/** What the user asks of them, with the mouse or on a button that has the browser's focus. */
 export interface MoreAsks {
-  /** The three dots: the menu opens, or closes. */
-  menu(): void;
+  /** The three dots: the menu opens, or closes. `keyed`: they were pressed with a key, not with the mouse. */
+  menu(keyed: boolean): void;
   /** An entry of the menu was clicked. */
   choose(id: MenuId): void;
   /** What is open closes. */
@@ -105,7 +105,8 @@ export class More {
     this.dots.setAttribute('aria-label', 'More');
     this.dots.setAttribute('aria-haspopup', 'menu');
     this.dots.setAttribute('aria-expanded', 'false');
-    this.dots.addEventListener('click', () => asks.menu());
+    // (A click the browser makes of a key counts no presses of the mouse.)
+    this.dots.addEventListener('click', (e) => asks.menu(e.detail === 0));
   }
 
   render(s: MoreState): void {

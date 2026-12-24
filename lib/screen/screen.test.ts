@@ -139,7 +139,7 @@ function key(w: AppWorld, k: string, more: { code?: string; ctrlKey?: boolean; s
 
 function click(w: AppWorld, el: Element): void {
   const win = doc(w).defaultView!;
-  el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
+  el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }) as unknown as Event);
 }
 
 /** How the panel of bundles stands: wide, rail, or none when it is not there. */

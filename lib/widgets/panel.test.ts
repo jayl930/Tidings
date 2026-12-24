@@ -31,7 +31,7 @@ function made(s: PanelState): { host: HTMLElement; panel: Panel; picked: string[
   const host = place();
   const picked: string[] = [];
   const asked: string[] = [];
-  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold'), compose: () => asked.push('compose'), pin: (key) => asked.push('pin ' + key), menu: () => asked.push('menu'), choose: (id) => asked.push('choose ' + id), close: () => asked.push('close') });
+  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold'), compose: () => asked.push('compose'), pin: (key) => asked.push('pin ' + key), menu: (keyed) => asked.push(keyed ? 'menu by key' : 'menu'), choose: (id) => asked.push('choose ' + id), close: () => asked.push('close') });
   panel.render(s);
   return { host, panel, picked, asked };
 }
@@ -229,7 +229,9 @@ describe('the panel of bundles', () => {
     const dots = root(host).querySelector<HTMLElement>('.foot > .dots')!;
     const items = () => [...root(host).querySelectorAll<HTMLElement>('.menu > *')].map((e) => (e.className === 'msep' ? '-' : `${e.textContent}${e.classList.contains('lit') ? '*' : ''}${e.classList.contains('on') ? ' (on)' : ''}`));
     expect([dots.title, dots.getAttribute('aria-expanded'), items()]).toEqual(['More', 'false', []]);
-    dots.click();
+    // (A click of the mouse counts its presses. One the browser makes of a key has none.)
+    const click = (detail: number) => dots.dispatchEvent(new (host.ownerDocument.defaultView as unknown as { MouseEvent: typeof MouseEvent }).MouseEvent('click', { bubbles: true, detail }));
+    click(1);
     panel.render(state(ALL, { more: { ...SHUT, open: 'menu', on: 'spam' } }));
     expect([dots.getAttribute('aria-expanded'), items()]).toEqual(['true', ['Sent', 'Drafts', 'Spam (on)', 'Trash', '-', 'Keyboard shortcuts', 'Settings']]);
     const menu = root(host).querySelector('.menu')!;
@@ -240,6 +242,8 @@ describe('the panel of bundles', () => {
     expect(asked).toEqual(['menu', 'choose trash']);
     panel.render(state(ALL));
     expect([items(), dots.getAttribute('aria-expanded')]).toEqual([[], 'false']);
+    click(0);
+    expect(asked.pop()).toBe('menu by key');
   });
 
   it('closes what is open at its foot when the mouse goes down anywhere else', () => {
