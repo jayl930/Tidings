@@ -140,6 +140,92 @@ describe('what a key acts on', () => {
   });
 });
 
+describe('a change to given conversations', () => {
+  const label = (label: string, on: boolean): Op => ({ type: 'label', label, on });
+
+  it('is about them and nothing else, whatever is ticked, open or under the cursor', () => {
+    const c = core();
+    c.move(1);
+    c.pick('t3');
+    const cmd = c.actOn(['t4', 't5'], ARCHIVE)!;
+    expect(cmd.ids).toEqual(['t4', 't5']);
+    expect(c.rows()).toEqual(['t1', 't2', 't3']);
+    // Not about the row that is ticked, nor the one under the cursor: both are as they were.
+    expect([c.view.cursor, c.view.picked]).toEqual(['t2', ['t3']]);
+    c.open('t1');
+    expect(c.actOn(['t3'], ARCHIVE)!.ids).toEqual(['t3']);
+    expect(c.view.open).toBe('t1');
+  });
+
+  it('uses up the ticks of the conversations it is about, those it had nothing to change on too', () => {
+    const c = core();
+    for (const id of ['t1', 't3', 't5']) c.pick(id);
+    // (t1 has the label already.)
+    expect(c.actOn(['t1', 't3'], label('A', true))!.ids).toEqual(['t3']);
+    expect(c.view.picked).toEqual(['t5']);
+    // Nothing to change on any of them: nothing happened, and the ticks stay.
+    expect(c.actOn(['t5'], label('A', false))).toBeNull();
+    expect(c.view.picked).toEqual(['t5']);
+  });
+
+  it('takes the cursor and the reading along as a key does: on to the next row, to the next email, or back to the list', () => {
+    const c = core();
+    c.move(1);
+    c.actOn(['t2', 't3'], ARCHIVE);
+    expect(c.view.cursor).toBe('t4');
+    c.open('t4');
+    c.actOn(['t4'], ARCHIVE);
+    expect(c.view.open).toBe('t5');
+    const d = core();
+    d.open('t2');
+    d.actOn(['t2'], ARCHIVE, 'list');
+    expect([d.view.open, d.view.cursor]).toEqual([null, 't3']);
+    // Marked unread, the email being read closes.
+    const e = new Core(() => DEFAULT_PANEL);
+    e.observed(INBOX, e.mail.tick(), [mail('t1', [], { unread: false }), mail('t2')], true);
+    e.open('t1');
+    e.actOn(['t1'], { type: 'read', on: false });
+    expect(e.view.open).toBeNull();
+  });
+
+  it('is taken back by z, a change at a time', () => {
+    const c = core();
+    c.actOn(['t3', 't5'], label('B', true));
+    c.actOn(['t3', 't5'], label('C', true));
+    c.undo();
+    expect(['t3', 't5'].map((id) => c.facts(id)!.labels)).toEqual([['B'], ['B']]);
+    c.undo();
+    expect(['t3', 't5'].map((id) => c.facts(id)!.labels)).toEqual([[], []]);
+  });
+
+  it('is known beforehand to take one of them out of the list on screen, by the rule that makes the list', () => {
+    const c = core();
+    // In the whole inbox no label does.
+    expect(c.takesOut(['t1', 't3'], label('A', false))).toBe(false);
+    expect(c.takesOut(['t1'], ARCHIVE)).toBe(true);
+    c.show(labelView('A'));
+    expect(c.takesOut(['t1'], label('A', false))).toBe(true);
+    expect(c.takesOut(['t1'], label('B', true))).toBe(false);
+    expect(c.takesOut(['t1'], label('B', false))).toBe(false);
+    // A row that is not in that list cannot leave it.
+    expect(c.takesOut(['t3'], label('A', false))).toBe(false);
+    c.show(NO_LABEL);
+    expect(c.takesOut(['t3', 't5'], label('B', true))).toBe(true);
+    // Asking changed nothing.
+    expect(c.rows()).toEqual(['t3', 't5']);
+  });
+
+  it('leaves mail in a bundle that holds it by another label, and in "No label" under a label that is no bundle', () => {
+    const c = new Core(() => ({ ...DEFAULT_PANEL, nested: 'parent', hidden: ['Quiet'] }));
+    c.observed(INBOX, c.mail.tick(), [mail('t1', ['P/a', 'P/b']), mail('t2', ['P/a']), mail('t3')], true);
+    c.show(labelView('P'));
+    expect(c.takesOut(['t1'], label('P/a', false))).toBe(false);
+    expect(c.takesOut(['t1', 't2'], label('P/a', false))).toBe(true);
+    c.show(NO_LABEL);
+    expect(c.takesOut(['t3'], label('Quiet', true))).toBe(false);
+  });
+});
+
 describe('reading', () => {
   it('the next email opens when the one being read is archived, and the reader closes after the last', () => {
     const c = core();
