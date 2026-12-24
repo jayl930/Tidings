@@ -15,7 +15,7 @@
 // And with the email on show beside the list archived: while the rows glide, and when the next email comes up in
 // the middle of a motion, the reader shows in every frame the email that was up, nothing, or the next one, each
 // laid out as it is at rest (lib/engine/reader.ts).
-// Nothing here goes by how long a motion takes: a busy machine paints fewer frames of it.
+// Nothing here goes by how long a motion takes: a busy machine paints fewer frames of it, and hands on fewer still.
 // node e2e/v2-motion.mjs <extension dir> <the old stand-in page> <out dir>
 import { decodePng, record } from './lib/frames.mjs';
 import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
@@ -27,7 +27,13 @@ const MAILS = Array.from({ length: N }, (_, i) => mail(N - i, { unread: false })
 /** The colour of a row's patch, and the row a colour is of. */
 const colour = (n) => [n * 6, 255 - n * 6, 200];
 const rowOf = (r, g, bl) => (bl === 200 && r % 6 === 0 && r + g === 255 && r > 0 && r / 6 <= N ? r / 6 : null);
-const CSS = MAILS.map((_, i) => `[data-tidings-row="${idOf(i + 1)}"] td.yX::after { content: ""; position: absolute; left: 110px; top: 4px; width: 20px; height: 10px; background: rgb(${colour(i + 1)}); }`).join('\n');
+/**
+ * Gmail's notice of a change is not painted: it comes up over the rows at the lower left, 0.1 to 1.8s after the key
+ * (lib/fakepage/page.ts), so that it is in one picture of the same list and not in the next. It is there all the
+ * same, for our code to find and its Undo to be pressed; and the rows under it are looked at too.
+ */
+const NO_NOTICE = 'div.b8 { opacity: 0 !important; }';
+const CSS = NO_NOTICE + '\n' + MAILS.map((_, i) => `[data-tidings-row="${idOf(i + 1)}"] td.yX::after { content: ""; position: absolute; left: 110px; top: 4px; width: 20px; height: 10px; background: rgb(${colour(i + 1)}); }`).join('\n');
 
 const page = await b.ctx.newPage();
 const rec = await record(page);
@@ -152,10 +158,12 @@ async function scene(name, start, steps) {
       await keys();
       await rest();
       const at = await place();
+      // (The last frame of the motion may have been lost on the way here: e2e/lib/frames.mjs.)
+      await rec.now();
       const frames = rec.cut();
       const png = await shot();
       const left = await page.evaluate(() => document.querySelectorAll('#tidings-list [data-tidings-glides], #tidings-list [aria-hidden="true"] tr').length + document.getElementById('tidings-list').getAnimations({ subtree: true }).length);
-      got.push({ what, stands, r: read(frames, at, was, patches(png, at), lone), same: alike(cutOut(frames.at(-1) ?? png, at), still[got.length]), left });
+      got.push({ what, stands, r: read(frames, at, was, patches(png, at), lone), same: alike(cutOut(frames.at(-1), at), still[got.length]), left });
     }
     if (got.some((g) => !g.stands && !g.r.between) && round < 2) continue;
     for (const g of got) {

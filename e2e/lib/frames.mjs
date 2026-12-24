@@ -78,9 +78,17 @@ export function linesIn(png, box, wide) {
   return lines;
 }
 
+/** The colour the mark of `now()` had last, over all recorders. */
+let marks = 0;
+
 /**
  * Every frame the browser hands on for a tab, from now on. `cut()`: the frames since the last cut, as pixels;
- * `stop()`: no more of them.
+ * `now()`: waits for a frame of the page as it stands (below); `stop()`: no more of them.
+ *
+ * Not every frame that is painted is handed on: while earlier ones are on their way to us and not yet
+ * answered for, the browser drops the next ones, and it does not make up for them. On a busy machine that can be
+ * the last frame of a motion, and then the last one here shows the rows still on their way, however long one
+ * waits, although the browser has long painted them at rest. So what the page comes to is told by the last frame only after `now()`.
  */
 export async function record(page) {
   const cdp = await page.context().newCDPSession(page);
@@ -94,6 +102,33 @@ export async function record(page) {
     // (In the order they were painted: the browser makes the pictures side by side, and now and then hands on a
     // later one first.)
     cut: () => shots.splice(0).sort((p, q) => p.at - q.at || p.n - q.n).map(({ data }) => decodePng(Buffer.from(data, 'base64'))),
+    /**
+     * Waits until a frame painted from now on is here, and with it the page as it stands. A small mark in the
+     * bottom right corner of the window is given a colour it did not have, over and over until a frame shows it: a
+     * frame is the whole window, so the rest of it is what the browser has on show there. The mark is a rule of a
+     * style sheet, not an element: nothing in the page changes that our code or Gmail's could hear of.
+     */
+    async now() {
+      let seen = shots.length;
+      const mine = new Set();
+      for (const end = Date.now() + 15_000; Date.now() < end; ) {
+        const n = (marks = (marks % 200) + 1);
+        mine.add(n);
+        await page.evaluate((c) => {
+          window.__mark ??= new CSSStyleSheet();
+          if (!document.adoptedStyleSheets.includes(window.__mark)) document.adoptedStyleSheets.push(window.__mark);
+          window.__mark.replaceSync(`html::after { content: ""; position: fixed; right: 0; bottom: 0; width: 8px; height: 8px; z-index: 2147483647; pointer-events: none; background: rgb(${c}, 90, 30); }`);
+        }, n);
+        for (const next = Date.now() + 300; Date.now() < next; await page.waitForTimeout(20)) {
+          for (; seen < shots.length; seen++) {
+            const png = decodePng(Buffer.from(shots[seen].data, 'base64'));
+            const i = ((png.height - 4) * png.width + png.width - 4) * png.channels;
+            if (mine.has(png.data[i]) && png.data[i + 1] === 90 && png.data[i + 2] === 30) return;
+          }
+        }
+      }
+      throw new Error('the browser hands on no frame of the page as it stands');
+    },
     async stop() {
       await cdp.send('Page.stopScreencast').catch(() => {});
       await cdp.detach().catch(() => {});
