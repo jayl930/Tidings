@@ -53,10 +53,10 @@ describe('a kept value', () => {
 
   it('is the layout it holds, with a width the panel can have', () => {
     expect(asPrefs(undefined)).toEqual(DEFAULT_PREFS);
-    expect(asPrefs({ width: 300.4, collapsed: true, autoCollapse: false, hideEmptyPane: false, keysOff: ['pin'] })).toEqual({ width: 300, collapsed: true, autoCollapse: false, hideEmptyPane: false });
+    expect(asPrefs({ width: 300.4, collapsed: true, autoCollapse: false, hideEmptyPane: false, keysOff: ['pin'] })).toEqual({ width: 300, collapsed: true, autoCollapse: false, hideEmptyPane: false, keysOff: ['pin'] });
     expect(asPrefs({ width: 5 }).width).toBe(MIN_WIDTH);
     expect(asPrefs({ width: 5000 }).width).toBe(MAX_WIDTH);
-    expect(asPrefs({ width: 'wide', collapsed: 1 })).toEqual(DEFAULT_PREFS);
+    expect(asPrefs({ width: 'wide', collapsed: 1, keysOff: 'pin' })).toEqual(DEFAULT_PREFS);
     expect(asPrefs({ width: Number.NaN }).width).toBe(DEFAULT_PREFS.width);
   });
 });
@@ -116,7 +116,7 @@ describe("the user's settings", () => {
     expect(stored.prefs().collapsed).toBe(true);
     expect(told).toBe(2);
     // Written again as it is (something else in it changed, which is not ours): no word.
-    s.set(PREFS_KEY, { collapsed: true, keysOff: ['pin'] });
+    s.set(PREFS_KEY, { collapsed: true, autoAdvance: false });
     s.set(settingsKey('me@example.com'), { pinned: ['Work', 'News'], hidden: ['Ads'], home: [] });
     expect(told).toBe(2);
   });

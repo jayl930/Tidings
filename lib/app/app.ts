@@ -26,7 +26,7 @@ import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { installNotice } from '../engine/notice';
 import { Around } from '../screen/around';
-import { installKeys, type KeyMode } from '../screen/keys';
+import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { List } from '../screen/list';
 import { Notice } from '../screen/notice';
 import { Stage } from '../screen/stage';
@@ -173,7 +173,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
   // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
   const removeNotice = installNotice(doc, () => notice.close());
-  const stops = [core.watch(redraw), installKeys(doc, core, keyMode, () => stage.sideBySide), env.onHash(update)];
+  const hands: Hands = { core, beside: () => stage.sideBySide };
+  const stops = [core.watch(redraw), installKeys(doc, keyMode, hands, () => setup.prefs().keysOff), env.onHash(update)];
   stops.push(core.watch(() => notice.take()));
   engine.onLook = redraw;
   update();

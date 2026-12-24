@@ -2237,6 +2237,51 @@ describe('the keys that change mail', () => {
   });
 });
 
+describe('a key the user turned off', () => {
+  it("does nothing in our list, and Gmail does not get it: what it did there would be done to a row nobody sees", () => {
+    const w = up(box(4), { prefs: { keysOff: ['archiveRow'] } });
+    expect(key(w, 'e')).toBe(false);
+    w.sched.advance(5_000);
+    expect(shown(w)).toBe('4 3 2 1');
+    expect(w.gmail.box.get(t(4))!.inbox).toBe(true);
+    // Ticked rows are not changed by it either, and every other key does what it did.
+    key(w, 'x');
+    expect(key(w, 'e')).toBe(false);
+    w.sched.advance(5_000);
+    expect(shown(w)).toBe('4 3 2 1');
+    expect(key(w, 'I', { shiftKey: true })).toBe(false);
+    w.sched.advance(5_000);
+    expect(w.gmail.box.get(t(4))!.unread).toBe(false);
+    w.dispose();
+  });
+
+  it("is Gmail's own while an email is up, as in the structure in use", () => {
+    for (const split of [true, false]) {
+      const w = up(box(4), { split, prefs: { keysOff: ['archiveRow'] } });
+      key(w, 'Enter');
+      w.sched.advance(5_000);
+      expect(key(w, 'e')).toBe(true);
+      expect(key(w, 'j')).toBe(false);
+      w.dispose();
+    }
+  });
+
+  it('is back the moment the user turns it on again, on the options page or in another tab', () => {
+    const w = up(box(4), { prefs: { keysOff: ['archiveRow'] } });
+    key(w, 'e');
+    expect(shown(w)).toBe('4 3 2 1');
+    w.kept.setPrefs({ keysOff: [] });
+    w.sched.advance(10);
+    key(w, 'e');
+    expect(shown(w)).toBe('3 2 1');
+    w.kept.setPrefs({ keysOff: ['archiveRow'] });
+    w.sched.advance(10);
+    key(w, 'e');
+    expect(shown(w)).toBe('3 2 1');
+    w.dispose();
+  });
+});
+
 describe('ticked rows', () => {
   /** The rows of ours that show a tick, by their numbers. */
   const ticked = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('x7') && r.querySelector('.oZ-jc')!.getAttribute('aria-checked') === 'true').map((r) => num(r.getAttribute(ROW))).join(' ');

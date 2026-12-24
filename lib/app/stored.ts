@@ -22,9 +22,11 @@ export interface Prefs {
   autoCollapse: boolean;
   /** In Gmail's split layout: no empty pane while no email is being read, the list has the whole width. */
   hideEmptyPane: boolean;
+  /** The options that turn keys off (the ids in lib/screen/keyTable.ts; one that is not known there turns nothing off). */
+  keysOff: readonly string[];
 }
 
-export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse: true, hideEmptyPane: true };
+export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse: true, hideEmptyPane: true, keysOff: [] };
 
 /** The panel is never narrower or wider than this, whatever was kept. */
 export const MIN_WIDTH = 208;
@@ -69,6 +71,7 @@ export function asPrefs(v: unknown): Prefs {
     collapsed: flag(o.collapsed, d.collapsed),
     autoCollapse: flag(o.autoCollapse, d.autoCollapse),
     hideEmptyPane: flag(o.hideEmptyPane, d.hideEmptyPane),
+    keysOff: strings(o.keysOff, d.keysOff),
   };
 }
 

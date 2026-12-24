@@ -1,0 +1,171 @@
+/**
+ * What every key does while our screen is up: one table, one entry per key
+ * (or per few keys that do the same thing). An entry says where the key
+ * counts (`in`), whether Shift belongs to it, whether holding it down does
+ * it again and again, and which option of the options page turns it off.
+ * What takes a key at all (the listeners, keys held down, typing, menus and
+ * dialogs) is in keys.ts and knows of no key by name.
+ *
+ * To add a key: put an entry in KEYS, in the group it belongs to. What it
+ * needs to do its work comes to it as `Hands`: add to that what is not
+ * there yet, and wire it in lib/app/app.ts. keyTable.test.ts then shows
+ * what every mode does with every key, as a list to read and correct, and
+ * says so when a key was given two things to do in one mode.
+ *
+ * A key with no entry in the mode the user is in, or whose option is turned
+ * off, follows one rule (`stops`): with an email on show it is Gmail's, for
+ * it is about that email. Anywhere else it stops here when Gmail's list
+ * could act on it: that list is not on show, and whatever a key did there
+ * would be done to a row the user cannot see. (So a key that is turned off
+ * does nothing in our list and in the panel, and with an email up Gmail does
+ * its own with it, as in the structure in use.) The few keys that have
+ * nothing to do with a list go on to Gmail from everywhere (KEEP).
+ *
+ * Why the keys are as they are:
+ * - Our list on show: the arrows and j / k move the cursor, Enter, o and
+ *   the right arrow open its email, the left arrow hands the keys to the
+ *   panel of bundles.
+ * - The keys that change mail are Gmail's own for it: e archives, Shift+I
+ *   marks as read, Shift+U as unread. They act on what is under the keys
+ *   at that moment (the ticked rows, else the email being read, else the
+ *   cursor's row), named by conversation, and Gmail is told by the core:
+ *   Gmail itself never gets such a key, not with an email up either. With
+ *   our list beside the email (Gmail's split layout) the next email comes
+ *   up after the one being read is archived; where an email has the
+ *   screen to itself the list is back, the cursor on the row below. With
+ *   the keys in the panel they do nothing: there they are about bundles.
+ *   They do it once, however long the key is held down.
+ * - x ticks the cursor's row and unticks it again, wherever our list is on
+ *   show with the keys. The cursor stays where it is. With an email up
+ *   alone, or the keys in the panel, there is no row in sight that it could
+ *   be about: it does nothing. Esc leaves the ticks as they are, as it does
+ *   in the structure in use. The keys that change mail use them up, and
+ *   opening an email (Enter, a click on a row) takes them off, as in Gmail.
+ *   Rows ticked with an email up beside the list stay ticked as j and k go
+ *   on to the next one, and are what e, Shift+I and Shift+U then change.
+ * - z takes the last change back, wherever the keys are. With nothing of
+ *   ours to take back it is like any other key.
+ * - A letter with Shift is a key of its own: it never moves the cursor.
+ * - The keys with the panel: down and j, up and k bring the next bundle
+ *   and the one before on screen, Home and End the first and the last;
+ *   the right arrow, Enter and Esc hand the keys back to the list.
+ * - An email asked for and not up yet: only our own keys do anything.
+ *   What Gmail would do with a key, it would do to whatever it has up.
+ *   So too on the way from one email to the next, while the one before
+ *   is still on show (alone on show, the arrows do nothing then: our list
+ *   is not there to move in), and for as long as Gmail is on its way.
+ * - Gmail's reader shows the email being read: Esc, u and the left arrow
+ *   close it, j / k (and the arrows, with our list beside it) go to the
+ *   next email. With an email up alone the arrows are Gmail's: they scroll it.
+ */
+import type { Core } from '../core/core';
+import type { Op } from '../core/types';
+
+/** What the keys go by. */
+export type KeyMode =
+  /** Not our screen: every key is Gmail's. */
+  | 'off'
+  /** Our list, no email. */
+  | 'list'
+  /** Our list, no email, and the keys are with the panel of bundles. */
+  | 'panel'
+  /** An email was asked for and Gmail's reader does not show it yet: our list is on show, alone or beside the email that was up. */
+  | 'coming'
+  /** The same with no list of ours on show: Gmail's reader is still up with the email before, alone. */
+  | 'changing'
+  /** Gmail's reader shows the email being read, alone. */
+  | 'reading'
+  /** Gmail's reader shows it, with our list beside it. */
+  | 'reading-split';
+
+/** The options of the options page that turn a key off: the ids the structure in use has for them (lib/keys/catalog.ts). */
+export type KeyOption = 'collapse' | 'archiveBundle' | 'trashBundle' | 'viewAll' | 'archiveRow' | 'deleteRow' | 'pin' | 'refresh' | 'label';
+
+/** What the keys do their work with. */
+export interface Hands {
+  core: Core;
+  /** Our list stands beside the email being read: Gmail is in its split layout. */
+  beside(): boolean;
+}
+
+export interface KeyEntry {
+  /** The keys: a letter by itself (small), any other key by the browser's name of it. */
+  readonly keys: readonly string[];
+  /** The modes it counts in. */
+  readonly in: readonly KeyMode[];
+  /**
+   * 'with': only with Shift held down. 'any': with it or without (a sign
+   * like # too: which keyboards need Shift to type it is not for here to
+   * say). Left out: only without.
+   */
+  readonly shift?: 'with' | 'any';
+  /** Held down, it does it again and again. Left out: once, however long it is held down. */
+  readonly repeat?: true;
+  /** The option that turns it off. */
+  readonly off?: KeyOption;
+  /** What it does, for whoever reads the list in keyTable.test.ts. */
+  readonly what: string;
+  /** Does it. False: there was nothing for it to do, and the key is like one that has no entry. */
+  does(h: Hands): boolean | void;
+}
+
+/** The keys are about mail: every mode but the panel's. */
+const MAIL: readonly KeyMode[] = ['list', 'coming', 'changing', 'reading', 'reading-split'];
+/** An email was asked for: it is up, or on its way. */
+const EMAIL: readonly KeyMode[] = ['coming', 'changing', 'reading', 'reading-split'];
+/** Our list is in sight and has the keys: there is a row that a key can be about. */
+const ROWS: readonly KeyMode[] = ['list', 'coming', 'reading-split'];
+
+/** The mail under the keys is changed. */
+const change = (h: Hands, op: Op): void => void h.core.act(op, h.beside() ? 'next' : 'list');
+
+export const KEYS: readonly KeyEntry[] = [
+  // ---- the cursor, and the email that goes with it ----
+  { keys: ['j'], in: MAIL, repeat: true, what: 'the next row, or the next email', does: (h) => h.core.move(1) },
+  { keys: ['k'], in: MAIL, repeat: true, what: 'the row above, or the email before', does: (h) => h.core.move(-1) },
+  { keys: ['ArrowDown'], in: ROWS, shift: 'any', repeat: true, what: 'the next row, or the next email', does: (h) => h.core.move(1) },
+  { keys: ['ArrowUp'], in: ROWS, shift: 'any', repeat: true, what: 'the row above, or the email before', does: (h) => h.core.move(-1) },
+  { keys: ['o'], in: ['list'], repeat: true, what: "opens the row's email", does: (h) => h.core.open() },
+  { keys: ['Enter', 'ArrowRight'], in: ['list'], shift: 'any', repeat: true, what: "opens the row's email", does: (h) => h.core.open() },
+  { keys: ['u'], in: EMAIL, repeat: true, what: 'closes the email', does: (h) => h.core.close() },
+  { keys: ['Escape', 'ArrowLeft'], in: EMAIL, shift: 'any', repeat: true, what: 'closes the email', does: (h) => h.core.close() },
+
+  // ---- the mail under the keys ----
+  { keys: ['e'], in: MAIL, off: 'archiveRow', what: 'archives', does: (h) => change(h, { type: 'archive' }) },
+  { keys: ['i'], in: MAIL, shift: 'with', what: 'marks as read', does: (h) => change(h, { type: 'read', on: true }) },
+  { keys: ['u'], in: MAIL, shift: 'with', what: 'marks as unread', does: (h) => change(h, { type: 'read', on: false }) },
+  { keys: ['x'], in: ROWS, what: 'ticks the row, or unticks it', does: (h) => tick(h) },
+  { keys: ['x'], in: ['panel', 'changing', 'reading'], what: 'nothing: no row is in sight for it', does: () => {} },
+  { keys: ['z'], in: ['panel', ...MAIL], what: 'takes the last change back, if there is one', does: (h) => h.core.undo() !== null },
+
+  // ---- the panel of bundles ----
+  { keys: ['ArrowLeft'], in: ['list'], shift: 'any', repeat: true, what: 'hands the keys to the panel', does: (h) => h.core.zone('panel') },
+  { keys: ['j'], in: ['panel'], repeat: true, what: 'the next bundle', does: (h) => h.core.step(1) },
+  { keys: ['k'], in: ['panel'], repeat: true, what: 'the bundle above', does: (h) => h.core.step(-1) },
+  { keys: ['ArrowDown'], in: ['panel'], shift: 'any', repeat: true, what: 'the next bundle', does: (h) => h.core.step(1) },
+  { keys: ['ArrowUp'], in: ['panel'], shift: 'any', repeat: true, what: 'the bundle above', does: (h) => h.core.step(-1) },
+  { keys: ['Home'], in: ['panel'], shift: 'any', repeat: true, what: 'the first of the panel', does: (h) => h.core.step(-Infinity) },
+  { keys: ['End'], in: ['panel'], shift: 'any', repeat: true, what: 'the last of the panel', does: (h) => h.core.step(Infinity) },
+  { keys: ['ArrowRight', 'Enter', 'Escape'], in: ['panel'], shift: 'any', repeat: true, what: 'hands the keys back to the list', does: (h) => h.core.zone('list') },
+];
+
+/** x: the tick of the cursor's row, on or off. */
+function tick(h: Hands): void {
+  const id = h.core.view.cursor;
+  if (id !== null) h.core.pick(id);
+}
+
+/** Keys that type something and still go on to Gmail from our list: search, compose, Gmail's help, a page down. */
+const KEEP = new Set(['/', 'c', '?', ' ']);
+/** Keys that type nothing and that Gmail's list acts on. The others (F5, Tab, Shift by itself) are never taken. */
+const NAMED = new Set(['Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', 'Backspace', 'Delete']);
+/** A key Gmail's list could act on. */
+const forList = (key: string): boolean => (key.length === 1 ? !KEEP.has(key) : NAMED.has(key));
+
+/** The entry of a key in a mode, among those that are not turned off (`off`: the options that turn keys off). */
+export function entryOf(mode: KeyMode, key: string, shift: boolean, off: readonly string[] = []): KeyEntry | undefined {
+  return KEYS.find((e) => e.keys.includes(key) && e.in.includes(mode) && (e.shift === 'any' || shift === (e.shift === 'with')) && !(e.off && off.includes(e.off)));
+}
+
+/** A key with nothing of ours to do stops here. Otherwise it goes on to Gmail. */
+export const stops = (mode: KeyMode, key: string): boolean => mode !== 'reading' && mode !== 'reading-split' && forList(key);
