@@ -42,8 +42,12 @@ export interface Stack {
 export interface Profile {
   /** The stack, wired up. Nothing has been read yet. `page`: rows of the inbox on one page of Gmail's (0: all). */
   make(mails: readonly Facts[], o: { seed: number; page: number; grouping: Grouping; before: (call: Call) => void }): Stack;
-  /** The keys that change mail are pressed too. False while the stack only reads and shows. */
-  acts: boolean;
+  /**
+   * The keys that change mail are pressed too. False while the stack only
+   * reads and shows; a list of changes while it makes only those (z is
+   * pressed then as well).
+   */
+  acts: boolean | readonly Op['type'][];
   /** How long Gmail takes at most to be out of its reader once its Back button was pressed. 0: it is at once. */
   backMs: number;
   /** Gmail's reader is up in a way that lets the user press its Back button. Left out: whenever it shows an email. */
@@ -249,8 +253,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const rows = core.rows();
     let k = int(100);
     const say = (s: string) => trace.push(`${sched.now} ${s}`);
-    // A stack that only reads and shows: the user moves about and reads instead.
-    if (!profile.acts && k < 41) k = 41 + int(59);
+    // A stack that only reads and shows, or that does not make this change yet: the user moves about and reads instead.
+    const key = k < 13 ? 'archive' : k < 16 ? 'trash' : k < 24 ? 'label' : k < 28 ? 'read' : k < 32 ? 'star' : k < 41 ? 'z' : null;
+    const can = profile.acts;
+    if (key && can !== true && (can === false || (key !== 'z' && !can.includes(key)))) k = 41 + int(59);
     if (profile.extra && k >= 92 && k < 94 && dice() < 0.5) {
       const did = profile.extra(w, dice);
       if (did !== undefined) {
@@ -369,14 +375,19 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const { cursor, picked, key, zone } = core.view;
     const was = [...picked];
     let left = false;
+    /** What the bundle on screen still had in it at the moment the screen left it. */
+    let behind: ThreadId[] | undefined;
     const stop = core.watch(() => {
       const rows = core.rows();
       if ((cursor !== null && !rows.includes(cursor)) || was.some((id) => !rows.includes(id))) left = true;
+      if (behind === undefined && core.view.key !== key) behind = core.rows(key);
     });
     sched.advance(ms);
     stop();
-    // Whatever comes back from Gmail, the screen stays on its bundle unless that one has nothing left, and the keys stay where they are.
-    if (core.view.key !== key) expect(core.rows(key), `the screen left ${key} by itself`).toEqual([]);
+    // Whatever comes back from Gmail, the screen stays on its bundle unless that one has nothing left, and the keys stay
+    // where they are. (Nothing left at that moment: what a change that could not be made had taken out of it comes back
+    // later, and the screen does not go back for it.)
+    if (core.view.key !== key) expect(behind ?? core.rows(key), `the screen left ${key} by itself`).toEqual([]);
     expect(core.view.zone, 'the keys stay where they are').toBe(zone);
     if (left) return;
     if (cursor !== null) expect(core.view.cursor, 'the cursor stays on its row').toBe(cursor);

@@ -37,8 +37,13 @@ export interface Port {
    * 'refused' when they could not be found or Gmail's ticks could not be
    * made to match them. 'told' comes at the very moment Gmail is told,
    * before any 'rows' or 'opened' that shows what the change did. After it
-   * comes 'acked' when Gmail shows it did it (its notice, or the row
-   * itself), or 'silent' when nothing shows in time.
+   * comes 'acked' when Gmail shows that it did it, or 'silent' when
+   * nothing shows in time. What shows it: Gmail's notice with its Undo,
+   * where that can only be for this command; a row Gmail drew anew since
+   * that says so, or its list telling that the conversation was taken out;
+   * Gmail leaving its reader by itself after a change to the email in it.
+   * Never a row as it stood before, and never a row that is merely no
+   * longer on its page.
    */
   act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number): void;
   /**

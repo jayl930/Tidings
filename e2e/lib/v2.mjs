@@ -34,6 +34,7 @@ const LAYOUT = `
 html, body { margin: 0; height: 100%; overflow: hidden; font: 14px sans-serif; background: #f6f8fc; }
 header { position: fixed; top: 0; left: 0; right: 0; height: 64px; }
 div.vY { position: fixed; top: 0; left: 50%; z-index: 9; }
+div.tVu25 { position: fixed; left: 24px; bottom: 24px; z-index: 9; }
 div.aqk { display: flex; margin-top: 64px; }
 div.aeN { flex: 0 0 68px; height: calc(100vh - 64px); overflow: hidden; }
 div.aqn { flex: 0 0 0px; }

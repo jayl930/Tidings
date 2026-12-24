@@ -14,6 +14,9 @@
  *   Gmail's address takes).
  * - The reader (an email in full view) is a view that is not a list, with
  *   h2.hP carrying data-thread-perm-id and data-legacy-thread-id.
+ *
+ * And Gmail's own buttons, which the engine presses (lib/engine/press.ts):
+ * finding them is reading too.
  */
 import type { Facts, ThreadId } from '../core/types';
 
@@ -147,6 +150,61 @@ export const loadingNotice = (doc: Document): HTMLElement | null => doc.querySel
 
 /** A value of the notice's class with which it is on show. */
 export const showsLoading = (cls: string | null): boolean => cls !== null && !/(^|\s)nq(\s|$)/.test(cls);
+
+/** What one of Gmail's own buttons does to a conversation. */
+export type ButtonAct = 'archive' | 'read' | 'unread';
+
+const ROW_BUTTON: Record<ButtonAct, string> = { archive: 'brq', read: 'brr', unread: 'SHFPQe' };
+
+/**
+ * A row's own button for `act`. Every row has its buttons always, on show
+ * only under the mouse: ul.bqY > li.bqX, with brq Archive, bru Delete, brv
+ * Snooze, and brr "Mark as read" on an unread row or SHFPQe "Mark as
+ * unread" on a read one (never both: the button names the state it sets).
+ * None when the row has no such button, or more than one.
+ */
+export function rowButton(tr: HTMLElement, act: ButtonAct): HTMLElement | null {
+  const found = tr.querySelectorAll<HTMLElement>(`ul.bqY > li.bqX.${ROW_BUTTON[act]}`);
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** The numbers Gmail gives its toolbar buttons. */
+const READER_ACT: Partial<Record<ButtonAct, string>> = { archive: '7', unread: '2' };
+
+/**
+ * The button for `act` in the toolbar of Gmail's reader. That toolbar is
+ * not in the reader's view: it stands over Gmail's views (div.aeH >
+ * div.G-atb > div[gh=mtb]), with Back, Archive, Report spam, Delete, Mark
+ * as unread and more, each in a group Gmail hides when it does not apply.
+ * None when there is no such button on show, or more than one. (An email
+ * that is up has no "Mark as read": Gmail marks it by itself.)
+ */
+export function readerButton(doc: Document, act: ButtonAct): HTMLElement | null {
+  const n = READER_ACT[act];
+  if (!n) return null;
+  const found = [...doc.querySelectorAll<HTMLElement>(`div.aeH div[gh="mtb"] div.T-I[act="${n}"]`)].filter((b) => {
+    for (let el: HTMLElement | null = b; el && !el.classList.contains('aeH'); el = el.parentElement) if (el.style.display === 'none') return false;
+    return true;
+  });
+  return found.length === 1 ? found[0]! : null;
+}
+
+/**
+ * Gmail's notice at the bottom of the page (body > div > div.b8.UC, role
+ * alert, outside Gmail's column). While it is on show it has class bAp.
+ */
+export const notice = (doc: Document): HTMLElement | null => doc.querySelector<HTMLElement>('div.b8.UC.bAp');
+
+/**
+ * Gmail's Undo, as its notice offers it for the last thing Gmail was told:
+ * span#link_undo in the notice. Each offer is an element of its own (live
+ * 2026-12-22): the same element is the same offer, another one is another
+ * offer. None when no notice with Undo is on show.
+ */
+export function undoLink(doc: Document): HTMLElement | null {
+  const link = doc.getElementById('link_undo');
+  return link && link.closest('div.b8.UC')?.classList.contains('bAp') ? link : null;
+}
 
 const FOLDERS: Record<string, string> = { Inbox: 'inbox', Starred: 'starred', Important: 'imp', Sent: 'sent', Drafts: 'drafts', Spam: 'spam', Trash: 'trash' };
 

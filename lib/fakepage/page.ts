@@ -42,9 +42,32 @@
  *   that says whose mail it is comes with Gmail's top bar, no sooner.
  * - A tab opened with no address at all shows the inbox, and Gmail writes
  *   no address for it.
+ * And what Gmail's own buttons do (2026-12-23, batch 4; 2026-12-22 for the
+ * notice):
+ * - Every row carries its buttons (Archive, Delete, Mark as read or Mark
+ *   as unread, Snooze), on show only under the mouse; a click alone works
+ *   them. The row leaves the list (or changes in place) 0.05-0.3s later,
+ *   the next conversation is added at the page's end, and the count moves
+ *   with it.
+ * - The reader's toolbar stands over Gmail's views, not in the reader's
+ *   own. Its buttons take the mouse going down and up. After Archive or
+ *   Mark as unread Gmail leaves the reader for its list, 0.13s later.
+ * - Gmail's notice (bottom left, outside its column) comes 0.13-0.4s
+ *   after a change, offering Undo for that one change, in place of
+ *   whatever notice was up; it goes after some ten seconds, and when
+ *   Refresh is pressed. Each offer is an element of its own. Undo (a click
+ *   alone) puts the conversation back where it was in 0.05-0.13s, as a
+ *   new row, and the notice then says so, with no Undo in it.
+ *
+ * Harsher than what was seen, on purpose, where nothing was measured: the
+ * notice may take up to 1.8s here; of two changes made within a moment
+ * only the second may get its notice; a press may not be taken at all
+ * (`dropped`); a change may get no notice (`noNotice`); a notice that
+ * went may leave its words, and its Undo, in the page out of sight; the
+ * buttons of a row do nothing while its list is not the view on show.
  */
 import { inView, type Grouping } from '../core/bundles';
-import { applyOp } from '../core/ops';
+import { applyOp, inverse, isNoop } from '../core/ops';
 import type { PortEvent } from '../core/port';
 import { BY_ID, INBOX, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import type { Env } from '../engine/env';
@@ -81,10 +104,14 @@ export interface Quirks {
    * a test decides when (`catchUp`).
    */
   bySelf: number;
+  /** A press on one of Gmail's buttons that changes mail is not taken: nothing happens. */
+  dropped: number;
+  /** No notice comes for a change. */
+  noNotice: number;
 }
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15 };
 
 /** A list as the page holds it: one page of the inbox. */
 interface ListView {
@@ -97,6 +124,8 @@ interface ListView {
   said: Map<ThreadId, string>;
   /** How many conversations had been put at the top of Gmail's order when the rows were last drawn. */
   at: number;
+  /** The count last written over it. */
+  total: number;
 }
 
 type Shown = 'home' | 'aside' | 'reader' | 'other' | null;
@@ -152,9 +181,28 @@ export class FakePage implements Truth {
   share = { list: 39.4107, pane: 60.5893 };
   /** The address the page is signed in with, as its account button says once Gmail has drawn. Null: the page never says. */
   account: string | null = null;
+  /**
+   * The command Gmail is being told right now: whoever asks the engine for
+   * a change sets it, and what a press of a button then does to the
+   * mailbox is written down under it (`did`).
+   */
+  cmd = 0;
 
   private views: HTMLElement;
   private notice: HTMLElement;
+  /** The reader's toolbar: over Gmail's views, with its buttons while an email is up. */
+  private bar: HTMLElement;
+  /** Gmail's notice of what it did, and the change its Undo would take back while it offers one. */
+  private toast: HTMLElement;
+  private offer: { op: Op; ids: ThreadId[]; link: HTMLElement } | null = null;
+  /** Each notice gets a number: one that another took the place of does nothing more. */
+  private notes = 0;
+  /** Each change that is to get a notice gets a number, and the time its notice is due. */
+  private changes = 0;
+  private noteAt = 0;
+  /** Conversations Gmail changed at a press of one of its buttons, whose rows do not show it yet: in the list on show, and in the kept first page. */
+  private acted = new Set<ThreadId>();
+  private actedHome = new Set<ThreadId>();
   private home: ListView | null = null;
   private aside: ListView | null = null;
   private reader: HTMLElement | null = null;
@@ -202,15 +250,18 @@ export class FakePage implements Truth {
     tab.onMove(() => this.moved());
     doc.body.innerHTML = `
       <div class="vY nq"><div class="vX UC" style="display: none;"><div class="J-J5-Ji"><div class="UD"></div><div class="vh"><div class="J-J5-Ji">Loading...</div></div></div></div></div>
+      <div class="tVu25"><div class="b8 UC" role="alert" aria-live="assertive"><div class="J-J5-Ji"><div class="UD"></div><div class="vh"></div><div class="UB"></div></div></div></div>
       <div class="nH aqk aql bkL">
         <div class="aeN">${['inbox', 'starred', 'sent', 'drafts', 'spam', 'trash'].map((h) => `<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#${h}">${h[0]!.toUpperCase() + h.slice(1)}</a>`).join('')}</div>
         <div class="aqn aIH"></div><div class="aqn arL"></div>
-        <div class="nH bkK"><div class="nH"><div class="nH ar4 z"><div><div class="AO"><div class="Tm"><div class="aeF"><div class="nH" id="views"></div></div></div></div></div></div></div></div>
+        <div class="nH bkK"><div class="nH"><div class="nH ar4 z"><div><div class="aeH"></div><div class="AO"><div class="Tm"><div class="aeF"><div class="nH" id="views"></div></div></div></div></div></div></div></div>
         <div class="nH"></div>
       </div>`;
     this.views = doc.getElementById('views')!;
     this.views.removeAttribute('id');
     this.notice = doc.querySelector<HTMLElement>('body > div.vY')!;
+    this.bar = doc.querySelector<HTMLElement>('div.aeH')!;
+    this.toast = doc.querySelector<HTMLElement>('div.b8.UC')!;
     this.env = {
       doc,
       hash: () => this.address,
@@ -437,6 +488,8 @@ export class FakePage implements Truth {
       return when(from === 'reader' ? this.between(110, 390) : this.between(30, 200), () => {
         this.show('home');
         if (from === 'reader') this.sched.after(this.between(300, 500), () => this.local());
+        // What Gmail itself did to conversations while the list was not on show, the list shows at once or a moment later.
+        if (this.actedHome.size) this.sched.after(this.chance(0.5) ? 0 : this.between(1, 500), () => this.settleRows());
       });
     }
     const page = /^inbox\/p(\d+)$/.exec(h);
@@ -486,7 +539,11 @@ export class FakePage implements Truth {
       if (old.classList.contains('bGI')) this.sched.after(500, () => old.remove());
       else old.remove();
     }
-    if (this.shown === 'reader') this.opened = null;
+    if (this.shown === 'reader') {
+      this.opened = null;
+      // The reader's toolbar goes with it.
+      this.bar.innerHTML = '';
+    }
     let el: HTMLElement;
     if (what === 'home') el = this.home!.el;
     else if (what === 'aside') el = this.aside!.el;
@@ -544,6 +601,7 @@ export class FakePage implements Truth {
     this.show('reader');
     this.opened = id;
     this.loaded.add(id);
+    this.toolbar(id);
     // Gmail writes its own id over the short one, as a new step in the tab's history.
     if (short) {
       this.sched.after(this.between(40, 80), () => {
@@ -640,7 +698,7 @@ export class FakePage implements Truth {
   /** A page of the inbox, built anew: its rows are as the mailbox is now. */
   private build(page: number): ListView {
     const el = this.listEl();
-    const v: ListView = { el, page, order: [], trs: new Map(), said: new Map(), at: this.tops };
+    const v: ListView = { el, page, order: [], trs: new Map(), said: new Map(), at: this.tops, total: 0 };
     // Gmail's buttons take the mouse going down and up on them; a click alone does nothing.
     const button = el.querySelector('[act="20"]')!;
     let down = false;
@@ -648,6 +706,16 @@ export class FakePage implements Truth {
     button.addEventListener('mouseup', () => {
       if (down) this.pressed(v);
       down = false;
+    });
+    // The buttons a row carries take a click alone.
+    el.addEventListener('click', (e) => {
+      const li = (e.target as Element | null)?.closest?.('li.bqX');
+      const tr = li?.closest('tr.zA');
+      const id = tr ? [...v.trs].find(([, row]) => row === tr)?.[0] : undefined;
+      // (Not while the list is not on show: nobody can press there.)
+      if (!li || id === undefined || this.list() !== v) return;
+      const op: Op | null = li.classList.contains('brq') ? { type: 'archive' } : li.classList.contains('bru') ? { type: 'trash' } : li.classList.contains('brr') ? { type: 'read', on: true } : li.classList.contains('SHFPQe') ? { type: 'read', on: false } : null;
+      if (op) this.does(op, [id]);
     });
     this.draw(v);
     this.fresh(v);
@@ -757,13 +825,17 @@ export class FakePage implements Truth {
       <td class="bq4 xY"><ul class="bqY" role="toolbar"><li class="bqX brq" data-tooltip="Archive"></li><li class="bqX bru" data-tooltip="Delete"></li><li class="bqX ${f.unread ? 'brr' : 'SHFPQe'}" data-tooltip="${f.unread ? 'Mark as read' : 'Mark as unread'}"></li><li class="bqX brv" data-tooltip="Snooze"></li></ul></td>`;
   }
 
-  /** Gmail's count over a list. `total`: the number to write when it is not the true one. */
-  private count(v: ListView, total = this.query(INBOX).length): void {
+  /**
+   * Gmail's count over a list. `total`: the number to write when it is not
+   * the true one. `rows`: how many rows the page has, when that is not what
+   * the mailbox would give it now.
+   */
+  private count(v: ListView, total = this.query(INBOX).length, rows = this.pageOf(v.page).length): void {
     const from = this.paged() ? (v.page - 1) * this.pageSize + 1 : 1;
-    const to = from + this.pageOf(v.page).length - 1;
+    const to = from + rows - 1;
     const dj = v.el.querySelector('span.Dj')!;
     dj.innerHTML = to < from ? '' : `<span><span class="ts">${from}</span>–<span class="ts">${to}</span></span> of <span class="ts">${total.toLocaleString('en-US')}</span>`;
-    this.lastTotal = total;
+    this.lastTotal = v.total = total;
     this.touch(v.el);
   }
 
@@ -777,6 +849,209 @@ export class FakePage implements Truth {
     // Nothing in a list changes while it is not on show.
     if (lag) this.sched.after(lag, () => this.list() === v && second());
     else second();
+  }
+
+  // ---- Gmail's own buttons ----
+
+  /** The reader's toolbar, for the email that is up: Back, Archive, Report spam, Delete, Mark as unread. */
+  private toolbar(id: ThreadId): void {
+    const button = (act: number, cls: string, title: string) => `<div class="T-I J-J5-Ji ${cls} T-I-ax7 mA" act="${act}" role="button" title="${title}"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div>`;
+    this.bar.innerHTML = `<div class="G-atb D E"><div class="iH bzn" gh="mtb"><div class="G-tF">
+      <div class="G-Ni J-J5-Ji">${button(19, 'lS', 'Back to Inbox')}</div>
+      <div class="G-Ni J-J5-Ji">${button(7, 'lR', 'Archive')}${button(9, 'nN', 'Report spam')}${button(10, 'nX', 'Delete')}</div>
+      <div class="G-Ni J-J5-Ji">${button(2, 'bvt', 'Mark as unread')}</div>
+    </div></div></div>`;
+    // These take the mouse going down and up on them; a click alone does nothing.
+    for (const b of this.bar.querySelectorAll('[act]')) {
+      let down = false;
+      b.addEventListener('mousedown', () => (down = true));
+      b.addEventListener('mouseup', () => {
+        const act = down ? b.getAttribute('act') : null;
+        down = false;
+        if (this.shown !== 'reader' || this.opened !== id) return;
+        if (act === '19') return this.back();
+        const op: Op | null = act === '7' ? { type: 'archive' } : act === '10' ? { type: 'trash' } : act === '2' ? { type: 'read', on: false } : null;
+        if (!op || !this.does(op, [id])) return;
+        // Gmail leaves the email it has just archived, deleted or marked unread, for its list: whichever email its
+        // reader has up by then.
+        this.sched.after(this.between(100, 160), () => {
+          if (this.shown === 'reader') this.back();
+        });
+      });
+    }
+    this.touch(this.bar);
+  }
+
+  /**
+   * Gmail makes a change, told to by one of its own buttons: the mailbox
+   * has it at once, the rows follow, and its notice comes after that.
+   * False when the press was not taken.
+   */
+  private does(op: Op, ids: readonly ThreadId[]): boolean {
+    if (this.chance(this.quirks.dropped)) return false;
+    const changed = ids.filter((id) => {
+      const f = this.box.get(id);
+      return !!f && !isNoop(op, f);
+    });
+    for (const id of changed) this.box.set(id, applyOp(op, this.box.get(id)!));
+    this.did.push({ cmd: this.cmd, op, ids: changed });
+    this.rowsFollow(ids);
+    if (this.chance(this.quirks.noNotice)) return true;
+    const mine = ++this.changes;
+    const words = op.type === 'archive' ? 'Conversation archived.' : op.type === 'trash' ? 'Conversation moved to Trash.' : op.type === 'read' ? `Conversation marked as ${op.on ? 'read' : 'unread'}.` : 'Done.';
+    // Notices come in the order of the changes they are for.
+    this.noteAt = Math.max(this.sched.now + this.between(120, 1800), this.noteAt + 1);
+    this.sched.after(this.noteAt - this.sched.now, () => {
+      // Of two changes made within a moment, only the second may get its notice.
+      if (mine !== this.changes && this.chance(0.5)) return;
+      this.note(words, { op, ids: [...ids] });
+    });
+    return true;
+  }
+
+  /** The rows of these conversations show what Gmail did to them 0.05-0.3s later, where a list is on show then; the kept first page once it is on show again. */
+  private rowsFollow(ids: readonly ThreadId[]): void {
+    for (const id of ids) {
+      this.acted.add(id);
+      this.actedHome.add(id);
+    }
+    this.sched.after(this.between(50, 300), () => this.settleRows());
+  }
+
+  private settleRows(): void {
+    const v = this.list();
+    if (!v || this.refreshing) return;
+    const ids = v === this.home ? new Set([...this.acted, ...this.actedHome]) : this.acted;
+    if (ids.size) this.patch(v, [...ids]);
+    this.acted.clear();
+    if (v === this.home) this.actedHome.clear();
+  }
+
+  /**
+   * The rows of these conversations, in one list, brought up to date with
+   * what Gmail did to them itself: a row whose conversation left the inbox
+   * is taken out, the page is filled up at its end with the conversation
+   * that comes next, one that came back is put in as a new row where it
+   * belongs (and the row it pushed off the page's end goes), one that only
+   * changed is changed in place. The count moves by as much. Nothing else
+   * in the list changes: what happened elsewhere meanwhile is not Gmail's
+   * to know yet.
+   */
+  private patch(v: ListView, ids: readonly ThreadId[]): void {
+    const at = (id: ThreadId) => this.order.indexOf(id);
+    const body = () => v.el.querySelector('table.F tbody');
+    const size = this.paged() ? this.pageSize : Infinity;
+    const full = v.order.length >= size;
+    let total = v.total;
+    for (const id of ids) {
+      const f = this.box.get(id);
+      const tr = v.trs.get(id);
+      if (tr && !f?.inbox) {
+        tr.remove();
+        v.trs.delete(id);
+        v.said.delete(id);
+        v.order = v.order.filter((x) => x !== id);
+        total--;
+        if (this.behind.has(id)) this.behind.set(id, true);
+      } else if (tr && f && v.said.get(id) !== sig(f)) {
+        this.paint(tr, f);
+        v.said.set(id, sig(f));
+        this.behind.delete(id);
+      } else if (!tr && f?.inbox) {
+        total++;
+        // Where it belongs: before the first row that is older than it. After the last row only on a page with room left.
+        const next = v.order.find((x) => at(x) > at(id));
+        if (next === undefined && (full || v.page !== 1)) continue;
+        if (!body()) v.el.querySelector('.rows')!.innerHTML = '<table class="F cf zt" role="grid"><tbody></tbody></table>';
+        const row = this.doc.createElement('tr');
+        this.paint(row, f);
+        body()!.insertBefore(row, next === undefined ? null : v.trs.get(next)!);
+        v.trs.set(id, row);
+        v.said.set(id, sig(f));
+        v.order.splice(next === undefined ? v.order.length : v.order.indexOf(next), 0, id);
+        this.behind.delete(id);
+      }
+    }
+    // Over its size, the page loses its last rows; under it, it is filled up from the conversations that come next.
+    while (v.order.length > size) {
+      const last = v.order.pop()!;
+      v.trs.get(last)!.remove();
+      v.trs.delete(last);
+      v.said.delete(last);
+    }
+    if (full && v.order.length) {
+      const end = at(v.order[v.order.length - 1]!);
+      for (const id of this.order.slice(end + 1)) {
+        if (v.order.length >= size) break;
+        const f = this.box.get(id)!;
+        if (!f.inbox || v.trs.has(id)) continue;
+        const row = this.doc.createElement('tr');
+        this.paint(row, f);
+        body()!.append(row);
+        v.trs.set(id, row);
+        v.said.set(id, sig(f));
+        v.order.push(id);
+        this.behind.delete(id);
+      }
+    }
+    if (!v.order.length) v.el.querySelector('.rows')!.innerHTML = '<table class="cf TB"><tbody><tr class="TD"><td class="TC">No new mail!</td></tr></tbody></table>';
+    this.count(v, Math.max(total, 0), v.order.length);
+    this.touch(v.el);
+  }
+
+  /** Gmail's notice says `words`, in place of whatever it said. `undo`: with its Undo, for that change. It goes after some ten seconds. */
+  private note(words: string, undo: { op: Op; ids: ThreadId[] } | null): void {
+    const me = ++this.notes;
+    const vh = this.toast.querySelector('.vh')!;
+    vh.innerHTML = `<span class="aT"><span class="bAq">${esc(words)}</span></span>`;
+    this.offer = null;
+    if (undo) {
+      // Each offer is an element of its own.
+      const link = this.doc.createElement('span');
+      link.className = 'ag a8k';
+      link.id = 'link_undo';
+      link.setAttribute('role', 'link');
+      link.setAttribute('tabindex', '0');
+      link.textContent = 'Undo';
+      vh.firstElementChild!.append(link);
+      link.addEventListener('click', () => this.undoes(link));
+      this.offer = { ...undo, link };
+    }
+    this.set(this.toast, 'class', 'b8 UC bAp');
+    this.touch(this.toast);
+    this.sched.after(this.between(8000, 11000), () => me === this.notes && this.unnote());
+  }
+
+  /** The notice goes. What it said may stay in the page, out of sight. */
+  private unnote(): void {
+    this.notes++;
+    this.offer = null;
+    this.set(this.toast, 'class', 'b8 UC');
+    if (this.chance(0.5)) this.toast.querySelector('.vh')!.innerHTML = '';
+    this.touch(this.toast);
+  }
+
+  /** Gmail's Undo was pressed: the change it was offered for is taken back, for the conversations that change named. */
+  private undoes(link: HTMLElement): void {
+    const o = this.offer;
+    if (!o || o.link !== link || !this.toast.classList.contains('bAp') || this.chance(this.quirks.dropped)) return;
+    const op = inverse(o.op);
+    const changed = o.ids.filter((id) => {
+      const f = this.box.get(id);
+      return !!f && !isNoop(op, f);
+    });
+    for (const id of changed) this.box.set(id, applyOp(op, this.box.get(id)!));
+    this.did.push({ cmd: this.cmd, op, ids: changed });
+    // The notice says so at once, or a moment later: until then the old one is still up, and its Undo does nothing more.
+    this.offer = null;
+    const me = this.notes;
+    if (this.chance(0.5)) this.note('Action undone.', null);
+    else this.sched.after(this.between(20, 150), () => me === this.notes && this.note('Action undone.', null));
+    for (const id of o.ids) {
+      this.acted.add(id);
+      this.actedHome.add(id);
+    }
+    this.sched.after(this.between(50, 130), () => this.settleRows());
   }
 
   // ---- Refresh, and what comes by itself ----
@@ -807,6 +1082,8 @@ export class FakePage implements Truth {
     if (this.list() !== v || this.refreshing || this.chance(this.quirks.deaf)) return;
     this.refreshing = true;
     this.presses++;
+    // Refresh takes the notice that is up away, and its Undo with it.
+    if (this.toast.classList.contains('bAp')) this.unnote();
     const answer = this.between(400, 710);
     const rows = answer + this.between(100, 230);
     const hide = rows + this.between(75, 210);

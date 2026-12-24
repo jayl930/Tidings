@@ -50,6 +50,29 @@ describe('a command', () => {
     expect(cs.open()).toEqual([]);
   });
 
+  it("Gmail's notice that comes after a look had proven the change still counts: its Undo is for that change", () => {
+    const { m, cs } = setup();
+    cs.add(ARCHIVE, ['t1']);
+    const c = tell(cs);
+    // The row leaves Gmail's list before its notice is up.
+    cs.evidence(m.left(['t1'], m.tick()));
+    expect(c.state).toBe('done');
+    expect(c.heard).toBe(false);
+    cs.acked(c, false);
+    expect(c.heard).toBe(false);
+    cs.acked(c, true);
+    expect(c.heard).toBe(true);
+  });
+
+  it('a change that needed nothing from Gmail has no notice of Gmail to go by', () => {
+    const { m, cs, rows } = setup();
+    const c = cs.add(ARCHIVE, ['t1'])!;
+    m.observe(INBOX, m.tick(), rows.slice(1), true);
+    cs.skip(c);
+    cs.acked(c, true);
+    expect(c.heard).toBe(false);
+  });
+
   it('is done without Gmail when Gmail already has it that way', () => {
     const { m, cs, rows } = setup();
     const c = cs.add(ARCHIVE, ['t1'])!;

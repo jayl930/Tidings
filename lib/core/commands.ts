@@ -149,6 +149,9 @@ export class Commands {
 
   /** Gmail showed it did it. `undo`: with its notice, the one that carries Gmail's own Undo. */
   acked(c: Command, undo: boolean): void {
+    // The notice comes after the row has left Gmail's list, and a look at the list may have proven the change by
+    // then: Gmail's own Undo is for it all the same.
+    if (c.state === 'done' && c.told && undo) c.heard = true;
     if (c.state !== 'sent' && c.state !== 'checking') return;
     c.heard = undo;
     c.state = 'done';

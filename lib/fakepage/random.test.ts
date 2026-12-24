@@ -2,9 +2,10 @@
  * Random use against Gmail's page as the engine reads it: the same run and
  * the same rules as against the model (lib/sim/randomRun.ts), with the
  * engine, the runner, the core and our screen all in it, and the screen's
- * own rules on top (screenRules.ts). The engine reads and shows for now,
- * so the user moves about, reads, refreshes and wanders off in Gmail,
- * while mail comes in and changes elsewhere.
+ * own rules on top (screenRules.ts). The user moves about, reads,
+ * archives, marks read and unread, takes it back with z, refreshes and
+ * wanders off in Gmail, while mail comes in and changes elsewhere. (The
+ * changes the engine does not make yet are left out.)
  *
  * TIDINGS_PAGE_SEEDS=300 npx vitest run lib/fakepage runs more of them,
  * TIDINGS_FROM=301 the next ones. One run with its last steps:
@@ -33,7 +34,8 @@ const atInbox = (address: string): boolean => address === '' || address.startsWi
 
 /** Gmail's page with these habits, the engine reading it. */
 const page = (quirks: Quirks): Profile => ({
-  acts: false,
+  // What the engine does to mail so far: one conversation at a time, with Gmail's own buttons.
+  acts: ['archive', 'read'],
   // The list is back 0.1-0.4s after Gmail's Back button.
   backMs: 450,
   // The user can press Gmail's Back on an email our screen shows (Gmail's reader is on screen for that email
