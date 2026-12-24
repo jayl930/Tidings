@@ -6,6 +6,7 @@
 // - Every row of ours is drawn and as high as the next one, in sight or not: 40px on one line, 80px in the
 //   narrow list beside an email. The attachments show as a clip after the subject, not as chips. So the row
 //   the user is on is where it was when our list comes back from somewhere else in Gmail.
+// - In an unread conversation only the senders of the unread mail are in bold, as in Gmail's own row.
 // - The look is the one of the structure in use: the same sample rows put on that structure's page (the old
 //   stand-in, in a bundle) and into our list give the same values, in the light and in the dark colours and
 //   with the keys in the panel of bundles; the divider beside an email is the same line.
@@ -21,7 +22,8 @@ const N = 60;
 // Every third conversation has an attachment, every second one two labels, a few are unread.
 const MAILS = Array.from({ length: N }, (_, i) => {
   const n = N - i;
-  return mail(n, { unread: n % 7 === 0, attachment: n % 3 === 0, labels: n % 2 ? ['Newsletters', 'Work'] : [], labelColors: { Newsletters: '#ffd6e0', Work: '#b3efd3' } });
+  // (One of the unread ones has two senders: the mail of the first was read.)
+  return mail(n, { unread: n % 7 === 0, attachment: n % 3 === 0, labels: n % 2 ? ['Newsletters', 'Work'] : [], labelColors: { Newsletters: '#ffd6e0', Work: '#b3efd3' }, ...(n === 49 ? { senders: ['Sender 49', 'Another'] } : {}) });
 });
 const CHIPS = N / 3;
 const uniq = (list) => [...new Set(list)];
@@ -304,6 +306,8 @@ const BOTH = 'rgb(195, 215, 251)';
 let [first, second, third, unread] = await shown([59, 57, 55, 49]);
 check("the cursor's row has its tint, the others none; every row is round at its ends", [first.colour, second.colour, first.corners, second.corners], [CURSOR, CLEAR, '12px 12px', '12px 12px']);
 check('an unread row has a dot before its senders, a read one has none', [unread.dot, second.dot], [true, false]);
+const names = (sel) => page.evaluate((s) => [...document.querySelectorAll(s + ' .yW [email]')].map((el) => `${el.className} ${getComputedStyle(el).fontWeight}`), sel);
+check("in an unread conversation only the senders of the unread mail are in bold, as in Gmail's own row", await names(`#tidings-list [data-tidings-row="${idOf(49)}"]`), ['yP 400', 'zF 700']);
 check("in a label's bundle the rows do not show that label's own chip, only their others", [first.chips, second.chips], [['Work'], ['Work']]);
 // The row under the mouse.
 const at = await page.evaluate((id) => {

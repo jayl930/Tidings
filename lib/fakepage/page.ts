@@ -812,7 +812,9 @@ export class FakePage implements Truth {
         return `<div class="ar as"><div class="at" title="${esc(l)}" style="background-color: ${c}; border-color: ${c}"><div class="au" style="border-color:${c}"><div class="av" style="color: #666">${esc(l.split('/').pop()!)}</div></div></div></div>`;
       })
       .join('');
-    const senders = f.senders.map((s) => `<span class="${f.unread ? 'zF' : 'yP'}" email="${esc(s.toLowerCase().replace(/\s+/g, '.'))}@example.com" name="${esc(s)}">${esc(s)}</span>`).join(', ');
+    // In an unread conversation only the senders of unread mail are in bold: here, of several senders, the last one.
+    const bold = (i: number) => f.unread && i === f.senders.length - 1;
+    const senders = f.senders.map((s, i) => `<span class="${bold(i) ? 'zF' : 'yP'}" email="${esc(s.toLowerCase().replace(/\s+/g, '.'))}@example.com" name="${esc(s)}">${esc(s)}</span>`).join(', ');
     tr.innerHTML = `
       <td class="PF xY"></td>
       <td class="oZ-x3 xY"><div class="oZ-jc T-Jo J-J5-Ji" role="checkbox" aria-checked="false"></div></td>
