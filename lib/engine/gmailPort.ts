@@ -15,12 +15,6 @@
  * - Gmail's list stays on the inbox. An email opens by its id through the
  *   address ('inbox/<id>'), in full view, without any list being loaded;
  *   'inbox' brings the list back in 0.1-0.2s.
- * - Only the first page of the inbox is kept by Gmail, and it is not kept
- *   up to date: while an email or another page is on show it does not
- *   change at all, and a change made elsewhere did not reach it in half a
- *   minute. Gmail's own Refresh button brings it up to date in under a
- *   second, and its "Loading…" notice going away says when. So rows count
- *   as fresh only right after Refresh, or on a page just loaded.
  * - A further page ('inbox/p2') is loaded anew every time, 1-2s.
  * - Gmail's count of the inbox is not always right on a page just loaded:
  *   it is used to find out that something is missing, never as proof.
@@ -87,11 +81,14 @@
 import { inverse, verdict } from '../core/ops';
 import type { Port, PortEvent } from '../core/port';
 import { INBOX, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
-import { cleanHash, isList, isTicked, listButton, loadingNotice, mainView, notice, pageHash, pageOf, pagerOf, readerButton, readRows, refreshButton, rowButton, rowEls, showsLoading, systemNames, tickBox, undoLink, where, type ButtonAct, type Row, type Where } from './dom';
+import { cleanHash, isList, isTicked, listButton, loadingNotice, mainView, notice, pageHash, pageOf, pagerOf, readerButton, readRows, refreshButton, rowButton, rowEls, systemNames, tickBox, undoLink, where, type ButtonAct, type Row, type Where } from './dom';
 import type { Env } from './env';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { press, tap } from './press';
+import { refresh, type Fresh } from './refresh';
 import { longId } from './token';
+
+export { REFRESH_MS } from './refresh';
 
 /** How long Gmail gets to show an email asked for by its id (0.15-0.2s, 1.5s the first time) before it counts as not shown. */
 export const OPEN_MS = 10_000;
@@ -99,8 +96,6 @@ export const OPEN_MS = 10_000;
 export const BACK_MS = 5_000;
 /** How long it gets to load a further page of the inbox (1-2s). */
 export const PAGE_MS = 8_000;
-/** How long Refresh gets from the press until Gmail's "Loading…" is gone again (0.6-0.9s). */
-export const REFRESH_MS = 6_000;
 /** How long Gmail gets to be there at all, before a read of the inbox is given up. */
 export const START_MS = 30_000;
 /** While a request is with Gmail, it is looked at this often whatever else is noticed. */
@@ -125,14 +120,6 @@ export const TICK_MS = 2_000;
 export const UNTICK_LOOKS = 20;
 /** How many rows of conversations that left the inbox are kept, for the screen to show one that is brought back. */
 export const KEPT_LEFT = 200;
-
-/** A press of Gmail's Refresh on its way. */
-interface Fresh {
-  done: boolean;
-  /** Gmail did not come back in time: the rows are as they were. */
-  late: boolean;
-  stop(): void;
-}
 
 interface Scan {
   type: 'read';
@@ -908,55 +895,12 @@ export class GmailPort implements Port {
     // is on offer, the list is left as it is. And while Gmail has yet to answer a change: its notice is on its way.
     // (Pressed before the notice was up, Refresh left it alone the one time that was tried: not built on.)
     if (this.told.length || this.offer) return;
-    const fresh = this.refresh(w.view);
+    const fresh = refresh(this.env, w.view, this.settle);
     // Not there to be pressed right now: it stays wanted, and is pressed at a later look.
     if (!fresh) return;
     this.want = false;
     // The stamp is taken as Gmail is asked: what it is told from here on, these rows do not show.
     this.load = { stamp: this.tick(), fresh };
-  }
-
-  // ---- Refresh ----
-
-  /**
-   * Press Gmail's Refresh over the list, and know when the list is up to
-   * date: when Gmail's "Loading…" notice has gone away again after the
-   * press. None when Refresh is not there to be pressed, or the notice is
-   * not there to go by.
-   */
-  private refresh(view: HTMLElement): Fresh | null {
-    const button = refreshButton(view);
-    const notice = loadingNotice(this.env.doc);
-    if (!button || !notice) return null;
-    const stops: (() => void)[] = [];
-    const fresh: Fresh = {
-      done: false,
-      late: false,
-      stop: () => {
-        for (const s of stops.splice(0)) s();
-      },
-    };
-    const end = (late: boolean) => {
-      if (fresh.done) return;
-      fresh.stop();
-      fresh.done = true;
-      fresh.late = late;
-      this.settle();
-    };
-    // Gmail is loading something as it is: a press now would be ignored. Ours goes once that is over.
-    let pressed = !showsLoading(notice.getAttribute('class'));
-    stops.push(
-      this.env.attr(notice, 'class', (was) => {
-        // Only the notice going away counts: that it comes says nothing.
-        if (!showsLoading(was)) return;
-        if (pressed) return end(false);
-        pressed = true;
-        press(button);
-      }),
-      this.env.after(REFRESH_MS, () => end(true)),
-    );
-    if (pressed) press(button);
-    return fresh;
   }
 
   /** Our own Refresh came back: the first page is fresh, as of the stamp taken when it was pressed. */
@@ -1409,7 +1353,7 @@ export class GmailPort implements Port {
 
   private press(job: Scan, view: HTMLElement, phase: 'fresh' | 'last'): void {
     this.unlimit();
-    job.fresh = this.refresh(view);
+    job.fresh = refresh(this.env, view, this.settle);
     job.phase = phase;
     job.expect = 'inbox';
     if (job.fresh) return;
