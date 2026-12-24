@@ -1769,7 +1769,8 @@ describe('the keys', () => {
 
   it('that Gmail\'s list would act on stop at our list: Gmail\'s own list is not on show', () => {
     const w = up(box(3));
-    for (const k of ['z', 'm', '!', 's', 'g', 'I', '*', 'Delete', 'Backspace', 'Escape']) expect(key(w, k), k).toBe(false);
+    for (const k of ['z', 'm', '!', 'g', 'I', '*', 'Delete', 'Backspace', 'Escape']) expect(key(w, k), k).toBe(false);
+    expect(key(w, 'S', { shiftKey: true })).toBe(false);
     // Nothing changed for it.
     expect(shown(w)).toBe('3 2 1');
     expect(w.app.runner.idle()).toBe(true);
@@ -2628,6 +2629,160 @@ describe('the keys that delete', () => {
   });
 });
 
+describe('the key that stars', () => {
+  const STARRED = { starred: true };
+  /** The rows of ours that show a star, top to bottom, by their numbers. */
+  const stars = (w: AppWorld): string => ours(w).filter((r) => !r.querySelector('td.apU .T-KT')!.classList.contains('aXw')).map((r) => num(r.getAttribute(ROW))).join(' ');
+  /** The conversations that have a star in Gmail, newest first. */
+  const inGmail = (w: AppWorld): string => w.gmail.order.filter((id) => w.gmail.box.get(id)!.starred).map(num).join(' ');
+  const ticked = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('x7')).map((r) => num(r.getAttribute(ROW))).join(' ');
+
+  it("s puts a star on the cursor's row, once however long it is held, and takes it off again: our row shows it at once, Gmail's a moment later", () => {
+    const w = up(box(4));
+    key(w, 'j');
+    expect(key(w, 's', { held: 4 })).toBe(false);
+    expect([stars(w), inGmail(w), cursorAt(w)]).toEqual(['3', '', '3']);
+    w.sched.advance(3000);
+    expect([stars(w), inGmail(w), did(w), w.app.runner.idle()]).toEqual(['3', '3', 'star on 3', true]);
+    // (By the letter on the key, whichever language is being typed.)
+    expect(key(w, 'ㄴ', { code: 'KeyS' })).toBe(false);
+    expect([stars(w), inGmail(w), cursorAt(w)]).toEqual(['', '3', '3']);
+    w.sched.advance(3000);
+    expect([stars(w), inGmail(w), did(w), gaveUp(w)]).toEqual(['', '', 'star on 3, star off 3', []]);
+    expect([shown(w), stage(w), w.gmail.ticks(), w.gmail.outOfSight]).toEqual(['4 3 2 1', 'list', [], []]);
+    w.dispose();
+  });
+
+  it('s is about the ticked rows: a star for all of them while one has none, and none for any of them when each has one', () => {
+    const w = up([m(5), m(4, STARRED), m(3), m(2), m(1)]);
+    const three = (): void => {
+      for (const n of [5, 4, 3]) click(w, ours(w).find((r) => r.getAttribute(ROW) === t(n))!.querySelector('.oZ-jc')!);
+    };
+    three();
+    expect(ticked(w)).toBe('5 4 3');
+    expect(key(w, 's')).toBe(false);
+    expect([stars(w), ticked(w)]).toEqual(['5 4 3', '']);
+    w.sched.advance(3000);
+    // (The one that had a star is not clicked: that would take it off.)
+    expect([inGmail(w), did(w)]).toEqual(['5 4 3', 'star on 5, star on 3']);
+    three();
+    key(w, 's');
+    expect(stars(w)).toBe('');
+    w.sched.advance(5000);
+    expect([inGmail(w), w.gmail.ticks(), gaveUp(w), w.app.runner.idle()]).toEqual(['', [], [], true]);
+    w.dispose();
+  });
+
+  it('z takes it back, however soon: the star is off again, or on again', () => {
+    for (const had of [false, true]) {
+      for (const ms of [0, 50, 300, 1000, 5000]) {
+        const at = `${had ? 'off' : 'on'}, z after ${ms}ms`;
+        const w = up(box(3).map((f) => ({ ...f, starred: had })));
+        key(w, 's');
+        expect(stars(w), at).toBe(had ? '2 1' : '3');
+        w.sched.advance(ms);
+        expect(key(w, 'z'), at).toBe(false);
+        expect(stars(w), at).toBe(had ? '3 2 1' : '');
+        w.sched.advance(10_000);
+        expect([stars(w), inGmail(w), gaveUp(w), w.app.runner.idle()], at).toEqual([had ? '3 2 1' : '', had ? '3 2 1' : '', [], true]);
+        w.dispose();
+      }
+    }
+  });
+
+  it('s with an email up is about that email and never reaches Gmail, whose own keys may be on: the row shows it at once, and Gmail has it once the list is back', () => {
+    for (const split of [false, true]) {
+      const at = split ? 'split' : 'full';
+      const w = up(box(4), { split });
+      w.gmail.keys = true;
+      key(w, 'j');
+      key(w, 'Enter');
+      // Also while the email is still coming up.
+      expect([key(w, 's'), stars(w)], at).toEqual([false, '3']);
+      w.sched.advance(3000);
+      expect([stage(w), num(w.gmail.opened)], at).toEqual([split ? 'read-split' : 'read', '3']);
+      expect([key(w, 's'), stars(w)], at).toEqual([false, '']);
+      expect([key(w, 's'), stars(w), num(w.app.core.view.open)], at).toEqual([false, '3', '3']);
+      w.sched.advance(3000);
+      expect([did(w), num(w.gmail.opened), gaveUp(w)], at).toEqual(['', '3', []]);
+      key(w, 'u');
+      w.sched.advance(5000);
+      expect([did(w), inGmail(w), stars(w), w.gmail.outOfSight, gaveUp(w), w.app.runner.idle()], at).toEqual(['star on 3, star off 3, star on 3', '3', '3', [], [], true]);
+      w.dispose();
+    }
+  });
+
+  it("the key the engine presses for Gmail, to take off a star that a click would not, is not one of the user's: our own keys let it pass, and it is about the row it is meant for", () => {
+    const w = up(box(4).map((f) => ({ ...f, ...STARRED, star: 'blue-star' })));
+    w.gmail.keys = true;
+    w.gmail.kinds = 4;
+    key(w, 'j');
+    key(w, 's');
+    expect(stars(w)).toBe('4 2 1');
+    w.sched.advance(5000);
+    // (Had it been taken for the user's, the star would be on again, or off the row the cursor went to since.)
+    expect([did(w), inGmail(w), stars(w), gaveUp(w), w.app.runner.idle()]).toEqual(['star off 3', '4 2 1', '4 2 1', [], true]);
+    w.dispose();
+  });
+
+  it("a user who still holds s down as the engine presses that key for Gmail does not take it from it: Gmail hears all of the engine's key, and nothing of the user's", () => {
+    const w = up(box(3).map((f) => ({ ...f, ...STARRED, star: 'blue-star' })));
+    w.gmail.keys = true;
+    w.gmail.kinds = 4;
+    const heard: string[] = [];
+    for (const type of ['keydown', 'keypress', 'keyup']) doc(w).body.addEventListener(type, () => heard.push(type));
+    const user = (type: string, repeat = false): void => {
+      doc(w).body.dispatchEvent(new (doc(w).defaultView!.KeyboardEvent)(type, { key: 's', code: 'KeyS', repeat, bubbles: true, cancelable: true }) as unknown as Event);
+    };
+    user('keydown');
+    user('keypress');
+    for (let i = 0; i < 20; i++) {
+      w.sched.advance(30);
+      user('keydown', true);
+      user('keypress', true);
+    }
+    user('keyup');
+    w.sched.advance(3000);
+    expect([heard, did(w), inGmail(w), stars(w)]).toEqual([['keydown', 'keypress', 'keyup'], 'star off 3', '2 1', '2 1']);
+    w.dispose();
+  });
+
+  it('say so when Gmail does not do it: the star is as it was, and the notice names the change', () => {
+    for (const had of [false, true]) {
+      const w = up(box(3).map((f) => ({ ...f, starred: had })), { quirks: { dropped: 1 } });
+      key(w, 's');
+      expect(stars(w)).toBe(had ? '2 1' : '3');
+      w.sched.advance(12_000);
+      expect(stars(w)).toBe(had ? '3 2 1' : '');
+      expect(w.app.notice.told.map((n) => n.words)).toEqual([had ? "Couldn't unstar the conversation." : "Couldn't star the conversation."]);
+      w.dispose();
+    }
+  });
+
+  it('where Gmail has several kinds of star and its keys are off, one star that is to come off turns into another kind and is left at that: our row shows the one Gmail has, and the notice says so', () => {
+    const w = up(box(3).map((f) => ({ ...f, ...STARRED })));
+    w.gmail.kinds = 3;
+    const star = (): Element => ours(w)[0]!.querySelector('td.apU .T-KT')!;
+    key(w, 's');
+    expect([star().className, star().getAttribute('aria-label')]).toEqual(['aXw T-KT', 'Not starred']);
+    w.sched.advance(12_000);
+    expect(w.gmail.box.get(t(3))).toMatchObject({ starred: true, star: 'blue-star' });
+    expect([star().className, star().getAttribute('aria-label')]).toEqual(['T-KT xg', 'Starred with "blue-star"']);
+    expect(w.app.notice.told.map((n) => n.words)).toEqual(["Couldn't unstar the conversation."]);
+    w.dispose();
+  });
+
+  it('does nothing with the keys in the panel, nor with Shift, and Gmail does not get them either', () => {
+    const w = up(box(3));
+    expect(key(w, 'S', { shiftKey: true })).toBe(false);
+    key(w, 'ArrowLeft');
+    expect(key(w, 's')).toBe(false);
+    w.sched.advance(3000);
+    expect([did(w), stars(w), w.app.core.view.zone]).toEqual(['', '', 'panel']);
+    w.dispose();
+  });
+});
+
 describe('a key the user turned off', () => {
   it("does nothing in our list, and Gmail does not get it: what it did there would be done to a row nobody sees", () => {
     const w = up(box(4), { prefs: { keysOff: ['archiveRow'] } });
@@ -2991,19 +3146,46 @@ describe('the mouse', () => {
     w.dispose();
   });
 
-  it('ticks a row by its box, and leaves the star and the buttons over a row alone for now', () => {
+  it('ticks a row by its box, and leaves the buttons over a row alone for now', () => {
     const w = up(box(3));
     click(w, ours(w)[1]!.querySelector('.oZ-jc')!);
     expect(w.app.core.view.picked).toEqual([t(2)]);
     expect(ours(w)[1]!.classList.contains('x7')).toBe(true);
     expect(ours(w)[1]!.querySelector('.oZ-jc')!.getAttribute('aria-checked')).toBe('true');
-    click(w, ours(w)[1]!.querySelector('.T-KT')!);
     click(w, ours(w)[1]!.querySelector('li.brq')!);
     expect(w.app.core.view.open).toBeNull();
     expect(w.app.runner.idle()).toBe(true);
     // Gmail's own rows were never clicked.
     expect(w.gmail.rowEl(t(2))!.querySelector('.oZ-jc')!.getAttribute('aria-checked')).toBe('false');
     w.dispose();
+  });
+
+  it('on the star of a row puts one on that row, or takes it off, whatever is ticked, and opens nothing: the cursor and the other ticks stay', () => {
+    for (const split of [false, true]) {
+      const at = split ? 'split' : 'full';
+      const w = up(box(4), { split });
+      const star = (n: number): HTMLElement => ours(w).find((r) => r.getAttribute(ROW) === t(n))!.querySelector<HTMLElement>('td.apU .T-KT')!;
+      if (split) {
+        key(w, 'Enter');
+        w.sched.advance(3000);
+      }
+      click(w, ours(w)[3]!.querySelector('.oZ-jc')!);
+      const open = split ? '4' : '';
+      click(w, star(2));
+      expect([star(2).className, cursorAt(w), num(w.app.core.view.open), w.app.core.view.picked], at).toEqual(['T-KT T-KT-Jp', '4', open, [t(1)]]);
+      w.sched.advance(3000);
+      expect([stage(w), num(w.gmail.opened)], at).toEqual([split ? 'read-split' : 'list', open]);
+      if (split) {
+        key(w, 'u');
+        w.sched.advance(5000);
+      }
+      expect(did(w), at).toBe('star on 2');
+      click(w, star(2));
+      expect(star(2).className, at).toBe('aXw T-KT');
+      w.sched.advance(5000);
+      expect([did(w), star(2).getAttribute('aria-label'), w.gmail.ticks(), w.app.core.view.picked, w.app.runner.idle()], at).toEqual(['star on 2, star off 2', 'Not starred', [], [t(1)], true]);
+      w.dispose();
+    }
   });
 });
 

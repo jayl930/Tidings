@@ -78,6 +78,17 @@
  *   still ticked (`staysPut`: here until the list is loaded again).
  * - In the split layout a click on a row that opens its email takes all
  *   ticks off. Rows ticked with an email up stay ticked.
+ * And of stars (2026-12-23, 2026-12-24):
+ * - One click on the star of a row puts the yellow one on. The star itself
+ *   changes 0.07-0.3s later, what it is called up to 2.1s after that. There
+ *   is no notice, and so no Undo.
+ * - A click on a star that is on takes it off where the user has set Gmail
+ *   to use one kind of star. With several kinds set (`kinds`) it brings the
+ *   next kind, round and round, and never none.
+ * - Gmail's own keys are off unless the user turned them on (`keys`). With
+ *   them on, s puts a star on the row Gmail's cursor is on (or on the
+ *   ticked rows), and takes one of any kind off. The cursor, which shows
+ *   only then, comes to a row a moment after its box was clicked.
  *
  * Harsher than what was seen, on purpose, where nothing was measured: a
  * click on a tick box may not be taken (`unticked`), and the toolbar may
@@ -155,6 +166,8 @@ interface ListView {
   trs: Map<ThreadId, HTMLElement>;
   /** The conversations whose rows are ticked. */
   ticked: Set<ThreadId>;
+  /** The conversation whose row Gmail's cursor is on. Null: none has it, or Gmail's keys are off. */
+  cursor: ThreadId | null;
   /** The toolbar has yet to show the buttons for ticked rows. */
   late: boolean;
   /** Which of Mark as read and Mark as unread is on show, by its number. 0: both, as the toolbar was drawn. */
@@ -207,6 +220,11 @@ const ACTIONS =
   group([['8', 'ns', 'Move to'], ['', 'mw', 'Labels'], ['358', 'fake-automate', 'Automate']]);
 const MORE = group([['', 'nf', 'More']]);
 
+/** The kinds of star a user can set Gmail to use, in the order a click goes through them. Null: the plain yellow one. */
+const STARS = [null, 'blue-star', 'red-bang', 'green-check'] as const;
+/** What Gmail calls the star of a conversation. */
+const starName = (f: Facts): string => (f.starred ? (f.star ? `Starred with "${f.star}"` : 'Starred') : 'Not starred');
+
 const sig = (f: Facts): string => JSON.stringify([f.unread, f.starred, f.star ?? null, f.important, f.attachment, f.labels, f.labelColors, f.senders, f.subject]);
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 /** The change takes a conversation out of the inbox: its row leaves the list for it. */
@@ -234,12 +252,34 @@ export class FakePage implements Truth {
   share = { list: 39.4107, pane: 60.5893 };
   /** The address the page is signed in with, as its account button says once Gmail has drawn. Null: the page never says. */
   account: string | null = null;
+  /** Gmail's own keys are turned on in its settings. */
+  keys = false;
+  /** How many kinds of star the user has set Gmail to use. */
+  kinds = 1;
+  /** Gmail's cursor stays on a row whose box is unticked again. (Taken to be so, not looked up yet: a scene has it the other way.) */
+  cursorStays = true;
   /**
    * The command Gmail is being told right now: whoever asks the engine for
    * a change sets it, and what a press of a button then does to the
    * mailbox is written down under it (`did`).
    */
-  cmd = 0;
+  get cmd(): number {
+    return this.telling;
+  }
+  set cmd(n: number) {
+    this.telling = n;
+    this.asked = null;
+    this.starTaken = null;
+  }
+  private telling = 0;
+  /** The conversations that command is about, where whoever asked says so: it is made whole once each of them shows it. */
+  asked: readonly ThreadId[] | null = null;
+  /** Gmail takes the presses for a star of this asking, or none of them: a change to several is not made in part. Null: that is still to be seen. */
+  private starTaken: boolean | null = null;
+  /** What the star of a conversation is still called, a moment after it changed. */
+  private starCalled = new Map<ThreadId, string>();
+  /** The numbers of the events of the key that is being pressed. */
+  private strokes = '';
 
   private views: HTMLElement;
   private notice: HTMLElement;
@@ -332,6 +372,7 @@ export class FakePage implements Truth {
     this.notice = doc.querySelector<HTMLElement>('body > div.vY')!;
     this.bar = doc.querySelector<HTMLElement>('div.aeH')!;
     this.toast = doc.querySelector<HTMLElement>('div.b8.UC')!;
+    for (const type of ['keydown', 'keypress', 'keyup'] as const) doc.addEventListener(type, (e) => this.typed(e));
     this.env = {
       doc,
       hash: () => this.address,
@@ -741,7 +782,7 @@ export class FakePage implements Truth {
   private beside(e: Event): void {
     const at = e.target as Element | null;
     const tr = at?.closest?.('.Nr > .Nu.tf tr.zA');
-    if (!tr || at!.closest('li.bqX, [role="checkbox"]')) return;
+    if (!tr || at!.closest('li.bqX, [role="checkbox"], td.apU')) return;
     const f = this.box.get(tr.querySelector('[data-thread-id]')?.getAttribute('data-thread-id')?.slice(1) ?? '');
     const view = tr.closest<HTMLElement>('div.bGI');
     const pane = view?.querySelector('.Nr.Nm > .Nu.S3');
@@ -851,7 +892,7 @@ export class FakePage implements Truth {
   /** A page of the inbox, built anew: its rows are as the mailbox is now. */
   private build(page: number): ListView {
     const el = this.listEl();
-    const v: ListView = { el, page, order: [], trs: new Map(), ticked: new Set(), late: false, mark: 0, turn: 0, said: new Map(), at: this.tops, total: 0 };
+    const v: ListView = { el, page, order: [], trs: new Map(), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, said: new Map(), at: this.tops, total: 0 };
     // Gmail's buttons take the mouse going down and up on them; a click alone does nothing.
     const button = el.querySelector('[act="20"]')!;
     let down = false;
@@ -884,6 +925,15 @@ export class FakePage implements Truth {
       this.mark(v, id);
       this.bars(v, true);
       this.touch(v.el);
+      this.point(v, id);
+    });
+    // A click on a row's star.
+    el.addEventListener('click', (e) => {
+      const tr = (e.target as Element | null)?.closest?.('td.apU .T-KT')?.closest('tr.zA');
+      const id = tr ? [...v.trs].find(([, row]) => row === tr)?.[0] : undefined;
+      if (id === undefined) return;
+      if (this.list() === v) this.starClicked(id);
+      else this.outOfSight.push(`the star of ${id}`);
     });
     // The buttons a row carries take a click alone.
     el.addEventListener('click', (e) => {
@@ -975,6 +1025,7 @@ export class FakePage implements Truth {
   private mark(v: ListView, id: ThreadId): void {
     const on = v.ticked.has(id);
     const tr = v.trs.get(id);
+    tr?.classList.toggle('btb', id === v.cursor);
     tr?.classList.toggle('x7', on);
     const box = tr?.querySelector('.oZ-jc');
     box?.classList.toggle('T-Jo-Jp', on);
@@ -989,6 +1040,8 @@ export class FakePage implements Truth {
    */
   private bars(v: ListView, slow = false): void {
     for (const id of v.ticked) if (!v.trs.has(id)) v.ticked.delete(id);
+    // (A row drawn anew still has Gmail's cursor.)
+    if (v.cursor !== null) this.mark(v, v.cursor);
     const was = v.el.getAttribute('data-ticks') === 'some';
     const some = v.ticked.size > 0;
     // (Left as it is while nothing is ticked: a scene may have hidden Refresh itself.)
@@ -1059,11 +1112,7 @@ export class FakePage implements Truth {
   private paint(tr: HTMLElement, f: Facts): void {
     tr.className = `zA ${f.unread ? 'zE' : 'yO'}`;
     tr.setAttribute('role', 'row');
-    const star = f.starred
-      ? f.star
-        ? `<span class="T-KT xg" aria-label='Starred with "${esc(f.star)}"' role="button"></span>`
-        : '<span class="T-KT T-KT-Jp" aria-label="Starred" role="button"></span>'
-      : '<span class="aXw T-KT" aria-label="Not starred" role="button"></span>';
+    const star = `<span class="${f.starred ? (f.star ? 'T-KT xg' : 'T-KT T-KT-Jp') : 'aXw T-KT'}" aria-label="${esc(this.starCalled.get(f.id) ?? starName(f))}" role="button"></span>`;
     const chips = f.labels
       .map((l) => {
         const c = f.labelColors[l] ?? '#ddd';
@@ -1179,6 +1228,85 @@ export class FakePage implements Truth {
       this.signs.add(cmd);
     });
     return true;
+  }
+
+  // ---- stars, and Gmail's own keys ----
+
+  /** Gmail's cursor comes to a row whose box was clicked, a moment later. It shows only where Gmail's keys are on. */
+  private point(v: ListView, id: ThreadId): void {
+    if (!this.keys) return;
+    const go = (to: ThreadId | null): void => {
+      const was = v.cursor;
+      v.cursor = to;
+      for (const x of [was, to]) if (x !== null) this.mark(v, x);
+      this.touch(v.el);
+    };
+    if (!this.cursorStays && !v.ticked.has(id)) return go(null);
+    this.sched.after(this.between(10, 50), () => (this.cursorStays || v.ticked.has(id)) && go(v.trs.has(id) ? id : null));
+  }
+
+  /** Whether Gmail does what it is told of stars at this asking. (Where a scene says always, or never, it may say otherwise halfway.) */
+  private takesStars(): boolean {
+    const { dropped } = this.quirks;
+    if (dropped === 0 || dropped === 1) return !dropped;
+    return (this.starTaken ??= !this.chance(dropped));
+  }
+
+  /** The star a row shows is clicked. */
+  private starClicked(id: ThreadId): void {
+    const f = this.box.get(id);
+    if (!f) return;
+    const none = !!this.list()!.trs.get(id)!.querySelector('.T-KT.aXw');
+    if (none || this.kinds === 1) return this.stars(none, [id]);
+    // The next kind of star: it is starred as before.
+    if (!this.takesStars()) return;
+    this.called(f);
+    this.box.set(id, { ...f, starred: true, star: STARS[(STARS.indexOf((f.star ?? null) as null) + 1) % this.kinds]! });
+    this.rowsFollow([id]);
+  }
+
+  /**
+   * A key is pressed that nobody took before Gmail. It goes by the numbers
+   * of the key's events, each as the browser gives them.
+   */
+  private typed(e: KeyboardEvent): void {
+    this.strokes = e.type === 'keydown' ? `${e.keyCode}` : `${this.strokes} ${e.keyCode}`;
+    if (e.type !== 'keyup' || this.strokes !== '83 115 83' || !this.keys) return;
+    if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
+    const v = this.list();
+    if (!v) return void this.outOfSight.push('the key s');
+    const ids = v.ticked.size ? v.order.filter((id) => v.ticked.has(id)) : v.order.filter((id) => id === v.cursor);
+    if (ids.length) this.stars(ids.some((id) => !!v.trs.get(id)!.querySelector('.T-KT.aXw')), ids);
+  }
+
+  /** Gmail puts the yellow star on these conversations, or takes whatever star they have off: the rows show it a moment later, and nothing else says so. */
+  private stars(on: boolean, ids: readonly ThreadId[]): void {
+    if (!this.takesStars()) return;
+    const op: Op = { type: 'star', on };
+    const changed = ids.filter((id) => this.box.has(id) && !isNoop(op, this.box.get(id)!));
+    for (const id of changed) {
+      const f = this.box.get(id)!;
+      this.called(f);
+      this.box.set(id, applyOp(op, f));
+    }
+    this.did.push({ cmd: this.cmd, op, ids: changed });
+    if (!this.unseen.has(this.cmd)) this.unseen.set(this.cmd, { op, ids: new Set(this.asked ?? ids) });
+    this.rowsFollow(ids);
+  }
+
+  /** What a star is called follows the star itself late. `f`: the conversation as it was before its star changed. */
+  private called(f: Facts): void {
+    const was = this.starCalled.get(f.id) ?? starName(f);
+    this.starCalled.set(f.id, was);
+    this.sched.after(this.between(300, 2100), () => {
+      if (!this.starCalled.delete(f.id)) return;
+      const v = this.list();
+      const star = v?.trs.get(f.id)?.querySelector('.T-KT');
+      const now = this.box.get(f.id);
+      if (!v || !star || !now) return;
+      star.setAttribute('aria-label', starName(now));
+      this.touch(v.el);
+    });
   }
 
   /** The rows of these conversations show what Gmail did to them 0.05-0.3s later, where a list is on show then; the kept first page once it is on show again. */

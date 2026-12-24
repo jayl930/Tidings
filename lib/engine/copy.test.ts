@@ -102,6 +102,31 @@ describe("a copy of one of Gmail's rows", () => {
     expect(names()).toEqual(['zF', 'zF']);
   });
 
+  it('is made to say what the core says of its star, drawn and called as Gmail does it, before Gmail has', () => {
+    const doc = page(list(ROW));
+    const copy = copyRow(doc.querySelector<HTMLElement>('tr.zA')!);
+    const star = copy.querySelector('td.apU span')!;
+    const says = () => [star.className, star.getAttribute('aria-label'), star.getAttribute('title'), star.getAttribute('data-tooltip')];
+    patchRow(copy, facts({ starred: true }), { cursor: false, picked: false });
+    expect(says()).toEqual(['T-KT T-KT-Jp', 'Starred', 'Starred', 'Starred']);
+    patchRow(copy, facts({ starred: false }), { cursor: false, picked: false });
+    expect(says()).toEqual(['aXw T-KT', 'Not starred', 'Not starred', 'Not starred']);
+  });
+
+  it("keeps the kind of star Gmail's row had, which may be another than the yellow one, and has it back when a star that was taken off is put on again", () => {
+    const blue = `<span class="T-KT xg" aria-label='Starred with "blue-star"' role="button"></span>`;
+    const doc = page(list(ROW.replace(/<span id=":2e".*?<\/span>/, blue)));
+    const copy = copyRow(doc.querySelector<HTMLElement>('tr.zA')!);
+    const star = copy.querySelector('td.apU span')!;
+    const says = () => [star.className, star.getAttribute('aria-label'), star.hasAttribute('title')];
+    patchRow(copy, facts({ starred: true }), { cursor: true, picked: false });
+    expect(says()).toEqual(['T-KT xg', 'Starred with "blue-star"', false]);
+    patchRow(copy, facts({ starred: false }), { cursor: true, picked: false });
+    expect(says()).toEqual(['aXw T-KT', 'Not starred', false]);
+    patchRow(copy, facts({ starred: true }), { cursor: true, picked: false });
+    expect(says()).toEqual(['T-KT xg', 'Starred with "blue-star"', false]);
+  });
+
   it("carries our screen's marks the way Gmail marks its own rows: the cursor and the tick", () => {
     const doc = page(list(ROW));
     const copy = copyRow(doc.querySelector<HTMLElement>('tr.zA')!);

@@ -12,7 +12,9 @@
  *   not done again, and the key stays whose it was when it went down.
  * - What was taken going down is taken going up too, with what it types:
  *   Gmail hears all of a key or nothing of it.
+ * - A key the engine presses for Gmail is not the user's: it passes.
  */
+import { isOurs } from '../engine/press';
 import { entryOf, stops, type Hands, type KeyEntry, type KeyMode } from './keyTable';
 
 export type { Hands, KeyMode } from './keyTable';
@@ -68,6 +70,7 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
   };
 
   const down = (e: KeyboardEvent) => {
+    if (isOurs(e)) return;
     const m = mode();
     if (m === 'off' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || elsewhere(doc, e)) return;
     if (!act(m, keyOf(e), e.shiftKey, e.repeat)) return;
@@ -75,6 +78,7 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
     take(e);
   };
   const after = (e: KeyboardEvent) => {
+    if (isOurs(e)) return;
     if (!held.has(e.code)) return;
     if (e.type === 'keyup') held.delete(e.code);
     take(e);

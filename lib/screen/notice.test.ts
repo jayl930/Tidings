@@ -30,6 +30,10 @@ describe('the words', () => {
     expect(wordsFor(cmd({ type: 'trash' }, 3))).toBe("Couldn't delete 3 conversations.");
     expect(wordsFor(cmd({ type: 'read', on: true }, 3))).toBe("Couldn't mark 3 conversations as read.");
     expect(wordsFor(cmd({ type: 'read', on: false }, 2))).toBe("Couldn't mark 2 conversations as unread.");
+    expect(wordsFor(cmd({ type: 'star', on: true }))).toBe("Couldn't star the conversation.");
+    expect(wordsFor(cmd({ type: 'star', on: false }))).toBe("Couldn't unstar the conversation.");
+    expect(wordsFor(cmd({ type: 'star', on: true }, 4))).toBe("Couldn't star 4 conversations.");
+    expect(wordsFor(cmd({ type: 'star', on: false }, 2))).toBe("Couldn't unstar 2 conversations.");
   });
 
   it('say of a z that nothing was undone, whatever it was to take back and for however many', () => {
@@ -39,7 +43,7 @@ describe('the words', () => {
   });
 
   it('are the plain ones for every other change', () => {
-    for (const op of [{ type: 'inbox', from: 'trash' }, { type: 'star', on: true }, { type: 'star', on: false }, { type: 'label', label: 'A', on: true }, { type: 'label', label: 'A', on: false }] as Op[]) {
+    for (const op of [{ type: 'inbox', from: 'trash' }, { type: 'label', label: 'A', on: true }, { type: 'label', label: 'A', on: false }] as Op[]) {
       for (const n of [1, 3]) expect(wordsFor(cmd(op, n)), JSON.stringify(op)).toBe("Couldn't make the change.");
     }
   });

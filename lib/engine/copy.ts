@@ -11,6 +11,7 @@
  * its own, and nothing Gmail looks up by id lands on a copy.
  */
 import type { Facts } from '../core/types';
+import { starOf } from './dom';
 
 /** What our screen marks on a row, apart from what the conversation is. */
 export interface Marks {
@@ -261,20 +262,39 @@ export function isSplit(view: HTMLElement): boolean {
 /** The names of a row's senders. */
 const NAMES = '.yW [email]';
 
+/** How a star looks (its class) and what it is called (its label, and its tooltip where it has one). */
+interface Star {
+  cls: string;
+  words: [name: string, value: string][];
+}
+/** What a star is called: each of these that Gmail's star has. */
+const WORDS = ['aria-label', 'title', 'data-tooltip'];
+/** The class of a star that is on, as one click on Gmail's own puts it there, and of one that is off (live 2026-12-23). */
+const ON = 'T-KT T-KT-Jp';
+const OFF = 'aXw T-KT';
+
 /**
  * What Gmail's own row said when a copy was made of it: whether its
- * conversation was unread, and which of its senders' names were in bold.
- * In an unread conversation Gmail sets in bold only the senders of the
- * mail that is unread (zF), not the ones whose mail was read (yP): seen
- * live, 2026-12-24.
+ * conversation was unread, which of its senders' names were in bold, and
+ * its star. In an unread conversation Gmail sets in bold only the senders
+ * of the mail that is unread (zF), not the ones whose mail was read (yP):
+ * seen live, 2026-12-24.
  */
-const said = new WeakMap<HTMLElement, { unread: boolean; bold: boolean[] }>();
+const said = new WeakMap<HTMLElement, { unread: boolean; bold: boolean[]; starred: boolean; star: Star | null }>();
+
+const lookOf = (star: Element): Star => ({ cls: star.className, words: WORDS.flatMap((name) => (star.hasAttribute(name) ? [[name, star.getAttribute(name)!] as [string, string]] : [])) });
 
 /** A copy of one of Gmail's rows, for our own list. */
 export function copyRow(el: HTMLElement): HTMLElement {
   const copy = el.cloneNode(true) as HTMLElement;
   for (const e of [copy, ...copy.querySelectorAll('*')]) strip(e);
-  said.set(copy, { unread: copy.classList.contains('zE'), bold: [...copy.querySelectorAll(NAMES)].map((s) => s.classList.contains('zF')) });
+  const star = starOf(copy);
+  said.set(copy, {
+    unread: copy.classList.contains('zE'),
+    bold: [...copy.querySelectorAll(NAMES)].map((s) => s.classList.contains('zF')),
+    starred: !!star && !star.classList.contains('aXw'),
+    star: star && lookOf(star),
+  });
   return copy;
 }
 
@@ -288,6 +308,9 @@ export function copyRow(el: HTMLElement): HTMLElement {
  *   copy says what that row said, and every name when it is we who say
  *   "unread" (Gmail draws the row anew then, and the new copy has its
  *   names as Gmail set them).
+ * - the star: as Gmail's own row had it (it may be of another kind than the
+ *   yellow one) while the copy says what that row said, else the yellow
+ *   star, or none.
  * - the cursor: the row btb, its first cell PE.
  * - a tick: the row x7, its box T-Jo-Jp and aria-checked.
  */
@@ -303,6 +326,12 @@ export function patchRow(copy: HTMLElement, f: Facts, m: Marks): void {
     s.classList.toggle('yP', !bold);
   });
   copy.querySelector('td.xW span > span')?.classList.toggle('bq3', f.unread);
+  const star = starOf(copy);
+  if (star && was?.star) {
+    const same = f.starred === was.starred;
+    star.className = same ? was.star.cls : f.starred ? ON : OFF;
+    for (const [name, value] of was.star.words) star.setAttribute(name, same ? value : f.starred ? 'Starred' : 'Not starred');
+  }
   markRow(copy, m);
 }
 

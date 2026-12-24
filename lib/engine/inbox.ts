@@ -24,7 +24,7 @@
  *   (`returning`).
  */
 import { INBOX, type Facts, type ThreadId } from '../core/types';
-import { pagerOf, readRows, systemNames, type Row } from './dom';
+import { pagerOf, readRows, systemNames, wordsOf, type Row } from './dom';
 import type { Loop } from './loop';
 
 /** Gmail's count and its rows move a moment apart: a difference between them counts once it has stood this long. */
@@ -136,7 +136,7 @@ export class Inbox implements Pages, Asked {
   /** A number for each conversation's row, a new one each time it was seen drawn anew or saying something else. */
   private revs = new Map<ThreadId, number>();
   private drawn = 0;
-  /** The words of each row as they were last read: a row can say something else with nothing the core goes by changed (its preview, its date). */
+  /** The words of each row as they were last read: a row can say something else with nothing the core goes by changed (its preview, its date, what its star is called). */
   private words = new Map<ThreadId, string>();
   /** The conversations of the inbox, going by the last full read and what Gmail drew since. Null: not known. */
   private all: Set<ThreadId> | null = null;
@@ -206,7 +206,7 @@ export class Inbox implements Pages, Asked {
     const rows = readRows(view, systemNames(this.loop.env.doc));
     for (const r of rows) {
       const old = this.store.get(r.id);
-      const words = r.el.textContent ?? '';
+      const words = wordsOf(r.el);
       if (!old || old.el !== r.el || !same(old.facts, r.facts) || this.words.get(r.id) !== words) this.revs.set(r.id, ++this.drawn);
       this.words.set(r.id, words);
       this.store.set(r.id, r);

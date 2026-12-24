@@ -5,7 +5,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { accountOf, accountSlot, cleanHash, isList, isTicked, listButton, loadingNotice, mainView, pageHash, pageOf, pagerOf, readerButton, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, systemNames, tickBox, where } from './dom';
+import { accountOf, accountSlot, cleanHash, cursorRow, isList, isTicked, isYellow, listButton, loadingNotice, mainView, pageHash, pageOf, pagerOf, readerButton, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, systemNames, tickBox, where, wordsOf } from './dom';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -285,6 +285,42 @@ describe("Gmail's Delete", () => {
   it('is never the one that deletes for good, which stands in its place in the Trash view', () => {
     const doc = at(7, 17, 2);
     expect([listButton(mainView(doc)!, 'trash'), readerButton(doc, 'trash')]).toEqual([null, null]);
+  });
+});
+
+describe("a row's star", () => {
+  const NONE = '<span class="aXw T-KT" aria-label="Not starred" role="button"></span>';
+  const YELLOW = '<span class="T-KT T-KT-Jp" aria-label="Starred" role="button"></span>';
+  const OTHER = `<span class="T-KT xg" aria-label='Starred with "blue-star"' role="button"></span>`;
+
+  it('is told by its class: none, the plain yellow one, or one of the other kinds', () => {
+    const rows = rowEls(mainView(gmail(list([NONE, YELLOW, OTHER].map((star) => row({ star })).join(''))))!);
+    expect(rows.map((tr) => isYellow(starOf(tr)!))).toEqual([false, true, false]);
+    expect(rows.map((tr) => readRow(tr, new Set())!.facts.starred)).toEqual([false, true, true]);
+  });
+
+  it('is part of what a row says in words, by the name it has: that one follows the star itself late', () => {
+    const tr = one(gmail(list(row({ star: YELLOW.replace('"Starred"', '"Not starred"') }))));
+    const before = wordsOf(tr);
+    expect(before).toContain('Quarterly numbers');
+    starOf(tr)!.setAttribute('aria-label', 'Starred');
+    expect(wordsOf(tr)).not.toBe(before);
+    // A row with no star at all has its text.
+    starOf(tr)!.remove();
+    expect(starOf(tr)).toBeNull();
+    expect(wordsOf(tr)).toContain('Quarterly numbers');
+  });
+});
+
+describe("the row Gmail's cursor is on", () => {
+  it('is the one Gmail marks as such, and none where no row is marked, or more than one', () => {
+    const view = mainView(gmail(list(row() + row() + row())))!;
+    const rows = rowEls(view);
+    expect(cursorRow(view)).toBeNull();
+    rows[1]!.classList.add('btb');
+    expect(cursorRow(view)).toBe(rows[1]);
+    rows[2]!.classList.add('btb');
+    expect(cursorRow(view)).toBeNull();
   });
 });
 

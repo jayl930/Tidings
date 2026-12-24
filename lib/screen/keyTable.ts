@@ -45,6 +45,10 @@
  * - Shift+E and Shift+D do nothing, and Gmail does not get them: with Caps
  *   Lock on they arrive as a small letter, and Gmail archived the email
  *   that was up (live 2026-12-14, in the structure in use).
+ * - s puts a star on the same mail, and takes it off where all of it has
+ *   one. Gmail does not hear of this key either, not with an email up: the
+ *   core tells it like any other change. As in the structure in use no
+ *   option turns it off, and the panel has none.
  * - x ticks the cursor's row and unticks it again, wherever our list is on
  *   show with the keys. The cursor stays where it is. With an email up
  *   alone, or the keys in the panel, there is no row in sight that it could
@@ -80,6 +84,7 @@
  */
 import type { Core } from '../core/core';
 import type { Op } from '../core/types';
+import { targetsOf } from '../core/view';
 
 /** What the keys go by. */
 export type KeyMode =
@@ -185,6 +190,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['d', '#'], in: ['panel'], shift: 'any', what: 'nothing yet: deleting a whole bundle comes later', does: () => {} },
   { keys: ['i'], in: MAIL, shift: 'with', what: 'marks as read', does: (h) => change(h, { type: 'read', on: true }) },
   { keys: ['u'], in: MAIL, shift: 'with', what: 'marks as unread', does: (h) => change(h, { type: 'read', on: false }) },
+  { keys: ['s'], in: MAIL, what: 'puts a star on, or takes it off', does: (h) => star(h) },
   { keys: ['x'], in: ROWS, what: 'ticks the row, or unticks it', does: (h) => tick(h) },
   { keys: ['x'], in: ['panel', 'changing', 'reading'], what: 'nothing: no row is in sight for it', does: () => {} },
   { keys: ['z'], in: ['panel', ...MAIL], what: 'takes the last change back, if there is one', does: (h) => h.core.undo() !== null },
@@ -230,6 +236,13 @@ function arrow(h: Hands, by: 1 | -1): void {
 function tick(h: Hands): void {
   const id = h.core.view.cursor;
   if (id !== null) h.core.pick(id);
+}
+
+/** s: a star for all of the mail under the keys, or, where each of it has one already, for none of it. */
+function star(h: Hands): void {
+  const { core } = h;
+  const on = targetsOf(core.view, core.rows()).some((id) => !core.facts(id)?.starred);
+  change(h, { type: 'star', on });
 }
 
 /** Keys that type something and still go on to Gmail from our list: search, compose, compose in a tab of its own (once our d is turned off), Gmail's help, a page down. */

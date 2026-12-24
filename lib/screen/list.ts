@@ -87,7 +87,8 @@ export class List {
       if (!at || !id) return;
       const part = partOf(at);
       if (part === 'tick') this.core.pick(id);
-      // The star and the buttons that show over a row do nothing yet.
+      else if (part === 'star') this.core.actOn([id], { type: 'star', on: !this.core.facts(id)?.starred });
+      // The buttons that show over a row do nothing yet.
       else if (part === 'row') this.core.open(id);
     };
     body.addEventListener('click', onClick);
@@ -168,7 +169,7 @@ export class List {
       }
       const cursor = v.zone === 'list' && id === v.cursor;
       const picked = ticked.has(id);
-      const say = `${f.unread}|${cursor}|${picked}`;
+      const say = `${f.unread}|${f.starred}|${cursor}|${picked}`;
       if (e.said !== say) {
         patchRow(e.el, f, { cursor, picked });
         e.said = say;

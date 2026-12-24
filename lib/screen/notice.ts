@@ -57,6 +57,10 @@ export function wordsFor(c: Pick<Command, 'op' | 'ids' | 'undoes'>): string {
     const as = c.op.on ? 'read' : 'unread';
     return n === 1 ? `Couldn't mark as ${as}.` : `Couldn't mark ${n} conversations as ${as}.`;
   }
+  if (c.op.type === 'star') {
+    const verb = c.op.on ? 'star' : 'unstar';
+    return n === 1 ? `Couldn't ${verb} the conversation.` : `Couldn't ${verb} ${n} conversations.`;
+  }
   return "Couldn't make the change.";
 }
 

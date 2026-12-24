@@ -35,6 +35,8 @@ export const PART_MS = 2_000;
 export interface Shows {
   /** Gmail taking the conversation out of the inbox's list shows it. Left out: that shows nothing of this change. */
   gone?: true;
+  /** Gmail gives no notice for it, and so no Undo either: its rows alone show it. Nobody waits for one. */
+  quiet?: true;
 }
 
 /** A change Gmail was told of, until Gmail has answered or its time for that is up. */
@@ -106,7 +108,7 @@ export class Answers {
 
   /** The change whose notice, with Gmail's Undo for it, is still to come. There is one at most: the next is not told before (`acting`, in act/act.ts). */
   unheard(): Told | undefined {
-    return this.told.find((t) => !t.undone);
+    return this.told.find((t) => !t.undone && !t.shows.quiet);
   }
 
   /** Gmail's Undo as it is on offer at this look. None when it is not known whose it is. */
@@ -152,6 +154,8 @@ export class Answers {
       if (t.said || !(t.ids.every((id) => t.seen.has(id)) || (t === last && plain))) continue;
       t.said = true;
       this.loop.say({ type: 'acked', cmd: t.cmd, undo: false });
+      // (Nothing more is to come for it.)
+      if (t.shows.quiet) this.forget(t);
     }
   }
 
