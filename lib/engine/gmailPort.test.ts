@@ -1553,6 +1553,89 @@ describe('a change', () => {
     expect(lagged).toBeGreaterThan(0);
   });
 
+  it.each([
+    ['in the middle of the list', 2],
+    ['at its end', 1],
+  ])('taken back while an email was up that came on show in the very moment the row left the list: when the email is closed, the row missing there for a moment more is not the conversation leaving (a row %s)', (_where, n) => {
+    /** Conversation `n` is archived, and `wait` ms later an email is asked for that comes up within a moment. */
+    const archived = (seed: number, wait: number | null) => {
+      const b = bare(box(4), { seed });
+      b.readAll();
+      b.engine.open(t(3));
+      b.sched.drain();
+      b.engine.close();
+      b.sched.drain();
+      b.more();
+      act(b, 7, ARCHIVE, n);
+      b.sched.advance(1);
+      const from = b.sched.now;
+      if (wait === null) return { b, from };
+      b.sched.advance(wait);
+      b.engine.open(t(3));
+      return { b, from };
+    };
+    /** How long it takes until `is` holds, to the millisecond. */
+    const time = ({ b, from }: ReturnType<typeof archived>, is: (b: ReturnType<typeof bare>) => boolean): number => {
+      while (!is(b)) b.sched.advance(1);
+      const ms = b.sched.now - from;
+      b.end();
+      return ms;
+    };
+    let lagged = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      // The same seed takes the same times: the email is asked for so that both come together.
+      const leaves = time(archived(seed, null), (b) => !b.gmail.rowEl(t(n)));
+      const comes = time(archived(seed, 0), (b) => b.gmail.opened === t(3));
+      if (comes > leaves) continue;
+      const { b } = archived(seed, leaves - comes);
+      b.until(() => b.gmail.opened === t(3));
+      expect(b.gmail.rowEl(t(n)), `seed ${seed}`).toBeUndefined();
+      b.until(() => b.said.some((ev) => ev.type === 'acked' && ev.cmd === 7 && ev.undo));
+      // The engine never saw the list without the row.
+      expect(b.more().filter((x) => x.startsWith('page')), `seed ${seed}`).toEqual([]);
+      b.gmail.cmd = 8;
+      b.engine.undo(8, 7);
+      b.hears('told 8');
+      b.sched.advance(500);
+      b.engine.close();
+      b.hears('answer opened none');
+      if (!b.gmail.rowEl(t(n))) lagged++;
+      b.until(() => b.said.slice(-3).some((ev) => short(ev) === `news: ${n}`));
+      expect(b.more().filter((x) => x.startsWith('gone')), `seed ${seed}`).toEqual([]);
+      // Once it is back, it is told as gone as ever when it is archived somewhere else, also before the list is loaded afresh.
+      const presses = b.gmail.presses;
+      b.gmail.elsewhere(t(n), ARCHIVE);
+      b.gmail.catchUp();
+      b.hears(`gone: ${n}`, 1000);
+      expect(b.gmail.presses, `seed ${seed}`).toBe(presses);
+      b.end();
+    }
+    // (In some of the runs the list was behind when it came back on show.)
+    expect(lagged).toBeGreaterThan(0);
+  });
+
+  it('taken back before its row had left the list, and then made again: the row leaving now is the conversation leaving', () => {
+    let stood = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const b = bare(box(4), { seed });
+      b.readAll();
+      act(b, 7, ARCHIVE, 2);
+      b.until(() => b.said.some((ev) => ev.type === 'acked' && ev.cmd === 7 && ev.undo));
+      if (b.gmail.rowEl(t(2)) && !b.log().includes('gone: 2')) {
+        stood++;
+        b.gmail.cmd = 8;
+        b.engine.undo(8, 7);
+        b.sched.advance(500);
+        expect(b.gmail.rowEl(t(2)), `seed ${seed}`).toBeDefined();
+        b.more();
+        act(b, 9, ARCHIVE, 2);
+        b.hears('gone: 2', 1000);
+      }
+      b.end();
+    }
+    expect(stood).toBeGreaterThan(0);
+  });
+
   it("whose Undo Gmail did not take, while the row of the email archived in the reader still stands in the list Gmail kept: that row is not the conversation being back", () => {
     let stood = 0;
     for (let seed = 1; seed <= 40; seed++) {

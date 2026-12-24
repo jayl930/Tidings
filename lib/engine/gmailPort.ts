@@ -64,6 +64,11 @@
  *   in the kept list as before, ticked, though the notice said they were
  *   archived (live 2026-12-24): the notice is what counts, such a row tells
  *   nothing (`behind`), and its tick is taken off.
+ * - Taken back with Gmail's Undo while its reader is up, a conversation is
+ *   not put back into the kept list until that is on show again: it was
+ *   still missing 5s later, and there 163ms after the reader was closed
+ *   (live 2026-12-24). That it is missing until then is no news
+ *   (`returning`).
  * - While Gmail's reader is up, a click on a row's own button in the list
  *   Gmail keeps does nothing (live 2026-12-24). Rows are ticked, and their
  *   buttons pressed, only in the list that is on show (`acting`).
@@ -354,6 +359,15 @@ export class GmailPort implements Port {
    * out, drawn it anew, or loaded the list afresh.
    */
   private behind = new Map<ThreadId, HTMLElement>();
+  /**
+   * Conversations Gmail was told to bring back into the inbox, whose row it
+   * has not been seen to put back since. The list may have been read last
+   * before their rows left it (Gmail's reader came up at that moment), so
+   * that they are first missed long after the Undo: that is the change that
+   * was taken back, not the conversation leaving. That such a row is missing
+   * tells nothing until Gmail has drawn it anew or loaded the list afresh.
+   */
+  private returning = new Set<ThreadId>();
   /** Conversations whose row in Gmail's list may carry a tick of our making, now or once an Undo brings it back. */
   private owed = new Set<ThreadId>();
   /** Such a tick stands and is to go: how many looks in a row it was taken off without Gmail taking the click. 0: none does. */
@@ -414,6 +428,7 @@ export class GmailPort implements Port {
     this.parting = null;
     this.offer = null;
     this.behind.clear();
+    this.returning.clear();
     this.hideNotice();
     this.stood?.stop();
     this.stood = null;
@@ -728,11 +743,13 @@ export class GmailPort implements Port {
     }
     // (Which of the rows that left the page's end were taken out is for `left` to say.)
     const d = diff(home.rows, rows);
-    const gone = this.left(view, rows, whole, d);
+    const missed = (id: ThreadId): boolean => !this.returning.has(id);
+    const gone = this.left(view, rows, whole, { gone: d.gone.filter(missed), lost: d.lost.filter(missed) });
     // A row that still stands as it stood when Gmail was told to take its conversation out is not news, whatever it says.
     const here = new Map(rows.map((r) => [r.id, r.el]));
     for (const [id, el] of this.behind) if (here.get(id) !== el) this.behind.delete(id);
     const news = d.news.filter((r) => !this.behind.has(r.id));
+    for (const r of news) this.returning.delete(r.id);
     this.witness(news, gone);
     if (d.changed || (whole && !home.whole)) {
       this.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(rows), complete: whole });
@@ -952,6 +969,7 @@ export class GmailPort implements Port {
     this.broken = this.blocked = false;
     // Loaded afresh: every row is as Gmail has it.
     this.behind.clear();
+    this.returning.clear();
     this.say({ type: 'rows', list: INBOX, stamp, rows: facts(this.home.rows), complete: this.home.whole, asked: false });
   }
 
@@ -1078,7 +1096,7 @@ export class GmailPort implements Port {
     const b = row && rowButton(row.el, button);
     if (!b) return refuse();
     tap(b);
-    if (job.op.type === 'archive') this.behind.set(id, row.el);
+    if (job.op.type === 'archive') this.takenOut([row]);
     this.tell(job.cmd, job.op, job.ids, false);
   }
 
@@ -1118,8 +1136,16 @@ export class GmailPort implements Port {
       return;
     }
     press(b);
-    if (job.op.type === 'archive') for (const r of now) this.behind.set(r.id, r.el);
+    if (job.op.type === 'archive') this.takenOut(now);
     this.tell(job.cmd, job.op, job.ids, false);
+  }
+
+  /** Gmail was told to archive these rows of the list on show. They stand there now: when they are missing from here on, they left for this. */
+  private takenOut(rows: readonly Row[]): void {
+    for (const r of rows) {
+      this.behind.set(r.id, r.el);
+      this.returning.delete(r.id);
+    }
   }
 
   private untick(el: HTMLElement): void {
@@ -1198,9 +1224,14 @@ export class GmailPort implements Port {
     this.told.push(t);
     // Gmail's Undo is for the last thing it was told: the offer that was known is no longer one to press.
     this.offer = null;
-    // A conversation Gmail is told to bring back is no longer one that left with no telling why: its row may be
+    // A conversation Gmail is told to bring back is no longer one that left with no telling why, and its row may be
     // missing from a list that is behind for a moment more.
-    if (op.type === 'inbox') for (const id of t.ids) this.unsure.delete(id);
+    if (op.type === 'inbox') {
+      for (const id of t.ids) {
+        this.unsure.delete(id);
+        this.returning.add(id);
+      }
+    }
     this.over({ type: 'told', cmd });
     return t;
   }
@@ -1331,6 +1362,7 @@ export class GmailPort implements Port {
           this.home.stamp = job.stamp;
           this.broken = this.blocked = false;
           this.behind.clear();
+          this.returning.clear();
         } else if (job.phase === 'fresh') {
           // Gmail did not come back from Refresh: nothing on show is known to be fresh. Once more in a while.
           this.retryLater();
