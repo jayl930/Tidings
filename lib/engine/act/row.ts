@@ -16,8 +16,8 @@ import { refused, type Way } from './way';
 export const byRow =
   (button: ButtonAct): Way =>
   (job, view, change, { loop, inbox, ticks, answers }) => {
-    // Ticks of a change before that Gmail does not take off (`tidy` tries at every look): rather not made at all than
-    // made to those rows too.
+    // Ticks of a change before that Gmail does not take off (`tidy`, in ticks.ts, tries at every look): rather not
+    // made at all than made to those rows too.
     if (ticks.standing(view)) {
       if (ticks.stuck()) loop.over(refused(job));
       return;

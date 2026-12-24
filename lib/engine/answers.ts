@@ -97,7 +97,7 @@ export class Answers {
     return t;
   }
 
-  /** The change whose notice, with Gmail's Undo for it, is still to come. There is one at most: the next is not told before (`acting`). */
+  /** The change whose notice, with Gmail's Undo for it, is still to come. There is one at most: the next is not told before (`acting`, in act/act.ts). */
   unheard(): Told | undefined {
     return this.told.find((t) => !t.undone);
   }
