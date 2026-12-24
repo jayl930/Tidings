@@ -41,6 +41,8 @@ const short = (ev: PortEvent): string => {
       return `gone: ${nums(ev.ids)}`;
     case 'opened':
       return `${ev.asked ? 'answer ' : ''}opened ${ev.id === null ? 'none' : nums([ev.id])}`;
+    case 'peeked':
+      return `peeked ${nums([ev.id])}`;
     case 'left':
     case 'stale':
       return ev.type;
@@ -2656,6 +2658,21 @@ describe('the engine', () => {
     expect(b.engine.near([t(7)])).toBe(true);
     expect(b.engine.near([t(8)])).toBe(false);
     expect(b.engine.near([t(7), t(8)])).toBe(false);
+    b.end();
+  });
+
+  it('says which conversations are rows of the page Gmail keeps, while its reader is up too: not one it was told to take out', () => {
+    const b = bare(box(8), { page: 3 });
+    b.readAll();
+    const some = [t(8), t(6), t(5)];
+    expect(b.engine.kept(some)).toEqual([t(8), t(6)]);
+    b.engine.open(t(8));
+    b.sched.drain();
+    expect(b.engine.near([t(6)])).toBe(false);
+    expect(b.engine.kept(some)).toEqual([t(8), t(6)]);
+    b.engine.act(1, { type: 'archive' }, [t(8)], 9);
+    b.hears('told 1');
+    expect(b.engine.kept(some)).toEqual([t(6)]);
     b.end();
   });
 

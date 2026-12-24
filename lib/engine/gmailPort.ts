@@ -330,6 +330,12 @@ export class GmailPort implements Port {
     return list.every((id) => here.has(id));
   }
 
+  kept(list: readonly ThreadId[]): ThreadId[] {
+    // (Not a row Gmail was told to take out: that is about to go.)
+    const rows = new Set(ids(this.inbox.home?.rows ?? []));
+    return list.filter((id) => rows.has(id) && !this.inbox.isBehind(id));
+  }
+
   act(cmd: number, op: Op, list: readonly ThreadId[], _stamp: number): void {
     this.take({ type: 'act', cmd, op, ids: [...list], sent: false, ticking: false });
     this.limit(START_MS);

@@ -18,7 +18,7 @@ const t = (n: number): ThreadId => 'thread-f:' + n;
 const box = (n: number, more: Partial<Facts> = {}): Facts[] => Array.from({ length: n }, (_, i) => mail(t(n - i), [], more));
 
 const ARCHIVE: Op = { type: 'archive' };
-const cmd = (op: Op, n = 1, more: Partial<Command> = {}): Command => ({ id: 1, op, ids: Array.from({ length: n }, (_, i) => t(i + 1)), state: 'failed', given: 0, tries: 2, told: true, heard: true, asked: [], proven: [], ...more });
+const cmd = (op: Op, n = 1, more: Partial<Command> = {}): Command => ({ id: 1, op, ids: Array.from({ length: n }, (_, i) => t(i + 1)), state: 'failed', given: 0, tries: 2, told: true, heard: true, asked: [], later: [], proven: [], ...more });
 
 describe('the words', () => {
   it('name the change that could not be made, for one conversation and for several', () => {

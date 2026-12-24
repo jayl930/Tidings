@@ -8,9 +8,20 @@ const TRASH: Op = { type: 'trash' };
 const A = labelView('A');
 const five = () => [mail('t1', ['A']), mail('t2', ['A']), mail('t3'), mail('t4', ['A']), mail('t5')];
 
+/** No key gave this command: it makes mail unread again that was opened behind our list. (The tests of 'opened behind our list' are about those; everywhere else they are left out.) */
+const mends = (w: World, cmd: number) => !!w.core.commands.get(cmd)?.mends;
 /** The requests of one kind made since `from`. */
-const made = <T extends Call['type']>(w: World, type: T, from = 0) => w.calls.slice(from).filter((c): c is Extract<Call, { type: T }> => c.type === type);
+const made = <T extends Call['type']>(w: World, type: T, from = 0) => w.calls.slice(from).filter((c): c is Extract<Call, { type: T }> => c.type === type && !(c.type === 'act' && mends(w, c.cmd)));
+/** What Gmail changed at the user's word. */
+const did = (w: World) => w.gmail.did.filter((d) => !mends(w, d.cmd));
 const inboxOf = (w: World) => w.gmail.query(INBOX).map((f) => f.id);
+/** Time passes until that is so. */
+const until = (w: World, so: () => boolean) => {
+  for (let n = 0; !so(); n++) {
+    if (n > 3000) throw new Error('that never came to be');
+    w.sched.advance(10);
+  }
+};
 
 describe('start', () => {
   it('reads the inbox once and shows it', () => {
@@ -100,21 +111,23 @@ describe('archive', () => {
     expect(w.gmail.near(['t5'])).toBe(false);
     w.core.act(ARCHIVE);
     w.sched.drain();
-    expect(w.gmail.did).toEqual([{ cmd: 1, op: ARCHIVE, ids: ['t5'] }]);
+    expect(did(w)).toEqual([{ cmd: 1, op: ARCHIVE, ids: ['t5'] }]);
     expect(w.core.rows('nolabel')).toEqual(['t3']);
     expect(w.runner.idle()).toBe(true);
   });
 
-  it('ticked rows from several pages of the inbox go as one command', () => {
+  it('ticked rows from several pages of the inbox are one command: the rows Gmail has at hand go together, each of the others by itself', () => {
     const w = started(five(), { page: 2 });
     w.core.pick('t1');
+    w.core.pick('t2');
     w.core.pick('t4');
     w.core.pick('t5');
     const c = w.core.act(ARCHIVE)!;
+    expect(w.core.rows()).toEqual(['t3']);
     w.sched.drain();
-    expect(w.gmail.did).toEqual([{ cmd: 1, op: ARCHIVE, ids: ['t1', 't4', 't5'] }]);
+    expect(did(w)).toEqual([['t1', 't2'], ['t4'], ['t5']].map((ids) => ({ cmd: 1, op: ARCHIVE, ids })));
     expect(c.state).toBe('done');
-    expect(inboxOf(w)).toEqual(['t2', 't3']);
+    expect(inboxOf(w)).toEqual(['t3']);
   });
 });
 
@@ -175,7 +188,7 @@ describe('z', () => {
     w.sched.drain();
     expect(made(w, 'undo')).toEqual([{ type: 'undo', cmd: back.id, of: c.id }]);
     expect(made(w, 'act').map((x) => x.op)).toEqual([ARCHIVE, BACK]);
-    expect(w.gmail.did.map((d) => d.op.type)).toEqual(['archive', 'inbox']);
+    expect(did(w).map((d) => d.op.type)).toEqual(['archive', 'inbox']);
     expect(inboxOf(w)).toEqual(['t1', 't2', 't3', 't4', 't5']);
     expect(w.runner.idle()).toBe(true);
   });
@@ -642,6 +655,118 @@ describe('reading', () => {
     w.runner.refresh();
     w.sched.drain();
     expect(w.core.facts('t2')!.unread).toBe(true);
+  });
+});
+
+describe('opened behind our list', () => {
+  /** Two rows to a page: t1 and t2 are at hand, and all others are found by their ids. */
+  const paged = (more = {}) => started(five(), { page: 2, ...more });
+  const told = (w: World) => made(w, 'act').map((c) => c.ids);
+
+  it('a change to several goes one conversation at a time, and z in the middle of it ends it there', () => {
+    const w = paged();
+    for (const id of ['t3', 't4', 't5']) w.core.pick(id);
+    const c = w.core.act(ARCHIVE)!;
+    expect(told(w)).toEqual([['t3']]);
+    w.core.undo();
+    w.sched.drain();
+    expect(told(w)).toEqual([['t3'], ['t3']]);
+    expect(c.ids).toEqual(['t3']);
+    expect(inboxOf(w)).toEqual(['t1', 't2', 't3', 't4', 't5']);
+    expect(w.core.rows()).toEqual(['t1', 't2', 't3', 't4', 't5']);
+  });
+
+  it('an email asked for meanwhile waits for the one under way, and goes before the others', () => {
+    const w = paged();
+    for (const id of ['t3', 't4', 't5']) w.core.pick(id);
+    w.core.act(ARCHIVE);
+    w.core.open('t1');
+    until(w, () => w.gmail.opened === 't1');
+    expect(told(w)).toEqual([['t3']]);
+    // While it is being read nothing goes by id.
+    w.sched.advance(20_000);
+    expect(told(w)).toEqual([['t3']]);
+    w.core.close();
+    w.sched.drain();
+    expect(told(w)).toEqual([['t3'], ['t4'], ['t5']]);
+    expect(inboxOf(w)).toEqual(['t1', 't2']);
+  });
+
+  it('both keys pressed while Gmail is busy: the email that was asked for goes before a change by id to other mail, and before mail is made unread again', () => {
+    for (const which of ['t4', 't5']) {
+      for (let seed = 1; seed <= 10; seed++) {
+        const w = started(five().map((f) => ({ ...f, unread: true })), { page: 2, seed });
+        if (which === 't4') {
+          // Archived by its id, and so read in Gmail: it is to be made unread again.
+          w.core.pick('t4');
+          w.core.act(ARCHIVE);
+          until(w, () => !w.gmail.box.get('t4')!.unread);
+        }
+        w.runner.refresh();
+        if (which === 't5') {
+          w.core.pick('t5');
+          w.core.act(ARCHIVE);
+        }
+        w.core.open('t1');
+        const from = w.calls.length;
+        until(w, () => w.gmail.opened === 't1');
+        expect(w.calls.slice(from).map((c) => c.type)).toEqual(['open']);
+        w.core.close();
+        w.sched.drain();
+        expect(w.gmail.box.get(which)).toMatchObject({ inbox: false, unread: true });
+      }
+    }
+  });
+
+  it('a change to the very email that is asked for goes first: up in the reader it could not be made any more', () => {
+    const w = paged();
+    // Archived, and its Undo is gone by the time z is pressed: it can only be brought back by its id.
+    w.core.act(ARCHIVE);
+    w.sched.drain();
+    w.sched.advance(8000);
+    const from = w.calls.length;
+    // Gmail is busy when both keys are pressed.
+    w.runner.refresh();
+    w.core.undo();
+    w.core.open('t1');
+    until(w, () => w.gmail.opened === 't1');
+    expect(w.calls.slice(from).map((c) => c.type)).toEqual(['read', 'undo', 'act', 'open']);
+    expect(w.gmail.box.get('t1')!.inbox).toBe(true);
+    expect(w.core.view.open).toBe('t1');
+  });
+
+  it('mail that was unread shows unread at every moment, and is unread in Gmail in the end', () => {
+    const rows = five().map((f) => ({ ...f, unread: f.id !== 't5' }));
+    const w = started(rows, { page: 2 });
+    w.core.watch(() => expect(['t3', 't4', 't5'].map((id) => w.core.facts(id)!.unread)).toEqual([true, true, false]));
+    for (const id of ['t3', 't4', 't5']) w.core.pick(id);
+    w.core.act({ type: 'label', label: 'B', on: true });
+    w.sched.drain();
+    expect(['t3', 't4', 't5'].map((id) => [w.gmail.box.get(id)!.unread, w.gmail.box.get(id)!.labels.includes('B')])).toEqual([[true, true], [true, true], [false, true]]);
+    expect(w.core.failures()).toEqual([]);
+  });
+
+  it('mail the user has read since stays read', () => {
+    const w = started(five().map((f) => ({ ...f, unread: true })), { page: 2 });
+    w.core.pick('t4');
+    w.core.act({ type: 'label', label: 'B', on: true });
+    w.core.open('t4');
+    until(w, () => w.gmail.opened === 't4');
+    w.sched.advance(5000);
+    w.core.close();
+    w.sched.drain();
+    expect(w.gmail.box.get('t4')).toMatchObject({ unread: false, labels: ['A', 'B'] });
+    expect(w.core.facts('t4')!.unread).toBe(false);
+  });
+
+  it('a look that does not come up is made once more before a change is taken for not made', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const w = started(five(), { seed, habits: { noNotice: 1, keptRow: 1, refused: 0.3 } });
+      w.core.act(TRASH);
+      w.sched.drain();
+      const looks = made(w, 'read').filter((c) => c.list === byId(['t1'])).length;
+      if (w.gmail.did.length) expect(w.core.failures(), `seed ${seed}, ${looks} looks`).toEqual([]);
+    }
   });
 });
 

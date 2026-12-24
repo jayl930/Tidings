@@ -136,7 +136,9 @@ function dueOf(w: PageWorld): Due {
       if (c.state !== 'failed' && c.state !== 'done' && c.state !== 'cancelled') continue;
       over.add(id);
       // (One the user took back meanwhile is nothing to tell.)
-      if (c.state === 'failed' && c.undoneBy === undefined) Object.assign(due, { words: wordsFor(c), at: w.sched.now, gmails: null, fresh: true });
+      // (Given up for a part of its conversations, it is that part the user hears of.)
+      const rest = c.state === 'failed' ? c.ids : (c.missed ?? []);
+      if (rest.length && c.undoneBy === undefined && !c.mends) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, fresh: true });
     }
   });
   dues.set(w, due);

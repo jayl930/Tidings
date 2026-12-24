@@ -444,6 +444,27 @@ describe('a change Gmail was told of, for a command that is off since', () => {
   });
 });
 
+describe('a look at a conversation itself, by its id', () => {
+  it('says where it is and which labels it has: whether it is read and has a star stays as it was known, and proves nothing', () => {
+    const { m, rows } = inbox();
+    m.change(1, { type: 'star', on: true }, ['t1']);
+    m.told(1);
+    const known = m.shown('t1')!;
+    const found = m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, labels: ['B'], unread: !known.unread, starred: false, inbox: false, trash: true }], false, true);
+    expect(found).toEqual([]);
+    expect(m.shown('t1')).toMatchObject({ inbox: false, trash: true, labels: ['B'], unread: known.unread, starred: true });
+  });
+
+  it('is what a change to its place or a label can be called made already on, and not one to read or a star', () => {
+    const { m, rows } = inbox();
+    const since = m.now();
+    m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, inbox: false, trash: true }], false, true);
+    const vouched = (op: Op) => m.vouched('t1', op, since);
+    expect([vouched({ type: 'trash' }), vouched({ type: 'label', label: 'A', on: true })]).toEqual([true, true]);
+    expect([vouched({ type: 'read', on: true }), vouched({ type: 'star', on: false })]).toEqual([false, false]);
+  });
+});
+
 describe('order', () => {
   it('mail that comes back is where it was', () => {
     const { m, rows } = inbox();

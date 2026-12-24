@@ -239,6 +239,7 @@ export class FakePage implements Truth {
   emit: (ev: PortEvent) => void = () => {};
   self: (id: ThreadId, op: Op) => void = () => {};
   quiet: (id: ThreadId) => boolean = () => true;
+  knownUnread: (id: ThreadId) => boolean = () => true;
   readonly behind = new Map<ThreadId, boolean>();
   /** The conversation Gmail's reader has up under '#all/<id>': opened behind the inbox, not to be read (`opened` is the one that is). */
   visited: ThreadId | null = null;
@@ -318,6 +319,8 @@ export class FakePage implements Truth {
   private out = new Set<ThreadId>();
   /** Gmail is to mark the conversation in its reader as read: the number of that. Another number: not any more. */
   private marks = 0;
+  /** Conversations Gmail has as read only because they were opened behind the inbox: whoever did that has to see to it. */
+  private quietly = new Set<ThreadId>();
 
   private watchers = new Set<{ node: Node; fn: () => void; due: boolean }>();
   private attrs = new Set<{ node: Element; name: string; fn: (was: string | null) => void }>();
@@ -426,6 +429,10 @@ export class FakePage implements Truth {
     return !!v && ids.every((id) => v.trs.has(id));
   }
 
+  kept(ids: readonly ThreadId[]): ThreadId[] {
+    return ids.filter((id) => this.home?.trs.has(id));
+  }
+
   /** The user leaves the reader with Gmail's own Back button, or the browser's where that leads to the list. */
   back(): void {
     if (this.shown !== 'reader') return;
@@ -445,6 +452,7 @@ export class FakePage implements Truth {
     const f = this.box.get(id);
     if (!f) return;
     this.box.set(id, applyOp(op, f));
+    if (op.type === 'read') this.quietly.delete(id);
     this.later(0.5, id);
   }
 
@@ -452,6 +460,7 @@ export class FakePage implements Truth {
     const f = this.box.get(id);
     if (!f) return;
     this.box.set(id, { ...f, unread: true, inbox: true, trash: false });
+    this.quietly.delete(id);
     this.order.splice(this.order.indexOf(id), 1);
     this.order.unshift(id);
     this.topped.set(id, ++this.tops);
@@ -743,6 +752,8 @@ export class FakePage implements Truth {
     this.show('reader');
     if (behind) this.visited = id;
     else this.opened = id;
+    // Opened behind the inbox before, it is read already: from here on by the user.
+    if (!behind && this.quietly.delete(id) && !f.unread) this.self(id, { type: 'read', on: true });
     this.loaded.add(id);
     this.toolbar(id);
     // Gmail writes its own id over the short one, as a new step in the tab's history.
@@ -753,17 +764,20 @@ export class FakePage implements Truth {
     }
     // Gmail marks an email read by itself: at once, after a few seconds, or never.
     const me = ++this.marks;
+    const known = behind && this.knownUnread(id);
     if (this.chance(this.quirks.staysUnread)) return void (f.unread && this.unshown(id));
-    this.sched.after(behind && this.chance(0.7) ? this.between(0, 40) : this.between(0, 3200), () => (behind ? this.markVisited(id, me) : this.markRead(id)));
+    this.sched.after(behind && this.chance(0.7) ? this.between(0, 40) : this.between(0, 3200), () => (behind ? this.markVisited(id, me, known) : this.markRead(id)));
   }
 
-  /** The conversation opened behind the inbox is read from now on, for all Gmail knows. (Nobody asked for that: whoever opened it has to see to it.) */
-  private markVisited(id: ThreadId, me: number): void {
+  /** The conversation opened behind the inbox is read from now on, for all Gmail knows. `known`: it was known to be unread. */
+  private markVisited(id: ThreadId, me: number, known: boolean): void {
     const f = this.box.get(id);
     if (!f?.unread) return;
     if (this.visited !== id || me !== this.marks) return this.unshown(id);
     this.box.set(id, { ...f, unread: false });
     this.selfChanged.add(id);
+    if (known) this.quietly.add(id);
+    else this.self(id, { type: 'read', on: true });
   }
 
   /**
@@ -1236,6 +1250,7 @@ export class FakePage implements Truth {
       return !!f && !isNoop(op, f);
     });
     for (const id of changed) this.box.set(id, applyOp(op, this.box.get(id)!));
+    if (op.type === 'read') for (const id of changed) this.quietly.delete(id);
     this.did.push({ cmd: this.cmd, op, ids: changed });
     this.unseen.set(this.cmd, { op, ids: new Set(ids) });
     if (ticked && op.type === 'archive') for (const id of ids) this.mayStay.add(id);
@@ -1410,6 +1425,7 @@ export class FakePage implements Truth {
       return !!f && !isNoop(op, f);
     });
     for (const id of changed) this.box.set(id, applyOp(op, this.box.get(id)!));
+    if (op.type === 'read') for (const id of changed) this.quietly.delete(id);
     this.did.push({ cmd: this.cmd, op, ids: changed });
     this.unseen.set(this.cmd, { op, ids: new Set(o.ids) });
     // The notice says so at once, or a moment later: until then the old one is still up, and its Undo does nothing more.

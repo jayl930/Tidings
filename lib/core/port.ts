@@ -21,6 +21,14 @@
  * list and shows it again in 0.1s, while a search is thrown away when left
  * and takes 1.5-3s each time). A bundle on our screen is a part of the
  * inbox's rows: Gmail is never asked for a bundle's list.
+ *
+ * What is no row of that list (it left the inbox, or stands on a further
+ * page) is found by its id: Gmail opens the conversation in its reader,
+ * behind our list, and is back on the inbox after it. That takes a second
+ * or more and holds one conversation at a time. The user sees nothing of
+ * it, and it is never told as an email that is up ('opened'). But Gmail
+ * marks what it opens as read: that is told ('peeked'), and mail that was
+ * unread is the core's to make unread again.
  */
 import type { Facts, ListKey, Op, ThreadId } from './types';
 
@@ -32,11 +40,20 @@ export interface Port {
    */
   near(ids: readonly ThreadId[]): boolean;
   /**
-   * Do `op` to exactly these conversations, found by id, loading a list
-   * that holds them when they are not at hand. Answered by 'told', or by
-   * 'refused' when they could not be found or Gmail's ticks could not be
-   * made to match them. 'told' comes at the very moment Gmail is told,
-   * before any 'rows' or 'opened' that shows what the change did. After it
+   * Those of these conversations that are rows of the first page of the
+   * inbox, which Gmail keeps while its reader is up: Gmail can be told
+   * about any number of them in one go, once its reader is left (0.1-0.4s).
+   */
+  kept(ids: readonly ThreadId[]): ThreadId[];
+  /**
+   * Do `op` to exactly these conversations: all of them at hand, or all of
+   * them rows Gmail kept, or just one, wherever it is, found by its id.
+   * (What such a one shows of itself is reported before anything else, as
+   * for a look at it: 'rows', not `asked`.)
+   * Answered by 'told', or by 'refused' when they could not be found or
+   * Gmail's ticks could not be made to match them. 'told' comes at the very
+   * moment Gmail is told, before any 'rows' or 'opened' that shows what the
+   * change did. After it
    * comes 'acked' when Gmail shows that it did it, or 'silent' when
    * nothing shows in time. What shows it: Gmail's notice with its Undo,
    * where that can only be for this command; a row Gmail drew anew since
@@ -56,9 +73,11 @@ export interface Port {
   undo(cmd: number, of: number): void;
   /**
    * Load a list afresh and report all of it: answered by 'rows' with this
-   * stamp and `asked`. The inbox (INBOX) is read through all its pages. For
-   * conversations asked for by id (byId), each row says where the
-   * conversation is: `inbox` and `trash` are both set.
+   * stamp and `asked`. The inbox (INBOX) is read through all its pages. A
+   * conversation asked for by its id (byId, one at a time) is opened behind
+   * our list: its row says where it is (`inbox` and `trash` are both set)
+   * and which labels it has, and nothing else that is to be gone by. No
+   * row: it could not be looked at.
    */
   read(list: ListKey, stamp: number): void;
   /**
@@ -105,6 +124,12 @@ export type PortEvent =
    * `asked`, and the email is opened again when it is still being read.
    */
   | { type: 'opened'; id: ThreadId | null; asked: boolean }
+  /**
+   * Gmail has this conversation up behind our list, for a change or a look
+   * by its id: from now on Gmail has it as read, or will in a moment. Said
+   * before the change is told or the look is answered.
+   */
+  | { type: 'peeked'; id: ThreadId }
   /**
    * The user left Gmail's reader through Gmail's own controls (its Back
    * button, the browser's Back): the email is gone from it or on its way
