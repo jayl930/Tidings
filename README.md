@@ -181,6 +181,35 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   for one frame shows in nothing the page says of itself.
 - `ui/` — Preact components and design tokens.
 
+### The long checks
+
+Do the tests notice when something breaks? The three lists of breakages
+(`lib/sim/mutants.mjs` for the core, `lib/fakepage/mutants.mjs` for the
+engine, `lib/screen/mutants.mjs` for the screen) answer that, and random use
+over many seeds looks for what no test has thought of. Both take long, so
+they run several at once, each in a copy of the tree of its own
+(`lib/sim/parallel.mjs`): the code can be worked on meanwhile.
+
+```sh
+npm run breakages                       # all three lists
+npm run breakages:screen                # one of them (:core, :engine, :screen)
+npm run breakages:screen -- --only=3,12-20   # only these numbers of it
+npm run random -- 301 300               # random use of the whole stack, seeds 301 to 600
+```
+
+Each line says which test noticed the breakage first. `NO TEST NAMED` means
+that the code did not even load, or threw outside of any test;
+`lib/sim/mutate.mjs` says what counts as noticed and what does not.
+`node lib/screen/mutants.mjs 12` still runs a list in a row, in the tree
+itself: leave the code alone while it does.
+
+How many run at once can be given as the last number (`npm run
+breakages:screen -- 2`, `npm run random -- 301 300 2`). By default it is one
+less than the machine has cores, three at most, and fewer when less than 4 GB
+of memory is free for each. Do not ask for more: each run keeps more than one
+core busy, a test that is only slow fails by its time limit, and that would
+count as noticing the breakage.
+
 ### Rules for the keyboard layer
 
 - Listen after Gmail (window, bubble phase). Claim a key in the capture phase
