@@ -1,0 +1,261 @@
+/**
+ * Labelling as the user does it, with everything behind it on Gmail's page
+ * (lib/fakepage): l, some letters, Enter, Esc, and on with e and z, fast and
+ * slow. What Gmail has in the end is what was asked, on the mail it was
+ * asked for, and nothing of how it is done is ever seen.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Facts, ThreadId } from '../core/types';
+import { labelMenu, readerLabels } from '../engine/dom';
+import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { mail } from '../sim/world';
+import { PICKER_ID } from './picker';
+
+const t = (n: number): ThreadId => 'thread-f:' + n;
+const m = (n: number, labels: string[] = [], more: Partial<Facts> = {}): Facts => mail(t(n), labels, more);
+/** 5 and 1 have Alpha, 4 has Beta, 3 and 2 nothing. */
+const MAIL = (): Facts[] => [m(5, ['Alpha']), m(4, ['Beta']), m(3), m(2), m(1, ['Alpha'])];
+
+let looks = 0;
+/** (The document of these tests keeps what it worked out about an element until that itself changes: so it does.) */
+const sightOf = (el: Element): string => {
+  el.setAttribute('data-looked-at', String(++looks));
+  return el.ownerDocument.defaultView!.getComputedStyle(el).visibility;
+};
+
+/** The user at the keyboard of the app, on an inbox that was read. */
+function user(mails: readonly Facts[], o: AppWorldOptions = {}) {
+  const w = appWorld(mails, { ...o, quirks: { bySelf: 0, ...o.quirks } });
+  w.sched.advance(10_000);
+  const { doc } = w.gmail;
+  const win = doc.defaultView!;
+  const wrong: string[] = [];
+  const focused = (): Element => {
+    const el = doc.activeElement ?? doc.body;
+    return el.shadowRoot?.activeElement ?? el;
+  };
+  const u = {
+    w,
+    doc,
+    wrong,
+    /** Time passes, and Gmail's label menu is not seen in any of it, nor its notice while the picker is up. */
+    pass(ms: number) {
+      for (let i = 0; i < ms; i += 5) {
+        w.sched.advance(5);
+        const menu = labelMenu(doc);
+        if (menu && sightOf(menu) !== 'hidden') wrong.push("Gmail's label menu is seen");
+        const notice = doc.querySelector('div.b8.UC.bAp:not([data-tidings-notice])');
+        if (u.picker() && notice && sightOf(notice) !== 'hidden') wrong.push("Gmail's notice is seen over the picker");
+      }
+    },
+    picker: () => doc.getElementById(PICKER_ID),
+    /** One key after the other, `gap` ms apart. A letter that nobody took is typed where the focus is. True for each: Gmail heard it. */
+    keys(gap: number, ...keys: string[]) {
+      return keys.map((k) => {
+        const shift = k.startsWith('Shift+');
+        const key = k.replace('Shift+', '');
+        const at = focused();
+        const heard: string[] = [];
+        const gmail = () => heard.push(key);
+        doc.addEventListener('keydown', gmail);
+        const e = new win.KeyboardEvent('keydown', { key, code: key.length === 1 ? 'Key' + key.toUpperCase() : key, shiftKey: shift, bubbles: true, cancelable: true, composed: true });
+        at.dispatchEvent(e as unknown as Event);
+        if (key.length === 1 && !e.defaultPrevented && at.tagName === 'INPUT') {
+          const input = at as HTMLInputElement;
+          const [from, to] = [input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length];
+          input.value = input.value.slice(0, from) + key + input.value.slice(to);
+          input.dispatchEvent(new win.Event('input', { bubbles: true, composed: true }) as unknown as Event);
+        }
+        focused().dispatchEvent(new win.KeyboardEvent('keyup', { key, code: key.length === 1 ? 'Key' + key.toUpperCase() : key, shiftKey: shift, bubbles: true, cancelable: true, composed: true }) as unknown as Event);
+        doc.removeEventListener('keydown', gmail);
+        u.pass(gap);
+        return heard.length > 0;
+      });
+    },
+    rest() {
+      u.pass(12_000);
+      w.sched.advance(20_000);
+    },
+    /** The mailbox: each conversation with its labels, one that is out of the inbox in brackets. */
+    box: () =>
+      w.gmail.order
+        .map((id) => w.gmail.box.get(id)!)
+        .map((f) => (f.inbox ? '' : '(') + f.id.slice(9) + (f.labels.length ? ' ' + f.labels.join('+') : '') + (f.inbox ? '' : ')'))
+        .join(', '),
+    cursor: () => w.app.core.view.cursor?.slice(9),
+    did: () => w.gmail.did.map((d) => `${d.op.type === 'label' ? (d.op.on ? '+' : '-') + d.op.label : d.op.type} ${d.ids.map((id) => id.slice(9)).join(' ')}`),
+    told: () => w.app.notice.told.map((n) => n.words),
+    /** Nothing was seen or pressed that should not have been, and no tick or menu is left. */
+    clean() {
+      expect([wrong, w.gmail.outOfSight, w.gmail.ticks(), labelMenu(doc)]).toEqual([[], [], [], null]);
+      w.dispose();
+    },
+  };
+  return u;
+}
+
+afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
+
+/** How fast the user is: ms from one key to the next. */
+const GAPS = [0, 5, 20, 60, 120, 300, 900];
+
+describe('l, letters, Enter, Esc', () => {
+  it.each(GAPS)('on the cursor\'s row, %ims from key to key, and e right behind: that mail has its label and is archived; z takes back the archive, z again the label', (gap) => {
+    for (const quick of [true, false]) {
+      const u = user(MAIL());
+      u.keys(gap, 'j', 'j');
+      expect(u.cursor()).toBe('3');
+      u.keys(gap, 'l', 'b', 'e', 'Enter', 'Escape', 'e');
+      u.pass(quick ? 0 : 9_000);
+      expect(u.w.app.core.rows().includes(t(3))).toBe(false);
+      u.keys(gap, 'z');
+      if (!quick) u.pass(9_000);
+      expect([u.w.app.core.rows().includes(t(3)), u.w.app.core.facts(t(3))!.labels]).toEqual([true, ['Beta']]);
+      u.keys(gap, 'z');
+      expect(u.w.app.core.facts(t(3))!.labels).toEqual([]);
+      u.rest();
+      expect([gap, quick, u.box(), u.told()]).toEqual([gap, quick, '5 Alpha, 4 Beta, 3, 2, 1 Alpha', []]);
+      u.clean();
+    }
+  });
+
+  it.each(GAPS)('the label and the archive stand, %ims from key to key', (gap) => {
+    const u = user(MAIL());
+    u.keys(gap, 'j', 'j', 'l', 'b', 'e', 'Enter', 'Escape', 'e');
+    u.rest();
+    expect([u.box(), u.did()]).toEqual(['5 Alpha, 4 Beta, (3 Beta), 2, 1 Alpha', ['+Beta 3', 'archive 3']]);
+    u.clean();
+  });
+
+  it.each(GAPS)('on ticked rows, %ims from key to key: on these and no other, in one go', (gap) => {
+    const u = user(MAIL());
+    u.keys(gap, 'x', 'j', 'j', 'x', 'j', 'l', 'b', 'e', 'Enter', 'Escape');
+    u.rest();
+    expect([u.box(), u.did()]).toEqual(['5 Alpha+Beta, 4 Beta, 3 Beta, 2, 1 Alpha', ['+Beta 5 3']]);
+    // One z takes it off both, and 5 keeps the label it had.
+    u.keys(gap, 'z');
+    u.rest();
+    expect(u.box()).toBe('5 Alpha, 4 Beta, 3, 2, 1 Alpha');
+    u.clean();
+  });
+
+  it.each([false, true])('on the email being read (our list beside it: %s): Gmail does not hear the l, and e after it archives that email', (split) => {
+    for (const gap of [0, 40, 400]) {
+      for (const back of [false, true]) {
+        const at = `${gap}ms, ${back ? 'z z' : 'no z'}`;
+        const u = user(MAIL(), { split });
+        u.keys(50, 'j', 'j', 'Enter');
+        u.pass(3_000);
+        expect([at, u.w.gmail.opened, u.keys(gap, 'l', 'b', 'e', 'Enter', 'Escape').includes(true)]).toEqual([at, t(3), false]);
+        expect([at, u.w.app.core.view.open]).toEqual([at, t(3)]);
+        u.keys(gap, 'e');
+        expect([at, u.w.app.core.rows().includes(t(3)), u.w.app.core.view.open]).toEqual([at, false, split ? t(2) : null]);
+        if (back) u.keys(gap, 'z', 'z');
+        u.pass(4_000);
+        // (Beside our list the next email is up by now. What Gmail has yet to be told of the one before waits until that is left.)
+        if (split) u.keys(0, 'Escape');
+        u.rest();
+        expect([at, u.box(), u.told()]).toEqual([at, back ? '5 Alpha, 4 Beta, 3, 2, 1 Alpha' : '5 Alpha, 4 Beta, (3 Beta), 2, 1 Alpha', []]);
+        u.clean();
+      }
+    }
+  });
+
+  it('on, off and on again as fast as it can be typed, and several labels one after the other', () => {
+    const u = user(MAIL());
+    u.keys(0, 'j', 'j', 'l', 'b', 'e', 'Enter', 'Enter', 'Enter', 'a', 'l', 'p', 'Enter', 'Escape');
+    u.rest();
+    expect(u.box()).toBe('5 Alpha, 4 Beta, 3 Beta+Alpha, 2, 1 Alpha');
+    u.keys(0, 'l', 'a', 'l', 'p', 'Enter', 'Enter', 'Enter', 'Escape', 'j', 'l', 'b', 'e', 'Enter', 'Escape');
+    u.rest();
+    expect([u.box(), u.told()]).toEqual(['5 Alpha, 4 Beta, 3 Beta, 2 Beta, 1 Alpha', []]);
+    u.clean();
+  });
+
+  it("a label no mail of the inbox has is known from Gmail's list, also when the picker was closed before that came", () => {
+    for (const gap of [0, 200]) {
+      const u = user(MAIL());
+      u.w.gmail.labels = ['Projects/Atlas'];
+      u.keys(gap, 'j', 'j', 'l', 'a', 't', 'l', 'Enter', 'Escape', 'j');
+      u.rest();
+      expect([gap, u.box()]).toEqual([gap, '5 Alpha, 4 Beta, 3 Projects/Atlas, 2, 1 Alpha']);
+      u.clean();
+    }
+  });
+
+  it('with the keys in the panel it is about the row under the cursor; in a bundle its own label goes last, as the picker closes', () => {
+    const u = user(MAIL());
+    u.keys(20, 'ArrowLeft', 'j');
+    u.pass(1_000);
+    expect(u.w.app.core.view.key).toBe('label:Alpha');
+    u.keys(20, 'l', 'a', 'l', 'p', 'Enter');
+    u.pass(3_000);
+    expect(u.w.app.core.rows()).toEqual([t(5), t(1)]);
+    u.keys(20, 'Escape');
+    u.rest();
+    expect([u.box(), u.w.app.core.rows()]).toEqual(['5, 4 Beta, 3, 2, 1 Alpha', [t(1)]]);
+    u.clean();
+  });
+
+  it("one of Gmail's categories: the mail moves there, and no bundle is made of it", () => {
+    const u = user(MAIL());
+    u.w.gmail.category.set(t(3), 'Forums');
+    u.keys(20, 'j', 'j', 'l');
+    u.pass(400);
+    const on = () => [...u.picker()!.shadowRoot!.querySelectorAll('[aria-checked="true"]')].map((e) => e.getAttribute('data-label'));
+    expect(on()).toEqual(['Forums']);
+    u.keys(20, 's', 'o', 'c', 'Enter');
+    u.keys(20, 'ArrowLeft');
+    expect(on()).toEqual(['Social']);
+    u.keys(20, 'Escape');
+    u.rest();
+    expect([u.w.gmail.category.get(t(3)), u.box(), u.w.app.core.bundles().map((b) => b.name), u.told()]).toEqual(['Social', '5 Alpha, 4 Beta, 3, 2, 1 Alpha', ['Inbox', 'Alpha', 'Beta', 'No label'], []]);
+    u.clean();
+  });
+
+  it('turned off on the options page, l does nothing in our list, and with an email up it is Gmail\'s', () => {
+    const u = user(MAIL(), { prefs: { keysOff: ['label'] } });
+    expect([u.keys(20, 'l'), u.picker()]).toEqual([[false], null]);
+    u.keys(20, 'Enter');
+    u.pass(3_000);
+    expect([u.keys(20, 'l'), u.picker()]).toEqual([[true], null]);
+    u.clean();
+  });
+
+  it('a label that is gone from Gmail: the row is as it was, and the user is told', () => {
+    const u = user(MAIL());
+    u.keys(20, 'j', 'j', 'l', 'b', 'e');
+    for (const [id, f] of u.w.gmail.box) u.w.gmail.box.set(id, { ...f, labels: f.labels.filter((l) => l !== 'Beta') });
+    u.w.gmail.labels = ['Alpha'];
+    u.keys(0, 'Enter', 'Escape');
+    expect(u.w.app.core.facts(t(3))!.labels).toEqual(['Beta']);
+    u.rest();
+    expect([u.told(), u.w.app.core.facts(t(3))!.labels, u.did()]).toEqual([["Couldn't add the label Beta to the conversation."], [], []]);
+    u.clean();
+  });
+
+  it("the user's own menu, opened with Gmail's button on the email: seen as ever", () => {
+    const u = user(MAIL());
+    u.keys(20, 'Enter');
+    u.pass(3_000);
+    const b = readerLabels(u.doc)!;
+    const win = u.doc.defaultView!;
+    b.dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+    for (const type of ['mousedown', 'mouseup']) b.dispatchEvent(new win.MouseEvent(type, { bubbles: true }));
+    u.w.sched.advance(60);
+    expect(sightOf(labelMenu(u.doc)!)).toBe('visible');
+    u.w.dispose();
+  });
+
+  it('whatever habits Gmail has: what was asked for is what it has in the end, on that mail and no other', () => {
+    for (let seed = 1; seed <= 25; seed++) {
+      const u = user(MAIL(), { seed, split: seed % 2 === 0, quirks: { lateMenu: 0.3, oldMenu: 0.5, menuBack: 0.4, stuckMenu: 0.3, losesTicks: 0.6, unticked: 0.1, slowBar: 0.4, noNotice: 0.1, dropped: 0.05 } });
+      const gap = GAPS[seed % GAPS.length]!;
+      u.keys(gap, 'j', 'j', 'l', 'b', 'e', 'Enter', 'Escape', 'j', 'l', 'a', 'l', 'p', 'Enter', 'Escape', 'e');
+      u.rest();
+      u.pass(20_000);
+      expect([seed, u.box(), u.told()]).toEqual([seed, '5 Alpha, 4 Beta, 3 Beta, (2 Alpha), 1 Alpha', []]);
+      u.clean();
+    }
+  }, 60_000);
+});

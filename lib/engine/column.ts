@@ -57,7 +57,7 @@
  * in use (38px: the rows start where they start there), and the rows.
  */
 
-import { refreshButton } from './dom';
+import { mainView, refreshButton } from './dom';
 
 /** The attribute on the page's root element that says what is on show. */
 export const STAGE = 'data-tidings-stage';
@@ -278,4 +278,27 @@ export function splitOf(view: HTMLElement): { list: number; pane: number } | nul
   const list = grow('tf');
   const pane = grow('S3');
   return list > 0 && pane > 0 ? { list, pane } : null;
+}
+
+/**
+ * The middle of the page, for what is laid over it (the label picker): our
+ * list with what stands beside it, from the top of its first row; with no
+ * list of ours on show, what Gmail has there, from under its toolbar.
+ * `left`, `top` and `width` in the window, px. None where nothing of that
+ * has a box.
+ */
+export function middleOf(doc: Document): { left: number; top: number; width: number } | null {
+  const box = (el: Element | null | undefined): DOMRect | null => {
+    const r = el?.getBoundingClientRect();
+    return r?.width ? r : null;
+  };
+  const stage = stageOf(doc);
+  const places = made.get(doc);
+  if (stage !== 'list' && stage !== 'list-split' && stage !== 'read-split') {
+    const r = box(mainView(doc)) ?? box(gmailColumn(doc));
+    return r && { left: r.left, top: r.top, width: r.width };
+  }
+  const list = box(places?.host);
+  const last = stage === 'read-split' ? box(gmailColumn(doc)) : stage === 'list-split' ? box(places?.pane) : list;
+  return list && { left: list.left, top: box(places?.band)?.bottom ?? list.top, width: (last ?? list).right - list.left };
 }

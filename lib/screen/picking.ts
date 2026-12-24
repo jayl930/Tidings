@@ -23,8 +23,16 @@
  *   until the picker closes. It shows in the picker, the core does not know
  *   of it yet, and picked once more it is as if nothing had been. So no row
  *   leaves behind the open picker, and closing makes these changes, last.
+ * - Gmail's four categories (Social, Promotions, ...) stand among the labels
+ *   in its list, and here. They are no labels: a conversation is in one of
+ *   them at most. Picking one moves the conversations there, out of the one
+ *   they were in; picking the one they are in does nothing, as in Gmail
+ *   (the structure in use once showed two of them ticked, or one as taken
+ *   off that Gmail does not let go of, Q51). No row says which one it is:
+ *   the reading of Gmail's labels does, and from then on what was picked.
  */
 import type { Core } from '../core/core';
+import { CATEGORIES } from '../core/ops';
 import { INBOX, type Command, type Op, type ThreadId } from '../core/types';
 import type { Then } from '../core/view';
 import type { Check, PickerRow } from '../widgets/picker';
@@ -39,10 +47,14 @@ export interface LabelInfo {
 
 /** What the picker asks of the engine. */
 export interface LabelSource {
-  /** Every label of the user's in Gmail's order, as last read. Null: never read. */
+  /** Every label of the user's in Gmail's order, and Gmail's categories, as last read. Null: never read. */
   labels(): readonly LabelInfo[] | null;
-  /** Read them now, with nothing of it in sight. Always answered by `onLabels`. */
-  readLabels(): void;
+  /** How each of them stands on exactly these conversations, as Gmail said when they were last read for these. Null: they were not. */
+  checks(ids: readonly ThreadId[]): ReadonlyMap<string, Check> | null;
+  /** Read them now, for these conversations where that can be, with nothing of it in sight. Always answered by `onLabels`. */
+  readLabels(ids: readonly ThreadId[]): void;
+  /** Gmail's notices are kept out of sight (`on`), or are seen again: the picker is up, or gone. */
+  quiet(on: boolean): void;
   /** Runs when that reading is over: also when the labels are as they were, or could not be read. */
   onLabels: (() => void) | null;
 }
@@ -76,6 +88,8 @@ export class Picking {
   private later = new Map<string, boolean>();
   /** The last command for each label. */
   private made = new Map<string, Command>();
+  /** The categories picked here, in order. */
+  private moves: { to: string; by: Command }[] = [];
   /** Enter was pressed on a name no label known so far has: it may be among those still being read. */
   private owed = false;
 
@@ -92,6 +106,7 @@ export class Picking {
     const open = core.view.open;
     this.reading = open !== null && ids.length === 1 && ids[0] === open ? open : null;
     this.own = new Set(ids.flatMap((id) => core.facts(id)?.labels ?? []));
+    this.own = new Set([...this.own, ...this.categories()]);
     this.all = this.offered();
   }
 
@@ -155,7 +170,7 @@ export class Picking {
     const listed = this.source.labels();
     const names = new Set(listed ? listed.map((l) => l.label) : [...here].sort((a, b) => a.localeCompare(b)));
     // Gmail's list may have been read before one of theirs was made.
-    for (const l of this.own) names.add(l);
+    for (const l of this.own) if (!CATEGORIES.has(l)) names.add(l);
     for (const l of listed ?? []) if (l.color) colors.set(l.label, l.color);
     return [...names].map((label) => ({ label, color: colors.get(label) ?? '' }));
   }
@@ -164,9 +179,22 @@ export class Picking {
   private standing(): (label: string) => Check {
     const held = this.ids.map((id) => new Set(this.core.facts(id)?.labels));
     return (label) => {
+      if (CATEGORIES.has(label)) return this.inCategory(label);
       const n = held.filter((labels) => labels.has(label)).length;
       return n === 0 ? 'off' : n === held.length ? 'on' : 'some';
     };
+  }
+
+  /** The categories any of the conversations was in when Gmail's labels were last read for them. */
+  private categories(): string[] {
+    const said = this.source.checks(this.ids);
+    return [...CATEGORIES].filter((c) => (said?.get(c) ?? 'off') !== 'off');
+  }
+
+  /** How a category stands on the conversations: the last one picked here has them all, else as Gmail said. */
+  private inCategory(label: string): Check {
+    const last = this.moves.filter(({ by }) => by.state !== 'failed' && by.state !== 'cancelled').pop();
+    return last ? (last.to === label ? 'on' : 'off') : (this.source.checks(this.ids)?.get(label) ?? 'off');
   }
 
   // ---- what the user does ----
@@ -204,8 +232,9 @@ export class Picking {
     return !!row;
   }
 
-  /** The label goes off when all of the conversations have it, and on all of them otherwise. */
+  /** The label goes off when all of the conversations have it, and on all of them otherwise. A category stays until another one is picked. */
   pick(label: string): void {
+    if (CATEGORIES.has(label) && this.inCategory(label) === 'on') return;
     const waits = this.later.get(label);
     const on = waits === undefined ? this.standing()(label) !== 'on' : !waits;
     // (What waited and is picked once more is as if it had not been picked: there is nothing to change then.)
@@ -216,7 +245,9 @@ export class Picking {
       return;
     }
     const c = this.core.actOn(this.ids, op, this.then());
-    if (c) this.made.set(label, c);
+    if (!c) return;
+    this.made.set(label, c);
+    if (CATEGORIES.has(label)) this.moves.push({ to: label, by: c });
   }
 
   // ---- what happens meanwhile ----
@@ -229,6 +260,7 @@ export class Picking {
   labelsRead(): boolean {
     const label = this.typed || this.at ? this.rows()?.[this.at]?.label : undefined;
     this.read = true;
+    for (const c of this.categories()) this.own.add(c);
     this.all = this.offered();
     this.at = this.within(this.at);
     if (label !== undefined) this.point(label);
