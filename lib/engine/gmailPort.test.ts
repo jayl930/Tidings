@@ -890,6 +890,35 @@ describe('an email', () => {
     b.end();
   });
 
+  it('is over the moment the user sends Gmail back to its list while another email is asked for and does not come, also when the asking runs out before the list is in', () => {
+    const w = full(box(3));
+    w.core.open(t(2));
+    w.sched.drain();
+    // The next one is asked for and does not come up; the user goes back to the one that is still up.
+    w.gmail.quirks = { ...w.gmail.quirks, refused: 1 };
+    w.core.open(t(1));
+    w.sched.advance(1000);
+    w.core.open(t(2));
+    w.sched.advance(OPEN_MS - 1050);
+    expect(w.gmail.opened).toBe(t(2));
+    expect(w.core.view.open).toBe(t(2));
+    // Gmail's own Back button, 50 ms before the asking for the other one runs out: Gmail's list is in later than that.
+    w.gmail.quirks = { ...w.gmail.quirks, refused: 0 };
+    const said = w.said.length;
+    w.gmail.visit('inbox');
+    w.sched.advance(1);
+    expect(log(w).slice(said)).toEqual(['left', 'answer opened none']);
+    expect(w.core.view.open).toBeNull();
+    w.sched.advance(100);
+    expect(w.gmail.opened).toBe(t(2));
+    w.sched.drain();
+    // The email that was up is not asked for again.
+    expect(w.core.view.open).toBeNull();
+    expect(w.gmail.opened).toBeNull();
+    expect(w.runner.idle()).toBe(true);
+    w.dispose();
+  });
+
   it('is over when the user leaves it with Gmail\'s own Back button, and the list is brought up to date', () => {
     const w = full(box(3));
     w.core.open(t(2));

@@ -747,8 +747,10 @@ export class GmailPort implements Port {
       // the tab's history grows by one step, however many emails are read.
       return this.env.go(to, w.at !== 'reader' && !this.env.mine());
     }
-    if (w.at === 'list' && cleanHash(this.env.hash()) === 'inbox') {
-      // Someone sent Gmail back to its list meanwhile (its Back button, the browser's): the reading is over, whichever email was asked for.
+    if (pageOf(this.env.hash()) !== null) {
+      // Someone sent Gmail back to its list meanwhile (its Back button, the browser's): the reading is over, whichever
+      // email was asked for, and from the moment Gmail's address says so. Were it said only once the list is in, the
+      // asking could run out in between, and its answer alone would have the email that was up asked for again.
       this.say({ type: 'left' });
       return this.answerOpen(w, true);
     }
