@@ -35,6 +35,7 @@ import { Notice } from '../screen/notice';
 import { Stage } from '../screen/stage';
 import type { Change } from './item';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
+import { Width } from './width';
 
 /** What the app needs to know of the world around Gmail's page. */
 export interface Outside {
@@ -54,12 +55,14 @@ export interface Setup {
   prefsKnown(): boolean;
   /** The user changed it on the screen itself: these fields of it. They count at once. */
   setPrefs(change: Partial<Prefs>): void;
+  /** The bundles are the user's own choice, not just the defaults for want of it. */
+  settingsKnown(): boolean;
   /** The user changed something about the bundles on the screen itself. It counts at once. */
   setSettings(change: Change<PanelSettings>): void;
 }
 
 /** The screen of someone who never set anything, and whose changes are kept nowhere. */
-export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true, setPrefs: () => {}, setSettings: () => {} };
+export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true, settingsKnown: () => true, setPrefs: () => {}, setSettings: () => {} };
 
 /** What the user asks for on the screen that is not the screen's own to do. */
 export interface Asks {
@@ -145,9 +148,20 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     off: () => setup.prefs().keysOff,
     changed: () => redraw(),
   });
+  const width = new Width(
+    env,
+    () => setup.prefs().width,
+    (to) => {
+      stage.drag(to);
+      update();
+    },
+    (to) => setup.setPrefs({ width: to }),
+  );
   const around = new Around(core, {
+    known: () => setup.settingsKnown(),
     goHome: () => engine.goHome(),
     fold: toggle,
+    drag: (by) => width.drag(by),
     compose: () => openCompose(env),
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
   }, more);
@@ -259,6 +273,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       engine.onLook = null;
       for (const s of stops.splice(0)) s();
       list.stop();
+      width.stop();
       around.stop();
       stage.stop();
       notice.stop();

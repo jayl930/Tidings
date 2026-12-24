@@ -12,9 +12,11 @@
  * lib/screen/keys.ts), and a click on it leaves the keys where they are.
  */
 import type { BundleInfo } from '../core/panel';
-import type { ViewKey } from '../core/types';
+import { INBOX, type ViewKey } from '../core/types';
 import { arrange, el, HOUSE, icon, line, pin, plainChip, rootOf, setTheme } from './el';
 import { More, MORE_CSS, type MoreAsks, type MoreState } from './more';
+import { Moves } from './moves';
+import { RailTip } from './railTip';
 import { TOKENS } from './tokens';
 
 export interface PanelState {
@@ -30,6 +32,17 @@ export interface PanelState {
   dark: boolean;
   /** What is open at its foot: the menu, the sheet of keys, or nothing. */
   more: MoreState;
+  /** The bundles are listed by the user's own settings. Until those are known they are by the defaults, and nothing moves as that is put right. */
+  known: boolean;
+  /** The inbox was read. Until then what the panel lists says nothing of what is in it. */
+  read: boolean;
+}
+
+/** A bundle's row: its element, what that was drawn from as one word, and the bundle as it was then. */
+interface Row {
+  el: HTMLElement;
+  said: string;
+  b: BundleInfo;
 }
 
 /** What the user asks of the panel with the mouse. */
@@ -42,6 +55,8 @@ export interface PanelAsks extends MoreAsks {
   compose(): void;
   /** The pin on the row of a bundle: it is to be pinned, or unpinned. */
   pin(key: ViewKey): void;
+  /** Its edge is dragged: the mouse stands `by` px right of where it took hold of it. Null: it let go. */
+  drag(by: number | null): void;
 }
 
 /** The attribute that names the bundle of a row. */
@@ -54,6 +69,7 @@ const CSS = `${TOKENS}
   font: 14px/1.35 var(--font); color: var(--ink); background: transparent;
   -webkit-font-smoothing: antialiased;
 }
+.panel.snap, .panel.snap * { transition: none !important; }
 .head { display: flex; align-items: center; gap: 2px; padding: 12px 8px 4px 20px; min-height: 52px; }
 .rail .head { justify-content: center; padding: 12px 0 4px; }
 .title { font-weight: 600; font-size: 15px; letter-spacing: -0.005em; color: var(--ink); flex: 1; }
@@ -68,7 +84,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .rail .title, .rail .compose, .rail .foot { display: none; }
 
 .list {
-  overflow-y: auto; overflow-x: hidden; padding: 2px 10px 12px; outline: none;
+  position: relative; overflow-y: auto; overflow-x: hidden; padding: 2px 10px 12px; outline: none;
   scrollbar-width: thin; scrollbar-color: var(--line) transparent;
 }
 .rail .list { padding: 2px 0 12px; }
@@ -79,13 +95,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bun {
   position: relative; display: flex; align-items: center; gap: 10px;
   height: 34px; padding: 0 10px; margin-bottom: 1px; border-radius: var(--r-m); cursor: pointer;
+  transition: opacity var(--t) var(--ease);
 }
-.bun:hover { background: var(--bg-hover); transition: background var(--t) var(--ease); }
-.bun.on { background: var(--bg-sel); transition: none; }
+.bun:hover { background: var(--bg-hover); transition: background var(--t) var(--ease), opacity var(--t) var(--ease); }
+/* (At once, with the list beside it.) */
+.bun.on { background: var(--bg-sel); transition: opacity var(--t) var(--ease); }
 .focused .bun.cur { background: var(--bg-cur); }
 .focused .bun.on.cur { background: var(--bg-sel-cur); }
 .bun.done { opacity: 0.5; }
 .bun.done .name { text-decoration: line-through; text-decoration-thickness: 1px; }
+/* The row of a bundle that is gone fades where it stood, and takes no room (moves.ts). */
+.bun.leaving { position: absolute; left: 10px; right: 10px; opacity: 0; pointer-events: none; transition: none; }
+.rail .bun.leaving { left: 0; right: 0; }
 
 .sq { width: 8px; height: 8px; border-radius: 2px; flex: none; background: var(--sw, var(--ink-3)); }
 .home-ic { flex: none; color: var(--ink-2); margin: 0 -3px 0 -3px; }
@@ -110,6 +131,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pin.is { color: var(--ink-2); }
 .c { font: 400 12.5px/1 var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-2); flex: none; }
 
+/* Under the bundles: there is nothing left in any of them, or the inbox was not read yet. */
+.words { margin: 24px 12px; color: var(--ink-2); font-size: 13px; }
+.words p { margin: 0 0 10px; }
+.words.zero { text-align: center; }
+.zero b { display: block; color: var(--ink); font-size: 15px; font-weight: 600; margin-top: 10px; }
+.zero p { margin: 2px 0 0; }
+.zero-mark {
+  width: 44px; height: 44px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center;
+  background: var(--ok-bg); color: var(--ok); animation: pop 320ms var(--ease);
+}
+@keyframes pop { from { transform: scale(0.6); opacity: 0; } }
+.pillbtn { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 14px; font-weight: 500; font-size: 13px; }
+.pillbtn:hover { background: var(--bg-hover); }
+
 /* The rail: a mark per bundle, level with its wide row; only the one on screen in its colour. */
 .rail .bun { justify-content: center; gap: 0; padding: 0; border-radius: 0; background: none; }
 .rail .bun:hover, .rail .bun.on, .rail.focused .bun.cur, .rail.focused .bun.on.cur { background: none; }
@@ -131,6 +166,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
   padding: 8px 12px 12px 20px; color: var(--ink-2); font-size: 12px;
 }
 .sum { white-space: nowrap; }
+
+/* The edge that gives the panel its width: wholly inside it, for what stands beside the panel lies over anything that sticks out. */
+.resize { position: absolute; top: 0; right: 0; width: 8px; height: 100%; cursor: col-resize; z-index: 2; }
+.resize::after {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 2px;
+  background: var(--line); opacity: 0; transition: opacity var(--t) var(--ease);
+}
+.resize:hover::after, .resize:active::after { opacity: 1; }
+.rail .resize { display: none; }
 ${MORE_CSS}`;
 
 /** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
@@ -154,15 +198,17 @@ function draw(row: HTMLElement, b: BundleInfo, on: boolean, cur: boolean, rail: 
   const first = b.kind === 'inbox';
   row.className = ['bun', first ? 'home' : b.kind, on && 'on', cur && 'cur', b.done && 'done', b.unread > 0 && 'unread'].filter(Boolean).join(' ');
   row.setAttribute('aria-selected', String(on));
-  row.title = tipOf(b);
   const color = b.color && !plainChip(b.color) ? b.color : '';
   if (rail) {
+    // (Its name shows beside it: railTip.ts.)
+    row.removeAttribute('title');
     row.setAttribute('aria-label', tipOf(b));
     if (first) return row.replaceChildren(icon(doc, 'home-ic', '0 0 16 16', 14, HOUSE));
     const mark = el(doc, 'span', on ? 'mark sq' : 'mark dash');
     if (on && color) mark.style.setProperty('--sw', color);
     return row.replaceChildren(mark);
   }
+  row.title = tipOf(b);
   row.removeAttribute('aria-label');
   const kids: (Node | string)[] = [];
   if (first) kids.push(icon(doc, 'home-ic', '0 0 16 16', 14, HOUSE));
@@ -190,6 +236,45 @@ function draw(row: HTMLElement, b: BundleInfo, on: boolean, cur: boolean, rail: 
   row.replaceChildren(...kids);
 }
 
+/**
+ * The edge of the panel, to be dragged: from the mouse going down on it
+ * until it goes up again, wherever on the page that is (the edge has the
+ * pointer to itself, and its look with it), `drag` hears how far it went.
+ */
+function edge(doc: Document, drag: (by: number | null) => void): HTMLElement {
+  const at = el(doc, 'div', 'resize');
+  at.title = 'Drag to resize';
+  at.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    // (No text is marked on the way, and the browser's focus stays where it is.)
+    e.preventDefault();
+    at.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent): void => drag(m.clientX - e.clientX);
+    const up = (): void => {
+      at.removeEventListener('pointermove', move);
+      for (const type of ['pointerup', 'pointercancel']) at.removeEventListener(type, up);
+      drag(null);
+    };
+    at.addEventListener('pointermove', move);
+    for (const type of ['pointerup', 'pointercancel']) at.addEventListener(type, up);
+  });
+  return at;
+}
+
+/** Nothing is left in any bundle. */
+function zero(doc: Document): HTMLElement {
+  const mark = el(doc, 'div', 'zero-mark', '✓');
+  mark.setAttribute('aria-hidden', 'true');
+  return el(doc, 'div', 'words zero', mark, el(doc, 'b', '', 'Inbox zero'), el(doc, 'p', '', 'Every bundle is clear.'));
+}
+
+/** The tab was opened on another view of Gmail's: the inbox is read when Gmail comes to it, and `go` sends it there. */
+function unread(doc: Document, go: () => void): HTMLElement {
+  const button = el(doc, 'button', 'pillbtn', 'Go to Inbox');
+  button.addEventListener('click', go);
+  return el(doc, 'div', 'words', el(doc, 'p', '', 'Open your inbox once so bundles can be built from it.'), button);
+}
+
 export class Panel {
   private root: ShadowRoot;
   private aside: HTMLElement;
@@ -199,18 +284,28 @@ export class Panel {
   private more: More;
   /** How the button that folds is drawn. */
   private folded: boolean | null = null;
-  private rows = new Map<ViewKey, { el: HTMLElement; said: string }>();
+  private rows = new Map<ViewKey, Row>();
+  /** The rows of bundles that are gone: one that comes back while its row can still be seen has that row again. */
+  private gone = new Map<ViewKey, Row>();
+  private moves: Moves;
+  /** The bundles it listed and which of them were pinned, when it was last drawn. Null: it had none to list yet. */
+  private order: string | null = null;
+  /** The name of the bundle the mouse rests on, beside the rail. */
+  private tip: RailTip;
   private seps: HTMLElement[] = [];
+  /** What stands under the bundles in words: that nothing is left, or that the inbox was not read yet. It stays the same element while it says the same (it comes up with a motion). */
+  private words: { el: HTMLElement; says: 'zero' | 'unread' } | null = null;
   /** The bundle that was on screen when the panel was last drawn. */
   private on: ViewKey | null = null;
 
   /** `host`: the element the panel is drawn in. */
   constructor(
     private host: HTMLElement,
-    asks: PanelAsks,
+    private asks: PanelAsks,
   ) {
     const doc = host.ownerDocument;
     this.root = rootOf(host, CSS);
+    this.tip = new RailTip(doc);
     this.sum = el(doc, 'span', 'sum');
     this.folder = el(doc, 'button', 'icon');
     this.folder.addEventListener('click', () => asks.fold());
@@ -219,6 +314,7 @@ export class Panel {
     compose.setAttribute('aria-label', 'Compose');
     compose.addEventListener('click', () => asks.compose());
     this.list = el(doc, 'div', 'list');
+    this.moves = new Moves(this.list);
     this.list.setAttribute('role', 'listbox');
     this.list.setAttribute('aria-label', 'Bundles');
     const foot = el(doc, 'footer', 'foot', this.sum);
@@ -226,10 +322,12 @@ export class Panel {
     this.more = new More(this.aside, asks);
     foot.append(this.more.dots);
     this.aside.setAttribute('aria-label', 'Bundles');
+    this.aside.append(edge(doc, (by) => asks.drag(by)));
     this.root.append(this.aside);
     this.list.addEventListener('click', (e) => {
       const at = e.target as Element | null;
       const key = at?.closest?.(`[${KEY}]`)?.getAttribute(KEY);
+      this.tip.hide();
       if (key) asks[at!.closest('.pin') ? 'pin' : 'pick'](key as ViewKey);
     });
     // The mouse going down on a button would give it the browser's focus. (On a row it only takes the focus
@@ -249,16 +347,26 @@ export class Panel {
 
   render(s: PanelState): void {
     const doc = this.host.ownerDocument;
+    const turned = s.rail !== this.folded;
     setTheme(this.host, s.dark);
-    const cls = `panel${s.rail ? ' rail' : ''}${s.focused ? ' focused' : ''}`;
+    const cls = `panel${s.rail ? ' rail' : ''}${s.focused ? ' focused' : ''}${turned ? ' snap' : ''}`;
     if (this.aside.className !== cls) this.aside.className = cls;
-    if (s.rail !== this.folded) {
+    if (turned) {
       this.folded = s.rail;
+      this.tip.hide();
+      this.moves.stop();
       const says = s.rail ? 'Expand panel' : 'Collapse panel';
       this.folder.title = `${says} (\\)`;
       this.folder.setAttribute('aria-label', says);
       this.folder.replaceChildren(line(doc, '0 0 20 20', 18, s.rail ? UNFOLD : FOLD, 1.8));
     }
+    // Things move for other bundles, or another order of them, alone: not when they are first drawn, and not when the
+    // panel folds.
+    const some = s.known && s.bundles.some((b) => b.total || b.kind !== 'inbox');
+    const order = some ? s.bundles.map((b) => `${b.pinned ? '*' : ' '}${b.key}`).join('\n') : this.order === null ? null : '';
+    const was = !turned && this.order !== null && order !== this.order ? this.moves.stand() : null;
+    this.order = order;
+    if (!this.moves.leaving.length) this.gone.clear();
     const wanted: HTMLElement[] = [];
     const listed = new Set<ViewKey>();
     let lines = 0;
@@ -274,13 +382,8 @@ export class Panel {
       }
       prev = b;
       listed.add(b.key);
-      let row = this.rows.get(b.key);
-      if (!row) {
-        row = { el: el(doc, 'div'), said: '' };
-        row.el.setAttribute(KEY, b.key);
-        row.el.setAttribute('role', 'option');
-        this.rows.set(b.key, row);
-      }
+      const row = this.rows.get(b.key) ?? this.make(b);
+      row.b = b;
       const on = b.key === s.on;
       const cur = on && s.focused;
       const say = says(b, on, cur, s.rail);
@@ -290,8 +393,22 @@ export class Panel {
       }
       wanted.push(row.el);
     }
-    for (const key of [...this.rows.keys()]) if (!listed.has(key)) this.rows.delete(key);
-    arrange(this.list, wanted);
+    for (const [key, row] of [...this.rows]) {
+      if (listed.has(key)) continue;
+      this.rows.delete(key);
+      this.tip.hide(row.el);
+      if (!was) continue;
+      // It leaves as one with nothing left in it: its name struck through.
+      draw(row.el, { ...row.b, done: true }, false, false, s.rail);
+      row.el.classList.add('leaving');
+      this.gone.set(key, row);
+      this.moves.leave(row.el, was, s.rail);
+    }
+    const left = s.bundles.some((b) => b.kind !== 'inbox' && !b.done);
+    const say = s.rail || left ? null : s.read ? 'zero' : s.bundles.some((b) => b.total) ? null : 'unread';
+    if (say !== (this.words?.says ?? null)) this.words = say && { el: say === 'zero' ? zero(doc) : unread(doc, () => this.asks.pick(INBOX)), says: say };
+    arrange(this.list, [...this.moves.leaving, ...wanted, ...(this.words ? [this.words.el] : [])]);
+    if (was) this.moves.run(was, s.rail);
     const inbox = s.bundles.find((b) => b.kind === 'inbox');
     const sum = !inbox ? '' : inbox.unread ? `${inbox.unread} unread in ${inbox.total}` : `${inbox.total} in inbox`;
     if (this.sum.textContent !== sum) this.sum.textContent = sum;
@@ -302,19 +419,45 @@ export class Panel {
       const row = s.on === null ? undefined : this.rows.get(s.on)?.el;
       if (row) this.reveal(row);
     }
+    // Folded or unfolded, everything has its new look in one step: the browser works it out here, while no colour may fade.
+    if (turned && this.aside.offsetWidth >= 0) this.aside.classList.remove('snap');
   }
 
+  /** The row of a bundle that has none yet. */
+  private make(b: BundleInfo): Row {
+    const left = this.gone.get(b.key);
+    this.gone.delete(b.key);
+    if (left?.el.isConnected) {
+      this.moves.back(left.el);
+      this.rows.set(b.key, left);
+      left.said = '';
+      return left;
+    }
+    const row: Row = { el: el(this.host.ownerDocument, 'div'), said: '', b };
+    row.el.setAttribute(KEY, b.key);
+    row.el.setAttribute('role', 'option');
+    row.el.addEventListener('pointerenter', () => {
+      if (this.folded) this.tip.show(row.el, row.b);
+    });
+    row.el.addEventListener('pointerleave', () => this.tip.hide(row.el));
+    this.rows.set(b.key, row);
+    return row;
+  }
+
+  /** (By where the row stands, not by where it shows: it may still be gliding there.) */
   private reveal(row: HTMLElement): void {
     const list = this.list;
-    const r = row.getBoundingClientRect();
-    const l = list.getBoundingClientRect();
-    if (r.top < l.top) list.scrollTop -= l.top - r.top + 2;
-    else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom + 12;
+    const top = row.offsetTop;
+    const end = top + row.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top - 2;
+    else if (end > list.scrollTop + list.clientHeight) list.scrollTop = end - list.clientHeight + 12;
   }
 
-  /** Nothing of the panel stays in its element. */
+  /** Nothing of the panel stays in its element, or beside it. */
   stop(): void {
+    this.tip.hide();
     this.more.stop();
+    this.moves.stop();
     this.rows.clear();
     this.root.replaceChildren();
   }

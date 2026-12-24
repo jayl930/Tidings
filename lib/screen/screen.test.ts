@@ -139,7 +139,7 @@ function key(w: AppWorld, k: string, more: { code?: string; ctrlKey?: boolean; s
 
 function click(w: AppWorld, el: Element): void {
   const win = doc(w).defaultView!;
-  el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
+  el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }) as unknown as Event);
 }
 
 /** How the panel of bundles stands: wide, rail, or none when it is not there. */
@@ -153,7 +153,7 @@ const bundleRow = (w: AppWorld, key: string): HTMLElement => bundleRows(w).find(
  * (On the rail, where the rows have no words: by the name alone.)
  */
 const panel = (w: AppWorld): string =>
-  [...panelRoot(w).querySelector('.list')!.children]
+  [...panelRoot(w).querySelectorAll('.list > :not(.words)')]
     .map((el) => {
       if (el.className === 'sep') return '-';
       const key = el.getAttribute('data-key')!;
@@ -1147,6 +1147,47 @@ describe('the panel of bundles', () => {
     w.dispose();
   });
 
+  it("says that the inbox has to be opened once where the tab came up on another view of Gmail's, and goes there; says when nothing is left in any bundle", () => {
+    const w = appWorld(MAILS, { at: 'sent', quirks: { bySelf: 0 } });
+    w.sched.advance(10_000);
+    const words = () => panelRoot(w).querySelector<HTMLElement>('.list > .words');
+    expect([stage(w), panel(w), words()!.textContent]).toEqual(['native', 'Inbox:', 'Open your inbox once so bundles can be built from it.Go to Inbox']);
+    click(w, words()!.querySelector('button')!);
+    w.sched.advance(10_000);
+    expect([stage(w), panel(w), words()]).toEqual(['list', '[Inbox:6] Work:3 News:2 None:1', null]);
+    for (const id of MAILS.map((f) => f.id)) w.gmail.elsewhere(id, { type: 'archive' });
+    w.wake();
+    w.sched.advance(30_000);
+    expect([panel(w), words()?.textContent]).toEqual(['Inbox:', '✓Inbox zeroEvery bundle is clear.']);
+    // The user asks for the inbox to be read afresh: it is still known to be empty.
+    w.app.core.resort();
+    w.app.runner.refresh();
+    expect(words()?.textContent).toBe('✓Inbox zeroEvery bundle is clear.');
+    w.dispose();
+  });
+
+  it("moves its bundles for what the user does, and not while the page loads and their settings come in after the first mail", () => {
+    const w = appWorld(MAILS, { settings: { pinned: ['News'] }, keptDelay: 300, quirks: { bySelf: 0 } });
+    // (The panel has a layout: every row one down from the one before it.)
+    const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 400 });
+    Object.defineProperty(proto, 'offsetTop', { configurable: true, get: function (this: HTMLElement) { return this.parentElement ? [...this.parentElement.children].indexOf(this) * 35 : 0; } });
+    const moved: string[] = [];
+    proto.animate = function (this: HTMLElement) {
+      moved.push(this.getAttribute('data-key') ?? 'line');
+      return { playState: 'finished', cancel: () => {} } as unknown as Animation;
+    };
+    w.sched.advance(10_000);
+    expect([panel(w), moved]).toEqual(['[Inbox:6] - News:2 - Work:3 None:1', []]);
+    key(w, 'ArrowLeft');
+    for (let i = 0; i < 2; i++) key(w, 'ArrowDown');
+    key(w, 'p');
+    expect([panel(w), moved]).toEqual(['Inbox:6 - News:2 [Work:3] - None:1', ['label:Work', 'line']]);
+    w.dispose();
+    // (Every page of these scenes is made of the same elements.)
+    for (const name of ['clientHeight', 'offsetTop', 'animate']) Reflect.deleteProperty(proto, name);
+  });
+
   describe('folded and unfolded by hand', () => {
     /** The button in the head of the panel. */
     const folder = (w: AppWorld): HTMLElement => panelRoot(w).querySelector<HTMLElement>('.head > button.icon:last-child')!;
@@ -1199,6 +1240,58 @@ describe('the panel of bundles', () => {
       key(w, 'Enter');
       w.sched.advance(3000);
       expect([stage(w), side(w), glides(w)]).toEqual(['read-split', 'rail', false]);
+      w.dispose();
+    });
+
+    it('its edge is dragged: it follows the mouse with no glide behind it, and its width is kept once, when the mouse lets go', () => {
+      const w = up(MAILS, { prefs: { width: 300 } });
+      const win = doc(w).defaultView!;
+      const mouse = (type: string, clientX: number) => {
+        const edge = panelRoot(w).querySelector<HTMLElement>('.resize')!;
+        edge.setPointerCapture = () => {};
+        edge.dispatchEvent(new win.PointerEvent(type, { bubbles: true, cancelable: true, clientX, pointerId: 1 }) as unknown as Event);
+      };
+      const wide = (): string => doc(w).documentElement.style.getPropertyValue('--tidings-panel-w');
+      const heard: number[] = [];
+      win.addEventListener('resize', () => heard.push(parseInt(wide())));
+      let writes = 0;
+      const set = w.kept.set.bind(w.kept);
+      w.kept.set = (k, v) => (writes++, set(k, v));
+      // (Folded and unfolded by hand first: that glides.)
+      key(w, '\\');
+      key(w, '\\');
+      w.sched.advance(1000);
+      writes = 0;
+      expect([wide(), glides(w)]).toEqual(['300px', true]);
+      mouse('pointerdown', 500);
+      for (const x of [510, 530, 560]) {
+        mouse('pointermove', x);
+        w.sched.advance(20);
+        expect([wide(), glides(w)]).toEqual([`${x - 200}px`, false]);
+      }
+      mouse('pointermove', 2000);
+      w.sched.advance(20);
+      expect([wide(), writes]).toEqual(['440px', 0]);
+      mouse('pointermove', 520);
+      mouse('pointerup', 520);
+      expect(wide()).toBe('320px');
+      w.sched.advance(1000);
+      expect([kept(w), writes]).toEqual([{ width: 320, collapsed: false }, 1]);
+      // (Our own list needs no word to Gmail.)
+      expect(heard).toEqual([]);
+
+      // Beside a view of Gmail's own: Gmail sizes that by script, and hears of every width, and once more when it stands.
+      w.gmail.visit('sent');
+      w.sched.advance(5000);
+      mouse('pointerdown', 500);
+      for (const x of [510, 530]) {
+        mouse('pointermove', x);
+        w.sched.advance(20);
+      }
+      expect(heard).toEqual([330, 350]);
+      mouse('pointerup', 530);
+      w.sched.advance(1000);
+      expect([heard, wide()]).toEqual([[330, 350, 350], '350px']);
       w.dispose();
     });
 

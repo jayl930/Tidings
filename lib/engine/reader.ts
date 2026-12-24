@@ -5,11 +5,13 @@
  * here.
  *
  * Gmail's reader is one made for the whole width: its toolbar stands across
- * the top, 48px high, with the email under it, and the email starts 46px
- * from the column's edge. In the pane of the split layout it starts at
- * 72px, and nothing is above it (both measured live, 2026-12-24). So,
- * beside our list:
- * - The email goes up to the top of the card, and 26px in.
+ * the top, 48px high, with the email under it. In the pane of the split
+ * layout nothing is above the email, and it starts 72px from the column's
+ * edge. In the reader it was seen to start at 46px one time and at 72px
+ * another (all measured live, 2026-12-24): how far in Gmail has it there is
+ * not for us to know beforehand. So, beside our list:
+ * - The email goes up to the top of the card, and in to 72px: by what is
+ *   missing to that in this reader, by nothing when nothing is.
  * - The toolbar's buttons stand over the email, on the line of the band
  *   above our rows (its middle 72px down), and end where Gmail's own icons
  *   above the email end (Print, In new window). Back and whatever else the
@@ -22,9 +24,10 @@
  *   ties them to the scroller: moved by a script they came a frame late and
  *   shook against the email.
  *
- * The style sheet does what needs no measuring. How high the subject is and
- * where Gmail's icons end is measured, when an email comes up and when one
- * of the sizes it goes by changes, always before the browser paints.
+ * The style sheet does what needs no measuring. Where Gmail starts the
+ * email, how high the subject is and where Gmail's icons end is measured,
+ * when an email comes up and when one of the sizes it goes by changes,
+ * always before the browser paints: nothing is seen moving to its place.
  *
  * One thing differs from the structure in use: in a column too narrow for
  * all the buttons they go on a second line, where that one puts them over
@@ -46,8 +49,8 @@ const GROUPS = `${BAR} [gh="mtb"] .G-Ni:not(:has([act="19"]))`;
 
 /** The middle of the buttons' line, from the card's top: the header (60), 2px, half an icon. */
 const LINE = 72;
-/** Where the email starts in the split layout's pane, less where it starts in the reader. */
-const SHIFT = 72 - 46;
+/** Where the email starts in the split layout's pane, from the column's edge. */
+const START = 72;
 /** Where the buttons end when Gmail shows no icons of its own above the email: from the card's right. */
 const END = 32;
 /** Room the buttons leave at the column's left edge, and chips on their own line at its right one. */
@@ -65,7 +68,7 @@ export const readerCss = (): string => `
 @keyframes tidings-acts { to { transform: translateY(-10000px); } }
 ${R} > div.nH { position: relative; timeline-scope: --tidings-read; }
 ${R} ${SCROLLER} { scroll-timeline: --tidings-read block; overscroll-behavior-y: none; will-change: scroll-position; }
-${R} div[role="main"]:has(h2.hP) { box-sizing: border-box; padding-left: ${SHIFT}px !important; }
+${R} div[role="main"]:has(h2.hP) { box-sizing: border-box; padding-left: var(--tidings-inset, 0px) !important; }
 ${R} ${BAR} { position: absolute !important; z-index: 1; top: var(--tidings-acts-top, ${LINE - 10}px); right: var(--tidings-acts-right, 12px); width: max-content !important; max-width: calc(100% - ${PAD}px - var(--tidings-acts-right, 12px)); height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; animation: tidings-acts linear both; animation-timeline: --tidings-read; animation-range: 0px 10000px; }
 ${R} ${BAR} .G-atb { width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
 ${R} ${BAR} .G-atb > :not([gh="mtb"]):not(:has([gh="mtb"])), ${R} ${BAR} .G-Ni:has([act="19"]) { display: none !important; }
@@ -91,6 +94,8 @@ export function installReader(doc: Document): void {
 
 export const removeReader = (doc: Document): void => doc.getElementById(STYLE_ID)?.remove();
 
+/** On the card, which stays from one email to the next: what the email goes in by. */
+const INSET_VAR = '--tidings-inset';
 const ACTS_VARS = ['--tidings-acts-top', '--tidings-acts-right'];
 const CHIPS_VARS = ['--tidings-chips-w', '--tidings-chips-line', '--tidings-chips-dy'];
 
@@ -156,7 +161,11 @@ export class ReaderFit {
     const bar = card?.querySelector<HTMLElement>(BAR);
     const h2 = subject?.querySelector<HTMLElement>(':scope > h2.hP');
     const scroller = subject?.closest<HTMLElement>(SCROLLER);
-    if (!card || !bar || !subject || !h2 || !scroller) return;
+    if (!card || !subject || !h2 || !scroller) return;
+    // Where the email starts comes first: everything else stands by it. Read as it is without what we add.
+    const own = h2.getBoundingClientRect().left + scroller.scrollLeft - card.getBoundingClientRect().left - varOf(card, INSET_VAR);
+    setVar(card, INSET_VAR, Math.max(0, Math.round(START - own)));
+    if (!bar) return;
     const chips = h2.nextElementSibling?.querySelector('.hN') ? (h2.nextElementSibling as HTMLElement) : null;
     const lead = [...doc.querySelectorAll<HTMLElement>(GROUPS)].find(inSight);
     const buttons = [...bar.querySelectorAll<HTMLElement>('.T-I')].filter(inSight);
@@ -223,6 +232,7 @@ export class ReaderFit {
     this.on = false;
     this.unwatch?.();
     this.unwatch = null;
+    this.doc.querySelector<HTMLElement>(CARD)?.style.removeProperty(INSET_VAR);
     const bar = this.doc.querySelector<HTMLElement>(`${CARD} ${BAR}`);
     for (const name of ACTS_VARS) bar?.style.removeProperty(name);
     for (const name of CHIPS_VARS) this.subject?.style.removeProperty(name);

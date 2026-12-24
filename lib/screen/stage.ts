@@ -36,7 +36,9 @@
  *   show it stays, also where Gmail is still on its way to its inbox.
  * - The panel glides to another width when the user gave it that. When an
  *   email comes or goes beside our list it folds in one step with the rest
- *   of the page: a glide would wrap the email anew in every frame.
+ *   of the page: a glide would wrap the email anew in every frame. While
+ *   the user drags its edge it stands where the mouse is, with no glide
+ *   behind it, and whatever is beside it follows.
  */
 import type { Core } from '../core/core';
 import { INBOX, type ThreadId } from '../core/types';
@@ -92,6 +94,8 @@ export class Stage {
   private paneled = false;
   /** The width the user gave the panel, as it was last written to the page. */
   private wide = 0;
+  /** The width it has while the user drags its edge. Null: nobody does. */
+  private dragged: number | null = null;
   /** Gmail's card is a dark one. */
   private night = false;
   /** The panel as it was last put on the page: folded to its rail or not, and whether an email folds it by itself. */
@@ -228,9 +232,13 @@ export class Stage {
     const there = !this.gmail.broken && this.look.known() && (mode !== 'boot' || this.paneled);
     const was = this.folded;
     const now = (this.folded = this.look.fold(mode === 'read-split' || this.between));
+    let drawn = false;
     if (there) {
-      const width = this.look.width();
-      if (now.rail !== was.rail || (!now.rail && width !== this.wide)) this.glide(this.paneled && now.auto === was.auto, mode);
+      const width = this.dragged ?? this.look.width();
+      if (now.rail !== was.rail || (!now.rail && width !== this.wide)) {
+        this.glide(this.paneled && now.auto === was.auto, mode);
+        drawn = this.dragged !== null && !ours(mode);
+      }
       this.paneled = true;
       if (width !== this.wide) {
         this.wide = width;
@@ -238,16 +246,23 @@ export class Stage {
       }
     }
     setPanel(this.doc, !there ? null : now.rail ? 'rail' : 'wide');
+    // Gmail's column follows the mouse as well: Gmail hears of every width at once.
+    if (drawn) resized(this.doc);
+  }
+
+  /** The user drags the panel's edge: it is `width` px wide from the next `update` on. Null: they let go, and it is as wide as is kept. */
+  drag(width: number | null): void {
+    this.dragged = width;
   }
 
   /**
-   * The panel is about to have another width: `byHand`, it glides to it.
-   * Gmail sizes a view of its own by script, when it hears that the window
+   * The panel is about to have another width: `byHand`, it glides to it
+   * (while its edge is dragged it is there at once). Gmail sizes a view of its own by script, when it hears that the window
    * has another size: it is told once the panel stands (as in the structure
    * in use, lib/gmail-dom/layout.ts: a pane kept a stale size otherwise).
    */
   private glide(byHand: boolean, mode: Mode): void {
-    setGlide(this.doc, byHand);
+    setGlide(this.doc, byHand && this.dragged === null);
     this.unsay?.();
     this.unsay = byHand && !ours(mode) ? this.env.after(GLIDE_MS + 60, () => resized(this.doc)) : null;
   }
