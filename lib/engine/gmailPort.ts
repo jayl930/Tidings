@@ -34,6 +34,14 @@
  *   after the press, offering Undo for that one change (live 2026-12-23).
  *   Each offer is an element of its own. Gmail's Refresh takes the notice
  *   on show away.
+ * - The notice does not say which change its Undo is for, and of two
+ *   changes made within a moment only one may get a notice. So Gmail is
+ *   told one change at a time: the next one is told only when the notice
+ *   for the one before is up, or when the time for that notice is over
+ *   (HEARD_MS). An Undo that comes on offer is then for the one change
+ *   that waits for a notice, however fast the user pressed the keys. An
+ *   Undo that was pressed holds nothing up: the notice that answers it
+ *   offers no Undo.
  * - Told to archive the email in its reader, or to mark it unread, Gmail
  *   leaves the reader for its list by itself, 0.13s later.
  *
@@ -146,8 +154,6 @@ interface Told {
   seen: Set<ThreadId>;
   /** Told by Gmail's own Undo: Gmail's notice then says so, and offers no Undo for it. */
   undone: boolean;
-  /** An Undo that Gmail comes to offer may be for this one. */
-  wants: boolean;
   /** Gmail has shown that it made the change, and that was said. */
   said: boolean;
   stop(): void;
@@ -297,8 +303,6 @@ export class GmailPort implements Port {
 
   /** The changes Gmail was told of and has not answered yet, oldest first. */
   private told: Told[] = [];
-  /** The last command Gmail was told: the only one its Undo can be for. */
-  private lastTold = 0;
   /** Gmail's Undo as it was on show at the last look: an offer is one that was not. */
   private link: HTMLElement | null = null;
   /** Gmail's Undo on show, when it is known whose it is. */
@@ -942,8 +946,16 @@ export class GmailPort implements Port {
    * moment, and the button is the one that sets the state asked for: a
    * button that is not there is not pressed (an email that is unread has
    * no "Mark as unread").
+   *
+   * Nothing is pressed while Gmail's notice for the change before is still
+   * to come: were two on their way at once, there would be no telling which
+   * change the Undo that comes is for. The wait ends in the very look that
+   * finds the notice up, or when its time is over (the change before is
+   * then no longer among those told). Where the user takes Gmail meanwhile
+   * is told as ever.
    */
   private acting(job: Act, w: Where): void {
+    if (this.unheard()) return this.track(w);
     const refuse = (): void => this.over({ type: 'refused', cmd: job.cmd });
     if (w.at === 'away') {
       // Gmail shows something else, and is left there: it is told when the inbox is back.
@@ -1006,7 +1018,7 @@ export class GmailPort implements Port {
       // Gmail's notice for that change may still be on its way, and its Undo with it (z is often pressed before
       // the notice is up): it is waited for. Once the time for it is up the change is no longer among those
       // told, and that is looked at here again. Where the user takes Gmail meanwhile is told as ever.
-      if (this.told.some((t) => t.cmd === job.of && t.wants)) return this.track(w);
+      if (this.unheard()?.cmd === job.of) return this.track(w);
       return this.over({ type: 'refused', cmd: job.cmd });
     }
     tap(o.link);
@@ -1015,7 +1027,7 @@ export class GmailPort implements Port {
 
   /** Gmail was told, at this very moment: said before anything that shows what the change did. */
   private tell(cmd: number, op: Op, list: readonly ThreadId[], undone: boolean): Told {
-    const t: Told = { cmd, op, ids: [...list], seen: new Set(), undone, wants: !undone, said: false, stop: () => {} };
+    const t: Told = { cmd, op, ids: [...list], seen: new Set(), undone, said: false, stop: () => {} };
     t.stop = this.env.after(HEARD_MS, () => {
       // Its time is up: nothing showed that Gmail made the change.
       this.told = this.told.filter((x) => x !== t);
@@ -1023,7 +1035,6 @@ export class GmailPort implements Port {
       this.settle();
     });
     this.told.push(t);
-    this.lastTold = cmd;
     // Gmail's Undo is for the last thing it was told: the offer that was known is no longer one to press.
     this.offer = null;
     // A conversation Gmail is told to bring back is no longer one that left with no telling why: its row may be
@@ -1033,29 +1044,26 @@ export class GmailPort implements Port {
     return t;
   }
 
+  /** The change whose notice, with Gmail's Undo for it, is still to come. There is one at most: the next is not told before (`acting`). */
+  private unheard(): Told | undefined {
+    return this.told.find((t) => !t.undone);
+  }
+
   /**
    * What Gmail answers to the changes it was told of: its notice, and what
-   * its rows have shown since.
-   *
-   * An Undo that comes on offer is the one for a command only when that
-   * command alone was waiting for one. With two waiting it is the first
-   * one's, or, where Gmail offers one for both, the second one's: there is
-   * no telling, so it is nobody's, and the older command no longer waits.
+   * its rows have shown since. An Undo that comes on offer is for the one
+   * change that waits for it. When none does, it is for nothing told here.
    */
   private hear(): void {
     const link = undoLink(this.env.doc);
     if (this.offer && this.offer.link !== link) this.offer = null;
     if (link !== this.link) {
       this.link = link;
-      const waiting = this.told.filter((t) => t.wants);
-      const [t] = waiting;
+      const t = this.unheard();
       if (link && t) {
-        t.wants = false;
-        if (waiting.length === 1 && t.cmd === this.lastTold) {
-          this.offer = { cmd: t.cmd, op: t.op, ids: t.ids, link };
-          this.forget(t);
-          this.say({ type: 'acked', cmd: t.cmd, undo: true });
-        }
+        this.offer = { cmd: t.cmd, op: t.op, ids: t.ids, link };
+        this.forget(t);
+        this.say({ type: 'acked', cmd: t.cmd, undo: true });
       }
     }
     // Gmail's notice with no Undo in it, after its Undo was pressed: "Action undone."

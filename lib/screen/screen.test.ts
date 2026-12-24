@@ -1811,13 +1811,18 @@ describe('the keys that change mail', () => {
     }
   });
 
-  // For now a change is taken back with Gmail's own Undo only (the way by id is not built). Two changes told within
-  // a moment get one notice between them in the worst case, and whose it is cannot be told: its Undo is left alone.
-  it("z after two e in a row brings the later mail back where Gmail's Undo is surely for it; where it is not, no other mail is touched, the mail stays archived and the user is told", () => {
-    const ended = { back: 0, told: 0 };
+  /** What became of every command, in order. */
+  const states = (w: AppWorld): string[] => {
+    const out: string[] = [];
+    for (let id = 1, c = w.app.core.commands.get(id); c; c = w.app.core.commands.get(++id)) out.push(c.state);
+    return out;
+  };
+
+  it('z after two e in a row, at any pace, brings the later mail back and leaves the earlier one archived', () => {
+    let undone = 0;
     for (const gap of [0, 150, 400, 1000, 2500]) {
-      for (const wait of [0, 300, 1000]) {
-        for (let seed = 1; seed <= 6; seed++) {
+      for (const wait of [0, 50, 300, 1000]) {
+        for (let seed = 1; seed <= 4; seed++) {
           const at = `e, ${gap}ms, e, ${wait}ms, z, seed ${seed}`;
           const w = up(box(6), { seed });
           key(w, 'e');
@@ -1826,28 +1831,86 @@ describe('the keys that change mail', () => {
           w.sched.advance(wait);
           expect(key(w, 'z'), at).toBe(false);
           expect(shown(w), at).toBe('5 4 3 2 1');
+          expect(cursorAt(w), at).toBe('5');
           w.sched.advance(20_000);
-          const failures = w.app.core.failures().map((c) => c.op);
-          if (failures.length) {
+          expect(archived(w), at).toBe('6');
+          expect(shown(w), at).toBe('5 4 3 2 1');
+          expect(cursorAt(w), at).toBe('5');
+          // z found the second e still in the queue (Gmail never heard of it), or Gmail made it and took it back.
+          const all = states(w);
+          if (all.length === 3) undone++;
+          expect([all, did(w)], at).toEqual(all.length === 3 ? [['done', 'done', 'done'], 'archive 6, archive 5, inbox 5'] : [['done', 'cancelled'], 'archive 6']);
+          expect(w.app.core.failures(), at).toEqual([]);
+          expect(w.app.runner.idle(), at).toBe(true);
+          w.dispose();
+        }
+      }
+    }
+    expect(undone).toBeGreaterThan(50);
+  });
+
+  /** Four e, `gap` ms apart, and `wait` ms. */
+  const burst = (seed: number, gap: number, wait: number): AppWorld => {
+    const w = up(box(7), { seed });
+    for (let i = 0; i < 4; i++) {
+      if (i) w.sched.advance(gap);
+      key(w, 'e');
+    }
+    w.sched.advance(wait);
+    return w;
+  };
+
+  it('z after a burst of four e brings the fourth mail back, and the other three stay archived', () => {
+    let undone = 0;
+    for (const gap of [0, 150, 400]) {
+      for (const wait of [0, 300, 1000, 3000, 8000]) {
+        for (let seed = 1; seed <= 4; seed++) {
+          const at = `four e ${gap}ms apart, ${wait}ms, z, seed ${seed}`;
+          const w = burst(seed, gap, wait);
+          expect(key(w, 'z'), at).toBe(false);
+          expect([shown(w), cursorAt(w)], at).toEqual(['4 3 2 1', '4']);
+          w.sched.advance(20_000);
+          if (did(w).endsWith('archive 4, inbox 4')) undone++;
+          expect([archived(w), shown(w), cursorAt(w)], at).toEqual(['5 6 7', '4 3 2 1', '4']);
+          expect(w.app.core.failures(), at).toEqual([]);
+          expect(w.app.runner.idle(), at).toBe(true);
+          w.dispose();
+        }
+      }
+    }
+    expect(undone).toBeGreaterThan(10);
+  });
+
+  // For now a change is taken back with Gmail's own Undo only, and that is for the last thing Gmail was told: the way
+  // by id is not built. (Where the first z found its own e still in the queue, the third is the last Gmail was told.)
+  it('a second z right after it touches no other mail: where Gmail was told all four it cannot be done yet and the user is told, else the third is back too', () => {
+    const ended = { told: 0, back: 0 };
+    for (const gap of [0, 150, 400]) {
+      for (const wait of [0, 1000, 3000, 8000]) {
+        for (let seed = 1; seed <= 4; seed++) {
+          const at = `four e ${gap}ms apart, ${wait}ms, z twice, seed ${seed}`;
+          const w = burst(seed, gap, wait);
+          expect([key(w, 'z'), key(w, 'z')], at).toEqual([false, false]);
+          expect([shown(w), cursorAt(w)], at).toEqual(['5 4 3 2 1', '5']);
+          w.sched.advance(40_000);
+          const failures = w.app.core.failures().map((c) => [c.op, c.ids.map(num)]);
+          if (did(w).includes('archive 4')) {
             ended.told++;
-            // Gmail had answered the first before the second was told: then its notice is the second's for sure.
-            expect(gap, at).toBeLessThan(2500);
-            expect(failures, at).toEqual([{ type: 'inbox', from: 'archive' }]);
-            expect(archived(w), at).toBe('5 6');
-            expect(shown(w), at).toBe('4 3 2 1');
+            expect(did(w), at).toBe('archive 7, archive 6, archive 5, archive 4, inbox 4');
+            expect(failures, at).toEqual([[{ type: 'inbox', from: 'archive' }, ['5']]]);
+            expect([archived(w), shown(w)], at).toEqual(['5 6 7', '4 3 2 1']);
           } else {
             ended.back++;
-            expect(archived(w), at).toBe('6');
-            expect(shown(w), at).toBe('5 4 3 2 1');
-            expect(cursorAt(w), at).toBe('5');
+            expect(failures, at).toEqual([]);
+            expect([archived(w), shown(w)], at).toEqual(['6 7', '5 4 3 2 1']);
           }
           expect(w.app.runner.idle(), at).toBe(true);
           w.dispose();
         }
       }
     }
-    expect(ended.back).toBeGreaterThan(30);
     expect(ended.told).toBeGreaterThan(10);
+    expect(ended.back).toBeGreaterThan(5);
   });
 
   it('e on the email that is up beside our list, and e again at any moment: one email each, and the one after them comes up', () => {
