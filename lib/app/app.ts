@@ -55,12 +55,14 @@ export interface Setup {
   prefsKnown(): boolean;
   /** The user changed it on the screen itself: these fields of it. They count at once. */
   setPrefs(change: Partial<Prefs>): void;
+  /** The bundles are the user's own choice, not just the defaults for want of it. */
+  settingsKnown(): boolean;
   /** The user changed something about the bundles on the screen itself. It counts at once. */
   setSettings(change: Change<PanelSettings>): void;
 }
 
 /** The screen of someone who never set anything, and whose changes are kept nowhere. */
-export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true, setPrefs: () => {}, setSettings: () => {} };
+export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true, settingsKnown: () => true, setPrefs: () => {}, setSettings: () => {} };
 
 /** What the user asks for on the screen that is not the screen's own to do. */
 export interface Asks {
@@ -156,6 +158,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     (to) => setup.setPrefs({ width: to }),
   );
   const around = new Around(core, {
+    known: () => setup.settingsKnown(),
     goHome: () => engine.goHome(),
     fold: toggle,
     drag: (by) => width.drag(by),

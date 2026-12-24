@@ -32,6 +32,8 @@ export interface PanelState {
   dark: boolean;
   /** What is open at its foot: the menu, the sheet of keys, or nothing. */
   more: MoreState;
+  /** The bundles are listed by the user's own settings. Until those are known they are by the defaults, and nothing moves as that is put right. */
+  known: boolean;
 }
 
 /** A bundle's row: its element, what that was drawn from as one word, and the bundle as it was then. */
@@ -65,6 +67,7 @@ const CSS = `${TOKENS}
   font: 14px/1.35 var(--font); color: var(--ink); background: transparent;
   -webkit-font-smoothing: antialiased;
 }
+.panel.snap, .panel.snap * { transition: none !important; }
 .head { display: flex; align-items: center; gap: 2px; padding: 12px 8px 4px 20px; min-height: 52px; }
 .rail .head { justify-content: center; padding: 12px 0 4px; }
 .title { font-weight: 600; font-size: 15px; letter-spacing: -0.005em; color: var(--ink); flex: 1; }
@@ -312,10 +315,10 @@ export class Panel {
 
   render(s: PanelState): void {
     const doc = this.host.ownerDocument;
-    setTheme(this.host, s.dark);
-    const cls = `panel${s.rail ? ' rail' : ''}${s.focused ? ' focused' : ''}`;
-    if (this.aside.className !== cls) this.aside.className = cls;
     const turned = s.rail !== this.folded;
+    setTheme(this.host, s.dark);
+    const cls = `panel${s.rail ? ' rail' : ''}${s.focused ? ' focused' : ''}${turned ? ' snap' : ''}`;
+    if (this.aside.className !== cls) this.aside.className = cls;
     if (turned) {
       this.folded = s.rail;
       this.tip.hide();
@@ -327,7 +330,7 @@ export class Panel {
     }
     // Things move for other bundles, or another order of them, alone: not when they are first drawn, and not when the
     // panel folds.
-    const order = s.bundles.some((b) => b.total || b.kind !== 'inbox') ? s.bundles.map((b) => `${b.pinned ? '*' : ' '}${b.key}`).join('\n') : null;
+    const order = s.known && s.bundles.some((b) => b.total || b.kind !== 'inbox') ? s.bundles.map((b) => `${b.pinned ? '*' : ' '}${b.key}`).join('\n') : null;
     const was = !turned && this.order !== null && order !== this.order ? this.moves.stand() : null;
     this.order = order ?? (this.order === null ? null : '');
     if (!this.moves.leaving.length) this.gone.clear();
@@ -380,6 +383,8 @@ export class Panel {
       const row = s.on === null ? undefined : this.rows.get(s.on)?.el;
       if (row) this.reveal(row);
     }
+    // Folded or unfolded, everything has its new look in one step: the browser works it out here, while no colour may fade.
+    if (turned && this.aside.offsetWidth >= 0) this.aside.classList.remove('snap');
   }
 
   /** The row of a bundle that has none yet. */

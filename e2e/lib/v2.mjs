@@ -283,7 +283,8 @@ export const panel = (page) =>
       foot: box(root?.querySelector('.foot')),
       sum: root?.querySelector('.foot .sum')?.textContent ?? null,
       lines: [...(root?.querySelectorAll('.sep') ?? [])].map(box),
-      rows: [...(root?.querySelectorAll('[data-key]') ?? [])].map((r) => ({
+      // (Not the row of a bundle that is gone and can still be seen leaving.)
+      rows: [...(root?.querySelectorAll('[data-key]:not(.leaving)') ?? [])].map((r) => ({
         key: r.getAttribute('data-key'),
         name: r.querySelector('.name')?.textContent ?? null,
         count: r.querySelector('.c')?.textContent ?? null,

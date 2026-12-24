@@ -24,6 +24,12 @@
 //   wide and folded, and so do the menu at its foot and the sheet of keys: both are opened on the same page
 //   (screenshots: panel-old.png and panel-new.png, and the same folded, with the menu and with the sheet, in
 //   the folder given as the last argument);
+// - its edge gives it another width as it does there: the same place, look and pointer, the panel and what is
+//   beside it with the mouse at every step, between the same least and most width, and kept once at the end;
+// - the name of a bundle beside its mark on the rail stands, looks and says what it does there;
+// - the bundles move as there when one is pinned; one that is gone fades and one that comes in shows by the
+//   motions its style sheet has for them, and no row jumps in any frame;
+// - Tab reaches the buttons of the panel, Enter and the space bar press them, and Gmail does not hear of it;
 // - the menu takes the keys while it is open and goes to Gmail's other views; the sheet names the keys that
 //   work here.
 import { ACCOUNT, boxes, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
@@ -73,7 +79,7 @@ const heard = () => page.evaluate(() => window.__heard.splice(0));
 const press = (key) => page.keyboard.press(key);
 const emailIs = (id) => until(page, (want) => window.gmail.opened === want && document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') === want, id);
 /** Waits until the panel lists these bundles, in this order. */
-const entriesAre = (keys) => until(page, (want) => [...(document.getElementById('tidings-panel')?.shadowRoot?.querySelectorAll('[data-key]') ?? [])].map((r) => r.getAttribute('data-key')).join(' ') === want, keys.join(' '));
+const entriesAre = (keys) => until(page, (want) => [...(document.getElementById('tidings-panel')?.shadowRoot?.querySelectorAll('[data-key]:not(.leaving)') ?? [])].map((r) => r.getAttribute('data-key')).join(' ') === want, keys.join(' '));
 /** Waits until the bundle `key` is the one marked in the panel, our list has `rows`, and the header says `name`. */
 const screenIs = (key, rows = SCREENS[key].rows, name = SCREENS[key].name) =>
   until(
@@ -547,8 +553,108 @@ const opened = async (tag, shot) => {
   const shut = await page.evaluate((name) => !document.querySelector(name).shadowRoot.querySelector('.sheet, .menu'), tag);
   return { menu, sheet: { left: sheet.box[0], width: sheet.box[2], bottom: Math.round((sheet.box[1] + sheet.box[3]) * 10) / 10, back: sheet.back, round: sheet.round, shadow: sheet.shadow }, words, shut };
 };
+/** Where the middle of an element in a panel is, for the mouse. */
+const middle = (tag, sel) => page.evaluate(([name, s]) => {
+  const r = document.querySelector(name).shadowRoot.querySelector(s).getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2];
+}, [tag, sel]);
+/** The edge dragged by the mouse: how it looks, and at every step how wide the panel is and where what is beside it begins. */
+const dragged = async (tag, shot) => {
+  const edge = () => page.evaluate((name) => {
+    const el = document.querySelector(name).shadowRoot.querySelector('.resize');
+    const r = el.getBoundingClientRect();
+    const line = getComputedStyle(el, '::after');
+    return [[r.left, r.top, r.width, r.height], el.title, getComputedStyle(el).cursor, line.width, line.backgroundColor, line.opacity];
+  }, tag);
+  const stands = () => page.evaluate((name) => new Promise((done) => {
+    const look = () => {
+      const beside = [...document.querySelectorAll('#tidings-list, div.nH.bkK')].map((e) => e.getBoundingClientRect()).find((r) => r.width);
+      done([document.querySelector(name).shadowRoot.querySelector('aside').getBoundingClientRect().width, beside.left]);
+    };
+    // (The width follows the mouse in the next frame: this is looked at in the one after it.)
+    requestAnimationFrame(() => requestAnimationFrame(look));
+  }), tag);
+  const [x, y] = await middle(tag, '.resize');
+  const out = { still: await edge() };
+  await page.mouse.move(x, y);
+  await page.waitForTimeout(300);
+  out.under = await edge();
+  await page.mouse.down();
+  out.steps = [];
+  for (const by of [6, 25, 61, 60, -20, -400, -30, 500, 90]) {
+    await page.mouse.move(x + by, y + 3);
+    out.steps.push([by, ...(await stands())]);
+  }
+  if (shot) await page.screenshot({ path: `${shot}-drag.png`, clip: { x: 56, y: 56, width: 520, height: 320 } });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  out.end = [await stands(), (await b.kept('prefs')).width];
+  return out;
+};
+/** The name beside a mark of the rail, with the mouse on it and off it again. */
+const named = async (tag, tip, shot) => {
+  const look = () => page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return [el.textContent, el.getAttribute('role'), [r.left, r.top, r.width, r.height], ...['font', 'letterSpacing', 'color', 'backgroundColor', 'padding', 'borderRadius', 'boxShadow', 'zIndex', 'pointerEvents'].map((k) => cs[k])];
+  }, tip);
+  const out = [];
+  for (const key of ['label:Work', 'label:Newsletters']) {
+    await page.mouse.move(...(await middle(tag, `[data-key="${key}"]`)));
+    await page.waitForTimeout(60);
+    out.push(await look());
+    if (shot && key === 'label:Work') await page.screenshot({ path: `${shot}-name.png`, clip: { x: 56, y: 56, width: 420, height: 320 } });
+  }
+  await page.mouse.move(600, 500);
+  await page.waitForTimeout(60);
+  out.push(await look());
+  return out;
+};
+/** What moves in the panel, and how, right after a click on the pin of a bundle. */
+const pinning = async (tag, key) => {
+  const [x, y] = await middle(tag, `[data-key="${key}"]`);
+  await page.mouse.move(x, y);
+  await page.waitForTimeout(250);
+  await page.evaluate((name) => {
+    window.__moved = null;
+    const list = document.querySelector(name).shadowRoot.querySelector('.list');
+    const tick = () => {
+      const runs = [...list.children].flatMap((el) => el.getAnimations().filter((a) => !(a instanceof CSSTransition)).map((a) => {
+        const { duration, delay, easing, fill } = a.effect.getTiming();
+        return [el.getAttribute('data-key') ?? 'line', a.effect.getKeyframes().map((k) => k.transform), duration, delay, easing, fill];
+      }));
+      if (runs.length) window.__moved = runs;
+      else requestAnimationFrame(tick);
+    };
+    tick();
+  }, tag);
+  await page.mouse.click(...(await middle(tag, `[data-key="${key}"] .pin`)));
+  await until(page, () => window.__moved);
+  return page.evaluate(() => window.__moved);
+};
+/** The motions the structure in use has for a bundle that is gone and for one that comes in, by its style sheet. */
+const sheets = (rail) => page.evaluate((folded) => {
+  const list = document.querySelector('gmail-bundles-panel').shadowRoot.querySelector('.list');
+  const out = {};
+  for (const word of ['leaving', 'arriving']) {
+    const el = list.appendChild(document.createElement('div'));
+    el.className = `bun label ${word}`;
+    const run = el.getAnimations().find((a) => a instanceof CSSAnimation);
+    const { duration, delay } = run.effect.getTiming();
+    // (The ease is on each keyframe of an animation of a style sheet.)
+    out[word] = [duration, delay, run.effect.getKeyframes()[0].easing, run.effect.getKeyframes().map((k) => k.opacity), folded];
+    el.remove();
+  }
+  return out;
+}, rail);
 const looks = {};
 const opens = {};
+const drags = {};
+const names = {};
+const pinned = {};
+const motions = {};
 for (const [mode, tag] of [['0', 'gmail-bundles-panel'], ['1', '#tidings-panel']])
   for (const collapsed of [false, true]) {
     await b.keep(SETTINGS, { pinned: ['Work', 'Alpha'] });
@@ -566,8 +672,21 @@ for (const [mode, tag] of [['0', 'gmail-bundles-panel'], ['1', '#tidings-panel']
     await page.waitForTimeout(500);
     looks[mode + (collapsed ? ' rail' : ' wide')] = await furniture(tag);
     if (shots) await page.screenshot({ path: `${shots}/panel-${mode === '1' ? 'new' : 'old'}${collapsed ? '-rail' : ''}.png`, clip: { x: 56, y: 56, width: 420, height: 320 } });
-    if (!collapsed) opens[mode] = await opened(tag, shots && `${shots}/panel-${mode === '1' ? 'new' : 'old'}`);
+    const shot = shots && `${shots}/panel-${mode === '1' ? 'new' : 'old'}`;
+    if (mode === '0') motions[collapsed ? 'rail' : 'wide'] = await sheets(collapsed);
+    if (collapsed) names[mode] = await named(tag, mode === '1' ? '[data-tidings-tip]' : '[data-gb-rail-tip]', shot);
+    else {
+      opens[mode] = await opened(tag, shot);
+      pinned[mode] = await pinning(tag, 'label:Newsletters');
+      await page.waitForTimeout(400);
+      drags[mode] = await dragged(tag, shot);
+    }
   }
+check('the edge of the panel stands and looks as in the structure in use, and the panel and what is beside it are with the mouse at every step', drags[1], drags[0]);
+check('from the least width there is to the most, and the last is kept', [drags[1].steps.map(([, w]) => w), drags[1].end], [[270, 289, 325, 324, 244, 208, 234, 440, 354], [[354, 68 + 354], 354]]);
+check('the name beside a mark of the rail stands, looks and says what it does in the structure in use, and is gone with the mouse', names[1], names[0]);
+check('(and it was there)', names[1].map((n) => n?.[0] ?? null), ['Work · 5', 'Newsletters · 3', null]);
+check('a bundle that is pinned glides to its place, and the others make room, as in the structure in use', pinned[1], pinned[0]);
 check('the menu at the foot stands, looks and says what it does in the structure in use', opens[1].menu, opens[0].menu);
 check('the sheet of keys stands and looks as there, and Esc closes it', [opens[1].sheet, opens[1].shut], [opens[0].sheet, opens[0].shut]);
 if (process.env.WORDS) console.log(JSON.stringify([opens[0].words, opens[1].words]));
@@ -577,6 +696,125 @@ check('it says less than there, in the same words: the keys that work here', [op
 ]);
 check('the buttons in the head, the pins, the counts and the dots stand and look as in the structure in use', looks['1 wide'], looks['0 wide']);
 check('and so does what is left of them on the rail', looks['1 rail'], looks['0 rail']);
+
+// ---- a bundle that is gone, and one that comes in ----
+/** What every frame shows of the list of bundles from a change on, for as long as something moves there. */
+const watched = async (act, shot) => {
+  await page.evaluate(() => {
+    const list = document.getElementById('tidings-panel').shadowRoot.querySelector('.list');
+    window.__seen = [];
+    window.__runs = null;
+    let still = 0;
+    const tick = () => {
+      const all = [...list.children].filter((el) => el.hasAttribute('data-key'));
+      const runs = all.flatMap((el) => el.getAnimations().filter((a) => !(a instanceof CSSTransition)).map((a) => {
+        const { duration, delay, easing } = a.effect.getTiming();
+        const k = a.effect.getKeyframes();
+        return [el.getAttribute('data-key'), k[0].transform ? 'glides' : 'shows', duration, delay, easing, k.map((f) => f.opacity ?? null)];
+      }));
+      if (runs.length) {
+        window.__runs ??= runs;
+        window.__seen.push(all.map((el) => [el.getAttribute('data-key'), Math.round(el.getBoundingClientRect().top * 10) / 10, Number(getComputedStyle(el).opacity)]));
+      } else if (window.__runs) still++;
+      if (still < 3) requestAnimationFrame(tick);
+      else window.__over = true;
+    };
+    window.__over = false;
+    requestAnimationFrame(tick);
+  });
+  await act();
+  if (shot) {
+    await until(page, () => window.__runs);
+    await page.screenshot({ path: shot, clip: { x: 56, y: 56, width: 420, height: 320 } });
+  }
+  await until(page, () => window.__over);
+  return page.evaluate(() => ({ runs: window.__runs, seen: window.__seen }));
+};
+const alpha = SCREENS['label:Alpha'].rows.map((id, i) => mail([9, 3][i], { labels: ['Alpha'], labelColors: { Alpha: COLOR.Alpha } }));
+for (const collapsed of [false, true]) {
+  await b.keep(SETTINGS, {});
+  await b.keep('prefs', { collapsed });
+  const all = ['inbox', 'label:Work', 'label:Alpha', 'label:Newsletters', 'label:Receipts', 'nolabel'];
+  await open({}, all);
+  const before = await panel(page);
+  const top = (key) => before.rows.find((r) => r.key === key).box[1];
+  const how = motions[collapsed ? 'rail' : 'wide'];
+  const where = collapsed ? 'on the rail, ' : '';
+  const left = await watched(() => page.evaluate((ids) => {
+    for (const id of ids) window.gmail.elsewhere(id, { type: 'archive' });
+    window.gmail.retitle('Inbox (3) - someone@example.com - Gmail');
+  }, SCREENS['label:Alpha'].rows), shots && `${shots}/panel-new${collapsed ? '-rail' : ''}-leaving.png`);
+  const below = all.slice(3);
+  check(`${where}a bundle that is gone fades by the motion the structure in use has for it; the ones below wait for that, and glide`, left.runs, [
+    ['label:Alpha', 'shows', ...how.leaving.slice(0, 4)],
+    ...below.map((key) => [key, 'glides', 250, 200, 'cubic-bezier(0.2, 0, 0, 1)', [null, null]]),
+  ]);
+  /** Whether a row went from one place to the other with no step back, and began at the first. */
+  const smooth = (frames, key, from, to) => {
+    const tops = frames.map((f) => f.find(([k]) => k === key)?.[1]).filter((v) => v !== undefined);
+    const way = Math.sign(to - from);
+    return Math.abs(tops[0] - from) < 1 && tops.every((v, i) => !i || (v - tops[i - 1]) * way >= -0.1) && tops.every((v) => (v - from) * way >= -0.1 && (to - v) * way >= -0.1);
+  };
+  check(`${where}no row jumps on the way, and what is above stands still`, [below.map((key) => smooth(left.seen, key, top(key), top(key) - 35)), left.seen.every((f) => ['inbox', 'label:Work', 'label:Alpha'].every((key) => { const at = f.find(([k]) => k === key); return !at || (at[1] === top(key) || collapsed); }))], [[true, true, true], true]);
+  await entriesAre(all.filter((k) => k !== 'label:Alpha'));
+  const came = await watched(() => page.evaluate((mails) => {
+    for (const m of mails) window.gmail.arrive(m);
+    window.gmail.retitle('Inbox (4) - someone@example.com - Gmail');
+  }, alpha));
+  await entriesAre(['inbox', 'label:Work', 'label:Alpha', 'label:Newsletters', 'label:Receipts', 'nolabel']);
+  check(`${where}one that comes in shows by the motion the structure in use has for it, once the others made room`, came.runs.sort((a, b) => a[1].localeCompare(b[1])), [
+    ...below.map((key) => [key, 'glides', 220, 0, 'cubic-bezier(0.2, 0, 0, 1)', [null, null]]),
+    ['label:Alpha', 'shows', ...how.arriving.slice(0, 4)],
+  ]);
+  check(`${where}no row jumps on that way either`, below.map((key) => smooth(came.seen, key, top(key) - 35, top(key))), [true, true, true]);
+}
+
+// ---- folded with the mouse on a row: one step from one look to the other ----
+await b.keep(SETTINGS, { pinned: ['Work', 'Alpha'] });
+await b.keep('prefs', {});
+await open();
+await page.mouse.move(...(await inPanel('[data-key="label:Newsletters"]')));
+await page.waitForTimeout(300);
+const colours = () => page.evaluate(() => {
+  const root = document.getElementById('tidings-panel').shadowRoot;
+  return [root.querySelector('aside').className, root.querySelector('aside').getAnimations({ subtree: true }).length, getComputedStyle(root.querySelector('[data-key="label:Newsletters"]')).backgroundColor];
+});
+const lit = await colours();
+await press('\\');
+const folded = await colours();
+await press('\\');
+check('no colour fades as the panel folds and unfolds under the mouse', [lit[2] !== 'rgba(0, 0, 0, 0)', folded, await colours()], [true, ['panel rail', 0, 'rgba(0, 0, 0, 0)'], ['panel', 0, lit[2]]]);
+await page.mouse.move(600, 500);
+
+// ---- the buttons, reached with Tab ----
+const focusIs = (says) => until(page, (want) => (document.activeElement?.shadowRoot?.activeElement?.getAttribute('aria-label') ?? null) === want, says);
+/** Tab, until the button that says `says` has the browser's focus. */
+const tabTo = async (says) => {
+  for (let i = 0; i < 40; i++) {
+    if ((await page.evaluate(() => document.activeElement?.shadowRoot?.activeElement?.getAttribute('aria-label') ?? null)) === says) return;
+    await press('Tab');
+  }
+  await focusIs(says);
+};
+await tabTo('Collapse panel');
+if (shots) await page.screenshot({ path: `${shots}/panel-new-tab.png`, clip: { x: 56, y: 56, width: 420, height: 120 } });
+await heard();
+await press('Enter');
+await wordIs('rail');
+await press('Space');
+await wordIs('wide');
+check('Enter and the space bar press the button that folds the panel; nothing opens, and Gmail hears nothing', [(await sight(page)).stage, (await sight(page)).email, await heard()], ['list', null, []]);
+await tabTo('More');
+await heard();
+await press('Enter');
+await until(page, () => document.getElementById('tidings-panel').shadowRoot.querySelector('.mi.lit')?.textContent === 'Sent');
+await press('ArrowDown');
+await press('Escape');
+await until(page, () => !document.getElementById('tidings-panel').shadowRoot.querySelector('.menu'));
+await press('j');
+await press('Enter');
+await emailIs(idOf(13));
+check("the menu opened by Enter shows where the keys are; after the next key of the list Enter opens the cursor's email", [(await sight(page)).stage, await heard()], ['read', []]);
 
 // ---- the menu's own keys ----
 await b.keep('prefs', {});

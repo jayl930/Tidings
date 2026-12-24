@@ -25,7 +25,7 @@ const label = (path: string, total: number, more: Partial<BundleInfo> = {}): Bun
 const none = (total: number, unread = 0): BundleInfo => ({ key: NO_LABEL, kind: 'nolabel', name: 'No label', total, unread, color: '', pinned: false, done: total === 0 });
 
 const SHUT: MoreState = { open: null, lit: null, on: null, rows: [] };
-const state = (bundles: BundleInfo[], more: Partial<PanelState> = {}): PanelState => ({ bundles, on: INBOX, focused: false, rail: false, dark: false, more: SHUT, ...more });
+const state = (bundles: BundleInfo[], more: Partial<PanelState> = {}): PanelState => ({ bundles, on: INBOX, focused: false, rail: false, dark: false, more: SHUT, known: true, ...more });
 
 /** A panel, the bundles that were clicked, and everything else that was asked of it. */
 function made(s: PanelState): { host: HTMLElement; panel: Panel; picked: string[]; asked: string[] } {
@@ -225,6 +225,19 @@ describe('the panel of bundles', () => {
     expect(pins()).toEqual([null, null, null, null, null]);
   });
 
+  it('folds and unfolds in one step: no colour fades on the way from one look to the other', () => {
+    const { host, panel } = made(state(ALL));
+    /** What the panel looked like each time the browser was made to work its look out. */
+    const looks: string[] = [];
+    Object.defineProperty(aside(host), 'offsetWidth', { get: () => (looks.push(`${aside(host).className}, ${rows(host).map((r) => (r.querySelector('.mark') ? 'mark' : 'row')).join(' ')}`), 64) });
+    panel.render(state(ALL, { rail: true }));
+    expect(looks).toEqual(['panel rail snap, row mark mark mark mark']);
+    expect(aside(host).className).toBe('panel rail');
+    // Drawn for anything else, colours fade as they do.
+    panel.render(state(ALL, { rail: true, focused: true }));
+    expect(looks.length).toBe(1);
+  });
+
   it("shows a bundle's name and how much is in it beside its mark on the rail, for as long as the mouse is on it", () => {
     const { host, panel } = made(state([inbox(9), label('Projects/Alpha', 3, { unread: 1 }), label('News', 0, { pinned: true })], { rail: true }));
     const doc = host.ownerDocument;
@@ -239,7 +252,7 @@ describe('the panel of bundles', () => {
     expect([tip()!.parentElement, tip()!.style.pointerEvents]).toEqual([doc.body, 'none']);
     mouse('pointerleave', labelView('Projects/Alpha'));
     expect(tip()).toBeNull();
-    for (const [key, says] of [[INBOX, 'Home · 9'], [labelView('News'), 'News · 0']] as const) {
+    for (const [key, says] of [[INBOX, 'Inbox · 9'], [labelView('News'), 'News · 0']] as const) {
       mouse('pointerenter', key);
       expect(tip()!.textContent).toBe(says);
     }
@@ -265,7 +278,7 @@ describe('the panel of bundles', () => {
     expect(row(host, labelView('Work')).hasAttribute('title')).toBe(false);
     panel.render(state([inbox(0)], { rail: true }));
     mouse('pointerenter', INBOX);
-    expect(tip()!.textContent).toBe('Home');
+    expect(tip()!.textContent).toBe('Inbox');
     panel.stop();
     expect(tip()).toBeNull();
   });

@@ -1147,6 +1147,26 @@ describe('the panel of bundles', () => {
     w.dispose();
   });
 
+  it("moves its bundles for what the user does, and not while the page loads and their settings come in after the first mail", () => {
+    const w = appWorld(MAILS, { settings: { pinned: ['News'] }, keptDelay: 300, quirks: { bySelf: 0 } });
+    // (The panel has a layout: every row one down from the one before it.)
+    const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 400 });
+    Object.defineProperty(proto, 'offsetTop', { configurable: true, get: function (this: HTMLElement) { return this.parentElement ? [...this.parentElement.children].indexOf(this) * 35 : 0; } });
+    const moved: string[] = [];
+    proto.animate = function (this: HTMLElement) {
+      moved.push(this.getAttribute('data-key') ?? 'line');
+      return { playState: 'finished', cancel: () => {} } as unknown as Animation;
+    };
+    w.sched.advance(10_000);
+    expect([panel(w), moved]).toEqual(['[Inbox:6] - News:2 - Work:3 None:1', []]);
+    key(w, 'ArrowLeft');
+    for (let i = 0; i < 2; i++) key(w, 'ArrowDown');
+    key(w, 'p');
+    expect([panel(w), moved]).toEqual(['Inbox:6 - News:2 [Work:3] - None:1', ['label:Work', 'line']]);
+    w.dispose();
+  });
+
   describe('folded and unfolded by hand', () => {
     /** The button in the head of the panel. */
     const folder = (w: AppWorld): HTMLElement => panelRoot(w).querySelector<HTMLElement>('.head > button.icon:last-child')!;

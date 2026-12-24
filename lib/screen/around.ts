@@ -21,6 +21,8 @@ import type { MorePlace } from './more';
 
 /** What a click in the panel asks for that is not the core's to do. */
 export interface PanelSource {
+  /** The bundles are listed by the user's own settings: those were read. */
+  known(): boolean;
   /** Gmail goes to its inbox when it shows something else. */
   goHome(): void;
   /** The panel folds to its rail, or unfolds. */
@@ -106,7 +108,7 @@ export class Around {
     if (!this.panel || !this.header) return;
     const ours = mode !== 'native' && mode !== 'boot';
     const v = this.core.view;
-    this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail) });
+    this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known() });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
     this.spinner?.render({ at: reading, dark });
   }

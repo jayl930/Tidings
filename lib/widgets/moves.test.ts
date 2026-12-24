@@ -74,7 +74,7 @@ function made() {
     /** The panel is drawn. Returns what began to move for it, a word each: what, from where (px down, or how strong), after how long, for how long. */
     draw(bundles: BundleInfo[], more: Partial<PanelState> = {}): string[] {
       const had = runs.length;
-      panel.render({ bundles, on: INBOX, focused: false, rail: false, dark: false, more: { open: null, lit: null, on: null, rows: [] }, ...more });
+      panel.render({ bundles, on: INBOX, focused: false, rail: false, dark: false, more: { open: null, lit: null, on: null, rows: [] }, known: true, ...more });
       return runs.slice(had).map(told);
     },
     /** What is in the list, top to bottom, a row that is leaving in brackets. */
@@ -161,10 +161,19 @@ describe('the panel of bundles', () => {
     expect(p.draw([inbox(8), A, B], { rail: true })).toEqual(['B -35 0+220', 'A 0>1 0.6>1 200+160']);
   });
 
-  it('moves for nothing else: not when it is first drawn or folds, not for another count, another bundle on screen or another theme', () => {
+  it('stands still when it is first drawn, however often that is put right as the page loads', () => {
     const p = made();
     // (Before the inbox was read there is no more than its own entry.)
     expect(p.draw([inbox(0)])).toEqual([]);
+    expect(p.draw([inbox(8), A, B, C], { known: false })).toEqual([]);
+    // The user's own settings come in: one bundle is pinned, one is no bundle.
+    expect(p.draw([inbox(8), label('C', { pinned: true }), A])).toEqual([]);
+    expect(p.list()).toBe('inbox - C - A');
+    p.panel.stop();
+  });
+
+  it('moves for nothing but other bundles or another order: not when it folds, not for another count, another bundle on screen or another theme', () => {
+    const p = made();
     expect(p.draw([inbox(8), A, B, C])).toEqual([]);
     expect(p.draw([inbox(9), label('A', { total: 7, unread: 3 }), label('B', { total: 0, done: true }), C], { on: labelView('B'), focused: true, dark: true })).toEqual([]);
     expect(p.draw([inbox(8), A, B, C], { rail: true })).toEqual([]);
