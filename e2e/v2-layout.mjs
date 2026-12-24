@@ -65,15 +65,19 @@ const PANEL = 264;
 const RAIL = 64;
 const HEAD = 60;
 const BAND = 38;
+// The rows stand 8px in from both sides of our list, and the divider beside a pane is 3px (Gmail's own
+// without its two borders): as in the structure in use.
+const INSET = 8;
+const DIVIDE = 3;
 const [, top, , tall] = plain.card;
 const start = right(plain.menu);
 const end = right(plain.card);
 const panelAt = (w) => [start, top, w, tall];
 /** Beside a panel `w` wide: `width` of the room, or all of it. */
 const listAt = (w, width = r1(end - start - w)) => [start + w, top, width, tall];
-const firstRowAt = (w) => [start + w, top + HEAD + BAND, end - start - w, plain.gRow[3]];
+const firstRowAt = (w) => [start + w + INSET, top + HEAD + BAND, end - start - w - 2 * INSET, plain.gRow[3]];
 /** The share of `room` our list has beside a pane, by Gmail's ratio (never under the 360 Gmail gives its own). */
-const share = (room, ratio = 0.394107) => Math.max(360, r1((room - 5) * ratio));
+const share = (room, ratio = 0.394107) => Math.max(360, r1((room - DIVIDE) * ratio));
 // Somewhere else in Gmail, for later.
 await page.evaluate(() => window.gmail.visit('sent'));
 await until(page, () => window.gmail.onShow === 'other');
@@ -178,10 +182,10 @@ await stageIs(page, 'read-split');
 x = await boxes(page);
 const beside = share(end - start - RAIL);
 check('split: beside the email the panel is folded to its rail', [x.panelWord, x.panel], ['rail', panelAt(RAIL)]);
-check("split: beside the email our list has the share of the room Gmail's own split list has of its own", [x.host, x.hostCorners, r1(split.gList[2] / (split.gList[2] + split.gPane[2])) === r1(beside / (end - start - RAIL - 5))], [listAt(RAIL, beside), '16px 0px 0px 16px', true]);
-check('split: the divider stands right after it, from top to bottom, as wide as Gmail has its own', [x.divide, split.gDivide[2]], [[r1(start + RAIL + beside), top, 5, tall], 5]);
-check("split: Gmail's column with the email takes the rest up to where the pane ends, its card square on the side of our list", [x.column[0], right(x.column), x.card[1], x.card[3], x.cardLeft], [r1(start + RAIL + beside + 5), right(split.gPane), top, tall, ['0px', '0px']]);
-check('split: beside the email the rows are the narrow ones, as high as Gmail has them, across our list', [x.cursorRow[2], x.cursorRow[3], split.gRow[3]], [beside, 80, 80]);
+check("split: beside the email our list has the share of the room Gmail's own split list has of its own", [x.host, x.hostCorners, r1(split.gList[2] / (split.gList[2] + split.gPane[2])) === r1(beside / (end - start - RAIL - DIVIDE))], [listAt(RAIL, beside), '16px 0px 0px 16px', true]);
+check("split: the divider stands right after it, from top to bottom, as wide as Gmail's own is without its two borders", [x.divide, split.gDivide[2]], [[r1(start + RAIL + beside), top, DIVIDE, tall], DIVIDE + 2]);
+check("split: Gmail's column with the email takes the rest up to where the pane ends, its card square on the side of our list", [x.column[0], right(x.column), x.card[1], x.card[3], x.cardLeft], [r1(start + RAIL + beside + DIVIDE), right(split.gPane), top, tall, ['0px', '0px']]);
+check('split: beside the email the rows are the narrow ones, as high as Gmail has them, across our list but for the 8px on both sides', [x.cursorRow[2], x.cursorRow[3], split.gRow[3]], [r1(beside - 2 * INSET), 80, 80]);
 check('split: the row the user is on stands where it stood while the rows changed their shape', cursorAt(x), cursorAt(one));
 check('split: the page itself is not scrolled and no higher than the window', [x.scrolled, x.over, x.row], [[0, 0], 0, plain.row]);
 await press('Escape');
@@ -198,8 +202,8 @@ const kept = share(end - start - PANEL);
 check('split, empty pane kept: beside the wide panel our list at its share, the divider, and the empty pane up to where Gmail\'s card ends', [x.panelWord, x.host, x.divide, x.pane, x.column[2]], [
   'wide',
   listAt(PANEL, kept),
-  [r1(start + PANEL + kept), top, 5, tall],
-  [r1(start + PANEL + kept + 5), top, r1(end - start - PANEL - kept - 5), tall],
+  [r1(start + PANEL + kept), top, DIVIDE, tall],
+  [r1(start + PANEL + kept + DIVIDE), top, r1(end - start - PANEL - kept - DIVIDE), tall],
   0,
 ]);
 check('split, empty pane kept: the row the user is on stays where it stood', cursorAt(x), cursorAt(one));
@@ -214,7 +218,7 @@ await emailIs(idOf(N - 11));
 await stageIs(page, 'read-split');
 x = await boxes(page);
 const wideBeside = share(end - start - RAIL, 0.4665);
-check('split, empty pane kept: the email comes up in place of the empty pane, the panel folded to its rail', [x.panelWord, x.host, x.column[0], right(x.column), x.pane], ['rail', listAt(RAIL, wideBeside), r1(start + RAIL + wideBeside + 5), end, null]);
+check('split, empty pane kept: the email comes up in place of the empty pane, the panel folded to its rail', [x.panelWord, x.host, x.column[0], right(x.column), x.pane], ['rail', listAt(RAIL, wideBeside), r1(start + RAIL + wideBeside + DIVIDE), end, null]);
 await press('Escape');
 await stageIs(page, 'list-split');
 // A tab opened after that starts with it: no other layout shows on the way.

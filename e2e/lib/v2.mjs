@@ -25,6 +25,11 @@ const script = async () =>
 // goes by what stands before it; the side panel. In the column the white card, 16px short of the bottom, with
 // the toolbar across and the list under it. In the split layout the list, a 5px divider and the pane share the
 // width by the ratio Gmail writes on them. Nothing of the page itself scrolls.
+// A row is a flex box as high as what is in it: its cells, 20px, with 10px above and below. A conversation with
+// attachments has their chips under its subject, which makes its row 80px; in the narrow list (.Zs) the subject
+// has a line of its own and every row is 80px. Under one class (T1fcme, on the list's view) Gmail's style sheet
+// leaves the rows that are out of sight undrawn and counts each as 20px of cells until it has been drawn once.
+// (All of that as measured live; what the chips add to a row of the narrow list was not, here nothing.)
 const LAYOUT = `
 html, body { margin: 0; height: 100%; overflow: hidden; font: 14px sans-serif; background: #f6f8fc; }
 header { position: fixed; top: 0; left: 0; right: 0; height: 64px; }
@@ -45,11 +50,17 @@ div.Nu.tf { min-width: 360px; }
 div.Nu.S3 { min-width: 344px; }
 div.Nt { flex: 0 0 3px; border: solid rgba(100, 121, 143, 0.12); border-width: 0 1px; background: rgba(255, 255, 255, 0.1); cursor: col-resize; }
 table.F { width: 100%; border-collapse: collapse; table-layout: fixed; }
-tr.zA { height: 40px; }
-tr.zA td { padding: 0; white-space: nowrap; overflow: hidden; }
+tr.zA { display: flex; padding: 10px 0; }
+tr.zA td { flex: 0 0 auto; height: 20px; line-height: 20px; padding: 0; white-space: nowrap; overflow: hidden; }
+tr.zA td.yX { flex-basis: 168px; }
+tr.zA td.a4W { flex: 1 1 0; min-width: 0; height: auto; }
 ul.bqY { display: none; }
 div.yi, div.ar, div.at, div.au, div.av, div.y6 { display: inline; }
-div.ae4.Zs tr.zA { height: 80px; }
+div.xS { height: 20px; overflow: hidden; }
+div.brd { height: 30px; margin: 7px 0 3px; }
+div.ae4.Zs tr.zA { flex-wrap: wrap; }
+div.ae4.Zs tr.zA td.a4W { flex: 0 0 100%; height: 20px; }
+.T1fcme tr.zA { content-visibility: auto; contain-intrinsic-height: auto 20px; }
 tr.btb { outline: 1px solid #888; outline-offset: -1px; }
 `;
 
@@ -72,10 +83,13 @@ export const mail = (n, more = {}) => ({
 });
 export const idOf = (n) => 'thread-f:' + (1000 + n);
 
-/** Gmail's page as the tab is given it: without a title, as Gmail's own is until it has something to show. `setup`: see e2e/v2/gmail.ts. */
-export async function fakeGmail(setup) {
+/**
+ * Gmail's page as the tab is given it: without a title, as Gmail's own is until it has something to show.
+ * `setup`: see e2e/v2/gmail.ts. `css`: more rules for the page, after its own (a theme of Gmail's, say).
+ */
+export async function fakeGmail(setup, css = '') {
   const data = JSON.stringify({ account: ACCOUNT, ...setup }).replace(/</g, '\\u003c');
-  return `<!doctype html><html><head><meta charset="utf-8"><style>${LAYOUT}</style></head><body><script>window.tidingsSetup = ${data};</script><script>${await script()}</script></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${LAYOUT}${css}</style></head><body><script>window.tidingsSetup = ${data};</script><script>${await script()}</script></body></html>`;
 }
 
 /**

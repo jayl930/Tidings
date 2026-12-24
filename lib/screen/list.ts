@@ -4,10 +4,17 @@
  * drawn from the core alone, in one go, whenever something changed: which
  * rows, in which order, what each says, where the cursor is. Nothing here
  * waits, and nothing here asks Gmail anything.
+ *
+ * - The cursor shows on its row while the keys are with the list. With the
+ *   keys in the panel of bundles no row is marked: the mark is where the
+ *   keys are (as in the structure in use).
+ * - In a label's bundle the rows do not show that label's own chip: every
+ *   row there has it.
  */
 import type { Core } from '../core/core';
-import type { ThreadId } from '../core/types';
+import { labelOf, type ThreadId } from '../core/types';
 import { copyRow, partOf, patchRow, reveal, type Frame } from '../engine/copy';
+import { hideChip } from '../engine/look';
 
 /** Where Gmail's own rows come from: the engine. */
 export interface RowSource {
@@ -78,6 +85,7 @@ export class List {
       e.el.remove();
       this.entries.delete(id);
     }
+    hideChip(body.ownerDocument, labelOf(v.key));
     const ticked = new Set(v.picked);
     const rows: HTMLElement[] = [];
     for (const id of ids) {
@@ -92,7 +100,7 @@ export class List {
         e = { el, rev, said: '' };
         this.entries.set(id, e);
       }
-      const cursor = id === v.cursor;
+      const cursor = v.zone === 'list' && id === v.cursor;
       const picked = ticked.has(id);
       const say = `${f.unread}|${cursor}|${picked}`;
       if (e.said !== say) {

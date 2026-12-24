@@ -155,7 +155,7 @@ await emailIs(idOf(5));
 await stageIs(page, 'read-split');
 s = await sight(page);
 // (The panel is folded to its 64px rail; of the room that leaves, less the divider, our list has Gmail's share.)
-check('split: the email is up beside our list, the panel folded to its rail', [s.email, s.panel, s.listLeft, s.list, s.column > 0, s.columnLeft >= s.listLeft + s.list], [idOf(5), 'rail', 68 + 64, Math.round((1280 - 56 - 68 - 64 - 5) * 0.394107), true, true]);
+check('split: the email is up beside our list, the panel folded to its rail', [s.email, s.panel, s.listLeft, s.list, s.column > 0, s.columnLeft >= s.listLeft + s.list], [idOf(5), 'rail', 68 + 64, Math.round((1280 - 56 - 68 - 64 - 3) * 0.394107), true, true]);
 check('split: our list never left, and the email came beside it once it was up', await stagesWith(page), [['list', null], ['read-split', idOf(5)]]);
 await press('ArrowDown');
 await emailIs(idOf(4));

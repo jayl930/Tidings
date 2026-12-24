@@ -66,6 +66,8 @@ export const byId = (ids: readonly ThreadId[]): ListKey => BY_ID + ids.join(',')
 export const INBOX: ListKey = 'inbox';
 export const NO_LABEL: ViewKey = 'nolabel';
 export const labelView = (label: string): ViewKey => 'label:' + label;
+/** The label a screen is the bundle of. None for a screen that is not one label's. */
+export const labelOf = (view: ViewKey): string | null => (view.startsWith('label:') ? view.slice('label:'.length) : null);
 
 /**
  * - queued: not with Gmail yet. Taking it back costs nothing.

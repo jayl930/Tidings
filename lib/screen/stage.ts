@@ -32,8 +32,9 @@
  */
 import type { Core } from '../core/core';
 import { INBOX, type ThreadId } from '../core/types';
-import { cardColor, dividerColor, installStage, isDark, mount, PANEL_W, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
+import { cardColor, installStage, isDark, mount, PANEL_W, setDark, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, type Frame } from '../engine/copy';
+import { installLook, removeLook } from '../engine/look';
 
 /** What the stage asks of the engine and the runner. */
 export interface StageSource {
@@ -96,6 +97,7 @@ export class Stage {
     private look: StageLook = PLAIN_LOOK,
   ) {
     installStage(doc);
+    installLook(doc);
   }
 
   /** The word for how things stand now. Our list's frame is put on the page as soon as there is something to make it after. */
@@ -135,8 +137,7 @@ export class Stage {
     const color = cardColor(home);
     if (color) style.setProperty('--tidings-card', color);
     this.night = !!color && isDark(color);
-    const line = dividerColor(home);
-    if (line) style.setProperty('--tidings-line', line);
+    setDark(this.doc, this.night);
     this.onFrame(frame);
   }
 
@@ -221,6 +222,7 @@ export class Stage {
     this.frame = null;
     this.where = null;
     unmount(this.doc);
-    for (const name of ['--tidings-card', '--tidings-line', '--tidings-list-grow', '--tidings-pane-grow', '--tidings-panel-w']) this.doc.documentElement.style.removeProperty(name);
+    removeLook(this.doc);
+    for (const name of ['--tidings-card', '--tidings-list-grow', '--tidings-pane-grow', '--tidings-panel-w']) this.doc.documentElement.style.removeProperty(name);
   }
 }

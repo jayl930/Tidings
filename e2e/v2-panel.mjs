@@ -140,11 +140,12 @@ await press('ArrowLeft');
 await until(page, () => !!document.getElementById('tidings-panel')?.shadowRoot?.querySelector('aside.focused'));
 p = await panel(page);
 check('the left arrow takes the keys to the panel: the bundle on screen carries their mark', [p.focused, onOf(p), curOf(p)], [true, ['label:Newsletters'], ['label:Newsletters']]);
-check('the list is as it was', [(await sight(page)).rows, (await sight(page)).cursor], [SCREENS['label:Newsletters'].rows, [idOf(7)]]);
+// (As in the structure in use: the list shows no cursor while the keys are with the panel.)
+check('the list is as it was, with no row marked as the one the keys are on', [(await sight(page)).rows, (await sight(page)).cursor], [SCREENS['label:Newsletters'].rows, []]);
 await press('ArrowDown');
 await screenIs('label:Receipts');
 p = await panel(page);
-check('down: the next bundle is on screen, the keys still with the panel', [onOf(p), curOf(p), p.focused, (await sight(page)).cursor], [['label:Receipts'], ['label:Receipts'], true, [idOf(10)]]);
+check('down: the next bundle is on screen, the keys still with the panel, no row of the list marked', [onOf(p), curOf(p), p.focused, (await sight(page)).cursor], [['label:Receipts'], ['label:Receipts'], true, []]);
 await press('ArrowUp');
 await screenIs('label:Newsletters');
 await press('k');
@@ -170,7 +171,7 @@ await screenIs('label:Work');
 await press('ArrowRight');
 await until(page, () => !document.getElementById('tidings-panel')?.shadowRoot?.querySelector('aside.focused'));
 p = await panel(page);
-check('the right arrow hands the keys back to the list, on the bundle the panel went to', [p.focused, onOf(p), curOf(p), (await sight(page)).email, (await sight(page)).stage], [false, ['label:Work'], [], null, 'list']);
+check('the right arrow hands the keys back to the list, on the bundle the panel went to, its first row marked', [p.focused, onOf(p), curOf(p), (await sight(page)).email, (await sight(page)).stage, (await sight(page)).cursor.length], [false, ['label:Work'], [], null, 'list', 1]);
 await press('ArrowDown');
 check('and the arrows move the cursor again', (await sight(page)).cursor, [idOf(12)]);
 for (const back of ['Enter', 'Escape']) {
@@ -349,7 +350,7 @@ p = await panel(page);
 x = await boxes(page);
 h = await header(page);
 const room = W - 56 - 68 - 64;
-const beside = r1((room - 5) * 0.394107);
+const beside = r1((room - 3) * 0.394107);
 check('split: while an email is up the panel is folded to its rail, our list right after it', [p.word, x.panel, x.host, h.box, h.name], ['rail', [68, 64, 64, H - 80], [132, 64, beside, H - 80], [132, 64, beside, 60], 'Alpha']);
 check('the rail has a mark for every bundle, level with its row in the wide panel, and no title or footer', [keysOf(p), topsOf(p), p.rows.map((r) => r.box[2]), p.lines, p.foot], [
   ORDER,

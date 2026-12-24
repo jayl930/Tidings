@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { cardColor, DIVIDE_ID, dividerColor, gmailColumn, HOST_ID, installStage, isDark, mount, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, unmount } from './column';
+import { cardColor, DIVIDE_ID, gmailColumn, HOST_ID, installStage, isDark, mount, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setDark, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unmount } from './column';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -99,8 +99,20 @@ describe("our places in Gmail's row", () => {
     mount(doc);
     setStage(doc, 'list');
     setPanel(doc, 'wide');
+    setDark(doc, true);
     unmount(doc);
     expect(doc.documentElement.outerHTML).toBe(before);
+  });
+
+  it("say Gmail's theme by one word on the root of the page: dark, or nothing for a light one", () => {
+    const doc = page(GMAIL);
+    expect(doc.documentElement.hasAttribute(THEME)).toBe(false);
+    setDark(doc, true);
+    expect(doc.documentElement.getAttribute(THEME)).toBe('dark');
+    setDark(doc, true);
+    expect(doc.documentElement.getAttribute(THEME)).toBe('dark');
+    setDark(doc, false);
+    expect(doc.documentElement.hasAttribute(THEME)).toBe(false);
   });
 
   it('are put back in their order when one of them was moved', () => {
@@ -181,12 +193,11 @@ describe('what is on show', () => {
     expect(rules(`[${STAGE}="list"]`, '#' + HOST_ID)).toContain('flex: 1 1 auto');
   });
 
-  it("shares the width beside our list as Gmail's split layout does: by the ratio, with its least widths and its 5px divider", () => {
+  it("shares the width beside our list as Gmail's split layout does: by the ratio, with its least widths", () => {
     for (const stage of ['list-split', 'read-split']) {
       const css = rules(`[${STAGE}="${stage}"]`, '#' + HOST_ID);
       expect(css, stage).toContain('flex: var(--tidings-list-grow, 40) 0 0px');
       expect(css, stage).toContain('min-width: 360px');
-      expect(rules(`[${STAGE}="${stage}"]`, '#' + DIVIDE_ID), stage).toContain('flex: 0 0 5px');
     }
     const pane = rules(`[${STAGE}="list-split"]`, '#' + PANE_ID);
     expect(pane).toContain('flex: var(--tidings-pane-grow, 60) 0 0px');
@@ -197,6 +208,19 @@ describe('what is on show', () => {
     expect(column).toContain('min-width: 344px !important');
     expect(column).toContain('margin-left: 0 !important');
     expect(rules(`[${STAGE}="read-split"]`, 'div.nH.bkK > div.nH')).toContain('border-top-left-radius: 0 !important');
+  });
+
+  it('draws the divider as the structure in use has it: 3px wide, a 1px line in its middle, in the colour for the theme', () => {
+    for (const stage of ['list-split', 'read-split']) {
+      const css = rules(`[${STAGE}="${stage}"]`, '#' + DIVIDE_ID);
+      expect(css, stage).toContain('flex: 0 0 3px');
+      expect(css, stage).toContain('background: linear-gradient(var(--tidings-divide), var(--tidings-divide)) center / 1px 100% no-repeat var(--tidings-card, #fff)');
+      expect(css, stage).not.toContain('border');
+    }
+    const line = (css: string) => /--tidings-divide: ([^;]+);/.exec(css)?.[1];
+    const all = [...stageCss().matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => [selector!.trim(), body!] as const);
+    expect(line(all.find(([selector]) => selector === `#${DIVIDE_ID}`)![1])).toBe('#e3e6ea');
+    expect(line(all.find(([selector]) => selector === `html[${THEME}="dark"] #${DIVIDE_ID}`)![1])).toBe('#ffffff1f');
   });
 
   it("never lets our elements make Gmail's row higher: their content does not count for their size", () => {
@@ -297,14 +321,5 @@ describe("what our list takes from Gmail's view", () => {
     // Not the split layout: nothing to share.
     view.querySelector('.Nr')!.className = 'Nr UI vy S2';
     expect(splitOf(view)).toBeNull();
-  });
-
-  it('the colour of the lines of its divider', () => {
-    const doc = page(GMAIL);
-    const view = doc.querySelector<HTMLElement>('div.bGI')!;
-    expect(dividerColor(view)).toBeNull();
-    const line = view.querySelector<HTMLElement>('.Nt')!;
-    line.style.borderLeft = '1px solid rgba(100, 121, 143, 0.12)';
-    expect(dividerColor(view)).toBe('rgba(100, 121, 143, 0.12)');
   });
 });

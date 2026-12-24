@@ -1,0 +1,130 @@
+/**
+ * The look of the rows of our own list: the rules of the structure in use
+ * (lib/gmail-dom/skin.ts, row style B), for the rows in our list's place
+ * and for nothing else on Gmail's page. What a browser makes of them, and
+ * that they draw the rows as the structure in use draws its own, is tried
+ * in a real browser (e2e/v2-look.mjs); here: what the rules say.
+ */
+import { Window } from 'happy-dom';
+import { describe, expect, it } from 'vitest';
+import { HOST_ID, THEME } from './column';
+import { chipCss, hideChip, installLook, lookCss, removeLook } from './look';
+
+function page(): Document {
+  const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
+  return win.document as unknown as Document;
+}
+
+/** Every rule of the sheet: its selectors, and what it sets. */
+const RULES = [...lookCss().replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({ selectors: selectors!.split(',').map((s) => s.trim()), body: body!.replace(/\s+/g, ' ').trim() }));
+/** What the rules with exactly this selector set. */
+const of = (selector: string): string =>
+  RULES.filter((r) => r.selectors.includes(selector))
+    .map((r) => r.body)
+    .join(' ');
+const L = `#${HOST_ID}`;
+const DARK = `html[${THEME}="dark"] ${L}`;
+const color = (css: string, name: string) => new RegExp(`--tidings-row-${name}: ([^;]+);`).exec(css)?.[1];
+
+describe('the look of our rows', () => {
+  it('is for the rows in our own list and for nothing else on the page', () => {
+    expect(RULES.length).toBeGreaterThan(10);
+    for (const r of RULES) for (const s of r.selectors) expect(s.startsWith(L + ' ') || s === L || s.startsWith(DARK), s).toBe(true);
+  });
+
+  it('draws every row, in sight or not, whatever the frame they stand in says', () => {
+    expect(of(`${L} tr.zA`)).toContain('content-visibility: visible !important');
+  });
+
+  it('has soft rows: no lines, rounded, inset 8px from the card on both sides', () => {
+    expect(of(`${L} table.F.zt`)).toBe('margin: 0 8px; width: calc(100% - 16px) !important;');
+    const row = of(`${L} tr.zA`);
+    expect(row).toContain('background: transparent !important');
+    expect(row).toContain('box-shadow: none !important');
+    expect(row).toContain('border-radius: 12px');
+    expect(row).toContain('transition: background-color 100ms');
+    expect(of(`${L} tr.zA > td`)).toBe('background: transparent !important; box-shadow: none !important; border: 0 !important;');
+    // Gmail's own cursor bar, at the left of a row, is not shown: the tint of the whole row is the cursor.
+    expect(of(`${L} tr.zA td.PF > *`)).toBe('visibility: hidden !important;');
+    expect(of(`${L} tr.zA td.PF::before`)).toBe('visibility: hidden !important;');
+  });
+
+  it('tints the row under the mouse, the cursor and the ticks, the cursor on a ticked row a shade deeper', () => {
+    expect(of(`${L} tr.zA:hover`)).toBe('background: var(--tidings-row-hover) !important;');
+    expect(of(`${L} tr.zA.btb`)).toBe('background: var(--tidings-row-cursor) !important;');
+    expect(of(`${L} tr.zA.x7`)).toBe('background: var(--tidings-row-picked) !important;');
+    expect(of(`${L} tr.zA.x7.btb`)).toBe('background: var(--tidings-row-both) !important;');
+    // In that order: the cursor counts over the mouse, a tick over the cursor, both over either.
+    const order = [':hover', '.btb', '.x7', '.x7.btb'].map((s) => RULES.findIndex((r) => r.selectors.includes(`${L} tr.zA${s}`)));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(new Set(order).size).toBe(4);
+  });
+
+  it('joins ticked rows that stand next to each other into one block', () => {
+    expect(of(`${L} tr.zA.x7 + tr.zA.x7`)).toBe('border-top-left-radius: 0; border-top-right-radius: 0;');
+    expect(of(`${L} tr.zA.x7:has(+ tr.zA.x7)`)).toBe('border-bottom-left-radius: 0; border-bottom-right-radius: 0;');
+  });
+
+  it('has the colours of the structure in use, and its dark ones in a dark theme', () => {
+    const light = of(L);
+    expect(['hover', 'cursor', 'picked', 'both', 'faint'].map((n) => color(light, n))).toEqual(['#f3f4f6', '#eef2f7', '#d3e3fd', '#c3d7fb', '#80868b']);
+    const dark = of(DARK);
+    expect(['hover', 'cursor', 'picked', 'both', 'faint'].map((n) => color(dark, n))).toEqual(['#ffffff14', '#ffffff1a', '#a8c7fa3d', '#a8c7fa52', '#ffffff80']);
+    expect(of(`${L} tr.zA .y2`)).toBe('color: var(--tidings-row-faint) !important;');
+  });
+
+  it('marks unread mail with a dot before the senders', () => {
+    expect(of(`${L} tr.zA td.yX`)).toBe('position: relative; padding-left: 14px !important;');
+    const dot = of(`${L} tr.zE td.yX::before`);
+    for (const part of ['content: "";', 'position: absolute;', 'left: 2px;', 'top: 50%;', 'width: 5px;', 'height: 5px;', 'margin-top: -2.5px;', 'border-radius: 50%;', 'background: currentColor;']) expect(dot).toContain(part);
+    // Read mail has none.
+    expect(RULES.some((r) => r.selectors.some((s) => s.includes('td.yX::before') && !s.includes('tr.zE')))).toBe(false);
+  });
+
+  it("shows a clip after the subject in place of Gmail's chips of the attachments, so that every row is as high as the next", () => {
+    expect(of(`${L} tr.zA .brd`)).toBe('display: none !important;');
+    const clip = of(`${L} tr.zA:has(.brd) .bog::after`);
+    for (const part of ['content: "";', 'display: inline-block;', 'width: 13px;', 'height: 13px;', 'margin-left: 6px;', 'vertical-align: -2px;', 'background: currentColor;', 'opacity: 0.55;']) expect(clip).toContain(part);
+    expect(clip).toMatch(/mask: url\("data:image\/svg\+xml,[^"]+"\) center \/ contain no-repeat;/);
+  });
+
+  it('is put on the page once, and taken off again', () => {
+    const doc = page();
+    installLook(doc);
+    installLook(doc);
+    const sheets = [...doc.querySelectorAll('style')];
+    expect(sheets.length).toBe(1);
+    expect(sheets[0]!.textContent).toBe(lookCss());
+    hideChip(doc, 'Work');
+    expect(doc.querySelectorAll('style').length).toBe(2);
+    removeLook(doc);
+    expect(doc.querySelectorAll('style').length).toBe(0);
+  });
+});
+
+describe("a bundle's own chip", () => {
+  it("is not shown on the rows of our list while that label's bundle is on screen", () => {
+    expect(chipCss('Work')).toBe(`${L} tr.zA div.ar.as:has(> .at[title="Work"]) { display: none !important; }`);
+    expect(chipCss(null)).toBe('');
+    const doc = page();
+    // No bundle of a label on screen: nothing is put on the page for it.
+    hideChip(doc, null);
+    expect(doc.querySelectorAll('style').length).toBe(0);
+    hideChip(doc, 'Work');
+    const sheet = doc.querySelector('style')!;
+    expect(sheet.textContent).toBe(chipCss('Work'));
+    // Another bundle: the same sheet says the other label. The whole inbox: no chip is hidden.
+    hideChip(doc, 'Clients/Acme');
+    expect(doc.querySelectorAll('style').length).toBe(1);
+    expect(sheet.textContent).toBe(chipCss('Clients/Acme'));
+    hideChip(doc, null);
+    expect(sheet.textContent).toBe('');
+  });
+
+  it('is named as CSS takes a text, whatever stands in the label', () => {
+    expect(chipCss('Say "hi"')).toContain('[title="Say \\"hi\\""]');
+    expect(chipCss('a\\b')).toContain('[title="a\\\\b"]');
+    expect(chipCss('two\nlines')).toContain('[title="two\\a lines"]');
+    expect(chipCss('] { color: red } x[')).toContain('[title="] { color: red } x["]');
+  });
+});
