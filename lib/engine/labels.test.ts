@@ -1,0 +1,499 @@
+/**
+ * Labels through Gmail's own label menu, scene by scene: put on and taken
+ * off (act/label.ts), read for the picker (labels.ts), and all of it out of
+ * sight and without the user's focus (menu.ts). The page is lib/fakepage's.
+ * In every scene the page is looked at every few ms: Gmail's menu is never
+ * seen unless the user opened it, and the focus never moves by itself.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { DEFAULT_GROUPING } from '../core/bundles';
+import type { PortEvent } from '../core/port';
+import { INBOX, type Facts, type Op, type ThreadId } from '../core/types';
+import { ALL_QUIRKS, NO_QUIRKS, type Quirks } from '../fakepage/page';
+import { TestPage } from '../fakepage/testPage';
+import { rng, Sched } from '../sim/sched';
+import { mail } from '../sim/world';
+import { labelMenu, readerLabels } from './dom';
+import { GmailPort, LABEL_MS, LATE_MS, READ_MS } from './gmailPort';
+import { QUIET, VEIL } from './menu';
+
+const t = (n: number): ThreadId => 'thread-f:' + n;
+const label = (name: string, on = true): Op => ({ type: 'label', label: name, on });
+const CATS = ['Social', 'Promotions', 'Updates', 'Forums'];
+
+let looks = 0;
+/** Whether an element is drawn at this moment. (The document of these tests keeps what it worked out until the element itself changes: so it does.) */
+const sightOf = (el: Element): string => {
+  el.setAttribute('data-looked-at', String(++looks));
+  return el.ownerDocument.defaultView!.getComputedStyle(el).visibility;
+};
+
+function scene(mails: readonly Facts[], o: { seed?: number; quirks?: Partial<Quirks>; labels?: string[]; tucked?: string[] } = {}) {
+  const sched = new Sched();
+  const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, bySelf: 0, ...o.quirks }, DEFAULT_GROUPING);
+  gmail.labels = o.labels ?? [];
+  gmail.tucked = new Set(o.tucked);
+  for (const f of mails) {
+    gmail.box.set(f.id, f);
+    gmail.order.push(f.id);
+  }
+  const { doc } = gmail;
+  const said: PortEvent[] = [];
+  let stamp = 0;
+  const engine = new GmailPort(
+    gmail.env,
+    (ev) => {
+      // Gmail was told at the press that made the change: not before it, and not later.
+      if (ev.type === 'told' && !gmail.quirks.dropped) expect(gmail.did.some((d) => d.cmd === ev.cmd)).toBe(true);
+      said.push(ev);
+    },
+    () => ++stamp,
+  );
+  /** What the user has the focus in. */
+  const own = doc.createElement('input');
+  doc.body.append(own);
+  gmail.start();
+  engine.start();
+  engine.read(INBOX, ++stamp);
+  sched.drain();
+  own.focus();
+  /** Every time the focus went somewhere else, or something of Gmail's label menu was seen. */
+  const wrong: string[] = [];
+  own.addEventListener('blur', () => blurs++);
+  let blurs = 0;
+  let cmd = 0;
+  const s = {
+    sched,
+    gmail,
+    engine,
+    doc,
+    own,
+    said,
+    wrong,
+    get blurs() {
+      return blurs;
+    },
+    /** The user has opened Gmail's menu: it may be seen. */
+    users: false,
+    pass(ms: number) {
+      for (let i = 0; i < ms; i += 5) {
+        sched.advance(5);
+        const m = labelMenu(doc);
+        if (m && !s.users && sightOf(m) !== 'hidden') wrong.push("Gmail's label menu is seen");
+        if (doc.activeElement !== own) wrong.push('the focus is somewhere else');
+      }
+    },
+    /** A change is asked for. */
+    ask(op: Op, ...ns: number[]) {
+      gmail.cmd = ++cmd;
+      engine.act(cmd, op, ns.map(t), ++stamp);
+      return cmd;
+    },
+    /** What became of it, time passing until it is known. */
+    end(of = cmd): string {
+      for (let ms = 0; ms < 60_000; ms += 5) {
+        const ev = said.find((e) => (e.type === 'told' || e.type === 'refused') && e.cmd === of);
+        if (ev) return ev.type;
+        s.pass(5);
+      }
+      return 'nothing';
+    },
+    make(op: Op, ...ns: number[]): string {
+      return s.end(s.ask(op, ...ns));
+    },
+    rest() {
+      s.pass(LATE_MS + 5_000);
+      sched.drain();
+    },
+    labels: () => gmail.order.map((id) => `${id.slice(9)}: ${gmail.box.get(id)!.labels.join('+')}`).join(', '),
+    open(n: number) {
+      engine.open(t(n));
+      s.pass(2_500);
+    },
+    menuUp: () => labelMenu(doc) !== null,
+    /** The user presses one of Gmail's buttons with the mouse. */
+    mouse(el: Element) {
+      const win = doc.defaultView!;
+      el.dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+      for (const type of ['mousedown', 'mouseup']) el.dispatchEvent(new win.MouseEvent(type, { bubbles: true }));
+    },
+    /** Nothing of all this is left on the page, and nothing was pressed that nobody asked for. */
+    clean() {
+      expect([wrong, gmail.outOfSight, gmail.ticks(), s.menuUp(), doc.documentElement.hasAttribute(VEIL)]).toEqual([[], [], [], false, false]);
+    },
+    dispose() {
+      engine.stop();
+      gmail.dispose();
+    },
+  };
+  return s;
+}
+
+afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
+
+describe('a label is put on and taken off', () => {
+  it('on one row: that conversation alone, with its row ticked for it and unticked after it; Gmail is told once, and its Undo is on offer', () => {
+    const s = scene([mail(t(3), ['A']), mail(t(2)), mail(t(1), ['B'])]);
+    expect(s.make(label('A'), 2)).toBe('told');
+    s.rest();
+    expect([s.labels(), s.gmail.did, s.said.filter((e) => 'cmd' in e)]).toEqual([
+      '3: A, 2: A, 1: B',
+      [{ cmd: 1, op: label('A'), ids: [t(2)] }],
+      [
+        { type: 'told', cmd: 1 },
+        { type: 'acked', cmd: 1, undo: true },
+      ],
+    ]);
+    expect(s.make(label('A', false), 3)).toBe('told');
+    s.rest();
+    expect(s.labels()).toBe('3: , 2: A, 1: B');
+    s.clean();
+    expect(s.blurs).toBe(0);
+    s.dispose();
+  });
+
+  it('on several rows: exactly these, in one go with one Undo, through the Apply of the menu', () => {
+    const s = scene([mail(t(4)), mail(t(3), ['A']), mail(t(2)), mail(t(1))]);
+    // A row ticked by someone else is not labelled with them.
+    s.gmail.rowEl(t(1))!.querySelector<HTMLElement>('.oZ-jc')!.click();
+    expect(s.make(label('B'), 4, 3)).toBe('refused');
+    s.gmail.labels = ['B'];
+    s.rest();
+    expect(s.make(label('B'), 4, 3)).toBe('told');
+    s.rest();
+    expect([s.labels(), s.gmail.did.map((d) => d.ids)]).toEqual(['4: B, 3: A+B, 2: , 1: ', [[t(4), t(3)]]]);
+    s.clean();
+    s.dispose();
+  });
+
+  it('only some of them have it: it is put on all, and taken off all, whatever a press makes of it in between', () => {
+    for (const on of [true, false]) {
+      const s = scene([mail(t(3), ['A']), mail(t(2)), mail(t(1), ['A'])]);
+      expect(s.make(label('A', on), 3, 2)).toBe('told');
+      s.rest();
+      expect([on, s.labels()]).toEqual([on, on ? '3: A, 2: A, 1: A' : '3: , 2: , 1: A']);
+      s.clean();
+      s.dispose();
+    }
+  });
+
+  it('on the email in the reader, with the menu of its own toolbar', () => {
+    const s = scene([mail(t(3)), mail(t(2)), mail(t(1), ['A'])]);
+    s.open(2);
+    expect(s.make(label('A'), 2)).toBe('told');
+    s.pass(3_000);
+    expect(s.make(label('A', false), 2)).toBe('told');
+    s.pass(3_000);
+    expect(s.make(label('A'), 2)).toBe('told');
+    s.rest();
+    expect([s.labels(), s.gmail.opened]).toEqual(['3: , 2: A, 1: A', t(2)]);
+    s.clean();
+    s.dispose();
+  });
+
+  it('the label is the one with exactly that path, not one that only looks like it; one the menu keeps back is found with its filter box', () => {
+    const s = scene([mail(t(2)), mail(t(1), ['A', 'Work/A', 'A/B'])], { labels: ['a', 'Deep/Down/A'], tucked: ['Deep/Down/A'] });
+    for (const name of ['Work/A', 'Deep/Down/A']) {
+      expect(s.make(label(name), 2)).toBe('told');
+      s.rest();
+    }
+    expect(s.labels()).toBe('2: Work/A+Deep/Down/A, 1: A+Work/A+A/B');
+    s.clean();
+    s.dispose();
+  });
+
+  it('a label Gmail does not have cannot be put on: refused in good time, with the menu closed and nothing pressed', () => {
+    for (const reader of [false, true]) {
+      const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+      if (reader) s.open(2);
+      const at = s.sched.now;
+      expect(s.make(label('Nope'), 2)).toBe('refused');
+      expect([s.sched.now - at < LABEL_MS, s.menuUp(), s.gmail.did]).toEqual([true, false, []]);
+      s.rest();
+      s.clean();
+      s.dispose();
+    }
+  });
+
+  it('a conversation that has the label already, unknown to us, does not lose it by it: refused', () => {
+    for (const ns of [[2], [2, 1]]) {
+      const s = scene([mail(t(2)), mail(t(1)), mail(t(0), ['A'])]);
+      for (const n of ns) s.gmail.elsewhere(t(n), label('A'));
+      expect(s.make(label('A'), ...ns)).toBe('refused');
+      s.rest();
+      expect([s.gmail.box.get(t(2))!.labels, s.gmail.did]).toEqual([['A'], []]);
+      s.clean();
+      s.dispose();
+    }
+  });
+
+  it('the menu says what was before the last change: it is opened again until it does not, and nothing is turned over by mistake', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = scene([mail(t(2), ['A']), mail(t(1))], { seed, quirks: { oldMenu: 0.8, noNotice: 0 } });
+      for (const on of [false, true, false]) {
+        expect([seed, s.make(label('A', on), 2)]).toEqual([seed, 'told']);
+        // (The next one waits for the notice of this one, as from the core.)
+      }
+      s.rest();
+      expect([seed, s.labels(), s.gmail.did.map((d) => (d.op as { on: boolean }).on)]).toEqual([seed, '2: , 1: ', [false, true, false]]);
+      s.clean();
+      s.dispose();
+    }
+  });
+
+  it("one of Gmail's categories: the conversation moves there; out of the one it is in it cannot be taken", () => {
+    const s = scene([mail(t(2), ['A']), mail(t(1))]);
+    expect(s.make(label('Social'), 2)).toBe('told');
+    s.rest();
+    expect([s.gmail.category.get(t(2)), s.labels()]).toEqual(['Social', '2: A, 1: ']);
+    expect(s.make(label('Social', false), 2)).toBe('refused');
+    expect(s.gmail.category.get(t(2))).toBe('Social');
+    s.rest();
+    s.clean();
+    s.dispose();
+  });
+
+  it('whatever Gmail does with its menu, its ticks and its presses: nothing but what was asked for is ever changed, on no other mail, and it ends as asked', () => {
+    let refused = 0;
+    let made = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = scene([mail(t(4)), mail(t(3), ['A']), mail(t(2)), mail(t(1), ['B'])], { seed, quirks: { ...ALL_QUIRKS, bySelf: 0, refused: 0, lateMenu: 0.3, menuBack: 0.4, stuckMenu: 0.4, oldMenu: 0.5, losesTicks: 0.6 } });
+      const reader = seed % 3 === 0;
+      if (reader) s.open(4);
+      const jobs: [Op, number[]][] = reader ? [[label('B'), [4]], [label('A'), [4]], [label('B', false), [4]]] : [[label('B'), [4, 3]], [label('A'), [4]], [label('B', false), [4]]];
+      for (const [op, ns] of jobs) {
+        const got = s.make(op, ...ns);
+        if (got === 'refused') refused++;
+        else made++;
+      }
+      s.rest();
+      const at = `seed ${seed}`;
+      for (const d of s.gmail.did) {
+        const [op, ns] = jobs[d.cmd - 1]!;
+        expect([at, d.op, d.ids.every((id) => ns.map(t).includes(id))]).toEqual([at, op, true]);
+      }
+      expect([at, s.gmail.box.get(t(2))!.labels, s.gmail.box.get(t(1))!.labels]).toEqual([at, [], ['B']]);
+      expect([at, s.wrong, s.gmail.outOfSight, s.gmail.ticks(), s.menuUp()]).toEqual([at, [], [], [], false]);
+      s.dispose();
+    }
+    // (The core tries a refused one again. Nine in ten are made at the first try.)
+    expect([made + refused, refused < 12]).toEqual([120, true]);
+  }, 60_000);
+});
+
+describe("the user's focus, and what is seen", () => {
+  it('the focus is where it was, to the last letter: nothing is typed into Gmail\'s filter box, and it is not even away for a moment while the menu comes up', () => {
+    const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+    s.own.value = 'atlas';
+    s.own.setSelectionRange(2, 4);
+    s.ask(label('A'), 2);
+    // It comes up under the veil, with the focus where it was.
+    s.pass(LABEL_MS);
+    expect([s.blurs, s.own.selectionStart, s.own.selectionEnd]).toEqual([0, 2, 4]);
+    // Closed with nothing picked in it, its own box has the focus for the one step that takes.
+    s.engine.labels.readLabels();
+    s.pass(READ_MS);
+    expect([s.engine.labels.labels()?.length, s.blurs, s.doc.activeElement === s.own]).toEqual([5, 1, true]);
+    s.rest();
+    s.clean();
+    s.dispose();
+  });
+
+  it('while a syllable is being put together the focus is not taken even for that step, and the menu works on the next time', () => {
+    const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+    const compose = (type: string) => s.own.dispatchEvent(new (s.doc.defaultView!.Event)(type, { bubbles: true }));
+    compose('compositionstart');
+    s.engine.labels.readLabels();
+    s.pass(READ_MS);
+    expect([s.engine.labels.labels()?.map((l) => l.label), s.blurs, s.menuUp()]).toEqual([['A', ...CATS], 0, false]);
+    compose('compositionend');
+    // Gmail still counts it as open: the first press only closes it, and one more opens it.
+    expect(s.make(label('A'), 2)).toBe('told');
+    s.rest();
+    expect(s.labels()).toBe('2: A, 1: A');
+    s.clean();
+    s.dispose();
+  });
+
+  it('a menu that comes only when nobody wants it any more is closed, and never seen', () => {
+    let late = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = scene([mail(t(2)), mail(t(1), ['A'])], { seed, quirks: { lateMenu: 1, menuBack: 1 } });
+      s.engine.labels.readLabels();
+      s.pass(300);
+      // The picker is closed and Gmail's list left: the reading is over, the menu may still be on its way.
+      s.gmail.visit('sent');
+      for (let i = 0; i < 400; i++) {
+        s.pass(5);
+        if (s.menuUp()) late++;
+      }
+      s.gmail.visit('inbox');
+      s.rest();
+      s.clean();
+      s.dispose();
+    }
+    expect(late).toBeGreaterThan(0);
+  });
+
+  it("the user's own label menu is seen as ever, and a label waits until it is closed", () => {
+    const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+    s.open(2);
+    s.own.blur();
+    s.users = true;
+    s.mouse(readerLabels(s.doc)!);
+    s.sched.advance(50);
+    const seen = () => sightOf(labelMenu(s.doc)!);
+    expect(seen()).toBe('visible');
+    s.ask(label('A'), 2);
+    s.sched.advance(3_000);
+    expect([seen(), s.gmail.did, s.said.some((e) => e.type === 'told' || e.type === 'refused')]).toEqual(['visible', [], false]);
+    s.mouse(readerLabels(s.doc)!);
+    s.users = false;
+    s.own.focus();
+    expect([s.end(), s.labels()]).toEqual(['told', '2: A, 1: A']);
+    // Opened right after a change of ours, it is the user's all the same.
+    s.pass(500);
+    s.users = true;
+    s.mouse(readerLabels(s.doc)!);
+    s.sched.advance(50);
+    expect(seen()).toBe('visible');
+    s.dispose();
+  });
+
+  it("Gmail's notices are out of sight for as long as that is asked for, our own notice is not", () => {
+    const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+    s.engine.labels.quiet(true);
+    s.make(label('A'), 2);
+    s.pass(1_900);
+    const notice = () => sightOf(s.doc.querySelector('div.b8.UC.bAp')!);
+    expect(notice()).toBe('hidden');
+    s.engine.labels.quiet(false);
+    expect(notice()).not.toBe('hidden');
+    s.dispose();
+  });
+
+  it('stopped in the middle of it, nothing of it is left on the page', () => {
+    for (const ms of [0, 5, 20, 40, 60, 100, 200]) {
+      const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+      s.engine.labels.quiet(true);
+      s.engine.labels.readLabels();
+      s.ask(label('A'), 2);
+      s.pass(ms);
+      s.engine.stop();
+      s.pass(100);
+      expect([ms, s.gmail.ticks(), s.doc.documentElement.hasAttribute(VEIL), s.doc.documentElement.hasAttribute(QUIET), !!s.doc.getElementById('tidings-menu')]).toEqual([ms, [], false, false, false]);
+      s.gmail.dispose();
+    }
+  });
+});
+
+describe('the labels are read', () => {
+  const reading = (s: ReturnType<typeof scene>, ...ns: number[]) => {
+    let answers = 0;
+    const at = s.sched.now;
+    let took = -1;
+    s.engine.labels.onLabels = () => {
+      answers++;
+      took = s.sched.now - at;
+    };
+    s.engine.labels.readLabels(ns.map(t));
+    return { answers: () => answers, took: () => took };
+  };
+  const names = (s: ReturnType<typeof scene>) => s.engine.labels.labels()?.map((l) => l.label).join(' ');
+
+  it("Gmail's own list of them, in its order, with its categories; nothing is changed, and it is over in a moment", () => {
+    const s = scene([mail(t(2), ['B']), mail(t(1), ['A'])], { labels: ['Projects/Atlas'] });
+    expect(s.engine.labels.labels()).toBe(null);
+    s.gmail.category.set(t(2), 'Updates');
+    const r = reading(s, 2);
+    s.pass(READ_MS + 200);
+    expect([r.answers(), r.took() < 200, names(s), s.gmail.did]).toEqual([1, true, 'A B Projects/Atlas Social Promotions Updates Forums', []]);
+    // How they stand is known for that mail, and for no other.
+    const on = (ns: number[]) => {
+      const c = s.engine.labels.checks(ns.map(t));
+      return c && [...c].filter(([, v]) => v !== 'off').map(([l, v]) => `${l} ${v}`).join(', ');
+    };
+    expect([on([2]), on([1]), on([2, 1])]).toEqual(['B on, Updates on', null, null]);
+    s.rest();
+    reading(s, 2, 1);
+    s.pass(READ_MS);
+    expect(on([1, 2])).toBe('A some, B some, Updates some');
+    s.rest();
+    s.clean();
+    s.dispose();
+  });
+
+  it('with an email up it is read from there; for mail that is not in the list, for the first row', () => {
+    const s = scene([mail(t(2), ['B']), mail(t(1), ['A'])]);
+    s.open(1);
+    reading(s, 1);
+    s.pass(READ_MS);
+    expect([names(s), s.engine.labels.checks([t(1)])?.get('A'), s.gmail.opened]).toEqual(['A B Social Promotions Updates Forums', 'on', t(1)]);
+    s.engine.close();
+    s.rest();
+    const r = reading(s, 9);
+    s.pass(READ_MS);
+    expect([r.answers(), r.took() < 200, s.engine.labels.checks([t(9)])]).toEqual([1, true, null]);
+    s.rest();
+    s.clean();
+    s.dispose();
+  });
+
+  it('it is answered in any case, within two seconds: with no mail at all, in some other place of Gmail\'s, with a menu that does not come', () => {
+    const none = scene([]);
+    const a = reading(none);
+    none.pass(2_000);
+    expect([a.answers(), names(none)]).toEqual([1, undefined]);
+    none.dispose();
+
+    const away = scene([mail(t(1), ['A'])]);
+    away.gmail.visit('sent');
+    away.pass(1_000);
+    const b = reading(away, 1);
+    away.pass(2_000);
+    expect([b.answers(), names(away)]).toEqual([1, undefined]);
+    away.dispose();
+
+    const dead = scene([mail(t(1), ['A'])]);
+    reading(dead, 1);
+    dead.pass(READ_MS);
+    expect(names(dead)).toBe('A Social Promotions Updates Forums');
+    dead.rest();
+    dead.doc.querySelector('div[role="main"] .mw')!.remove();
+    const c = reading(dead, 1);
+    dead.pass(2_000);
+    // What was read before is still known.
+    expect([c.answers(), names(dead)]).toEqual([1, 'A Social Promotions Updates Forums']);
+    dead.rest();
+    dead.clean();
+    dead.dispose();
+  });
+
+  it('it comes after the change that is being made, and before the next one', () => {
+    const s = scene([mail(t(3)), mail(t(2)), mail(t(1), ['A'])]);
+    const first = s.ask({ type: 'archive' }, 3);
+    const r = reading(s, 2);
+    s.end(first);
+    // The next change is asked for at once, and waits for the reading: not for its answer, for the menu to be free.
+    const next = s.ask(label('A'), 2);
+    s.pass(READ_MS);
+    expect([r.answers(), names(s)]).toEqual([1, 'A Social Promotions Updates Forums']);
+    expect(s.end(next)).toBe('told');
+    s.rest();
+    expect([s.gmail.box.get(t(3))!.inbox, s.labels()]).toEqual([false, '3: , 2: A, 1: A']);
+    s.clean();
+    s.dispose();
+  });
+
+  it('asked for again meanwhile, it is one reading and one answer, for the mail asked for last', () => {
+    const s = scene([mail(t(2), ['B']), mail(t(1), ['A'])]);
+    s.engine.labels.readLabels([t(2)]);
+    s.pass(30);
+    const r = reading(s, 1);
+    s.pass(READ_MS + 200);
+    expect([r.answers(), s.engine.labels.checks([t(1)])?.get('A'), s.engine.labels.checks([t(2)])]).toEqual([1, 'on', null]);
+    s.rest();
+    s.clean();
+    s.dispose();
+  });
+});

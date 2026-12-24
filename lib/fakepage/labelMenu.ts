@@ -122,7 +122,9 @@ export class LabelMenu {
     this.apply(false);
     el.style.display = '';
     el.style.visibility = 'visible';
-    // (A browser does not focus what is hidden. A document without one would.)
+    // (A browser does not focus what is hidden. A document without one would, and it keeps what it worked out about
+    // an element until that element itself changes.)
+    box.setAttribute('data-turn', String(this.turn));
     if (page.doc.defaultView!.getComputedStyle(box).visibility !== 'hidden') box.focus();
   }
 

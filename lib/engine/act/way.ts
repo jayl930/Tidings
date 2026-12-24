@@ -8,6 +8,7 @@ import type { Op, ThreadId } from '../../core/types';
 import type { Answers } from '../answers';
 import type { Asked } from '../inbox';
 import type { Reader, Turn, Upkeep } from '../loop';
+import type { LabelMenu } from '../menu';
 import type { Ticks } from './ticks';
 
 /**
@@ -54,6 +55,7 @@ export interface Tools {
   inbox: Asked;
   ticks: Pick<Ticks, 'exactly' | 'owe' | 'standing' | 'stuck'>;
   answers: Pick<Answers, 'tell' | 'unheard' | 'offered' | 'part'>;
+  menu: Pick<LabelMenu, 'open' | 'again' | 'close' | 'up' | 'taken' | 'soon'>;
 }
 
 /** The answer that a change cannot be made: Gmail was not told. */

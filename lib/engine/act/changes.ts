@@ -9,6 +9,7 @@
  * one, named in its line. A kind with no line is refused.
  */
 import type { Op } from '../../core/types';
+import { labelReader, labelRows } from './label';
 import { byToolbar } from './reader';
 import { byRow } from './row';
 import { byTicks } from './several';
@@ -24,6 +25,8 @@ const CHANGES: Partial<Record<Kind, Change>> = {
   // (An email that is up has no "Mark as read": Gmail marks it by itself.)
   read: { row: byRow('read'), several: byTicks('read'), reader: null, parts: false, leaves: false },
   unread: { row: byRow('unread'), several: byTicks('unread'), reader: byToolbar('unread'), parts: true, leaves: false },
+  // (By Gmail's label menu. A row has no button for it: one conversation is ticked like several.)
+  label: { row: labelRows, several: labelRows, reader: labelReader, parts: false, leaves: false },
 };
 
 /** What is known of this kind of change. None: nothing known here makes it. */
