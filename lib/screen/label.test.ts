@@ -161,6 +161,19 @@ describe('l, letters, Enter, Esc', () => {
     }
   });
 
+  it('a key that comes while the focus is not in its box is the picker\'s all the same: e is typed there, and archives nothing', () => {
+    const u = user(MAIL());
+    u.keys(20, 'j', 'j', 'l');
+    const box = u.picker()!.shadowRoot!.activeElement as HTMLInputElement;
+    box.blur();
+    expect(u.keys(20, 'e')).toEqual([false]);
+    expect([box.value, u.w.app.core.rows().length, !!u.picker()]).toEqual(['e', 5, true]);
+    u.keys(20, 'Escape');
+    u.rest();
+    expect([u.box(), u.did()]).toEqual(['5 Alpha, 4 Beta, 3, 2, 1 Alpha', []]);
+    u.clean();
+  });
+
   it('on, off and on again as fast as it can be typed, and several labels one after the other', () => {
     const u = user(MAIL());
     u.keys(0, 'j', 'j', 'l', 'b', 'e', 'Enter', 'Enter', 'Enter', 'a', 'l', 'p', 'Enter', 'Escape');

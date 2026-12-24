@@ -13,7 +13,10 @@ import { ALL_QUIRKS, NO_QUIRKS, type Quirks } from '../fakepage/page';
 import { TestPage } from '../fakepage/testPage';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { labelMenu, readerLabels } from './dom';
+import { changeOf } from './act/changes';
+import { labelReader } from './act/label';
+import type { Tools } from './act/way';
+import { labelMenu, mainView, readerLabels } from './dom';
 import { GmailPort, LABEL_MS, LATE_MS, READ_MS } from './gmailPort';
 import { QUIET, VEIL } from './menu';
 
@@ -88,6 +91,10 @@ function scene(mails: readonly Facts[], o: { seed?: number; quirks?: Partial<Qui
       gmail.cmd = ++cmd;
       engine.act(cmd, op, ns.map(t), ++stamp);
       return cmd;
+    },
+    /** Time passes until this holds, or a minute is over. */
+    until(holds: () => boolean) {
+      for (let ms = 0; ms < 60_000 && !holds(); ms += 5) s.pass(5);
     },
     /** What became of it, time passing until it is known. */
     end(of = cmd): string {
@@ -192,12 +199,13 @@ describe('a label is put on and taken off', () => {
   });
 
   it('the label is the one with exactly that path, not one that only looks like it; one the menu keeps back is found with its filter box', () => {
-    const s = scene([mail(t(2)), mail(t(1), ['A', 'Work/A', 'A/B'])], { labels: ['a', 'Deep/Down/A'], tucked: ['Deep/Down/A'] });
-    for (const name of ['Work/A', 'Deep/Down/A']) {
+    const s = scene([mail(t(2)), mail(t(1), ['A', 'Work/A', 'A/B'])], { labels: ['a', 'Deep/Down/A', 'Play/Work', 'Work'], tucked: ['Deep/Down/A'] });
+    // (Before Work the menu has Play/Work, and behind it Work/A.)
+    for (const name of ['Work/A', 'Deep/Down/A', 'Work']) {
       expect(s.make(label(name), 2)).toBe('told');
       s.rest();
     }
-    expect(s.labels()).toBe('2: Work/A+Deep/Down/A, 1: A+Work/A+A/B');
+    expect(s.labels()).toBe('2: Work/A+Deep/Down/A+Work, 1: A+Work/A+A/B');
     s.clean();
     s.dispose();
   });
@@ -239,6 +247,40 @@ describe('a label is put on and taken off', () => {
       s.clean();
       s.dispose();
     }
+  });
+
+  it('a tick that goes while the menu is on its way: the menu is opened afresh once the rows are ticked again', () => {
+    const s = scene([mail(t(3)), mail(t(2)), mail(t(1), ['A'])], { quirks: { lateMenu: 1 } });
+    let opened = 0;
+    s.doc.addEventListener('mousedown', (e) => void ((e.target as Element).closest('.mw')?.querySelector('.asb') && opened++));
+    s.ask(label('A'), 3, 2);
+    s.until(() => opened > 0);
+    expect(s.gmail.ticks()).toEqual([t(3), t(2)]);
+    s.gmail.rowEl(t(2))!.querySelector<HTMLElement>('.oZ-jc')!.click();
+    expect(s.gmail.ticks()).toEqual([t(3)]);
+    s.pass(150);
+    expect([s.gmail.ticks(), opened, s.gmail.did]).toEqual([[t(3), t(2)], 2, []]);
+    expect(s.end()).toBe('told');
+    s.rest();
+    expect(s.labels()).toBe('3: A, 2: A, 1: A');
+    s.clean();
+    s.dispose();
+  });
+
+  it('in a reader it goes by the email that is up, whatever the address says: with another one up nothing is pressed', () => {
+    const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+    s.open(2);
+    const view = mainView(s.doc)!;
+    for (const [id, become] of [[t(2), 'opens the menu'], [t(1), 'refused']] as const) {
+      const did: string[] = [];
+      const tools = {
+        loop: { env: { doc: s.doc, now: () => 0 }, limit: () => {}, late: () => false, over: (ev: PortEvent) => did.push(ev.type) },
+        menu: { taken: () => false, up: () => null, open: () => (did.push('opens the menu'), null), close: () => {} },
+      } as unknown as Tools;
+      labelReader({ type: 'act', cmd: 1, op: label('A'), ids: [id], sent: false, ticking: false }, view, changeOf(label('A'))!, tools);
+      expect(did).toEqual([become]);
+    }
+    s.dispose();
   });
 
   it("one of Gmail's categories: the conversation moves there; out of the one it is in it cannot be taken", () => {
@@ -481,6 +523,23 @@ describe('the labels are read', () => {
     expect(s.end(next)).toBe('told');
     s.rest();
     expect([s.gmail.box.get(t(3))!.inbox, s.labels()]).toEqual([false, '3: , 2: A, 1: A']);
+    s.clean();
+    s.dispose();
+  });
+
+  it('asked for in the middle of a change, it leaves that alone: no row but those of the change is ticked until Gmail was told', () => {
+    const s = scene([mail(t(3)), mail(t(2)), mail(t(1), ['A'])], { quirks: { lateMenu: 1 } });
+    const change = s.ask(label('A'), 3, 2);
+    s.until(() => s.gmail.ticks().length === 2);
+    const r = reading(s, 1);
+    const ticked = new Set<string>();
+    s.until(() => {
+      ticked.add(s.gmail.ticks().join(' '));
+      return s.said.some((e) => e.type === 'told' && e.cmd === change);
+    });
+    expect([[...ticked].filter((ids) => ids.includes(t(1))), s.gmail.did.length]).toEqual([[], 1]);
+    s.rest();
+    expect([r.answers(), s.labels()]).toEqual([1, '3: A, 2: A, 1: A']);
     s.clean();
     s.dispose();
   });
