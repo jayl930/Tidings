@@ -7,7 +7,7 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
-import { copyFrame, copyRow, isSplit, partOf, patchRow } from './copy';
+import { copyFrame, copyRow, holdPlace, isNarrow, isSplit, narrowFrame, partOf, patchRow, placeOf, reveal } from './copy';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -32,7 +32,7 @@ const list = (rows: string, split = false) => `<div class="nH bkK"><div class="a
     <div class="D E G-atb" gh="tm"><div class="T-I" act="20" role="button"></div><span class="Dj">1–1 of 1</span></div>
     ${
       split
-        ? `<div class="Nr UI vy Nm" style="height: 714px;"><div class="Nu tf aZ6" style="width: 532px; height: 714px;" id=":4"><div class="ae4 Zs"><div class="Cp"><div><table class="F cf zt" role="grid" id=":5"><colgroup><col class="k0vOLb" id=":6"><col class="Ci"></colgroup><tbody>${rows}</tbody></table></div></div></div></div><div class="Nt"></div><div class="Nu S3 aZ6"></div></div>`
+        ? `<div class="Nr UI Nm vy"><div class="Nu tf aZ6" style="flex-grow: 39.4107; height: 799px;" id=":4"><div class="ae4 Zs"><div class="Cp"><div><table class="F cf zt" role="grid" id=":5"><colgroup><col class="k0vOLb" id=":6"><col class="Ci"></colgroup><tbody>${rows}</tbody></table></div></div></div></div><div class="Nt"></div><div class="Nu S3 aZ6" style="flex-grow: 60.5893; height: 799px;"></div></div>`
         : `<div class="Nr UI vy S2"><div class="Nu tf aZ6" style="height: 714px;"><div class="ae4 UI"><div class="Cp"><div><table class="F cf zt" role="grid" id=":5"><colgroup><col class="k0vOLb" id=":6"><col class="Ci"></colgroup><tbody>${rows}</tbody></table></div></div></div></div></div>`
     }
   </div>
@@ -149,14 +149,80 @@ describe("the frame of our list, after Gmail's", () => {
     const doc = page(list(ROW, true));
     expect(isSplit(view(doc))).toBe(true);
     const frame = copyFrame(view(doc))!;
-    expect(chain(frame.root, frame.body)).toEqual(['bGI nH oy8Mbf S4', 'Nr UI vy Nm', 'Nu tf aZ6', 'ae4 Zs', 'Cp', '', 'table.F cf zt', 'tbody']);
+    // (Whether Gmail's own list was marked narrow at that moment is left out: ours has its own word on it.)
+    expect(chain(frame.root, frame.body)).toEqual(['bGI nH oy8Mbf S4', 'Nr UI Nm vy', 'Nu tf aZ6', 'ae4', 'Cp', '', 'table.F cf zt', 'tbody']);
     expect(frame.root.querySelector('.Nt, .S3')).toBeNull();
-    expect(frame.scroller.style.width).toBe('');
+    // Nothing of the sizes Gmail's script wrote on its own list.
+    expect(frame.scroller.style.flexGrow).toBe('1');
+    expect(frame.scroller.style.height).toBe('auto');
     expect(isSplit(view(page(list(ROW))))).toBe(false);
+  });
+
+  it('draws its rows narrow, on three lines, or on one, as it is told: not as Gmail had its own list at the moment of the copy', () => {
+    for (const split of [true, false]) {
+      const frame = copyFrame(view(page(list(ROW, split))))!;
+      expect(isNarrow(frame), String(split)).toBe(false);
+      narrowFrame(frame, true);
+      expect(isNarrow(frame)).toBe(true);
+      expect(frame.root.querySelector('.ae4.Zs')).not.toBeNull();
+      narrowFrame(frame, false);
+      expect(isNarrow(frame)).toBe(false);
+      expect(frame.root.querySelector('.Zs')).toBeNull();
+    }
   });
 
   it('is not made after a view without a list (an empty inbox)', () => {
     const doc = page('<div class="bGI nH" role="main"><div class="Nr UI vy S2"><div class="Nu tf aZ6"><div class="ae4"><div class="Cp"><div><table class="cf TB"><tbody><tr class="TD"><td class="TC">No new mail!</td></tr></tbody></table></div></div></div></div></div></div>');
     expect(copyFrame(view(doc))).toBeNull();
   });
+});
+
+describe('where a row of our list stands', () => {
+  /** A frame whose part in sight is 300 high from 100 down the page, with a row at `top` that is `height` high. */
+  function scene(top: number, height = 40) {
+    const frame = copyFrame(view(page(list(ROW))))!;
+    const row = frame.body.ownerDocument.createElement('tr');
+    frame.body.append(row);
+    let scrolled = 0;
+    Object.defineProperty(frame.scroller, 'scrollTop', { get: () => scrolled, set: (v: number) => (scrolled = v) });
+    Object.defineProperty(frame.scroller, 'clientHeight', { value: 300 });
+    frame.scroller.getBoundingClientRect = () => ({ top: 100, bottom: 400 }) as DOMRect;
+    // The row moves up the page as the list is scrolled down.
+    row.getBoundingClientRect = () => ({ top: top - scrolled, bottom: top - scrolled + height }) as DOMRect;
+    return { frame, row, scrolled: () => scrolled };
+  }
+
+  it('is told from the top of the part in sight', () => {
+    const s = scene(180);
+    expect(placeOf(s.frame, s.row)).toBe(80);
+  });
+
+  it('is brought into sight by scrolling our list, no further than it takes, and not at all when it is in sight', () => {
+    const inSight = scene(180);
+    reveal(inSight.frame, inSight.row);
+    expect(inSight.scrolled()).toBe(0);
+    // Below the part in sight: its bottom comes to the bottom.
+    const below = scene(450);
+    reveal(below.frame, below.row);
+    expect(below.scrolled()).toBe(90);
+    // Above it: its top comes to the top.
+    const above = scene(40);
+    reveal(above.frame, above.row);
+    expect(above.scrolled()).toBe(-60);
+    // Higher than the part in sight: its top is what is shown.
+    const tall = scene(350, 400);
+    reveal(tall.frame, tall.row);
+    expect(tall.scrolled()).toBe(250);
+  });
+
+  it('is kept when the rows above it change their height', () => {
+    const s = scene(180);
+    const at = placeOf(s.frame, s.row);
+    // The rows above are now twice as high: the row stands 120 further down.
+    s.row.getBoundingClientRect = () => ({ top: 300 - s.scrolled(), bottom: 380 - s.scrolled() }) as DOMRect;
+    holdPlace(s.frame, s.row, at);
+    expect(s.scrolled()).toBe(120);
+    expect(placeOf(s.frame, s.row)).toBe(at);
+  });
+
 });

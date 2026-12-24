@@ -38,14 +38,29 @@ import { checkShortcuts, shortcutsOff } from '../../lib/gmail-dom/shortcuts';
 import { installSortRunner } from '../../lib/sort/runner';
 import { isGmailApp } from '../../lib/gmail-dom/gmailApp';
 import { startApp } from '../../lib/app/app';
-import { v2On } from '../../lib/app/flag';
+import { tabMode } from '../../lib/app/flag';
+import type { Kept } from '../../lib/app/stored';
 import { browserOutside } from '../../lib/app/outside';
 import { browserEnv } from '../../lib/engine/browser';
+import { storage, type StorageItemKey } from 'wxt/utils/storage';
 
 const RAIL_W = 64;
 const SLIDE_MS = 160;
 const SLIDE = `flex-basis ${SLIDE_MS}ms cubic-bezier(.2,0,0,1), width ${SLIDE_MS}ms cubic-bezier(.2,0,0,1)`;
 const TOGGLE_KEY = '\\';
+
+/** The browser's synced storage, as the new structure reads the user's settings from it (lib/app/stored). */
+const syncedKept = (): Kept => ({
+  // A value that cannot be read (the extension was reloaded under this tab) is as good as none kept.
+  read: (key, fn) => void storage.getItem(key as StorageItemKey).then(fn, () => fn(null)),
+  watch(key, fn) {
+    try {
+      return storage.watch(key as StorageItemKey, (value) => fn(value));
+    } catch {
+      return () => {};
+    }
+  },
+});
 
 export default defineContentScript({
   matches: ['https://mail.google.com/*'],
@@ -55,9 +70,12 @@ export default defineContentScript({
   async main(ctx) {
     // Gmail's app page only: not an email in its own window, print, Chat (lib/gmail-dom/gmailApp).
     if (!isGmailApp()) return;
-    // A tab switched to the new structure (lib/app/flag) runs that alone: nothing below starts in it.
-    if (v2On(() => sessionStorage, () => localStorage)) {
-      const app = startApp(browserEnv(window), browserOutside(window));
+    const mode = tabMode(() => sessionStorage, () => localStorage);
+    // A tab set to run nothing of ours (lib/app/flag) is Gmail as it is without us.
+    if (mode === 'none') return;
+    // A tab switched to the new structure runs that alone: nothing below starts in it.
+    if (mode === 'new') {
+      const app = startApp(browserEnv(window), browserOutside(window), syncedKept());
       ctx.onInvalidated(() => app.stop());
       return;
     }

@@ -4,11 +4,12 @@
  * list says, what the keys do, and what never reaches Gmail.
  */
 import { describe, expect, it } from 'vitest';
-import { FRESHEN_EVERY_MS, FRESHEN_GAP_MS } from '../app/app';
+import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, FRESHEN_EVERY_MS, FRESHEN_GAP_MS } from '../app/app';
+import { settingsKey } from '../app/stored';
 import type { Facts, ThreadId } from '../core/types';
-import { HOST_ID, PANE_ID, STAGE } from '../engine/column';
+import { DIVIDE_ID, HOST_ID, PANE_ID, STAGE } from '../engine/column';
 import { gmailLongId } from '../fakepage/page';
-import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
 
@@ -26,6 +27,20 @@ function up(mails: readonly Facts[], o: AppWorldOptions = {}): AppWorld {
 
 const doc = (w: AppWorld): Document => w.gmail.doc;
 const stage = (w: AppWorld): string | null => doc(w).documentElement.getAttribute(STAGE);
+/** The words that say what is on show while the clock runs for `ms`, each once for as long as it stands. */
+function stages(w: AppWorld, ms: number, step = 10): string[] {
+  const seen: string[] = [];
+  for (let t = 0; t <= ms; t += step) {
+    const now = stage(w) ?? 'none';
+    if (seen[seen.length - 1] !== now) seen.push(now);
+    w.sched.advance(step);
+  }
+  return seen;
+}
+/** How our list and what stands beside it share the width, as the page's style sheet is told. */
+const shares = (w: AppWorld): string => ['--tidings-list-grow', '--tidings-pane-grow'].map((name) => doc(w).documentElement.style.getPropertyValue(name)).join(' : ');
+/** Our rows are drawn narrow, on three lines. */
+const narrow = (w: AppWorld): boolean => !!host(w).querySelector('.ae4.Zs');
 const host = (w: AppWorld): HTMLElement => doc(w).getElementById(HOST_ID)!;
 const ours = (w: AppWorld): HTMLElement[] => [...host(w).querySelectorAll<HTMLElement>(`[${ROW}]`)];
 /** The conversations of our list, top to bottom, by their numbers. */
@@ -33,6 +48,55 @@ const shown = (w: AppWorld): string => ours(w).map((r) => num(r.getAttribute(ROW
 /** The row of ours the cursor is on. */
 const cursorAt = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('btb')).map((r) => num(r.getAttribute(ROW))).join(' ');
 const column = (w: AppWorld): HTMLElement => doc(w).querySelector<HTMLElement>('div.nH.bkK')!;
+
+/** How high the part of our list in sight is, in a scene that gives the page a layout. */
+const SIGHT = 400;
+/**
+ * The page has no layout in these scenes. This gives our list one, for
+ * the scenes about where a row stands: the part of our list in sight is
+ * SIGHT high, a row of ours is 40 high on one line and 80 when narrow, the
+ * list cannot be scrolled past its end, and nothing has a box or can be
+ * scrolled while our list is not on show: then the browser keeps where
+ * the list was scrolled to (all as tried in Chromium, 2026-12-24).
+ */
+function layout(w: AppWorld): { at(n: number): number | null; scrolled(): number } {
+  const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+  const onShow = (): boolean => ['list', 'list-split', 'read-split'].includes(stage(w) ?? '');
+  const scroller = (): HTMLElement | null => host(w)?.querySelector<HTMLElement>('.tf') ?? null;
+  const high = (): number => (narrow(w) ? 80 : 40);
+  const kept = new WeakMap<Element, number>();
+  const within = (v: number): number => Math.max(0, Math.min(v, ours(w).length * high() - SIGHT));
+  Object.defineProperty(proto, 'scrollTop', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return onShow() && this === scroller() ? within(kept.get(this) ?? 0) : 0;
+    },
+    set(this: HTMLElement, v: number) {
+      if (onShow() && this === scroller()) kept.set(this, within(v));
+    },
+  });
+  Object.defineProperty(proto, 'clientHeight', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return onShow() && this === scroller() ? SIGHT : 0;
+    },
+  });
+  const box = (top: number, height: number): DOMRect => ({ top, bottom: top + height, height }) as DOMRect;
+  proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+    if (!onShow()) return box(0, 0);
+    if (this === scroller()) return box(100, SIGHT);
+    if (!this.hasAttribute(ROW)) return box(0, 0);
+    return box(100 + ours(w).indexOf(this) * high() - scroller()!.scrollTop, high());
+  };
+  return {
+    /** How far down in the part of our list in sight the row of a conversation stands. Null: our list is not on show. */
+    at(n) {
+      const row = ours(w).find((r) => r.getAttribute(ROW) === t(n));
+      return row && onShow() ? row.getBoundingClientRect().top - 100 : null;
+    },
+    scrolled: () => scroller()?.scrollTop ?? 0,
+  };
+}
 
 /**
  * The user presses a key and lets go of it, with nothing in particular
@@ -68,7 +132,8 @@ describe('our own list', () => {
     w.sched.advance(10_000);
     expect(stage(w)).toBe('list');
     expect(shown(w)).toBe('3 2 1');
-    expect(host(w).nextElementSibling?.id).toBe(PANE_ID);
+    expect(host(w).nextElementSibling?.id).toBe(DIVIDE_ID);
+    expect(doc(w).getElementById(DIVIDE_ID)!.nextElementSibling?.id).toBe(PANE_ID);
     expect(doc(w).getElementById(PANE_ID)!.nextElementSibling).toBe(column(w));
     // Gmail still has exactly one main view, and it is not ours.
     expect(doc(w).querySelectorAll('[role="main"]').length).toBe(1);
@@ -434,16 +499,20 @@ describe('what is on show', () => {
     w.dispose();
   });
 
-  it('with Gmail set to its split layout: our list at its split width, an empty pane beside it, then Gmail\'s column beside it with the email', () => {
+  it('with Gmail set to its split layout: our list has the whole width until an email is up, then stands beside it with the share of the width Gmail gives its own list', () => {
     const w = up(box(3), { split: true });
-    expect(stage(w)).toBe('list-split');
-    expect(doc(w).documentElement.style.getPropertyValue('--tidings-split')).toBe('420px');
-    // The frame of our list is the split one, so that the rows are drawn narrow as Gmail's are.
-    expect(host(w).querySelector('.Nr.Nm .Nu.tf .ae4.Zs table.F.zt')).not.toBeNull();
-    expect(host(w).querySelector('.S3')).toBeNull();
+    expect(stage(w)).toBe('list');
+    // Alone, the rows are on one line, whatever Gmail's own split list is marked as.
+    expect(w.app.engine.homeView()!.querySelector('.ae4.Zs')).not.toBeNull();
+    expect(narrow(w)).toBe(false);
+    // The frame of our list is the split one, with nothing of Gmail's pane or divider in it.
+    expect(host(w).querySelector('.Nr.Nm .Nu.tf .ae4 table.F.zt')).not.toBeNull();
+    expect(host(w).querySelector('.S3, .Nt')).toBeNull();
     key(w, 'Enter');
     w.sched.advance(3000);
     expect(stage(w)).toBe('read-split');
+    expect(shares(w)).toBe('39.4107 : 60.5893');
+    expect(narrow(w)).toBe(true);
     // With the list beside the email the arrows go on to the next one.
     expect(key(w, 'ArrowDown')).toBe(false);
     expect(w.app.core.view.open).toBe(t(2));
@@ -454,25 +523,167 @@ describe('what is on show', () => {
     expect(w.gmail.opened).toBe(t(2));
     expect(stage(w)).toBe('read-split');
     key(w, 'ArrowLeft');
+    expect(stage(w)).toBe('list');
+    expect(narrow(w)).toBe(false);
+    w.dispose();
+  });
+
+  it('with the empty pane kept (the setting for it turned off): our list at its share of the width with an empty pane beside it, as Gmail has it', () => {
+    const w = up(box(3), { split: true, prefs: { hideEmptyPane: false } });
+    expect(stage(w)).toBe('list-split');
+    expect(shares(w)).toBe('39.4107 : 60.5893');
+    expect(narrow(w)).toBe(true);
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect(stage(w)).toBe('read-split');
+    expect(narrow(w)).toBe(true);
+    key(w, 'u');
     expect(stage(w)).toBe('list-split');
     w.dispose();
   });
 
+  it('follows that setting when it is changed while the tab is open, on the options page or in another tab', () => {
+    const w = up(box(3), { split: true });
+    expect(stage(w)).toBe('list');
+    w.kept.setPrefs({ hideEmptyPane: false });
+    w.sched.advance(10);
+    expect(stage(w)).toBe('list-split');
+    expect(narrow(w)).toBe(true);
+    w.kept.setPrefs({ hideEmptyPane: true });
+    w.sched.advance(10);
+    expect(stage(w)).toBe('list');
+    expect(narrow(w)).toBe(false);
+    // Without the split layout there is no pane to hide or keep.
+    const plain = up(box(3), { prefs: { hideEmptyPane: false } });
+    expect(stage(plain)).toBe('list');
+    plain.dispose();
+    w.dispose();
+  });
+
+  it("follows the divider of Gmail's split layout when the user moves it", () => {
+    const w = up(box(3), { split: true, prefs: { hideEmptyPane: false } });
+    expect(shares(w)).toBe('39.4107 : 60.5893');
+    w.gmail.moveDivider(46.65, 53.35);
+    w.sched.advance(10);
+    expect(shares(w)).toBe('46.65 : 53.35');
+    w.dispose();
+  });
+
+  it('shows nothing of ours until the layout the user set is known: never one layout first and then the other', () => {
+    const w = appWorld(box(3), { split: true, prefs: { hideEmptyPane: false }, keptDelay: 4000, quirks: { bySelf: 0 } });
+    w.sched.advance(3900);
+    // Gmail's inbox is there and read, and how the user laid the screen out is not known yet.
+    expect(w.app.engine.homeView()).not.toBeNull();
+    expect(w.app.core.rows().length).toBe(3);
+    expect(stage(w)).toBe('boot');
+    expect(stages(w, 3000)).toEqual(['boot', 'list-split']);
+    w.dispose();
+  });
+
+  it('starts on the inbox in a tab opened with no address at all, as Gmail does, with nothing of Gmail\'s own on show on the way', () => {
+    const w = appWorld(box(3), { at: '', quirks: { bySelf: 0 } });
+    expect(stages(w, 10_000)).toEqual(['boot', 'list']);
+    expect(shown(w)).toBe('3 2 1');
+    // Gmail writes no address by itself, and nothing here writes one for it.
+    expect(w.gmail.address).toBe('');
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect(stage(w)).toBe('read');
+    expect(w.gmail.opened).toBe(t(3));
+    // The browser's Back from the email comes back to the list.
+    expect(w.gmail.backLeadsToList()).toBe(true);
+    key(w, 'u');
+    w.sched.advance(3000);
+    expect(stage(w)).toBe('list');
+    expect(w.gmail.history.map((h) => h.hash)).toEqual(['', 'inbox']);
+    w.dispose();
+  });
+
   it("follows Gmail when its layout is changed to the split one while the tab is open", () => {
-    const w = up(box(3));
+    const w = up(box(3), { prefs: { hideEmptyPane: false } });
     expect(stage(w)).toBe('list');
     const first = ours(w);
-    // Gmail's list is given the split layout's classes and its width (the scene plays Gmail here).
+    // Gmail's list is given the split layout's classes and its shares of the width (the scene plays Gmail here).
     const home = w.app.engine.homeView()!;
-    home.querySelector('.Nr')!.className = 'Nr UI vy Nm';
-    home.querySelector<HTMLElement>('.Nu.tf')!.style.width = '500px';
+    home.querySelector('.Nr')!.className = 'Nr UI Nm vy';
+    home.querySelector<HTMLElement>('.Nu.tf')!.style.flexGrow = '45';
+    const pane = doc(w).createElement('div');
+    pane.className = 'Nu S3 aZ6';
+    pane.style.flexGrow = '55';
+    home.querySelector('.Nr')!.append(pane);
     w.wake();
     expect(stage(w)).toBe('list-split');
     expect(host(w).querySelectorAll('.bGI').length).toBe(1);
     expect(host(w).querySelector('.Nr.Nm table.F.zt')).not.toBeNull();
-    expect(doc(w).documentElement.style.getPropertyValue('--tidings-split')).toBe('500px');
+    expect(shares(w)).toBe('45 : 55');
     // The same rows of ours, in the new frame.
     expect(ours(w)).toEqual(first);
+    w.dispose();
+  });
+
+  it('keeps the row the user is on where it stands when the rows change their shape: an email comes up beside the list, and is closed again', () => {
+    const w = up(box(30), { split: true });
+    const g = layout(w);
+    for (let i = 0; i < 14; i++) key(w, 'j');
+    expect(cursorAt(w)).toBe('16');
+    // Brought into sight by the keys: at the bottom of the part in sight, on one line.
+    expect(g.at(16)).toBe(SIGHT - 40);
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect(stage(w)).toBe('read-split');
+    expect(narrow(w)).toBe(true);
+    // Every row above it is twice as high now, and so is the row: it stands where it stood, moved up just as far
+    // as it takes to have the whole of it in sight.
+    expect(g.at(16)).toBe(SIGHT - 80);
+    expect(g.scrolled()).toBe(14 * 80 - (SIGHT - 80));
+    key(w, 'ArrowLeft');
+    expect(stage(w)).toBe('list');
+    expect(g.at(16)).toBe(SIGHT - 80);
+    expect(g.scrolled()).toBe(14 * 40 - (SIGHT - 80));
+    w.dispose();
+  });
+
+  it('has the email the user went on to in sight when our list comes back: nothing could be scrolled while it was not on show', () => {
+    const w = up(box(30));
+    const g = layout(w);
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect(stage(w)).toBe('read');
+    expect(g.at(30)).toBeNull();
+    for (let i = 0; i < 12; i++) {
+      key(w, 'j');
+      w.sched.advance(3000);
+    }
+    expect(num(w.app.core.view.open)).toBe('18');
+    key(w, 'u');
+    expect(stage(w)).toBe('list');
+    expect(cursorAt(w)).toBe('18');
+    expect(g.at(18)).toBe(SIGHT - 40);
+    // A row that is in sight when the list comes back is left where it is.
+    key(w, 'k');
+    key(w, 'k');
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    key(w, 'u');
+    expect(g.at(20)).toBe(SIGHT - 40 - 80);
+    w.dispose();
+  });
+
+  it('leaves the rows in their shape while our list is not on show: back from elsewhere in Gmail the list is where it was', () => {
+    const w = up(box(30), { split: true, prefs: { hideEmptyPane: false } });
+    const g = layout(w);
+    for (let i = 0; i < 8; i++) key(w, 'j');
+    expect(g.at(22)).toBe(SIGHT - 80);
+    const scrolled = g.scrolled();
+    w.gmail.visit('sent');
+    w.sched.advance(5000);
+    expect(stage(w)).toBe('native');
+    expect(narrow(w)).toBe(true);
+    w.gmail.visit('inbox');
+    w.sched.advance(5000);
+    expect(stage(w)).toBe('list-split');
+    expect(g.scrolled()).toBe(scrolled);
+    expect(g.at(22)).toBe(SIGHT - 80);
     w.dispose();
   });
 
@@ -486,7 +697,7 @@ describe('what is on show', () => {
     expect(doc(w).getElementById(HOST_ID)).toBeNull();
     // Seen to when the tab is looked at again, at the latest.
     w.wake();
-    expect(host(w).nextElementSibling?.id).toBe(PANE_ID);
+    expect(host(w).nextElementSibling?.id).toBe(DIVIDE_ID);
     expect(doc(w).getElementById(PANE_ID)!.nextElementSibling).toBe(column(w));
     expect(shown(w)).toBe('3 2 1');
     expect(stage(w)).toBe('list');
@@ -517,9 +728,14 @@ describe('what is on show', () => {
     w.app.stop();
     expect(stage(w)).toBeNull();
     expect(doc(w).getElementById(HOST_ID)).toBeNull();
+    expect(doc(w).getElementById(DIVIDE_ID)).toBeNull();
     expect(doc(w).getElementById(PANE_ID)).toBeNull();
     expect(doc(w).querySelector('style#tidings-stage')).toBeNull();
     expect(doc(w).querySelectorAll(`[${ROW}]`).length).toBe(0);
+    expect(doc(w).documentElement.getAttribute('style') ?? '').toBe('');
+    // The settings are not followed any more.
+    expect(w.kept.followed).toBe(0);
+    w.kept.setPrefs({ hideEmptyPane: false });
     // No key is taken any more, and nothing more is asked of Gmail, whatever happens.
     expect(key(w, 'j')).toBe(true);
     const presses = w.gmail.presses;
@@ -531,6 +747,97 @@ describe('what is on show', () => {
     expect(w.gmail.address).toBe('inbox');
     expect(stage(w)).toBeNull();
     w.gmail.dispose();
+  });
+});
+
+describe('what the user set', () => {
+  const lm = (n: number, labels: string[]): Facts => mail(t(n), labels);
+  /** Newest first: 4 has no label, 3 a label of its own, 2 and 1 labels under one parent. */
+  const LABELLED = [lm(4, []), lm(3, ['News']), lm(2, ['Work/Dev']), lm(1, ['Work/Ops'])];
+  const of = (w: AppWorld, key: string): string => w.app.core.rows(key).map(num).join(' ');
+
+  it('is the defaults for an account that never set anything: a bundle per label, none hidden', () => {
+    const w = up(LABELLED);
+    expect(w.app.stored.settingsKnown()).toBe(true);
+    expect(of(w, 'label:Work/Dev')).toBe('2');
+    expect(of(w, 'label:Work')).toBe('');
+    expect(of(w, 'nolabel')).toBe('4');
+    w.dispose();
+  });
+
+  it("is read for the account Gmail's page is signed in with: which labels are bundles", () => {
+    const w = up(LABELLED, { settings: { nested: 'parent', hidden: ['News'] } });
+    expect(of(w, 'label:Work')).toBe('2 1');
+    expect(of(w, 'label:Work/Dev')).toBe('');
+    // A conversation whose only label is hidden counts as having none.
+    expect(of(w, 'nolabel')).toBe('4 3');
+    w.dispose();
+  });
+
+  it('is followed while the tab is open: the list on screen is as the settings say the moment they change', () => {
+    const w = up(LABELLED);
+    w.app.core.show('nolabel');
+    expect(shown(w)).toBe('4');
+    w.kept.set(settingsKey(ACCOUNT), { hidden: ['News'] });
+    w.sched.advance(10);
+    expect(shown(w)).toBe('4 3');
+    expect(cursorAt(w)).toBe('4');
+    w.kept.set(settingsKey(ACCOUNT), { hidden: [] });
+    w.sched.advance(10);
+    expect(shown(w)).toBe('4');
+    // Another account's settings are not this tab's.
+    w.kept.set(settingsKey('other@example.com'), { hidden: ['News'] });
+    w.sched.advance(10);
+    expect(shown(w)).toBe('4');
+    w.dispose();
+  });
+
+  it("goes by the address in the tab's title where the page has no account button", () => {
+    const w = appWorld(LABELLED, { account: null, quirks: { bySelf: 0 } });
+    w.kept.set(settingsKey('titled@example.com'), { hidden: ['News'] });
+    while (!w.app.engine.homeView()) w.sched.advance(50);
+    w.sched.advance(1000);
+    expect(w.app.stored.settingsKnown()).toBe(false);
+    // With an email open the title starts with its subject, which can hold other addresses: the last one counts.
+    w.gmail.retitle('Re: ask other@example.com - titled@example.com - Gmail');
+    w.sched.advance(100);
+    expect(w.app.stored.settingsKnown()).toBe(true);
+    expect(of(w, 'nolabel')).toBe('4 3');
+    w.dispose();
+  });
+
+  it("goes by the account's place in the address when the page never says whose it is, once the inbox has been there for a while", () => {
+    const w = appWorld(LABELLED, { account: null, settings: { hidden: ['News'] }, quirks: { bySelf: 0 } });
+    while (!w.app.engine.homeView()) w.sched.advance(50);
+    w.sched.advance(ACCOUNT_WAIT_MS - 100);
+    expect(w.app.stored.settingsKnown()).toBe(false);
+    expect(of(w, 'nolabel')).toBe('4');
+    w.sched.advance(200);
+    // (The world keeps these settings under the place of the first signed-in account, as the tab's address has it.)
+    expect(w.app.stored.settingsKnown()).toBe(true);
+    expect(of(w, 'nolabel')).toBe('4 3');
+    // An address that shows up after that changes nothing: the tab stays with the settings it started on.
+    w.gmail.signIn('late@example.com');
+    w.kept.set(settingsKey('late@example.com'), { hidden: [] });
+    w.sched.advance(1000);
+    expect(of(w, 'nolabel')).toBe('4 3');
+    w.dispose();
+  });
+
+  it('takes the address the moment the page says it, also when that is after the inbox is there', () => {
+    const w = appWorld(LABELLED, { account: null, quirks: { bySelf: 0 } });
+    w.kept.set(settingsKey('late@example.com'), { nested: 'parent' });
+    while (!w.app.engine.homeView()) w.sched.advance(50);
+    w.sched.advance(2000);
+    w.gmail.signIn('late@example.com');
+    // (Its account button comes with nothing else that is noticed here: the page is asked now and then.)
+    w.sched.advance(ACCOUNT_ASK_MS + 10);
+    expect(w.app.stored.settingsKnown()).toBe(true);
+    expect(of(w, 'label:Work')).toBe('2 1');
+    // The wait is over with it: nothing changes when it would have run out.
+    w.sched.advance(ACCOUNT_WAIT_MS);
+    expect(of(w, 'label:Work')).toBe('2 1');
+    w.dispose();
   });
 });
 

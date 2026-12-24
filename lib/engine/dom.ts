@@ -44,8 +44,13 @@ export type Where =
   /** Something else of Gmail's: another list, a search, the settings. */
   | { at: 'away' };
 
-/** Gmail's address without the state it adds after a '?' (an attachment on show, a draft). */
-export const cleanHash = (hash: string): string => hash.replace(/^#/, '').replace(/\?.*$/, '');
+/**
+ * Gmail's address without the state it adds after a '?' (an attachment on
+ * show, a draft). A tab opened with no address at all shows the inbox, and
+ * Gmail leaves the address empty until someone goes somewhere (seen live,
+ * 2026-12-24): no address is the inbox's.
+ */
+export const cleanHash = (hash: string): string => hash.replace(/^#/, '').replace(/\?.*$/, '') || 'inbox';
 
 /** The address of a page of the inbox (from 1). */
 export const pageHash = (page: number): string => (page <= 1 ? 'inbox' : `inbox/p${page}`);
@@ -54,6 +59,26 @@ export const pageHash = (page: number): string => (page <= 1 ? 'inbox' : `inbox/
 export function pageOf(hash: string): number | null {
   const m = /^inbox(?:\/p(\d+))?$/.exec(cleanHash(hash));
   return m ? (m[1] ? Math.max(1, Number(m[1])) : 1) : null;
+}
+
+const ADDRESS = /[^\s()<>]+@[^\s()<>]+\.[a-z]{2,}/gi;
+
+/**
+ * The address of the account the page is signed in to: from Gmail's account
+ * button ("Google Account: Name (address)", in other languages still with
+ * the address), else from the tab's title ("Inbox (3) - address - Gmail";
+ * with an email open the title starts with its subject, which can hold
+ * other addresses, so the last one counts). None while neither says.
+ */
+export function accountOf(doc: Document): string | null {
+  const button = doc.querySelector('a[aria-label^="Google Account"]') ?? doc.querySelector('header a[aria-label*="@"], a.gb_C[aria-label*="@"]');
+  const found = (button?.getAttribute('aria-label') ?? '').match(ADDRESS) ?? doc.title.match(ADDRESS);
+  return found?.length ? found[found.length - 1]!.toLowerCase() : null;
+}
+
+/** Which of the browser's signed-in accounts the page is on, as its address path says ("/mail/u/1/"): a name for the account while its address is not known. */
+export function accountSlot(path: string): string {
+  return 'u' + (/\/mail\/u\/(\d+)/.exec(path)?.[1] ?? '0');
 }
 
 /** The view Gmail has on show. */

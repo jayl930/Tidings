@@ -4,6 +4,7 @@
  * page and a clock the test moves.
  */
 import { startApp, startScreen, type App, type Screen } from '../app/app';
+import { DEFAULT_PREFS, PREFS_KEY, settingsKey, type Kept, type Prefs } from '../app/stored';
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
 import type { Port, PortEvent } from '../core/port';
@@ -14,6 +15,55 @@ import { rng, Sched } from '../sim/sched';
 import type { Call } from '../sim/world';
 import { NO_QUIRKS, type Quirks } from './page';
 import { TestPage } from './testPage';
+
+/**
+ * The place the user's settings are kept in, for a test: a shelf whose
+ * reads are answered a moment later on the test's clock, with what was
+ * there when they were asked, and whose changes are told to whoever
+ * follows them.
+ */
+export class TestKept implements Kept {
+  private values = new Map<string, unknown>();
+  private watchers = new Map<string, Set<(value: unknown) => void>>();
+  /** How long a read takes to be answered. */
+  delay = 5;
+
+  constructor(
+    private sched: Sched,
+    values: Record<string, unknown> = {},
+  ) {
+    for (const [key, value] of Object.entries(values)) this.values.set(key, value);
+  }
+
+  read(key: string, fn: (value: unknown) => void): void {
+    const value = this.values.get(key) ?? null;
+    this.sched.after(this.delay, () => fn(value));
+  }
+
+  watch(key: string, fn: (value: unknown) => void): () => void {
+    if (!this.watchers.has(key)) this.watchers.set(key, new Set());
+    this.watchers.get(key)!.add(fn);
+    return () => this.watchers.get(key)!.delete(fn);
+  }
+
+  /** A value is kept, here or in another tab: whoever follows it hears of it a moment later. */
+  set(key: string, value: unknown): void {
+    this.values.set(key, value);
+    for (const fn of this.watchers.get(key) ?? []) this.sched.after(0, () => this.watchers.get(key)?.has(fn) && fn(value));
+  }
+
+  /** The layout is set (what is not named stays as it was kept, or the default). */
+  setPrefs(prefs: Partial<Prefs>): void {
+    this.set(PREFS_KEY, { ...((this.values.get(PREFS_KEY) as object | undefined) ?? {}), ...prefs });
+  }
+
+  /** How many are following values at the moment. */
+  get followed(): number {
+    let n = 0;
+    for (const set of this.watchers.values()) n += set.size;
+    return n;
+  }
+}
 
 export interface PageWorld {
   sched: Sched;
@@ -28,6 +78,8 @@ export interface PageWorld {
   said: PortEvent[];
   /** Our screen on the page, when the world was made with one. */
   screen: Screen | null;
+  /** How the screen is laid out. */
+  prefs: Prefs;
   /** The page is let go of. */
   dispose(): void;
 }
@@ -46,6 +98,8 @@ export interface PageWorldOptions {
   screen?: boolean;
   /** Gmail shows its lists with the reading pane beside them. */
   split?: boolean;
+  /** How the user laid the screen out, where it is not the default. */
+  prefs?: Partial<Prefs>;
 }
 
 /** `mails` newest first. Gmail is loading, and nothing has been asked of it yet: `runner.refresh()` starts the first read. */
@@ -104,6 +158,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     calls,
     said,
     screen: null,
+    prefs: { ...DEFAULT_PREFS, ...o.prefs },
     dispose: () => {
       engine.stop();
       w.screen?.stop();
@@ -112,7 +167,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   };
   gmail.start();
   engine.start();
-  if (o.screen) w.screen = startScreen(gmail.env, core, engine);
+  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { prefs: () => w.prefs, prefsKnown: () => true });
   return w;
 }
 
@@ -128,6 +183,8 @@ export interface AppWorld {
   sched: Sched;
   gmail: TestPage;
   app: App;
+  /** Where the user's settings are kept: a scene changes them here. */
+  kept: TestKept;
   /** The tab is looked at again, or the network is back. */
   wake(): void;
   /** Whether the tab is on show: the scene sets it. */
@@ -135,21 +192,41 @@ export interface AppWorld {
   dispose(): void;
 }
 
-export type AppWorldOptions = Omit<PageWorldOptions, 'before' | 'screen'>;
+export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'screen' | 'grouping'> {
+  /**
+   * The address Gmail's page says it is signed in with. Null: the page
+   * does not say. The world's own when left out.
+   */
+  account?: string | null;
+  /** The bundle settings kept for that account. */
+  settings?: Record<string, unknown>;
+  /** How long the place the settings are kept in takes to answer a read, ms. */
+  keptDelay?: number;
+}
+
+/** The account of a world that names none. */
+export const ACCOUNT = 'someone@example.com';
 
 /** The whole of the new structure, screen and all, on a page made for the test. Gmail is loading; time has not moved yet. */
 export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppWorld {
   const sched = new Sched();
-  const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, o.grouping ?? DEFAULT_GROUPING, o.page, o.at);
+  const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, DEFAULT_GROUPING, o.page, o.at);
   gmail.split = !!o.split;
+  gmail.account = o.account === undefined ? ACCOUNT : o.account;
   for (const f of mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
   }
+  const kept = new TestKept(sched, {
+    ...(o.prefs ? { [PREFS_KEY]: o.prefs } : {}),
+    ...(o.settings ? { [settingsKey(gmail.account ?? 'u0')]: o.settings } : {}),
+  });
+  if (o.keptDelay !== undefined) kept.delay = o.keptDelay;
   const wakers = new Set<() => void>();
   const w: AppWorld = {
     sched,
     gmail,
+    kept,
     app: undefined as unknown as App,
     wake: () => wakers.forEach((fn) => fn()),
     shown: true,
@@ -159,12 +236,16 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
     },
   };
   gmail.start();
-  w.app = startApp(gmail.env, {
-    onWake: (fn) => {
-      wakers.add(fn);
-      return () => wakers.delete(fn);
+  w.app = startApp(
+    gmail.env,
+    {
+      onWake: (fn) => {
+        wakers.add(fn);
+        return () => wakers.delete(fn);
+      },
+      visible: () => w.shown,
     },
-    visible: () => w.shown,
-  });
+    kept,
+  );
   return w;
 }

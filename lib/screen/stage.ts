@@ -16,11 +16,16 @@
  *   the settings) is Gmail's own, as it is without us. So is everything
  *   while Gmail's page is not as the engine knows it, and an inbox with
  *   nothing in it.
+ * - In Gmail's split layout our list stands beside the email, with the
+ *   share of the width Gmail's own split list has and its narrow rows.
+ *   With no email up it has an empty pane beside it, as in Gmail, or the
+ *   whole width and rows on one line when the user set it so (the setting
+ *   the structure in use has for it, on unless turned off).
  */
 import type { Core } from '../core/core';
 import { INBOX, type ThreadId } from '../core/types';
-import { cardColor, installStage, mount, setStage, splitWidth, unmount, type Stage as Mode } from '../engine/column';
-import { copyFrame, isSplit, type Frame } from '../engine/copy';
+import { cardColor, dividerColor, installStage, mount, setStage, splitOf, stageOf, unmount, type Stage as Mode } from '../engine/column';
+import { copyFrame, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, type Frame } from '../engine/copy';
 
 /** What the stage asks of the engine and the runner. */
 export interface StageSource {
@@ -34,9 +39,25 @@ export interface StageSource {
   showing(): ThreadId | null;
 }
 
+/** How the user set the screen up, as far as what is on show goes by it. */
+export interface StageLook {
+  /** The user's own layout is known: until it is, nothing of ours is laid out. */
+  known(): boolean;
+  /** In Gmail's split layout: no empty pane while no email is being read, the list has the whole width. */
+  hidePane(): boolean;
+}
+
+/** The layout when nobody set one: an empty pane beside the list, as Gmail has it. */
+export const PLAIN_LOOK: StageLook = { known: () => true, hidePane: () => false };
+
+/** Our list is in sight. */
+const ours = (mode: Mode | null): boolean => mode === 'list' || mode === 'list-split' || mode === 'read-split';
+
 export class Stage {
   private frame: Frame | null = null;
   private split = false;
+  /** How Gmail shares the width between its split list and the pane, as it was last written to the page. */
+  private shares = '';
   /** The emails the user went to since one was opened: Gmail's column may show any of them while the last is coming up. */
   private trail = new Set<ThreadId>();
 
@@ -46,6 +67,7 @@ export class Stage {
     private core: Core,
     private gmail: StageSource,
     private onFrame: (frame: Frame) => void,
+    private look: StageLook = PLAIN_LOOK,
   ) {
     installStage(doc);
   }
@@ -58,41 +80,79 @@ export class Stage {
     else this.trail.add(open);
     const places = mount(this.doc);
     const home = g.homeView();
-    if (places && home) this.build(places.host, home);
+    if (places && home) {
+      this.build(places.host, home);
+      this.share(home);
+    }
     if (g.broken || !g.atHome()) return 'native';
-    // Gmail is not there yet: nothing of ours can be either.
-    if (!places || !home) return 'boot';
+    // Gmail is not there yet, or how the user laid the screen out is not known yet: nothing of ours is on show.
+    if (!places || !home || !this.look.known()) return 'boot';
     // An inbox without a single conversation is Gmail's own empty list, with what Gmail says there.
     if (!this.frame || !this.core.rows(INBOX).length) return 'native';
     const up = g.showing();
     const reading = up !== null && this.trail.has(up);
-    if (this.split) return reading ? 'read-split' : 'list-split';
+    if (this.split) return reading ? 'read-split' : this.look.hidePane() ? 'list' : 'list-split';
     return reading ? 'read' : 'list';
   }
 
   private build(host: HTMLElement, home: HTMLElement): void {
-    if (this.frame && this.split === isSplit(home)) {
-      // Gmail built its row anew, and ours with it: the frame goes back in.
-      if (this.frame.root.parentNode !== host) host.append(this.frame.root);
-      return;
-    }
+    // (When Gmail builds its row anew, our places go back in as they are, the frame still in its host.)
+    if (this.frame && this.split === isSplit(home)) return;
     const frame = copyFrame(home);
     if (!frame) return;
     this.frame?.root.remove();
     this.frame = frame;
     this.split = isSplit(home);
     host.append(frame.root);
-    const root = this.doc.documentElement;
+    const style = this.doc.documentElement.style;
     const color = cardColor(home);
-    if (color) root.style.setProperty('--tidings-card', color);
-    const width = splitWidth(home);
-    if (width) root.style.setProperty('--tidings-split', width);
+    if (color) style.setProperty('--tidings-card', color);
+    const line = dividerColor(home);
+    if (line) style.setProperty('--tidings-line', line);
     this.onFrame(frame);
   }
 
-  update(): Mode {
+  /**
+   * Our list and what stands beside it share the width as Gmail's own
+   * split list and pane do: by the ratio Gmail has on them, which is where
+   * the user left the divider. Followed whenever it is looked at: the
+   * divider can be moved in another tab.
+   */
+  private share(home: HTMLElement): void {
+    const split = this.split ? splitOf(home) : null;
+    const shares = split ? `${split.list}:${split.pane}` : '';
+    if (!split || shares === this.shares) return;
+    this.shares = shares;
+    const style = this.doc.documentElement.style;
+    style.setProperty('--tidings-list-grow', String(split.list));
+    style.setProperty('--tidings-pane-grow', String(split.pane));
+  }
+
+  /**
+   * `keep`: the row of ours the user is on. It stays where it stands when
+   * the rows change their shape in front of the user, and is in sight
+   * whenever our list comes on show.
+   */
+  update(keep?: HTMLElement | null): Mode {
+    const seen = ours(stageOf(this.doc));
     const mode = this.mode();
+    const frame = this.frame;
+    if (!frame || !ours(mode)) {
+      setStage(this.doc, mode);
+      return mode;
+    }
+    // Beside an email or an empty pane the rows are the narrow ones of Gmail's split list. Alone, with the whole
+    // width, they are on one line.
+    const narrow = mode !== 'list';
+    const row = keep?.isConnected ? keep : null;
+    const at = row && seen && isNarrow(frame) !== narrow ? placeOf(frame, row) : null;
+    narrowFrame(frame, narrow);
     setStage(this.doc, mode);
+    if (!row) return mode;
+    if (at !== null) holdPlace(frame, row, at);
+    // Our list was not in sight: the user may have gone on to another email meanwhile, and nothing could be
+    // scrolled then.
+    else if (!seen) reveal(frame, row);
     return mode;
   }
 
@@ -101,7 +161,6 @@ export class Stage {
     this.frame?.root.remove();
     this.frame = null;
     unmount(this.doc);
-    this.doc.documentElement.style.removeProperty('--tidings-card');
-    this.doc.documentElement.style.removeProperty('--tidings-split');
+    for (const name of ['--tidings-card', '--tidings-line', '--tidings-list-grow', '--tidings-pane-grow']) this.doc.documentElement.style.removeProperty(name);
   }
 }

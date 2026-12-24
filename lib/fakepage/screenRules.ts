@@ -12,6 +12,9 @@
  *   the engine knows it, or the inbox is empty. Gmail's list of the inbox
  *   is never in sight otherwise.
  * - With nothing under way, the email being read is in sight.
+ * - Our list stands beside something only in Gmail's split layout: beside
+ *   the email, or beside an empty pane when the user keeps that pane. Its
+ *   rows are the narrow ones exactly when something stands beside it.
  * - Our list has the rows of the bundle on screen, all of them, in order,
  *   each a row of ours, saying what the core says: read or unread, the
  *   cursor, the ticks.
@@ -72,6 +75,16 @@ export function screenSight(w: PageWorld): void {
   if (stage === 'native') {
     const list = gmail.onShow === 'home' || gmail.onShow === 'aside';
     if (list && !engine.broken && core.rows(INBOX).length) fail("Gmail's own list of the inbox is in sight");
+  }
+  // How it is laid out.
+  const beside = stage === 'list-split' || stage === 'read-split';
+  if (beside && !gmail.split) fail("our list stands beside something, and Gmail is not in its split layout");
+  if (stage === 'read' && gmail.split) fail("Gmail's column has the whole width, and Gmail is in its split layout");
+  if (stage === 'list-split' && w.prefs.hideEmptyPane) fail('an empty pane stands beside our list, and the user set it not to');
+  if (stage === 'list' && gmail.split && !w.prefs.hideEmptyPane) fail('our list has the whole width, and the user keeps the empty pane beside it');
+  if (beside || stage === 'list') {
+    const narrow = !!gmail.doc.getElementById(HOST_ID)?.querySelector('.ae4.Zs');
+    if (narrow !== beside) fail(`our rows are ${narrow ? 'narrow' : 'on one line'}`);
   }
 }
 

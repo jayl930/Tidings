@@ -129,7 +129,8 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
 - `lib/probe/` — debug checks against real Gmail (debug mode only).
 - `lib/core/` — the core of the new structure (it runs only in a tab switched
   to it, see `lib/app/`): what Tidings knows about the mail and what it has
-  asked Gmail to do. Plain TypeScript: no page, no timers.
+  asked Gmail to do, and which bundles the panel lists (`panel.ts`). Plain
+  TypeScript: no page, no timers.
 - `lib/sim/` — a model of Gmail that the core is tested against with random
   keys (part of `npm test`; `TIDINGS_SEEDS=500 npx vitest run lib/sim` runs
   more). `node lib/sim/mutants.mjs` breaks the core on purpose, one way at a
@@ -146,11 +147,13 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   whenever something changed, and knows none of Gmail's markup.
 - `lib/app/` — the new structure put together (`app.ts`: core, engine, screen,
   and when Gmail's list is brought up to date by itself; `boot.ts`: its first
-  moment in a tab; `outside.ts`: what it hears of the tab) and the switch
+  moment in a tab; `outside.ts`: what it hears of the tab; `stored.ts`: what
+  the user set, read from where the structure in use keeps it) and the switch
   between the old structure and the new one (`flag.ts`). The switch is off
   unless switched on, and a tab runs one structure or the other, never both.
   For one tab: `sessionStorage['tidings-v2'] = '1'` in the Gmail tab, then
-  reload (`'0'` switches that tab off again). For the browser:
+  reload (`'0'` switches that tab off again, `'none'` runs neither in that
+  tab: Gmail as it is, to measure against). For the browser:
   `localStorage['tidings-v2'] = '1'`.
 - `lib/fakepage/` — Gmail's page for tests, drawn the way real Gmail was seen
   to draw its own (`page.ts`). The engine and the screen are tested against it

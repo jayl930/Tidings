@@ -7,7 +7,7 @@
  */
 import type { Core } from '../core/core';
 import type { ThreadId } from '../core/types';
-import { copyRow, partOf, patchRow } from '../engine/copy';
+import { copyRow, partOf, patchRow, reveal, type Frame } from '../engine/copy';
 
 /** Where Gmail's own rows come from: the engine. */
 export interface RowSource {
@@ -30,6 +30,7 @@ interface Entry {
 
 export class List {
   private entries = new Map<ThreadId, Entry>();
+  private frame: Frame | null = null;
   private body: HTMLElement | null = null;
   private cursor: ThreadId | null = null;
   private unhook: (() => void) | null = null;
@@ -39,10 +40,12 @@ export class List {
     private source: RowSource,
   ) {}
 
-  /** The element the rows go in. Rows that stood in another one move over at the next `render`. */
-  into(body: HTMLElement): void {
+  /** The frame the rows go in. Rows that stood in another one move over at the next `render`. */
+  into(frame: Frame): void {
+    const body = frame.body;
     if (body === this.body) return;
     this.unhook?.();
+    this.frame = frame;
     this.body = body;
     const onClick = (e: Event) => {
       const at = e.target as Element | null;
@@ -112,10 +115,11 @@ export class List {
     }
     // Whatever else stands in the list is not a row of ours.
     for (const el of here.slice(at)) el.remove();
-    // The cursor's row is kept in sight when the cursor moved.
+    // The cursor's row is brought into sight when the cursor moved.
     if (v.cursor !== this.cursor) {
       this.cursor = v.cursor;
-      if (v.cursor !== null) this.entries.get(v.cursor)?.el.scrollIntoView?.({ block: 'nearest' });
+      const row = v.cursor === null ? undefined : this.entries.get(v.cursor)?.el;
+      if (row && this.frame) reveal(this.frame, row);
     }
   }
 
@@ -126,5 +130,6 @@ export class List {
     for (const e of this.entries.values()) e.el.remove();
     this.entries.clear();
     this.body = null;
+    this.frame = null;
   }
 }

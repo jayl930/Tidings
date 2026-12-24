@@ -1,11 +1,12 @@
 /**
  * Where our list stands on Gmail's page, and how Gmail's column gives way.
- * The page here is Gmail's row as it was looked up live (2026-12-23): its
- * sidebar, then the one column with everything else.
+ * The page here is Gmail's row as it was looked up live (2026-12-24): its
+ * menu, then the one column with everything else, with the split layout's
+ * list, divider and pane in it.
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { cardColor, gmailColumn, HOST_ID, installStage, mount, PANE_ID, setStage, splitWidth, STAGE, stageCss, stageOf, unmount } from './column';
+import { cardColor, DIVIDE_ID, dividerColor, gmailColumn, HOST_ID, installStage, mount, PANE_ID, setStage, splitOf, STAGE, stageCss, stageOf, unmount } from './column';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -14,25 +15,29 @@ function page(body: string): Document {
 }
 
 const GMAIL = `<div class="nH"><div class="nH aqk aql bkL" id="row"><div class="aeN">sidebar</div><div class="nH bkK"><div class="aeF"><div class="nH">
-  <div class="bGI nH oy8Mbf S4" role="main"><div class="Nr UI vy Nm"><div class="Nu tf aZ6" style="width: 532px;"><table class="F cf zt"><tbody></tbody></table></div><div class="Nt"></div><div class="Nu S3"></div></div></div>
+  <div class="bGI nH oy8Mbf S4" role="main"><div class="Nr UI vy Nm"><div class="Nu tf aZ6" style="flex-grow: 39.4107; height: 799px;"><table class="F cf zt"><tbody></tbody></table></div><div class="Nt"></div><div class="Nu S3 aZ6" style="flex-grow: 60.5893; height: 799px;"></div></div></div>
 </div></div></div></div></div>`;
 
 const ids = (doc: Document): string[] => [...doc.getElementById('row')!.children].map((el) => el.id || el.className);
 
+const OURS = [HOST_ID, DIVIDE_ID, PANE_ID];
+
 describe("our places in Gmail's row", () => {
-  it("are in front of Gmail's column: the list's, then the empty pane of the split layout", () => {
+  it("are in front of Gmail's column: the list's, the divider, then the empty pane of the split layout", () => {
     const doc = page(GMAIL);
     const places = mount(doc)!;
-    expect(ids(doc)).toEqual(['aeN', HOST_ID, PANE_ID, 'nH bkK']);
+    expect(ids(doc)).toEqual(['aeN', ...OURS, 'nH bkK']);
     expect(places.host.id).toBe(HOST_ID);
+    expect(places.divide.id).toBe(DIVIDE_ID);
     expect(places.pane.id).toBe(PANE_ID);
     // The list's place has a band at its top where Gmail's list has its toolbar.
     expect(places.host.firstElementChild!.className).toBe('tidings-head');
     // Asked for again: the same ones, where they are.
     const again = mount(doc)!;
     expect(again.host).toBe(places.host);
+    expect(again.divide).toBe(places.divide);
     expect(again.pane).toBe(places.pane);
-    expect(ids(doc)).toEqual(['aeN', HOST_ID, PANE_ID, 'nH bkK']);
+    expect(ids(doc)).toEqual(['aeN', ...OURS, 'nH bkK']);
   });
 
   it('are not made while Gmail has no column yet', () => {
@@ -51,7 +56,7 @@ describe("our places in Gmail's row", () => {
     row.insertBefore(row.querySelector('.bkK')!, host);
     const places = mount(doc)!;
     expect(places.host).toBe(host);
-    expect(ids(doc)).toEqual(['aeN', HOST_ID, PANE_ID, 'nH bkK', '']);
+    expect(ids(doc)).toEqual(['aeN', ...OURS, 'nH bkK', '']);
   });
 
   it('are made again in the row Gmail built anew without them', () => {
@@ -67,8 +72,24 @@ describe("our places in Gmail's row", () => {
     expect(ids(doc)).toEqual(['aeN', 'nH bkK']);
     const places = mount(doc)!;
     expect(places.host.isConnected).toBe(true);
-    expect(ids(doc)).toEqual(['aeN', HOST_ID, PANE_ID, 'nH bkK']);
+    expect(ids(doc)).toEqual(['aeN', ...OURS, 'nH bkK']);
     expect(doc.querySelectorAll('#' + HOST_ID).length).toBe(1);
+  });
+
+  it('take the place of ones an earlier run of this code left on the page', () => {
+    const doc = page(GMAIL);
+    // The extension was reloaded under the tab: what the code before it put there is still in the row.
+    const row = doc.getElementById('row')!;
+    for (const id of OURS) {
+      const old = doc.createElement('div');
+      old.id = id;
+      old.textContent = 'old';
+      row.insertBefore(old, row.querySelector('.bkK'));
+    }
+    const places = mount(doc)!;
+    expect(ids(doc)).toEqual(['aeN', ...OURS, 'nH bkK']);
+    expect(places.host.textContent).toBe('');
+    for (const id of OURS) expect(doc.querySelectorAll('#' + id).length, id).toBe(1);
   });
 
   it("are taken off the page with everything of ours: Gmail's page as it is without us", () => {
@@ -118,8 +139,12 @@ describe('what is on show', () => {
       expect(css, stage).toContain('flex: 0 0 0px !important');
       expect(css, stage).toContain('overflow: hidden !important');
     }
-    for (const stage of ['read', 'read-split', 'native']) expect(rules(`[${STAGE}="${stage}"]`, 'div.nH.bkK'), stage).toBe('');
     expect(stageCss()).not.toMatch(/div\.nH\.bkK[^{]*\{[^}]*display\s*:\s*none/);
+  });
+
+  it("gives Gmail's column, alone on show, the margin Gmail gives it when nothing of ours stands before it", () => {
+    for (const stage of ['boot', 'native', 'read']) expect(rules(`[${STAGE}="${stage}"]`, 'div.nH.bkK'), stage).toContain('margin-left: 16px');
+    for (const stage of ['list', 'list-split', 'read-split']) expect(rules(`[${STAGE}="${stage}"]`, 'div.nH.bkK'), stage).not.toContain('margin-left: 16px');
   });
 
   it("keeps Gmail's column out of sight before anything of ours is there, and lets it come back by itself", () => {
@@ -129,13 +154,41 @@ describe('what is on show', () => {
     expect(stageCss()).toMatch(/@keyframes tidings-boot \{ to \{ visibility: visible; \} \}/);
   });
 
-  it('shows our list across the page, at its split width beside the pane or the email, and not at all with an email alone', () => {
-    const shown = (stage: string, id: string) => /display: (flex|block)/.test(rules(`[${STAGE}="${stage}"]`, '#' + id));
-    expect(rules(`#${HOST_ID}`, `#${PANE_ID}`)).toContain('display: none');
-    expect(['list', 'list-split', 'read', 'read-split', 'native', 'boot'].filter((s) => shown(s, HOST_ID))).toEqual(['list', 'list-split', 'read-split']);
-    expect(['list', 'list-split', 'read', 'read-split', 'native', 'boot'].filter((s) => shown(s, PANE_ID))).toEqual(['list-split']);
+  const STAGES = ['list', 'list-split', 'read', 'read-split', 'native', 'boot'];
+  const shown = (stage: string, id: string) => /display: (flex|block)/.test(rules(`[${STAGE}="${stage}"]`, '#' + id));
+
+  it('shows our list across the page or beside the pane or the email, and not at all with an email alone', () => {
+    expect(rules(`#${HOST_ID}`, `#${DIVIDE_ID}`, `#${PANE_ID}`)).toContain('display: none');
+    expect(STAGES.filter((s) => shown(s, HOST_ID))).toEqual(['list', 'list-split', 'read-split']);
+    expect(STAGES.filter((s) => shown(s, DIVIDE_ID))).toEqual(['list-split', 'read-split']);
+    expect(STAGES.filter((s) => shown(s, PANE_ID))).toEqual(['list-split']);
     expect(rules(`[${STAGE}="list"]`, '#' + HOST_ID)).toContain('flex: 1 1 auto');
-    for (const stage of ['list-split', 'read-split']) expect(rules(`[${STAGE}="${stage}"]`, '#' + HOST_ID), stage).toContain('flex: 0 0 var(--tidings-split, 40%)');
+  });
+
+  it("shares the width beside our list as Gmail's split layout does: by the ratio, with its least widths and its 5px divider", () => {
+    for (const stage of ['list-split', 'read-split']) {
+      const css = rules(`[${STAGE}="${stage}"]`, '#' + HOST_ID);
+      expect(css, stage).toContain('flex: var(--tidings-list-grow, 40) 0 0px');
+      expect(css, stage).toContain('min-width: 360px');
+      expect(rules(`[${STAGE}="${stage}"]`, '#' + DIVIDE_ID), stage).toContain('flex: 0 0 5px');
+    }
+    const pane = rules(`[${STAGE}="list-split"]`, '#' + PANE_ID);
+    expect(pane).toContain('flex: var(--tidings-pane-grow, 60) 0 0px');
+    expect(pane).toContain('min-width: 344px');
+    // With an email up Gmail's column has the pane's share, and its card no round corners towards our list.
+    const column = rules(`[${STAGE}="read-split"]`, 'div.nH.bkK');
+    expect(column).toContain('flex: var(--tidings-pane-grow, 60) 0 0px !important');
+    expect(column).toContain('min-width: 344px !important');
+    expect(column).toContain('margin-left: 0 !important');
+    expect(rules(`[${STAGE}="read-split"]`, 'div.nH.bkK > div.nH')).toContain('border-top-left-radius: 0 !important');
+  });
+
+  it("never lets our elements make Gmail's row higher: their content does not count for their size", () => {
+    const css = rules(`#${HOST_ID}`, `#${DIVIDE_ID}`, `#${PANE_ID}`);
+    expect(css).toContain('contain: size');
+    expect(css).toContain('align-self: stretch');
+    // As Gmail's card: 16px above the window's bottom, nothing at the right.
+    expect(css).toContain('margin: 0 0 16px 0');
   });
 });
 
@@ -151,18 +204,28 @@ describe("what our list takes from Gmail's view", () => {
     expect(cardColor(view)).toBe('rgb(255, 255, 255)');
   });
 
-  it("the width of the list in Gmail's split layout", () => {
+  it("how Gmail's split layout shares the width between the list and the pane", () => {
     const doc = page(GMAIL);
     const view = doc.querySelector<HTMLElement>('div.bGI')!;
-    expect(splitWidth(view)).toBe('532px');
+    expect(splitOf(view)).toEqual({ list: 39.4107, pane: 60.5893 });
+    // Gmail has not written its numbers yet: nothing to go by.
     const list = view.querySelector<HTMLElement>('.Nu.tf')!;
-    list.style.width = '40%';
-    expect(splitWidth(view)).toBeNull();
-    list.style.width = '';
-    expect(splitWidth(view)).toBeNull();
-    // Not a split layout: no width to take.
+    list.style.flexGrow = '';
+    expect(splitOf(view)).toBeNull();
+    list.style.flexGrow = '50';
+    view.querySelector<HTMLElement>('.Nu.S3')!.style.flexGrow = '50';
+    expect(splitOf(view)).toEqual({ list: 50, pane: 50 });
+    // Not the split layout: nothing to share.
     view.querySelector('.Nr')!.className = 'Nr UI vy S2';
-    list.style.width = '900px';
-    expect(splitWidth(view)).toBeNull();
+    expect(splitOf(view)).toBeNull();
+  });
+
+  it('the colour of the lines of its divider', () => {
+    const doc = page(GMAIL);
+    const view = doc.querySelector<HTMLElement>('div.bGI')!;
+    expect(dividerColor(view)).toBeNull();
+    const line = view.querySelector<HTMLElement>('.Nt')!;
+    line.style.borderLeft = '1px solid rgba(100, 121, 143, 0.12)';
+    expect(dividerColor(view)).toBe('rgba(100, 121, 143, 0.12)');
   });
 });

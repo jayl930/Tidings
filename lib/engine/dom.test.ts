@@ -5,7 +5,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { cleanHash, isList, loadingNotice, mainView, pageHash, pageOf, pagerOf, readRow, readRows, refreshButton, rowEls, showsLoading, systemNames, where } from './dom';
+import { accountOf, accountSlot, cleanHash, isList, loadingNotice, mainView, pageHash, pageOf, pagerOf, readRow, readRows, refreshButton, rowEls, showsLoading, systemNames, where } from './dom';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -72,6 +72,17 @@ describe("Gmail's address", () => {
     expect(cleanHash('#inbox/FMfcgzGwJRvf?projector=1')).toBe('inbox/FMfcgzGwJRvf');
   });
 
+  it('is the inbox when there is none at all: Gmail shows its inbox then and writes no address', () => {
+    expect(cleanHash('')).toBe('inbox');
+    expect(cleanHash('#')).toBe('inbox');
+    expect(cleanHash('?compose=new')).toBe('inbox');
+    expect(pageOf('')).toBe(1);
+    const view = mainView(gmail(list(row())));
+    // The list that came on show under no address is the inbox's first page, also once the address says so.
+    expect(where(view, '', '')).toEqual({ at: 'list', page: 1, view });
+    expect(where(view, '#inbox', '')).toEqual({ at: 'list', page: 1, view });
+  });
+
   it("names a page of the inbox, or does not", () => {
     expect(pageOf('inbox')).toBe(1);
     expect(pageOf('#inbox/p2')).toBe(2);
@@ -79,7 +90,6 @@ describe("Gmail's address", () => {
     expect(pageOf('inbox/FMfcgzGwJRvf')).toBeNull();
     expect(pageOf('inbox/p2x')).toBeNull();
     expect(pageOf('sent')).toBeNull();
-    expect(pageOf('')).toBeNull();
     expect(pageHash(1)).toBe('inbox');
     expect(pageHash(3)).toBe('inbox/p3');
     expect(pageOf(pageHash(7))).toBe(7);
@@ -89,7 +99,7 @@ describe("Gmail's address", () => {
 describe('where Gmail is', () => {
   it('is somewhere else when the address is not of the inbox', () => {
     const doc = gmail(list(row()));
-    for (const hash of ['#sent', 'search/in%3Ainbox', 'label/Work', 'settings/general', 'all/FMfcgzGwJRvf', '']) expect(where(mainView(doc), hash, 'inbox').at, hash).toBe('away');
+    for (const hash of ['#sent', 'search/in%3Ainbox', 'label/Work', 'settings/general', 'all/FMfcgzGwJRvf']) expect(where(mainView(doc), hash, 'inbox').at, hash).toBe('away');
   });
 
   it('is not there yet while no view is on show', () => {
@@ -238,5 +248,36 @@ describe("the names of Gmail's own folders", () => {
     const names = systemNames(gmail(list(row())));
     for (const n of ['Inbox', 'Starred', 'Sent', 'Trash', '받은편지함', '별표편지함', '보낸편지함']) expect(names.has(n), n).toBe(true);
     expect(names.has('Work')).toBe(false);
+  });
+});
+
+describe('the account the page is signed in to', () => {
+  const titled = (title: string, body = '') => {
+    const doc = page(body);
+    doc.title = title;
+    return doc;
+  };
+
+  it("is the address on Gmail's account button, in any language", () => {
+    expect(accountOf(page('<header><a aria-label="Google Account: Some One  \n(Some.One@Example.com)" href="#"></a></header>'))).toBe('some.one@example.com');
+    expect(accountOf(page('<header><a aria-label="Google 계정: 아무개 (who@example.co.kr)" href="#"></a></header>'))).toBe('who@example.co.kr');
+  });
+
+  it("is the last address in the tab's title while the button is not there: a subject can hold others", () => {
+    expect(accountOf(titled('Inbox (3) - me@example.com - Gmail'))).toBe('me@example.com');
+    expect(accountOf(titled('Re: note to you@other.org - me@example.com - Gmail'))).toBe('me@example.com');
+    // The button says it before the title does.
+    expect(accountOf(titled('Inbox - old@example.com - Gmail', '<a aria-label="Google Account: A (new@example.com)"></a>'))).toBe('new@example.com');
+  });
+
+  it('is not known while neither says', () => {
+    expect(accountOf(titled('Gmail'))).toBeNull();
+    expect(accountOf(titled('Gmail', '<a aria-label="Google Account"></a>'))).toBeNull();
+  });
+
+  it('has a name by its place among the signed-in accounts until then', () => {
+    expect(accountSlot('/mail/u/0/')).toBe('u0');
+    expect(accountSlot('/mail/u/12/')).toBe('u12');
+    expect(accountSlot('/mail/')).toBe('u0');
   });
 });

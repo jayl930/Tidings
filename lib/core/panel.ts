@@ -1,0 +1,137 @@
+/**
+ * The bundles the panel lists: which ones, in what order, with what counts.
+ * The same rules as groupRows (lib/bundles/group.ts) has for the panel in
+ * use (panel.test.ts checks one against the other), over what the core
+ * knows of the inbox. A bundle's key is the key of its screen (inView), so
+ * the panel's count and the list it opens always agree.
+ */
+import type { Grouping } from './bundles';
+import { labelView, NO_LABEL, type Facts, type ViewKey } from './types';
+
+/** The settings that decide what the panel lists. */
+export interface PanelSettings extends Grouping {
+  /** Label paths, in the order the user pinned them. */
+  pinned: readonly string[];
+  /** What "nothing left" means: no mail, or no unread mail. */
+  countMode: 'all' | 'unread';
+  showNoLabel: boolean;
+  /** Bundles with nothing left are not listed (pinned ones always are). */
+  hideDone: boolean;
+}
+
+export const DEFAULT_PANEL: PanelSettings = { hidden: [], nested: 'leaf', pinned: [], countMode: 'all', showNoLabel: true, hideDone: true };
+
+export interface BundleInfo {
+  /** The key of its screen. */
+  key: ViewKey;
+  kind: 'label' | 'nolabel';
+  /** The full label path, for a label's bundle. */
+  label?: string;
+  /** What the panel calls it: the last part of the path. */
+  name: string;
+  /** The path before the name, for a nested label. */
+  parent?: string;
+  total: number;
+  unread: number;
+  /** Gmail's colour of the label. Empty when it has none. */
+  color: string;
+  pinned: boolean;
+  /** Nothing left, by the count mode. */
+  done: boolean;
+}
+
+const splitPath = (label: string): { name: string; parent?: string } => {
+  const i = label.lastIndexOf('/');
+  return i < 0 ? { name: label } : { name: label.slice(i + 1), parent: label.slice(0, i) };
+};
+
+/**
+ * The bundles of the inbox `rows` (in the inbox's order): the pinned ones
+ * in the order they were pinned, then the others by most unread, then most
+ * mail, then name, then "No label". A conversation with two labels counts
+ * in both. A bundle with nothing left is not listed unless it is pinned.
+ */
+export function bundlesOf(rows: readonly Facts[], s: PanelSettings): BundleInfo[] {
+  const parentMode = s.nested === 'parent';
+  /** The bundle a label falls in: its own, or its top-level label's. */
+  const keyOf = (l: string): string => (parentMode ? l.split('/')[0]! : l);
+  const byLabel = new Map<string, Facts[]>();
+  const colors = new Map<string, string>();
+  const noLabel: Facts[] = [];
+  for (const r of rows) {
+    const labels = r.labels.filter((l) => !s.hidden.includes(l) && !s.hidden.includes(keyOf(l)));
+    if (!labels.length) noLabel.push(r);
+    const keys = new Set<string>();
+    for (const l of labels) {
+      const k = keyOf(l);
+      const c = r.labelColors[l];
+      // The bundle's own label decides its colour; until it shows, the first sublabel's does.
+      if (c && (!colors.has(k) || l === k)) colors.set(k, c);
+      keys.add(k);
+    }
+    for (const k of keys) {
+      if (!byLabel.has(k)) byLabel.set(k, []);
+      byLabel.get(k)!.push(r);
+    }
+  }
+  // In parent mode a pinned sublabel pins its top-level bundle. A pinned bundle is listed with no mail in it too.
+  const pinnedKeys = [...new Set(s.pinned.map(keyOf))];
+  for (const p of pinnedKeys) if (!byLabel.has(p) && !s.hidden.includes(p)) byLabel.set(p, []);
+
+  const count = (list: readonly Facts[]): Pick<BundleInfo, 'total' | 'unread' | 'done'> => {
+    const unread = list.filter((r) => r.unread).length;
+    return { total: list.length, unread, done: (s.countMode === 'unread' ? unread : list.length) === 0 };
+  };
+  const label = (l: string): BundleInfo => ({
+    key: labelView(l),
+    kind: 'label',
+    label: l,
+    ...(parentMode ? { name: l } : splitPath(l)),
+    ...count(byLabel.get(l)!),
+    color: colors.get(l) ?? '',
+    pinned: pinnedKeys.includes(l),
+  });
+
+  const pinned = pinnedKeys.filter((p) => byLabel.has(p)).map(label);
+  const others = [...byLabel.keys()]
+    .filter((l) => !pinnedKeys.includes(l))
+    .map(label)
+    .filter((b) => !s.hideDone || !b.done)
+    .sort((a, b) => b.unread - a.unread || b.total - a.total || a.name.localeCompare(b.name));
+  const out = [...pinned, ...others];
+  if (s.showNoLabel) {
+    const none: BundleInfo = { key: NO_LABEL, kind: 'nolabel', name: 'No label', ...count(noLabel), color: '', pinned: false };
+    if (!s.hideDone || !none.done) out.push(none);
+  }
+  return out;
+}
+
+/** A bundle whose place goes by its counts: a label's that is not pinned. */
+const sortable = (b: BundleInfo): boolean => b.kind === 'label' && !b.pinned;
+
+/** The keys of the bundles whose place goes by their counts, in the order `live` has them: what `keepOrder` holds on to. */
+export const orderOf = (live: readonly BundleInfo[]): ViewKey[] => live.filter(sortable).map((b) => b.key);
+
+/**
+ * `live` with the unpinned label bundles in the order `held` has them: the
+ * counts change as the user reads and archives, and a bundle that moved up
+ * or down under the user's eyes was hard to follow (decided 2026-12-16). A
+ * bundle `held` does not know goes in after the bundle it follows in
+ * `live`. `held` null: the live order.
+ */
+export function keepOrder(held: readonly ViewKey[] | null, live: readonly BundleInfo[]): BundleInfo[] {
+  if (!held) return [...live];
+  const moving = live.filter(sortable);
+  const first = live.findIndex(sortable);
+  if (first < 0) return [...live];
+  const at = new Map(held.map((k, i) => [k, i]));
+  const out = moving.filter((b) => at.has(b.key)).sort((a, b) => at.get(a.key)! - at.get(b.key)!);
+  moving.forEach((b, i) => {
+    if (at.has(b.key)) return;
+    const prev = i > 0 ? out.indexOf(moving[i - 1]!) : -1;
+    out.splice(prev + 1, 0, b);
+  });
+  const rest = live.filter((b) => !sortable(b));
+  rest.splice(first, 0, ...out);
+  return rest;
+}

@@ -19,19 +19,42 @@ let bundled;
 const script = async () =>
   (bundled ??= (await build({ entryPoints: [path.join(here, '../v2/gmail.ts')], bundle: true, format: 'iife', platform: 'browser', target: 'es2022', write: false, logLevel: 'warning' })).outputFiles[0].text);
 
-// Gmail's row laid out as Gmail lays it out: its sidebar, then the one column with everything else; in its
-// split layout the list and the email side by side.
+// Gmail's page laid out as Gmail lays it out (measured live, 2026-12-24, with the menu folded). Its top bar,
+// then a row that is as high as its tallest part: the menu, which Gmail's script gives the height the window
+// leaves; two empty elements; the one column with everything else, which has a 16px left margin by a rule that
+// goes by what stands before it; the side panel. In the column the white card, 16px short of the bottom, with
+// the toolbar across and the list under it. In the split layout the list, a 5px divider and the pane share the
+// width by the ratio Gmail writes on them. Nothing of the page itself scrolls.
 const LAYOUT = `
-html, body { margin: 0; height: 100%; font: 14px sans-serif; }
-div.aqk { display: flex; height: 100%; }
-div.aeN { flex: 0 0 256px; display: flex; flex-direction: column; }
-div.bkK { flex: 1 1 auto; min-width: 0; }
-div.Nr.Nm { display: flex; }
-div.Nu.S3 { flex: 1 1 auto; }
-table.F { width: 100%; border-collapse: collapse; }
+html, body { margin: 0; height: 100%; overflow: hidden; font: 14px sans-serif; background: #f6f8fc; }
+header { position: fixed; top: 0; left: 0; right: 0; height: 64px; }
+div.vY { position: fixed; top: 0; left: 50%; z-index: 9; }
+div.aqk { display: flex; margin-top: 64px; }
+div.aeN { flex: 0 0 68px; height: calc(100vh - 64px); overflow: hidden; }
+div.aqn { flex: 0 0 0px; }
+div.aqn + div.bkK { margin-left: 16px; }
+div.bkK { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+div.bkK > div.nH { height: calc(100vh - 80px); margin-bottom: 16px; background: #fff; border-radius: 16px; overflow: hidden; }
+div.aqk > div.nH:last-child { flex: 0 0 56px; }
+div.bkK > div.nH, div.ar4, div.ar4 > div, div.AO, div.Tm, div.aeF, div.aeF > div.nH, div.bGI { display: flex; flex-direction: column; min-height: 0; }
+div.ar4, div.ar4 > div, div.AO, div.Tm, div.aeF, div.aeF > div.nH, div.bGI { flex: 1 1 auto; }
+div[gh="tm"] { flex: 0 0 48px; }
+div.Nr { display: flex; flex: 1 1 auto; min-height: 0; }
+div.Nu { flex: 1 0 0%; max-height: 100%; overflow-y: auto; }
+div.Nu.tf { min-width: 360px; }
+div.Nu.S3 { min-width: 344px; }
+div.Nt { flex: 0 0 3px; border: solid rgba(100, 121, 143, 0.12); border-width: 0 1px; background: rgba(255, 255, 255, 0.1); cursor: col-resize; }
+table.F { width: 100%; border-collapse: collapse; table-layout: fixed; }
 tr.zA { height: 40px; }
-tr.btb { outline: 1px solid #888; }
+tr.zA td { padding: 0; white-space: nowrap; overflow: hidden; }
+ul.bqY { display: none; }
+div.yi, div.ar, div.at, div.au, div.av, div.y6 { display: inline; }
+div.ae4.Zs tr.zA { height: 80px; }
+tr.btb { outline: 1px solid #888; outline-offset: -1px; }
 `;
+
+/** The address Gmail's page is signed in with. */
+export const ACCOUNT = 'someone@example.com';
 
 /** A conversation in the inbox, the `n`th: a higher number is newer mail. */
 export const mail = (n, more = {}) => ({
@@ -49,10 +72,10 @@ export const mail = (n, more = {}) => ({
 });
 export const idOf = (n) => 'thread-f:' + (1000 + n);
 
-/** Gmail's page as the tab is given it. `setup`: see e2e/v2/gmail.ts. */
+/** Gmail's page as the tab is given it: without a title, as Gmail's own is until it has something to show. `setup`: see e2e/v2/gmail.ts. */
 export async function fakeGmail(setup) {
-  const data = JSON.stringify(setup).replace(/</g, '\\u003c');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Gmail</title><style>${LAYOUT}</style></head><body><script>window.tidingsSetup = ${data};</script><script>${await script()}</script></body></html>`;
+  const data = JSON.stringify({ account: ACCOUNT, ...setup }).replace(/</g, '\\u003c');
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${LAYOUT}</style></head><body><script>window.tidingsSetup = ${data};</script><script>${await script()}</script></body></html>`;
 }
 
 /**
@@ -89,6 +112,11 @@ export async function launch(ext) {
     ctx,
     errs,
     serve: (html) => void (body = html),
+    /** The user sets something on the options page: it is kept in the browser's synced storage (`key` without its area). */
+    async keep(key, value) {
+      const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'));
+      await sw.evaluate(([k, v]) => chrome.storage.sync.set({ [k]: v }), [key, value]);
+    },
     close: () => ctx.close(),
   };
 }
@@ -126,6 +154,43 @@ export const sight = (page) =>
       email: document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') ?? null,
       address: location.hash.replace(/^#/, ''),
       steps: history.length,
+    };
+  });
+
+/**
+ * Where things stand on the page, in px to one decimal: [left, top, width, height], null for what takes no
+ * room. Gmail's own list, divider and pane are those of the view Gmail has on show.
+ */
+export const boxes = (page) =>
+  page.evaluate(() => {
+    const box = (el) => {
+      const r = el?.getBoundingClientRect();
+      return r && (r.width || r.height) ? [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10) : null;
+    };
+    const q = (s) => document.querySelector(s);
+    const main = q('div[role="main"]');
+    const ours = document.getElementById('tidings-list');
+    const card = q('div.nH.bkK > div.nH');
+    return {
+      row: box(q('div.aqk')),
+      column: box(q('div.nH.bkK')),
+      card: box(card),
+      // The corners of the card on its left side.
+      cardLeft: card ? [getComputedStyle(card).borderTopLeftRadius, getComputedStyle(card).borderBottomLeftRadius] : null,
+      gList: box(main?.querySelector('.Nu.tf')),
+      gDivide: box(main?.querySelector('.Nt')),
+      gPane: box(main?.querySelector('.Nu.S3')),
+      gRow: box(main?.querySelector('tr.zA')),
+      host: box(ours),
+      hostCorners: ours ? getComputedStyle(ours).borderRadius : null,
+      divide: box(document.getElementById('tidings-divide')),
+      pane: box(document.getElementById('tidings-pane')),
+      scroller: box(ours?.querySelector('.tf')),
+      firstRow: box(ours?.querySelector('[data-tidings-row]')),
+      cursorRow: box(ours?.querySelector('[data-tidings-row].btb')),
+      // How far the page itself is scrolled (it never should be), and how high it is against the window.
+      scrolled: [document.documentElement.scrollTop, document.body.scrollTop],
+      over: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight) - innerHeight,
     };
   });
 

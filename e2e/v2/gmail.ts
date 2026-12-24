@@ -29,6 +29,8 @@ export interface Setup {
   seed?: number;
   /** Gmail builds its page this long after the document is there, as the real one does. */
   lateMs?: number;
+  /** The address the page is signed in with, as its account button says. The page never says when left out. */
+  account?: string;
 }
 
 declare global {
@@ -67,6 +69,7 @@ const setup = window.tidingsSetup;
 window.setTimeout(() => {
   const gmail = new FakePage(clock, rng(setup.seed ?? 1), { ...NO_QUIRKS, ...setup.quirks }, DEFAULT_GROUPING, setup.page ?? 0, document, tab);
   gmail.split = !!setup.split;
+  gmail.account = setup.account ?? null;
   for (const f of setup.mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
