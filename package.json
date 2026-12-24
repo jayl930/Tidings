@@ -13,6 +13,11 @@
     "test": "vitest run",
     "postinstall": "wxt prepare",
     "e2e": "node e2e/run-all.mjs",
+    "breakages": "node lib/sim/parallel.mjs all",
+    "breakages:core": "node lib/sim/parallel.mjs core",
+    "breakages:engine": "node lib/sim/parallel.mjs engine",
+    "breakages:screen": "node lib/sim/parallel.mjs screen",
+    "random": "node lib/sim/parallel.mjs random",
     "check": "npm run compile && npm test && npm run build && npm run e2e"
   },
   "dependencies": {
