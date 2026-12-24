@@ -5,6 +5,8 @@
 //   has it archived a moment later, and Gmail never hears the key;
 // - z takes it back with Gmail's own Undo: the row is back where it was, the cursor on it, also when z comes
 //   right after e, before Gmail has its notice up;
+// - e twice within a moment and then z: Gmail is told the second only when its notice for the first is up, so
+//   its Undo is for the second: that row is back and stays, the first stays archived;
 // - Shift+I and Shift+U mark the cursor's row as read and unread;
 // - a key held down changes one conversation, not row after row;
 // - a row ticked with the mouse is what the key acts on;
@@ -138,6 +140,28 @@ check('z after it: the mail is back in the list, the cursor on it, and it is not
 await archivedAre(3, 7);
 await settled();
 check('z after it: no email is up', [(await sight(page)).stage, await page.evaluate(() => window.gmail.opened)], ['list', null]);
+
+// ---- e twice within a moment, then z ----
+await open({});
+// (The first read of the inbox comes to its end first: until then nothing is told Gmail, and z would only take the second e out of the queue.)
+await settled();
+await press('e');
+await page.waitForTimeout(150);
+await press('e');
+s = await sight(page);
+check('e twice: both rows leave our list at once, the cursor on the row below', [s.rows, s.cursor], [but(8, 7), [idOf(6)]]);
+await press('z');
+s = await sight(page);
+check('e twice, z: the second row is back at once, the cursor on it', [s.rows, s.cursor], [but(8), [idOf(7)]]);
+await until(page, () => window.gmail.did.length === 3);
+await settled();
+s = await sight(page);
+check(
+  'e twice, z: Gmail archived both and took back the second alone: its row stays, and the first stays archived',
+  [await page.evaluate(() => window.gmail.did.map((d) => [d.op.type, ...d.ids])), (await box()).archived, s.rows, s.cursor],
+  [[['archive', idOf(8)], ['archive', idOf(7)], ['inbox', idOf(7)]], [idOf(8)], but(8), [idOf(7)]],
+);
+check('e twice, z: Gmail never heard the keys', await heard(), []);
 
 // ---- Gmail's split layout: our list beside the email ----
 await open({ split: true });
