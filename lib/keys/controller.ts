@@ -600,11 +600,19 @@ function openRowOut(what: string, keepCursor = false): boolean {
   if (!splitPane() || !archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return false;
   const row = openEmailRow();
   if (!row || isOut(row)) return false;
+  /*
+   * Its key waits for a label still going on (afterLabel): Gmail's cursor stays on the row until Gmail
+   * has that key, and Gmail moves it on itself then. Moved on here meanwhile (a j, once the row had
+   * faded), Gmail took the j as soon as the label was on and went to the next email: the key that came
+   * right after it found the pane empty and did nothing, or found the next email in it. The email was
+   * not archived and its row came back 3.4s later (CI 2026-12-24, 5 of 10 with ten at once).
+   */
+  const held = pickBeingDone();
   if (lastLeft(row)) {
     return moveOnFromOpen(row, () => {
       dbg(what, 'on the last open email → its row slides out, then the next bundle');
       if (!keepCursor) keepForUndo();
-      rowsOut([row], keepCursor);
+      rowsOut([row], keepCursor || held);
     });
   }
   dbg(what, 'on the open email → its row slides out');
@@ -613,7 +621,7 @@ function openRowOut(what: string, keepCursor = false): boolean {
     noteArchiving();
     stepOffLeaving(row, what === ']' ? -1 : 1);
   }
-  rowsOut([row], keepCursor);
+  rowsOut([row], keepCursor || held);
   /*
    * Gmail shows the next email in the pane. One it has to fetch (unread,
    * live) leaves the pane empty ~0.3-0.7s first, and read as "closed" the pane
