@@ -33,7 +33,7 @@
 import type { Core } from '../core/core';
 import { INBOX, type ThreadId } from '../core/types';
 import { cardColor, installStage, isDark, mount, PANEL_W, setDark, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
-import { copyFrame, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, type Frame } from '../engine/copy';
+import { copyFrame, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, type Frame } from '../engine/copy';
 import { installLook, removeLook } from '../engine/look';
 
 /** What the stage asks of the engine and the runner. */
@@ -175,9 +175,12 @@ export class Stage {
     // width, they are on one line.
     const narrow = mode !== 'list';
     const row = keep?.isConnected ? keep : null;
-    const at = row && seen && isNarrow(frame) !== narrow ? placeOf(frame, row) : null;
+    const turned = isNarrow(frame) !== narrow;
+    const at = row && seen && turned ? placeOf(frame, row) : null;
     narrowFrame(frame, narrow);
     setStage(this.doc, mode);
+    // The rows have another shape now, and another height: the ones out of sight are counted by the new one.
+    if (turned) sizeRows(frame);
     if (!row) return mode;
     if (at !== null) holdPlace(frame, row, at);
     // Our list was not in sight: the user may have gone on to another email meanwhile, and nothing could be

@@ -111,6 +111,90 @@ export function narrowFrame(frame: Frame, on: boolean): void {
   frame.narrower?.classList.toggle(NARROW, on);
 }
 
+/*
+ * Which rows of our list are drawn. The ones out of sight are left
+ * undrawn (the rules are in look.ts), so that a key costs the rows in sight
+ * and not the whole list: 4.5ms of style work a step with every row of an
+ * inbox drawn, 1ms so (measured live, 2026-12-24). For nothing of that to
+ * show, two things hold:
+ *
+ * - An undrawn row is counted as exactly as high as a drawn one: `sizeRows`.
+ *   (Counted by a guess, as Gmail does it, rows changed their height as
+ *   they came into sight.)
+ * - A row that comes into sight is drawn in the frame it comes in:
+ *   `drawNear`. The browser looks at where a row stands only once a frame
+ *   is laid out, and draws the row in the next one. That is in time when
+ *   the user scrolls, for it looks one and a half windows ahead. It is not
+ *   when a row stands in sight in one go: with the rows above it gone (to
+ *   another bundle, say) or the list scrolled a long way, the row was
+ *   painted empty for one frame (tried in Chromium, 2026-12-24). So the
+ *   rows in sight carry our own word that they are drawn, set in the same
+ *   step as whatever brought them there.
+ */
+
+/** On the frame of our list once the height of its rows is known. */
+export const SIZED = 'tidings-sized';
+/** How high a row of our list is inside its padding and border. */
+export const ROW_INNER = '--tidings-row-inner';
+/** On a row of our list that is drawn whatever the browser makes of where it stands. */
+export const NEAR = 'data-tidings-near';
+/** How many rows beyond the ones in sight are drawn as well, above and below. */
+const AROUND = 3;
+
+/** The height of the rows of our list is known: the ones out of sight are counted by it, not drawn. */
+export const isSized = (frame: Frame): boolean => frame.root.classList.contains(SIZED);
+
+/**
+ * Every row of our list is as high as the next one (40px on one line, 80px
+ * in the narrow list beside an email: measured live, 2026-12-24), so the
+ * height of the first one is the height of each. Read when the rows change
+ * their shape, and until there is a row on show to read it from.
+ *
+ * Every row is drawn for the read, and told no height at all. A row that
+ * is left undrawn remembers the height it last had when it was drawn (the
+ * browser does that by itself, whatever height the row is told), and that
+ * is the wrong one once the rows have another shape: rows stood 80px high
+ * in a list of 40px ones. Drawn and told no height, a row forgets what it
+ * remembered (tried in Chromium, 2026-12-24).
+ */
+export function sizeRows(frame: Frame): void {
+  const root = frame.root;
+  root.classList.remove(SIZED);
+  const row = frame.body.firstElementChild as HTMLElement | null;
+  const view = row?.ownerDocument.defaultView;
+  const high = row?.getBoundingClientRect().height ?? 0;
+  // Nothing to go by (our list has no row, or is not on show): every row stays drawn.
+  if (!row || !view || !(high > 0)) return;
+  const s = view.getComputedStyle(row);
+  const px = (value: string): number => parseFloat(value) || 0;
+  // A row left undrawn is as high as it is told its content is, plus its own padding and border.
+  const inner = high - px(s.paddingTop) - px(s.paddingBottom) - px(s.borderTopWidth) - px(s.borderBottomWidth);
+  root.style.setProperty(ROW_INNER, `${inner}px`);
+  root.classList.add(SIZED);
+}
+
+/**
+ * The rows of our list that stand in sight, and a few above and below
+ * them, are drawn: said on each of them, and taken back from the others,
+ * which the browser then draws or not by where they stand. Told by
+ * counting, the rows being as high as each other: nothing is asked of a
+ * row but the first. Called whenever our rows or the place of our list
+ * changed by our doing.
+ */
+export function drawNear(frame: Frame): void {
+  if (!isSized(frame)) return;
+  const rows = frame.body.children;
+  const sight = frame.scroller.clientHeight;
+  const first = rows[0]?.getBoundingClientRect();
+  // Our list is not on show, or has no row: nothing stands in sight.
+  if (!first || !(first.height > 0) || !(sight > 0)) return;
+  const above = frame.scroller.getBoundingClientRect().top - first.top;
+  // The first row that is in sight at least in part, and the last one.
+  const from = Math.floor(above / first.height) - AROUND;
+  const to = Math.ceil((above + sight) / first.height) - 1 + AROUND;
+  for (let i = 0; i < rows.length; i++) rows[i]!.toggleAttribute(NEAR, i >= from && i <= to);
+}
+
 /** How far down in the part of our list that is in sight a row of it stands, px. */
 export function placeOf(frame: Frame, row: HTMLElement): number {
   return row.getBoundingClientRect().top - frame.scroller.getBoundingClientRect().top;
@@ -120,7 +204,8 @@ export function placeOf(frame: Frame, row: HTMLElement): number {
  * A row of our list is brought into sight whole, by scrolling our list and
  * nothing else, and no further than it takes. (Not the browser's own
  * scrollIntoView: that scrolls whatever can be scrolled around the row,
- * Gmail's page included, seen live 2026-12-24.)
+ * Gmail's page included, seen live 2026-12-24.) The rows that stand in
+ * sight then are drawn at once.
  */
 export function reveal(frame: Frame, row: HTMLElement): void {
   const box = frame.scroller.getBoundingClientRect();
@@ -128,6 +213,7 @@ export function reveal(frame: Frame, row: HTMLElement): void {
   const bottom = box.top + frame.scroller.clientHeight;
   if (at.top < box.top) frame.scroller.scrollTop -= box.top - at.top;
   else if (at.bottom > bottom) frame.scroller.scrollTop += Math.min(at.bottom - bottom, at.top - box.top);
+  drawNear(frame);
 }
 
 /**

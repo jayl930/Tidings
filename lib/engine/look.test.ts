@@ -8,6 +8,7 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import { HOST_ID, THEME } from './column';
+import { NEAR, ROW_INNER, SIZED } from './copy';
 import { chipCss, hideChip, installLook, lookCss, removeLook } from './look';
 
 function page(): Document {
@@ -32,8 +33,18 @@ describe('the look of our rows', () => {
     for (const r of RULES) for (const s of r.selectors) expect(s.startsWith(L + ' ') || s === L || s.startsWith(DARK), s).toBe(true);
   });
 
-  it('draws every row, in sight or not, whatever the frame they stand in says', () => {
+  it('draws every row and tells it no height, whatever the frame they stand in says, until the height of a row is known', () => {
     expect(of(`${L} tr.zA`)).toContain('content-visibility: visible !important');
+    // (With Gmail's guess left on a row, it would remember the height of a shape it no longer has.)
+    expect(of(`${L} tr.zA`)).toContain('contain-intrinsic-height: none !important');
+  });
+
+  it('leaves the rows out of sight undrawn from then on, each counted as exactly as high as a row is, but never one that is said to be drawn', () => {
+    const sized = `${L} .${SIZED} tr.zA:not([${NEAR}])`;
+    expect(of(sized)).toBe(`content-visibility: auto !important; contain-intrinsic-height: var(${ROW_INNER}) !important;`);
+    // After the rule that draws every row: of two rules that both insist, the later one counts.
+    const order = RULES.map((r) => r.selectors.join(', '));
+    expect(order.indexOf(sized)).toBeGreaterThan(order.indexOf(`${L} tr.zA`));
   });
 
   it('has soft rows: no lines, rounded, inset 8px from the card on both sides', () => {

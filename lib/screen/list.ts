@@ -13,7 +13,7 @@
  */
 import type { Core } from '../core/core';
 import { labelOf, type ThreadId } from '../core/types';
-import { copyRow, partOf, patchRow, reveal, type Frame } from '../engine/copy';
+import { copyRow, drawNear, isSized, partOf, patchRow, reveal, sizeRows, type Frame } from '../engine/copy';
 import { hideChip } from '../engine/look';
 
 /** Where Gmail's own rows come from: the engine. */
@@ -74,8 +74,9 @@ export class List {
 
   /** The rows on the page are those of the bundle on screen, in its order, each saying what the core says. */
   render(): void {
+    const frame = this.frame;
     const body = this.body;
-    if (!body) return;
+    if (!frame || !body) return;
     const v = this.core.view;
     const ids = this.core.rows().filter((id) => this.source.row(id) && this.core.facts(id));
     const wanted = new Set(ids);
@@ -123,12 +124,16 @@ export class List {
     }
     // Whatever else stands in the list is not a row of ours.
     for (const el of here.slice(at)) el.remove();
+    // How high a row is, once there is one on show to tell: the rows out of sight are then counted, not drawn.
+    if (!isSized(frame)) sizeRows(frame);
     // The cursor's row is brought into sight when the cursor moved.
     if (v.cursor !== this.cursor) {
       this.cursor = v.cursor;
       const row = v.cursor === null ? undefined : this.entries.get(v.cursor)?.el;
-      if (row && this.frame) reveal(this.frame, row);
+      if (row) reveal(frame, row);
     }
+    // Other rows may stand in sight now than before: they are drawn in this step, not a frame late.
+    drawNear(frame);
   }
 
   /** Our rows are taken off the page. */

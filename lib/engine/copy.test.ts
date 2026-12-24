@@ -7,7 +7,7 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
-import { copyFrame, copyRow, holdPlace, isNarrow, isSplit, narrowFrame, partOf, patchRow, placeOf, reveal } from './copy';
+import { copyFrame, copyRow, drawNear, holdPlace, isNarrow, isSized, isSplit, narrowFrame, NEAR, partOf, patchRow, placeOf, reveal, ROW_INNER, SIZED, sizeRows } from './copy';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -250,4 +250,156 @@ describe('where a row of our list stands', () => {
     expect(placeOf(s.frame, s.row)).toBe(at);
   });
 
+});
+
+describe('which rows of our list are drawn', () => {
+  /**
+   * A frame whose part in sight is 300 high from 100 down the page, with `n` rows of ours in it, each `high`
+   * (40 on one line), with 10px of padding above and below what is in it.
+   */
+  function scene(n: number) {
+    const frame = copyFrame(view(page(list(ROW))))!;
+    const doc = frame.body.ownerDocument;
+    doc.body.append(frame.root);
+    let scrolled = 0;
+    let high = 40;
+    let onShow = true;
+    /** Whether every row was drawn, and told no height, each time the height of a row was read. */
+    const reads: boolean[] = [];
+    Object.defineProperty(frame.scroller, 'scrollTop', { get: () => scrolled, set: (v: number) => (scrolled = v) });
+    Object.defineProperty(frame.scroller, 'clientHeight', { get: () => (onShow ? 300 : 0) });
+    frame.scroller.getBoundingClientRect = () => ({ top: 100, bottom: 400, height: 300 }) as DOMRect;
+    const rows = Array.from({ length: n }, (_, i) => {
+      const row = doc.createElement('tr');
+      row.style.setProperty('padding-top', '10px');
+      row.style.setProperty('padding-bottom', '10px');
+      row.getBoundingClientRect = () => {
+        reads.push(!frame.root.classList.contains(SIZED));
+        const top = 100 + i * high - scrolled;
+        return (onShow ? { top, bottom: top + high, height: high } : { top: 0, bottom: 0, height: 0 }) as DOMRect;
+      };
+      frame.body.append(row);
+      return row;
+    });
+    /** The rows said to be drawn: the first and the last of them, counted from the top. */
+    const near = (): string => {
+      const at = rows.map((r, i) => (r.hasAttribute(NEAR) ? i : -1)).filter((i) => i >= 0);
+      return at.every((v, i) => v === at[0]! + i) ? `${at[0] ?? 'none'}-${at[at.length - 1] ?? 'none'}` : at.join(' ');
+    };
+    return {
+      frame,
+      rows,
+      near,
+      reads,
+      scroll: (v: number) => (scrolled = v),
+      scrolled: () => scrolled,
+      narrow: (on: boolean) => (high = on ? 80 : 40),
+      show: (on: boolean) => (onShow = on),
+      counted: () => (isSized(frame) ? frame.root.style.getPropertyValue(ROW_INNER) : 'every row drawn'),
+    };
+  }
+
+  it('reads how high a row is off the first one, with every row drawn for the read: what is in it, without its padding', () => {
+    const s = scene(30);
+    expect(s.counted()).toBe('every row drawn');
+    sizeRows(s.frame);
+    expect(s.counted()).toBe('20px');
+    // The rows are narrow now, and twice as high: read again, with the rows drawn and told no height meanwhile.
+    s.narrow(true);
+    s.reads.length = 0;
+    sizeRows(s.frame);
+    expect(s.counted()).toBe('60px');
+    expect(s.reads).toEqual([true]);
+  });
+
+  it('goes by no height while there is none to read: our list is not on show, or has no row', () => {
+    const s = scene(30);
+    s.show(false);
+    sizeRows(s.frame);
+    expect(s.counted()).toBe('every row drawn');
+    // A height that was known is not gone by either: the rows may have another one when the list is back.
+    s.show(true);
+    sizeRows(s.frame);
+    s.show(false);
+    sizeRows(s.frame);
+    expect(s.counted()).toBe('every row drawn');
+    const empty = scene(0);
+    sizeRows(empty.frame);
+    expect(empty.counted()).toBe('every row drawn');
+  });
+
+  it('says of the rows in sight, and of three above and below them, that they are drawn, and of no other', () => {
+    const s = scene(60);
+    sizeRows(s.frame);
+    // At the top: rows 0 to 7 stand in sight (the eighth only in part).
+    drawNear(s.frame);
+    expect(s.near()).toBe('0-10');
+    // Scrolled by ten rows: the word is taken back from the rows that are far above now.
+    s.scroll(400);
+    drawNear(s.frame);
+    expect(s.near()).toBe('7-20');
+    // Scrolled to between two rows: both the one cut at the top and the one cut at the bottom count as in sight.
+    s.scroll(430);
+    drawNear(s.frame);
+    expect(s.near()).toBe('7-21');
+    // At the end of the list.
+    s.scroll(60 * 40 - 300);
+    drawNear(s.frame);
+    expect(s.near()).toBe('49-59');
+    // Narrow rows are twice as high: half as many stand in sight.
+    s.narrow(true);
+    sizeRows(s.frame);
+    s.scroll(800);
+    drawNear(s.frame);
+    expect(s.near()).toBe('7-16');
+  });
+
+  it('says so of the rows that stand in sight after rows left the list or came into it', () => {
+    const s = scene(60);
+    sizeRows(s.frame);
+    s.scroll(400);
+    drawNear(s.frame);
+    const was = s.rows.filter((r) => r.hasAttribute(NEAR));
+    // The first twenty rows leave (the scene's rows stand where they are told: the ones left move up by hand).
+    const left = s.rows.splice(0, 20);
+    for (const r of left) r.remove();
+    s.rows.forEach((row, i) => {
+      row.getBoundingClientRect = () => ({ top: 100 + i * 40 - s.scrolled(), bottom: 140 + i * 40 - s.scrolled(), height: 40 }) as DOMRect;
+    });
+    drawNear(s.frame);
+    expect(s.near()).toBe('7-20');
+    // Other rows than before: the ones that were in sight are far above now, and drawn by the browser or not.
+    expect(was.filter((r) => r.isConnected && r.hasAttribute(NEAR)).length).toBe(0);
+  });
+
+  it('says nothing while the height of a row is not known, or while our list is not on show', () => {
+    const s = scene(60);
+    drawNear(s.frame);
+    expect(s.near()).toBe('none-none');
+    sizeRows(s.frame);
+    drawNear(s.frame);
+    expect(s.near()).toBe('0-10');
+    // Not on show: nothing stands anywhere. What was said stays said.
+    s.show(false);
+    s.scroll(400);
+    drawNear(s.frame);
+    expect(s.near()).toBe('0-10');
+  });
+
+  it('draws at once the rows that stand in sight after a row was brought into sight', () => {
+    const s = scene(60);
+    sizeRows(s.frame);
+    drawNear(s.frame);
+    // The row 40 down the list: far out of sight, and not drawn by our word.
+    expect(s.rows[40]!.hasAttribute(NEAR)).toBe(false);
+    reveal(s.frame, s.rows[40]!);
+    expect(s.scrolled()).toBe(41 * 40 - 300);
+    expect(s.near()).toBe('30-43');
+    // And where a row is held in its place after the rows changed their height.
+    s.narrow(true);
+    sizeRows(s.frame);
+    holdPlace(s.frame, s.rows[40]!, 100);
+    expect(placeOf(s.frame, s.rows[40]!)).toBe(100);
+    expect(s.near()).toBe('35-45');
+  });
 });
