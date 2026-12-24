@@ -35,6 +35,8 @@ export interface PanelAsks {
   pick(key: ViewKey): void;
   /** The button in the head: the panel is to fold to its rail, or to unfold. */
   fold(): void;
+  /** The other one: a new message. */
+  compose(): void;
   /** The pin on the row of a bundle: it is to be pinned, or unpinned. */
   pin(key: ViewKey): void;
 }
@@ -60,7 +62,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .icon:hover { background: var(--bg-hover); color: var(--ink); }
 .icon:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.rail .title, .rail .foot { display: none; }
+.rail .title, .rail .compose, .rail .foot { display: none; }
 
 .list {
   overflow-y: auto; overflow-x: hidden; padding: 2px 10px 12px; outline: none;
@@ -130,6 +132,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
 const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done, b.pinned]);
+
+/** The pencil on the Compose button, as on Gmail's own (Material Symbols "edit", Apache 2.0). */
+const PENCIL = 'M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817-647L290-120H120Zm640-584-56-56 56 56Zm-141 85-28-29 57 57-29-28Z';
 
 /** The button that folds the panel: an arrow to where the panel goes. */
 const FOLD = 'M12 5l-5 5 5 5';
@@ -205,10 +210,14 @@ export class Panel {
     this.sum = el(doc, 'span', 'sum');
     this.folder = el(doc, 'button', 'icon');
     this.folder.addEventListener('click', () => asks.fold());
+    const compose = el(doc, 'button', 'icon compose', icon(doc, '', '0 -960 960 960', 18, PENCIL));
+    compose.title = 'Compose (c)';
+    compose.setAttribute('aria-label', 'Compose');
+    compose.addEventListener('click', () => asks.compose());
     this.list = el(doc, 'div', 'list');
     this.list.setAttribute('role', 'listbox');
     this.list.setAttribute('aria-label', 'Bundles');
-    this.aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox'), this.folder), this.list, el(doc, 'footer', 'foot', this.sum));
+    this.aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox'), compose, this.folder), this.list, el(doc, 'footer', 'foot', this.sum));
     this.aside.setAttribute('aria-label', 'Bundles');
     this.root.append(this.aside);
     this.list.addEventListener('click', (e) => {

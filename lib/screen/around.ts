@@ -24,6 +24,8 @@ export interface PanelSource {
   goHome(): void;
   /** The panel folds to its rail, or unfolds. */
   fold(): void;
+  /** Gmail's window for a new message opens. */
+  compose(): void;
   /** The bundle of this label is pinned from now on (`on`), or it is not any more. */
   pin(label: string, on: boolean): void;
 }
@@ -63,7 +65,7 @@ export class Around {
     if (places === this.places) return false;
     this.stop();
     this.places = places;
-    this.panel = new Panel(places.panel, { pick: (key) => this.pick(key), fold: () => this.does.fold(), pin: (key) => this.pin(key) });
+    this.panel = new Panel(places.panel, { pick: (key) => this.pick(key), fold: () => this.does.fold(), compose: () => this.does.compose(), pin: (key) => this.pin(key) });
     this.header = new Header(places.head);
     this.spinner = new Spinner(places.band);
     return true;

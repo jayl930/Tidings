@@ -1282,6 +1282,20 @@ describe('the panel of bundles', () => {
     w.dispose();
   });
 
+  it("opens Gmail's own window for a new message by its Compose button, over whatever is on show", () => {
+    const w = up(MAILS);
+    const button = doc(w).createElement('div');
+    button.className = 'T-I T-I-KE L3';
+    doc(w).body.append(button);
+    const heard: string[] = [];
+    for (const type of ['mousedown', 'mouseup', 'click']) button.addEventListener(type, () => heard.push(type));
+    click(w, panelRoot(w).querySelector('.compose')!);
+    expect([heard, stage(w)]).toEqual([['mousedown', 'mouseup', 'click'], 'list']);
+    // The key for it is Gmail's own, and gets to it.
+    expect(key(w, 'c')).toBe(true);
+    w.dispose();
+  });
+
   it('p pins the bundle on screen below the ones pinned before, and unpins it to where it was: kept with everything else in the settings', () => {
     const w = up(MAILS, { settings: { pinned: ['Elsewhere'], colors: { Work: 'red' } } });
     const kept = (): unknown => w.kept.get(settingsKey(ACCOUNT));

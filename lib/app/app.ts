@@ -22,6 +22,7 @@ import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
 import { panelOf, refreshSpot, stageOf } from '../engine/column';
 import { accountOf, accountSlot } from '../engine/dom';
+import { openCompose } from '../engine/compose';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { installNotice } from '../engine/notice';
@@ -135,6 +136,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const around = new Around(core, {
     goHome: () => engine.goHome(),
     fold: toggle,
+    compose: () => openCompose(env),
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
   });
   /** The user asked for the inbox to be read afresh, and it is not in yet: where the sign of it stands. */

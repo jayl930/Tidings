@@ -29,7 +29,7 @@ function made(s: PanelState): { host: HTMLElement; panel: Panel; picked: string[
   const host = place();
   const picked: string[] = [];
   const asked: string[] = [];
-  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold'), pin: (key) => asked.push('pin ' + key) });
+  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold'), compose: () => asked.push('compose'), pin: (key) => asked.push('pin ' + key) });
   panel.render(s);
   return { host, panel, picked, asked };
 }
@@ -197,6 +197,17 @@ describe('the panel of bundles', () => {
     expect(says()).toEqual(['Expand panel (\\)', 'Expand panel', 'M8 5l5 5-5 5']);
   });
 
+  it('has a Compose button in its head too, before the one that folds it', () => {
+    const { host, asked } = made(state(ALL));
+    const buttons = [...root(host).querySelectorAll<HTMLElement>('.head > button')];
+    expect(buttons.map((b) => [b.className, b.title, b.getAttribute('aria-label')])).toEqual([
+      ['icon compose', 'Compose (c)', 'Compose'],
+      ['icon', 'Collapse panel (\\)', 'Collapse panel'],
+    ]);
+    buttons[0]!.click();
+    expect(asked).toEqual(['compose']);
+  });
+
   it('has a pin on the row of every label, filled on the pinned ones, and a click on it asks for that alone', () => {
     const { host, panel, asked, picked } = made(state(ALL));
     const pins = () => rows(host).map((r) => r.querySelector<HTMLElement>('button.pin'));
@@ -228,7 +239,7 @@ describe('the panel of bundles', () => {
     panel.stop();
     expect(root(host).childNodes.length).toBe(0);
     // Made again in the same place: one panel, not two.
-    const again = new Panel(host, { pick: () => {}, fold: () => {}, pin: () => {} });
+    const again = new Panel(host, { pick: () => {}, fold: () => {}, compose: () => {}, pin: () => {} });
     again.render(state(ALL));
     expect(root(host).querySelectorAll('aside').length).toBe(1);
     expect(root(host).querySelectorAll('style').length).toBe(1);
