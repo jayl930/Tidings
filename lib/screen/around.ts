@@ -15,6 +15,7 @@ import type { BundleInfo } from '../core/panel';
 import { INBOX, NO_LABEL, type ViewKey } from '../core/types';
 import type { Places, Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
+import type { MorePlace } from './more';
 import { Panel } from '../widgets/panel';
 import { Spinner } from '../widgets/spinner';
 
@@ -58,6 +59,7 @@ export class Around {
   constructor(
     private core: Core,
     private does: PanelSource,
+    private more: MorePlace,
   ) {}
 
   /** Our elements are on the page: the panel and the header are drawn in them from now on. True when they were not before. */
@@ -65,7 +67,7 @@ export class Around {
     if (places === this.places) return false;
     this.stop();
     this.places = places;
-    this.panel = new Panel(places.panel, { pick: (key) => this.pick(key), fold: () => this.does.fold(), compose: () => this.does.compose(), pin: (key) => this.pin(key) });
+    this.panel = new Panel(places.panel, { pick: (key) => this.pick(key), fold: () => this.does.fold(), compose: () => this.does.compose(), pin: (key) => this.pin(key), menu: () => this.more.menu(), choose: (id) => this.more.choose(id), close: () => this.more.close() });
     this.header = new Header(places.head);
     this.spinner = new Spinner(places.band);
     return true;
@@ -93,7 +95,7 @@ export class Around {
     if (!this.panel || !this.header) return;
     const ours = mode !== 'native' && mode !== 'boot';
     const v = this.core.view;
-    this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark });
+    this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail) });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
     this.spinner?.render({ at: reading, dark });
   }

@@ -22,6 +22,7 @@ export const TOKENS = `
   --ok: #146c2e;
   --ok-bg: #e6f4ea;
   --focus: #0b57d0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.12);
   --r-s: 6px;
   --r-m: 10px;
   --r-l: 16px;
@@ -45,6 +46,7 @@ export const TOKENS = `
   --ok: #6dd58c;
   --ok-bg: #0f3b1d;
   --focus: #a8c7fa;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.5);
   color-scheme: dark;
 }
 @media (prefers-reduced-motion: reduce) {

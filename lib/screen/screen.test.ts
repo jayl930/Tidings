@@ -1044,7 +1044,7 @@ describe('the panel of bundles', () => {
     for (const k of ['e', 'x', '#', 'o', 'ArrowLeft', 'Delete', 's']) expect(key(w, k), k).toBe(false);
     expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
     expect(panelHasKeys(w)).toBe(true);
-    for (const k of ['/', 'c', '?']) expect(key(w, k), k).toBe(true);
+    for (const k of ['/', 'c']) expect(key(w, k), k).toBe(true);
     // Keys held with Ctrl are the browser's, as in the list.
     expect(key(w, 'j', { ctrlKey: true })).toBe(true);
     expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
@@ -1294,6 +1294,61 @@ describe('the panel of bundles', () => {
     // The key for it is Gmail's own, and gets to it.
     expect(key(w, 'c')).toBe(true);
     w.dispose();
+  });
+
+  describe('the menu at its foot, and the sheet of keys', () => {
+    const open = (w: AppWorld): string => (panelRoot(w).querySelector('.menu') ? 'menu' : panelRoot(w).querySelector('.sheet') ? 'sheet' : 'nothing');
+    const lit = (w: AppWorld): string => panelRoot(w).querySelector('.mi.lit')?.textContent ?? 'none';
+    const dots = (w: AppWorld): void => click(w, panelRoot(w).querySelector('.dots')!);
+
+    it('the menu takes the keys while it is open, and hands them back where they were', () => {
+      const w = up(MAILS);
+      dots(w);
+      expect([open(w), lit(w)]).toEqual(['menu', 'none']);
+      for (const k of ['j', 'e', 'x', '/', 'c', '\\']) expect(key(w, k), k).toBe(false);
+      expect([shown(w), cursorAt(w), side(w), open(w)]).toEqual(['6 5 4 3 2 1', '6', 'wide', 'menu']);
+      key(w, 'ArrowDown');
+      expect(lit(w)).toBe('Drafts');
+      key(w, 'ArrowUp', { held: 1 });
+      expect(lit(w)).toBe('Settings');
+      expect(key(w, 'Escape')).toBe(false);
+      expect(open(w)).toBe('nothing');
+      key(w, 'j');
+      expect(cursorAt(w)).toBe('5');
+      w.dispose();
+    });
+
+    it("goes to Gmail's other views, one step on in the tab's history, and marks the one on show", () => {
+      const w = up(MAILS);
+      const steps = w.gmail.history.length;
+      dots(w);
+      key(w, 'Enter');
+      expect(open(w)).toBe('nothing');
+      w.sched.advance(5000);
+      expect([w.gmail.address, stage(w), w.gmail.history.length]).toEqual(['sent', 'native', steps + 1]);
+      dots(w);
+      expect([open(w), panelRoot(w).querySelector('.mi.on')?.textContent]).toEqual(['menu', 'Sent']);
+      // Its keys work beside Gmail's own views too.
+      expect(key(w, 'End')).toBe(false);
+      expect(lit(w)).toBe('Settings');
+      key(w, 'Enter');
+      expect([w.options, open(w)]).toEqual([[ACCOUNT], 'nothing']);
+      w.dispose();
+    });
+
+    it('? opens the sheet from the panel and closes it, with the keys that are not turned off; from the list it is Gmail\'s', () => {
+      const w = up(MAILS, { prefs: { keysOff: ['pin'] } });
+      expect(key(w, '?', { shiftKey: true })).toBe(true);
+      key(w, 'ArrowLeft');
+      expect(key(w, '?', { shiftKey: true })).toBe(false);
+      expect(open(w)).toBe('sheet');
+      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Open', 'Collapse panel', 'Archive the row under the cursor', 'Refresh']);
+      key(w, 'ArrowDown');
+      expect(panel(w)).toBe('[Inbox:6] Work:3 News:2 None:1');
+      key(w, '?', { shiftKey: true });
+      expect([open(w), panelHasKeys(w)]).toEqual(['nothing', true]);
+      w.dispose();
+    });
   });
 
   it('p pins the bundle on screen below the ones pinned before, and unpins it to where it was: kept with everything else in the settings', () => {

@@ -64,6 +64,9 @@ const syncedKept = (): Kept => ({
   write: (key, value, done) => void storage.setItem(key as StorageItemKey, value).then(done, done),
 });
 
+/** Our options page opens on this account (entrypoints/background.ts): a tab cannot open it by itself. */
+const options = (account: string | null): void => void browser.runtime.sendMessage({ type: 'gb:options', account });
+
 export default defineContentScript({
   matches: ['https://mail.google.com/*'],
   cssInjectionMode: 'ui',
@@ -77,7 +80,7 @@ export default defineContentScript({
     if (mode === 'none') return;
     // A tab switched to the new structure runs that alone: nothing below starts in it.
     if (mode === 'new') {
-      const app = startApp(browserEnv(window), browserOutside(window), syncedKept());
+      const app = startApp(browserEnv(window), browserOutside(window, options), syncedKept());
       ctx.onInvalidated(() => app.stop());
       return;
     }

@@ -56,6 +56,9 @@
  * - r in the panel is ours: the inbox is read afresh and the bundles, which
  *   keep their order while mail comes and goes, are sorted by it. Anywhere
  *   else r is Gmail's key for a reply.
+ * - The menu and the sheet of keys at the foot of the panel take the keys
+ *   while they are open, though they never have the browser's focus. ? opens
+ *   the sheet from the panel; from the list it is Gmail's own help.
  * - \ folds the panel to its rail and unfolds it, wherever the panel is on
  *   show, and once however long it is held down.
  * - An email asked for and not up yet: only our own keys do anything.
@@ -87,7 +90,11 @@ export type KeyMode =
   /** Gmail's reader shows it, with our list beside it. */
   | 'reading-split'
   /** Gmail shows a view of its own (Sent, a search, its settings), with our panel beside it. */
-  | 'gmail';
+  | 'gmail'
+  /** The menu at the foot of the panel is open, whatever else is on show. */
+  | 'menu'
+  /** The sheet of keys is. */
+  | 'sheet';
 
 /** The options of the options page that turn a key off: the ids the structure in use has for them (lib/keys/catalog.ts). */
 export type KeyOption = 'collapse' | 'archiveBundle' | 'trashBundle' | 'viewAll' | 'archiveRow' | 'deleteRow' | 'pin' | 'refresh' | 'label';
@@ -105,6 +112,19 @@ export interface Hands {
   refresh(): void;
   /** The bundle on screen is pinned to the top of the panel, or unpinned. */
   pin(): void;
+  /** The menu at the foot of the panel, and the sheet of keys (more.ts). */
+  more: {
+    /** The sheet opens, or closes. */
+    sheet(): void;
+    /** What is open closes. */
+    close(): void;
+    /** So many entries on in the menu, round from the last to the first. */
+    step(by: number): void;
+    /** The entry `i` of the menu, counted from the first, or from the end (-1: the last). */
+    to(i: number): void;
+    /** What the entry says is done. */
+    choose(): void;
+  };
 }
 
 export interface KeyEntry {
@@ -169,6 +189,16 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['p'], in: ['panel'], off: 'pin', what: 'pins the bundle on screen, or unpins it', does: (h) => h.pin() },
   { keys: ['r'], in: ['panel'], off: 'refresh', what: 'reads the inbox afresh and sorts the bundles by it', does: (h) => h.refresh() },
   { keys: ['\\'], in: ['panel', ...MAIL, 'gmail'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
+
+  // ---- the menu at the foot of the panel, and the sheet of keys ----
+  { keys: ['ArrowDown'], in: ['menu'], shift: 'any', repeat: true, what: 'the next entry, after the last the first', does: (h) => h.more.step(1) },
+  { keys: ['ArrowUp'], in: ['menu'], shift: 'any', repeat: true, what: 'the entry above, before the first the last', does: (h) => h.more.step(-1) },
+  { keys: ['Home'], in: ['menu'], shift: 'any', what: 'the first entry', does: (h) => h.more.to(0) },
+  { keys: ['End'], in: ['menu'], shift: 'any', what: 'the last entry', does: (h) => h.more.to(-1) },
+  { keys: ['Enter', ' '], in: ['menu'], shift: 'any', what: 'does what the entry says', does: (h) => h.more.choose() },
+  { keys: ['Escape', 'Tab'], in: ['menu'], shift: 'any', what: 'closes the menu', does: (h) => h.more.close() },
+  { keys: ['?'], in: ['panel'], shift: 'any', what: 'opens the sheet of keys', does: (h) => h.more.sheet() },
+  { keys: ['?', 'Escape'], in: ['sheet'], shift: 'any', what: 'closes the sheet of keys', does: (h) => h.more.close() },
 ];
 
 /** The keys go to the panel. Folded to its rail it unfolds: there would be no names to go by. */
@@ -204,5 +234,7 @@ export function entryOf(mode: KeyMode, key: string, shift: boolean, off: readonl
 
 /** Something of Gmail's own is in sight: a key with nothing of ours to do is about that. */
 const GMAILS: readonly KeyMode[] = ['reading', 'reading-split', 'gmail'];
+/** Something of ours is open over the page: until it closes no key that types something is for what is behind it. */
+const OVER: readonly KeyMode[] = ['menu', 'sheet'];
 /** A key with nothing of ours to do stops here. Otherwise it goes on to Gmail. */
-export const stops = (mode: KeyMode, key: string): boolean => !GMAILS.includes(mode) && forList(key);
+export const stops = (mode: KeyMode, key: string): boolean => (OVER.includes(mode) && key.length === 1) || (!GMAILS.includes(mode) && forList(key));

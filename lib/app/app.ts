@@ -30,6 +30,7 @@ import { Around } from '../screen/around';
 import { Fold } from '../screen/fold';
 import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { List } from '../screen/list';
+import { MorePlace } from '../screen/more';
 import { Notice } from '../screen/notice';
 import { Stage } from '../screen/stage';
 import type { Change } from './item';
@@ -41,6 +42,8 @@ export interface Outside {
   onWake(fn: () => void): () => void;
   /** The tab is on show. */
   visible(): boolean;
+  /** Our options page opens, on this account. Null: Gmail's page did not say yet whose mail it is. */
+  options(account: string | null): void;
 }
 
 /** What the user set, as far as the screen goes by it. */
@@ -62,6 +65,8 @@ export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () =
 export interface Asks {
   /** The inbox is read afresh. */
   refresh(): void;
+  /** Our options page opens. */
+  options(): void;
 }
 
 export interface Screen {
@@ -133,12 +138,19 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     fold.toggle();
     update();
   };
+  const more = new MorePlace({
+    visit: (view) => env.go(view, true),
+    at: () => env.hash(),
+    options: () => asks.options(),
+    off: () => setup.prefs().keysOff,
+    changed: () => redraw(),
+  });
   const around = new Around(core, {
     goHome: () => engine.goHome(),
     fold: toggle,
     compose: () => openCompose(env),
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
-  });
+  }, more);
   /** The user asked for the inbox to be read afresh, and it is not in yet: where the sign of it stands. */
   let reading: { x: number; y: number } | null = null;
   const refresh = (): void => {
@@ -196,6 +208,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   /** What the keys go by, as things stand at the moment of the key. */
   const keyMode = (): KeyMode => {
     update();
+    if (more.open && panelOf(doc) === 'wide') return more.open;
     const s = stageOf(doc);
     if (s === 'list' || s === 'list-split') return core.view.open !== null ? 'coming' : core.view.zone === 'panel' ? 'panel' : 'list';
     // (While Gmail's page is not as the engine knows it nothing of ours is there, the panel neither.)
@@ -217,6 +230,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     },
     refresh,
     pin: () => around.pin(core.view.key),
+    more,
   };
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
   // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
@@ -370,7 +384,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
   const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled)];
   engine.start();
-  screen = startScreen(env, core, engine, { refresh: () => runner.refresh() }, stored);
+  screen = startScreen(env, core, engine, { refresh: () => runner.refresh(), options: () => outside.options(account) }, stored);
   who();
   runner.refresh();
   every();

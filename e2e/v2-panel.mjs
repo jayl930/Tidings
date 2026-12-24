@@ -16,7 +16,13 @@
 // - beside a view of Gmail's own no bundle is marked, and a click on one sends Gmail back to its inbox;
 // - the counts follow the mail, the bundles stay in their order, and when the bundle on screen has nothing
 //   left the next one comes on screen;
-// - the bundle settings (pinned, hidden) are followed while the tab is open.
+// - the bundle settings (pinned, hidden) are followed while the tab is open;
+// - what the panel does by itself, and keeps beside everything else in the settings: it folds and unfolds by
+//   the backslash, by the button in its head and by the left arrow, gliding there in the time the structure in
+//   use takes; p and the pin on a row pin a bundle; r reads the inbox afresh and sorts the bundles by it;
+// - the buttons in its head and the pins on its rows stand where the structure in use has them, to the pixel,
+//   wide and folded: both are opened on the same page (screenshots: panel-old.png and panel-new.png, and the
+//   same folded, in the folder given as the last argument).
 import { ACCOUNT, boxes, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
@@ -382,16 +388,149 @@ await press('Escape');
 await stageIs(page, 'list');
 // Folded by hand, and another width: followed while the tab is open.
 await b.keep('prefs', { collapsed: true });
-await until(page, () => document.documentElement.getAttribute('data-tidings-panel') === 'rail');
+await until(page, () => document.documentElement.getAttribute('data-tidings-panel') === 'rail' && document.getElementById('tidings-panel').getBoundingClientRect().width === 64);
 x = await boxes(page);
 check('folded by hand: the rail beside our list, which has the room it leaves', [x.panel, x.host, (await sight(page)).stage], [[68, 64, 64, H - 80], [132, 64, W - 56 - 132, H - 80], 'list']);
 await b.keep('prefs', { width: 320 });
-await until(page, () => document.documentElement.getAttribute('data-tidings-panel') === 'wide' && Math.abs(document.getElementById('tidings-panel').getBoundingClientRect().width - 320) < 0.2);
+await until(page, () => document.documentElement.getAttribute('data-tidings-panel') === 'wide' && document.getElementById('tidings-panel').getBoundingClientRect().width === 320);
 x = await boxes(page);
 p = await panel(page);
 check("the user's width: the panel that wide, its rows with it, our list after it", [x.panel, p.rows[0].box, x.host], [[68, 64, 320, H - 80], [78, 118, 300, 34], [388, 64, W - 56 - 388, H - 80]]);
 await b.keep('prefs', {});
 await until(page, () => Math.abs(document.getElementById('tidings-panel').getBoundingClientRect().width - 264) < 0.2);
+
+// ---- what the panel does by itself ----
+await b.keep(SETTINGS, { pinned: ['Work', 'Alpha'], colors: { kept: 'as it is' } });
+await b.keep('prefs', { hideEmptyPane: true, other: 'kept' });
+await open();
+const wordIs = (word) => until(page, (w) => document.documentElement.getAttribute('data-tidings-panel') === w, word);
+const widthIs = (w) => until(page, (want) => Math.abs(document.getElementById('tidings-panel').getBoundingClientRect().width - want) < 0.2, w);
+const inPanel = (sel) => page.evaluate((s) => {
+  const r = document.getElementById('tidings-panel').shadowRoot.querySelector(s).getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2];
+}, sel);
+/** The widths the panel had from the moment it was asked to fold, frame by frame, until it stood. */
+const glide = async (act) => {
+  await page.evaluate(() => {
+    const panel = document.getElementById('tidings-panel');
+    window.__glide = [];
+    const from = panel.getBoundingClientRect().width;
+    let since = 0;
+    const tick = (at) => {
+      const w = panel.getBoundingClientRect().width;
+      if (w !== from && !since) since = at;
+      window.__glide.push([since ? at - since : 0, w]);
+      if (!since || at - since < 400) requestAnimationFrame(tick);
+      else window.__glided = true;
+    };
+    window.__glided = false;
+    requestAnimationFrame(tick);
+  });
+  await act();
+  await until(page, () => window.__glided);
+  return page.evaluate(() => window.__glide);
+};
+const steps = await glide(() => press('\\'));
+const moving = steps.filter(([, w]) => w > 64.2 && w < 263.8);
+const done = steps.find(([, w]) => w <= 64.2)?.[0] ?? null;
+check('the backslash folds the panel: it glides to its rail and stands there within the time it has', [moving.length >= 3, done !== null && done <= 200, steps.at(-1)[1]], [true, true, 64]);
+// (The browser gives the fields back in the order of their names.)
+check('it is kept, beside what else is in the settings', await b.kept('prefs'), { collapsed: true, hideEmptyPane: true, other: 'kept' });
+check('the keys are with the list, and Gmail heard nothing', [(await panel(page)).focused, (await sight(page)).cursor, await heard()], [false, [idOf(14)], []]);
+await page.mouse.click(...(await inPanel('.head > button:last-child')));
+await wordIs('wide');
+await widthIs(264);
+check('the button in its head unfolds it, and the keys stay with the list', [(await b.kept('prefs')).collapsed, (await panel(page)).focused, await page.evaluate(() => document.activeElement === document.body || document.activeElement?.id !== 'tidings-panel')], [false, false, true]);
+await press('j');
+check('the arrows of the list go on', (await sight(page)).cursor, [idOf(13)]);
+await page.mouse.click(...(await inPanel('.head > button:last-child')));
+await wordIs('rail');
+await press('ArrowLeft');
+await wordIs('wide');
+await widthIs(264);
+check('the left arrow unfolds the panel it hands the keys to', [(await b.kept('prefs')).collapsed, (await panel(page)).focused], [false, true]);
+
+// A pin: by the key, and by the mouse on a row.
+await press('End');
+await press('ArrowUp');
+await screenIs('label:Receipts');
+await press('p');
+await entriesAre(['inbox', 'label:Work', 'label:Alpha', 'label:Receipts', 'label:Newsletters', 'nolabel']);
+p = await panel(page);
+check('p pins the bundle on screen below the ones pinned before; it stays on screen, the keys with the panel', [onOf(p), p.focused, p.lines.length], [['label:Receipts'], true, 2]);
+check('it is kept, beside what else is in the settings', await b.kept(SETTINGS), { colors: { kept: 'as it is' }, pinned: ['Work', 'Alpha', 'Receipts'] });
+await page.mouse.move(...(await inPanel('[data-key="label:Work"] .name')));
+await page.waitForTimeout(250);
+check('under the mouse a row shows its pin in the place of the dot', await page.evaluate(() => {
+  const row = document.getElementById('tidings-panel').shadowRoot.querySelector('[data-key="label:Work"]');
+  return ['.pin', '.new'].map((s) => getComputedStyle(row.querySelector(s)).opacity);
+}), ['1', '0']);
+await page.mouse.click(...(await inPanel('[data-key="label:Work"] .pin')));
+await entriesAre(['inbox', 'label:Alpha', 'label:Receipts', 'label:Work', 'label:Newsletters', 'nolabel']);
+check('a click on the pin unpins that bundle, and leaves the screen as it is', [onOf(await panel(page)), (await b.kept(SETTINGS)).pinned], [['label:Receipts'], ['Alpha', 'Receipts']]);
+await press('p');
+await entriesAre(['inbox', 'label:Alpha', 'label:Work', 'label:Newsletters', 'label:Receipts', 'nolabel']);
+
+// The mail of a bundle goes elsewhere: it keeps its place until the user asks for the inbox to be read afresh.
+await page.evaluate((ids) => {
+  for (const id of ids) window.gmail.elsewhere(id, { type: 'archive' });
+  window.gmail.retitle('Inbox (2) - someone@example.com - Gmail');
+}, SCREENS['label:Newsletters'].rows.slice(0, 2));
+await until(page, () => document.getElementById('tidings-panel').shadowRoot.querySelector('[data-key="label:Newsletters"] .c')?.textContent === '1');
+check('the bundles stay in their order as their mail goes', keysOf(await panel(page)), ['inbox', 'label:Alpha', 'label:Work', 'label:Newsletters', 'label:Receipts', 'nolabel']);
+await press('r');
+await entriesAre(['inbox', 'label:Alpha', 'label:Work', 'label:Receipts', 'label:Newsletters', 'nolabel']);
+await until(page, () => !document.querySelector('#tidings-list > .tidings-band > *'));
+check('r sorts them by what is in them now; the bundle on screen stays, and the keys with the panel', [onOf(await panel(page)), (await panel(page)).focused], [['label:Receipts'], true]);
+check('Gmail heard none of those keys', await heard(), []);
+
+// ---- the head and the pins, held against the structure in use on the same page ----
+const shots = process.argv[4];
+const furniture = (tag) => page.evaluate((name) => {
+  const root = document.querySelector(name).shadowRoot;
+  const box = (el) => {
+    const r = el?.getBoundingClientRect();
+    return r && r.width ? [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10) : null;
+  };
+  const look = (el) => {
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    const svg = el.querySelector('svg');
+    return { title: el.title, says: el.getAttribute('aria-label'), box: box(el), color: cs.color, back: cs.backgroundColor, round: cs.borderRadius, svg: box(svg), draws: [...svg.querySelectorAll('path')].map((d) => [d.getAttribute('d'), getComputedStyle(d).fill, getComputedStyle(d).stroke]) };
+  };
+  const row = (key) => root.querySelector(`[data-key="${key}"]`);
+  return {
+    head: [...root.querySelectorAll('.head > button')].filter((el) => el.offsetWidth).map(look),
+    title: box(root.querySelector('.head .title')),
+    pinned: look(row('label:Work')?.querySelector('.pin')),
+    pin: look(row('label:Newsletters')?.querySelector('.pin')),
+    count: box(row('label:Work')?.querySelector('.c')),
+    dot: box(row('label:Work')?.querySelector('.new')),
+    list: box(root.querySelector('.list')),
+    foot: box(root.querySelector('.foot')),
+  };
+}, tag);
+const looks = {};
+for (const [mode, tag] of [['0', 'gmail-bundles-panel'], ['1', '#tidings-panel']])
+  for (const collapsed of [false, true]) {
+    await b.keep(SETTINGS, { pinned: ['Work', 'Alpha'] });
+    await b.keep('prefs', { collapsed });
+    b.serve('<!doctype html><title>Gmail</title>');
+    await page.goto(ELSEWHERE);
+    await switchTab(page, mode);
+    b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 } }));
+    await page.goto(GMAIL + '#inbox');
+    await until(page, ([name, folded]) => {
+      const root = document.querySelector(name)?.shadowRoot;
+      return root?.querySelectorAll('[data-key]').length >= 6 && root.querySelector('aside').classList.contains('rail') === folded;
+    }, [tag, collapsed], 30_000);
+    await page.mouse.move(600, 500);
+    await page.waitForTimeout(500);
+    looks[mode + (collapsed ? ' rail' : ' wide')] = await furniture(tag);
+    if (shots) await page.screenshot({ path: `${shots}/panel-${mode === '1' ? 'new' : 'old'}${collapsed ? '-rail' : ''}.png`, clip: { x: 56, y: 56, width: 420, height: 320 } });
+  }
+check('the buttons in the head, the pins, the counts and the dots stand and look as in the structure in use', looks['1 wide'], looks['0 wide']);
+check('and so does what is left of them on the rail', looks['1 rail'], looks['0 rail']);
 
 report(b.errs);
 await b.close();

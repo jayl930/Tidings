@@ -14,6 +14,7 @@
 import type { BundleInfo } from '../core/panel';
 import type { ViewKey } from '../core/types';
 import { arrange, el, HOUSE, icon, line, pin, plainChip, rootOf, setTheme } from './el';
+import { More, MORE_CSS, type MoreAsks, type MoreState } from './more';
 import { TOKENS } from './tokens';
 
 export interface PanelState {
@@ -27,10 +28,12 @@ export interface PanelState {
   rail: boolean;
   /** Gmail is in a dark theme. */
   dark: boolean;
+  /** What is open at its foot: the menu, the sheet of keys, or nothing. */
+  more: MoreState;
 }
 
 /** What the user asks of the panel with the mouse. */
-export interface PanelAsks {
+export interface PanelAsks extends MoreAsks {
   /** A bundle was clicked. */
   pick(key: ViewKey): void;
   /** The button in the head: the panel is to fold to its rail, or to unfold. */
@@ -128,7 +131,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   padding: 8px 12px 12px 20px; color: var(--ink-2); font-size: 12px;
 }
 .sum { white-space: nowrap; }
-`;
+${MORE_CSS}`;
 
 /** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
 const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done, b.pinned]);
@@ -193,6 +196,7 @@ export class Panel {
   private list: HTMLElement;
   private sum: HTMLElement;
   private folder: HTMLButtonElement;
+  private more: More;
   /** How the button that folds is drawn. */
   private folded: boolean | null = null;
   private rows = new Map<ViewKey, { el: HTMLElement; said: string }>();
@@ -217,7 +221,10 @@ export class Panel {
     this.list = el(doc, 'div', 'list');
     this.list.setAttribute('role', 'listbox');
     this.list.setAttribute('aria-label', 'Bundles');
-    this.aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox'), compose, this.folder), this.list, el(doc, 'footer', 'foot', this.sum));
+    const foot = el(doc, 'footer', 'foot', this.sum);
+    this.aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox'), compose, this.folder), this.list, foot);
+    this.more = new More(this.aside, asks);
+    foot.append(this.more.dots);
     this.aside.setAttribute('aria-label', 'Bundles');
     this.root.append(this.aside);
     this.list.addEventListener('click', (e) => {
@@ -282,6 +289,7 @@ export class Panel {
     const inbox = s.bundles.find((b) => b.kind === 'inbox');
     const sum = !inbox ? '' : inbox.unread ? `${inbox.unread} unread in ${inbox.total}` : `${inbox.total} in inbox`;
     if (this.sum.textContent !== sum) this.sum.textContent = sum;
+    this.more.render(s.more);
     // The bundle that came on screen is brought into sight, by scrolling the panel's own list alone.
     if (s.on !== this.on) {
       this.on = s.on;
@@ -300,6 +308,7 @@ export class Panel {
 
   /** Nothing of the panel stays in its element. */
   stop(): void {
+    this.more.stop();
     this.rows.clear();
     this.root.replaceChildren();
   }

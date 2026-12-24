@@ -6,6 +6,7 @@ import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import type { BundleInfo } from '../core/panel';
 import { INBOX, labelView, NO_LABEL } from '../core/types';
+import type { MoreState } from './more';
 import { countOf, KEY, Panel, tipOf, type PanelState } from './panel';
 
 function place(): HTMLElement {
@@ -22,14 +23,15 @@ const label = (path: string, total: number, more: Partial<BundleInfo> = {}): Bun
 };
 const none = (total: number, unread = 0): BundleInfo => ({ key: NO_LABEL, kind: 'nolabel', name: 'No label', total, unread, color: '', pinned: false, done: total === 0 });
 
-const state = (bundles: BundleInfo[], more: Partial<PanelState> = {}): PanelState => ({ bundles, on: INBOX, focused: false, rail: false, dark: false, ...more });
+const SHUT: MoreState = { open: null, lit: null, on: null, rows: [] };
+const state = (bundles: BundleInfo[], more: Partial<PanelState> = {}): PanelState => ({ bundles, on: INBOX, focused: false, rail: false, dark: false, more: SHUT, ...more });
 
 /** A panel, the bundles that were clicked, and everything else that was asked of it. */
 function made(s: PanelState): { host: HTMLElement; panel: Panel; picked: string[]; asked: string[] } {
   const host = place();
   const picked: string[] = [];
   const asked: string[] = [];
-  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold'), compose: () => asked.push('compose'), pin: (key) => asked.push('pin ' + key) });
+  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold'), compose: () => asked.push('compose'), pin: (key) => asked.push('pin ' + key), menu: () => asked.push('menu'), choose: (id) => asked.push('choose ' + id), close: () => asked.push('close') });
   panel.render(s);
   return { host, panel, picked, asked };
 }
@@ -222,6 +224,48 @@ describe('the panel of bundles', () => {
     expect(pins()).toEqual([null, null, null, null, null]);
   });
 
+  it('has a menu behind the three dots at its foot, with the entry the keys are on and the view on show marked', () => {
+    const { host, panel, asked } = made(state(ALL));
+    const dots = root(host).querySelector<HTMLElement>('.foot > .dots')!;
+    const items = () => [...root(host).querySelectorAll<HTMLElement>('.menu > *')].map((e) => (e.className === 'msep' ? '-' : `${e.textContent}${e.classList.contains('lit') ? '*' : ''}${e.classList.contains('on') ? ' (on)' : ''}`));
+    expect([dots.title, dots.getAttribute('aria-expanded'), items()]).toEqual(['More', 'false', []]);
+    dots.click();
+    panel.render(state(ALL, { more: { ...SHUT, open: 'menu', on: 'spam' } }));
+    expect([dots.getAttribute('aria-expanded'), items()]).toEqual(['true', ['Sent', 'Drafts', 'Spam (on)', 'Trash', '-', 'Keyboard shortcuts', 'Settings']]);
+    const menu = root(host).querySelector('.menu')!;
+    panel.render(state(ALL, { more: { ...SHUT, open: 'menu', lit: 'sent', on: 'spam' } }));
+    // (The same menu: a new one would come up with its motion again.)
+    expect([root(host).querySelector('.menu') === menu, items()[0]]).toEqual([true, 'Sent*']);
+    menu.querySelectorAll<HTMLElement>('.mi')[3]!.click();
+    expect(asked).toEqual(['menu', 'choose trash']);
+    panel.render(state(ALL));
+    expect([items(), dots.getAttribute('aria-expanded')]).toEqual([[], 'false']);
+  });
+
+  it('closes what is open at its foot when the mouse goes down anywhere else', () => {
+    const { host, panel, asked } = made(state(ALL, { more: { ...SHUT, open: 'menu' } }));
+    const down = (on: EventTarget) => on.dispatchEvent(new (host.ownerDocument.defaultView!.Event)('pointerdown', { bubbles: true, composed: true }));
+    down(root(host).querySelector('.mi')!);
+    // The dots close it by their click.
+    down(root(host).querySelector('.dots')!);
+    expect(asked).toEqual([]);
+    down(host.ownerDocument.body);
+    down(root(host).querySelector('.bun')!);
+    expect(asked).toEqual(['close', 'close']);
+    panel.render(state(ALL));
+    down(host.ownerDocument.body);
+    expect(asked.length).toBe(2);
+  });
+
+  it('shows the sheet of keys it is handed, and a click on it closes it', () => {
+    const { host, asked } = made(state(ALL, { more: { ...SHUT, open: 'sheet', rows: [{ what: 'Next, previous', keys: ['↑', '↓'] }, { what: 'Pin', keys: ['p'] }] } }));
+    const sheet = root(host).querySelector<HTMLElement>('.sheet')!;
+    expect([sheet.getAttribute('role'), sheet.querySelector('h2')!.textContent, sheet.querySelector('.close')!.textContent]).toEqual(['dialog', 'Keyboard', 'Esc or ? closes']);
+    expect([...sheet.querySelectorAll('.kr')].map((r) => [r.querySelector('dt')!.textContent, [...r.querySelectorAll('kbd')].map((k) => k.textContent)])).toEqual([['Next, previous', ['↑', '↓']], ['Pin', ['p']]]);
+    sheet.click();
+    expect(asked).toEqual(['close']);
+  });
+
   it("does not take the browser's focus from where it is when it is clicked", () => {
     const { host } = made(state(ALL));
     const win = host.ownerDocument.defaultView!;
@@ -239,7 +283,7 @@ describe('the panel of bundles', () => {
     panel.stop();
     expect(root(host).childNodes.length).toBe(0);
     // Made again in the same place: one panel, not two.
-    const again = new Panel(host, { pick: () => {}, fold: () => {}, compose: () => {}, pin: () => {} });
+    const again = new Panel(host, { pick: () => {}, fold: () => {}, compose: () => {}, pin: () => {}, menu: () => {}, choose: () => {}, close: () => {} });
     again.render(state(ALL));
     expect(root(host).querySelectorAll('aside').length).toBe(1);
     expect(root(host).querySelectorAll('style').length).toBe(1);

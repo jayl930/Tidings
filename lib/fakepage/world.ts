@@ -194,7 +194,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     settings = { ...settings, ...change(settings) };
     core.regroup();
   };
-  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh() }, { prefs: () => w.prefs, prefsKnown: () => true, setPrefs, setSettings });
+  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), options: () => {} }, { prefs: () => w.prefs, prefsKnown: () => true, setPrefs, setSettings });
   return w;
 }
 
@@ -216,6 +216,8 @@ export interface AppWorld {
   wake(): void;
   /** Whether the tab is on show: the scene sets it. */
   shown: boolean;
+  /** The accounts our options page was opened on. */
+  options: (string | null)[];
   dispose(): void;
 }
 
@@ -257,6 +259,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
     app: undefined as unknown as App,
     wake: () => wakers.forEach((fn) => fn()),
     shown: true,
+    options: [],
     dispose: () => {
       w.app.stop();
       gmail.dispose();
@@ -271,6 +274,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
         return () => wakers.delete(fn);
       },
       visible: () => w.shown,
+      options: (account) => void w.options.push(account),
     },
     kept,
   );
