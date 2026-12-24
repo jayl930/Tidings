@@ -697,6 +697,50 @@ check('it says less than there, in the same words: the keys that work here', [op
 check('the buttons in the head, the pins, the counts and the dots stand and look as in the structure in use', looks['1 wide'], looks['0 wide']);
 check('and so does what is left of them on the rail', looks['1 rail'], looks['0 rail']);
 
+// ---- the words under the bundles, held against the structure in use on the same page ----
+const words = {};
+/** The words that stand in the panel under `sel`: what they say, where they stand and how they look, part by part. */
+const said = (tag, sel) => page.evaluate(([name, s]) => {
+  const el = document.querySelector(name).shadowRoot.querySelector(s);
+  return [el, ...el.children].map((e) => {
+    const r = e.getBoundingClientRect();
+    const cs = getComputedStyle(e);
+    return [e.textContent, [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10), ...['font', 'color', 'backgroundColor', 'borderRadius', 'border', 'padding', 'textAlign', 'cursor', 'animationDuration'].map((k) => cs[k])];
+  });
+}, [tag, sel]);
+for (const [mode, tag] of [['0', 'gmail-bundles-panel'], ['1', '#tidings-panel']]) {
+  await b.keep(SETTINGS, { pinned: ['Work'], showNoLabel: false });
+  await b.keep('prefs', {});
+  b.serve('<!doctype html><title>Gmail</title>');
+  await page.goto(ELSEWHERE);
+  await switchTab(page, mode);
+  b.serve(await fakeGmail({ mails: [mail(2), mail(1)], quirks: { bySelf: 0 } }));
+  const comes = async (at, sel) => {
+    await page.goto('about:blank');
+    await page.goto(GMAIL + at);
+    await until(page, ([name, s]) => document.querySelector(name)?.shadowRoot?.querySelector(s), [tag, sel], 30_000);
+    await page.mouse.move(600, 500);
+    await page.waitForTimeout(600);
+    if (shots) await page.screenshot({ path: `${shots}/panel-${mode === '1' ? 'new' : 'old'}-${at.slice(1)}-words.png`, clip: { x: 56, y: 56, width: 420, height: 320 } });
+  };
+  await comes('#inbox', '.zero');
+  words[mode + ' zero'] = await said(tag, '.zero');
+  if (mode === '1') await comes('#sent', '.words:not(.zero)');
+  // (The structure in use remembers the inbox from one load to the next, so it has no reason to say this here: its
+  // style sheet shows how it would.)
+  else
+    await page.evaluate(([name, [text, button]]) => {
+      const zero = document.querySelector(name).shadowRoot.querySelector('.zero');
+      const el = document.createElement('div');
+      el.className = 'empty';
+      el.append(Object.assign(document.createElement('p'), { textContent: text }), Object.assign(document.createElement('button'), { className: 'pillbtn', textContent: button }));
+      zero.replaceWith(el);
+    }, [tag, ['Open your inbox once so bundles can be built from it.', 'Go to Inbox']]);
+  words[mode + ' unread'] = await said(tag, mode === '1' ? '.words' : '.empty');
+}
+check('with nothing left in any bundle the panel says so as the structure in use does', [words['1 zero'], words['1 zero'][0][0]], [words['0 zero'], '✓Inbox zeroEvery bundle is clear.']);
+check("in a tab that came up on another view of Gmail's it says that the inbox has to be opened once, in the look the structure in use has for that", words['1 unread'], words['0 unread']);
+
 // ---- a bundle that is gone, and one that comes in ----
 /** What every frame shows of the list of bundles from a change on, for as long as something moves there. */
 const watched = async (act, shot) => {

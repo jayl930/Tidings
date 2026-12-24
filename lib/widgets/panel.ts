@@ -362,9 +362,10 @@ export class Panel {
     }
     // Things move for other bundles, or another order of them, alone: not when they are first drawn, and not when the
     // panel folds.
-    const order = s.known && s.bundles.some((b) => b.total || b.kind !== 'inbox') ? s.bundles.map((b) => `${b.pinned ? '*' : ' '}${b.key}`).join('\n') : null;
+    const some = s.known && s.bundles.some((b) => b.total || b.kind !== 'inbox');
+    const order = some ? s.bundles.map((b) => `${b.pinned ? '*' : ' '}${b.key}`).join('\n') : this.order === null ? null : '';
     const was = !turned && this.order !== null && order !== this.order ? this.moves.stand() : null;
-    this.order = order ?? (this.order === null ? null : '');
+    this.order = order;
     if (!this.moves.leaving.length) this.gone.clear();
     const wanted: HTMLElement[] = [];
     const listed = new Set<ViewKey>();
