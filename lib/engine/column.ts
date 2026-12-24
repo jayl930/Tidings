@@ -39,7 +39,8 @@
  * - list: our list, across the whole width.
  * - list-split: our list at the split layout's share, an empty pane beside it.
  * - read: Gmail's column alone, with the email.
- * - read-split: our list at the split layout's share, Gmail's column beside it.
+ * - read-split: our list at the split layout's share, Gmail's column beside it
+ *   (how the email is laid out in it then: reader.ts).
  * - native: Gmail's column alone, whatever it shows.
  *
  * The panel of bundles has a word of its own on the root element (PANEL):

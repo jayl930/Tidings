@@ -39,6 +39,13 @@ export interface Env {
    */
   attr(node: Element, name: string, fn: (was: string | null) => void): () => void;
   /**
+   * `fn` runs when one of the elements `els` came to another size, or went
+   * off the page (it has none then): before the browser paints it, so what
+   * is put right there never shows wrong. Once soon after the call, too.
+   * Returns the call that stops it.
+   */
+  sizes(els: readonly Element[], fn: () => void): () => void;
+  /**
    * `fn` runs after Gmail's address changed, or the tab went to another
    * step of its history. Returns the call that stops it.
    */

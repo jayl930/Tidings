@@ -44,7 +44,28 @@ div.bkK > div.nH { height: calc(100vh - 80px); margin-bottom: 16px; background: 
 div.aqk > div.nH:last-child { flex: 0 0 56px; }
 div.bkK > div.nH, div.ar4, div.ar4 > div, div.AO, div.Tm, div.aeF, div.aeF > div.nH, div.bGI { display: flex; flex-direction: column; min-height: 0; }
 div.ar4, div.ar4 > div, div.AO, div.Tm, div.aeF, div.aeF > div.nH, div.bGI { flex: 1 1 auto; }
-div[gh="tm"] { flex: 0 0 48px; }
+div.G-atb { flex: 0 0 auto; box-sizing: border-box; height: 48px; padding: 14px 16px; }
+div.aqK { display: flex; justify-content: space-between; }
+div.G-tF { display: flex; }
+div.G-Ni { display: flex; margin-left: -12px; padding-right: 8px; }
+div.G-Ni.G-aE { margin-right: 20px; }
+div.aqL, div.iH { padding-left: 12px; }
+div.T-I { width: 20px; height: 20px; margin: 0 12px; }
+div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)) { overflow-y: auto; }
+div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)) > div.aeF { flex: none; }
+div.fake-top { display: flex; padding: 20px 0 8px 46px; }
+div.S3 div.fake-top { padding-left: 72px; }
+div.ha { flex: 1 1 auto; }
+h2.hP { display: inline; margin: 0; font-size: 22px; line-height: 28px; font-weight: 400; }
+h2.hP + div { display: inline-flex; vertical-align: top; }
+div.ahR { display: flex; margin: 4px 4px 0 0; line-height: 20px; white-space: nowrap; background: #ddd; border-radius: 4px; }
+div.hN { padding: 0 6px; }
+div.hO { width: 15px; overflow: hidden; }
+div.fake-icons { display: flex; justify-content: flex-end; flex: none; width: 142px; padding-right: 32px; height: 28px; }
+div.fake-icons > div { width: 20px; height: 20px; margin-left: 20px; background: #999; }
+div.bh { padding-left: 46px; }
+div.a3s { min-height: 1600px; }
+div.S3 div.bh { padding-left: 72px; }
 div.Nr { display: flex; flex: 1 1 auto; min-height: 0; }
 div.Nu { flex: 1 0 0%; max-height: 100%; overflow-y: auto; }
 div.Nu.tf { min-width: 360px; }

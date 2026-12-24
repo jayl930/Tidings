@@ -156,6 +156,16 @@ export function gmailLongId(id: ThreadId): string {
   return out;
 }
 
+/** A group of buttons in Gmail's toolbar: each with Gmail's number for it (some have none), its class and its name. */
+const group = (buttons: [act: string, cls: string, title: string][], more = ''): string =>
+  `<div class="G-Ni J-J5-Ji"${more}>${buttons.map(([act, cls, title]) => `<div class="T-I J-J5-Ji ${cls} T-I-ax7 mA"${act ? ` act="${act}"` : ''} role="button" title="${title}"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div>`).join('')}</div>`;
+/** The buttons Gmail has for an email, the same over its reader and over a split list with an email beside it (live, 2026-12-16). */
+const ACTIONS =
+  group([['7', 'lR', 'Archive'], ['9', 'nN', 'Report spam'], ['10', 'nX', 'Delete']]).replace('G-Ni', 'G-Ni G-aE') +
+  group([['2', 'bvt', 'Mark as unread'], ['290', 'fake-snooze', 'Snooze'], ['95', 'fake-tasks', 'Add to Tasks']]).replace('G-Ni', 'G-Ni G-aE') +
+  group([['8', 'ns', 'Move to'], ['', 'mw', 'Labels'], ['358', 'fake-automate', 'Automate']]);
+const MORE = group([['', 'nf', 'More']]);
+
 const sig = (f: Facts): string => JSON.stringify([f.unread, f.starred, f.star ?? null, f.important, f.attachment, f.labels, f.labelColors, f.senders, f.subject]);
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 /** (Gmail shows its inbox for no address at all, and writes none.) */
@@ -252,13 +262,14 @@ export class FakePage implements Truth {
       <div class="vY nq"><div class="vX UC" style="display: none;"><div class="J-J5-Ji"><div class="UD"></div><div class="vh"><div class="J-J5-Ji">Loading...</div></div></div></div></div>
       <div class="tVu25"><div class="b8 UC" role="alert" aria-live="assertive"><div class="J-J5-Ji"><div class="UD"></div><div class="vh"></div><div class="UB"></div></div></div></div>
       <div class="nH aqk aql bkL">
-        <div class="aeN">${['inbox', 'starred', 'sent', 'drafts', 'spam', 'trash'].map((h) => `<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#${h}">${h[0]!.toUpperCase() + h.slice(1)}</a>`).join('')}</div>
+        <div class="aeN" role="navigation">${['inbox', 'starred', 'sent', 'drafts', 'spam', 'trash'].map((h) => `<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#${h}">${h[0]!.toUpperCase() + h.slice(1)}</a>`).join('')}</div>
         <div class="aqn aIH"></div><div class="aqn arL"></div>
         <div class="nH bkK"><div class="nH"><div class="nH ar4 z"><div><div class="aeH"></div><div class="AO"><div class="Tm"><div class="aeF"><div class="nH" id="views"></div></div></div></div></div></div></div></div>
         <div class="nH"></div>
       </div>`;
     this.views = doc.getElementById('views')!;
     this.views.removeAttribute('id');
+    this.views.addEventListener('click', (e) => this.beside(e));
     this.notice = doc.querySelector<HTMLElement>('body > div.vY')!;
     this.bar = doc.querySelector<HTMLElement>('div.aeH')!;
     this.toast = doc.querySelector<HTMLElement>('div.b8.UC')!;
@@ -284,6 +295,8 @@ export class FakePage implements Truth {
         this.attrs.add(a);
         return () => this.attrs.delete(a);
       },
+      // (Nothing has a size where this page is not in a browser.)
+      sizes: () => () => {},
       onHash: (fn) => {
         this.hashers.add(fn);
         return () => this.hashers.delete(fn);
@@ -597,7 +610,7 @@ export class FakePage implements Truth {
     if (!f) return;
     const el = (this.reader = this.doc.createElement('div'));
     el.className = 'nH';
-    el.innerHTML = `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(id)}" data-legacy-thread-id="${legacyOf(id)}">${esc(f.subject)}</h2></div></div></div><div class="bh" role="list"><div class="h7"><div class="adn" data-message-id="m"><div class="a3s">Text</div></div></div></div></div></div></div>`;
+    el.innerHTML = this.emailHtml(f);
     this.show('reader');
     this.opened = id;
     this.loaded.add(id);
@@ -611,6 +624,43 @@ export class FakePage implements Truth {
     // Gmail marks an email read by itself: at once, after a few seconds, or never.
     if (!this.chance(this.quirks.staysUnread)) this.sched.after(this.between(0, 3200), () => this.markRead(id));
     else if (f.unread) this.unshown(id);
+  }
+
+  /**
+   * An email as Gmail writes it, in its reader and in the pane of the split
+   * layout alike: a row with the subject and its label chips (div.ha) and
+   * Gmail's own icons at the right end, then the messages. A chip is .ahR >
+   * .wYeeg > div > .hN, its x in a second .wYeeg (live, 2026-12-23).
+   */
+  private emailHtml(f: Facts): string {
+    const chip = (l: string) => `<div class="ahR"><span class="wYeeg"><div><div class="hN">${esc(l)}</div></div></span><span class="wYeeg"><div><div class="hO">x</div></div></span></div>`;
+    const chips = [...(f.inbox ? ['Inbox'] : []), ...f.labels].map(chip).join('');
+    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7"><div class="adn" data-message-id="m"><div class="a3s">Text</div></div></div></div></div></div></div>`;
+  }
+
+  /**
+   * In the split layout a click on a row of Gmail's own list puts the email
+   * in the pane beside it, a moment later and with the address as it was;
+   * the list's toolbar then has the buttons for that email, and Gmail hides
+   * Refresh there (live, 2026-12-16). The structure in use reads that way;
+   * the new one goes by the address, to Gmail's reader. In the usual layout
+   * a click brings up Gmail's reader (here without a word to the address,
+   * which the real one writes: only how the reader looks is looked at then).
+   */
+  private beside(e: Event): void {
+    const at = e.target as Element | null;
+    const tr = at?.closest?.('.Nr > .Nu.tf tr.zA');
+    if (!tr || at!.closest('li.bqX, [role="checkbox"]')) return;
+    const f = this.box.get(tr.querySelector('[data-thread-id]')?.getAttribute('data-thread-id')?.slice(1) ?? '');
+    const view = tr.closest<HTMLElement>('div.bGI');
+    const pane = view?.querySelector('.Nr.Nm > .Nu.S3');
+    if (!f || !view) return;
+    if (!pane) return this.sched.after(this.between(40, 80), () => this.read(f.id, false));
+    this.sched.after(this.between(40, 80), () => {
+      pane.innerHTML = this.emailHtml(f);
+      view.querySelector('.G-tF')!.innerHTML = `${group([['', 'fake-select', 'Select']])}${ACTIONS}${group([['20', 'nu', 'Refresh']], ' style="display: none;"')}${MORE}`;
+      this.touch(view);
+    });
   }
 
   private markRead(id: ThreadId): void {
@@ -855,14 +905,9 @@ export class FakePage implements Truth {
 
   // ---- Gmail's own buttons ----
 
-  /** The reader's toolbar, for the email that is up: Back, Archive, Report spam, Delete, Mark as unread. */
+  /** The reader's toolbar, for the email that is up: Back, then the buttons Gmail has for an email. Only Back, Archive, Delete and Mark as unread do anything here. */
   private toolbar(id: ThreadId): void {
-    const button = (act: number, cls: string, title: string) => `<div class="T-I J-J5-Ji ${cls} T-I-ax7 mA" act="${act}" role="button" title="${title}"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div>`;
-    this.bar.innerHTML = `<div class="G-atb D E"><div class="iH bzn" gh="mtb"><div class="G-tF">
-      <div class="G-Ni J-J5-Ji">${button(19, 'lS', 'Back to Inbox')}</div>
-      <div class="G-Ni J-J5-Ji">${button(7, 'lR', 'Archive')}${button(9, 'nN', 'Report spam')}${button(10, 'nX', 'Delete')}</div>
-      <div class="G-Ni J-J5-Ji">${button(2, 'bvt', 'Mark as unread')}</div>
-    </div></div></div>`;
+    this.bar.innerHTML = `<div class="G-atb D E"><div class="iH bzn" gh="mtb"><div class="G-tF">${group([['19', 'lS', 'Back to Inbox']])}${ACTIONS}${MORE}</div></div></div>`;
     // These take the mouse going down and up on them; a click alone does nothing.
     for (const b of this.bar.querySelectorAll('[act]')) {
       let down = false;
