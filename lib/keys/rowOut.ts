@@ -431,7 +431,12 @@ export function onRowsOwedDone(fn: (() => void) | null) {
   owedDone = fn;
 }
 
-export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCursor = true, early: boolean | (() => boolean) = false) {
+/**
+ * moveCursor: true = Gmail's cursor is on the row and stays there until the row goes: we move it on once the row
+ * has faded. 'gmail' = Gmail moves it on by itself (the open email taken out: it goes on to the next one): keys
+ * wait for that as they do for ours, and we send it nothing. false = the cursor stays.
+ */
+export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCursor: boolean | 'gmail' = true, early: boolean | (() => boolean) = false) {
   installStyle();
   if (!early) {
     noteRowsOut([row]);
@@ -614,7 +619,9 @@ export function rowOut(row: HTMLElement, act: () => void, ticks = true, moveCurs
     const a = document.activeElement;
     const inList = onPage(a) || a === row || !!a?.closest('div[role="main"]');
     if (moveCursor && row.classList.contains('btb') && inList) {
-      stepCursor(below.length ? 1 : -1, 'active');
+      // (The open email: Gmail's own step is on its way, 140-200ms after it got the key. A j of ours on top of
+      // it went one email too far, live 2026-12-24.)
+      if (moveCursor !== 'gmail') stepCursor(below.length ? 1 : -1, 'active');
       // Gmail takes that j a moment later (15-40ms): a key in between found no
       // cursor and made one of its own, two rows on (e e e archived the 1st
       // and 3rd, live 2026-12-22, QA Q146). Keys wait until it lands.
@@ -669,11 +676,14 @@ function showIfKept(rows: HTMLElement[], t0 = performance.now(), last = rows.map
  * them ~0.9s and then they pop out and the rows below jump (QA Q20,
  * 2026-12-18). They slide out at once, as on e, and the rest close up.
  */
-/** keepCursor: leave Gmail's cursor where it is (with an email open, j there opens the next one). */
-export function rowsOut(rows: HTMLElement[], keepCursor = false) {
+/**
+ * keepCursor: leave Gmail's cursor where it is (with an email open, j there opens the next one).
+ * 'gmail', for one row: Gmail moves it on by itself, see rowOut.
+ */
+export function rowsOut(rows: HTMLElement[], keepCursor: boolean | 'gmail' = false) {
   rows = rows.filter((r) => r.isConnected && !isOut(r));
   const one = rows.length === 1 ? rows[0] : undefined;
-  if (one) return rowOut(one, () => {}, false, !keepCursor);
+  if (one) return rowOut(one, () => {}, false, keepCursor === 'gmail' ? 'gmail' : !keepCursor);
   if (!rows.length) return;
   installStyle();
   noteRowsOut(rows);

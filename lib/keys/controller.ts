@@ -591,37 +591,46 @@ function tickedOut(what: string) {
 }
 
 /**
- * e, d, # or [ ] on the email open in the split pane, in a bundle: Gmail
+ * e, d, #, m, ! or [ ] on the email open in the split pane, in a bundle: Gmail
  * shows the next email at once but keeps the archived row in the list
  * ~0.85s, then it pops out and the rows below jump (QA Q30, 2026-12-18).
  * It slides out now, as on e in the list. Returns whether it did.
+ * `stays`: the email stays open (a label taken off it): Gmail shows no other one.
  */
-function openRowOut(what: string, keepCursor = false): boolean {
+function openRowOut(what: string, stays = false): boolean {
   if (!splitPane() || !archiveRemovesRow() || inTrashOrSpam() || anyRowChecked()) return false;
   const row = openEmailRow();
   if (!row || isOut(row)) return false;
   /*
-   * Its key waits for a label still going on (afterLabel): Gmail's cursor stays on the row until Gmail
-   * has that key, and Gmail moves it on itself then. Moved on here meanwhile (a j, once the row had
-   * faded), Gmail took the j as soon as the label was on and went to the next email: the key that came
-   * right after it found the pane empty and did nothing, or found the next email in it. The email was
-   * not archived and its row came back 3.4s later (CI 2026-12-24, 5 of 10 with ten at once).
+   * Gmail's cursor is Gmail's to move here, never ours (rowsOut: 'gmail'). Whatever takes the open email
+   * out of the list, Gmail goes on to the next one by itself: its cursor leaves the row 140-200ms after it
+   * got the key, for the email after the one it took out (plain Gmail, live 2026-12-24). We also sent it a
+   * j once the row had faded (0.17s after the key), whenever its cursor was still on that row: at about the
+   * same moment.
+   * - A j Gmail acted on after its own step went one email further: the email was archived, and the pane
+   *   showed the one TWO below. The one right below was skipped, and the one that came up was marked read
+   *   unseen (live 2026-12-24: 1 of 2 and 1 of 6; the j went out on a plain e too). A j it acted on before
+   *   its own step did nothing: that step goes to the email after the archived one wherever the cursor is.
+   * - With the key waiting for a label still going on (afterLabel), the j reached Gmail before the key did.
+   *   Gmail went to the next email, and the key found the pane empty and did nothing, or was done on that
+   *   next email: Gmail does a key on whatever is open by then (live 2026-12-24, an e and a j sent together
+   *   archived the email below). The open email was not archived and its row came back 3.4s later (CI
+   *   2026-12-24, 5 of 10 with ten at once).
    */
-  const held = pickBeingDone();
   if (lastLeft(row)) {
     return moveOnFromOpen(row, () => {
       dbg(what, 'on the last open email → its row slides out, then the next bundle');
-      if (!keepCursor) keepForUndo();
-      rowsOut([row], keepCursor || held);
+      if (!stays) keepForUndo();
+      rowsOut([row], true);
     });
   }
   dbg(what, 'on the open email → its row slides out');
-  if (!keepCursor) {
+  if (!stays) {
     keepForUndo();
     noteArchiving();
     stepOffLeaving(row, what === ']' ? -1 : 1);
   }
-  rowsOut([row], keepCursor || held);
+  rowsOut([row], stays || 'gmail');
   /*
    * Gmail shows the next email in the pane. One it has to fetch (unread,
    * live) leaves the pane empty ~0.3-0.7s first, and read as "closed" the pane
@@ -629,7 +638,7 @@ function openRowOut(what: string, keepCursor = false): boolean {
    * list, and when the email came the list was 2000px off and the open row
    * out of sight (QA Q134, 2026-12-21). An email is on its way, as after a click.
    */
-  if (!keepCursor) notePick();
+  if (!stays) notePick();
   return true;
 }
 
