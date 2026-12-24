@@ -144,6 +144,33 @@ describe('z', () => {
     expect(w.core.rows()).toEqual(['t1', 't2', 't3', 't4', 't5']);
   });
 
+  it("pressed before Gmail's notice is up: Gmail's own Undo is asked for all the same, and nothing goes by id", () => {
+    const w = started(five());
+    const c = w.core.act(ARCHIVE)!;
+    const back = w.core.undo()!;
+    w.sched.drain();
+    // (Whether the Undo is on offer yet is for Gmail's side to know: it is waited for there.)
+    expect(made(w, 'undo')).toEqual([{ type: 'undo', cmd: back.id, of: c.id }]);
+    expect(made(w, 'act').map((x) => x.op)).toEqual([ARCHIVE]);
+    expect(back).toMatchObject({ state: 'done', tries: 1 });
+    expect(inboxOf(w)).toEqual(['t1', 't2', 't3', 't4', 't5']);
+    expect(w.runner.idle()).toBe(true);
+  });
+
+  it('no notice from Gmail for the change: its Undo is not to be had, and the change is taken back by id', () => {
+    const w = started(five(), { habits: { noNotice: 1 } });
+    const c = w.core.act(ARCHIVE)!;
+    w.sched.drain();
+    expect(c.state).toBe('done');
+    const back = w.core.undo()!;
+    w.sched.drain();
+    expect(made(w, 'undo')).toEqual([{ type: 'undo', cmd: back.id, of: c.id }]);
+    expect(made(w, 'act').map((x) => x.op)).toEqual([ARCHIVE, BACK]);
+    expect(w.gmail.did.map((d) => d.op.type)).toEqual(['archive', 'inbox']);
+    expect(inboxOf(w)).toEqual(['t1', 't2', 't3', 't4', 't5']);
+    expect(w.runner.idle()).toBe(true);
+  });
+
   it('an older action is taken back by id: Gmail Undo is only for its last one', () => {
     const w = started(five());
     w.core.act(ARCHIVE);

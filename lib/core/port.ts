@@ -47,8 +47,11 @@ export interface Port {
    */
   act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number): void;
   /**
-   * Press Gmail's own Undo to take back the command `of`. Answered as act
-   * is; 'refused' when Gmail's Undo is not surely for that command any more.
+   * Press Gmail's own Undo to take back the command `of`: at once where
+   * Gmail offers it for that command, else as soon as it does, for as long
+   * as Gmail's notice for that command may still be on its way. Answered as
+   * act is; 'refused' when Gmail's Undo is not surely for that command, or
+   * no longer.
    */
   undo(cmd: number, of: number): void;
   /**
@@ -71,7 +74,7 @@ export interface Port {
 export type PortEvent =
   | { type: 'told'; cmd: number }
   | { type: 'refused'; cmd: number }
-  /** `undo`: Gmail's notice for it is up and carries Gmail's own Undo. */
+  /** `undo`: Gmail's notice for it is up and carries Gmail's own Undo. (Said for whoever follows what Gmail does: the core does not go by it.) */
   | { type: 'acked'; cmd: number; undo: boolean }
   | { type: 'silent'; cmd: number }
   /**

@@ -1373,6 +1373,100 @@ describe('a change', () => {
     b.end();
   });
 
+  it("is taken back with Gmail's own Undo asked for before Gmail's notice is up: the offer is waited for, and pressed as soon as it has come", () => {
+    let waited = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const b = bare(box(3), { seed });
+      b.readAll();
+      act(b, 7, ARCHIVE, 2);
+      b.hears('told 7');
+      // z is pressed before Gmail has put its notice up, as often as not.
+      if (!undoLink(b.gmail)) waited++;
+      b.more();
+      b.gmail.cmd = 8;
+      b.engine.undo(8, 7);
+      b.sched.advance(HEARD_MS + 10);
+      const said = b.more();
+      expect(said, `seed ${seed}`).toContain('acked 7 with Undo');
+      expect(said.indexOf('told 8'), `seed ${seed}`).toBeGreaterThan(said.indexOf('acked 7 with Undo'));
+      expect(said, `seed ${seed}`).toContain('acked 8');
+      expect(said, `seed ${seed}`).not.toContain('refused 8');
+      expect(b.gmail.box.get(t(2))?.inbox, `seed ${seed}`).toBe(true);
+      expect(b.gmail.did.at(-1), `seed ${seed}`).toEqual({ cmd: 8, op: { type: 'inbox', from: 'archive' }, ids: [t(2)] });
+      b.end();
+    }
+    expect(waited).toBe(12);
+  });
+
+  it("is not waited for longer than Gmail's notice can take: where none comes for the change, the Undo is refused once that time is up", () => {
+    const b = bare(box(3), { quirks: { noNotice: 1 } });
+    b.readAll();
+    act(b, 7, ARCHIVE, 2);
+    b.hears('told 7');
+    b.more();
+    b.gmail.cmd = 8;
+    b.engine.undo(8, 7);
+    b.sched.advance(HEARD_MS - 300);
+    // The row left, which shows that Gmail archived it: but there is no Undo to press yet.
+    expect(b.more()).toEqual(['page whole: 3 1', 'gone: 2', 'acked 7']);
+    b.sched.advance(400);
+    expect(b.more()).toEqual(['refused 8']);
+    expect(b.gmail.box.get(t(2))?.inbox).toBe(false);
+    expect(b.gmail.did).toHaveLength(1);
+    b.end();
+  });
+
+  it("says where the user takes Gmail while its Undo is waited for: an email left with Gmail's own Back is told as left then, not when the wait is over", () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const b = bare(box(4), { seed, quirks: { noNotice: 1 } });
+      b.readAll();
+      act(b, 7, ARCHIVE, 2);
+      b.hears('told 7');
+      b.engine.open(t(1));
+      b.hears('answer opened 1');
+      b.more();
+      b.gmail.cmd = 8;
+      b.engine.undo(8, 7);
+      b.sched.advance(200);
+      b.gmail.back();
+      b.sched.advance(600);
+      // No notice has come, and the time for one is not up: the Undo is still waited for.
+      expect(b.more(), `seed ${seed}`).toEqual(['left']);
+      b.hears('refused 8');
+      b.end();
+    }
+  });
+
+  it("is not taken back with an Undo that came on offer while two changes waited for theirs: there is no telling whose it is", () => {
+    // (Until Gmail offers one more: that one is the later change's.)
+    let refused = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const b = bare(box(4), { seed });
+      b.readAll();
+      act(b, 7, ARCHIVE, 2);
+      b.hears('told 7');
+      act(b, 8, ARCHIVE, 3);
+      b.hears('told 8');
+      b.more();
+      b.gmail.cmd = 9;
+      b.engine.undo(9, 8);
+      b.sched.advance(HEARD_MS + 10);
+      const said = b.more();
+      if (said.includes('refused 9')) {
+        refused++;
+        expect(b.gmail.box.get(t(3))?.inbox, `seed ${seed}`).toBe(false);
+      } else {
+        // Two offers came, one after the other: the second is for the second change, and only that one is taken back.
+        expect(said, `seed ${seed}`).toContain('acked 8 with Undo');
+        expect(b.gmail.box.get(t(3))?.inbox, `seed ${seed}`).toBe(true);
+      }
+      expect(b.gmail.box.get(t(2))?.inbox, `seed ${seed}`).toBe(false);
+      b.end();
+    }
+    expect(refused).toBeGreaterThan(0);
+    expect(refused).toBeLessThan(12);
+  });
+
   it("is not taken back with Gmail's Undo once Gmail was told something else: that Undo is for the last thing it was told", () => {
     const b = bare(box(4));
     b.readAll();
@@ -1639,7 +1733,6 @@ describe('a change', () => {
       expect(w.core.view.cursor).toBe(t(2));
       w.sched.advance(HEARD_MS);
       expect(c.state, `seed ${seed}`).toBe('done');
-      expect(c.heard, `seed ${seed}`).toBe(true);
       expect(w.gmail.box.get(t(3))?.inbox).toBe(false);
       const back = w.core.undo()!;
       expect(w.core.rows(), `seed ${seed}`).toEqual([t(4), t(3), t(2), t(1)]);

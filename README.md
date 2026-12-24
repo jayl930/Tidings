@@ -151,8 +151,9 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
 - `lib/screen/` — the screen of the new structure: our own
   list in front of Gmail's column (`list.ts`), the panel and the header around
   it (`around.ts`), what is on show at any moment (`stage.ts`) and the keys
-  (`keys.ts`). It is drawn from the core in one go whenever something changed,
-  and knows none of Gmail's markup.
+  (`keys.ts`: moving, opening, and for now four that change the one
+  conversation under them: `e`, `z`, Shift+I, Shift+U). It is drawn from the
+  core in one go whenever something changed, and knows none of Gmail's markup.
 - `lib/app/` — the new structure put together (`app.ts`: core, engine, screen,
   and when Gmail's list is brought up to date by itself; `boot.ts`: its first
   moment in a tab; `outside.ts`: what it hears of the tab; `stored.ts`: what

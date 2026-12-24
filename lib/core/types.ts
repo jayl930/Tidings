@@ -89,8 +89,6 @@ export interface Command {
   tries: number;
   /** Gmail was told on the last try. */
   told: boolean;
-  /** Gmail's notice for it came up, the one that carries Gmail's own Undo. */
-  heard: boolean;
   /** The conversations Gmail was last told about: those of `ids` the change still had to change. */
   asked: ThreadId[];
   /** The command this one takes back. */

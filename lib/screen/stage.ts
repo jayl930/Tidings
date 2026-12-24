@@ -21,6 +21,11 @@
  *   With no email up it has an empty pane beside it, as in Gmail, or the
  *   whole width and rows on one line when the user set it so (the setting
  *   the structure in use has for it, on unless turned off).
+ * - Between two emails our list stays as it stood beside the first, with
+ *   an empty pane where the next one comes up: Gmail leaves its reader by
+ *   itself when the email in it is archived, and the next one takes a
+ *   moment. The rows do not go wide and narrow again for that moment, and
+ *   the panel stays folded.
  * - The panel of bundles stands at the left of all of it, once it is
  *   known how the user laid the screen out: beside our list, beside an
  *   email, beside a view of Gmail's own. Folded to its rail when the user
@@ -87,6 +92,12 @@ export class Stage {
   private night = false;
   /** The panel stands folded to its rail. */
   private folded = false;
+  /**
+   * Our list stands in the place it keeps between two emails: an email is
+   * being read, our list stood beside one, and Gmail's reader shows none
+   * the user went to.
+   */
+  private between = false;
 
   /** `onFrame`: our list's frame is on the page (again): the rows go in its body. */
   constructor(
@@ -113,6 +124,10 @@ export class Stage {
       this.build(places.host, home);
       this.share(home);
     }
+    // Our list stood beside an email at the last look, or in the place it keeps between two.
+    const stood = stageOf(this.doc);
+    const was = stood === 'read-split' || (stood === 'list-split' && this.between);
+    this.between = false;
     if (g.broken || !g.atHome()) return 'native';
     // Gmail is not there yet, or how the user laid the screen out is not known yet: nothing of ours is on show.
     if (!places || !home || !this.look.known()) return 'boot';
@@ -120,8 +135,10 @@ export class Stage {
     if (!this.frame || !this.core.rows(INBOX).length) return 'native';
     const up = g.showing();
     const reading = up !== null && this.trail.has(up);
-    if (this.split) return reading ? 'read-split' : this.look.hidePane() ? 'list' : 'list-split';
-    return reading ? 'read' : 'list';
+    if (!this.split) return reading ? 'read' : 'list';
+    if (reading) return 'read-split';
+    this.between = open !== null && was;
+    return this.between || !this.look.hidePane() ? 'list-split' : 'list';
   }
 
   private build(host: HTMLElement, home: HTMLElement): void {
@@ -193,7 +210,7 @@ export class Stage {
   private side(mode: Mode): void {
     const look = this.look.panel();
     const there = !this.gmail.broken && this.look.known() && (mode !== 'boot' || this.paneled);
-    this.folded = look.collapsed || (look.autoCollapse && mode === 'read-split');
+    this.folded = look.collapsed || (look.autoCollapse && (mode === 'read-split' || this.between));
     if (there) {
       this.paneled = true;
       if (look.width !== this.wide) {
@@ -212,6 +229,11 @@ export class Stage {
   /** The panel stands folded to its rail. */
   get rail(): boolean {
     return this.folded;
+  }
+
+  /** Gmail is in its split layout: our list stands beside the email being read. */
+  get sideBySide(): boolean {
+    return this.split;
   }
 
   /** Gmail is in a dark theme, going by the card its lists stand on. */

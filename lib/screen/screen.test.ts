@@ -119,17 +119,19 @@ function layout(w: AppWorld): { at(n: number): number | null; scrolled(): number
  * under the cursor. Returns whether Gmail got to hear any of it: the key
  * going down, what it types, or its going up.
  */
-function key(w: AppWorld, k: string, more: { code?: string; ctrlKey?: boolean; on?: Element } = {}): boolean {
+function key(w: AppWorld, k: string, more: { code?: string; ctrlKey?: boolean; shiftKey?: boolean; on?: Element; held?: number } = {}): boolean {
   const win = doc(w).defaultView!;
   const code = more.code ?? (k.length === 1 && /[a-z]/i.test(k) ? 'Key' + k.toUpperCase() : k);
-  const types = ['keydown', 'keypress', 'keyup'];
+  // (Held down, the key goes down again and again before it goes up.)
+  const types = ['keydown', 'keypress', ...Array.from({ length: more.held ?? 0 }, () => ['keydown', 'keypress']).flat(), 'keyup'];
   const heard: string[] = [];
   const gmail = (e: Event) => heard.push(e.type);
-  for (const type of types) doc(w).body.addEventListener(type, gmail);
-  for (const type of types) {
-    (more.on ?? doc(w).body).dispatchEvent(new win.KeyboardEvent(type, { key: k, code, ctrlKey: !!more.ctrlKey, bubbles: true, cancelable: true }) as unknown as Event);
-  }
-  for (const type of types) doc(w).body.removeEventListener(type, gmail);
+  for (const type of new Set(types)) doc(w).body.addEventListener(type, gmail);
+  types.forEach((type, i) => {
+    const init = { key: k, code, ctrlKey: !!more.ctrlKey, shiftKey: !!more.shiftKey, repeat: i > 1 && type !== 'keyup', bubbles: true, cancelable: true };
+    (more.on ?? doc(w).body).dispatchEvent(new win.KeyboardEvent(type, init) as unknown as Event);
+  });
+  for (const type of new Set(types)) doc(w).body.removeEventListener(type, gmail);
   // All of a key is taken, or none of it.
   expect([0, types.length], `${k}: Gmail heard ${heard.join(', ')}`).toContain(heard.length);
   return heard.length > 0;
@@ -1476,7 +1478,7 @@ describe('the keys', () => {
 
   it('that Gmail\'s list would act on stop at our list: Gmail\'s own list is not on show', () => {
     const w = up(box(3));
-    for (const k of ['e', '#', 'x', 'z', 'm', '!', 's', 'g', 'I', '*', 'Delete', 'Backspace', 'Escape']) expect(key(w, k), k).toBe(false);
+    for (const k of ['#', 'x', 'z', 'm', '!', 's', 'g', 'I', '*', 'Delete', 'Backspace', 'Escape']) expect(key(w, k), k).toBe(false);
     // Nothing changed for it.
     expect(shown(w)).toBe('3 2 1');
     expect(w.app.runner.idle()).toBe(true);
@@ -1514,7 +1516,7 @@ describe('the keys', () => {
     expect(key(w, 'o')).toBe(false);
     expect(w.app.core.view.open).toBe(t(3));
     // Gmail's reader is not up yet: what it would do with a key, it would do to something else.
-    expect(key(w, 'e')).toBe(false);
+    expect(key(w, 'r')).toBe(false);
     expect(key(w, '#')).toBe(false);
     expect(key(w, 'j')).toBe(false);
     expect(w.app.core.view.open).toBe(t(2));
@@ -1539,14 +1541,15 @@ describe('the keys', () => {
     }
   });
 
-  it('with the email up: u, Esc and the left arrow close it, j and k go to the next, and the rest is Gmail\'s', () => {
+  it('with the email up: u, Esc and the left arrow close it, j and k go to the next, and what is about the email on show is Gmail\'s', () => {
     const w = up(box(3));
     key(w, 'Enter');
     w.sched.advance(3000);
     expect(stage(w)).toBe('read');
     // The email on show is the one a key of Gmail's acts on.
-    expect(key(w, 'e')).toBe(true);
+    expect(key(w, '#')).toBe(true);
     expect(key(w, 'r')).toBe(true);
+    expect(key(w, 'R', { shiftKey: true })).toBe(true);
     // The arrows scroll the email.
     expect(key(w, 'ArrowDown')).toBe(true);
     expect(key(w, 'j')).toBe(false);
@@ -1573,14 +1576,14 @@ describe('the keys, on the way from one email to the next', () => {
     expect(key(w, 'j')).toBe(false);
     expect(stage(w)).toBe('read');
     expect(w.gmail.opened).toBe(t(4));
-    expect(key(w, 'e')).toBe(false);
+    expect(key(w, '#')).toBe(false);
     expect(key(w, 'r')).toBe(false);
     // With the email up alone the arrows are not for our list, which is not on show.
     expect(key(w, 'ArrowDown')).toBe(false);
     expect(w.app.core.view.open).toBe(t(3));
     w.sched.advance(5000);
     expect(w.gmail.opened).toBe(t(3));
-    expect(key(w, 'e')).toBe(true);
+    expect(key(w, '#')).toBe(true);
     expect(key(w, 'ArrowDown')).toBe(true);
     w.dispose();
   });
@@ -1594,11 +1597,11 @@ describe('the keys, on the way from one email to the next', () => {
     expect(w.app.core.view.open).toBe(t(4));
     expect(w.gmail.opened).toBe(t(4));
     expect(stage(w)).toBe('read');
-    expect(key(w, 'e')).toBe(false);
+    expect(key(w, '#')).toBe(false);
     w.sched.advance(5000);
     expect(w.gmail.opened).toBe(t(4));
     expect(stage(w)).toBe('read');
-    expect(key(w, 'e')).toBe(true);
+    expect(key(w, '#')).toBe(true);
     w.dispose();
   });
 
@@ -1609,10 +1612,10 @@ describe('the keys, on the way from one email to the next', () => {
     key(w, 'j');
     w.sched.advance(5000);
     expect(w.gmail.opened).toBe(t(3));
-    expect(key(w, 'e')).toBe(true);
+    expect(key(w, '#')).toBe(true);
     // Gmail's reader has the one before in it again, and nobody was told yet.
     doc(w).querySelector('div[role="main"] h2.hP')!.setAttribute('data-thread-perm-id', t(4));
-    expect(key(w, 'e')).toBe(false);
+    expect(key(w, '#')).toBe(false);
     expect(key(w, 'r')).toBe(false);
     w.dispose();
   });
@@ -1624,11 +1627,498 @@ describe('the keys, on the way from one email to the next', () => {
     expect(key(w, 'ArrowDown')).toBe(false);
     expect(key(w, 'ArrowDown')).toBe(false);
     expect(w.app.core.view.open).toBe(t(2));
-    expect(key(w, 'e')).toBe(false);
+    expect(key(w, '#')).toBe(false);
     w.sched.advance(5000);
     expect(w.gmail.opened).toBe(t(2));
     expect(stage(w)).toBe('read-split');
-    expect(key(w, 'e')).toBe(true);
+    expect(key(w, '#')).toBe(true);
+    w.dispose();
+  });
+});
+
+/** The conversations Gmail's mailbox no longer has in the inbox, by their numbers. */
+const archived = (w: AppWorld): string => [...w.gmail.box.values()].filter((f) => !f.inbox).map((f) => num(f.id)).sort().join(' ');
+/** The changes Gmail made, in order: what, and to which conversations. */
+const did = (w: AppWorld): string => w.gmail.did.map((d) => `${d.op.type}${'on' in d.op ? (d.op.on ? ' on' : ' off') : ''} ${d.ids.map(num).join(' ')}`).join(', ');
+
+describe('the keys that change mail', () => {
+  it("e archives the cursor's row: it leaves our list at once, the cursor is on the row below, and Gmail is told with its own button", () => {
+    const w = up(box(4));
+    key(w, 'j');
+    expect(key(w, 'e')).toBe(false);
+    expect(shown(w)).toBe('4 2 1');
+    expect(cursorAt(w)).toBe('2');
+    w.sched.advance(3000);
+    expect(archived(w)).toBe('3');
+    expect(did(w)).toBe('archive 3');
+    expect(shown(w)).toBe('4 2 1');
+    expect(cursorAt(w)).toBe('2');
+    expect(w.app.runner.idle()).toBe(true);
+    w.dispose();
+  });
+
+  it("z takes the last change back: the row is back where it was with the cursor on it, by Gmail's own Undo", () => {
+    const w = up(box(4));
+    key(w, 'j');
+    key(w, 'e');
+    w.sched.advance(3000);
+    expect(key(w, 'z')).toBe(false);
+    expect(shown(w)).toBe('4 3 2 1');
+    expect(cursorAt(w)).toBe('3');
+    w.sched.advance(3000);
+    expect(archived(w)).toBe('');
+    expect(did(w)).toBe('archive 3, inbox 3');
+    expect(doc(w).querySelector('.b8.UC .vh')?.textContent).toBe('Action undone.');
+    expect(shown(w)).toBe('4 3 2 1');
+    expect(w.app.runner.idle()).toBe(true);
+    // Nothing more to take back: the key stops at our list, as every key does that Gmail's list would act on.
+    expect(key(w, 'z')).toBe(false);
+    w.sched.advance(3000);
+    expect(did(w)).toBe('archive 3, inbox 3');
+    w.dispose();
+  });
+
+  it('z for mail that was deleted for good meanwhile: Gmail says the change is taken back, and the row leaves again when the inbox is next read', () => {
+    const w = up(box(4));
+    key(w, 'j');
+    key(w, 'e');
+    w.sched.advance(3000);
+    // (Somewhere else, within the seconds Gmail offers its Undo.)
+    w.gmail.vanish(t(3));
+    key(w, 'z');
+    expect(shown(w)).toBe('4 3 2 1');
+    w.sched.advance(3000);
+    // Gmail's Undo had nothing to bring back, and its notice says nothing of that.
+    expect(did(w)).toBe('archive 3, inbox ');
+    expect(doc(w).querySelector('.b8.UC .vh')?.textContent).toBe('Action undone.');
+    expect(w.app.runner.idle()).toBe(true);
+    expect(shown(w)).toBe('4 3 2 1');
+    // The row stands until Gmail's list is read anew: from then on the mail shows as Gmail has it.
+    w.sched.advance(120_000);
+    expect(shown(w)).toBe('4 2 1');
+    expect(cursorAt(w)).toBe('2');
+    expect(w.app.core.failures()).toEqual([]);
+    w.dispose();
+  });
+
+  it('a change Gmail makes without a sign, to mail that left the inbox by another hand at that moment, cannot be looked at yet: it is given up, and the user is told', () => {
+    // (Until the engine can look at a conversation by itself: then it is found done.)
+    const w = up(box(4), { quirks: { noNotice: 1 } });
+    key(w, 'j');
+    // Archived somewhere else: Gmail's list in this tab still has the row.
+    w.gmail.elsewhere(t(3), { type: 'archive' });
+    key(w, 'I', { shiftKey: true });
+    w.sched.advance(30_000);
+    expect(did(w)).toBe('read on 3');
+    expect(shown(w)).toBe('4 2 1');
+    expect(w.app.core.failures().map((c) => c.op)).toEqual([{ type: 'read', on: true }]);
+    expect(w.app.runner.idle()).toBe(true);
+    w.dispose();
+  });
+
+  it('z on such a change is told to Gmail all the same: it is not called done on the strength of the row as it was last seen', () => {
+    const w = up(box(4), { quirks: { noNotice: 1 } });
+    key(w, 'j');
+    w.gmail.elsewhere(t(3), { type: 'archive' });
+    key(w, 'I', { shiftKey: true });
+    // Gmail has said nothing, and the row is gone from its list.
+    w.sched.advance(4500);
+    expect(shown(w)).toBe('4 2 1');
+    expect(key(w, 'z')).toBe(false);
+    w.sched.advance(30_000);
+    // Gmail did mark it read, and cannot be told to take that back for mail that is not on its page (yet): the user is told.
+    expect(w.gmail.box.get(t(3))!.unread).toBe(false);
+    expect(w.app.core.failures().map((c) => c.op)).toEqual([{ type: 'read', on: false }]);
+    expect(w.app.runner.idle()).toBe(true);
+    w.dispose();
+  });
+
+  it("z at any moment after the key brings the mail back with one press of Gmail's own Undo: before Gmail's notice is up, the Undo is waited for", () => {
+    for (const ms of [0, 20, 50, 100, 200, 300, 500, 700, 1000, 1500, 2500]) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const at = `z ${ms}ms after e, seed ${seed}`;
+        const w = up(box(4), { seed });
+        key(w, 'j');
+        key(w, 'e');
+        w.sched.advance(ms);
+        expect(key(w, 'z'), at).toBe(false);
+        expect(shown(w), at).toBe('4 3 2 1');
+        expect(cursorAt(w), at).toBe('3');
+        w.sched.advance(20_000);
+        expect(archived(w), at).toBe('');
+        expect(did(w), at).toBe('archive 3, inbox 3');
+        expect(shown(w), at).toBe('4 3 2 1');
+        // Gmail was told once for each: nothing was tried a second time, and nothing is left to tell the user.
+        expect([1, 2].map((id) => w.app.core.commands.get(id)!).map((c) => `${c.state} ${c.tries}`), at).toEqual(['done 1', 'done 1']);
+        expect(w.app.core.failures(), at).toEqual([]);
+        expect(w.app.runner.idle(), at).toBe(true);
+        w.dispose();
+      }
+    }
+  });
+
+  it('z at any moment after e on the email that is up: the mail is back in our list, and what is on show stays as e left it', () => {
+    for (const split of [false, true]) {
+      for (const ms of [0, 50, 150, 300, 600, 1000, 2000]) {
+        for (let seed = 1; seed <= 6; seed++) {
+          const at = `${split ? 'beside our list' : 'alone'}, z ${ms}ms after e, seed ${seed}`;
+          const w = up(box(4), { seed, split });
+          key(w, 'j');
+          key(w, 'Enter');
+          w.sched.advance(3000);
+          key(w, 'e');
+          w.sched.advance(ms);
+          expect(key(w, 'z'), at).toBe(false);
+          expect(shown(w), at).toBe('4 3 2 1');
+          // Alone, our list is back, and the cursor goes to the mail that came back. Beside our list the next email is
+          // being read, and goes on being read.
+          expect([cursorAt(w), num(w.app.core.view.open)], at).toEqual(split ? ['2', '2'] : ['3', '']);
+          const seen = stages(w, 20_000);
+          if (split) expect([seen.filter((x) => x !== 'read-split' && x !== 'list-split'), seen[seen.length - 1]], at).toEqual([[], 'read-split']);
+          else expect(seen, at).toEqual(['list']);
+          expect(archived(w), at).toBe('');
+          expect(did(w), at).toBe('archive 3, inbox 3');
+          expect(shown(w), at).toBe('4 3 2 1');
+          expect(num(w.gmail.opened), at).toBe(split ? '2' : '');
+          expect([1, 2].map((id) => w.app.core.commands.get(id)!).map((c) => `${c.state} ${c.tries}`), at).toEqual(['done 1', 'done 1']);
+          expect(w.app.core.failures(), at).toEqual([]);
+          expect(w.app.runner.idle(), at).toBe(true);
+          w.dispose();
+        }
+      }
+    }
+  });
+
+  it('a burst of e archives one conversation a press, however fast the presses come', () => {
+    for (const gap of [0, 50, 150, 300, 600]) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const at = `${gap}ms between the presses, seed ${seed}`;
+        const w = up(box(6), { seed });
+        for (let i = 0; i < 3; i++) {
+          expect(key(w, 'e'), at).toBe(false);
+          w.sched.advance(gap);
+        }
+        expect(shown(w), at).toBe('3 2 1');
+        expect(cursorAt(w), at).toBe('3');
+        w.sched.advance(20_000);
+        expect(archived(w), at).toBe('4 5 6');
+        expect(shown(w), at).toBe('3 2 1');
+        expect(cursorAt(w), at).toBe('3');
+        expect(w.app.core.failures(), at).toEqual([]);
+        expect(w.app.runner.idle(), at).toBe(true);
+        w.dispose();
+      }
+    }
+  });
+
+  // For now a change is taken back with Gmail's own Undo only (the way by id is not built). Two changes told within
+  // a moment get one notice between them in the worst case, and whose it is cannot be told: its Undo is left alone.
+  it("z after two e in a row brings the later mail back where Gmail's Undo is surely for it; where it is not, no other mail is touched, the mail stays archived and the user is told", () => {
+    const ended = { back: 0, told: 0 };
+    for (const gap of [0, 150, 400, 1000, 2500]) {
+      for (const wait of [0, 300, 1000]) {
+        for (let seed = 1; seed <= 6; seed++) {
+          const at = `e, ${gap}ms, e, ${wait}ms, z, seed ${seed}`;
+          const w = up(box(6), { seed });
+          key(w, 'e');
+          w.sched.advance(gap);
+          key(w, 'e');
+          w.sched.advance(wait);
+          expect(key(w, 'z'), at).toBe(false);
+          expect(shown(w), at).toBe('5 4 3 2 1');
+          w.sched.advance(20_000);
+          const failures = w.app.core.failures().map((c) => c.op);
+          if (failures.length) {
+            ended.told++;
+            // Gmail had answered the first before the second was told: then its notice is the second's for sure.
+            expect(gap, at).toBeLessThan(2500);
+            expect(failures, at).toEqual([{ type: 'inbox', from: 'archive' }]);
+            expect(archived(w), at).toBe('5 6');
+            expect(shown(w), at).toBe('4 3 2 1');
+          } else {
+            ended.back++;
+            expect(archived(w), at).toBe('6');
+            expect(shown(w), at).toBe('5 4 3 2 1');
+            expect(cursorAt(w), at).toBe('5');
+          }
+          expect(w.app.runner.idle(), at).toBe(true);
+          w.dispose();
+        }
+      }
+    }
+    expect(ended.back).toBeGreaterThan(30);
+    expect(ended.told).toBeGreaterThan(10);
+  });
+
+  it('e on the email that is up beside our list, and e again at any moment: one email each, and the one after them comes up', () => {
+    for (const gap of [0, 100, 300, 700, 1500, 3000]) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const at = `${gap}ms between the presses, seed ${seed}`;
+        const w = up(box(6), { seed, split: true });
+        key(w, 'Enter');
+        w.sched.advance(3000);
+        expect(key(w, 'e'), at).toBe(false);
+        w.sched.advance(gap);
+        expect(key(w, 'e'), at).toBe(false);
+        expect(shown(w), at).toBe('4 3 2 1');
+        expect(cursorAt(w), at).toBe('4');
+        w.sched.advance(20_000);
+        expect(archived(w), at).toBe('5 6');
+        expect(shown(w), at).toBe('4 3 2 1');
+        expect(num(w.gmail.opened), at).toBe('4');
+        expect(stage(w), at).toBe('read-split');
+        expect(w.app.core.failures(), at).toEqual([]);
+        expect(w.app.runner.idle(), at).toBe(true);
+        w.dispose();
+      }
+    }
+  });
+
+  it('e on the email that is up alone, Enter on the next and e again, at any pace: one email each, and the list is back', () => {
+    for (const gap of [0, 100, 300, 700, 1500]) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const at = `${gap}ms between the presses, seed ${seed}`;
+        const w = up(box(6), { seed });
+        key(w, 'Enter');
+        w.sched.advance(3000);
+        expect(key(w, 'e'), at).toBe(false);
+        w.sched.advance(gap);
+        key(w, 'Enter');
+        w.sched.advance(gap);
+        expect(key(w, 'e'), at).toBe(false);
+        expect(shown(w), at).toBe('4 3 2 1');
+        w.sched.advance(20_000);
+        expect(archived(w), at).toBe('5 6');
+        expect(shown(w), at).toBe('4 3 2 1');
+        expect(cursorAt(w), at).toBe('4');
+        expect(num(w.gmail.opened), at).toBe('');
+        expect(stage(w), at).toBe('list');
+        expect(w.app.core.failures(), at).toEqual([]);
+        expect(w.app.runner.idle(), at).toBe(true);
+        w.dispose();
+      }
+    }
+  });
+
+  it("Shift+I marks the cursor's row as read and Shift+U as unread, and a letter with Shift never moves the cursor", () => {
+    const w = up(box(3));
+    expect(key(w, 'I', { shiftKey: true })).toBe(false);
+    expect(ours(w)[0]!.classList.contains('zE')).toBe(false);
+    w.sched.advance(3000);
+    expect(w.gmail.box.get(t(3))!.unread).toBe(false);
+    expect(key(w, 'U', { shiftKey: true })).toBe(false);
+    expect(ours(w)[0]!.classList.contains('zE')).toBe(true);
+    w.sched.advance(3000);
+    expect(w.gmail.box.get(t(3))!.unread).toBe(true);
+    expect(did(w)).toBe('read on 3, read off 3');
+    // With Caps Lock on the letter comes the other way round.
+    expect(key(w, 'i', { shiftKey: true })).toBe(false);
+    expect(ours(w)[0]!.classList.contains('zE')).toBe(false);
+    for (const k of ['J', 'K', 'O', 'E', 'Z']) expect(key(w, k, { shiftKey: true }), k).toBe(false);
+    expect(cursorAt(w)).toBe('3');
+    expect(w.app.core.view.open).toBeNull();
+    expect(shown(w)).toBe('3 2 1');
+    // The one that has nothing to do with a list goes on to Gmail: a new window to write in.
+    expect(key(w, 'C', { shiftKey: true })).toBe(true);
+    w.dispose();
+  });
+
+  it('change mail once, however long the key is held down', () => {
+    const w = up(box(5));
+    expect(key(w, 'e', { held: 6 })).toBe(false);
+    expect(shown(w)).toBe('4 3 2 1');
+    w.sched.advance(3000);
+    expect(archived(w)).toBe('5');
+    key(w, 'e');
+    w.sched.advance(3000);
+    expect(archived(w)).toBe('4 5');
+    // One z, held: one change is taken back.
+    expect(key(w, 'z', { held: 6 })).toBe(false);
+    expect(shown(w)).toBe('4 3 2 1');
+    w.sched.advance(3000);
+    expect(archived(w)).toBe('5');
+    expect(shown(w)).toBe('4 3 2 1');
+    expect(key(w, 'U', { shiftKey: true, held: 3 })).toBe(false);
+    w.sched.advance(3000);
+    expect(did(w)).toBe('archive 5, archive 4, inbox 4');
+    w.dispose();
+  });
+
+  it("act on the ticked row rather than the cursor's", () => {
+    const w = up(box(4));
+    click(w, ours(w)[2]!.querySelector('.oZ-jc')!);
+    expect(cursorAt(w)).toBe('4');
+    key(w, 'e');
+    expect(shown(w)).toBe('4 3 1');
+    expect(cursorAt(w)).toBe('4');
+    expect(w.app.core.view.picked).toEqual([]);
+    w.sched.advance(3000);
+    expect(archived(w)).toBe('2');
+    w.dispose();
+  });
+
+  it('do nothing with the keys in the panel, where they are about bundles: only z takes a change back there', () => {
+    const w = up(box(3));
+    key(w, 'e');
+    w.sched.advance(3000);
+    key(w, 'ArrowLeft');
+    expect(w.app.core.view.zone).toBe('panel');
+    expect(key(w, 'e')).toBe(false);
+    expect(key(w, 'I', { shiftKey: true })).toBe(false);
+    expect(key(w, 'U', { shiftKey: true })).toBe(false);
+    w.sched.advance(3000);
+    expect(did(w)).toBe('archive 3');
+    expect(key(w, 'z')).toBe(false);
+    w.sched.advance(3000);
+    expect(archived(w)).toBe('');
+    expect(shown(w)).toBe('3 2 1');
+    expect(w.app.core.view.zone).toBe('panel');
+    w.dispose();
+  });
+
+  it('with an email up alone: e archives it and the list is back at once, the cursor on the row below, and Gmail never hears the key', () => {
+    const w = up(box(4));
+    key(w, 'j');
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect(stage(w)).toBe('read');
+    expect(key(w, 'e')).toBe(false);
+    expect(stage(w)).toBe('list');
+    expect(shown(w)).toBe('4 2 1');
+    expect(cursorAt(w)).toBe('2');
+    expect(w.app.core.view.open).toBeNull();
+    // Nothing else comes on show while Gmail does it and leaves its reader.
+    expect(stages(w, 4000)).toEqual(['list']);
+    expect(archived(w)).toBe('3');
+    expect(w.gmail.opened).toBeNull();
+    expect(w.app.runner.idle()).toBe(true);
+    // z brings it back to the list, not up again.
+    key(w, 'z');
+    expect(shown(w)).toBe('4 3 2 1');
+    expect(cursorAt(w)).toBe('3');
+    expect(stages(w, 4000)).toEqual(['list']);
+    expect(archived(w)).toBe('');
+    w.dispose();
+  });
+
+  it('with our list beside the email: e archives it and the next one comes up, and our list keeps its shape and the panel its fold meanwhile', () => {
+    // (With the whole width for our list while no email is up, as it is unless the user set it otherwise, and with the empty pane kept.)
+    for (const hideEmptyPane of [true, false]) {
+      const say = hideEmptyPane ? 'no empty pane' : 'the empty pane kept';
+      const w = up(box(4), { split: true, prefs: { hideEmptyPane } });
+      const sight = (): string => `${stage(w)} ${narrow(w) ? 'narrow' : 'on one line'} ${side(w)}`;
+      key(w, 'j');
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect(sight(), say).toBe('read-split narrow rail');
+      expect(key(w, 'e'), say).toBe(false);
+      expect(shown(w), say).toBe('4 2 1');
+      expect(cursorAt(w), say).toBe('2');
+      expect(w.app.core.view.open, say).toBe(t(2));
+      // Gmail leaves its reader by itself when the email in it is archived, and the next one takes a moment: the
+      // archived one stays up beside our list for as long as Gmail has it up, then an empty pane, then the next.
+      const seen: string[] = [];
+      for (let ms = 0; ms <= 4000; ms += 10) {
+        if (seen[seen.length - 1] !== sight()) seen.push(sight());
+        w.sched.advance(10);
+      }
+      expect(seen, say).toEqual(['read-split narrow rail', 'list-split narrow rail', 'read-split narrow rail']);
+      expect(w.gmail.opened, say).toBe(t(2));
+      expect(archived(w), say).toBe('3');
+      expect(w.app.runner.idle(), say).toBe(true);
+      // Closed, the panel is wide again, and our list has the whole width where no empty pane is kept.
+      key(w, 'Escape');
+      expect(sight(), say).toBe(hideEmptyPane ? 'list on one line wide' : 'list-split narrow wide');
+      // An email asked for from there comes up as ever: nothing folds or changes its shape before it is up.
+      key(w, 'Enter');
+      expect(sight(), say).toBe(hideEmptyPane ? 'list on one line wide' : 'list-split narrow wide');
+      w.sched.advance(3000);
+      expect(sight(), say).toBe('read-split narrow rail');
+      w.dispose();
+    }
+  });
+
+  it("does not keep the place between two emails for a view of Gmail's own: the panel has its width back when the user goes elsewhere at that moment", () => {
+    const w = up(box(4), { split: true });
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    key(w, 'e');
+    // Gmail has left its reader, and the next email is not up yet.
+    for (let ms = 0; ms < 4000 && stage(w) !== 'list-split'; ms += 10) w.sched.advance(10);
+    expect([stage(w), side(w), w.gmail.opened === w.app.core.view.open]).toEqual(['list-split', 'rail', false]);
+    w.gmail.visit('sent');
+    w.sched.advance(3000);
+    expect([stage(w), side(w)]).toEqual(['native', 'wide']);
+    w.dispose();
+  });
+
+  it('with our list beside the email and the last row archived: the one above comes up; with nothing left of the bundle the next bundle is on screen and no email is up', () => {
+    const w = up([m(3, { labels: ['A'] }), m(2, { labels: ['A'] }), m(1)], { split: true });
+    click(w, bundleRow(w, 'label:A'));
+    key(w, 'j');
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect(w.gmail.opened).toBe(t(2));
+    key(w, 'e');
+    expect(w.app.core.view.open).toBe(t(3));
+    w.sched.advance(4000);
+    expect([stage(w), w.gmail.opened]).toEqual(['read-split', t(3)]);
+    key(w, 'e');
+    expect(w.app.core.view.open).toBeNull();
+    expect(stage(w)).toBe('list');
+    expect(shown(w)).toBe('1');
+    expect(stages(w, 4000)).toEqual(['list']);
+    expect(archived(w)).toBe('2 3');
+    expect(w.gmail.opened).toBeNull();
+    w.dispose();
+  });
+
+  it('Shift+U on the email being read closes it and marks it unread, in either layout', () => {
+    for (const split of [false, true]) {
+      const w = up(box(3), { split });
+      key(w, 'Enter');
+      // (Gmail marks the email it shows as read by itself, at once or some seconds later.)
+      w.sched.advance(6000);
+      expect(w.gmail.box.get(t(3))!.unread, String(split)).toBe(false);
+      expect(key(w, 'U', { shiftKey: true }), String(split)).toBe(false);
+      expect(w.app.core.view.open, String(split)).toBeNull();
+      expect(stage(w), String(split)).toBe('list');
+      expect(ours(w)[0]!.classList.contains('zE'), String(split)).toBe(true);
+      expect(stages(w, 4000), String(split)).toEqual(['list']);
+      expect(w.gmail.box.get(t(3))!.unread, String(split)).toBe(true);
+      expect(w.gmail.opened, String(split)).toBeNull();
+      expect(cursorAt(w), String(split)).toBe('3');
+      w.dispose();
+    }
+  });
+
+  it('e on an email that is still coming up archives that very email, whatever Gmail has up at that moment', () => {
+    const w = up(box(4));
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    // On to the next one, and e before it is up: Gmail still shows the one before.
+    key(w, 'j');
+    expect(w.gmail.opened).toBe(t(4));
+    expect(key(w, 'e')).toBe(false);
+    expect(w.app.core.view.open).toBeNull();
+    expect(shown(w)).toBe('4 2 1');
+    expect(cursorAt(w)).toBe('2');
+    w.sched.advance(6000);
+    expect(archived(w)).toBe('3');
+    expect(stage(w)).toBe('list');
+    expect(w.gmail.opened).toBeNull();
+    expect(w.app.runner.idle()).toBe(true);
+    w.dispose();
+  });
+
+  it("z with nothing of ours to take back stops at our list, and is Gmail's with an email up: its own Undo is for what was done with its own controls", () => {
+    const w = up(box(3));
+    expect(key(w, 'z')).toBe(false);
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect(key(w, 'z')).toBe(true);
+    // Held down, it stays whose it was when it went down.
+    expect(key(w, 'z', { held: 3 })).toBe(true);
     w.dispose();
   });
 });

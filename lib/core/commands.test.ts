@@ -45,32 +45,9 @@ describe('a command', () => {
     const c = tell(cs);
     expect(c.state).toBe('sent');
     expect(c.asked).toEqual(['t1']);
-    cs.acked(c, true);
+    cs.acked(c);
     expect(c.state).toBe('done');
     expect(cs.open()).toEqual([]);
-  });
-
-  it("Gmail's notice that comes after a look had proven the change still counts: its Undo is for that change", () => {
-    const { m, cs } = setup();
-    cs.add(ARCHIVE, ['t1']);
-    const c = tell(cs);
-    // The row leaves Gmail's list before its notice is up.
-    cs.evidence(m.left(['t1'], m.tick()));
-    expect(c.state).toBe('done');
-    expect(c.heard).toBe(false);
-    cs.acked(c, false);
-    expect(c.heard).toBe(false);
-    cs.acked(c, true);
-    expect(c.heard).toBe(true);
-  });
-
-  it('a change that needed nothing from Gmail has no notice of Gmail to go by', () => {
-    const { m, cs, rows } = setup();
-    const c = cs.add(ARCHIVE, ['t1'])!;
-    m.observe(INBOX, m.tick(), rows.slice(1), true);
-    cs.skip(c);
-    cs.acked(c, true);
-    expect(c.heard).toBe(false);
   });
 
   it('is done without Gmail when Gmail already has it that way', () => {
@@ -101,7 +78,7 @@ describe('one conversation, one command at a time', () => {
     const archive = cs.add(ARCHIVE, ['t1'])!;
     expect(tell(cs)).toBe(label);
     expect(cs.next(always)).toBeUndefined();
-    cs.acked(label, true);
+    cs.acked(label);
     expect(cs.next(always)![0]).toBe(archive);
   });
 
@@ -145,7 +122,7 @@ describe('z', () => {
     expect(m.list(INBOX)).toEqual(['t1', 't2', 't3']);
     // It waits for the one it takes back.
     expect(cs.next(always)).toBeUndefined();
-    cs.acked(c, true);
+    cs.acked(c);
     expect(cs.next(always)![0]).toBe(back);
   });
 
@@ -153,8 +130,8 @@ describe('z', () => {
     const { m, cs } = setup();
     cs.add(ARCHIVE, ['t1']);
     cs.add(ARCHIVE, ['t2']);
-    cs.acked(tell(cs), true);
-    cs.acked(tell(cs), true);
+    cs.acked(tell(cs));
+    cs.acked(tell(cs));
     expect(cs.undo()!.ids).toEqual(['t2']);
     expect(cs.undo()!.ids).toEqual(['t1']);
     expect(cs.undo()).toBeNull();
@@ -230,5 +207,77 @@ describe('when Gmail does not do it', () => {
     expect(cs.next(always)).toBeUndefined();
     cs.recheck();
     expect(c.state).toBe('queued');
+  });
+});
+
+describe('when no look can tell what Gmail did', () => {
+  const READ: Op = { type: 'read', on: true };
+  const UNREAD: Op = { type: 'read', on: false };
+  /** Gmail is told the next command and says nothing, and its conversation is in no list that would show it: it was looked at by itself, to no avail. */
+  function unseen(cs: Commands): Command {
+    const c = tell(cs);
+    cs.check(c);
+    cs.distrust(c.ids);
+    return c;
+  }
+
+  it('the command goes round once more: Gmail is told again', () => {
+    const { m, cs } = setup();
+    cs.add(READ, ['t1']);
+    const c = unseen(cs);
+    expect(c).toMatchObject({ state: 'queued', tries: 1 });
+    // Still shown as read: the user asked for it, and it is being tried again.
+    expect(m.shown('t1')!.unread).toBe(false);
+    expect(cs.next(always)).toEqual([c, ['t1']]);
+  });
+
+  it('given up, it leaves its conversation in doubt: the mail shows as it was last seen, and the failure is kept for the notice', () => {
+    const { m, cs } = setup();
+    cs.add(READ, ['t1']);
+    unseen(cs);
+    const c = unseen(cs);
+    expect(c).toMatchObject({ state: 'failed', tries: MAX_TRIES });
+    expect(cs.failures).toEqual([c]);
+    expect(m.shown('t1')!.unread).toBe(true);
+    expect(m.doubted('t1', READ)).toBe(true);
+  });
+
+  it('z before it is over: what takes it back is told to Gmail all the same, not called done on the strength of what was last seen', () => {
+    const { m, cs } = setup();
+    cs.add(READ, ['t1']);
+    const c = tell(cs);
+    cs.check(c);
+    const back = cs.undo()!;
+    expect(back.op).toEqual(UNREAD);
+    cs.distrust(['t1']);
+    expect(c.state).toBe('failed');
+    expect(cs.failures).toEqual([]);
+    // Gmail may have marked it read: it is told to mark it unread, though that changes nothing as far as we know.
+    expect(m.believed('t1')!.unread).toBe(true);
+    expect(cs.next(always)).toEqual([back, ['t1']]);
+  });
+
+  it('z while it waits for another try: the opposite change joins the queue, and Gmail is told', () => {
+    const { m, cs } = setup();
+    cs.add(READ, ['t1']);
+    const c = unseen(cs);
+    const back = cs.undo()!;
+    expect(c.state).toBe('cancelled');
+    expect(back).toMatchObject({ op: UNREAD, ids: ['t1'], undoes: c.id });
+    expect(c.undoneBy).toBe(back.id);
+    expect(m.shown('t1')!.unread).toBe(true);
+    expect(cs.next(always)).toEqual([back, ['t1']]);
+  });
+
+  it("a key of the user's is still only for what it would change on screen", () => {
+    const { m, cs } = setup();
+    cs.add(READ, ['t1']);
+    unseen(cs);
+    unseen(cs);
+    expect(m.doubted('t1', UNREAD)).toBe(true);
+    expect(cs.add(UNREAD, ['t1'])).toBeNull();
+    // What would change it is told as ever.
+    const c = cs.add(READ, ['t1'])!;
+    expect(cs.next(always)).toEqual([c, ['t1']]);
   });
 });

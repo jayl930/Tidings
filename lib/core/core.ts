@@ -9,7 +9,7 @@ import { inView } from './bundles';
 import { Commands } from './commands';
 import { Mail } from './mail';
 import { bundlesOf, inboxEntry, keepOrder, nextOf, orderOf, type BundleInfo, type PanelSettings } from './panel';
-import { settle, targetsOf, type View, type Zone } from './view';
+import { settle, targetsOf, type Then, type View, type Zone } from './view';
 import { INBOX, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
 export class Core {
@@ -184,15 +184,23 @@ export class Core {
    * A change to the mail under the keys right now: the ticked rows, else the
    * email being read, else the cursor's row. The ids are taken here, at the
    * key press, and the command keeps them.
+   *
+   * `then`: what becomes of the reading when the change takes the email
+   * being read out of the list. 'next': the email below it comes up, as in
+   * Gmail's split layout, where the list stands beside the email. 'list':
+   * the reading is over and the list is back, the cursor on the row below,
+   * as in Gmail where an email has the screen to itself.
    */
-  act(op: Op): Command | null {
+  act(op: Op, then: Then = 'next'): Command | null {
     return this.change(() => {
       const v = this.view;
       const c = this.commands.add(op, targetsOf(v, this.rows()));
       if (!c) return c;
       v.picked = [];
+      if (v.open === null || !c.ids.includes(v.open)) return c;
       // Marked unread, the email being read closes, as it does in Gmail: left up, it would be read again at once.
-      if (op.type === 'read' && !op.on && v.open !== null && c.ids.includes(v.open)) v.open = null;
+      if (op.type === 'read' && !op.on) v.open = null;
+      else if (then === 'list' && !this.rows().includes(v.open)) v.open = null;
       return c;
     });
   }
