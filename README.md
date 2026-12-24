@@ -139,8 +139,10 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
 - `lib/engine/` — the engine of the new structure: the only
   code that reads Gmail's page and makes Gmail do something, and the only code
   that knows Gmail's markup (also for the copies our own list is made of:
-  `copy.ts`, `column.ts`). For now it reads the inbox and opens and closes
-  emails. The page, timers and the browser come to it through one door
+  `copy.ts`, `column.ts`). For now it reads the inbox, opens and closes
+  emails, and changes one conversation at a time with Gmail's own buttons
+  (archive, read, unread, and Gmail's Undo for the last change). The page,
+  timers and the browser come to it through one door
   (`env.ts`; in Gmail's tab that is `browser.ts`).
 - `lib/widgets/` — what the new structure draws itself: the panel of bundles
   (`panel.ts`) and the header of the bundle on screen (`header.ts`). Plain

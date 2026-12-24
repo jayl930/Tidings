@@ -27,15 +27,28 @@
  * - Gmail keeps the view it had on screen until the next one is in. A list
  *   is the one its address names only when it came on show under it.
  *
- * This part reads and shows. Changing mail (archive, labels, Gmail's Undo)
- * and looking a conversation up by its id come with the next phase: until
- * then those requests are answered "could not".
+ * - A change is made with Gmail's own buttons: the ones each row of its
+ *   list carries (a click alone), or, for the email its reader has up,
+ *   the reader's toolbar (the mouse going down and up). The row then
+ *   leaves or changes in 0.05-0.3s, and Gmail's notice comes 0.13-0.4s
+ *   after the press, offering Undo for that one change (live 2026-12-23).
+ *   Each offer is an element of its own. Gmail's Refresh takes the notice
+ *   on show away.
+ * - Told to archive the email in its reader, or to mark it unread, Gmail
+ *   leaves the reader for its list by itself, 0.13s later.
+ *
+ * For now a change is made to one conversation at a time, and only to one
+ * that is at hand: a row of the list on show, or the email in the reader.
+ * Several at once, a conversation on a page Gmail does not have on show,
+ * one that left the inbox, and looking a conversation up by its id come
+ * next: until then those requests are answered "could not".
  */
+import { inverse, verdict } from '../core/ops';
 import type { Port, PortEvent } from '../core/port';
 import { INBOX, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
-import { cleanHash, isList, loadingNotice, mainView, pageHash, pageOf, pagerOf, readRows, refreshButton, showsLoading, systemNames, where, type Row, type Where } from './dom';
+import { cleanHash, isList, loadingNotice, mainView, notice, pageHash, pageOf, pagerOf, readerButton, readRows, refreshButton, rowButton, showsLoading, systemNames, undoLink, where, type ButtonAct, type Row, type Where } from './dom';
 import type { Env } from './env';
-import { press } from './press';
+import { press, tap } from './press';
 import { longId } from './token';
 
 /** How long Gmail gets to show an email asked for by its id (0.15-0.2s, 1.5s the first time) before it counts as not shown. */
@@ -52,12 +65,20 @@ export const START_MS = 30_000;
 export const LOOK_MS = 100;
 /** Gmail's count and its rows move a moment apart: a difference between them counts once it has stood this long. */
 export const DOUBT_MS = 1_000;
+/** How long Gmail's count has to stand before a page that looks like the whole inbox is taken for it, where rows left that page with no telling why: the count moves a moment apart from the rows. Less than DOUBT_MS. */
+export const SETTLE_MS = 300;
 /** A longer inbox is not gone through to its end: it counts as not read in full. */
 export const MAX_PAGES = 20;
 /** A read that could not tell the whole inbox is made again by itself after this long, and after twice as long each further time. */
 export const RETRY_MS = 5_000;
 /** How many times in a row, before it is left to the next Refresh. */
 export const MAX_RETRIES = 3;
+/** How long Gmail gets to show that it made a change it was told of: the row itself (0.05-0.3s), its notice (0.13-0.4s). */
+export const HEARD_MS = 4_000;
+/** How long Gmail gets to leave its reader once it was told to archive the email in it, or to mark it unread (0.13s). */
+export const PART_MS = 2_000;
+/** How many rows of conversations that left the inbox are kept, for the screen to show one that is brought back. */
+export const KEPT_LEFT = 200;
 
 /** A press of Gmail's Refresh on its way. */
 interface Fresh {
@@ -91,12 +112,59 @@ interface Scan {
   expect: string | null;
 }
 
+/** A change to make. `sent`: Gmail was sent to its list for it, away from an email nobody is reading any more. */
+interface Act {
+  type: 'act';
+  cmd: number;
+  op: Op;
+  ids: ThreadId[];
+  sent: boolean;
+}
+
 type Job =
   | { type: 'open'; id: ThreadId; sent: boolean }
   | { type: 'close'; sent: boolean }
   | Scan
+  | Act
+  | { type: 'undo'; cmd: number; of: number }
   /** A request this part cannot serve yet: its answer. */
   | { type: 'answer'; ev: PortEvent };
+
+/** A change Gmail was told of, until Gmail has answered or its time for that is up. */
+interface Told {
+  cmd: number;
+  op: Op;
+  ids: ThreadId[];
+  /**
+   * Those of its conversations Gmail has shown the change of since it was
+   * told: a row it drew anew says so, or the list told that the
+   * conversation was taken out of the inbox. (What a row said before does
+   * not count, and neither does a row that is merely no longer on the
+   * page: a kept list is behind, and mail coming in pushes rows off a
+   * page.)
+   */
+  seen: Set<ThreadId>;
+  /** Told by Gmail's own Undo: Gmail's notice then says so, and offers no Undo for it. */
+  undone: boolean;
+  /** An Undo that Gmail comes to offer may be for this one. */
+  wants: boolean;
+  /** Gmail has shown that it made the change, and that was said. */
+  said: boolean;
+  stop(): void;
+}
+
+/** Gmail's Undo on offer, known to be for one command: the change it takes back. */
+interface Offer {
+  cmd: number;
+  op: Op;
+  ids: ThreadId[];
+  link: HTMLElement;
+}
+
+/** The button of Gmail's that makes a change. None: no button of Gmail's that is known here does. */
+const buttonFor = (op: Op): ButtonAct | null => (op.type === 'archive' ? 'archive' : op.type === 'read' ? (op.on ? 'read' : 'unread') : null);
+/** Gmail leaves its reader by itself when the email in it is changed this way. */
+const parts = (op: Op): boolean => op.type === 'archive' || op.type === 'trash' || (op.type === 'read' && !op.on);
 
 /** The first page of the inbox as it was last read. */
 interface Home {
@@ -119,11 +187,12 @@ const same = (a: Facts, b: Facts): boolean => JSON.stringify(a) === JSON.stringi
  * - gone: conversations Gmail took out of the inbox. A row that is no
  *   longer on the page was taken out when a row that stood below it is
  *   still in its place (mail coming in above pushes rows off the end of
- *   the page, never out of its middle), and when the page holds the whole
- *   inbox.
- * - lost: no longer on the page, and there is no telling which.
+ *   the page, never out of its middle).
+ * - lost: no longer on the page, and the two readings cannot tell which:
+ *   the rows that left the page's end. (A page that holds the whole inbox
+ *   tells more: `left`.)
  */
-export function diff(was: readonly Row[], now: readonly Row[], whole: boolean): { news: Row[]; gone: ThreadId[]; lost: ThreadId[]; changed: boolean } {
+export function diff(was: readonly Row[], now: readonly Row[]): { news: Row[]; gone: ThreadId[]; lost: ThreadId[]; changed: boolean } {
   const before = new Map(was.map((r) => [r.id, r]));
   const at = new Map(now.map((r, i) => [r.id, i]));
   // In place: still Gmail's same row, and not above a row it stood below.
@@ -140,7 +209,7 @@ export function diff(was: readonly Row[], now: readonly Row[], whole: boolean): 
   const gone: ThreadId[] = [];
   const lost: ThreadId[] = [];
   was.forEach((r, i) => {
-    if (!at.has(r.id)) (whole || i < last ? gone : lost).push(r.id);
+    if (!at.has(r.id)) (i < last ? gone : lost).push(r.id);
   });
   const changed = news.length > 0 || was.length !== now.length || was.some((r, i) => now[i]!.id !== r.id);
   return { news, gone, lost, changed };
@@ -177,8 +246,12 @@ export class GmailPort implements Port {
   private load: { stamp: number; fresh: Fresh } | null = null;
   /** Conversations that left the first page, pushed off its end or taken out of the inbox: which, the count will tell. */
   private unsure = new Set<ThreadId>();
+  /** The count under which the page looked like the whole inbox while some had left it so, and whether it has stood long enough since. */
+  private stood: { total: number | null; due: boolean; stop(): void } | null = null;
   /** Every conversation's row as it was last read: its ids, and Gmail's own row for the screen's copy. */
   private store = new Map<ThreadId, Row>();
+  /** Conversations that left the inbox whose row is still kept, the first to leave first. */
+  private attic = new Set<ThreadId>();
   /** A number for each conversation's row, a new one each time it was seen drawn anew or saying something else. */
   private revs = new Map<ThreadId, number>();
   private drawn = 0;
@@ -222,6 +295,26 @@ export class GmailPort implements Port {
   /** Refresh was not there to be pressed when a read needed it (it is not while rows are ticked): the inbox is read once it is. */
   private blocked = false;
 
+  /** The changes Gmail was told of and has not answered yet, oldest first. */
+  private told: Told[] = [];
+  /** The last command Gmail was told: the only one its Undo can be for. */
+  private lastTold = 0;
+  /** Gmail's Undo as it was on show at the last look: an offer is one that was not. */
+  private link: HTMLElement | null = null;
+  /** Gmail's Undo on show, when it is known whose it is. */
+  private offer: Offer | null = null;
+  /**
+   * Rows of conversations Gmail was told to take out of the inbox, as they
+   * stood then. Such a row can still stand for a moment, even change what
+   * it says (an email read a moment ago turns read in the list), and when
+   * Gmail was told through its reader the list was not even on show: back
+   * on show it is behind. The row tells nothing until Gmail has taken it
+   * out, drawn it anew, or loaded the list afresh.
+   */
+  private behind = new Map<ThreadId, HTMLElement>();
+  /** Gmail is leaving its reader by itself, because of what it was told about the email in it. */
+  private parting: { id: ThreadId; told: Told; late: boolean; stop(): void } | null = null;
+
   /**
    * `emit`: where what Gmail says goes (the runner). `tick`: the core's one
    * counter (Mail.tick), for the stamp of a load the engine makes by itself.
@@ -258,6 +351,13 @@ export class GmailPort implements Port {
     this.undoubt();
     this.retry?.();
     this.retry = null;
+    for (const t of this.told.splice(0)) t.stop();
+    this.parting?.stop();
+    this.parting = null;
+    this.offer = null;
+    this.behind.clear();
+    this.stood?.stop();
+    this.stood = null;
   }
 
   // ---- for the screen ----
@@ -340,12 +440,13 @@ export class GmailPort implements Port {
     return list.every((id) => here.has(id));
   }
 
-  act(cmd: number, _op: Op, _ids: readonly ThreadId[], _stamp: number): void {
-    this.take({ type: 'answer', ev: { type: 'refused', cmd } });
+  act(cmd: number, op: Op, list: readonly ThreadId[], _stamp: number): void {
+    this.take({ type: 'act', cmd, op, ids: [...list], sent: false });
+    this.limit(START_MS);
   }
 
-  undo(cmd: number, _of: number): void {
-    this.take({ type: 'answer', ev: { type: 'refused', cmd } });
+  undo(cmd: number, of: number): void {
+    this.take({ type: 'undo', cmd, of });
   }
 
   read(list: ListKey, stamp: number): void {
@@ -405,7 +506,9 @@ export class GmailPort implements Port {
       this.settling = false;
       // Something is on its way, or Gmail is not there yet: look again soon, whatever is noticed meanwhile. (Also
       // when whoever listens failed on something said: the rest is still said, and Gmail is still looked at.)
-      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length;
+      // (Gmail's notice is not among its views: nothing tells when it comes or goes. And a Refresh held back for an
+      // Undo on offer is pressed once that is gone.)
+      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.told.length || this.parting || (this.want && this.offer);
       if (this.on && !this.poll && waits) {
         this.poll = this.env.after(LOOK_MS, () => {
           this.poll = null;
@@ -468,6 +571,9 @@ export class GmailPort implements Port {
     this.attach();
     this.look();
     if (this.load?.fresh.done) this.landed();
+    this.hear();
+    // Gmail is on its way out of its reader by itself: until it is, nothing else is asked of it.
+    if (this.leaves(w)) return;
     const job = this.job;
     if (!job) {
       this.track(w);
@@ -475,6 +581,8 @@ export class GmailPort implements Port {
     } else if (job.type === 'open') this.opening(job, w);
     else if (job.type === 'close') this.closing(job, w);
     else if (job.type === 'read') this.reading(job, w);
+    else if (job.type === 'act') this.acting(job, w);
+    else if (job.type === 'undo') this.undoing(job);
     else this.over(job.ev);
   }
 
@@ -544,16 +652,22 @@ export class GmailPort implements Port {
       this.say({ type: 'page', list: INBOX, stamp: 0, rows: facts(rows), complete: whole });
       return;
     }
-    const d = diff(home.rows, rows, whole);
-    const gone = this.left(rows, whole, d);
+    // (Which of the rows that left the page's end were taken out is for `left` to say.)
+    const d = diff(home.rows, rows);
+    const gone = this.left(view, rows, whole, d);
+    // A row that still stands as it stood when Gmail was told to take its conversation out is not news, whatever it says.
+    const here = new Map(rows.map((r) => [r.id, r.el]));
+    for (const [id, el] of this.behind) if (here.get(id) !== el) this.behind.delete(id);
+    const news = d.news.filter((r) => !this.behind.has(r.id));
+    this.witness(news, gone);
     if (d.changed || (whole && !home.whole)) {
       this.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(rows), complete: whole });
-      if (d.news.length) this.say({ type: 'news', list: INBOX, rows: facts(d.news) });
+      if (news.length) this.say({ type: 'news', list: INBOX, rows: facts(news) });
     }
     this.home = { view, rows, stamp: home.stamp, whole };
     if (gone.length) this.say({ type: 'gone', ids: gone });
     if (this.inbox) {
-      for (const r of d.news) this.inbox.add(r.id);
+      for (const r of news) this.inbox.add(r.id);
       for (const id of gone) this.inbox.delete(id);
     }
     this.count(view);
@@ -564,10 +678,11 @@ export class GmailPort implements Port {
     const was = new Map((this.aside?.view === view ? this.aside.rows : []).map((r) => [r.id, r]));
     const news = rows.filter((r) => {
       const old = was.get(r.id);
-      return !old || old.el !== r.el || !same(old.facts, r.facts);
+      return (!old || old.el !== r.el || !same(old.facts, r.facts)) && this.behind.get(r.id) !== r.el;
     });
     this.aside = { view, rows };
     if (!news.length) return;
+    this.witness(news, []);
     this.say({ type: 'news', list: INBOX, rows: facts(news) });
     if (this.inbox) for (const r of news) this.inbox.add(r.id);
   }
@@ -582,16 +697,39 @@ export class GmailPort implements Port {
   /**
    * The conversations Gmail took out of the inbox, going by a new reading
    * of the first page. Those that left the page with no telling why are
-   * kept in mind: once the page holds the whole inbox, they were not pushed
-   * anywhere.
+   * kept in mind (also a row Gmail was just told to take out: the press
+   * may not have been taken, and mail that came in above may have pushed
+   * the row off the page at that very moment). Once the page holds the
+   * whole inbox, they were not pushed anywhere. That rests on Gmail's
+   * count, which moves a moment apart from its rows: a full page of new
+   * rows under the count of before looks like the whole inbox too. So the
+   * count is believed once it has stood for a while.
    */
-  private left(rows: readonly Row[], whole: boolean, d: { gone: ThreadId[]; lost: ThreadId[] }): ThreadId[] {
+  private left(view: HTMLElement, rows: readonly Row[], whole: boolean, d: { gone: ThreadId[]; lost: ThreadId[] }): ThreadId[] {
     for (const r of rows) this.unsure.delete(r.id);
-    if (!whole) {
-      for (const id of d.lost) this.unsure.add(id);
-      return d.gone;
+    for (const id of d.lost) this.unsure.add(id);
+    const total = pagerOf(view)?.total ?? null;
+    if (this.stood && (!whole || !this.unsure.size || this.stood.total !== total)) {
+      this.stood.stop();
+      this.stood = null;
     }
-    const gone = [...new Set([...d.gone, ...d.lost, ...this.unsure])];
+    if (!whole || !this.unsure.size) return d.gone;
+    if (!this.stood) {
+      const stood = {
+        total,
+        due: false,
+        stop: this.env.after(SETTLE_MS, () => {
+          stood.due = true;
+          // Looked at once more, as things stand then.
+          this.dirty = true;
+          this.settle();
+        }),
+      };
+      this.stood = stood;
+    }
+    if (!this.stood.due) return d.gone;
+    this.stood = null;
+    const gone = [...new Set([...d.gone, ...this.unsure])];
     this.unsure.clear();
     return gone;
   }
@@ -675,6 +813,10 @@ export class GmailPort implements Port {
       return this.say({ type: 'stale' });
     }
     if (this.load || !this.want) return;
+    // Refresh takes Gmail's notice away, and its Undo with it (live 2026-12-23): while its Undo for the last change
+    // is on offer, the list is left as it is. And while Gmail has yet to answer a change: its notice is on its way.
+    // (Pressed before the notice was up, Refresh left it alone the one time that was tried: not built on.)
+    if (this.told.length || this.offer) return;
     const fresh = this.refresh(w.view);
     // Not there to be pressed right now: it stays wanted, and is pressed at a later look.
     if (!fresh) return;
@@ -734,6 +876,8 @@ export class GmailPort implements Port {
     if (fresh.late || !this.home || this.view() !== this.home.view) return;
     this.home.stamp = stamp;
     this.broken = this.blocked = false;
+    // Loaded afresh: every row is as Gmail has it.
+    this.behind.clear();
     this.say({ type: 'rows', list: INBOX, stamp, rows: facts(this.home.rows), complete: this.home.whole, asked: false });
   }
 
@@ -789,6 +933,193 @@ export class GmailPort implements Port {
     if (this.late) this.answerOpen(w, true);
   }
 
+  // ---- changing mail ----
+
+  /**
+   * Gmail is told of a change with its own buttons, to the one conversation
+   * that is at hand: its row in the list on show, or the email in the
+   * reader. The row is looked up by the conversation's id at this very
+   * moment, and the button is the one that sets the state asked for: a
+   * button that is not there is not pressed (an email that is unread has
+   * no "Mark as unread").
+   */
+  private acting(job: Act, w: Where): void {
+    const refuse = (): void => this.over({ type: 'refused', cmd: job.cmd });
+    if (w.at === 'away') {
+      // Gmail shows something else, and is left there: it is told when the inbox is back.
+      if (this.late || !this.timer) this.limit(START_MS);
+      this.asleep = true;
+      return;
+    }
+    if (w.at === 'none') {
+      if (this.late) refuse();
+      return;
+    }
+    const button = buttonFor(job.op);
+    const [id] = job.ids;
+    // Several at once come with Gmail's ticks, later.
+    if (!button || job.ids.length !== 1 || id === undefined) return refuse();
+    if (w.at === 'reader') {
+      if (w.id !== id) {
+        // An email is still up in Gmail's reader that nobody is reading any more (or this would not be asked): the
+        // row is in the list.
+        if (this.late) return refuse();
+        if (job.sent) return;
+        job.sent = true;
+        this.limit(BACK_MS);
+        return this.env.go('inbox');
+      }
+      const b = readerButton(this.env.doc, button);
+      if (!b) return refuse();
+      press(b);
+      const row = this.home?.rows.find((r) => r.id === id);
+      if (row && job.op.type === 'archive') this.behind.set(id, row.el);
+      const t = this.tell(job.cmd, job.op, job.ids, false);
+      if (parts(job.op)) this.part(id, t);
+      return;
+    }
+    if (this.shown !== null) {
+      // Gmail's reader was left for the list: said as it is, not as the user's doing.
+      this.shown = null;
+      this.want = true;
+      this.say({ type: 'opened', id: null, asked: false });
+    }
+    const row = readRows(w.view, systemNames(this.env.doc)).find((r) => r.id === id);
+    const b = row && rowButton(row.el, button);
+    if (!b) return refuse();
+    tap(b);
+    if (job.op.type === 'archive') this.behind.set(id, row.el);
+    this.tell(job.cmd, job.op, job.ids, false);
+  }
+
+  /**
+   * Gmail's own Undo is pressed for the command `of`: only the one offer
+   * that was seen to come for that command. (An offer is known only while
+   * it is on show and nothing else was told Gmail since: `hear`, at this
+   * very look, and `tell`.)
+   */
+  private undoing(job: Extract<Job, { type: 'undo' }>): void {
+    const o = this.offer;
+    if (!o || o.cmd !== job.of) return this.over({ type: 'refused', cmd: job.cmd });
+    tap(o.link);
+    this.tell(job.cmd, inverse(o.op), o.ids, true);
+  }
+
+  /** Gmail was told, at this very moment: said before anything that shows what the change did. */
+  private tell(cmd: number, op: Op, list: readonly ThreadId[], undone: boolean): Told {
+    const t: Told = { cmd, op, ids: [...list], seen: new Set(), undone, wants: !undone, said: false, stop: () => {} };
+    t.stop = this.env.after(HEARD_MS, () => {
+      // Its time is up: nothing showed that Gmail made the change.
+      this.told = this.told.filter((x) => x !== t);
+      if (!t.said) this.say({ type: 'silent', cmd });
+      this.settle();
+    });
+    this.told.push(t);
+    this.lastTold = cmd;
+    // Gmail's Undo is for the last thing it was told: the offer that was known is no longer one to press.
+    this.offer = null;
+    // A conversation Gmail is told to bring back is no longer one that left with no telling why: its row may be
+    // missing from a list that is behind for a moment more.
+    if (op.type === 'inbox') for (const id of t.ids) this.unsure.delete(id);
+    this.over({ type: 'told', cmd });
+    return t;
+  }
+
+  /**
+   * What Gmail answers to the changes it was told of: its notice, and what
+   * its rows have shown since.
+   *
+   * An Undo that comes on offer is the one for a command only when that
+   * command alone was waiting for one. With two waiting it is the first
+   * one's, or, where Gmail offers one for both, the second one's: there is
+   * no telling, so it is nobody's, and the older command no longer waits.
+   */
+  private hear(): void {
+    const link = undoLink(this.env.doc);
+    if (this.offer && this.offer.link !== link) this.offer = null;
+    if (link !== this.link) {
+      this.link = link;
+      const waiting = this.told.filter((t) => t.wants);
+      const [t] = waiting;
+      if (link && t) {
+        t.wants = false;
+        if (waiting.length === 1 && t.cmd === this.lastTold) {
+          this.offer = { cmd: t.cmd, op: t.op, ids: t.ids, link };
+          this.forget(t);
+          this.say({ type: 'acked', cmd: t.cmd, undo: true });
+        }
+      }
+    }
+    // Gmail's notice with no Undo in it, after its Undo was pressed: "Action undone."
+    const plain = !link && !!notice(this.env.doc);
+    for (const t of this.told) {
+      if (t.said || !(t.ids.every((id) => t.seen.has(id)) || (t.undone && plain))) continue;
+      t.said = true;
+      this.say({ type: 'acked', cmd: t.cmd, undo: false });
+    }
+  }
+
+  /**
+   * Rows Gmail drew anew, and conversations it took out of the inbox: what
+   * they show of the changes Gmail was told of.
+   */
+  private witness(news: readonly Row[], gone: readonly ThreadId[]): void {
+    for (const t of this.told) {
+      if (t.said) continue;
+      for (const r of news) if (t.ids.includes(r.id) && verdict(t.op, r.facts) === true) t.seen.add(r.id);
+      // Taken out of the inbox: that says "archived", and nothing more.
+      if (t.op.type === 'archive') for (const id of gone) if (t.ids.includes(id)) t.seen.add(id);
+    }
+  }
+
+  private forget(t: Told): void {
+    t.stop();
+    this.told = this.told.filter((x) => x !== t);
+  }
+
+  /** Gmail was told to archive the email in its reader, or to mark it unread: it will leave the reader by itself. */
+  private part(id: ThreadId, told: Told): void {
+    this.parting?.stop();
+    const p = {
+      id,
+      told,
+      late: false,
+      stop: this.env.after(PART_MS, () => {
+        p.late = true;
+        this.settle();
+      }),
+    };
+    this.parting = p;
+  }
+
+  /**
+   * Gmail is still on its way out of its reader, where it goes by itself
+   * after a change to the email in it (to its list, or to the next email
+   * where the user has set it so). Its own step and one of ours would
+   * cross: nothing is asked of it until it is there. That it left is said
+   * as Gmail's own doing, not as the user's: the reading is not over.
+   */
+  private leaves(w: Where): boolean {
+    const p = this.parting;
+    if (!p) return false;
+    const left = w.at === 'list' || w.at === 'away' || (w.at === 'reader' && w.id !== p.id);
+    if (!left && !p.late) return true;
+    p.stop();
+    this.parting = null;
+    if (!left) return false;
+    // Gmail leaves the email by itself only when it took the press. (Somewhere else altogether: that was the user.)
+    if (w.at !== 'away' && !p.told.said && this.told.includes(p.told)) {
+      p.told.said = true;
+      this.say({ type: 'acked', cmd: p.told.cmd, undo: false });
+    }
+    if (this.shown !== p.id) return false;
+    this.shown = w.at === 'reader' ? w.id : null;
+    // Back on the list, sooner or later: its kept rows will be behind.
+    this.want = true;
+    this.say({ type: 'opened', id: this.shown, asked: false });
+    return false;
+  }
+
   // ---- reading the inbox ----
 
   private reading(job: Scan, w: Where): void {
@@ -812,6 +1143,7 @@ export class GmailPort implements Port {
         if (!late) {
           this.home.stamp = job.stamp;
           this.broken = this.blocked = false;
+          this.behind.clear();
         } else if (job.phase === 'fresh') {
           // Gmail did not come back from Refresh: nothing on show is known to be fresh. Once more in a while.
           this.retryLater();
@@ -939,7 +1271,7 @@ export class GmailPort implements Port {
     const p = pagerOf(view);
     const still = p?.total != null && p.total === job.total && rows.length === job.first.length && rows.every((r, i) => r.id === job.first[i]!.id);
     // No longer on the first page and not taken out of its middle: pushed to the next page, as far as anyone can tell.
-    const out = new Set(diff(job.first, rows, false).gone);
+    const out = new Set(diff(job.first, rows).gone);
     const all = [...new Set([...ids(rows), ...ids(job.first), ...job.more])].filter((id) => !out.has(id));
     const complete = !job.holes && still && all.length === p!.total;
     if (!complete && !job.holes && job.rounds < 2 && p?.total != null && p.to < p.total) return this.round(job, rows, p.total, p.to);
@@ -955,9 +1287,15 @@ export class GmailPort implements Port {
     if (this.inbox) {
       this.unsure.clear();
       this.tries = 0;
-      // Rows of mail that is no longer in the inbox are let go, but for the email being read.
-      for (const id of [...this.store.keys()]) {
-        if (this.inbox.has(id) || id === this.shown) continue;
+      // Rows of mail that is no longer in the inbox are kept for a while, the last ones that left: one that is
+      // brought back (z) shows on our screen at once, as its row last was. The older ones are let go.
+      for (const id of this.store.keys()) {
+        if (this.inbox.has(id)) this.attic.delete(id);
+        else if (id !== this.shown) this.attic.add(id);
+      }
+      for (const id of this.attic) {
+        if (this.attic.size <= KEPT_LEFT) break;
+        this.attic.delete(id);
         this.store.delete(id);
         this.revs.delete(id);
         this.words.delete(id);

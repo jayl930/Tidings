@@ -9,3 +9,14 @@ export function press(el: Element): void {
   if (!view) return;
   for (const type of ['mousedown', 'mouseup']) el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true, view }));
 }
+
+/**
+ * The buttons on a row of Gmail's list (Archive, Mark as read, ...) and the
+ * Undo in its notice are of another make: they take a click alone, with the
+ * mouse nowhere near (live 2026-12-23, also while the list is hidden).
+ */
+export function tap(el: Element): void {
+  const view = el.ownerDocument.defaultView;
+  if (!view) return;
+  el.dispatchEvent(new view.MouseEvent('click', { bubbles: true, cancelable: true, view }));
+}
