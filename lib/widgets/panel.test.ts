@@ -24,12 +24,14 @@ const none = (total: number, unread = 0): BundleInfo => ({ key: NO_LABEL, kind: 
 
 const state = (bundles: BundleInfo[], more: Partial<PanelState> = {}): PanelState => ({ bundles, on: INBOX, focused: false, rail: false, dark: false, ...more });
 
-function made(s: PanelState): { host: HTMLElement; panel: Panel; picked: string[] } {
+/** A panel, the bundles that were clicked, and everything else that was asked of it. */
+function made(s: PanelState): { host: HTMLElement; panel: Panel; picked: string[]; asked: string[] } {
   const host = place();
   const picked: string[] = [];
-  const panel = new Panel(host, (key) => picked.push(key));
+  const asked: string[] = [];
+  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold') });
   panel.render(s);
-  return { host, panel, picked };
+  return { host, panel, picked, asked };
 }
 const root = (host: HTMLElement): ShadowRoot => host.shadowRoot!;
 const aside = (host: HTMLElement): HTMLElement => root(host).querySelector('aside')!;
@@ -181,6 +183,30 @@ describe('the panel of bundles', () => {
     expect(root(host).querySelector('style')!.textContent).toContain(':host([data-theme="dark"])');
   });
 
+  it('has a button in its head that folds it, and says what it does: the way back on the rail', () => {
+    const { host, panel, asked, picked } = made(state(ALL));
+    const button = () => root(host).querySelector<HTMLElement>('.head > button.icon:last-child')!;
+    const says = () => [button().title, button().getAttribute('aria-label'), button().querySelector('path')!.getAttribute('d')];
+    expect(says()).toEqual(['Collapse panel (\\)', 'Collapse panel', 'M12 5l-5 5 5 5']);
+    const it = button();
+    it.click();
+    expect([asked, picked]).toEqual([['fold'], []]);
+    panel.render(state(ALL, { rail: true }));
+    // The same button, so that it is still the one under the mouse.
+    expect(button()).toBe(it);
+    expect(says()).toEqual(['Expand panel (\\)', 'Expand panel', 'M8 5l5 5-5 5']);
+  });
+
+  it("does not take the browser's focus from where it is when it is clicked", () => {
+    const { host } = made(state(ALL));
+    const win = host.ownerDocument.defaultView!;
+    for (const on of ['.icon', '.bun', '.head']) {
+      const down = new win.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      root(host).querySelector(on)!.dispatchEvent(down);
+      expect(down.defaultPrevented, on).toBe(true);
+    }
+  });
+
   it('is drawn in a place of its own that Gmail\'s style sheets do not reach, and leaves nothing there when stopped', () => {
     const { host, panel } = made(state(ALL));
     expect(host.children.length).toBe(0);
@@ -188,7 +214,7 @@ describe('the panel of bundles', () => {
     panel.stop();
     expect(root(host).childNodes.length).toBe(0);
     // Made again in the same place: one panel, not two.
-    const again = new Panel(host, () => {});
+    const again = new Panel(host, { pick: () => {}, fold: () => {} });
     again.render(state(ALL));
     expect(root(host).querySelectorAll('aside').length).toBe(1);
     expect(root(host).querySelectorAll('style').length).toBe(1);

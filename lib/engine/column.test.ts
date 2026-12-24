@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { cardColor, DIVIDE_ID, gmailColumn, HOST_ID, installStage, isDark, mount, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setDark, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unmount } from './column';
+import { cardColor, DIVIDE_ID, gmailColumn, HOST_ID, installStage, isDark, mount, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setDark, setGlide, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unmount } from './column';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -99,6 +99,7 @@ describe("our places in Gmail's row", () => {
     mount(doc);
     setStage(doc, 'list');
     setPanel(doc, 'wide');
+    setGlide(doc, true);
     setDark(doc, true);
     unmount(doc);
     expect(doc.documentElement.outerHTML).toBe(before);

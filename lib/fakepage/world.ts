@@ -186,7 +186,11 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   };
   gmail.start();
   engine.start();
-  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { prefs: () => w.prefs, prefsKnown: () => true });
+  const setPrefs = (change: Partial<Prefs>): void => {
+    w.prefs = { ...w.prefs, ...change };
+    w.screen?.update();
+  };
+  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { prefs: () => w.prefs, prefsKnown: () => true, setPrefs });
   return w;
 }
 

@@ -5,9 +5,9 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, FRESHEN_EVERY_MS, FRESHEN_GAP_MS } from '../app/app';
-import { settingsKey } from '../app/stored';
+import { PREFS_KEY, settingsKey } from '../app/stored';
 import type { Command, Facts, ThreadId } from '../core/types';
-import { DIVIDE_ID, HOST_ID, PANE_ID, PANEL, PANEL_ID, STAGE, THEME } from '../engine/column';
+import { DIVIDE_ID, GLIDE, GLIDE_MS, HOST_ID, PANE_ID, PANEL, PANEL_ID, STAGE, THEME } from '../engine/column';
 import { GLIDES, NEAR, ROW_INNER, SIZED } from '../engine/copy';
 import { chipCss, lookCss } from '../engine/look';
 import { gmailLongId } from '../fakepage/page';
@@ -1143,6 +1143,86 @@ describe('the panel of bundles', () => {
     w.sched.advance(10);
     expect([side(w), panel(w)]).toEqual(['rail', 'Inbox Work News None']);
     w.dispose();
+  });
+
+  describe('folded and unfolded by hand', () => {
+    /** The button in the head of the panel. */
+    const folder = (w: AppWorld): HTMLElement => panelRoot(w).querySelector<HTMLElement>('.head > button.icon:last-child')!;
+    const glides = (w: AppWorld): boolean => doc(w).documentElement.hasAttribute(GLIDE);
+    const kept = (w: AppWorld): unknown => w.kept.get(PREFS_KEY);
+
+    it('by the backslash and by the button, at once, gliding, and it is kept', () => {
+      const w = up(MAILS, { prefs: { width: 300 } });
+      expect([side(w), glides(w)]).toEqual(['wide', false]);
+      // Gmail hears nothing of the key.
+      expect(key(w, '\\')).toBe(false);
+      expect([side(w), glides(w), panel(w)]).toEqual(['rail', true, '[Inbox] Work News None']);
+      w.sched.advance(100);
+      expect(kept(w)).toEqual({ width: 300, collapsed: true });
+      click(w, folder(w));
+      expect([side(w), glides(w)]).toEqual(['wide', true]);
+      w.sched.advance(100);
+      expect(kept(w)).toEqual({ width: 300, collapsed: false });
+      // The list is as it was, the keys with it.
+      expect([cursorAt(w), panelHasKeys(w)]).toEqual(['6', false]);
+      w.dispose();
+    });
+
+    it('with the keys in the panel they stay there, and holding the key down folds it once', () => {
+      const w = up(MAILS);
+      key(w, 'ArrowLeft');
+      key(w, '\\', { held: 4 });
+      expect([side(w), panelHasKeys(w), panel(w)]).toEqual(['rail', true, '[Inbox] Work News None']);
+      key(w, 'ArrowDown');
+      expect(panel(w)).toBe('Inbox [Work] News None');
+      w.dispose();
+    });
+
+    it('beside an email it stays wide until the email is closed, and nothing of that is kept', () => {
+      const w = up(MAILS, { split: true });
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      // The email folded it in one step with everything else.
+      expect([stage(w), side(w), glides(w)]).toEqual(['read-split', 'rail', false]);
+      key(w, '\\');
+      expect([side(w), glides(w)]).toEqual(['wide', true]);
+      // From email to email it stays as the user has it.
+      key(w, 'j');
+      expect(side(w)).toBe('wide');
+      w.sched.advance(3000);
+      expect([stage(w), side(w)]).toEqual(['read-split', 'wide']);
+      key(w, 'Escape');
+      expect([side(w), kept(w)]).toEqual(['wide', null]);
+      w.sched.advance(3000);
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect([stage(w), side(w), glides(w)]).toEqual(['read-split', 'rail', false]);
+      w.dispose();
+    });
+
+    it("beside a view of Gmail's own too: Gmail is told to measure again once the panel stands, and gets every other key", () => {
+      const w = up(MAILS);
+      const heard: number[] = [];
+      doc(w).defaultView!.addEventListener('resize', () => heard.push(w.sched.now));
+      key(w, '\\');
+      w.sched.advance(1000);
+      // (Our own list needs no word to Gmail.)
+      expect([side(w), heard]).toEqual(['rail', []]);
+      w.gmail.visit('sent');
+      w.sched.advance(5000);
+      const at = w.sched.now;
+      expect(key(w, '\\')).toBe(false);
+      expect([stage(w), side(w), glides(w), heard]).toEqual(['native', 'wide', true, []]);
+      w.sched.advance(1000);
+      expect(heard).toEqual([at + GLIDE_MS + 60]);
+      expect(key(w, 'j')).toBe(true);
+      // Something is being typed: the key is a character.
+      const search = doc(w).createElement('input');
+      doc(w).body.append(search);
+      expect(key(w, '\\', { on: search })).toBe(true);
+      expect(side(w)).toBe('wide');
+      w.dispose();
+    });
   });
 
   it('is as wide as the user set it, also when that changes while the tab is open', () => {

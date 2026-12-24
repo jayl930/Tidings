@@ -20,12 +20,13 @@
 import { Core } from '../core/core';
 import type { PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
-import { stageOf } from '../engine/column';
+import { panelOf, stageOf } from '../engine/column';
 import { accountOf, accountSlot } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { installNotice } from '../engine/notice';
 import { Around } from '../screen/around';
+import { Fold } from '../screen/fold';
 import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { List } from '../screen/list';
 import { Notice } from '../screen/notice';
@@ -46,10 +47,12 @@ export interface Setup {
   prefs(): Prefs;
   /** The layout is the user's own, not just the defaults for want of it. */
   prefsKnown(): boolean;
+  /** The user changed it on the screen itself: these fields of it. They count at once. */
+  setPrefs(change: Partial<Prefs>): void;
 }
 
-/** The screen of someone who never set anything. */
-export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true };
+/** The screen of someone who never set anything, and whose changes are kept nowhere. */
+export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true, setPrefs: () => {} };
 
 export interface Screen {
   /** The screen is made to show how things stand now. */
@@ -114,7 +117,13 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
   /** Something our list is drawn from changed since it was last drawn: the core, or what the engine read of Gmail's rows. */
   let stale = true;
   const list = new List(core, engine, env);
-  const around = new Around(core, engine);
+  const fold = new Fold(() => setup.prefs(), (collapsed) => setup.setPrefs({ collapsed }));
+  /** The user folds the panel, or unfolds it. */
+  const toggle = (): void => {
+    fold.toggle();
+    update();
+  };
+  const around = new Around(core, { goHome: () => engine.goHome(), fold: toggle });
   /** What the panel and the header were last drawn for, apart from the core: what is on show, the rail, the theme. */
   let drawn = '';
   const stage = new Stage(
@@ -132,7 +141,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
       list.into(frame);
       stale = true;
     },
-    { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane, panel: () => setup.prefs() },
+    { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane, width: () => setup.prefs().width, fold: (beside) => fold.stand(beside) },
   );
   const update = (): void => {
     if (!on) return;
@@ -164,16 +173,23 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
     update();
     const s = stageOf(doc);
     if (s === 'list' || s === 'list-split') return core.view.open !== null ? 'coming' : core.view.zone === 'panel' ? 'panel' : 'list';
+    // (While Gmail's page is not as the engine knows it nothing of ours is there, the panel neither.)
+    if (s === 'native' && panelOf(doc)) return 'gmail';
     if (s !== 'read' && s !== 'read-split') return 'off';
     // Gmail's own keys are about the email in its reader: they get through only while that is the email being
     // read and Gmail is not on its way to another.
     if (engine.moving || engine.showing() !== core.view.open) return s === 'read' ? 'changing' : 'coming';
     return s === 'read' ? 'reading' : 'reading-split';
   };
+  /** What the keys do their work with. */
+  const hands: Hands = {
+    core,
+    beside: () => stage.sideBySide,
+    fold: toggle,
+  };
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
   // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
   const removeNotice = installNotice(doc, () => notice.close());
-  const hands: Hands = { core, beside: () => stage.sideBySide };
   const stops = [core.watch(redraw), installKeys(doc, keyMode, hands, () => setup.prefs().keysOff), env.onHash(update)];
   stops.push(core.watch(() => notice.take()));
   engine.onLook = redraw;

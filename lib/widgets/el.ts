@@ -29,6 +29,14 @@ export function icon(doc: Document, cls: string, box: string, size: number, d: s
   return svg;
 }
 
+/** A small drawing: one line, `width` wide, in the colour of the text around it. */
+export function line(doc: Document, box: string, size: number, d: string, width: number): SVGElement {
+  const svg = icon(doc, '', box, size, d);
+  const path = svg.firstElementChild!;
+  for (const [name, value] of [['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', String(width)], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']] as const) path.setAttribute(name, value);
+  return svg;
+}
+
 /** The house that stands for the first entry of the panel, and for its screen. */
 export const HOUSE = 'M2.5 7.2 8 2.8l5.5 4.4V13a.5.5 0 0 1-.5.5H9.5V10h-3v3.5H3a.5.5 0 0 1-.5-.5z';
 

@@ -6,14 +6,14 @@
  * its rail, where every bundle is a short line level with its row in the
  * wide panel and only the one on screen has its colour.
  *
- * It is drawn from the state it is handed, in one go, and says nothing
- * but which bundle was clicked. It never has the browser's focus: whether
- * the keys are with it is part of the state (the keys are taken in
- * lib/screen/keys.ts), and a click on it leaves the keys with the list.
+ * It is drawn from the state it is handed, in one go, and says what was
+ * clicked (PanelAsks). It never takes the browser's focus: whether the
+ * keys are with it is part of the state (the keys are taken in
+ * lib/screen/keys.ts), and a click on it leaves the keys where they are.
  */
 import type { BundleInfo } from '../core/panel';
 import type { ViewKey } from '../core/types';
-import { arrange, el, HOUSE, icon, plainChip, rootOf, setTheme } from './el';
+import { arrange, el, HOUSE, icon, line, plainChip, rootOf, setTheme } from './el';
 import { TOKENS } from './tokens';
 
 export interface PanelState {
@@ -29,6 +29,14 @@ export interface PanelState {
   dark: boolean;
 }
 
+/** What the user asks of the panel with the mouse. */
+export interface PanelAsks {
+  /** A bundle was clicked. */
+  pick(key: ViewKey): void;
+  /** The button in the head: the panel is to fold to its rail, or to unfold. */
+  fold(): void;
+}
+
 /** The attribute that names the bundle of a row. */
 export const KEY = 'data-key';
 
@@ -42,6 +50,14 @@ const CSS = `${TOKENS}
 .head { display: flex; align-items: center; gap: 2px; padding: 12px 8px 4px 20px; min-height: 52px; }
 .rail .head { justify-content: center; padding: 12px 0 4px; }
 .title { font-weight: 600; font-size: 15px; letter-spacing: -0.005em; color: var(--ink); flex: 1; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.icon {
+  width: 30px; height: 30px; border-radius: 50%; border: 0; background: none;
+  display: grid; place-items: center; color: var(--ink-3); flex: none;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease);
+}
+.icon:hover { background: var(--bg-hover); color: var(--ink); }
+.icon:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .rail .title, .rail .foot { display: none; }
 
 .list {
@@ -101,6 +117,10 @@ const CSS = `${TOKENS}
 /** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
 const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done]);
 
+/** The button that folds the panel: an arrow to where the panel goes. */
+const FOLD = 'M12 5l-5 5 5 5';
+const UNFOLD = 'M8 5l5 5-5 5';
+
 /** How much is in a bundle, as its row says it: nothing for an empty inbox, a tick for a bundle with nothing left. */
 export const countOf = (b: BundleInfo): string => (b.kind === 'inbox' && !b.total ? '' : b.done ? '✓' : String(b.total));
 
@@ -144,29 +164,36 @@ export class Panel {
   private aside: HTMLElement;
   private list: HTMLElement;
   private sum: HTMLElement;
+  private folder: HTMLButtonElement;
+  /** How the button that folds is drawn. */
+  private folded: boolean | null = null;
   private rows = new Map<ViewKey, { el: HTMLElement; said: string }>();
   private seps: HTMLElement[] = [];
   /** The bundle that was on screen when the panel was last drawn. */
   private on: ViewKey | null = null;
 
-  /** `host`: the element the panel is drawn in. `pick`: a bundle was clicked. */
+  /** `host`: the element the panel is drawn in. */
   constructor(
     private host: HTMLElement,
-    pick: (key: ViewKey) => void,
+    asks: PanelAsks,
   ) {
     const doc = host.ownerDocument;
     this.root = rootOf(host, CSS);
     this.sum = el(doc, 'span', 'sum');
+    this.folder = el(doc, 'button', 'icon');
+    this.folder.addEventListener('click', () => asks.fold());
     this.list = el(doc, 'div', 'list');
     this.list.setAttribute('role', 'listbox');
     this.list.setAttribute('aria-label', 'Bundles');
-    this.aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox')), this.list, el(doc, 'footer', 'foot', this.sum));
+    this.aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox'), this.folder), this.list, el(doc, 'footer', 'foot', this.sum));
     this.aside.setAttribute('aria-label', 'Bundles');
     this.root.append(this.aside);
     this.list.addEventListener('click', (e) => {
       const key = (e.target as Element | null)?.closest?.(`[${KEY}]`)?.getAttribute(KEY);
-      if (key) pick(key as ViewKey);
+      if (key) asks.pick(key as ViewKey);
     });
+    // The mouse going down on the panel would give a button of it the browser's focus.
+    this.aside.addEventListener('mousedown', (e) => e.preventDefault());
   }
 
   /** The row of a bundle, when it is listed. */
@@ -179,6 +206,13 @@ export class Panel {
     setTheme(this.host, s.dark);
     const cls = `panel${s.rail ? ' rail' : ''}${s.focused ? ' focused' : ''}`;
     if (this.aside.className !== cls) this.aside.className = cls;
+    if (s.rail !== this.folded) {
+      this.folded = s.rail;
+      const says = s.rail ? 'Expand panel' : 'Collapse panel';
+      this.folder.title = `${says} (\\)`;
+      this.folder.setAttribute('aria-label', says);
+      this.folder.replaceChildren(line(doc, '0 0 20 20', 18, s.rail ? UNFOLD : FOLD, 1.8));
+    }
     const wanted: HTMLElement[] = [];
     const listed = new Set<ViewKey>();
     let lines = 0;

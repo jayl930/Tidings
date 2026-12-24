@@ -17,10 +17,12 @@ import type { Places, Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
 import { Panel } from '../widgets/panel';
 
-/** What a click in the panel asks of the engine. */
-export interface HomeSource {
+/** What a click in the panel asks for that is not the core's to do. */
+export interface PanelSource {
   /** Gmail goes to its inbox when it shows something else. */
   goHome(): void;
+  /** The panel folds to its rail, or unfolds. */
+  fold(): void;
 }
 
 /**
@@ -49,7 +51,7 @@ export class Around {
 
   constructor(
     private core: Core,
-    private gmail: HomeSource,
+    private does: PanelSource,
   ) {}
 
   /** Our elements are on the page: the panel and the header are drawn in them from now on. True when they were not before. */
@@ -57,13 +59,13 @@ export class Around {
     if (places === this.places) return false;
     this.stop();
     this.places = places;
-    this.panel = new Panel(places.panel, (key) => this.pick(key));
+    this.panel = new Panel(places.panel, { pick: (key) => this.pick(key), fold: () => this.does.fold() });
     this.header = new Header(places.head);
     return true;
   }
 
   private pick(key: ViewKey): void {
-    this.gmail.goHome();
+    this.does.goHome();
     this.core.show(key, 'list');
   }
 

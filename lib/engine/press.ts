@@ -20,3 +20,13 @@ export function tap(el: Element): void {
   if (!view) return;
   el.dispatchEvent(new view.MouseEvent('click', { bubbles: true, cancelable: true, view }));
 }
+
+/**
+ * Gmail measures its page again, as it does when the user makes the window
+ * smaller: it sizes the lists and the reader of its own by script, and only
+ * then.
+ */
+export function resized(doc: Document): void {
+  const view = doc.defaultView;
+  if (view) view.dispatchEvent(new view.Event('resize'));
+}

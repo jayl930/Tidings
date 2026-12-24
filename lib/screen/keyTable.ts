@@ -19,7 +19,8 @@
  * would be done to a row the user cannot see. (So a key that is turned off
  * does nothing in our list and in the panel, and with an email up Gmail does
  * its own with it, as in the structure in use.) The few keys that have
- * nothing to do with a list go on to Gmail from everywhere (KEEP).
+ * nothing to do with a list go on to Gmail from everywhere (KEEP). Beside a
+ * view of Gmail's own every key is Gmail's but the few about the panel.
  *
  * Why the keys are as they are:
  * - Our list on show: the arrows and j / k move the cursor, Enter, o and
@@ -49,6 +50,8 @@
  * - The keys with the panel: down and j, up and k bring the next bundle
  *   and the one before on screen, Home and End the first and the last;
  *   the right arrow, Enter and Esc hand the keys back to the list.
+ * - \ folds the panel to its rail and unfolds it, wherever the panel is on
+ *   show, and once however long it is held down.
  * - An email asked for and not up yet: only our own keys do anything.
  *   What Gmail would do with a key, it would do to whatever it has up.
  *   So too on the way from one email to the next, while the one before
@@ -76,7 +79,9 @@ export type KeyMode =
   /** Gmail's reader shows the email being read, alone. */
   | 'reading'
   /** Gmail's reader shows it, with our list beside it. */
-  | 'reading-split';
+  | 'reading-split'
+  /** Gmail shows a view of its own (Sent, a search, its settings), with our panel beside it. */
+  | 'gmail';
 
 /** The options of the options page that turn a key off: the ids the structure in use has for them (lib/keys/catalog.ts). */
 export type KeyOption = 'collapse' | 'archiveBundle' | 'trashBundle' | 'viewAll' | 'archiveRow' | 'deleteRow' | 'pin' | 'refresh' | 'label';
@@ -86,6 +91,8 @@ export interface Hands {
   core: Core;
   /** Our list stands beside the email being read: Gmail is in its split layout. */
   beside(): boolean;
+  /** The panel folds to its rail, or unfolds. */
+  fold(): void;
 }
 
 export interface KeyEntry {
@@ -109,7 +116,7 @@ export interface KeyEntry {
   does(h: Hands): boolean | void;
 }
 
-/** The keys are about mail: every mode but the panel's. */
+/** The keys are about mail: every mode but the panel's, and none of Gmail's own views. */
 const MAIL: readonly KeyMode[] = ['list', 'coming', 'changing', 'reading', 'reading-split'];
 /** An email was asked for: it is up, or on its way. */
 const EMAIL: readonly KeyMode[] = ['coming', 'changing', 'reading', 'reading-split'];
@@ -147,6 +154,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['Home'], in: ['panel'], shift: 'any', repeat: true, what: 'the first of the panel', does: (h) => h.core.step(-Infinity) },
   { keys: ['End'], in: ['panel'], shift: 'any', repeat: true, what: 'the last of the panel', does: (h) => h.core.step(Infinity) },
   { keys: ['ArrowRight', 'Enter', 'Escape'], in: ['panel'], shift: 'any', repeat: true, what: 'hands the keys back to the list', does: (h) => h.core.zone('list') },
+  { keys: ['\\'], in: ['panel', ...MAIL, 'gmail'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
 ];
 
 /** x: the tick of the cursor's row, on or off. */
@@ -167,5 +175,7 @@ export function entryOf(mode: KeyMode, key: string, shift: boolean, off: readonl
   return KEYS.find((e) => e.keys.includes(key) && e.in.includes(mode) && (e.shift === 'any' || shift === (e.shift === 'with')) && !(e.off && off.includes(e.off)));
 }
 
+/** Something of Gmail's own is in sight: a key with nothing of ours to do is about that. */
+const GMAILS: readonly KeyMode[] = ['reading', 'reading-split', 'gmail'];
 /** A key with nothing of ours to do stops here. Otherwise it goes on to Gmail. */
-export const stops = (mode: KeyMode, key: string): boolean => mode !== 'reading' && mode !== 'reading-split' && forList(key);
+export const stops = (mode: KeyMode, key: string): boolean => !GMAILS.includes(mode) && forList(key);

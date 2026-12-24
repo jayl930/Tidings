@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { KEYS as CATALOG } from '../keys/catalog';
 import { entryOf, KEYS, stops, type KeyMode } from './keyTable';
 
-const MODES: readonly KeyMode[] = ['list', 'panel', 'coming', 'changing', 'reading', 'reading-split'];
+const MODES: readonly KeyMode[] = ['list', 'panel', 'coming', 'changing', 'reading', 'reading-split', 'gmail'];
 /** Keys nobody has an entry for: a letter, those that go on to Gmail from everywhere, those that are nobody's. */
 const OTHERS = ['a', '/', 'c', '?', ' ', 'Backspace', 'Delete', 'Tab', 'F5'];
 const ALL = [...new Set([...KEYS.flatMap((e) => e.keys), ...OTHERS])];
@@ -53,7 +53,7 @@ describe('the table of keys', () => {
       // Our list, no email.
       list: [
         'j Down: the next row, or the next email, on and on while held down',
-        'Shift+J Shift+K Shift+O u Esc Shift+E i Shift+X Shift+Z a Backspace Delete: stops here',
+        'Shift+J Shift+K Shift+O u Esc Shift+E i Shift+X Shift+Z Shift+\\ a Backspace Delete: stops here',
         'k Up: the row above, or the email before, on and on while held down',
         "o Enter Right: opens the row's email, on and on while held down",
         'Shift+U: marks as unread',
@@ -63,23 +63,25 @@ describe('the table of keys', () => {
         'x: ticks the row, or unticks it',
         'z: takes the last change back, if there is one',
         "Home End / c ? Space Tab F5: Gmail's",
+        '\\: folds the panel, or unfolds it (collapse)',
       ],
       // The keys are with the panel of bundles.
       panel: [
         'j Down: the next bundle, on and on while held down',
-        'Shift+J Shift+K o u Left e i Shift+X Shift+Z a Backspace Delete: stops here',
+        'Shift+J Shift+K o u Left e i Shift+X Shift+Z Shift+\\ a Backspace Delete: stops here',
         'k Up: the bundle above, on and on while held down',
         'Enter Right Esc: hands the keys back to the list, on and on while held down',
         'x: nothing: no row is in sight for it',
         'z: takes the last change back, if there is one',
         'Home: the first of the panel, on and on while held down',
         'End: the last of the panel, on and on while held down',
+        '\\: folds the panel, or unfolds it (collapse)',
         "/ c ? Space Tab F5: Gmail's",
       ],
       // An email was asked for, our list is still on show.
       coming: [
         'j Down: the next row, or the next email, on and on while held down',
-        'Shift+J Shift+K o Enter Right Shift+E i Shift+X Shift+Z a Backspace Delete: stops here',
+        'Shift+J Shift+K o Enter Right Shift+E i Shift+X Shift+Z Shift+\\ a Backspace Delete: stops here',
         'k Up: the row above, or the email before, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
@@ -88,11 +90,12 @@ describe('the table of keys', () => {
         'x: ticks the row, or unticks it',
         'z: takes the last change back, if there is one',
         "Home End / c ? Space Tab F5: Gmail's",
+        '\\: folds the panel, or unfolds it (collapse)',
       ],
       // The same, the email before still up alone.
       changing: [
         'j: the next row, or the next email, on and on while held down',
-        'Shift+J Shift+K Down Up o Enter Right Shift+E i Shift+X Shift+Z a Backspace Delete: stops here',
+        'Shift+J Shift+K Down Up o Enter Right Shift+E i Shift+X Shift+Z Shift+\\ a Backspace Delete: stops here',
         'k: the row above, or the email before, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
@@ -101,11 +104,12 @@ describe('the table of keys', () => {
         'x: nothing: no row is in sight for it',
         'z: takes the last change back, if there is one',
         "Home End / c ? Space Tab F5: Gmail's",
+        '\\: folds the panel, or unfolds it (collapse)',
       ],
       // An email is up alone.
       reading: [
         'j: the next row, or the next email, on and on while held down',
-        "Shift+J Shift+K Down Up o Enter Right Shift+E i Shift+X Shift+Z Home End a / c ? Space Backspace Delete Tab F5: Gmail's",
+        "Shift+J Shift+K Down Up o Enter Right Shift+E i Shift+X Shift+Z Home End Shift+\\ a / c ? Space Backspace Delete Tab F5: Gmail's",
         'k: the row above, or the email before, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
@@ -113,11 +117,12 @@ describe('the table of keys', () => {
         'Shift+I: marks as read',
         'x: nothing: no row is in sight for it',
         'z: takes the last change back, if there is one',
+        '\\: folds the panel, or unfolds it (collapse)',
       ],
       // An email is up beside our list.
       'reading-split': [
         'j Down: the next row, or the next email, on and on while held down',
-        "Shift+J Shift+K o Enter Right Shift+E i Shift+X Shift+Z Home End a / c ? Space Backspace Delete Tab F5: Gmail's",
+        "Shift+J Shift+K o Enter Right Shift+E i Shift+X Shift+Z Home End Shift+\\ a / c ? Space Backspace Delete Tab F5: Gmail's",
         'k Up: the row above, or the email before, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
@@ -125,6 +130,12 @@ describe('the table of keys', () => {
         'Shift+I: marks as read',
         'x: ticks the row, or unticks it',
         'z: takes the last change back, if there is one',
+        '\\: folds the panel, or unfolds it (collapse)',
+      ],
+      // A view of Gmail's own, our panel beside it.
+      gmail: [
+        "j k Down Up o Enter Right u Esc Left e i x z Home End Shift+\\ a / c ? Space Backspace Delete Tab F5: Gmail's",
+        '\\: folds the panel, or unfolds it (collapse)',
       ],
     });
   });
