@@ -175,6 +175,9 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   The same page runs in a real tab for the browser tests of the new structure
   (`e2e/v2-*.mjs`; `e2e/v2/gmail.ts` hands it the browser's document, address
   and timers, `e2e/lib/v2.mjs` bundles it and loads the extension beside it).
+  One of them reads what the browser really painted, frame by frame
+  (`e2e/v2-frames.mjs`, `e2e/lib/frames.mjs`): a list that is painted empty
+  for one frame shows in nothing the page says of itself.
 - `ui/` — Preact components and design tokens.
 
 ### Rules for the keyboard layer

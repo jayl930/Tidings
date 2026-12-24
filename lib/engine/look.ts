@@ -17,13 +17,17 @@
  *   their height), and a copy of that frame may carry it when Gmail's own
  *   list on show does not. Rows counted by a guess changed their height as
  *   they came into sight, and the cursor's row stood out of sight after the
- *   list had been away. Our rows are always drawn, as Gmail's own are on
- *   show, whatever the frame says.
+ *   list had been away. Ours go by no guess, whatever the frame says: they
+ *   are all drawn until the height each of them has is known, and from then
+ *   on the ones out of sight are left undrawn and counted as exactly that
+ *   high, while the ones in sight are drawn by our own word (copy.ts:
+ *   sizeRows, drawNear).
  *
  * The colours follow Gmail's theme by the word for it on the page's root
  * element (column.ts, THEME), set when our list's frame is made.
  */
 import { HOST_ID, THEME } from './column';
+import { NEAR, ROW_INNER, SIZED } from './copy';
 
 const STYLE_ID = 'tidings-look';
 const CHIP_ID = 'tidings-look-chip';
@@ -39,7 +43,8 @@ export const lookCss = (): string => `
 ${L} { --tidings-row-hover: #f3f4f6; --tidings-row-cursor: #eef2f7; --tidings-row-picked: #d3e3fd; --tidings-row-both: #c3d7fb; --tidings-row-faint: #80868b; }
 ${DARK} ${L} { --tidings-row-hover: #ffffff14; --tidings-row-cursor: #ffffff1a; --tidings-row-picked: #a8c7fa3d; --tidings-row-both: #a8c7fa52; --tidings-row-faint: #ffffff80; }
 ${L} table.F.zt { margin: 0 8px; width: calc(100% - 16px) !important; }
-${L} tr.zA { content-visibility: visible !important; background: transparent !important; box-shadow: none !important; border-radius: 12px; transition: background-color 100ms; }
+${L} tr.zA { content-visibility: visible !important; contain-intrinsic-height: none !important; background: transparent !important; box-shadow: none !important; border-radius: 12px; transition: background-color 100ms; }
+${L} .${SIZED} tr.zA:not([${NEAR}]) { content-visibility: auto !important; contain-intrinsic-height: var(${ROW_INNER}) !important; }
 ${L} tr.zA > td { background: transparent !important; box-shadow: none !important; border: 0 !important; }
 ${L} tr.zA td.PF > *, ${L} tr.zA td.PF::before { visibility: hidden !important; }
 ${L} tr.zA:hover { background: var(--tidings-row-hover) !important; }

@@ -3,9 +3,11 @@
 // (e2e/lib/v2.mjs): its rows are as high as what is in them, a conversation with attachments has their chips
 // under its subject, and the rows that are out of sight are left undrawn and counted by a guess (all as
 // measured live, 2026-12-24).
-// - Every row of ours is drawn and as high as the next one, in sight or not: 40px on one line, 80px in the
-//   narrow list beside an email. The attachments show as a clip after the subject, not as chips. So the row
-//   the user is on is where it was when our list comes back from somewhere else in Gmail.
+// - Every row of ours is as high as the next one, in sight or not: 40px on one line, 80px in the narrow list
+//   beside an email. The ones out of sight are left undrawn, as Gmail's own are, but counted as exactly that
+//   high and not by a guess; the ones in sight are drawn by our own word (what is painted of them, frame by
+//   frame: e2e/v2-frames.mjs). The attachments show as a clip after the subject, not as chips. So the row the
+//   user is on is where it was when our list comes back from somewhere else in Gmail.
 // - In an unread conversation only the senders of the unread mail are in bold, as in Gmail's own row.
 // - The look is the one of the structure in use: the same sample rows put on that structure's page (the old
 //   stand-in, in a bundle) and into our list give the same values, in the light and in the dark colours and
@@ -205,7 +207,10 @@ await open('1');
 await stageIs(page, 'list');
 let r = await rowsOf(OURS);
 check('our rows stand in a frame with the class under which Gmail leaves rows undrawn, and carry the chips of their attachments', [await page.evaluate(() => !!document.querySelector('#tidings-list .T1fcme, #tidings-list.T1fcme')), r.files], [true, CHIPS]);
-check('every row of ours is drawn, in sight or not', r.drawn, ['visible']);
+// (A row of the stand-in has 10px of padding above and below what is in it.)
+const rowInner = () => page.evaluate(() => getComputedStyle(document.querySelector('#tidings-list [data-tidings-row]')).getPropertyValue('--tidings-row-inner'));
+const sorted = (list) => [...list].sort();
+check('our rows in sight are drawn by our word, the ones out of sight are left undrawn and counted as high as a row is, read off the first one', [sorted(r.drawn), await rowInner()], [['auto', 'visible'], '20px']);
 check('every row is 40px high and stands right under the one before it, down to the last', [uniq(r.high), grid(r, 40), r.all], [[40], true, N * 40]);
 const marks = await page.evaluate(() => {
   const rows = [...document.querySelectorAll('#tidings-list [data-tidings-row]')];
@@ -245,7 +250,7 @@ await press('Enter');
 await emailIs(idOf(N - 30));
 await stageIs(page, 'read-split');
 r = await rowsOf(OURS);
-check('beside an email every row is 80px high and stands right under the one before it, in sight or not', [r.drawn, uniq(r.high), grid(r, 80), r.all], [['visible'], [80], true, N * 80]);
+check('beside an email every row is 80px high and stands right under the one before it, in sight or not', [sorted(r.drawn), await rowInner(), uniq(r.high), grid(r, 80), r.all], [['auto', 'visible'], '60px', [80], true, N * 80]);
 for (let i = 0; i < 5; i++) {
   await press('j');
   await emailIs(idOf(N - 31 - i));
@@ -256,7 +261,7 @@ check('on to further emails: the rows stay as high, the row of the email in sigh
 await press('Escape');
 await stageIs(page, 'list');
 r = await rowsOf(OURS);
-check('closed: the rows are on one line again, each 40px', [uniq(r.high), grid(r, 40), r.all], [[40], true, N * 40]);
+check('closed: the rows are on one line again, each 40px', [await rowInner(), uniq(r.high), grid(r, 40), r.all], ['20px', [40], true, N * 40]);
 // The empty pane kept beside the list: narrow rows with no email up, and Gmail's other lists a key away.
 await b.keep('prefs', { hideEmptyPane: false });
 await stageIs(page, 'list-split');

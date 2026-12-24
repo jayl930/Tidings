@@ -8,6 +8,7 @@ import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, FRESHEN_EVERY_MS, FRESHEN_GAP_MS } fro
 import { settingsKey } from '../app/stored';
 import type { Facts, ThreadId } from '../core/types';
 import { DIVIDE_ID, HOST_ID, PANE_ID, PANEL, PANEL_ID, STAGE, THEME } from '../engine/column';
+import { NEAR, ROW_INNER, SIZED } from '../engine/copy';
 import { chipCss, lookCss } from '../engine/look';
 import { gmailLongId } from '../fakepage/page';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
@@ -49,6 +50,20 @@ const shown = (w: AppWorld): string => ours(w).map((r) => num(r.getAttribute(ROW
 /** The row of ours the cursor is on. */
 const cursorAt = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('btb')).map((r) => num(r.getAttribute(ROW))).join(' ');
 const column = (w: AppWorld): HTMLElement => doc(w).querySelector<HTMLElement>('div.nH.bkK')!;
+
+/**
+ * The rows of ours that are drawn by our own word, whatever the browser makes of where they stand: the first
+ * and the last of them, by their conversations.
+ */
+const near = (w: AppWorld): string => {
+  const rows = ours(w);
+  const at = rows.map((r, i) => (r.hasAttribute(NEAR) ? i : -1)).filter((i) => i >= 0);
+  if (!at.length) return 'none';
+  const n = (i: number): string => num(rows[i]!.getAttribute(ROW));
+  return at.every((v, i) => v === at[0]! + i) ? `${n(at[0]!)} to ${n(at[at.length - 1]!)}` : `not next to each other: ${at.map(n).join(' ')}`;
+};
+/** How the rows out of sight are counted: by how high a row is (what is in it), or not at all, every row being drawn. */
+const counted = (w: AppWorld): string => host(w).querySelector<HTMLElement>(`.${SIZED}`)?.style.getPropertyValue(ROW_INNER) ?? 'every row drawn';
 
 /** How high the part of our list in sight is, in a scene that gives the page a layout. */
 const SIGHT = 400;
@@ -684,6 +699,74 @@ describe('what is on show', () => {
     expect(stage(w)).toBe('list');
     expect(g.at(16)).toBe(SIGHT - 80);
     expect(g.scrolled()).toBe(14 * 40 - (SIGHT - 80));
+    w.dispose();
+  });
+
+  it('leaves the rows out of sight undrawn once it knows how high a row is, and draws the ones in sight by its own word, in the step that brings them there', () => {
+    const w = up(box(40));
+    // Nothing to go by while the page has no layout: every row is drawn.
+    expect([counted(w), near(w)]).toEqual(['every row drawn', 'none']);
+    const g = layout(w);
+    // (How often the styles of a row are asked for: once, for the height of a row.)
+    const win = doc(w).defaultView!;
+    const real = win.getComputedStyle.bind(win);
+    let asked = 0;
+    win.getComputedStyle = ((...a: Parameters<typeof real>) => (asked++, real(...a))) as typeof win.getComputedStyle;
+    key(w, 'j');
+    expect([counted(w), asked]).toEqual(['40px', 1]);
+    // Ten rows stand in sight, from the top: they are drawn, and three below them.
+    expect(near(w)).toBe('40 to 28');
+    for (let i = 0; i < 13; i++) key(w, 'j');
+    expect([cursorAt(w), g.scrolled()]).toEqual(['26', 200]);
+    expect(near(w)).toBe('38 to 23');
+    // The height of a row is read once, not at every key: a read lays out the whole list.
+    expect(asked).toBe(1);
+    w.dispose();
+  });
+
+  it('draws the rows of another bundle in the step that shows it: rows that stood far down the inbox stand at the top now', () => {
+    // 40 conversations, the six oldest under a label.
+    const w = up(Array.from({ length: 40 }, (_, i) => mail(t(40 - i), i >= 34 ? ['Old'] : [])));
+    layout(w);
+    key(w, 'j');
+    expect(near(w)).toBe('40 to 28');
+    click(w, bundleRow(w, 'label:Old'));
+    expect(shown(w)).toBe('6 5 4 3 2 1');
+    expect(near(w)).toBe('6 to 1');
+    // And back in the whole inbox, from its top.
+    click(w, bundleRow(w, 'inbox'));
+    expect(near(w)).toBe('40 to 28');
+    w.dispose();
+  });
+
+  it('draws the rows that come into sight when rows above them leave, in the same step, with the cursor where it was', () => {
+    const w = up(box(40));
+    const g = layout(w);
+    for (let i = 0; i < 26; i++) key(w, 'j');
+    expect([cursorAt(w), g.scrolled()]).toEqual(['14', 27 * 40 - SIGHT]);
+    expect(near(w)).toBe('26 to 11');
+    // Twelve conversations at the top are archived in another tab.
+    for (let n = 40; n > 28; n--) w.gmail.elsewhere(t(n), { type: 'archive' });
+    w.gmail.catchUp();
+    w.sched.advance(2000);
+    expect([ours(w).length, cursorAt(w)]).toEqual([28, '14']);
+    // (The page of these scenes leaves the list scrolled where it was: other rows stand in sight now.)
+    expect(near(w)).toBe('14 to 1');
+    w.dispose();
+  });
+
+  it('counts the rows by their new height when they change their shape, and draws the ones that stand in sight then', () => {
+    const w = up(box(30), { split: true });
+    const g = layout(w);
+    for (let i = 0; i < 14; i++) key(w, 'j');
+    expect([counted(w), near(w)]).toEqual(['40px', '28 to 13']);
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect([stage(w), g.scrolled()]).toEqual(['read-split', 800]);
+    expect([counted(w), near(w)]).toEqual(['80px', '23 to 13']);
+    key(w, 'ArrowLeft');
+    expect([stage(w), g.scrolled()]).toEqual(['list', 240]);
+    expect([counted(w), near(w)]).toEqual(['40px', '27 to 12']);
     w.dispose();
   });
 
