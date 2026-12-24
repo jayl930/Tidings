@@ -4,6 +4,7 @@
  */
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
+import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
 import type { Port } from '../core/port';
 import { Runner } from '../core/runner';
 import type { Facts, ListKey, Op, ThreadId } from '../core/types';
@@ -47,7 +48,8 @@ export interface WorldOptions {
   habits?: Partial<Habits>;
   /** Rows of the inbox on one page of Gmail's. All of them when left out. */
   page?: number;
-  grouping?: Grouping;
+  /** What is a bundle, and anything else the user set about the bundles. */
+  grouping?: Grouping & Partial<PanelSettings>;
   /** Runs before each request reaches Gmail: where a test checks the rules at the door. */
   before?: (call: Call, w: World) => void;
 }
@@ -62,7 +64,8 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
   }
-  const core = new Core(() => grouping);
+  const settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
+  const core = new Core(() => settings);
   const calls: Call[] = [];
   const note = (call: Call) => {
     o.before?.(call, w);

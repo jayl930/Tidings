@@ -16,7 +16,8 @@
  *   least widths of 360px and 344px.
  *
  * Our list is an element of its own in that row, in front of the column,
- * with a divider and an empty pane after it for the split layout:
+ * with a divider and an empty pane after it for the split layout, and the
+ * panel of bundles before it:
  * - They never make the row higher: their own content does not count for
  *   their size (contain: size), the row stretches them. Otherwise the row
  *   grew past the window and the whole page could be scrolled (seen live).
@@ -36,13 +37,34 @@
  * - read: Gmail's column alone, with the email.
  * - read-split: our list at the split layout's share, Gmail's column beside it.
  * - native: Gmail's column alone, whatever it shows.
+ *
+ * The panel of bundles has a word of its own on the root element (PANEL):
+ * wide, or folded to its rail. It stands at the left of whatever the stage
+ * has on show, with the card's colour faintly tinted and the card's
+ * rounding on its left side (as the panel of the structure in use,
+ * measured live 2026-12-24: 264px wide, the rail 64px). With it there,
+ * nothing after it has a left margin: our list and Gmail's column start
+ * where the panel ends.
+ *
+ * Our list's element holds, from the top: the place of the header of the
+ * bundle on screen, a band as high as Gmail's toolbar is in the structure
+ * in use (38px: the rows start where they start there), and the rows.
  */
 
 /** The attribute on the page's root element that says what is on show. */
 export const STAGE = 'data-tidings-stage';
 export type Stage = 'boot' | 'list' | 'list-split' | 'read' | 'read-split' | 'native';
 
+/** The attribute on the page's root element that says how the panel of bundles stands. Absent: no panel. */
+export const PANEL = 'data-tidings-panel';
+export type PanelMode = 'wide' | 'rail';
+/** The width of the panel folded to its rail, px. */
+export const RAIL_W = 64;
+/** The width of the panel when nobody set one, px. */
+export const PANEL_W = 264;
+
 /** The ids of our own elements in Gmail's row. */
+export const PANEL_ID = 'tidings-panel';
 export const HOST_ID = 'tidings-list';
 export const DIVIDE_ID = 'tidings-divide';
 export const PANE_ID = 'tidings-pane';
@@ -55,21 +77,28 @@ export const gmailColumn = (doc: Document): HTMLElement | null => doc.querySelec
 
 const each = (stages: Stage[], rest: string): string => stages.map((s) => `html[${STAGE}="${s}"] ${rest}`).join(', ');
 
-/** The style sheet that lays the page out by the stage. */
+/** The style sheet that lays the page out by the stage, and by how the panel stands. */
 export const stageCss = (): string => `
 @keyframes tidings-boot { to { visibility: visible; } }
 html[${STAGE}="boot"] ${COLUMN} { visibility: hidden; animation: tidings-boot 0s linear 6s forwards; }
-${each(['boot', 'native', 'read'], COLUMN)} { margin-left: 16px; }
+${each(['boot', 'native', 'read'], COLUMN).replace(/html\[/g, `html:not([${PANEL}])[`)} { margin-left: 16px; }
 ${each(['list', 'list-split'], COLUMN)} { flex: 0 0 0px !important; width: 0 !important; min-width: 0 !important; max-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
 html[${STAGE}="read-split"] ${COLUMN} { flex: var(--tidings-pane-grow, 60) 0 0px !important; min-width: 344px !important; margin-left: 0 !important; }
 html[${STAGE}="read-split"] ${COLUMN} > div.nH { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
-#${HOST_ID}, #${DIVIDE_ID}, #${PANE_ID} { display: none; box-sizing: border-box; min-width: 0; align-self: stretch; contain: size; margin: 0 0 16px 0; background: var(--tidings-card, #fff); overflow: hidden; }
-${each(['list', 'list-split', 'read-split'], '#' + HOST_ID)} { display: flex; flex-direction: column; margin-left: 16px; }
+#${PANEL_ID}, #${HOST_ID}, #${DIVIDE_ID}, #${PANE_ID} { display: none; box-sizing: border-box; min-width: 0; align-self: stretch; contain: size; margin: 0 0 16px 0; overflow: hidden; }
+#${HOST_ID}, #${DIVIDE_ID}, #${PANE_ID} { background: var(--tidings-card, #fff); }
+#${PANEL_ID} { position: relative; border-radius: 16px 0 0 16px; background: color-mix(in srgb, var(--tidings-card, #fff) 96%, #6f8fbf); }
+html[${PANEL}] #${PANEL_ID} { display: block; }
+html[${PANEL}="wide"] #${PANEL_ID} { flex: 0 0 var(--tidings-panel-w, ${PANEL_W}px); width: var(--tidings-panel-w, ${PANEL_W}px); }
+html[${PANEL}="rail"] #${PANEL_ID} { flex: 0 0 ${RAIL_W}px; width: ${RAIL_W}px; }
+${each(['list', 'list-split', 'read-split'], '#' + HOST_ID)} { display: flex; flex-direction: column; }
+html:not([${PANEL}]) #${HOST_ID} { margin-left: 16px; }
 html[${STAGE}="list"] #${HOST_ID} { flex: 1 1 auto; border-radius: 16px; }
 ${each(['list-split', 'read-split'], '#' + HOST_ID)} { flex: var(--tidings-list-grow, 40) 0 0px; min-width: 360px; border-radius: 16px 0 0 16px; }
 ${each(['list-split', 'read-split'], '#' + DIVIDE_ID)} { display: block; flex: 0 0 5px; border: solid var(--tidings-line, rgba(100, 121, 143, 0.12)); border-width: 0 1px; }
 html[${STAGE}="list-split"] #${PANE_ID} { display: block; flex: var(--tidings-pane-grow, 60) 0 0px; min-width: 344px; border-radius: 0 16px 16px 0; }
-#${HOST_ID} > .tidings-head { flex: 0 0 48px; }
+#${HOST_ID} > .tidings-head { display: block; flex: 0 0 auto; min-height: 60px; }
+#${HOST_ID} > .tidings-band { flex: 0 0 38px; }
 `;
 
 /** Our style sheet is on the page (once). */
@@ -89,10 +118,23 @@ export function setStage(doc: Document, stage: Stage | null): void {
 
 export const stageOf = (doc: Document): Stage | null => doc.documentElement.getAttribute(STAGE) as Stage | null;
 
+/** How the panel of bundles stands: wide, folded to its rail, or not there (null). */
+export function setPanel(doc: Document, mode: PanelMode | null): void {
+  const root = doc.documentElement;
+  if (mode === null) root.removeAttribute(PANEL);
+  else if (root.getAttribute(PANEL) !== mode) root.setAttribute(PANEL, mode);
+}
+
+export const panelOf = (doc: Document): PanelMode | null => doc.documentElement.getAttribute(PANEL) as PanelMode | null;
+
 /** Our elements in Gmail's row. */
 export interface Places {
-  /** Where our list goes. */
+  /** Where the panel of bundles goes. */
+  panel: HTMLElement;
+  /** Where our list goes: the header's place and the band, with the rows put in after them. */
   host: HTMLElement;
+  /** In the host, above the rows: where the header of the bundle on screen goes. */
+  head: HTMLElement;
   /** The line between the list and what stands beside it, in the split layout. */
   divide: HTMLElement;
   /** The empty pane of the split layout. */
@@ -101,15 +143,21 @@ export interface Places {
 
 const made = new WeakMap<Document, Places>();
 
+/** Our elements as they stand in Gmail's row, first to last. */
+const inRow = (p: Places): HTMLElement[] => [p.panel, p.host, p.divide, p.pane];
+
 /**
- * Our elements stand in Gmail's row, in front of its column: the list's
- * host, the divider, the empty pane. Made once and put back when Gmail
- * builds its row anew. None while Gmail's column is not there.
+ * Our elements stand in Gmail's row, in front of its column: the panel,
+ * the list's host, the divider, the empty pane. Made once and put back
+ * when Gmail builds its row anew. None while Gmail's column is not there.
  */
 export function mount(doc: Document): Places | null {
   let places = made.get(doc) ?? null;
   // Everything is where it was put: nothing to look for.
-  if (places && places.host.nextElementSibling === places.divide && places.divide.nextElementSibling === places.pane && places.pane.nextElementSibling?.matches(COLUMN)) return places;
+  if (places) {
+    const row = inRow(places);
+    if (row.every((el, i) => (i + 1 < row.length ? el.nextElementSibling === row[i + 1] : !!el.nextElementSibling?.matches(COLUMN)))) return places;
+  }
   const column = gmailColumn(doc);
   const row = column?.parentElement;
   if (!column || !row) return null;
@@ -121,23 +169,27 @@ export function mount(doc: Document): Places | null {
       div.id = id;
       return div;
     };
-    places = { host: el(HOST_ID), divide: el(DIVIDE_ID), pane: el(PANE_ID) };
-    const head = doc.createElement('div');
-    head.className = 'tidings-head';
-    places.host.append(head);
+    const part = (name: string): HTMLElement => {
+      const div = doc.createElement('div');
+      div.className = name;
+      return div;
+    };
+    places = { panel: el(PANEL_ID), host: el(HOST_ID), head: part('tidings-head'), divide: el(DIVIDE_ID), pane: el(PANE_ID) };
+    places.host.append(places.head, part('tidings-band'));
     made.set(doc, places);
   }
-  for (const el of [places.host, places.divide, places.pane]) row.insertBefore(el, column);
+  for (const el of inRow(places)) row.insertBefore(el, column);
   return places;
 }
 
 /** Our elements and our style sheet are taken off the page: Gmail as it is without us. */
 export function unmount(doc: Document): void {
   const places = made.get(doc);
-  for (const el of places ? [places.host, places.divide, places.pane] : []) el.remove();
+  for (const el of places ? inRow(places) : []) el.remove();
   made.delete(doc);
   doc.getElementById(STYLE_ID)?.remove();
   setStage(doc, null);
+  setPanel(doc, null);
 }
 
 /**
@@ -152,6 +204,17 @@ export function cardColor(view: HTMLElement): string | null {
     if (color && color !== 'transparent' && !/^rgba\(\s*0,\s*0,\s*0,\s*0\s*\)$/.test(color)) return color;
   }
   return null;
+}
+
+/**
+ * A colour is a dark one (Gmail in a dark theme has a dark card): what we
+ * draw ourselves takes its dark colours then. False for one that cannot
+ * be read.
+ */
+export function isDark(color: string): boolean {
+  const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(color);
+  if (!m) return false;
+  return 0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3]) < 128;
 }
 
 /**

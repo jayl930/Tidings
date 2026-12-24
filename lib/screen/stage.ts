@@ -21,10 +21,18 @@
  *   With no email up it has an empty pane beside it, as in Gmail, or the
  *   whole width and rows on one line when the user set it so (the setting
  *   the structure in use has for it, on unless turned off).
+ * - The panel of bundles stands at the left of all of it, once it is
+ *   known how the user laid the screen out: beside our list, beside an
+ *   email, beside a view of Gmail's own. Folded to its rail when the user
+ *   folded it, and (unless turned off) while an email is read beside the
+ *   list, where the room is needed. Not while Gmail's page is not as the
+ *   engine knows it. Before our list first shows it is not there either;
+ *   once it was on show it stays, also where Gmail is still on its way to
+ *   its inbox.
  */
 import type { Core } from '../core/core';
 import { INBOX, type ThreadId } from '../core/types';
-import { cardColor, dividerColor, installStage, mount, setStage, splitOf, stageOf, unmount, type Stage as Mode } from '../engine/column';
+import { cardColor, dividerColor, installStage, isDark, mount, PANEL_W, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, type Frame } from '../engine/copy';
 
 /** What the stage asks of the engine and the runner. */
@@ -45,10 +53,18 @@ export interface StageLook {
   known(): boolean;
   /** In Gmail's split layout: no empty pane while no email is being read, the list has the whole width. */
   hidePane(): boolean;
+  /** The panel of bundles: its width (px), folded by hand, and whether it folds while an email is read beside the list. */
+  panel(): PanelLook;
 }
 
-/** The layout when nobody set one: an empty pane beside the list, as Gmail has it. */
-export const PLAIN_LOOK: StageLook = { known: () => true, hidePane: () => false };
+export interface PanelLook {
+  width: number;
+  collapsed: boolean;
+  autoCollapse: boolean;
+}
+
+/** The layout when nobody set one: an empty pane beside the list, as Gmail has it, and a panel that never folds. */
+export const PLAIN_LOOK: StageLook = { known: () => true, hidePane: () => false, panel: () => ({ width: PANEL_W, collapsed: false, autoCollapse: false }) };
 
 /** Our list is in sight. */
 const ours = (mode: Mode | null): boolean => mode === 'list' || mode === 'list-split' || mode === 'read-split';
@@ -60,6 +76,16 @@ export class Stage {
   private shares = '';
   /** The emails the user went to since one was opened: Gmail's column may show any of them while the last is coming up. */
   private trail = new Set<ThreadId>();
+  /** Our elements in Gmail's row, once they could be put there. */
+  private where: Places | null = null;
+  /** The panel was on show: from then on it is not taken away while Gmail is on its way to its inbox. */
+  private paneled = false;
+  /** The panel's width as it was last written to the page. */
+  private wide = 0;
+  /** Gmail's card is a dark one. */
+  private night = false;
+  /** The panel stands folded to its rail. */
+  private folded = false;
 
   /** `onFrame`: our list's frame is on the page (again): the rows go in its body. */
   constructor(
@@ -79,6 +105,7 @@ export class Stage {
     if (open === null) this.trail.clear();
     else this.trail.add(open);
     const places = mount(this.doc);
+    this.where = places ?? this.where;
     const home = g.homeView();
     if (places && home) {
       this.build(places.host, home);
@@ -107,6 +134,7 @@ export class Stage {
     const style = this.doc.documentElement.style;
     const color = cardColor(home);
     if (color) style.setProperty('--tidings-card', color);
+    this.night = !!color && isDark(color);
     const line = dividerColor(home);
     if (line) style.setProperty('--tidings-line', line);
     this.onFrame(frame);
@@ -136,6 +164,7 @@ export class Stage {
   update(keep?: HTMLElement | null): Mode {
     const seen = ours(stageOf(this.doc));
     const mode = this.mode();
+    this.side(mode);
     const frame = this.frame;
     if (!frame || !ours(mode)) {
       setStage(this.doc, mode);
@@ -156,11 +185,42 @@ export class Stage {
     return mode;
   }
 
+  /** How the panel of bundles stands with `mode` on show: said on the page in the same step as the stage. */
+  private side(mode: Mode): void {
+    const look = this.look.panel();
+    const there = !this.gmail.broken && this.look.known() && (mode !== 'boot' || this.paneled);
+    this.folded = look.collapsed || (look.autoCollapse && mode === 'read-split');
+    if (there) {
+      this.paneled = true;
+      if (look.width !== this.wide) {
+        this.wide = look.width;
+        this.doc.documentElement.style.setProperty('--tidings-panel-w', `${look.width}px`);
+      }
+    }
+    setPanel(this.doc, !there ? null : this.folded ? 'rail' : 'wide');
+  }
+
+  /** Our elements in Gmail's row: where the panel and the header are drawn. None before they could be put there. */
+  get places(): Places | null {
+    return this.where;
+  }
+
+  /** The panel stands folded to its rail. */
+  get rail(): boolean {
+    return this.folded;
+  }
+
+  /** Gmail is in a dark theme, going by the card its lists stand on. */
+  get dark(): boolean {
+    return this.night;
+  }
+
   /** Gmail as it is without us. */
   stop(): void {
     this.frame?.root.remove();
     this.frame = null;
+    this.where = null;
     unmount(this.doc);
-    for (const name of ['--tidings-card', '--tidings-line', '--tidings-list-grow', '--tidings-pane-grow']) this.doc.documentElement.style.removeProperty(name);
+    for (const name of ['--tidings-card', '--tidings-line', '--tidings-list-grow', '--tidings-pane-grow', '--tidings-panel-w']) this.doc.documentElement.style.removeProperty(name);
   }
 }

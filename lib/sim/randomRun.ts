@@ -1,7 +1,8 @@
 /**
  * Random use against a stand-in for Gmail. A run is a few hundred random
- * things a user does (move, tick, open, archive, label, z, switch bundle),
- * at random speed, while Gmail answers late, keeps rows, drops actions and
+ * things a user does (move, tick, open, archive, label, z, switch bundle
+ * by a click or with the keys in the panel), at random speed, while Gmail
+ * answers late, keeps rows, drops actions and
  * the mailbox changes from outside. After every step the rules below must
  * hold, and whenever everything comes to rest the screen must be Gmail's
  * mailbox, and Gmail's mailbox what the keys said.
@@ -19,7 +20,7 @@ import type { Grouping } from '../core/bundles';
 import type { Core } from '../core/core';
 import { applyOp, aspect, inverse, isNoop } from '../core/ops';
 import type { Runner } from '../core/runner';
-import { INBOX, labelView, NO_LABEL, type Command, type Facts, type Op, type ThreadId } from '../core/types';
+import { INBOX, labelView, NO_LABEL, type Command, type Facts, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
 import { mail, type Call } from './world';
@@ -51,6 +52,8 @@ export interface Profile {
   id?(n: number): ThreadId;
   /** Something only this stack's user can do. Says what it did, for the trace; nothing when there was nothing to do. */
   extra?(stack: Stack, dice: () => number): string | undefined;
+  /** The user clicks a bundle in the panel, where the stack has one on a page. Left out: the core is told directly. */
+  pick?(stack: Stack, key: ViewKey): void;
   /** More rules that hold whenever the user has done something or some time has passed. */
   check?(stack: Stack): void;
   /** Rules that hold at every single moment in between too: looked at each time the clock moves on. */
@@ -271,10 +274,37 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       say(`move ${by}`);
       return core.move(by);
     }
-    if (k < 64) {
+    if (k < 59) {
       const key = one(views);
       say(`show ${key}`);
       return core.show(key);
+    }
+    if (k < 61) {
+      // A click on a bundle in the panel: its list comes on screen, with the keys in it.
+      const key = one(core.bundles()).key;
+      say(`click bundle ${key}`);
+      if (profile.pick) profile.pick(w, key);
+      else core.show(key, 'list');
+      expect(core.view.key, 'the bundle that was clicked is on screen').toBe(key);
+      expect(core.view.zone, 'a click on a bundle leaves the keys with the list').toBe('list');
+      return;
+    }
+    if (k < 63) {
+      // The keys in the panel: the next bundle, or the one before, comes on screen.
+      const by = one([1, 1, 1, -1, -1, 2, -3]);
+      const list = core.bundles().map((b) => b.key);
+      const at = Math.max(list.indexOf(core.view.key), 0);
+      say(`keys in the panel, step ${by}`);
+      core.zone('panel');
+      core.step(by);
+      expect(core.view.key, 'a step in the panel lands on the entry that many places on').toBe(list[Math.max(0, Math.min(list.length - 1, at + by))]);
+      expect(core.view.zone, 'the keys stay with the panel').toBe('panel');
+      return;
+    }
+    if (k < 64) {
+      const to = core.view.zone === 'panel' ? 'list' : 'panel';
+      say(`keys to the ${to}`);
+      return core.zone(to);
     }
     if (k < 67) {
       // Gmail's own Back button, on whatever its reader shows: reading is over.
@@ -317,6 +347,12 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       'ticks are on rows of the list',
     ).toEqual([]);
     if (v.open !== null) expect(v.open, 'the open email is the row under the cursor').toBe(v.cursor);
+    if (v.zone === 'panel') expect(v.open, 'no email is being read while the keys are with the panel').toBeNull();
+    // The panel and the lists agree: each entry counts what its list has, and a list with something in it has its entry.
+    const entries = core.bundles();
+    expect(entries[0]?.key, "the panel's first entry is the whole inbox").toBe(INBOX);
+    for (const b of entries) expect(b.total, `the panel's count of ${b.key} is what its list has`).toBe(core.rows(b.key).length);
+    if (rows.length) expect(entries.map((b) => b.key), 'the bundle on screen is one the panel lists').toContain(v.key);
     for (const [id, m] of held) {
       for (const [a, h] of m) {
         const state = core.commands.get(h.cmd)!.state;
@@ -330,7 +366,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
 
   /** Time passes. Whatever comes back from Gmail, the cursor and the ticks only move when their row leaves. */
   function pass(ms: number): void {
-    const { cursor, picked } = core.view;
+    const { cursor, picked, key, zone } = core.view;
     const was = [...picked];
     let left = false;
     const stop = core.watch(() => {
@@ -339,6 +375,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     });
     sched.advance(ms);
     stop();
+    // Whatever comes back from Gmail, the screen stays on its bundle unless that one has nothing left, and the keys stay where they are.
+    if (core.view.key !== key) expect(core.rows(key), `the screen left ${key} by itself`).toEqual([]);
+    expect(core.view.zone, 'the keys stay where they are').toBe(zone);
     if (left) return;
     if (cursor !== null) expect(core.view.cursor, 'the cursor stays on its row').toBe(cursor);
     expect(core.view.picked, 'the ticks stay').toEqual(was);

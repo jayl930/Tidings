@@ -1,0 +1,90 @@
+/**
+ * What stands around our list: the panel of bundles at its left and the
+ * header of the bundle on screen above it. Both are drawn from the core
+ * alone, in one go, whenever something changed (lib/widgets has the
+ * drawing): which bundles there are and how much is in each, which one is
+ * on screen, whether the keys are with the panel.
+ *
+ * A click on a bundle brings it on screen with the keys in its list. When
+ * Gmail shows a view of its own at that moment (Sent, a search, its
+ * settings), Gmail is sent to its inbox first: our list stands in the
+ * inbox's place and nowhere else.
+ */
+import type { Core } from '../core/core';
+import type { BundleInfo } from '../core/panel';
+import { INBOX, NO_LABEL, type ViewKey } from '../core/types';
+import type { Places, Stage as Mode } from '../engine/column';
+import { Header } from '../widgets/header';
+import { Panel } from '../widgets/panel';
+
+/** What a click in the panel asks of the engine. */
+export interface HomeSource {
+  /** Gmail goes to its inbox when it shows something else. */
+  goHome(): void;
+}
+
+/**
+ * The bundle on screen as the header says it. One the panel does not list
+ * (it was shown with nothing in it, and is no bundle any more) is still
+ * named: by its label's last part.
+ */
+export function shownBundle(core: Core): BundleInfo {
+  const key = core.view.key;
+  const listed = core.bundles().find((b) => b.key === key);
+  if (listed) return listed;
+  const rows = core.rows();
+  const unread = rows.filter((id) => core.facts(id)?.unread).length;
+  const base = { key, total: rows.length, unread, color: '', pinned: false, done: !rows.length };
+  if (key === INBOX) return { ...base, kind: 'inbox', name: 'Inbox', done: false };
+  if (key === NO_LABEL) return { ...base, kind: 'nolabel', name: 'No label' };
+  const label = key.slice(key.indexOf(':') + 1);
+  const cut = label.lastIndexOf('/');
+  return { ...base, kind: 'label', label, name: label.slice(cut + 1), ...(cut < 0 ? {} : { parent: label.slice(0, cut) }) };
+}
+
+export class Around {
+  private panel: Panel | null = null;
+  private header: Header | null = null;
+  private places: Places | null = null;
+
+  constructor(
+    private core: Core,
+    private gmail: HomeSource,
+  ) {}
+
+  /** Our elements are on the page: the panel and the header are drawn in them from now on. True when they were not before. */
+  into(places: Places): boolean {
+    if (places === this.places) return false;
+    this.stop();
+    this.places = places;
+    this.panel = new Panel(places.panel, (key) => this.pick(key));
+    this.header = new Header(places.head);
+    return true;
+  }
+
+  private pick(key: ViewKey): void {
+    this.gmail.goHome();
+    this.core.show(key, 'list');
+  }
+
+  /**
+   * `mode`: what is on show. While it is a view of Gmail's own, or nothing
+   * of ours yet, no bundle is marked as the one on screen. `rail`: the
+   * panel stands folded. `dark`: Gmail is in a dark theme.
+   */
+  render(mode: Mode, rail: boolean, dark: boolean): void {
+    if (!this.panel || !this.header) return;
+    const ours = mode !== 'native' && mode !== 'boot';
+    const v = this.core.view;
+    this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark });
+    this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
+  }
+
+  /** Nothing of ours stays in the places. */
+  stop(): void {
+    this.panel?.stop();
+    this.header?.stop();
+    this.panel = this.header = null;
+    this.places = null;
+  }
+}

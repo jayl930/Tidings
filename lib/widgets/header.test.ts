@@ -1,0 +1,127 @@
+/** The header of the bundle on screen as it is drawn. */
+import { Window } from 'happy-dom';
+import { describe, expect, it } from 'vitest';
+import type { BundleInfo } from '../core/panel';
+import { INBOX, labelView, NO_LABEL } from '../core/types';
+import { arrange, plainChip } from './el';
+import { freshOf, Header } from './header';
+
+function place(): HTMLElement {
+  const win = new Window();
+  const host = win.document.createElement('div');
+  win.document.body.append(host);
+  return host as unknown as HTMLElement;
+}
+
+const inbox = (total: number, unread = 0): BundleInfo => ({ key: INBOX, kind: 'inbox', name: 'Inbox', total, unread, color: '', pinned: false, done: false });
+const work: BundleInfo = { key: labelView('Projects/Work'), kind: 'label', label: 'Projects/Work', name: 'Work', parent: 'Projects', total: 4, unread: 2, color: 'rgb(66, 133, 244)', pinned: true, done: false };
+const none: BundleInfo = { key: NO_LABEL, kind: 'nolabel', name: 'No label', total: 1, unread: 0, color: '', pinned: false, done: false };
+
+describe('the header of the bundle on screen', () => {
+  it("says the bundle's name with its colour as a dot, and how much of it is new", () => {
+    const host = place();
+    new Header(host).render({ bundle: work, dark: false });
+    const section = host.shadowRoot!.querySelector('section')!;
+    expect(section.className).toBe('bh');
+    expect(section.getAttribute('aria-label')).toBe('Bundle Work');
+    expect([...section.children].map((el) => el.getAttribute('class') ?? el.tagName.toLowerCase())).toEqual(['bh-dot', 'h1', 'bh-new', 'bh-fill']);
+    expect(section.querySelector<HTMLElement>('.bh-dot')!.style.getPropertyValue('--sw')).toBe('rgb(66, 133, 244)');
+    expect(section.querySelector('h1')!.textContent).toBe('Work');
+    // The whole path is there on hover.
+    expect(section.querySelector('h1')!.title).toBe('Projects/Work');
+    expect(section.querySelector('.bh-new')!.textContent).toBe('2 new');
+  });
+
+  it('has the house for the whole inbox, a plain dot where there is no colour, and says nothing of new mail where there is none', () => {
+    const host = place();
+    const header = new Header(host);
+    header.render({ bundle: inbox(5), dark: false });
+    const section = () => host.shadowRoot!.querySelector('section')!;
+    expect([...section().children].map((el) => el.getAttribute('class') ?? el.tagName.toLowerCase())).toEqual(['bh-home', 'h1', 'bh-fill']);
+    expect(section().querySelector('h1')!.textContent).toBe('Inbox');
+    header.render({ bundle: none, dark: false });
+    expect(section().querySelector<HTMLElement>('.bh-dot')!.style.getPropertyValue('--sw')).toBe('');
+    expect(section().querySelector('.bh-new')).toBeNull();
+  });
+
+  it('says "All clear" of a bundle with nothing left, whatever is unread in it', () => {
+    expect(freshOf({ ...work, done: true })).toBe('All clear');
+    expect(freshOf(work)).toBe('2 new');
+    expect(freshOf({ ...work, unread: 0 })).toBe('');
+    expect(freshOf(inbox(0))).toBe('');
+  });
+
+  it('is drawn again only when it says something else, and is gone when no bundle is on screen', () => {
+    const host = place();
+    const header = new Header(host);
+    header.render({ bundle: work, dark: false });
+    const first = host.shadowRoot!.querySelector('section');
+    // The count of the bundle moved, what the header says did not.
+    header.render({ bundle: { ...work, total: 3 }, dark: false });
+    expect(host.shadowRoot!.querySelector('section')).toBe(first);
+    header.render({ bundle: { ...work, unread: 1 }, dark: false });
+    expect(host.shadowRoot!.querySelector('section')).not.toBe(first);
+    expect(host.shadowRoot!.querySelectorAll('section').length).toBe(1);
+    expect(host.shadowRoot!.querySelector('.bh-new')!.textContent).toBe('1 new');
+    header.render({ bundle: null, dark: false });
+    expect(host.shadowRoot!.querySelector('section')).toBeNull();
+    header.render({ bundle: work, dark: false });
+    expect(host.shadowRoot!.querySelector('h1')!.textContent).toBe('Work');
+  });
+
+  it('takes its dark colours when Gmail is in a dark theme, and leaves nothing in its place when stopped', () => {
+    const host = place();
+    const header = new Header(host);
+    header.render({ bundle: work, dark: true });
+    expect(host.getAttribute('data-theme')).toBe('dark');
+    header.render({ bundle: work, dark: false });
+    expect(host.getAttribute('data-theme')).toBe('light');
+    header.stop();
+    expect(host.shadowRoot!.childNodes.length).toBe(0);
+    // Drawn again after that, in the same place.
+    const again = new Header(host);
+    again.render({ bundle: work, dark: false });
+    expect(host.shadowRoot!.querySelectorAll('section').length).toBe(1);
+  });
+});
+
+describe('what every widget is made with', () => {
+  it('puts the elements of a list in the order asked for, leaving alone what stands where it should', () => {
+    const win = new Window();
+    const doc = win.document as unknown as Document;
+    const list = doc.createElement('div');
+    const el = (name: string): HTMLElement => {
+      const node = doc.createElement('i');
+      node.id = name;
+      return node;
+    };
+    const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map(el) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const order = (): string => [...list.children].map((n) => n.id).join('');
+    arrange(list, [a, b, c]);
+    expect(order()).toBe('abc');
+    // One goes, one comes in the middle, two change places.
+    arrange(list, [c, d, a]);
+    expect(order()).toBe('cda');
+    arrange(list, [e, c, d, a, b]);
+    expect(order()).toBe('ecdab');
+    arrange(list, []);
+    expect(order()).toBe('');
+    // Nothing is touched when everything stands where it should.
+    arrange(list, [a, b]);
+    let moved = 0;
+    const insert = list.insertBefore.bind(list);
+    list.insertBefore = ((node: Node, ref: Node | null) => (moved++, insert(node, ref))) as typeof list.insertBefore;
+    arrange(list, [a, b]);
+    expect(moved).toBe(0);
+  });
+
+  it("tells Gmail's plain grey chip from a label's own colour", () => {
+    expect(plainChip('rgb(231, 231, 231)')).toBe(true);
+    expect(plainChip('rgba(240, 240, 240, 1)')).toBe(true);
+    // A pastel, a dark grey, no colour at all.
+    expect(plainChip('rgb(252, 222, 200)')).toBe(false);
+    expect(plainChip('rgb(120, 120, 120)')).toBe(false);
+    expect(plainChip('rgb(201, 205, 200)')).toBe(false);
+    expect(plainChip('')).toBe(false);
+  });
+});

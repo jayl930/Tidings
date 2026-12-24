@@ -1,0 +1,86 @@
+/**
+ * The header above our list: which bundle is on screen (its colour as a
+ * dot, or the house for the whole inbox, and its name) and how much of it
+ * is new. It looks as the header of the structure in use does
+ * (ui/header/header.css): the name starts on the column of the rows'
+ * stars.
+ */
+import type { BundleInfo } from '../core/panel';
+import { el, HOUSE, icon, rootOf, setTheme } from './el';
+import { TOKENS } from './tokens';
+
+export interface HeaderState {
+  /** The bundle on screen. Null: nothing is said. */
+  bundle: BundleInfo | null;
+  /** Gmail is in a dark theme. */
+  dark: boolean;
+}
+
+const CSS = `${TOKENS}
+.bh {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 60px; padding: 14px 20px 18px 24px;
+  font: 14px/1.35 var(--font); color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+.bh-dot { width: 10px; height: 10px; margin: 0 5px; border-radius: 50%; flex: none; background: var(--sw, var(--ink-3)); }
+/* The house is off-centre in its 17px box (2.7px in, 11.7px wide): these margins centre it in 20px. */
+.bh-home { color: var(--ink-2); flex: none; margin: 0 1.5px; }
+.bh-dot + h1, .bh-home + h1 { margin-left: 1px; }
+h1 {
+  margin: 0; font: 600 20px/1.2 var(--font); letter-spacing: -0.01em; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bh-new { font-size: 13px; color: var(--ink-3); flex: none; padding-top: 3px; }
+.bh-fill { flex: 1; }
+`;
+
+/** What the header says of how much is new: nothing when nothing is. */
+export const freshOf = (b: BundleInfo): string => (b.done ? 'All clear' : b.unread ? `${b.unread} new` : '');
+
+const says = (b: BundleInfo | null): string => (b ? JSON.stringify([b.kind, b.name, b.parent ?? '', b.color, freshOf(b)]) : '');
+
+export class Header {
+  private root: ShadowRoot;
+  private said: string | null = null;
+
+  /** `host`: the element the header is drawn in. */
+  constructor(private host: HTMLElement) {
+    this.root = rootOf(host, CSS);
+  }
+
+  render(s: HeaderState): void {
+    setTheme(this.host, s.dark);
+    const say = says(s.bundle);
+    if (say === this.said) return;
+    this.said = say;
+    const doc = this.host.ownerDocument;
+    const b = s.bundle;
+    const old = this.root.querySelector('section');
+    if (!b) return void old?.remove();
+    const kids: (Node | string)[] = [];
+    if (b.kind === 'inbox') kids.push(icon(doc, 'bh-home', '0 0 16 16', 17, HOUSE));
+    else {
+      const dot = el(doc, 'span', 'bh-dot');
+      dot.setAttribute('aria-hidden', 'true');
+      if (b.color) dot.style.setProperty('--sw', b.color);
+      kids.push(dot);
+    }
+    const name = el(doc, 'h1', '', b.name);
+    name.title = b.parent ? `${b.parent}/${b.name}` : b.name;
+    kids.push(name);
+    const fresh = freshOf(b);
+    if (fresh) kids.push(el(doc, 'span', 'bh-new', fresh));
+    kids.push(el(doc, 'span', 'bh-fill'));
+    const section = el(doc, 'section', 'bh', ...kids);
+    section.setAttribute('aria-label', `Bundle ${b.name}`);
+    if (old) old.replaceWith(section);
+    else this.root.append(section);
+  }
+
+  /** Nothing of the header stays in its element. */
+  stop(): void {
+    this.said = null;
+    this.root.replaceChildren();
+  }
+}

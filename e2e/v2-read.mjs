@@ -1,7 +1,8 @@
 // Reading mail in the new structure (lib/app), in a real browser with the extension loaded and the tab
 // switched to it: our own list where Gmail's stands, real keys, Gmail's reader for the email, the tab's own
 // history. Gmail's page is the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs).
-// - our list stands in place of Gmail's column, and the keys move its cursor without Gmail hearing them;
+// - our list stands in place of Gmail's column, beside the panel of bundles, and the keys move its cursor
+//   without Gmail hearing them;
 // - Enter opens the cursor's email in Gmail's column: our list gives way only once that very email is up;
 // - j goes to the next email without our list showing in between; u closes, and our list is there at once;
 // - however many emails are read, the tab's history grows by one step, and the browser's Back from an email
@@ -49,7 +50,10 @@ let steps = await open({});
 let s = await sight(page);
 check('our list has the inbox, newest first', s.rows, ALL);
 check('rows say which mail is unread', s.unread, ALL.filter((id) => id !== idOf(3)));
-check("our list stands where Gmail's column does: between the menu and the side panel", [s.listLeft, s.list, s.column], [84, 1140, 0]);
+// (The window is 1280 wide: Gmail's menu 68, the panel 264, and Gmail's side panel 56 at the right.)
+const LEFT = 68 + 264;
+const WIDE = 1280 - 56 - LEFT;
+check("our list stands in place of Gmail's column: from the panel of bundles to Gmail's side panel", [s.panel, s.listLeft, s.list, s.column], ['wide', LEFT, WIDE, 0]);
 check("reading the inbox added no step to the tab's history", s.steps, steps);
 
 await press('j');
@@ -143,14 +147,15 @@ check('and it stays closed', [(await sight(page)).stage, await up()], ['list', n
 // ---- Gmail's split layout: our list beside the email (to the pixel: e2e/v2-layout.mjs) ----
 await open({ split: true });
 s = await sight(page);
-check('split: with no email up our list has the whole width', [s.stage, s.list, s.column], ['list', 1140, 0]);
+check('split: with no email up our list has the whole width', [s.stage, s.panel, s.list, s.column], ['list', 'wide', WIDE, 0]);
 await press('j');
 await forget(page);
 await press('Enter');
 await emailIs(idOf(5));
 await stageIs(page, 'read-split');
 s = await sight(page);
-check('split: the email is up beside our list', [s.email, s.list, s.column > 0, s.columnLeft >= s.listLeft + s.list], [idOf(5), 447, true, true]);
+// (The panel is folded to its 64px rail; of the room that leaves, less the divider, our list has Gmail's share.)
+check('split: the email is up beside our list, the panel folded to its rail', [s.email, s.panel, s.listLeft, s.list, s.column > 0, s.columnLeft >= s.listLeft + s.list], [idOf(5), 'rail', 68 + 64, Math.round((1280 - 56 - 68 - 64 - 5) * 0.394107), true, true]);
 check('split: our list never left, and the email came beside it once it was up', await stagesWith(page), [['list', null], ['read-split', idOf(5)]]);
 await press('ArrowDown');
 await emailIs(idOf(4));
@@ -158,7 +163,7 @@ s = await sight(page);
 check('split: the arrows go on moving, and the email follows', [s.email, s.cursor, s.stage], [idOf(4), [idOf(4)], 'read-split']);
 await press('Escape');
 await stageIs(page, 'list');
-check('split: Esc closes, and our list has the whole width again', [(await sight(page)).cursor, (await sight(page)).list], [[idOf(4)], 1140]);
+check('split: Esc closes, and our list has the whole width again', [(await sight(page)).cursor, (await sight(page)).panel, (await sight(page)).list], [[idOf(4)], 'wide', WIDE]);
 
 // ---- an inbox of several pages ----
 steps = await open({ page: 3 });

@@ -1,0 +1,239 @@
+/**
+ * The panel of bundles, at the left of our list: the whole inbox first,
+ * then the pinned bundles, then the others, each with its colour, its name
+ * and how much is in it. It looks as the panel of the structure in use
+ * does (ui/panel/panel.css, measured live 2026-12-24), wide or folded to
+ * its rail, where every bundle is a short line level with its row in the
+ * wide panel and only the one on screen has its colour.
+ *
+ * It is drawn from the state it is handed, in one go, and says nothing
+ * but which bundle was clicked. It never has the browser's focus: whether
+ * the keys are with it is part of the state (the keys are taken in
+ * lib/screen/keys.ts), and a click on it leaves the keys with the list.
+ */
+import type { BundleInfo } from '../core/panel';
+import type { ViewKey } from '../core/types';
+import { arrange, el, HOUSE, icon, plainChip, rootOf, setTheme } from './el';
+import { TOKENS } from './tokens';
+
+export interface PanelState {
+  /** The panel's entries, first to last. */
+  bundles: readonly BundleInfo[];
+  /** The key of the bundle on screen. Null: none is (a view of Gmail's own is on show). */
+  on: ViewKey | null;
+  /** The keys are with the panel: the bundle on screen carries their mark. */
+  focused: boolean;
+  /** Folded to its rail. */
+  rail: boolean;
+  /** Gmail is in a dark theme. */
+  dark: boolean;
+}
+
+/** The attribute that names the bundle of a row. */
+export const KEY = 'data-key';
+
+const CSS = `${TOKENS}
+.panel {
+  position: relative; height: 100%;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  font: 14px/1.35 var(--font); color: var(--ink); background: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+.head { display: flex; align-items: center; gap: 2px; padding: 12px 8px 4px 20px; min-height: 52px; }
+.rail .head { justify-content: center; padding: 12px 0 4px; }
+.title { font-weight: 600; font-size: 15px; letter-spacing: -0.005em; color: var(--ink); flex: 1; }
+.rail .title, .rail .foot { display: none; }
+
+.list {
+  overflow-y: auto; overflow-x: hidden; padding: 2px 10px 12px; outline: none;
+  scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+}
+.rail .list { padding: 2px 0 12px; }
+/* Between the first entry, the pinned bundles and the rest; as tall on the rail, so the marks stay level with the wide rows. */
+.sep { height: 1px; margin: 8px 12px; background: var(--line); }
+.rail .sep { margin: 8px 22px; }
+
+.bun {
+  position: relative; display: flex; align-items: center; gap: 10px;
+  height: 34px; padding: 0 10px; margin-bottom: 1px; border-radius: var(--r-m); cursor: pointer;
+}
+.bun:hover { background: var(--bg-hover); transition: background var(--t) var(--ease); }
+.bun.on { background: var(--bg-sel); transition: none; }
+.focused .bun.cur { background: var(--bg-cur); }
+.focused .bun.on.cur { background: var(--bg-sel-cur); }
+.bun.done { opacity: 0.5; }
+.bun.done .name { text-decoration: line-through; text-decoration-thickness: 1px; }
+
+.sq { width: 8px; height: 8px; border-radius: 2px; flex: none; background: var(--sw, var(--ink-3)); }
+.home-ic { flex: none; color: var(--ink-2); margin: 0 -3px 0 -3px; }
+.name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* New mail: a small blue dot in one column just left of the count, on every row. */
+.new {
+  position: absolute; right: 42px; top: 50%; margin-top: -3px;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent); pointer-events: none;
+}
+.fill { flex: 1; }
+.c { font: 400 12.5px/1 var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-2); flex: none; }
+
+/* The rail: a mark per bundle, level with its wide row; only the one on screen in its colour. */
+.rail .bun { justify-content: center; gap: 0; padding: 0; border-radius: 0; background: none; }
+.rail .bun:hover, .rail .bun.on, .rail.focused .bun.cur, .rail.focused .bun.on.cur { background: none; }
+.mark { position: relative; flex: none; }
+.mark.dash { width: 12px; height: 2px; border-radius: 1px; background: color-mix(in srgb, var(--ink-3) 45%, var(--bg)); }
+.mark.sq { width: 10px; height: 10px; border-radius: 3px; background: var(--sw, var(--ink-2)); }
+.rail .bun:hover .mark.dash { background: var(--ink-2); }
+.rail .home-ic { position: relative; margin: 0; color: var(--ink-3); }
+.rail .bun.home.on .home-ic, .rail .bun.home:hover .home-ic { color: var(--ink); }
+/* The keys' mark on the rail: a soft round fill behind the bundle's mark. */
+.rail.focused .bun.cur::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px;
+  border-radius: 50%; background: var(--bg-cur);
+}
+.rail .bun.done .mark, .rail .bun.done .home-ic { opacity: 0.45; }
+
+.foot {
+  display: flex; align-items: center; gap: 2px; min-height: 40px;
+  padding: 8px 12px 12px 20px; color: var(--ink-2); font-size: 12px;
+}
+.sum { white-space: nowrap; }
+`;
+
+/** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
+const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done]);
+
+/** How much is in a bundle, as its row says it: nothing for an empty inbox, a tick for a bundle with nothing left. */
+export const countOf = (b: BundleInfo): string => (b.kind === 'inbox' && !b.total ? '' : b.done ? '✓' : String(b.total));
+
+/** A bundle's whole name with what is in it, for the tooltip. */
+export const tipOf = (b: BundleInfo): string => `${b.parent ? `${b.parent}/${b.name}` : b.name}${b.total ? `: ${b.total}${b.unread ? `, ${b.unread} unread` : ''}` : ''}`;
+
+function draw(row: HTMLElement, b: BundleInfo, on: boolean, cur: boolean, rail: boolean): void {
+  const doc = row.ownerDocument;
+  const first = b.kind === 'inbox';
+  row.className = ['bun', first ? 'home' : b.kind, on && 'on', cur && 'cur', b.done && 'done', b.unread > 0 && 'unread'].filter(Boolean).join(' ');
+  row.setAttribute('aria-selected', String(on));
+  row.title = tipOf(b);
+  const color = b.color && !plainChip(b.color) ? b.color : '';
+  if (rail) {
+    row.setAttribute('aria-label', tipOf(b));
+    if (first) return row.replaceChildren(icon(doc, 'home-ic', '0 0 16 16', 14, HOUSE));
+    const mark = el(doc, 'span', on ? 'mark sq' : 'mark dash');
+    if (on && color) mark.style.setProperty('--sw', color);
+    return row.replaceChildren(mark);
+  }
+  row.removeAttribute('aria-label');
+  const kids: (Node | string)[] = [];
+  if (first) kids.push(icon(doc, 'home-ic', '0 0 16 16', 14, HOUSE));
+  else {
+    const sq = el(doc, 'span', 'sq');
+    if (color) sq.style.setProperty('--sw', color);
+    kids.push(sq);
+  }
+  kids.push(el(doc, 'span', 'name', b.name));
+  if (b.unread > 0 && !b.done) {
+    const dot = el(doc, 'i', 'new');
+    dot.setAttribute('aria-label', `${b.unread} unread`);
+    kids.push(dot);
+  }
+  kids.push(el(doc, 'span', 'fill'), el(doc, 'span', 'c', countOf(b)));
+  row.replaceChildren(...kids);
+}
+
+export class Panel {
+  private root: ShadowRoot;
+  private aside: HTMLElement;
+  private list: HTMLElement;
+  private sum: HTMLElement;
+  private rows = new Map<ViewKey, { el: HTMLElement; said: string }>();
+  private seps: HTMLElement[] = [];
+  /** The bundle that was on screen when the panel was last drawn. */
+  private on: ViewKey | null = null;
+
+  /** `host`: the element the panel is drawn in. `pick`: a bundle was clicked. */
+  constructor(
+    private host: HTMLElement,
+    pick: (key: ViewKey) => void,
+  ) {
+    const doc = host.ownerDocument;
+    this.root = rootOf(host, CSS);
+    this.sum = el(doc, 'span', 'sum');
+    this.list = el(doc, 'div', 'list');
+    this.list.setAttribute('role', 'listbox');
+    this.list.setAttribute('aria-label', 'Bundles');
+    this.aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox')), this.list, el(doc, 'footer', 'foot', this.sum));
+    this.aside.setAttribute('aria-label', 'Bundles');
+    this.root.append(this.aside);
+    this.list.addEventListener('click', (e) => {
+      const key = (e.target as Element | null)?.closest?.(`[${KEY}]`)?.getAttribute(KEY);
+      if (key) pick(key as ViewKey);
+    });
+  }
+
+  /** The row of a bundle, when it is listed. */
+  rowOf(key: ViewKey): HTMLElement | undefined {
+    return this.rows.get(key)?.el;
+  }
+
+  render(s: PanelState): void {
+    const doc = this.host.ownerDocument;
+    setTheme(this.host, s.dark);
+    const cls = `panel${s.rail ? ' rail' : ''}${s.focused ? ' focused' : ''}`;
+    if (this.aside.className !== cls) this.aside.className = cls;
+    const wanted: HTMLElement[] = [];
+    const listed = new Set<ViewKey>();
+    let lines = 0;
+    let prev: BundleInfo | undefined;
+    for (const b of s.bundles) {
+      // A thin line between the first entry, the pinned bundles and the rest (none before the rest when nothing is pinned).
+      if (prev && ((b.kind === 'label' && b.pinned && prev.kind === 'inbox') || (!b.pinned && b.kind !== 'inbox' && prev.pinned))) {
+        if (!this.seps[lines]) {
+          this.seps[lines] = el(doc, 'div', 'sep');
+          this.seps[lines]!.setAttribute('role', 'separator');
+        }
+        wanted.push(this.seps[lines++]!);
+      }
+      prev = b;
+      listed.add(b.key);
+      let row = this.rows.get(b.key);
+      if (!row) {
+        row = { el: el(doc, 'div'), said: '' };
+        row.el.setAttribute(KEY, b.key);
+        row.el.setAttribute('role', 'option');
+        this.rows.set(b.key, row);
+      }
+      const on = b.key === s.on;
+      const cur = on && s.focused;
+      const say = says(b, on, cur, s.rail);
+      if (row.said !== say) {
+        draw(row.el, b, on, cur, s.rail);
+        row.said = say;
+      }
+      wanted.push(row.el);
+    }
+    for (const key of [...this.rows.keys()]) if (!listed.has(key)) this.rows.delete(key);
+    arrange(this.list, wanted);
+    const inbox = s.bundles.find((b) => b.kind === 'inbox');
+    const sum = !inbox ? '' : inbox.unread ? `${inbox.unread} unread in ${inbox.total}` : `${inbox.total} in inbox`;
+    if (this.sum.textContent !== sum) this.sum.textContent = sum;
+    // The bundle that came on screen is brought into sight, by scrolling the panel's own list alone.
+    if (s.on !== this.on) {
+      this.on = s.on;
+      const row = s.on === null ? undefined : this.rows.get(s.on)?.el;
+      if (row) this.reveal(row);
+    }
+  }
+
+  private reveal(row: HTMLElement): void {
+    const list = this.list;
+    const r = row.getBoundingClientRect();
+    const l = list.getBoundingClientRect();
+    if (r.top < l.top) list.scrollTop -= l.top - r.top + 2;
+    else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom + 12;
+  }
+
+  /** Nothing of the panel stays in its element. */
+  stop(): void {
+    this.rows.clear();
+    this.root.replaceChildren();
+  }
+}

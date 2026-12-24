@@ -1,9 +1,13 @@
 /**
  * Where the user is: the bundle on screen, the row the cursor is on, the
- * ticked rows and the email being read. All by conversation id, and all
- * about our own list: Gmail's cursor and Gmail's ticks are never asked.
+ * ticked rows, the email being read, and whether the keys are with the
+ * panel's bundles or with the list's rows. All by conversation id, and all
+ * about our own screen: Gmail's cursor and Gmail's ticks are never asked.
  */
 import type { ThreadId, ViewKey } from './types';
+
+/** Where the keys act: on the panel's bundles, or on the rows of the list. */
+export type Zone = 'panel' | 'list';
 
 export interface View {
   key: ViewKey;
@@ -13,6 +17,8 @@ export interface View {
   picked: ThreadId[];
   /** The email being read. The cursor is on its row. */
   open: ThreadId | null;
+  /** With the keys in the panel no email is being read: there they change the bundle on screen. */
+  zone: Zone;
 }
 
 /** What a key pressed now acts on: the ticked rows, else the email being read, else the cursor's row. */

@@ -302,6 +302,16 @@ export class GmailPort implements Port {
     return w.at === 'reader' ? w.id : null;
   }
 
+  /**
+   * The user asked for our own screen while Gmail shows a view of its own
+   * (a click on a bundle in the panel): Gmail goes to its inbox, as by a
+   * click on "Inbox" in its menu. Nothing happens when Gmail is there
+   * already.
+   */
+  goHome(): void {
+    if (this.on && !this.atHome()) this.env.go('inbox');
+  }
+
   /** Gmail is being sent to an email or back to its list: what its reader shows is about to change, and a key of Gmail's would act on one email or the other. */
   get moving(): boolean {
     return this.job?.type === 'open' || this.job?.type === 'close';

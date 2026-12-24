@@ -14,6 +14,11 @@
  *   of it reaches for the browser by itself, and browser.ts, which is that
  *   door in Gmail's tab, is handed its window. Only press.ts makes Gmail
  *   believe the user did something.
+ * - lib/widgets: what we draw ourselves, from nothing of Gmail's: the
+ *   panel of bundles, the header of the bundle on screen. Each is handed
+ *   the element it draws in and the state to draw, and says what was
+ *   clicked: it knows the core's words and nothing else, not the engine,
+ *   not the page. Its classes are its own, inside its own shadow root.
  * - lib/screen: our own list, what is on show, the keys. It draws from the
  *   core and asks the engine for what is Gmail's (its rows to copy, where
  *   our list stands): Gmail's markup stays in lib/engine. No timers: the
@@ -52,9 +57,10 @@ const LAYERS: Record<string, { may: string[]; packages?: string[]; without: stri
   // The rules of the random run are written with the test runner's `expect`.
   'lib/sim': { may: ['lib/core', 'lib/sim'], packages: ['vitest'], without: [...PAGE, ...TIME, ...CHANCE] },
   'lib/engine': { may: ['lib/core', 'lib/engine'], without: [...PAGE, ...TIME, ...CHANCE] },
-  'lib/screen': { may: ['lib/core', 'lib/engine', 'lib/screen'], without: [...PAGE, ...TIME, ...CHANCE] },
-  'lib/app': { may: ['lib/core', 'lib/engine', 'lib/screen', 'lib/app'], without: [...PAGE, ...TIME, ...CHANCE] },
-  'lib/fakepage': { may: ['lib/core', 'lib/sim', 'lib/engine', 'lib/screen', 'lib/app', 'lib/fakepage'], packages: ['happy-dom'], without: [...PAGE, ...TIME, ...CHANCE] },
+  'lib/widgets': { may: ['lib/core', 'lib/widgets'], without: [...PAGE, ...TIME, ...CHANCE] },
+  'lib/screen': { may: ['lib/core', 'lib/engine', 'lib/widgets', 'lib/screen'], without: [...PAGE, ...TIME, ...CHANCE] },
+  'lib/app': { may: ['lib/core', 'lib/engine', 'lib/widgets', 'lib/screen', 'lib/app'], without: [...PAGE, ...TIME, ...CHANCE] },
+  'lib/fakepage': { may: ['lib/core', 'lib/sim', 'lib/engine', 'lib/widgets', 'lib/screen', 'lib/app', 'lib/fakepage'], packages: ['happy-dom'], without: [...PAGE, ...TIME, ...CHANCE] },
 };
 
 /** The source files of a folder (tests left out), as paths from the repo root. */
@@ -147,6 +153,9 @@ describe('the new structure', () => {
     expect(LAYERS['lib/engine']!.may).toEqual(['lib/core', 'lib/engine']);
     expect(LAYERS['lib/core']!.packages ?? []).toEqual([]);
     expect(LAYERS['lib/engine']!.packages ?? []).toEqual([]);
+    // What we draw ourselves knows the core's words alone.
+    expect(LAYERS['lib/widgets']!.may).toEqual(['lib/core', 'lib/widgets']);
+    expect(LAYERS['lib/widgets']!.packages ?? []).toEqual([]);
   });
 
   it('has no import cycles', () => {
