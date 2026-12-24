@@ -164,7 +164,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, setup: Setu
     if (engine.moving || engine.showing() !== core.view.open) return s === 'read' ? 'changing' : 'coming';
     return s === 'read' ? 'reading' : 'reading-split';
   };
-  const stops = [core.watch(redraw), installKeys(doc, core, keyMode), env.onHash(update)];
+  const stops = [core.watch(redraw), installKeys(doc, core, keyMode, () => stage.sideBySide), env.onHash(update)];
   engine.onLook = redraw;
   update();
   return {

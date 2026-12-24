@@ -21,6 +21,9 @@ export interface View {
   zone: Zone;
 }
 
+/** What follows a change that takes the email being read out of the list: the next email, or the list (see Core.act). */
+export type Then = 'next' | 'list';
+
 /** What a key pressed now acts on: the ticked rows, else the email being read, else the cursor's row. */
 export function targetsOf(v: View, rows: readonly ThreadId[]): ThreadId[] {
   const picked = rows.filter((id) => v.picked.includes(id));

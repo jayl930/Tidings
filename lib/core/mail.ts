@@ -10,17 +10,30 @@
  * says nothing about that change: the change stays on top of it. A row
  * read after it is the truth: the change is dropped, and whether the row
  * shows it is the proof that Gmail did it, or that it did not.
+ *
+ * A change Gmail was told of is settled by such a row and by nothing else.
+ * When its command is given up or tried again before any row has shown the
+ * conversation, the change goes off the screen but stays as a doubt:
+ * Gmail may have made it. Until a row says, whatever is about the same
+ * thing is told to Gmail all the same, also what would change nothing as
+ * far as we know.
  */
 import { applyOp, aspect, verdict } from './ops';
 import { mergeOrder } from './order';
 import { INBOX, type Evidence, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
 interface Change {
-  /** The command it belongs to. 0: a change Gmail made by itself. */
+  /** The command it belongs to. 0: a change Gmail made by itself, or may have made (a doubt). */
   cmd: number;
   op: Op;
   /** When Gmail was told (the counter's value); null while it has not been. */
   at: number | null;
+  /**
+   * Gmail was told of it, for a command that is off since, and no look has
+   * shown whether Gmail made it. Not on screen: the conversation shows as
+   * it was last seen. But how it is in that respect is not known.
+   */
+  doubt?: true;
 }
 
 interface Rec {
@@ -32,6 +45,8 @@ interface Rec {
 }
 
 const apply = (f: Facts, c: Change) => applyOp(c.op, f);
+/** On top of what was last seen: every change but a doubt. */
+const stands = (c: Change) => !c.doubt;
 
 export class Mail {
   private recs = new Map<ThreadId, Rec>();
@@ -55,7 +70,7 @@ export class Mail {
   /** The conversation as the screen shows it: every change of the user's on top of what Gmail showed. */
   shown(id: ThreadId): Facts | undefined {
     const r = this.recs.get(id);
-    return r && r.changes.reduce(apply, r.seen);
+    return r && r.changes.filter(stands).reduce(apply, r.seen);
   }
 
   /**
@@ -64,15 +79,21 @@ export class Mail {
    */
   believed(id: ThreadId, without?: number): Facts | undefined {
     const r = this.recs.get(id);
-    return r && r.changes.reduce((f, c) => (c.at === null || c.cmd === without ? f : applyOp(c.op, f)), r.seen);
+    return r && r.changes.filter(stands).reduce((f, c) => (c.at === null || c.cmd === without ? f : applyOp(c.op, f)), r.seen);
   }
 
   /**
-   * Gmail was to change this by itself (see byGmail), and no look has shown
-   * yet whether it did: how the conversation is in that respect is not known.
+   * Gmail was to change this by itself (see byGmail), or was told to for a
+   * command that is off since (see drop), and no look has shown yet whether
+   * it did: how the conversation is in that respect is not known.
    */
   unsure(id: ThreadId, op: Op): boolean {
     return !!this.recs.get(id)?.changes.some((c) => c.cmd === 0 && aspect(c.op) === aspect(op));
+  }
+
+  /** Gmail may have changed this without our knowing: it was told to, for a command that is off since (see drop). */
+  doubted(id: ThreadId, op: Op): boolean {
+    return !!this.recs.get(id)?.changes.some((c) => c.doubt && aspect(c.op) === aspect(op));
   }
 
   /** The conversations on the screen `view`, newest first. */
@@ -114,14 +135,27 @@ export class Mail {
     const r = this.recs.get(id);
     if (!r) return;
     const told = r.changes.filter((c) => c.at !== null);
-    const now = told.reduce(apply, r.seen);
+    const now = told.filter(stands).reduce(apply, r.seen);
     if (applyOp(op, now) === now) return;
     r.changes.splice(told.length, 0, { cmd: 0, op, at: this.tick() });
   }
 
-  /** The command is off: cancelled, or failed. Its conversations show as Gmail has them. */
+  /**
+   * The command is off: cancelled, failed, or about to be tried again. Its
+   * conversations show as they were last seen. Where Gmail was told and no
+   * look has shown the conversation since, the change stays as a doubt:
+   * Gmail may have made it all the same.
+   */
   drop(cmd: number): void {
-    for (const r of this.recs.values()) if (r.changes.some((c) => c.cmd === cmd)) r.changes = r.changes.filter((c) => c.cmd !== cmd);
+    for (const r of this.recs.values()) {
+      if (!r.changes.some((c) => c.cmd === cmd)) continue;
+      r.changes = r.changes.filter((c) => c.cmd !== cmd || c.at !== null);
+      for (const c of r.changes) {
+        if (c.cmd !== cmd) continue;
+        c.cmd = 0;
+        c.doubt = true;
+      }
+    }
   }
 
   // ---- what Gmail shows ----

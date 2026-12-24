@@ -115,7 +115,7 @@ export class Runner {
         this.verify = true;
         return this.core.update(() => cs.check(c));
       case 'acked':
-        return this.core.update(() => cs.acked(c, ev.undo));
+        return this.core.update(() => cs.acked(c));
       case 'silent':
         if (c.state !== 'sent') return;
         this.verify = true;
@@ -171,12 +171,15 @@ export class Runner {
   /**
    * Gmail's own Undo takes back its last action whole. It is the way only
    * when that is exactly what is asked: the command taken back is the last
-   * one Gmail was told, Gmail said so, and it was about these conversations.
+   * one Gmail was told, and it was about these conversations. Whether Gmail
+   * offers its Undo for it is the port's to know: it presses the Undo, waits
+   * for it while Gmail's notice may still be on its way (z is often pressed
+   * before that is up), or refuses, and the change then goes by id.
    */
   private gmailUndo(c: Command, ids: readonly ThreadId[]): boolean {
     const { commands } = this.core;
     const of = c.undoes === undefined ? undefined : commands.get(c.undoes);
-    return !!of && of.heard && commands.lastTold === of.id && !this.byId.has(c.id) && sameIds(ids, of.asked);
+    return !!of && commands.lastTold === of.id && !this.byId.has(c.id) && sameIds(ids, of.asked);
   }
 
   private open(id: ThreadId | null): void {

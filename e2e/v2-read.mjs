@@ -63,7 +63,7 @@ check('j and the down arrow move the cursor', s.cursor, [idOf(4)]);
 await press('k');
 check('k moves it back', (await sight(page)).cursor, [idOf(5)]);
 check('Gmail hears none of them', await heard(), []);
-await press('e');
+await press('x');
 await press('#');
 check("a key Gmail's list would act on stops at our list", [await heard(), (await sight(page)).rows], [[], ALL]);
 await press('?');

@@ -86,8 +86,8 @@ export class FakeGmail implements Port, Truth {
   private home: Drawn | null = null;
   /** Another page of the inbox, or conversations looked up by id: on show in its place for as long as that takes. */
   private aside: Drawn | null = null;
-  /** The action Gmail's Undo is for. */
-  private last: { cmd: number; op: Op; ids: ThreadId[]; at: number } | null = null;
+  /** The action Gmail's Undo is for, and from when on the notice that carries that Undo is up. */
+  private last: { cmd: number; op: Op; ids: ThreadId[]; at: number; from: number } | null = null;
   /** Conversations put at the top of Gmail's order (new mail, a new reply): the turn at which each was, last. */
   private topped = new Map<ThreadId, number>();
   private tops = 0;
@@ -135,7 +135,9 @@ export class FakeGmail implements Port, Truth {
 
   undo(cmd: number, of: number): void {
     this.begin();
-    this.sched.after(this.between(60, 250), () => {
+    // Gmail's notice for that action, the one that carries its Undo, may still be on its way: it is waited for.
+    const coming = this.last?.cmd === of ? Math.max(0, this.last.from - this.sched.now) : 0;
+    this.sched.after(coming + this.between(60, 250), () => {
       this.busy = false;
       const l = this.last;
       const gone = !l || l.cmd !== of || this.sched.now - l.at > UNDO_FOR || l.ids.some((id) => !this.box.has(id));
@@ -382,16 +384,19 @@ export class FakeGmail implements Port, Truth {
     this.did.push({ cmd, op, ids: changed });
     // A star gets no notice from Gmail: the star on the row is all that shows, and there is no Undo for it.
     const undo = op.type !== 'star';
+    // Now and then no notice comes at all: then there is no Undo to press either.
+    const quiet = this.chance(this.habits.noNotice);
+    const notice = undo ? this.between(60, 1800) : this.between(20, 200);
     // Undo sends the opposite change for the conversations the action named, whether or not it changed them.
-    this.last = undo ? { cmd, op, ids: [...ids], at: this.sched.now } : null;
+    this.last = undo && !quiet ? { cmd, op, ids: [...ids], at: this.sched.now, from: this.sched.now + notice } : null;
     for (const id of changed) if (this.chance(this.habits.keptRow)) this.shown?.kept.add(id);
     // 'told' comes before anything that shows what the change did.
     this.emit({ type: 'told', cmd });
     // Gmail leaves an email it has just archived, deleted or marked unread.
     const leaves = op.type === 'archive' || op.type === 'trash' || (op.type === 'read' && !op.on);
     if (leaves && this.opened !== null && ids.includes(this.opened)) this.leave(false);
-    if (this.chance(this.habits.noNotice)) this.sched.after(PATIENCE, () => this.emit({ type: 'silent', cmd }));
-    else this.sched.after(undo ? this.between(60, 1800) : this.between(20, 200), () => this.emit({ type: 'acked', cmd, undo }));
+    if (quiet) this.sched.after(PATIENCE, () => this.emit({ type: 'silent', cmd }));
+    else this.sched.after(notice, () => this.emit({ type: 'acked', cmd, undo }));
     this.sched.after(this.between(50, 1100), () => this.redraw());
   }
 

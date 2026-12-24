@@ -582,7 +582,7 @@ export class GmailPort implements Port {
     else if (job.type === 'close') this.closing(job, w);
     else if (job.type === 'read') this.reading(job, w);
     else if (job.type === 'act') this.acting(job, w);
-    else if (job.type === 'undo') this.undoing(job);
+    else if (job.type === 'undo') this.undoing(job, w);
     else this.over(job.ev);
   }
 
@@ -996,11 +996,19 @@ export class GmailPort implements Port {
    * Gmail's own Undo is pressed for the command `of`: only the one offer
    * that was seen to come for that command. (An offer is known only while
    * it is on show and nothing else was told Gmail since: `hear`, at this
-   * very look, and `tell`.)
+   * very look, and `tell`.) Asked for before Gmail's notice for that
+   * command is up, it is waited for, for as long as that notice may still
+   * come.
    */
-  private undoing(job: Extract<Job, { type: 'undo' }>): void {
+  private undoing(job: Extract<Job, { type: 'undo' }>, w: Where): void {
     const o = this.offer;
-    if (!o || o.cmd !== job.of) return this.over({ type: 'refused', cmd: job.cmd });
+    if (!o || o.cmd !== job.of) {
+      // Gmail's notice for that change may still be on its way, and its Undo with it (z is often pressed before
+      // the notice is up): it is waited for. Once the time for it is up the change is no longer among those
+      // told, and that is looked at here again. Where the user takes Gmail meanwhile is told as ever.
+      if (this.told.some((t) => t.cmd === job.of && t.wants)) return this.track(w);
+      return this.over({ type: 'refused', cmd: job.cmd });
+    }
     tap(o.link);
     this.tell(job.cmd, inverse(o.op), o.ids, true);
   }

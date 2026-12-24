@@ -359,6 +359,91 @@ describe("Gmail's own changes", () => {
   });
 });
 
+describe('a change Gmail was told of, for a command that is off since', () => {
+  const READ: Op = { type: 'read', on: true };
+  const UNREAD: Op = { type: 'read', on: false };
+
+  it('with no look at the conversation since, it is off the screen, and how the conversation is in that respect is not known', () => {
+    const { m } = inbox();
+    m.change(1, READ, ['t1']);
+    m.told(1);
+    m.drop(1);
+    // As it was last seen: unread, on screen and as far as Gmail goes.
+    expect(m.shown('t1')!.unread).toBe(true);
+    expect(m.believed('t1')!.unread).toBe(true);
+    // But Gmail may have marked it read.
+    expect(m.doubted('t1', UNREAD)).toBe(true);
+    expect(m.unsure('t1', UNREAD)).toBe(true);
+    expect(m.doubted('t1', { type: 'star', on: true })).toBe(false);
+    expect(m.doubted('t2', READ)).toBe(false);
+  });
+
+  it('a change Gmail was never told leaves no doubt', () => {
+    const { m } = inbox();
+    m.change(1, READ, ['t1']);
+    m.drop(1);
+    expect(m.doubted('t1', READ)).toBe(false);
+    expect(m.unsure('t1', READ)).toBe(false);
+  });
+
+  it('a look at the conversation ends the doubt, whatever it shows: nothing is proven or held against any command', () => {
+    const { m, rows } = inbox();
+    m.change(1, READ, ['t1']);
+    m.change(2, READ, ['t2']);
+    m.told(1);
+    m.told(2);
+    m.drop(1);
+    m.drop(2);
+    // Gmail did make the first, and not the second.
+    const found = m.observe(INBOX, m.tick(), [{ ...rows[0]!, unread: false }, rows[1]!, rows[2]!], true);
+    expect(found).toEqual([]);
+    expect(m.shown('t1')!.unread).toBe(false);
+    expect(m.shown('t2')!.unread).toBe(true);
+    expect(m.doubted('t1', READ)).toBe(false);
+    expect(m.doubted('t2', READ)).toBe(false);
+    expect(m.unsure('t2', READ)).toBe(false);
+  });
+
+  it('a look that cannot show it leaves the doubt: the inbox without the conversation does not say whether it is read', () => {
+    const { m, rows, stamp } = inbox();
+    m.change(1, READ, ['t1']);
+    m.told(1);
+    m.drop(1);
+    // A row from before Gmail was told is old news.
+    m.observe(INBOX, stamp, rows, true);
+    expect(m.doubted('t1', READ)).toBe(true);
+    m.observe(INBOX, m.tick(), rows.slice(1), true);
+    expect(m.doubted('t1', READ)).toBe(true);
+    expect(m.list(INBOX)).toEqual(['t2', 't3']);
+  });
+
+  it("the change of the command tried again comes on top of it, and so does a later command's", () => {
+    const { m } = inbox();
+    m.change(1, READ, ['t1']);
+    m.told(1);
+    m.drop(1);
+    m.change(1, READ, ['t1']);
+    expect(m.shown('t1')!.unread).toBe(false);
+    // Gmail has not been told again yet.
+    expect(m.believed('t1')!.unread).toBe(true);
+    m.drop(1);
+    m.change(2, UNREAD, ['t1']);
+    m.told(2);
+    expect(m.shown('t1')!.unread).toBe(true);
+    expect(m.doubted('t1', READ)).toBe(true);
+  });
+
+  it('an email Gmail opens is read from then on, whatever Gmail may have done before', () => {
+    const { m } = inbox();
+    m.change(1, READ, ['t1']);
+    m.told(1);
+    m.drop(1);
+    expect(m.shown('t1')!.unread).toBe(true);
+    m.byGmail('t1', READ);
+    expect(m.shown('t1')!.unread).toBe(false);
+  });
+});
+
 describe('order', () => {
   it('mail that comes back is where it was', () => {
     const { m, rows } = inbox();

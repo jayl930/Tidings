@@ -15,6 +15,9 @@
  * - Our list stands beside something only in Gmail's split layout: beside
  *   the email, or beside an empty pane when the user keeps that pane. Its
  *   rows are the narrow ones exactly when something stands beside it.
+ * - Between two emails our list stays as it stood beside the first: with
+ *   an empty pane beside it, whatever the user set about that pane, and
+ *   never with the whole width for the moment the next email takes.
  * - Our list has the rows of the bundle on screen, all of them, in order,
  *   each a row of ours, saying what the core says: read or unread, the
  *   cursor (while the keys are with the list: with the keys in the panel
@@ -23,7 +26,8 @@
  * - The panel of bundles stands beside whatever is on show, and is never
  *   there while Gmail's page is not as the engine knows it. It is folded
  *   to its rail exactly when the user folded it, or (unless turned off)
- *   while an email is read beside our list.
+ *   while an email is read beside our list, the moment between two emails
+ *   included.
  * - The panel has the core's entries, all of them, in order, each saying
  *   how much is in it; the bundle on screen is marked, and no bundle is
  *   while a view of Gmail's own is on show; it shows the keys' mark
@@ -63,6 +67,39 @@ function trailOf(w: PageWorld): Set<ThreadId> {
 }
 
 /**
+ * Whether our list has stood beside an email since the reading began, and
+ * beside nothing else but the empty pane it keeps between two emails
+ * since: followed from every word the stage is given, however short it
+ * stands, and from every change of the core's (the reading is over the
+ * moment no email is being read).
+ */
+interface Beside {
+  on: boolean;
+  /** Our list was given the whole width in the middle of a reading it stood beside an email in. */
+  wide: boolean;
+}
+const besides = new WeakMap<PageWorld, Beside>();
+function besideOf(w: PageWorld): Beside {
+  const kept = besides.get(w);
+  if (kept) return kept;
+  const beside: Beside = { on: false, wide: false };
+  w.core.watch(() => {
+    if (w.core.view.open === null) beside.on = false;
+  });
+  const root = w.gmail.doc.documentElement;
+  const set = root.setAttribute.bind(root);
+  root.setAttribute = (name: string, value: string): void => {
+    set(name, value);
+    if (name !== STAGE) return;
+    const reading = w.core.view.open !== null;
+    if (value === 'list' && beside.on && reading) beside.wide = true;
+    beside.on = value === 'read-split' || (value === 'list-split' && beside.on && reading);
+  };
+  besides.set(w, beside);
+  return beside;
+}
+
+/**
  * What is in sight, at every single moment: looked at each time the clock
  * of the run moves on, also in the middle of whatever is under way.
  */
@@ -71,6 +108,9 @@ export function screenSight(w: PageWorld): void {
   const stage = stageOf(w);
   const v = core.view;
   const trail = trailOf(w);
+  const stood = besideOf(w);
+  // An email is being read, Gmail's reader shows none the user went to, and our list stood beside one just before.
+  const between = stage === 'list-split' && v.open !== null && stood.on;
   const fail = (text: string): never => {
     throw new Error(`the screen (${stage}): ${text}`);
   };
@@ -94,8 +134,9 @@ export function screenSight(w: PageWorld): void {
   const beside = stage === 'list-split' || stage === 'read-split';
   if (beside && !gmail.split) fail("our list stands beside something, and Gmail is not in its split layout");
   if (stage === 'read' && gmail.split) fail("Gmail's column has the whole width, and Gmail is in its split layout");
-  if (stage === 'list-split' && w.prefs.hideEmptyPane) fail('an empty pane stands beside our list, and the user set it not to');
+  if (stage === 'list-split' && w.prefs.hideEmptyPane && !between) fail('an empty pane stands beside our list, and the user set it not to');
   if (stage === 'list' && gmail.split && !w.prefs.hideEmptyPane) fail('our list has the whole width, and the user keeps the empty pane beside it');
+  if (stood.wide) fail('our list was given the whole width between two emails: it stood beside the one before, and the next was still to come');
   if (beside || stage === 'list') {
     const narrow = !!gmail.doc.getElementById(HOST_ID)?.querySelector('.ae4.Zs');
     if (narrow !== beside) fail(`our rows are ${narrow ? 'narrow' : 'on one line'}`);
@@ -106,7 +147,7 @@ export function screenSight(w: PageWorld): void {
   if (!engine.broken && stage !== 'boot' && side === null) fail('the panel is not there');
   if (side !== null) {
     if (!gmail.doc.getElementById(PANEL_ID)?.isConnected) fail('the panel is said to be there, and its place is not on the page');
-    const rail = w.prefs.collapsed || (w.prefs.autoCollapse && stage === 'read-split');
+    const rail = w.prefs.collapsed || (w.prefs.autoCollapse && (stage === 'read-split' || between));
     if ((side === 'rail') !== rail) fail(`the panel stands ${side}, and should be ${rail ? 'folded to its rail' : 'wide'}`);
   }
 }

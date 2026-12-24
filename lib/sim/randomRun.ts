@@ -20,6 +20,7 @@ import type { Grouping } from '../core/bundles';
 import type { Core } from '../core/core';
 import { applyOp, aspect, inverse, isNoop } from '../core/ops';
 import type { Runner } from '../core/runner';
+import type { Then } from '../core/view';
 import { INBOX, labelView, NO_LABEL, type Command, type Facts, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
@@ -66,6 +67,13 @@ export interface Profile {
   atRest?(stack: Stack): void;
   /** Before everything is left to come to rest: the user puts Gmail back where the rest can be had. */
   settle?(stack: Stack): void;
+  /**
+   * The stack cannot look at a conversation by itself yet. What became of
+   * a change the inbox does not show (read, a star, a label), to a
+   * conversation that is no longer in the inbox, it has no way to find
+   * out: such a change may be given up although Gmail made it.
+   */
+  blind?: boolean;
 }
 
 type Entry =
@@ -160,6 +168,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
           if (f && !isNoop(c.op, f)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
         }
       } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.length)) {
+        // (No look could tell, where the conversations left the inbox meanwhile and nothing can look at them by themselves.)
+        if (profile.blind && aspect(c.op) !== 'place' && c.ids.every((t) => !gmail.box.get(t)?.inbox)) continue;
         // Nothing is on its way to take it back, so it stands as Gmail did it.
         throw new Error(`#${id} is ${c.state === 'failed' ? 'given up' : 'taken back'}, but Gmail did it`);
       }
@@ -211,12 +221,17 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const ticked = rows.filter((id) => v.picked.includes(id));
     const under = ticked.length ? ticked : v.open !== null ? [v.open] : v.cursor !== null ? [v.cursor] : [];
     const expected = under.filter((id) => !isNoop(op, core.facts(id)!));
+    // What is to follow when the change takes the email being read out of the list: the next email, or the list.
+    // (Not by the dice: a run is the same keys as before, whichever of the two it is.)
+    const then: Then = trace.length % 2 ? 'list' : 'next';
+    const reading = v.open;
     pressed = { op, ids: expected };
-    const c = core.act(op);
+    const c = core.act(op, then);
     pressed = undefined;
-    trace.push(`${sched.now} ${JSON.stringify(op)} on ${JSON.stringify(expected)}${c ? ' = #' + c.id : ''}`);
+    trace.push(`${sched.now} ${JSON.stringify(op)} on ${JSON.stringify(expected)}, then ${then}${c ? ' = #' + c.id : ''}`);
     expect(c?.ids ?? [], 'a key acts on what is under it when it is pressed').toEqual(expected);
     if (c) given(c);
+    if (then === 'list' && reading !== null && !core.rows().includes(reading)) expect(core.view.open, 'the reading is over when its email left the list and the list was asked for').toBeNull();
   }
 
   function outside(): void {
@@ -363,7 +378,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       for (const [a, h] of m) {
         const state = core.commands.get(h.cmd)!.state;
         // Given up (the notice says so) or taken back before Gmail heard of it: the mail shows as Gmail has it.
-        if (state === 'failed' || state === 'cancelled') m.delete(a);
+        // So does mail that was deleted for good, once Gmail has answered: it has no way to be as the key asked.
+        if (state === 'failed' || state === 'cancelled' || (state === 'done' && !gmail.box.has(id))) m.delete(a);
         else if (!isNoop(h.op, core.facts(id)!)) throw new Error(`the screen lost ${JSON.stringify(h.op)} on ${id} (#${h.cmd}, ${state})`);
       }
     }
@@ -378,7 +394,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     /** What the bundle on screen still had in it at the moment the screen left it. */
     let behind: ThreadId[] | undefined;
     const stop = core.watch(() => {
-      const rows = core.rows();
+      // (The rows of the bundle the screen was on: once that one has nothing left the screen goes on to another, which may hold the same conversation.)
+      const rows = core.rows(key);
       if ((cursor !== null && !rows.includes(cursor)) || was.some((id) => !rows.includes(id))) left = true;
       if (behind === undefined && core.view.key !== key) behind = core.rows(key);
     });

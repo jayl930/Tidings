@@ -36,6 +36,8 @@ const atInbox = (address: string): boolean => address === '' || address.startsWi
 const page = (quirks: Quirks): Profile => ({
   // What the engine does to mail so far: one conversation at a time, with Gmail's own buttons.
   acts: ['archive', 'read'],
+  // And it cannot look at a conversation by itself yet.
+  blind: true,
   // The list is back 0.1-0.4s after Gmail's Back button.
   backMs: 450,
   // The user can press Gmail's Back on an email our screen shows (Gmail's reader is on screen for that email

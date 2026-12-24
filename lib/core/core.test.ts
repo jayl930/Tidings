@@ -128,6 +128,30 @@ describe('reading', () => {
     expect(c.view.cursor).toBe('t3');
   });
 
+  it('the reading is over when the email being read is archived and the list was asked for: the cursor is on the row below', () => {
+    const c = core();
+    c.show(labelView('A'));
+    c.open();
+    c.act(ARCHIVE, 'list');
+    expect(c.rows()).toEqual(['t2', 't4']);
+    expect(c.view.open).toBeNull();
+    expect(c.view.cursor).toBe('t2');
+    // A change that leaves the email in the list: it stays up.
+    c.open();
+    c.act({ type: 'star', on: true }, 'list');
+    expect(c.view.open).toBe('t2');
+    // Another row archived by its tick: the email being read stays up.
+    c.pick('t4');
+    c.act(ARCHIVE, 'list');
+    expect(c.rows()).toEqual(['t2']);
+    expect(c.view.open).toBe('t2');
+    // The last one of the bundle: the next bundle is on screen, with no email up.
+    c.act(ARCHIVE, 'list');
+    expect(c.view.open).toBeNull();
+    expect(c.view.key).toBe(NO_LABEL);
+    expect(c.view.cursor).toBe('t3');
+  });
+
   it('z while reading brings the mail back to the list and leaves the reader where it is', () => {
     const c = core();
     c.open();

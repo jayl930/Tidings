@@ -42,15 +42,18 @@ export class Commands {
 
   /**
    * A change the user asked for, on the conversations it would change. It is
-   * on screen from now on. Null when it would change nothing.
+   * on screen from now on. Null when it would change nothing. What takes a
+   * change back (`undoes`) is also for a conversation Gmail may have made
+   * that change to without our knowing: there it changes nothing on screen,
+   * and Gmail is told all the same.
    */
   add(op: Op, ids: readonly ThreadId[], undoes?: number): Command | null {
     const targets = ids.filter((id) => {
       const f = this.mail.shown(id);
-      return !!f && !isNoop(op, f);
+      return !!f && (!isNoop(op, f) || (undoes !== undefined && this.mail.doubted(id, op)));
     });
     if (!targets.length) return null;
-    const c: Command = { id: ++this.seq, op, ids: targets, state: 'queued', tries: 0, told: false, heard: false, asked: [], proven: [] };
+    const c: Command = { id: ++this.seq, op, ids: targets, state: 'queued', tries: 0, told: false, asked: [], proven: [] };
     if (undoes !== undefined) c.undoes = undoes;
     this.all.set(c.id, c);
     this.live.push(c);
@@ -147,14 +150,9 @@ export class Commands {
     this.lastTold = c.id;
   }
 
-  /** Gmail showed it did it. `undo`: with its notice, the one that carries Gmail's own Undo. */
-  acked(c: Command, undo: boolean): void {
-    // The notice comes after the row has left Gmail's list, and a look at the list may have proven the change by
-    // then: Gmail's own Undo is for it all the same.
-    if (c.state === 'done' && c.told && undo) c.heard = true;
-    if (c.state !== 'sent' && c.state !== 'checking') return;
-    c.heard = undo;
-    c.state = 'done';
+  /** Gmail showed it did it. */
+  acked(c: Command): void {
+    if (c.state === 'sent' || c.state === 'checking') c.state = 'done';
   }
 
   /** Gmail said nothing, or could not be told: a fresh read has to tell. */
@@ -172,7 +170,6 @@ export class Commands {
     }
     c.proven = [];
     c.told = false;
-    c.heard = false;
     c.state = 'queued';
     this.mail.change(c.id, c.op, c.ids);
   }
