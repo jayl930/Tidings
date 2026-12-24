@@ -590,6 +590,13 @@ function tickedOut(what: string) {
   rowsOut(rows);
 }
 
+/** Gmail's list has a row after `row` (before it, for -1): the email Gmail goes on to by itself when `row`'s is taken out. */
+function rowBeside(row: Element, dir: 1 | -1): boolean {
+  const next = (r: Element) => (dir > 0 ? r.nextElementSibling : r.previousElementSibling);
+  for (let r = next(row); r; r = next(r)) if (r.matches('tr.zA')) return true;
+  return false;
+}
+
 /**
  * e, d, #, m, ! or [ ] on the email open in the split pane, in a bundle: Gmail
  * shows the next email at once but keeps the archived row in the list
@@ -602,11 +609,11 @@ function openRowOut(what: string, stays = false): boolean {
   const row = openEmailRow();
   if (!row || isOut(row)) return false;
   /*
-   * Gmail's cursor is Gmail's to move here, never ours (rowsOut: 'gmail'). Whatever takes the open email
-   * out of the list, Gmail goes on to the next one by itself: its cursor leaves the row 140-200ms after it
-   * got the key, for the email after the one it took out (plain Gmail, live 2026-12-24). We also sent it a
-   * j once the row had faded (0.17s after the key), whenever its cursor was still on that row: at about the
-   * same moment.
+   * Gmail's cursor is Gmail's to move here, not ours (rowsOut: 'gmail'), wherever its list has an email to go
+   * on to. Whatever takes the open email out of the list, Gmail goes on to the next one by itself: its cursor
+   * leaves the row 140-200ms after it got the key, for the email after the one it took out (plain Gmail, live
+   * 2026-12-24). We also sent it a j once the row had faded (0.17s after the key), whenever its cursor was
+   * still on that row: at about the same moment.
    * - A j Gmail acted on after its own step went one email further: the email was archived, and the pane
    *   showed the one TWO below. The one right below was skipped, and the one that came up was marked read
    *   unseen (live 2026-12-24: 1 of 2 and 1 of 6; the j went out on a plain e too). A j it acted on before
@@ -625,12 +632,20 @@ function openRowOut(what: string, stays = false): boolean {
     });
   }
   dbg(what, 'on the open email → its row slides out');
+  const dir = what === ']' ? -1 : 1;
   if (!stays) {
     keepForUndo();
     noteArchiving();
-    stepOffLeaving(row, what === ']' ? -1 : 1);
+    stepOffLeaving(row, dir);
   }
-  rowsOut([row], stays || 'gmail');
+  /*
+   * At the end of its list Gmail has no email to go on to. The one it took out stays in the pane, and its cursor
+   * goes to the row above only once the row is gone, 0.8-1s after the key (plain Gmail, live 2026-12-24, 4 of 4;
+   * ] at the top of a list is taken to be the same). With nothing sent, ↑ then went on from that row, and the
+   * email right above the archived one never showed. There the cursor is ours to move, as it always was: no step
+   * of Gmail's own is on its way for ours to fall together with.
+   */
+  rowsOut([row], stays || (rowBeside(row, dir) ? 'gmail' : false));
   /*
    * Gmail shows the next email in the pane. One it has to fetch (unread,
    * live) leaves the pane empty ~0.3-0.7s first, and read as "closed" the pane
