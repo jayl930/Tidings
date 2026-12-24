@@ -53,6 +53,24 @@ export function decodePng(buf) {
   return { width, height, channels, data: out };
 }
 
+/** A picture as a PNG file, to be looked at: `data` has red, green and blue for each pixel. */
+export function encodePng({ width, height, data }) {
+  const chunk = (type, body) => {
+    const named = Buffer.concat([Buffer.from(type, 'latin1'), body]);
+    const [len, crc] = [Buffer.alloc(4), Buffer.alloc(4)];
+    len.writeUInt32BE(body.length);
+    crc.writeUInt32BE(zlib.crc32(named));
+    return Buffer.concat([len, named, crc]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head.set([8, 2], 8);
+  const lines = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) data.copy(lines, y * (width * 3 + 1) + 1, y * width * 3, (y + 1) * width * 3);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(lines)), chunk('IEND', Buffer.alloc(0))]);
+}
+
 /**
  * How many lines of text stand in a part of a picture: runs of pixel rows with something dark in them, top to
  * bottom. `box`: the part, in the page's px (left, right, top, bottom); `wide`: how wide the page is in its

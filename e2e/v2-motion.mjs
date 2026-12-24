@@ -17,10 +17,14 @@
 // laid out as it is at rest (lib/engine/reader.ts).
 // Nothing here goes by how long a motion takes: a busy machine paints fewer frames of it, and hands on fewer still.
 // node e2e/v2-motion.mjs <extension dir> <the old stand-in page> <out dir>
-import { decodePng, record } from './lib/frames.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { decodePng, encodePng, record } from './lib/frames.mjs';
 import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
+const out = process.argv[4] ?? '.';
+mkdirSync(out, { recursive: true });
 const b = await launch(ext);
 const N = 40;
 const MAILS = Array.from({ length: N }, (_, i) => mail(N - i, { unread: false }));
@@ -33,7 +37,15 @@ const rowOf = (r, g, bl) => (bl === 200 && r % 6 === 0 && r + g === 255 && r > 0
  * same, for our code to find and its Undo to be pressed; and the rows under it are looked at too.
  */
 const NO_NOTICE = 'div.b8 { opacity: 0 !important; }';
-const CSS = NO_NOTICE + '\n' + MAILS.map((_, i) => `[data-tidings-row="${idOf(i + 1)}"] td.yX::after { content: ""; position: absolute; left: 110px; top: 4px; width: 20px; height: 10px; background: rgb(${colour(i + 1)}); }`).join('\n');
+/**
+ * The list has square corners here. The window cuts its last row off, with letters under the round corner, and the
+ * browser draws that corner in one of two ways that differ by a hair: always in the one while nothing has moved, and
+ * after a motion now and then still in the other, with nothing of the motion left in the page. On white that is a
+ * shade, but on the edge of a letter smoothed in colour it was 23 of 255 in one pixel. Nothing of our rows is in it,
+ * and how round the corners are is looked at in e2e/v2-layout.mjs.
+ */
+const SQUARE = '#tidings-list, div.nH.bkK > div.nH { border-radius: 0 !important; }';
+const CSS = NO_NOTICE + '\n' + SQUARE + '\n' + MAILS.map((_, i) => `[data-tidings-row="${idOf(i + 1)}"] td.yX::after { content: ""; position: absolute; left: 110px; top: 4px; width: 20px; height: 10px; background: rgb(${colour(i + 1)}); }`).join('\n');
 
 const page = await b.ctx.newPage();
 const rec = await record(page);
@@ -80,13 +92,29 @@ function patches(png, at) {
   return out;
 }
 const shot = async () => decodePng(await page.screenshot());
-/** The same picture. (The browser smooths the edges of letters and corners a shade differently from one time to the next.) */
-const alike = (p, q) => p.length === q.length && p.every((v, i) => Math.abs(v - q[i]) <= 16);
-/** The list in a picture, for one to be held against another. */
+/** The list in a picture, for one to be held against another: its pixels (red, green, blue), and where on the page it stands. */
 function cutOut(png, at) {
-  const rows = [];
-  for (let y = Math.round(at.top); y < Math.round(at.bottom); y++) rows.push(png.data.subarray((y * png.width + Math.round(at.left)) * png.channels, (y * png.width + Math.round(at.right)) * png.channels));
-  return Buffer.concat(rows);
+  const [left, top, right, bottom] = [at.left, at.top, at.right, at.bottom].map(Math.round);
+  const cut = { left, top, width: right - left, height: bottom - top, data: Buffer.alloc((right - left) * (bottom - top) * 3) };
+  let o = 0;
+  for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) for (let c = 0; c < 3; c++) cut.data[o++] = png.data[(y * png.width + x) * png.channels + c];
+  return cut;
+}
+/**
+ * What tells two pictures of the list apart: nothing ('') when they are the same, or where and how much they differ.
+ * (The browser smooths the edges of letters and corners a shade differently from one time to the next.)
+ */
+function apart(p, q) {
+  const box = (c) => `${c.width}x${c.height} at ${c.left},${c.top}`;
+  if (box(p) !== box(q)) return `the list is ${box(p)}, not ${box(q)}`;
+  let [many, most, x0, y0, x1, y1] = [0, 0, Infinity, Infinity, -1, -1];
+  for (let i = 0; i < p.data.length; i += 3) {
+    const d = Math.max(Math.abs(p.data[i] - q.data[i]), Math.abs(p.data[i + 1] - q.data[i + 1]), Math.abs(p.data[i + 2] - q.data[i + 2]));
+    if (d <= 16) continue;
+    const [x, y] = [(i / 3) % p.width, Math.floor(i / 3 / p.width)];
+    [many, most, x0, y0, x1, y1] = [many + 1, Math.max(most, d), Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+  }
+  return many ? `${many} px differ, by up to ${most}, in ${x1 - x0 + 1}x${y1 - y0 + 1} at ${p.left + x0},${p.top + y0} of the page (${x0},${y0} of the list)` : '';
 }
 
 /** What is wrong with the frames of a step from `was` to `is` (where the rows showed before and after it). `between`: how many have rows on their way. */
@@ -163,13 +191,22 @@ async function scene(name, start, steps) {
       const frames = rec.cut();
       const png = await shot();
       const left = await page.evaluate(() => document.querySelectorAll('#tidings-list [data-tidings-glides], #tidings-list [aria-hidden="true"] tr').length + document.getElementById('tidings-list').getAnimations({ subtree: true }).length);
-      got.push({ what, stands, r: read(frames, at, was, patches(png, at), lone), same: alike(cutOut(frames.at(-1), at), still[got.length]), left });
+      got.push({ what, stands, r: read(frames, at, was, patches(png, at), lone), last: cutOut(frames.at(-1), at), stood: cutOut(png, at), left });
     }
     if (got.some((g) => !g.stands && !g.r.between) && round < 2) continue;
-    for (const g of got) {
+    for (const [i, g] of got.entries()) {
       check(`${name}, ${g.what}: every frame has its rows, each on its way or at one of its places`, g.r.wrong, []);
       if (!g.stands) check(`${name}, ${g.what}: there are frames with the rows on their way`, g.r.between > 0, true);
-      check(`${name}, ${g.what}: the last frame is the list as it is drawn without motion, with nothing left behind`, [g.same, g.left], [true, 0]);
+      const differs = apart(g.last, still[i]);
+      if (differs) {
+        const file = (which) => path.join(out, `${name}, ${g.what}, ${which}.png`.replace(/[ ,]+/g, '-'));
+        writeFileSync(file('last frame'), encodePng(g.last));
+        writeFileSync(file('without motion'), encodePng(still[i]));
+        writeFileSync(file('screenshot after'), encodePng(g.stood));
+        // (Which of the two is the odd one: the list as it was photographed right after the last frame tells.)
+        console.log(`${name}, ${g.what}: against a screenshot taken right after, the last frame: ${apart(g.last, g.stood) || 'the same'}; the list without motion: ${apart(still[i], g.stood) || 'the same'}`);
+      }
+      check(`${name}, ${g.what}: the last frame is the list as it is drawn without motion, with nothing left behind`, [differs, g.left], ['', 0]);
     }
     return;
   }
