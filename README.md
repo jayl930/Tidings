@@ -186,7 +186,9 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   and timers, `e2e/lib/v2.mjs` bundles it and loads the extension beside it).
   One of them reads what the browser really painted, frame by frame
   (`e2e/v2-frames.mjs`, `e2e/lib/frames.mjs`): a list that is painted empty
-  for one frame shows in nothing the page says of itself.
+  for one frame shows in nothing the page says of itself. Another holds the
+  label picker against the one of the structure in use, element by element
+  (`e2e/v2-picker.mjs`, with ours in a page of its own: `e2e/v2/picker.ts`).
 - `ui/` — Preact components and design tokens.
 
 ### The long checks
