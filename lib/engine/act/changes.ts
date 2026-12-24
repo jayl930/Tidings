@@ -9,6 +9,7 @@
  * one, named in its line. A kind with no line is refused.
  */
 import type { Op } from '../../core/types';
+import { labelReader, labelRows } from './label';
 import { byToolbar } from './reader';
 import { byRow } from './row';
 import { byTicks } from './several';
@@ -33,6 +34,8 @@ const CHANGES: Partial<Record<Kind, Change>> = {
   // (Gmail gives no notice for a star. How the one in its reader works was not looked up yet: made in the row, once the list is back.)
   star: { row: putOn, several: putOn, reader: null, parts: false, leaves: false, quiet: true },
   unstar: { row: takeOff, several: takeOff, reader: null, parts: false, leaves: false, quiet: true },
+  // (By Gmail's label menu. A row has no button for it: one conversation is ticked like several.)
+  label: { row: labelRows, several: labelRows, reader: labelReader, parts: false, leaves: false },
 };
 
 /** What is known of this kind of change. None: nothing known here makes it. */

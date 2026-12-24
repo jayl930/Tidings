@@ -103,6 +103,11 @@
  *   ticked rows), and takes one of any kind off. The cursor, which shows
  *   only then, comes to a row a moment after its box was clicked.
  *
+ * And of labels (labelMenu.ts has the menu): the button stands in the
+ * list's toolbar while a row is ticked, beside Move to, and in the reader's.
+ * The chip is on the row 0.1-1.2s after the change, and 0.9s after it Gmail
+ * draws the rows of its list anew: a tick may go with that (`losesTicks`).
+ *
  * Harsher than what was seen, on purpose, where nothing was measured: a
  * click on a tick box may not be taken (`unticked`), and the toolbar may
  * have its buttons only a moment after the tick (`slowBar`); ticks stay
@@ -118,11 +123,12 @@
  * inbox's again (`lateAll`).
  */
 import { inView, type Grouping } from '../core/bundles';
-import { applyOp, inverse, isNoop } from '../core/ops';
+import { applyOp, CATEGORIES, inverse, isNoop } from '../core/ops';
 import type { PortEvent } from '../core/port';
 import { BY_ID, INBOX, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import type { Env } from '../engine/env';
 import type { Truth } from '../sim/truth';
+import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
 import type { Tab } from './tab';
 
 /** The time Gmail's page goes by. */
@@ -134,7 +140,7 @@ export interface Clock {
 }
 
 /** How often (0 to 1) each of the page's habits shows. */
-export interface Quirks {
+export interface Quirks extends MenuHabits {
   /** An email asked for by its id does not come up. */
   refused: number;
   /** An email that is opened stays unread. */
@@ -169,13 +175,15 @@ export interface Quirks {
   keptOut: number;
   /** The list of '#all' comes on show although the address is the inbox's again, for as long as that takes to be back. */
   lateAll: number;
+  /** When Gmail draws its list anew after a change to labels, the ticks in it are gone. */
+  losesTicks: number;
 }
 
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
 
 /** A list as the page holds it: one page of the inbox. */
 interface ListView {
@@ -230,14 +238,21 @@ export function gmailLongId(id: ThreadId): string {
   return out;
 }
 
+/** The icons in Gmail's buttons that anyone goes by. */
+const ICONS: Record<string, string> = { Labels: 'asb ', 'Move to': 'ase ' };
 /** A group of buttons in Gmail's toolbar: each with Gmail's number for it (some have none), its class and its name. */
 const group = (buttons: [act: string, cls: string, title: string][], more = ''): string =>
-  `<div class="G-Ni J-J5-Ji"${more}>${buttons.map(([act, cls, title]) => `<div class="T-I J-J5-Ji ${cls} T-I-ax7 mA"${act ? ` act="${act}"` : ''} role="button" title="${title}"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div>`).join('')}</div>`;
+  `<div class="G-Ni J-J5-Ji"${more}>${buttons.map(([act, cls, title]) => `<div class="T-I J-J5-Ji ${cls} T-I-ax7 mA"${act ? ` act="${act}"` : ''} role="button" title="${title}"><div class="asa"><div class="${ICONS[title] ?? ''}T-I-J3 J-J5-Ji"></div></div></div>`).join('')}</div>`;
+/** The two that open a menu, side by side in every toolbar: Labels has no number. */
+const MENUS: [act: string, cls: string, title: string][] = [
+  ['8', 'T-I-Js-IF ns L3', 'Move to'],
+  ['', 'T-I-Js-Gs mw L3', 'Labels'],
+];
 /** The buttons Gmail has for an email, the same over its reader and over a split list with an email beside it (live, 2026-12-16). */
 const ACTIONS =
   group([['7', 'lR', 'Archive'], ['9', 'nN', 'Report spam'], ['10', 'nX', 'Delete']]).replace('G-Ni', 'G-Ni G-aE') +
   group([['2', 'bvt', 'Mark as unread'], ['290', 'fake-snooze', 'Snooze'], ['95', 'fake-tasks', 'Add to Tasks']]).replace('G-Ni', 'G-Ni G-aE') +
-  group([['8', 'ns', 'Move to'], ['', 'mw', 'Labels'], ['358', 'fake-automate', 'Automate']]);
+  group([...MENUS, ['358', 'fake-automate', 'Automate']]);
 const MORE = group([['', 'nf', 'More']]);
 
 /** The kinds of star a user can set Gmail to use, in the order a click goes through them. Null: the plain yellow one. */
@@ -249,6 +264,7 @@ const sig = (f: Facts): string => JSON.stringify([f.unread, f.starred, f.star ??
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 /** The change takes a conversation out of the inbox: its row leaves the list for it. */
 const takesOut = (op: Op): boolean => op.type === 'archive' || op.type === 'trash';
+const quoted = (s: string): string => `"${s}"`;
 /** (Gmail shows its inbox for no address at all, and writes none.) */
 const cleanHash = (hash: string): string => hash.replace(/\?.*$/, '') || 'inbox';
 
@@ -365,6 +381,17 @@ export class FakePage implements Truth {
   /** Conversations Gmail has as read only because they were opened behind the inbox: whoever did that has to see to it. */
   private quietly = new Set<ThreadId>();
 
+  /** The labels Gmail has besides those on the mail, and the ones its menu shows only when they are searched for. */
+  labels: string[] = [];
+  tucked = new Set<string>();
+  /** The category of a conversation that is in one. */
+  readonly category = new Map<ThreadId, string>();
+  /** What was before the last change to a conversation's labels: Gmail's menu may go by that for a while. */
+  private were = new Map<ThreadId, { labels: readonly string[]; category: string | undefined; at: number }>();
+  /** Gmail's label menu: one for the list, another for the reader. */
+  private listMenu: LabelMenu;
+  private readerMenu: LabelMenu;
+
   private watchers = new Set<{ node: Node; fn: () => void; due: boolean }>();
   private attrs = new Set<{ node: Element; name: string; fn: (was: string | null) => void }>();
   private hashers = new Set<() => void>();
@@ -402,6 +429,12 @@ export class FakePage implements Truth {
     this.bar = doc.querySelector<HTMLElement>('div.aeH')!;
     this.toast = doc.querySelector<HTMLElement>('div.b8.UC')!;
     for (const type of ['keydown', 'keypress', 'keyup'] as const) doc.addEventListener(type, (e) => this.typed(e));
+    const menus = this.menuPage();
+    this.listMenu = new LabelMenu(menus, () => this.tickedRows());
+    this.readerMenu = new LabelMenu(menus, () => {
+      const up = this.visited ?? this.opened;
+      return this.shown === 'reader' && up !== null ? [up] : [];
+    });
     this.env = {
       doc,
       hash: () => this.address,
@@ -725,6 +758,8 @@ export class FakePage implements Truth {
     // The tab has no title while Gmail loads: Gmail writes it once it has something to show (seen live, 2026-12-24).
     if (!this.doc.querySelector('title')) this.retitle('Inbox - Gmail');
     if (this.account !== null && !this.doc.querySelector('header')) this.signIn(this.account);
+    this.listMenu.leave();
+    this.readerMenu.leave();
     // What was on show goes: the first page is kept, hidden; the rest is thrown away.
     for (const old of [...this.views.children] as HTMLElement[]) {
       if (old.getAttribute('role') !== 'main') continue;
@@ -831,9 +866,13 @@ export class FakePage implements Truth {
    * .wYeeg > div > .hN, its x in a second .wYeeg (live, 2026-12-23).
    */
   private emailHtml(f: Facts): string {
-    const chip = (l: string) => `<div class="ahR"><span class="wYeeg"><div><div class="hN" data-name="${esc(l)}">${esc(l.split('/').pop()!)}</div></div></span><span class="wYeeg"><div><div class="hO">x</div></div></span></div>`;
-    const chips = [...(f.inbox ? ['Inbox'] : f.trash ? ['Trash'] : []), ...f.labels].map(chip).join('');
+    const chips = this.headChips(f);
     return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7"><div class="adn" data-message-id="m"><div class="a3s">Text</div></div></div></div></div></div></div>`;
+  }
+
+  private headChips(f: Facts): string {
+    const chip = (l: string) => `<div class="ahR"><span class="wYeeg"><div><div class="hN">${esc(l)}</div></div></span><span class="wYeeg"><div><div class="hO">x</div></div></span></div>`;
+    return [...(f.inbox ? ['Inbox'] : []), ...f.labels].map(chip).join('');
   }
 
   /**
@@ -927,7 +966,7 @@ export class FakePage implements Truth {
     el.className = 'bGI nH oy8Mbf S4 T1fcme';
     el.innerHTML = `
       <div class="D E G-atb" gh="tm"><div class="nH aqK">
-        <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF"><div class="G-Ni J-J5-Ji"><div class="T-I J-J5-Ji nu T-I-ax7 L3" role="button" act="20"><div class="asa"><div class="asf T-I-J3 J-J5-Ji"></div></div></div></div>${[[7, 'lR', 'Archive'], [10, 'nX', 'Delete'], [1, '', 'Mark as read'], [2, 'bvt', 'Mark as unread']].map(([act, cls, title]) => `<div class="G-Ni J-J5-Ji" style="display: none;"><div class="T-I J-J5-Ji ${cls} T-I-ax7 mA" act="${act}" role="button" title="${title}"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div></div>`).join('')}</div></div></div>
+        <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF"><div class="G-Ni J-J5-Ji"><div class="T-I J-J5-Ji nu T-I-ax7 L3" role="button" act="20"><div class="asa"><div class="asf T-I-J3 J-J5-Ji"></div></div></div></div>${[[7, 'lR', 'Archive'], [10, 'nX', 'Delete'], [1, '', 'Mark as read'], [2, 'bvt', 'Mark as unread']].map(([act, cls, title]) => `<div class="G-Ni J-J5-Ji" style="display: none;"><div class="T-I J-J5-Ji ${cls} T-I-ax7 mA" act="${act}" role="button" title="${title}"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div></div>`).join('')}${group(MENUS, ' style="display: none;"')}</div></div></div>
         <div class="Cr aqJ"><div class="ar5 J-J5-Ji"><span class="Di"><div class="amH J-J5-Ji"><span class="Dj"></span></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-IF L3"></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-Gs L3"></div></span></div></div>
       </div></div>
       ${
@@ -968,8 +1007,9 @@ export class FakePage implements Truth {
       if (down) this.pressed(v);
       down = false;
     });
+    this.menuButton(el, this.listMenu, () => this.list() === v && v.ticked.size > 0 && el.querySelector<HTMLElement>('.mw')!.closest<HTMLElement>('.G-Ni')!.style.display !== 'none');
     // The toolbar's buttons for ticked rows, of the same make: one press is for all of them.
-    for (const b of el.querySelectorAll<HTMLElement>('[act]:not([act="20"])')) {
+    for (const b of el.querySelectorAll<HTMLElement>('[act]:not([act="20"], [act="8"])')) {
       let held = false;
       b.addEventListener('mousedown', () => (held = true));
       b.addEventListener('mouseup', () => {
@@ -1126,7 +1166,7 @@ export class FakePage implements Truth {
     this.swap(v);
     const rest = (): void => {
       v.late = false;
-      for (const act of [7, 10, 1, 2]) show(act, v.ticked.size > 0);
+      for (const act of [7, 10, 1, 2, 8]) show(act, v.ticked.size > 0);
       this.touch(v.el);
     };
     if (some && v.late) return;
@@ -1243,11 +1283,9 @@ export class FakePage implements Truth {
   private toolbar(id: ThreadId): void {
     this.bar.innerHTML = `<div class="G-atb D E"><div class="iH bzn" gh="mtb"><div class="G-tF">${group([['19', 'lS', 'Back to Inbox']])}${ACTIONS}${MORE}</div></div></div>`;
     const behind = this.visited === id;
-    const move = this.bar.querySelector('[act="8"]');
-    if (behind) move?.setAttribute('title', 'Move to Inbox');
-    else move?.removeAttribute('act');
+    this.menuButton(this.bar, this.readerMenu, () => this.shown === 'reader' && (behind ? this.visited : this.opened) === id);
     // These take the mouse going down and up on them; a click alone does nothing.
-    for (const b of this.bar.querySelectorAll('[act]')) {
+    for (const b of this.bar.querySelectorAll('[act]:not([act="8"])')) {
       let down = false;
       b.addEventListener('mousedown', () => (down = true));
       b.addEventListener('mouseup', () => {
@@ -1301,13 +1339,14 @@ export class FakePage implements Truth {
       const f = this.box.get(id);
       return !!f && !isNoop(op, f);
     });
+    if (op.type === 'label') this.labelling(op, changed);
     for (const id of changed) this.box.set(id, applyOp(op, this.box.get(id)!));
     if (op.type === 'read') for (const id of changed) this.quietly.delete(id);
     this.did.push({ cmd: this.cmd, op, ids: changed });
     this.unseen.set(this.cmd, { op, ids: new Set(ids) });
     if (ticked && takesOut(op)) for (const id of ids) this.mayStay.add(id);
     const cmd = this.cmd;
-    this.rowsFollow(ids);
+    this.rowsFollow(ids, op.type === 'label' ? this.between(100, 1200) : undefined);
     // (Interim: a delete always gets its notice. Where neither the notice nor its row leaving shows it, only a look at
     // the conversation itself could tell that it is in Trash, and the engine has no such look yet.)
     if (op.type !== 'trash' && this.chance(this.quirks.noNotice)) return true;
@@ -1320,13 +1359,16 @@ export class FakePage implements Truth {
           ? several ? `${ids.length} conversations moved to Trash.` : 'Conversation moved to Trash.'
           : op.type === 'read'
             ? `${several ? `${ids.length} conversations` : 'Conversation'} marked as ${op.on ? 'read' : 'unread'}.`
-            : op.type === 'inbox' ? 'Conversation moved to Inbox.' : 'Done.';
+            : op.type === 'label'
+              ? `${several ? `${ids.length} conversations` : 'Conversation'} ${op.on ? 'added to' : 'removed from'} ${quoted(op.label)}.`
+              : op.type === 'inbox' ? 'Conversation moved to Inbox.' : 'Done.';
     // Notices come in the order of the changes they are for.
     this.noteAt = Math.max(this.sched.now + this.between(...(soon ?? [80, 1800])), this.noteAt + 1);
     this.sched.after(this.noteAt - this.sched.now, () => {
       // Of two changes made within a moment, only the second may get its notice.
       if (mine !== this.changes && this.chance(0.5)) return;
-      this.note(words, { op, ids: [...ids], ticked });
+      // (Undo gives back the labels each had: one that had it before keeps it.)
+      this.note(words, { op, ids: op.type === 'label' ? changed : [...ids], ticked });
       this.signs.add(cmd);
     });
     return true;
@@ -1412,12 +1454,101 @@ export class FakePage implements Truth {
   }
 
   /** The rows of these conversations show what Gmail did to them 0.05-0.3s later, where a list is on show then; the kept first page once it is on show again. */
-  private rowsFollow(ids: readonly ThreadId[]): void {
+  private rowsFollow(ids: readonly ThreadId[], ms = this.between(50, 300)): void {
     for (const id of ids) {
       this.acted.add(id);
       this.actedHome.add(id);
     }
-    this.sched.after(this.between(50, 300), () => this.settleRows());
+    this.sched.after(ms, () => this.settleRows());
+  }
+
+  // ---- labels ----
+
+  /** What Gmail's label menu needs of this page. */
+  private menuPage(): MenuPage {
+    return {
+      doc: this.doc,
+      after: (ms, fn) => this.sched.after(ms, fn),
+      between: (lo, hi) => this.between(lo, hi),
+      chance: (p) => this.chance(p),
+      habits: () => this.quirks,
+      labels: () => {
+        // (A label is still there when the last mail lost it.)
+        this.labels = [...new Set([...this.labels, ...[...this.box.values()].flatMap((f) => f.labels)])].sort((x, y) => x.localeCompare(y));
+        return [...this.labels, ...CATEGORIES];
+      },
+      tucked: (label) => this.tucked.has(label),
+      has: (id, label, before) => {
+        const were = this.were.get(id);
+        const old = before && were && this.sched.now - were.at < 600;
+        return CATEGORIES.has(label) ? (old ? were.category : this.category.get(id)) === label : ((old ? were.labels : this.box.get(id)?.labels)?.includes(label) ?? false);
+      },
+      change: (label, on, ids) => void this.does({ type: 'label', label, on }, ids, ids.length > 1),
+      wrong: (what) => void this.outOfSight.push(what),
+    };
+  }
+
+  /** The conversations whose rows are ticked in the list on show. */
+  private tickedRows(): ThreadId[] {
+    const v = this.list();
+    return v ? v.order.filter((id) => v.ticked.has(id)) : [];
+  }
+
+  /** The buttons Labels and Move to in a toolbar. They take the mouse going down and up on them. `there`: the toolbar is on show for the mail the menu is for. */
+  private menuButton(bar: HTMLElement, menu: LabelMenu, there: () => boolean): void {
+    for (const b of bar.querySelectorAll('.mw, .ns')) {
+      let down = false;
+      b.addEventListener('mousedown', () => (down = true));
+      b.addEventListener('mouseup', () => {
+        const pressed = down;
+        down = false;
+        if (!there()) this.outOfSight.push(`the toolbar's button ${b.getAttribute('title')}`);
+        else if (b.classList.contains('ns')) this.outOfSight.push('Move to');
+        else if (pressed) menu.press();
+      });
+    }
+  }
+
+  /** The labels of these conversations change just now, told to or taken back: their email's head shows it soon, and Gmail draws its list anew a while later. */
+  private labelling(op: Extract<Op, { type: 'label' }>, ids: readonly ThreadId[]): void {
+    for (const id of ids) {
+      // (A category is only ever taken off by an Undo: the conversation is back in the one it was in.)
+      const category = op.on ? op.label : this.were.get(id)?.category;
+      this.were.set(id, { labels: this.box.get(id)!.labels, category: this.category.get(id), at: this.sched.now });
+      if (CATEGORIES.has(op.label) && category) this.category.set(id, category);
+      else if (CATEGORIES.has(op.label)) this.category.delete(id);
+      this.sched.after(this.between(50, 400), () => {
+        const head = this.shown === 'reader' && this.opened === id ? this.reader!.querySelector('.ha .J-J5-Ji') : null;
+        const f = this.box.get(id);
+        if (!head || !f) return;
+        head.innerHTML = this.headChips(f);
+        this.touch(head);
+      });
+    }
+    this.sched.after(this.between(800, 1000), () => {
+      const v = this.list();
+      if (v && !this.refreshing) this.anew(v);
+    });
+  }
+
+  /** Gmail draws every row of a list as a new one, saying what it said. */
+  private anew(v: ListView): void {
+    for (const id of v.order) {
+      const f = this.box.get(id);
+      if (!f || v.said.get(id) !== sig(f)) continue;
+      const tr = this.doc.createElement('tr');
+      this.paint(tr, f);
+      v.trs.get(id)!.replaceWith(tr);
+      v.trs.set(id, tr);
+    }
+    if (v.ticked.size && this.chance(this.quirks.losesTicks)) {
+      const were = [...v.ticked];
+      v.ticked.clear();
+      for (const id of were) this.mark(v, id);
+    }
+    for (const id of v.ticked) this.mark(v, id);
+    this.bars(v);
+    this.touch(v.el);
   }
 
   private settleRows(): void {
@@ -1565,6 +1696,7 @@ export class FakePage implements Truth {
       const f = this.box.get(id);
       return !!f && !isNoop(op, f);
     });
+    if (op.type === 'label') this.labelling(op, changed);
     for (const id of changed) this.box.set(id, applyOp(op, this.box.get(id)!));
     if (op.type === 'read') for (const id of changed) this.quietly.delete(id);
     this.did.push({ cmd: this.cmd, op, ids: changed });

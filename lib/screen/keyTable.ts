@@ -57,6 +57,10 @@
  *   opening an email (Enter, a click on a row) takes them off, as in Gmail.
  *   Rows ticked with an email up beside the list stay ticked as j and k go
  *   on to the next one, and are what e, Shift+I and Shift+U then change.
+ * - l opens the label picker for the same mail, wherever the keys are, with
+ *   an email up too: Gmail does not hear of it then, or its own label menu
+ *   would come up as well. From there on every key is the picker's
+ *   (picker.ts), until it closes.
  * - z takes the last change back, wherever the keys are. With nothing of
  *   ours to take back it is like any other key.
  * - A letter with Shift is a key of its own: it never moves the cursor.
@@ -125,6 +129,8 @@ export interface Hands {
   refresh(): void;
   /** The bundle on screen is pinned to the top of the panel, or unpinned. */
   pin(): void;
+  /** The label picker opens for the mail under the keys. False: there is none. */
+  label(): boolean;
   /** The menu at the foot of the panel, and the sheet of keys (more.ts). */
   more: {
     /** The sheet opens, or closes. */
@@ -193,6 +199,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['s'], in: MAIL, what: 'puts a star on, or takes it off', does: (h) => star(h) },
   { keys: ['x'], in: ROWS, what: 'ticks the row, or unticks it', does: (h) => tick(h) },
   { keys: ['x'], in: ['panel', 'changing', 'reading'], what: 'nothing: no row is in sight for it', does: () => {} },
+  { keys: ['l'], in: ['panel', ...MAIL], off: 'label', what: 'opens the label picker', does: (h) => h.label() },
   { keys: ['z'], in: ['panel', ...MAIL], what: 'takes the last change back, if there is one', does: (h) => h.core.undo() !== null },
 
   // ---- the panel of bundles ----

@@ -34,6 +34,7 @@ export const SHEET: readonly (SheetRow & { off?: KeyOption })[] = [
   { off: 'collapse', keys: ['\\'], what: 'Collapse panel' },
   { off: 'archiveRow', keys: ['e'], what: 'Archive the row under the cursor' },
   { off: 'deleteRow', keys: ['d', '#'], what: 'Delete the row under the cursor' },
+  { off: 'label', keys: ['l'], what: 'Labels' },
   { off: 'pin', keys: ['p'], what: 'Pin' },
   { off: 'refresh', keys: ['r'], what: 'Refresh' },
 ];

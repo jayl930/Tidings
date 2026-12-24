@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyOp, aspect, inverse, isNoop, verdict } from './ops';
+import { applyOp, aspect, CATEGORIES, inverse, isNoop, verdict } from './ops';
 import type { Facts, Op } from './types';
 
 const f = (more: Partial<Facts> = {}): Facts => ({
@@ -43,6 +43,16 @@ describe('applyOp', () => {
     expect(applyOp({ type: 'read', on: true }, f()).unread).toBe(false);
     expect(applyOp({ type: 'read', on: false }, f({ unread: false })).unread).toBe(true);
     expect(applyOp({ type: 'star', on: true }, f()).starred).toBe(true);
+  });
+
+  it("one of Gmail's categories is no label of the conversation's: nothing shows it, there is always something to tell Gmail, and no look says it was not done", () => {
+    for (const label of CATEGORIES) {
+      const op: Op = { type: 'label', label, on: true };
+      const a = f();
+      expect([applyOp(op, a) === a, isNoop(op, a), verdict(op, a), aspect(op)]).toEqual([true, false, true, 'category']);
+    }
+    // A label of the user's under such a name is a label like any other.
+    expect([applyOp({ type: 'label', label: 'Work/Social', on: true }, f()).labels, aspect({ type: 'label', label: 'Work/Social', on: true })]).toEqual([['A', 'Work/Social'], 'label:Work/Social']);
   });
 
   it('gives the very same object back when nothing changes, and never changes the one it was given', () => {

@@ -20,7 +20,7 @@
 import { Core } from '../core/core';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
-import { panelOf, refreshSpot, stageOf } from '../engine/column';
+import { middleOf, panelOf, refreshSpot, stageOf } from '../engine/column';
 import { accountOf, accountSlot } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import type { Env } from '../engine/env';
@@ -32,6 +32,7 @@ import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { List } from '../screen/list';
 import { MorePlace } from '../screen/more';
 import { Notice } from '../screen/notice';
+import { Picker } from '../screen/picker';
 import { Stage } from '../screen/stage';
 import type { Change } from './item';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
@@ -233,6 +234,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     if (engine.moving || engine.showing() !== core.view.open) return s === 'read' ? 'changing' : 'coming';
     return s === 'read' ? 'reading' : 'reading-split';
   };
+  // (Before the keys of the list: while it is open it is the first to hear each of them.)
+  const picker = new Picker(doc, core, engine.labels, { area: () => middleOf(doc), dark: () => stage.dark, beside: () => stage.sideBySide });
   /** What the keys do their work with. */
   const hands: Hands = {
     core,
@@ -244,6 +247,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     },
     refresh,
     pin: () => around.pin(core.view.key),
+    label: () => picker.open(),
     more,
   };
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
@@ -272,6 +276,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       on = false;
       engine.onLook = null;
       for (const s of stops.splice(0)) s();
+      picker.stop();
       list.stop();
       width.stop();
       around.stop();

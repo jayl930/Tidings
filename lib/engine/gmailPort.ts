@@ -21,7 +21,9 @@
  * - scan.ts: a read of the whole inbox, through its pages;
  * - answers.ts: what Gmail was told, and what it answers;
  * - act/: how a change to mail is made. The kinds of change are one table
- *   (act/changes.ts): a new one is a line there.
+ *   (act/changes.ts): a new one is a line there;
+ * - menu.ts: Gmail's label menu, worked out of sight;
+ * - labels.ts: the labels there are, read from that menu.
  * A new kind of request is a part of its own too, a name in `Job` and a
  * line in `step`.
  *
@@ -45,7 +47,9 @@ import { Answers } from './answers';
 import { cleanHash, isList, loadingNotice, mainView, pageOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
 import type { Env } from './env';
 import { facts, ids, Inbox } from './inbox';
+import { Labels } from './labels';
 import { BACK_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
+import { LabelMenu } from './menu';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
@@ -56,6 +60,9 @@ export { TICK_MS } from './act/several';
 export { UNTICK_LOOKS } from './act/ticks';
 export { HEARD_MS, PART_MS } from './answers';
 export { DOUBT_MS, KEPT_LEFT, SETTLE_MS } from './inbox';
+export { LABEL_MS } from './act/label';
+export { READ_MS } from './labels';
+export { LATE_MS } from './menu';
 export { BACK_MS, START_MS } from './loop';
 export { REFRESH_MS } from './refresh';
 export { MAX_PAGES, MAX_RETRIES, PAGE_MS, RETRY_MS } from './scan';
@@ -95,6 +102,11 @@ export class GmailPort implements Port {
   private ticks: Ticks;
   /** What a change is made with. */
   private tools: Tools;
+  /** Gmail's label menu, and the labels as it lists them. */
+  private menu: LabelMenu;
+  readonly labels: Labels;
+  /** The request that was last taken a step further. */
+  private begun: Job | null = null;
   /** The reads of the whole inbox. */
   private scans: Scans;
 
@@ -202,7 +214,9 @@ export class GmailPort implements Port {
     this.inbox = new Inbox(loop);
     this.answers = new Answers(loop);
     this.ticks = new Ticks(env, this.inbox, this.answers);
-    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers };
+    this.menu = new LabelMenu(env, this.settle);
+    this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
+    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, menu: this.menu };
     this.scans = new Scans(loop, this.inbox, this.ticks);
   }
 
@@ -212,12 +226,15 @@ export class GmailPort implements Port {
     this.on = true;
     this.dirty = true;
     this.stops.push(this.env.onHash(this.settle));
+    this.menu.start();
     this.later();
   }
 
   /** Leave Gmail alone: nothing is watched and nothing more is said, no tick of ours is left in its list, and no notice of ours on its page. */
   stop(): void {
     this.on = false;
+    this.labels.stop();
+    this.menu.stop();
     this.ticks.stop();
     for (const s of this.stops.splice(0)) s();
     this.unwatch?.();
@@ -402,7 +419,7 @@ export class GmailPort implements Port {
       // when whoever listens failed on something said: the rest is still said, and Gmail is still looked at.)
       // (Gmail's notice is not among its views: nothing tells when it comes or goes. And a Refresh held back for an
       // Undo on offer is pressed once that is gone.)
-      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.answers.pending() || this.answers.isParting() || (this.want && this.answers.offered()) || this.ticks.going();
+      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.answers.pending() || this.answers.isParting() || (this.want && this.answers.offered()) || this.ticks.going() || this.menu.busy || this.labels.busy;
       if (this.on && !this.poll && (waits || this.ownNotice)) {
         this.poll = this.env.after(LOOK_MS, () => {
           this.poll = null;
@@ -467,10 +484,15 @@ export class GmailPort implements Port {
     if (this.load?.fresh.done) this.landed();
     this.heed();
     this.answers.hear();
-    this.ticks.tidy(w, this.view(), this.job?.type === 'act' ? this.job : null);
+    this.menu.tend();
+    this.ticks.tidy(w, this.view(), this.labels.holds ?? (this.job?.type === 'act' ? this.job : null));
     // Gmail is on its way out of its reader by itself: until it is, nothing else is asked of it.
     if (this.answers.leaves(w)) return;
     const job = this.job;
+    // The labels are read between two requests, never in the middle of one. (One that waits for Gmail's notice of the
+    // change before has not begun.)
+    if (this.labels.turn(w, !job || job !== this.begun || !!this.answers.unheard())) return;
+    this.begun = job;
     if (!job) {
       this.track(w);
       this.idle(w);
