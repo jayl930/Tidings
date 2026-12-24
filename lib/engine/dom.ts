@@ -189,6 +189,13 @@ export const starOf = (tr: HTMLElement): HTMLElement | null => tr.querySelector<
 /** Everything a row says in words: its text, and what its star is called (which follows the star itself late). */
 export const wordsOf = (tr: HTMLElement): string => `${tr.textContent ?? ''}\n${starOf(tr)?.getAttribute('aria-label') ?? ''}`;
 
+/** Which of a row's own buttons this stands in. None: beside them, or in one that nothing here is known for (Snooze). */
+export function buttonAt(el: Element): ButtonAct | null {
+  const li = el.closest('ul.bqY > li.bqX');
+  const acts = Object.keys(ROW_BUTTON) as ButtonAct[];
+  return (li && acts.find((act) => li.classList.contains(ROW_BUTTON[act]))) ?? null;
+}
+
 /** The plain yellow star: the one a click puts on, and the only kind there is unless the user has set Gmail to use more. */
 export const isYellow = (star: Element): boolean => star.classList.contains('T-KT-Jp');
 

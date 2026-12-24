@@ -3146,15 +3146,13 @@ describe('the mouse', () => {
     w.dispose();
   });
 
-  it('ticks a row by its box, and leaves the buttons over a row alone for now', () => {
+  it('ticks a row by its box', () => {
     const w = up(box(3));
     click(w, ours(w)[1]!.querySelector('.oZ-jc')!);
     expect(w.app.core.view.picked).toEqual([t(2)]);
     expect(ours(w)[1]!.classList.contains('x7')).toBe(true);
     expect(ours(w)[1]!.querySelector('.oZ-jc')!.getAttribute('aria-checked')).toBe('true');
-    click(w, ours(w)[1]!.querySelector('li.brq')!);
-    expect(w.app.core.view.open).toBeNull();
-    expect(w.app.runner.idle()).toBe(true);
+    expect([w.app.core.view.open, w.app.runner.idle()]).toEqual([null, true]);
     // Gmail's own rows were never clicked.
     expect(w.gmail.rowEl(t(2))!.querySelector('.oZ-jc')!.getAttribute('aria-checked')).toBe('false');
     w.dispose();
@@ -3184,6 +3182,139 @@ describe('the mouse', () => {
       expect(star(2).className, at).toBe('aXw T-KT');
       w.sched.advance(5000);
       expect([did(w), star(2).getAttribute('aria-label'), w.gmail.ticks(), w.app.core.view.picked, w.app.runner.idle()], at).toEqual(['star on 2, star off 2', 'Not starred', [], [t(1)], true]);
+      w.dispose();
+    }
+  });
+});
+
+describe('the buttons of a row of ours', () => {
+  const rowOf = (w: AppWorld, n: number): HTMLElement => ours(w).find((r) => r.getAttribute(ROW) === t(n))!;
+  /** The mouse comes to this part of our page, as the browser tells it. */
+  const over = (w: AppWorld, at: Element): void => void at.dispatchEvent(new (doc(w).defaultView!.MouseEvent)('mouseover', { bubbles: true }) as unknown as Event);
+  const press = (w: AppWorld, n: number, button: 'brq' | 'bru' | 'brr' | 'SHFPQe' | 'brv'): void => click(w, rowOf(w, n).querySelector('li.' + button)!);
+  /** The rows that show their buttons, by their numbers. */
+  const buttons = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('aqw')).map((r) => num(r.getAttribute(ROW))).join(' ');
+  const ticked = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('x7')).map((r) => num(r.getAttribute(ROW))).join(' ');
+  const unread = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('zE')).map((r) => num(r.getAttribute(ROW))).join(' ');
+
+  it('show on the row the mouse is on and on no other, for as long as it is there', () => {
+    const w = up(box(3));
+    expect(buttons(w)).toBe('');
+    over(w, rowOf(w, 2).querySelector('.bog')!);
+    expect(buttons(w)).toBe('2');
+    // From the date to the button that took its place, still on that row.
+    over(w, rowOf(w, 2).querySelector('td.xW')!);
+    over(w, rowOf(w, 2).querySelector('li.brq')!);
+    expect(buttons(w)).toBe('2');
+    over(w, rowOf(w, 1));
+    expect(buttons(w)).toBe('1');
+    // Off the rows altogether.
+    rowOf(w, 1).parentElement!.dispatchEvent(new (doc(w).defaultView!.MouseEvent)('mouseleave') as unknown as Event);
+    expect(buttons(w)).toBe('');
+    w.dispose();
+  });
+
+  it('stay as Gmail draws its row anew under the mouse, and are not there on a row that comes back from elsewhere', () => {
+    const w = up(box(3));
+    const before = rowOf(w, 2);
+    over(w, before);
+    w.gmail.reword(t(2), 'Another mail came in it');
+    w.sched.advance(1000);
+    expect(rowOf(w, 2)).not.toBe(before);
+    expect(buttons(w)).toBe('2');
+    press(w, 2, 'brq');
+    expect([shown(w), buttons(w)]).toEqual(['3 1', '']);
+    w.sched.advance(3000);
+    key(w, 'z');
+    w.sched.advance(3000);
+    expect([shown(w), buttons(w)]).toEqual(['3 2 1', '']);
+    w.dispose();
+  });
+
+  it.each([
+    ['archive', 'brq', 'archive 2'],
+    ['delete', 'bru', 'trash 2'],
+  ] as const)('%s that row alone, as its key does the row of the cursor: it leaves at once, the cursor and the ticks of other rows stay, no email opens, and z brings it back', (_, button, told) => {
+    const w = up(box(5));
+    click(w, rowOf(w, 4).querySelector('.oZ-jc')!);
+    press(w, 2, button);
+    expect([shown(w), cursorAt(w), ticked(w), w.app.core.view.open]).toEqual(['5 4 3 1', '5', '4', null]);
+    w.sched.advance(3000);
+    expect([did(w), stage(w), w.gmail.opened, w.app.runner.idle()]).toEqual([told, 'list', null, true]);
+    key(w, 'z');
+    expect([shown(w), cursorAt(w), ticked(w)]).toEqual(['5 4 3 2 1', '2', '4']);
+    w.sched.advance(3000);
+    expect([did(w), gaveUp(w), w.gmail.ticks()]).toEqual([`${told}, inbox 2`, [], []]);
+    // On the row of the cursor: that goes on to the row below.
+    press(w, 2, button);
+    expect([shown(w), cursorAt(w)]).toEqual(['5 4 3 1', '1']);
+    w.dispose();
+  });
+
+  it('mark that row read, or unread, whichever it is not: the button is the other one at once, and the cursor stays', () => {
+    const w = up(box(3));
+    expect(rowOf(w, 2).querySelector('li.SHFPQe')).toBeNull();
+    press(w, 2, 'brr');
+    expect([unread(w), cursorAt(w), rowOf(w, 2).querySelector('li.SHFPQe')?.getAttribute('data-tooltip'), rowOf(w, 2).querySelector('li.brr')]).toEqual(['3 1', '3', 'Mark as unread', null]);
+    w.sched.advance(3000);
+    expect(did(w)).toBe('read on 2');
+    press(w, 2, 'SHFPQe');
+    expect([unread(w), cursorAt(w), w.app.core.view.open]).toEqual(['3 2 1', '3', null]);
+    w.sched.advance(3000);
+    expect([did(w), gaveUp(w), w.app.runner.idle()]).toEqual(['read on 2, read off 2', [], true]);
+    w.dispose();
+  });
+
+  it('leave the email that is up beside our list alone, unless they are of its own row: archived, it gives way to the next one, and marked unread it closes', () => {
+    const w = up(box(5), { split: true });
+    key(w, 'j');
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    press(w, 2, 'brq');
+    expect([shown(w), num(w.app.core.view.open), cursorAt(w)]).toEqual(['5 4 3 1', '4', '4']);
+    expect(stages(w, 3000)).toEqual(['read-split']);
+    expect(w.gmail.opened).toBe(t(4));
+    press(w, 4, 'brq');
+    expect([shown(w), num(w.app.core.view.open), cursorAt(w)]).toEqual(['5 3 1', '3', '3']);
+    w.sched.advance(5000);
+    expect([stage(w), num(w.gmail.opened)]).toEqual(['read-split', '3']);
+    press(w, 3, 'SHFPQe');
+    expect([shown(w), w.app.core.view.open, cursorAt(w), unread(w)]).toEqual(['5 3 1', null, '3', '5 3 1']);
+    w.sched.advance(5000);
+    expect([w.gmail.opened, archived(w), gaveUp(w), w.app.runner.idle()]).toEqual([null, '2 4', [], true]);
+    w.dispose();
+  });
+
+  it('of an email that is only coming up, in the layout where it has the screen to itself, lead back to the list and not on to the next email', () => {
+    const w = up(box(3));
+    key(w, 'Enter');
+    press(w, 3, 'brq');
+    expect([shown(w), w.app.core.view.open, cursorAt(w)]).toEqual(['2 1', null, '2']);
+    w.sched.advance(5000);
+    expect([stage(w), w.gmail.opened, did(w)]).toEqual(['list', null, 'archive 3']);
+    w.dispose();
+  });
+
+  it('do nothing, and open nothing, for Snooze, whose menu is not ours yet, nor for a click between them', () => {
+    const w = up(box(3));
+    press(w, 2, 'brv');
+    click(w, rowOf(w, 2).querySelector('ul.bqY')!);
+    click(w, rowOf(w, 2).querySelector('td.bq4')!);
+    expect([shown(w), cursorAt(w), w.app.core.view.open, w.app.runner.idle()]).toEqual(['3 2 1', '3', null, true]);
+    w.sched.advance(3000);
+    expect(did(w)).toBe('');
+    w.dispose();
+  });
+
+  it('and the star hand the keys to the list, as any click in it does: they were with the panel', () => {
+    for (const on of ['li.brr', 'li.brq', '.T-KT']) {
+      const w = up(box(3));
+      key(w, 'ArrowLeft');
+      expect([w.app.core.view.zone, cursorAt(w)], on).toEqual(['panel', '']);
+      click(w, rowOf(w, 2).querySelector(on)!);
+      expect([w.app.core.view.zone, cursorAt(w)], on).toEqual(['list', '3']);
+      key(w, 'j');
+      expect(cursorAt(w), on).toBe(on === 'li.brq' ? '1' : '2');
       w.dispose();
     }
   });

@@ -10,6 +10,10 @@
  *   keys are (as in the structure in use).
  * - In a label's bundle the rows do not show that label's own chip: every
  *   row there has it.
+ * - The row under the mouse shows its buttons in the place of its date, as
+ *   Gmail's own rows do. A click on one does what the key for it does, to
+ *   that row alone, and so does a click on a star: neither opens the
+ *   email, the cursor stays where it is, and so do the ticks of other rows.
  * - When rows leave the bundle on screen, or come back to it, the rows are
  *   shown moving to where they stand (motion.ts says how). Only shown: the
  *   rows are where they belong as soon as they are drawn, and a row that
@@ -17,8 +21,8 @@
  *   just shows, and ends a motion that is under way.
  */
 import type { Core } from '../core/core';
-import { labelOf, type ThreadId, type ViewKey } from '../core/types';
-import { copyRow, drawNear, isNarrow, isSized, partOf, patchRow, reveal, sizeRows, standing, type Frame } from '../engine/copy';
+import { labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
+import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
 import { hideChip } from '../engine/look';
 import { maySlide, Slides, type Moving } from '../engine/slides';
 import { leftOrBack, Motion, type Clock } from './motion';
@@ -47,6 +51,8 @@ export class List {
   private frame: Frame | null = null;
   private body: HTMLElement | null = null;
   private cursor: ThreadId | null = null;
+  /** The row the mouse is on. */
+  private under: ThreadId | null = null;
   private unhook: (() => void) | null = null;
   /** The rows our list was last drawn with, of which bundle, and in which shape. */
   private ids: ThreadId[] = [];
@@ -81,18 +87,44 @@ export class List {
     this.slides = new Slides(frame);
     this.frame = frame;
     this.body = body;
+    const rowAt = (e: Event): ThreadId | null => (e.target as Element | null)?.closest?.(`[${ROW}]`)?.getAttribute(ROW) ?? null;
     const onClick = (e: Event) => {
-      const at = e.target as Element | null;
-      const id = at?.closest?.(`[${ROW}]`)?.getAttribute(ROW);
-      if (!at || !id) return;
+      const at = e.target as Element;
+      const id = rowAt(e);
+      if (id === null) return;
       const part = partOf(at);
       if (part === 'tick') this.core.pick(id);
-      else if (part === 'star') this.core.actOn([id], { type: 'star', on: !this.core.facts(id)?.starred });
-      // The buttons that show over a row do nothing yet.
-      else if (part === 'row') this.core.open(id);
+      else if (part === 'star') this.change(id, { type: 'star', on: !this.core.facts(id)?.starred });
+      else if (part === 'action') this.change(id, changeAt(at));
+      else this.core.open(id);
     };
+    const onOver = (e: Event) => this.point(rowAt(e));
+    const onLeave = () => this.point(null);
     body.addEventListener('click', onClick);
-    this.unhook = () => body.removeEventListener('click', onClick);
+    body.addEventListener('mouseover', onOver);
+    body.addEventListener('mouseleave', onLeave);
+    this.unhook = () => {
+      body.removeEventListener('click', onClick);
+      body.removeEventListener('mouseover', onOver);
+      body.removeEventListener('mouseleave', onLeave);
+      this.point(null);
+    };
+  }
+
+  /** A star or a button of a row was clicked: the change is made to that row alone. The keys are with the list from here on, as after any click in it. */
+  private change(id: ThreadId, op: Op | null): void {
+    if (!op || !this.frame) return;
+    if (this.core.view.zone !== 'list') this.core.zone('list');
+    this.core.actOn([id], op, isSplit(this.frame.root) ? 'next' : 'list');
+  }
+
+  /** The mouse is on this row of ours, or on none. */
+  private point(id: ThreadId | null): void {
+    if (id === this.under) return;
+    const [was, is] = [this.under, id].map((x) => (x === null ? undefined : this.entries.get(x)?.el));
+    if (was) showButtons(was, false);
+    if (is) showButtons(is, true);
+    this.under = id;
   }
 
   /** The row of ours for a conversation, when it is on the page. */
@@ -148,6 +180,7 @@ export class List {
       if (wanted.has(id)) continue;
       e.el.remove();
       this.entries.delete(id);
+      if (this.under === id) this.under = null;
       if (!moves || !was) continue;
       e.el.removeAttribute(ROW);
       this.leaving.set(id, e.el);
@@ -163,6 +196,7 @@ export class List {
         // Gmail drew the row anew: our copy of the old one is behind. The new one takes its place.
         const el = copyRow(this.source.row(id)!);
         el.setAttribute(ROW, id);
+        if (this.under === id) showButtons(el, true);
         if (e?.el.parentNode === body) e.el.replaceWith(el);
         e = { el, rev, said: '' };
         this.entries.set(id, e);

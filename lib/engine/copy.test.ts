@@ -7,7 +7,7 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
-import { copyFrame, copyRow, drawNear, GLIDES, holdPlace, isNarrow, isSized, isSplit, narrowFrame, NEAR, partOf, patchRow, placeOf, reveal, ROW_INNER, SIZED, sizeRows } from './copy';
+import { changeAt, copyFrame, copyRow, drawNear, GLIDES, holdPlace, isNarrow, isSized, isSplit, narrowFrame, NEAR, partOf, patchRow, placeOf, reveal, ROW_INNER, showButtons, SIZED, sizeRows } from './copy';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -142,6 +142,53 @@ describe("a copy of one of Gmail's rows", () => {
     expect(copy.querySelector('td.PF')!.className).toBe('PF xY');
     expect(box.className).toBe('oZ-jc T-Jo J-J5-Ji');
     expect(box.getAttribute('aria-checked')).toBe('false');
+  });
+
+  /** A row with the four buttons a row of Gmail's has: the one that marks it is in the page's language. */
+  const withButtons = (mark: string) => ROW.replace('<li><a href="https://example.com/out">out</a></li>', `${mark}<li class="bqX brv" data-tooltip="Snooze"></li>`);
+  const READ = '<li class="bqX brr" data-tooltip="읽은 상태로 표시"></li>';
+  const UNREAD = '<li class="bqX SHFPQe" data-tooltip="읽지 않은 상태로 표시"></li>';
+
+  it("has the button that marks it for the state the core says, in Gmail's own words where Gmail's row had that one", () => {
+    for (const [mark, had, cls, words, other, name] of [
+      [READ, true, 'bqX brr', '읽은 상태로 표시', 'bqX SHFPQe', 'Mark as unread'],
+      [UNREAD, false, 'bqX SHFPQe', '읽지 않은 상태로 표시', 'bqX brr', 'Mark as read'],
+    ] as const) {
+      const row = had ? withButtons(mark) : withButtons(mark).replace('class="zA zE"', 'class="zA yO"');
+      const copy = copyRow(page(list(row)).querySelector<HTMLElement>('tr.zA')!);
+      const li = copy.querySelectorAll('ul.bqY > li')[2]!;
+      const says = () => [li.className, li.getAttribute('data-tooltip')];
+      patchRow(copy, facts({ unread: had }), { cursor: false, picked: false });
+      expect(says()).toEqual([cls, words]);
+      patchRow(copy, facts({ unread: !had }), { cursor: false, picked: false });
+      expect(says()).toEqual([other, name]);
+      patchRow(copy, facts({ unread: had }), { cursor: false, picked: false });
+      expect(says()).toEqual([cls, words]);
+      // The others are the same on every row.
+      expect([...copy.querySelectorAll('ul.bqY > li')].map((x) => x.className)).toEqual(['bqX brq', 'bqX bru', cls, 'bqX brv']);
+    }
+  });
+
+  it("shows its buttons while the mouse is on it, and not because it was on Gmail's own row", () => {
+    const own = page(list(ROW.replace('class="zA zE"', 'class="zA zE aqw"'))).querySelector<HTMLElement>('tr.zA')!;
+    const copy = copyRow(own);
+    expect([own.className, copy.className]).toEqual(['zA zE aqw', 'zA zE']);
+    showButtons(copy, true);
+    // Whatever else is said of it meanwhile.
+    patchRow(copy, facts({ unread: false }), { cursor: true, picked: true });
+    expect(copy.classList.contains('aqw')).toBe(true);
+    showButtons(copy, false);
+    expect(copy.classList.contains('aqw')).toBe(false);
+  });
+
+  it('tells what the button a click landed on does, and that there is none for Snooze, between the buttons, or anywhere else on the row', () => {
+    const copy = copyRow(page(list(withButtons(READ))).querySelector<HTMLElement>('tr.zA')!);
+    const at = (sel: string) => changeAt(copy.querySelector(sel)!);
+    expect([at('li.brq'), at('li.bru'), at('li.brr')]).toEqual([{ type: 'archive' }, { type: 'trash' }, { type: 'read', on: true }]);
+    patchRow(copy, facts({ unread: false }), { cursor: false, picked: false });
+    expect(at('li.SHFPQe')).toEqual({ type: 'read', on: false });
+    expect([at('li.brv'), at('ul.bqY'), at('td.bq4'), at('.bog'), at('.T-KT')]).toEqual([null, null, null, null, null]);
+    for (const sel of ['li.brq', 'li.brv', 'ul.bqY']) expect(partOf(copy.querySelector(sel)!), sel).toBe('action');
   });
 
   it('tells which part of it a click landed on', () => {

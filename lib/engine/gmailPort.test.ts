@@ -2193,16 +2193,19 @@ describe('a star', () => {
     b.end();
   });
 
-  it('is not touched while rows are still ticked for a change to others', () => {
+  it('is not touched while rows are still ticked for the change before: Gmail does not take every click that is to take such a tick off', () => {
     let waited = 0;
-    for (let seed = 1; seed <= 12; seed++) {
-      const b = ready(box(6), { seed });
+    for (let seed = 1; seed <= 20; seed++) {
+      const b = ready(box(6), { seed, quirks: { unticked: 0.6 } });
       b.gmail.cmd = 7;
       b.engine.act(7, { type: 'read', on: true }, [t(5), t(4)], 9);
       b.hears('told 7');
       b.ask(8, STAR, 3);
-      b.until(() => b.presses.length > 0);
-      if (b.said.some((ev) => short(ev) === 'acked 7 with Undo')) waited++;
+      // Gmail has answered the change before, and a tick still stands.
+      b.until(() => {
+        if (b.said.some((ev) => short(ev) === 'acked 7 with Undo') && b.gmail.ticks().length) waited++;
+        return b.said.some((ev) => 'cmd' in ev && ev.cmd === 8);
+      });
       b.sched.drain();
       expect([b.presses, b.did()], `seed ${seed}`).toEqual([['click 3'], '7 read 5 4, 8 star 3']);
       b.end();

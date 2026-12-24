@@ -61,6 +61,8 @@ ${L} tr.zE td.yX::before {
 }
 ${L} tr.zA .y2 { color: var(--tidings-row-faint) !important; }
 ${L} tr.zA .brd { display: none !important; }
+/* The buttons of the row under the mouse, but for Snooze: it opens a menu of Gmail's, and nothing here works that yet. */
+${L} tr.zA li.bqX.brv { display: none !important; }
 ${L} tr.zA:has(.brd) .bog::after {
   content: ""; display: inline-block; width: 13px; height: 13px; margin-left: 6px; vertical-align: -2px;
   background: currentColor; opacity: 0.55; -webkit-mask: ${CLIP} center / contain no-repeat; mask: ${CLIP} center / contain no-repeat;
