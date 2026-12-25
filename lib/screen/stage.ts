@@ -16,6 +16,13 @@
  *   the settings) is Gmail's own, as it is without us. So is everything
  *   while Gmail's page is not as the engine knows it, and an inbox with
  *   nothing in it.
+ * - An email the user opened by one of Gmail's own ways (its address, the
+ *   browser's Forward) is on show from the moment Gmail shows it. Known to
+ *   be in the inbox, it is the email being read. Until then it is a view of
+ *   Gmail's own, also in the first moments of a tab, when Gmail has no list
+ *   that ours could be made after (lib/engine/visits.ts). Left before there
+ *   was one, it stays on show until the list is there, as it does in Gmail:
+ *   nobody sees an empty page.
  * - In Gmail's split layout our list stands beside the email, with the
  *   share of the width Gmail's own split list has and its narrow rows.
  *   With no email up it has an empty pane beside it, as in Gmail, or the
@@ -108,6 +115,8 @@ export class Stage {
    * the user went to.
    */
   private between = false;
+  /** An email the user opened in Gmail's own way was on show, and there was no list yet to make ours after. */
+  private first = false;
   /** Gmail's reader laid out as the pane of its split layout, while it stands beside our list. */
   private reader: ReaderFit;
 
@@ -144,11 +153,20 @@ export class Stage {
     const was = stood === 'read-split' || (stood === 'list-split' && this.between);
     this.between = false;
     if (g.broken || !g.atHome()) return 'native';
+    const up = g.showing();
+    if (home) this.first = false;
+    if (places && this.look.known()) {
+      const { guest } = this.core.view;
+      if (guest !== null && up === guest) {
+        this.first = !home;
+        return 'native';
+      }
+      if (this.first) return 'native';
+    }
     // Gmail is not there yet, or how the user laid the screen out is not known yet: nothing of ours is on show.
     if (!places || !home || !this.look.known()) return 'boot';
     // An inbox without a single conversation is Gmail's own empty list, with what Gmail says there.
     if (!this.frame || !this.core.rows(INBOX).length) return 'native';
-    const up = g.showing();
     const reading = up !== null && this.trail.has(up);
     if (!this.split) return reading ? 'read' : 'list';
     if (reading) return 'read-split';

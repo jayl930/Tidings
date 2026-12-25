@@ -22,7 +22,7 @@ import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
 import { run, type Profile } from '../sim/randomRun';
 import { KEY } from '../widgets/panel';
-import { ALL_QUIRKS, NO_QUIRKS, type Quirks } from './page';
+import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
 import type { TestPage } from './testPage';
 import { pageWorld, type PageWorld } from './world';
@@ -85,7 +85,7 @@ const page = (quirks: Quirks): Profile => ({
   // is about to leave the email by itself, for a change to it: that it left is then taken for Gmail's own doing.
   readerUp(w) {
     const gmail = w.gmail as TestPage;
-    return w.core.view.open === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
+    return (w.core.view.open ?? w.core.view.guest) === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
   },
   // Ids as Gmail makes them: the engine works the address of an email out from its id.
   id: (n) => 'thread-f:' + (1000 + n),
@@ -163,8 +163,8 @@ const page = (quirks: Quirks): Profile => ({
   // Our screen takes the failures out of the core: what the user was told is what its notice said.
   told: (w) => (w as PageWorld).screen!.notice.told.map((n) => n.command.id),
   /**
-   * The user goes somewhere else in Gmail (another list, the settings), or comes back to the inbox, or comes
-   * back to the tab, or sets the empty pane beside the list the other way, or folds or unfolds the panel (on the
+   * The user goes somewhere else in Gmail (another list, the settings), or to an email by its address or the
+   * browser's Forward, or comes back to the inbox, or comes back to the tab, or sets the empty pane beside the list the other way, or folds or unfolds the panel (on the
    * options page, or in another tab).
    */
   extra(w, dice) {
@@ -185,6 +185,18 @@ const page = (quirks: Quirks): Profile => ({
       pw.screen?.update();
       return `the user ${pw.prefs.collapsed ? 'folds' : 'unfolds'} the panel`;
     }
+    if (roll < 0.7) {
+      if (dice() < 0.25) {
+        gmail.browserForward();
+        return "the browser's Forward";
+      }
+      // Whichever there is, in the inbox or not, and now and then one Gmail does not know.
+      const all = [...gmail.box.keys()];
+      const id = all[Math.floor(dice() * all.length)]!;
+      const known = dice() < 0.9;
+      gmail.visit('inbox/' + (known ? gmailLongId(id) : 'FMfcgzNothing'));
+      return `the user goes to the address of ${known ? id : 'an email that is none'}`;
+    }
     const away = !atInbox(gmail.address);
     const to = away ? 'inbox' : AWAY[Math.floor(dice() * AWAY.length)]!;
     gmail.visit(to);
@@ -192,7 +204,8 @@ const page = (quirks: Quirks): Profile => ({
   },
   settle(w) {
     const gmail = w.gmail as TestPage;
-    if (!atInbox(gmail.address)) gmail.visit('inbox');
+    // (An email the user went to and that is not up yet would come up with nobody there to close it.)
+    if (!atInbox(gmail.address) || (/^inbox\/[^p]/.test(gmail.address) && w.runner.showing() === null)) gmail.visit('inbox');
   },
 });
 

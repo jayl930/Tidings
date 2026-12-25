@@ -166,6 +166,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   /** Conversations opened behind our list that were unread as far as anyone could know. */
   const unreadAsKnown = new Set<ThreadId>();
 
+  /** The user went to an email in Gmail's own way, and it came up since time last began to pass: the screen is where that email is. */
+  let went = false;
+
   const w = profile.make(mails, { seed, page, grouping, before: door });
   if (profile.moment) w.sched.onMoment = () => profile.moment!(w);
   const { core, gmail, sched, runner } = w;
@@ -176,10 +179,12 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (ev.type === 'told') unread.add(ev.cmd);
     if (ev.type === 'rows' && ev.asked && ev.complete) unread.clear();
     // Reading an email is the user's own doing: what they had set about read or unread gives way to it.
-    if (ev.type === 'opened' && ev.id !== null) {
-      held.get(ev.id)?.delete('read');
-      for (const c of core.commands.open()) if (aspect(c.op) === 'read' && c.ids.includes(ev.id)) moot.add(c.id);
+    const up = ev.type === 'opened' || ev.type === 'entered' ? ev.id : null;
+    if (up !== null) {
+      held.get(up)?.delete('read');
+      for (const c of core.commands.open()) if (aspect(c.op) === 'read' && c.ids.includes(up)) moot.add(c.id);
     }
+    if (ev.type === 'entered') went = true;
     hear(ev);
   };
   const settled = (id: ThreadId) => !core.commands.open().some((c) => c.ids.includes(id));
@@ -245,7 +250,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   function door(call: Call): void {
     trace.push(`    > ${JSON.stringify(call)}`);
     // Gmail shows the email being read: nothing may load another page under it.
-    const reading = core.view.open !== null && gmail.opened === core.view.open;
+    // (Also one the user went to in Gmail's own way, whether or not it is in the inbox.)
+    const up = core.view.open ?? core.view.guest;
+    const reading = up !== null && gmail.opened === up;
     if (call.type === 'act') {
       const c = core.commands.get(call.cmd);
       if (c && !fixed.has(c.id) && c.mends) {
@@ -541,6 +548,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const { cursor, picked, key, zone } = core.view;
     const was = [...picked];
     usedUp.clear();
+    went = false;
     let left = false;
     /** What the bundle on screen still had in it at the moment the screen left it. */
     let behind: ThreadId[] | undefined;
@@ -552,6 +560,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     });
     sched.advance(ms);
     stop();
+    if (went) return;
     // Whatever comes back from Gmail, the screen stays on its bundle unless that one has nothing left, and the keys stay
     // where they are. (Nothing left at that moment: what a change that could not be made had taken out of it comes back
     // later, and the screen does not go back for it.)

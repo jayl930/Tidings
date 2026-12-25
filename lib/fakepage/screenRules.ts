@@ -11,7 +11,8 @@
  *   something else than its inbox on show, or while its page is not as
  *   the engine knows it, or the inbox is empty. Gmail's list of the inbox
  *   is never in sight otherwise.
- * - With nothing under way, the email being read is in sight.
+ * - With nothing under way, the email being read is in sight, and so is
+ *   one the user went to in Gmail's own way that is not in the inbox.
  * - Our list stands beside something only in Gmail's split layout: beside
  *   the email, or beside an empty pane when the user keeps that pane. Its
  *   rows are the narrow ones exactly when something stands beside it.
@@ -204,6 +205,9 @@ export function screenSight(w: PageWorld): void {
   if ((stage === 'list' || stage === 'list-split') && rest && v.open !== null && gmail.opened === v.open && !/^inbox(\/p\d+)?$/.test(gmail.address)) {
     fail(`${v.open} is being read and is up in Gmail, and our list stands in front of it`);
   }
+  // An email the user went to in Gmail's own way that is not in the inbox is in sight as Gmail's own.
+  if (v.guest !== null && v.open !== null) fail(`${v.guest} is a guest beside ${v.open}, which is being read`);
+  if (v.guest !== null && rest && gmail.opened === v.guest && !/^inbox(\/p\d+)?$/.test(gmail.address) && stage !== 'native') fail(`the user went to ${v.guest}, and it is not in sight`);
   if (stage === 'native') {
     const list = gmail.onShow === 'home' || gmail.onShow === 'aside';
     if (list && !engine.broken && core.rows(INBOX).length) fail("Gmail's own list of the inbox is in sight");

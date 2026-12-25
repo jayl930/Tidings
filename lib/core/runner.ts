@@ -12,6 +12,11 @@
  * takes a second or more and waits until the email is closed. Such a change
  * goes one conversation at a time, so a key that opens an email waits for
  * one of them at most.
+ *
+ * An email the user opened by one of Gmail's own ways ('entered') counts as
+ * one that is being read, whether or not it is in the inbox: nothing goes
+ * that would take it off the screen, and it is never asked for again once
+ * it is gone.
  */
 import type { Core } from './core';
 import type { Port, PortEvent } from './port';
@@ -65,9 +70,14 @@ export class Runner {
 
   /** Nothing is with Gmail and nothing waits to go. */
   idle(): boolean {
-    const { commands, view } = this.core;
+    const { commands } = this.core;
     if (this.busy || commands.open().length || this.verify || this.fresh || this.look.length) return false;
-    return this.shows === view.open;
+    return this.shows === this.up;
+  }
+
+  /** The email that is to be up in Gmail's reader: the one being read, or one the user opened in Gmail's own way. */
+  private get up(): ThreadId | null {
+    return this.core.view.open ?? this.core.view.guest;
   }
 
   /** What Gmail says. */
@@ -100,14 +110,21 @@ export class Runner {
       this.shows = null;
       return this.core.close();
     }
+    if (ev.type === 'entered') {
+      this.shows = ev.id;
+      cs.reads(ev.id);
+      this.core.mail.byGmail(ev.id, { type: 'read', on: true });
+      return this.core.entered(ev.id);
+    }
     if (ev.type === 'opened') {
       this.shows = ev.id;
-      let failed = false;
+      // Gmail left an email that only Gmail had on show: that is over, nobody here asked for it.
+      let failed = this.core.view.guest !== null && this.core.view.guest !== ev.id;
       if (ev.asked) {
         this.busy = false;
         const wanted = this.opening;
         this.opening = null;
-        failed = wanted !== null && ev.id !== wanted && this.core.view.open === wanted;
+        failed ||= wanted !== null && ev.id !== wanted && this.core.view.open === wanted;
       }
       // Gmail marks the email it shows as read, by itself.
       if (ev.id !== null) {
@@ -172,17 +189,18 @@ export class Runner {
 
   /** At most one request to Gmail. */
   private step(): void {
-    const { commands, view } = this.core;
+    const { commands } = this.core;
+    const { up } = this;
     // (Also in the middle of a request: until this is in the queue the mail shows as read.)
     if (commands.owes()) return this.core.update(() => commands.mend());
     if (this.busy) return;
     // Gmail shows the email being read: nothing may load another page under it.
-    const reading = view.open !== null && this.shows === view.open;
+    const reading = up !== null && this.shows === up;
     const next = commands.next((c, ids) => this.part(c, ids, reading));
     if (next) return this.tell(...next);
     // Between two emails Gmail is free: what waits for a look at the inbox gets it before the next one opens.
     if (!reading && this.verify) return this.read(INBOX);
-    if (this.shows !== view.open) return this.open(view.open);
+    if (this.shows !== up) return this.open(up);
     if (reading) return;
     if (this.look.length) {
       this.looking = this.look.shift()!;
@@ -193,7 +211,7 @@ export class Runner {
 
   /** Those of `ids` Gmail can be told about right now, in one go. None: the command has to wait. (The order is told at the top of this file.) */
   private part(c: Command, ids: ThreadId[], reading: boolean): ThreadId[] {
-    const { open } = this.core.view;
+    const open = this.up;
     const opening = open !== null && !reading;
     // What only puts right what was done behind our list never stands between a key and its email.
     if (c.mends && opening) return [];

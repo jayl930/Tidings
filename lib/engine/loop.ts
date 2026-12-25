@@ -10,6 +10,7 @@ import type { PortEvent } from '../core/port';
 import type { ThreadId } from '../core/types';
 import type { Where } from './dom';
 import type { Env } from './env';
+import type { Coming } from './visits';
 
 /** How long Gmail gets to be there at all, before a read of the inbox is given up. */
 export const START_MS = 30_000;
@@ -44,6 +45,8 @@ export interface Turn extends Loop {
   sleep(): void;
   /** It has to wait for something else first. Where the user takes Gmail meanwhile is told as ever. */
   track(w: Where): void;
+  /** Gmail's address names an email that is not up: whether that is still to come (visits.ts). */
+  coming(w: Where): Coming;
 }
 
 /** What the core was last told that Gmail's reader shows, for the parts that make Gmail leave it. */

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { KEYS as CATALOG } from '../keys/catalog';
 import { entryOf, KEYS, stops, type KeyMode } from './keyTable';
 
-const MODES: readonly KeyMode[] = ['list', 'panel', 'coming', 'changing', 'reading', 'reading-split', 'gmail', 'menu', 'sheet'];
+const MODES: readonly KeyMode[] = ['list', 'panel', 'coming', 'changing', 'reading', 'reading-split', 'gmail', 'guest', 'menu', 'sheet'];
 /** Keys nobody has an entry for: a letter, those that go on to Gmail from everywhere, those that are nobody's. */
 const OTHERS = ['a', '/', 'c', '?', ' ', 'Backspace', 'Delete', 'Tab', 'F5'];
 const ALL = [...new Set([...KEYS.flatMap((e) => e.keys), ...OTHERS])];
@@ -50,6 +50,12 @@ describe('the table of keys', () => {
   it('says of every mode what it does with every key', () => {
     const lists = Object.fromEntries(MODES.map((mode) => [mode, listOf(mode)]));
     expect(lists).toEqual({
+      // An email the user went to in Gmail's own way, not known to be in the inbox.
+      guest: [
+        "j k Down Up o Enter Right Shift+U e d # i s x l z Home End p r Shift+\\ Space Tab ? a / c Backspace Delete F5: Gmail's",
+        'u Esc Left: closes the email, on and on while held down',
+        '\\: folds the panel, or unfolds it (collapse)',
+      ],
       // Our list, no email.
       list: [
         'j Down: the next row, or the next email, on and on while held down',

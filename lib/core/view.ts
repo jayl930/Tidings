@@ -17,6 +17,13 @@ export interface View {
   picked: ThreadId[];
   /** The email being read. The cursor is on its row. */
   open: ThreadId | null;
+  /**
+   * An email the user opened by one of Gmail's own ways, while it is not
+   * known to be in the inbox: Gmail's reader is on show with it as a view of
+   * Gmail's own. Never together with `open`: known to be in the inbox, it
+   * is the email being read like any other.
+   */
+  guest: ThreadId | null;
   /** With the keys in the panel no email is being read: there they change the bundle on screen. */
   zone: Zone;
 }

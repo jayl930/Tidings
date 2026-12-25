@@ -1,0 +1,100 @@
+/**
+ * Emails the user goes to by one of Gmail's own ways: a tab opened on an
+ * email's address (from a notification, a bookmark, a reload while reading),
+ * the browser's Forward, an address typed in. Gmail shows the email its
+ * address names, whoever wrote the address; nobody here asked for it, and
+ * nothing here takes it off the screen.
+ *
+ * How the pieces go together:
+ * - The engine says that the email is up ('entered'), once it is. What is
+ *   told here is what it has to know for that: whether an email on show is
+ *   one the user came to or one on its way out, and how long an address may
+ *   name an email Gmail does not show.
+ * - The core has it as the email being read when it is mail of the inbox, as
+ *   far as is known, and otherwise as a guest (Core.entered). The runner
+ *   counts both as being read: no page is loaded under them, and none of
+ *   them is closed or opened by it.
+ * - The stage shows a guest as a view of Gmail's own, with our panel beside
+ *   it (lib/screen/stage.ts).
+ *
+ * The first moments of a tab opened on an email. Gmail has nothing but its
+ * reader then, 0.3-1.6s after the start. With an email alone on show there
+ * is no list at all until the email is left: nothing here can say yet whose
+ * mail it is, so it is a guest, and the read of the inbox the app asks for at
+ * the start ends with nothing (scan.ts) and is made when the email is left.
+ * (Going to the list for it, as the read did before, took the email off the
+ * screen.) In the split layout Gmail loads its list beside the email, out of
+ * sight: that one is read where it is (GmailPort.look), and the email is the
+ * one being read from then on, our list beside it.
+ */
+import type { ThreadId } from '../core/types';
+import { cleanHash, pageOf, type Where } from './dom';
+import type { Env } from './env';
+import { longId } from './token';
+
+/** How long Gmail gets to show the email its address names before it is taken not to know it (0.1-1.6s seen). */
+export const COME_MS = 10_000;
+/** The same for a tab in which Gmail has nothing on show yet: it is still starting. */
+export const FIRST_MS = 30_000;
+
+/** Whether the email Gmail's address names is still to come up: it is not, or it has time left, or it had its time. */
+export type Coming = 'no' | 'yes' | 'never';
+
+export class Visits {
+  /** The email that was up last, as the core was told, for as long as Gmail has had nothing else on show since. */
+  private last: ThreadId | null = null;
+  /** The address of an email that is not up, and the time it gets. */
+  private due: { what: string; late: boolean; stop(): void } | null = null;
+
+  constructor(
+    private env: Env,
+    private settle: () => void,
+  ) {}
+
+  /** Nothing is waited for any more. */
+  stop(): void {
+    this.due?.stop();
+    this.due = null;
+  }
+
+  /** At the beginning of each look: where Gmail is, and the email the core was last told of. */
+  seen(w: Where, shown: ThreadId | null): void {
+    if (w.at === 'list' || w.at === 'away') this.last = null;
+    else if (shown !== null) this.last = shown;
+  }
+
+  /** Gmail's address names the email that is up: by the long id Gmail writes there, or by the short one. */
+  named(w: Extract<Where, { at: 'reader' }>): boolean {
+    const h = cleanHash(this.env.hash());
+    const short = w.view.querySelector('h2.hP')?.getAttribute('data-legacy-thread-id');
+    return h === `inbox/${longId(w.id)}` || h === `inbox/${short}`;
+  }
+
+  /**
+   * The email on show is the one that was up before, and the address names
+   * another one already: it is on its way out, and nobody opened it.
+   */
+  passing(w: Where): boolean {
+    return w.at === 'reader' && w.id === this.last && !this.named(w);
+  }
+
+  /** The address names an email that is not up. `view`: Gmail has something on show. */
+  coming(w: Where, view: boolean): Coming {
+    const h = cleanHash(this.env.hash());
+    if (!h.startsWith('inbox/') || pageOf(h) !== null || (w.at !== 'none' && !this.passing(w))) {
+      this.stop();
+      return 'no';
+    }
+    const what = `${view} ${h}`;
+    if (this.due?.what !== what) {
+      this.stop();
+      const due = { what, late: false, stop: () => {} };
+      this.due = due;
+      due.stop = this.env.after(view ? COME_MS : FIRST_MS, () => {
+        due.late = true;
+        this.settle();
+      });
+    }
+    return this.due!.late ? 'never' : 'yes';
+  }
+}

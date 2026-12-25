@@ -387,6 +387,8 @@ export class FakePage implements Truth {
   labels: string[] = [];
   /** The colours of a label, of the chip and of its text, on whichever mail it is. (A label without any: grey, or what the mail says of it.) */
   tints: Record<string, readonly [back: string, text: string]> = {};
+  /** In a tab opened on an email, in the split layout, Gmail loads its list beside the email, out of sight. */
+  listComes = true;
   tucked = new Set<string>();
   /** The category of a conversation that is in one. */
   readonly category = new Map<ThreadId, string>();
@@ -731,7 +733,10 @@ export class FakePage implements Truth {
       // An id Gmail does not know, or an email it does not get: nothing on the page changes.
       if (id === undefined || this.chance(this.quirks.refused)) return;
       const short = mail[1] === legacyOf(id) && mail[1] !== gmailLongId(id);
-      return when(this.loaded.has(id) ? this.between(130, 200) : this.between(300, 1600), () => this.read(id, short));
+      return when(this.loaded.has(id) ? this.between(130, 200) : this.between(300, 1600), () => {
+        this.read(id, short);
+        this.listBeside();
+      });
     }
     const any = /^all\/(.+)$/.exec(h);
     if (any) {
@@ -747,6 +752,23 @@ export class FakePage implements Truth {
       // Overtaken, and on show for a moment all the same.
       this.show('other', h);
       this.sched.after(this.between(20, 100), () => me === this.nav - 1 && this.show('home'));
+    });
+  }
+
+  /**
+   * A tab opened on an email has no list yet. In the split layout Gmail
+   * loads it beside the email, out of sight: taken to be so, not looked at
+   * on real Gmail yet (with `listComes` false it does not). With an email
+   * alone on show the list is only loaded once the email is left.
+   */
+  private listBeside(): void {
+    if (!this.split || this.home || !this.listComes) return;
+    this.sched.after(this.between(200, 900), () => {
+      if (this.home) return;
+      this.home = this.build(1);
+      this.home.el.style.display = 'none';
+      this.views.append(this.home.el);
+      this.touch(this.views);
     });
   }
 

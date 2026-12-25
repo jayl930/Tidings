@@ -137,6 +137,13 @@ export type PortEvent =
    */
   | { type: 'left' }
   /**
+   * The user has this email up in Gmail's reader by one of Gmail's own ways:
+   * a tab opened on its address, the browser's Forward, an address typed in.
+   * It is on show already, and stays there: nobody here asked for it, and it
+   * may be mail that is not in the inbox (see Core.entered).
+   */
+  | { type: 'entered'; id: ThreadId }
+  /**
    * Gmail took these conversations out of the inbox it has on show, just
    * now, and not because mail above them pushed them to its next page:
    * they are not in the inbox.
