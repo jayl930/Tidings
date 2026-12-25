@@ -200,17 +200,19 @@ export function screenSight(w: PageWorld): void {
   if (stage === 'boot' && engine.homeView()) fail("Gmail's inbox is there and nothing of ours is on show");
   const reads = stage === 'read' || stage === 'read-split';
   const rest = w.runner.idle();
+  /** Gmail's address is an email's. */
+  const named = /^(inbox|all)\/(?!p\d+$)/.test(gmail.address);
   if (reads) {
     const ok = v.open !== null && gmail.opened !== null && (rest ? gmail.opened === v.open : trail.has(gmail.opened));
     if (!ok) fail(`Gmail's column is in sight with ${gmail.opened ?? 'no email'} in it, and the email being read is ${v.open ?? 'none'}${rest ? '' : ` (on the way: ${[...trail].join(' ')})`}`);
   }
-  // (Gmail's address is a list's again the moment the user leaves an email with Gmail's own Back: the email is on its way out.)
-  if ((stage === 'list' || stage === 'list-split') && rest && v.open !== null && gmail.opened === v.open && !/^inbox(\/p\d+)?$/.test(gmail.address)) {
+  // (Gmail's address names something else from the moment the user leaves an email with Gmail's own Back, or Gmail leaves it by itself: the email is on its way out.)
+  if ((stage === 'list' || stage === 'list-split') && rest && v.open !== null && gmail.opened === v.open && named) {
     fail(`${v.open} is being read and is up in Gmail, and our list stands in front of it`);
   }
   // An email the user went to in Gmail's own way that is not in the inbox is in sight as Gmail's own.
   if (v.guest !== null && v.open !== null) fail(`${v.guest} is a guest beside ${v.open}, which is being read`);
-  if (v.guest !== null && rest && gmail.opened === v.guest && !/^inbox(\/p\d+)?$/.test(gmail.address) && stage !== 'native') fail(`the user went to ${v.guest}, and it is not in sight`);
+  if (v.guest !== null && rest && gmail.opened === v.guest && named && stage !== 'native') fail(`the user went to ${v.guest}, and it is not in sight`);
   if (stage === 'native') {
     const list = gmail.onShow === 'home' || gmail.onShow === 'aside';
     if (list && !engine.broken && something(w)) fail("Gmail's own list of the inbox is in sight");

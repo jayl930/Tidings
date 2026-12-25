@@ -899,8 +899,9 @@ export class FakePage implements Truth {
       else old.remove();
     }
     if (this.shown === 'reader') {
+      // (Where another one was up, the one that was asked for is still to come.)
+      if (what !== 'reader' && this.opened === this.wanted) this.wanted = null;
       this.opened = this.visited = null;
-      if (what !== 'reader') this.wanted = null;
       // The reader's toolbar goes with it.
       this.bar.innerHTML = '';
     }
@@ -1023,7 +1024,15 @@ export class FakePage implements Truth {
     const me = ++this.marks;
     const known = behind && this.knownUnread(id);
     if (this.chance(this.quirks.staysUnread)) return void (f.unread && this.unshown(id));
-    this.sched.after(behind && this.chance(0.7) ? this.between(0, 40) : this.between(0, 3200), () => (behind ? this.markVisited(id, me, known) : this.markRead(id)));
+    this.sched.after(behind && this.chance(0.7) ? this.between(0, 40) : this.between(0, 3200), () => (behind && this.opened !== id ? this.markVisited(id, me, known) : this.markRead(id)));
+  }
+
+  /** This conversation was opened behind the inbox, and stays on show, for the user has asked for it by now: from here on it is the one being read. */
+  stays(id: ThreadId): void {
+    if (this.visited !== id) return;
+    this.visited = null;
+    this.opened = this.wanted = id;
+    if (this.quietly.delete(id) && !this.box.get(id)?.unread) this.self(id, { type: 'read', on: true });
   }
 
   /** The conversation opened behind the inbox is read from now on, for all Gmail knows. `known`: it was known to be unread. */
