@@ -152,6 +152,18 @@ function layout(w: AppWorld): { at(n: number): number | null; scrolled(): number
 }
 
 /**
+ * Motions of the page can be taken back without a word from here on, as in
+ * a browser: the stand-in for one here leaves an error behind for each that
+ * nobody saw to. Returns what gives it its own back (every page of these
+ * scenes is made of the same elements).
+ */
+function quietly(w: AppWorld): () => void {
+  const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+  proto.animate = (() => ({ startTime: null, cancel() {} })) as unknown as HTMLElement['animate'];
+  return () => void Reflect.deleteProperty(proto, 'animate');
+}
+
+/**
  * The user presses a key and lets go of it, with nothing in particular
  * under the cursor. Returns whether Gmail got to hear any of it: the key
  * going down, what it types, or its going up.
@@ -759,6 +771,7 @@ describe('what is on show', () => {
   it('keeps the row the user is on where it stands when the rows change their shape: an email comes up beside the list, and is closed again', () => {
     const w = up(box(30), { split: true });
     const g = layout(w);
+    const done = quietly(w);
     for (let i = 0; i < 14; i++) key(w, 'j');
     expect(cursorAt(w)).toBe('16');
     // Brought into sight by the keys: at the bottom of the part in sight, on one line.
@@ -776,6 +789,7 @@ describe('what is on show', () => {
     expect(g.at(16)).toBe(SIGHT - 80);
     expect(g.scrolled()).toBe(14 * 40 - (SIGHT - 80));
     w.dispose();
+    done();
   });
 
   it('leaves the rows out of sight undrawn once it knows how high a row is, and draws the ones in sight by its own word, in the step that brings them there', () => {
@@ -834,6 +848,7 @@ describe('what is on show', () => {
   it('counts the rows by their new height when they change their shape, and draws the ones that stand in sight then', () => {
     const w = up(box(30), { split: true });
     const g = layout(w);
+    const done = quietly(w);
     for (let i = 0; i < 14; i++) key(w, 'j');
     expect([counted(w), near(w)]).toEqual(['40px', '28 to 13']);
     key(w, 'Enter');
@@ -844,6 +859,7 @@ describe('what is on show', () => {
     expect([stage(w), g.scrolled()]).toEqual(['list', 240]);
     expect([counted(w), near(w)]).toEqual(['40px', '27 to 12']);
     w.dispose();
+    done();
   });
 
   it('has the email the user went on to in sight when our list comes back: nothing could be scrolled while it was not on show', () => {
@@ -3636,7 +3652,8 @@ describe('the motion of our list', () => {
       /** What a motion left behind on the page. */
       left(): string[] {
         const out: string[] = [];
-        if (runs.some((r) => r.on)) out.push('something moves');
+        // (The page itself glides over when an email folds the panel: glide.test.ts.)
+        if (runs.some((r) => r.on && r.el.parentElement?.closest(`#${HOST_ID}`))) out.push('something moves');
         if (host(w).querySelector(`[${GLIDES}]`)) out.push('a row is marked as gliding');
         if (host(w).querySelectorAll('table').length !== 1) out.push('a row that left is on the page');
         if (host(w).querySelector<HTMLElement>('.tf')!.style.getPropertyValue('overflow-anchor')) out.push('the browser may not hold the list in place');
@@ -3820,7 +3837,7 @@ describe('the motion of our list', () => {
     s.w.dispose();
   });
 
-  it('a motion ends where it is when the rows change their shape: the email beside the list is closed right after e', () => {
+  it('a motion ends where it is when the rows change their shape: the email beside the list is closed right after e, and the rows glide to where they stand from then on', () => {
     const s = moving(box(20), { split: true }, (w) => {
       key(w, 'Enter');
       w.sched.advance(3000);
@@ -3829,7 +3846,10 @@ describe('the motion of our list', () => {
     s.w.sched.advance(60);
     expect([narrow(s.w), s.left().length > 0]).toEqual([true, true]);
     key(s.w, 'ArrowLeft');
-    expect([narrow(s.w), s.left()]).toEqual([false, []]);
+    // (The row that was on its way out is gone. What the others do: glide.test.ts.)
+    expect([narrow(s.w), s.leaving(), s.does(19), s.does(18)]).toEqual([false, [], [], ['translateY(40px) > translateY(0px) in 200 after 0']]);
+    s.w.sched.advance(1000);
+    expect(s.left()).toEqual([]);
     s.w.dispose();
   });
 

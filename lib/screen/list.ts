@@ -21,7 +21,9 @@
  *   rows are where they belong as soon as they are drawn, and a row that
  *   left is not in our list any more. Where the bundle on screen was
  *   emptied and the screen went on to the next one by itself, that shows as
- *   a motion of its own (clear.ts). Anything else that changes our list
+ *   a motion of its own (clear.ts). When an email folds the panel, the rows
+ *   take another shape in the same step and glide to their new places with
+ *   the page (lib/engine/glide.ts). Anything else that changes our list
  *   just shows, and ends a motion that is under way.
  * - In Home the rows stand in cards, as the core cuts them. The cards are
  *   drawn behind the rows (lib/engine/cards.ts) and move with them.
@@ -32,11 +34,13 @@ import type { Core } from '../core/core';
 import { HOME, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
 import { CardLayer } from '../engine/cards';
+import { FOLD } from '../engine/glide';
 import { hideChip, keepChips } from '../engine/look';
 import { sameCards, spotsOf, type Cards } from '../engine/places';
 import { maySlide, Slides, type Moving } from '../engine/slides';
 import { inSight, reckon, Turns, type Going } from './clear';
 import { leftOrBack, Motion, shown, type Clock } from './motion';
+import type { Stood } from './stage';
 
 /** Where Gmail's own rows come from: the engine. */
 export interface RowSource {
@@ -190,8 +194,12 @@ export class List {
     return cards?.filter((c) => c.rows) ?? null;
   }
 
-  /** The rows on the page are those of the bundle on screen, in its order, each saying what the core says. */
-  render(): void {
+  /**
+   * The rows on the page are those of the bundle on screen, in its order,
+   * each saying what the core says. `shape`: how our list stood before the
+   * rows took another shape just now, for them to glide from there.
+   */
+  render(shape: Stood | null = null): void {
     const frame = this.frame;
     const body = this.body;
     if (!frame || !body) return;
@@ -210,7 +218,10 @@ export class List {
     // (A bundle's last row comes back as any row does, into a list that had none. All else about a turn is told in clear.ts.)
     const moves = !may ? null : !turn ? leftOrBack(this.ids, ids, this.gone) : turn.back && !turn.whole ? { out: [], back: ids } : null;
     const was = may ? standing(frame) : null;
-    if (moves && (was || turn)) this.slides?.rest();
+    // (With a row leaving at that moment it is another list: that ends, and the rest glides.)
+    const from = same && !flat && this.key === v.key && maySlide(body.ownerDocument) ? shape : null;
+    if (from && !this.leaving.size) this.slides?.rest();
+    else if (moves && (was || turn)) this.slides?.rest();
     else if (!same || !there) this.still();
     if (turn) this.motion.rows.clear();
     const out = may && turn && !moves && was && flat ? this.turns.out(this.ids, turn) : [];
@@ -272,13 +283,18 @@ export class List {
     }
     // Whatever else stands in the list is not a row of ours.
     for (const el of here.slice(at)) el.remove();
-    this.cards?.draw(cut, !!before);
+    this.cards?.draw(cut, !!before || !!from);
     // How high a row is, once there is one on show to tell: the rows out of sight are then counted, not drawn.
     if (!isSized(frame)) sizeRows(frame);
     // (A list that got shorter may not be scrolled as far any more: read before the cursor's row is seen to.)
     const stood = was ?? (may && turn ? standing(frame) : null);
     if (moves && stood && (before || turn)) this.motion.change({ before: before ?? new Map(), after: spotsOf(ids, cut, stood.high), high: stood.high, sight: stood.sight, was: stood.scroll, scroll: frame.scroller.scrollTop });
     else if (moves && turn) this.still();
+    const now = from && standing(frame);
+    if (now) {
+      this.slides?.reshape(now.high > from.high);
+      this.motion.change({ before: spotsOf(ids, cut, from.high), after: spotsOf(ids, cut, now.high), high: now.high, sight: now.sight, was: from.scroll, scroll: now.scroll, how: FOLD });
+    } else if (from) this.still();
     // The cursor's row is brought into sight when the cursor moved.
     if (v.cursor !== this.cursor) {
       this.cursor = v.cursor;

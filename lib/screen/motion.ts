@@ -98,6 +98,8 @@ export interface Change {
   /** How far our list was scrolled before the change, and how far it is after it (a shorter list may not go as far). */
   was: number;
   scroll: number;
+  /** How the rows glide, where they do not make room for one or close up over one. */
+  how?: { ms: number; delay: number; curve: string };
 }
 
 /**
@@ -171,7 +173,7 @@ export class Motion {
     const met = (a: Act): number => shown(a, now + FRAME_MS);
     /** Something that shows `y` px down the part in sight is in it, or not far from it. */
     const near = (y: number, s: Spot): boolean => y + s.high > -AROUND * high && y < c.sight + AROUND * high;
-    const how = [...after.keys()].some((id) => !before.has(id)) ? ROOM : CLOSE;
+    const how = c.how ?? ([...after.keys()].some((id) => !before.has(id)) ? ROOM : CLOSE);
     /** What sets off now for the same way is one act: a card whose heading and lower edge go as far as each other moves as one. */
     const ways = new Map<string, Act>();
     const down = (from: number, delay: number): Act => {

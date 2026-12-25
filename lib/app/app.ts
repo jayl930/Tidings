@@ -26,7 +26,7 @@ import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
 import { HOME, INBOX } from '../core/types';
 import { middleOf, panelOf, refreshSpot, stageOf } from '../engine/column';
-import { accountOf, accountSlot } from '../engine/dom';
+import { accountOf, accountSlot, inboxName } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
@@ -120,8 +120,18 @@ export const ACCOUNT_WAIT_MS = 5000;
 /** How often it is asked meanwhile. */
 export const ACCOUNT_ASK_MS = 250;
 
-/** The number of unread mail as Gmail writes it into the tab's title ("Inbox (3) - …"). */
-export const unreadIn = (title: string): string => /\(([\d.,\s]+)\)/.exec(title)?.[1]?.replace(/\D/g, '') ?? '';
+/**
+ * The number of unread mail as Gmail writes it into the tab's title
+ * ("Inbox (3) - …"), '' where it names none. Null: the title is not the
+ * inbox's. While Gmail is behind our list on a search or on another
+ * conversation it has that view's title, with another number or none, and
+ * the inbox's again a moment after: neither is a sign that anything
+ * happened. `inbox`: what the page calls it.
+ */
+export function unreadIn(title: string, inbox: string): string | null {
+  const rest = title.startsWith(inbox) ? /^(?:\s*\(([\d.,\s]+)\))?(?:\s*-|$)/.exec(title.slice(inbox.length)) : null;
+  return rest && (rest[1]?.replace(/\D/g, '') ?? '');
+}
 
 /**
  * Our screen on Gmail's page: our own list, the panel of bundles and the
@@ -196,6 +206,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
         return engine.broken;
       },
       showing: () => engine.showing(),
+      spare: () => engine.spareFrame(),
     },
     (frame) => {
       list.into(frame);
@@ -214,15 +225,15 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     const mode = stage.update(at === null ? null : list.rowOf(at));
     const places = stage.places;
     const fresh = !!places && around.into(places);
-    const look = `${mode}|${stage.rail}|${stage.dark}`;
+    const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}`;
     if (stale || fresh || look !== drawn) {
       drawn = look;
       if (!core.resorting) reading = null;
-      around.render(mode, stage.rail, stage.dark, reading);
+      around.render(mode, stage.rail, stage.dark, reading, stage.empty);
     }
     if (!stale) return;
     stale = false;
-    list.render();
+    list.render(stage.reshaped);
   };
   /** The list has to be drawn again, not only what is on show. */
   const redraw = (): void => {
@@ -238,6 +249,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // (While Gmail's page is not as the engine knows it nothing of ours is there, the panel neither.)
     if (s === 'native' && panelOf(doc)) {
       if (core.view.guest !== null) return 'guest';
+      if (stage.empty && !engine.moving) return core.view.zone === 'panel' ? 'panel' : 'empty';
       // (An email the tab was opened on was closed, and stays on show until Gmail's list is there.)
       return engine.moving ? 'changing' : 'gmail';
     }
@@ -404,11 +416,11 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
       freshen();
     });
   };
-  let unread = unreadIn(doc.title);
+  let unread = unreadIn(doc.title, inboxName(doc)) ?? '';
   const retitled = (): void => {
     who();
-    const now = unreadIn(doc.title);
-    if (now === unread) return;
+    const now = unreadIn(doc.title, inboxName(doc));
+    if (now === null || now === unread) return;
     unread = now;
     freshen();
   };

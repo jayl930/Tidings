@@ -337,6 +337,8 @@ export class FakePage implements Truth {
   split = false;
   /** How the split layout shares the width between the list and the pane: where the user left the divider. */
   share = { list: 39.4107, pane: 60.5893 };
+  /** The tab's title goes with the view on show, as on the real thing. Off: it stays the inbox's, and a scene writes what it wants there (`retitle`). */
+  titles = false;
   /** The address the page is signed in with, as its account button says once Gmail has drawn. Null: the page never says. */
   account: string | null = null;
   /** Gmail's own keys are turned on in its settings. */
@@ -956,6 +958,14 @@ export class FakePage implements Truth {
     if (el.parentNode !== this.views) this.views.append(el);
     this.shown = what;
     this.touch(this.views);
+    // (The inbox's says how much unread mail there is. A search's is given a number of its own here, to be hard on whoever reads it. An email's comes with it: `read`.)
+    const n = this.order.filter((id) => this.box.get(id)!.inbox && this.box.get(id)!.unread).length;
+    if (what !== 'reader') this.entitle(what === 'home' ? `Inbox${n ? ` (${n})` : ''}` : searchWords(hash) !== null ? 'Search results (7)' : hash);
+  }
+
+  /** The tab gets the title of the view that is on show now. */
+  private entitle(name: string): void {
+    if (this.titles) this.retitle(`${name} - ${this.account ?? 'someone@example.com'} - Gmail`);
   }
 
   /**
@@ -1052,6 +1062,7 @@ export class FakePage implements Truth {
     el.innerHTML = this.emailHtml(f, old ?? f);
     this.said(f, old);
     this.show('reader');
+    this.entitle(f.subject);
     this.afar = afar;
     if (behind) this.visited = id;
     else this.opened = id;

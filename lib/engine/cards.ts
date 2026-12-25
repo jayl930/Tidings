@@ -22,7 +22,7 @@
  *   its height changes over time.
  */
 import { HOST_ID, THEME } from './column';
-import { ROW_HIGH, type Frame } from './copy';
+import { GROWS, ROW_HIGH, type Frame } from './copy';
 import { FIRST, FOOT, footOf, GAP, HEAD, headOf, type Card, type Cards } from './places';
 import type { Moving, Slide } from './slides';
 
@@ -63,6 +63,7 @@ ${DARK} ${C} { --tidings-row-hover: #ffffff14; --tidings-row-cursor: #ffffff1a; 
 ${C} table.F.zt { position: relative; margin: 0 ${INSET + PAD}px; width: calc(100% - ${2 * (INSET + PAD)}px) !important; background: transparent !important; }
 ${C} table.F.zt > tbody { display: flex !important; flex-direction: column; padding-bottom: ${FOOT + GAP}px; }
 ${C} tr.zA { border-radius: 12px !important; }
+${C}.${GROWS} tr.zA { --tidings-row-under: var(--tidings-card-tint); }
 ${C} tr.zA[${FIRST}="top"] { margin-top: ${HEAD}px; }
 ${C} tr.zA[${FIRST}="next"] { margin-top: ${FOOT + GAP + HEAD}px; }
 ${L} .${CARD}-layer { position: relative; height: 0; pointer-events: none; user-select: none; overflow-anchor: none; }
