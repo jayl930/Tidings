@@ -196,7 +196,7 @@ describe('g and a letter', () => {
   it('is typed as any letters are where something is typed', () => {
     const w = up();
     const box = doc(w).querySelector('input')!;
-    expect([key(w, 'g', { on: box }), key(w, 'x', { on: box })]).toEqual([true, true]);
+    expect(['g', 'x', 'g'].map((k) => key(w, k, { on: box }))).toEqual([true, true, true]);
     // (And a g typed there is none for the list.)
     expect(key(w, 'x')).toBe(false);
     expect(w.app.core.view.picked).toEqual([t(6)]);
@@ -282,7 +282,8 @@ describe("from Gmail's own list into our panel, and back", () => {
     const w = up();
     goTo(w, 'sent');
     key(w, 'ArrowLeft');
-    mouse(w, bundleOf(w, WORK), 'mousedown');
+    // (Of a mouse on something in our panel the page sees the panel.)
+    mouse(w, doc(w).getElementById(PANEL_ID)!, 'mousedown');
     expect(hasKeys(w)).toBe(true);
     mouse(w, view(w), 'mousedown');
     expect(hasKeys(w)).toBe(false);
@@ -319,8 +320,6 @@ describe("from Gmail's own list into our panel, and back", () => {
     w.dispose();
   });
 });
-
-const bundleOf = (w: AppWorld, k: string): Element => root(w).querySelector(`.bun[data-key="${k}"]`)!;
 
 describe("what is in Gmail's own lists", () => {
   it('the arrows down and up move its cursor from the page itself, the right arrow opens its email, and the left arrow and Escape close that for the list it came from', () => {
@@ -460,7 +459,8 @@ describe("what is in Gmail's own lists", () => {
     }
     const w = up();
     goTo(w, 'drafts');
-    key(w, 'd');
+    keys(w, 'd', 'x', 'd');
+    expect(theirs(w)).toBe('[9*] 8 7 6 3');
     w.sched.advance(1000);
     expect([w.gmail.own.forever, asked(w)]).toEqual([[], []]);
     w.dispose();
