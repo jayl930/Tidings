@@ -120,6 +120,14 @@ export class Commands {
     this.undoable = this.undoable.filter((id) => id !== c.id);
   }
 
+  /** It is not to be made after all, by no word of the user's: nothing is left of it, where Gmail never heard of it. */
+  withdraw(c: Command): void {
+    if (c.state !== 'queued' || c.heard) return;
+    c.state = 'cancelled';
+    this.mail.drop(c.id);
+    this.forget(c);
+  }
+
   /** A z that only Gmail's own Undo can carry out. */
   lone(c: Command): boolean {
     return c.undoes !== undefined && !!this.all.get(c.undoes)?.only;

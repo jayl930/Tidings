@@ -108,6 +108,8 @@ export class Runner {
   private last = false;
   /** Nobody looks at the tab. */
   private unseen = false;
+  /** Of this one it is not known yet whether it is still to be made: it waits, whatever is up (lib/app/owed.ts). */
+  unsure: (c: Command) => boolean = () => false;
   private pumping = false;
   private again = false;
 
@@ -365,7 +367,7 @@ export class Runner {
     const reading = up !== null && this.shows === up;
     const opening = up !== null && !reading;
     const near = (c: Command, ids: ThreadId[]) => this.near(c, ids, up !== null);
-    const unkept = (now: (c: Command, ids: ThreadId[]) => ThreadId[]) => (c: Command, ids: ThreadId[]) => (this.keeps(c) ? null : now(c, ids));
+    const unkept = (now: (c: Command, ids: ThreadId[]) => ThreadId[]) => (c: Command, ids: ThreadId[]) => (this.keeps(c) || this.unsure(c) ? null : now(c, ids));
     const next = commands.next(unkept((c, ids) => (near(c, ids) || this.gmailUndo(c, ids) ? ids : [])));
     if (next) return this.tell(...next);
     // Something more could be told right where Gmail is, but for its word on the change before.
