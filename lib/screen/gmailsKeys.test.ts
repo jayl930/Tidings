@@ -154,6 +154,17 @@ describe("Gmail's own keys on ticked rows", () => {
   });
 });
 
+describe('v, once it is turned off for all mail of a bundle', () => {
+  it("still is Gmail's Move to for ticked rows, and with none ticked nobody is asked for anything", () => {
+    const w = up(box(3), { prefs: { keysOff: ['viewAll'] } });
+    const all = asked(w);
+    expect([key(w, 'v'), all]).toEqual([false, []]);
+    key(w, 'x');
+    expect([key(w, 'v'), all]).toEqual([false, [['move', '3', 'move']]]);
+    w.dispose();
+  });
+});
+
 describe('* and a letter', () => {
   const MIXED = [m(5), m(4, { starred: true, unread: false }), m(3, { unread: false }), m(2, { starred: true }), m(1, { unread: false })];
   it.each([
