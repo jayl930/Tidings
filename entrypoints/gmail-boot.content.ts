@@ -11,7 +11,8 @@ import { OFF_KEY, bootSearchHint } from '../lib/gmail-dom/searchHint';
 import { bootPlaceholders } from '../lib/gmail-dom/bootSlot';
 import { bootViewerKeys } from '../lib/keys/viewerKeys';
 import { isGmailApp } from '../lib/gmail-dom/gmailApp';
-import { bootStage } from '../lib/app/boot';
+import { notesIn } from '../lib/app/atHand';
+import { bootTab, browserDoor } from '../lib/app/boot';
 import { tabMode } from '../lib/app/flag';
 import { keepInViewer } from '../lib/engine/viewerKeys';
 
@@ -28,7 +29,7 @@ export default defineContentScript({
     // A tab switched to the new structure has its own first moment, and nothing of what follows.
     if (mode === 'new') {
       keepInViewer(window); // j, k and the arrows in Gmail's attachment viewer: not for its list behind it
-      return bootStage(document);
+      return bootTab(browserDoor(window), notesIn(() => localStorage));
     }
     const st = document.createElement('style');
     st.id = 'gmail-bundles-first-load';

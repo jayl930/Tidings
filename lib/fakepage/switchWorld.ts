@@ -1,0 +1,104 @@
+/**
+ * A tab as it starts in the browser, with the switch for bundles in it: the
+ * script that runs before Gmail draws (lib/app/boot.ts), and a moment later
+ * the one that starts everything (lib/app/onOff.ts), on a page made for the
+ * test. Tabs can stand side by side: they share the clock and what the
+ * browser keeps.
+ */
+import type { App } from '../app/app';
+import { notesIn, OFF_NOTE } from '../app/atHand';
+import { bootTab } from '../app/boot';
+import { ON_KEY, startSwitched, type Switched } from '../app/onOff';
+import { PREFS_KEY, settingsKey } from '../app/stored';
+import { DEFAULT_GROUPING } from '../core/bundles';
+import type { Facts } from '../core/types';
+import { rng, Sched } from '../sim/sched';
+import { NO_QUIRKS } from './page';
+import { TestPage } from './testPage';
+import { ACCOUNT, TestKept, type AppWorldOptions } from './world';
+
+export interface SwitchWorld {
+  sched: Sched;
+  gmail: TestPage;
+  kept: TestKept;
+  /** The storage of Gmail's own site, which answers at once. */
+  site: Map<string, string>;
+  tab: Switched;
+  /** What there is while bundles are on. */
+  readonly app: App;
+  /** The tab is looked at again. */
+  wake(): void;
+  /** Whether it is on show: the scene sets it. */
+  shown: boolean;
+  dispose(): void;
+}
+
+export interface SwitchOptions extends Omit<AppWorldOptions, 'home' | 'keptDelay'> {
+  /** Bundles are switched off, as the browser keeps it. */
+  off?: boolean;
+  /** The note of that in the site's storage. Null: there is none. As the browser keeps it when left out. */
+  noted?: boolean | null;
+  /** A tab of the same browser. */
+  beside?: SwitchWorld;
+}
+
+/** How long after the first script the second one runs, ms. */
+export const SECOND_MS = 100;
+
+/** The first script has run, and Gmail is loading. The second runs SECOND_MS later. */
+export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): SwitchWorld {
+  const sched = o.beside?.sched ?? new Sched();
+  const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, bySelf: 0, ...o.quirks }, DEFAULT_GROUPING, o.page, o.at);
+  gmail.split = !!o.split;
+  gmail.account = ACCOUNT;
+  for (const f of mails) {
+    gmail.box.set(f.id, f);
+    gmail.order.push(f.id);
+  }
+  const kept =
+    o.beside?.kept ??
+    new TestKept(sched, {
+      ...(o.off === undefined ? {} : { [ON_KEY]: !o.off }),
+      ...(o.prefs ? { [PREFS_KEY]: o.prefs } : {}),
+      ...(o.settings ? { [settingsKey(ACCOUNT)]: o.settings } : {}),
+    });
+  const site = o.beside?.site ?? new Map<string, string>();
+  const noted = o.noted === undefined ? o.off : o.noted;
+  if (!o.beside && noted !== undefined && noted !== null) site.set(OFF_NOTE, noted ? '1' : '0');
+  const notes = notesIn(() => ({ getItem: (key) => site.get(key) ?? null, setItem: (key, value) => void site.set(key, value) }));
+  const wakers = new Set<() => void>();
+  let tab: Switched | null = null;
+  const w: SwitchWorld = {
+    sched,
+    gmail,
+    kept,
+    site,
+    get tab() {
+      return tab!;
+    },
+    get app() {
+      return tab!.app!;
+    },
+    wake: () => wakers.forEach((fn) => fn()),
+    shown: true,
+    dispose: () => {
+      tab?.stop();
+      gmail.dispose();
+    },
+  };
+  const { env } = gmail;
+  bootTab({ doc: env.doc, hash: env.hash, after: env.after, grows: (fn) => env.watch(env.doc.documentElement, fn) }, notes);
+  gmail.start();
+  const outside = {
+    onWake(fn: () => void) {
+      wakers.add(fn);
+      return () => wakers.delete(fn);
+    },
+    visible: () => w.shown,
+    options: () => {},
+  };
+  sched.after(SECOND_MS, () => {
+    tab = startSwitched(env, outside, kept, notes);
+  });
+  return w;
+}

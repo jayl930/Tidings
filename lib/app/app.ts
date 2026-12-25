@@ -20,6 +20,9 @@
  * What the user set (lib/app/stored.ts) is read here too: how the screen
  * is laid out, and, once Gmail's page says whose mail it is, which labels
  * are bundles. Until the layout is known nothing of ours is on show.
+ *
+ * Bundles can be switched off and on with the tab open (onOff.ts): `stop`
+ * takes everything away at once, `leave` as the user is to see it (leave.ts).
  */
 import { Core } from '../core/core';
 import { pinnedWith, type PanelSettings } from '../core/panel';
@@ -32,7 +35,9 @@ import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { onInboxClick } from '../engine/nav';
 import { installNotice } from '../engine/notice';
+import { OtherApp } from '../engine/otherApp';
 import { viewerUp } from '../engine/popups';
+import { onTheme } from '../engine/theme';
 import { Theirs } from '../engine/theirs';
 import { Around } from '../screen/around';
 import { Beside } from '../screen/beside';
@@ -46,6 +51,7 @@ import { Stage } from '../screen/stage';
 import { HomeSearch, isBareInbox } from './homeSearch';
 import type { Change } from './item';
 import { lastHome } from './lastHome';
+import { leave } from './leave';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
 import { Width } from './width';
 
@@ -94,6 +100,10 @@ export interface Screen {
   during(fn: () => void): void;
   /** What the user is told of changes that could not be made. */
   notice: Notice;
+  /** What stands open over our list, and over Gmail's page, closes: the label picker, the menu of the panel, the notice. */
+  close(): void;
+  /** What we draw takes Gmail's colours as they are now. */
+  recolor(): void;
   /** Nothing of ours stays on the page, and no key is taken any more. */
   stop(): void;
 }
@@ -106,6 +116,13 @@ export interface App {
   notice: Notice;
   /** What the user set, as it was read so far. */
   stored: Stored;
+  /**
+   * The user switches bundles off: what they did already is still told to
+   * Gmail, and then all of ours goes (`stop`), with Gmail on its inbox or
+   * where the user has it. `moves`: the panel folds away in front of them.
+   * `done` runs once it is all over.
+   */
+  leave(moves: boolean, done: () => void): void;
   /** Gmail as it is without us: nothing of ours stays on the page, nothing more is asked of Gmail. */
   stop(): void;
 }
@@ -147,8 +164,9 @@ export function unreadIn(title: string, inbox: string): string | null {
  * the screen is drawn once for it. The engine has to be started already,
  * so that it has heard of a change of address before the screen goes by
  * it. Whoever knows of a change in what the user set calls `update`.
+ * `byHand`: bundles were switched on with the tab open (stage.ts).
  */
-export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks, setup: Setup = PLAIN_SETUP): Screen {
+export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks, setup: Setup = PLAIN_SETUP, byHand = false): Screen {
   const doc = env.doc;
   let on = true;
   /** Inside `during`: the screen is drawn when it is over. */
@@ -200,6 +218,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   };
   /** What the panel and the header were last drawn for, apart from the core: what is on show, the rail, the theme. */
   let drawn = '';
+  /** Gmail's mail is on show, or another app of Gmail's. */
+  const other = new OtherApp(env, () => update());
   const stage = new Stage(
     env,
     core,
@@ -211,12 +231,14 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       },
       showing: () => engine.showing(),
       spare: () => engine.spareFrame(),
+      app: () => other.look(),
     },
     (frame) => {
       list.into(frame);
       stale = true;
     },
     { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane, width: () => setup.prefs().width, fold: (beside) => fold.stand(beside) },
+    byHand,
   );
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
@@ -231,13 +253,15 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // (The row the user is on stays where it stands when the rows change their shape.)
     const at = core.view.open ?? core.view.cursor;
     const mode = stage.update(at === null ? null : list.rowOf(at));
+    // (Another app of Gmail's has the page: nothing of ours stands over that either.)
+    if (mode === null) close();
     const places = stage.places;
     const fresh = !!places && around.into(places);
     const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}`;
     if (stale || fresh || look !== drawn) {
       drawn = look;
       if (!core.resorting) reading = null;
-      around.render(mode, stage.rail, stage.dark, reading, stage.empty);
+      around.render(mode ?? 'native', stage.rail, stage.dark, reading, stage.empty);
     }
     if (!stale) return;
     stale = false;
@@ -247,6 +271,18 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const redraw = (): void => {
     stale = true;
     update();
+  };
+  const close = (): void => {
+    picker.close();
+    if (more.open) more.close();
+    notice.close();
+  };
+  /** Gmail may have other colours than before. */
+  const recolor = (): void => {
+    const was = stage.dark;
+    stage.recolor();
+    // Everyone who draws by the core draws once more: our list with what is around it, the label picker.
+    if (stage.dark !== was) core.update(() => {});
   };
   /** What the keys go by, as things stand at the moment of the key. */
   const keyMode = (): KeyMode => {
@@ -300,11 +336,14 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   stops.push(core.watch(() => notice.take()));
   // The whole inbox has no entry in our panel: Gmail's own is the way to it.
   stops.push(onInboxClick(doc, () => core.show(INBOX, 'list')));
+  stops.push(onTheme(env, recolor), () => other.stop());
   engine.onLook = redraw;
   update();
   return {
     update,
     notice,
+    close,
+    recolor,
     during(fn) {
       held++;
       try {
@@ -333,8 +372,12 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   };
 }
 
-/** `kept`: where the user's settings are kept (the browser's synced storage, in Gmail's tab). */
-export function startApp(env: Env, outside: Outside, kept: Kept): App {
+/**
+ * `kept`: where the user's settings are kept (the browser's synced storage,
+ * in Gmail's tab). `byHand`: bundles were switched on with the tab open, and
+ * Gmail's own page is on show.
+ */
+export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false): App {
   const doc = env.doc;
   let on = true;
   let screen: Screen | null = null;
@@ -452,6 +495,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
   /** The tab is looked at (again): the screen is seen to as well, should anything have gone unnoticed. */
   const woken = (): void => {
     who();
+    screen?.recolor();
     screen?.update();
     freshen();
   };
@@ -463,10 +507,23 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
     runner.refresh();
     home.ask();
   };
-  screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account) }, stored);
+  screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account) }, stored, byHand);
   who();
   refresh();
   every();
+
+  const stop = (): void => {
+    if (!on) return;
+    on = false;
+    for (const s of stops.splice(0)) s();
+    cool?.();
+    tick?.();
+    waiting?.();
+    home.stop();
+    stored.stop();
+    engine.stop();
+    screen?.stop();
+  };
 
   return {
     core,
@@ -474,17 +531,10 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
     engine,
     notice: screen.notice,
     stored,
-    stop() {
-      if (!on) return;
-      on = false;
-      for (const s of stops.splice(0)) s();
-      cool?.();
-      tick?.();
-      waiting?.();
-      home.stop();
-      stored.stop();
-      engine.stop();
-      screen?.stop();
+    leave(moves, done) {
+      // (Whatever takes this app away before that is over, by `stop`, ends it.)
+      if (on) stops.push(leave({ env, runner, engine, close: () => screen!.close(), stop }, moves, done));
     },
+    stop,
   };
 }

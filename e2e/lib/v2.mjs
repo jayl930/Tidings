@@ -40,6 +40,8 @@ async function script(file) {
 // height of its own, and buttons that go by their place (live 2026-12-16). Made up: its colours and its place, and
 // where the buttons stand in it: Search at the left end, the one that empties the box between the words and the options.
 // The words of a search are marked in the rows of its list (span.il, yellow).
+// Right of it, Gmail's buttons for support and for the settings, in a row of their own (made up, but for its names).
+// Meet is a plain block in Gmail's column (made up: what it looks like is not ours to know).
 const LAYOUT = `
 html, body { margin: 0; height: 100%; overflow: hidden; font: 14px sans-serif; background: #f6f8fc; }
 header { position: fixed; top: 0; left: 0; right: 0; height: 64px; }
@@ -51,6 +53,9 @@ header form > div { flex: 1 1 auto; height: 20px; }
 header form > div > div { position: relative; height: 0; }
 header form input { position: absolute; top: 0; left: 0; width: 100%; height: 20px; padding: 0; border: 0; outline: none; background: transparent; color: #1f1f1f; font: 16px sans-serif; }
 header form input::placeholder { color: #5e5e5e; opacity: 1; }
+div.gb_Td { position: absolute; top: 0; right: 68px; display: flex; align-items: center; height: 64px; }
+div.gb_v { flex: none; width: 40px; height: 40px; margin: 0 4px; border-radius: 50%; background: #ccd3df; }
+div.meet { flex: 1 1 auto; padding: 24px; }
 span.il { background: #ffe082; font-weight: 700; }
 div.vY { position: fixed; top: 0; left: 50%; z-index: 9; }
 div.b8 div.UD, div.b8 div.UB { display: none; }

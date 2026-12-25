@@ -243,6 +243,16 @@ function asideOf(doc: Document): number {
 }
 
 /**
+ * Our elements are out of Gmail's row, as they are, until `mount` puts them
+ * back: for as long as another app of Gmail's has its column (otherApp.ts).
+ * With none of ours before it that has the margin Gmail gives it.
+ */
+export function leaveRow(doc: Document): void {
+  const places = made.get(doc);
+  for (const el of places ? inRow(places) : []) el.remove();
+}
+
+/**
  * Where the middle of Gmail's Refresh button would stand in our band: as
  * far from the left as in Gmail's own toolbar, which starts where our band
  * does. Gmail's column has no width while our list is on show, and what
@@ -258,8 +268,7 @@ export function refreshSpot(view: HTMLElement): { x: number; y: number } | null 
 
 /** Our elements and our style sheet are taken off the page: Gmail as it is without us. */
 export function unmount(doc: Document): void {
-  const places = made.get(doc);
-  for (const el of places ? inRow(places) : []) el.remove();
+  leaveRow(doc);
   made.delete(doc);
   doc.getElementById(STYLE_ID)?.remove();
   setStage(doc, null);

@@ -722,6 +722,8 @@ export class FakePage implements Truth {
     const bar = this.search.form.parentElement ?? this.doc.createElement('header');
     if (bar.isConnected) return bar;
     bar.append(this.search.form);
+    // Right of it Gmail's own buttons: Support, the settings (live 2026-12-12).
+    bar.insertAdjacentHTML('beforeend', '<div class="gb_Td"><div class="gb_v bGJ"><div class="t6"><div class="zo" role="button" aria-label="Support"></div></div></div><div class="gb_v"><div class="FI"><div class="FH" role="button" aria-label="Settings"></div></div></div></div>');
     this.doc.body.prepend(bar);
     return bar;
   }
@@ -837,6 +839,8 @@ export class FakePage implements Truth {
         if (this.actedHome.size) this.sched.after(this.chance(0.5) ? 0 : this.between(1, 500), () => this.settleRows());
       });
     }
+    // Another app of Gmail's in the same tab.
+    if (/^(calls|chat)(\/|$)/.test(h)) return when(this.appAfter, () => this.showApp());
     const page = /^inbox\/p(\d+)$/.exec(h);
     if (page) {
       // Now and then the page does not come: Gmail stays as it is.
@@ -927,6 +931,41 @@ export class FakePage implements Truth {
     });
   }
 
+  /** How long Gmail takes to show another app of its own, ms. A scene may change it. */
+  appAfter = 150;
+  /** Meet, as Gmail shows it: in the column of its mail, with no view of its mail on show and none of them marked as such (live, 2026-12-21). */
+  private meet: HTMLElement | null = null;
+
+  private showApp(): void {
+    const meet = (this.meet ??= this.doc.createElement('div'));
+    for (const old of [...this.views.children] as HTMLElement[]) {
+      old.removeAttribute('role');
+      old.style.display = 'none';
+    }
+    if (this.shown === 'reader') this.opened = this.visited = null;
+    this.bar.innerHTML = '';
+    meet.className = 'meet';
+    meet.textContent = 'Meet';
+    this.views.append(meet);
+    this.shown = 'other';
+    this.touch(this.views);
+  }
+
+  /**
+   * The user picks another theme in Gmail's quick settings: Gmail swaps a
+   * style element in the head of its page (live 2026-12-20, there with a
+   * class on its body as well). `css`: what the new one says.
+   */
+  theme(css: string): void {
+    const { head } = this.doc;
+    head.querySelector('style.theme')?.remove();
+    const el = this.doc.createElement('style');
+    el.className = 'theme';
+    el.textContent = css;
+    head.append(el);
+    this.touch(head);
+  }
+
   // ---- views ----
 
   /** The list on show, if a list is. */
@@ -947,6 +986,7 @@ export class FakePage implements Truth {
     this.listMenu.leave();
     this.readerMenu.leave();
     this.moveMenu.leave();
+    this.meet?.remove();
     // What was on show goes: the first page is kept, hidden; the rest is thrown away.
     for (const old of [...this.views.children] as HTMLElement[]) {
       if (old.getAttribute('role') !== 'main') continue;
