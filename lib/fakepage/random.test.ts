@@ -5,7 +5,8 @@
  * own rules on top (screenRules.ts). The user moves about, reads,
  * ticks rows, archives, deletes, marks read and unread, stars and unstars,
  * labels (one conversation, or all that are ticked; labels mostly with the
- * picker and its keys), takes it back with z, refreshes and wanders off in
+ * picker and its keys), clears whole bundles with the key in the panel or
+ * the header's buttons, takes it back with z, refreshes and wanders off in
  * Gmail, while mail comes in and changes elsewhere. (The changes the engine
  * does not make yet are left out.) Gmail's own label menu is in sight at no
  * moment of it.
@@ -16,7 +17,7 @@
  * for a Gmail without habits).
  */
 import { describe, expect, it } from 'vitest';
-import { PANEL, PANEL_ID } from '../engine/column';
+import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
 import { labelMenu, notice } from '../engine/dom';
 import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
@@ -102,7 +103,7 @@ const page = (quirks: Quirks): Profile => ({
       before: o.before,
       screen: true,
       split: o.seed % 4 >= 2,
-      prefs: { hideEmptyPane: o.seed % 4 !== 3, autoCollapse: o.seed % 3 !== 0, collapsed: o.seed % 7 === 3 },
+      prefs: { hideEmptyPane: o.seed % 4 !== 3, autoCollapse: o.seed % 3 !== 0, collapsed: o.seed % 7 === 3, autoAdvance: o.goesOn },
       at: o.seed % 5 === 0 ? '' : undefined,
     });
     w.gmail.keys = o.seed % 2 === 1;
@@ -115,6 +116,16 @@ const page = (quirks: Quirks): Profile => ({
     const row = doc.documentElement.hasAttribute(PANEL) ? [...(doc.getElementById(PANEL_ID)?.shadowRoot?.querySelectorAll(`[${KEY}]`) ?? [])].find((r) => r.getAttribute(KEY) === key) : undefined;
     if (!row) return w.core.show(key, 'list');
     row.dispatchEvent(new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
+  },
+  // e or d, or a click on one of the header's buttons, where the bundle has them. (Where our list is not on show the core is told.)
+  clear(w, how, dice) {
+    const doc = (w.gmail as TestPage).doc;
+    if (!['list', 'list-split'].includes(stageOf(doc) ?? '')) return void w.core.clear({ type: how });
+    const was = w.core.passage;
+    const button = dice() < 0.4 ? doc.querySelector(`#${HOST_ID} .tidings-head`)?.shadowRoot?.querySelector(`[aria-label="${how === 'archive' ? 'Archive all' : 'Trash all'}"]`) : undefined;
+    button?.dispatchEvent(new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
+    // (A click does nothing while the bundle has not come in yet after the one before.)
+    if (w.core.passage === was) press(doc, how === 'archive' ? 'e' : 'd');
   },
   // l, a letter or two that find one label, Enter, on to the next one or Esc: as fast as keys can come, or slower.
   label(w, dice, pass) {
