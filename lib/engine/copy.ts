@@ -50,6 +50,9 @@ export interface Frame {
  */
 const NARROW = 'Zs';
 
+/** The classes of the table a list has its rows in. */
+const LIST = 'F cf zt';
+
 export type Part = 'tick' | 'star' | 'action' | 'row';
 
 /**
@@ -58,10 +61,14 @@ export type Part = 'tick' | 'star' | 'action' | 'row';
  * and nothing else of the view (not its toolbar, not its count). Gmail's
  * sizes are set by its script on its own elements, so ours gets its own:
  * the frame fills the place it is put in, and the list part scrolls.
- * None when the view has no table to go by (an empty list).
+ * An empty list has another table in the same place, with what Gmail says
+ * there in a cell: the frame is the same after that one, but for the
+ * columns, which nothing goes by (each cell of a row says its own width).
+ * So Home can show mail that is not in the inbox in a tab that starts with
+ * an empty one.
  */
 export function copyFrame(view: HTMLElement): Frame | null {
-  const table = view.querySelector<HTMLElement>('table.F.zt');
+  const table = view.querySelector<HTMLElement>('table.F.zt') ?? view.querySelector<HTMLElement>('td.TC')?.closest('table');
   if (!table) return null;
   const doc = view.ownerDocument;
   const chain: HTMLElement[] = [];
@@ -89,7 +96,7 @@ export function copyFrame(view: HTMLElement): Frame | null {
     last = copy;
   }
   const grid = doc.createElement('table');
-  grid.className = table.className;
+  grid.className = table.matches('.F.zt') ? table.className : LIST;
   const cols = [...table.children].find((c) => c.tagName === 'COLGROUP');
   if (cols) grid.append(bare(cols));
   const body = doc.createElement('tbody');

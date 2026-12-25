@@ -42,6 +42,7 @@ import { Picker } from '../screen/picker';
 import { Stage } from '../screen/stage';
 import { HomeSearch, isBareInbox } from './homeSearch';
 import type { Change } from './item';
+import { lastHome } from './lastHome';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
 import { Width } from './width';
 
@@ -184,7 +185,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
     // (The second click of a double click comes when the header names the next bundle already: nobody has seen that one yet.)
     clear: (op) => void (list.unseen || core.clear(op)),
-  }, more);
+  }, more, lastHome(() => doc.defaultView?.localStorage));
   /** The user asked for the inbox to be read afresh, and it is not in yet: where the sign of it stands. */
   let reading: { x: number; y: number } | null = null;
   const refresh = (): void => {

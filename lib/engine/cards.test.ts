@@ -129,6 +129,9 @@ describe('the cards of our list', () => {
     // It says what it said, and stands where it stood.
     expect(s.said()).toEqual(['B 1 1 1 1', 'A 1 0 0 1', 'C 1 1 1 1']);
     expect([b!.style.top, s.cards()]).toEqual(['108px', [b, a, c]]);
+    expect([a, b, c].map((x) => x!.classList.contains('tidings-card-leaves'))).toEqual([false, true, false]);
+    // How far in front a row shows that leaves one of them: each before its own, and behind the one below that.
+    expect(['a', 'b', 'c'].map((id) => s.layer.front(id))).toEqual([1, 0, 2]);
     s.layer.moving(none, none);
     expect(s.cards()).toEqual([a, c]);
   });
@@ -143,7 +146,7 @@ describe('the cards of our list', () => {
     s.frame.body.append(s.rows[1]!);
     s.layer.draw([card('a', 1), card('b', 1)], true);
     expect(s.cards()).toEqual([a, b]);
-    expect([b!.style.top, b!.style.display]).toEqual(['', '']);
+    expect([b!.style.top, b!.style.display, b!.classList.contains('tidings-card-leaves')]).toEqual(['', '', false]);
     expect(s.said()).toEqual(['A 1 0 0 1', 'B 1 1 1 1']);
   });
 
@@ -171,7 +174,7 @@ describe('the look of the cards', () => {
   const DARK = 'html[data-tidings-theme="dark"] #tidings-list';
 
   it('is that of the structure in use: 16px from the edge of the list, 8px more to the rows, 16px round', () => {
-    expect(of(`${L} .${CARDED} table.F.zt`)).toBe('position: relative; margin: 0 24px; width: calc(100% - 48px) !important; background: transparent !important;');
+    expect(of(`${L} .${CARDED} table.F.zt`)).toBe('position: relative; z-index: 999; margin: 0 24px; width: calc(100% - 48px) !important; background: transparent !important;');
     expect(of(`${L} .tidings-card`)).toContain('left: 16px; right: 16px;');
     // As high as a heading, its rows and the 8px under them; each card 68px and the rows above it further down.
     expect(of(`${L} .tidings-card`)).toContain('top: calc(var(--tidings-card-above) * var(--tidings-row-high, 40px) + var(--tidings-card-nth) * 68px);');
@@ -184,11 +187,22 @@ describe('the look of the cards', () => {
 
   it('has its colours, and the dark ones in a dark theme, also for the marks of the rows', () => {
     expect(of(L)).toBe('--tidings-card-tint: #f6f8fc; --tidings-card-ink: #1f1f1f; --tidings-card-faint: #444746;');
-    expect(of(DARK)).toBe('--tidings-card-tint: #ffffff0f; --tidings-card-ink: #e3e3e3; --tidings-card-faint: #c4c7c5;');
+    // (The tint is what #ffffff0f makes of the ground, but nothing shows through it.)
+    expect(of(DARK)).toBe('--tidings-card-tint: color-mix(in srgb, #fff 5.88%, var(--tidings-card, #1f1f1f)); --tidings-card-ink: #e3e3e3; --tidings-card-faint: #c4c7c5;');
     expect(of(`${L} .${CARDED}`)).toBe('--tidings-row-hover: #e9eef6; --tidings-row-cursor: #e3e9f2;');
     expect(of(`${DARK} .${CARDED}`)).toBe('--tidings-row-hover: #ffffff14; --tidings-row-cursor: #ffffff1a;');
     // Every row is round there: ticked ones next to each other do not join.
     expect(of(`${L} .${CARDED} tr.zA`)).toBe('border-radius: 12px !important;');
+  });
+
+  it('has the ones that leave at the back, then the others from the top down, then the rows; and none of that is about the rest of the page', () => {
+    expect(of(`${L} .tidings-card`)).toContain('z-index: calc(var(--tidings-card-nth) + 1);');
+    expect(of(`${L} .tidings-card-leaves`)).toBe('z-index: 0;');
+    expect(css.indexOf(`${L} .tidings-card-leaves {`)).toBeGreaterThan(css.indexOf(`${L} .tidings-card {`));
+    expect(of(`${L} .${CARDED} .tidings-card-ground`)).toBe('isolation: isolate;');
+    const s = scene(1);
+    s.layer.draw([card('a', 1)], false);
+    expect(s.doc.querySelector('.tidings-card-ground')?.id).toBe('in');
   });
 
   it('has headings no click and no selection lands on', () => {
