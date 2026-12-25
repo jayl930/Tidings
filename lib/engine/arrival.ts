@@ -50,8 +50,6 @@ export interface Host {
   free(): boolean;
   /** This is the email that is being read, though Gmail does not show it for a moment. */
   opens(id: ThreadId): void;
-  /** It is not, after all. */
-  fails(): void;
 }
 
 export class Arrival {
@@ -124,9 +122,8 @@ export class Arrival {
     if (there && !this.late && w.at !== 'reader') return true;
     this.stop();
     if (w.at === 'reader') return false;
-    // (Gmail was sent elsewhere, or does not show it any more.)
+    // (Gmail was sent elsewhere, or does not show it any more. That it is not being read after all the loop sees by itself.)
     if (there) env.go('inbox');
-    this.host.fails();
     return false;
   }
 

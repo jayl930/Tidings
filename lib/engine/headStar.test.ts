@@ -119,6 +119,24 @@ describe('the star in the head of the email that is up', () => {
     }
   });
 
+  it('clicked on by the user is never drawn as it was, not for a moment', () => {
+    const s = scene([false]);
+    s.pass(20);
+    s.star(true);
+    s.pass(1000);
+    let held = false;
+    s.w.sched.onMoment = () => void (held ||= !s.clean());
+    // (Gmail is a moment behind the click.)
+    const star = s.all()[0]!;
+    star.addEventListener('click', (e) => e.stopPropagation());
+    star.dispatchEvent(new (s.w.gmail.doc.defaultView!.MouseEvent)('click', { bubbles: true }));
+    s.pass(60);
+    says(s, false);
+    s.pass(500);
+    expect([held, s.seen.at(-1)]).toEqual([false, 'off']);
+    end(s);
+  });
+
   it('is let go of once another email is up, or bundles are switched off', () => {
     for (const how of ['another', 'off']) {
       const s = scene([false]);

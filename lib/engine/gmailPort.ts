@@ -307,7 +307,6 @@ export class GmailPort implements Port {
         this.say({ type: 'entered', id });
         if (this.job?.type === 'read') this.scans.later(this.job);
       },
-      fails: () => this.shown !== null && this.leave(),
     });
     this.draft = new Draft(env, this.settle, (ms) => this.answers.aside(ms));
     this.stays = new Stays(env, () => this.draft.writing, (id, view) => this.visits.named({ at: 'reader', id, view }), (to) => this.leaveFor(() => env.go(to)));

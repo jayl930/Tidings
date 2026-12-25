@@ -84,6 +84,17 @@ describe('back on the inbox after something else of Gmail\'s', () => {
     w.dispose();
   });
 
+  it('read for another reason meanwhile, it is not read once more for having been away', () => {
+    const w = world();
+    w.gmail.visit('sent');
+    w.sched.advance(3000);
+    w.gmail.elsewhere(t(4), ARCHIVE);
+    w.gmail.visit('inbox');
+    expect(through(w, 15_000)).toEqual(['inbox/p2', 'inbox/p3', 'inbox/p4', 'inbox/p5']);
+    expect(through(w, WHOLE_MS * 2)).toEqual([]);
+    w.dispose();
+  });
+
   it('after a longer while all of it is read at once', () => {
     const w = world();
     w.gmail.visit('sent');
