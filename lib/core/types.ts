@@ -129,3 +129,18 @@ export interface Evidence {
   id: ThreadId;
   ok: boolean;
 }
+
+/**
+ * A change of a label that Gmail is known to have made, to one conversation,
+ * by the user's own doing. For whoever writes such changes down.
+ */
+export interface Labelled {
+  id: ThreadId;
+  label: string;
+  /** The label was put on, or taken off. */
+  on: boolean;
+  /** The labels the conversation had before. */
+  before: string[];
+  /** The user took an earlier change back. */
+  undo: boolean;
+}

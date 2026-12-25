@@ -27,9 +27,9 @@
 import { Core } from '../core/core';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
-import { HOME, INBOX } from '../core/types';
+import { HOME, INBOX, type ThreadId } from '../core/types';
 import { middleOf, panelOf, refreshSpot, stageOf } from '../engine/column';
-import { accountOf, accountSlot, inboxName } from '../engine/dom';
+import { accountOf, accountSlot, inboxName, senderIn, shortIn } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
@@ -38,8 +38,11 @@ import { onInboxClick } from '../engine/nav';
 import { installNotice } from '../engine/notice';
 import { OtherApp } from '../engine/otherApp';
 import { viewerUp } from '../engine/popups';
+import { Shortcuts } from '../engine/shortcuts';
 import { onTheme } from '../engine/theme';
+import { Title, unreadIn } from '../engine/title';
 import { Theirs } from '../engine/theirs';
+import { shortId } from '../engine/token';
 import { Around } from '../screen/around';
 import { Beside } from '../screen/beside';
 import { Fold } from '../screen/fold';
@@ -51,7 +54,9 @@ import { Picker } from '../screen/picker';
 import { Reading } from '../screen/reading';
 import { Stage } from '../screen/stage';
 import { HomeSearch, isBareInbox } from './homeSearch';
+import { InboxNote } from './inboxNote';
 import type { Change } from './item';
+import { LabelLog, type About, type Clock } from './labelLog';
 import { lastHome } from './lastHome';
 import { leave } from './leave';
 import { Owed } from './owed';
@@ -68,6 +73,8 @@ export interface Outside {
   visible(): boolean;
   /** Our options page opens, on this account. Null: Gmail's page did not say yet whose mail it is. */
   options(account: string | null): void;
+  /** The time of day, for what is written down with it. */
+  clock: Clock;
 }
 
 /** What the user set, as far as the screen goes by it. */
@@ -93,6 +100,8 @@ export interface Asks {
   refresh(): void;
   /** Our options page opens. */
   options(): void;
+  /** Gmail's keyboard shortcuts: whether they are off, and the way to turn them on. Left out: nothing is said of them. */
+  shortcuts?: Pick<Shortcuts, 'says' | 'turnOn'>;
 }
 
 export interface Screen {
@@ -147,19 +156,6 @@ export const ACCOUNT_WAIT_MS = 5000;
 export const ACCOUNT_ASK_MS = 250;
 
 /**
- * The number of unread mail as Gmail writes it into the tab's title
- * ("Inbox (3) - …"), '' where it names none. Null: the title is not the
- * inbox's. While Gmail is behind our list on a search or on another
- * conversation it has that view's title, with another number or none, and
- * the inbox's again a moment after: neither is a sign that anything
- * happened. `inbox`: what the page calls it.
- */
-export function unreadIn(title: string, inbox: string): string | null {
-  const rest = title.startsWith(inbox) ? /^(?:\s*\(([\d.,\s]+)\))?(?:\s*-|$)/.exec(title.slice(inbox.length)) : null;
-  return rest && (rest[1]?.replace(/\D/g, '') ?? '');
-}
-
-/**
  * Our screen on Gmail's page: our own list, the panel of bundles and the
  * header around it, what is on show, the keys. It
  * is one computation from how things stand, made again after anything
@@ -211,6 +207,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
     // (The second click of a double click comes when the header names the next bundle already: nobody has seen that one yet.)
     clear: (op) => void (list.unseen || core.clear(op)),
+    keys: () => asks.shortcuts?.says ?? null,
+    turnOn: () => asks.shortcuts?.turnOn(),
   }, more, lastHome(() => doc.defaultView?.localStorage));
   /** The user asked for the inbox to be read afresh, and it is not in yet: where the sign of it stands. */
   let reading: { x: number; y: number } | null = null;
@@ -277,7 +275,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     if (mode === null) close();
     const places = stage.places;
     const fresh = !!places && around.into(places);
-    const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}`;
+    const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}|${asks.shortcuts?.says}`;
     if (stale || fresh || look !== drawn) {
       drawn = look;
       if (!core.resorting) reading = null;
@@ -432,6 +430,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
     () => stored.prefs().autoAdvance,
   );
 
+  const title = new Title(env);
   const engine: GmailPort = new GmailPort(
     env,
     (ev) => {
@@ -442,6 +441,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
         if (ev.type === 'rows' && ev.list === INBOX && ev.complete) owed.known();
         screen!.update();
       });
+      title.look();
     },
     () => core.mail.tick(),
   );
@@ -453,6 +453,21 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
   const home = new HomeSearch(env, core, runner);
   const owed = new Owed(core, runner, (id) => engine.lastMessage(id), () => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''));
 
+  // ---- what is written down for the options page ----
+  const log = new LabelLog(kept, outside.clock, () => stored.prefs());
+  const note = new InboxNote(env, core, kept, () => outside.clock.now());
+  core.watch(() => {
+    for (const c of core.labelled()) log.add(c, about(c.id));
+  });
+  /** What the label log says of a conversation besides its labels. */
+  const about = (id: ThreadId): About => {
+    const row = engine.row(id);
+    const f = core.facts(id);
+    const short = (row && shortIn(row)) ?? shortId(id);
+    const slot = accountSlot(doc.location?.pathname ?? '').slice(1);
+    return { subject: f?.subject ?? '', from: (row && senderIn(row)) || (f?.senders.join(', ') ?? ''), link: short ? `https://mail.google.com/mail/u/${slot}/#all/${short}` : '' };
+  };
+
   // ---- whose mail this is: the bundle settings are kept per account ----
   let account: string | null = null;
   let waiting: (() => void) | null = null;
@@ -461,6 +476,8 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
     waiting?.();
     waiting = null;
     stored.use(name);
+    log.use(name);
+    note.use(name);
   };
   /** Gmail's page is asked whose it is, until it says. */
   const who = (): void => {
@@ -506,6 +523,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
   let unread = unreadIn(doc.title, inboxName(doc)) ?? '';
   const retitled = (): void => {
     who();
+    title.look();
     const now = unreadIn(doc.title, inboxName(doc));
     if (now === null || now === unread) return;
     unread = now;
@@ -527,7 +545,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
   };
 
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
-  const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled)];
+  const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
   stops.push(outside.onSight((seen) => runner.seen(seen)));
   stops.push(core.watch(() => owed.look()));
   engine.start();
@@ -535,10 +553,12 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
     runner.refresh();
     home.ask();
   };
-  screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account) }, stored, byHand);
+  const shortcuts = new Shortcuts(env, () => engine.resting(), () => screen?.update());
+  screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account), shortcuts }, stored, byHand);
   who();
   refresh();
   every();
+  shortcuts.start();
 
   const stop = (): void => {
     if (!on) return;
@@ -548,6 +568,8 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
     tick?.();
     waiting?.();
     home.stop();
+    shortcuts.stop();
+    note.stop();
     stored.stop();
     engine.stop();
     screen?.stop();

@@ -4,6 +4,8 @@
  * page and a clock the test moves.
  */
 import { startApp, startScreen, type App, type Screen } from '../app/app';
+import type { Clock } from '../app/labelLog';
+import { browserClock } from '../app/outside';
 import { DEFAULT_PREFS, PREFS_KEY, settingsKey, type Kept, type Prefs } from '../app/stored';
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
@@ -254,6 +256,13 @@ export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'scre
   home?: boolean;
 }
 
+/** What day it is when a test's clock begins. */
+const DAY = 1_790_000_000_000;
+/** The time of day of a world: that of its page, but for what time it is. */
+export function clockOf(sched: Sched, doc: Document): Clock {
+  return { ...browserClock(doc.defaultView as Window & typeof globalThis), now: () => DAY + sched.now };
+}
+
 /** The account of a world that names none. */
 export const ACCOUNT = 'someone@example.com';
 
@@ -307,6 +316,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
       },
       visible: () => w.shown,
       options: (account) => void w.options.push(account),
+      clock: clockOf(sched, gmail.env.doc),
     },
     kept,
   );

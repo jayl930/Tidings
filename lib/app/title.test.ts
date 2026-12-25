@@ -3,10 +3,11 @@
  * happened to the inbox (app.ts). The title is not always the inbox's:
  * Gmail writes one for every view it shows, also for those it shows behind
  * our list, where the user sees none of it. The page here writes them as
- * Gmail does.
+ * Gmail does. What the tab shows then is what the user sees: our list, and
+ * so the inbox's title (lib/engine/title.ts).
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Facts } from '../core/types';
+import { INBOX, type Facts } from '../core/types';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { FRESHEN_EVERY_MS, FRESHEN_GAP_MS } from './app';
@@ -76,5 +77,75 @@ describe("the tab's title while Gmail shows something else than its inbox", () =
     s.key('Escape');
     expect([s.titles.pop(), s.w.app.core.rows().map((id) => id.slice(9))]).toEqual(['Inbox (2)', ['4', '3', '2', '1']]);
     expect(s.freshened()).toBeGreaterThan(0);
+  });
+});
+
+describe('what the tab shows while Gmail is somewhere behind our list', () => {
+  /** What the tab was called at each moment of the next `ms`, each name once in a row, and what Gmail had on show then. */
+  function watched(w: AppWorld, ms: number): { names: string[]; behind: string[] } {
+    const names: string[] = [];
+    const behind: string[] = [];
+    const put = (list: string[], x: string): void => void (list[list.length - 1] !== x && list.push(x));
+    for (let t = 0; t < ms; t += 5) {
+      w.sched.advance(5);
+      put(names, w.gmail.doc.title.replace(' - someone@example.com - Gmail', ''));
+      put(behind, w.gmail.address.split('/')[0]!);
+    }
+    return { names, behind };
+  }
+
+  it("is the inbox's name all along, with a search for Home and with a mail looked up by its id", () => {
+    const s = start([m(9, { inbox: false, starred: true }), m(3, { unread: true }), m(2, { unread: true }), m(1)], { home: true });
+    s.w.wake();
+    const search = watched(s.w, 6000);
+    expect([search.behind, search.names]).toEqual([['search', 'inbox'], ['Inbox (2)']]);
+    s.w.app.core.show(INBOX);
+    s.w.app.core.actOn(['thread-f:1'], { type: 'archive' });
+    s.w.sched.advance(60_000);
+    s.w.app.core.undo();
+    const lookup = watched(s.w, 6000);
+    expect([lookup.behind, lookup.names]).toEqual([['all', 'inbox'], ['Inbox (2)']]);
+    expect(s.titles).toContain(m(1).subject);
+  });
+
+  it("has the number Gmail's menu shows at that moment", () => {
+    const s = start([m(9, { inbox: false, starred: true }), m(3, { unread: true }), m(1)], { home: true });
+    s.w.gmail.menuSays('1,204');
+    s.w.wake();
+    expect(watched(s.w, 6000).names).toEqual(['Inbox (1)', 'Inbox (1,204)', 'Inbox (1)']);
+  });
+
+  it('is the name of the email that was looked up there once the user reads it', () => {
+    const s = start([m(3, { unread: true, labels: ['Work'] }), m(2), m(1)], { page: 2 });
+    // (On Gmail's second page: found by its id.)
+    s.w.app.core.actOn(['thread-f:1'], { type: 'label', label: 'Work', on: true });
+    while (!s.titles.includes(m(1).subject)) s.w.sched.advance(5);
+    s.w.sched.advance(5);
+    expect(s.w.gmail.doc.title).toBe('Inbox (1) - someone@example.com - Gmail');
+    s.w.app.core.open('thread-f:1');
+    s.w.sched.advance(5000);
+    expect([s.w.app.engine.showing(), s.w.gmail.doc.title]).toEqual(['thread-f:1', m(1).subject + ' - someone@example.com - Gmail']);
+    expect(s.titles.at(-1)).toBe(m(1).subject);
+  });
+
+  it("is Gmail's own again where the user takes it somewhere else meanwhile", () => {
+    const s = start([m(9, { inbox: false, starred: true }), m(3, { unread: true }), m(1)], { home: true });
+    s.w.wake();
+    while (s.w.gmail.address === 'inbox') s.w.sched.advance(5);
+    s.w.gmail.visit('sent');
+    s.w.sched.advance(5000);
+    expect([s.w.gmail.address, s.w.gmail.doc.title]).toEqual(['sent', 'sent - someone@example.com - Gmail']);
+  });
+
+  it('is left alone with nothing of ours behind the list: an email, another view, back', () => {
+    const s = start([m(3, { unread: true, subject: 'Plan (7)' }), m(2), m(1)]);
+    s.key('Enter');
+    expect(s.w.gmail.doc.title).toBe('Plan (7) - someone@example.com - Gmail');
+    s.w.gmail.visit('sent');
+    s.w.sched.advance(2000);
+    expect(s.w.gmail.doc.title).toBe('sent - someone@example.com - Gmail');
+    s.w.gmail.visit('inbox');
+    s.w.sched.advance(2000);
+    expect(s.w.gmail.doc.title).toBe('Inbox - someone@example.com - Gmail');
   });
 });

@@ -15,7 +15,7 @@ import type { Facts } from '../core/types';
 import { rng, Sched } from '../sim/sched';
 import { NO_QUIRKS } from './page';
 import { TestPage } from './testPage';
-import { ACCOUNT, TestKept, type AppWorldOptions } from './world';
+import { ACCOUNT, clockOf, TestKept, type AppWorldOptions } from './world';
 
 export interface SwitchWorld {
   sched: Sched;
@@ -30,6 +30,8 @@ export interface SwitchWorld {
   wake(): void;
   /** Whether it is on show: the scene sets it. */
   shown: boolean;
+  /** The accounts our options page was opened on. */
+  options: (string | null)[];
   dispose(): void;
 }
 
@@ -81,6 +83,7 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
     },
     wake: () => wakers.forEach((fn) => fn()),
     shown: true,
+    options: [],
     dispose: () => {
       tab?.stop();
       gmail.dispose();
@@ -96,7 +99,8 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
     },
     onSight: () => () => {},
     visible: () => w.shown,
-    options: () => {},
+    options: (account: string | null) => void w.options.push(account),
+    clock: clockOf(sched, env.doc),
   };
   sched.after(SECOND_MS, () => {
     tab = startSwitched(env, outside, kept, notes);

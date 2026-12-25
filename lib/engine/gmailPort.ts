@@ -345,6 +345,12 @@ export class GmailPort implements Port {
     return w.at === 'reader' ? w.id : null;
   }
 
+  /** The inbox's list, while Gmail has it on show and has nothing to do for us. (Nor did we send it anywhere.) */
+  resting(): HTMLElement | null {
+    const w = this.job || this.load || this.labels.busy ? null : this.where();
+    return w?.at === 'list' ? w.view : null;
+  }
+
   /**
    * How many conversations stand on the first page of the inbox in Gmail's
    * own list, while that is on show: every one of them was told already.

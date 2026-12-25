@@ -1,13 +1,21 @@
 /**
  * What the app is told of the world around Gmail's page (app.ts says what
  * for), in Gmail's tab: the tab coming to be looked at again or going out
- * of sight, and the network coming back. Handed the tab's window, as the
- * engine's own door is (lib/engine/browser.ts), and the call that opens our
- * options page: that is the extension's to do.
+ * of sight, the network coming back, and the time of day. Handed the tab's
+ * window, as the engine's own door is (lib/engine/browser.ts), and the call
+ * that opens our options page: that is the extension's to do.
  */
 import type { Outside } from './app';
+import type { Clock } from './labelLog';
 
-export function browserOutside(win: Window, options: Outside['options']): Outside {
+/** The time of day, by the tab's own clock. */
+export const browserClock = (win: Pick<typeof globalThis, 'Date'>): Clock => ({
+  now: () => win.Date.now(),
+  write: (ms) => new win.Date(ms).toISOString(),
+  read: (written) => win.Date.parse(written),
+});
+
+export function browserOutside(win: Window & typeof globalThis, options: Outside['options']): Outside {
   const doc = win.document;
   const visible = (): boolean => doc.visibilityState === 'visible';
   return {
@@ -33,5 +41,6 @@ export function browserOutside(win: Window, options: Outside['options']): Outsid
     },
     visible,
     options,
+    clock: browserClock(win),
   };
 }

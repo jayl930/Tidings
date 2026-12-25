@@ -28,7 +28,7 @@ describe('the world around the page', () => {
   it('wakes the app when the tab comes to the front, is turned to, or the network is back', () => {
     const t = tab();
     let woken = 0;
-    browserOutside(t.win as unknown as globalThis.Window, () => {}).onWake(() => woken++);
+    browserOutside(t.win as unknown as globalThis.Window & typeof globalThis, () => {}).onWake(() => woken++);
     t.turn('hidden');
     expect(woken).toBe(0);
     t.turn('visible');
@@ -45,7 +45,7 @@ describe('the world around the page', () => {
 
   it('says whether the tab is on show', () => {
     const t = tab();
-    const outside = browserOutside(t.win as unknown as globalThis.Window, () => {});
+    const outside = browserOutside(t.win as unknown as globalThis.Window & typeof globalThis, () => {});
     expect(outside.visible()).toBe(true);
     t.turn('hidden');
     expect(outside.visible()).toBe(false);
@@ -54,7 +54,7 @@ describe('the world around the page', () => {
   it('tells when the tab goes out of sight, and when it is on show again, until it is stopped', () => {
     const t = tab();
     const heard: boolean[] = [];
-    const stop = browserOutside(t.win as unknown as globalThis.Window, () => {}).onSight((on) => void heard.push(on));
+    const stop = browserOutside(t.win as unknown as globalThis.Window & typeof globalThis, () => {}).onSight((on) => void heard.push(on));
     t.turn('hidden');
     t.turn('visible');
     stop();
@@ -65,7 +65,7 @@ describe('the world around the page', () => {
   it('is not heard any more once stopped', () => {
     const t = tab();
     let woken = 0;
-    const stop = browserOutside(t.win as unknown as globalThis.Window, () => {}).onWake(() => woken++);
+    const stop = browserOutside(t.win as unknown as globalThis.Window & typeof globalThis, () => {}).onWake(() => woken++);
     stop();
     t.turn('hidden');
     t.turn('visible');
