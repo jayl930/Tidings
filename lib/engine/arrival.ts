@@ -16,9 +16,10 @@
  *   use), so nothing is asked of it before it shows what it was opened on.
  * - The email comes back in 0.07 to 0.12s, for Gmail has it by then.
  * - The user sees none of this. Until the email is back the first moment of
- *   the tab goes on (lib/screen/stage.ts): in the split layout our list comes
- *   into its place as soon as its rows are known, with the email's row marked
- *   and the empty pane beside it, and then the email is in the pane.
+ *   the tab goes on (lib/screen/stage.ts): in the split layout our list and
+ *   the email beside it come into their places in the same frame. Should the
+ *   email take longer, our list is there without it, its row marked and the
+ *   empty pane beside it.
  * - Both ways are written over the step the tab was opened on. The browser's
  *   Back leads where it led.
  *

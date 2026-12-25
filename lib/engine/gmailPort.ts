@@ -88,7 +88,7 @@ import { LabelMenu } from './menu';
 import { OwnHead } from './ownHead';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { isOtherApp } from './otherApp';
-import { isCategory } from './parted';
+import { isCategory, saysEmpty } from './parted';
 import { looking, type Look } from './peek';
 import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
@@ -307,9 +307,11 @@ export class GmailPort implements Port {
     this.arrival = new Arrival({
       env,
       settle: this.settle,
-      listed: () => !!this.inbox.home && (this.inbox.home.whole || this.inbox.home.rows.length > 0),
+      // (An empty Primary has no row to wait for.)
+      listed: () => !!this.inbox.home && (this.inbox.home.whole || this.inbox.home.rows.length > 0 || (!!this.inbox.parted && saysEmpty(this.inbox.home.view))),
       free: () => !this.draft.writing,
       opens: (id) => {
+        this.inbox.showParts();
         this.shown = id;
         this.enter(id);
         if (this.job?.type === 'read') this.scans.later(this.job);

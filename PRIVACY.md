@@ -1,6 +1,6 @@
 # Tidings for Gmail™ – Privacy Policy
 
-_Last updated: December 13, 2026_
+_Last updated: December 25, 2026_
 
 Tidings is a browser extension that adds a bundles panel inside Gmail in your browser. This policy explains what the extension reads, what it keeps, and where.
 
@@ -12,15 +12,23 @@ Tidings is a browser extension that adds a bundles panel inside Gmail in your br
 
 ## What Tidings reads
 
-To show your bundles, Tidings reads the Gmail page that is already open in your browser: label names, and the sender, subject, date and labels of the conversations in your inbox. It does not use the Gmail API and it does not read your Google password or sign-in details.
+To show your bundles, Tidings reads the Gmail page that is already open in your browser: label names, and the sender, subject, first words, date and labels of the conversations in your inbox and of the mail your Home shows. If you use "Sort existing mail" on the Settings page, it reads the list of your Gmail filters too. It does not use the Gmail API and it does not read your Google password or sign-in details.
 
 ## What Tidings stores, and where
 
-All of it stays on your computer, in your browser's own extension storage:
+All of it stays on your computer, in your browser. Most of it is in the extension's own storage:
 
-- **Inbox snapshot:** the sender, subject and labels of inbox conversations, so the panel appears instantly the next time you open Gmail. It only holds what is in your inbox now and is overwritten as your inbox changes.
-- **Label change log:** when you change a conversation's label, Tidings records the conversation link, subject, sender, and the labels before and after. It keeps the most recent 3,000 changes. You can view, download or clear it on the Settings page.
-- **Your settings:** which labels are pinned or hidden, your Home sections and display options. If you have turned on Chrome sync, Chrome may sync these settings (not your email) between your own browsers through your Google account, as it does for any extension. These settings are stored under your Gmail address so each account keeps its own.
+- **Inbox snapshot:** at most what Gmail's own list shows of your mail, such as sender, subject, first words, date and labels. The Settings page knows your labels by it, and it may be used to show your mail sooner the next time you open Gmail. It only holds what is in your inbox and on your Home now and is overwritten as they change.
+- **Label change log:** when you change a conversation's label, Tidings records the conversation link, subject, sender, and the labels before and after. It keeps the most recent 3,000 changes, or the number you choose. You can view, download or clear it on the Settings page.
+- **Your Gmail filters:** only if you open "Sort existing mail" on the Settings page: the filters as Gmail lists them (what each looks for and what it does), and how far the sorting got. The list is overwritten each time it is read.
+- **Your settings:** which labels are pinned or hidden, your Home sections and display options, whether bundles are switched on, and which account the Settings page showed last. If you have turned on Chrome sync, Chrome may sync the first three (not your email) between your own browsers through your Google account, as it does for any extension. These settings are stored under your Gmail address so each account keeps its own.
+
+A few short notes are in the storage your browser keeps for mail.google.com itself, because only that can be read before Gmail draws its page. None of them has a sender, a subject or any text of your mail. They are at most:
+
+- **How the screen looked:** whether bundles were switched off, whether Gmail was in a dark theme, the panel's width and color, how the list and an email shared the width, how many bundles there were, and the words Gmail shows in its empty search box. Overwritten as they change.
+- **Your Home sections:** the name of each and how many conversations it had. Overwritten as they change.
+- **Mail you archived while still reading it:** the numbers Gmail has for that conversation and its last message, so that it is archived even if the tab is closed first. Deleted once that is done.
+- **Where the tab was:** if a tab is loaded again just as Tidings has Gmail look something up, the Gmail address of that search or conversation, so that the tab starts at your inbox. It is used once, and gone when the tab is closed.
 
 ## What Tidings never does
 
@@ -35,11 +43,11 @@ Once, right after you install it, Tidings opens its welcome page (https://get-ti
 ## Permissions
 
 - **Access to mail.google.com:** to add the panel to Gmail and read the page as described above. Tidings runs on no other website.
-- **Storage:** to keep the snapshot, log and settings described above on your computer.
+- **Storage:** to keep the snapshot, log, filters and settings described above on your computer.
 
 ## Removing your data
 
-Clear the label log on the Settings page at any time. Removing the extension from your browser deletes everything it stored.
+Clear the label log on the Settings page at any time. Removing the extension from your browser deletes everything in the extension's own storage. The short notes in the storage of mail.google.com stay until you clear that site's data in your browser.
 
 ## Changes
 

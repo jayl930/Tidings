@@ -33,13 +33,15 @@
  * missing. So there the list is read for what it does tell (what a row says
  * of its conversation, that a row went which Gmail was told to take out),
  * and the search that has all of the inbox for everything else (`Parts`).
- * Of a conversation with a row in the list that row is the one to copy.
+ * Of a conversation with a row in the list that row is the one to copy. Where
+ * that search has to wait for the user, the list is shown for what it has
+ * (`showParts`).
  */
 import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { Blinks } from './blink';
 import { pagerOf, readRows, systemNames, wordsOf, type Row } from './dom';
 import type { Loop } from './loop';
-import { partedIn, type Parted } from './parted';
+import { asOne, partedIn, type Parted } from './parted';
 
 /** Gmail's count and its rows move a moment apart: a difference between them counts once it has stood this long. */
 export const DOUBT_MS = 1_000;
@@ -205,7 +207,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
    * Of an inbox in parts there is something to show: a page of the search
    * that has all of it, or the list of Primary where that has mail. Not
    * before: an empty Primary is no empty inbox, and rows in the order of
-   * their sections are in no order of the inbox's.
+   * their sections are in no order of the inbox's. (They are put in one
+   * where the search has to wait: `showParts`.)
    */
   private begun = false;
   /** How many more Gmail counts over that search than it finds. */
@@ -488,6 +491,14 @@ export class Inbox implements Pages, Parts, Found, Asked {
     for (const id of gone) this.all?.delete(id);
     if (odd) this.wonder();
     return { news, gone };
+  }
+
+  /** The user is on an email the tab was opened on, and until it is left nothing is read. So the list of an inbox in sections goes to the screen with what it has, as one list: the search says the rest later. */
+  showParts(): void {
+    const { home } = this;
+    if (this.ready || !home?.rows.length) return;
+    this.begun = true;
+    this.loop.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(asOne(home.rows)), complete: false });
   }
 
   /** All that is new in this row is a star that was made in Gmail's reader. */

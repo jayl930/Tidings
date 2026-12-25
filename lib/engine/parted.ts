@@ -12,12 +12,19 @@
  * (glance.ts). Gmail stays on its own list all the same: what stands there is
  * changed in its row, and anything else by its id (act/byId.ts).
  *
+ * Under an email a tab was opened on no list is read, that search neither: it
+ * would take the email off the screen. What Gmail's own list of the inbox has
+ * stands beside it until then, that of Primary as it is, the first rows of
+ * all sections as one list (`asOne`).
+ *
  * What it goes by, from the structure in use, tried on real Gmail
  * (2026-12-20):
  * - With tabs there is a [role="tablist"] in Gmail's view. The other tabs
  *   have addresses of their own ('#category/social').
  * - With sections there is more than one list in the view (div.ae4), each
  *   with a table and a count of its own.
+ * And by what is known of Gmail's ids: the number of a message counts up with
+ * the time it came in (not looked up on real Gmail).
  */
 import { cleanHash } from './dom';
 
@@ -27,6 +34,30 @@ export type Parted = 'tabs' | 'sections';
 export function partedIn(view: HTMLElement): Parted | null {
   if (view.querySelector('[role="tablist"]')) return 'tabs';
   return [...view.querySelectorAll<HTMLElement>('.ae4')].filter((el) => el.style.display !== 'none' && el.querySelector('tr.zA')).length > 1 ? 'sections' : null;
+}
+
+/** Gmail says over its list that there is nothing in it: it is there, and will have no row. */
+export const saysEmpty = (view: HTMLElement): boolean => !!view.querySelector('td.TC');
+
+/**
+ * The rows of all sections as one list, newest first as far as they tell: by
+ * the number of the last message of each. In its section each row keeps its
+ * place, whatever its number: mail that was snoozed is back on top of the
+ * inbox with the number it had.
+ */
+export function asOne<T extends { el: HTMLElement }>(rows: readonly T[]): T[] {
+  const last = (row: T): string => row.el.querySelector('[data-legacy-last-message-id]')?.getAttribute('data-legacy-last-message-id')?.padStart(20, '0') ?? '';
+  /** What each stands by: its own number, or a higher one of a row further down in its section. */
+  const by = new Map<T, string>();
+  const below = new Map<Element | null, string>();
+  for (const row of [...rows].reverse()) {
+    const section = row.el.closest('.ae4');
+    const [own, next] = [last(row), below.get(section) ?? ''];
+    const number = own > next ? own : next;
+    by.set(row, number);
+    below.set(section, number);
+  }
+  return [...rows].sort((a, b) => (by.get(a)! < by.get(b)! ? 1 : by.get(a)! > by.get(b)! ? -1 : 0));
 }
 
 /** Gmail's address is that of another tab than Primary, or of a category on its own. */

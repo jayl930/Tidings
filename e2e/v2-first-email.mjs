@@ -2,8 +2,8 @@
 // in use on the same stand-in (e2e/lib/v2.mjs, e2e/lib/first.mjs; Home is in e2e/v2-first-frame.mjs).
 // - A tab opened on an email: the panel from the first frame that has Gmail's row, Gmail's card with nothing in it, then
 //   the email. In the split layout everything stands from that frame on as it does beside an email: the rail, our list's
-//   card, the empty pane; then our rows and the email are in their places. Gmail's list, which is fetched meanwhile
-//   (lib/engine/arrival.ts), is in no frame.
+//   card, the empty pane; then our rows and the email are in their places, in the same frame. Gmail's list, which is
+//   fetched meanwhile (lib/engine/arrival.ts), is in no frame.
 // - Bundles off: Gmail as it is without us, in every frame.
 import { b, known, load, PLAIN, print, short, sideBySide, since, there, times, uniq } from './lib/first.mjs';
 import { check, ELSEWHERE, report, switchTab, until } from './lib/v2.mjs';
@@ -29,6 +29,8 @@ for (const [name, o] of [['An email', {}], ['An email in the split layout', { sp
       check(`${name}: the email stands where it stays from its first frame on`, uniq(withEmail, (f) => f.column).length, 1);
       const rows = frames.filter((f) => f.row);
       check(`${name}: ${o.split ? 'our rows stand where they stay' : 'no row of ours is seen'}`, [rows.length > 0, uniq(rows, (f) => f.row).length], o.split ? [true, 1] : [false, 0]);
+      // (Our rows wait 300 ms for the email at most: EMAIL_MS in lib/screen/stage.ts. The stand-in has it back in 130 to 200.)
+      if (o.split) check(`${name}: our rows and the email come in the same frame`, [rows[0].t - withEmail[0].t, frames.filter((f) => f.stage === 'list-split').length], [0, 0]);
       const state = await page.evaluate(() => [document.documentElement.getAttribute('data-tidings-stage'), document.querySelectorAll('#tidings-list tr.btb').length, location.hash.startsWith('#inbox/')]);
       check(`${name}: it is the one being read`, state, [o.split ? 'read-split' : 'read', o.split ? 1 : state[1], true]);
       await page.keyboard.press('Escape');

@@ -108,7 +108,7 @@ describe('the first frame of a tab', () => {
 
   it("on an email's address has Gmail's card, empty, beside the panel; on another view of Gmail's own that view", () => {
     const { before, w } = next({}, { at: 'inbox/' + gmailLongId(t(5)) });
-    expect([words(w), entries(w), head(w), grey(w)]).toEqual(['boot email wide', 'Home', null, []]);
+    expect([words(w), entries(w), head(w), grey(w)]).toEqual(['boot email wide', 'Home | . | . . .', null, []]);
     w.sched.advance(5_000);
     expect(words(w)).toBe('read - wide');
     for (const at of ['sent', 'search/words', 'all/' + gmailLongId(t(5))]) {
@@ -121,6 +121,26 @@ describe('the first frame of a tab', () => {
     over(second, w, before);
   });
 
+  it("on an email's address has the rows in grey until the bundles are in their places: never the words of an inbox that was not read", () => {
+    const { before, w } = next({}, { at: 'inbox/' + gmailLongId(t(5)) });
+    const says = (): string => `${entries(w)}${host(w, PANEL_ID).shadowRoot!.querySelector('.words')?.textContent ?? ''}`;
+    const seen = [says()];
+    w.sched.onMoment = () => void (says() !== seen.at(-1) && seen.push(says()));
+    w.sched.advance(10_000);
+    expect(seen).toEqual(['Home | . | . . .', 'Home | Bills | Work Travel No label']);
+    over(w, before);
+  });
+
+  it("on an email's address in the split layout says how much our list has in the frame its rows and the email come in", () => {
+    const { before, w } = next({ split: true }, { at: 'inbox/' + gmailLongId(t(5)) });
+    const says = (): string => `${words(w)}: ${doc(w).querySelector('.tidings-head')!.shadowRoot!.querySelector('section')!.textContent}, ${doc(w).querySelector('.tidings-band')!.textContent!.trim()}`;
+    const seen = [says()];
+    w.sched.onMoment = () => void (says() !== seen.at(-1) && seen.push(says()));
+    w.sched.advance(10_000);
+    expect(seen).toEqual(['boot list-split rail: Inbox, ', 'read-split - rail: Inbox5 new, 1–6 of 6']);
+    over(w, before);
+  });
+
   it("on an email's address in the split layout stands from the start as it does with the email up: the rail, our list's card, an empty pane, each as wide as then", () => {
     const { before, w } = next({ split: true }, { at: 'inbox/' + gmailLongId(t(5)) });
     const share = (x: SwitchWorld): string[] => ['--tidings-list-grow', '--tidings-pane-grow'].map((name) => root(x).style.getPropertyValue(name));
@@ -130,7 +150,8 @@ describe('the first frame of a tab', () => {
     const seen = [words(w)];
     w.sched.onMoment = () => void (words(w) !== seen.at(-1) && seen.push(words(w)));
     w.sched.advance(10_000);
-    expect(seen).toEqual(['boot list-split rail', 'list-split - rail', 'read-split - rail']);
+    // (Our list and the email come in one step.)
+    expect(seen).toEqual(['boot list-split rail', 'read-split - rail']);
     expect([w.app.core.view.open, w.app.core.view.cursor]).toEqual([t(5), t(5)]);
     // Closed, the page is as it is after any other email.
     w.app.core.close();
