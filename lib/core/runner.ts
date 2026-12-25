@@ -502,7 +502,8 @@ export class Runner {
     const { commands } = this.core;
     const of = c.undoes === undefined ? undefined : commands.get(c.undoes);
     if (of?.already) return false;
-    return !!of && commands.lastTold === of.id && !this.byId.has(c.id) && sameIds(ids, of.asked);
+    // (Where nothing but that takes it back there is nothing to choose.)
+    return !!of && commands.lastTold === of.id && !this.byId.has(c.id) && (commands.lone(c) || sameIds(ids, of.asked));
   }
 
   private open(id: ThreadId | null): void {

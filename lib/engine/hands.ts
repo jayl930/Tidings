@@ -100,7 +100,7 @@ interface Parts {
   loop: Turn & Reader;
   inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starredUnseen'>;
   ticks: Pick<Ticks, 'owe'>;
-  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear'>;
+  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'takesOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear'>;
   /** The engine is at work with Gmail right now: a press that is made is one of its own. */
   working: () => boolean;
   /** The next number of the core's counter. */
@@ -149,7 +149,9 @@ export class ByHand {
     answers.whose = () => this.heard();
     answers.begun = () => this.doing !== null && loop.env.now() - this.doing.at < SLOW_MS;
     answers.untold = () => this.doing;
-    answers.ended = () => void (this.doing = null);
+    // (Which labels an email has is another matter now: what of that was theirs cannot be told any more. All else
+    // may still show: Gmail's word on it can come after a change of ours was told.)
+    answers.ended = () => void (this.doing?.labels && (this.doing = null));
   }
 
   stop(): void {
@@ -340,7 +342,7 @@ export class ByHand {
     if (o.ids.length > 1) ticks.owe(o.ids);
     const back = inverse(o.op);
     if (back.type === 'inbox') inbox.comingBack(o.ids);
-    answers.byHand({ op: back, ids: o.ids }, {}, o.cmd);
+    answers.byHand({ op: back, ids: o.ids }, o.only ? { unsaid: true } : {}, o.cmd);
     this.soon();
   }
 
@@ -421,7 +423,8 @@ export class ByHand {
   /** Gmail took these out of the inbox just now: what the user pressed is done, also where no notice comes for it. */
   witness(gone: readonly ThreadId[]): void {
     const d = this.doing;
-    if (!d || d.labels || !changeOf(d.op)?.gone || !d.ids.some((id) => gone.includes(id))) return;
+    // (Not where a change of ours that takes it out was told since: it left for that, for all anyone can tell.)
+    if (!d || d.labels || !changeOf(d.op)?.gone || !d.ids.some((id) => gone.includes(id) && !this.parts.answers.takesOut(id, d.at))) return;
     this.doing = null;
     this.tell(d);
   }

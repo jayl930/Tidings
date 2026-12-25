@@ -95,7 +95,7 @@ export class Commands {
    * on, and told. It is the newest there is for z, unless it takes one back,
    * or was made before others that were given here since (`stamp`).
    */
-  enter(op: Op, ids: ThreadId[], more: Pick<Command, 'hand' | 'only' | 'undoes'>, stamp = Infinity): Command {
+  enter(op: Op, ids: ThreadId[], more: Pick<Command, 'hand' | 'only' | 'undoes' | 'out'>, stamp = Infinity): Command {
     const c = this.join(op, ids, more);
     this.all.set(c.hand!, c);
     const since = this.undoable.findIndex((id) => this.all.get(id)!.given >= stamp);
@@ -138,6 +138,12 @@ export class Commands {
     return c.undoes !== undefined && !!this.all.get(c.undoes)?.only;
   }
 
+  /** The mail Gmail's Undo of this change puts back into the inbox, of these: not what was out of it before that (`out`). That shows again as it did before. */
+  returned(of: Command, ids: readonly ThreadId[]): ThreadId[] {
+    if (of.out) this.mail.drop(of.id, of.out);
+    return ids.filter((id) => !of.out?.includes(id));
+  }
+
   /** And that was not on offer (any more): nothing was changed, and the user is told. */
   fail(c: Command): void {
     this.mail.drop(c.id);
@@ -146,7 +152,7 @@ export class Commands {
   }
 
   /** A new command, last in the queue, its change on screen. */
-  private join(op: Op, ids: ThreadId[], more: Pick<Command, 'undoes' | 'mends' | 'hand' | 'only'>): Command {
+  private join(op: Op, ids: ThreadId[], more: Pick<Command, 'undoes' | 'mends' | 'hand' | 'only' | 'out'>): Command {
     const c: Command = { id: ++this.seq, op, ids, state: 'queued', given: this.mail.now(), tries: 0, told: false, heard: false, asked: [], later: [], proven: [], ...more };
     this.all.set(c.id, c);
     this.live.push(c);
@@ -170,7 +176,7 @@ export class Commands {
       // One that could not be done left nothing to take back: z goes to the change before it.
       if (c.state === 'cancelled' || c.state === 'failed') continue;
       if (c.only) {
-        const back = this.join(inverse(c.op), [...c.ids], { undoes: c.id });
+        const back = this.join(inverse(c.op), this.returned(c, c.ids), { undoes: c.id });
         c.undoneBy = back.id;
         // Known already: it is said at once, and no row comes back for a moment.
         if (c.lapsed || this.lastTold !== c.id) this.fail(back);
@@ -451,7 +457,8 @@ export class Commands {
       return;
     }
     // (What the user did by their own hand is not done over from here.)
-    if (c.tries < (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined && taken === false && c.hand === undefined) {
+    // (Nor is Gmail's own Undo there a second time.)
+    if (c.tries < (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined && taken === false && c.hand === undefined && !this.lone(c)) {
       c.told = false;
       c.later = [];
       c.state = 'queued';
