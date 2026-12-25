@@ -58,6 +58,13 @@ const rowsOf = (mode) =>
         const r = e.getBoundingClientRect();
         return [r.left - at.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10);
       };
+      // (How high the letters of the subject stand, and not the box around them: with files that is as high as the line.)
+      const letters = (e) => {
+        const text = document.createRange();
+        text.selectNodeContents(e.matches('.bog') ? e.firstElementChild : e);
+        const [[left, , width], [, top, , height]] = [box(e), box(text)];
+        return [left, top, width, height];
+      };
       const look = (e, more = []) => Object.fromEntries(['color', 'backgroundColor', 'fontSize', 'fontWeight', 'fontFamily', 'opacity', ...more].map((k) => [k, getComputedStyle(e)[k]]));
       // (The structure in use draws the tint of a row in a card under it, and not on the row itself.)
       const tint = (r) => {
@@ -70,7 +77,7 @@ const rowsOf = (mode) =>
           const out = { row: { box: box(r), ...look(r), ...tint(r) } };
           for (const [name, sel] of Object.entries(parts)) {
             const e = r.querySelector(sel);
-            if (e?.offsetWidth) out[name] = { box: box(e), ...look(e) };
+            if (e?.offsetWidth) out[name] = { box: name === 'subject' || name === 'words' ? letters(e) : box(e), ...look(e) };
           }
           for (const chip of r.querySelectorAll('.ar.as')) {
             if (!chip.offsetWidth) continue;

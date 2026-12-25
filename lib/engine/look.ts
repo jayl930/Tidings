@@ -12,6 +12,10 @@
  * - Attachments: Gmail lists them as chips (.brd) under the subject, which
  *   makes such a row 80px high where the others are 40px. With the chips
  *   gone and the clip after the subject every row is as high as the next.
+ *   With a subject longer than its line the clip was cut off with the end of
+ *   it, and the row said nothing of its files (live 2026-12-25). So on such a
+ *   row the subject and the clip share the line: the words give way, with
+ *   dots, and the clip stays. Where it stands after a short one is unchanged.
  * - Gmail leaves rows that are out of sight undrawn when its list's frame
  *   carries a certain class (content-visibility: auto, with a guess of
  *   their height), and a copy of that frame may carry it when Gmail's own
@@ -77,8 +81,10 @@ ${chipCss('Inbox')}
 ${L} tr.zA .brd { display: none !important; }
 /* Gmail marks the words of a search in the rows it finds: nobody here has searched. */
 ${L} tr.zA span.il { background: none !important; color: inherit !important; font-weight: inherit !important; }
+${L} tr.zA:has(.brd) .bog { display: inline-flex !important; align-items: baseline; max-width: 100%; min-width: 0; overflow: hidden; vertical-align: bottom; }
+${L} tr.zA:has(.brd) .bog > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 ${L} tr.zA:has(.brd) .bog::after {
-  content: ""; display: inline-block; width: 13px; height: 13px; margin-left: 6px; vertical-align: -2px;
+  content: ""; display: inline-block; flex: none; position: relative; top: 2px; width: 13px; height: 13px; margin-left: 6px; vertical-align: -2px;
   background: currentColor; opacity: 0.55; -webkit-mask: ${CLIP} center / contain no-repeat; mask: ${CLIP} center / contain no-repeat;
 }
 ${cursorGlideCss(L, CARDED)}${cardsCss()}`;

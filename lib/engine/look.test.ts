@@ -108,6 +108,14 @@ describe('the look of our rows', () => {
     expect(clip).toMatch(/mask: url\("data:image\/svg\+xml,[^"]+"\) center \/ contain no-repeat;/);
   });
 
+  it('the clip has its place on the line whatever the subject says: the words give way, with dots', () => {
+    const line = of(`${L} tr.zA:has(.brd) .bog`);
+    for (const part of ['display: inline-flex !important;', 'max-width: 100%;', 'min-width: 0;']) expect(line).toContain(part);
+    const words = of(`${L} tr.zA:has(.brd) .bog > span`);
+    for (const part of ['flex: 0 1 auto;', 'min-width: 0;', 'overflow: hidden;', 'text-overflow: ellipsis;']) expect(words).toContain(part);
+    expect(of(`${L} tr.zA:has(.brd) .bog::after`)).toContain('flex: none;');
+  });
+
   it("has nothing to say about the buttons of a row: they are Gmail's own to show and to hide, Snooze among them", () => {
     expect(RULES.filter((r) => r.selectors.some((s) => /bqX|bqY|bq4|aqw/.test(s)))).toEqual([]);
   });
