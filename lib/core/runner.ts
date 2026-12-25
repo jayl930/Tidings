@@ -157,6 +157,8 @@ export class Runner {
       case 'told':
         if (c.state !== 'running') return;
         this.busy = false;
+        // (That it was slow over it the time before says nothing of this time.)
+        this.slow.delete(c.id);
         return this.core.update(() => cs.told(c));
       case 'refused':
         if (c.state !== 'running') return;
@@ -269,7 +271,6 @@ export class Runner {
     const { commands, mail } = this.core;
     if (!ids.length) return this.core.update(() => commands.skip(c));
     this.busy = true;
-    this.slow.delete(c.id);
     this.viaUndo = this.gmailUndo(c, ids);
     this.core.update(() => commands.start(c, ids, later));
     if (this.viaUndo) this.port.undo(c.id, c.undoes!);

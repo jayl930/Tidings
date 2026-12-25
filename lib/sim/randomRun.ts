@@ -161,6 +161,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    * and only what Gmail really did counts for it.
    */
   const moot = new Set<number>();
+  /** Which of its emails it was, for a command about several. */
+  const readAfter = new Set<string>();
   /** Commands Gmail was told since the whole inbox was last read. */
   const unread = new Set<number>();
   /** Changes Gmail is slow over, and changes its reader was tried for in vain: what waits for those may be left behind as Gmail is sent on. */
@@ -183,7 +185,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     // Reading an email is the user's own doing: what they had set about read or unread gives way to it.
     if (ev.type === 'opened' && ev.id !== null) {
       held.get(ev.id)?.delete('read');
-      for (const c of core.commands.open()) if (aspect(c.op) === 'read' && c.ids.includes(ev.id)) moot.add(c.id);
+      for (const c of core.commands.open()) if (aspect(c.op) === 'read' && c.ids.includes(ev.id)) moot.add(c.id), readAfter.add(`${c.id} ${ev.id}`);
     }
     hear(ev);
   };
@@ -193,7 +195,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const known = !!core.mail.believed(id)?.unread;
     if (known) unreadAsKnown.add(id);
     // (Where a change to just that is on its way, that one decides how it is in the end. Not one the user has read the email after.)
-    return known || core.commands.open().some((c) => c.op.type === 'read' && c.ids.includes(id) && !moot.has(c.id));
+    return known || core.commands.open().some((c) => c.op.type === 'read' && c.ids.includes(id) && !readAfter.has(`${c.id} ${id}`));
   };
   gmail.self = (id, op) => {
     // Before whatever Gmail has yet to be told about that same thing: that comes after it, although its key was pressed earlier.

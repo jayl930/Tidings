@@ -606,6 +606,21 @@ describe('reading', () => {
       expect(w.sched.now - at).toBeLessThanOrEqual(410);
     });
 
+    it('that Gmail was slow the first time it was told says nothing of the second: the change behind it is waited for again', () => {
+      const w = reads(1);
+      const c = w.core.act(LABEL)!;
+      w.core.act(ARCHIVE);
+      until(w, () => c.told);
+      // The email's row, drawn anew, does not have the label: Gmail is told once more, and is still slow over the first time.
+      w.core.update((cs) => cs.retry(c));
+      w.runner.handle({ type: 'slow', cmd: c.id });
+      until(w, () => w.gmail.did.filter((d) => d.cmd === c.id).length === 2);
+      const at = w.calls.length;
+      w.sched.advance(1);
+      expect(w.calls.slice(at).map((x) => x.type)).not.toContain('open');
+      expect(c.state).toBe('sent');
+    });
+
     it('nothing else goes in between: what would take Gmail away from the email waits too', () => {
       for (let seed = 1; seed <= 25; seed++) {
         const w = reads(seed);
