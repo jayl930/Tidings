@@ -26,7 +26,7 @@ import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
 import { HOME, INBOX } from '../core/types';
 import { middleOf, panelOf, refreshSpot, stageOf } from '../engine/column';
-import { accountOf, accountSlot } from '../engine/dom';
+import { accountOf, accountSlot, inboxName } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
@@ -120,8 +120,18 @@ export const ACCOUNT_WAIT_MS = 5000;
 /** How often it is asked meanwhile. */
 export const ACCOUNT_ASK_MS = 250;
 
-/** The number of unread mail as Gmail writes it into the tab's title ("Inbox (3) - …"). */
-export const unreadIn = (title: string): string => /\(([\d.,\s]+)\)/.exec(title)?.[1]?.replace(/\D/g, '') ?? '';
+/**
+ * The number of unread mail as Gmail writes it into the tab's title
+ * ("Inbox (3) - …"), '' where it names none. Null: the title is not the
+ * inbox's. While Gmail is behind our list on a search or on another
+ * conversation it has that view's title, with another number or none, and
+ * the inbox's again a moment after: neither is a sign that anything
+ * happened. `inbox`: what the page calls it.
+ */
+export function unreadIn(title: string, inbox: string): string | null {
+  const rest = title.startsWith(inbox) ? /^(?:\s*\(([\d.,\s]+)\))?(?:\s*-|$)/.exec(title.slice(inbox.length)) : null;
+  return rest && (rest[1]?.replace(/\D/g, '') ?? '');
+}
 
 /**
  * Our screen on Gmail's page: our own list, the panel of bundles and the
@@ -404,11 +414,11 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
       freshen();
     });
   };
-  let unread = unreadIn(doc.title);
+  let unread = unreadIn(doc.title, inboxName(doc)) ?? '';
   const retitled = (): void => {
     who();
-    const now = unreadIn(doc.title);
-    if (now === unread) return;
+    const now = unreadIn(doc.title, inboxName(doc));
+    if (now === null || now === unread) return;
     unread = now;
     freshen();
   };
