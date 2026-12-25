@@ -209,6 +209,11 @@ export class Inbox implements Pages, Asked {
     return this.all !== null;
   }
 
+  /** This one is among them. Null: that is not known. */
+  has(id: ThreadId): boolean | null {
+    return this.all && this.all.has(id);
+  }
+
   // ---- reading ----
 
   /**

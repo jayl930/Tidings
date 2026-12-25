@@ -76,18 +76,6 @@ export interface Profile {
   /** Before everything is left to come to rest: the user puts Gmail back where the rest can be had. */
   settle?(stack: Stack): void;
   /**
-   * The stack cannot look at a conversation by itself yet. What became of
-   * a change the inbox does not show (read, a star, a label), to a
-   * conversation that is no longer in the inbox, it has no way to find
-   * out: such a change may be given up although Gmail made it. So may any
-   * change when the inbox could not be read whole since (Refresh was not
-   * taken): looking at the conversation was the other way to find out.
-   * Both hold only where Gmail gave no sign of the change that the stack
-   * could see (Truth.signed). Interim: they go once the engine can look a
-   * conversation up by its id.
-   */
-  blind?: boolean;
-  /**
    * The commands the user was told could not be done, by their numbers,
    * where the stack has a screen that takes them out of the core and says
    * so (at least the last ones: asked after every step). Left out: they
@@ -161,8 +149,6 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    * and only what Gmail really did counts for it.
    */
   const moot = new Set<number>();
-  /** Commands Gmail was told since the whole inbox was last read. */
-  const unread = new Set<number>();
   /** Conversations opened behind our list that were unread as far as anyone could know. */
   const unreadAsKnown = new Set<ThreadId>();
 
@@ -173,8 +159,6 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   gmail.emit = (ev) => {
     const rows = ev.type === 'rows' || ev.type === 'page' || ev.type === 'news';
     trace.push(`    < ${rows ? `${ev.type} of ${ev.list}${ev.type === 'rows' && !ev.asked ? ' (not asked)' : ''}${ev.type === 'news' || ev.complete ? '' : ', not all'}: ${ev.rows.map((r) => r.id).join(' ')}` : JSON.stringify(ev)}`);
-    if (ev.type === 'told') unread.add(ev.cmd);
-    if (ev.type === 'rows' && ev.asked && ev.complete) unread.clear();
     // Reading an email is the user's own doing: what they had set about read or unread gives way to it.
     if (ev.type === 'opened' && ev.id !== null) {
       held.get(ev.id)?.delete('read');
@@ -230,11 +214,6 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
           if (f && !asAsked(c.op, f, gmail.category?.get(t))) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
         }
       } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.length)) {
-        // (No look could tell, where one of the conversations left the inbox meanwhile and nothing can look at it by itself: a change to several is given up whole.)
-        // (Interim, until the engine can look a conversation up by its id. Never where Gmail gave a sign of the change.)
-        const unseen = !!profile.blind && !gmail.signed?.(id);
-        if (unseen && unread.has(id)) continue;
-        if (unseen && aspect(c.op) !== 'place' && c.ids.some((t) => !gmail.box.get(t)?.inbox)) continue;
         // Nothing is on its way to take it back, so it stands as Gmail did it.
         throw new Error(`#${id} is ${c.state === 'failed' ? 'given up' : 'taken back'}, but Gmail did it`);
       }
@@ -409,7 +388,17 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     }
     if (k < 28) return act({ type: 'read', on: dice() < 0.5 });
     if (k < 32) return act({ type: 'star', on: dice() < 0.5 });
-    if (k < 41) return z();
+    if (k < 41) {
+      // Now and then only once Gmail's own Undo has gone, and now and then twice.
+      if (dice() < 0.3) pass(11_000 + int(4000));
+      z();
+      if (dice() < 0.4) {
+        check();
+        pass(one([0, 100, 700]));
+        z();
+      }
+      return;
+    }
     if (k < 56) {
       const by = one([1, 1, 1, -1, -1, 2, -3, 5]);
       say(`move ${by}`);
@@ -610,7 +599,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         expect(core.commands.get(d.cmd)?.mends, 'a change no key gave').toBe(true);
         continue;
       }
-      expect(d.op).toEqual(was.op);
+      // (Gmail's Move to Inbox is one button, wherever it brings the mail back from.)
+      expect(d.op.type === 'inbox' && was.op.type === 'inbox' ? was.op : d.op).toEqual(was.op);
       expect(d.ids.filter((id) => !was.ids.includes(id))).toEqual([]);
     }
     // The mailbox is what the keys and the world outside made of it, in the order they came.

@@ -19,6 +19,7 @@
  * - inbox.ts: what Gmail's lists of the inbox say;
  * - refresh.ts: one press of Gmail's Refresh;
  * - away.ts: Gmail sent somewhere behind our list, and back;
+ * - peek.ts: one conversation looked at there, found by its id;
  * - scan.ts: a read of the whole inbox, through its pages;
  * - answers.ts: what Gmail was told, and what it answers;
  * - act/: how a change to mail is made. The kinds of change are one table
@@ -35,11 +36,11 @@
  * - Gmail keeps the view it had on screen until the next one is in. A list
  *   is the one its address names only when it came on show under it.
  *
- * For now only the inbox is read. Looking a conversation up by its id comes
- * next: until then such a request is answered with no rows.
+ * Read are the inbox, and one conversation by its id. Any other list is
+ * answered with no rows.
  */
 import type { Port, PortEvent } from '../core/port';
-import { INBOX, type ListKey, type Op, type ThreadId } from '../core/types';
+import { BY_ID, INBOX, type ListKey, type Op, type ThreadId } from '../core/types';
 import { acting } from './act/act';
 import { Ticks } from './act/ticks';
 import { undoing, type Undo } from './act/undo';
@@ -53,6 +54,7 @@ import { Labels } from './labels';
 import { BACK_MS, OPEN_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { LabelMenu } from './menu';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
+import { looking, type Look } from './peek';
 import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
 import { longId } from './token';
@@ -80,7 +82,8 @@ type Job =
   | Scan
   | Act
   | Undo
-  /** A request this part cannot serve yet: its answer. */
+  | Look
+  /** A request nothing here can serve: its answer. */
   | { type: 'answer'; ev: PortEvent };
 
 export class GmailPort implements Port {
@@ -220,9 +223,9 @@ export class GmailPort implements Port {
     this.ticks = new Ticks(env, this.inbox, this.answers);
     this.menu = new LabelMenu(env, this.settle);
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
-    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, menu: this.menu };
-    this.scans = new Scans(loop, this.inbox, this.ticks);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
+    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu };
+    this.scans = new Scans(loop, this.inbox, this.ticks);
   }
 
   /** Begin to look at Gmail. */
@@ -361,8 +364,8 @@ export class GmailPort implements Port {
     return list.filter((id) => rows.has(id) && !this.inbox.isBehind(id));
   }
 
-  act(cmd: number, op: Op, list: readonly ThreadId[], _stamp: number): void {
-    this.take({ type: 'act', cmd, op, ids: [...list], sent: false, ticking: false });
+  act(cmd: number, op: Op, list: readonly ThreadId[], stamp: number): void {
+    this.take({ type: 'act', cmd, op, ids: [...list], stamp, sent: false, trip: null, ticking: false });
     this.limit(START_MS);
   }
 
@@ -371,8 +374,10 @@ export class GmailPort implements Port {
   }
 
   read(list: ListKey, stamp: number): void {
-    if (list !== INBOX) return this.take({ type: 'answer', ev: { type: 'rows', list, stamp, rows: [], complete: false, asked: true } });
-    this.take(this.scans.begin(stamp));
+    const [id, ...more] = list.startsWith(BY_ID) ? list.slice(BY_ID.length).split(',') : [];
+    if (list === INBOX) this.take(this.scans.begin(stamp));
+    else if (id && !more.length) this.take({ type: 'look', id, list, stamp, sent: false, trip: null });
+    else return this.take({ type: 'answer', ev: { type: 'rows', list, stamp, rows: [], complete: false, asked: true } });
     this.limit(START_MS);
   }
 
@@ -521,6 +526,7 @@ export class GmailPort implements Port {
     else if (job.type === 'read') this.scans.step(job, w);
     else if (job.type === 'act') acting(job, w, this.tools);
     else if (job.type === 'undo') undoing(job, w, this.tools);
+    else if (job.type === 'look') looking(job, w, this.tools);
     else this.over(job.ev);
   }
 

@@ -5,10 +5,10 @@
  * own rules on top (screenRules.ts). The user moves about, reads,
  * ticks rows, archives, deletes, marks read and unread, stars and unstars,
  * labels (one conversation, or all that are ticked; labels mostly with the
- * picker and its keys), takes it back with z, refreshes and wanders off in
- * Gmail, while mail comes in and changes elsewhere. (The changes the engine
- * does not make yet are left out.) Gmail's own label menu is in sight at no
- * moment of it.
+ * picker and its keys), takes it back with z (at once, or long after, once
+ * or twice), refreshes and wanders off in Gmail, while mail comes in and
+ * changes elsewhere. Gmail's own label menu is in sight at no moment of it,
+ * and neither is a conversation it was sent to behind our list.
  *
  * TIDINGS_PAGE_SEEDS=300 npx vitest run lib/fakepage runs more of them,
  * TIDINGS_FROM=301 the next ones. One run with its last steps:
@@ -36,9 +36,6 @@ const STEPS = 200;
 const TIMEOUT = 60_000 + SEEDS * 8_000;
 
 const AWAY = ['sent', 'search/in%3Asent', 'settings/general', 'label/A'];
-/** Gmail's address is the inbox's, or one of its emails': also no address at all. */
-const atInbox = (address: string): boolean => address === '' || address.startsWith('inbox');
-
 /** How often Gmail made a change to several conversations at once, in all the runs so far (counted at each rest). */
 let several = 0;
 /** How often Gmail put a label on or took one off, and how often the user went through the picker to the end, in all the runs so far. */
@@ -76,8 +73,6 @@ const page = (quirks: Quirks): Profile => ({
   // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
   acts: ['archive', 'trash', 'read', 'star', 'label'],
   ticksMany: true,
-  // And it cannot look at a conversation by itself yet.
-  blind: true,
   // The list is back 0.1-0.4s after Gmail's Back button.
   backMs: 450,
   // The user can press Gmail's Back on an email our screen shows (Gmail's reader is on screen for that email
@@ -185,14 +180,14 @@ const page = (quirks: Quirks): Profile => ({
       pw.screen?.update();
       return `the user ${pw.prefs.collapsed ? 'folds' : 'unfolds'} the panel`;
     }
-    const away = !atInbox(gmail.address);
+    // (Where our screen stands, Gmail is at its inbox for the user, wherever it is behind that.)
+    const away = !pw.engine.atHome();
     const to = away ? 'inbox' : AWAY[Math.floor(dice() * AWAY.length)]!;
     gmail.visit(to);
     return `the user goes to ${to} in Gmail`;
   },
   settle(w) {
-    const gmail = w.gmail as TestPage;
-    if (!atInbox(gmail.address)) gmail.visit('inbox');
+    if (!(w as PageWorld).engine.atHome()) (w.gmail as TestPage).visit('inbox');
   },
 });
 

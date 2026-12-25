@@ -20,7 +20,7 @@
  * - Told to archive the email in its reader, to delete it or to mark it
  *   unread, Gmail leaves the reader for its list by itself, 0.13s later.
  */
-import { verdict } from '../core/ops';
+import { aspect, verdict } from '../core/ops';
 import type { Op, ThreadId } from '../core/types';
 import { notice, undoLink, type Where } from './dom';
 import type { Drawn } from './inbox';
@@ -76,6 +76,8 @@ export class Answers {
   private link: HTMLElement | null = null;
   /** Gmail's Undo on show, when it is known whose it is. */
   private offer: Offer | null = null;
+  /** What Gmail was told about each conversation since a row last said how it is: the last change to where it is, to each of its labels, ... */
+  private last = new Map<ThreadId, Map<string, Told>>();
   /** Gmail is leaving its reader by itself, because of what it was told about the email in it. */
   private parting: { id: ThreadId; told: Told; late: boolean; stop(): void } | null = null;
 
@@ -100,6 +102,10 @@ export class Answers {
       this.loop.settle();
     });
     this.told.push(t);
+    for (const id of t.ids) {
+      if (!this.last.has(id)) this.last.set(id, new Map());
+      this.last.get(id)!.set(aspect(op), t);
+    }
     // Gmail's Undo is for the last thing it was told: the offer that was known is no longer one to press.
     this.offer = null;
     this.loop.over({ type: 'told', cmd });
@@ -119,6 +125,23 @@ export class Answers {
   /** Gmail has yet to answer a change: one to this conversation, where one is named. */
   pending(id?: ThreadId): boolean {
     return this.told.some((t) => id === undefined || t.ids.includes(id));
+  }
+
+  /** Gmail has yet to show that it made this one, and still has time for that. */
+  waits(t: Told): boolean {
+    return !t.said && this.told.includes(t);
+  }
+
+  /** Gmail left the email it was told to change by itself: it does so only when it took the press. */
+  took(t: Told): void {
+    if (!this.waits(t)) return;
+    t.said = true;
+    this.loop.say({ type: 'acked', cmd: t.cmd, undo: false });
+  }
+
+  /** What Gmail was told about this conversation since a row of it was last drawn: of all that is about one thing the last. Whether Gmail made it is known of those it answered (`said`). */
+  since(id: ThreadId): Told[] {
+    return [...(this.last.get(id)?.values() ?? [])];
   }
 
   /** A change of several was told, and Gmail has yet to show that it made it: the ticks it was told with stand. */
@@ -142,6 +165,7 @@ export class Answers {
       const t = this.unheard();
       if (link && t) {
         this.offer = { cmd: t.cmd, op: t.op, ids: t.ids, link };
+        t.said = true;
         this.forget(t);
         this.loop.say({ type: 'acked', cmd: t.cmd, undo: true });
       }
@@ -164,6 +188,7 @@ export class Answers {
    * they show of the changes Gmail was told of.
    */
   witness({ news, gone }: Drawn): void {
+    for (const r of news) this.last.delete(r.id);
     for (const t of this.told) {
       if (t.said) continue;
       for (const r of news) if (t.ids.includes(r.id) && verdict(t.op, r.facts) === true) t.seen.add(r.id);
@@ -214,11 +239,8 @@ export class Answers {
     p.stop();
     this.parting = null;
     if (!left) return false;
-    // Gmail leaves the email by itself only when it took the press. (Somewhere else altogether: that was the user.)
-    if (w.at !== 'away' && !p.told.said && this.told.includes(p.told)) {
-      p.told.said = true;
-      this.loop.say({ type: 'acked', cmd: p.told.cmd, undo: false });
-    }
+    // (Somewhere else altogether: that was the user.)
+    if (w.at !== 'away') this.took(p.told);
     if (this.loop.shown() !== p.id) return false;
     // Back on the list, sooner or later: its kept rows will be behind.
     this.loop.freshen();

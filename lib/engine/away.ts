@@ -209,7 +209,7 @@ export class Away {
     const { env } = this.loop;
     if (!way.over) {
       if (!way.stay) return;
-      if (way.left || way.late || !way.stay.while() || (waited && env.now() - way.stay.since >= ANSWER_MS)) return this.back(way);
+      if (!way.stay.while() || way.left || way.late || (waited && env.now() - way.stay.since >= ANSWER_MS)) return this.back(way);
       this.peek ??= env.after(PEEK_MS, () => {
         this.peek = null;
         this.loop.settle();

@@ -18,6 +18,7 @@
  * And Gmail's own buttons, which the engine presses (lib/engine/press.ts):
  * finding them is reading too.
  */
+import { CATEGORIES } from '../core/ops';
 import type { Facts, ThreadId } from '../core/types';
 
 /** A conversation's row in a list of Gmail's, as it was read. */
@@ -231,8 +232,11 @@ export function listButton(view: HTMLElement, act: ButtonAct): HTMLElement | nul
   return found.length === 1 ? found[0]! : null;
 }
 
+/** What a button of the reader's toolbar does to the email that is up. ('inbox' is its Move to Inbox: under '#all/<id>' it is always there, under '#inbox/<id>' never.) */
+export type ReaderAct = Exclude<ButtonAct, 'read'> | 'inbox';
+
 /** The numbers Gmail gives the buttons of its reader's toolbar. */
-const READER_ACT: Partial<Record<ButtonAct, string>> = { archive: '7', trash: '10', unread: '2' };
+const READER_ACT: Record<ReaderAct, string> = { archive: '7', trash: '10', unread: '2', inbox: '8' };
 
 /**
  * The button for `act` in the toolbar of Gmail's reader. That toolbar is
@@ -242,10 +246,8 @@ const READER_ACT: Partial<Record<ButtonAct, string>> = { archive: '7', trash: '1
  * None when there is no such button on show, or more than one. (An email
  * that is up has no "Mark as read": Gmail marks it by itself.)
  */
-export function readerButton(doc: Document, act: ButtonAct): HTMLElement | null {
-  const n = READER_ACT[act];
-  if (!n) return null;
-  const found = [...doc.querySelectorAll<HTMLElement>(`div.aeH div[gh="mtb"] div.T-I[act="${n}"]`)].filter((b) => {
+export function readerButton(doc: Document, act: ReaderAct): HTMLElement | null {
+  const found = [...doc.querySelectorAll<HTMLElement>(`div.aeH div[gh="mtb"] div.T-I[act="${READER_ACT[act]}"]`)].filter((b) => {
     for (let el: HTMLElement | null = b; el && !el.classList.contains('aeH'); el = el.parentElement) if (el.style.display === 'none') return false;
     return true;
   });
@@ -283,8 +285,29 @@ export function readerLabels(doc: Document): HTMLElement | null {
   return bar && labelsIn(bar, bar);
 }
 
+/** The subject of the email that is up in this view. */
+export const subjectIn = (view: HTMLElement): string => text(view.querySelector('h2.hP'));
+
 /** The email Gmail's reader has up in this view, whatever the address says. */
 export const emailIn = (view: HTMLElement): ThreadId | null => view.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') || null;
+
+/**
+ * What the head of an email says of its conversation, in the chips beside
+ * the subject (div.hN, the whole name in data-name): where it is, and which
+ * labels it has. One that is in neither the inbox nor Trash (archived) has
+ * no chip that says so. Under '#all/<id>' the chips are all that tells where
+ * it is: the buttons are the same wherever that is (live, 2026-12-23). None
+ * while no email is up in this view.
+ */
+export function headOf(view: HTMLElement): Pick<Facts, 'inbox' | 'trash' | 'labels'> | null {
+  const head = view.querySelector('h2.hP[data-thread-perm-id]')?.parentElement;
+  if (!head) return null;
+  const doc = view.ownerDocument;
+  const names = [...head.querySelectorAll('.hN[data-name]')].map((c) => c.getAttribute('data-name')!.trim());
+  const has = (folder: string): boolean => names.includes(folder) || names.includes(folderName(doc, folder) ?? folder);
+  const system = systemNames(doc);
+  return { inbox: has('Inbox'), trash: has('Trash'), labels: [...new Set(names)].filter((n) => n && !system.has(n) && !CATEGORIES.has(n)) };
+}
 
 /** Gmail's menus with a filter box: the label menu, and Move to's. They come right under body, and are kept there. */
 export const LABEL_MENU = 'body > div.J-M[role="menu"]:has(input.bqf)';
@@ -361,12 +384,15 @@ const FOLDERS: Record<string, string> = { Inbox: 'inbox', Starred: 'starred', Im
  */
 export function systemNames(doc: Document): Set<string> {
   const out = new Set(Object.keys(FOLDERS));
-  for (const h of Object.values(FOLDERS)) {
-    const name = doc.querySelector(`a.J-Ke[href$="#${h}"]`)?.textContent?.trim();
+  for (const folder of Object.keys(FOLDERS)) {
+    const name = folderName(doc, folder);
     if (name) out.add(name);
   }
   return out;
 }
+
+/** One of them in the page's language. None where the sidebar has no link to it. */
+const folderName = (doc: Document, folder: string): string | null => doc.querySelector(`a.J-Ke[href$="#${FOLDERS[folder]}"]`)?.textContent?.trim() || null;
 
 const text = (el: Element | null | undefined): string => (el?.textContent ?? '').trim();
 

@@ -340,7 +340,7 @@ describe('a label is put on and taken off', () => {
         loop: { env: { doc: s.doc, now: () => 0 }, limit: () => {}, late: () => false, over: (ev: PortEvent) => did.push(ev.type) },
         menu: { taken: () => false, up: () => null, open: () => (did.push('opens the menu'), null), close: () => {} },
       } as unknown as Tools;
-      labelReader({ type: 'act', cmd: 1, op: label('A'), ids: [id], sent: false, ticking: false }, view, changeOf(label('A'))!, tools);
+      labelReader({ type: 'act', cmd: 1, op: label('A'), ids: [id], stamp: 0, sent: false, trip: null, ticking: false }, view, changeOf(label('A'))!, tools);
       expect(did).toEqual([become]);
     }
     s.dispose();
