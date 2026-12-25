@@ -4,13 +4,15 @@
  * it, and so does the new one, in the same words.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { bundlesOf } from '../core/panel';
+import { Core } from '../core/core';
+import { bundlesOf, DEFAULT_PANEL } from '../core/panel';
 import { INBOX, type Facts } from '../core/types';
 import { groupRows, type RowData } from '../bundles/group';
 import { DEFAULT_SETTINGS } from '../bundles/group';
-import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { ACCOUNT, appWorld, TestKept, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { NOTE_MS, noteKey } from './inboxNote';
+import { InboxNote, NOTE_MS, noteKey } from './inboxNote';
 
 let world: AppWorld | null = null;
 afterEach(() => {
@@ -62,14 +64,19 @@ describe('the note of the inbox', () => {
     expect(writes()).toBe(0);
   });
 
-  it('is not written of a part of the inbox: an email that is opened while the pages are read ends the reading', () => {
-    const { w, writes } = start([m(6, ['Work']), m(5), m(4), m(3), m(2), m(1)], { page: 2 });
-    while (w.app.core.rows(INBOX).length < 4) w.sched.advance(10);
-    w.app.core.open('thread-f:6');
-    w.sched.advance(20_000);
-    expect([w.app.core.rows(INBOX).length < 6, writes()]).toEqual([true, 0]);
-    w.app.core.close();
-    w.sched.advance(30_000);
-    expect([w.app.core.rows(INBOX).length, writes()]).toEqual([6, 1]);
+  it('is not written of a part of the inbox: a read that was cut short for an email tells of no more than it saw', () => {
+    const sched = new Sched();
+    const core = new Core(() => DEFAULT_PANEL);
+    const kept = new TestKept(sched);
+    const note = new InboxNote({ after: (ms, fn) => (sched.after(ms, fn), () => {}) }, core, kept, () => 5);
+    note.use(ACCOUNT);
+    const all = [m(3, ['Work']), m(2), m(1)];
+    core.loaded(INBOX, core.mail.tick(), all.slice(0, 2), false, true);
+    sched.advance(NOTE_MS * 5);
+    expect(kept.written).toEqual([]);
+    core.loaded(INBOX, core.mail.tick(), all, true, true);
+    sched.advance(NOTE_MS * 5);
+    expect((kept.get(noteKey(ACCOUNT)) as { rows: unknown[] }).rows).toHaveLength(3);
+    note.stop();
   });
 });

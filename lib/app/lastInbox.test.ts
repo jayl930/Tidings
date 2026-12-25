@@ -9,7 +9,7 @@ import type { Facts, ThreadId } from '../core/types';
 import { HOST_ID, PANEL_ID } from '../engine/column';
 import { SAYS } from '../engine/noRows';
 import { ACCOUNT } from '../fakepage/world';
-import { switchWorld, type SwitchWorld } from '../fakepage/switchWorld';
+import { SECOND_MS, switchWorld, type SwitchWorld } from '../fakepage/switchWorld';
 import { ROW } from '../screen/list';
 import { mail } from '../sim/world';
 import { asNoted, noteKey } from './inboxNote';
@@ -49,8 +49,10 @@ function next(now = MAILS, noted?: (kept: SwitchWorld['kept']) => void): { befor
   before.sched.advance(20_000);
   before.dispose();
   noted?.(before.kept);
-  // (Gmail's top bar, which says whose mail it is, is there before its list.)
-  return { before, w: switchWorld(now, { page: 3, beside: before, first: (gmail) => gmail.signIn(ACCOUNT) }) };
+  // (Gmail's top bar, which says whose mail it is, is there a while before its list, and after our script.)
+  const w = switchWorld(now, { page: 3, beside: before, firstList: 1500 });
+  w.sched.after(SECOND_MS + 300, () => w.gmail.signIn(ACCOUNT));
+  return { before, w };
 }
 
 describe('the panel at the start of a tab', () => {
