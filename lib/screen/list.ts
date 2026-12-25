@@ -25,6 +25,10 @@
  *   take another shape in the same step and glide to their new places with
  *   the page (lib/engine/glide.ts). Anything else that changes our list
  *   just shows, and ends a motion that is under way.
+ * - Our list scrolls for the cursor: after a key that goes from row to row as
+ *   Gmail's own does (lib/engine/listScroll.ts), after anything else no
+ *   further than it takes. On the way to the next email the cursor is shown
+ *   gliding to its new row (lib/engine/cursorGlide.ts).
  * - In Home the rows stand in cards, as the core cuts them. The cards are
  *   drawn behind the rows (lib/engine/cards.ts) and move with them.
  * - A row that is still to come in cannot be seen, so a click where it
@@ -34,12 +38,15 @@ import type { Core } from '../core/core';
 import { HOME, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
 import { CardLayer } from '../engine/cards';
+import { CursorGlide } from '../engine/cursorGlide';
+import type { Env } from '../engine/env';
 import { FOLD } from '../engine/glide';
+import { ListScroll } from '../engine/listScroll';
 import { hideChip, keepChips } from '../engine/look';
 import { sameCards, spotsOf, type Cards } from '../engine/places';
 import { maySlide, Slides, type Moving } from '../engine/slides';
 import { inSight, reckon, Turns, type Going } from './clear';
-import { leftOrBack, Motion, shown, type Clock } from './motion';
+import { leftOrBack, Motion, shown } from './motion';
 import type { Stood } from './stage';
 
 /** Where Gmail's own rows come from: the engine. */
@@ -82,11 +89,15 @@ export class List {
   /** The rows that are leaving: ours no more, on the page for as long as they show. `card`: the one the row leaves. */
   private leaving = new Map<ThreadId, { el: HTMLElement; card?: string }>();
   private turns: Turns;
+  /** The keys are taking the cursor to another row right now (see `step`), and it is shown gliding there. */
+  private stepping: { glides: boolean } | null = null;
+  private scroll: ListScroll | null = null;
+  private glide: CursorGlide | null = null;
 
   constructor(
     private core: Core,
     private source: RowSource,
-    private clock: Clock,
+    private clock: Pick<Env, 'now' | 'after' | 'frame'>,
   ) {
     this.turns = new Turns(core, clock);
     this.motion = new Motion(clock, () => {
@@ -103,9 +114,13 @@ export class List {
     this.unhook?.();
     this.still();
     this.cards?.stop();
+    this.scroll?.stop();
+    this.glide?.stop();
     this.ids = [];
     this.slides = new Slides(frame);
     this.cards = new CardLayer(frame);
+    this.scroll = new ListScroll(frame, this.clock);
+    this.glide = new CursorGlide(frame, this.clock);
     this.frame = frame;
     this.body = body;
     const rowAt = (e: Event): ThreadId | null => (e.target as Element | null)?.closest?.(`[${ROW}]`)?.getAttribute(ROW) ?? null;
@@ -152,6 +167,16 @@ export class List {
     if (was) showButtons(was, false);
     if (is) showButtons(is, true);
     this.under = id;
+  }
+
+  /** The user goes from row to row by the keys: `go` moves the cursor. `glides`: it is shown gliding to its new row. */
+  step(go: () => void, glides: boolean): void {
+    this.stepping = { glides };
+    try {
+      go();
+    } finally {
+      this.stepping = null;
+    }
   }
 
   /** The screen went on to another bundle by itself, and its rows have not come in yet. */
@@ -297,10 +322,17 @@ export class List {
       this.motion.change({ before: spotsOf(ids, cut, from.high), after: spotsOf(ids, cut, now.high), high: now.high, sight: now.sight, was: from.scroll, scroll: now.scroll, how: FOLD });
     } else if (from) this.still();
     // The cursor's row is brought into sight when the cursor moved.
+    if (!flat) this.scroll?.stop();
     if (v.cursor !== this.cursor) {
+      const [from, row] = [this.cursor, v.cursor].map((id) => (id === null ? undefined : this.entries.get(id)?.el));
       this.cursor = v.cursor;
-      const row = v.cursor === null ? undefined : this.entries.get(v.cursor)?.el;
-      if (row) reveal(frame, row, true);
+      if (from && row && this.stepping?.glides) this.glide?.go(from, row);
+      else this.glide?.leave();
+      if (row && this.stepping) this.scroll?.follow(row);
+      else if (row) {
+        this.scroll?.stop();
+        reveal(frame, row, true);
+      }
     }
     if (stood && turn && !moves) this.comeIn({ out, into: ids, whole: turn.whole, high: stood.high, sight: stood.sight, was: stood.scroll, scroll: frame.scroller.scrollTop });
     // (Also when nothing left or came back: a row in motion may have been drawn anew.)
@@ -346,8 +378,12 @@ export class List {
     this.still();
     this.turns.shows();
     this.cards?.stop();
+    this.scroll?.stop();
+    this.glide?.stop();
     this.cards = null;
     this.slides = null;
+    this.scroll = null;
+    this.glide = null;
     for (const e of this.entries.values()) e.el.remove();
     this.entries.clear();
     this.ids = [];

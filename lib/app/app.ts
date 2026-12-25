@@ -47,6 +47,7 @@ import { List } from '../screen/list';
 import { MorePlace } from '../screen/more';
 import { Notice } from '../screen/notice';
 import { Picker } from '../screen/picker';
+import { Reading } from '../screen/reading';
 import { Stage } from '../screen/stage';
 import { HomeSearch, isBareInbox } from './homeSearch';
 import type { Change } from './item';
@@ -240,6 +241,14 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane, width: () => setup.prefs().width, fold: (beside) => fold.stand(beside) },
     byHand,
   );
+  /** From one email to the next, and through the one that is up. */
+  const steps = new Reading(env, core, list, {
+    showing: () => engine.showing(),
+    moving: () => engine.moving,
+    beside: () => stageOf(doc) === 'read-split',
+    // (Whoever knows of a reply that Gmail has not saved yet answers here.)
+    mayLeave: () => true,
+  });
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
   const theirs = new Theirs(env);
@@ -253,6 +262,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // (The row the user is on stays where it stands when the rows change their shape.)
     const at = core.view.open ?? core.view.cursor;
     const mode = stage.update(at === null ? null : list.rowOf(at));
+    steps.look();
     // (Another app of Gmail's has the page: nothing of ours stands over that either.)
     if (mode === null) close();
     const places = stage.places;
@@ -320,6 +330,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     pin: () => around.pin(core.view.key),
     label: () => picker.open(),
     unseen: () => list.unseen,
+    reading: steps,
     // (Gmail goes there too, by the key itself, where its keys are turned on. It is a step of the tab's history all the same.)
     inbox: () => {
       if (!engine.atHome()) env.go('inbox', true);
@@ -361,6 +372,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       engine.onLook = null;
       for (const s of stops.splice(0)) s();
       picker.stop();
+      steps.stop();
       list.stop();
       width.stop();
       around.stop();
