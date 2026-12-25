@@ -39,7 +39,8 @@ describe('an email on show', () => {
   });
 
   it('is opened again when the address names it, by its long id or its short one', () => {
-    for (const hash of ['inbox/' + longId(A), 'inbox/' + SHORT, `#inbox/${longId(A)}?compose=new`]) {
+    // (Mail that is not in the inbox stands under '#all/<id>'.)
+    for (const hash of ['inbox/' + longId(A), 'inbox/' + SHORT, `#inbox/${longId(A)}?compose=new`, 'all/' + longId(A)]) {
       const g = at(hash);
       g.visits.seen(reader(A), A);
       expect(g.visits.passing(reader(A)), hash).toBe(false);
@@ -66,13 +67,16 @@ describe('an address that names an email Gmail does not show', () => {
     expect([g.visits.coming(NONE, true), g.waiting(), g.due.length]).toEqual(['yes', [COME_MS], 3]);
     g.due[2]!.fn();
     expect([g.looks, g.visits.coming(NONE, true)]).toEqual([1, 'never']);
+    // Mail that is not in the inbox has an address too.
+    g.hash = 'all/three';
+    expect(g.visits.coming(NONE, true)).toBe('yes');
   });
 
   it('is none once the email is up, nor is the address of a list', () => {
     const g = at('inbox/' + longId(A));
     g.visits.coming(NONE, true);
     expect([g.visits.coming(reader(A), true), g.waiting()]).toEqual(['no', []]);
-    for (const hash of ['inbox', '', 'inbox/p2', 'sent']) {
+    for (const hash of ['inbox', '', 'inbox/p2', 'sent', 'all']) {
       g.hash = hash;
       expect(g.visits.coming(NONE, true), hash).toBe('no');
     }

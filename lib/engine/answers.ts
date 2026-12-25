@@ -20,6 +20,16 @@
  *   offers no Undo.
  * - Told to archive the email in its reader, to delete it or to mark it
  *   unread, Gmail leaves the reader for its list by itself, 0.13s later.
+ *
+ * A change Gmail makes without a notice holds the next one back for all of
+ * HEARD_MS, also where its row has shown long since that it was made. Why
+ * that sign does not end the wait: the row mostly shows a change before its
+ * notice comes, so at that moment the notice is on its way more often than
+ * not. Were the next change told then, the first one's Undo would come while
+ * only the second waits for one, and be taken for its Undo: z would take
+ * back other mail than it says. Nothing in the notice tells the two apart
+ * (its words are in the page's language), and how late a notice can come at
+ * most was not measured, so no shorter time after the sign is safe either.
  */
 import { aspect, verdict } from '../core/ops';
 import type { Op, ThreadId } from '../core/types';
