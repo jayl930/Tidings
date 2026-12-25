@@ -1090,18 +1090,24 @@ describe('opened behind our list', () => {
       w.core.actOn(['t3'], ARCHIVE);
       w.core.actOn(['t5'], ARCHIVE);
       w.sched.drain();
-      // Gmail drops the first change without a word, and both have to be looked at once the inbox was read.
+      // Gmail drops the first change without a word, and says nothing of the second one either.
       w.gmail.habits.lost = 1;
       const one = w.core.actOn(['t3'], LABEL)!;
       until(w, () => one.told);
       w.gmail.habits.lost = 0;
       const two = w.core.actOn(['t5'], LABEL)!;
-      // The first one is told again, and before the other is looked at the user reads an email.
+      until(w, () => two.told);
+      // The user reads an email until Gmail's time for both is up. After that the inbox is read, and they are looked at one by one.
+      const reads = (): void => {
+        w.core.open('t1');
+        w.sched.advance(10_000);
+        expect([one.state, two.state], `seed ${seed}`).toEqual(['checking', 'checking']);
+        w.core.close();
+      };
+      reads();
+      // The first one is told again, and before the other is looked at the user reads once more.
       until(w, () => one.tries === 2 && one.told);
-      w.core.open('t1');
-      w.sched.advance(10_000);
-      expect([one.state, two.state], `seed ${seed}`).toEqual(['checking', 'checking']);
-      w.core.close();
+      reads();
       w.sched.drain();
       expect([one.state, one.tries, two.state, w.core.failures()], `seed ${seed}`).toEqual(['done', 2, 'done', []]);
       expect(['t3', 't5'].map((id) => w.gmail.box.get(id)!.labels.includes('B')), `seed ${seed}`).toEqual([true, true]);
