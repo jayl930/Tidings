@@ -320,3 +320,93 @@ describe('a label Gmail does not take', () => {
     }
   }, 30_000);
 });
+
+describe('Gmail is told of a label at once, and once. Its menu comes back by itself after the first time it was closed, and that is no hindrance', () => {
+  const BETA = ['l', 'b', 'e', 'Enter'];
+  const ALPHA = ['l', 'a', 'l', 'p', 'Enter'];
+  /** The user picks a label, `gap` ms from key to key. How often Gmail's Labels button was pressed for all of it, and what Gmail was told: within 150 ms of the Enter, or it says how late. */
+  const picked = (u: ReturnType<typeof user>, gap: number, ...keys: string[]) => {
+    let presses = 0;
+    const press = (e: Event): void => void ((e.target as Element).closest('.mw') && presses++);
+    u.doc.addEventListener('mousedown', press, true);
+    const had = u.did().length;
+    u.keys(gap, ...keys.slice(0, -1));
+    u.keys(0, keys.at(-1)!);
+    let ms = 0;
+    for (; u.did().length === had && ms < 5_000; ms += 5) u.pass(5);
+    u.pass(1_000);
+    u.doc.removeEventListener('mousedown', press, true);
+    return [ms <= 150 ? 'at once' : `after ${ms}ms`, presses, ...u.did().slice(had)];
+  };
+  /** This email comes up, and the user has seen it for a moment. */
+  const comesUp = (u: ReturnType<typeof user>, n: number): void => {
+    for (let ms = 0; u.w.app.runner.showing() !== t(n) && ms < 5_000; ms += 5) u.pass(5);
+    u.pass(200);
+  };
+  /** Every scene at several paces, and with Gmail quicker and slower over its menu. */
+  const each = (paces: number[], scene: (u: ReturnType<typeof user>, gap: number, at: string) => void): void => {
+    for (const gap of paces) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const u = user(MAIL(), { seed });
+        // (Its notice comes as soon as on real Gmail. The next change waits for that one: answers.ts.)
+        u.w.gmail.noticeMs = [130, 400];
+        scene(u, gap, `${gap}ms from key to key, seed ${seed}`);
+        u.keys(50, 'Escape', 'Escape');
+        u.rest();
+        expect(u.told()).toEqual([]);
+        u.clean();
+      }
+    }
+  };
+
+  it('the first label after a load, in the list, and the one after it on other mail', () => {
+    each([60, 120, 300], (u, gap, at) => {
+      u.keys(50, 'j', 'j');
+      // (One press to read the labels as the picker opens, one for the label.)
+      expect([at, picked(u, gap, ...BETA)]).toEqual([at, ['at once', 2, '+Beta 3']]);
+      u.keys(gap, 'Escape', 'j');
+      expect([at, picked(u, gap, ...ALPHA)]).toEqual([at, ['at once', 2, '+Alpha 2']]);
+    });
+  }, 30_000);
+
+  it('the first label in an email just opened, and the first in the next email', () => {
+    each([60, 120, 300], (u, gap, at) => {
+      u.keys(50, 'j', 'j', 'Enter');
+      comesUp(u, 3);
+      expect([at, picked(u, gap, ...BETA)]).toEqual([at, ['at once', 2, '+Beta 3']]);
+      u.keys(gap, 'Escape', 'j');
+      comesUp(u, 2);
+      expect([at, u.w.gmail.opened, picked(u, gap, ...ALPHA)]).toEqual([at, t(2), ['at once', 2, '+Alpha 2']]);
+    });
+  }, 30_000);
+
+  it.each([false, true])('two labels one after the other on the same mail, in one picker (on the email being read: %s)', (reading) => {
+    each([60, 300], (u, gap, at) => {
+      u.keys(50, 'j', 'j');
+      if (reading) {
+        u.keys(50, 'Enter');
+        comesUp(u, 3);
+      }
+      expect([at, picked(u, gap, ...BETA)]).toEqual([at, ['at once', 2, '+Beta 3']]);
+      expect([at, picked(u, gap, ...ALPHA.slice(1))]).toEqual([at, ['at once', 1, '+Alpha 3']]);
+    });
+  }, 30_000);
+
+  it('l, Esc, l, Enter: the first label there is', () => {
+    each([60, 120, 300], (u, gap, at) => {
+      u.keys(50, 'j', 'j');
+      u.keys(gap, 'l', 'Escape');
+      const [when, presses, ...did] = picked(u, gap, 'l', 'Enter');
+      expect([at, when, Number(presses) <= 2, did]).toEqual([at, 'at once', true, ['+Alpha 3']]);
+    });
+  }, 30_000);
+
+  it('a label right after e of other mail: the row below has it', () => {
+    each([120, 300], (u, gap, at) => {
+      u.keys(gap, 'j', 'e');
+      const had = u.did().length;
+      const [when, presses, ...did] = picked(u, gap, ...BETA);
+      expect([at, when, presses, [...u.did().slice(0, had), ...did]]).toEqual([at, 'at once', 2, ['archive 4', '+Beta 3']]);
+    });
+  }, 30_000);
+});
