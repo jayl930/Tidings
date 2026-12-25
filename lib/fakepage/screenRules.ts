@@ -10,7 +10,8 @@
  *   user went to since the reader came up; or as Gmail's own: with
  *   something else than its inbox on show, or while its page is not as
  *   the engine knows it, or the inbox is empty. Gmail's list of the inbox
- *   is never in sight otherwise.
+ *   is never in sight otherwise, nor with mail in it that was taken out of
+ *   the inbox.
  * - With nothing under way, the email being read is in sight, and so is
  *   one the user went to in Gmail's own way that is not in the inbox.
  * - Our list stands beside something only in Gmail's split layout: beside
@@ -219,6 +220,7 @@ export function screenSight(w: PageWorld): void {
   if (stage === 'native') {
     const list = gmail.onShow === 'home' || gmail.onShow === 'aside';
     if (list && !engine.broken && something(w)) fail("Gmail's own list of the inbox is in sight");
+    if (list && !engine.broken && engine.listed()) fail("Gmail's own list is in sight with mail in it, and nothing is left in the inbox");
   }
   // How it is laid out.
   const beside = stage === 'list-split' || stage === 'read-split';

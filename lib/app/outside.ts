@@ -1,9 +1,9 @@
 /**
  * What the app is told of the world around Gmail's page (app.ts says what
  * for), in Gmail's tab: the tab coming to be looked at again or going out
- * of sight, and the network coming back. Handed the tab's window, as the engine's own door
- * is (lib/engine/browser.ts), and the call that opens our options page:
- * that is the extension's to do.
+ * of sight, and the network coming back. Handed the tab's window, as the
+ * engine's own door is (lib/engine/browser.ts), and the call that opens our
+ * options page: that is the extension's to do.
  */
 import type { Outside } from './app';
 
