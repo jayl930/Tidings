@@ -156,7 +156,9 @@ export class FakeGmail implements Port, Truth {
   private redo = false;
   /** Changes that could not be made in the reader: the row in the list is next (the engine's habit). */
   private inRow = new Set<number>();
-  /** A read is with Gmail: this ends it before it is done. */
+  /** The change that is told right now goes by way of a search, and whether that had all of its mail. */
+  private found: { all: boolean } | null = null;
+  /** A read is with Gmail, or a change by way of a search: this ends it before it is done. */
   private cutShort: (() => void) | null = null;
 
   /**
@@ -182,7 +184,8 @@ export class FakeGmail implements Port, Truth {
     return ids.filter((id) => this.home?.rows.some((r) => r.id === id));
   }
 
-  act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number): void {
+  act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number, among?: ListKey): void {
+    if (among !== undefined) return this.gather(cmd, op, ids, among);
     this.begin();
     const near = () => this.near(ids, op) && !(this.opened !== null && this.inRow.has(cmd));
     const byRow = near() || this.kept(ids).length === ids.length;
@@ -200,6 +203,38 @@ export class FakeGmail implements Port, Truth {
       }
       this.tell(cmd, op, ids, !byRow);
     });
+  }
+
+  /**
+   * Several are changed in the list of a search that has them together
+   * (lib/engine/act/gather.ts): those of them that are on its first page.
+   * Now and then nothing comes of it. Hurried, it is given up as long as
+   * Gmail was not told.
+   */
+  private gather(cmd: number, op: Op, ids: readonly ThreadId[], among: ListKey): void {
+    this.begin();
+    if (this.near(ids, op) || this.kept(ids).length === ids.length) throw new Error('a search was to be made for what is at hand');
+    let over = false;
+    const end = (say: () => void) => (): void => {
+      if (over) return;
+      over = true;
+      this.cutShort = null;
+      this.free();
+      say();
+    };
+    const whole = (): void => {
+      if (this.opened !== null) this.leave(false);
+      const there = this.chance(this.habits.refused) ? [] : this.finds(among).flatMap((f) => (ids.includes(f.id) ? [f.id] : []));
+      if (!there.length) return this.emit({ type: 'refused', cmd, among: true });
+      this.found = { all: there.length === ids.length };
+      this.tell(cmd, op, there, false);
+      this.found = null;
+    };
+    this.sched.after(Math.max(0, this.heard - this.sched.now) + this.between(1300, 2400), end(whole));
+    this.cutShort = () => {
+      this.cutShort = null;
+      this.sched.after(this.between(0, 120), end(() => this.emit({ type: 'refused', cmd, held: true })));
+    };
   }
 
   /** Gmail opens the conversation behind our list: that shows where it is and which labels it has. And Gmail marks it as read: at once, or never. `stays`: it stays up until Gmail has. */
@@ -235,15 +270,15 @@ export class FakeGmail implements Port, Truth {
     const missing = ids.some((id) => !this.box.has(id) || (!byId && op.type !== 'inbox' && !this.box.get(id)!.inbox && this.chance(0.5)));
     if (missing || this.chance(this.habits.refused)) {
       // A star in the reader is a matter of a key and a click that may do nothing: its row in the list has a way of its own.
-      if (missing || byId || op.type !== 'star' || this.opened === null) return this.emit({ type: 'refused', cmd });
+      if (missing || byId || op.type !== 'star' || this.opened === null) return this.emit({ type: 'refused', cmd, ...(this.found && { among: true }) });
       this.inRow.add(cmd);
       return this.emit({ type: 'refused', cmd, row: true });
     }
     // (Opened by its id a conversation has Archive, Delete, Mark as unread and Move to Inbox wherever it is: only the label menu and the star say there that nothing is to be done. Live 2026-12-23.)
     const always = byId && op.type !== 'label' && op.type !== 'star';
-    if (ids.some((id) => isNoop(op, this.box.get(id)!)) && this.chance(this.habits.noButton) && !always) return this.emit({ type: 'refused', cmd });
+    if (ids.some((id) => isNoop(op, this.box.get(id)!)) && this.chance(this.habits.noButton) && !always) return this.emit({ type: 'refused', cmd, ...(this.found && { among: true }) });
     if (this.chance(this.habits.lost)) {
-      this.emit({ type: 'told', cmd });
+      this.emit({ type: 'told', cmd, ...(this.found?.all === false && { ids: [...ids] }) });
       this.heard = this.sched.now + PATIENCE;
       return this.answer(PATIENCE, { type: 'silent', cmd });
     }
@@ -624,7 +659,7 @@ export class FakeGmail implements Port, Truth {
     this.last = undo && !quiet ? { cmd, op, ids: [...ids], at: this.sched.now, from: this.sched.now + notice } : null;
     for (const id of changed) if (this.chance(this.habits.keptRow)) this.home?.kept.add(id);
     // 'told' comes before anything that shows what the change did.
-    this.emit({ type: 'told', cmd });
+    this.emit({ type: 'told', cmd, ...(this.found?.all === false && { ids: [...ids] }) });
     if (leaves) this.leave(false);
     if (silent) this.answer(PATIENCE, { type: 'silent', cmd });
     else this.answer(notice, { type: 'acked', cmd, undo: undo && !quiet });

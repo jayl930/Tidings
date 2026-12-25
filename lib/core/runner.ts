@@ -20,6 +20,10 @@
  * That for "View all" (allMail.ts) is one the user waits for: it goes as
  * soon as all they did is with Gmail and no email is up, before any look or
  * read that nobody asked for, and has one of those cut short.
+ * Many conversations of a bundle that are on further pages go in one go by
+ * way of a search, where there is one that has them together (gather.ts):
+ * two seconds or so, and an email the user asks for meanwhile has it cut
+ * short, as long as Gmail was not told.
  * One look is made under an email: at that email itself, where Gmail did
  * not take a label for it. Its head says which labels it has, and nothing
  * is loaded for that. So the label goes once more, or is given up and said
@@ -61,6 +65,7 @@
  */
 import type { Asking } from './allMail';
 import type { Core } from './core';
+import { canGather, FROM, GATHERS, searchFor } from './gather';
 import { isSearch } from './home';
 import type { Port, PortEvent } from './port';
 import { byId, HOME, INBOX, type Command, type ListKey, type ThreadId } from './types';
@@ -102,6 +107,12 @@ export class Runner {
   private byId = new Set<number>();
   /** Commands Gmail's reader was tried for and could not do: they wait for the row in the list. */
   private inRow = new Set<number>();
+  /** Many conversations are changed by way of a search that has them together (gather.ts). */
+  gathers = GATHERS;
+  /** Such a change is with Gmail, and whether it was hurried since. */
+  private gathering: { hurried: boolean } | null = null;
+  /** Commands nothing came of that way for: they go the others. */
+  private apart = new Set<number>();
   /** Commands Gmail was told and is taking its time over: nothing waits for its word on these any more. */
   private slow = new Set<number>();
   /** Bundles are being switched off: see `finish`. */
@@ -289,12 +300,14 @@ export class Runner {
       case 'told':
         if (c.state !== 'running') return;
         this.busy = false;
+        this.gathering = null;
         // (That it was slow over it the time before says nothing of this time.)
         this.slow.delete(c.id);
-        return this.core.update(() => cs.told(c));
+        return this.core.update(() => cs.told(c, ev.ids));
       case 'refused':
         if (c.state !== 'running') return;
         this.busy = false;
+        this.gathering = null;
         if (this.viaUndo) {
           // Gmail's Undo is not surely for that command any more: the opposite change goes by id. (Where there is no
           // opposite, `tell` gives it up.)
@@ -303,6 +316,10 @@ export class Runner {
         }
         // The email that is up could not be left for it: it waits for that as it did before, however often this happens.
         if (ev.held) return this.core.update(() => cs.unstart(c));
+        if (ev.among) {
+          this.apart.add(c.id);
+          return this.core.update(() => cs.unstart(c));
+        }
         if (ev.row && !this.inRow.has(c.id)) {
           // Nothing is wrong with the mail: it is not read again for this, and the row in the list is tried next.
           this.inRow.add(c.id);
@@ -401,6 +418,11 @@ export class Runner {
 
   /** The user has asked for another email since the read that is with Gmail was, or has closed the one they had, or has gone to "View all": Gmail is wanted for that. */
   private hasten(): void {
+    const g = this.gathering;
+    if (g && !g.hurried && this.up !== null && this.up !== this.shows) {
+      g.hurried = true;
+      this.port.hurry();
+    }
     const r = this.reading;
     if (!r || r.hurried) return;
     const all = this.up === null && !this.core.commands.open().length ? this.core.allDue() : null;
@@ -432,11 +454,21 @@ export class Runner {
   /** Those of `ids`, not at hand, that Gmail can be told about now in one go, though it has to leave what it shows for them. None: the command has to wait. (The order is told at the top of this file.) */
   private part(c: Command, ids: ThreadId[], opening: boolean): ThreadId[] {
     if (c.mends && opening) return [];
-    const kept = this.port.kept(ids);
+    // (Those that go by way of a search wait for that also where some are at hand: the email comes first.)
+    const together = this.among(c, ids) !== null;
+    if (together && !opening) return ids;
+    const kept = together ? [] : this.port.kept(ids);
     if (kept.length) return kept;
     if (!opening) return ids.slice(0, 1);
     const open = this.up!;
     return ids.includes(open) ? [open] : [];
+  }
+
+  /** The search in whose list Gmail is told of all of these in one go. Null: they go as they are at hand, and one by one. */
+  private among(c: Command, ids: readonly ThreadId[]): ListKey | null {
+    if (!this.gathers || !canGather(c.op) || this.apart.has(c.id) || ids.length - this.port.kept(ids).length < FROM) return null;
+    // (A row Gmail has just been told to bring back is at hand, and none it keeps.)
+    return this.port.near(ids, c.op) ? null : searchFor(ids, this.core.mail);
   }
 
   private tell(c: Command, ids: ThreadId[], later: ThreadId[]): void {
@@ -448,8 +480,12 @@ export class Runner {
     // What a look showed before this says nothing of it: where Gmail does not answer, these are looked at again.
     for (const id of ids) this.looked.delete(id);
     this.core.update(() => commands.start(c, ids, later));
+    const among = this.viaUndo ? null : this.among(c, ids);
     if (this.viaUndo) this.port.undo(c.id, commands.get(c.undoes!)!.hand ?? c.undoes!);
-    else this.port.act(c.id, c.op, ids, mail.tick());
+    else if (among !== null) {
+      this.gathering = { hurried: false };
+      this.port.act(c.id, c.op, ids, mail.tick(), among);
+    } else this.port.act(c.id, c.op, ids, mail.tick());
   }
 
   /**
