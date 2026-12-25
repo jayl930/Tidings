@@ -64,7 +64,10 @@ export class Owed {
     const { commands } = this.core;
     for (const o of this.left.filter(({ id }) => this.core.facts(id)?.inbox)) {
       this.left.splice(this.left.indexOf(o), 1);
-      if (this.last(o.id) === o.last) this.core.actOn([o.id], { type: 'archive' }, 'list');
+      if (this.last(o.id) !== o.last) continue;
+      // (Written down until Gmail has done it, as in the tab before: this one may be loaded anew as well.)
+      const c = this.core.actOn([o.id], { type: 'archive' }, 'list');
+      if (c) this.mine.set(c.id, [o]);
     }
     for (const c of commands.open()) {
       if (this.runner.keeps(c)) this.mine.set(c.id, c.ids.flatMap((id) => ({ id, last: this.last(id) ?? '' })));

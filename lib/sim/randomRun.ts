@@ -126,6 +126,8 @@ export interface Profile {
    * are taken out of the core here.
    */
   told?(stack: Stack): readonly number[];
+  /** The run is broken off in the middle of things: the tab is loaded anew. Asked after every step (`last`: there is no other). True: it was, and what came of it was seen to. */
+  leaves?(stack: Stack, dice: () => number, say: (what: string) => void, last: boolean): boolean;
 }
 
 /** How many times Gmail was asked for something by a conversation's id, in all runs so far: for a change of each kind, and for a look. */
@@ -165,6 +167,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const screenDice = rng(seed * 611_953 + 7);
   // And so has what the user does with Gmail's own buttons, menus and keys.
   const handDice = rng(seed * 15_485_863 + 11);
+  // And so has the moment the tab is loaded anew.
+  const leaveDice = rng(seed * 32_452_843 + 13);
   // How many rows of the inbox Gmail shows at a time: a few, so that most runs have mail on several pages.
   const page = paged ? 3 + int(8) : 0;
 
@@ -1089,6 +1093,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const speed = dice();
       pass(speed < 0.55 ? int(300) : speed < 0.85 ? 300 + int(1500) : 1500 + int(5000));
       check();
+      if (profile.leaves?.(w, leaveDice, (what) => trace.push(what), i === steps)) return;
       if (i % 120 === 0) rest();
     }
     rest();

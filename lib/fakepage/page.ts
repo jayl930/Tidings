@@ -537,8 +537,8 @@ export class FakePage implements Truth {
     private rand: () => number,
     /** Gmail's habits. A scene may give it others on the way. */
     public quirks: Quirks,
-    private grouping: Grouping,
-    private pageSize: number,
+    readonly grouping: Grouping,
+    readonly pageSize: number,
     /** The page itself: the document Gmail draws in. */
     readonly doc: Document,
     /** The tab the page is in: its address and its history. */
@@ -677,6 +677,21 @@ export class FakePage implements Truth {
 
   /** The browser lets go of the page. */
   dispose(): void {}
+
+  /** Gmail has the mail as it was in the tab before, of which this one is the same loaded anew. Nothing is drawn yet. */
+  goesOnFrom(was: FakePage): void {
+    for (const id of was.order) this.box.set(id, was.box.get(id)!);
+    this.order.push(...was.order);
+    for (const [id, n] of was.more) this.more.set(id, n);
+    for (const [id, all] of was.messages) this.messages.set(id, all);
+    for (const [id, name] of was.category) this.category.set(id, name);
+    [this.keys, this.kinds] = [was.keys, was.kinds];
+  }
+
+  /** The last message of a conversation, as a row of Gmail's says it. */
+  lastOf(id: ThreadId): string {
+    return (BigInt('0x' + legacyOf(id)) + BigInt(this.more.get(id) ?? 0)).toString(16);
+  }
 
   // ---- the world outside (as the model of Gmail has it) ----
 
@@ -1810,7 +1825,7 @@ export class FakePage implements Truth {
       <td class="apU xY">${star}</td>
       <td class="WA xY"><div class="pG" aria-label="${f.important ? 'Important' : 'Not important'}"></div></td>
       <td class="yX xY"><div class="yW"><span class="bA4">${senders}</span></div></td>
-      <td class="a4W xY"><div class="xS"><div class="xT">${chips ? `<div class="yi">${chips}</div>` : ''}<div class="y6"><span class="bog"><span data-thread-id="#${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}" data-legacy-last-message-id="${(BigInt('0x' + legacyOf(f.id)) + BigInt(this.more.get(f.id) ?? 0)).toString(16)}"${f.unread ? ' class="bqe"' : ''}>${esc(f.subject)}</span></span></div><span class="y2"> - Text</span></div></div>${f.attachment ? '<div class="brd"><div class="brc" role="link" title="file.pdf"><span class="brg">file.pdf</span></div></div>' : ''}</td>
+      <td class="a4W xY"><div class="xS"><div class="xT">${chips ? `<div class="yi">${chips}</div>` : ''}<div class="y6"><span class="bog"><span data-thread-id="#${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}" data-legacy-last-message-id="${this.lastOf(f.id)}"${f.unread ? ' class="bqe"' : ''}>${esc(f.subject)}</span></span></div><span class="y2"> - Text</span></div></div>${f.attachment ? '<div class="brd"><div class="brc" role="link" title="file.pdf"><span class="brg">file.pdf</span></div></div>' : ''}</td>
       <td class="yf xY">${f.attachment ? '<img class="yE" alt="Attachment">' : ''}</td>
       <td class="xW xY"><span title="Wed, Dec 23"><span${f.unread ? ' class="bq3"' : ''}>Dec 23</span></span></td>
       <td class="bq4 xY"><ul class="bqY" role="toolbar"><li class="bqX brq" data-tooltip="Archive"></li><li class="bqX bru" data-tooltip="Delete"></li><li class="bqX ${f.unread ? 'brr' : 'SHFPQe'}" data-tooltip="${f.unread ? 'Mark as read' : 'Mark as unread'}"></li><li class="bqX brv" data-tooltip="Snooze"></li></ul></td>`;
