@@ -6,12 +6,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_GROUPING } from '../core/bundles';
 import type { PortEvent } from '../core/port';
-import { INBOX, type Facts, type ThreadId } from '../core/types';
+import { INBOX, searchOf, type Facts, type ThreadId } from '../core/types';
 import { NO_QUIRKS, type Quirks } from '../fakepage/page';
 import { TestPage } from '../fakepage/testPage';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { GmailPort, RETRY_MS } from './gmailPort';
+import { GmailPort, KEPT_FOUND, RETRY_MS, SEARCH_MS } from './gmailPort';
 import { longId } from './token';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -68,6 +68,16 @@ function scene(mails: readonly Facts[], o: Options = {}) {
     /** What was said since this was last asked. */
     more: () => said.slice(from, (from = said.length)).map(short),
     read: () => engine.read(INBOX, ++stamp),
+    search(words: string) {
+      const list = searchOf(words);
+      engine.read(list, ++stamp);
+      return { list, stamp };
+    },
+    /** Time passes until a read is answered. */
+    answer() {
+      const had = said.length;
+      return s.until(() => said.slice(had).some((ev) => ev.type === 'rows' && ev.asked));
+    },
     /** Time passes until `is` holds: how long that took, ms. */
     until(is: () => boolean, limit = 60_000): number {
       const since = sched.now;
@@ -247,6 +257,334 @@ describe('a read of the inbox that is hurried', () => {
     s.sched.drain();
     expect(s.more()).toEqual(['answer opened 2']);
     expect(s.gmail.opened).toBe(t(2));
+    s.end();
+  });
+});
+
+const STARRED = 'is:starred -in:inbox';
+/** Mail that is not in the inbox any more. */
+const old = (n: number, more: Partial<Facts> = {}): Facts => m(n, { inbox: false, starred: true, ...more });
+
+describe("a search of Gmail's, behind our list", () => {
+  it('is answered with the rows it finds, as each conversation is, and Gmail is back on its inbox', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = scene([...box(3), old(20, { labels: ['Work'], labelColors: { Work: '#16a765' }, unread: true }), old(21, { trash: true }), old(22)], { seed });
+      s.readAll();
+      const home = s.engine.homeView();
+      const inbox = nums(s.gmail.query(INBOX));
+      const asked = s.search(STARRED);
+      const ms = s.answer();
+      const ev = s.said.at(-1)!;
+      expect(s.more(), `seed ${seed}`).toEqual(['answer whole: 20 22']);
+      expect(ev).toMatchObject({ type: 'rows', list: asked.list, stamp: asked.stamp, complete: true, asked: true });
+      expect(ev.type === 'rows' && ev.rows[0]).toMatchObject({ id: t(20), inbox: false, trash: false, starred: true, unread: true, labels: ['Work'], labelColors: { Work: '#16a765' } });
+      // 1.4 to 2.3s the first time, and some milliseconds for the count.
+      expect(ms, `seed ${seed}`).toBeLessThan(2400);
+      s.sched.drain();
+      // Back as it was: the same list with the same rows, and none of it was news.
+      expect(s.more(), `seed ${seed}`).toEqual([]);
+      expect([s.gmail.onShow, s.gmail.address, s.engine.homeView() === home, nums(s.gmail.query(INBOX)) === inbox, s.gmail.presses]).toEqual(['home', 'inbox', true, true, 1]);
+      s.end();
+    }
+  });
+
+  it('is sent to the address Gmail itself writes for the words, at one step of the history however many there are', () => {
+    const s = scene([...box(3), old(20)]);
+    s.readAll();
+    for (const [words, address] of [
+      [STARRED, 'search/is%3Astarred+-in%3Ainbox'],
+      ['label:to-do OR has:yellow-star', 'search/label%3Ato-do+OR+has%3Ayellow-star'],
+      [STARRED, 'search/is%3Astarred+-in%3Ainbox'],
+    ] as const) {
+      s.search(words);
+      s.until(() => s.gmail.address !== 'inbox');
+      expect([s.gmail.address, s.gmail.history.length]).toEqual([address, 2]);
+      s.sched.drain();
+      expect(s.more()).toEqual(['answer whole: 20']);
+    }
+    // The browser's Back leads out of the list as before it: to the inbox at the step below.
+    expect(steps(s.gmail)).toEqual(['inbox', '>inbox*']);
+    s.end();
+  });
+
+  it('that finds nothing says so', () => {
+    const s = scene(box(3));
+    s.readAll();
+    s.search('is:starred');
+    s.answer();
+    expect(s.more()).toEqual(['answer whole: ']);
+    s.end();
+  });
+
+  it('is not complete where Gmail counts more than the page has, or says "many", or has yet to count', () => {
+    const many = Array.from({ length: 7 }, (_, i) => old(30 - i));
+    const first = 'answer: 30 29 28 27 26';
+    for (const quirks of [{}, { many: 1 }, { oldCount: 1 }]) {
+      const s = scene([...box(3), ...many], { page: 5, quirks });
+      s.readAll();
+      s.search(STARRED);
+      s.answer();
+      expect(s.more(), JSON.stringify(quirks)).toEqual([first]);
+      s.end();
+    }
+    // (Under its rows a list can say that Trash has more: that is no word that these are all.)
+    const s = scene([...box(3), old(20), old(21, { trash: true })], { quirks: { oldCount: 1 } });
+    s.readAll();
+    s.search(STARRED);
+    s.answer();
+    expect(s.more()).toEqual(['answer: 20']);
+    s.end();
+  });
+
+  it('that does not come in time could not be made, and Gmail is back all the same', () => {
+    const s = scene([...box(3), old(20)], { quirks: { stalls: 1 } });
+    s.readAll();
+    s.search(STARRED);
+    const ms = s.answer();
+    expect(ms).toBeGreaterThanOrEqual(SEARCH_MS);
+    expect(ms).toBeLessThan(SEARCH_MS + 200);
+    expect(s.more()).toEqual(['answer: ']);
+    s.sched.drain();
+    expect([s.gmail.onShow, s.gmail.address, s.more()]).toEqual(['home', 'inbox', []]);
+    s.end();
+  });
+
+  it('is over at once when something else is waited for: an email comes up as fast as from the list', () => {
+    const wait = (seed: number, after: number | null): number => {
+      const s = scene([...box(3), old(20)], { seed });
+      s.readAll();
+      if (after !== null) {
+        s.search(STARRED);
+        s.sched.advance(after);
+        s.engine.hurry();
+        s.sched.advance(0);
+        expect(s.more(), `seed ${seed}`).toEqual(['answer: ']);
+      }
+      s.engine.open(t(2));
+      const ms = s.hears('answer opened 2');
+      expect(steps(s.gmail)).toEqual(['inbox', `>${inInbox(t(2))}*`]);
+      s.sched.advance(5000);
+      expect([s.gmail.opened, s.engine.atHome()]).toEqual([t(2), true]);
+      s.end();
+      return ms;
+    };
+    const mean = (list: number[]): number => list.reduce((a, b) => a + b, 0) / list.length;
+    const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
+    const plain = mean(seeds.map((n) => wait(n, null)));
+    expect(Math.abs(mean(seeds.map((n) => wait(n, n * 40))) - plain)).toBeLessThan(150);
+  });
+
+  it('is over at once where the user takes Gmail somewhere else, and Gmail stays there', () => {
+    const s = scene([...box(3), old(20)]);
+    s.readAll();
+    s.search(STARRED);
+    s.sched.advance(700);
+    s.gmail.visit('sent');
+    s.sched.advance(1);
+    expect(s.more()).toEqual(['answer: ']);
+    s.sched.advance(5000);
+    expect([s.gmail.address, s.gmail.onShow, s.engine.atHome()]).toEqual(['sent', 'other', false]);
+    s.end();
+  });
+
+  it('is not begun where the user has something up: an email, or a view of Gmail\'s own', () => {
+    const s = scene([...box(3), old(20)]);
+    s.readAll();
+    s.engine.open(t(2));
+    s.sched.drain();
+    s.more();
+    s.search(STARRED);
+    s.sched.advance(0);
+    expect([s.more(), s.gmail.opened, s.gmail.address]).toEqual([['answer: '], t(2), inInbox(t(2))]);
+    s.engine.close();
+    s.sched.drain();
+    s.gmail.visit('settings/general');
+    s.sched.advance(1000);
+    s.more();
+    s.search(STARRED);
+    s.sched.advance(0);
+    expect([s.more(), s.gmail.address]).toEqual([['answer: '], 'settings/general']);
+    s.end();
+  });
+
+  it('waits for a Refresh that is on its way, which comes to its end', () => {
+    const s = scene([...box(3), old(20)]);
+    s.readAll();
+    s.engine.freshen();
+    s.until(() => s.gmail.presses === 2);
+    s.search(STARRED);
+    s.sched.advance(100);
+    expect(s.gmail.address).toBe('inbox');
+    s.sched.drain();
+    expect(s.more()).toEqual(['rows whole: 3 2 1', 'answer whole: 20']);
+    s.end();
+  });
+
+  it('is seen by nobody: our screen stands, and nothing is told but its answer', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = scene([...box(3), old(20)], { seed, quirks: { oddSearch: 1 } });
+      s.readAll();
+      s.search(STARRED);
+      for (let ms = 0; ms < 4000; ms++) {
+        s.sched.advance(1);
+        expect([s.engine.atHome(), s.engine.showing()], `seed ${seed}, ${ms}ms`).toEqual([true, null]);
+      }
+      expect(s.more(), `seed ${seed}`).toEqual(['answer whole: 20']);
+      s.end();
+    }
+  });
+});
+
+describe('the rows a search found', () => {
+  /** What Gmail's own row says that the screen would copy now. */
+  const says = (s: ReturnType<typeof scene>, n: number): string | null => s.engine.row(t(n))?.querySelector('.bog')?.textContent ?? null;
+  const find = (s: ReturnType<typeof scene>, words = STARRED): void => {
+    s.search(words);
+    s.sched.drain();
+  };
+
+  it('are there to be copied, for mail that is not in the inbox: also when Gmail has long thrown its list away', () => {
+    const s = scene([...box(3), old(20, { subject: 'Lunch' })]);
+    s.readAll();
+    expect([s.engine.row(t(20)), s.engine.rev(t(20))]).toEqual([undefined, 0]);
+    find(s, 'lunch');
+    const el = s.engine.row(t(20))!;
+    expect([says(s, 20), s.engine.rev(t(20)) > 0]).toEqual(['Lunch', true]);
+    // Nothing of Gmail's list is held with it.
+    expect([el.isConnected, el.parentNode]).toEqual([false, null]);
+    s.end();
+  });
+
+  it('are other rows only where they say something else', () => {
+    const s = scene([...box(3), old(20), old(21)]);
+    s.readAll();
+    find(s);
+    const was = [20, 21].map((n) => [s.engine.row(t(n)), s.engine.rev(t(n))]);
+    s.gmail.elsewhere(t(21), { type: 'read', on: true });
+    find(s);
+    expect([s.engine.row(t(20)), s.engine.rev(t(20))]).toEqual(was[0]);
+    expect(s.engine.row(t(21))).not.toBe(was[1]![0]);
+    expect(s.engine.rev(t(21))).not.toBe(was[1]![1]);
+    expect(s.engine.row(t(21))!.classList.contains('zE')).toBe(false);
+    s.end();
+  });
+
+  it('never take the place of a row of the inbox, which has buttons', () => {
+    const s = scene([m(3), m(2, { starred: true }), m(1), old(20)]);
+    s.readAll();
+    const [row, rev] = [s.engine.row(t(2)), s.engine.rev(t(2))];
+    find(s, 'is:starred');
+    expect(s.more()).toEqual(['answer whole: 2 20']);
+    expect(s.engine.row(t(2))).toBe(row);
+    expect(s.engine.rev(t(2))).toBe(rev);
+    // Out of the inbox and found there, it has the row the search found. Back in the inbox, its row there.
+    s.gmail.elsewhere(t(2), { type: 'archive' });
+    s.gmail.catchUp();
+    find(s, 'is:starred');
+    expect(s.engine.row(t(2))).not.toBe(row);
+    expect(s.engine.rev(t(2))).not.toBe(rev);
+    s.gmail.bump(t(2));
+    s.gmail.catchUp();
+    s.sched.drain();
+    expect(s.engine.row(t(2))).toBe(s.gmail.rowEl(t(2)));
+    s.end();
+  });
+
+  it('are what an archived conversation shows from then on, not its old row of the inbox', () => {
+    const s = scene([m(3), m(2, { starred: true }), m(1)]);
+    s.readAll();
+    s.gmail.elsewhere(t(2), { type: 'archive' });
+    s.gmail.catchUp();
+    s.sched.drain();
+    s.gmail.elsewhere(t(2), { type: 'read', on: true });
+    expect(s.engine.row(t(2))!.classList.contains('zE')).toBe(true);
+    find(s);
+    expect(s.engine.row(t(2))!.classList.contains('zE')).toBe(false);
+    s.end();
+  });
+
+  it('are kept in bounds, and never fewer than the last search held', () => {
+    const many = Array.from({ length: KEPT_FOUND + 60 }, (_, i) => old(1000 + i, { labels: i < KEPT_FOUND + 30 ? ['All'] : ['Few'] }));
+    const s = scene([...box(1), ...many]);
+    s.readAll();
+    const kept = (): number => many.filter((f) => s.engine.row(f.id)).length;
+    find(s, 'label:all');
+    expect(kept()).toBe(KEPT_FOUND + 30);
+    find(s, 'label:few');
+    expect(kept()).toBe(KEPT_FOUND + 30);
+    expect(many.slice(-30).every((f) => s.engine.row(f.id))).toBe(true);
+    find(s, 'is:unread label:none');
+    expect(kept()).toBe(KEPT_FOUND);
+    // The last ones found are the last to go.
+    expect(many.slice(-30).every((f) => s.engine.row(f.id))).toBe(true);
+    s.end();
+  });
+});
+
+describe("Gmail's search box, as the engine searches", () => {
+  const HINT = 'Search mail';
+  /** What the box shows whoever looks at it. */
+  const shows = (s: ReturnType<typeof scene>): string => {
+    const { input } = s.gmail.search;
+    const root = s.doc.documentElement;
+    return root.hasAttribute('data-tidings-search') && s.doc.activeElement !== input ? JSON.parse(root.style.getPropertyValue('--tidings-search')) : input.value || input.placeholder;
+  };
+
+  it('shows the same in every frame, from the search to long after it', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const s = scene([...box(3), old(20)], { seed });
+      s.readAll();
+      s.search(STARRED);
+      const seen = new Set<string>();
+      let wrote = false;
+      for (let ms = 0; ms < 5000; ms += 16) {
+        s.sched.advance(16);
+        seen.add(shows(s));
+        wrote ||= s.gmail.search.input.value === STARRED;
+      }
+      expect([[...seen], wrote], `seed ${seed}`).toEqual([[HINT], true]);
+      // And then it is Gmail's alone, and nothing is waited for.
+      expect(s.doc.documentElement.hasAttribute('data-tidings-search')).toBe(false);
+      s.sched.drain();
+      s.end();
+    }
+  });
+
+  it('is left to whoever is in it: no search begins', () => {
+    const s = scene([...box(3), old(20)]);
+    s.readAll();
+    s.gmail.search.input.focus();
+    s.search(STARRED);
+    s.sched.advance(0);
+    expect([s.more(), s.gmail.address]).toEqual([['answer: '], 'inbox']);
+    s.end();
+  });
+
+  it('ends the search for whoever comes into it, who finds it as it was', () => {
+    const s = scene([...box(3), old(20)]);
+    s.readAll();
+    s.search(STARRED);
+    s.sched.advance(300);
+    expect(s.gmail.search.input.value).toBe(STARRED);
+    s.gmail.search.input.focus();
+    expect([shows(s), s.more(), s.gmail.address]).toEqual([HINT, ['answer: '], 'inbox']);
+    s.gmail.search.input.value = 'lun';
+    s.gmail.search.input.dispatchEvent(new s.doc.defaultView!.Event('input', { bubbles: true }));
+    s.sched.advance(3000);
+    expect([s.gmail.search.input.value, s.gmail.onShow, s.doc.activeElement === s.gmail.search.input]).toEqual(['lun', 'home', true]);
+    s.end();
+  });
+
+  it("is Gmail's again at once where the user goes to a search of their own", () => {
+    const s = scene([...box(3), old(20)]);
+    s.readAll();
+    s.search(STARRED);
+    s.sched.advance(300);
+    s.gmail.visit('search/lunch');
+    s.sched.advance(200);
+    expect([shows(s), s.engine.atHome()]).toEqual(['lunch', true]);
+    s.sched.advance(4000);
+    expect([shows(s), s.engine.atHome(), s.more()]).toEqual(['lunch', false, ['answer: ']]);
     s.end();
   });
 });

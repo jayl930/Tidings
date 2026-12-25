@@ -33,6 +33,8 @@ export const DOUBT_MS = 1_000;
 export const SETTLE_MS = 300;
 /** How many rows of conversations that left the inbox are kept, for the screen to show one that is brought back. */
 export const KEPT_LEFT = 200;
+/** How many rows that searches of Gmail's found are kept besides those of the last one. */
+export const KEPT_FOUND = 200;
 
 /** A page of the inbox as it was last read. */
 export interface Page {
@@ -69,6 +71,12 @@ export interface Pages {
   known(all: readonly ThreadId[] | null, reading: ThreadId | null): void;
   /** Each of these conversations as it was last read, wherever that was. */
   facts(list: readonly ThreadId[]): Facts[];
+}
+
+/** For mail that is not in the inbox: what a search of Gmail's shows of it (search.ts). */
+export interface Found {
+  /** A search was made just now, and these are its rows: the screen's copies of mail that is not in the inbox are made of them. */
+  found(rows: readonly Row[]): void;
 }
 
 /** What it is told of the changes Gmail was asked for (act/). */
@@ -135,7 +143,7 @@ export function stands(row: Row, was: readonly Row[], now: readonly Row[]): bool
   return !was.slice(0, old).some((r) => below.has(r.id)) && !was.slice(old + 1).some((r) => above.has(r.id));
 }
 
-export class Inbox implements Pages, Asked {
+export class Inbox implements Pages, Found, Asked {
   home: Home | null = null;
   aside: Page | null = null;
   /** Conversations that left the first page, pushed off its end or taken out of the inbox: which, the count will tell. */
@@ -146,6 +154,12 @@ export class Inbox implements Pages, Asked {
   private store = new Map<ThreadId, Row>();
   /** Conversations that left the inbox whose row is still kept, the first to leave first. */
   private attic = new Set<ThreadId>();
+  /**
+   * Rows that searches of Gmail's found, those of the last one at the end:
+   * what mail that is not in the inbox looks like. Each is newer than any
+   * row of the inbox's that is kept for its conversation (`read`).
+   */
+  private sought = new Map<ThreadId, { row: Row; words: string; rev: number }>();
   /** A number for each conversation's row, a new one each time it was seen drawn anew or saying something else. */
   private revs = new Map<ThreadId, number>();
   private drawn = 0;
@@ -190,14 +204,24 @@ export class Inbox implements Pages, Asked {
 
   // ---- what was read ----
 
-  /** A conversation's row as it was last read, on whichever page. */
+  /** A conversation's row as it was last read, on whichever page, or as a search found it where it is not in the inbox. */
   row(id: ThreadId): Row | undefined {
-    return this.store.get(id);
+    return this.outside(id)?.row ?? this.store.get(id);
   }
 
   /** A number that is another one whenever Gmail drew that row anew or made it say something else. 0: no such row. */
   rev(id: ThreadId): number {
-    return this.revs.get(id) ?? 0;
+    return this.outside(id)?.rev ?? this.revs.get(id) ?? 0;
+  }
+
+  /** The conversation is in the inbox, going by the rows read there: not one that has left it since, nor one that never had a row there. */
+  holds(id: ThreadId): boolean {
+    return this.store.has(id) && (this.all?.has(id) ?? true);
+  }
+
+  /** What a search found of a conversation that is not in the inbox. (Of one that is, the inbox's own row counts: it has buttons the other has not.) */
+  private outside(id: ThreadId): { row: Row; rev: number } | undefined {
+    return this.holds(id) ? undefined : this.sought.get(id);
   }
 
   facts(list: readonly ThreadId[]): Facts[] {
@@ -224,6 +248,7 @@ export class Inbox implements Pages, Asked {
       if (!old || old.el !== r.el || !same(old.facts, r.facts) || this.words.get(r.id) !== words) this.revs.set(r.id, ++this.drawn);
       this.words.set(r.id, words);
       this.store.set(r.id, r);
+      this.sought.delete(r.id);
     }
     return page === 1 ? this.firstPage(view, rows, scanning) : this.furtherPage(view, rows);
   }
@@ -361,6 +386,21 @@ export class Inbox implements Pages, Asked {
   }
 
   // ---- what it is told ----
+
+  found(rows: readonly Row[]): void {
+    for (const r of rows) {
+      const old = this.sought.get(r.id);
+      const says = wordsOf(r.el);
+      const still = old && old.words === says && same(old.row.facts, r.facts);
+      this.sought.delete(r.id);
+      // (A copy of its own is kept: with Gmail's row the whole list would be, which Gmail throws away.)
+      this.sought.set(r.id, still ? old : { row: { ...r, el: r.el.cloneNode(true) as HTMLElement }, words: says, rev: ++this.drawn });
+    }
+    for (const id of this.sought.keys()) {
+      if (this.sought.size <= rows.length + KEPT_FOUND) break;
+      this.sought.delete(id);
+    }
+  }
 
   loaded(stamp: number): void {
     if (this.home) this.home.stamp = stamp;

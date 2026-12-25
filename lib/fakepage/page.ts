@@ -112,7 +112,8 @@
  *   mail has neither. Plain words of the search are marked in them.
  * - Only the first page of what it finds is there. Its count says how many
  *   there are, or "many" (`many`), and is there with the rows or a moment
- *   after them. A search that finds nothing says so.
+ *   after them. A search that finds nothing says so, and one that would find
+ *   mail in Trash says that (2026-12-08).
  * - The search box in the top bar shows the words meanwhile (searchBox.ts).
  *
  * And of labels (labelMenu.ts has the menu): the button stands in the
@@ -851,11 +852,14 @@ export class FakePage implements Truth {
     const is = finds(words);
     const all = this.order.map((id) => this.box.get(id)!).filter(is);
     const rows = this.paged() ? all.slice(0, this.pageSize) : all;
+    const says = (text: string): string => `<table class="cf TB"><tbody><tr class="TD"><td class="TC">${text}</td></tr></tbody></table>`;
+    // Mail in Trash that matches is not found, and the list says that there is some (seen live, 2026-12-08).
+    const binned = [...this.box.values()].some((f) => f.trash && !is(f) && is({ ...f, trash: false })) ? says('Some messages in Trash or Spam match your search. <span class="ahf">View messages</span>') : '';
     if (!rows.length) {
-      el.querySelector('.rows')!.innerHTML = '<table class="cf TB"><tbody><tr class="TD"><td class="TC">No messages matched your search. Try using search options such as sender, date, size and more.</td></tr></tbody></table>';
+      el.querySelector('.rows')!.innerHTML = says('No messages matched your search. Try using search options such as sender, date, size and more.') + binned;
       return el;
     }
-    el.querySelector('.rows')!.innerHTML = '<table class="F cf zt" role="grid"><tbody></tbody></table>';
+    el.querySelector('.rows')!.innerHTML = '<table class="F cf zt" role="grid"><tbody></tbody></table>' + binned;
     const body = el.querySelector('tbody')!;
     const plain = plainWords(words).map((w) => w.replace(/[^\p{L}\p{N}\s]/gu, '\\$&'));
     for (const f of rows) {

@@ -20,6 +20,7 @@
  * - refresh.ts: one press of Gmail's Refresh;
  * - away.ts: Gmail sent somewhere behind our list, and back;
  * - scan.ts: a read of the whole inbox, through its pages;
+ * - search.ts: a search of Gmail's, behind our list;
  * - answers.ts: what Gmail was told, and what it answers;
  * - act/: how a change to mail is made. The kinds of change are one table
  *   (act/changes.ts): a new one is a line there;
@@ -39,7 +40,7 @@
  * next: until then such a request is answered with no rows.
  */
 import type { Port, PortEvent } from '../core/port';
-import { INBOX, type ListKey, type Op, type ThreadId } from '../core/types';
+import { INBOX, SEARCH, type ListKey, type Op, type ThreadId } from '../core/types';
 import { acting } from './act/act';
 import { Ticks } from './act/ticks';
 import { undoing, type Undo } from './act/undo';
@@ -55,13 +56,14 @@ import { LabelMenu } from './menu';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
+import { Searches, type Search } from './search';
 import { longId } from './token';
 
 // (The times and numbers the parts go by, for the tests: each is said where it is used.)
 export { TICK_MS } from './act/several';
 export { UNTICK_LOOKS } from './act/ticks';
 export { HEARD_MS, PART_MS } from './answers';
-export { DOUBT_MS, KEPT_LEFT, SETTLE_MS } from './inbox';
+export { DOUBT_MS, KEPT_FOUND, KEPT_LEFT, SETTLE_MS } from './inbox';
 export { LABEL_MS } from './act/label';
 export { READ_MS } from './labels';
 export { LATE_MS } from './menu';
@@ -69,6 +71,7 @@ export { STRAY_MS } from './away';
 export { BACK_MS, OPEN_MS, START_MS } from './loop';
 export { REFRESH_MS } from './refresh';
 export { MAX_PAGES, MAX_RETRIES, PAGE_MS, RETRY_MS } from './scan';
+export { SEARCH_MS } from './search';
 
 /** While a request is with Gmail, it is looked at this often whatever else is noticed. */
 export const LOOK_MS = 100;
@@ -78,6 +81,7 @@ type Job =
   | { type: 'open'; id: ThreadId; sent: boolean }
   | { type: 'close'; sent: boolean }
   | Scan
+  | Search
   | Act
   | Undo
   /** A request this part cannot serve yet: its answer. */
@@ -112,6 +116,8 @@ export class GmailPort implements Port {
   private scans: Scans;
   /** Gmail behind our list, for what is not at hand. */
   private behind: Away;
+  /** The searches made there. */
+  private searches: Searches;
 
   /** The request Gmail is busy with. */
   private job: Job | null = null;
@@ -223,6 +229,7 @@ export class GmailPort implements Port {
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, menu: this.menu };
     this.scans = new Scans(loop, this.inbox, this.ticks);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
+    this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
   }
 
   /** Begin to look at Gmail. */
@@ -256,6 +263,7 @@ export class GmailPort implements Port {
     this.scans.leave();
     this.answers.stop();
     this.behind.stop();
+    this.searches.stop();
     this.hideNotice();
   }
 
@@ -371,13 +379,17 @@ export class GmailPort implements Port {
   }
 
   read(list: ListKey, stamp: number): void {
+    if (list.startsWith(SEARCH)) {
+      this.take(this.searches.begin(list, stamp));
+      return this.limit(START_MS);
+    }
     if (list !== INBOX) return this.take({ type: 'answer', ev: { type: 'rows', list, stamp, rows: [], complete: false, asked: true } });
     this.take(this.scans.begin(stamp));
     this.limit(START_MS);
   }
 
   hurry(): void {
-    if (this.job?.type !== 'read') return;
+    if (this.job?.type !== 'read' && this.job?.type !== 'search') return;
     this.job.hurried = true;
     this.soon();
   }
@@ -512,6 +524,7 @@ export class GmailPort implements Port {
     this.heed();
     this.answers.hear();
     this.behind.tend(!!this.job && !this.behind.isFor(this.job));
+    this.searches.tend(w);
     this.menu.tend();
     this.ticks.tidy(w, this.view(), this.labels.holds ?? (this.job?.type === 'act' ? this.job : null));
     // Gmail is on its way out of its reader by itself: until it is, nothing else is asked of it.
@@ -529,6 +542,7 @@ export class GmailPort implements Port {
     } else if (job.type === 'open') this.opening(job, w);
     else if (job.type === 'close') this.closing(job, w);
     else if (job.type === 'read') this.scans.step(job, w);
+    else if (job.type === 'search') this.searches.step(job, w);
     else if (job.type === 'act') acting(job, w, this.tools);
     else if (job.type === 'undo') undoing(job, w, this.tools);
     else this.over(job.ev);

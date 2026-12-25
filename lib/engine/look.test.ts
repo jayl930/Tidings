@@ -47,6 +47,10 @@ describe('the look of our rows', () => {
     expect(order.indexOf(sized)).toBeGreaterThan(order.indexOf(`${L} tr.zA`));
   });
 
+  it('shows no sign of the words Gmail searched for: a row that a search of ours found looks like any other', () => {
+    expect(of(`${L} tr.zA span.il`)).toBe('background: none !important; color: inherit !important; font-weight: inherit !important;');
+  });
+
   it('has soft rows: no lines, rounded, inset 8px from the card on both sides', () => {
     expect(of(`${L} table.F.zt`)).toBe('margin: 0 8px; width: calc(100% - 16px) !important;');
     const row = of(`${L} tr.zA`);
