@@ -1,0 +1,380 @@
+/**
+ * What the user changes with Gmail itself: its buttons, its menus, its own
+ * keys, and the Undo in its notice. It is heard as it is pressed, before
+ * Gmail gets to it, and told the core as a change of theirs ('theirs' in
+ * core/port.ts): our list follows at once, and z finds it in its place.
+ *
+ * Two ways, by how sure a press is:
+ * - A button that is one of ours too and does it at once (Archive, Delete,
+ *   Mark as read or unread, Move to Inbox: in the reader's toolbar, over a
+ *   list of Gmail's own beside our panel, on a row there) counts as made at
+ *   the press, as it does when it is pressed from here (act/reader.ts).
+ * - All else is told once it is seen that Gmail did it. A key does nothing
+ *   where Gmail's keys are turned off, a menu is closed again, "Report spam"
+ *   may ask first. What shows it: Gmail's Undo comes on offer, with nothing
+ *   told here to wait for it; Gmail leaves the email by itself right after
+ *   (0.13s live, for Snooze and Mute too); the labels at the subject are other
+ *   ones; the star is another one. The words of a notice are never read:
+ *   they are in the language of the page.
+ *
+ * What it is that Gmail did is known by what was pressed. Snooze, Mute,
+ * Report spam and Move to are none of our changes: our list shows that the
+ * mail left the inbox, and only Gmail's own Undo takes them back. An Undo
+ * that comes on offer for something nobody heard is a change of theirs all
+ * the same, of which it is not known what mail it is about (answers.ts).
+ *
+ * The presses the engine makes for a change of ours are not the user's.
+ * Those it makes for a key of theirs in a view of Gmail's own (theirs.ts)
+ * are: they are made outside of the engine's loop.
+ */
+import { CATEGORIES, inverse } from '../core/ops';
+import { AWAY } from '../core/byHand';
+import type { Op, ThreadId } from '../core/types';
+import { changeOf } from './act/changes';
+import type { Ticks } from './act/ticks';
+import type { Answers, Deed, Offer, Told } from './answers';
+import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked, notice, readRows, starOf, systemNames, undoLink } from './dom';
+import type { Asked } from './inbox';
+import type { Reader, Turn } from './loop';
+import { isOurs } from './press';
+
+/** How long after a press its Undo may come on offer (0.13-0.4s live). */
+export const DEED_MS = 4_000;
+/** How long after one Gmail leaves the email by itself (0.13s live). Left later than this, it was the user. */
+export const LEFT_MS = 1_000;
+/** A star shows what a click made of it at once in the reader, and within this in a row (0.07-0.3s live). */
+export const STAR_MS = 400;
+
+/** Something the user pressed, of which it is yet to be seen that Gmail did it. */
+interface Doing extends Deed {
+  at: number;
+  /** The labels at the subject as they were: what is another one after it is what they did. */
+  labels: readonly string[] | null;
+}
+
+const ARCHIVE: Op = { type: 'archive' };
+const TRASH: Op = { type: 'trash' };
+/** Gmail's numbers for the buttons that do at once what a change of ours does. (Move to Inbox, 8, depends on where the mail is.) */
+const NUMBERS: Record<string, Op> = { 7: ARCHIVE, 10: TRASH, 1: { type: 'read', on: true }, 2: { type: 'read', on: false } };
+const SPAM = '9';
+/** Gmail's own keys that change the email that is up, or the ticked rows. (Those of ours that are the same never get here while they are ours.) */
+const KEYS: Record<string, Deed['op'] | 'away'> = { '!': 'away', m: 'away', y: ARCHIVE, e: ARCHIVE, '[': ARCHIVE, ']': ARCHIVE, '#': TRASH, I: { type: 'read', on: true }, U: { type: 'read', on: false } };
+
+/** A menu of Gmail's: right under body, or in the page. */
+const MENU = 'div[role="menu"]';
+const ITEM = '[role="menuitem"], [role="menuitemcheckbox"]';
+
+/**
+ * What an item of one of Gmail's menus does to the mail it is for. Looked
+ * up on real Gmail for the structure in use: Snooze's menu is div.brx, and
+ * its "Pick date & time" (icon .bsJ) opens a dialog first; Move to's items
+ * are div.J-N[act="76"] with the label's path as title, and 9 Spam, 10
+ * Trash; Mute has the icon .vObQUe under More, .aDE.s1 in the right-click
+ * menu. 'labels': it is seen at the subject what it did. Null: nothing
+ * known here.
+ */
+function meaning(item: Element, menu: Element): Op | 'away' | 'labels' | null {
+  if (item.getAttribute('aria-disabled') === 'true') return null;
+  if (menu.matches('.brx')) return 'away';
+  if (item.querySelector('.vObQUe, .aDE.s1')) return 'away';
+  if (item.matches('.J-N[act]')) {
+    const act = item.getAttribute('act');
+    // (To one of the inbox's tabs it stays in the inbox.)
+    if (act === '76') return CATEGORIES.has(item.getAttribute('title') ?? '') ? null : 'away';
+    return act === '10' ? TRASH : act === SPAM ? 'away' : null;
+  }
+  return menu.querySelector('input.bqf') ? 'labels' : null;
+}
+
+/** What of the engine this works with. */
+interface Parts {
+  loop: Turn & Reader;
+  inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starredUnseen'>;
+  ticks: Pick<Ticks, 'owe'>;
+  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'part' | 'whose' | 'hear'>;
+  /** The engine is at work with Gmail right now: a press that is made is one of its own. */
+  working: () => boolean;
+}
+
+export class ByHand {
+  private doing: Doing | null = null;
+  /** What was last seen to be done, and when: Gmail may leave the email for it only after that. */
+  private did: { ids: readonly ThreadId[]; at: number } | null = null;
+  /** The button or the item the mouse went down on: only there does it do something as it goes up. */
+  private down: Element | null = null;
+  /** The mail Gmail's open menu is for, where that is not what is up or ticked: opened from our list (act/gmails.ts), or from a row. */
+  private menuFor: readonly ThreadId[] | null = null;
+  /** z went to Gmail while this was on offer: whether Gmail took it is yet to be seen. */
+  private z: { offer: Offer; at: number } | null = null;
+  /** The place of Gmail's notice: nothing else tells when it comes or goes. */
+  private place: { el: Element; stop: () => void } | null = null;
+  private stops: (() => void)[] = [];
+
+  constructor(private parts: Parts) {}
+
+  start(): void {
+    const { doc } = this.parts.loop.env;
+    const hear = <T extends Event>(type: string, fn: (e: T) => void): void => {
+      const heard = (e: Event): void => {
+        if (!(isOurs(e) && this.parts.working())) fn(e as T);
+      };
+      doc.addEventListener(type, heard, true);
+      this.stops.push(() => doc.removeEventListener(type, heard, true));
+    };
+    hear<MouseEvent>('mousedown', (e) => void (this.down = e.button ? null : this.pressable(e.target)));
+    hear<MouseEvent>('mouseup', (e) => {
+      const at = this.down;
+      this.down = null;
+      if (at && !e.button && this.pressable(e.target) === at) this.pressed(at);
+    });
+    hear<MouseEvent>('click', (e) => this.clicked(e.target as Element));
+    hear<KeyboardEvent>('keydown', (e) => this.typed(e));
+    this.parts.answers.whose = () => this.heard();
+  }
+
+  stop(): void {
+    for (const s of this.stops.splice(0)) s();
+    this.place?.stop();
+    this.place = this.doing = this.did = this.z = this.down = this.menuFor = null;
+  }
+
+  /** It is yet to be seen whether Gmail did what was pressed. */
+  get busy(): boolean {
+    return this.doing !== null || this.z !== null;
+  }
+
+  /** The menu of Gmail's that comes up next is for this mail, until it is closed. */
+  about(ids: readonly ThreadId[] | null): void {
+    this.menuFor = ids;
+  }
+
+  /** The user has asked Gmail for something that shows as mail leaving the inbox, with a button of ours (act/gmails.ts). */
+  leaving(ids: readonly ThreadId[]): void {
+    this.begin({ op: AWAY, ids, only: true });
+  }
+
+  // ---- what is pressed ----
+
+  /** What takes the mouse going down and up: a button of a toolbar, an item of a menu. */
+  private pressable(target: EventTarget | null): Element | null {
+    const at = target as Element | null;
+    return at?.closest?.(`div.T-I[role="button"], ${ITEM}`) ?? null;
+  }
+
+  private pressed(at: Element): void {
+    const menu = at.closest(MENU);
+    if (menu) return this.picked(at, menu);
+    const view = this.parts.loop.view();
+    const act = at.getAttribute('act') ?? '';
+    const ids = at.closest('div.aeH, div.G-atb') ? this.mail() : [];
+    if (!view || !ids.length) return void (this.doing = null);
+    const op = act === '8' ? this.toInbox(view) : NUMBERS[act];
+    if (op) return this.made(op, ids);
+    if (act === SPAM) return this.begin({ op: AWAY, ids, only: true });
+    // (Anything else ends what was begun: Back is no answer of Gmail's to a key pressed before it.)
+    this.doing = null;
+  }
+
+  private toInbox(view: HTMLElement): Op {
+    return { type: 'inbox', from: headOf(view)?.trash ? 'trash' : 'archive' };
+  }
+
+  /** An item of one of Gmail's menus, with the mouse or with Enter. */
+  private picked(item: Element, menu: Element): void {
+    const does = meaning(item, menu);
+    const ids = this.menuFor ?? this.mail();
+    if (!does || !ids.length) return;
+    if (does === 'labels') return this.begin({ op: AWAY, ids, only: true }, this.labels());
+    // (Snooze's own dialog comes first: what is picked there is heard by its Undo alone, with the mail that is known now.)
+    this.begin(does === 'away' ? { op: AWAY, ids, only: true } : { op: does, ids });
+  }
+
+  /** What takes a click alone: the Undo in the notice, a star, a row's own buttons, the x of a label at the subject. */
+  private clicked(at: Element): void {
+    const { loop, answers } = this.parts;
+    const view = loop.view();
+    const offer = answers.offered();
+    if (offer?.link.contains(at)) return this.undone(offer);
+    if (!view || !at.closest) return;
+    const tr = at.closest<HTMLElement>('tr.zA');
+    if (tr && !view.contains(tr)) return;
+    if (tr) {
+      const id = readRows(view, systemNames(loop.env.doc)).find((r) => r.el === tr)?.id;
+      if (id === undefined) return;
+      const act = buttonAt(at);
+      const star = at.closest('td.apU') && starOf(tr);
+      this.menuFor = null;
+      if (act) this.made(act === 'archive' ? ARCHIVE : act === 'trash' ? TRASH : { type: 'read', on: act === 'read' }, [id]);
+      else if (star) this.starred(id, [star]);
+      else if (at.closest('li.bqX')) this.menuFor = [id];
+      return;
+    }
+    const id = emailIn(view);
+    if (id === null || !view.contains(at)) return;
+    if (at.closest('.hO')) this.begin({ op: AWAY, ids: [id], only: true }, this.labels());
+    else if (headStars(view).some((star) => star.contains(at))) this.starred(id, headStars(view));
+  }
+
+  private typed(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const at = (e.composedPath()[0] ?? e.target) as Element;
+    const menu = at.closest?.(MENU) ?? null;
+    if (e.key === 'Enter' || e.key === ' ') {
+      // (The one that is lit up, .J-N-JT, else the one that has the focus.)
+      const item = menu?.querySelector('.J-N-JT') ?? (at.closest?.(ITEM) || null);
+      return item ? this.picked(item, item.closest(MENU)!) : undefined;
+    }
+    if (menu || at.matches?.('input, textarea, [contenteditable="true"]')) return;
+    if (e.key === 'z') {
+      const offer = this.parts.answers.offered();
+      if (offer) this.z = { offer, at: this.parts.loop.env.now() };
+      return this.soon();
+    }
+    const op = KEYS[e.key];
+    const ids = op ? this.mail() : [];
+    if (op && ids.length) this.begin(op === 'away' ? { op: AWAY, ids, only: true } : { op, ids });
+  }
+
+  /** The mail Gmail's buttons and keys are about: the ticked rows of the list on show, else the email that is up. */
+  private mail(): ThreadId[] {
+    const view = this.parts.loop.view();
+    if (!view) return [];
+    const ticked = isList(view) ? readRows(view, systemNames(view.ownerDocument)).filter((r) => isTicked(r.el)) : [];
+    const up = emailIn(view);
+    return ticked.length ? ticked.map((r) => r.id) : up === null ? [] : [up];
+  }
+
+  private labels(): readonly string[] {
+    const view = this.parts.loop.view();
+    return (view && headOf(view)?.labels) ?? [];
+  }
+
+  // ---- what comes of it ----
+
+  private soon(): void {
+    this.parts.loop.env.after(0, () => this.parts.loop.settle());
+  }
+
+  private begin(deed: Deed, labels: readonly string[] | null = null): void {
+    // (What was on offer up to now is not for this.)
+    this.parts.answers.hear();
+    this.doing = { ...deed, labels, at: this.parts.loop.env.now() };
+    this.soon();
+  }
+
+  /** Gmail does this at the press: the user has told it. */
+  private made(op: Op, ids: readonly ThreadId[]): void {
+    this.doing = null;
+    this.parts.answers.hear();
+    this.tell({ op, ids });
+    this.soon();
+  }
+
+  private tell(deed: Deed): Told {
+    const { loop, inbox, answers } = this.parts;
+    const change = changeOf(deed.op) ?? {};
+    const t = answers.byHand(deed, change);
+    this.did = { ids: deed.ids, at: loop.env.now() };
+    if ('leaves' in change && change.leaves) for (const id of deed.ids) inbox.takenOutUnseen(id);
+    // Gmail leaves the email in its reader by itself for it.
+    const view = loop.view();
+    const up = view && !isList(view) ? emailIn(view) : null;
+    if ('parts' in change && change.parts && up !== null && deed.ids.includes(up)) answers.part(up, t);
+    return t;
+  }
+
+  /** The Undo that has come on offer is for what was pressed last, if that was not long ago. */
+  private heard(): Told | null {
+    const d = this.doing;
+    if (!d || d.labels || this.parts.loop.env.now() - d.at > DEED_MS) return null;
+    this.doing = null;
+    return this.tell(d);
+  }
+
+  /** The user pressed Gmail's own Undo while it was known what it was for. */
+  private undone(o: Offer): void {
+    const { inbox, ticks, answers } = this.parts;
+    this.doing = this.z = null;
+    if (o.ids.length > 1) ticks.owe(o.ids);
+    const back = inverse(o.op);
+    if (back.type === 'inbox') inbox.comingBack(o.ids);
+    answers.byHand({ op: back, ids: o.ids }, {}, o.cmd);
+    this.soon();
+  }
+
+  /** A star was clicked: what it is after that is what the user did. (Not every click takes one off: act/star.ts.) */
+  private starred(id: ThreadId, stars: readonly HTMLElement[]): void {
+    const { loop, inbox, answers } = this.parts;
+    const was = stars.some(isOn);
+    const look = (last: boolean): void => {
+      const on = stars.some(isOn);
+      if (on === was) return last ? undefined : void loop.env.after(STAR_MS, () => look(true));
+      inbox.starredUnseen(id, on);
+      answers.byHand({ op: { type: 'star', on }, ids: [id] }, { quiet: true }).seen.add(id);
+      loop.settle();
+    };
+    loop.env.after(0, () => look(false));
+  }
+
+  // ---- for the loop ----
+
+  /** At every look, once it is known what Gmail's notice says. */
+  look(): void {
+    const { env } = this.parts.loop;
+    this.watch();
+    const now = env.now();
+    if (this.z) {
+      // "Action undone.": the notice stands there with no Undo in it.
+      if (!undoLink(env.doc) && notice(env.doc)) return this.undone(this.z.offer);
+      if (now - this.z.at > LEFT_MS) this.z = null;
+    }
+    const d = this.doing;
+    if (!d) return;
+    // (Gmail asks something first: a day and a time to snooze to, whether to unsubscribe too.)
+    if (dialogUp(env.doc)) d.at = now;
+    if (d.labels) this.relabelled(d);
+    if (now - d.at > DEED_MS) this.doing = null;
+  }
+
+  /** The labels at the subject are other ones than they were at the press: each that came or went is a change of theirs. */
+  private relabelled(d: Doing): void {
+    const now = this.labels();
+    const was = d.labels!;
+    const ops: Op[] = [...was.filter((l) => !now.includes(l)).map((label): Op => ({ type: 'label', label, on: false })), ...now.filter((l) => !was.includes(l)).map((label): Op => ({ type: 'label', label, on: true }))];
+    if (!ops.length || this.mail().join() !== d.ids.join()) return;
+    this.doing = null;
+    const { answers } = this.parts;
+    const o = answers.offered();
+    // (Its notice may have been there first. For several labels at once there is one Undo: that is for all of them, and z
+    // is about one: they are taken back one by one.)
+    if (ops.length === 1 && o && o.cmd < 0 && !o.ids.length) return answers.known(o, { op: ops[0]!, ids: d.ids });
+    for (const op of ops) answers.byHand({ op, ids: d.ids }, ops.length > 1 ? { quiet: true } : {});
+  }
+
+  /** Gmail took these out of the inbox just now: what the user pressed is done, also where no notice comes for it. */
+  witness(gone: readonly ThreadId[]): void {
+    const d = this.doing;
+    if (!d || d.labels || !changeOf(d.op)?.gone || !d.ids.some((id) => gone.includes(id))) return;
+    this.doing = null;
+    this.tell(d);
+  }
+
+  /** Gmail's reader does not show this email any more, and nobody here asked for that. True: Gmail left it by itself, for what the user did to it. */
+  left(id: ThreadId): boolean {
+    const d = this.doing;
+    const since = this.parts.loop.env.now() - LEFT_MS;
+    if (!d || d.labels || !d.ids.includes(id) || d.at < since) return !!this.did && this.did.ids.includes(id) && this.did.at >= since;
+    this.doing = null;
+    this.tell(d).seen.add(id);
+    return true;
+  }
+
+  /** Gmail's notice is followed from the moment there is a place for it. */
+  private watch(): void {
+    const { env, settle } = this.parts.loop;
+    if (this.place?.el.isConnected) return;
+    this.place?.stop();
+    const el = env.doc.querySelector('div.b8.UC')?.parentElement;
+    this.place = el ? { el, stop: env.watch(el, settle) } : null;
+  }
+}

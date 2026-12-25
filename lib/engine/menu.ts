@@ -65,6 +65,8 @@ import { escape, press } from './press';
 export const VEIL = 'data-tidings-menu';
 /** The attribute on the page's root element while Gmail's notices are kept out of sight. */
 export const QUIET = 'data-tidings-quiet';
+/** The attribute there while a menu of Gmail's is on its way that our screen puts in another place than Gmail does (act/gmails.ts). */
+export const PLACING = 'data-tidings-placing';
 const STYLE_ID = 'tidings-menu';
 
 /** How long after it was done with a menu that comes up is still ours. */
@@ -86,6 +88,7 @@ export const CLOSE_MS = 300;
 export const menuCss = (): string => `
 html[${VEIL}="hidden"] > ${LABEL_MENU} { visibility: hidden !important; pointer-events: none !important; }
 html[${VEIL}="shut"] > ${LABEL_MENU} { visibility: visible !important; opacity: 0 !important; pointer-events: none !important; }
+html[${PLACING}] > body > div[role="menu"] { opacity: 0 !important; }
 html[${QUIET}] div.b8.UC:not([${OUR_NOTICE}]) { visibility: hidden !important; }
 `;
 

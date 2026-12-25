@@ -191,8 +191,9 @@ describe('Gmail sent behind our list', () => {
       }
       if (late) seen++;
       expect(s.isHome(), `seed ${seed}`).toBe(true);
-      // (What is told of the inbox is told of its own list: the conversation is in it again.)
-      expect(s.said.filter((x) => !['page', 'news', 'rows', 'silent'].includes(x)), `seed ${seed}`).toEqual([]);
+      // (What is told of the inbox is told of its own list: the conversation is in it again. The button was pressed by
+      // the scene and not by the engine: its notice counts as one for something the user did.)
+      expect(s.said.filter((x) => !['page', 'news', 'rows', 'silent', 'theirs', 'acked'].includes(x)), `seed ${seed}`).toEqual([]);
       expect(s.engine.kept([t(4), t(3), t(2), t(1)]), `seed ${seed}`).toEqual([t(4), t(3), t(2), t(1)]);
     }
     expect(seen).toBeGreaterThan(5);

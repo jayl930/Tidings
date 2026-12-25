@@ -81,6 +81,8 @@ export interface MenuPage {
   change(label: string, on: boolean, ids: readonly ThreadId[]): void;
   /** Something nobody asked for was pressed or typed. */
   wrong(what: string): void;
+  /** An item of Move to was picked: the mail goes there. */
+  move(to: string): void;
 }
 
 type State = 'true' | 'false' | 'mixed';

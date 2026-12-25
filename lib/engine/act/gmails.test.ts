@@ -1,0 +1,208 @@
+/** Gmail does something to conversations chosen in our list that no command of ours stands for: with its own buttons and menus, out of sight. */
+import { afterEach, describe, expect, it } from 'vitest';
+import { INBOX, type Facts, type Op, type ThreadId } from '../../core/types';
+import { menuItem } from '../../fakepage/hands';
+import type { TestPage } from '../../fakepage/testPage';
+import { pageStarted, type PageWorld, type PageWorldOptions } from '../../fakepage/world';
+import { mail } from '../../sim/world';
+import { PLACING } from '../menu';
+import { wordsFor, type GmailsAct } from './gmails';
+
+const ARCHIVE: Op = { type: 'archive' };
+const SEEDS = Array.from({ length: 12 }, (_, i) => i + 1);
+const t = (n: number): ThreadId => 'thread-f:' + n;
+const nums = (ids: readonly ThreadId[]): string => ids.map((id) => id.replace('thread-f:', '')).join(' ');
+const box = (n: number): Facts[] => Array.from({ length: n }, (_, i) => mail(t(n - i), ['A'], { unread: false }));
+
+/** The user presses this with the mouse: down, up, and the click that follows. */
+function byMouse(page: TestPage, el: Element | null | undefined): void {
+  if (!el) throw new Error('there is nothing to press');
+  const view = page.doc.defaultView as unknown as { MouseEvent: typeof MouseEvent };
+  page.byUser(() => {
+    for (const type of ['mousedown', 'mouseup', 'click']) if (el.isConnected) el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true }));
+  });
+}
+/** The user types this, where the focus is. */
+function byKey(page: TestPage, key: string): void {
+  const view = page.doc.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent };
+  const down = key === '!' ? 49 : key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 }[key]!;
+  page.byUser(() => {
+    for (const type of key.length === 1 ? ['keydown', 'keypress', 'keyup'] : ['keydown', 'keyup']) {
+      const n = type === 'keypress' ? key.charCodeAt(0) : down;
+      (page.doc.activeElement ?? page.doc.body).dispatchEvent(new view.KeyboardEvent(type, { key, keyCode: n, bubbles: true, cancelable: true, composed: true } as KeyboardEventInit));
+    }
+  });
+}
+
+let w: PageWorld;
+let said: string[];
+afterEach(() => w.dispose());
+
+function world(o: PageWorldOptions = {}, mails = box(5)): void {
+  w = pageStarted(mails, o);
+  w.gmail.moves = true;
+  said = [];
+  w.engine.onWords = (words) => void said.push(words);
+}
+/** Our button for it, and what is pressed on it. */
+let top = 40;
+function run(act: GmailsAct, ...which: number[]): void {
+  const at = w.gmail.doc.createElement('div');
+  const place = { left: 200, right: 230, top, bottom: top + 20, width: 30, height: 20 };
+  at.getBoundingClientRect = () => place as DOMRect;
+  w.engine.gmails.run(act, which.map(t), at);
+}
+const ours = (): string => nums(w.core.rows(INBOX));
+const gmails = (): string => nums(w.gmail.query(INBOX).map((f) => f.id));
+const until = (so: () => boolean, ms = 8000): void => {
+  for (let n = 0; !so(); n++) {
+    if (n > ms) throw new Error('that never came to be');
+    w.sched.advance(1);
+  }
+};
+const menuUp = (): HTMLElement | undefined => [...w.gmail.doc.querySelectorAll<HTMLElement>('body > div[role="menu"]')].find((m) => m.style.display !== 'none');
+/** At rest: nothing is ticked, and nothing was pressed that no user could have pressed. */
+const clean = (): unknown[] => [w.gmail.ticks(), w.gmail.outOfSight, w.engine.gmails.busy];
+
+const PICKS: [GmailsAct, string | null][] = [
+  ['spam', null],
+  ['mute', null],
+  ['snooze', 'Tomorrow'],
+  ['move', 'A'],
+  ['more', 'Mute'],
+];
+
+describe('Gmail does it to exactly the chosen conversations', () => {
+  it.each(PICKS)('%s', (act, item) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.core.actOn([t(1)], ARCHIVE);
+      w.sched.advance(3000);
+      run(act, 4, 2);
+      if (item) {
+        until(() => !!menuItem(w.gmail, item));
+        w.sched.advance(100);
+        expect(ours()).toBe('5 4 3 2');
+        byMouse(w.gmail, menuItem(w.gmail, item));
+      }
+      until(() => ours() === '5 3');
+      w.sched.advance(4000);
+      expect([gmails(), ours(), ...clean(), said], `seed ${seed}`).toEqual(['5 3', '5 3', [], [], false, []]);
+      w.core.undo();
+      expect(ours()).toBe('5 4 3 2');
+      w.sched.advance(12000);
+      expect([gmails(), ours(), ...clean()], `seed ${seed}`).toEqual(['5 4 3 2', '5 4 3 2', [], [], false]);
+      w.dispose();
+    }
+  });
+
+  it('those that are no rows of the page Gmail has on show are left alone, and are said', () => {
+    world({ page: 3 }, box(6));
+    run('spam', 5, 2, 1);
+    w.sched.advance(6000);
+    expect([gmails(), ours(), ...clean(), said]).toEqual(['6 4 3 2 1', '6 4 3 2 1', [], [], false, [wordsFor('spam', 2)]]);
+    said.length = 0;
+    run('mute', 1);
+    w.sched.advance(6000);
+    expect([gmails(), said]).toEqual(['6 4 3 2 1', ["Couldn't mute the conversation."]]);
+  });
+
+  it('with no notice of Gmail for it: its list shows it, and z says that there is no Undo', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.gmail.quirks = { ...w.gmail.quirks, noNotice: 1 };
+      run('spam', 4, 2);
+      until(() => ours() === '5 3 1');
+      w.sched.advance(5000);
+      expect([gmails(), ...clean()], `seed ${seed}`).toEqual(['5 3 1', [], [], false]);
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([gmails(), ours(), w.core.commands.failures.length], `seed ${seed}`).toEqual(['5 3 1', '5 3 1', 1]);
+      w.dispose();
+    }
+  });
+
+  it("the user's own ticks in Gmail's list are not among them", () => {
+    world();
+    byMouse(w.gmail, w.gmail.rowEl(t(5))!.querySelector('.oZ-jc'));
+    w.sched.advance(100);
+    expect(w.gmail.ticks()).toEqual([t(5)]);
+    run('spam', 3);
+    w.sched.advance(6000);
+    expect(gmails()).toBe('5 4 2 1');
+  });
+
+  it('waits for the notice of a change of ours that is still to come: the Undo that comes is for that one', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.core.actOn([t(1)], ARCHIVE);
+      run('spam', 4);
+      w.sched.advance(12000);
+      expect(gmails(), `seed ${seed}`).toBe('5 3 2');
+      w.core.undo();
+      w.sched.advance(12000);
+      expect(gmails(), `seed ${seed}`).toMatch(/^5 (4 )?3 2$/);
+      w.core.undo();
+      w.sched.advance(12000);
+      expect(w.gmail.box.get(t(1))!.inbox, `seed ${seed}`).toBe(true);
+      w.dispose();
+    }
+  });
+});
+
+describe("Gmail's own menu for it", () => {
+  it('stands where the user pressed, is not drawn before that, and takes the keys', () => {
+    world();
+    run('snooze', 4);
+    const root = w.gmail.doc.documentElement;
+    let early = 0;
+    until(() => {
+      const menu = menuUp();
+      if (menu && menu.style.left !== '200px') {
+        early++;
+        expect(root.hasAttribute(PLACING)).toBe(true);
+      }
+      return menu?.style.left === '200px';
+    });
+    expect(early).toBeGreaterThan(0);
+    w.sched.advance(200);
+    expect([menuUp()!.style.top, root.hasAttribute(PLACING), menuUp()!.contains(w.gmail.doc.activeElement)]).toEqual(['64px', false, true]);
+    byKey(w.gmail, 'ArrowDown');
+    byKey(w.gmail, 'Enter');
+    until(() => ours() === '5 3 2 1');
+    w.sched.advance(4000);
+    expect(clean()).toEqual([[], [], false]);
+  });
+
+  it('stands over the place that was pressed where there is no room under it', () => {
+    world();
+    top = w.gmail.doc.defaultView!.innerHeight - 20;
+    run('snooze', 4);
+    top = 40;
+    until(() => menuUp()?.style.left === '200px');
+    expect(menuUp()!.style.top).toBe(`${w.gmail.doc.defaultView!.innerHeight - 24}px`);
+  });
+
+  it.each(['snooze', 'move', 'more'] as const)('%s, closed with nothing picked: the ticks go, and nothing has happened', (act) => {
+    world();
+    run(act, 4, 3);
+    until(() => !!menuUp());
+    w.sched.advance(300);
+    expect(w.gmail.ticks()).toEqual([t(4), t(3)]);
+    byKey(w.gmail, 'Escape');
+    w.sched.advance(1000);
+    expect([gmails(), ours(), ...clean(), said, w.core.undo()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', [], [], false, [], null]);
+  });
+
+  it('what is told Gmail meanwhile waits until it is closed: its rows are not among the ticked ones', () => {
+    world();
+    run('more', 4, 3);
+    until(() => !!menuUp());
+    w.core.actOn([t(5)], ARCHIVE);
+    w.sched.advance(2000);
+    expect([ours(), gmails()]).toEqual(['4 3 2 1', '5 4 3 2 1']);
+    byKey(w.gmail, 'Escape');
+    w.sched.advance(4000);
+    expect([ours(), gmails(), ...clean()]).toEqual(['4 3 2 1', '4 3 2 1', [], [], false]);
+  });
+});

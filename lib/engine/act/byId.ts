@@ -94,6 +94,7 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
       // (That Gmail goes on from here by itself is for the trip to see.)
       part: () => {},
       unheard: () => answers.unheard(),
+      expects: (cmd) => answers.expects(cmd),
       offered: () => answers.offered(),
       took: (t) => answers.took(t),
       waits: (t) => answers.waits(t),
