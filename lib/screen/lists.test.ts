@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
 import { PANEL_ID, STAGE } from '../engine/column';
 import { inTrashOrSpam } from '../engine/theirs';
+import { longId } from '../engine/token';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
@@ -122,6 +123,87 @@ describe('g and a letter', () => {
         if (from === 'sent') expect([w.gmail.history.length, w.gmail.history[w.gmail.step - 1]!.hash]).toEqual([steps + 1, 'sent']);
         w.dispose();
       }
+  });
+
+  it("i from a view of Gmail's own is a step of the tab's by itself: the browser's Back leads from an email to our list first, and from there to that view", () => {
+    const w = up();
+    goTo(w, 'sent');
+    keys(w, 'g', 'i');
+    w.sched.advance(3000);
+    // Two emails, one after the other: the step of the first is the second's too.
+    for (const _ of [1, 2]) {
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      key(w, 'Escape');
+      w.sched.advance(3000);
+    }
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect([stage(w), w.gmail.history.slice(-3).map((h) => h.hash)]).toEqual(['read', ['sent', 'inbox', w.gmail.address]]);
+    // Also from the next email, opened after that way back.
+    for (const _ of [1, 2]) {
+      w.gmail.browserBack();
+      w.sched.advance(3000);
+      expect([stage(w), w.app.core.view.open, w.gmail.address]).toEqual(['list', null, 'inbox']);
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect(stage(w)).toBe('read');
+    }
+    for (const at of ['inbox', 'sent']) {
+      w.gmail.browserBack();
+      w.sched.advance(3000);
+      expect([stage(w), w.gmail.address]).toEqual([at === 'inbox' ? 'list' : 'native', at]);
+    }
+    w.dispose();
+  });
+
+  it("after a view of Gmail's own from the menu of our panel, too, the browser's Back leads from an email to our list, not to the email read before", () => {
+    const w = up();
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    mouse(w, root(w).querySelector('.dots')!, 'click');
+    mouse(w, root(w).querySelector('.mi')!, 'click');
+    w.sched.advance(3000);
+    expect([stage(w), w.gmail.address]).toEqual(['native', 'sent']);
+    mouse(w, root(w).querySelector(`[data-key="${NEWS}"]`)!, 'click');
+    w.sched.advance(3000);
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect([stage(w), w.app.core.view.open]).toEqual(['read', t(3)]);
+    w.gmail.browserBack();
+    w.sched.advance(3000);
+    expect([stage(w), w.app.core.view.open, w.gmail.address]).toEqual(['list', null, 'inbox']);
+    w.dispose();
+  });
+
+  it("i calls off Gmail's way to something it does not get to: our list stands there all the while, and what is done on it is told again", () => {
+    const w = up({ off: true, quirks: { stalls: 1 } });
+    w.gmail.visit('search/in%3Asent');
+    w.sched.advance(2000);
+    expect([w.gmail.address, stage(w)]).toEqual(['search/in%3Asent', 'list']);
+    key(w, 'e');
+    w.sched.advance(2000);
+    expect(asked(w)).toEqual([]);
+    keys(w, 'g', 'i');
+    w.sched.advance(2000);
+    expect([w.gmail.address, stage(w), asked(w)]).toEqual(['inbox', 'list', ['archive 6']]);
+    w.dispose();
+  });
+
+  it("a is Gmail's list of all mail from an email that is not in the inbox too: nobody is taken home from there, as they are after Gmail's own Back", () => {
+    for (const [how, to] of [['g a', 'all'], ["Gmail's Back", 'inbox']] as const) {
+      const w = up({ home: true }, [m(4), m(3), m(2, { inbox: false, starred: true })]);
+      w.sched.advance(10_000);
+      w.gmail.wanted = t(2);
+      w.app.core.open(t(2));
+      w.sched.advance(5000);
+      expect([w.gmail.address, stage(w)]).toEqual(['all/' + longId(t(2)), 'read']);
+      if (how === 'g a') expect(keys(w, 'g', 'a')).toEqual([true, true]);
+      else w.gmail.back();
+      w.sched.advance(5000);
+      expect([w.gmail.address, stage(w), w.app.core.view.open], how).toEqual([to, to === 'all' ? 'native' : 'list', null]);
+      w.dispose();
+    }
   });
 
   it('is never one of our keys: a letter that leads nowhere does nothing at all, and l does not open our label picker', () => {

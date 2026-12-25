@@ -194,6 +194,8 @@ export interface Hands {
   unseen(): boolean;
   /** The whole inbox comes on screen, whatever Gmail shows. */
   inbox(): void;
+  /** Gmail's own keys for its list of all mail were pressed (g a): that is where the user wants to be. */
+  allMail(): void;
   /** Gmail goes back to its inbox from a view of its own: our list stands there and nowhere else. */
   home(): void;
   /** What Gmail shows in a view of its own (lib/engine/theirs.ts). */

@@ -54,21 +54,21 @@ export function carried(written: string): string {
 export function browserEnv(win: Tab): Env {
   const written = (): string => win.location.hash.replace(/^#/, '');
   const view = (address: string): string => address.replace(/\?.*$/, '');
-  /** The steps of the tab's history that `go` added, by their keys. */
+  /** The steps of the tab's history that `go` added and the user did not ask for, by their keys. */
   const ours = new Set<string>();
   const key = (): string | null => win.navigation?.currentEntry?.key || null;
 
   return {
     doc: win.document,
     hash: written,
-    go(hash, push) {
+    go(hash, push, theirs) {
       const now = written();
       if (view(now) === hash) return;
       const to = hash + carried(now);
       if (!push) return win.location.replace('#' + to);
       win.location.hash = to;
       const k = key();
-      if (k !== null) ours.add(k);
+      if (k !== null && !theirs) ours.add(k);
     },
     mine() {
       const k = key();

@@ -112,6 +112,7 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
         ours = !goesOn(m, after, key);
         second = { code: e.code, ours };
         if (after === 'inbox') hands.inbox();
+        if (after === 'place' && key === 'a') hands.allMail();
       } else ours = act(m, key, e.shiftKey, e.repeat);
     } finally {
       // (Also when something of ours failed over it: on its own Gmail would do with it whatever it does to the row we do not show.)

@@ -182,7 +182,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     update();
   };
   const more = new MorePlace({
-    visit: (view) => env.go(view, true),
+    visit: (view) => env.go(view, true, true),
     at: () => env.hash(),
     options: () => asks.options(),
     off: () => setup.prefs().keysOff,
@@ -322,9 +322,10 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     unseen: () => list.unseen,
     // (Gmail goes there too, by the key itself, where its keys are turned on. It is a step of the tab's history all the same.)
     inbox: () => {
-      if (!engine.atHome()) env.go('inbox', true);
+      engine.goHome(true);
       core.show(INBOX, 'list');
     },
+    allMail: () => engine.allMail(),
     home: () => engine.goHome(),
     theirs,
     more,

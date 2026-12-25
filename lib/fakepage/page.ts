@@ -540,7 +540,7 @@ export class FakePage implements Truth {
     this.env = {
       doc,
       hash: () => this.address,
-      go: (hash, push) => this.go(hash, !!push, true),
+      go: (hash, push, theirs) => this.go(hash, !!push, !theirs),
       mine: () => this.tab.mine(),
       rewind: () => this.tab.rewind(),
       after: (ms, fn) => {

@@ -89,6 +89,8 @@ export { COME_MS, FIRST_MS } from './visits';
 
 /** While a request is with Gmail, it is looked at this often whatever else is noticed. */
 export const LOOK_MS = 100;
+/** How long after Gmail's own keys for a place (g a) its address is taken to change by them. It does within the key. */
+const GO_MS = 1000;
 
 /** The request Gmail is busy with, and how far it is. */
 type Job =
@@ -153,6 +155,8 @@ export class GmailPort implements Port {
   private sentTo: string | null = null;
   /** At the last look Gmail's address was that of such an email, opened here. */
   private outside = false;
+  /** When the user last pressed Gmail's own keys for its list of all mail. */
+  private toAll = -Infinity;
   /** The view Gmail had on show at the last look, and the email in it. */
   private front: HTMLElement | null = null;
   private sight: ThreadId | null = null;
@@ -346,11 +350,23 @@ export class GmailPort implements Port {
    * click on "Inbox" in its menu. Nothing happens when Gmail is there
    * already. That goes by its address: on its way to something else it has
    * the inbox's list on show for a while, and may never get there.
+   * `step`: a step of the user's own in the tab's history, so that the
+   * browser's Back leads to where they were.
    */
-  goHome(): void {
+  goHome(step = false): void {
     const view = this.view();
     if (!this.on || isHome(this.env.hash(), this.opened()) || this.whereIs(view).at === 'behind' || this.behind.isRest(view)) return;
-    this.env.go('inbox');
+    this.env.go('inbox', step, step);
+  }
+
+  /**
+   * The user pressed Gmail's own keys for its list of all mail (g a), and
+   * Gmail goes there by them, where they are turned on. From an email that
+   * is not in the inbox its Back button leads to the same address, and that
+   * is taken home (`homeward`): this is not.
+   */
+  allMail(): void {
+    this.toAll = this.env.now();
   }
 
   /** Gmail is being sent to an email or back to its list: what its reader shows is about to change, and a key of Gmail's would act on one email or the other. */
@@ -542,11 +558,12 @@ export class GmailPort implements Port {
 
   /**
    * An email that is not in the inbox was up, and Gmail has left it for its
-   * list of all mail. The list the user came from is the inbox's.
+   * list of all mail. The list the user came from is the inbox's. (Not where
+   * they asked for all mail themselves, with Gmail's own keys for it.)
    */
   private homeward(): void {
     const at = cleanHash(this.env.hash());
-    if (this.outside && at === 'all' && !this.behind.on) {
+    if (this.outside && at === 'all' && !this.behind.on && this.env.now() - this.toAll > GO_MS) {
       this.behind.fetch();
       if (this.job?.type === 'open' && this.job.sent) this.job.unknown = true;
       // The user left it, unless Gmail was told something that makes it leave (`leaves`, in answers.ts).
