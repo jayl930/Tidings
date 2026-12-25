@@ -50,7 +50,7 @@
 import { AWAY } from '../core/byHand';
 import { aspect, verdict } from '../core/ops';
 import type { Op, ThreadId } from '../core/types';
-import { notice, undoLink, type Where } from './dom';
+import { cleanHash, notice, undoLink, type Where } from './dom';
 import type { Drawn } from './inbox';
 import type { Reader, Turn, Upkeep } from './loop';
 
@@ -60,6 +60,14 @@ export const HEARD_MS = 4_000;
 export const SLOW_MS = 400;
 /** How long Gmail gets to leave its reader once it was told to archive the email in it, to delete it or to mark it unread (0.13s). */
 export const PART_MS = 2_000;
+/**
+ * The same for an email under '#all/<id>', counted from the moment it came up:
+ * Gmail leaves that one for its list of all mail, and where that was not on
+ * show before in this tab, not before 2.3-2.5s after the email came up (live
+ * 2026-12-25). Taken for staying before that, the next key was told over an
+ * email that was about to go, and its going for the user's own doing.
+ */
+export const FIRST_ALL_MS = 3_000;
 /** Left later than this after it was told, it was the user for all anyone can tell (the browser's Back): that shows nothing of the change. */
 export const ITSELF_MS = 1_000;
 
@@ -339,12 +347,14 @@ export class Answers {
   /** Gmail was told to archive the email in its reader, to delete it or to mark it unread: it will leave the reader by itself. */
   part(id: ThreadId, told: Told): void {
     this.parting?.stop();
+    const { env } = this.loop;
+    const ms = cleanHash(env.hash()).startsWith('all/') ? Math.max(PART_MS, this.loop.upSince() + FIRST_ALL_MS - env.now()) : PART_MS;
     const p = {
       id,
       told,
       late: false,
       led: false,
-      stop: this.loop.env.after(PART_MS, () => {
+      stop: this.loop.env.after(ms, () => {
         p.late = true;
         this.loop.settle();
       }),

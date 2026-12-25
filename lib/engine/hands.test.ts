@@ -4,7 +4,7 @@
  * the core and its runner, and no screen.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { INBOX, labelView, type Facts, type Op, type ThreadId } from '../core/types';
+import { HOME, INBOX, labelView, type Facts, type Op, type ThreadId } from '../core/types';
 import { menuItem, readersButton } from '../fakepage/hands';
 import type { TestPage } from '../fakepage/testPage';
 import { pageStarted, type PageWorld, type PageWorldOptions } from '../fakepage/world';
@@ -306,6 +306,26 @@ describe('what no key of ours does', () => {
     press('19');
     w.sched.advance(6000);
     expect([ours(), w.core.view.open]).toEqual(['5 4 3 2 1', null]);
+  });
+});
+
+describe('on Home, where the reading goes on', () => {
+  it("Mute, and Gmail leaves the email for it: that is up again at once. Gmail's Back right then ends the reading", () => {
+    for (const seed of SEEDS) {
+      world({ seed }, five().map((f) => ({ ...f, starred: true, important: true, unread: true })));
+      w.core.show(HOME, 'list');
+      read(4);
+      byKey(w.gmail, 'm');
+      until(() => w.gmail.opened === null);
+      until(() => w.gmail.opened === t(4));
+      expect(w.core.view.open, `seed ${seed}`).toBe(t(4));
+      press('19');
+      until(() => w.gmail.opened === null);
+      w.sched.advance(400);
+      expect([w.core.view.open, w.gmail.opened], `seed ${seed}`).toEqual([null, null]);
+      w.dispose();
+    }
+    world();
   });
 });
 

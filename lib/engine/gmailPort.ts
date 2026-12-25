@@ -705,6 +705,7 @@ export class GmailPort implements Port {
       this.sight = sight;
       this.upAt = this.env.now();
       this.looked = true;
+      if (sight !== null) this.byHand.stays();
     }
     return w;
   }

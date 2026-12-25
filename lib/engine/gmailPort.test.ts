@@ -1455,6 +1455,30 @@ describe('a change', () => {
     }
   });
 
+  it('to an email that is not in the inbox, right after it came up: Gmail leaves it for its list of all mail, the first time only seconds later, and until then nothing is at hand there, and it is not the user who left', () => {
+    const STAR = { type: 'star', on: true } as const;
+    for (let seed = 1; seed <= 6; seed++) {
+      const b = bare([m(3), { ...m(2), inbox: false }, m(1)], { seed });
+      b.readAll();
+      b.engine.open(t(2));
+      b.hears('answer opened 2');
+      b.sched.advance(100);
+      expect(b.engine.near([t(2)], STAR), `seed ${seed}`).toBe(true);
+      b.more();
+      act(b, 7, { type: 'trash' }, 2);
+      b.sched.advance(1);
+      const from = b.sched.now;
+      for (let ms = 0; b.engine.showing() !== null && ms < 5_000; ms++) {
+        expect(b.engine.near([t(2)], STAR), `seed ${seed}, ${ms}ms`).toBe(false);
+        b.sched.advance(1);
+      }
+      expect(b.sched.now - from, `seed ${seed}`).toBeGreaterThan(PART_MS);
+      b.sched.drain();
+      expect(b.more().filter((x) => x === 'left' || x === 'opened none'), `seed ${seed}`).toEqual(['opened none']);
+      b.end();
+    }
+  });
+
   it('to the email in the reader, that Gmail does not leave although it was to: after a while it is at hand again', () => {
     const b = bare(box(3), { quirks: { dropped: 1 } });
     b.readAll();

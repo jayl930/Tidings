@@ -106,8 +106,11 @@ interface Parts {
 
 export class ByHand {
   private doing: Doing | null = null;
-  /** What was last told, to which mail, and when: Gmail may leave the email for it only after that. `again`: it was pressed twice, and Gmail may give its Undo twice. */
-  private did: { told: Told; ids: readonly ThreadId[]; at: number; again: boolean } | null = null;
+  /**
+   * What was last told, to which mail, and when: Gmail may leave the email for it only after that. `again`: it was
+   * pressed twice, and Gmail may give its Undo twice. `stays`: Gmail does not leave an email for it any more.
+   */
+  private did: { told: Told; ids: readonly ThreadId[]; at: number; again: boolean; stays?: true } | null = null;
   /** The button or the item the mouse went down on: only there does it do something as it goes up. */
   private down: Element | null = null;
   /** The mail Gmail's open menu is for, where that is not what is up or ticked: opened from our list (act/gmails.ts), or from a row. */
@@ -402,11 +405,21 @@ export class ByHand {
     this.tell(d);
   }
 
+  /**
+   * An email has come up: that one is left from here on is not for what was
+   * done before. (On Home the reading goes on after Mute: the email Gmail
+   * left for it is up again a moment later, and Back right then is the
+   * user's word.)
+   */
+  stays(): void {
+    if (this.did) this.did.stays = true;
+  }
+
   /** Gmail's reader does not show this email any more, and nobody here asked for that. True: Gmail left it by itself, for what the user did to it. */
   left(id: ThreadId): boolean {
     const d = this.doing;
     const since = this.parts.loop.env.now() - LEFT_MS;
-    if (!d || d.labels || !d.ids.includes(id) || d.at < since) return !!this.did && this.did.ids.includes(id) && this.did.at >= since;
+    if (!d || d.labels || !d.ids.includes(id) || d.at < since) return !!this.did && !this.did.stays && this.did.ids.includes(id) && this.did.at >= since;
     this.doing = null;
     this.tell(d).seen.add(id);
     return true;
