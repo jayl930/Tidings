@@ -59,6 +59,7 @@ import { longId } from './token';
 export { TICK_MS } from './act/several';
 export { UNTICK_LOOKS } from './act/ticks';
 export { HEARD_MS, PART_MS } from './answers';
+export { BLINK_MS, STAYS_MS } from './blink';
 export { DOUBT_MS, KEPT_LEFT, SETTLE_MS } from './inbox';
 export { LABEL_MS } from './act/label';
 export { READ_MS } from './labels';
@@ -354,6 +355,7 @@ export class GmailPort implements Port {
   }
 
   act(cmd: number, op: Op, list: readonly ThreadId[], _stamp: number): void {
+    if (op.type === 'star') this.inbox.starred(list, null);
     this.take({ type: 'act', cmd, op, ids: [...list], sent: false, ticking: false });
     this.limit(START_MS);
   }
@@ -525,6 +527,7 @@ export class GmailPort implements Port {
 
   /** The request in flight is over: this is its answer. */
   private over(ev: PortEvent): void {
+    if (ev.type === 'told' && this.job?.type === 'act' && this.job.op.type === 'star') this.inbox.starred(this.job.ids, this.job.op.on);
     this.job = null;
     this.unlimit();
     this.say(ev);

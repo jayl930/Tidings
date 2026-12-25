@@ -24,6 +24,7 @@
  *   (`returning`).
  */
 import { INBOX, type Facts, type ThreadId } from '../core/types';
+import { Blinks } from './blink';
 import { pagerOf, readRows, systemNames, wordsOf, type Row } from './dom';
 import type { Loop } from './loop';
 
@@ -79,6 +80,8 @@ export interface Asked {
   takenOutUnseen(id: ThreadId): void;
   /** Gmail was told to bring these conversations back into the inbox. */
   comingBack(list: readonly ThreadId[]): void;
+  /** Gmail was told to put a star on these conversations, or to take it off (null: it is about to be): for a while after that their rows may blink (blink.ts). */
+  starred(list: readonly ThreadId[], on: boolean | null): void;
   /** The row is not to be gone by: Gmail was told to take this conversation out, and it still stands there, or to bring it back, and it was not seen to since. */
   isBehind(id: ThreadId): boolean;
 }
@@ -176,14 +179,18 @@ export class Inbox implements Pages, Asked {
    * tells nothing until Gmail has drawn it anew or loaded the list afresh.
    */
   private returning = new Set<ThreadId>();
+  private blinks: Blinks;
 
-  constructor(private loop: Loop) {}
+  constructor(private loop: Loop) {
+    this.blinks = new Blinks(loop);
+  }
 
   /** Nothing is waited for any more. What was read stays, for the screen. */
   stop(): void {
     this.undoubt();
     this.behind.clear();
     this.returning.clear();
+    this.blinks.stop();
     this.stood?.stop();
     this.stood = null;
   }
@@ -217,7 +224,7 @@ export class Inbox implements Pages, Asked {
    * the whole inbox is being read just now.
    */
   read(view: HTMLElement, page: number, scanning: boolean): Drawn {
-    const rows = readRows(view, systemNames(this.loop.env.doc));
+    const rows = this.blinks.steady(readRows(view, systemNames(this.loop.env.doc)));
     for (const r of rows) {
       const old = this.store.get(r.id);
       const words = wordsOf(r.el);
@@ -408,6 +415,10 @@ export class Inbox implements Pages, Asked {
       this.unsure.delete(id);
       this.returning.add(id);
     }
+  }
+
+  starred(list: readonly ThreadId[], on: boolean | null): void {
+    this.blinks.told(list, on);
   }
 
   isBehind(id: ThreadId): boolean {

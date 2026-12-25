@@ -95,6 +95,8 @@
  * - One click on the star of a row puts the yellow one on. The star itself
  *   changes 0.07-0.3s later, what it is called up to 2.1s after that. There
  *   is no notice, and so no Undo.
+ * - Some 2.1s after a star was put on Gmail takes it off in the row and
+ *   puts it back: for 65 to 73ms in its list, for 280ms with an email open.
  * - A click on a star that is on takes it off where the user has set Gmail
  *   to use one kind of star. With several kinds set (`kinds`) it brings the
  *   next kind, round and round, and never none.
@@ -1436,10 +1438,26 @@ export class FakePage implements Truth {
       const f = this.box.get(id)!;
       this.called(f);
       this.box.set(id, applyOp(op, f));
+      if (on) this.sched.after(2_100, () => this.blink(id));
     }
     this.did.push({ cmd: this.cmd, op, ids: changed });
     if (!this.unseen.has(this.cmd)) this.unseen.set(this.cmd, { op, ids: new Set(this.asked ?? ids) });
     this.rowsFollow(ids);
+  }
+
+  /** The star that a row shows goes off for a moment, by itself: in the list on show, or in the one that is kept while an email is up. */
+  private blink(id: ThreadId): void {
+    const v = this.list();
+    const star = (v ?? this.home)?.trs.get(id)?.querySelector('.T-KT:not(.aXw)');
+    if (!star) return;
+    const was = star.className;
+    star.className = 'aXw T-KT';
+    if (v) this.touch(v.el);
+    this.sched.after(v ? 70 : 280, () => {
+      star.className = was;
+      const now = this.list();
+      if (now) this.touch(now.el);
+    });
   }
 
   /** What a star is called follows the star itself late. `f`: the conversation as it was before its star changed. */
