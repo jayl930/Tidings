@@ -46,6 +46,10 @@ describe("another app of Gmail's", () => {
     key(w, 'j');
     const scroller = doc(w).querySelector<HTMLElement>(`#${HOST_ID} .tf`)!;
     scroller.scrollTop = 120;
+    // The cursor's row is out of sight, above.
+    const at = (top: number, bottom: number) => (): DOMRect => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top }) as DOMRect;
+    scroller.getBoundingClientRect = at(160, 700);
+    doc(w).querySelector<HTMLElement>(`#${HOST_ID} .btb`)!.getBoundingClientRect = at(80, 120);
     w.gmail.visit('calls');
     // Until Gmail has it on show our list stands in front of what is there still: the plain inbox never shows.
     expect(sights(w, 1000)).toEqual([LIST, NOTHING]);

@@ -9,9 +9,11 @@
  * had drawn kept the old colours (dark words on dark) until the next click.
  * So the head and that class are followed here.
  *
- * - Looked at is the page as it will be painted, just before it is: ours is
- *   in the new colours in the frame in which Gmail is. And twice more a
- *   while later: a style sheet that Gmail loads for it is not there at once.
+ * - The colours are looked at once Gmail's script is through with its page,
+ *   before that is painted: ours is in the new ones in the frame in which
+ *   Gmail is. But once a frame at most: a tab that loads gets dozens of
+ *   style sheets. And twice more a while later: a style sheet that Gmail
+ *   loads for it is not there at once.
  * - Our own style sheets stand in that head too, and one of them changes
  *   with every bundle that comes on screen. They say nothing of Gmail's
  *   theme, and looking all the same would have the page styled once more in
@@ -40,21 +42,34 @@ function marks(doc: Document): unknown[] {
   return [doc.body?.className, ...sheets.flatMap((el) => [el, el.firstChild, (el.firstChild as CharacterData | null)?.length, el.getAttribute('media'), el.getAttribute('href')])];
 }
 
-/** `fn` runs when Gmail's colours may be others than before, just before the browser paints them. Returns the call that stops it. */
+/** `fn` runs when Gmail's colours may be others than before, ahead of the frame that shows them. Returns the call that stops it. */
 export function onTheme(env: Env, fn: () => void): () => void {
   const { doc } = env;
   if (!doc.head || !doc.body) return () => {};
   let was = marks(doc);
-  let due: (() => void)[] = [];
-  const drop = (): void => due.splice(0).forEach((stop) => stop());
+  /** They were looked at in this frame already: the call that ends the wait for the next one. */
+  let frame: (() => void) | null = null;
+  let more = false;
+  const look = (): void => {
+    more = frame !== null;
+    if (more) return;
+    frame = env.frame(() => {
+      frame = null;
+      if (more) look();
+    });
+    fn();
+  };
+  let later: (() => void)[] = [];
+  const drop = (): void => later.splice(0).forEach((stop) => stop());
   const changed = (): void => {
     const now = marks(doc);
     if (now.length === was.length && now.every((x, i) => x === was[i])) return;
     was = now;
+    look();
     drop();
-    due = [env.frame(fn), ...LOOK_AGAIN_MS.map((ms) => env.after(ms, fn))];
+    later = LOOK_AGAIN_MS.map((ms) => env.after(ms, fn));
   };
-  const stops = [env.watch(doc.head, changed), env.attr(doc.body, 'class', changed), drop];
+  const stops = [env.watch(doc.head, changed), env.attr(doc.body, 'class', changed), drop, () => frame?.()];
   return () => stops.forEach((stop) => stop());
 }
 

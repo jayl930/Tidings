@@ -58,7 +58,7 @@
 import type { Core } from '../core/core';
 import { HOME, INBOX, type ThreadId } from '../core/types';
 import { GLIDE_MS, installStage, leaveRow, mount, PANEL_W, setGlide, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
-import { copyFrame, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, type Frame } from '../engine/copy';
+import { copyFrame, drawNear, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, type Frame } from '../engine/copy';
 import { mainView } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { installLook, removeLook } from '../engine/look';
@@ -125,8 +125,8 @@ export class Stage {
   private early = true;
   /** Ends the motion our panel came with. */
   private coming: (() => void) | null = null;
-  /** How far down our list was, when it had to go off the page. Null: it is there. */
-  private left: number | null = null;
+  /** How far down our list was when it had to go off the page, and which row the cursor was on. Null: it is there. */
+  private left: { top: number; cursor: ThreadId | null } | null = null;
   /** The panel as it was last put on the page: folded to its rail or not, and whether an email folds it by itself. */
   private folded: Folded = { rail: false, auto: false };
   /** Takes back the word to Gmail that is due once the panel is done gliding. */
@@ -221,7 +221,7 @@ export class Stage {
 
   /** Nothing of ours is on the page, and our list comes back where it was. */
   private away(): null {
-    if (ours(stageOf(this.doc))) this.left = this.frame?.scroller.scrollTop ?? null;
+    if (this.frame && ours(stageOf(this.doc))) this.left = { top: this.frame.scroller.scrollTop, cursor: this.core.view.cursor };
     leaveRow(this.doc);
     return null;
   }
@@ -304,16 +304,19 @@ export class Stage {
     const at = row && seen && turned ? placeOf(frame, row) : null;
     narrowFrame(frame, narrow);
     this.show(mode);
-    // Off the page our list forgot how far down it was.
-    if (this.left !== null) frame.scroller.scrollTop = this.left;
+    // Off the page our list forgot how far down it was. It stands as it did, also with the cursor out of sight.
+    const { left } = this;
     this.left = null;
+    if (left) frame.scroller.scrollTop = left.top;
+    const same = left?.cursor === this.core.view.cursor;
+    if (left && same) drawNear(frame);
     // The rows have another shape now, and another height: the ones out of sight are counted by the new one.
     if (turned) sizeRows(frame);
     if (!row) return mode;
     if (at !== null) holdPlace(frame, row, at);
     // Our list was not in sight: the user may have gone on to another email meanwhile, and nothing could be
     // scrolled then.
-    else if (!seen) reveal(frame, row);
+    else if (!seen && !same) reveal(frame, row);
     return mode;
   }
 

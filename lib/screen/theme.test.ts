@@ -44,6 +44,20 @@ describe("Gmail's theme changed with the tab open", () => {
     w.dispose();
   });
 
+  it("is there before the frame that shows Gmail in it, and what Gmail changes more in that frame a frame later", () => {
+    const w = up(box(4));
+    w.gmail.theme(DARK);
+    w.sched.advance(0);
+    expect([themes(w), card(w)]).toEqual(['dark dark dark', 'rgb(32, 33, 36)']);
+    // (A tab that loads gets one style sheet after the other: they are not all looked at.)
+    w.gmail.theme(LIGHT);
+    w.sched.advance(0);
+    expect(themes(w)).toBe('dark dark dark');
+    w.sched.advance(FRAME);
+    expect([themes(w), card(w)]).toEqual(['light light light', 'rgb(255, 255, 255)']);
+    w.dispose();
+  });
+
   it("another light theme changes the colour of our card too, and nothing is drawn anew for it", () => {
     const w = up(box(4));
     w.gmail.theme('div.aeF { background-color: rgb(250, 240, 230); }');

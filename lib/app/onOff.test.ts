@@ -62,6 +62,13 @@ function click(w: SwitchWorld, el: Element): void {
   el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, composed: true, detail: 1 }));
 }
 
+/** Bundles are switched off, in this tab by its key, or (`front`: false) in another one while this stands behind it: there no panel folds that would give Gmail the time. */
+function off(w: SwitchWorld, front: boolean): void {
+  w.shown = front;
+  if (front) key(w, '|');
+  else w.kept.set(ON_KEY, false);
+}
+
 /** Whatever of ours is on the page, but for the button. */
 function traces(w: SwitchWorld): string[] {
   const out: string[] = [];
@@ -77,8 +84,9 @@ function moving(w: SwitchWorld): string[] {
   const runs: string[] = [];
   const proto = win.HTMLElement.prototype;
   proto.animate = function (this: HTMLElement, frames: Keyframe[], how: KeyframeAnimationOptions) {
-    runs.push(`${this.id || this.className} ${frames[0]!.transform} > ${frames[1]!.transform} in ${how.duration}, ${how.easing}`);
-    return { cancel() {}, startTime: null } as unknown as Animation;
+    const name = this.id || this.className;
+    runs.push(`${name} ${frames[0]!.transform} > ${frames[1]!.transform} in ${how.duration}, ${how.easing}`);
+    return { cancel: () => void runs.push(`${name} ends`), startTime: null } as unknown as Animation;
   } as typeof proto.animate;
   proto.getBoundingClientRect = function (this: HTMLElement) {
     const [left, right] = this.id === PANEL_ID ? [68, 332] : [84, 1200];
@@ -271,27 +279,33 @@ describe('what the user is in the middle of', () => {
   });
 
   it('two keys on one email, the second waiting for Gmail\'s word on the first: Gmail is told of both', () => {
-    const w = up(box(5));
-    key(w, 's');
-    key(w, 'e');
-    key(w, '|');
-    w.sched.advance(2000);
-    const { starred, inbox } = w.gmail.box.get(t(5))!;
-    expect([on(w), traces(w), starred, inbox]).toEqual([false, [], true, false]);
-    w.dispose();
+    for (const front of [true, false]) {
+      const w = up(box(5));
+      key(w, 's');
+      key(w, 'e');
+      off(w, front);
+      w.sched.advance(2000);
+      const { starred, inbox } = w.gmail.box.get(t(5))!;
+      expect([on(w), traces(w), starred, inbox], front ? 'in front' : 'behind another tab').toEqual([false, [], true, false]);
+      w.dispose();
+    }
   });
 
-  it('a read of the inbox through its pages is cut short, and Gmail is back on the first', () => {
-    for (const stalls of [0, 1]) {
-      const w = up(box(20), { page: 3 });
-      w.gmail.quirks = { ...w.gmail.quirks, stalls };
-      w.app.runner.refresh();
-      for (let ms = 0; ms < 3000 && !/^inbox\/p/.test(w.gmail.address); ms += 10) w.sched.advance(10);
-      expect(w.gmail.address).toMatch(/^inbox\/p/);
-      key(w, '|');
-      w.sched.advance(1000);
-      expect([on(w), traces(w), w.gmail.address, w.gmail.onShow], stalls ? 'a page that does not come' : 'on a further page').toEqual([false, [], 'inbox', 'home']);
-      w.dispose();
+  it('a read of the inbox through its pages is cut short, and Gmail is back on the first when our list goes', () => {
+    for (const front of [true, false]) {
+      for (const stalls of [0, 1]) {
+        const w = up(box(20), { page: 3 });
+        w.gmail.quirks = { ...w.gmail.quirks, stalls };
+        w.app.runner.refresh();
+        for (let ms = 0; ms < 3000 && !/^inbox\/p/.test(w.gmail.address); ms += 10) w.sched.advance(10);
+        expect(w.gmail.address).toMatch(/^inbox\/p/);
+        off(w, front);
+        let took = 0;
+        for (; took < 1000 && w.tab.app; took += 5) w.sched.advance(5);
+        const first = (): boolean => !!doc(w).querySelector('div[role="main"] tr.zA')?.innerHTML.includes(t(20) + '"');
+        expect([on(w), traces(w), w.gmail.address, w.gmail.onShow, first()], `${stalls ? 'a page that does not come' : 'on a further page'}, ${front ? 'in front' : 'behind another tab'}, after ${took} ms`).toEqual([false, [], 'inbox', 'home', true]);
+        w.dispose();
+      }
     }
   });
 
@@ -584,12 +598,18 @@ describe('the motion', () => {
   it("on and off again in the middle of it leaves nothing on Gmail's column", () => {
     for (const at of [5, 20, 40, 150]) {
       const w = up(box(4), { off: true });
-      moving(w);
+      const runs = moving(w);
+      const column = doc(w).querySelector<HTMLElement>('div.nH.bkK')!;
+      /** What holds Gmail's column aside, or moves it: what was written on it, and the motions that were begun and not ended. */
+      const aside = (): string => `${column.getAttribute('style') ?? ''}${runs.filter((r) => r.startsWith('nH bkK translate')).length - runs.filter((r) => r === 'nH bkK ends').length}`;
       key(w, '|');
       w.sched.advance(at);
       key(w, '|');
+      for (let ms = 0; ms < 1000 && w.tab.app; ms++) w.sched.advance(1);
+      // From the very moment our screen is gone.
+      expect([on(w), traces(w), aside(), says(w)], `after ${at} ms`).toEqual([false, [], '0', 'Turn on bundles, false']);
       w.sched.advance(2000);
-      expect([on(w), traces(w), doc(w).querySelector('div.nH.bkK')!.getAttribute('style') ?? '', says(w)], `after ${at} ms`).toEqual([false, [], '', 'Turn on bundles, false']);
+      expect([on(w), traces(w), aside()], `after ${at} ms`).toEqual([false, [], '0']);
       w.dispose();
     }
   });
