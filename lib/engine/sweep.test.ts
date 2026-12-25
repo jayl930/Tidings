@@ -13,6 +13,7 @@ import type { Parts } from '../fakepage/parts';
 import { TestPage } from '../fakepage/testPage';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
+import { rowEls } from './dom';
 import { ALL_HASH, DOUBT_MS, GmailPort, MAX_RETRIES, MAX_SWEPT, RETRY_MS, SEARCH_MS } from './gmailPort';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -95,6 +96,42 @@ describe('an inbox that Gmail splits', () => {
     s.sched.advance(20_000);
     expect(s.more()).toEqual(['page: 7 5 4', 'rows: 7 6 5', 'rows: 4 3 2', 'rows: 1', 'rows: 7 6 5', 'answer whole: 7 6 5 4 3 2 1']);
     expect(went).toEqual([ALL_HASH, `${ALL_HASH}/p2`, `${ALL_HASH}/p3`, ALL_HASH, 'inbox']);
+    // Gmail's own list is loaded afresh after it.
+    expect(s.gmail.presses).toBe(1);
+  });
+
+  it('with sections says nothing of its own list, which is in no order of the inbox, before the search has shown that', () => {
+    const s = scene(box(4).map((f, i) => ({ ...f, important: i % 2 === 1 })), { divided: 'important', page: 3 });
+    s.read();
+    s.sched.advance(20_000);
+    expect(s.more()).toEqual(['rows: 4 3 2', 'rows: 1', 'rows: 4 3 2', 'answer whole: 4 3 2 1']);
+  });
+
+  it('with mail in one section alone is read as a plain one, by the count of that section', () => {
+    const s = scene(box(3), { divided: 'important' });
+    s.read();
+    s.sched.advance(20_000);
+    expect(s.more().at(-1)).toBe('answer whole: 3 2 1');
+    expect(s.gmail.address).toBe('inbox');
+  });
+
+  it('has no row of a list in it that is not on show', () => {
+    const s = scene(box(4).map((f, i) => ({ ...f, important: i % 2 === 1 })), { divided: 'important' });
+    s.sched.advance(3_000);
+    const view = s.gmail.doc.querySelector<HTMLElement>('div[role="main"]')!;
+    expect(rowEls(view).length).toBe(4);
+    view.querySelector<HTMLElement>('.ae4')!.style.display = 'none';
+    expect(rowEls(view).length).toBe(2);
+  });
+
+  it('has our screen give way as soon as the user goes to another tab, whether or not that is a view of its own', () => {
+    const s = scene(box(7), { social: [6, 3] }).begin();
+    expect(s.engine.atHome()).toBe(true);
+    s.gmail.visit('category/social');
+    expect(s.engine.atHome()).toBe(false);
+    s.gmail.visit('inbox');
+    s.sched.advance(1_000);
+    expect(s.engine.atHome()).toBe(true);
   });
 
   it('is read the same where a further page of a search comes up in the view of the first', () => {
@@ -234,6 +271,42 @@ describe('a look at the first page of that search', () => {
     s.sched.advance(1_000);
     s.engine.close();
     s.until(() => s.more().includes('rows: 8 7 6'));
+  });
+
+  it('is all it takes after a mail of another tab was archived by its id: that is known to be out', () => {
+    const s = scene(box(7), { social: [6, 3] }).begin();
+    s.engine.act(1, { type: 'archive' }, [t(6)], 100);
+    s.until(() => !s.gmail.box.get(t(6))!.inbox);
+    s.sched.advance(3_000);
+    s.more();
+    s.engine.freshen();
+    s.sched.advance(10_000);
+    expect(s.more()).toEqual(['rows: 7 5 4 3 2 1']);
+  });
+
+  it('is made when the user presses an Undo of Gmail’s that nobody here knows the change of', () => {
+    const s = scene(box(7), { social: [6, 3] }).begin();
+    s.engine.act(1, { type: 'archive' }, [t(6)], 100);
+    s.until(() => !!s.gmail.doc.getElementById('link_undo'));
+    s.sched.advance(2_000);
+    // (Another change was told since: which of the two that Undo is for is not known any more.)
+    s.engine['answers']['offer'] = null;
+    s.more();
+    const link = s.gmail.doc.getElementById('link_undo')!;
+    s.gmail.byUser(() => link.dispatchEvent(new (s.gmail.doc.defaultView as unknown as { MouseEvent: typeof MouseEvent }).MouseEvent('click', { bubbles: true, cancelable: true })));
+    s.sched.advance(5_000);
+    expect([s.gmail.box.get(t(6))!.inbox, s.more()]).toEqual([true, ['rows: 7 6 5 4 3 2 1']]);
+  });
+
+  it('is not waited for to say that a mail is back which was in the inbox before', () => {
+    const s = scene(box(7), { social: [6, 3] }).begin();
+    s.engine.act(1, { type: 'archive' }, [t(5)], 100);
+    s.sched.advance(3_000);
+    s.more();
+    s.gmail.elsewhere(t(5), { type: 'inbox', from: 'archive' });
+    s.gmail.catchUp();
+    s.sched.advance(10);
+    expect(s.more()).toEqual(['news: 5']);
   });
 
   it('says that a mail of Primary went which Gmail was told to take out, and looks when nobody told it', () => {

@@ -351,10 +351,12 @@ export class Inbox implements Pages, Parts, Found, Asked {
   read(view: HTMLElement, page: number, scanning: boolean): Drawn {
     const rows = this.blinks.steady(readRows(view, systemNames(this.loop.env.doc)));
     const reworded = new Set<ThreadId>();
+    const strange = new Set<ThreadId>();
     for (const r of rows) {
       const old = this.store.get(r.id);
       const words = wordsOf(r.el);
-      if (this.words.get(r.id) !== words) reworded.add(r.id);
+      if (!old) strange.add(r.id);
+      else if (this.words.get(r.id) !== words) reworded.add(r.id);
       if (!old || old.el !== r.el || !same(old.facts, r.facts) || this.words.get(r.id) !== words) this.revs.set(r.id, ++this.drawn);
       this.words.set(r.id, words);
       this.store.set(r.id, r);
@@ -363,11 +365,13 @@ export class Inbox implements Pages, Parts, Found, Asked {
     if (page !== 1) return this.furtherPage(view, rows);
     // (One whose sections have all gone but one is in parts still, for as long as its view stands.)
     this.parted = partedIn(view) ?? (this.home?.view === view ? this.parted : null);
-    return this.parted ? this.part(view, rows, reworded) : this.firstPage(view, rows, scanning);
+    return this.parted ? this.part(view, rows, { reworded, strange }) : this.firstPage(view, rows, scanning);
   }
 
   /** The first page as it stands. The very first time: as Gmail has it, on our screen before anything is asked of Gmail. */
   private firstPage(view: HTMLElement, rows: Row[], scanning: boolean): Drawn {
+    // (Should it turn out to have more parts later, when mail comes into another: the screen has had it from here on.)
+    this.begun = true;
     const whole = this.whole(view, rows);
     this.pageAt = this.loop.env.now();
     const home = this.home;
@@ -421,9 +425,10 @@ export class Inbox implements Pages, Parts, Found, Asked {
    * stands as it stood, and that one is gone which Gmail was told to take
    * out. A new conversation, one that moved up, one that is missing with
    * nobody having taken it out: what that means the search will tell.
-   * `reworded`: rows that do not say what they said.
+   * `reworded`: rows that do not say what they said. `strange`: those of
+   * conversations none was ever read of.
    */
-  private part(view: HTMLElement, rows: Row[], reworded: ReadonlySet<ThreadId>): Drawn {
+  private part(view: HTMLElement, rows: Row[], { reworded, strange }: { reworded: ReadonlySet<ThreadId>; strange: ReadonlySet<ThreadId> }): Drawn {
     this.pageAt = this.loop.env.now();
     const home = this.home;
     this.home = { view, rows, stamp: home?.stamp ?? 0, whole: false };
@@ -449,7 +454,9 @@ export class Inbox implements Pages, Parts, Found, Asked {
       if (!known) {
         odd ||= !this.wondered.has(r.id);
         this.wondered.add(r.id);
-        continue;
+        // (One that was in the inbox before is back in it, and has its old place until the search says otherwise.)
+        if (strange.has(r.id)) continue;
+        this.all?.add(r.id);
       }
       // (One by one: together they would say something of their order.)
       this.loop.say({ type: 'news', list: INBOX, rows: [r.facts] });
