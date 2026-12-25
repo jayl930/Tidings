@@ -302,6 +302,8 @@ export class FakePage implements Truth {
   keys = false;
   /** How many kinds of star the user has set Gmail to use. */
   kinds = 1;
+  /** Its notice for a change comes this long after the press (ms, from and to): often much later than on real Gmail, which has the one for a label in its reader up in 60 to 120 (live 2026-12-24). */
+  noticeMs: [number, number] = [80, 1800];
   /** Gmail's cursor stays on a row whose box is unticked again. (Taken to be so, not looked up yet: a scene has it the other way.) */
   cursorStays = true;
   /**
@@ -1388,7 +1390,7 @@ export class FakePage implements Truth {
               ? `${several ? `${ids.length} conversations` : 'Conversation'} ${op.on ? `added to ${quoted(op.label)}` : `removed from ${quoted(op.label)}`}.`
               : op.type === 'inbox' ? 'Conversation moved to Inbox.' : 'Done.';
     // Notices come in the order of the changes they are for.
-    this.noteAt = Math.max(this.sched.now + this.between(...(soon ?? [80, 1800])), this.noteAt + 1);
+    this.noteAt = Math.max(this.sched.now + this.between(...(soon ?? this.noticeMs)), this.noteAt + 1);
     this.sched.after(this.noteAt - this.sched.now, () => {
       // Of two changes made within a moment, only the second may get its notice.
       if (mine !== this.changes && this.chance(0.5)) return;

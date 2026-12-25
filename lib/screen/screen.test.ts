@@ -2783,7 +2783,7 @@ describe('the key that stars', () => {
     }
   });
 
-  it('s with an email up is about that email and never reaches Gmail, whose own keys may be on: the row shows it at once, and Gmail has it once the list is back', () => {
+  it('s with an email up is about that email and never reaches Gmail, whose own keys may be on: the row shows it at once, and Gmail has it while the email is still up', () => {
     for (const split of [false, true]) {
       const at = split ? 'split' : 'full';
       const w = up(box(4), { split });
@@ -2797,7 +2797,7 @@ describe('the key that stars', () => {
       expect([key(w, 's'), stars(w)], at).toEqual([false, '']);
       expect([key(w, 's'), stars(w), num(w.app.core.view.open)], at).toEqual([false, '3', '3']);
       w.sched.advance(3000);
-      expect([did(w), num(w.gmail.opened), gaveUp(w)], at).toEqual(['', '3', []]);
+      expect([did(w), num(w.gmail.opened), gaveUp(w)], at).toEqual(['star on 3, star off 3, star on 3', '3', []]);
       key(w, 'u');
       w.sched.advance(5000);
       expect([did(w), inGmail(w), stars(w), w.gmail.outOfSight, gaveUp(w), w.app.runner.idle()], at).toEqual(['star on 3, star off 3, star on 3', '3', '3', [], [], true]);

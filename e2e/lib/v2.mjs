@@ -340,6 +340,21 @@ export function check(what, got, want) {
   checks.push(ok);
   if (!ok) console.log(`FAIL ${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
 }
+/** The time on the page's own clock. */
+export const clock = (page) => page.evaluate(() => performance.now());
+/** From here on the page writes down when Gmail was told of each change, and which email it had up at that moment: [kind, ms on its clock, email]. */
+export const listen = (page) =>
+  page.evaluate(() => {
+    const { did } = window.gmail;
+    window.__told = [];
+    did.push = (...changes) => {
+      for (const d of changes) window.__told.push([d.op.type, performance.now(), window.gmail.opened]);
+      return Array.prototype.push.apply(did, changes);
+    };
+  });
+export const told = (page) => page.evaluate(() => window.__told);
+/** Those times, for whoever reads along: no check goes by them, for a busy machine takes longer. */
+export const times = (what, from, changes) => console.log(`     ${what}: ${changes.map(([kind, at]) => `${kind} ${Math.round(at - from)} ms`).join(', ')}`);
 /** The end of a script: how many held, and the page's errors. */
 export function report(errs) {
   console.log(`${checks.filter(Boolean).length} of ${checks.length} checks held`);

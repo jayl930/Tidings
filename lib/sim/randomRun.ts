@@ -420,7 +420,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    */
   function quick(): void {
     const id = core.view.open;
-    if (id === null || gmail.opened !== id || profile.acts !== true || core.view.picked.length) return;
+    const { acts } = profile;
+    if (id === null || gmail.opened !== id || core.view.picked.length) return;
+    if (acts !== true && !(acts && (['star', 'label', 'read', 'archive', 'trash'] as const).every((kind) => acts.includes(kind)))) return;
     for (let n = int(4); n > 0 && core.view.open === id; n--) {
       check();
       pass(int(90));
