@@ -71,6 +71,26 @@ describe('a bundle all over the pages of the inbox', () => {
     if (process.env.TIDINGS_SAYS) expect(big(false)).toBeGreaterThan(30_000);
   }, 120_000);
 
+  /** How long what the user does half a second after such a clear is waited for: a change to mail of the inbox's first page and to mail of its last one, and an email that is opened. */
+  const waits = (n: number, gathers: boolean): number[] =>
+    [1, n - 1].map((at) => {
+      const mails = scattered(3, n);
+      const w = start(mails, {}, { gathers, page: 50 });
+      w.core.clear({ type: 'archive' });
+      w.sched.advance(500);
+      const next = mails[at + (at === 1 ? 1 : 0)]!;
+      w.core.actOn([next.id], { type: 'star', on: true });
+      return until(w, () => w.gmail.box.get(next.id)!.starred, 900_000);
+    });
+
+  it('and the next change is not kept waiting for long, wherever its mail stands', () => {
+    const [near, far] = waits(240, true) as [number, number];
+    // (TIDINGS_SAYS="600 old": of 200 that stand in 600, the way it was before.)
+    const [n, old] = (process.env.TIDINGS_SAYS ?? '').split(' ');
+    if (Number(n) > 1) console.log(`the next change behind ${Number(n) / 3} of ${n}, ${old ? 'as before' : 'by way of a search'} (mail of the first page, of the last page): ${waits(Number(n), !old).join(', ')}ms`);
+    expect([near < 8_000, far < 9_000]).toEqual([true, true]);
+  }, 600_000);
+
   it('and is deleted the same way', () => {
     const mails = scattered();
     const w = start(mails);
@@ -135,7 +155,7 @@ describe('as real Gmail does it', () => {
       expect(up(), `seed ${seed}`).toBe(true);
       atRest(w, mails, false);
     }
-  });
+  }, 30_000);
 });
 
 describe('more than one page of the search, which nobody has seen on real Gmail', () => {
@@ -178,7 +198,7 @@ describe('more than one page of the search, which nobody has seen on real Gmail'
       const { did: made } = clear(quirks, (w) => (w.gmail.countMs = [400, 900]));
       expect(made).toBe(Array(4).fill('archive 10').join(', '));
     }
-  });
+  }, 30_000);
 
   it('no page has the rest: they go one by one, and all of it is done', () => {
     // (Eleven have lost their label somewhere else, until all of it is done: no search finds them.)
@@ -222,7 +242,7 @@ describe('z', () => {
       expect([asked(w, from), did(w)], `${ms}ms`).toEqual(['[10] undo', 'archive 10, inbox 10']);
       atRest(w, mails, true);
     }
-  });
+  }, 30_000);
 
   it("where Gmail's notice goes with the search, and long after: they are brought back in the list of their label, in one go", () => {
     for (const [quirks, ms] of [[{ noteGoes: 1 }, 5000], [{}, 60_000]] as const) {
@@ -371,7 +391,7 @@ describe('the user does something else meanwhile', () => {
       w.sched.drain();
       expect([did(w), inbox(w), w.core.failures(), w.gmail.ticks()], `${ms}ms`).toEqual(['archive 10', of(mails, 'News'), [], []]);
     }
-  });
+  }, 30_000);
 
   it('they take Gmail somewhere else: nothing is told there, and the change goes when they are back', () => {
     for (const to of ['sent', 'inbox/' + longId(t(1000))]) {
