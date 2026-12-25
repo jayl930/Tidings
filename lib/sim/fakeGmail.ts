@@ -241,6 +241,9 @@ export class FakeGmail implements Port, Truth {
     });
   }
 
+  /** (Every read runs to its end here, whoever waits: slower than the engine, and nothing else.) */
+  hurry(): void {}
+
   /** A conversation is looked at by its id: where it is and which labels it has. Now and then it does not come up (never twice in a row, so that every run comes to an end that can be told). */
   private lookAt(list: ListKey, stamp: number): void {
     const ids = list.slice(BY_ID.length).split(',');

@@ -434,3 +434,21 @@ export function readRows(view: HTMLElement, system: ReadonlySet<string>): Row[] 
   }
   return out;
 }
+
+/** The names one of Gmail's folders goes by on this page: in English, and in the page's language. */
+const namesOf = (doc: Document, folder: 'Inbox' | 'Trash'): Set<string> => new Set([folder, text(doc.querySelector(`a.J-Ke[href$="#${FOLDERS[folder]}"]`)) || folder]);
+
+/**
+ * The rows of a search of Gmail's, read. They are made as the inbox's are,
+ * and each says besides where its conversation is, in a chip of Gmail's own
+ * like a label's: "Inbox", "Trash" (live 2026-12-23). One that says neither
+ * is archived.
+ */
+export function readFound(view: HTMLElement): Row[] {
+  const doc = view.ownerDocument;
+  const [inbox, trash] = [namesOf(doc, 'Inbox'), namesOf(doc, 'Trash')];
+  return readRows(view, systemNames(doc)).map((r) => {
+    const chips = [...r.el.querySelectorAll('.at[title]')].map((c) => c.getAttribute('title')!.trim());
+    return { ...r, facts: { ...r.facts, inbox: chips.some((c) => inbox.has(c)), trash: chips.some((c) => trash.has(c)) } };
+  });
+}

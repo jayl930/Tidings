@@ -5,7 +5,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { accountOf, accountSlot, cleanHash, cursorRow, isList, isTicked, isYellow, listButton, loadingNotice, mainView, pageHash, pageOf, pagerOf, readerButton, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, systemNames, tickBox, where, wordsOf } from './dom';
+import { accountOf, accountSlot, cleanHash, cursorRow, isList, isTicked, isYellow, listButton, loadingNotice, mainView, pageHash, pageOf, pagerOf, readerButton, readFound, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, systemNames, tickBox, where, wordsOf } from './dom';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -321,6 +321,39 @@ describe("the row Gmail's cursor is on", () => {
     expect(cursorRow(view)).toBe(rows[1]);
     rows[2]!.classList.add('btb');
     expect(cursorRow(view)).toBeNull();
+  });
+});
+
+describe('the rows of a search', () => {
+  // (Search rows, live 2026-12-23: each says in a chip of Gmail's own where its conversation is, before its labels.)
+  const found = (rows: string, sidebar = '') => readFound(mainView(gmail(list(rows) + sidebar))!);
+  const grey = (name: string) => chip(name, '#ddd');
+
+  it('say where their conversation is: in the inbox, in Trash, or in neither', () => {
+    const rows = row({ id: 'thread-f:1', chips: grey('Inbox') }) + row({ id: 'thread-f:2' }) + row({ id: 'thread-f:3', chips: grey('Trash') });
+    expect(found(rows).map((r) => [r.id, r.facts.inbox, r.facts.trash])).toEqual([
+      ['thread-f:1', true, false],
+      ['thread-f:2', false, false],
+      ['thread-f:3', false, true],
+    ]);
+  });
+
+  it("say so in the page's language too", () => {
+    const bin = '<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#trash">휴지통</a>';
+    const rows = row({ id: 'thread-f:1', chips: grey('받은편지함') }) + row({ id: 'thread-f:2', chips: grey('휴지통') });
+    expect(found(rows, bin).map((r) => [r.facts.inbox, r.facts.trash])).toEqual([[true, false], [false, true]]);
+  });
+
+  it('carry their labels without those chips, and all else as a row of the inbox does', () => {
+    const [r] = found(row({ id: 'thread-f:1', unread: true, clip: true, chips: grey('Inbox') + chip('Work/Inbox', '#16a765') }));
+    expect(r!.facts).toMatchObject({ inbox: true, labels: ['Work/Inbox'], labelColors: { 'Work/Inbox': '#16a765' }, unread: true, attachment: true, subject: 'Quarterly numbers' });
+  });
+
+  it('leave the reading of the inbox alone: its rows say nothing of where they are', () => {
+    const doc = gmail(list(row({ chips: grey('Trash') })));
+    const [r] = readRows(mainView(doc)!, systemNames(doc));
+    expect(r!.facts.inbox).toBe(true);
+    expect('trash' in r!.facts).toBe(false);
   });
 });
 

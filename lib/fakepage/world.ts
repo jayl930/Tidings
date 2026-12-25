@@ -164,6 +164,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
       if (list === INBOX) readAt = sched.now;
       engine.read(list, stamp);
     },
+    hurry: () => engine.hurry(),
     open: (id) => (note({ type: 'open', id }), engine.open(id)),
     close: () => (note({ type: 'close' }), engine.close()),
   };

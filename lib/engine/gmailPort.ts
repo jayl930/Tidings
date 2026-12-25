@@ -196,7 +196,7 @@ export class GmailPort implements Port {
       freshen: () => {
         this.want = true;
       },
-      freshening: () => this.load !== null,
+      freshening: () => this.load !== null || this.scans.pressing(),
       again: () => {
         this.redo = true;
       },
@@ -248,7 +248,7 @@ export class GmailPort implements Port {
     this.job = null;
     this.out.length = 0;
     this.inbox.stop();
-    this.scans.stop();
+    this.scans.leave();
     this.answers.stop();
     this.hideNotice();
   }
@@ -368,6 +368,12 @@ export class GmailPort implements Port {
     this.limit(START_MS);
   }
 
+  hurry(): void {
+    if (this.job?.type !== 'read') return;
+    this.job.hurried = true;
+    this.soon();
+  }
+
   open(id: ThreadId): void {
     this.take({ type: 'open', id, sent: false });
   }
@@ -380,6 +386,10 @@ export class GmailPort implements Port {
     if (this.job) throw new Error('two requests were with Gmail at once');
     this.job = job;
     this.unlimit();
+    this.soon();
+  }
+
+  private soon(): void {
     // Never answered from inside the call itself.
     if (this.settling) this.again = true;
     else this.later();
@@ -606,7 +616,7 @@ export class GmailPort implements Port {
       this.want = false;
       return this.inbox.outdated();
     }
-    if (this.load || !this.want) return;
+    if (this.load || !this.want || this.scans.pressing()) return;
     // Refresh takes Gmail's notice away, and its Undo with it (live 2026-12-23): while its Undo for the last change
     // is on offer, the list is left as it is. And while Gmail has yet to answer a change: its notice is on its way.
     // (Pressed before the notice was up, Refresh left it alone the one time that was tried: not built on.)
@@ -649,6 +659,8 @@ export class GmailPort implements Port {
       // From one email to the next the step Gmail is on is written over. From the list a step is added, so that
       // the browser's Back comes back to the list, unless the step Gmail is on is one added for an email before:
       // the tab's history grows by one step, however many emails are read.
+      // (Where a read that was cut short left Gmail on a further page, the step below is the first page's again.)
+      if (w.at !== 'reader' && !this.env.mine() && (pageOf(this.env.hash()) ?? 1) > 1) this.env.go('inbox');
       return this.env.go(to, w.at !== 'reader' && !this.env.mine());
     }
     if (pageOf(this.env.hash()) !== null) {
