@@ -608,13 +608,19 @@ export class FakePage implements Truth {
     const page = /^inbox(?:\/p(\d+))?$/.exec(at);
     // (And "Move to Inbox", which is there over an email that is not in the inbox, makes Gmail leave the email under the
     // eyes of whoever reads it: that is for when they are done with it.)
-    if (this.opened !== null) return !page && !this.leaving && ids.every((id) => id === this.opened) && !(op?.type === 'read' && op.on) && op?.type !== 'inbox';
+    if (this.opened !== null) return !page && !this.outgoing && !this.leaving && ids.every((id) => id === this.opened) && !(op?.type === 'read' && op.on) && op?.type !== 'inbox';
     const v = this.list();
     return !!v && !!page && v.page === Number(page[1] ?? 1) && ids.every((id) => v.trs.has(id));
   }
 
   kept(ids: readonly ThreadId[]): ThreadId[] {
     return ids.filter((id) => this.home?.trs.has(id));
+  }
+
+  /** Gmail's address names another email than the one it still has up: which of the two its buttons are about from then on was not looked up. */
+  get outgoing(): boolean {
+    const one = /^(?:inbox|all)\/(.+)$/.exec(cleanHash(this.address))?.[1];
+    return this.opened !== null && one !== undefined && one !== gmailLongId(this.opened) && one !== legacyOf(this.opened);
   }
 
   /** The user leaves the reader with Gmail's own Back button, or the browser's where that leads to the list. */

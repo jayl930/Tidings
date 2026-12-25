@@ -17,7 +17,7 @@ import { readRows, systemNames, type Where } from '../dom';
 import { BACK_MS, START_MS } from '../loop';
 import { byId } from './byId';
 import { changeOf, inTheReader } from './changes';
-import { refused, type Act, type Tools } from './way';
+import { notInReader, refused, type Act, type Tools } from './way';
 
 /**
  * The request is taken one step further, as things stand at this look.
@@ -54,6 +54,9 @@ export function acting(job: Act, w: Where, tools: Tools): void {
   const several = job.ids.length > 1;
   const there = inTheReader(job.op) && !tools.inRow.has(job.cmd) ? change.reader : null;
   if (w.at === 'reader') {
+    // (The user has sent Gmail on to another email, and this one is on its way out. That other one is waited for.)
+    const out = loop.outgoing(w);
+    if (out && loop.coming(w) === 'yes') return loop.track(w);
     if (several || w.id !== id || !there) {
       // (One the user went to just now, by one of Gmail's own ways: it stays on show, and the change waits.)
       if (w.id !== loop.shown() && !job.sent) {
@@ -68,6 +71,8 @@ export function acting(job: Act, w: Where, tools: Tools): void {
       loop.limit(BACK_MS);
       return loop.env.go('inbox');
     }
+    // (It does not come, and what Gmail's buttons are about is not known all the same.)
+    if (out) return notInReader(job, tools);
     return there(job, w.view, change, tools);
   }
   if (loop.shown() !== null) {

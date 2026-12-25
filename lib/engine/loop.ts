@@ -49,6 +49,8 @@ export interface Turn extends Loop {
   track(w: Where): void;
   /** Gmail's address names an email that is not up: whether that is still to come (visits.ts). */
   coming(w: Where): Coming;
+  /** The email on show is on its way out: the user has sent Gmail on to another one, and nothing is pressed over this one any more. */
+  outgoing(w: Where): boolean;
 }
 
 /** What the core was last told that Gmail's reader shows, for the parts that make Gmail leave it. */

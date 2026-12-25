@@ -220,6 +220,7 @@ export class GmailPort implements Port {
       },
       track: (w) => this.track(w),
       coming: (w) => this.visits.coming(w, this.view() !== null),
+      outgoing: (w) => this.visits.outgoing(w),
       shown: () => this.shown,
       moved: (id) => {
         this.shown = id;
@@ -384,8 +385,9 @@ export class GmailPort implements Port {
 
   near(list: readonly ThreadId[], op?: Op): boolean {
     const w = this.where();
-    // (What has no way of its own in the reader waits for the row in the list. It is not tried there and refused.)
-    if (w.at === 'reader') return list.every((id) => id === w.id) && (!op || inTheReader(op));
+    // (What has no way of its own in the reader waits for the row in the list. It is not tried there and refused. Nor
+    // is anything at hand in an email that is on its way out.)
+    if (w.at === 'reader') return list.every((id) => id === w.id) && (!op || inTheReader(op)) && !this.visits.outgoing(w);
     if (w.at !== 'list') return false;
     const here = new Set(ids(readRows(w.view, systemNames(this.env.doc))));
     return list.every((id) => here.has(id));

@@ -82,6 +82,16 @@ export class Visits {
     return w.at === 'reader' && w.id === this.last && !this.named(w);
   }
 
+  /**
+   * The same, for whoever would press one of Gmail's buttons over it: which
+   * of the two emails those are about by now nobody knows, so they are left
+   * alone. (Of an email whose own address cannot be told from its id there
+   * is no saying what the address names.)
+   */
+  outgoing(w: Where): boolean {
+    return w.at === 'reader' && longId(w.id) !== null && this.passing(w);
+  }
+
   /** The address names an email that is not up. `view`: Gmail has something on show. */
   coming(w: Where, view: boolean): Coming {
     const h = cleanHash(this.env.hash());

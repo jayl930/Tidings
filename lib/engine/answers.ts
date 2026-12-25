@@ -20,6 +20,9 @@
  *   offers no Undo.
  * - Told to archive the email in its reader, to delete it or to mark it
  *   unread, Gmail leaves the reader for its list by itself, 0.13s later.
+ *   Going on to another email is no such sign: the user can have sent it
+ *   there, and it may not have taken the press. (Where the user has set
+ *   Gmail to go on to the next one by itself, its notice says the rest.)
  *
  * A change Gmail makes without a notice holds the next one back for all of
  * HEARD_MS, also where its row has shown long since that it was made. Why
@@ -261,8 +264,8 @@ export class Answers {
     p.stop();
     this.parting = null;
     if (!left) return false;
-    // (Somewhere else altogether: that was the user.)
-    if (w.at !== 'away') this.took(p.told);
+    // (Somewhere else altogether, or at another email: that was the user, for all anyone can tell.)
+    if (w.at === 'list') this.took(p.told);
     if (this.loop.shown() !== p.id) return false;
     // Back on the list, sooner or later: its kept rows will be behind.
     this.loop.freshen();

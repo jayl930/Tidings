@@ -21,7 +21,7 @@ import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { CURSOR_MS, HEAD_MS, KEY_MS, OFF_MS } from './act/star';
 import { OUR_NOTICE, showsLoading } from './dom';
-import { DOUBT_MS, GmailPort, HEARD_MS, KEPT_LEFT, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, PART_MS, REFRESH_MS, RETRY_MS, SLOW_MS, START_MS, TICK_MS } from './gmailPort';
+import { COME_MS, DOUBT_MS, GmailPort, HEARD_MS, KEPT_LEFT, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, PART_MS, REFRESH_MS, RETRY_MS, SLOW_MS, START_MS, TICK_MS } from './gmailPort';
 import { pressKey } from './press';
 import { longId } from './token';
 
@@ -1356,6 +1356,65 @@ describe('a change', () => {
     const said = b.more();
     expect(said.filter((x) => x.startsWith('acked'))).toEqual([]);
     expect(said).toContain('silent 7');
+    b.end();
+  });
+
+  it('to the email in the reader, as the user goes to another one: that this comes up is not Gmail showing that it took the press', () => {
+    for (const op of [ARCHIVE, { type: 'read', on: false }] as const) {
+      const b = bare(box(3), { quirks: { dropped: 1 } });
+      b.readAll();
+      b.engine.open(t(2));
+      b.sched.drain();
+      b.more();
+      act(b, 7, op, 2);
+      b.sched.advance(1);
+      b.gmail.visit(addressOf(t(1)));
+      b.sched.advance(HEARD_MS + 10);
+      const said = b.more();
+      expect(b.gmail.opened, op.type).toBe(t(1));
+      expect(said.filter((x) => x.startsWith('acked')), op.type).toEqual([]);
+      expect(said, op.type).toContain('silent 7');
+      b.end();
+    }
+  });
+
+  it("to the email in the reader, once the user has sent Gmail on to another one: nothing is pressed over it any more, and the other one comes up", () => {
+    const b = bare(box(3));
+    b.readAll();
+    b.engine.open(t(2));
+    b.sched.drain();
+    expect(b.engine.near([t(2)], ARCHIVE)).toBe(true);
+    b.gmail.visit(addressOf(t(1)));
+    b.sched.advance(1);
+    // It is still the one on show, and which of the two Gmail's buttons are about by now nobody knows.
+    expect([b.gmail.opened, b.engine.showing()]).toEqual([t(2), t(2)]);
+    expect(b.engine.near([t(2)], ARCHIVE)).toBe(false);
+    b.more();
+    act(b, 7, ARCHIVE, 2);
+    b.sched.drain();
+    expect(b.more()).toEqual(['entered 1', 'refused 7']);
+    expect([b.gmail.opened, b.gmail.did]).toEqual([t(1), []]);
+    // Up, that one is at hand.
+    expect(b.engine.near([t(1)], ARCHIVE)).toBe(true);
+    b.end();
+  });
+
+  it('to the email in the reader, with an address that Gmail makes nothing of: it is made in the row, once the email is left', () => {
+    const b = bare(box(3));
+    b.readAll();
+    b.engine.open(t(2));
+    b.sched.drain();
+    b.gmail.visit('inbox/FMfcgzNothing');
+    b.sched.advance(1);
+    b.more();
+    act(b, 7, ARCHIVE, 2);
+    b.sched.advance(COME_MS + 10);
+    expect(b.more()).toEqual(['refused 7 there']);
+    expect(b.gmail.opened).toBe(t(2));
+    act(b, 7, ARCHIVE, 2);
+    b.hears('told 7');
+    expect(b.gmail.did).toEqual([{ cmd: 7, op: ARCHIVE, ids: [t(2)] }]);
+    expect(b.gmail.address).toBe('inbox');
     b.end();
   });
 
