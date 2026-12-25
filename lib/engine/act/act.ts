@@ -54,16 +54,16 @@ export function acting(job: Act, w: Where, tools: Tools): void {
   // (Several are rows of the list, whichever email is up.)
   const several = job.ids.length > 1;
   if (w.at === 'reader') {
-    if (several || w.id !== id) {
+    if (several || w.id !== id || !change.reader) {
       // An email is still up in Gmail's reader that nobody is reading any more (or this would not be asked): the
-      // row is in the list.
+      // row is in the list. (So it is where the change is to that very email, and has no way in the reader.)
       if (loop.late()) return refuse();
       if (job.sent) return;
       job.sent = true;
       loop.limit(BACK_MS);
       return loop.env.go('inbox');
     }
-    return change.reader ? change.reader(job, w.view, change, tools) : refuse();
+    return change.reader(job, w.view, change, tools);
   }
   if (loop.shown() !== null) {
     // Gmail's reader was left for the list. Sent there for this change: said as it is, not as the user's doing.

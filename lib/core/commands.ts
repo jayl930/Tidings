@@ -144,6 +144,28 @@ export class Commands {
   }
 
   /**
+   * A command could go this very moment (`now`: Gmail has its mail at hand
+   * for it), but for the ones before it to the same mail, and all those
+   * wait for is Gmail's word on what it was told. That comes in a moment.
+   * `slow`: of this one it does not, and nobody waits for it any more.
+   */
+  awaits(now: (c: Command, ids: ThreadId[]) => boolean, slow: (c: Command) => boolean): boolean {
+    /** The conversations that are held, and whether Gmail's word is all that holds them. */
+    const held = new Map<ThreadId, boolean>();
+    for (const c of this.open()) {
+      if (c.state === 'queued' && c.ids.some((id) => held.has(id))) {
+        const ids = this.targets(c);
+        // (Nothing is left to do for it: it is over once its turn comes, and holds nothing up.)
+        if (!ids.length) continue;
+        if (c.ids.every((id) => held.get(id) ?? true) && now(c, ids)) return true;
+      }
+      const soon = c.state === 'sent' && !slow(c);
+      for (const id of c.ids) held.set(id, soon && (held.get(id) ?? true));
+    }
+    return false;
+  }
+
+  /**
    * The conversations the change would still change, as Gmail has them now.
    * Where that is not known, Gmail is told all the same: it was to change
    * the same thing by itself, or no look has shown the conversation since

@@ -21,7 +21,7 @@ import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { CURSOR_MS, OFF_MS } from './act/star';
 import { OUR_NOTICE, showsLoading } from './dom';
-import { DOUBT_MS, GmailPort, HEARD_MS, KEPT_LEFT, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, PART_MS, REFRESH_MS, RETRY_MS, START_MS, TICK_MS } from './gmailPort';
+import { DOUBT_MS, GmailPort, HEARD_MS, KEPT_LEFT, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, PART_MS, REFRESH_MS, RETRY_MS, SLOW_MS, START_MS, TICK_MS } from './gmailPort';
 import { longId } from './token';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -1124,12 +1124,35 @@ describe('a change', () => {
     b.readAll();
     b.more();
     act(b, 7, ARCHIVE, 2);
-    b.sched.advance(HEARD_MS - 10);
+    // Whoever waits for its answer hears long before that not to.
+    b.sched.advance(SLOW_MS - 10);
     expect(b.more()).toEqual(['told 7']);
+    b.sched.advance(20);
+    expect(b.more()).toEqual(['slow 7']);
+    b.sched.advance(HEARD_MS - SLOW_MS - 20);
+    expect(b.more()).toEqual([]);
     b.sched.advance(20);
     expect(b.more()).toEqual(['silent 7']);
     expect(b.gmail.box.get(t(2))?.inbox).toBe(true);
     b.end();
+  });
+
+  it('that Gmail answers in time is never said to be slow', () => {
+    let inTime = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const b = bare(box(3), { seed });
+      b.readAll();
+      act(b, 7, ARCHIVE, 2);
+      b.hears('told 7');
+      const at = b.sched.now;
+      b.until(() => b.log().some((x) => x.startsWith('acked 7')));
+      const late = b.sched.now - at > SLOW_MS;
+      if (!late) inTime++;
+      b.sched.drain();
+      expect(b.log().filter((x) => x === 'slow 7').length, `seed ${seed}`).toBe(late ? 1 : 0);
+      b.end();
+    }
+    expect(inTime).toBeGreaterThan(10);
   });
 
   it("for which no notice comes is made all the same, as the row shows, and Gmail's Undo is not for it", () => {
@@ -1297,7 +1320,7 @@ describe('a change', () => {
     b.sched.advance(1);
     b.engine.open(t(1));
     b.sched.advance(PART_MS - 50);
-    expect(b.more()).toEqual(['told 7']);
+    expect(b.more()).toEqual(['told 7', 'slow 7']);
     b.hears('answer opened 1');
     expect(b.gmail.opened).toBe(t(1));
     // Gmail going to another email because it was asked to is no sign of anything.
@@ -1512,7 +1535,7 @@ describe('a change', () => {
       b.gmail.cmd = 8;
       b.engine.undo(8, 7);
       b.sched.advance(HEARD_MS + 10);
-      expect(b.more(), `seed ${seed}`).toEqual(['told 8', 'silent 8']);
+      expect(b.more(), `seed ${seed}`).toEqual(['told 8', 'slow 8', 'silent 8']);
       expect(b.gmail.box.get(t(2))?.inbox, `seed ${seed}`).toBe(false);
       b.end();
     }
@@ -2215,15 +2238,15 @@ describe('a star', () => {
     expect(waited).toBeGreaterThan(0);
   });
 
-  it("of the email in Gmail's reader is not made there: how the star of the reader works is not known", () => {
+  it("of the email in Gmail's reader is made in its row, once Gmail was sent back to its list for it", () => {
     for (const op of [STAR, UNSTAR]) {
       const b = ready(box(4).map((f) => ({ ...f, starred: !op.on })), { keys: true });
       b.engine.open(t(3));
       b.sched.drain();
       b.more();
       b.ask(7, op, 3);
-      b.sched.advance(10);
-      expect([b.more(), b.gmail.opened, b.presses, b.gmail.did]).toEqual([['refused 7'], t(3), [], []]);
+      b.hears('acked 7');
+      expect([b.answers(), b.gmail.opened, b.presses, b.did(), b.gmail.outOfSight]).toEqual([['opened none', 'told 7', 'acked 7'], null, [op.on ? 'click 3' : 's'], `7 ${op.on ? '' : 'un'}star 3`, []]);
       b.end();
     }
   });
@@ -2718,7 +2741,7 @@ describe('a change to several conversations at once', () => {
     const b = ready(box(4), { quirks: { dropped: 1 } });
     act(b, 7, ARCHIVE, 4, 2);
     b.sched.advance(HEARD_MS + LOOK_MS);
-    expect(b.more()).toEqual(['told 7', 'silent 7']);
+    expect(b.more()).toEqual(['told 7', 'slow 7', 'silent 7']);
     expect(inInbox(b)).toBe('4 3 2 1');
     expect(b.gmail.ticks()).toEqual([]);
     b.readAll();
@@ -3037,6 +3060,9 @@ describe('the engine', () => {
     b.engine.open(t(7));
     b.sched.drain();
     expect(b.engine.near([t(7)])).toBe(true);
+    // For a change the reader has a way for: any other waits for the row in the list.
+    expect(b.engine.near([t(7)], { type: 'archive' })).toBe(true);
+    expect(b.engine.near([t(7)], { type: 'read', on: true })).toBe(false);
     expect(b.engine.near([t(8)])).toBe(false);
     expect(b.engine.near([t(7), t(8)])).toBe(false);
     b.end();

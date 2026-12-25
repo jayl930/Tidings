@@ -187,8 +187,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   gmail.knownUnread = (id) => {
     const known = !!core.mail.believed(id)?.unread;
     if (known) unreadAsKnown.add(id);
-    // (Where a change to just that is on its way, that one decides how it is in the end.)
-    return known || core.commands.open().some((c) => c.op.type === 'read' && c.ids.includes(id));
+    // (Where a change to just that is on its way, that one decides how it is in the end. Not one the user has read the email after.)
+    return known || core.commands.open().some((c) => c.op.type === 'read' && c.ids.includes(id) && !moot.has(c.id));
   };
   gmail.self = (id, op) => {
     // Before whatever Gmail has yet to be told about that same thing: that comes after it, although its key was pressed earlier.

@@ -143,7 +143,8 @@ describe('a label is put on and taken off', () => {
     const s = scene([mail(t(3), ['A']), mail(t(2)), mail(t(1), ['B'])]);
     expect(s.make(label('A'), 2)).toBe('told');
     s.rest();
-    expect([s.labels(), s.gmail.did, s.said.filter((e) => 'cmd' in e)]).toEqual([
+    // (That Gmail is slow over it depends on when its notice comes.)
+    expect([s.labels(), s.gmail.did, s.said.filter((e) => 'cmd' in e && e.type !== 'slow')]).toEqual([
       '3: A, 2: A, 1: B',
       [{ cmd: 1, op: label('A'), ids: [t(2)] }],
       [

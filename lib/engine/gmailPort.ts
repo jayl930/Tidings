@@ -40,6 +40,7 @@
 import type { Port, PortEvent } from '../core/port';
 import { INBOX, type ListKey, type Op, type ThreadId } from '../core/types';
 import { acting } from './act/act';
+import { changeOf } from './act/changes';
 import { Ticks } from './act/ticks';
 import { undoing, type Undo } from './act/undo';
 import type { Act, Tools } from './act/way';
@@ -58,7 +59,7 @@ import { longId } from './token';
 // (The times and numbers the parts go by, for the tests: each is said where it is used.)
 export { TICK_MS } from './act/several';
 export { UNTICK_LOOKS } from './act/ticks';
-export { HEARD_MS, PART_MS } from './answers';
+export { HEARD_MS, PART_MS, SLOW_MS } from './answers';
 export { DOUBT_MS, KEPT_LEFT, SETTLE_MS } from './inbox';
 export { LABEL_MS } from './act/label';
 export { READ_MS } from './labels';
@@ -339,9 +340,10 @@ export class GmailPort implements Port {
 
   // ---- the port ----
 
-  near(list: readonly ThreadId[]): boolean {
+  near(list: readonly ThreadId[], op?: Op): boolean {
     const w = this.where();
-    if (w.at === 'reader') return list.every((id) => id === w.id);
+    // (What has no way of its own in the reader waits for the row in the list. It is not tried there and refused.)
+    if (w.at === 'reader') return list.every((id) => id === w.id) && (!op || !!changeOf(op)?.reader);
     if (w.at !== 'list') return false;
     const here = new Set(ids(readRows(w.view, systemNames(this.env.doc))));
     return list.every((id) => here.has(id));
@@ -367,6 +369,9 @@ export class GmailPort implements Port {
     this.take(this.scans.begin(stamp));
     this.limit(START_MS);
   }
+
+  /** The user waits for something else than the read that is with Gmail. (Not yet: the read is made to its end.) */
+  hurry(): void {}
 
   open(id: ThreadId): void {
     this.take({ type: 'open', id, sent: false });

@@ -538,6 +538,131 @@ describe('reading', () => {
     }
   });
 
+  describe('two keys on one email within a moment', () => {
+    const LABEL: Op = { type: 'label', label: 'B', on: true };
+    const LABEL2: Op = { type: 'label', label: 'C', on: true };
+    const STAR: Op = { type: 'star', on: true };
+    const UNREAD: Op = { type: 'read', on: false };
+    /** What was asked of Gmail since `from`, in short: the kind of each change, else of the request. */
+    const asked = (w: World, from: number) => w.calls.slice(from).map((c) => (c.type === 'act' ? kind(c.op) : c.type));
+    const kind = (op: Op) => (op.type === 'read' ? (op.on ? 'mark as read' : 'mark as unread') : op.type);
+    /** The changes Gmail is slow over from here on: it says so while nothing has shown yet that it made them. */
+    const slowOver = (w: World): Set<number> => {
+      const slow = new Set<number>();
+      const hear = w.gmail.emit;
+      w.gmail.emit = (ev) => {
+        if (ev.type === 'slow' && w.core.commands.get(ev.cmd)!.state === 'sent') slow.add(ev.cmd);
+        hear(ev);
+      };
+      return slow;
+    };
+    /** The email t1 is being read. */
+    const reads = (seed: number, more = {}) => {
+      const w = started(five(), { seed, ...more });
+      w.core.open('t1');
+      w.sched.drain();
+      return Object.assign(w, { slow: slowOver(w), from: w.calls.length });
+    };
+
+    it('and then the next email, or the list: each change is told as soon as the one before was answered, and only then is Gmail sent on', () => {
+      let quick = 0;
+      for (const ops of [[LABEL, ARCHIVE], [LABEL, TRASH], [LABEL, UNREAD], [STAR, ARCHIVE], [STAR, LABEL], [LABEL, STAR], [LABEL, LABEL2, ARCHIVE], [LABEL, STAR, TRASH], [STAR, { ...STAR, on: false }, ARCHIVE]] as Op[][]) {
+        for (const then of ['next', 'list'] as const) {
+          for (let seed = 1; seed <= 25; seed++) {
+            const w = reads(seed);
+            for (const op of ops) w.core.act(op, then);
+            // (What did not take the email out of the list itself: the user goes on, or back.)
+            if (w.core.view.open === 't1') then === 'next' ? w.core.move(1) : w.core.close();
+            const to = then === 'next' && w.core.view.open !== null ? 't2' : null;
+            until(w, () => w.runner.showing() === to);
+            const at = `${ops.map((op) => op.type).join(' ')}, then the ${then}, seed ${seed}`;
+            const [so, sent] = [asked(w, w.from), (x: string) => x === 'open' || x === 'close'];
+            // Up to the first one Gmail was slow over, and that one too. (For the last one nothing waits.)
+            const first = ops.slice(0, -1).findIndex((_, i) => w.slow.has(i + 1));
+            const before = so.some(sent) ? so.slice(0, so.findIndex(sent)) : so;
+            expect(before, at).toEqual(ops.slice(0, first < 0 ? ops.length : first + 1).map(kind));
+            // (For some changes Gmail leaves its reader by itself: then nothing has to send it to its list.)
+            if (to !== null || first >= 0) expect(so.some(sent), at).toBe(true);
+            if (first < 0) quick++;
+            w.core.close();
+            w.sched.drain();
+            expect(asked(w, w.from).filter((x) => x !== 'open' && x !== 'close' && x !== 'read'), at).toEqual(ops.map(kind));
+            expect(w.core.commands.open(), at).toEqual([]);
+          }
+        }
+      }
+      expect(quick).toBeGreaterThan(50);
+    });
+
+    it('a slow Gmail does not hold up the next email: 0.4s after it was told it is sent on, and the change goes once that email is left', () => {
+      const w = reads(1, { habits: { lost: 1 } });
+      w.core.act(LABEL);
+      w.core.act(ARCHIVE);
+      until(w, () => !!w.core.commands.get(1)!.told);
+      const at = w.sched.now;
+      until(w, () => w.calls.length > w.from + 1);
+      expect(asked(w, w.from)).toEqual(['label', 'open']);
+      expect(w.sched.now - at).toBeGreaterThanOrEqual(400);
+      expect(w.sched.now - at).toBeLessThanOrEqual(410);
+    });
+
+    it('nothing else goes in between: what would take Gmail away from the email waits too', () => {
+      for (let seed = 1; seed <= 25; seed++) {
+        const w = reads(seed);
+        // Asked for while the email is being read: it waits for the row of t5.
+        const other = w.core.actOn(['t5'], ARCHIVE, 'next')!;
+        w.core.act(LABEL);
+        w.core.act(ARCHIVE);
+        until(w, () => w.runner.showing() === 't2');
+        expect(other.told, `seed ${seed}`).toBe(true);
+        if (!w.slow.size) expect(asked(w, w.from), `seed ${seed}`).toEqual(['label', 'archive', 'archive', 'open']);
+        const told = w.calls.slice(w.from).flatMap((c) => (c.type === 'act' ? c.ids : []));
+        if (!w.slow.size) expect(told, `seed ${seed}`).toEqual(['t1', 't1', 't5']);
+      }
+    });
+
+    it('on a row of the list, and then another email: the same', () => {
+      let quick = 0;
+      for (let seed = 1; seed <= 25; seed++) {
+        const w = started(five(), { seed });
+        const slow = slowOver(w);
+        const from = w.calls.length;
+        w.core.act(LABEL);
+        w.core.act(ARCHIVE);
+        w.core.open('t3');
+        until(w, () => w.runner.showing() === 't3');
+        expect(asked(w, from), `seed ${seed}`).toEqual(slow.has(1) ? ['label', 'open'] : ['label', 'archive', 'open']);
+        if (!slow.has(1)) quick++;
+      }
+      expect(quick).toBeGreaterThan(0);
+    });
+
+    it('a change the reader has no way for waits for the row in the list, and is not refused there', () => {
+      for (let seed = 1; seed <= 10; seed++) {
+        // Gmail left the email unread: to mark it as read there is a button on its row only.
+        const w = started(five(), { seed, habits: { staysUnread: 1 } });
+        w.core.open('t1');
+        w.sched.drain();
+        w.core.close();
+        w.runner.refresh();
+        w.sched.drain();
+        w.gmail.habits.staysUnread = 0;
+        const from = w.calls.length;
+        const said: string[] = [];
+        const hear = w.gmail.emit;
+        w.gmail.emit = (ev) => (said.push(ev.type), hear(ev));
+        w.core.open('t1');
+        const c = w.core.actOn(['t1'], { type: 'read', on: true }, 'next')!;
+        until(w, () => w.runner.showing() === 't1' || c.state === 'done');
+        w.core.close();
+        w.sched.drain();
+        expect(c.state, `seed ${seed}`).toBe('done');
+        expect(said, `seed ${seed}`).not.toContain('refused');
+        expect(asked(w, from).filter((x) => x !== 'open' && x !== 'close'), `seed ${seed}`).toEqual(['mark as read']);
+      }
+    });
+  });
+
   it('no list is loaded under the email being read', () => {
     const w = started(five(), {
       habits: { noNotice: 1 },
