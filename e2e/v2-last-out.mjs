@@ -3,9 +3,6 @@
 // the key had not been heard. In a real browser with the extension loaded and the tab switched to it (e2e/lib/v2.mjs),
 // every picture the browser painted read for what is in it (e2e/lib/insight.mjs). For one mail in the whole inbox, by the
 // key in the list, and for the last bundle, by the key in the panel; in both of Gmail's layouts.
-//
-// WAITS for the stage of an empty inbox (lib/screen/stage.ts): it is Gmail's own list from the key on, so the mail is in
-// sight again for the moment Gmail takes. Until then this script fails, and has no place in timings.json.
 // node e2e/v2-last-out.mjs <extension dir>
 import { COLORS, insight } from './lib/insight.mjs';
 import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, sight, switchTab, toInbox, until } from './lib/v2.mjs';

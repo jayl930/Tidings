@@ -5,8 +5,8 @@
 //   e on an email that is up alone goes back to Home, and its row stays.
 // - Gmail's own Inbox link shows the whole inbox, and Home in the panel has Home back: as in the structure in use, on the
 //   same mail in the same window.
-// - e on the email beside the list: the row stays, without its Inbox chip, and the email stays up. (Gmail leaves its
-//   reader by itself for an email that leaves the inbox, and it is opened again: how long the pane is empty is printed.)
+// - e on the email beside the list: the row stays, without its Inbox chip, and the email stays up, in every frame. (More
+//   of it, and what the browser painted meanwhile: e2e/v2-home-archive.mjs.)
 // With SHOW=1 everything that was seen is printed.
 // node e2e/v2-home-mail.mjs <extension dir> <the old stand-in page> <out dir>
 import { bare, homes, NAMES } from './lib/home.mjs';
@@ -111,11 +111,9 @@ await scene('e on the email beside the list', async () => {
   await calm(2500);
   const shots = await film();
   for (const f of shots) show('e on the email beside the list', f);
-  // (How long each thing stood: until the next one.)
-  const empty = shots.reduce((ms, [t, s], i) => ms + (s.email === null ? (shots[i + 1]?.[0] ?? t) - t : 0), 0);
-  console.log(`     e on the email beside the list: no email in the pane for ${empty} ms`);
   check('e on the email beside the list: the row stays, without its Inbox chip, and the email stays up', await see(), { ...before, rows: before.rows.map(([n, top, says]) => [n, top, n === 22 ? says.replace(' Inbox', '') : says]) });
-  check('and no frame has the rows anywhere else', new Set(shots.map(([, s]) => JSON.stringify(s.rows.map(([n, top]) => [n, top])))).size, 1);
+  check('and no frame is without the email', shots.filter(([, s]) => s.email !== 22).length, 0);
+  check('or has the rows anywhere else', new Set(shots.map(([, s]) => JSON.stringify(s.rows.map(([n, top]) => [n, top])))).size, 1);
 });
 
 report(b.errs);
