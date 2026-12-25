@@ -20,6 +20,7 @@
  */
 import { CATEGORIES } from '../core/ops';
 import type { Facts, ThreadId } from '../core/types';
+import { learnChip } from './chips';
 
 /** A conversation's row in a list of Gmail's, as it was read. */
 export interface Row {
@@ -416,6 +417,15 @@ export function systemNames(doc: Document): Set<string> {
 /** One of them in the page's language. None where the sidebar has no link to it. */
 const folderName = (doc: Document, folder: string): string | null => doc.querySelector(`a.J-Ke[href$="#${FOLDERS[folder]}"]`)?.textContent?.trim() || null;
 
+const inboxNames = new WeakMap<Document, string>();
+
+/** What the page calls the inbox, in its own language. (It stays the same while the page stands: looked up until it is found.) */
+export function inboxName(doc: Document): string {
+  const name = inboxNames.get(doc) ?? folderName(doc, 'Inbox');
+  if (name) inboxNames.set(doc, name);
+  return name ?? 'Inbox';
+}
+
 const text = (el: Element | null | undefined): string => (el?.textContent ?? '').trim();
 
 /**
@@ -443,6 +453,7 @@ export function readRow(tr: HTMLElement, system: ReadonlySet<string>): Row | nul
   const labelColors: Record<string, string> = {};
   for (const chip of tr.querySelectorAll('.at[title]')) {
     const name = (chip.getAttribute('title') ?? '').trim();
+    if (name) learnChip(chip, name, !system.has(name));
     if (!name || system.has(name) || labels.includes(name)) continue;
     labels.push(name);
     labelColors[name] = /background-color:\s*([^;]+)/.exec(chip.getAttribute('style') ?? '')?.[1]?.trim() ?? '';
@@ -486,7 +497,7 @@ export function readRows(view: HTMLElement, system: ReadonlySet<string>): Row[] 
 }
 
 /** The names one of Gmail's folders goes by on this page: in English, and in the page's language. */
-const namesOf = (doc: Document, folder: 'Inbox' | 'Trash'): Set<string> => new Set([folder, text(doc.querySelector(`a.J-Ke[href$="#${FOLDERS[folder]}"]`)) || folder]);
+const namesOf = (doc: Document, folder: 'Inbox' | 'Trash'): Set<string> => new Set([folder, folderName(doc, folder) ?? folder]);
 
 /**
  * The rows of a search of Gmail's, read. They are made as the inbox's are,

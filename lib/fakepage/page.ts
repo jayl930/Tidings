@@ -99,6 +99,8 @@
  * - One click on the star of a row puts the yellow one on. The star itself
  *   changes 0.07-0.3s later, what it is called up to 2.1s after that. There
  *   is no notice, and so no Undo.
+ * - Some 2.1s after a star was put on Gmail takes it off in the row and
+ *   puts it back: for 65 to 73ms in its list, for 280ms with an email open.
  * - A click on a star that is on takes it off where the user has set Gmail
  *   to use one kind of star. With several kinds set (`kinds`) it brings the
  *   next kind, round and round, and never none.
@@ -436,6 +438,10 @@ export class FakePage implements Truth {
 
   /** The labels Gmail has besides those on the mail, and the ones its menu shows only when they are searched for. */
   labels: string[] = [];
+  /** The colours of a label, of the chip and of its text, on whichever mail it is. (A label without any: grey, or what the mail says of it.) */
+  tints: Record<string, readonly [back: string, text: string]> = {};
+  /** In a tab opened on an email, in the split layout, Gmail loads its list beside the email, out of sight. */
+  listComes = true;
   tucked = new Set<string>();
   /** The category of a conversation that is in one. */
   readonly category = new Map<ThreadId, string>();
@@ -805,7 +811,10 @@ export class FakePage implements Truth {
       // An id Gmail does not know, or an email it does not get: nothing on the page changes.
       if (id === undefined || this.chance(this.quirks.refused)) return;
       const short = mail[1] === legacyOf(id) && mail[1] !== gmailLongId(id);
-      return when(this.loaded.has(id) ? this.between(130, 200) : this.between(300, 1600), () => this.read(id, short));
+      return when(this.loaded.has(id) ? this.between(130, 200) : this.between(300, 1600), () => {
+        this.read(id, short);
+        this.listBeside();
+      });
     }
     if (words !== null) {
       if (this.chance(this.quirks.stalls)) return;
@@ -835,6 +844,23 @@ export class FakePage implements Truth {
       // Overtaken, and on show for a moment all the same.
       this.show('other', h);
       this.sched.after(this.between(20, 100), () => me === this.nav - 1 && this.show('home'));
+    });
+  }
+
+  /**
+   * A tab opened on an email has no list yet. In the split layout Gmail
+   * loads it beside the email, out of sight: taken to be so, not looked at
+   * on real Gmail yet (with `listComes` false it does not). With an email
+   * alone on show the list is only loaded once the email is left.
+   */
+  private listBeside(): void {
+    if (!this.split || this.home || !this.listComes) return;
+    this.sched.after(this.between(200, 900), () => {
+      if (this.home) return;
+      this.home = this.build(1);
+      this.home.el.style.display = 'none';
+      this.views.append(this.home.el);
+      this.touch(this.views);
     });
   }
 
@@ -1372,10 +1398,10 @@ export class FakePage implements Truth {
     tr.className = `zA ${f.unread ? 'zE' : 'yO'}`;
     tr.setAttribute('role', 'row');
     const star = `<span class="${starClass(f.starred, f)}" aria-label="${esc(this.starCalled.get(f.id) ?? starName(f))}" role="button"></span>`;
-    const chips = [...(where ? [where] : []), ...f.labels]
+    const chips = [...(where ? [where] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))]
       .map((l) => {
-        const c = f.labelColors[l] ?? '#ddd';
-        return `<div class="ar as"><div class="at" title="${esc(l)}" style="background-color: ${c}; border-color: ${c}"><div class="au" style="border-color:${c}"><div class="av" style="color: #666">${esc(l.split('/').pop()!)}</div></div></div></div>`;
+        const [back, text] = this.tints[l] ?? [f.labelColors[l] ?? '#ddd', '#666'];
+        return `<div class="ar as"><div class="at" title="${esc(l)}" style="background-color: ${back}; border-color: ${back};"><div class="au" style="border-color: ${back};"><div class="av" style="color: ${text};">${esc(l.split('/').pop()!)}</div></div></div></div>`;
       })
       .join('');
     // In an unread conversation only the senders of unread mail are in bold: here, of several senders, the last one.
@@ -1636,10 +1662,26 @@ export class FakePage implements Truth {
       const f = this.box.get(id)!;
       this.called(f);
       this.box.set(id, applyOp(op, f));
+      if (on) this.sched.after(2_100, () => this.blink(id));
     }
     this.did.push({ cmd: this.cmd, op, ids: changed });
     if (!this.unseen.has(this.cmd)) this.unseen.set(this.cmd, { op, ids: new Set(this.asked ?? ids) });
     this.rowsFollow(ids);
+  }
+
+  /** The star that a row shows goes off for a moment, by itself: in the list on show, or in the one that is kept while an email is up. */
+  private blink(id: ThreadId): void {
+    const v = this.list();
+    const star = (v ?? this.home)?.trs.get(id)?.querySelector('.T-KT:not(.aXw)');
+    if (!star) return;
+    const was = star.className;
+    star.className = 'aXw T-KT';
+    if (v) this.touch(v.el);
+    this.sched.after(v ? 70 : 280, () => {
+      star.className = was;
+      const now = this.list();
+      if (now) this.touch(now.el);
+    });
   }
 
   /** What a star is called follows the star itself late. `f`: the conversation as it was before its star changed. */

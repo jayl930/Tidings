@@ -227,7 +227,11 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     const s = stageOf(doc);
     if (s === 'list' || s === 'list-split') return core.view.open !== null ? 'coming' : core.view.zone === 'panel' ? 'panel' : 'list';
     // (While Gmail's page is not as the engine knows it nothing of ours is there, the panel neither.)
-    if (s === 'native' && panelOf(doc)) return 'gmail';
+    if (s === 'native' && panelOf(doc)) {
+      if (core.view.guest !== null) return 'guest';
+      // (An email the tab was opened on was closed, and stays on show until Gmail's list is there.)
+      return engine.moving ? 'changing' : 'gmail';
+    }
     if (s !== 'read' && s !== 'read-split') return 'off';
     // Gmail's own keys are about the email in its reader: they get through only while that is the email being
     // read and Gmail is not on its way to another.

@@ -16,7 +16,7 @@ import { INBOX, type Command, type Facts, type ListKey, type Op, type ThreadId, 
 export class Core {
   readonly mail: Mail;
   readonly commands: Commands;
-  readonly view: View = { key: INBOX, cursor: null, picked: [], open: null, zone: 'list' };
+  readonly view: View = { key: INBOX, cursor: null, picked: [], open: null, guest: null, zone: 'list' };
   private watchers = new Set<() => void>();
   /**
    * The order the panel keeps its bundles in while the counts change (see
@@ -26,6 +26,8 @@ export class Core {
   private held: ViewKey[] | null = null;
   /** The panel's order is set by the counts again when the inbox is next read for the asking. */
   private sortDue = true;
+  /** An email that was up before the inbox was ever read, and was closed: the cursor goes on its row when the rows come. */
+  private from: ThreadId | null = null;
   /** The panel's entries as they stand, until the next change. */
   private listed: readonly BundleInfo[] | null = null;
   /**
@@ -81,6 +83,7 @@ export class Core {
     const before = this.was;
     const out = fn();
     this.listed = null;
+    this.takeIn();
     let rows = this.rows();
     // The bundle on screen had something in it and has nothing left: the screen goes on to the next one (see
     // nextOf), with no email up.
@@ -95,11 +98,33 @@ export class Core {
     return out;
   }
 
+  /**
+   * The email the user opened by one of Gmail's own ways is in the inbox, or
+   * is known to be from now on: it is the email being read, as if it had
+   * been opened here, on the screen that has its row, else in the whole
+   * inbox. Closed before there were any rows, it gives the cursor its row
+   * when they come.
+   */
+  private takeIn(): void {
+    const v = this.view;
+    if (v.guest === null && this.from === null) return;
+    const inbox = this.rows(INBOX);
+    const id = v.guest;
+    if (id !== null && inbox.includes(id)) {
+      Object.assign(v, { key: this.rows().includes(id) ? v.key : INBOX, cursor: id, picked: [], open: id, guest: null, zone: 'list' });
+      // (Gmail marks what it shows as read, by itself. The row that says whose mail it is may be from before that.)
+      this.mail.byGmail(id, { type: 'read', on: true });
+    }
+    if (this.from === null || !inbox.length) return;
+    if (v.open === null && this.rows().includes(this.from)) v.cursor = this.from;
+    this.from = null;
+  }
+
   // ---- the user ----
 
   /** Another bundle on screen, the cursor on its first row. `zone`: where the keys are from now on (where they were, when left out). */
   show(key: ViewKey, zone: Zone = this.view.zone): void {
-    this.change(() => Object.assign(this.view, { key, cursor: null, picked: [], open: null, zone }));
+    this.change(() => Object.assign(this.view, { key, cursor: null, picked: [], open: null, guest: null, zone }));
   }
 
   /**
@@ -112,7 +137,7 @@ export class Core {
       const list = this.bundles();
       const i = list.findIndex((b) => b.key === this.view.key);
       const to = list[Math.max(0, Math.min(list.length - 1, Math.max(i, 0) + by))]!;
-      if (to.key !== this.view.key) Object.assign(this.view, { key: to.key, cursor: null, picked: [], open: null });
+      if (to.key !== this.view.key) Object.assign(this.view, { key: to.key, cursor: null, picked: [], open: null, guest: null });
     });
   }
 
@@ -124,7 +149,7 @@ export class Core {
   zone(to: Zone): void {
     this.change(() => {
       this.view.zone = to;
-      if (to === 'panel') this.view.open = null;
+      if (to === 'panel') this.view.open = this.view.guest = null;
     });
   }
 
@@ -182,12 +207,17 @@ export class Core {
       this.view.zone = 'list';
       this.view.cursor = id;
       this.view.open = id;
+      this.view.guest = null;
       this.view.picked = [];
     });
   }
 
   close(): void {
-    this.change(() => (this.view.open = null));
+    this.change(() => {
+      const v = this.view;
+      if (v.guest !== null && !this.rows(INBOX).length) this.from = v.guest;
+      v.open = v.guest = null;
+    });
   }
 
   /**
@@ -261,6 +291,18 @@ export class Core {
   // ---- Gmail, through the runner ----
 
   /**
+   * The user has this email up in Gmail's reader by one of Gmail's own ways
+   * (a tab opened on its address, the browser's Forward, an address typed
+   * in). It takes the place of an email being read. Where it is in the
+   * inbox it is the email being read itself; else it is a guest: Gmail's own
+   * view of it stays on show, until the user leaves it, or until it is
+   * known to be in the inbox after all (`takeIn`).
+   */
+  entered(id: ThreadId): void {
+    this.change(() => Object.assign(this.view, { open: null, guest: id }));
+  }
+
+  /**
    * One of Gmail's lists, just loaded for the request made with `stamp`
    * (see Mail.observe). `asked`: it is the answer to a read that was asked
    * for. When that was the inbox, and it is due (the first time, and after
@@ -271,7 +313,8 @@ export class Core {
   loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, asked = false): void {
     this.change(() => {
       this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true));
-      if (list !== INBOX || !asked || !this.sortDue) return;
+      // (A read that was cut short before it saw a single row, with an email up that the tab was opened on, tells no counts.)
+      if (list !== INBOX || !asked || !this.sortDue || (!complete && !rows.length)) return;
       this.sortDue = false;
       this.listed = null;
       this.held = orderOf(bundlesOf(this.rows(INBOX).map((id) => this.facts(id)!), this.settings()));

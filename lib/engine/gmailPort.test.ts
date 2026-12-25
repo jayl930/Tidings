@@ -44,7 +44,8 @@ const short = (ev: PortEvent): string => {
     case 'opened':
       return `${ev.asked ? 'answer ' : ''}opened ${ev.id === null ? 'none' : nums([ev.id])}`;
     case 'peeked':
-      return `peeked ${nums([ev.id])}`;
+    case 'entered':
+      return `${ev.type} ${nums([ev.id])}`;
     case 'left':
     case 'stale':
       return ev.type;
@@ -171,7 +172,7 @@ describe('when Gmail comes up', () => {
   });
 
   it('tells every fact of a row', () => {
-    const f = m(2, { unread: false, starred: true, star: 'red-bang', important: true, attachment: true, labels: ['Work', 'Projects/Alpha'], labelColors: { Work: '#16a765', 'Projects/Alpha': '#ddd' }, senders: ['Ann Lee', 'Bo'], subject: 'Lunch & plans' });
+    const f = m(2, { unread: false, starred: true, star: 'red-bang', important: true, attachment: true, labels: ['Projects/Alpha', 'Work'], labelColors: { Work: '#16a765', 'Projects/Alpha': '#ddd' }, senders: ['Ann Lee', 'Bo'], subject: 'Lunch & plans' });
     const b = bare([m(3), f, m(1)]);
     b.readAll();
     const answer = b.said.find((ev) => ev.type === 'rows' && ev.asked);
@@ -198,22 +199,31 @@ describe('when Gmail comes up', () => {
     const b = bare(box(3), { at: addressOf(t(2)) });
     b.sched.advance(3000);
     // Nothing of the inbox is in the page: only the email.
-    expect(b.log()).toEqual(['opened 2']);
+    expect(b.log()).toEqual(['entered 2']);
     b.readAll();
-    expect(b.more()).toEqual(['opened 2', 'page whole: 3 2 1', 'opened none', 'answer whole: 3 2 1']);
+    expect(b.more()).toEqual(['entered 2', 'page whole: 3 2 1', 'opened none', 'answer whole: 3 2 1']);
     // The step the tab was opened on is written over: the history is as long as it was.
     expect(steps(b.gmail)).toEqual(['>inbox']);
     b.end();
   });
 
-  it('closes an email the tab was opened on, with the core in it, and reads the inbox', () => {
+  it('leaves an email the tab was opened on where it is: a read that was asked for before it was up ends with nothing, and the inbox is read once the email was left', () => {
+    const b = bare(box(3), { at: addressOf(t(2)) });
+    b.read();
+    b.sched.advance(60_000);
+    expect([b.log(), b.gmail.opened]).toEqual([['entered 2', 'answer: '], t(2)]);
+    b.more();
+    b.gmail.visit('inbox');
+    b.sched.drain();
+    expect(b.more()).toEqual(['left', 'page whole: 3 2 1', 'stale']);
+    b.end();
     const w = pageWorld(box(3), { at: addressOf(t(2)), quirks: { bySelf: 0 } });
     w.runner.refresh();
     w.sched.drain();
-    expect(w.gmail.opened).toBeNull();
-    expect(w.core.view.open).toBeNull();
-    expect(w.core.rows()).toEqual([t(3), t(2), t(1)]);
-    expect(w.runner.idle()).toBe(true);
+    expect([w.gmail.opened, w.core.view.guest, w.core.rows(), w.runner.idle()]).toEqual([t(2), t(2), [], true]);
+    w.core.close();
+    w.sched.drain();
+    expect([w.gmail.opened, w.core.view.open, w.core.rows(), w.runner.idle()]).toEqual([null, null, [t(3), t(2), t(1)], true]);
     w.dispose();
   });
 
@@ -985,7 +995,7 @@ describe('an email', () => {
     b.more();
     b.gmail.browserForward();
     b.sched.drain();
-    expect(b.more()).toEqual(['opened 2']);
+    expect(b.more()).toEqual(['entered 2']);
     b.end();
   });
 

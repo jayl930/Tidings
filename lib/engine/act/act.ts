@@ -55,6 +55,11 @@ export function acting(job: Act, w: Where, tools: Tools): void {
   const there = inTheReader(job.op) && !tools.inRow.has(job.cmd) ? change.reader : null;
   if (w.at === 'reader') {
     if (several || w.id !== id || !there) {
+      // (One the user went to just now, by one of Gmail's own ways: it stays on show, and the change waits.)
+      if (w.id !== loop.shown() && !job.sent) {
+        loop.track(w);
+        return refuse();
+      }
       // An email is still up in Gmail's reader that nobody is reading any more (or this would not be asked): the
       // row is in the list. (So it is where the change is to that very email, and has no way in the reader.)
       if (loop.late()) return refuse();

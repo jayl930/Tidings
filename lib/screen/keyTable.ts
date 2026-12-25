@@ -85,6 +85,9 @@
  * - Gmail's reader shows the email being read: Esc, u and the left arrow
  *   close it, j / k (and the arrows, with our list beside it) go to the
  *   next email. With an email up alone the arrows are Gmail's: they scroll it.
+ * - An email the user opened by one of Gmail's own ways, not known to be in
+ *   the inbox: the same three close it, and our list is there. Every other
+ *   key is Gmail's, for our list has no row that it could be about.
  */
 import type { Core } from '../core/core';
 import type { Op } from '../core/types';
@@ -108,6 +111,8 @@ export type KeyMode =
   | 'reading-split'
   /** Gmail shows a view of its own (Sent, a search, its settings), with our panel beside it. */
   | 'gmail'
+  /** Gmail's reader shows an email the user opened by one of Gmail's own ways, which is not known to be in the inbox, with our panel beside it. */
+  | 'guest'
   /** The menu at the foot of the panel is open, whatever else is on show. */
   | 'menu'
   /** The sheet of keys is. */
@@ -185,8 +190,8 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['ArrowUp'], in: ROWS, shift: 'any', repeat: true, what: 'the row above, or the email before', does: (h) => arrow(h, -1) },
   { keys: ['o'], in: ['list'], repeat: true, what: "opens the row's email", does: (h) => h.core.open() },
   { keys: ['Enter', 'ArrowRight'], in: ['list'], shift: 'any', repeat: true, what: "opens the row's email", does: (h) => h.core.open() },
-  { keys: ['u'], in: EMAIL, repeat: true, what: 'closes the email', does: (h) => h.core.close() },
-  { keys: ['Escape', 'ArrowLeft'], in: EMAIL, shift: 'any', repeat: true, what: 'closes the email', does: (h) => h.core.close() },
+  { keys: ['u'], in: [...EMAIL, 'guest'], repeat: true, what: 'closes the email', does: (h) => h.core.close() },
+  { keys: ['Escape', 'ArrowLeft'], in: [...EMAIL, 'guest'], shift: 'any', repeat: true, what: 'closes the email', does: (h) => h.core.close() },
 
   // ---- the mail under the keys ----
   { keys: ['e'], in: MAIL, off: 'archiveRow', what: 'archives', does: (h) => change(h, { type: 'archive' }) },
@@ -213,7 +218,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['ArrowRight', 'Enter', 'Escape'], in: ['panel'], shift: 'any', repeat: true, what: 'hands the keys back to the list', does: (h) => h.core.zone('list') },
   { keys: ['p'], in: ['panel'], off: 'pin', what: 'pins the bundle on screen, or unpins it', does: (h) => h.pin() },
   { keys: ['r'], in: ['panel'], off: 'refresh', what: 'reads the inbox afresh and sorts the bundles by it', does: (h) => h.refresh() },
-  { keys: ['\\'], in: ['panel', ...MAIL, 'gmail'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
+  { keys: ['\\'], in: ['panel', ...MAIL, 'gmail', 'guest'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
 
   // ---- the menu at the foot of the panel, and the sheet of keys ----
   { keys: ['ArrowDown'], in: ['menu'], shift: 'any', repeat: true, what: 'the next entry, after the last the first', does: (h) => h.more.step(1) },
@@ -265,7 +270,7 @@ export function entryOf(mode: KeyMode, key: string, shift: boolean, off: readonl
 }
 
 /** Something of Gmail's own is in sight: a key with nothing of ours to do is about that. */
-const GMAILS: readonly KeyMode[] = ['reading', 'reading-split', 'gmail'];
+const GMAILS: readonly KeyMode[] = ['reading', 'reading-split', 'gmail', 'guest'];
 /** Something of ours is open over the page: until it closes no key that types something is for what is behind it. */
 const OVER: readonly KeyMode[] = ['menu', 'sheet'];
 /** A key with nothing of ours to do stops here. Otherwise it goes on to Gmail. */

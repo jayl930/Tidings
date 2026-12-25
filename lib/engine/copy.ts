@@ -11,7 +11,9 @@
  * its own, and nothing Gmail looks up by id lands on a copy.
  */
 import type { Facts, Op } from '../core/types';
-import { buttonAt, starOf, type ButtonAct } from './dom';
+import { bare } from './bare';
+import { fitChips } from './chips';
+import { buttonAt, inboxName, starOf, type ButtonAct } from './dom';
 
 /** What our screen marks on a row, apart from what the conversation is. */
 export interface Marks {
@@ -19,6 +21,8 @@ export interface Marks {
   cursor: boolean;
   /** It is ticked. */
   picked: boolean;
+  /** It says that its mail is in the inbox, where that is so (Gmail's grey chip, as on the rows of a search). Left out: it does not. */
+  inbox?: boolean;
 }
 
 /** Our list's frame: the element to put on the page, the one that scrolls, and the one the rows go in. */
@@ -44,13 +48,6 @@ export interface Frame {
 const NARROW = 'Zs';
 
 export type Part = 'tick' | 'star' | 'action' | 'row';
-
-/** An attribute of Gmail's that a copy keeps: how it looks, what it says to a screen reader, its tooltip. */
-const kept = (name: string): boolean => name === 'class' || name === 'style' || name === 'title' || name === 'role' || name === 'email' || name === 'name' || name === 'alt' || name === 'src' || name === 'dir' || name === 'data-tooltip' || name === 'aria-label' || name === 'aria-checked';
-
-function strip(el: Element): void {
-  for (const name of el.getAttributeNames()) if (!kept(name)) el.removeAttribute(name);
-}
 
 /**
  * The frame of a list of our own, after the one Gmail's list `view` has:
@@ -91,11 +88,7 @@ export function copyFrame(view: HTMLElement): Frame | null {
   const grid = doc.createElement('table');
   grid.className = table.className;
   const cols = [...table.children].find((c) => c.tagName === 'COLGROUP');
-  if (cols) {
-    const copy = cols.cloneNode(true) as Element;
-    for (const el of [copy, ...copy.querySelectorAll('*')]) strip(el);
-    grid.append(copy);
-  }
+  if (cols) grid.append(bare(cols));
   const body = doc.createElement('tbody');
   grid.append(body);
   last!.append(grid);
@@ -301,8 +294,7 @@ const said = new WeakMap<HTMLElement, { unread: boolean; bold: boolean[]; starre
 
 /** A copy of one of Gmail's rows, for our own list. (Where the mouse is on Gmail's own, that says nothing about ours.) */
 export function copyRow(el: HTMLElement): HTMLElement {
-  const copy = el.cloneNode(true) as HTMLElement;
-  for (const e of [copy, ...copy.querySelectorAll('*')]) strip(e);
+  const copy = bare(el);
   copy.classList.remove(UNDER_MOUSE);
   const star = starOf(copy);
   const mark = markOf(copy);
@@ -331,6 +323,7 @@ export function copyRow(el: HTMLElement): HTMLElement {
  *   star, or none.
  * - the button that marks it: "read" on an unread row (brr), "unread" on a
  *   read one (SHFPQe), in Gmail's own words where it had that button.
+ * - its labels, and that it is in the inbox: its chips (chips.ts).
  * - the cursor: the row btb, its first cell PE.
  * - a tick: the row x7, its box T-Jo-Jp and aria-checked.
  */
@@ -348,6 +341,7 @@ export function patchRow(copy: HTMLElement, f: Facts, m: Marks): void {
   copy.querySelector('td.xW span > span')?.classList.toggle('bq3', f.unread);
   look(starOf(copy), was?.star, f.starred === was?.starred ? null : f.starred ? ON : OFF);
   look(markOf(copy), was?.mark, f.unread === was?.unread ? null : f.unread ? AS_READ : AS_UNREAD);
+  fitChips(copy, f, !!m.inbox && f.inbox, () => inboxName(copy.ownerDocument));
   markRow(copy, m);
 }
 

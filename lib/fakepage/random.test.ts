@@ -22,7 +22,7 @@ import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
 import { run, type Profile } from '../sim/randomRun';
 import { KEY } from '../widgets/panel';
-import { ALL_QUIRKS, NO_QUIRKS, type Quirks } from './page';
+import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
 import type { TestPage } from './testPage';
 import { pageWorld, type PageWorld } from './world';
@@ -80,7 +80,7 @@ const page = (quirks: Quirks): Profile => ({
   // is about to leave the email by itself, for a change to it: that it left is then taken for Gmail's own doing.
   readerUp(w) {
     const gmail = w.gmail as TestPage;
-    return w.core.view.open === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
+    return (w.core.view.open ?? w.core.view.guest) === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
   },
   // Ids as Gmail makes them: the engine works the address of an email out from its id.
   id: (n) => 'thread-f:' + (1000 + n),
@@ -133,8 +133,11 @@ const page = (quirks: Quirks): Profile => ({
   check(w) {
     const gmail = w.gmail as TestPage;
     screenRules(w as PageWorld);
-    // The browser's Back, pressed on an email this code opened, comes back to the list.
-    if (!gmail.backLeadsToList()) throw new Error("the browser's Back would not come back to the list");
+    // The browser's Back, pressed on an email this code opened, comes back to the list, or to the address of an email
+    // that the user had just sent the tab to.
+    const below = gmail.history[gmail.step - 1];
+    const theirs = !!below && !below.ours && /^inbox\/[^p]/.test(below.hash);
+    if (!theirs && !gmail.backLeadsToList()) throw new Error("the browser's Back would not come back to the list");
     // However many emails were read, the tab's history is one step longer for it at most.
     const ours = gmail.history.filter((h) => h.ours).length;
     const others = gmail.history.length - ours;
@@ -158,8 +161,8 @@ const page = (quirks: Quirks): Profile => ({
   // Our screen takes the failures out of the core: what the user was told is what its notice said.
   told: (w) => (w as PageWorld).screen!.notice.told.map((n) => n.command.id),
   /**
-   * The user goes somewhere else in Gmail (another list, the settings), or comes back to the inbox, or comes
-   * back to the tab, or sets the empty pane beside the list the other way, or folds or unfolds the panel (on the
+   * The user goes somewhere else in Gmail (another list, the settings), or to an email by its address or the
+   * browser's Forward, or comes back to the inbox, or comes back to the tab, or sets the empty pane beside the list the other way, or folds or unfolds the panel (on the
    * options page, or in another tab).
    */
   extra(w, dice) {
@@ -180,6 +183,18 @@ const page = (quirks: Quirks): Profile => ({
       pw.screen?.update();
       return `the user ${pw.prefs.collapsed ? 'folds' : 'unfolds'} the panel`;
     }
+    if (roll < 0.7) {
+      if (dice() < 0.25) {
+        gmail.browserForward();
+        return "the browser's Forward";
+      }
+      // Whichever there is, in the inbox or not, and now and then one Gmail does not know.
+      const all = [...gmail.box.keys()];
+      const id = all[Math.floor(dice() * all.length)]!;
+      const known = dice() < 0.9;
+      gmail.visit('inbox/' + (known ? gmailLongId(id) : 'FMfcgzNothing'));
+      return `the user goes to the address of ${known ? id : 'an email that is none'}`;
+    }
     // (Where our screen stands, Gmail is at its inbox for the user, wherever it is behind that.)
     const away = !pw.engine.atHome();
     const to = away ? 'inbox' : AWAY[Math.floor(dice() * AWAY.length)]!;
@@ -187,7 +202,9 @@ const page = (quirks: Quirks): Profile => ({
     return `the user goes to ${to} in Gmail`;
   },
   settle(w) {
-    if (!(w as PageWorld).engine.atHome()) (w.gmail as TestPage).visit('inbox');
+    const gmail = w.gmail as TestPage;
+    // (An email the user went to and that is not up yet would come up with nobody there to close it.)
+    if (!(w as PageWorld).engine.atHome() || (/^inbox\/[^p]/.test(gmail.address) && w.runner.showing() === null)) gmail.visit('inbox');
   },
 });
 

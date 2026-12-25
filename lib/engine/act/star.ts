@@ -82,10 +82,12 @@ const taking = new WeakMap<Act, Taking>();
  * it comes to a star that does not come off, the change is refused, and
  * what has come off so far a read of the inbox tells.
  */
-export const takeOff: Way = (job, view, change, { loop, ticks, answers }) => {
+export const takeOff: Way = (job, view, change, { loop, inbox, ticks, answers }) => {
   const now = loop.env.now();
   const refuse = (): void => loop.over(refused(job));
   const rows = rowsOf(job, view);
+  // (A star put on a moment ago goes off and on again by itself: a row that has none just then proves nothing.)
+  if (rows && !inbox.starsStand(rows)) return;
   let at = taking.get(job);
   if (!rows || (!at && rows.some((r) => !r.facts.starred))) return refuse();
   const row = rows.find((r) => r.facts.starred);
@@ -148,9 +150,11 @@ export const inReader: Way = (job, view, change, tools) => {
   const id = job.ids[0]!;
   const now = loop.env.now();
   const wanted = job.op.type === 'star' && job.op.on;
-  const kept = inbox.row(id)?.el;
-  const rowStar = kept ? starOf(kept) : null;
+  const kept = inbox.row(id);
+  const rowStar = kept ? starOf(kept.el) : null;
   const inRow = rowStar && isOn(rowStar);
+  // (A star put on a moment ago goes off and on again by itself in the row: that proves nothing.)
+  const stands = inRow === null || inbox.starsStand([{ ...kept!, facts: { ...kept!.facts, starred: inRow } }]);
   /** The messages with a star, as they are at this moment. */
   const on = (): HTMLElement[] => headStars(view).filter(isOn);
   const asked = (): boolean => (wanted ? on().length > 0 : headStars(view).length > 0 && !on().length);
@@ -168,7 +172,7 @@ export const inReader: Way = (job, view, change, tools) => {
     pressKey(view.ownerDocument, 's');
   }
   const { had, clicked } = t;
-  if (asked() || (t.row !== null && t.row !== wanted && inRow === wanted)) return made();
+  if (asked() || (t.row !== null && t.row !== wanted && inRow === wanted && stands)) return made();
   const late = now >= t.since + HEAD_MS;
   if (clicked) {
     // (One that is of another kind now is not clicked on: that would bring the next.)

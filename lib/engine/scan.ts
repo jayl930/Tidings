@@ -137,6 +137,18 @@ export class Scans {
   private toHome(job: Scan, w: Where): void {
     // A Refresh pressed before comes to its end first: its rows are not this read's.
     if (this.loop.freshening()) return;
+    // The user is on the way to an email by one of Gmail's own ways, or has one up (a tab opened on it): it stays on
+    // show, and the inbox is read once it was left. An address that names no email Gmail knows is put right.
+    const coming = this.loop.coming(w);
+    if (coming === 'yes') return;
+    if (coming === 'never') {
+      this.loop.limit(START_MS);
+      return this.loop.env.go('inbox');
+    }
+    if (w.at === 'reader' && w.id !== this.loop.shown()) {
+      this.loop.track(w);
+      return this.cut(job, true);
+    }
     // Gmail has no Refresh while rows are ticked: the ticks of a change just told go first.
     if (w.at === 'list' && !this.loop.late() && this.ticks.leaving()) return;
     if (w.at === 'away') {

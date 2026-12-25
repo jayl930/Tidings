@@ -9,7 +9,9 @@
  *   keys in the panel of bundles no row is marked: the mark is where the
  *   keys are (as in the structure in use).
  * - In a label's bundle the rows do not show that label's own chip: every
- *   row there has it.
+ *   row there has it. On Home, where mail that is in the inbox stands beside
+ *   mail that is not, a row says which it is: Gmail's own chip "Inbox", as
+ *   on the rows of a search.
  * - The row under the mouse shows its buttons in the place of its date, as
  *   Gmail's own rows do. A click on one does what the key for it does, to
  *   that row alone, and so does a click on a star: neither opens the
@@ -187,6 +189,7 @@ export class List {
     }
     hideChip(body.ownerDocument, labelOf(v.key));
     const ticked = new Set(v.picked);
+    const inbox = v.key === 'home';
     const rows: HTMLElement[] = [];
     for (const id of ids) {
       const f = this.core.facts(id)!;
@@ -203,9 +206,9 @@ export class List {
       }
       const cursor = v.zone === 'list' && id === v.cursor;
       const picked = ticked.has(id);
-      const say = `${f.unread}|${f.starred}|${cursor}|${picked}`;
+      const say = `${f.unread}|${f.starred}|${cursor}|${picked}|${inbox && f.inbox}|${f.labels.join('\n')}`;
       if (e.said !== say) {
-        patchRow(e.el, f, { cursor, picked });
+        patchRow(e.el, f, { cursor, picked, inbox });
         e.said = say;
       }
       rows.push(e.el);

@@ -10,7 +10,6 @@ import type { Command, Facts, ThreadId } from '../core/types';
 import { DIVIDE_ID, GLIDE, GLIDE_MS, HOST_ID, PANE_ID, PANEL, PANEL_ID, STAGE, THEME } from '../engine/column';
 import { GLIDES, NEAR, ROW_INNER, SIZED } from '../engine/copy';
 import { chipCss, lookCss } from '../engine/look';
-import { gmailLongId } from '../fakepage/page';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
@@ -29,6 +28,12 @@ function up(mails: readonly Facts[], o: AppWorldOptions = {}): AppWorld {
 
 const doc = (w: AppWorld): Document => w.gmail.doc;
 const stage = (w: AppWorld): string | null => doc(w).documentElement.getAttribute(STAGE);
+/** Gmail brings up an email that neither its address names nor anyone asked for. */
+function byItself(w: AppWorld, n: number): void {
+  (w.gmail as unknown as { read(id: ThreadId, short: boolean): void }).read(t(n), false);
+  // (Whoever watches the page hears of it before anyone could look.)
+  w.sched.advance(0);
+}
 /** The words that say what is on show while the clock runs for `ms`, each once for as long as it stands. */
 function stages(w: AppWorld, ms: number, step = 10): string[] {
   const seen: string[] = [];
@@ -399,10 +404,12 @@ describe('what is on show', () => {
     key(w, 'Enter');
     w.sched.advance(3000);
     expect(stage(w)).toBe('read');
+    // On the way to the next one Gmail comes up with yet another email by itself, whatever its address says. (One the
+    // user sends the tab to is the user's own word: start.test.ts.)
+    w.gmail.quirks.refused = 1;
     key(w, 'j');
     w.sched.advance(20);
-    // On the way to the next one the tab is sent to yet another email (a link, the browser's Forward).
-    w.gmail.visit('inbox/' + gmailLongId(t(1)));
+    byItself(w, 1);
     let other = 0;
     for (let ms = 0; ms < 5000; ms += 10) {
       if (w.gmail.opened === t(1)) {
@@ -426,12 +433,13 @@ describe('what is on show', () => {
     w.sched.advance(3000);
     key(w, 'Escape');
     w.sched.advance(3000);
+    w.gmail.quirks.refused = 1;
     key(w, 'j');
     key(w, 'Enter');
     expect(w.app.core.view.open).toBe(t(2));
     w.sched.advance(20);
-    // On the way there the tab is sent to the email that was read before.
-    w.gmail.visit('inbox/' + gmailLongId(t(3)));
+    // On the way there Gmail comes up with the email that was read before, by itself.
+    byItself(w, 3);
     let other = 0;
     for (let ms = 0; ms < 5000; ms += 10) {
       if (w.gmail.opened === t(3)) {

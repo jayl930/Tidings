@@ -26,7 +26,8 @@
  * - act/: how a change to mail is made. The kinds of change are one table
  *   (act/changes.ts): a new one is a line there;
  * - menu.ts: Gmail's label menu, worked out of sight;
- * - labels.ts: the labels there are, read from that menu.
+ * - labels.ts: the labels there are, read from that menu;
+ * - visits.ts: emails the user goes to by one of Gmail's own ways.
  * A new kind of request is a part of its own too, a name in `Job` and a
  * line in `step`.
  *
@@ -54,7 +55,7 @@ import { undoing, type Undo } from './act/undo';
 import type { Act, Tools } from './act/way';
 import { Answers } from './answers';
 import { Away } from './away';
-import { cleanHash, isHome, isList, loadingNotice, mainView, pageOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
+import { cleanHash, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
 import type { Env } from './env';
 import { facts, ids, Inbox } from './inbox';
 import { Labels } from './labels';
@@ -66,11 +67,13 @@ import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
 import { Searches, type Search } from './search';
 import { longId } from './token';
+import { Visits } from './visits';
 
 // (The times and numbers the parts go by, for the tests: each is said where it is used.)
 export { TICK_MS } from './act/several';
 export { UNTICK_LOOKS } from './act/ticks';
 export { HEARD_MS, PART_MS, SLOW_MS } from './answers';
+export { BLINK_MS, STAYS_MS } from './blink';
 export { DOUBT_MS, KEPT_FOUND, KEPT_LEFT, SETTLE_MS } from './inbox';
 export { LABEL_MS } from './act/label';
 export { READ_MS } from './labels';
@@ -80,6 +83,7 @@ export { BACK_MS, OPEN_MS, START_MS } from './loop';
 export { REFRESH_MS } from './refresh';
 export { MAX_PAGES, MAX_RETRIES, PAGE_MS, RETRY_MS } from './scan';
 export { SEARCH_MS } from './search';
+export { COME_MS, FIRST_MS } from './visits';
 
 /** While a request is with Gmail, it is looked at this often whatever else is noticed. */
 export const LOOK_MS = 100;
@@ -162,6 +166,8 @@ export class GmailPort implements Port {
   onLook: (() => void) | null = null;
   /** The email the core was last told the reader shows. */
   private shown: ThreadId | null = null;
+  /** What tells an email the user went to from one on its way out. */
+  private visits: Visits;
   /** The first page is to be loaded afresh once Gmail is free: its kept rows are not kept up to date. */
   private want = false;
   /** The inbox is to be read again: a read was cut short, or Gmail was somewhere else for a while. */
@@ -212,6 +218,7 @@ export class GmailPort implements Port {
         this.asleep = true;
       },
       track: (w) => this.track(w),
+      coming: (w) => this.visits.coming(w, this.view() !== null),
       shown: () => this.shown,
       moved: (id) => {
         this.shown = id;
@@ -235,6 +242,7 @@ export class GmailPort implements Port {
         if (blocked) this.blocked = true;
       },
     };
+    this.visits = new Visits(env, this.settle);
     this.inbox = new Inbox(loop);
     this.answers = new Answers(loop);
     this.ticks = new Ticks(env, this.inbox, this.answers);
@@ -275,6 +283,7 @@ export class GmailPort implements Port {
     this.out.length = 0;
     this.inbox.stop();
     this.scans.leave();
+    this.visits.stop();
     this.answers.stop();
     this.behind.stop();
     this.searches.stop();
@@ -556,6 +565,7 @@ export class GmailPort implements Port {
     this.asleep = false;
     this.homeward();
     const w = this.where();
+    this.visits.seen(w, this.shown);
     this.attach();
     this.look();
     if (this.load?.fresh.done) this.landed();
@@ -608,6 +618,7 @@ export class GmailPort implements Port {
 
   /** The request in flight is over: this is its answer. */
   private over(ev: PortEvent): void {
+    if (ev.type === 'told' && this.job?.type === 'act' && this.job.op.type === 'star') this.inbox.starred(this.job.ids, this.job.op.on);
     this.job = null;
     this.unlimit();
     this.say(ev);
@@ -626,13 +637,29 @@ export class GmailPort implements Port {
    */
   private look(): void {
     const view = this.view();
-    if (!view || !isList(view)) return;
+    if (!view || !isList(view)) return this.beside(view);
     const page = pageOf(this.born.get(view) ?? '');
     if (page === null) return;
     if (!this.dirty && (page === 1 ? this.inbox.home : this.inbox.aside)?.view === view) return;
     this.dirty = false;
     this.looked = true;
     this.answers.witness(this.inbox.read(view, page, this.job?.type === 'read'));
+  }
+
+  /**
+   * In a tab opened on an email Gmail loads its list beside it, out of sight
+   * (in its split layout). It is read there: the first page of the inbox,
+   * for this tab never had another list. Seen before the inbox ever was, it
+   * is what tells that the email is in it.
+   */
+  private beside(view: HTMLElement | null): void {
+    if (!view || this.inbox.home || !this.dirty || !cleanHash(this.env.hash()).startsWith('inbox/')) return;
+    this.dirty = false;
+    const list = [...(view.parentElement?.children ?? [])].find((el): el is HTMLElement => el !== view && isList(el as HTMLElement) && !this.born.has(el as HTMLElement));
+    if (!list || !(pagerOf(list)?.from === 1 || list.querySelector('td.TC'))) return;
+    this.born.set(list, 'inbox');
+    this.looked = true;
+    this.inbox.read(list, 1, false);
   }
 
   /** A notice of Gmail's own that was not there at the last look: the screen is told. */
@@ -659,9 +686,9 @@ export class GmailPort implements Port {
       this.redo = true;
     }
     const now = w.at === 'reader' ? w.id : null;
-    if (now === this.shown) return;
+    if (now === this.shown || this.visits.passing(w)) return;
     this.shown = now;
-    if (now !== null) return this.say({ type: 'opened', id: now, asked: false });
+    if (now !== null) return this.say({ type: 'entered', id: now });
     this.leave();
   }
 
@@ -673,6 +700,8 @@ export class GmailPort implements Port {
   }
 
   private idle(w: Where): void {
+    // An address that names no email Gmail knows: Gmail's list stands under it, and is none for all anyone can tell.
+    if (this.visits.coming(w, this.view() !== null) === 'never' && w.at === 'none') return this.env.go('inbox');
     if (w.at !== 'list') return;
     if (w.page !== 1) {
       // Left on a further page by a read that was cut short: Gmail's list stays on the first.
@@ -720,6 +749,7 @@ export class GmailPort implements Port {
 
   private opening(job: Extract<Job, { type: 'open' }>, w: Where): void {
     if (w.at === 'reader' && w.id === job.id) return this.answerOpen(w, job.sent);
+    if (job.sent && this.visited(w)) return;
     if (!job.sent) {
       const id = longId(job.id) ?? this.inbox.row(job.id)?.legacy;
       // Not a conversation Gmail can be asked for, or Gmail is somewhere else altogether: it cannot be shown.
@@ -754,6 +784,14 @@ export class GmailPort implements Port {
     this.answerOpen(w, true);
   }
 
+  /** The user sent Gmail to an email of their own choice while one was being opened or closed here, and that one is up: theirs is the last word. */
+  private visited(w: Where): boolean {
+    if (w.at !== 'reader' || !this.visits.named(w)) return false;
+    this.say({ type: 'entered', id: w.id });
+    this.answerOpen(w, true);
+    return true;
+  }
+
   /** `moved`: Gmail was sent somewhere for it. */
   private answerOpen(w: Where, moved: boolean): void {
     this.shown = w.at === 'reader' ? w.id : null;
@@ -764,6 +802,7 @@ export class GmailPort implements Port {
 
   private closing(job: Extract<Job, { type: 'close' }>, w: Where): void {
     if (w.at === 'list' || w.at === 'away') return this.answerOpen(w, job.sent);
+    if (job.sent && this.visited(w)) return;
     if (!job.sent) {
       job.sent = true;
       this.limit(BACK_MS);
