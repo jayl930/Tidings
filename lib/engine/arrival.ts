@@ -74,6 +74,11 @@ export class Arrival {
     return this.phase === 'none' ? null : this.phase === 'email' ? 'due' : 'now';
   }
 
+  /** That email, once it was seen. */
+  get on(): ThreadId | null {
+    return this.id;
+  }
+
   /** Nothing is waited for any more. */
   stop(): void {
     this.phase = 'none';

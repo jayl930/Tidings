@@ -4,6 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
+import { STAGE } from '../engine/column';
+import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { OWED_KEY } from './owed';
@@ -88,5 +90,40 @@ describe('mail that was archived while it is being read', () => {
     w.sched.advance(20_000);
     expect([did(w), w.app.core.rows('inbox')]).toEqual(['', [t(2), t(3), t(1)]]);
     w.dispose();
+  });
+
+  describe.each([
+    ["on the first page of Gmail's list", 0],
+    ['on a further page', 1],
+  ])('and the next tab is opened on it, %s', (_, page) => {
+    const again = (): AppWorld => {
+      const w = tab({ stored: closed(), home: false, page, at: 'inbox/' + gmailLongId(t(2)) });
+      w.sched.advance(10_000);
+      return w;
+    };
+    const stage = (w: AppWorld): string | null => w.gmail.doc.documentElement.getAttribute(STAGE);
+
+    it('it goes on being read beside our list, and is archived once it is left', () => {
+      const w = again();
+      expect([w.app.core.view.open, stage(w), w.gmail.onShow, did(w), left(w)]).toEqual([t(2), 'read-split', 'reader', '', [t(2)]]);
+      w.sched.advance(60_000);
+      expect([did(w), left(w), stage(w)]).toEqual(['', [t(2)], 'read-split']);
+      key(w, 'Escape');
+      w.sched.advance(20_000);
+      expect([did(w), left(w), w.app.core.rows('inbox'), w.app.core.view.open]).toEqual([`archive ${t(2)}`, [], [t(3), t(1)], null]);
+      w.dispose();
+    });
+
+    it('what the user does with it there is the later word: archived and brought back, it stays', () => {
+      const w = again();
+      key(w, 'e');
+      w.sched.advance(3000);
+      key(w, 'z');
+      w.sched.advance(10_000);
+      key(w, 'Escape');
+      w.sched.advance(20_000);
+      expect([w.gmail.box.get(t(2))!.inbox, left(w)]).toEqual([true, []]);
+      w.dispose();
+    });
   });
 });

@@ -546,6 +546,11 @@ export class GmailPort implements Port {
     return this.arrival.now;
   }
 
+  /** Which one that is, once it was seen. */
+  get arrivesOn(): ThreadId | null {
+    return this.arrival.on;
+  }
+
   /** Gmail is being sent to an email or back to its list: what its reader shows is about to change, and a key of Gmail's would act on one email or the other. */
   get moving(): boolean {
     return this.job?.type === 'open' || this.job?.type === 'close';

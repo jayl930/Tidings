@@ -545,7 +545,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     core.await(true);
   }
   const home = new HomeSearch(env, core, runner, () => stored.settingsKnown());
-  const owed = new Owed(core, runner, (id) => engine.lastMessage(id), () => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''));
+  const owed = new Owed(core, runner, (id) => engine.lastMessage(id), () => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''), () => engine.arrivesOn);
 
   // ---- what is written down for the options page ----
   const log = new LabelLog(kept, outside.clock, () => stored.prefs());
