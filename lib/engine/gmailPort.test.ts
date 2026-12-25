@@ -2364,6 +2364,29 @@ describe('a star', () => {
       kinds.end();
     });
 
+    it('says nothing of the rest of its row, which is behind in that when the list is back: mail that was unread and is read now does not show unread once more', () => {
+      for (const op of [STAR, UNSTAR]) {
+        for (let seed = 1; seed <= 8; seed++) {
+          const w = full(box(4).map((f) => ({ ...f, starred: !op.on })), { seed });
+          w.gmail.keys = true;
+          w.core.open(t(3));
+          w.sched.drain();
+          expect([w.gmail.box.get(t(3))!.unread, w.core.facts(t(3))!.unread]).toEqual([false, false]);
+          w.core.act(op);
+          w.sched.advance(300);
+          // Gmail has the star on the row by now, and shows it as unread for a moment more.
+          expect(w.gmail.homeRow(t(3))!.className).toContain('zE');
+          const seen = new Set<string>();
+          w.core.watch(() => seen.add(`${w.core.facts(t(3))!.unread} ${w.core.facts(t(3))!.starred}`));
+          w.core.close();
+          w.sched.drain();
+          expect([...seen], `${op.on}, seed ${seed}`).toEqual([`false ${op.on}`]);
+          expect(w.gmail.homeRow(t(3))!.className).toContain('yO');
+          w.dispose();
+        }
+      }
+    });
+
     it('with the core in it: s and then the next email, that one opens at once, without a read of the inbox, and Gmail has the star', () => {
       for (const keys of [true, false]) {
         for (let seed = 1; seed <= 6; seed++) {

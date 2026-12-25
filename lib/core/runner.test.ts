@@ -702,13 +702,15 @@ describe('reading', () => {
   });
 
   it('a list that was being loaded takes the reader away from an email the user came back to: it is opened again', () => {
-    const w = started(five(), { habits: { noNotice: 1 } });
+    const w = started(five());
     w.core.open('t2');
     w.sched.drain();
+    w.gmail.habits.refused = 1;
     w.core.act({ type: 'label', label: 'B', on: true });
     w.sched.drain();
+    w.gmail.habits.refused = 0;
     const from = w.calls.length;
-    // On to t3: Gmail is free between two emails, and reads the inbox for the proof it owes.
+    // On to t3: Gmail is free between two emails, and reads the inbox for the change it could not be told of.
     w.core.move(1);
     expect(made(w, 'read', from).map((r) => r.list)).toEqual([INBOX]);
     // Back on t2 before that list is in.
@@ -718,6 +720,121 @@ describe('reading', () => {
     expect(w.runner.showing()).toBe('t2');
     expect(made(w, 'open', from)).toEqual([{ type: 'open', id: 't2' }]);
     expect(w.runner.idle()).toBe(true);
+  });
+
+  it('an email waits for no proof: a change Gmail was told of and did not answer is looked up once the reading is over', () => {
+    const w = started(five(), { habits: { noNotice: 1 } });
+    w.core.open('t2');
+    w.sched.drain();
+    const c = w.core.act({ type: 'label', label: 'B', on: true })!;
+    w.sched.drain();
+    expect(c.state).toBe('checking');
+    const from = w.calls.length;
+    w.core.move(1);
+    w.sched.drain();
+    expect(w.calls.slice(from)).toEqual([{ type: 'open', id: 't3' }]);
+    w.core.close();
+    w.sched.drain();
+    expect(w.calls.slice(from).map((x) => x.type)).toEqual(['open', 'close', 'read']);
+    expect(c.state).toBe('done');
+  });
+
+  describe('an email asked for while a read is with Gmail', () => {
+    const many = () => Array.from({ length: 30 }, (_, i) => mail('t' + (i + 1), i % 2 ? [] : ['A']));
+
+    it('does not wait for all the pages of the inbox: the read is hurried, once, and made again when the email is closed', () => {
+      for (let seed = 1; seed <= 20; seed++) {
+        // (Six pages: some 3s to go through.)
+        const w = started(many(), { seed, page: 5 });
+        w.runner.refresh();
+        w.sched.advance(seed * 40);
+        const from = w.calls.length;
+        const at = w.sched.now;
+        w.core.open('t2');
+        w.core.open('t3');
+        until(w, () => w.calls.length > from);
+        expect(w.sched.now - at, `seed ${seed}`).toBeLessThanOrEqual(130);
+        expect(w.hurried, `seed ${seed}`).toBe(1);
+        w.sched.advance(20_000);
+        expect(w.calls.slice(from), `seed ${seed}`).toEqual([{ type: 'open', id: 't3' }]);
+        w.core.close();
+        w.sched.drain();
+        expect(w.calls.slice(from), `seed ${seed}`).toEqual([{ type: 'open', id: 't3' }, { type: 'close' }, { type: 'read', list: INBOX }]);
+        expect(w.hurried).toBe(1);
+        expect(w.runner.idle()).toBe(true);
+      }
+    });
+
+    it('a read cut short proves nothing of what it did not see: a change that waited for it goes on waiting, and is not taken for refused by the mail', () => {
+      for (let seed = 1; seed <= 20; seed++) {
+        const w = started(many(), { seed, page: 5 });
+        w.core.open('t1');
+        w.sched.drain();
+        w.gmail.habits.refused = 1;
+        const c = w.core.act(ARCHIVE)!;
+        until(w, () => c.state === 'checking');
+        w.gmail.habits.refused = 0;
+        // The inbox is being read before t2 opens. The user goes on to t3.
+        expect(w.core.view.open).toBe('t2');
+        const from = w.calls.length;
+        w.core.move(1);
+        until(w, () => w.runner.showing() === 't3');
+        expect(w.calls.slice(from).map((x) => x.type), `seed ${seed}`).toEqual(['open']);
+        expect(c, `seed ${seed}`).toMatchObject({ state: 'checking', tries: 1 });
+        w.core.close();
+        w.sched.drain();
+        expect(c, `seed ${seed}`).toMatchObject({ state: 'done', tries: 2 });
+        expect(w.runner.idle()).toBe(true);
+      }
+    });
+
+    it('a look at one conversation that is cut short is made again, and does not count as one where it did not come up', () => {
+      for (let seed = 1; seed <= 20; seed++) {
+        const w = started(five(), { seed, habits: { noNotice: 1 } });
+        const c = w.core.act(TRASH)!;
+        const looks = () => made(w, 'read').filter((x) => x.list === byId(['t1'])).length;
+        for (let n = 1; n <= 3; n++) {
+          until(w, () => looks() === n);
+          w.sched.advance(100);
+          w.core.open('t3');
+          until(w, () => w.runner.showing() === 't3');
+          expect(c.state, `seed ${seed}`).toBe('checking');
+          w.core.close();
+        }
+        w.sched.drain();
+        expect([looks(), c.state, c.tries], `seed ${seed}`).toEqual([4, 'done', 1]);
+      }
+    });
+
+    it("the panel's order is not set by a read that was cut short, but by the one made for it", () => {
+      const w = started(many(), { page: 5 });
+      let asked: boolean[] = [];
+      const loaded = w.core.loaded.bind(w.core);
+      w.core.loaded = (list, stamp, rows, complete, forIt) => {
+        if (list === INBOX) asked.push(!!forIt);
+        loaded(list, stamp, rows, complete, forIt);
+      };
+      w.runner.refresh();
+      w.sched.advance(100);
+      w.core.open('t2');
+      w.sched.drain();
+      w.core.close();
+      w.sched.drain();
+      expect(asked).toEqual([false, true]);
+    });
+
+    it('nothing is hurried while Gmail shows what is wanted, nor for an email that was asked for before the read was', () => {
+      const w = started(many(), { page: 5 });
+      w.core.open('t1');
+      w.sched.drain();
+      w.gmail.habits.refused = 1;
+      const c = w.core.act(ARCHIVE)!;
+      until(w, () => c.state === 'checking');
+      w.gmail.habits.refused = 0;
+      w.sched.drain();
+      expect(w.hurried).toBe(0);
+      expect([c.state, w.runner.showing()]).toEqual(['done', 't2']);
+    });
   });
 
   it("the user leaves with Gmail's own Back button: reading is over, and the email is not opened again", () => {

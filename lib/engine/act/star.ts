@@ -154,7 +154,10 @@ export const inReader: Way = (job, view, change, tools) => {
   /** The messages with a star, as they are at this moment. */
   const on = (): HTMLElement[] => headStars(view).filter(isOn);
   const asked = (): boolean => (wanted ? on().length > 0 : headStars(view).length > 0 && !on().length);
-  const made = (): void => void answers.tell(job.cmd, job.op, job.ids, false, change).seen.add(id);
+  const made = (): void => {
+    inbox.starredUnseen(id, wanted);
+    answers.tell(job.cmd, job.op, job.ids, false, change).seen.add(id);
+  };
   let t = trying.get(job);
   if (!t) {
     if (wanted && asked()) return made();
