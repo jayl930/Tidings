@@ -463,6 +463,18 @@ describe('a look at a conversation itself, by its id', () => {
     expect([vouched({ type: 'trash' }), vouched({ type: 'label', label: 'A', on: true })]).toEqual([true, true]);
     expect([vouched({ type: 'read', on: true }), vouched({ type: 'star', on: false })]).toEqual([false, false]);
   });
+
+  it('is not gone by any more once Gmail could not be told of a change to that same thing: only a look after that is', () => {
+    const { m, rows } = inbox();
+    const since = m.now();
+    const look = () => void m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, labels: ['A'] }], false, true);
+    const vouched = (id: string, op: Op) => m.vouched(id, op, since);
+    look();
+    m.refused(['t1'], { type: 'label', label: 'A', on: false });
+    expect([vouched('t1', { type: 'label', label: 'A', on: true }), vouched('t1', { type: 'label', label: 'B', on: false }), vouched('t1', { type: 'trash' })]).toEqual([false, true, true]);
+    look();
+    expect(vouched('t1', { type: 'label', label: 'A', on: true })).toBe(true);
+  });
 });
 
 describe('order', () => {

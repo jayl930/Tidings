@@ -249,7 +249,9 @@ export class Commands {
    * change before it is off that should have made the difference: Gmail
    * refused that one, and may well have because the mail is not as it was
    * last seen. (Marked read somewhere else, it has no "Mark as read" to
-   * press.) Nothing waits for such a look: Gmail's answer to this change
+   * press.) So it is after a change to the same thing that it could not be
+   * told of, and after its own Undo for what nobody here knows (`vouched`).
+   * Nothing waits for such a look: Gmail's answer to this change
    * settles it, or the change is given up like any other. What Gmail has
    * shown to be changed by this very command is done with.
    */
@@ -296,7 +298,10 @@ export class Commands {
    */
   refused(c: Command): boolean {
     const left = this.targets(c);
-    if (c.asked.some((id) => left.includes(id))) {
+    const rest = c.asked.filter((id) => left.includes(id));
+    if (rest.length) {
+      // (The change after this one to the same thing is not to go by what this one went by.)
+      this.mail.refused(rest, c.op);
       this.check(c);
       return false;
     }
@@ -344,6 +349,7 @@ export class Commands {
     c.state = 'sent';
     c.told = c.heard = true;
     this.mail.told(c.id, c.later);
+    if (this.lone(c)) this.mail.shaken();
     this.lastTold = c.id;
   }
 

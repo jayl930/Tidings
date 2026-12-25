@@ -121,6 +121,8 @@ export interface PageWorldOptions {
   split?: boolean;
   /** How the user laid the screen out, where it is not the default. */
   prefs?: Partial<Prefs>;
+  /** Our screen knows whether Gmail's own keys are turned on (lib/engine/shortcuts.ts has found it out). Left out: nothing is said of them. */
+  knowsKeys?: boolean;
 }
 
 /** `mails` newest first. Gmail is loading, and nothing has been asked of it yet: `runner.refresh()` starts the first read. */
@@ -212,7 +214,13 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     settings = { ...settings, ...change(settings) };
     core.regroup();
   };
-  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), options: () => {} }, { prefs: () => w.prefs, prefsKnown: () => true, settingsKnown: () => true, setPrefs, setSettings });
+  const shortcuts = {
+    get says() {
+      return gmail.keys ? null : ('off' as const);
+    },
+    turnOn: () => {},
+  };
+  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), options: () => {}, ...(o.knowsKeys ? { shortcuts } : {}) }, { prefs: () => w.prefs, prefsKnown: () => true, settingsKnown: () => true, setPrefs, setSettings });
   return w;
 }
 

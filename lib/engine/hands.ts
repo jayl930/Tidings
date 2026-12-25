@@ -59,6 +59,8 @@ const TRASH: Op = { type: 'trash' };
 /** Gmail's numbers for the buttons that do at once what a change of ours does. (Move to Inbox, 8, depends on where the mail is.) */
 const NUMBERS: Record<string, Op> = { 7: ARCHIVE, 10: TRASH, 1: { type: 'read', on: true }, 2: { type: 'read', on: false } };
 const SPAM = '9';
+/** Back to the list, over the reader. */
+const BACK = '19';
 /** Gmail's own keys that change the email that is up, or the ticked rows. (Those of ours that are the same never get here while they are ours.) */
 const KEYS: Record<string, Deed['op'] | 'away'> = { '!': 'away', m: 'away', y: ARCHIVE, e: ARCHIVE, '[': ARCHIVE, ']': ARCHIVE, '#': TRASH, I: { type: 'read', on: true }, U: { type: 'read', on: false } };
 
@@ -93,7 +95,7 @@ interface Parts {
   loop: Turn & Reader;
   inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starredUnseen'>;
   ticks: Pick<Ticks, 'owe'>;
-  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'part' | 'isParting' | 'whose' | 'begun' | 'ended' | 'hear'>;
+  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'part' | 'isParting' | 'led' | 'whose' | 'begun' | 'ended' | 'hear'>;
   /** The engine is at work with Gmail right now: a press that is made is one of its own. */
   working: () => boolean;
   /** The next number of the core's counter. */
@@ -171,10 +173,11 @@ export class ByHand {
   private pressed(at: Element): void {
     const menu = at.closest(MENU);
     if (menu) return this.picked(at, menu);
+    const act = at.getAttribute('act') ?? '';
+    if (act === BACK) this.parts.answers.led();
     // (On an email Gmail is leaving for it already: that is no other change.)
     if (this.parts.answers.isParting()) return void (this.did && (this.did.again = true));
     const view = this.parts.loop.view();
-    const act = at.getAttribute('act') ?? '';
     const ids = at.closest('div.aeH, div.G-atb') ? this.mail() : [];
     if (!view || !ids.length) return void (this.doing = null);
     const op = act === '8' ? this.toInbox(view) : NUMBERS[act];

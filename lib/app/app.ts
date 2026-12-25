@@ -405,7 +405,10 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       engine.goHome(true);
       core.show(INBOX, 'list');
     },
-    allMail: () => engine.allMail(),
+    // (With Gmail's keys turned off nothing comes of it: should Gmail go there now, that is by itself.)
+    allMail: () => {
+      if (asks.shortcuts?.says !== 'off') engine.allMail();
+    },
     home: () => engine.goHome(),
     theirs,
     more,

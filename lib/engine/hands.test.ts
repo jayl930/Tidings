@@ -310,6 +310,29 @@ describe('what no key of ours does', () => {
 });
 
 describe('at the email itself', () => {
+  it.each<[string, () => void]>([
+    ["Gmail's Back button", () => press('19')],
+    ['g i, as the screen says it and as Gmail does it', () => (w.engine.goHome(true), w.gmail.visit('inbox'))],
+    ["the browser's Back, a second later", () => (w.sched.advance(1200), w.gmail.back())],
+  ])('an archive of ours that Gmail did not take, and then %s: that the email is left is no proof of it, and Gmail is told again', (_name, leave) => {
+    for (const seed of SEEDS) {
+      // (No row of the first page is to tell.)
+      world({ seed, page: 2 });
+      read(1);
+      w.gmail.quirks = { ...w.gmail.quirks, dropped: 1 };
+      const c = w.core.actOn([t(1)], { type: 'archive' })!;
+      until(() => c.told);
+      w.gmail.quirks = { ...w.gmail.quirks, dropped: 0 };
+      leave();
+      // The next one is read for a while. Gmail is told of nothing else meanwhile.
+      w.sched.advance(6000);
+      w.core.close();
+      w.sched.advance(20_000);
+      expect([c.state, gmails(), ours(), failed()], `seed ${seed}`).toEqual(['done', '5 4 3 2', '5 4 3 2', '']);
+      w.dispose();
+    }
+  });
+
   it('the x of a label takes it off in our list and its bundle while the email stays up, and z puts it back', () => {
     for (const seed of SEEDS) {
       world({ seed });

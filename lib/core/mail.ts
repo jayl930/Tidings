@@ -22,6 +22,10 @@
  * the mail was changed somewhere else. So when each conversation was last
  * looked at is kept too, and a change of the user's is only taken for made
  * already on the strength of a look since its key was pressed (`vouched`).
+ * And two things say that a look from before them is not to be gone by:
+ * Gmail could not be told of a change (`refused`: it may well be that way
+ * already), and Gmail's own Undo took back something of which nobody here
+ * knows what it was (`shaken`).
  */
 import { applyOp, aspect, verdict } from './ops';
 import { isSearch } from './home';
@@ -56,6 +60,8 @@ interface Rec {
   leftAt: number;
   /** In the order the user made them. */
   changes: Change[];
+  /** When Gmail last could not be told of a change to a thing, by that thing (`aspect`). */
+  refusedAt?: Map<string, number>;
 }
 
 const apply = (f: Facts, c: Change) => applyOp(c.op, f);
@@ -72,6 +78,8 @@ export class Mail {
   private recs = new Map<ThreadId, Rec>();
   private order: ThreadId[] = [];
   private clock = 0;
+  /** What was seen up to here may not be so any more, of any mail (`shaken`). */
+  private shakenAt = 0;
 
   /** `inView(view, facts)`: the conversation belongs on that screen of ours. */
   constructor(private inView: (view: ViewKey, f: Facts) => boolean) {}
@@ -127,13 +135,30 @@ export class Mail {
    * change to the same thing Gmail was told of stands. Whether it is read
    * and its star only a row of its own shows. Its labels, and that it is in
    * Trash, a look at the conversation itself shows as well, and that it is
-   * out of the inbox also the inbox read in full.
+   * out of the inbox also the inbox read in full. And neither counts from
+   * before Gmail could not be told of a change to that same thing, or before
+   * its Undo took back what nobody here knows.
    */
   vouched(id: ThreadId, op: Op, since: number): boolean {
     const r = this.recs.get(id);
     if (!r) return false;
-    if (r.changes.some((c) => stands(c) && c.at !== null && aspect(c.op) === aspect(op))) return true;
-    return (op.type === 'archive' ? r.placeAt : op.type === 'read' || op.type === 'star' ? r.rowAt : r.selfAt) > since;
+    const from = Math.max(this.shakenAt, r.refusedAt?.get(aspect(op)) ?? 0);
+    if (r.changes.some((c) => stands(c) && c.at !== null && c.at > from && aspect(c.op) === aspect(op))) return true;
+    return (op.type === 'archive' ? r.placeAt : op.type === 'read' || op.type === 'star' ? r.rowAt : r.selfAt) > Math.max(since, from);
+  }
+
+  /** Gmail could not be told of this change to these conversations, just now: what was known of that thing up to here may be out of date. */
+  refused(ids: readonly ThreadId[], op: Op): void {
+    const at = this.tick();
+    for (const id of ids) {
+      const r = this.recs.get(id);
+      if (r) (r.refusedAt ??= new Map()).set(aspect(op), at);
+    }
+  }
+
+  /** Gmail's own Undo has taken back something, just now, and what it was only Gmail knows: mail seen to leave the inbox a moment ago may be back in it. */
+  shaken(): void {
+    this.shakenAt = this.tick();
   }
 
   /** Every conversation we know of, wherever it is, newest first. */

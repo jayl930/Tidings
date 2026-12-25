@@ -354,6 +354,27 @@ describe('when Gmail does not do it', () => {
     expect(cs.next(always)).toEqual([unread, ['t1'], []]);
   });
 
+  it('that opposite change is told also where a look showed the mail that way after the key, but before Gmail refused: by then it was changed elsewhere', () => {
+    const { m, cs, rows } = setup();
+    const on: Op = { type: 'label', label: 'B', on: true };
+    const give = cs.add(on, ['t1'])!;
+    const take = cs.add({ ...on, on: false }, ['t1'])!;
+    for (let i = 0; i < MAX_TRIES; i++) {
+      // It has no B, says a look. Then it is given B on another device, and Gmail refuses to put it on.
+      m.observe(byId(['t1']), m.tick(), rows.slice(0, 1), false, true);
+      const [c, asked] = cs.next(always)!;
+      expect(c).toBe(give);
+      cs.start(c, asked);
+      if (cs.refused(c)) break;
+      cs.evidence(m.observe(INBOX, m.tick(), rows.slice(2), false, true));
+      cs.recheck();
+    }
+    expect([give.state, cs.next(always)]).toEqual(['failed', [take, ['t1'], []]]);
+    // A look from now on tells.
+    m.observe(byId(['t1']), m.tick(), rows.slice(0, 1), false, true);
+    expect(cs.next(always)).toEqual([take, [], []]);
+  });
+
   it('that opposite change comes to an end when Gmail refuses it too and no read ever shows the mail: it is given up, not called done', () => {
     const { m, cs, rows, unread } = refusedThenOpposite(['t1']);
     for (let i = 0; i < MAX_TRIES; i++) {

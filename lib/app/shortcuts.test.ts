@@ -70,6 +70,19 @@ describe('the card that says that the keyboard shortcuts are off', () => {
     expect(s.w.app.engine.resting()!.querySelectorAll('tr.btb').length).toBe(1);
   });
 
+  it('g a then says nothing to whoever follows Gmail: should it go to its list of all mail a moment later, that is by itself, and it is brought back', () => {
+    for (const keys of [true, false]) {
+      const { w } = start(keys);
+      w.sched.advance(20_000);
+      let said = 0;
+      w.app.engine.allMail = () => void said++;
+      const win = w.gmail.doc.defaultView!;
+      for (const key of ['g', 'a']) w.gmail.doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }) as unknown as Event);
+      expect(said, String(keys)).toBe(keys ? 1 : 0);
+      w.dispose();
+    }
+  });
+
   it('is not tried while an email is up, where a j would open the next one', () => {
     const s = start(false);
     s.settled();

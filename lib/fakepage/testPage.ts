@@ -9,6 +9,14 @@ import type { Sched } from '../sim/sched';
 import { FakePage, type Quirks } from './page';
 import { ModelTab } from './tab';
 
+// What is not on show takes no focus in a browser. happy-dom gives it all the same. (Its windows share their classes: once is for all of them.)
+const { prototype } = new Window().HTMLElement as unknown as { prototype: HTMLElement };
+const { focus } = prototype;
+prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+  for (let el: HTMLElement | null = this; el; el = el.parentElement) if (el.style?.display === 'none') return;
+  focus.call(this, options);
+};
+
 export class TestPage extends FakePage {
   declare readonly tab: ModelTab;
   private win: Window;

@@ -57,6 +57,9 @@ import { isSearch } from './home';
 import type { Port, PortEvent } from './port';
 import { byId, INBOX, type Command, type ListKey, type ThreadId } from './types';
 
+/** How often a conversation is looked at that does not come up, before that is left at that. A change Gmail was told of and never answered is given up then, and the user told so: that has to be right. */
+export const LOOKS = 4;
+
 export class Runner {
   /** A request is with Gmail. */
   private busy = false;
@@ -78,9 +81,9 @@ export class Runner {
   private look: ThreadId[] = [];
   /** The one being looked at. */
   private looking: ThreadId | null = null;
-  /** Those looked at since the inbox was last read, and those of them that did not come up at first. */
+  /** Those looked at since the inbox was last read, and how often the others did not come up. */
   private looked = new Set<ThreadId>();
-  private missed = new Set<ThreadId>();
+  private missed = new Map<ThreadId, number>();
   /** Commands Gmail's own Undo was refused for: they go by id. */
   private byId = new Set<number>();
   /** Commands Gmail's reader was tried for and could not do: they wait for the row in the list. */
@@ -291,11 +294,12 @@ export class Runner {
     }
   }
 
-  /** A look at one conversation is over. Where it did not come up it is looked at once more, and then left at that. */
+  /** A look at one conversation is over. Where it did not come up it is looked at again, a few times, and then left at that. */
   private sawOne(id: ThreadId, up: boolean): void {
-    if (up || this.missed.has(id)) this.looked.add(id);
+    const missed = (this.missed.get(id) ?? 0) + 1;
+    if (up || missed >= LOOKS) this.looked.add(id);
     else {
-      this.missed.add(id);
+      this.missed.set(id, missed);
       this.look.push(id);
     }
   }

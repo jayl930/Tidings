@@ -277,7 +277,7 @@ export class GmailPort implements Port {
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
     this.gmails = new Gmails(env, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words), this.settle);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
-    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set() };
+    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set() };
     this.scans = new Scans(loop, this.inbox, this.ticks);
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
   }
@@ -411,6 +411,8 @@ export class GmailPort implements Port {
    * browser's Back leads to where they were.
    */
   goHome(step = false): void {
+    // (From an email of the inbox Gmail goes to its list by the key itself, g i.)
+    this.answers.led();
     const view = this.view();
     if (!this.on || isHome(this.env.hash(), this.opened()) || this.whereIs(view).at === 'behind' || this.behind.isRest(view)) return;
     this.leaveFor(() => this.env.go('inbox', step, step));
