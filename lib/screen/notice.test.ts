@@ -76,6 +76,13 @@ describe('the notice by itself', () => {
     expect(log).toEqual([]);
   });
 
+  it('says what the user asked Gmail itself for and did not get, for as long as anything else', () => {
+    const { log, place, sched } = made();
+    place.onWords!("Couldn't mute the conversation.");
+    sched.advance(NOTICE_MS + 1);
+    expect(log).toEqual(["Couldn't mute the conversation.", 'gone']);
+  });
+
   it('goes by itself after its time, and not before', () => {
     const { n, log, failed, sched } = made();
     failed.push(cmd(ARCHIVE));

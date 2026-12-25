@@ -47,7 +47,6 @@ import { Around, countedIn } from '../screen/around';
 import { Beside } from '../screen/beside';
 import { heldKeys, soon } from '../screen/earlyKeys';
 import { Fold } from '../screen/fold';
-import type { HasGmails } from '../screen/gmailsOwn';
 import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { entryOf } from '../screen/keyTable';
 import { List } from '../screen/list';
@@ -218,7 +217,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     label: () => void picker.open(),
     unseen: () => list.unseen,
     beside: () => stage.sideBySide,
-    own: () => (engine as object as HasGmails).gmails ?? null,
+    own: () => engine.gmails,
   });
   const around = new Around(core, {
     known: () => setup.settingsKnown(),
@@ -378,6 +377,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   };
   // (Before the keys of the list: while it is open it is the first to hear each of them.)
   const picker = new Picker(doc, core, engine.labels, { area: () => middleOf(doc), dark: () => stage.dark, beside: () => stage.sideBySide });
+  // (Archived with Gmail's own button, the email goes as it does with our key.)
+  core.goes = () => (stage.sideBySide ? 'next' : 'list');
   /** What the keys do their work with. */
   const hands: Hands = {
     core,

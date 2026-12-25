@@ -296,7 +296,17 @@ const free = () => page.evaluate(() => document.activeElement === document.body)
   check('the box, with all ticked: none is', await tickedNow(), []);
   // Archive, for two.
   for (const n of [11, 8]) await tick('1', n);
-  check('two ticked, both read: what stands there', await names(), ['Select', 'Archive', 'Delete', 'Mark as unread', 'Labels', 'Newer', 'Older', 'Toggle split pane mode']);
+  check('two ticked, both read: what stands there', await names(), ['Select', 'Archive', 'Report spam', 'Delete', 'Mark as unread', 'Snooze', 'Add to Tasks', 'Move to', 'Labels', 'More', 'Newer', 'Older', 'Toggle split pane mode']);
+  // Gmail's own menu hangs under our button, and a second press on it closes that.
+  const gmails = () => page.evaluate(() => [...document.querySelectorAll('body > div.J-M.brx')].filter((m) => m.offsetWidth && +getComputedStyle(m).opacity).map((m) => m.getBoundingClientRect()).map((r) => [Math.round(r.left), Math.round(r.top)]));
+  const under = await page.locator('#tidings-list [data-tidings-bar="snooze"]').evaluate((e) => [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().bottom)]);
+  await press('Snooze');
+  await page.waitForTimeout(900);
+  const hangs = await gmails();
+  check("Snooze: Gmail's menu hangs under our button", hangs.map(([x, y]) => [x - under[0], y - under[1]]), [[0, 4]]);
+  await press('Snooze');
+  await page.waitForTimeout(900);
+  check('pressed again: it is closed, and does not come up again. The rows stay ticked', [await gmails(), await tickedNow()], [[], [11, 8]]);
   await press('Archive');
   check('Archive: those two are out of the inbox, nothing is ticked, and the focus is where it was', [await comes((f) => !f.inbox, [11, 8]), await tickedNow(), await free()], [[11, 8], [], true]);
   for (const n of [10, 7]) await tick('1', n);
@@ -359,7 +369,7 @@ for (const width of [1280, 1100]) {
   const one = await stands();
   keep(`split-${width}-one-ticked`, await band('1'));
   console.log(`     ${wide}, one ticked: ${one.names.join(', ')}`);
-  check(`${wide}: one ticked`, [one.names.slice(0, 5), one.wrong, one.first, one.rows], [['Select', 'Archive', 'Delete', 'Mark as unread', 'Labels'], [], 24, none.rows]);
+  check(`${wide}: one ticked`, [one.names, one.wrong, one.first, one.rows], [['Select', 'Archive', 'Report spam', 'Delete', 'Mark as unread', 'Snooze', 'Add to Tasks', 'Move to', 'Labels', 'More'], [], 24, none.rows]);
   await tick('1', 11);
   await page.locator(`#tidings-list [data-tidings-row="${idOf(9)}"] .bog`).click();
   await stageIs(page, 'read-split');

@@ -94,6 +94,7 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
       // (That Gmail goes on from here by itself is for the trip to see.)
       part: () => {},
       unheard: () => answers.unheard(),
+      expects: (cmd) => answers.expects(cmd),
       offered: () => answers.offered(),
       took: (t) => answers.took(t),
       waits: (t) => answers.waits(t),
@@ -104,7 +105,8 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
   if (!told) return;
   if (job.op.type === 'inbox') inbox.comingBack(job.ids);
   const waits = (): boolean => {
-    if (trip.left) answers.took(told);
+    // (For a label or a star Gmail does not leave it: then it left for something the user pressed there themselves.)
+    if (trip.left && change.parts) answers.took(told);
     return answers.waits(told);
   };
   behind.backAfter(trip, waits, change.parts);

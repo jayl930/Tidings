@@ -1,7 +1,8 @@
 /**
  * Gmail's menu Move to, on the page made for tests (page.ts has the rest of
- * that page). It is the user's alone: nothing of ours ever opens it, presses
- * anything in it, hides it or takes the focus from it.
+ * that page). It is the user's: nothing of ours ever presses anything in it,
+ * hides it or takes the focus from it, and it is only opened from here for a
+ * user who asked for it (lib/engine/act/gmails.ts).
  *
  * What was seen on real Gmail (2026-12-14 to 2026-12-25): it is a menu of
  * the same make as the label menu, right under body, with a filter box that
@@ -74,9 +75,24 @@ export class MoveMenu {
     el.addEventListener('keydown', (e) => {
       if (e.keyCode === 27 && this.open && doc.activeElement === e.target) this.shut();
     });
+    // An item is taken as the mouse goes up on it. (By a user: a click with nothing before it is nobody's.)
+    let down: Element | null = null;
+    const at = (e: Event): Element | null => (e.target as Element | null)?.closest('.J-N') ?? null;
+    let taken = false;
+    el.addEventListener('mousedown', (e) => {
+      down = at(e);
+      taken = false;
+    });
+    el.addEventListener('mouseup', (e) => {
+      if (!down || down !== at(e)) return;
+      taken = true;
+      const to = down.textContent!.trim();
+      this.shut();
+      this.page.move(to);
+    });
     el.addEventListener('click', (e) => {
-      const item = (e.target as Element | null)?.closest('.J-N');
-      if (item) this.page.wrong(`"${item.textContent}" in Gmail's menu Move to`);
+      const item = at(e);
+      if (item && !taken) this.page.wrong(`"${item.textContent}" in Gmail's menu Move to`);
     });
     return el;
   }

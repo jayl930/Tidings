@@ -415,6 +415,29 @@ export function itemCheck(item: Element): 'on' | 'off' | 'some' {
  */
 export const unnumbered = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('div.J-JK[role="menuitem"]:not([act])')].filter((e) => inSight(e, menu));
 
+/** What Gmail has a button for over its list that no command of ours stands for. */
+export type OwnAct = 'spam' | 'snooze' | 'tasks' | 'move' | 'more';
+/** Its marks: Gmail's number for it (Report spam 9, Snooze 290, Add to Tasks 95: live over an email, 2026-12-16), or, where it has none, its icon (Move to) or its class (More). */
+const OWN_ACT: Record<OwnAct, string> = { spam: '[act="9"]', snooze: '[act="290"]', tasks: '[act="95"]', move: ':has(div.ase)', more: '.nf' };
+
+/** That button over a list, for all its ticked rows at once. None where it is not on show, or where more than one looks like it. (That a list's toolbar has the marks of the reader's is taken to be so.) */
+export function gmailsButton(view: HTMLElement, act: OwnAct): HTMLElement | null {
+  const found = [...view.querySelectorAll<HTMLElement>(`div.G-atb div.T-I${OWN_ACT[act]}`)].filter((b) => inSight(b, view));
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** Gmail's menus that are up, of whatever kind: right under body, closed by an inline display:none. */
+export const menusOf = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > div[role="menu"]')].filter((m) => m.style.display !== 'none' && m.style.visibility !== 'hidden');
+
+/** Mute, in the menu under More: known by its icon (live 2026-12-18). */
+export function muteItem(menu: HTMLElement): HTMLElement | null {
+  const found = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((item) => item.querySelector('.vObQUe') && item.getAttribute('aria-disabled') !== 'true');
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** A dialog of Gmail's is up. */
+export const dialogUp = (doc: Document): boolean => [...doc.querySelectorAll<HTMLElement>('body > div[role="dialog"], body > div[role="alertdialog"]')].some((d) => d.style.display !== 'none');
+
 /** The mark on our own notice (notice.ts), a copy that stands beside Gmail's: whoever reads Gmail's notice passes it over. */
 export const OUR_NOTICE = 'data-tidings-notice';
 

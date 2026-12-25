@@ -166,10 +166,11 @@ export class ListBar {
     this.menus = [pick, rest];
     // The box ticks and unticks, the rest of its button opens the menu.
     this.pressed(select, (e, at) => (this.box.contains(at) ? this.flip() : pick.press(e)));
-    this.pressed(more, (e) => (page.rows().some((r) => r.ticked) ? page.wrong('More, for ticked rows') : rest.press(e)));
+    // (With rows ticked it is another menu: hands.ts.)
+    this.pressed(more, (e) => void (page.rows().some((r) => r.ticked) || rest.press(e)));
     this.pressed(el.querySelector<HTMLElement>('.fake-split')!, () => page.turn());
-    // (Nothing on this page does what these do.)
-    for (const act of ['9', '290', '95', '358']) this.pressed(el.querySelector<HTMLElement>(`[act="${act}"]`)!, () => page.wrong(`the toolbar's button ${act}`));
+    // (Nothing on this page does what this one does.)
+    this.pressed(el.querySelector<HTMLElement>('[act="358"]')!, () => page.wrong('Automate, in the toolbar'));
     this.lit();
   }
 

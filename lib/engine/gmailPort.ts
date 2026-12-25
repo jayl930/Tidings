@@ -58,6 +58,8 @@ import { Away } from './away';
 import type { Frame } from './copy';
 import { cleanHash, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
 import type { Env } from './env';
+import { Gmails } from './act/gmails';
+import { ByHand } from './hands';
 import { facts, ids, Inbox } from './inbox';
 import { Labels } from './labels';
 import { BACK_MS, OPEN_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
@@ -121,11 +123,15 @@ export class GmailPort implements Port {
   private answers: Answers;
   /** The ticks made in Gmail's list. */
   private ticks: Ticks;
+  /** What the user changes with Gmail itself. */
+  private byHand: ByHand;
   /** What a change is made with. */
   private tools: Tools;
   /** Gmail's label menu, and the labels as it lists them. */
   private menu: LabelMenu;
   readonly labels: Labels;
+  /** What Gmail does to conversations chosen in our list that no command of ours stands for: for the screen. */
+  readonly gmails: Gmails;
   /** The request that was last taken a step further. */
   private begun: Job | null = null;
   /** The reads of the whole inbox. */
@@ -191,6 +197,8 @@ export class GmailPort implements Port {
   private noticed: NoticeUp | null = null;
   /** Runs when a notice of Gmail's own is seen to have come on show, before anything else that look finds is said. Set by the screen. */
   onNotice: (() => void) | null = null;
+  /** The user is to be told this, in the place of Gmail's notice. Set by the screen. */
+  onWords: ((words: string) => void) | null = null;
 
   /**
    * `emit`: where what Gmail says goes (the runner). `tick`: the core's one
@@ -249,8 +257,10 @@ export class GmailPort implements Port {
     this.inbox = new Inbox(loop);
     this.answers = new Answers(loop);
     this.ticks = new Ticks(env, this.inbox, this.answers);
+    this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick });
     this.menu = new LabelMenu(env, this.settle);
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
+    this.gmails = new Gmails(env, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words), this.settle);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set() };
     this.scans = new Scans(loop, this.inbox, this.ticks);
@@ -264,6 +274,7 @@ export class GmailPort implements Port {
     this.dirty = true;
     this.stops.push(this.env.onHash(this.settle));
     this.menu.start();
+    this.byHand.start();
     this.later();
   }
 
@@ -271,7 +282,9 @@ export class GmailPort implements Port {
   stop(): void {
     this.on = false;
     this.labels.stop();
+    this.gmails.stop();
     this.menu.stop();
+    this.byHand.stop();
     this.ticks.stop();
     for (const s of this.stops.splice(0)) s();
     this.unwatch?.();
@@ -520,7 +533,7 @@ export class GmailPort implements Port {
       // when whoever listens failed on something said: the rest is still said, and Gmail is still looked at.)
       // (Gmail's notice is not among its views: nothing tells when it comes or goes. And a Refresh held back for an
       // Undo on offer is pressed once that is gone.)
-      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.answers.pending() || this.answers.isParting() || (this.want && this.answers.offered()) || this.ticks.going() || this.menu.busy || this.labels.busy || this.behind.on;
+      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.answers.pending() || this.answers.isParting() || (this.want && this.answers.offered()) || this.ticks.going() || this.menu.busy || this.labels.busy || this.behind.on || this.byHand.busy || this.gmails.busy;
       if (this.on && !this.poll && (waits || this.ownNotice)) {
         this.poll = this.env.after(LOOK_MS, () => {
           this.poll = null;
@@ -532,6 +545,10 @@ export class GmailPort implements Port {
 
   private say(ev: PortEvent): void {
     this.out.push(ev);
+  }
+
+  beforeUndo(): void {
+    if (this.on && !this.settling && this.byHand.admit()) this.settle();
   }
 
   private limit(ms: number): void {
@@ -621,11 +638,12 @@ export class GmailPort implements Port {
     if (this.load?.fresh.done) this.landed();
     this.heed();
     this.answers.hear();
+    this.byHand.look();
     if (was && this.job?.type === 'open' && !this.job.sent) w = this.fromBehind(this.job, w);
     this.behind.tend(!!this.job && !this.behind.isFor(this.job));
     this.behind.box.tend(w);
     this.menu.tend();
-    this.ticks.tidy(w, this.view(), this.labels.holds ?? (this.job?.type === 'act' ? this.job : null));
+    this.ticks.tidy(w, this.view(), this.labels.holds ?? this.gmails.holds ?? (this.job?.type === 'act' ? this.job : null));
     // Gmail is on its way out of its reader by itself: until it is, nothing else is asked of it.
     if (this.answers.leaves(w)) return;
     // Sent somewhere else by the user it does not get there, and our list stands: it is taken back. (Never from Chat or
@@ -637,6 +655,8 @@ export class GmailPort implements Port {
     // The labels are read between two requests, never in the middle of one. (One that waits for Gmail's notice of the
     // change before has not begun.)
     if (this.labels.turn(w, !job || job !== this.begun || !!this.answers.unheard())) return;
+    // (What the user has Gmail do itself has its turn there too, and waits for the notice of the change before like a change of ours.)
+    if (this.gmails.turn(w, (!job || job !== this.begun) && !this.answers.unheard())) return;
     this.begun = job;
     if (!job) {
       this.track(w);
@@ -697,7 +717,13 @@ export class GmailPort implements Port {
     if (!this.dirty && (page === 1 ? this.inbox.home : this.inbox.aside)?.view === view) return;
     this.dirty = false;
     this.looked = true;
-    this.answers.witness(this.inbox.read(view, page, this.job?.type === 'read'));
+    const from = this.out.length;
+    const drawn = this.inbox.read(view, page, this.job?.type === 'read');
+    // (What the user did is told before the rows that show it: else it would have changed nothing.)
+    const rows = this.out.splice(from);
+    this.byHand.witness(drawn.gone);
+    this.out.push(...rows);
+    this.answers.witness(drawn);
   }
 
   /**
@@ -741,16 +767,20 @@ export class GmailPort implements Port {
     }
     const now = w.at === 'reader' ? w.id : null;
     if (now === this.shown || this.visits.passing(w)) return;
+    if (now === null) return this.leave();
+    if (this.shown !== null) this.byHand.left(this.shown);
     this.shown = now;
-    if (now !== null) return this.say({ type: 'entered', id: now });
-    this.leave();
+    this.say({ type: 'entered', id: now });
   }
 
   /** The reader was left with nobody here asking. Back on the list, sooner or later, its kept rows will be behind. */
   private leave(): void {
+    const was = this.shown;
     this.shown = null;
     this.want = true;
-    this.say({ type: 'left' });
+    // (Gmail left it by itself, for what the user did to it with one of Gmail's own keys: the reading is not over by that.)
+    if (was !== null && this.byHand.left(was)) this.say({ type: 'opened', id: null, asked: false });
+    else this.say({ type: 'left' });
   }
 
   private idle(w: Where): void {

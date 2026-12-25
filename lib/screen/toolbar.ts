@@ -21,8 +21,7 @@
  * ticks all rows, or takes off what is ticked, and its menu ticks those of
  * one kind. More, with nothing ticked, marks all of the list as read.
  * Report spam, Snooze, Add to Tasks, Move to and what is in More for ticked
- * rows are Gmail's own doing (gmailsOwn.ts): where nobody is there to do it,
- * such a button is not shown (`own` alone decides that).
+ * rows are Gmail's own doing (lib/engine/act/gmails.ts).
  *
  * The keys: a press with the mouse leaves the focus where it is. Tab comes
  * to the buttons as it does to Gmail's own. Enter and the space bar press
@@ -34,12 +33,12 @@
  */
 import type { Core } from '../core/core';
 import { HOME, type Facts, type Op, type ThreadId } from '../core/types';
+import type { GmailsAct, GmailsOwn } from '../engine/act/gmails';
 import { Bar, type BarHit, type BarLook, type BarPart } from '../engine/bar';
 import { BarMenus, gmailsMenus, type BarChoice, type BarMenuOf, type OurMenu } from '../engine/barMenu';
 import type { Stage as Mode } from '../engine/column';
 import type { Env } from '../engine/env';
 import { isOurs } from '../engine/press';
-import type { GmailsAct, GmailsOwn } from './gmailsOwn';
 
 /** What a press on the toolbar asks for that is not the core's to do. */
 export interface ToolbarSource {
@@ -55,8 +54,8 @@ export interface ToolbarSource {
   unseen(): boolean;
   /** Our list stands beside the email being read. */
   beside(): boolean;
-  /** Who does Gmail's own things for us. Null: nobody. */
-  own(): GmailsOwn | null;
+  /** Who does Gmail's own things for us. */
+  own(): GmailsOwn;
 }
 
 const GMAILS: Partial<Record<BarPart, GmailsAct>> = { spam: 'spam', snooze: 'snooze', tasks: 'tasks', move: 'move', more: 'more' };
@@ -151,9 +150,7 @@ export class Toolbar {
   private parts(ticked: readonly ThreadId[], reading: boolean): Set<BarPart> {
     if (!ticked.length) return new Set<BarPart>(reading ? ['select', 'refresh'] : ['select', 'refresh', 'more', 'aside']);
     const read = ticked.every((id) => !this.core.facts(id)?.unread);
-    const parts: BarPart[] = ['select', 'archive', 'trash', read ? 'unread' : 'read', 'labels', 'aside'];
-    if (this.does.own()) parts.push(...(Object.keys(GMAILS) as BarPart[]));
-    return new Set(parts);
+    return new Set<BarPart>(['select', 'archive', 'trash', read ? 'unread' : 'read', 'labels', 'aside', ...(Object.keys(GMAILS) as BarPart[])]);
   }
 
   /** Where the middle of the icon of Refresh stands in the band, px. None: it is not there. */
@@ -197,7 +194,7 @@ export class Toolbar {
     }
     const act = GMAILS[part];
     if (!act || !ids.length || this.does.unseen()) return;
-    this.does.own()?.run(act, ids, at);
+    this.does.own().run(act, ids, at);
     this.asked = at;
   }
 

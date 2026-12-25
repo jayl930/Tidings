@@ -24,10 +24,11 @@ import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
 import { labelMenu, notice } from '../engine/dom';
 import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
-import { cleared, run, type Profile } from '../sim/randomRun';
+import { cleared, run, theirsTaken, type Profile } from '../sim/randomRun';
 import { KEY } from '../widgets/panel';
 import { onScreen, press } from './onScreen';
 import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
+import { byOwnHand, ownHand } from './randomHands';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
 import type { TestPage } from './testPage';
 import { pageWorld, type PageWorld } from './world';
@@ -46,6 +47,26 @@ let several = 0;
 /** How often Gmail put a label on or took one off, and how often the user went through the picker to the end, in all the runs so far. */
 let labelled = 0;
 let picks = 0;
+
+/** The user presses something of Gmail's: the mouse goes down and up on it, and the click follows. */
+function mouse(page: TestPage, el: Element): void {
+  const view = page.doc.defaultView as unknown as { MouseEvent: typeof MouseEvent };
+  page.byUser(() => {
+    for (const type of ['mousedown', 'mouseup', 'click']) if (el.isConnected) el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true }));
+  });
+}
+
+/** They type a key of Gmail's, with the numbers a browser gives its events. */
+function key(page: TestPage, name: string): void {
+  const view = page.doc.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent };
+  const down = name === '!' ? 49 : name === 'Escape' ? 27 : name.toUpperCase().charCodeAt(0);
+  page.byUser(() => {
+    for (const type of name.length === 1 ? ['keydown', 'keypress', 'keyup'] : ['keydown', 'keyup']) {
+      const init = { key: name, keyCode: type === 'keypress' ? name.charCodeAt(0) : down, bubbles: true, cancelable: true, composed: true };
+      (page.doc.activeElement ?? page.doc.body).dispatchEvent(new view.KeyboardEvent(type, init as KeyboardEventInit));
+    }
+  });
+}
 
 /** Gmail's label menu is not in sight, nor any notice of Gmail's while our picker is up. (The document here keeps what it worked out about an element until that itself changes: so it does.) */
 let looks = 0;
@@ -204,6 +225,10 @@ const page = (quirks: Quirks): Profile => ({
     gmail.visit(to);
     return `the user goes to ${to} in Gmail`;
   },
+  // The user's own hand on Gmail's buttons, menus and keys (randomHands.ts).
+  hand(w, dice, pass) {
+    return ownHand(w as PageWorld, this.readerUp!(w), dice, pass, { mouse, key });
+  },
   settle(w) {
     const gmail = w.gmail as TestPage;
     // What the user went to last may not be up yet, with what was there before still on show: an email, or a view of Gmail's
@@ -255,6 +280,13 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
     expect(cleared.back).toBeGreaterThan(0);
     expect(labelled).toBeGreaterThan(SEEDS * 3);
     expect(picks).toBeGreaterThan(SEEDS * 3);
+  });
+
+  it("the user did things with Gmail's own buttons, menus and keys in these runs, took them back with Gmail's Undo, and with z", () => {
+    const times = Object.values(byOwnHand).reduce((a, b) => a + b, 0);
+    expect(times).toBeGreaterThan(SEEDS * 3);
+    expect(byOwnHand.Undo ?? 0).toBeGreaterThan(0);
+    expect(theirsTaken.back).toBeGreaterThan(0);
   });
 
   it('a run comes out the same from the same seed', () => {

@@ -67,7 +67,7 @@ const USER = 'lib/fakepage/onScreen.ts';
 /** The one thing we draw that is typed into: its own box has the browser's focus while it is up, and whoever had it before gets it back. */
 const BOX = 'lib/widgets/picker.ts';
 /** Gmail's own menus with a filter box take the focus when they open, and so do those on the page made for tests. */
-const MENUS = ['lib/fakepage/labelMenu.ts', 'lib/fakepage/moveMenu.ts'];
+const MENUS = ['lib/fakepage/labelMenu.ts', 'lib/fakepage/moveMenu.ts', 'lib/fakepage/hands.ts'];
 
 /**
  * Each new folder: the folders it may import from, the packages it may

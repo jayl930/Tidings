@@ -157,6 +157,7 @@ import type { PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import type { Env } from '../engine/env';
 import type { Truth } from '../sim/truth';
+import { GmailsOwn } from './hands';
 import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
 import { MoveMenu } from './moveMenu';
 import { OwnLists } from './ownLists';
@@ -496,6 +497,12 @@ export class FakePage implements Truth {
   private listMenu: LabelMenu;
   private readerMenu: LabelMenu;
   private moveMenu: MoveMenu;
+  /** What Gmail's own buttons and keys do that no command of ours stands for. */
+  readonly gmails: GmailsOwn;
+  /** What is pressed right now is pressed by the user's own hand (`byUser`). */
+  private users = false;
+  /** The scene has our screen open Gmail's menu Move to for the user. Else nothing of ours presses that button. */
+  moves = false;
 
   private watchers = new Set<{ node: Node; fn: () => void; due: boolean }>();
   private attrs = new Set<{ node: Element; name: string; fn: (was: string | null) => void }>();
@@ -566,6 +573,21 @@ export class FakePage implements Truth {
       return this.shown === 'reader' && up !== null ? [up] : [];
     }, true);
     this.moveMenu = new MoveMenu(menus);
+    this.gmails = new GmailsOwn({
+      doc,
+      after: menus.after,
+      between: menus.between,
+      mail: () => this.mailUp(),
+      leaves: (words, ids) => this.lone(words, ids),
+      says: (words) => this.note(words, null),
+      moveTo: () => this.moveTo(),
+    });
+    // The x of a label at the subject takes it off.
+    doc.addEventListener('click', (e) => {
+      const name = (e.target as Element | null)?.closest?.('.hO')?.closest('.ahR')?.querySelector('.hN')?.getAttribute('data-name');
+      const id = this.shown === 'reader' ? this.opened : null;
+      if (name && id !== null && this.box.get(id)?.labels.includes(name)) this.does({ type: 'label', label: name, on: false }, [id]);
+    });
     // The buttons of Gmail's toolbars take the browser's focus as the mouse goes down on them.
     // (The browser does it: not where someone tells it to leave that.)
     doc.addEventListener('mousedown', (e) => e.defaultPrevented || (e.target as Element | null)?.closest?.<HTMLElement>('.T-I[role="button"][tabindex]')?.focus());
@@ -1067,6 +1089,7 @@ export class FakePage implements Truth {
     this.readerMenu.leave();
     this.moveMenu.leave();
     this.home?.bar.leave();
+    this.gmails.leave();
     this.meet?.remove();
     // What was on show goes: the first page is kept, hidden; the rest is thrown away.
     for (const old of [...this.views.children] as HTMLElement[]) {
@@ -1488,6 +1511,7 @@ export class FakePage implements Truth {
     });
     this.menuButton(el, this.listMenu, () => this.list() === v && v.ticked.size > 0 && el.querySelector<HTMLElement>('.mw')!.closest<HTMLElement>('.G-Ni')!.style.display !== 'none');
     // The toolbar's buttons for ticked rows, of the same make: one press is for all of them.
+    this.gmails.attach(el, () => this.list() === v && v.ticked.size > 0);
     for (const b of el.querySelectorAll<HTMLElement>('[act="7"], [act="10"], [act="1"], [act="2"]')) {
       let held = false;
       b.addEventListener('mousedown', () => (held = true));
@@ -1648,6 +1672,7 @@ export class FakePage implements Truth {
       v.late = false;
       for (const act of [7, 10, 1, 2]) show(`[act="${act}"]`, v.ticked.size > 0);
       show('.ns', v.ticked.size > 0);
+      show('[act="9"]', v.ticked.size > 0);
       this.touch(v.el);
     };
     if (some && v.late) return;
@@ -1768,6 +1793,7 @@ export class FakePage implements Truth {
     const up = (): boolean => this.shown === 'reader' && (this.visited ?? this.opened) === id;
     this.bar.innerHTML = `<div class="G-atb D E"><div class="iH bzn" gh="mtb"><div class="G-tF">${group([['19', 'lS', 'Back to Inbox']])}${ACTIONS}${behind ? group([['8', 'fake-inbox', 'Move to Inbox']]) : ''}${MORE}</div></div></div>`;
     this.menuButton(this.bar, this.readerMenu, up);
+    this.gmails.attach(this.bar, up);
     // These take the mouse going down and up on them; a click alone does nothing.
     for (const b of this.bar.querySelectorAll('[act]')) {
       let down = false;
@@ -1784,17 +1810,56 @@ export class FakePage implements Truth {
         if (behind) return this.departs(id, op);
         // Gmail leaves the email it has just archived, deleted or marked unread, for its list: whichever email its
         // reader has up by then.
-        this.parts = true;
-        const cmd = this.cmd;
-        this.sched.after(this.between(100, 160), () => {
-          this.parts = false;
-          if (this.shown !== 'reader') return;
-          if (this.opened === id) this.signs.add(cmd);
-          this.back();
-        });
+        this.partsWith(id);
       });
     }
     this.touch(this.bar);
+  }
+
+  private partsWith(id: ThreadId): void {
+    this.parts = true;
+    const cmd = this.cmd;
+    this.sched.after(this.between(100, 160), () => {
+      this.parts = false;
+      if (this.shown !== 'reader') return;
+      if (this.opened === id) this.signs.add(cmd);
+      this.back();
+    });
+  }
+
+  // ---- the user's own hand ----
+
+  /** What `fn` presses is pressed by the user: a change that comes of it is theirs (`self`), and no command's (`did`). */
+  byUser<T>(fn: () => T): T {
+    const was = this.users;
+    this.users = true;
+    try {
+      return fn();
+    } finally {
+      this.users = was;
+    }
+  }
+
+  /** What Gmail's buttons and keys are about: the ticked rows, else the email that is up. */
+  mailUp(): ThreadId[] {
+    const ticked = this.tickedRows();
+    const up = this.shown === 'reader' ? (this.visited ?? this.opened) : null;
+    return ticked.length ? ticked : up === null ? [] : [up];
+  }
+
+  /** Gmail takes these conversations out of the inbox for something no command of ours stands for, or moves them to another of its tabs. Whatever pressed the button: the user wanted it. */
+  private lone(words: string, ids: readonly ThreadId[], op: Op = { type: 'archive' }): void {
+    const up = this.shown === 'reader' ? this.opened : null;
+    this.byUser(() => {
+      const takes = this.does(op, ids, up === null, undefined, words) && op.type !== 'label';
+      if (takes && up !== null && ids.includes(up)) this.partsWith(up);
+    });
+  }
+
+  /** Written down as the command's, or as the user's own doing. */
+  private noted(op: Op, ids: ThreadId[]): void {
+    if (this.users) for (const id of ids) this.self(id, op);
+    else this.did.push({ cmd: this.cmd, op, ids });
   }
 
   /**
@@ -1828,7 +1893,7 @@ export class FakePage implements Truth {
    * False when the press was not taken. `ticked`: it was made to the ticked rows, with the list's toolbar.
    * `soon`: its notice comes this soon after the press (from, to).
    */
-  private does(op: Op, ids: readonly ThreadId[], ticked = false, soon?: [number, number]): boolean {
+  private does(op: Op, ids: readonly ThreadId[], ticked = false, soon?: [number, number], says?: string): boolean {
     if (this.chance(this.quirks.dropped)) return void this.ignored.push({ op, ids: [...ids] }), false;
     const changed = ids.filter((id) => {
       const f = this.box.get(id);
@@ -1837,13 +1902,16 @@ export class FakePage implements Truth {
     if (op.type === 'label') this.labelling(op, changed);
     for (const id of changed) this.change(id, op);
     if (op.type === 'read') for (const id of changed) this.quietly.delete(id);
-    this.did.push({ cmd: this.cmd, op, ids: changed });
-    this.unseen.set(this.cmd, { op, ids: new Set(ids) });
+    this.noted(op, changed);
+    const cmd = this.users ? 0 : this.cmd;
+    this.unseen.set(cmd, { op, ids: new Set(ids) });
     if (ticked && takesOut(op)) for (const id of ids) this.mayStay.add(id);
-    const cmd = this.cmd;
     this.rowsFollow(ids, op.type === 'label' ? this.between(100, 1200) : undefined);
     if (this.chance(this.quirks.noNotice)) return true;
     const mine = ++this.changes;
+    // Undo gives back the labels each had: one that had it before keeps it, and mail that was not in the inbox as it was
+    // muted or reported does not come to it. (Pressed twice on the email Gmail is leaving, it is as pressed once.)
+    const back = op.type === 'label' || (says && !this.leaving) ? changed : [...ids];
     const several = ids.length > 1;
     const words =
       op.type === 'archive'
@@ -1860,8 +1928,7 @@ export class FakePage implements Truth {
     this.sched.after(this.noteAt - this.sched.now, () => {
       // Of two changes made within a moment, only the second may get its notice.
       if (mine !== this.changes && this.chance(0.5)) return;
-      // (Undo gives back the labels each had: one that had it before keeps it.)
-      this.note(words, { op, ids: op.type === 'label' ? changed : [...ids], ticked });
+      this.note(says ?? words, { op, ids: back, ticked });
       this.signs.add(cmd);
     });
     return true;
@@ -1930,7 +1997,7 @@ export class FakePage implements Truth {
     this.called(f);
     this.box.set(f.id, next ? { ...f, starred: true, star: STARS[(STARS.indexOf((f.star ?? null) as null) + 1) % this.kinds]! } : applyOp(op, f));
     if (on.length > 1) this.messages.set(f.id, on);
-    if (f.starred !== op.on) this.did.push({ cmd: this.cmd, op, ids: [f.id] });
+    if (f.starred !== op.on) this.noted(op, [f.id]);
     this.signs.add(this.cmd);
     one.className = this.headClass(next || !was, this.box.get(f.id)!);
     this.touch(this.reader!);
@@ -1974,6 +2041,9 @@ export class FakePage implements Truth {
     if (typed && !(e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]') && this.own.typed(String.fromCharCode(Number(typed)))) return;
     if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
     if (this.strokes === '86 118 86') return this.moveTo();
+    if (this.gmails.typed(this.strokes)) return;
+    // z is its Undo, while that is on offer.
+    if (this.strokes === '90 122 90') return this.offer ? this.undoes(this.offer.link) : undefined;
     // On the inbox's list j brings Gmail's cursor to the first row, or to the next.
     if (this.strokes === '74 106 74' && this.shown === 'home') return this.nextRow(this.home!);
     if (this.strokes !== '83 115 83') return;
@@ -2076,6 +2146,7 @@ export class FakePage implements Truth {
       },
       change: (label, on, ids) => void this.does({ type: 'label', label, on }, ids, ids.length > 1),
       wrong: (what) => void this.outOfSight.push(what),
+      move: (to) => this.lone(`Conversation moved to ${quoted(to)}.`, this.mailUp(), CATEGORIES.has(to) ? { type: 'label', label: to, on: true } : { type: to === 'Trash' ? 'trash' : 'archive' }),
     };
   }
 
@@ -2095,7 +2166,8 @@ export class FakePage implements Truth {
         const pressed = down;
         down = false;
         if (!there()) this.outOfSight.push(`the toolbar's button ${b.getAttribute('title')}`);
-        else if (b.classList.contains('ns')) this.outOfSight.push('Move to');
+        else if (b.classList.contains('ns') && !this.users && !this.moves) this.outOfSight.push('Move to');
+        else if (b.classList.contains('ns')) this.moveTo();
         else if (pressed) menu.press(b, { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
       });
     }
@@ -2291,12 +2363,12 @@ export class FakePage implements Truth {
     if (op.type === 'label') this.labelling(op, changed);
     for (const id of changed) this.change(id, op);
     if (op.type === 'read') for (const id of changed) this.quietly.delete(id);
-    this.did.push({ cmd: this.cmd, op, ids: changed });
-    this.unseen.set(this.cmd, { op, ids: new Set(o.ids) });
+    this.noted(op, changed);
+    const cmd = this.users ? 0 : this.cmd;
+    this.unseen.set(cmd, { op, ids: new Set(o.ids) });
     // The notice says so at once, or a moment later: until then the old one is still up, and its Undo does nothing more.
     this.offer = null;
     const me = this.notes;
-    const cmd = this.cmd;
     const undone = (): void => {
       this.note('Action undone.', null);
       this.signs.add(cmd);
