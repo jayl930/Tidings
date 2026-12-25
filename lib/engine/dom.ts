@@ -235,6 +235,9 @@ export function cursorRow(view: HTMLElement): HTMLElement | null {
   return found.length === 1 ? found[0]! : null;
 }
 
+/** Gmail's cursor shows on this list. */
+export const cursorShows = (view: HTMLElement): boolean => rowEls(view).some((tr) => tr.classList.contains('btb'));
+
 const LIST_ACT: Record<ButtonAct, string> = { archive: '7', trash: '10', read: '1', unread: '2' };
 
 /**

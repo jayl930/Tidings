@@ -14,6 +14,7 @@
 import type { BundleInfo } from '../core/panel';
 import { INBOX, type ViewKey } from '../core/types';
 import { arrange, el, HOUSE, icon, line, pin, plainChip, rootOf, setTheme } from './el';
+import { KeysCard, KEYS_CSS, type KeysState } from './keysCard';
 import { More, MORE_CSS, type MoreAsks, type MoreState } from './more';
 import { Moves } from './moves';
 import { RailTip } from './railTip';
@@ -38,6 +39,8 @@ export interface PanelState {
   known: boolean;
   /** The inbox was read. Until then what the panel lists says nothing of what is in it. */
   read: boolean;
+  /** Gmail's keyboard shortcuts are off: the card at the foot. Left out: nothing is said of them. */
+  keys?: KeysState;
 }
 
 /** A bundle's row: its element, what that was drawn from as one word, and the bundle as it was then. */
@@ -59,6 +62,8 @@ export interface PanelAsks extends MoreAsks {
   pin(key: ViewKey): void;
   /** Its edge is dragged: the mouse stands `by` px right of where it took hold of it. Null: it let go. */
   drag(by: number | null): void;
+  /** Gmail's keyboard shortcuts are to be turned on. */
+  turnOn?(): void;
 }
 
 /** The attribute that names the bundle of a row. */
@@ -177,7 +182,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .resize:hover::after, .resize:active::after { opacity: 1; }
 .rail .resize { display: none; }
-${MORE_CSS}`;
+${KEYS_CSS}${MORE_CSS}`;
 
 /** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
 const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done, b.pinned]);
@@ -284,6 +289,7 @@ export class Panel {
   private sum: HTMLElement;
   private folder: HTMLButtonElement;
   private more: More;
+  private card: KeysCard;
   /** How the button that folds is drawn. */
   private folded: boolean | null = null;
   private rows = new Map<ViewKey, Row>();
@@ -322,6 +328,7 @@ export class Panel {
     const foot = el(doc, 'footer', 'foot', this.sum);
     this.aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox'), compose, this.folder), this.list, foot);
     this.more = new More(this.aside, asks);
+    this.card = new KeysCard(foot, () => asks.turnOn?.());
     foot.append(this.more.dots);
     this.aside.setAttribute('aria-label', 'Bundles');
     this.aside.append(edge(doc, (by) => asks.drag(by)));
@@ -415,6 +422,7 @@ export class Panel {
     const sum = fresh ? `${fresh} unread in ${total}` : `${total} in inbox`;
     if (this.sum.textContent !== sum) this.sum.textContent = sum;
     this.more.render(s.more);
+    this.card.render(s.keys ?? null);
     // The bundle that came on screen is brought into sight, by scrolling the panel's own list alone.
     if (s.on !== this.on) {
       this.on = s.on;

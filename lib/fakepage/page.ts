@@ -162,6 +162,7 @@ import { MoveMenu } from './moveMenu';
 import { OwnLists } from './ownLists';
 import { finds, plainWords, searchWords } from './search';
 import { SearchBox } from './searchBox';
+import { Settings } from './settings';
 import type { Tab } from './tab';
 
 /** The time Gmail's page goes by. */
@@ -424,7 +425,9 @@ export class FakePage implements Truth {
   private home: ListView | null = null;
   private aside: ListView | null = null;
   private reader: HTMLElement | null = null;
-  /** Gmail's other views (Sent, a label, the settings), by address: kept once drawn, as Gmail keeps its lists. */
+  /** Gmail's settings. */
+  readonly settings: Settings;
+  /** Gmail's other views (Sent, a label), by address: kept once drawn, as Gmail keeps its lists. */
   private others = new Map<string, HTMLElement>();
   /** The list of the search that is on show, or was last. */
   private found: HTMLElement | null = null;
@@ -528,6 +531,16 @@ export class FakePage implements Truth {
       else this.outOfSight.push('a star in the reader');
     });
     this.own = this.ownLists();
+    this.settings = new Settings({
+      doc,
+      after: (ms, fn) => this.sched.after(ms, fn),
+      keys: () => this.keys,
+      save: (keys) => {
+        this.keys = keys;
+        this.visit('inbox');
+      },
+      touch: (el) => this.touch(el),
+    });
     const menus = this.menuPage();
     this.listMenu = new LabelMenu(menus, () => this.tickedRows());
     this.readerMenu = new LabelMenu(menus, () => {
@@ -1096,9 +1109,8 @@ export class FakePage implements Truth {
     if (kept) return kept;
     let el: HTMLElement;
     if (hash.startsWith('settings')) {
-      el = this.doc.createElement('div');
-      el.className = 'nH';
-      el.innerHTML = '<div class="other">Settings</div>';
+      // (Its settings are drawn anew each time: they say how things stand.)
+      return this.settings.view(hash);
     } else {
       el = this.listEl();
       const label = /^label\/(.+)$/.exec(hash)?.[1];
@@ -1780,6 +1792,14 @@ export class FakePage implements Truth {
     this.sched.after(this.between(10, 50), () => (this.cursorStays || v.ticked.has(id)) && go(v.trs.has(id) ? id : null));
   }
 
+  /** Gmail's cursor goes to the row below the one it is on. */
+  private nextRow(v: ListView): void {
+    const was = v.cursor;
+    v.cursor = v.order[was === null ? 0 : Math.min(v.order.indexOf(was) + 1, v.order.length - 1)] ?? null;
+    for (const id of [was, v.cursor]) if (id !== null) this.mark(v, id);
+    this.touch(v.el);
+  }
+
   /** Whether Gmail does what it is told of stars at this asking. (Where a scene says always, or never, it may say otherwise halfway.) */
   private takesStars(): boolean {
     const { dropped } = this.quirks;
@@ -1860,6 +1880,8 @@ export class FakePage implements Truth {
     if (typed && !(e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]') && this.own.typed(String.fromCharCode(Number(typed)))) return;
     if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
     if (this.strokes === '86 118 86') return this.moveTo();
+    // On the inbox's list j brings Gmail's cursor to the first row, or to the next.
+    if (this.strokes === '74 106 74' && this.shown === 'home') return this.nextRow(this.home!);
     if (this.strokes !== '83 115 83') return;
     const v = this.list();
     if (!v && this.heads().length) return this.headStar(this.current, false);

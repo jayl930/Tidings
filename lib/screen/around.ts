@@ -21,6 +21,7 @@ import { inboxEntry, type BundleInfo } from '../core/panel';
 import { HOME, INBOX, NO_LABEL, type Op, type ViewKey } from '../core/types';
 import type { Places, Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
+import type { KeysState } from '../widgets/keysCard';
 import { Panel } from '../widgets/panel';
 import { Skeleton } from '../widgets/skeleton';
 import { Spinner } from '../widgets/spinner';
@@ -42,6 +43,9 @@ export interface PanelSource {
   drag(by: number | null): void;
   /** The whole bundle on screen is archived, or deleted. */
   clear(op: Op): void;
+  /** Whether Gmail's keyboard shortcuts are off, and the way to turn them on. */
+  keys?(): KeysState;
+  turnOn?(): void;
 }
 
 /** Home as it was when it was last known what is on it, in whatever tab that was (lib/app/lastHome.ts). */
@@ -107,6 +111,7 @@ export class Around {
       menu: (keyed) => this.more.menu(keyed),
       choose: (id) => this.more.choose(id),
       close: () => this.more.close(),
+      turnOn: () => this.does.turnOn?.(),
     });
     this.header = new Header(places.head, { clear: (how) => this.does.clear({ type: how }) });
     this.spinner = new Spinner(places.band);
@@ -144,7 +149,7 @@ export class Around {
     const focused = mode !== 'boot' && v.zone === 'panel';
     const last = this.stillHome();
     const bundles = this.core.bundles().map((b) => (last && b.kind === 'home' ? { ...b, ...last } : b));
-    this.panel.render({ bundles, inbox: wholeInbox(this.core), on: ours || focused ? v.key : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
+    this.panel.render({ bundles, inbox: wholeInbox(this.core), on: ours || focused ? v.key : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
     this.spinner?.render({ at: reading, dark });
     const home = ours && v.key === HOME;

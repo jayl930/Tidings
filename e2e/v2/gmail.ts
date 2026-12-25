@@ -13,6 +13,7 @@
 import { DEFAULT_GROUPING } from '../../lib/core/bundles';
 import type { Facts } from '../../lib/core/types';
 import { FakePage, NO_QUIRKS, type Quirks } from '../../lib/fakepage/page';
+import type { Filter } from '../../lib/fakepage/settings';
 import type { Tab } from '../../lib/fakepage/tab';
 import { rng } from '../../lib/sim/sched';
 
@@ -36,6 +37,10 @@ export interface Setup {
   tucked?: string[];
   /** The colours of labels: of the chip, and of its text. */
   tints?: Record<string, readonly [back: string, text: string]>;
+  /** Gmail's keyboard shortcuts are turned on in its settings. They are when left out: the panel says so where they are not. */
+  keys?: boolean;
+  /** Gmail's filters, as its settings list them. */
+  filters?: Filter[];
 }
 
 declare global {
@@ -79,6 +84,8 @@ window.setTimeout(() => {
   gmail.labels.push(...(setup.labels ?? []));
   for (const label of setup.tucked ?? []) gmail.tucked.add(label);
   Object.assign(gmail.tints, setup.tints);
+  gmail.keys = setup.keys ?? true;
+  gmail.settings.filters.push(...(setup.filters ?? []));
   for (const f of setup.mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);

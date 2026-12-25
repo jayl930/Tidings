@@ -37,6 +37,7 @@ import { onInboxClick } from '../engine/nav';
 import { installNotice } from '../engine/notice';
 import { OtherApp } from '../engine/otherApp';
 import { viewerUp } from '../engine/popups';
+import { Shortcuts } from '../engine/shortcuts';
 import { onTheme } from '../engine/theme';
 import { Title, unreadIn } from '../engine/title';
 import { Theirs } from '../engine/theirs';
@@ -94,6 +95,8 @@ export interface Asks {
   refresh(): void;
   /** Our options page opens. */
   options(): void;
+  /** Gmail's keyboard shortcuts: whether they are off, and the way to turn them on. Left out: nothing is said of them. */
+  shortcuts?: Pick<Shortcuts, 'says' | 'turnOn'>;
 }
 
 export interface Screen {
@@ -199,6 +202,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
     // (The second click of a double click comes when the header names the next bundle already: nobody has seen that one yet.)
     clear: (op) => void (list.unseen || core.clear(op)),
+    keys: () => asks.shortcuts?.says ?? null,
+    turnOn: () => asks.shortcuts?.turnOn(),
   }, more, lastHome(() => doc.defaultView?.localStorage));
   /** The user asked for the inbox to be read afresh, and it is not in yet: where the sign of it stands. */
   let reading: { x: number; y: number } | null = null;
@@ -250,7 +255,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     if (mode === null) close();
     const places = stage.places;
     const fresh = !!places && around.into(places);
-    const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}`;
+    const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}|${asks.shortcuts?.says}`;
     if (stale || fresh || look !== drawn) {
       drawn = look;
       if (!core.resorting) reading = null;
@@ -520,10 +525,12 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
     runner.refresh();
     home.ask();
   };
-  screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account) }, stored, byHand);
+  const shortcuts = new Shortcuts(env, () => engine.resting(), () => screen?.update());
+  screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account), shortcuts }, stored, byHand);
   who();
   refresh();
   every();
+  shortcuts.start();
 
   const stop = (): void => {
     if (!on) return;
@@ -533,6 +540,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
     tick?.();
     waiting?.();
     home.stop();
+    shortcuts.stop();
     note.stop();
     stored.stop();
     engine.stop();

@@ -338,6 +338,12 @@ export class GmailPort implements Port {
     return w.at === 'reader' ? w.id : null;
   }
 
+  /** The inbox's list, while Gmail has it on show and has nothing to do for us. (Nor did we send it anywhere.) */
+  resting(): HTMLElement | null {
+    const w = this.job || this.load || this.labels.busy ? null : this.where();
+    return w?.at === 'list' ? w.view : null;
+  }
+
   /**
    * The user asked for our own screen while Gmail shows a view of its own
    * (a click on a bundle in the panel): Gmail goes to its inbox, as by a
