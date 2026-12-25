@@ -171,6 +171,34 @@ describe("Gmail's search box behind a search of ours", () => {
     s.end();
   });
 
+  it('has nothing of ours on it, nor on the page, once it is let go of: when Gmail has been back for a while, and when it is over in the middle', () => {
+    for (const how of ['back', 'elsewhere', 'stopped'] as const) {
+      const s = scene();
+      const { doc } = s;
+      const clean = (): boolean => !/data-tidings|--tidings/.test(doc.documentElement.outerHTML.replace(/<style.*?<\/style>/gs, ''));
+      expect(clean()).toBe(true);
+      s.box.hold();
+      s.gmail.env.go(WORDS, true);
+      s.sched.advance(1800);
+      expect(clean(), how).toBe(false);
+      s.gmail.env.go('inbox');
+      if (how === 'elsewhere') s.box.drop();
+      else if (how === 'stopped') s.box.stop();
+      else {
+        s.box.release();
+        s.sched.advance(BOX_MS + 100);
+      }
+      expect([clean(), doc.documentElement.getAttribute('style') ?? '', !!doc.getElementById('tidings-search')], how).toEqual([true, '', how !== 'stopped']);
+      // Held again it shows what it is to show.
+      if (how !== 'stopped') {
+        s.sched.advance(2000);
+        s.box.hold();
+        expect(s.shows()).toBe(HINT);
+      }
+      s.end();
+    }
+  });
+
   it('is known to be busy while the caret is in it, or in what belongs to it', () => {
     const s = scene();
     expect(s.box.isBusy()).toBe(false);

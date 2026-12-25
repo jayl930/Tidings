@@ -67,6 +67,8 @@ interface Held {
 
 export class SearchBox {
   private held: Held | null = null;
+  /** What the style of the page's root element was told for the drawing: it goes when the box is let go of. */
+  private told = new Set<string>();
   /** It is being put right just now: what is heard of it is not the user. */
   private mending = false;
 
@@ -131,7 +133,10 @@ export class SearchBox {
     this.held = null;
     h.end?.();
     for (const stop of h.stops) stop();
-    this.env.doc.documentElement.removeAttribute(HELD);
+    const root = this.env.doc.documentElement;
+    root.removeAttribute(HELD);
+    for (const name of this.told) root.style.removeProperty(name);
+    this.told.clear();
   }
 
   stop(): void {
@@ -187,6 +192,7 @@ export class SearchBox {
 
   private set(name: string, value: string): void {
     const { style } = this.env.doc.documentElement;
+    this.told.add(name);
     if (style.getPropertyValue(name) !== value) style.setProperty(name, value);
   }
 
