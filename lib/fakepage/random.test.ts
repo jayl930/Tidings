@@ -28,6 +28,7 @@ import { cleared, run, theirsTaken, type Profile } from '../sim/randomRun';
 import { KEY } from '../widgets/panel';
 import { onScreen, press } from './onScreen';
 import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
+import { readersButton } from './hands';
 import { byOwnHand, ownHand } from './randomHands';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
 import type { TestPage } from './testPage';
@@ -93,6 +94,16 @@ const page = (quirks: Quirks): Profile => ({
     const gmail = w.gmail as TestPage;
     return (w.core.view.open ?? w.core.view.guest) === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
   },
+  // The button over the email, or the browser's Back where that leads to the list. (Where Gmail was told a moment ago of
+  // a change that makes it leave the email by itself, it is the button: that the browser's Back is not Gmail leaving
+  // nobody can tell, should Gmail not have taken the press.)
+  back(w) {
+    const gmail = w.gmail as TestPage;
+    const button = readersButton(gmail, '19');
+    const told = w.core.commands.open().some((c) => c.state === 'sent' && c.ids.includes(gmail.opened!));
+    if (button && (told || w.sched.now % 2)) mouse(gmail, button);
+    else gmail.back();
+  },
   theirs: (w) => ((w as PageWorld).engine.atHome() ? null : (w.gmail as TestPage).address),
   finds: (w, list) => (w.gmail as TestPage).finds(list),
   // Ids as Gmail makes them: the engine works the address of an email out from its id.
@@ -112,6 +123,7 @@ const page = (quirks: Quirks): Profile => ({
       split: o.seed % 4 >= 2,
       prefs: { hideEmptyPane: o.seed % 4 !== 3, autoCollapse: o.seed % 3 !== 0, collapsed: o.seed % 7 === 3, autoAdvance: o.goesOn },
       at: o.seed % 5 === 0 ? '' : undefined,
+      knowsKeys: true,
     });
     w.gmail.keys = o.seed % 2 === 1;
     w.gmail.kinds = o.seed % 3 === 2 ? 3 : 1;
