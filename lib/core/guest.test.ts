@@ -9,7 +9,7 @@ import { Core } from './core';
 import { DEFAULT_PANEL } from './panel';
 import type { Port } from './port';
 import { Runner } from './runner';
-import { INBOX, labelView, type Facts } from './types';
+import { INBOX, labelView, NO_LABEL, type Facts } from './types';
 
 /** The core and the runner, with whatever they ask of Gmail written down. */
 function up(rows: readonly Facts[] = []) {
@@ -90,6 +90,23 @@ describe('an email the user went to in Gmail', () => {
       expect(w.says().guest).toBeNull();
       expect(w.asked).toEqual([w.core.view.open === null ? 'close' : 'open b']);
     }
+  });
+
+  it('stays up when the bundle on screen is emptied, whoever did that, and z does not take the screen away from it', () => {
+    const w = up(ROWS);
+    w.core.show(labelView('Work'));
+    w.runner.handle({ type: 'entered', id: 'x' });
+    w.core.clear({ type: 'archive' });
+    expect(w.says()).toMatchObject({ key: NO_LABEL, open: null, guest: 'x', cursor: 'b' });
+    w.core.undo();
+    expect([w.says().key, w.says().guest, w.core.rows(labelView('Work'))]).toEqual([NO_LABEL, 'x', ['c', 'a']]);
+    w.core.show(labelView('Work'));
+    w.runner.handle({ type: 'opened', id: null, asked: true });
+    w.runner.handle({ type: 'entered', id: 'x' });
+    w.runner.handle({ type: 'gone', ids: ['c', 'a'] });
+    expect(w.says()).toMatchObject({ key: NO_LABEL, open: null, guest: 'x' });
+    // Nothing was asked of Gmail in all this but to leave the email when another bundle was picked.
+    expect(w.asked).toEqual(['close']);
   });
 
   it('before the inbox was ever read is a guest until its row comes, and is marked read then, whatever the row says', () => {

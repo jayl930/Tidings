@@ -650,6 +650,22 @@ describe('z after a change that made the screen go on', () => {
     }
   });
 
+  it('goes back from the whole inbox too, where the screen is once no bundle has anything left: no entry is marked there, and a step down lands on Home', () => {
+    // An inbox that is empty then, and one that holds nothing the panel lists.
+    for (const rest of [[], [mail('n1')]]) {
+      const c = new Core(() => ({ ...DEFAULT_PANEL, showNoLabel: false }));
+      c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('a2', ['A']), ...rest], true, true);
+      c.show(A, 'panel');
+      c.clear(ARCHIVE);
+      expect([c.view.key, c.rows(), c.view.zone, c.bundles().map((b) => b.key)]).toEqual([INBOX, rest.map((f) => f.id), 'panel', [HOME]]);
+      c.undo();
+      expect([c.view.key, c.rows(), c.view.zone]).toEqual([A, ['a1', 'a2'], 'panel']);
+      c.clear(ARCHIVE);
+      c.step(1);
+      expect([c.view.key, c.view.zone]).toEqual([HOME, 'panel']);
+    }
+  });
+
   it('stays where the user went, or where they changed something else, and takes the change back all the same', () => {
     const since: [string, (c: Core) => void, string][] = [
       ['another bundle picked', (c) => c.show(C), C],
