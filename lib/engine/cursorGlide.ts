@@ -73,9 +73,9 @@ export class CursorGlide {
     this.now!.over ??= this.env.after(STAYS_MS, () => this.stop());
   }
 
-  /** The cursor goes elsewhere, and no copy goes with it: the one that is on its way fades. */
+  /** The cursor goes elsewhere, and no copy goes with it: the one that is on its way fades. (Once, and not when it is there: the row's background is fading in over it by then.) */
   leave(): void {
-    if (!this.now) return;
+    if (!this.now || this.now.over) return;
     this.now.copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, fill: 'forwards' });
     this.land();
   }

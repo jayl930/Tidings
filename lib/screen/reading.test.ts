@@ -129,6 +129,8 @@ describe('from one email to the next beside our list', () => {
       s.key(k);
       expect([num(s.core.view.open), num(s.core.view.cursor)]).toEqual(['5', '5']);
       expect(s.moves()).toEqual([...OUT(-10), CURSOR]);
+      // (The new row's own colour waits for the copy that glides there.)
+      expect(s.doc.querySelectorAll('.tidings-cursor-glides')).toHaveLength(1);
       // Gmail holds the page up as it opens an email: it is asked once the first frame of this was painted.
       expect(s.core.passing).toBe(true);
       s.w.sched.advance(20);
@@ -195,6 +197,46 @@ describe('from one email to the next beside our list', () => {
     expect(s.moves()).toEqual(OUT(-10));
     w.sched.advance(20);
     expect(s.moves()).toEqual(back);
+    r.stop();
+  });
+
+  it('back to the email that is still up: it is there again, softly, once Gmail is not on its way to the other one', () => {
+    const s = reading();
+    const w = started([mail('a'), mail('b'), mail('c')]);
+    let moving = true;
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => 'a', moving: () => moving, beside: () => true, mayLeave: () => true });
+    w.core.open('a');
+    r.look();
+    for (const way of [1, -1] as const) {
+      r.step(way, false);
+      r.look();
+      w.sched.advance(300);
+    }
+    expect([w.core.view.open, s.moves()]).toEqual(['a', OUT(-10)]);
+    moving = false;
+    r.look();
+    expect(s.moves()).toEqual(both('0 0px 0 > 0 0px 1, 150 ease-out none'));
+    r.stop();
+  });
+
+  it('gone on again before the next email is up: that one stays out of sight as it comes, and the wanted one rises in', () => {
+    const s = reading();
+    const w = started([mail('a'), mail('b'), mail('c')]);
+    let up = 'a';
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => up, moving: () => true, beside: () => true, mayLeave: () => true });
+    w.core.open('a');
+    r.look();
+    for (let i = 0; i < 2; i++) {
+      r.step(1, false);
+      r.look();
+      w.sched.advance(300);
+    }
+    up = 'b';
+    r.look();
+    expect([w.core.view.open, s.moves()]).toEqual(['c', OUT(-10)]);
+    up = 'c';
+    r.look();
+    expect(s.moves()).toEqual(IN(18));
     r.stop();
   });
 
@@ -290,6 +332,20 @@ describe('quick steps', () => {
     expect(s.moves().filter((m) => m.startsWith('email') || m.startsWith('buttons'))).toEqual([]);
     s.w.sched.advance(4000);
     expect([s.up(), s.moves().filter((m) => !m.startsWith('cursor'))]).toEqual(['4', []]);
+  });
+
+  it('the cursor that was gliding fades out where it is, once, and is gone', () => {
+    const s = reading();
+    const copies = (): string[] => s.runs.filter((r) => r.el.closest('.tidings-cursor-layer')).map((r) => r.says);
+    s.key('j');
+    for (const n of [1, 2, 2]) {
+      expect(copies()).toHaveLength(n);
+      s.w.sched.advance(50);
+      s.key('j');
+    }
+    expect(copies()).toEqual([CURSOR.replace('cursor: ', ''), '1 > 0, 100 undefined forwards']);
+    s.w.sched.advance(30);
+    expect(s.doc.querySelector('.tidings-cursor-layer')).toBe(null);
   });
 
   it('e right after them is about the row the cursor is on', () => {

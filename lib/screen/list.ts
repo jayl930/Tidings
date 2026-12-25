@@ -322,7 +322,6 @@ export class List {
       this.motion.change({ before: spotsOf(ids, cut, from.high), after: spotsOf(ids, cut, now.high), high: now.high, sight: now.sight, was: from.scroll, scroll: now.scroll, how: FOLD });
     } else if (from) this.still();
     // The cursor's row is brought into sight when the cursor moved.
-    if (!flat) this.scroll?.stop();
     if (v.cursor !== this.cursor) {
       const [from, row] = [this.cursor, v.cursor].map((id) => (id === null ? undefined : this.entries.get(id)?.el));
       this.cursor = v.cursor;
