@@ -32,7 +32,7 @@
  * (keys.ts): the first to listen is the first to hear.
  */
 import type { Core } from '../core/core';
-import { HOME, type Facts, type Op, type ThreadId } from '../core/types';
+import { allOf, HOME, type Facts, type Op, type ThreadId } from '../core/types';
 import type { GmailsAct, GmailsOwn } from '../engine/act/gmails';
 import { Bar, type BarHit, type BarLook, type BarPart } from '../engine/bar';
 import { BarMenus, gmailsMenus, type BarChoice, type BarMenuOf, type OurMenu } from '../engine/barMenu';
@@ -135,10 +135,13 @@ export class Toolbar {
     bar.after(this.does.gmails());
     const rows = this.rows();
     const ticked = this.ticked();
+    // (Of all mail of a label Gmail says how many there are, with the first page of them.)
+    const all = core.allCount();
     const look: BarLook = {
       parts: this.parts(ticked, mode === 'read-split'),
       ticks: !ticked.length ? 'none' : ticked.length === rows.length ? 'all' : 'some',
-      count: core.view.key === HOME ? null : rows.length,
+      count: core.view.key === HOME || (allOf(core.view.key) !== null && !all) ? null : rows.length,
+      of: all ? ('of' in all ? all.of : all.says) : undefined,
       busy,
     };
     bar.draw(look);
@@ -196,6 +199,14 @@ export class Toolbar {
     if (!act || !ids.length || this.does.unseen()) return;
     this.does.own().run(act, ids, at);
     this.asked = at;
+  }
+
+  /** The key for "Move to": the ticked rows, by a press on that button. Where the band has no room for it, its menu hangs on the band. False: no row is ticked. */
+  move(): boolean {
+    if (!this.ticked().length) return false;
+    const at = this.bar?.buttonOf('move') ?? this.bar?.el;
+    if (at) this.press({ part: 'move', at, box: false }, true);
+    return true;
   }
 
   private change(ids: readonly ThreadId[], op: Op): void {

@@ -201,6 +201,19 @@ describe.each(LAYOUTS)('an email with a reply that is not saved yet, %s', (_name
     expect([did(w), at(w), saved(w, 3), box(w).lost]).toEqual([['archive 4', 'inbox 4'], 'our list, none', 'thanks', []]);
   });
 
+  it("Turn on, on the card that says that Gmail's shortcuts are off, waits for it", () => {
+    const w = up({ split });
+    open(w, 4);
+    reply(w, 'thanks');
+    out(w);
+    mouse(w, panel(w).querySelector('.keys-off button')!);
+    w.sched.advance(1000);
+    expect([at(w), w.gmail.keys]).toEqual(['the email, 4', false]);
+    // (They are turned on in Gmail's settings, and that leaves the email.)
+    w.sched.advance(4000);
+    expect([w.gmail.opened, w.gmail.keys, saved(w, 4), box(w).lost, box(w).blank]).toEqual([null, true, 'thanks', [], 0]);
+  });
+
   it('z does nothing to it where Gmail never saves it, and is not lost', () => {
     const w = up({ split });
     open(w, 4);

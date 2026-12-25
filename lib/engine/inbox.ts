@@ -47,7 +47,7 @@ export const DOUBT_MS = 1_000;
 export const SETTLE_MS = 300;
 /** How many rows of conversations that left the inbox are kept, for the screen to show one that is brought back. */
 export const KEPT_LEFT = 200;
-/** How many rows that searches of Gmail's found are kept besides those of the last one. */
+/** How many rows that searches of Gmail's found are kept besides those that may be on the screen now. */
 export const KEPT_FOUND = 200;
 
 /** A page of the inbox as it was last read. */
@@ -89,8 +89,8 @@ export interface Pages {
 
 /** For mail that is not in the inbox: what a search of Gmail's shows of it (search.ts). */
 export interface Found {
-  /** A search was made just now, and these are its rows: the screen's copies of mail that is not in the inbox are made of them. */
-  found(rows: readonly Row[]): void;
+  /** A search was made just now, and these are its rows: the screen's copies of mail that is not in the inbox are made of them. `wanted`: the conversations a search found that may be on the screen now. Their rows are kept, however many there are. */
+  found(rows: readonly Row[], wanted: ReadonlySet<ThreadId>): void;
 }
 
 /** An inbox that Gmail splits, for whoever reads it through the search that has all of it (sweep.ts, glance.ts). */
@@ -273,10 +273,14 @@ export class Inbox implements Pages, Parts, Found, Asked {
   private starring = new Map<ThreadId, { el: HTMLElement; on: boolean }>();
   private blinks: Blinks;
 
-  /** `wonder`: the list of an inbox in parts shows something new, and cannot tell what it means for the inbox. */
+  /**
+   * `wonder`: the list of an inbox in parts shows something new, and cannot tell what it means for the inbox.
+   * `starredThere`: the star of an email was changed in Gmail's reader.
+   */
   constructor(
     private loop: Loop,
     private wonder: () => void = () => {},
+    private starredThere: (id: ThreadId) => void = () => {},
   ) {
     this.blinks = new Blinks(loop);
   }
@@ -325,6 +329,11 @@ export class Inbox implements Pages, Parts, Found, Asked {
   /** It is known which conversations are in the inbox. */
   isKnown(): boolean {
     return this.sure;
+  }
+
+  /** When all of it was last read. Null: that is not known. */
+  get readAt(): number | null {
+    return this.sure ? this.knownAt : null;
   }
 
   /**
@@ -580,7 +589,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
 
   // ---- what it is told ----
 
-  found(rows: readonly Row[]): void {
+  found(rows: readonly Row[], wanted: ReadonlySet<ThreadId>): void {
     for (const r of rows) {
       const old = this.sought.get(r.id);
       const says = wordsOf(r.el);
@@ -589,10 +598,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
       // (A copy of its own is kept: with Gmail's row the whole list would be, which Gmail throws away.)
       this.sought.set(r.id, still ? old : { row: { ...r, el: r.el.cloneNode(true) as HTMLElement }, words: says, rev: ++this.drawn });
     }
-    for (const id of this.sought.keys()) {
-      if (this.sought.size <= rows.length + KEPT_FOUND) break;
-      this.sought.delete(id);
-    }
+    const spare = [...this.sought.keys()].filter((id) => !wanted.has(id));
+    for (const id of spare.slice(0, Math.max(0, spare.length - KEPT_FOUND))) this.sought.delete(id);
   }
 
   swept(rows: readonly Row[]): void {
@@ -682,6 +689,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
   starredUnseen(id: ThreadId, on: boolean): void {
     const row = this.home?.rows.find((r) => r.id === id);
     if (row) this.starring.set(id, { el: row.el, on });
+    this.starredThere(id);
   }
 
   /** They are no longer ones that left with no telling why, and their rows may be missing from a list that is behind for a moment more. */

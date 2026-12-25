@@ -7,10 +7,12 @@
 //   same mail in the same window.
 // - e on the email beside the list: the row stays, without its Inbox chip, and the email stays up, in every frame. (More
 //   of it, and what the browser painted meanwhile: e2e/v2-home-archive.mjs.)
+// - Gmail set to show no importance markers: Home is the same to the pixel, by what its search finds, and new important
+//   mail comes to its place in its card in one step.
 // With SHOW=1 everything that was seen is printed.
 // node e2e/v2-home-mail.mjs <extension dir> <the old stand-in page> <out dir>
 import { bare, homes, NAMES } from './lib/home.mjs';
-import { check, idOf, report, until } from './lib/v2.mjs';
+import { check, idOf, mail, report, until } from './lib/v2.mjs';
 
 const { b, page, see, press, film, cut, calm, open, isIn, both, toHome } = await homes(process.argv[2]);
 const show = (what, of) => process.env.SHOW && console.log(`     ${what}: ${JSON.stringify(of)}`);
@@ -114,6 +116,32 @@ await scene('e on the email beside the list', async () => {
   check('e on the email beside the list: the row stays, without its Inbox chip, and the email stays up', await see(), { ...before, rows: before.rows.map(([n, top, says]) => [n, top, n === 22 ? says.replace(' Inbox', '') : says]) });
   check('and no frame is without the email', shots.filter(([, s]) => s.email !== 22).length, 0);
   check('or has the rows anywhere else', new Set(shots.map(([, s]) => JSON.stringify(s.rows.map(([n, top]) => [n, top])))).size, 1);
+});
+
+await scene('no importance markers', async () => {
+  const seen = {};
+  for (const unmarked of [false, true]) {
+    await open('1', { unmarked, first: true });
+    await isIn();
+    await calm();
+    seen[unmarked] = await see();
+  }
+  check('no row says what is important', await page.evaluate(() => document.querySelectorAll('.pG').length), 0);
+  check('without importance markers Home has the same cards, rows and number as with them', seen[true], seen[false]);
+  check('and one of its cards is "Important"', seen[true].heads.map(([name, n]) => [name, n]), [['Starred', '4'], ['Important', '4']]);
+  await cut();
+  await page.evaluate((f) => {
+    window.gmail.arrive(f);
+    window.gmail.retitle('Inbox (99) - Gmail');
+  }, mail(30, { important: true, labels: [] }));
+  await until(page, (n) => window.see().rows.some(([x]) => x === n), 30, 30_000);
+  await calm(1200);
+  const is = await see();
+  check('new important mail is the first one of its card', is.rows.map(([n]) => n), [22, 14, 9, 3, 30, 24, 18, 12, 6]);
+  check('and is counted', [is.count, is.heads[1].slice(0, 2)], [String(Number(seen[true].count) + 1), ['Important', '5']]);
+  const places = [...new Set((await film()).map(([, s]) => JSON.stringify(s.rows.filter(([n]) => n === 30).map(([, top]) => top))))];
+  show('where the new row was', places);
+  check('it is there in one step', places.length <= 2, true);
 });
 
 report(b.errs);

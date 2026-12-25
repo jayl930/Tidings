@@ -43,6 +43,9 @@
  * - Nobody holds the user back. Made while Gmail's notice for a change of ours
  *   is still on its way, theirs may get the Undo that comes, or ours: it is
  *   taken for nobody's, and the next one that comes is for the later change.
+ *   The same where it is yet to be seen whether Gmail did what they pressed.
+ *   If the user presses that very Undo, one of the two is taken back, and
+ *   nobody can say which: neither is told Gmail once more ('perhaps').
  * - An Undo on offer that nothing told here waits for is for something the
  *   user did that nobody heard (a menu, a message they sent). It is the
  *   newest change there is, whatever mail it was.
@@ -50,7 +53,7 @@
 import { AWAY } from '../core/byHand';
 import { aspect, verdict } from '../core/ops';
 import type { Op, ThreadId } from '../core/types';
-import { notice, undoLink, type Where } from './dom';
+import { cleanHash, notice, undoLink, type Where } from './dom';
 import type { Drawn } from './inbox';
 import type { Reader, Turn, Upkeep } from './loop';
 
@@ -60,6 +63,14 @@ export const HEARD_MS = 4_000;
 export const SLOW_MS = 400;
 /** How long Gmail gets to leave its reader once it was told to archive the email in it, to delete it or to mark it unread (0.13s). */
 export const PART_MS = 2_000;
+/**
+ * The same for an email under '#all/<id>', counted from the moment it came up:
+ * Gmail leaves that one for its list of all mail, and where that was not on
+ * show before in this tab, not before 2.3-2.5s after the email came up (live
+ * 2026-12-25). Taken for staying before that, the next key was told over an
+ * email that was about to go, and its going for the user's own doing.
+ */
+export const FIRST_ALL_MS = 3_000;
 /** Left later than this after it was told, it was the user for all anyone can tell (the browser's Back): that shows nothing of the change. */
 export const ITSELF_MS = 1_000;
 
@@ -124,6 +135,8 @@ export class Answers {
   private offer: Offer | null = null;
   /** The one that was, for as long as its Undo stands there all the same: Gmail was told something else, and the notice for that is still to come. */
   private standing: Offer | null = null;
+  /** An Undo on show that is for one of these changes, and nobody can say for which. */
+  private either: { link: HTMLElement; cmds: number[] } | null = null;
   /** What Gmail was told about each conversation since a row last said how it is: the last change to where it is, to each of its labels, ... */
   private last = new Map<ThreadId, Map<string, Told>>();
   /** Gmail is leaving its reader by itself, because of what it was told about the email in it. */
@@ -136,6 +149,8 @@ export class Answers {
   whose: () => Told | null = () => null;
   /** The user has just pressed something in Gmail that it may give an Undo for in a moment. Set by whoever hears them. */
   begun: () => boolean = () => false;
+  /** They have pressed something there since Gmail was last told anything, and nothing has shown of it yet. Set there too. */
+  untold: () => boolean = () => false;
   /** Gmail was told something by the engine: what the user had pressed before and nothing showed of was nothing. Set there too. */
   ended: () => void = () => {};
 
@@ -145,7 +160,7 @@ export class Answers {
     for (const t of this.told.splice(0)) t.stop();
     this.parting?.stop();
     this.parting = null;
-    this.offer = this.standing = null;
+    this.offer = this.standing = this.either = null;
   }
 
   // ---- for those who tell Gmail something ----
@@ -238,6 +253,11 @@ export class Answers {
     return this.offer ?? this.standing;
   }
 
+  /** The user presses Gmail's Undo: where that is for one of several changes, none of them is made once more. */
+  pressed(at: Element): void {
+    if (this.either?.link.contains(at)) this.loop.say({ type: 'perhaps', cmds: this.either.cmds });
+  }
+
   /** Gmail has yet to answer a change: one to this conversation, where one is named. */
   pending(id?: ThreadId): boolean {
     return this.told.some((t) => id === undefined || t.ids.includes(id));
@@ -278,7 +298,7 @@ export class Answers {
     if (this.offer && this.offer.link !== link) this.gone();
     if (link !== this.link) {
       this.link = link;
-      this.standing = null;
+      this.standing = this.either = null;
       if (link) this.came(link);
     }
     // Gmail's notice with no Undo in it, after its Undo was pressed: "Action undone." It is for the last Undo that was
@@ -302,8 +322,9 @@ export class Answers {
   /** Gmail's Undo has come on offer: whose it is. */
   private came(link: HTMLElement): void {
     const [first, ...more] = this.waiting();
-    if (first && more.length) {
+    if (first && (more.length || this.untold())) {
       first.passed = true;
+      this.either = { link, cmds: [first, ...more].map((t) => t.cmd) };
       return this.lapse(first.cmd);
     }
     // (It may be the notice nobody waits for any more, of a change whose time was up, or one that is about no mail.)
@@ -339,12 +360,14 @@ export class Answers {
   /** Gmail was told to archive the email in its reader, to delete it or to mark it unread: it will leave the reader by itself. */
   part(id: ThreadId, told: Told): void {
     this.parting?.stop();
+    const { env } = this.loop;
+    const ms = cleanHash(env.hash()).startsWith('all/') ? Math.max(PART_MS, this.loop.upSince() + FIRST_ALL_MS - env.now()) : PART_MS;
     const p = {
       id,
       told,
       late: false,
       led: false,
-      stop: this.loop.env.after(PART_MS, () => {
+      stop: this.loop.env.after(ms, () => {
         p.late = true;
         this.loop.settle();
       }),

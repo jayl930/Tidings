@@ -6,6 +6,7 @@
 import { startApp, startScreen, type App, type Screen } from '../app/app';
 import type { Clock } from '../app/labelLog';
 import { browserClock } from '../app/outside';
+import { Owed } from '../app/owed';
 import { DEFAULT_PREFS, PREFS_KEY, settingsKey, type Kept, type Prefs } from '../app/stored';
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
@@ -122,16 +123,23 @@ export interface PageWorldOptions {
   split?: boolean;
   /** How the user laid the screen out, where it is not the default. */
   prefs?: Partial<Prefs>;
+  /** What is kept back while its email is read is written down for the next tab, as the app does it (lib/app/owed.ts). */
+  owes?: boolean;
+  /** The tab before this one, which was loaded anew: its mailbox, and what the browser keeps for the site. Whatever else it knew is gone. */
+  over?: PageWorld;
   /** Our screen knows whether Gmail's own keys are turned on (lib/engine/shortcuts.ts has found it out). Left out: nothing is said of them. */
   knowsKeys?: boolean;
   /** Gmail splits the inbox, into tabs or into sections (parts.ts). */
   divided?: Parts;
   /** The category Gmail has put a conversation in, by its name ('Social'): with tabs it is on that one. */
   categories?: Record<ThreadId, string>;
+  /** Gmail is set to show no importance markers. */
+  unmarked?: boolean;
 }
 
-/** The inbox of a page is split as the test wants it. */
-function divide(gmail: TestPage, o: Pick<PageWorldOptions, 'divided' | 'categories'>): void {
+/** Gmail is set as the test wants it: how its inbox is split, and whether its rows have markers. */
+function divide(gmail: TestPage, o: Pick<PageWorldOptions, 'divided' | 'categories' | 'unmarked'>): void {
+  gmail.unmarked = !!o.unmarked;
   gmail.divided = o.divided ?? null;
   for (const [id, name] of Object.entries(o.categories ?? {})) gmail.category.set(id, name);
 }
@@ -147,6 +155,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
   }
+  if (o.over) gmail.goesOnFrom(o.over.gmail);
   let settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
   const core = new Core(
     () => settings,
@@ -188,17 +197,25 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), (gmail.cmd = cmd), (gmail.asked = [...ids]), engine.act(cmd, op, ids, stamp)),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), (gmail.cmd = cmd), engine.undo(cmd, of)),
     beforeUndo: () => engine.beforeUndo(),
-    read: (list, stamp) => {
+    read: (list, stamp, page) => {
       note({ type: 'read', list });
       if (list === INBOX) readAt = sched.now;
-      engine.read(list, stamp);
+      engine.read(list, stamp, page);
     },
     hurry: () => engine.hurry(),
     open: (id) => (note({ type: 'open', id }), (gmail.wanted = id), engine.open(id)),
     close: () => (note({ type: 'close' }), engine.close()),
   };
   const runner = new Runner(core, port);
-  gmail.emit = (ev) => runner.handle(ev);
+  const store = gmail.doc.defaultView!.localStorage;
+  const was = o.over?.gmail.doc.defaultView!.localStorage;
+  for (let i = 0; i < (was?.length ?? 0); i++) store.setItem(was!.key(i)!, was!.getItem(was!.key(i)!)!);
+  const owed = o.owes ? new Owed(core, runner, (id) => engine.lastMessage(id), () => store, 'u0') : null;
+  if (owed) core.watch(() => owed.look());
+  gmail.emit = (ev) => {
+    runner.handle(ev);
+    if (ev.type === 'rows' && ev.list === INBOX && ev.complete) owed?.known();
+  };
   const w: PageWorld = {
     sched,
     gmail,
@@ -273,6 +290,8 @@ export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'scre
   keptDelay?: number;
   /** What the site's own storage in this browser has from before. */
   stored?: Record<string, string>;
+  /** The tab was plain Gmail so far, and bundles are switched on in it now. */
+  byHand?: boolean;
   /** The scene is about Home, where a tab starts. Left out: the whole inbox is shown at once instead, whose rows most scenes are about. */
   home?: boolean;
 }
@@ -341,6 +360,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
       clock: clockOf(sched, gmail.env.doc),
     },
     kept,
+    o.byHand,
   );
   if (!o.home) w.app.core.show(INBOX);
   return w;

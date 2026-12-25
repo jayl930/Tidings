@@ -5,7 +5,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { accountOf, accountSlot, cleanHash, cursorRow, headOf, isList, isTicked, isYellow, listButton, loadingNotice, mainView, pageHash, pageOf, pagerOf, readerButton, readFound, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, subjectIn, systemNames, tickBox, where, wordsOf } from './dom';
+import { accountOf, accountSlot, cleanHash, cursorRow, headOf, isList, isTicked, isYellow, listButton, loadingNotice, mainView, moveMenu, pageHash, pageOf, pagerOf, readerButton, readFound, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, subjectIn, systemNames, tickBox, where, wordsOf } from './dom';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -228,6 +228,13 @@ describe('what a row says', () => {
     expect(readRow(one(gmail(list(row({ important: 'Important mainly because of the people in the conversation.', clip: true })))), NAMES)!.facts).toMatchObject({ important: true, attachment: true });
   });
 
+  it('does not say whether it is important where Gmail shows no markers, or has them in words we do not know', () => {
+    const bare = one(gmail(list(row())));
+    bare.querySelector('.pG')!.remove();
+    expect(readRow(bare, NAMES)!.facts.important).toBeNull();
+    expect(readRow(one(gmail(list(row({ important: 'Nicht wichtig' })))), NAMES)!.facts.important).toBeNull();
+  });
+
   it('has its subject', () => {
     expect(readRow(one(gmail(list(row({ subject: 'Re: lunch &amp; plans' })))), NAMES)!.facts.subject).toBe('Re: lunch & plans');
   });
@@ -387,6 +394,21 @@ describe('the rows of a search', () => {
     expect(r!.facts).toMatchObject({ inbox: true, labels: ['Work/Inbox'], labelColors: { 'Work/Inbox': '#16a765' }, unread: true, attachment: true, subject: 'Quarterly numbers' });
   });
 
+  it('are all in the inbox where that alone was searched, and Gmail says so on none of them', () => {
+    const view = (rows: string) => mainView(gmail(list(rows)))!;
+    const bare = row({ id: 'thread-f:1' }) + row({ id: 'thread-f:2', chips: chip('Work', '#16a765') }) + row({ id: 'thread-f:3', chips: grey('Trash') });
+    expect(readFound(view(bare), true).map((r) => [r.facts.inbox, r.facts.trash])).toEqual([[true, false], [true, false], [false, true]]);
+    expect(readFound(view(bare)).map((r) => r.facts.inbox)).toEqual([false, false, false]);
+    // Where it does say so on one, the others have left it since.
+    expect(readFound(view(bare + row({ id: 'thread-f:4', chips: grey('Inbox') })), true).map((r) => r.facts.inbox)).toEqual([false, false, false, true]);
+  });
+
+  it("have none of Gmail's categories for a label, in English or as the sidebar names them", () => {
+    const social = '<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#category/social">소셜</a>';
+    const rows = row({ id: 'thread-f:1', chips: grey('Inbox') + grey('Updates') }) + row({ id: 'thread-f:2', chips: grey('소셜') + chip('Work/Updates', '#16a765') });
+    expect(found(rows, social).map((r) => r.facts.labels)).toEqual([[], ['Work/Updates']]);
+  });
+
   it('leave the reading of the inbox alone: its rows say nothing of where they are', () => {
     const doc = gmail(list(row({ chips: grey('Trash') })));
     const [r] = readRows(mainView(doc)!, systemNames(doc));
@@ -431,5 +453,20 @@ describe('the account the page is signed in to', () => {
     expect(accountSlot('/mail/u/0/')).toBe('u0');
     expect(accountSlot('/mail/u/12/')).toBe('u12');
     expect(accountSlot('/mail/')).toBe('u0');
+  });
+});
+
+describe("Gmail's menu Move to", () => {
+  it('is the one the focus is in, of the several that stand: Gmail keeps one for its list and one for each email', () => {
+    const menu = (n: number, more = ''): string => `<div class="J-M aX2" role="menu" id="m${n}"${more}><input class="bqf"></div>`;
+    const doc = page(menu(1) + menu(2) + menu(3, ' style="display: none;"'));
+    const box = (n: number): HTMLElement => doc.querySelector<HTMLElement>(`#m${n} input`)!;
+    expect(moveMenu(doc)?.id).toBe('m1');
+    box(2).focus();
+    expect(moveMenu(doc)?.id).toBe('m2');
+    box(1).focus();
+    expect(moveMenu(doc)?.id).toBe('m1');
+    for (const m of doc.querySelectorAll<HTMLElement>('.aX2')) m.style.display = 'none';
+    expect(moveMenu(doc)).toBeNull();
   });
 });

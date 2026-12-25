@@ -16,7 +16,8 @@
  * - Whatever Gmail shows that is not its inbox (another list, a search,
  *   the settings) is Gmail's own, as it is without us. So is everything
  *   while Gmail's page is not as the engine knows it, and an inbox with
- *   nothing in it (unless Home is on screen with mail from outside it).
+ *   nothing in it (unless Home or "View all" is on screen with mail from
+ *   outside it).
  * - The last mail of the inbox was archived or deleted: our list stands,
  *   with nothing in it, until Gmail's own has nothing in it either. Gmail
  *   takes 0.05 to 0.3s to take the row out, and first has to leave its
@@ -27,10 +28,15 @@
  * - An email the user opened by one of Gmail's own ways (its address, the
  *   browser's Forward) is on show from the moment Gmail shows it. Known to
  *   be in the inbox, it is the email being read. Until then it is a view of
- *   Gmail's own, also in the first moments of a tab, when Gmail has no list
- *   that ours could be made after (lib/engine/visits.ts). Left before there
- *   was one, it stays on show until the list is there, as it does in Gmail:
- *   nobody sees an empty page.
+ *   Gmail's own (lib/engine/visits.ts). Left before there was a list that
+ *   ours could be made after, it stays on show until the list is there, as
+ *   it does in Gmail: nobody sees an empty page.
+ * - A tab opened straight on an email shows it once Gmail has a list as well,
+ *   which is fetched as soon as the email is up (lib/engine/arrival.ts).
+ *   Until then the first moment of the tab goes on. In the split layout, where
+ *   that is known from the last time, everything stands from the first frame
+ *   as it does beside an email, the panel folded to its rail where an email
+ *   folds it: our list and the email come into their places, and nothing moves.
  * - In Gmail's split layout our list stands beside the email, with the
  *   share of the width Gmail's own split list has and its narrow rows.
  *   With no email up it has an empty pane beside it, as in Gmail, or the
@@ -72,8 +78,8 @@
  *   is beside it follows.
  */
 import type { Core } from '../core/core';
-import { HOME, INBOX, type ThreadId } from '../core/types';
-import { GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
+import { allOf, HOME, INBOX, type ThreadId } from '../core/types';
+import { firstOf, GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, drawNear, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, standing, type Frame } from '../engine/copy';
 import { mainView } from '../engine/dom';
 import type { Env } from '../engine/env';
@@ -106,6 +112,8 @@ export interface StageSource {
   spare(): Frame | null;
   /** Gmail's mail is on show, or another app of Gmail's in its place. */
   app(): AppNow;
+  /** The email the tab was opened on is still to come up in its place: 'due' while Gmail loads it, 'now' while its list is fetched for it. */
+  readonly arriving: 'due' | 'now' | null;
 }
 
 /** How the user set the screen up, as far as what is on show goes by it. */
@@ -237,6 +245,12 @@ export class Stage {
     this.between = false;
     this.bare = false;
     if (g.broken || !g.atHome()) return 'native';
+    if (g.arriving && !(this.slow && g.arriving === 'due')) {
+      // (In the split layout its place is kept beside our list, which is there as soon as the email is known to be in it.)
+      this.between = home ? this.split : firstOf(this.doc) === 'list-split';
+      this.early = !this.between || !this.frame || open === null || !this.look.known();
+      return this.early ? 'boot' : 'list-split';
+    }
     const up = g.showing();
     if (home) this.first = false;
     if (places && this.look.known()) {
@@ -255,7 +269,7 @@ export class Stage {
     // An inbox without a single conversation is Gmail's own empty list, with what Gmail says there. (Home can have
     // rows all the same, of mail that is not in the inbox, and shows that there are none yet while it waits for them.)
     const { core } = this;
-    const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length));
+    const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length)) || (allOf(core.view.key) !== null && core.rows().length);
     if (!this.frame || (!some && !this.outlasts(stood))) {
       this.bare = !some && up === null;
       return 'native';

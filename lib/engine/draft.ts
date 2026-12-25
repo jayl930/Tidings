@@ -335,7 +335,7 @@ export class Draft {
   private clicked(e: Event): void {
     if (isOurs(e)) return;
     const button = (e.target as Element | null)?.closest?.('.ams, [role="button"][aria-label], [role="button"][data-tooltip]');
-    if (button && (button.matches('.ams') || ASKS.test(button.getAttribute('aria-label') ?? button.getAttribute('data-tooltip') ?? ''))) this.asks();
+    if (button && (button.matches('.ams') || ASKS.test(button.getAttribute('aria-label') || button.getAttribute('data-tooltip') || ''))) this.asks();
   }
 
   /** One of the buttons of a box is pressed, a file is put to it. */

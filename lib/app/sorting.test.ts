@@ -142,6 +142,42 @@ describe('sorting existing mail', () => {
     expect(s.w.gmail.address).toBe('settings/filters');
   });
 
+  /** The user writes a reply under the email 3, and is out of its box again. */
+  async function replying(s: ReturnType<typeof start>): Promise<void> {
+    const { gmail, app } = s.w;
+    gmail.replies.on = true;
+    await s.pass(20_000);
+    app.core.open(id(3));
+    await s.pass(3000);
+    s.key('r');
+    await s.pass(200);
+    const box = gmail.replies.editor!;
+    const win = gmail.doc.defaultView!;
+    box.focus();
+    for (const c of 'thanks') {
+      for (const type of ['keydown', 'keyup']) box.dispatchEvent(new win.KeyboardEvent(type, { key: c, bubbles: true, cancelable: true }) as unknown as Event);
+      box.textContent += c;
+      box.dispatchEvent(new win.Event('input', { bubbles: true }) as unknown as Event);
+      await s.pass(50);
+    }
+    box.blur();
+    expect([gmail.replies.text, gmail.replies.saved.get(id(3))]).toEqual(['thanks', undefined]);
+  }
+
+  it('waits until Gmail has saved a reply that is being written, and has it again afterwards', async () => {
+    const s = start();
+    await replying(s);
+    const trip = s.out();
+    await s.pass(500);
+    expect([trip.back, s.w.gmail.opened]).toEqual([null, id(3)]);
+    expect(await s.there(trip)).toBeLessThan(FREE_MS);
+    await s.pass(1000);
+    expect([s.w.gmail.address, s.w.gmail.replies.saved.get(id(3)), s.w.gmail.replies.lost]).toEqual(['settings/filters', 'thanks', []]);
+    trip.back!();
+    await s.pass(2000);
+    expect(s.w.gmail.opened).toBe(id(3));
+  });
+
   it('leaves someone who went somewhere else where they are', async () => {
     const s = start();
     await s.pass(3000);

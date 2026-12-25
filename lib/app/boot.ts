@@ -10,8 +10,9 @@
  *   the user (QA 2026-12-17, in the structure in use). It is as wide as it
  *   was, or folded to its rail, with Home and a row in grey for each bundle.
  *   Beside it stand our header and Home's cards in grey, or, in a tab opened
- *   on an email, Gmail's card with nothing in it, or, on another view of
- *   Gmail's own, that view as Gmail draws it. All of it goes by how it stood
+ *   on an email, Gmail's card with nothing in it (in the split layout our
+ *   list's card and an empty pane, and the panel as an email has it there), or,
+ *   on another view of Gmail's own, that view as Gmail draws it. All of it goes by how it stood
  *   last (firstLook.ts). Where nothing was noted yet there is none of it.
  *   The script that starts everything goes on with the same elements, also
  *   where it is there before Gmail's row is (handOver.ts). Should it not come
@@ -73,15 +74,19 @@ function standAsLast(door: Door, look: FirstLook, notes: Notes): boolean {
   const places = mount(doc, true);
   if (!places) return false;
   const address = door.hash();
-  const on = isBareInbox(address) ? 'home' : pageOf(address) !== null ? 'inbox' : null;
-  const first = on ? (look.shares ? 'list-split' : 'list') : isHome(address, false) ? 'email' : 'native';
+  const page = isBareInbox(address) || pageOf(address) !== null;
+  /** The tab is opened on an email that our list will stand beside. */
+  const mail = !page && isHome(address, false) ? look.mail : null;
+  const on = isBareInbox(address) ? 'home' : page || mail ? 'inbox' : null;
+  const first = mail ? 'list-split' : on ? (look.shares ? 'list-split' : 'list') : isHome(address, false) ? 'email' : 'native';
   const dark = notes.dark.read() === true;
   const home = notes.home.read();
   const sum = (of: 'total' | 'unread'): number => home?.reduce((n, c) => n + c[of], 0) ?? 0;
-  layFirst(doc, look, first, dark);
+  const laid = mail ? { ...look, width: mail.rail ? null : look.width, shares: mail } : look;
+  layFirst(doc, laid, first, dark);
   drawEarly(places, {
     on,
-    rail: look.width === null,
+    rail: laid.width === null,
     dark,
     home: { total: sum('total'), unread: sum('unread') },
     // (Where the inbox is not what Gmail loads it takes longer than a moment until it is known what the bundles are.)

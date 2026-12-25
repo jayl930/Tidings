@@ -328,6 +328,36 @@ describe('what a press on it does', () => {
     w.dispose();
   });
 
+  it('v is a press on Move to, for the ticked rows and once however long it is held; with none ticked it does nothing, and Gmail does not get it', () => {
+    const w = up(box(3));
+    const asked = helper(w);
+    let heard = 0;
+    doc(w).addEventListener('keydown', () => heard++);
+    key(w, 'v');
+    expect([asked, heard]).toEqual([[], 0]);
+    key(w, 'x');
+    key(w, 'j');
+    key(w, 'x');
+    key(w, 'v');
+    expect([asked, heard, ticked(w)]).toEqual([[['move', '3 2', 'move']], 0, '3 2']);
+    // Pressed once more with its menu up it asks again, as Gmail's key does.
+    key(w, 'v');
+    expect(asked.length).toBe(2);
+    w.dispose();
+  });
+
+  it("v and a label picked in Gmail's menu: Gmail moves the ticked rows there, and they leave our list", () => {
+    const w = up([4, 3, 2, 1].map((n) => mail(t(n), ['A'])));
+    w.gmail.moves = true;
+    key(w, 'x');
+    key(w, 'v');
+    w.sched.advance(1500);
+    w.gmail.byUser(() => click(w, menuItem(w.gmail, 'A')!));
+    w.sched.advance(5000);
+    expect([shown(w), w.gmail.box.get(t(4))!.inbox, w.gmail.outOfSight]).toEqual(['3 2 1', false, []]);
+    w.dispose();
+  });
+
   it("on the button a menu of Gmail's hangs on: Gmail closes it, and it is not opened again by the same press", () => {
     const w = up(box(3));
     key(w, 'x');

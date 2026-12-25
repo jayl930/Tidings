@@ -17,7 +17,7 @@
  * way again.
  */
 import { expect } from 'vitest';
-import type { Grouping } from '../core/bundles';
+import { inView, type Grouping } from '../core/bundles';
 import type { Core } from '../core/core';
 import { DEFAULT_HOME, isSearch, planOf, sectionOf, type HomeSection } from '../core/home';
 import { applyOp, aspect, CATEGORIES, inverse, isNoop } from '../core/ops';
@@ -25,7 +25,7 @@ import type { PanelSettings } from '../core/panel';
 import type { PortEvent } from '../core/port';
 import type { Runner } from '../core/runner';
 import type { Then } from '../core/view';
-import { BY_ID, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
+import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
 import { mail, type Call } from './world';
@@ -113,6 +113,8 @@ export interface Profile {
   onScreen?(stack: Stack, dice: () => number, pass: (ms: number) => void, change: (op: Op, id: ThreadId, clicks: () => void) => void): string | undefined;
   /** More rules that hold whenever the user has done something or some time has passed. */
   check?(stack: Stack): void;
+  /** The user presses v. Left out: the core is told directly. */
+  viewAll?(stack: Stack): void;
   /** Rules that hold at every single moment in between too: looked at each time the clock moves on. */
   moment?(stack: Stack): void;
   /** More rules that hold once everything has come to rest and the screen is Gmail's mailbox. */
@@ -126,6 +128,8 @@ export interface Profile {
    * are taken out of the core here.
    */
   told?(stack: Stack): readonly number[];
+  /** The run is broken off in the middle of things: the tab is loaded anew. Asked after every step (`last`: there is no other). True: it was, and what came of it was seen to. */
+  leaves?(stack: Stack, dice: () => number, say: (what: string) => void, last: boolean): boolean;
 }
 
 /** How many times Gmail was asked for something by a conversation's id, in all runs so far: for a change of each kind, and for a look. */
@@ -134,6 +138,8 @@ export const byId: Record<string, number> = {};
 export const cleared = { bundles: 0, back: 0 };
 /** How many changes the user made with Gmail itself were the newest as z was pressed, in all runs so far. */
 export const theirsTaken = { back: 0 };
+/** How many times all mail of a label was on screen in all runs so far, and how many times it was looked through to its end and held against Gmail's. */
+export const alls = { shown: 0, whole: 0 };
 
 /**
  * The conversation is as the change leaves it. Which of Gmail's categories
@@ -165,6 +171,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const screenDice = rng(seed * 611_953 + 7);
   // And so has what the user does with Gmail's own buttons, menus and keys.
   const handDice = rng(seed * 15_485_863 + 11);
+  // And so has "View all" of a bundle.
+  const allDice = rng(seed * 32_452_843 + 13);
+  // And so has the moment the tab is loaded anew.
+  const leaveDice = rng(seed * 49_979_687 + 17);
   // How many rows of the inbox Gmail shows at a time: a few, so that most runs have mail on several pages.
   const page = paged ? 3 + int(8) : 0;
 
@@ -228,6 +238,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   let since = false;
   /** What the user took back with Gmail's own Undo: the command, and the conversation. */
   const undoneByHand = new Set<string>();
+  /** What the user changed with Gmail itself after one of our commands had: the command, and the conversation. Of one that goes in parts the rest may still be to come, and it is done once that is, however this one stands by then. */
+  const overtaken = new Set<string>();
   /** Commands Gmail was told and never said a word about. */
   const mute = new Set<number>();
   /** Conversations opened behind our list that were unread as far as anyone could know. */
@@ -256,6 +268,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       for (const id of ev.ids) held.delete(id);
       // And whether Gmail had made a change of ours that it has not answered, nobody can tell any more.
       for (const c of core.commands.open()) if (c.told && aspect(c.op) === aspect(ev.op) && c.ids.some((id) => ev.ids.includes(id))) moot.add(c.id);
+      for (const c of core.commands.open()) if (aspect(c.op) === aspect(ev.op)) for (const id of ev.ids) if (didTo(c.id, id)) overtaken.add(`${c.id} ${id}`);
     }
     // (Taken back with Gmail's own Undo is taken back as by z: the screen goes to the mail that is back.)
     if (ev.type === 'theirs' && ev.takes !== undefined) {
@@ -288,11 +301,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (!known) for (const c of by) leftTo.set(c.id, (leftTo.get(c.id) ?? new Set()).add(id));
     return known || by.length > 0;
   };
+  /** Gmail made this change to this conversation. */
+  const didTo = (cmd: number, id: ThreadId): boolean => gmail.did.some((d) => d.cmd === cmd && d.ids.includes(id));
   /** Something comes to pass in Gmail now: before whatever Gmail has yet to be told about that same thing. That comes after it, although its key was pressed earlier. */
   function now(entry: Entry, ids: readonly ThreadId[], op: Op): void {
     const waits = (e: Entry): boolean => {
       const c = e.kind === 'cmd' ? core.commands.get(e.cmd)! : undefined;
-      return !!c && !c.heard && core.commands.open().includes(c) && c.ids.some((id) => ids.includes(id)) && aspect(c.op) === aspect(op);
+      return !!c && !c.heard && core.commands.open().includes(c) && c.ids.some((id) => ids.includes(id) && !didTo(c.id, id)) && aspect(c.op) === aspect(op);
     };
     const at = timeline.findIndex(waits);
     timeline.splice(at < 0 ? timeline.length : at, 0, entry);
@@ -344,11 +359,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (!f || asAsked(c.op, f, gmail.category?.get(t))) continue;
+          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`)) continue;
           if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
           lied.add(`${id} ${t}`);
         }
       } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.some((t) => !misled(t) && !undoneByHand.has(`${id} ${t}`)))) {
+        // The user pressed an Undo that may have been for this one. It was, where the mail is not that way any more.
+        if (c.perhaps && c.ids.every((t) => !asAsked(c.op, gmail.box.get(t)!, gmail.category?.get(t)))) continue;
         // Whether mail is read, and its star, only a row of its own shows. Mail that is not in the inbox (the user got
         // to it on Home) has none there: where Gmail said nothing of the change, the inbox cannot either.
         if (mute.has(id) && (c.op.type === 'read' || c.op.type === 'star') && c.ids.some((t) => !gmail.box.get(t)?.inbox)) continue;
@@ -559,8 +576,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    */
   function clear(): void {
     const how = dice() < 0.7 ? 'archive' : 'trash';
-    const { key, zone } = core.view;
-    const rows = [...core.rows()];
+    const { zone, key: up } = core.view;
+    // (While all mail of its label is on screen the bundle is its mail in the inbox, as in the panel.)
+    const key = bundleOf(up);
+    const rows = [...core.rows(key)];
     const expected = key === INBOX || key === HOME ? [] : rows;
     const order = core.bundles().map((b) => b.key);
     const at = order.indexOf(key);
@@ -573,7 +592,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     expect(c && { op: c.op, ids: c.ids }, 'the whole bundle on screen, and nothing else').toEqual(expected.length ? { op: { type: how }, ids: expected } : undefined);
     expect(core.view.zone, 'the keys stay with the panel').toBe(zone);
     const next = [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0)).reverse()].find((k) => k !== HOME && core.rows(k).length);
-    expect(core.view.key, 'the screen is on the next bundle with something in it, below or else above').toBe(!c || !goesOn ? key : (next ?? INBOX));
+    expect(core.view.key, 'the screen is on the next bundle with something in it, below or else above').toBe(!c ? up : !goesOn ? key : (next ?? INBOX));
     if (!c) return;
     given(c);
     cleared.bundles++;
@@ -694,6 +713,35 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     say(`outside: ${JSON.stringify(op)} on ${f.id}`);
   }
 
+  /**
+   * All mail of a label: the bundle is pinned and v pressed, with the keys in the list or in the panel. Once it is up
+   * the user mostly goes further down in it, or back to the bundle. What else they do there is what they do anywhere.
+   */
+  function viewAll(): void {
+    const say = (s: string) => trace.push(`${sched.now} ${s}`);
+    if (allOf(core.view.key) !== null) {
+      if (allDice() < 0.7) return say('further down in all mail'), core.down(core.rows().length - 1);
+      say('back to the bundle');
+      const key = bundleOf(core.view.key);
+      expect([core.viewAll(), core.view.key]).toEqual([true, key]);
+      return;
+    }
+    const labels = views.filter((v) => v !== INBOX && v !== NO_LABEL && !grouping.hidden.includes(v.slice('label:'.length)));
+    const key = labels[Math.floor(allDice() * labels.length)]!;
+    const label = key.slice('label:'.length);
+    say(`all mail of ${label}`);
+    w.set({ pinned: [label] });
+    core.show(key, allDice() < 0.7 ? 'list' : 'panel');
+    const before = core.rows();
+    if (core.view.key !== key) return;
+    if (profile.viewAll) profile.viewAll(w);
+    else core.viewAll();
+    if (allOf(core.view.key) === null) return;
+    expect(core.view.key).toBe(allView(label));
+    expect(before.filter((id) => !core.rows().includes(id)), 'all mail of the bundle is among all mail of its label').toEqual([]);
+    alls.shown++;
+  }
+
   /** The star or a button of a row is clicked (`clicks` does it): that changes this one conversation, and no other. */
   function change(op: Op, id: ThreadId, clicks: () => void): void {
     const expected = isNoop(op, core.facts(id)!) ? [] : [id];
@@ -726,6 +774,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
 
   function intent(): void {
     if (homeDice() < 0.12) return atHome();
+    if (allDice() < (allOf(core.view.key) === null ? 0.05 : 0.15)) return viewAll();
     if (profile.onScreen && screenDice() < 0.08) {
       const from = sched.now;
       const did = profile.onScreen(w, screenDice, (ms) => (check(), pass(ms), check()), change);
@@ -796,11 +845,12 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const by = one([1, 1, 1, -1, -1, 2, -3]);
       const list = core.bundles().map((b) => b.key);
       // (From the whole inbox, which has no entry, the first step lands on the first one.)
-      const at = core.view.key === INBOX ? -1 : Math.max(list.indexOf(core.view.key), 0);
+      const at = core.view.key === INBOX ? -1 : Math.max(list.indexOf(bundleOf(core.view.key)), 0);
       say(`keys in the panel, step ${by}`);
       core.zone('panel');
       core.step(by);
-      expect(core.view.key, 'a step in the panel lands on the entry that many places on').toBe(list[Math.max(0, Math.min(list.length - 1, at + by))]);
+      // (At either end of it the same one is lit still, with all mail of its label on screen where that was.)
+      expect(bundleOf(core.view.key), 'a step in the panel lands on the entry that many places on').toBe(list[Math.max(0, Math.min(list.length - 1, at + by))]);
       expect(core.view.zone, 'the keys stay with the panel').toBe('panel');
       if (can === true || (can !== false && can.includes('archive'))) if (dice() < 0.6) clear();
       return;
@@ -886,7 +936,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (b.key === HOME && v.key === HOME) expect(b.total, "the panel's count of Home is no more than its rows").toBeLessThanOrEqual(has);
       else expect(b.total, `the panel's count of ${b.key} is what its list has`).toBe(has);
     }
-    if (rows.length && v.key !== INBOX) expect(entries.map((b) => b.key), 'the bundle on screen is one the panel lists').toContain(v.key);
+    if (rows.length && v.key !== INBOX) expect(entries.map((b) => b.key), 'the bundle on screen is one the panel lists').toContain(bundleOf(v.key));
+    if (allOf(v.key) !== null) expect(rows.filter((id) => !inView(v.key, core.facts(id)!, grouping)), 'all mail of a label has the label, and none of it is in Trash').toEqual([]);
     expect(new Set(rows).size, 'no conversation is in a list twice').toBe(rows.length);
     const atHome = core.rows(HOME);
     expect(atHome.filter((id) => core.facts(id)!.trash), 'nothing that is in Trash is on Home').toEqual([]);
@@ -977,28 +1028,60 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   /**
    * Home is what Gmail's mail makes of it: each card has the mail of its
    * section that is in the inbox, in Gmail's order, and what the last search
-   * showed of the rest.
+   * showed of the rest. Where Gmail's rows do not say what is important, and
+   * the search found more than it shows, nobody can tell of the rest whether
+   * it belongs there for that: this mail may be there or not.
    */
   function homeIsGmail(): void {
     const plan = planOf(sections);
     const search = core.homeSearch();
     const seen = new Set((search ? profile.finds(w, search) : []).map((f) => f.id));
+    const more = !!search && gmail.query(search).length > seen.size;
+    const untold = (id: ThreadId): boolean => {
+      const f = gmail.box.get(id)!;
+      return more && !seen.has(id) && f.inbox && core.facts(id)?.important === null && sectionOf(plan, { ...f, important: null }) !== sectionOf(plan, f);
+    };
     const cards = new Map<string, ThreadId[]>();
     const plain = core.groups(HOME) === null;
     for (const id of gmail.order) {
       const f = gmail.box.get(id)!;
-      if (f.trash || (!f.inbox && !seen.has(id))) continue;
+      if (f.trash || (!f.inbox && !seen.has(id)) || untold(id)) continue;
       const at = sectionOf(plan, f);
       const card = at >= 0 ? plan[at]!.name : seen.has(id) ? 'Other' : null;
       if (card !== null) cards.set(plain ? 'all' : card, [...(cards.get(plain ? 'all' : card) ?? []), id]);
     }
     const inbox = (id: ThreadId) => gmail.box.get(id)?.inbox;
     // (Where mail outside the inbox stands among the rest is a guess: a search has an order of its own.)
-    const text = (ids: readonly ThreadId[]) => `${ids.filter(inbox).join(' ')} + ${ids.filter((id) => !inbox(id)).sort().join(' ')}`;
+    const text = (ids: readonly ThreadId[]) => `${ids.filter((id) => inbox(id) && !untold(id)).join(' ')} + ${ids.filter((id) => !inbox(id)).sort().join(' ')}`;
     const theirs = [...cards].map(([name, ids]) => `${name}: ${text(ids)}`).sort();
     const ours = (core.groups(HOME) ?? [{ name: 'all', ids: core.rows(HOME) }]).map((c) => `${c.name}: ${text(c.ids)}`).sort();
     const some = (all: string[]) => all.filter((s) => !/:  \+ $/.test(s));
     expect(some(ours), 'Home is as Gmail has the mail').toEqual(some(theirs));
+  }
+
+  /** All mail of the label on screen, looked through to its end, is what Gmail has with that label. (A search does not always come through: then it is made again.) */
+  function allIsGmail(): void {
+    const { key } = core.view;
+    if (allOf(key) === null) return;
+    // (As the user's Refresh does it: Home is asked for with it.)
+    core.resort();
+    runner.refresh();
+    runner.search();
+    sched.drain();
+    for (let i = 0; i < 60; i++) {
+      const were = core.rows().length;
+      if (core.allFailed || !core.allCount()) core.freshen();
+      else core.down(were - 1);
+      if (!core.allDue() && !core.allFailed && runner.idle()) break;
+      sched.drain();
+    }
+    if (core.allFailed || !core.allCount()) return;
+    // (With a bundle for each top-level label the search names those below it that are known. Of the others nobody here has heard.)
+    const known = new Set(core.mail.all().flatMap((id) => core.mail.shown(id)!.labels));
+    const text = (ids: readonly ThreadId[]) => ids.slice().sort().join(' ');
+    const theirs = gmail.order.map((id) => gmail.box.get(id)!).filter((f) => inView(key, f, grouping) && f.labels.some((l) => known.has(l)));
+    expect(text(core.rows()), 'all mail of a label is what Gmail has with it').toBe(text(theirs.map((f) => f.id)));
+    alls.whole++;
   }
 
   /** Everything comes to rest: then the screen is Gmail's mailbox, and the mailbox is what the keys said. */
@@ -1027,6 +1110,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     }
     check();
     homeIsGmail();
+    allIsGmail();
+    check();
     profile.atRest?.(w);
 
     // Gmail changed only what a command named.
@@ -1067,11 +1152,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const [is, should] = [JSON.stringify(whole(f)), JSON.stringify(whole(want.get(id)!))];
       if (is !== should) throw new Error(`${id} in Gmail is ${is}, the keys said ${should}`);
     }
-    // Whatever was given up is in the notice, unless the user took it back.
+    // Whatever was given up is in the notice, unless the user took it back, or may have.
     hearTold();
     for (const id of fixed.keys()) {
       const c = core.commands.get(id)!;
-      if ((c.state === 'failed' || c.missed) && c.undoneBy === undefined) expect(noticed.has(id), `#${id} failed with a notice`).toBe(true);
+      if ((c.state === 'failed' || c.missed) && c.undoneBy === undefined && !c.perhaps) expect(noticed.has(id), `#${id} failed with a notice`).toBe(true);
     }
   }
 
@@ -1084,6 +1169,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const speed = dice();
       pass(speed < 0.55 ? int(300) : speed < 0.85 ? 300 + int(1500) : 1500 + int(5000));
       check();
+      if (profile.leaves?.(w, leaveDice, (what) => trace.push(what), i === steps)) return;
       if (i % 120 === 0) rest();
     }
     rest();

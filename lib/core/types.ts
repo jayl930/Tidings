@@ -22,7 +22,8 @@ export interface Facts {
   starred: boolean;
   /** Which star, as Gmail's has: spells it. Null when the row only says "Starred". */
   star?: string | null;
-  important: boolean;
+  /** Null: the row does not say. Gmail has a setting that leaves the markers out, and then no row has one (live, 2026-12-25). */
+  important: boolean | null;
   attachment: boolean;
   /** User label paths. */
   labels: string[];
@@ -78,6 +79,16 @@ export const NO_LABEL: ViewKey = 'nolabel';
 export const labelView = (label: string): ViewKey => 'label:' + label;
 /** The label a screen is the bundle of. None for a screen that is not one label's. */
 export const labelOf = (view: ViewKey): string | null => (view.startsWith('label:') ? view.slice('label:'.length) : null);
+/** "View all" of a label's bundle: every conversation with the label, wherever it is but in Trash (allMail.ts). A screen of its own, 'all:<path>'. */
+const ALL = 'all:';
+export const allView = (label: string): ViewKey => ALL + label;
+/** The label a screen shows all mail of. None for any other screen. */
+export const allOf = (view: ViewKey): string | null => (view.startsWith(ALL) ? view.slice(ALL.length) : null);
+/** The bundle a screen is about, by the key of its own screen: that of "View all" is the label's bundle, of any other the screen itself. */
+export const bundleOf = (view: ViewKey): ViewKey => {
+  const label = allOf(view);
+  return label === null ? view : labelView(label);
+};
 
 /**
  * - queued: not with Gmail yet. Taking it back costs nothing.
@@ -111,6 +122,8 @@ export interface Command {
   undoes?: number;
   /** The command that takes this one back. Such a command is never tried again. */
   undoneBy?: number;
+  /** The user may have taken it back with Gmail's own Undo: it is never tried again either, and nothing is said of it. */
+  perhaps?: true;
   /** Conversations Gmail has shown to be as the command left them: they are done with, whatever becomes of the rest. */
   proven: ThreadId[];
   /** Those it was given up for, where it is done for the others: they are no longer among its `ids`. */

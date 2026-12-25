@@ -48,6 +48,6 @@ export function drawEarly({ panel, head, band }: { panel: HTMLElement; head: HTM
   drawBundle(home, { ...HOME_ENTRY, ...s.home }, s.on === 'home', false, s.rail);
   list.append(home, ...greyRows(doc, s.grey ?? [0, 0], s.rail));
   root.append(aside);
-  new Header(head, { clear: () => {} }).render({ bundle: s.on === 'home' ? { ...HOME_ENTRY, total: 0, unread: 0 } : s.on && INBOX_ENTRY, dark: s.dark });
+  new Header(head, { clear: () => {}, viewAll: () => {} }).render({ bundle: s.on === 'home' ? { ...HOME_ENTRY, total: 0, unread: 0 } : s.on && INBOX_ENTRY, dark: s.dark });
   new Skeleton(band).render({ cards: s.cards, bar: true, fades: false, narrow: s.narrow, dark: s.dark });
 }

@@ -146,6 +146,9 @@ export function pagerOf(view: HTMLElement): Pager | null {
   return null;
 }
 
+/** What Gmail writes in the place of the total over a list: a number, or a word where it does not count ("many"). */
+export const totalSaid = (view: HTMLElement): string => view.querySelectorAll('span.Dj .ts')[2]?.textContent?.trim() ?? '';
+
 /** Gmail's Refresh button over the list, when it is there to be pressed (it is not while rows are ticked). */
 export function refreshButton(view: HTMLElement): HTMLElement | null {
   const b = view.querySelector<HTMLElement>('div.T-I[role="button"][act="20"]');
@@ -343,7 +346,7 @@ export function headOf(view: HTMLElement): Pick<Facts, 'inbox' | 'trash' | 'labe
   const names = [...head.querySelectorAll('.hN[data-name]')].map((c) => c.getAttribute('data-name')!.trim());
   const has = (folder: string): boolean => names.includes(folder) || names.includes(folderName(doc, folder) ?? folder);
   const system = systemNames(doc);
-  return { inbox: has('Inbox'), trash: has('Trash'), labels: [...new Set(names)].filter((n) => n && !system.has(n) && !CATEGORIES.has(n)) };
+  return { inbox: has('Inbox'), trash: has('Trash'), labels: [...new Set(names)].filter((n) => n && !system.has(n)) };
 }
 
 /**
@@ -355,8 +358,8 @@ export function headOf(view: HTMLElement): Pick<Facts, 'inbox' | 'trash' | 'labe
  */
 export const LABEL_MENU = 'body > div.J-M[role="menu"]:has(input.bqf):not(.aX2):not(:has(div.J-N))';
 
-/** Gmail's menus with a filter box, up or not. */
-const boxed = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > div.J-M[role="menu"]')].filter(filterBox);
+/** Gmail's menus with a filter box, up or not. (Looked for among the few things right under body, and not in the whole page: this is asked at every look.) */
+const boxed = (doc: Document): HTMLElement[] => [...(doc.body?.children ?? [])].filter((m): m is HTMLElement => m.matches('div.J-M[role="menu"]') && !!filterBox(m as HTMLElement));
 
 /** A menu of Gmail's stands on the page. Gmail takes them off with an inline display:none (live). One that stands need not be open: menu.ts. */
 export const stands = (menu: HTMLElement): boolean => menu.isConnected && menu.style.display !== 'none';
@@ -375,8 +378,16 @@ export const labelMenus = (doc: Document): HTMLElement[] => boxed(doc).filter((m
 /** The label menu that is up. None that is put away. */
 export const labelMenu = (doc: Document): HTMLElement | null => labelMenus(doc).find((m) => stands(m) && !m.hasAttribute(AWAY)) ?? null;
 
-/** Gmail's menu Move to, while the user has it open: with v, or with the mouse. Nothing here ever opens it. */
-export const moveMenu = (doc: Document): HTMLElement | null => boxed(doc).find((m) => stands(m) && (m.matches('.aX2') || !!m.querySelector('div.J-N'))) ?? null;
+/**
+ * Gmail's menu Move to, while the user has it open: with v, or with the
+ * mouse. Gmail keeps one for the list and one for each email, like its label
+ * menus, and one that stands need not be open: of several that stand it is
+ * the one with the browser's focus in it.
+ */
+export const moveMenu = (doc: Document): HTMLElement | null => {
+  const all = boxed(doc).filter((m) => stands(m) && (m.matches('.aX2') || !!m.querySelector('div.J-N')));
+  return all.find((m) => m.contains(doc.activeElement)) ?? all[0] ?? null;
+};
 
 /**
  * What the button of a menu says of it: whether Gmail counts it as open. It
@@ -463,17 +474,20 @@ export function undoLink(doc: Document): HTMLElement | null {
 
 const FOLDERS: Record<string, string> = { Inbox: 'inbox', Starred: 'starred', Important: 'imp', Sent: 'sent', Drafts: 'drafts', Spam: 'spam', Trash: 'trash' };
 
+/** The address of one of them, or of a category. */
+const OWN_LINK = new RegExp(`#(${Object.values(FOLDERS).join('|')}|category/[a-z]+)$`);
+
 /**
- * The names of Gmail's own folders, which it writes on rows the way it
- * writes labels: in English, and as the sidebar's links name them in the
- * page's language (a.J-Ke, address ending in #inbox, #starred, ...).
+ * The names of Gmail's own folders and categories, which it writes on rows
+ * the way it writes labels: in English, and as the sidebar's links name them
+ * in the page's language (a.J-Ke, address ending in #inbox, #starred, ...,
+ * #category/social). A category is no label: mail that has nothing else is
+ * mail without a label, for Gmail too (has:nouserlabels).
  */
 export function systemNames(doc: Document): Set<string> {
-  const out = new Set(Object.keys(FOLDERS));
-  for (const folder of Object.keys(FOLDERS)) {
-    const name = folderName(doc, folder);
-    if (name) out.add(name);
-  }
+  const out = new Set([...Object.keys(FOLDERS), ...CATEGORIES]);
+  for (const link of doc.querySelectorAll('a.J-Ke[href]')) if (OWN_LINK.test(link.getAttribute('href')!)) out.add(text(link));
+  out.delete('');
   return out;
 }
 
@@ -501,6 +515,9 @@ const text = (el: Element | null | undefined): string => (el?.textContent ?? '')
  * - labels: div.at[title], the title being the label's whole path; its
  *   colour is written on the chip itself.
  * - attachment: the paperclip, td.yf img.yE.
+ * - importance: the marker's words (.pG[aria-label]). With Gmail's setting
+ *   "Don't show markers" no row has one (live, 2026-12-25), and in another
+ *   language its words are none we know: then the row does not say.
  */
 export function readRow(tr: HTMLElement, system: ReadonlySet<string>): Row | null {
   const ids = tr.querySelector('[data-thread-id][data-legacy-thread-id]');
@@ -536,7 +553,7 @@ export function readRow(tr: HTMLElement, system: ReadonlySet<string>): Row | nul
     unread: tr.classList.contains('zE'),
     starred,
     star: starred ? (/"([^"]+)"/.exec(said)?.[1] ?? null) : null,
-    important: /important/i.test(marker) && !/not important/i.test(marker),
+    important: /not important/i.test(marker) ? false : /important/i.test(marker) ? true : null,
     attachment: !!tr.querySelector('td.yf img.yE'),
     labels,
     labelColors,
@@ -575,13 +592,17 @@ const namesOf = (doc: Document, folder: 'Inbox' | 'Trash'): Set<string> => new S
  * The rows of a search of Gmail's, read. They are made as the inbox's are,
  * and each says besides where its conversation is, in a chip of Gmail's own
  * like a label's: "Inbox", "Trash" (live 2026-12-23). One that says neither
- * is archived.
+ * is archived. But where the words ask for mail of the inbox alone
+ * (`onlyInbox`), Gmail leaves the chip "Inbox" out on all of them (seen with
+ * the structure in use): then none has it, and all are in the inbox.
  */
-export function readFound(view: HTMLElement): Row[] {
+export function readFound(view: HTMLElement, onlyInbox = false): Row[] {
   const doc = view.ownerDocument;
   const [inbox, trash] = [namesOf(doc, 'Inbox'), namesOf(doc, 'Trash')];
-  return readRows(view, systemNames(doc)).map((r) => {
+  const rows = readRows(view, systemNames(doc)).map((r) => {
     const chips = [...r.el.querySelectorAll('.at[title]')].map((c) => c.getAttribute('title')!.trim());
     return { ...r, facts: { ...r.facts, inbox: chips.some((c) => inbox.has(c)), trash: chips.some((c) => trash.has(c)) } };
   });
+  if (!onlyInbox || rows.some((r) => r.facts.inbox)) return rows;
+  return rows.map((r) => ({ ...r, facts: { ...r.facts, inbox: !r.facts.trash } }));
 }

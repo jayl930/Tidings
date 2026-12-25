@@ -2,8 +2,9 @@
  * A search of Gmail's, made behind our list: what it finds is read, and
  * Gmail is back on its inbox (away.ts sends it there and back). It is for
  * mail that is not in the inbox any more and still has a place on our
- * screen, and for nothing the user typed. The first page of what it finds
- * is read, no more.
+ * screen, and for nothing the user typed. One page of what it finds is
+ * read, no more: the first, for Home, or whichever was asked for ("View all"
+ * of a bundle, lib/core/allMail.ts).
  *
  * What it goes by, looked up on real Gmail (2026-12-23, 2026-12-24):
  * - Sent to '#search/<words>' Gmail shows the list 1.21-1.32s later, the
@@ -17,13 +18,19 @@
  * - That it found nothing it says in a cell of its own (td.TC). Under rows the
  *   same cell says that Trash or Spam has more that matches (2026-12-08).
  * - Gmail writes the words into its search box: the trip sees to that.
+ * - The further pages of a search are '/p2' and so on (2026-12-20). Not looked
+ *   up: that Gmail goes to one of them straight from its inbox, and what it
+ *   shows for a page after the last one. "Nothing found" and the first page
+ *   again both count as that there is no such page.
  */
-import { SEARCH, type ListKey } from '../core/types';
+import { onlyInbox } from '../core/home';
+import type { FoundPage } from '../core/port';
+import { SEARCH, type ListKey, type ThreadId } from '../core/types';
 import type { Ticks } from './act/ticks';
 import type { Away, Trip } from './away';
 import { copyFrame, type Frame } from './copy';
-import { isList, pagerOf, readFound, type Row, type Where } from './dom';
-import { facts, type Found } from './inbox';
+import { isList, pagerOf, readFound, totalSaid, type Row, type Where } from './dom';
+import { facts, ids, type Found } from './inbox';
 import type { Turn, Upkeep } from './loop';
 
 /** How long the list of a search gets to come before the search counts as one that could not be made. */
@@ -34,6 +41,8 @@ export interface Search {
   type: 'search';
   list: ListKey;
   stamp: number;
+  /** The page of it that was asked for (from 1). Left out: the first, and nothing is said of Gmail's numbers over it. */
+  page?: number;
   /** Gmail on its way there. None before it was sent. */
   trip: Trip | null;
   /** Something else is waited for: it ends as soon as it can. */
@@ -46,6 +55,9 @@ export const searchHash = (words: string): string => 'search/' + encodeURICompon
 export class Searches {
   /** The frame of a list of our own, made after the first list a search found something for: an inbox with nothing in it has none to go by. */
   frame: Frame | null = null;
+  /** What the last search for its first page alone found (Home's), and what the pages of the other one did so far, and of which list. */
+  private once = new Set<ThreadId>();
+  private paged: { list: ListKey; ids: Set<ThreadId> } | null = null;
 
   constructor(
     private loop: Turn & Pick<Upkeep, 'freshening'>,
@@ -54,8 +66,8 @@ export class Searches {
     private behind: Away,
   ) {}
 
-  begin(list: ListKey, stamp: number): Search {
-    return { type: 'search', list, stamp, trip: null, hurried: false };
+  begin(list: ListKey, stamp: number, page?: number): Search {
+    return { type: 'search', list, stamp, page, trip: null, hurried: false };
   }
 
   /** The search is taken one step further, as things stand at this look. */
@@ -68,13 +80,20 @@ export class Searches {
     if (trip.late || trip.left || trip.over) return this.answer(job, [], false);
     const { view } = trip;
     if (!view || !isList(view)) return;
-    const rows = readFound(view);
+    const rows = readFound(view, onlyInbox(job.list.slice(SEARCH.length)));
     const count = pagerOf(view);
     const nothing = !rows.length && [...view.querySelectorAll('td.TC')].some((td) => !!td.textContent?.trim());
     if (!nothing && (!rows.length || !count)) return;
-    this.inbox.found(rows);
+    if (job.page === undefined) this.once = new Set(ids(rows));
+    else {
+      if (this.paged?.list !== job.list) this.paged = { list: job.list, ids: new Set() };
+      for (const id of ids(rows)) this.paged.ids.add(id);
+    }
+    this.inbox.found(rows, new Set([...this.once, ...(this.paged?.ids ?? [])]));
     this.frame ??= copyFrame(view);
-    this.answer(job, rows, nothing || (count!.from === 1 && count!.to === count!.total && rows.length === count!.total));
+    if (job.page !== undefined && (nothing || (job.page > 1 && count!.from === 1))) return this.answer(job, [], true, { n: job.page, to: 0, total: job.page > 1 ? null : 0, says: '' });
+    const page = job.page === undefined ? undefined : { n: job.page, to: count!.to, total: count!.total, says: totalSaid(view) };
+    this.answer(job, rows, nothing || (count!.from === 1 && count!.to === count!.total && rows.length === count!.total), page);
   }
 
   /** Gmail is sent there, from the first page of its inbox and from nowhere else: what the user has up is not taken from them. */
@@ -84,12 +103,13 @@ export class Searches {
     if (w.at !== 'list' || this.loop.freshening() || this.ticks.leaving()) return;
     if (w.page !== 1) return this.loop.env.go('inbox');
     this.loop.unlimit();
-    job.trip = this.behind.go(searchHash(job.list.slice(SEARCH.length)), job, { ms: SEARCH_MS });
+    const further = (job.page ?? 1) > 1 ? `/p${job.page}` : '';
+    job.trip = this.behind.go(searchHash(job.list.slice(SEARCH.length)) + further, job, { ms: SEARCH_MS });
   }
 
   /** The answer is given as soon as there is one. Gmail is on its way back then: what is asked next waits for that. */
-  private answer(job: Search, rows: readonly Row[], complete: boolean): void {
+  private answer(job: Search, rows: readonly Row[], complete: boolean, page?: FoundPage): void {
     if (job.trip) this.behind.back(job.trip);
-    this.loop.over({ type: 'rows', list: job.list, stamp: job.stamp, rows: facts(rows), complete, asked: true });
+    this.loop.over({ type: 'rows', list: job.list, stamp: job.stamp, rows: facts(rows), complete, asked: true, ...(page && { page }) });
   }
 }

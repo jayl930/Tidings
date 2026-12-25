@@ -1,0 +1,356 @@
+/**
+ * "View all" of a pinned bundle as the user has it, with everything behind
+ * it on Gmail's page (lib/fakepage): the key v and the icon in the header,
+ * what is on screen meanwhile, how the further pages come in, and what
+ * becomes of it when an email is opened from it, mail is changed in it, or
+ * Gmail cannot be asked. (Which mail is on it is tried in
+ * lib/core/allMail.test.ts, how Gmail's pages are read in
+ * lib/engine/search.test.ts.)
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { allView, INBOX, type Facts, type ThreadId } from '../core/types';
+import { PART } from '../engine/bar';
+import { HOST_ID, PANEL_ID, STAGE } from '../engine/column';
+import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { mail } from '../sim/world';
+import { AGAIN_MS } from './further';
+import { ROW } from './list';
+
+const t = (n: number): ThreadId => 'thread-f:' + n;
+const num = (id: string | null): string => (id ?? 'none').replace('thread-f:', '');
+const old = (n: number, labels: string[] = ['Work'], more: Partial<Facts> = {}): Facts => mail(t(n), labels, { inbox: false, unread: false, ...more });
+/** Newest first. Work: 9 and 5 are in the inbox, 8, 6 and 2 were archived, 3 is in Trash. News: 7, and 4 archived. No label: 1. */
+const MAILS: Facts[] = [mail(t(9), ['Work']), old(8), mail(t(7), ['News']), old(6, ['Work', 'Plans']), mail(t(5), ['Work']), old(4, ['News']), old(3, ['Work'], { trash: true }), old(2), mail(t(1))];
+/** So many conversations of Work, two of them in the inbox, and the highest number is the newest. */
+const many = (n: number): Facts[] => Array.from({ length: n }, (_, i) => (i < 2 ? mail(t(n - i), ['Work']) : old(n - i)));
+
+/** At rest, with the bundle Work on screen. Nothing reaches Gmail's list by itself. */
+function up(mails: readonly Facts[] = MAILS, o: AppWorldOptions = {}): AppWorld {
+  const w = appWorld(mails, { ...o, settings: { pinned: ['Work'], ...o.settings }, quirks: { bySelf: 0, ...o.quirks } });
+  w.sched.advance(10_000);
+  w.app.core.show('label:Work', 'list');
+  w.sched.advance(100);
+  return w;
+}
+const doc = (w: AppWorld): Document => w.gmail.doc;
+const host = (w: AppWorld): HTMLElement => doc(w).getElementById(HOST_ID)!;
+const stage = (w: AppWorld): string | null => doc(w).documentElement.getAttribute(STAGE);
+const ours = (w: AppWorld): HTMLElement[] => [...host(w).querySelectorAll<HTMLElement>(`[${ROW}]`)];
+const row = (w: AppWorld, n: number): HTMLElement => ours(w).find((r) => r.getAttribute(ROW) === t(n))!;
+/** The rows of our list by their conversations, with a star on the one the cursor is on. */
+const rows = (w: AppWorld): string => ours(w).map((r) => num(r.getAttribute(ROW)) + (r.classList.contains('btb') ? '*' : '')).join(' ');
+const last = (w: AppWorld): string => rows(w).split(' ').slice(-2).join(' ');
+/** The chips of a row that are to be seen. */
+const chips = (w: AppWorld, n: number): string =>
+  [...row(w, n).querySelectorAll<HTMLElement>('div.ar.as')]
+    .filter((c) => doc(w).defaultView!.getComputedStyle(c).display !== 'none')
+    .map((c) => c.querySelector('.at')!.getAttribute('title'))
+    .join(' ');
+const panelRoot = (w: AppWorld): ShadowRoot => doc(w).getElementById(PANEL_ID)!.shadowRoot!;
+/** The bundle that is lit, with its count, and whether the keys are in the panel. */
+const lit = (w: AppWorld): string =>
+  [...panelRoot(w).querySelectorAll('.bun.on')].map((el) => `${el.getAttribute('data-key')}:${el.querySelector('.c')?.textContent ?? ''}`).join(' ') + (panelRoot(w).querySelector('aside')!.classList.contains('focused') ? ', keys' : '');
+const headRoot = (w: AppWorld): ShadowRoot => host(w).querySelector('.tidings-head')!.shadowRoot!;
+const button = (w: AppWorld, says: string): HTMLElement => headRoot(w).querySelector<HTMLElement>(`button[aria-label="${says}"]`)!;
+/** What the header says and which buttons it has. */
+const header = (w: AppWorld): string =>
+  [headRoot(w).querySelector('h1')!.textContent, headRoot(w).querySelector('.bh-new')?.textContent ?? '', [...headRoot(w).querySelectorAll('button')].map((b) => b.getAttribute('aria-label')).join(', ')].join(' | ');
+/** What the toolbar counts. */
+const count = (w: AppWorld): string | null => {
+  const place = host(w).querySelector<HTMLElement>('.tidings-band .ar5')!;
+  return place.style.visibility === 'hidden' ? null : place.textContent!.trim();
+};
+/** The email Gmail's reader has up. (One that is not in the inbox is opened by its id.) */
+const inReader = (w: AppWorld): string | null => w.gmail.visited ?? w.gmail.opened;
+const reads = (w: AppWorld): string => num(w.app.core.view.open);
+/** The changes Gmail made, in order. */
+const did = (w: AppWorld): string => w.gmail.did.map((d) => `${d.op.type} ${d.ids.map(num).join(' ')}`).join(', ');
+const BUNDLE = 'Work | 2 new | Archive all, Trash all, View all';
+const ALL = 'Work | All mail | Inbox only';
+
+/** The user presses a key. True: Gmail got to hear of it. */
+function key(w: AppWorld, k: string): boolean {
+  const win = doc(w).defaultView!;
+  let heard = false;
+  const hear = (): void => void (heard = true);
+  for (const type of ['keydown', 'keypress', 'keyup']) {
+    doc(w).body.addEventListener(type, hear);
+    doc(w).body.dispatchEvent(new win.KeyboardEvent(type, { key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, bubbles: true, cancelable: true }) as unknown as Event);
+    doc(w).body.removeEventListener(type, hear);
+  }
+  return heard;
+}
+function click(w: AppWorld, el: Element): void {
+  const win = doc(w).defaultView!;
+  for (const type of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 }) as unknown as Event);
+}
+/** The searches Gmail is sent to from now on, by what the address says after "search/". */
+function searches(w: AppWorld): string[] {
+  const seen: string[] = [];
+  const { env } = w.gmail;
+  const { go } = env;
+  env.go = (hash, ...more) => {
+    if (hash.startsWith('search/')) seen.push(decodeURIComponent(hash.slice(7)));
+    go(hash, ...more);
+  };
+  return seen;
+}
+
+/** The pages of a test are let go of only once the event loop has gone round. */
+afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
+
+describe('v with a pinned bundle on screen', () => {
+  it('shows every conversation with its label and v again the bundle, from the list as from the panel, and Gmail hears nothing of the key', () => {
+    const w = up();
+    expect([rows(w), header(w), lit(w), count(w)]).toEqual(['9* 5', BUNDLE, 'label:Work:2', '1–2 of 2']);
+    expect(key(w, 'v')).toBe(false);
+    // At once what is known of it. How many there are nobody has said yet.
+    expect([rows(w), header(w), lit(w), count(w)]).toEqual(['9* 5', ALL, 'label:Work:2', null]);
+    w.sched.advance(3000);
+    expect([rows(w), header(w), lit(w), count(w), stage(w)]).toEqual(['9* 8 6 5 2', ALL, 'label:Work:2', '1–5 of 5', 'list']);
+    key(w, 'v');
+    expect([rows(w), header(w), lit(w), count(w)]).toEqual(['9* 5', BUNDLE, 'label:Work:2', '1–2 of 2']);
+    key(w, 'ArrowLeft');
+    expect(key(w, 'v')).toBe(false);
+    expect([rows(w), header(w), lit(w)]).toEqual(['9 8 6 5 2', ALL, 'label:Work:2, keys']);
+    key(w, 'v');
+    expect([rows(w), lit(w)]).toEqual(['9 5', 'label:Work:2, keys']);
+    w.dispose();
+  });
+
+  it('shows neither the chip "Inbox" on the mail that is in the inbox nor the chip of the label itself, which every row has', () => {
+    const w = up();
+    key(w, 'v');
+    w.sched.advance(3000);
+    expect([9, 8, 6].map((n) => chips(w, n))).toEqual(['', '', 'Plans']);
+    key(w, 'v');
+    expect(chips(w, 9)).toBe('');
+    w.dispose();
+  });
+
+  it('is what the icon at the end of the header does too, which is lit then', () => {
+    const w = up();
+    click(w, button(w, 'View all'));
+    w.sched.advance(3000);
+    expect([rows(w), header(w), button(w, 'Inbox only').classList.contains('on')]).toEqual(['9* 8 6 5 2', ALL, true]);
+    click(w, button(w, 'Inbox only'));
+    expect([rows(w), header(w), button(w, 'View all').classList.contains('on')]).toEqual(['9* 5', BUNDLE, false]);
+    w.dispose();
+  });
+
+  it('is nothing of ours where there is no such list: a bundle that is not pinned, "No label", the whole inbox, with rows ticked, or in an open email', () => {
+    const w = up();
+    for (const [view, name] of [['label:News', 'News'], ['nolabel', 'No label'], [INBOX, 'Inbox']] as const) {
+      w.app.core.show(view, 'list');
+      w.sched.advance(100);
+      key(w, 'v');
+      expect([w.app.core.view.key, header(w).split(' | ')[0], header(w).includes('View all')]).toEqual([view, name, false]);
+    }
+    w.app.core.show('label:Work', 'list');
+    key(w, 'x');
+    key(w, 'v');
+    expect(w.app.core.view.key).toBe('label:Work');
+    key(w, 'x');
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    key(w, 'v');
+    expect([reads(w), w.app.core.view.key]).toEqual(['9', 'label:Work']);
+    w.dispose();
+  });
+
+  it('does nothing with the key turned off, and the icon does it still, with no key named in what it says', () => {
+    const w = up(MAILS, { prefs: { keysOff: ['viewAll'] } });
+    key(w, 'v');
+    expect([w.app.core.view.key, button(w, 'View all').getAttribute('data-tip')]).toEqual(['label:Work', 'View all']);
+    click(w, button(w, 'View all'));
+    expect([header(w), button(w, 'Inbox only').getAttribute('data-tip')]).toEqual([ALL, 'Back to inbox mail']);
+    w.dispose();
+  });
+
+  it('shows the archived mail of a label with none in the inbox, also with nothing else in the inbox. And a label with no mail at all has an empty list', () => {
+    const w = up([old(2), old(1)]);
+    // An empty inbox is Gmail's own view, with the panel beside it.
+    expect(stage(w)).not.toBe('list');
+    key(w, 'v');
+    w.sched.advance(3000);
+    // (Gmail has no count over an empty inbox, and ours is made of its words.)
+    expect([stage(w), rows(w), header(w), count(w)]).toEqual(['list', '2* 1', ALL, null]);
+    key(w, 'v');
+    w.sched.advance(100);
+    expect(stage(w)).not.toBe('list');
+    w.dispose();
+    const none = up([mail(t(1))]);
+    key(none, 'v');
+    none.sched.advance(3000);
+    expect([none.app.core.view.key, rows(none), header(none), count(none)]).toEqual([allView('Work'), '', ALL, null]);
+    none.dispose();
+  });
+
+  it('goes to another bundle from there as from the bundle, and that one is shown as it is', () => {
+    const w = up(MAILS, { settings: { pinned: ['Work', 'News'] } });
+    key(w, 'v');
+    key(w, 'ArrowLeft');
+    key(w, 'ArrowDown');
+    expect([w.app.core.view.key, rows(w), header(w), lit(w)]).toEqual(['label:News', '7', 'News | 1 new | Archive all, Trash all, View all', 'label:News:1, keys']);
+    key(w, 'ArrowUp');
+    expect([w.app.core.view.key, header(w)]).toEqual(['label:Work', BUNDLE]);
+    w.dispose();
+  });
+});
+
+describe('the further pages of a big label', () => {
+  it('come in as the user nears the end of what is there, and none before. The numbers are as Gmail says them', () => {
+    const w = up(many(130), { page: 50 });
+    const seen = searches(w);
+    key(w, 'v');
+    w.sched.advance(4000);
+    expect([ours(w).length, last(w), count(w)]).toEqual([50, '82 81', '1–50 of 130']);
+    w.sched.advance(20_000);
+    expect(seen).toEqual(['label:work']);
+    for (let i = 0; i < 33; i++) key(w, 'j');
+    w.sched.advance(4000);
+    expect(ours(w)).toHaveLength(50);
+    key(w, 'j');
+    w.sched.advance(4000);
+    expect([ours(w).length, last(w), count(w), num(w.app.core.view.cursor)]).toEqual([100, '32 31', '1–100 of 130', '96']);
+    expect(seen).toEqual(['label:work', 'label:work/p2']);
+    for (let i = 0; i < 80; i++) key(w, 'j');
+    w.sched.advance(4000);
+    expect([ours(w).length, last(w), count(w)]).toEqual([130, '2 1', '1–130 of 130']);
+    w.sched.advance(20_000);
+    expect(seen).toHaveLength(3);
+    w.dispose();
+  });
+
+  it('come in with the wheel too, and at once where the window is so high that the end is in sight', () => {
+    const w = up(many(130), { page: 50 });
+    const list = host(w).querySelector<HTMLElement>('.tf')!;
+    const proto = Object.getPrototypeOf(ours(w)[0]) as object;
+    const was = Object.getOwnPropertyDescriptor(proto, 'getBoundingClientRect');
+    // Rows of 40, a list with 10 of them in sight.
+    const box = (height: number): DOMRect => ({ height, width: 500, top: 0, left: 0, right: 500, bottom: height, x: 0, y: 0 }) as DOMRect;
+    let [sight, at] = [400, 0];
+    Object.defineProperty(proto, 'getBoundingClientRect', { configurable: true, value: () => box(40) });
+    Object.defineProperty(list, 'clientHeight', { configurable: true, get: () => sight });
+    Object.defineProperty(list, 'scrollTop', { configurable: true, get: () => at, set: (v: number) => (at = v) });
+    const wheel = (to: number): void => {
+      at = to;
+      list.dispatchEvent(new (doc(w).defaultView!.Event)('scroll') as unknown as Event);
+    };
+    try {
+      key(w, 'v');
+      w.sched.advance(4000);
+      expect(ours(w)).toHaveLength(50);
+      wheel(24 * 40);
+      w.sched.advance(4000);
+      expect(ours(w)).toHaveLength(50);
+      wheel(26 * 40);
+      w.sched.advance(4000);
+      expect(ours(w)).toHaveLength(100);
+      sight = 95 * 40;
+      wheel(0);
+      w.sched.advance(4000);
+      expect(ours(w)).toHaveLength(130);
+    } finally {
+      if (was) Object.defineProperty(proto, 'getBoundingClientRect', was);
+      else Reflect.deleteProperty(proto, 'getBoundingClientRect');
+      w.dispose();
+    }
+  });
+
+  it('are counted as Gmail counts them where it says "many"', () => {
+    const w = up(many(130), { page: 50, quirks: { many: 1 } });
+    key(w, 'v');
+    w.sched.advance(4000);
+    expect(count(w)).toBe('1–50 of many');
+    w.dispose();
+  });
+});
+
+describe('while all mail of a bundle is on screen', () => {
+  it.each([false, true])('an archived email opens from it and closes back to it, and j reads on in it (split layout: %s)', (split) => {
+    const w = up(MAILS, { split });
+    key(w, 'v');
+    w.sched.advance(3000);
+    key(w, 'j');
+    key(w, 'Enter');
+    w.sched.advance(5000);
+    expect([reads(w), num(inReader(w)), stage(w)]).toEqual(['8', '8', split ? 'read-split' : 'read']);
+    key(w, 'j');
+    w.sched.advance(5000);
+    expect([reads(w), num(inReader(w))]).toEqual(['6', '6']);
+    key(w, 'u');
+    w.sched.advance(5000);
+    expect([reads(w), rows(w), header(w)]).toEqual(['none', '9 8 6* 5 2', ALL]);
+    w.dispose();
+  });
+
+  it('e takes a row out of the inbox and leaves it there, d takes it away, z has each back', () => {
+    const w = up();
+    key(w, 'v');
+    w.sched.advance(3000);
+    key(w, 'e');
+    w.sched.advance(5000);
+    expect([did(w), rows(w).replace('*', ''), chips(w, 9), lit(w), count(w)]).toEqual(['archive 9', '9 8 6 5 2', '', 'label:Work:1', '1–5 of 5']);
+    key(w, 'z');
+    w.sched.advance(5000);
+    expect([chips(w, 9), lit(w), w.gmail.box.get(t(9))!.inbox]).toEqual(['', 'label:Work:2', true]);
+    click(w, row(w, 8).querySelector('[role="checkbox"]')!);
+    key(w, 'd');
+    w.sched.advance(5000);
+    expect([w.gmail.box.get(t(8))!.trash, rows(w).replace('*', ''), count(w)]).toEqual([true, '9 6 5 2', '1–4 of 4']);
+    key(w, 'z');
+    w.sched.advance(5000);
+    expect([w.gmail.box.get(t(8))!.trash, rows(w).replace('*', ''), count(w)]).toEqual([false, '9 8 6 5 2', '1–5 of 5']);
+    w.dispose();
+  });
+
+  it('Refresh reads it afresh: what got the label meanwhile is there, and what lost it is gone', () => {
+    const w = up();
+    key(w, 'v');
+    w.sched.advance(3000);
+    w.gmail.elsewhere(t(6), { type: 'label', label: 'Work', on: false });
+    w.gmail.elsewhere(t(4), { type: 'label', label: 'Work', on: true });
+    w.sched.advance(3000);
+    expect(rows(w)).toBe('9* 8 6 5 2');
+    click(w, host(w).querySelector(`[${PART}="refresh"]`)!);
+    w.sched.advance(8000);
+    expect([rows(w), count(w)]).toEqual(['9* 8 5 4 2', '1–5 of 5']);
+    w.dispose();
+  });
+
+  it('a search that Gmail does not answer is made again after a while, and not for ever', () => {
+    const w = up();
+    w.gmail.quirks.stalls = 1;
+    const seen = searches(w);
+    key(w, 'v');
+    for (let i = 0; i < 400 && !w.app.core.allFailed; i++) w.sched.advance(100);
+    expect([w.app.core.allFailed, seen.length, rows(w), header(w)]).toEqual([true, 1, '9* 5', ALL]);
+    w.sched.advance(AGAIN_MS + 500);
+    expect(seen).toHaveLength(2);
+    // (The inbox is not looked at every two minutes meanwhile, and nothing is asked for with it.)
+    w.shown = false;
+    w.sched.advance(600_000);
+    expect(seen).toHaveLength(4);
+    w.gmail.quirks.stalls = 0;
+    // Gone to anew, it is asked for anew.
+    key(w, 'v');
+    key(w, 'v');
+    w.sched.advance(4000);
+    expect(rows(w)).toBe('9* 8 6 5 2');
+    w.dispose();
+  });
+
+  it('Gmail ends up on its inbox again behind it, whenever the user leaves', () => {
+    const w = up();
+    key(w, 'v');
+    w.sched.advance(500);
+    key(w, 'v');
+    w.sched.advance(6000);
+    expect([w.gmail.address, rows(w)]).toEqual(['inbox', '9* 5']);
+    key(w, 'v');
+    w.sched.advance(6000);
+    expect(w.gmail.address).toBe('inbox');
+    w.dispose();
+  });
+});

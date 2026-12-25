@@ -39,11 +39,12 @@
  *   The header above our list names the bundle on screen.
  * - A change the core gives up is on screen as our notice from that
  *   moment, in the words for it, until its time is over, a later one takes
- *   its place or a later notice of Gmail's own comes; then it is gone. It
+ *   its place or a later notice of Gmail's own comes; then it is gone. So is
+ *   what Gmail did not do of what was asked of it by a button of ours. It
  *   never shows when nothing was given up, stands right after Gmail's own
  *   and is never read as Gmail's (noticeRules).
  */
-import { HOME, INBOX, type Facts, type ThreadId } from '../core/types';
+import { allOf, bundleOf, HOME, INBOX, type Facts, type ThreadId } from '../core/types';
 import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { notice, OUR_NOTICE, undoLink } from '../engine/dom';
 import { LOOK_MS } from '../engine/gmailPort';
@@ -52,6 +53,7 @@ import { ROW } from '../screen/list';
 import { NOTICE_MS, wordsFor } from '../screen/notice';
 import { freshOf } from '../widgets/header';
 import { countOf, KEY } from '../widgets/panel';
+import { keptBy } from './changed';
 import type { PageWorld } from './world';
 
 const stageOf = (w: PageWorld): string | null => w.gmail.doc.documentElement.getAttribute(STAGE);
@@ -113,7 +115,7 @@ function besideOf(w: PageWorld): Beside {
 
 /** What our notice has to say, followed here from the core's own commands and from Gmail's page. */
 interface Due {
-  /** The words for the last change that was given up, and when that was. None yet: nothing was. */
+  /** The words for the last change that was given up (or the last thing asked of Gmail itself that came to nothing), and when that was. None yet: nothing was. */
   words: string | null;
   at: number;
   /** When Gmail showed a notice of its own after that. */
@@ -139,27 +141,40 @@ function dueOf(w: PageWorld): Due {
       }
       if (c.state !== 'failed' && c.state !== 'done' && c.state !== 'cancelled') continue;
       over.add(id);
-      // (One the user took back meanwhile is nothing to tell.)
+      // (One the user took back meanwhile, or may have, is nothing to tell.)
       // (Given up for a part of its conversations, it is that part the user hears of.)
       const rest = c.state === 'failed' ? c.ids : (c.missed ?? []);
       // (Nothing is said of what the user did with Gmail itself: they see that there. A z only Gmail's own Undo could carry out may name no mail.)
-      if ((rest.length || c.state === 'failed') && c.undoneBy === undefined && !c.mends && c.hand === undefined) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, fresh: true });
+      if ((rest.length || c.state === 'failed') && c.undoneBy === undefined && !c.perhaps && !c.mends && c.hand === undefined) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, fresh: true });
     }
   });
+  // What the user asked Gmail itself for with a button or a key of ours, and Gmail did not do, is said there as well.
+  const say = w.engine.onWords;
+  w.engine.onWords = (words) => {
+    Object.assign(due, { words, at: w.sched.now, gmails: null, fresh: true });
+    say?.(words);
+  };
   dues.set(w, due);
   return due;
 }
+
+/** The notices on the page: ours, all there are, what the first of them says, and whether whoever reads Gmail's takes ours for it; and Gmail's own. */
+const noticesOn = keptBy((doc) => {
+  const all = [...doc.querySelectorAll<HTMLElement>(`[${OUR_NOTICE}]`)];
+  const ours = all[0] ?? null;
+  const mistaken = !!ours && (notice(doc) === ours || (!!undoLink(doc) && ours.contains(undoLink(doc))));
+  return { all, ours, said: ours?.textContent ?? null, mistaken, gmails: [...doc.querySelectorAll<HTMLElement>('div.b8.UC')].find((el) => !all.includes(el))! };
+}, `.b8, [${OUR_NOTICE}]`);
+/** Our rows are the narrow ones, that stand beside something. */
+const narrowOn = keptBy((doc) => !!doc.getElementById(HOST_ID)?.querySelector('.ae4.Zs'));
 
 /** Our notice, at every single moment. */
 function noticeRules(w: PageWorld, fail: (text: string) => never): void {
   const { doc } = w.gmail;
   const { now } = w.sched;
   const due = dueOf(w);
-  const all = [...doc.querySelectorAll<HTMLElement>(`[${OUR_NOTICE}]`)];
-  const ours = all[0] ?? null;
-  const said = ours?.textContent ?? null;
-  // Gmail's own. (Counted by the page: one that Refresh took away in the very moment it came was a later one too.)
-  const gmails = [...doc.querySelectorAll<HTMLElement>('div.b8.UC')].find((el) => !all.includes(el))!;
+  const { all, ours, said, mistaken, gmails } = noticesOn(doc);
+  // (Gmail's are counted by the page: one that Refresh took away in the very moment it came was a later one too.)
   const came = w.gmail.noticesShown !== due.shown;
   due.shown = w.gmail.noticesShown;
   if (came && due.words !== null && due.gmails === null) due.gmails = now;
@@ -174,14 +189,14 @@ function noticeRules(w: PageWorld, fail: (text: string) => never): void {
     if (now - due.at >= NOTICE_MS) fail(`our notice is still up ${now - due.at}ms after "${said}" was given up`);
     if (due.gmails !== null && !both && now - due.gmails > LOOK_MS) fail(`our notice is still up ${now - due.gmails}ms after Gmail showed a later one`);
     if (ours.previousElementSibling !== gmails) fail("our notice does not stand right after Gmail's own");
-    if (notice(doc) === ours || (undoLink(doc) && ours.contains(undoLink(doc)))) fail("our notice is read as Gmail's own");
+    if (mistaken) fail("our notice is read as Gmail's own");
   } else if (due.words !== null && now - due.at < NOTICE_MS && due.gmails === null) {
     fail(`"${due.words}" was given up ${fresh ? 'at this moment' : `${now - due.at}ms ago`}, and no notice says so`);
   }
 }
 
 /** There is something for our list to show: mail in the inbox, or on Home, where that is on screen. */
-const something = ({ core }: PageWorld): boolean => core.rows(INBOX).length > 0 || (core.view.key === HOME && (core.waiting || core.rows().length > 0));
+const something = ({ core }: PageWorld): boolean => core.rows(INBOX).length > 0 || (core.view.key === HOME && (core.waiting || core.rows().length > 0)) || (allOf(core.view.key) !== null && core.rows().length > 0);
 /** There is nothing for it to show: Gmail's own empty list stands in its place, and the screen is ours all the same. */
 const bare = (w: PageWorld): boolean => stageOf(w) === 'native' && !w.engine.broken && w.engine.atHome() && !!w.engine.homeView() && w.engine.showing() === null && !something(w);
 
@@ -231,7 +246,7 @@ export function screenSight(w: PageWorld): void {
   if (stage === 'list' && gmail.split && !w.prefs.hideEmptyPane) fail('our list has the whole width, and the user keeps the empty pane beside it');
   if (stood.wide) fail('our list was given the whole width between two emails: it stood beside the one before, and the next was still to come');
   if (beside || stage === 'list') {
-    const narrow = !!gmail.doc.getElementById(HOST_ID)?.querySelector('.ae4.Zs');
+    const narrow = narrowOn(gmail.doc);
     if (narrow !== beside) fail(`our rows are ${narrow ? 'narrow' : 'on one line'}`);
   }
   // The panel of bundles.
@@ -246,7 +261,7 @@ export function screenSight(w: PageWorld): void {
 }
 
 /** The chips a row of ours should have, first to last, by their titles. */
-const chipsDue = (w: PageWorld, f: Facts): string[] => [...(w.core.view.key === HOME && f.inbox ? ['Inbox'] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))];
+const chipsDue = (w: PageWorld, f: Facts): string[] => [...((w.core.view.key === HOME || allOf(w.core.view.key) !== null) && f.inbox ? ['Inbox'] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))];
 const chipsOf = (row: HTMLElement): string[] => [...row.querySelectorAll('.at')].map((c) => c.getAttribute('title') ?? '?');
 
 /** What the panel and the header say, against the core. */
@@ -270,7 +285,7 @@ function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   if (drawn !== entries.map((b) => b.key).join(' ')) fail(`the panel has [${drawn}], and the core's entries are [${entries.map((b) => b.key).join(' ')}]`);
   rows.forEach((r, i) => {
     const b = entries[i]!;
-    const on = (ours || keys || bare(w)) && b.key === v.key;
+    const on = (ours || keys || bare(w)) && b.key === bundleOf(v.key);
     if (r.classList.contains('on') !== on) fail(`${b.key} is ${on ? '' : 'not '}on screen, and its row in the panel shows otherwise`);
     if (r.classList.contains('cur') !== (on && keys)) fail(`${b.key} ${on && keys ? 'has' : 'has not'} the keys, and its row in the panel shows otherwise`);
     if (rail) return;
@@ -286,7 +301,8 @@ function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   const title = head?.querySelector('h1')?.textContent;
   if (title !== b.name) fail(`the header says "${title}", and the bundle on screen is ${v.key}`);
   const fresh = head?.querySelector('.bh-new')?.textContent ?? '';
-  if (fresh !== freshOf(b)) fail(`the header says "${fresh}" of what is new, and should say "${freshOf(b)}"`);
+  const says = allOf(v.key) !== null ? 'All mail' : freshOf(b);
+  if (fresh !== says) fail(`the header says "${fresh}" of what is new, and should say "${says}"`);
 }
 
 /** The rules that hold whenever the user has done something or some time has passed: what is in sight, and what our list says. */
@@ -336,7 +352,7 @@ export function screenAtRest(w: PageWorld): void {
     const id = r.getAttribute(ROW)!;
     const f = gmail.box.get(id);
     // (Home has mail that is not in the inbox too. How that is only a search tells, and the engine cannot make one yet.)
-    if (core.view.key === HOME && !f?.inbox) continue;
+    if ((core.view.key === HOME || allOf(core.view.key) !== null) && !f?.inbox) continue;
     if (!f) return fail(`${id} is in our list and not in Gmail's mailbox`);
     const subject = r.querySelector('.bog')?.textContent;
     if (subject !== f.subject) fail(`${id} says "${subject}", and Gmail "${f.subject}"`);

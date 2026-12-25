@@ -399,7 +399,7 @@ export class Commands {
       return;
     }
     // (What the user did by their own hand is not done over from here.)
-    if (c.tries < (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined && c.hand === undefined) {
+    if (c.tries < (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined && !c.perhaps && c.hand === undefined) {
       c.told = false;
       c.later = [];
       c.state = 'queued';
@@ -407,7 +407,7 @@ export class Commands {
       return;
     }
     // Nothing to say of what the user took back, or never asked for, or made with Gmail itself and saw there.
-    const say = c.undoneBy === undefined && !c.mends && c.hand === undefined;
+    const say = c.undoneBy === undefined && !c.perhaps && !c.mends && c.hand === undefined;
     if (rest.length === c.ids.length) {
       c.state = 'failed';
       if (say) this.failures.push(c);

@@ -33,7 +33,8 @@
  * - At the right stand Gmail's count and the buttons it has there, the one
  *   for the split layout among them. That one is Gmail's to work: a press on
  *   ours is a press on Gmail's (`asGmail`). The count says how many rows our
- *   list has, all on one page. While an email is read beside the list
+ *   list has, all on one page. (In "View all" of a bundle more of them come in
+ *   as the user goes down, and it says of how many, as Gmail does.) While an email is read beside the list
  *   nothing stands there, and it fades in again afterwards, as in the
  *   structure in use (lib/gmail-dom/readTop.ts). (There it also fades out,
  *   where it was. Here it goes at once: the list is narrow by then, and it
@@ -64,6 +65,8 @@ export interface BarLook {
   ticks: 'none' | 'some' | 'all';
   /** How many rows the count at the right speaks of. Null: there is no count, and its room stays. */
   count: number | null;
+  /** How many there are in all, or Gmail's word for it where it does not count, when our list is a part of them. Left out: it has them all. */
+  of?: number | string;
   /** The list is being read afresh: the sign of that stands in the place of the icon of Refresh. */
   busy: boolean;
 }
@@ -363,14 +366,14 @@ export class Bar {
     this.look = look;
     if (!this.of) return;
     const parts = [...look.parts].join(' ');
-    const say = `${parts}|${look.ticks}|${look.count}|${look.busy}`;
+    const say = `${parts}|${look.ticks}|${look.count}|${look.of}|${look.busy}`;
     if (say === this.said && !this.mute) return;
     this.said = say;
     for (const [part, all] of this.buttons) if (part !== 'pager') for (const b of all) hide(b, !look.parts.has(part));
     this.groups();
     this.el.toggleAttribute('data-tidings-busy', look.busy);
     this.tick(look.ticks);
-    this.number(look.count);
+    this.number(look.count, look.of);
     this.fit();
   }
 
@@ -394,7 +397,7 @@ export class Bar {
     return this.buttons.get('select')?.[0]?.querySelector<HTMLElement>('[role="checkbox"]') ?? null;
   }
 
-  private number(n: number | null): void {
+  private number(n: number | null, of: number | string | undefined): void {
     const place = this.el.querySelector<HTMLElement>('.ar5');
     if (!place) return;
     if (n && this.of && !place.querySelector('.ts')) this.count(toolbarOf(this.of)!);
@@ -402,8 +405,8 @@ export class Bar {
     this.mute = !!n && says.length !== 3;
     place.style.visibility = n && !this.mute ? '' : 'hidden';
     if (!n || this.mute) return;
-    const text = n.toLocaleString(this.el.ownerDocument.documentElement.lang || undefined);
-    ['1', text, text].forEach((t, i) => (says[i]!.textContent = t.replace(/^1$/, i ? text : '1')));
+    const text = (n: number): string => n.toLocaleString(this.el.ownerDocument.documentElement.lang || undefined);
+    ['1', text(n), typeof of === 'string' ? of : text(of ?? n)].forEach((t, i) => (says[i]!.textContent = t));
   }
 
   /** Where the middle of the icon of Refresh stands in the band, px. None: it is not on show. */
@@ -482,6 +485,11 @@ export class Bar {
     const b = (at as Element | null)?.closest?.<HTMLElement>(`[${PART}]`);
     if (!b || !this.el.contains(b) || b.getAttribute('aria-disabled') === 'true') return null;
     return { part: b.getAttribute(PART) as BarPart, at: b, box: !!(at as Element).closest('[role="checkbox"]') };
+  }
+
+  /** Our button for this, where it stands in the band and can be pressed. */
+  buttonOf(part: BarPart): HTMLElement | null {
+    return [...this.el.querySelectorAll<HTMLElement>(`[${PART}="${part}"]`)].find((b) => !b.hidden && this.hit(b)) ?? null;
   }
 
   /** A press on ours is a press on Gmail's own button of the same place: for what is Gmail's alone to do. */

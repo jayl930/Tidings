@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GROUPING } from '../core/bundles';
 import type { Facts } from '../core/types';
-import { queryPred } from '../home/query';
+import { queryPred, type RowFacts } from '../home/query';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { NO_QUIRKS, type Quirks } from './page';
@@ -87,7 +87,7 @@ describe('what the words of a search find', () => {
           if (!row) continue;
           told++;
           const now = finds(q);
-          expect(mails.filter(now).map((f) => f.id), q).toEqual(mails.filter((f) => row({ ...f, star: f.star ?? null })).map((f) => f.id));
+          expect(mails.filter(now).map((f) => f.id), q).toEqual(mails.filter((f) => row({ ...f, star: f.star ?? null } as RowFacts)).map((f) => f.id));
         }
       }
     }

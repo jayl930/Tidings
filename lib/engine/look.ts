@@ -32,6 +32,7 @@ import { CARDED, cardsCss } from './cards';
 import { HOST_ID, THEME } from './column';
 import { GROWS, NEAR, ROW_INNER, SIZED } from './copy';
 import { cursorGlideCss } from './cursorGlide';
+import { inboxName } from './dom';
 
 const STYLE_ID = 'tidings-look';
 const CHIP_ID = 'tidings-look-chip';
@@ -72,6 +73,7 @@ ${L} tr.zE td.yX::before {
   border-radius: 50%; background: currentColor;
 }
 ${L} tr.zA .y2 { color: var(--tidings-row-faint) !important; }
+${chipCss('Inbox')}
 ${L} tr.zA .brd { display: none !important; }
 /* Gmail marks the words of a search in the rows it finds: nobody here has searched. */
 ${L} tr.zA span.il { background: none !important; color: inherit !important; font-weight: inherit !important; }
@@ -96,14 +98,20 @@ export function installLook(doc: Document): void {
 export const quoted = (text: string): string => `"${text.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
 
 /** The rule that takes the chip of `label` off every row of ours. */
-export const chipCss = (label: string | null): string => (label === null ? '' : `${L} tr.zA div.ar.as:has(> .at[title=${quoted(label)}]) { display: none !important; }`);
+export function chipCss(label: string | null): string {
+  return label === null ? '' : `${L} tr.zA div.ar.as:has(> .at[title=${quoted(label)}]) { display: none !important; }`;
+}
 
 /**
  * The bundle on screen is that of `label`: its own chip says nothing on
- * its rows, and is not shown there. None: every chip shows.
+ * its rows, and is not shown there. None: every label shows. Gmail's chip
+ * "Inbox", which it writes on the rows of a search, never does (as in the
+ * structure in use): in English that stands in the fixed rules above, in the
+ * page's language here.
  */
 export function hideChip(doc: Document, label: string | null): void {
-  const css = chipCss(label);
+  const inbox = inboxName(doc);
+  const css = [chipCss(label), chipCss(inbox === 'Inbox' ? null : inbox)].filter(Boolean).join('\n');
   let st = doc.getElementById(CHIP_ID);
   if (!st) {
     if (!css) return;

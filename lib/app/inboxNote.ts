@@ -60,7 +60,7 @@ export class InboxNote {
     if (this.account === null || this.core.resorting) return;
     const rows = this.core.rows(INBOX).map((id) => {
       const { unread, important, senders, labels, labelColors, subject } = this.core.facts(id)!;
-      return { id: '#' + id, unread, important, senders, labels, labelColors, subject };
+      return { id: '#' + id, unread, important: important === true, senders, labels, labelColors, subject };
     });
     const said = JSON.stringify(rows);
     if (said === this.said) return;

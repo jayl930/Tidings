@@ -4,7 +4,7 @@
  * the core and its runner, and no screen.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { INBOX, labelView, type Facts, type Op, type ThreadId } from '../core/types';
+import { HOME, INBOX, labelView, type Facts, type Op, type ThreadId } from '../core/types';
 import { menuItem, readersButton } from '../fakepage/hands';
 import type { TestPage } from '../fakepage/testPage';
 import { pageStarted, type PageWorld, type PageWorldOptions } from '../fakepage/world';
@@ -309,6 +309,26 @@ describe('what no key of ours does', () => {
   });
 });
 
+describe('on Home, where the reading goes on', () => {
+  it("Mute, and Gmail leaves the email for it: that is up again at once. Gmail's Back right then ends the reading", () => {
+    for (const seed of SEEDS) {
+      world({ seed }, five().map((f) => ({ ...f, starred: true, important: true, unread: true })));
+      w.core.show(HOME, 'list');
+      read(4);
+      byKey(w.gmail, 'm');
+      until(() => w.gmail.opened === null);
+      until(() => w.gmail.opened === t(4));
+      expect(w.core.view.open, `seed ${seed}`).toBe(t(4));
+      press('19');
+      until(() => w.gmail.opened === null);
+      w.sched.advance(400);
+      expect([w.core.view.open, w.gmail.opened], `seed ${seed}`).toEqual([null, null]);
+      w.dispose();
+    }
+    world();
+  });
+});
+
 describe('at the email itself', () => {
   it.each<[string, () => void]>([
     ["Gmail's Back button", () => press('19')],
@@ -488,6 +508,39 @@ describe("the user takes it back with Gmail's own Undo", () => {
       expect([ours(), gmails(), w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual(['5 4 3 2 1', '5 4 3 2 1', ['A', 'B'], '']);
       w.dispose();
     }
+  });
+  it.each([
+    ['Mute, and Gmail does it: the mail is back', true, 'A,B'],
+    ['Mute, and Gmail does nothing, for its keys are off: the label is off again', false, 'A'],
+  ] as [string, boolean, string][])('told a label of ours, and before it says a word the user presses %s, and nothing is told Gmail once more', (_name, keys, labels) => {
+    let near = 0;
+    for (const seed of [...SEEDS, ...SEEDS.map((s) => s + 100)]) {
+      world({ seed });
+      w.gmail.labels = ['B'];
+      w.gmail.keys = keys;
+      w.core.goes = () => 'list';
+      read(4);
+      w.core.act({ type: 'label', label: 'B', on: true });
+      until(() => w.said.some((ev) => ev.type === 'told'));
+      if (undoUp()) {
+        w.dispose();
+        continue;
+      }
+      near++;
+      byKey(w.gmail, 'm');
+      w.sched.advance(2500);
+      click();
+      w.sched.advance(1);
+      // (Which of the two it was for, Gmail has yet to show.)
+      expect(w.core.facts(t(4))!.labels.join(), `seed ${seed}`).toBe('A,B');
+      w.core.close();
+      w.sched.advance(15000);
+      expect([gmails(), w.gmail.box.get(t(4))!.labels.join()], `seed ${seed}`).toEqual(['5 4 3 2 1', labels]);
+      expect([ours(), w.core.facts(t(4))!.labels.join(), failed()], `seed ${seed}`).toEqual(['5 4 3 2 1', labels, '']);
+      expect(asked(), `seed ${seed}`).toEqual(['act label 4']);
+      w.dispose();
+    }
+    expect(near).toBeGreaterThan(5);
   });
   it.each([
     ['a change of ours, with a click on it', () => void w.core.act(ARCHIVE, 'list'), click],

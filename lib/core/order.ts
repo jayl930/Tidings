@@ -9,42 +9,60 @@
 import type { ThreadId } from './types';
 
 /**
+ * Those of `list` that did not move: `at` says where each stood. Mail moves by
+ * a new reply, and that takes it up, never down. So one that is above another
+ * now and stood below it before has moved, and the other has not. (As many as
+ * possible that kept their order among each other is not the same: two that
+ * went up one after the other would outnumber the one row that stayed.)
+ */
+function stayed(list: readonly ThreadId[], at: ReadonlyMap<ThreadId, number>): Set<ThreadId> {
+  const out = new Set<ThreadId>();
+  let highest = Infinity;
+  for (const id of list.slice().reverse()) {
+    const place = at.get(id);
+    if (place === undefined || place > highest) continue;
+    highest = place;
+    out.add(id);
+  }
+  return out;
+}
+
+/**
  * `known` with what a list just showed (`seen`, in Gmail's order) fitted in:
- * - conversations in both take the places those conversations had, in the
- *   order just seen (a conversation with a new reply moves up);
- * - a new one goes just before the next one after it in `seen`, or right
- *   after the last one before it when nothing follows;
- * - the rest stay where they are.
+ * - conversations that did not move stay where they are, and so does all that
+ *   is not in `seen`;
+ * - one that moved, like one that is new, goes just before the next one after
+ *   it in `seen` that did not, or right after the last one before it when
+ *   nothing follows.
+ *
+ * So only the mail that moved moves. (Were the places of all of them filled
+ * anew in the order just seen, a reply to mail of a later page would push the
+ * last row of the first page down to where that mail was, until the next page
+ * is read: rows nobody touched, out of their order.)
  */
 export function mergeOrder(known: readonly ThreadId[], seen: readonly ThreadId[]): ThreadId[] {
   const list = [...new Set(seen)];
-  const inList = new Set(list);
-  const inKnown = new Set(known);
-  const old = list.filter((id) => inKnown.has(id));
+  const at = new Map(known.map((id, i) => [id, i]));
+  const stays = stayed(list, at);
 
-  // The places of the conversations both have, refilled in the order just seen.
-  const out = known.slice();
-  let k = 0;
-  for (let i = 0; i < out.length; i++) if (inList.has(out[i]!)) out[i] = old[k++]!;
-
-  // New ones, each run kept together before the known one that follows it.
+  // Those that moved and those that are new, each run kept together before the one that follows it.
   const before = new Map<ThreadId, ThreadId[]>();
   let run: ThreadId[] = [];
+  let last: ThreadId | undefined;
   for (const id of list) {
-    if (!inKnown.has(id)) run.push(id);
-    else if (run.length) {
-      before.set(id, run);
-      run = [];
+    if (!stays.has(id)) {
+      run.push(id);
+      continue;
     }
+    before.set(id, run);
+    run = [];
+    last = id;
   }
-  if (!before.size && !run.length) return out;
-
-  const last = old[old.length - 1];
+  const inList = new Set(list);
   const merged: ThreadId[] = [];
-  for (const id of out) {
-    const news = before.get(id);
-    if (news) merged.push(...news);
-    merged.push(id);
+  for (const id of known) {
+    if (inList.has(id) && !stays.has(id)) continue;
+    merged.push(...(before.get(id) ?? []), id);
     if (id === last) merged.push(...run);
   }
   if (last === undefined) merged.push(...run);

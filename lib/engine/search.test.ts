@@ -73,9 +73,9 @@ function scene(mails: readonly Facts[], o: Options = {}) {
       engine.open(t(n));
     },
     read: () => engine.read(INBOX, ++stamp),
-    search(words: string) {
+    search(words: string, page?: number) {
       const list = searchOf(words);
-      engine.read(list, ++stamp);
+      engine.read(list, ++stamp, page);
       return { list, stamp };
     },
     /** Time passes until a read is answered. */
@@ -440,6 +440,67 @@ describe("a search of Gmail's, behind our list", () => {
   });
 });
 
+describe('a page of a search that was asked for', () => {
+  const many = Array.from({ length: 12 }, (_, i) => old(30 - i));
+  const page = (s: ReturnType<typeof scene>): unknown => {
+    const ev = s.said.at(-1)!;
+    return ev.type === 'rows' && [nums(ev.rows), ev.complete, ev.page];
+  };
+
+  it('is read straight from the inbox, with Gmail\'s numbers over it, and Gmail is back on its inbox', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const s = scene([...box(3), ...many], { page: 5, seed });
+      s.readAll();
+      for (const [n, rows, to] of [[1, '30 29 28 27 26', 5], [3, '20 19', 12], [2, '25 24 23 22 21', 10]] as const) {
+        s.search(STARRED, n);
+        s.until(() => s.gmail.address !== 'inbox');
+        expect(s.gmail.address).toBe('search/is%3Astarred+-in%3Ainbox' + (n > 1 ? `/p${n}` : ''));
+        s.answer();
+        expect(page(s), `seed ${seed}, page ${n}`).toEqual([rows, false, { n, to, total: 12, says: '12' }]);
+        s.sched.drain();
+        expect([s.gmail.onShow, s.gmail.address, s.gmail.history.length]).toEqual(['home', 'inbox', 2]);
+      }
+      s.end();
+    }
+  });
+
+  it('says so where Gmail does not count, where there is no such page, and where nothing is found at all', () => {
+    const s = scene([...box(3), ...many], { page: 5, quirks: { many: 1 } });
+    s.readAll();
+    s.search(STARRED, 1);
+    s.answer();
+    expect(page(s)).toEqual(['30 29 28 27 26', false, { n: 1, to: 5, total: null, says: 'many' }]);
+    s.search(STARRED, 4);
+    s.answer();
+    expect(page(s)).toEqual(['', true, { n: 4, to: 0, total: null, says: '' }]);
+    s.search('label:none', 1);
+    s.answer();
+    expect(page(s)).toEqual(['', true, { n: 1, to: 0, total: 0, says: '' }]);
+    s.end();
+  });
+
+  it('that shows the first one in its place is none: it is not waited for, nor taken for what it is not', () => {
+    const s = scene([...box(3), ...many], { page: 5 });
+    s.readAll();
+    s.gmail.pageless = true;
+    s.search(STARRED, 2);
+    expect(s.answer()).toBeLessThan(SEARCH_MS / 2);
+    expect(page(s)).toEqual(['', true, { n: 2, to: 0, total: null, says: '' }]);
+    s.end();
+  });
+
+  it('is not made while the user is about to open an email: that comes up as fast as from the list, and nothing was found', () => {
+    const s = scene([...box(3), ...many], { page: 5 });
+    s.readAll();
+    s.search(STARRED, 2);
+    s.sched.advance(300);
+    s.engine.hurry();
+    expect(s.answer()).toBeLessThan(50);
+    expect(page(s)).toEqual(['', false, undefined]);
+    s.end();
+  });
+});
+
 describe('the rows a search found', () => {
   /** What Gmail's own row says that the screen would copy now. */
   const says = (s: ReturnType<typeof scene>, n: number): string | null => s.engine.row(t(n))?.querySelector('.bog')?.textContent ?? null;
@@ -522,6 +583,25 @@ describe('the rows a search found', () => {
     expect(kept()).toBe(KEPT_FOUND);
     // The last ones found are the last to go.
     expect(many.slice(-30).every((f) => s.engine.row(f.id))).toBe(true);
+    s.end();
+  });
+
+  it('stay as long as they may be on the screen: every page of the one search, and what the other one found last', () => {
+    const many = Array.from({ length: KEPT_FOUND + 100 }, (_, i) => old(1000 + i, { labels: i < 5 ? ['Few'] : i < 25 ? ['Some'] : ['All'] }));
+    const s = scene([...box(1), ...many], { page: 50 });
+    s.readAll();
+    const kept = (from: number, to: number): boolean => many.slice(from, to).every((f) => s.engine.row(f.id));
+    const page = (words: string, n: number): void => {
+      s.search(words, n);
+      s.answer();
+      s.sched.drain();
+    };
+    find(s, 'label:few');
+    for (let n = 1; n <= 6; n++) page('label:all', n);
+    expect([kept(0, 5), kept(25, many.length)]).toEqual([true, true]);
+    // Another label's pages: those of the first one are no more than any others now.
+    page('label:some', 1);
+    expect([kept(0, 25), kept(25, many.length), many.filter((f) => s.engine.row(f.id)).length]).toEqual([true, false, 25 + KEPT_FOUND]);
     s.end();
   });
 });

@@ -268,9 +268,9 @@ export class FakeGmail implements Port, Truth {
     });
   }
 
-  read(list: ListKey, stamp: number): void {
+  read(list: ListKey, stamp: number, page?: number): void {
     this.begin();
-    if (isSearch(list)) return this.search(list, stamp);
+    if (isSearch(list)) return this.search(list, stamp, page);
     if (list !== INBOX) return this.lookAt(list, stamp);
     this.retry++;
     // The inbox is gone through page by page.
@@ -321,17 +321,21 @@ export class FakeGmail implements Port, Truth {
     return this.query(list).slice(0, this.pageSize || FOUND);
   }
 
-  /** A search is made, and its first page read. Now and then it does not come through (never twice in a row, as with a look by id), and hurried it comes to nothing. */
-  private search(list: ListKey, stamp: number): void {
+  /** A search is made, and its first page read, or the one that was asked for. Now and then it does not come through (never twice in a row, as with a look by id), and hurried it comes to nothing. */
+  private search(list: ListKey, stamp: number, n?: number): void {
     const none = (): void => this.emit({ type: 'rows', list, stamp, rows: [], complete: false, asked: true });
     const whole = (): void => {
       if (this.opened !== null) this.leave(false);
       const lost = this.missed !== list && this.chance(this.habits.refused);
       this.missed = lost ? list : null;
       if (lost) return none();
-      const rows = this.finds(list);
+      const all = this.query(list);
+      const size = this.pageSize || FOUND;
+      const from = ((n ?? 1) - 1) * size;
+      const rows = all.slice(from, from + size);
       this.known(rows, false);
-      this.emit({ type: 'rows', list, stamp, rows, complete: rows.length === this.query(list).length, asked: true });
+      const page = n === undefined ? {} : { page: { n, to: rows.length && from + rows.length, total: all.length, says: String(all.length) } };
+      this.emit({ type: 'rows', list, stamp, rows, complete: !rows.length || rows.length === all.length, asked: true, ...page });
     };
     this.reading(this.between(1200, 2300), whole, none);
   }
@@ -446,7 +450,7 @@ export class FakeGmail implements Port, Truth {
     // Mail in Trash is in no search that does not ask for it.
     const test = testOf(list.slice(SEARCH.length), byText);
     if (!test) throw new Error(`the model of Gmail cannot search for ${list}`);
-    return all.filter((f) => !f.trash && test(f));
+    return all.filter((f) => !f.trash && test(f) === true);
   }
 
   /**

@@ -9,9 +9,10 @@
  *   keys in the panel of bundles no row is marked: the mark is where the
  *   keys are (as in the structure in use).
  * - In a label's bundle the rows do not show that label's own chip: every
- *   row there has it. On Home, where mail that is in the inbox stands beside
- *   mail that is not, a row says which it is: Gmail's own chip "Inbox", as
- *   on the rows of a search.
+ *   row there has it. On Home and in "View all", where mail that is in the
+ *   inbox stands beside mail that is not, a row carries Gmail's own chip
+ *   "Inbox", as on the rows of a search, but does not show it
+ *   (lib/engine/look.ts).
  * - The row under the mouse shows its buttons in the place of its date, as
  *   Gmail's own rows do. A click on one does what the key for it does, to
  *   that row alone, and so does a click on a star: neither opens the
@@ -39,7 +40,7 @@
  *   stands is not about it.
  */
 import type { Core } from '../core/core';
-import { HOME, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
+import { allOf, HOME, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
 import { CardLayer } from '../engine/cards';
 import { CursorGlide } from '../engine/cursorGlide';
@@ -283,9 +284,10 @@ export class List {
       e.el.removeAttribute(ROW);
       this.leaving.set(id, { el: e.el, card: stoodIn.get(id) });
     }
-    hideChip(body.ownerDocument, labelOf(v.key));
+    const all = allOf(v.key);
+    hideChip(body.ownerDocument, all ?? labelOf(v.key));
     const ticked = new Set(v.picked);
-    const inbox = v.key === HOME;
+    const inbox = v.key === HOME || all !== null;
     const rows: HTMLElement[] = [];
     for (const id of ids) {
       const f = this.core.facts(id)!;

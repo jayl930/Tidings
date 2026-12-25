@@ -27,6 +27,15 @@ describe('the button', () => {
     expect(b.shadowRoot!.querySelector('path')!.getAttribute('d')).not.toBe(d);
   });
 
+  it("has its icon in the grey of Gmail's own icons while bundles are on, as Gmail's page makes the one of the structure in use", () => {
+    const b = makeOnOff(page());
+    drawOnOff(b, true, false);
+    const css = b.shadowRoot!.querySelector('style')!.textContent!;
+    expect(css).toContain('\n:host([aria-pressed="true"]) svg { color: #444746; }\n');
+    // In the dark theme it was not looked at yet: there it is as the sheet of the structure in use has it.
+    expect(css.indexOf(':host([data-theme="dark"][aria-pressed="true"]) svg { color: inherit; }')).toBeGreaterThan(css.indexOf('svg { color: #444746; }'));
+  });
+
   it('stays the same element whoever draws it next, with nothing in it made anew', () => {
     const b = makeOnOff(page());
     drawOnOff(b, true, false);

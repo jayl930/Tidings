@@ -60,6 +60,17 @@ describe('mail that was archived while it is being read', () => {
     w.dispose();
   });
 
+  it('is still written down in the next tab until Gmail has done it: that one may be loaded anew as well', () => {
+    const w = tab({ stored: closed() });
+    for (let ms = 0; ms < 10_000 && !did(w); ms += 20) {
+      expect(left(w), `after ${ms}ms`).toEqual([t(2)]);
+      w.sched.advance(20);
+    }
+    w.sched.advance(10_000);
+    expect([did(w), left(w)]).toEqual([`archive ${t(2)}`, []]);
+    w.dispose();
+  });
+
   it('stays in the inbox when another message has come into it since', () => {
     const w = tab({ stored: closed() });
     w.gmail.bump(t(2));

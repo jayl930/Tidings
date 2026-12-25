@@ -392,6 +392,16 @@ describe("the user presses Gmail's own Undo", () => {
     expect(b.core.undo()!.ids).toEqual(['t1']);
   });
 
+  it('for one of two changes, and nobody can say which: where ours turns out not to stand, it is not made once more, and nothing is said', () => {
+    const b = bench();
+    const c = b.core.actOn(['t2'], { type: 'label', label: 'B', on: true })!;
+    b.say({ type: 'told', cmd: c.id }, { type: 'perhaps', cmds: [c.id, -1] });
+    b.asked.length = 0;
+    b.say({ type: 'silent', cmd: c.id }, { type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows: b.rows, complete: true, asked: true });
+    expect([b.asked, b.failed(), b.core.facts('t2')!.labels]).toEqual([[`read ${INBOX}`], [], ['A']]);
+    expect(b.core.commands.get(c.id)!.state).toBe('failed');
+  });
+
   it('for one part of a command, with the next part on its way: back is what the Undo was for', () => {
     const b = bench();
     const c = b.core.actOn(['t1', 't2'], ARCHIVE)!;

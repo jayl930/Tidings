@@ -30,7 +30,8 @@ const model = (habits: Habits): Profile => ({
   acts: true,
   backMs: 0,
   finds: (w, list) => (w.gmail as FakeGmail).finds(list),
-  make: (mails, o) => world(mails, { seed: o.seed, page: o.page, habits: { ...habits, cutRead: habits.cutRead * share(o.seed) }, grouping: o.grouping, goesOn: o.goesOn, before: o.before }),
+  // (In one run of five no row says whether its mail is important.)
+  make: (mails, o) => world(mails, { unmarked: o.seed % 5 === 2, seed: o.seed, page: o.page, habits: { ...habits, cutRead: habits.cutRead * share(o.seed) }, grouping: o.grouping, goesOn: o.goesOn, before: o.before }),
 });
 const CALM = model(NO_HABITS);
 const HABITS = model(ALL_HABITS);

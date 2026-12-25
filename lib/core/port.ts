@@ -32,6 +32,15 @@
  */
 import type { Facts, ListKey, Op, ThreadId } from './types';
 
+/** A page of what a search finds: which one it is (from 1), the numbers Gmail has over it, and the last of them in Gmail's words where it is none ("many"). */
+export interface FoundPage {
+  n: number;
+  /** The number of its last row. 0: nothing is on it. */
+  to: number;
+  total: number | null;
+  says: string;
+}
+
 export interface Port {
   /**
    * These conversations are at hand in what Gmail shows right now (rows of
@@ -95,8 +104,11 @@ export interface Port {
    * inbox after it (1.5s in all). Its first page is read: each row says how
    * its conversation is, also whether it is in the inbox. `complete`: these
    * are all it finds. No rows and not `complete`: it could not be made.
+   * `page` (from 1): that page of it is read in place of the first, and the
+   * answer has Gmail's numbers over it. No rows and `complete` is then: there
+   * is no such page.
    */
-  read(list: ListKey, stamp: number): void;
+  read(list: ListKey, stamp: number, page?: number): void;
   /**
    * The user waits for something else: a read that is with Gmail ends as
    * soon as it can, with what it has, and is answered as ever (`complete`
@@ -136,9 +148,10 @@ export type PortEvent =
    * The rows of a list Gmail has just loaded for the request made with
    * `stamp`: nothing newer is known of those conversations. `complete`:
    * these are all the rows of the inbox (only ever said of the inbox; one
-   * page of several is not all of it). `asked`: this answers a `read`.
+   * page of several is not all of it). `asked`: this answers a `read`, and
+   * `page` one that named a page, where that came.
    */
-  | { type: 'rows'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; asked: boolean }
+  | { type: 'rows'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; asked: boolean; page?: FoundPage }
   /**
    * The list Gmail has on show, as it stands now that Gmail has drawn it
    * again by itself. `stamp` is still that of the request that loaded it:
@@ -201,6 +214,13 @@ export type PortEvent =
   | { type: 'theirs'; cmd: number; op: Op; ids: ThreadId[]; only?: true; takes?: number; stamp?: number }
   /** Gmail's own Undo for a change the user made with Gmail itself is not on offer any more, or it is not known which offer is for it. */
   | { type: 'lapsed'; cmd: number }
+  /**
+   * The user pressed Gmail's own Undo, and it was for one of these changes:
+   * nobody can say for which (two were told within a moment, and one notice
+   * came). None of them is told Gmail again: how the mail is when it is
+   * looked at next is how they want it.
+   */
+  | { type: 'perhaps'; cmds: number[] }
   /**
    * The inbox changed in a way the rows on show cannot tell (Gmail's count
    * of it moved, a row left its page for no reason we know): it has to be

@@ -110,7 +110,7 @@ describe('the first frame of a tab', () => {
     const { before, w } = next({}, { at: 'inbox/' + gmailLongId(t(5)) });
     expect([words(w), entries(w), head(w), grey(w)]).toEqual(['boot email wide', 'Home', null, []]);
     w.sched.advance(5_000);
-    expect(words(w)).toBe('native - wide');
+    expect(words(w)).toBe('read - wide');
     for (const at of ['sent', 'search/words', 'all/' + gmailLongId(t(5))]) {
       const other = switchWorld(MAILS, { beside: before, at });
       expect([words(other), entries(other), head(other)], at).toEqual(['native - wide', 'Home', null]);
@@ -119,6 +119,38 @@ describe('the first frame of a tab', () => {
     const second = switchWorld(MAILS, { beside: before, at: 'inbox/p2' });
     expect([words(second), head(second), grey(second)]).toEqual(['boot list wide', 'Inbox', []]);
     over(second, w, before);
+  });
+
+  it("on an email's address in the split layout stands from the start as it does with the email up: the rail, our list's card, an empty pane, each as wide as then", () => {
+    const { before, w } = next({ split: true }, { at: 'inbox/' + gmailLongId(t(5)) });
+    const share = (x: SwitchWorld): string[] => ['--tidings-list-grow', '--tidings-pane-grow'].map((name) => root(x).style.getPropertyValue(name));
+    expect([words(before), words(w), share(w)]).toEqual(['list - wide', 'boot list-split rail', share(before)]);
+    expect(Number(share(w)[0])).toBeGreaterThan(0);
+    // The panel, folded or not, and what stands beside it are never another way until the email is in its place.
+    const seen = [words(w)];
+    w.sched.onMoment = () => void (words(w) !== seen.at(-1) && seen.push(words(w)));
+    w.sched.advance(10_000);
+    expect(seen).toEqual(['boot list-split rail', 'list-split - rail', 'read-split - rail']);
+    expect([w.app.core.view.open, w.app.core.view.cursor]).toEqual([t(5), t(5)]);
+    // Closed, the page is as it is after any other email.
+    w.app.core.close();
+    w.sched.advance(1_000);
+    expect(words(w)).toBe('list - wide');
+    // The tab after it goes by how the last one stood, whatever that has on show.
+    const again = switchWorld(MAILS, { split: true, beside: w, at: 'inbox/' + gmailLongId(t(4)) });
+    expect(words(again)).toBe('boot list-split rail');
+    over(again, w, before);
+  });
+
+  it('there the panel is wide where no email folds it, and a rail where the user folded it by hand', () => {
+    for (const [prefs, is] of [[{ autoCollapse: false }, 'wide'], [{ autoCollapse: false, collapsed: true }, 'rail'], [{ hideEmptyPane: false }, 'rail']] as const) {
+      const { before, w } = next({ split: true, prefs }, { at: 'inbox/' + gmailLongId(t(5)) });
+      const at = JSON.stringify(prefs);
+      expect(words(w), at).toBe(`boot list-split ${is}`);
+      w.sched.advance(10_000);
+      expect(words(w), at).toBe(`read-split - ${is}`);
+      over(w, before);
+    }
   });
 
   it("has nothing of ours but the button with bundles switched off, or on another app of Gmail's", () => {
@@ -466,17 +498,19 @@ describe('the note of how our screen stood', () => {
         throw new Error('blocked');
       }).read(),
     ).toBeNull();
-    expect(held(SLOT, '{"list":-1,"pane":3,"pinned":"many","others":-4}')).toEqual({ width: 264, card: 'rgb(255, 255, 255)', shares: null, bundles: [0, 0], cards: true });
-    expect(held(SLOT.replace('264', '64'), '{"list":40,"pane":60,"pinned":1,"others":7,"cards":false}')).toEqual({ width: null, card: 'rgb(255, 255, 255)', shares: { list: 40, pane: 60 }, bundles: [1, 7], cards: false });
+    expect(held(SLOT, '{"list":-1,"pane":3,"pinned":"many","others":-4}')).toEqual({ width: 264, card: 'rgb(255, 255, 255)', shares: null, mail: null, bundles: [0, 0], cards: true });
+    expect(held(SLOT, '{"mail":{"list":40,"pane":60,"rail":true}}')?.mail).toEqual({ list: 40, pane: 60, rail: true });
+    expect(held(SLOT, '{"mail":{"list":40,"rail":true}}')?.mail).toBe(null);
+    expect(held(SLOT.replace('264', '64'), '{"list":40,"pane":60,"pinned":1,"others":7,"cards":false}')).toEqual({ width: null, card: 'rgb(255, 255, 255)', shares: { list: 40, pane: 60 }, mail: null, bundles: [1, 7], cards: false });
   });
 
   it('is written when something of it is another than before, in the words of the structure in use', () => {
     const wrote: string[] = [];
     const looks = firstLooks(() => ({ getItem: () => null, setItem: (key, value) => void wrote.push(`${key} ${value}`) }));
-    const look = { width: 300, card: 'rgb(255, 255, 255)', shares: null, bundles: [1, 2], cards: true } as const;
+    const look = { width: 300, card: 'rgb(255, 255, 255)', shares: null, mail: null, bundles: [1, 2], cards: true } as const;
     looks.keep(look);
     looks.keep({ ...look });
-    expect(wrote).toEqual([`${SLOT_NOTE} ${SLOT.replace('264', '300')}`, `${FIRST_NOTE} {"pinned":1,"others":2,"cards":true}`]);
+    expect(wrote).toEqual([`${SLOT_NOTE} ${SLOT.replace('264', '300')}`, `${FIRST_NOTE} {"mail":null,"pinned":1,"others":2,"cards":true}`]);
     looks.keep({ ...look, width: null });
     expect(wrote[2]).toBe(`${SLOT_NOTE} ${SLOT.replace('264', '64')}`);
   });

@@ -30,7 +30,7 @@ export const mail = (id: ThreadId, labels: string[] = [], more: Partial<Facts> =
 export type Call =
   | { type: 'act'; cmd: number; op: Op; ids: ThreadId[] }
   | { type: 'undo'; cmd: number; of: number }
-  | { type: 'read'; list: ListKey }
+  | { type: 'read'; list: ListKey; page?: number }
   | { type: 'open'; id: ThreadId }
   | { type: 'close' };
 
@@ -54,6 +54,8 @@ export interface WorldOptions {
   page?: number;
   /** What is a bundle, and anything else the user set about the bundles. */
   grouping?: Grouping & Partial<PanelSettings>;
+  /** Gmail is set to show no importance markers: no row says whether its mail is important. */
+  unmarked?: boolean;
   /** After a bundle is emptied the screen goes on to the next one. It does when left out. */
   goesOn?: boolean;
   /** Runs before each request reaches Gmail: where a test checks the rules at the door. */
@@ -85,7 +87,7 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
     kept: (ids) => gmail.kept(ids),
     act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), gmail.act(cmd, op, ids, stamp)),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), gmail.undo(cmd, of)),
-    read: (list, stamp) => (note({ type: 'read', list }), gmail.read(list, stamp)),
+    read: (list, stamp, page) => (note({ type: 'read', list, ...(page === undefined ? {} : { page }) }), gmail.read(list, stamp, page)),
     hurry: () => {
       w.hurried++;
       gmail.hurry();
@@ -94,7 +96,8 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
     close: () => (note({ type: 'close' }), gmail.close()),
   };
   const runner = new Runner(core, port);
-  gmail.emit = (ev) => runner.handle(ev);
+  const bare = (f: Facts): Facts => ({ ...f, important: null });
+  gmail.emit = (ev) => runner.handle(o.unmarked && 'rows' in ev ? { ...ev, rows: ev.rows.map(bare) } : ev);
   const set = (change: Partial<PanelSettings>): void => {
     settings = { ...settings, ...change };
     core.regroup();

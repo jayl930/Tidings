@@ -5,7 +5,7 @@
 // it (e2e/lib/insight.mjs).
 // - e, and z after it: no picture is without the email, and Gmail is told nothing.
 // - e and j, e and Esc: Gmail is told of each, and the next email is up, or the list alone. The rows stay in their card.
-// - e, and the tab is loaded anew in the middle of the reading: the next page tells Gmail.
+// - e, and the tab is loaded anew in the middle of the reading: the next page tells Gmail, once it is over there.
 // node e2e/v2-home-archive.mjs <extension dir>
 import { COLORS, insight } from './lib/insight.mjs';
 import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, until } from './lib/v2.mjs';
@@ -93,12 +93,18 @@ await press('e');
 await page.waitForTimeout(500);
 check('e on the last one: Gmail is not told yet', (await how()).told, ['archive 9', 'archive 8']);
 // (The page begins anew with its three mails, as if Gmail had heard of nothing: only the one that was being read is done.
-// Its address is that of an email, and such a tab shows the whole inbox: its rows have no chip Inbox.)
+// The tab is opened on that email, so it is being read still, and Gmail is told once that is over, as before. Such a
+// tab shows the whole inbox: its rows have no chip Inbox, and the email, which is not in it, has all the width.)
 await page.reload();
+await until(page, (id) => window.gmail?.opened === id, idOf(7));
+await page.waitForTimeout(3000);
+const again = await how();
+check('loaded anew in the middle of the reading: the email is up again, it is in our list no more, and Gmail is not told yet', [again.email, again.rows, again.told], [7, ['9', '8'], []]);
+await press('Escape');
 await told(1);
 await page.waitForTimeout(1500);
 const anew = await how();
-check('loaded anew in the middle of the reading: the next page archives it, and only it', [anew.told, anew.rows], [['archive 7'], ['9', '8']]);
+check('and Esc: the list, and Gmail archives it, and only it', [anew.email, anew.rows, anew.told], [null, ['9', '8'], ['archive 7']]);
 
 await eyes.stop();
 report(b.errs);

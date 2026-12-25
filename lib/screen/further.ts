@@ -1,0 +1,79 @@
+/**
+ * How far down the user has come in "View all" of a bundle: near the end of
+ * what was read of it the core asks Gmail for the next page
+ * (lib/core/allMail.ts). They come there by the keys, with the wheel, or have
+ * a window so high that the end is in sight at once.
+ *
+ * And when Gmail's search could not be made (no network, or the user was in
+ * Gmail's search box) it is made again after a while, three times, each time
+ * after twice as long: on a list that stands still nothing else asks before the
+ * inbox itself is looked at again (lib/app/app.ts).
+ */
+import type { Core } from '../core/core';
+import { allOf } from '../core/types';
+import { standing, type Frame } from '../engine/copy';
+import type { Env } from '../engine/env';
+
+/** How long after a search that could not be made it is made again the first time, and how often. */
+export const AGAIN_MS = 5_000;
+export const TIMES = 3;
+
+export class Further {
+  private frame: Frame | null = null;
+  private due: (() => void) | null = null;
+  /** The search is made again after a while. */
+  private wait: (() => void) | null = null;
+  private times = 0;
+
+  constructor(
+    private env: Pick<Env, 'after' | 'frame'>,
+    private core: Core,
+  ) {}
+
+  /** The frame our rows stand in from now on. */
+  into(frame: Frame): void {
+    this.frame?.scroller.removeEventListener('scroll', this.moved);
+    this.frame = frame;
+    frame.scroller.addEventListener('scroll', this.moved, { passive: true });
+  }
+
+  /** The list was scrolled: it is looked at with the next frame. */
+  private moved = (): void => {
+    if (allOf(this.core.view.key) === null) return;
+    this.due ??= this.env.frame(() => {
+      this.due = null;
+      this.look();
+    });
+  };
+
+  /** After every drawing of our list. */
+  look(): void {
+    const { core, frame } = this;
+    if (allOf(core.view.key) === null) return this.calm();
+    if (core.allFailed && this.times < TIMES) {
+      this.wait ??= this.env.after(AGAIN_MS * 2 ** this.times, () => {
+        this.times++;
+        this.wait = null;
+        core.freshen();
+      });
+    } else if (core.allCount() && !core.allFailed) this.calm();
+    const { cursor } = core.view;
+    const list = frame && standing(frame);
+    const seen = list ? Math.ceil((list.scroll + list.sight) / list.high) - 1 : 0;
+    core.down(Math.max(seen, cursor === null ? 0 : core.rows().indexOf(cursor)));
+  }
+
+  private calm(): void {
+    this.wait?.();
+    this.wait = null;
+    this.times = 0;
+  }
+
+  stop(): void {
+    this.calm();
+    this.due?.();
+    this.due = null;
+    this.frame?.scroller.removeEventListener('scroll', this.moved);
+    this.frame = null;
+  }
+}
