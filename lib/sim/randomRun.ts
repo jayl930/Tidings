@@ -226,6 +226,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   let newest: number | null = null;
   /** A key of ours has changed mail since they last did something with Gmail itself. What that was is told later than it was done, where it is seen by its notice alone. */
   let since = false;
+  /** What the user took back with Gmail's own Undo: the command, and the conversation. */
+  const undoneByHand = new Set<string>();
   /** Commands Gmail was told and never said a word about. */
   const mute = new Set<number>();
   /** Conversations opened behind our list that were unread as far as anyone could know. */
@@ -256,7 +258,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       for (const c of core.commands.open()) if (c.told && aspect(c.op) === aspect(ev.op) && c.ids.some((id) => ev.ids.includes(id))) moot.add(c.id);
     }
     // (Taken back with Gmail's own Undo is taken back as by z: the screen goes to the mail that is back.)
-    if (ev.type === 'theirs' && ev.takes !== undefined) went = true;
+    if (ev.type === 'theirs' && ev.takes !== undefined) {
+      went = true;
+      // (Of a command that went in parts it is for one of them: what Gmail did of it then is undone, whatever becomes of the rest.)
+      for (const id of ev.ids) undoneByHand.add(`${core.commands.get(ev.takes)?.id ?? ev.takes} ${id}`);
+    }
     if (ev.type === 'silent') mute.add(ev.cmd);
     if (ev.type === 'rows' && ev.asked && isSearch(ev.list)) found = ev.rows.length > 0 || ev.complete;
     if (ev.type === 'rows' && ev.asked) heard ||= core.homeSearch() === null ? ev.list === INBOX && (ev.rows.length > 0 || ev.complete) : ev.list === core.homeSearch();
@@ -342,7 +348,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
           if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
           lied.add(`${id} ${t}`);
         }
-      } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.some((t) => !misled(t)))) {
+      } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.some((t) => !misled(t) && !undoneByHand.has(`${id} ${t}`)))) {
         // Whether mail is read, and its star, only a row of its own shows. Mail that is not in the inbox (the user got
         // to it on Home) has none there: where Gmail said nothing of the change, the inbox cannot either.
         if (mute.has(id) && (c.op.type === 'read' || c.op.type === 'star') && c.ids.some((t) => !gmail.box.get(t)?.inbox)) continue;

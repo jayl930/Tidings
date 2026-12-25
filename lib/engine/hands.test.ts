@@ -514,6 +514,25 @@ describe("the user takes it back with Gmail's own Undo", () => {
       w.dispose();
     }
   });
+  it('that still stands in the notice of the change before, as the next one has just been told: that one is back at once, and z is about the next', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      noticed(() => void w.core.actOn([t(4)], ARCHIVE));
+      const link = undoUp();
+      w.core.actOn([t(2)], ARCHIVE);
+      until(() => w.said.filter((ev) => ev.type === 'told').length === 2);
+      expect(undoUp(), `seed ${seed}`).toBe(link);
+      click();
+      w.sched.advance(1);
+      expect(ours(), `seed ${seed}`).toBe('5 4 3 1');
+      w.sched.advance(12000);
+      expect([ours(), gmails(), failed()], `seed ${seed}`).toEqual(['5 4 3 1', '5 4 3 1', '']);
+      w.core.undo();
+      w.sched.advance(12000);
+      expect([ours(), gmails(), failed()], `seed ${seed}`).toEqual(['5 4 3 2 1', '5 4 3 2 1', '']);
+      w.dispose();
+    }
+  });
 });
 
 describe('something with an Undo of which nobody here heard (a message was sent)', () => {

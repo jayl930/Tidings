@@ -122,6 +122,8 @@ export class Answers {
   private link: HTMLElement | null = null;
   /** Gmail's Undo on show, when it is known whose it is. */
   private offer: Offer | null = null;
+  /** The one that was, for as long as its Undo stands there all the same: Gmail was told something else, and the notice for that is still to come. */
+  private standing: Offer | null = null;
   /** What Gmail was told about each conversation since a row last said how it is: the last change to where it is, to each of its labels, ... */
   private last = new Map<ThreadId, Map<string, Told>>();
   /** Gmail is leaving its reader by itself, because of what it was told about the email in it. */
@@ -143,7 +145,7 @@ export class Answers {
     for (const t of this.told.splice(0)) t.stop();
     this.parting?.stop();
     this.parting = null;
-    this.offer = null;
+    this.offer = this.standing = null;
   }
 
   // ---- for those who tell Gmail something ----
@@ -199,7 +201,9 @@ export class Answers {
 
   /** The Undo that was known is not on offer any more. */
   private gone(): void {
-    if (this.offer) this.lapse(this.offer.cmd);
+    if (!this.offer) return;
+    this.lapse(this.offer.cmd);
+    this.standing = this.offer;
     this.offer = null;
   }
 
@@ -227,6 +231,11 @@ export class Answers {
   /** Gmail's Undo as it is on offer at this look. None when it is not known whose it is. */
   offered(): Offer | null {
     return this.offer;
+  }
+
+  /** The Undo that stands in Gmail's notice, for the user to press: the one on offer, or, until the next notice, that of the change before. No z of ours goes there. */
+  onShow(): Offer | null {
+    return this.offer ?? this.standing;
   }
 
   /** Gmail has yet to answer a change: one to this conversation, where one is named. */
@@ -269,6 +278,7 @@ export class Answers {
     if (this.offer && this.offer.link !== link) this.gone();
     if (link !== this.link) {
       this.link = link;
+      this.standing = null;
       if (link) this.came(link);
     }
     // Gmail's notice with no Undo in it, after its Undo was pressed: "Action undone." It is for the last Undo that was
