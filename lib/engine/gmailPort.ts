@@ -287,8 +287,8 @@ export class GmailPort implements Port {
     this.gmails = new Gmails(env, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words), this.settle);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set() };
-    this.glance = new Glance(loop, this.inbox, this.behind, tick);
-    this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.behind));
+    this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
+    this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind));
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
   }
 

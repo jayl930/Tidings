@@ -12,6 +12,7 @@
  * anything else is asked of Gmail, and has its turn again after that.
  */
 import { INBOX } from '../core/types';
+import type { Answers } from './answers';
 import type { Away, Trip } from './away';
 import { DOUBT_MS, facts, type Parts } from './inbox';
 import type { Loop } from './loop';
@@ -27,6 +28,7 @@ export class Glance {
   constructor(
     private loop: Loop,
     private inbox: Parts,
+    private answers: Pick<Answers, 'witness'>,
     private behind: Away,
     private tick: () => number,
   ) {}
@@ -65,6 +67,7 @@ export class Glance {
     if (!now.read) {
       now.read = true;
       this.inbox.swept(rows);
+      this.answers.witness({ news: rows, gone: [] });
       this.loop.say({ type: 'rows', list: INBOX, stamp: now.stamp, rows: facts(rows), complete: false, asked: false });
     }
     if (this.inbox.agrees(pager ? pager.total : 0)) return this.end(trip);

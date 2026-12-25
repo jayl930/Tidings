@@ -27,6 +27,7 @@
  *   end, and anything else for a read that could not tell.
  */
 import { INBOX, type ThreadId } from '../core/types';
+import type { Answers } from './answers';
 import type { Away, Trip } from './away';
 import { isList, pagerOf, readRows, systemNames, type Pager, type Row } from './dom';
 import { DOUBT_MS, facts, ids, type Parts } from './inbox';
@@ -83,6 +84,7 @@ export class Sweeps {
   constructor(
     private loop: Loop,
     private inbox: Parts,
+    private answers: Pick<Answers, 'witness'>,
     private behind: Away,
   ) {}
 
@@ -169,6 +171,8 @@ export class Sweeps {
   /** What a page has goes to the screen as it comes: a part of the inbox, in the inbox's order. */
   private tell(s: Sweep, rows: readonly Row[]): void {
     this.inbox.swept(rows);
+    // (They say how their conversations are, as rows of Gmail's own list do: what Gmail was told before is settled by that.)
+    this.answers.witness({ news: rows, gone: [] });
     if (rows.length) this.loop.say({ type: 'rows', list: INBOX, stamp: s.stamp, rows: facts(rows), complete: false, asked: false });
   }
 }

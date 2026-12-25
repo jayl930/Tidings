@@ -65,6 +65,8 @@ function scene(mails: readonly Facts[], o: Options = {}) {
     engine,
     /** What was said since this was last asked. */
     more: () => said.slice(from, (from = said.length)).map(short),
+    /** What was last said of this mail. */
+    facts: (id: ThreadId): Facts | undefined => said.flatMap((ev) => (ev.type === 'rows' || ev.type === 'news' ? ev.rows : [])).findLast((f) => f.id === id),
     read: () => engine.read(INBOX, ++stamp),
     until(so: () => boolean): number {
       const at = sched.now;
@@ -296,6 +298,21 @@ describe('a look at the first page of that search', () => {
     s.gmail.byUser(() => link.dispatchEvent(new (s.gmail.doc.defaultView as unknown as { MouseEvent: typeof MouseEvent }).MouseEvent('click', { bubbles: true, cancelable: true })));
     s.sched.advance(5_000);
     expect([s.gmail.box.get(t(6))!.inbox, s.more()]).toEqual([true, ['rows: 7 6 5 4 3 2 1']]);
+  });
+
+  it('and a read settle what became of a mail that was archived here and brought back elsewhere: changed by its id after that, it is in the inbox still', () => {
+    for (const by of ['look', 'read']) {
+      const s = scene(box(7), { social: [6, 3] }).begin();
+      s.engine.act(1, { type: 'archive' }, [t(6)], 100);
+      s.sched.advance(4_000);
+      s.gmail.elsewhere(t(6), { type: 'inbox', from: 'archive' });
+      if (by === 'look') s.engine.freshen();
+      else s.read();
+      s.sched.advance(20_000);
+      s.engine.act(2, { type: 'label', label: 'B', on: true }, [t(6)], 200);
+      s.sched.advance(4_000);
+      expect(s.facts(t(6))?.inbox, by).toBe(true);
+    }
   });
 
   it('is not waited for to say that a mail is back which was in the inbox before', () => {
