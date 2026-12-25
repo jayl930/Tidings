@@ -77,7 +77,7 @@ function work(job: Act, button: HTMLElement, tools: Tools): void {
   if (s.presses && !menu.up()) return told();
   if (loop.late()) return giveUp(job, tools);
   if (now < s.next) return menu.soon();
-  const up = menu.open(button, job.ids.join(' '));
+  const up = menu.open(button, job.ids);
   if (!up) return;
   const item = labelItem(up, label);
   if (!item) {

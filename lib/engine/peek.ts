@@ -2,7 +2,8 @@
  * One conversation, found by its id wherever it is: Gmail has it up behind
  * our list (away.ts), and its head says where it is and which labels it
  * has. A look at one ends with that (`looking`), and a change to one by its
- * id begins with it (act/byId.ts).
+ * id begins with it (act/byId.ts). The email being read is up already: a
+ * look at that one goes by the head on show, and Gmail stays where it is.
  *
  * What it goes by, looked up on real Gmail (2026-12-23, 2026-12-24):
  * - '#all/<its long id>' shows a conversation in Gmail's reader wherever it
@@ -60,6 +61,8 @@ const ALL = /^all(\/|$)/;
 export function looking(job: Look, w: Where, tools: Peeking): void {
   const { loop, behind } = tools;
   const over = (rows: Facts[]): void => loop.over({ type: 'rows', list: job.list, stamp: job.stamp, rows, complete: false, asked: true });
+  // (The email being read is up already: Gmail goes nowhere for a look at it.)
+  if (!job.trip && w.at === 'reader' && w.id === job.id && loop.shown() === job.id) return over([seenIn(w.view, job.id, tools, true)]);
   if (!job.trip) {
     // (Hurried, it is not begun any more.)
     const there = !job.hurried && atList(job, w, loop);
@@ -142,13 +145,15 @@ export function bringUp(job: ById, id: ThreadId, { loop, inbox, behind }: Peekin
  * its chips have it in the inbox still, and are behind. Where they name
  * neither that nor Trash, it had left the inbox before, and that it is not
  * there says nothing: Gmail did not take the press.)
+ * `reading`: it is the email being read. Its head was drawn after its row, and
+ * Gmail draws a label there as soon as it is put on.
  */
-export function seenIn(view: HTMLElement, id: ThreadId, { inbox, answers }: Peeking): Facts {
+export function seenIn(view: HTMLElement, id: ThreadId, { inbox, answers }: Peeking, reading = false): Facts {
   const head = headOf(view)!;
   const row = inbox.row(id)?.facts;
   if (!row) return { id, unread: false, starred: false, star: null, important: false, attachment: false, labelColors: {}, senders: [], subject: subjectIn(view), ...head };
   const there = inbox.has(id);
-  let is: Facts = { ...row, inbox: there ?? head.inbox, trash: !there && head.trash };
+  let is: Facts = { ...row, inbox: there ?? head.inbox, trash: !there && head.trash, ...(reading && { labels: head.labels }) };
   for (const { op, said, at } of answers.since(id)) {
     const moves = op.type !== 'label' && op.type !== 'read' && op.type !== 'star';
     const read = there !== null && inbox.knownSince(id) > at;

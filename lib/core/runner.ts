@@ -13,6 +13,10 @@
  * takes a second or more and waits until the email is closed. Such a change
  * goes one conversation at a time, so a key that opens an email waits for
  * one of them at most. The search for what is on Home goes last of all.
+ * One look is made under an email: at that email itself, where Gmail did
+ * not take a label for it. Its head says which labels it has, and nothing
+ * is loaded for that. So the label goes once more, or is given up and said
+ * to have failed, while the user has the email up, and not minutes later.
  *
  * Two keys on one email within a moment (a label, then e) are two changes
  * one after the other: the second waits for Gmail's word on the first,
@@ -51,8 +55,8 @@ export class Runner {
   private verify = false;
   /** The inbox is to be read again when Gmail is free. */
   private fresh = false;
-  /** The read that is with Gmail: which email was wanted in its reader as it was asked for, and whether it was hurried since. */
-  private reading: { wanted: ThreadId | null; hurried: boolean } | null = null;
+  /** The read that is with Gmail: which email was wanted in its reader as it was asked for, whether it was hurried since, and whether it is a look at the very email being read. */
+  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean } | null = null;
   /** Gmail is to be asked what is on Home, once it is free. */
   private seek = false;
   /** Conversations the inbox could not speak for: they are to be looked at themselves. */
@@ -148,6 +152,7 @@ export class Runner {
       // Gmail is free, and that is after the email. (What it has seen all the same is not lost.)
       const some = ev.rows.length > 0;
       const cut = !!this.reading?.hurried && !(isSearch(ev.list) ? some || ev.complete : at === null ? ev.complete : some);
+      const here = !!this.reading?.here;
       this.reading = null;
       if (cut) {
         if (isSearch(ev.list)) this.seek = true;
@@ -173,6 +178,12 @@ export class Runner {
       // Gmail counts as busy up to here: nothing more is asked of it before what the read proves was worked out in full.
       this.busy = false;
       return this.core.update(() => {
+        if (here) {
+          // Only what is about that email alone. With nothing else left that waits for the inbox, the next email does not have to either.
+          cs.relabel(at!);
+          this.verify &&= cs.stuck();
+          return;
+        }
         // A fresh read was what the commands Gmail could not be told were waiting for.
         cs.recheck([...this.looked]);
         cs.distrust([...this.looked], ev.list === INBOX && ev.complete);
@@ -294,11 +305,8 @@ export class Runner {
     // Between two emails Gmail is free: a change that has to be told again after a look at the inbox gets that before the next one opens.
     if (!reading && this.verify) return this.read(INBOX);
     if (this.shows !== up) return this.open(up);
-    if (reading) return;
-    if (this.look.length) {
-      this.looking = this.look.shift()!;
-      return this.read(byId([this.looking]));
-    }
+    if (reading) return commands.labelsOwed(up).length ? this.lookAt(up, true) : undefined;
+    if (this.look.length) return this.lookAt(this.look.shift()!);
     if (this.fresh) return this.read(INBOX);
     if (!this.seek || commands.open().length) return;
     this.seek = false;
@@ -369,9 +377,15 @@ export class Runner {
     else this.port.open(id);
   }
 
-  private read(list: ListKey): void {
+  /** One conversation is looked at by itself. `here`: it is the email being read, and stays up. */
+  private lookAt(id: ThreadId, here = false): void {
+    this.looking = id;
+    this.read(byId([id]), here);
+  }
+
+  private read(list: ListKey, here = false): void {
     this.busy = true;
-    this.reading = { wanted: this.up, hurried: false };
+    this.reading = { wanted: this.up, hurried: false, here };
     if (list === INBOX) this.verify = this.fresh = false;
     this.port.read(list, this.core.mail.tick());
   }

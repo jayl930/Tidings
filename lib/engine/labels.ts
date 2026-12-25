@@ -149,7 +149,7 @@ export class Labels {
     }
     r.begun = true;
     if (!button) return this.wait();
-    const menu = this.menu.open(button, 'read ' + mail.join(' '));
+    const menu = this.menu.open(button, mail);
     const items = menu && labelItems(menu);
     if (!items?.length) return this.wait();
     this.known = items.map((e) => ({ label: itemLabel(e), color: '' }));

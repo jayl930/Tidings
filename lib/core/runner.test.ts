@@ -717,11 +717,11 @@ describe('reading', () => {
     });
     w.core.open('t2');
     w.sched.drain();
-    // Gmail gives no notice for the label: the proof has to wait until the reader is left.
-    const c = w.core.act({ type: 'label', label: 'B', on: true })!;
+    // Gmail gives no sign that it took the star: the proof has to wait until the reader is left.
+    const c = w.core.act({ type: 'star', on: true })!;
     w.sched.drain();
     expect(c.state).toBe('checking');
-    expect(w.core.facts('t2')!.labels).toEqual(['A', 'B']);
+    expect(w.core.facts('t2')!.starred).toBe(true);
     w.core.close();
     w.sched.drain();
     expect(c.state).toBe('done');
@@ -734,11 +734,11 @@ describe('reading', () => {
     w.sched.drain();
     w.gmail.habits.refused = 1;
     w.core.act({ type: 'label', label: 'B', on: true });
-    w.sched.drain();
-    w.gmail.habits.refused = 0;
     const from = w.calls.length;
-    // On to t3: Gmail is free between two emails, and reads the inbox for the change it could not be told of.
+    // On to t3 right away: Gmail is free between two emails, and reads the inbox for the change it could not be told of.
     w.core.move(1);
+    until(w, () => made(w, 'read', from).length > 0);
+    w.gmail.habits.refused = 0;
     expect(made(w, 'read', from).map((r) => r.list)).toEqual([INBOX]);
     // Back on t2 before that list is in.
     w.core.move(-1);
@@ -753,7 +753,7 @@ describe('reading', () => {
     const w = started(five(), { habits: { noNotice: 1 } });
     w.core.open('t2');
     w.sched.drain();
-    const c = w.core.act({ type: 'label', label: 'B', on: true })!;
+    const c = w.core.act({ type: 'star', on: true })!;
     w.sched.drain();
     expect(c.state).toBe('checking');
     const from = w.calls.length;
@@ -764,6 +764,73 @@ describe('reading', () => {
     w.sched.drain();
     expect(w.calls.slice(from).map((x) => x.type)).toEqual(['open', 'close', 'read']);
     expect(c.state).toBe('done');
+  });
+
+  describe('a label Gmail does not take for the email being read: that email itself is looked at, with nothing loaded under it', () => {
+    const LABEL: Op = { type: 'label', label: 'B', on: true };
+    const LOOK = { type: 'read', list: byId(['t2']) };
+    /** t2 is up, and Gmail behaves like this from then on. */
+    const reading = (habits: Partial<World['gmail']['habits']>, seed = 1) => {
+      const w = started(five(), { seed });
+      w.core.open('t2');
+      w.sched.drain();
+      Object.assign(w.gmail.habits, habits);
+      return { w, from: w.calls.length };
+    };
+    const kinds = (w: World, from: number) => w.calls.slice(from).map((c) => (c.type === 'read' ? { type: c.type, list: c.list } : c.type));
+
+    it('it goes once more, and is given up with the email still up. The next email then waits for nothing', () => {
+      // (Gmail cannot be told; and it is told, says nothing and does nothing.)
+      for (const habits of [{ refused: 1 }, { lost: 1 }]) {
+        const { w, from } = reading(habits);
+        const c = w.core.act(LABEL)!;
+        expect(w.core.facts('t2')!.labels).toEqual(['A', 'B']);
+        w.sched.drain();
+        expect([habits, c.state, w.core.facts('t2')!.labels, w.core.commands.failures]).toEqual([habits, 'failed', ['A'], [c]]);
+        expect([w.core.view.open, w.runner.showing(), kinds(w, from)]).toEqual(['t2', 't2', ['act', LOOK, 'act', LOOK]]);
+        Object.assign(w.gmail.habits, { refused: 0, lost: 0 });
+        const next = w.calls.length;
+        w.core.move(1);
+        w.sched.drain();
+        expect(kinds(w, next)).toEqual(['open']);
+        w.core.close();
+        w.sched.drain();
+        expect(w.runner.idle()).toBe(true);
+      }
+    });
+
+    it('it turns out to be made: Gmail made it without a word, or somebody else did before it could be told', () => {
+      const quiet = reading({ noNotice: 1 });
+      const a = quiet.w.core.act(LABEL)!;
+      quiet.w.sched.drain();
+      expect([a.state, kinds(quiet.w, quiet.from), did(quiet.w).length]).toEqual(['done', ['act', LOOK], 1]);
+      const other = reading({ refused: 1 });
+      const b = other.w.core.act(LABEL)!;
+      other.w.gmail.elsewhere('t2', LABEL);
+      other.w.sched.drain();
+      expect([b.state, kinds(other.w, other.from), did(other.w), other.w.core.facts('t2')!.labels]).toEqual(['done', ['act', LOOK], [], ['A', 'B']]);
+      // The same with that done only as it goes for the last time: it is not said to have failed.
+      const last = reading({ refused: 1 });
+      const c = last.w.core.act(LABEL)!;
+      until(last.w, () => made(last.w, 'act', last.from).length === 2);
+      last.w.gmail.elsewhere('t2', LABEL);
+      last.w.sched.drain();
+      expect([c.state, kinds(last.w, last.from), last.w.core.commands.failures, last.w.core.facts('t2')!.labels]).toEqual(['done', ['act', LOOK, 'act', LOOK], [], ['A', 'B']]);
+    });
+
+    it('one for more than that email waits for the inbox, as any other change does', () => {
+      const w = started(five(), { habits: { lost: 1 } });
+      const c = w.core.actOn(['t2', 't5'], LABEL)!;
+      until(w, () => c.state === 'sent');
+      const from = w.calls.length;
+      w.core.open('t2');
+      w.sched.drain();
+      expect([c.state, kinds(w, from)]).toEqual(['checking', ['open']]);
+      w.gmail.habits.lost = 0;
+      w.core.close();
+      w.sched.drain();
+      expect([c.state, did(w).at(-1)]).toEqual(['done', { cmd: c.id, op: LABEL, ids: ['t2', 't5'] }]);
+    });
   });
 
   describe('an email asked for while a read is with Gmail', () => {

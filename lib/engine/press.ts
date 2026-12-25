@@ -179,6 +179,11 @@ function lend<T>(doc: Document, fn: () => T): T {
   }
 }
 
+/** A box of Gmail's gets the focus Gmail gave it while it was out of sight and could not take it. For a menu the user opened. */
+export function enter(box: HTMLElement): void {
+  box.focus({ preventScroll: true });
+}
+
 /** What has the browser's focus, also inside one of our own shadow roots. */
 export function focused(doc: Document): HTMLElement | null {
   let el = doc.activeElement;
