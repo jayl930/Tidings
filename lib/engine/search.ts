@@ -23,6 +23,7 @@
  *   shows for a page after the last one. "Nothing found" and the first page
  *   again both count as that there is no such page.
  */
+import { onlyInbox } from '../core/home';
 import type { FoundPage } from '../core/port';
 import { SEARCH, type ListKey, type ThreadId } from '../core/types';
 import type { Ticks } from './act/ticks';
@@ -79,7 +80,7 @@ export class Searches {
     if (trip.late || trip.left || trip.over) return this.answer(job, [], false);
     const { view } = trip;
     if (!view || !isList(view)) return;
-    const rows = readFound(view);
+    const rows = readFound(view, onlyInbox(job.list.slice(SEARCH.length)));
     const count = pagerOf(view);
     const nothing = !rows.length && [...view.querySelectorAll('td.TC')].some((td) => !!td.textContent?.trim());
     if (!nothing && (!rows.length || !count)) return;

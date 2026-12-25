@@ -54,6 +54,8 @@ export interface WorldOptions {
   page?: number;
   /** What is a bundle, and anything else the user set about the bundles. */
   grouping?: Grouping & Partial<PanelSettings>;
+  /** Gmail is set to show no importance markers: no row says whether its mail is important. */
+  unmarked?: boolean;
   /** After a bundle is emptied the screen goes on to the next one. It does when left out. */
   goesOn?: boolean;
   /** Runs before each request reaches Gmail: where a test checks the rules at the door. */
@@ -94,7 +96,8 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
     close: () => (note({ type: 'close' }), gmail.close()),
   };
   const runner = new Runner(core, port);
-  gmail.emit = (ev) => runner.handle(ev);
+  const bare = (f: Facts): Facts => ({ ...f, important: null });
+  gmail.emit = (ev) => runner.handle(o.unmarked && 'rows' in ev ? { ...ev, rows: ev.rows.map(bare) } : ev);
   const set = (change: Partial<PanelSettings>): void => {
     settings = { ...settings, ...change };
     core.regroup();

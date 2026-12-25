@@ -84,15 +84,24 @@ export function setTheme(host: HTMLElement, dark: boolean): void {
   if (host.getAttribute('data-theme') !== theme) host.setAttribute('data-theme', theme);
 }
 
+/** Red, green and blue of a colour as a style attribute has it: rgb(...), #e1e3e1 or #ddd. None: it is written another way. */
+function partsOf(color: string): number[] | null {
+  const rgb = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(color);
+  if (rgb) return rgb.slice(1).map(Number);
+  const hex = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(color.trim())?.[1];
+  return hex ? (hex.length === 3 ? [...hex].map((c) => c + c) : hex.match(/../g)!).map((c) => parseInt(c, 16)) : null;
+}
+
 /**
  * A label with no colour set comes as Gmail's plain light-grey chip
- * (rgb 231,231,231, seen live 2026-12-16): as a small square on the
- * panel's near-white it could not be seen, so it gets the panel's own
- * grey. Pastel label colours stay.
+ * (rgb 231,231,231, seen live 2026-12-16; 225,227,225 on 2026-12-25): as a
+ * small square on the panel's near-white it could not be seen, so it gets
+ * the panel's own grey. Pastel label colours stay. The colour is taken from
+ * the chip's style attribute, however it is written there.
  */
 export function plainChip(color: string): boolean {
-  const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(color);
-  if (!m) return false;
-  const [r, g, b] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const parts = partsOf(color);
+  if (!parts) return false;
+  const [r, g, b] = parts as [number, number, number];
   return Math.max(r, g, b) - Math.min(r, g, b) < 12 && Math.min(r, g, b) > 200;
 }

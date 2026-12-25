@@ -97,12 +97,13 @@ describe('the panel of bundles', () => {
   });
 
   it("gives each label's square its colour, the house to Home, and the panel's own grey to a label with no colour set", () => {
-    const { host } = made(state([home(4), label('Work', 2, { color: 'rgb(66, 133, 244)' }), label('Plain', 1, { color: 'rgb(231, 231, 231)' }), label('None', 1), none(1)]));
+    const { host } = made(state([home(4), label('Work', 2, { color: 'rgb(66, 133, 244)' }), label('Plain', 1, { color: 'rgb(231, 231, 231)' }), label('Hex', 1, { color: '#e1e3e1' }), label('None', 1), none(1)]));
     const sq = (key: string) => row(host, key).querySelector<HTMLElement>('.sq');
     expect(row(host, HOME).querySelector('svg.home-ic')).not.toBeNull();
     expect(sq(HOME)).toBeNull();
     expect(sq(labelView('Work'))!.style.getPropertyValue('--sw')).toBe('rgb(66, 133, 244)');
     expect(sq(labelView('Plain'))!.style.getPropertyValue('--sw')).toBe('');
+    expect(sq(labelView('Hex'))!.style.getPropertyValue('--sw')).toBe('');
     expect(sq(labelView('None'))!.style.getPropertyValue('--sw')).toBe('');
     expect(sq(NO_LABEL)!.style.getPropertyValue('--sw')).toBe('');
   });

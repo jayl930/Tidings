@@ -128,10 +128,13 @@ export interface PageWorldOptions {
   divided?: Parts;
   /** The category Gmail has put a conversation in, by its name ('Social'): with tabs it is on that one. */
   categories?: Record<ThreadId, string>;
+  /** Gmail is set to show no importance markers. */
+  unmarked?: boolean;
 }
 
-/** The inbox of a page is split as the test wants it. */
-function divide(gmail: TestPage, o: Pick<PageWorldOptions, 'divided' | 'categories'>): void {
+/** Gmail is set as the test wants it: how its inbox is split, and whether its rows have markers. */
+function divide(gmail: TestPage, o: Pick<PageWorldOptions, 'divided' | 'categories' | 'unmarked'>): void {
+  gmail.unmarked = !!o.unmarked;
   gmail.divided = o.divided ?? null;
   for (const [id, name] of Object.entries(o.categories ?? {})) gmail.category.set(id, name);
 }

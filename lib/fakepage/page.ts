@@ -166,6 +166,7 @@
  * inbox's again (`lateAll`).
  */
 import { inView, type Grouping } from '../core/bundles';
+import { onlyInbox } from '../core/home';
 import { applyOp, CATEGORIES, inverse, isNoop } from '../core/ops';
 import type { PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
@@ -364,6 +365,8 @@ export class FakePage implements Truth {
   split = false;
   /** Gmail splits the inbox, into tabs or into sections (parts.ts). Null: it is one list. Set before the page starts. */
   divided: Parts | null = null;
+  /** Gmail's setting "Don't show markers": no row says whether its mail is important. (Its searches know all the same.) Set before the page starts. */
+  unmarked = false;
   /** A further page of a search comes up in the view its first page has. (Not looked up on real Gmail. Its pages of the inbox are views of their own.) */
   oneView = false;
   /** How the split layout shares the width between the list and the pane: where the user left the divider. */
@@ -1194,7 +1197,10 @@ export class FakePage implements Truth {
     const plain = plainWords(words).map((w) => w.replace(/[^\p{L}\p{N}\s]/gu, '\\$&'));
     for (const f of rows) {
       const tr = this.doc.createElement('tr');
-      this.paint(tr, f, f.trash ? 'Trash' : f.inbox ? 'Inbox' : undefined);
+      // (No row says "Inbox" where the words ask for mail of the inbox alone. In a category one says that too, before its labels, where the inbox is split by them.)
+      const where = f.trash ? 'Trash' : f.inbox && !onlyInbox(words) ? 'Inbox' : undefined;
+      const category = this.divided === 'tabs' ? this.category.get(f.id) : undefined;
+      this.paint(tr, f, where, category);
       const marked = f.subject.split(new RegExp(`(${plain.join('|')})`, 'iu'));
       if (plain.length) tr.querySelector('.bog > span')!.innerHTML = marked.map((x, i) => (i % 2 ? `<span class="il">${esc(x)}</span>` : esc(x))).join('');
       body.append(tr);
@@ -1793,11 +1799,11 @@ export class FakePage implements Truth {
    * 2026-12-24). `where`: the folder a search's row says its conversation is
    * in, in a chip like a label's, before those.
    */
-  private paint(tr: HTMLElement, f: Facts, where?: string): void {
+  private paint(tr: HTMLElement, f: Facts, ...system: (string | undefined)[]): void {
     tr.className = `zA ${f.unread ? 'zE' : 'yO'}`;
     tr.setAttribute('role', 'row');
     const star = `<span class="${starClass(f.starred, f)}" aria-label="${esc(this.starCalled.get(f.id) ?? starName(f))}" role="button"></span>`;
-    const chips = [...(where ? [where] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))]
+    const chips = [...system.filter((name) => name !== undefined), ...f.labels.slice().sort((a, b) => a.localeCompare(b))]
       .map((l) => {
         const [back, text] = this.tints[l] ?? [f.labelColors[l] ?? '#ddd', '#666'];
         return `<div class="ar as"><div class="at" title="${esc(l)}" style="background-color: ${back}; border-color: ${back};"><div class="au" style="border-color: ${back};"><div class="av" style="color: ${text};">${esc(l.split('/').pop()!)}</div></div></div></div>`;
@@ -1806,11 +1812,12 @@ export class FakePage implements Truth {
     // In an unread conversation only the senders of unread mail are in bold: here, of several senders, the last one.
     const bold = (i: number) => f.unread && i === f.senders.length - 1;
     const senders = f.senders.map((s, i) => `<span class="${bold(i) ? 'zF' : 'yP'}" email="${esc(s.toLowerCase().replace(/\s+/g, '.'))}@example.com" name="${esc(s)}">${esc(s)}</span>`).join(', ');
+    const marker = this.unmarked ? '' : `<div class="pG" aria-label="${f.important ? 'Important' : 'Not important'}"></div>`;
     tr.innerHTML = `
       <td class="PF xY"></td>
       <td class="oZ-x3 xY"><div class="oZ-jc T-Jo J-J5-Ji" role="checkbox" aria-checked="false"></div></td>
       <td class="apU xY">${star}</td>
-      <td class="WA xY"><div class="pG" aria-label="${f.important ? 'Important' : 'Not important'}"></div></td>
+      <td class="WA xY">${marker}</td>
       <td class="yX xY"><div class="yW"><span class="bA4">${senders}</span></div></td>
       <td class="a4W xY"><div class="xS"><div class="xT">${chips ? `<div class="yi">${chips}</div>` : ''}<div class="y6"><span class="bog"><span data-thread-id="#${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}" data-legacy-last-message-id="${(BigInt('0x' + legacyOf(f.id)) + BigInt(this.more.get(f.id) ?? 0)).toString(16)}"${f.unread ? ' class="bqe"' : ''}>${esc(f.subject)}</span></span></div><span class="y2"> - Text</span></div></div>${f.attachment ? '<div class="brd"><div class="brc" role="link" title="file.pdf"><span class="brg">file.pdf</span></div></div>' : ''}</td>
       <td class="yf xY">${f.attachment ? '<img class="yE" alt="Attachment">' : ''}</td>

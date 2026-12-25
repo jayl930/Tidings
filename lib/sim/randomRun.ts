@@ -1017,24 +1017,31 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   /**
    * Home is what Gmail's mail makes of it: each card has the mail of its
    * section that is in the inbox, in Gmail's order, and what the last search
-   * showed of the rest.
+   * showed of the rest. Where Gmail's rows do not say what is important, and
+   * the search found more than it shows, nobody can tell of the rest whether
+   * it belongs there for that: this mail may be there or not.
    */
   function homeIsGmail(): void {
     const plan = planOf(sections);
     const search = core.homeSearch();
     const seen = new Set((search ? profile.finds(w, search) : []).map((f) => f.id));
+    const more = !!search && gmail.query(search).length > seen.size;
+    const untold = (id: ThreadId): boolean => {
+      const f = gmail.box.get(id)!;
+      return more && !seen.has(id) && f.inbox && core.facts(id)?.important === null && sectionOf(plan, { ...f, important: null }) !== sectionOf(plan, f);
+    };
     const cards = new Map<string, ThreadId[]>();
     const plain = core.groups(HOME) === null;
     for (const id of gmail.order) {
       const f = gmail.box.get(id)!;
-      if (f.trash || (!f.inbox && !seen.has(id))) continue;
+      if (f.trash || (!f.inbox && !seen.has(id)) || untold(id)) continue;
       const at = sectionOf(plan, f);
       const card = at >= 0 ? plan[at]!.name : seen.has(id) ? 'Other' : null;
       if (card !== null) cards.set(plain ? 'all' : card, [...(cards.get(plain ? 'all' : card) ?? []), id]);
     }
     const inbox = (id: ThreadId) => gmail.box.get(id)?.inbox;
     // (Where mail outside the inbox stands among the rest is a guess: a search has an order of its own.)
-    const text = (ids: readonly ThreadId[]) => `${ids.filter(inbox).join(' ')} + ${ids.filter((id) => !inbox(id)).sort().join(' ')}`;
+    const text = (ids: readonly ThreadId[]) => `${ids.filter((id) => inbox(id) && !untold(id)).join(' ')} + ${ids.filter((id) => !inbox(id)).sort().join(' ')}`;
     const theirs = [...cards].map(([name, ids]) => `${name}: ${text(ids)}`).sort();
     const ours = (core.groups(HOME) ?? [{ name: 'all', ids: core.rows(HOME) }]).map((c) => `${c.name}: ${text(c.ids)}`).sort();
     const some = (all: string[]) => all.filter((s) => !/:  \+ $/.test(s));

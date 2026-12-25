@@ -147,6 +147,17 @@ describe("a bundle's own chip", () => {
     expect(sheet.textContent).toBe('');
   });
 
+  it('"Inbox", which Gmail writes on the rows of a search, is never shown: in English, nor as the page calls it', () => {
+    expect(of(`${L} tr.zA div.ar.as:has(> .at[title="Inbox"])`)).toBe('display: none !important;');
+    const doc = page();
+    doc.body.innerHTML = '<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#inbox">받은편지함</a>';
+    hideChip(doc, null);
+    const sheet = doc.querySelector('style')!;
+    expect(sheet.textContent).toBe(chipCss('받은편지함'));
+    hideChip(doc, 'Work');
+    expect(sheet.textContent).toBe(`${chipCss('Work')}\n${chipCss('받은편지함')}`);
+  });
+
   it('is named as CSS takes a text, whatever stands in the label', () => {
     expect(chipCss('Say "hi"')).toContain('[title="Say \\"hi\\""]');
     expect(chipCss('a\\b')).toContain('[title="a\\\\b"]');

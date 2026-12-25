@@ -58,11 +58,18 @@ interface Rec {
   placeAt: number;
   /** When it was last seen to have left the inbox. 0: it never was. */
   leftAt: number;
+  /** When Gmail was last told of a change of the user's to it. 0: it never was. */
+  toldAt: number;
+  /** When a look last showed it otherwise than the one before (the counter's value as that came in), or for the first time. */
+  otherAt: number;
   /** In the order the user made them. */
   changes: Change[];
   /** When Gmail last could not be told of a change to a thing, by that thing (`aspect`). */
   refusedAt?: Map<string, number>;
 }
+
+/** What a look says of a conversation that a search can go by, in one form. */
+const says = (f: Facts): string => JSON.stringify([f.inbox, !!f.trash, f.unread, f.starred && (f.star ?? ''), f.attachment, f.labels]);
 
 const apply = (f: Facts, c: Change) => applyOp(c.op, f);
 /** On top of what was last seen: every change but a doubt. */
@@ -181,6 +188,17 @@ export class Mail {
     return !!this.recs.get(id)?.changes.some((c) => stands(c) && (c.at === null || c.at > stamp) && c.op.type !== 'read' && c.op.type !== 'star');
   }
 
+  /** The conversation is not as it was at `stamp`, as far as is known: a look since then showed something new of it, or a change of the user's stands that Gmail was told of since, or not yet. */
+  otherSince(id: ThreadId, stamp: number): boolean {
+    const r = this.recs.get(id);
+    return !!r && (r.otherAt > stamp || r.changes.some((c) => stands(c) && (c.at === null || c.at > stamp)));
+  }
+
+  /** Gmail was told of a change of the user's to it after `stamp`. */
+  toldSince(id: ThreadId, stamp: number): boolean {
+    return (this.recs.get(id)?.toldAt ?? 0) > stamp;
+  }
+
   /** It was seen to leave the inbox after `stamp`. */
   leftSince(id: ThreadId, stamp: number): boolean {
     return (this.recs.get(id)?.leftAt ?? 0) > stamp;
@@ -210,7 +228,7 @@ export class Mail {
   /** Gmail was told of the command just now, `but` not yet about these conversations. Returns the number it got. */
   told(cmd: number, but: readonly ThreadId[] = []): number {
     const at = this.tick();
-    for (const [id, r] of this.recs) if (!but.includes(id)) for (const c of r.changes) if (c.cmd === cmd) c.at = at;
+    for (const [id, r] of this.recs) if (!but.includes(id)) for (const c of r.changes) if (c.cmd === cmd) r.toldAt = c.at = at;
     return at;
   }
 
@@ -307,7 +325,7 @@ export class Mail {
   private see(f: Facts, stamp: number, asOf: number, out: Evidence[], can: (c: Change) => boolean = any): void {
     const r = this.recs.get(f.id);
     if (!r) {
-      this.recs.set(f.id, { seen: f, seenAt: asOf, rowAt: asOf, selfAt: asOf, placeAt: asOf, leftAt: 0, changes: [] });
+      this.recs.set(f.id, { seen: f, seenAt: asOf, rowAt: asOf, selfAt: asOf, placeAt: asOf, leftAt: 0, toldAt: 0, otherAt: this.clock, changes: [] });
       return;
     }
     if (asOf < r.seenAt) return; // older than what we have
@@ -326,6 +344,7 @@ export class Mail {
       else if (c.cmd) out.push({ cmd: c.cmd, id: f.id, ok });
     }
     if (r.seen.inbox && !f.inbox) r.leftAt = asOf;
+    if (says(r.seen) !== says(f)) r.otherAt = this.clock;
     r.seen = f;
     r.seenAt = r.placeAt = asOf;
     if (can !== place) r.selfAt = asOf;

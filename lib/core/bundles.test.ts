@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, groupRows } from '../bundles/group';
+import { DEFAULT_SETTINGS, groupRows, type RowData } from '../bundles/group';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
 import { bundleLabels, DEFAULT_GROUPING, inView, type Grouping } from './bundles';
@@ -54,7 +54,7 @@ describe('the panel and the list agree', () => {
           labels.filter(() => rand() < 0.25),
         ),
       );
-      const bundles = groupRows(rows, { ...DEFAULT_SETTINGS, hidden: [...g.hidden], nested: g.nested, hideDone: false, showNoLabel: true });
+      const bundles = groupRows(rows as RowData[], { ...DEFAULT_SETTINGS, hidden: [...g.hidden], nested: g.nested, hideDone: false, showNoLabel: true });
       for (const b of bundles) {
         expect(
           rows.filter((r) => inView(b.key, r, g)).length,

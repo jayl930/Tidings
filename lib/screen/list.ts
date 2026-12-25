@@ -10,8 +10,9 @@
  *   keys are (as in the structure in use).
  * - In a label's bundle the rows do not show that label's own chip: every
  *   row there has it. On Home and in "View all", where mail that is in the
- *   inbox stands beside mail that is not, a row says which it is: Gmail's own
- *   chip "Inbox", as on the rows of a search.
+ *   inbox stands beside mail that is not, a row carries Gmail's own chip
+ *   "Inbox", as on the rows of a search, but does not show it
+ *   (lib/engine/look.ts).
  * - The row under the mouse shows its buttons in the place of its date, as
  *   Gmail's own rows do. A click on one does what the key for it does, to
  *   that row alone, and so does a click on a star: neither opens the

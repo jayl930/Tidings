@@ -9,6 +9,13 @@
  * more. A section with a word no row answers (from:, plain words) has no
  * test: what the search finds for it and no other section takes is "Other".
  *
+ * Whether mail is important a row does not always say: Gmail has a setting
+ * that leaves its markers out. So a test has three answers: yes, no, and
+ * null, "this row cannot say". They go through "and", "or" and "not" as one
+ * would expect: a no is enough for a no where all have to hold, whatever the
+ * rest is. What the search finds and what it does not find then tells which
+ * it was (onHome.ts).
+ *
  * The tests are those of the structure in use (lib/home/query.ts), and
  * home.test.ts runs the two side by side.
  */
@@ -29,11 +36,14 @@ export const DEFAULT_HOME: readonly HomeSection[] = [
 /** Where everything goes that the search found and no section can say is its own. It stands last. */
 export const OTHER = { id: '__other', name: 'Other' };
 
-export type Test = (f: Facts) => boolean;
+/** Yes, no, or null: the row cannot say. */
+export type Test = (f: Facts) => boolean | null;
 
 /** A section with its test. No test: a row cannot tell. */
 export interface Section extends HomeSection {
   test: Test | null;
+  /** Whether its search finds the conversation, as far as a row can say: that of a section with no test, too, where one of its words is a no by itself. */
+  finds: Test;
 }
 
 /** A search, taken apart. */
@@ -178,16 +188,29 @@ function wordTest(term: string): Test | null {
   return (f) => f.labels.some((l) => spelled(l) === want);
 }
 
+/** All of them hold. */
+const all = (says: (boolean | null)[]): boolean | null => (says.includes(false) ? false : says.includes(null) ? null : true);
+/** One of them does. */
+const any = (says: (boolean | null)[]): boolean | null => (says.includes(true) ? true : says.includes(null) ? null : false);
+const CANNOT_SAY: Test = () => null;
+
 function testTree(tree: Tree, more?: (term: string) => Test | null): Test | null {
   if ('term' in tree) return wordTest(tree.term) ?? more?.(tree.term) ?? null;
   if ('not' in tree) {
     const test = testTree(tree.not, more);
-    return test && ((f) => !test(f));
+    return (
+      test &&
+      ((f) => {
+        const says = test(f);
+        return says === null ? null : !says;
+      })
+    );
   }
   const parts = ('all' in tree ? tree.all : tree.any).map((t) => testTree(t, more));
   if (parts.includes(null)) return null;
   const tests = parts as Test[];
-  return 'all' in tree ? (f) => tests.every((t) => t(f)) : (f) => tests.some((t) => t(f));
+  const joined = 'all' in tree ? all : any;
+  return (f) => joined(tests.map((t) => t(f)));
 }
 
 /**
@@ -218,17 +241,43 @@ function outside(tree: Tree): boolean | null {
   return parts.includes(null) ? null : all;
 }
 
+/** What the search finds is all in the inbox: its words say so ('is:important in:inbox'). */
+export function onlyInbox(query: string): boolean {
+  const tree = treeOf(query);
+  return !!tree && outside(tree) === false;
+}
+
+/** The search asks whether mail is important. */
+function asksImportance(tree: Tree): boolean {
+  if ('term' in tree) return wordOf(tree.term)?.value === 'important';
+  return 'not' in tree ? asksImportance(tree.not) : ('all' in tree ? tree.all : tree.any).some(asksImportance);
+}
+
 /** The search Home is without any section of its own: its mail is all in "Other", as in the structure in use. */
 const NONE: HomeSection = { ...OTHER, query: 'is:starred' };
 
 /** The sections with their tests. One without a search is not there. */
 export function planOf(home: readonly HomeSection[]): Section[] {
   const some = home.filter((s) => s.query.trim());
-  return (some.length ? some : [NONE]).map((s) => ({ ...s, test: testOf(s.query) }));
+  return (some.length ? some : [NONE]).map((s) => ({ ...s, test: testOf(s.query), finds: testOf(s.query, () => CANNOT_SAY) ?? CANNOT_SAY }));
 }
 
 /** The first section a conversation is in, by its place among them. -1: none can say so. */
 export const sectionOf = (plan: readonly Section[], f: Facts): number => plan.findIndex((s) => s.test?.(f));
+
+/** No section takes it, and one of them cannot say: that one may be its own. */
+export const mayBeIn = (plan: readonly Section[], f: Facts): boolean => sectionOf(plan, f) < 0 && plan.some((s) => !s.test || s.test(f) === null);
+
+/**
+ * Whether the conversation is important, by what the search for Home made of
+ * it (`found`), where its row does not say: the one of the two answers with
+ * which the search would have done that. Null: it would have either way (it
+ * has a star, say), or nobody can tell.
+ */
+export function importanceBy(plan: readonly Section[], f: Facts, found: boolean): boolean | null {
+  const could = [true, false].filter((important) => any(plan.map((s) => s.finds({ ...f, important }))) !== !found);
+  return could.length === 1 ? could[0]! : null;
+}
 
 /** One search for all sections. */
 export function homeQuery(home: readonly HomeSection[]): string {
@@ -239,13 +288,12 @@ export function homeQuery(home: readonly HomeSection[]): string {
 /**
  * Gmail has to be asked what is on Home: a section may hold mail that is
  * not in the inbox, or a row cannot tell what is in it. Else the inbox
- * says it all.
+ * says it all. `unmarked`: its rows do not say whether mail is important.
  */
-export const needsSearch = (plan: readonly Section[]): boolean =>
-  plan.some((s) => {
-    const tree = s.test && treeOf(s.query);
-    return !tree || outside(tree) !== false;
-  });
+export const needsSearch = (plan: readonly Section[], unmarked: () => boolean): boolean => {
+  const trees = plan.map((s) => s.test && treeOf(s.query));
+  return trees.some((tree) => !tree || outside(tree) !== false) || (trees.some((tree) => asksImportance(tree!)) && unmarked());
+};
 
 /** A list of Gmail's that is a search. */
 export const isSearch = (list: string): boolean => list.startsWith(SEARCH);

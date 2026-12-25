@@ -16,8 +16,14 @@ import { decodePng } from './lib/frames.mjs';
 
 const b = await launch(process.argv[2]);
 const MAILS = Array.from({ length: 40 }, (_, i) => mail(40 - i, { unread: false, labels: i % 3 ? [] : ['Work'] }));
+/**
+ * Gmail's own icons in its top bar are grey, and so is the icon of the button of the structure in use there while bundles
+ * are on, whatever its own sheet says: 68,71,70 (live 2026-12-25, in the light theme). That a rule like this one of
+ * Gmail's does it is a guess. In the dark theme nobody has looked yet.
+ */
+const ICONS = 'header svg { color: #444746; }';
 /** Gmail's dark theme, as far as anything of ours goes by it: the card with what is on it, the text, a colour of Gmail's own by its name. */
-const DARK = 'body, header { background: #111 !important; } div.bkK > div.nH, div[role="main"] { background: rgb(32, 33, 36) !important; color: rgb(232, 234, 237); } div.nH.bkK { --gm3-sys-color-surface-container: rgb(30, 31, 32); }';
+const DARK = 'header svg { color: inherit !important; } body, header { background: #111 !important; } div.bkK > div.nH, div[role="main"] { background: rgb(32, 33, 36) !important; color: rgb(232, 234, 237); } div.nH.bkK { --gm3-sys-color-surface-container: rgb(30, 31, 32); }';
 const NAME = '--gm3-sys-color-surface-container';
 
 /** A tab in one structure ('0' the one in use, '1' the new one, 'none' neither), Gmail's list up. `css`: more rules of Gmail's. */
@@ -26,7 +32,7 @@ async function open(mode, { page, hash = '#inbox', css = '' } = {}) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await switchTab(page, mode);
-  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 } }, css));
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 } }, ICONS + css));
   await page.goto(GMAIL + hash);
   await until(page, () => !!window.gmail?.onShow);
   return page;

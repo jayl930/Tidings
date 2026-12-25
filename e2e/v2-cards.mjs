@@ -49,12 +49,8 @@ const DARK = 'div.bkK > div.nH { background: #1f1f1f; } table.F { color: #e3e3e3
  * out of sight undrawn also cuts off what a row draws outside its own box, and that is how the structure in use draws
  * its cards. (Gmail's own list does so under a class that its searches, and Home is one, do not have.) And the line
  * around the row with Gmail's cursor is the stand-in's own.
- *
- * And one thing the two do not have in common: our rows say with Gmail's "Inbox" chip which mail is in the inbox. The
- * rows of the structure in use have it too, but out of sight (lib/gmail-dom/skin.ts, in an English Gmail). So here ours
- * is out of sight as well.
  */
-const OWN = '.T1fcme tr.zA { content-visibility: visible; } tr.zA.btb { outline: 0; } #tidings-list div.ar.as:has(> .at[title="Inbox"]) { display: none !important; }';
+const OWN = '.T1fcme tr.zA { content-visibility: visible; } tr.zA.btb { outline: 0; }';
 
 /**
  * The rows of the list, in the order they show: [who, where], the marks of `marks` put on them as Gmail has them; the

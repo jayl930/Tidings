@@ -4,7 +4,7 @@
  * still while the counts change.
  */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, groupRows, type Bundle } from '../bundles/group';
+import { DEFAULT_SETTINGS, groupRows, type Bundle, type RowData } from '../bundles/group';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
 import { inView } from './bundles';
@@ -97,7 +97,7 @@ describe('the bundles of the panel', () => {
         for (const l of m.labels) if (rand() < 0.5) m.labelColors[l] = `rgb(${Math.floor(rand() * 255)}, 0, 0)`;
         return m;
       });
-      const old = groupRows(rows, { ...DEFAULT_SETTINGS, hidden: [...s.hidden], nested: s.nested, pinned: [...s.pinned], countMode: s.countMode, showNoLabel: s.showNoLabel, hideDone: s.hideDone });
+      const old = groupRows(rows as RowData[], { ...DEFAULT_SETTINGS, hidden: [...s.hidden], nested: s.nested, pinned: [...s.pinned], countMode: s.countMode, showNoLabel: s.showNoLabel, hideDone: s.hideDone });
       const ours = bundlesOf(rows, s);
       expect(ours, JSON.stringify(s)).toEqual(old.map(asInfo));
       // And each one's list is the mail counted for it.

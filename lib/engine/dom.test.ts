@@ -228,6 +228,13 @@ describe('what a row says', () => {
     expect(readRow(one(gmail(list(row({ important: 'Important mainly because of the people in the conversation.', clip: true })))), NAMES)!.facts).toMatchObject({ important: true, attachment: true });
   });
 
+  it('does not say whether it is important where Gmail shows no markers, or has them in words we do not know', () => {
+    const bare = one(gmail(list(row())));
+    bare.querySelector('.pG')!.remove();
+    expect(readRow(bare, NAMES)!.facts.important).toBeNull();
+    expect(readRow(one(gmail(list(row({ important: 'Nicht wichtig' })))), NAMES)!.facts.important).toBeNull();
+  });
+
   it('has its subject', () => {
     expect(readRow(one(gmail(list(row({ subject: 'Re: lunch &amp; plans' })))), NAMES)!.facts.subject).toBe('Re: lunch & plans');
   });
@@ -385,6 +392,21 @@ describe('the rows of a search', () => {
   it('carry their labels without those chips, and all else as a row of the inbox does', () => {
     const [r] = found(row({ id: 'thread-f:1', unread: true, clip: true, chips: grey('Inbox') + chip('Work/Inbox', '#16a765') }));
     expect(r!.facts).toMatchObject({ inbox: true, labels: ['Work/Inbox'], labelColors: { 'Work/Inbox': '#16a765' }, unread: true, attachment: true, subject: 'Quarterly numbers' });
+  });
+
+  it('are all in the inbox where that alone was searched, and Gmail says so on none of them', () => {
+    const view = (rows: string) => mainView(gmail(list(rows)))!;
+    const bare = row({ id: 'thread-f:1' }) + row({ id: 'thread-f:2', chips: chip('Work', '#16a765') }) + row({ id: 'thread-f:3', chips: grey('Trash') });
+    expect(readFound(view(bare), true).map((r) => [r.facts.inbox, r.facts.trash])).toEqual([[true, false], [true, false], [false, true]]);
+    expect(readFound(view(bare)).map((r) => r.facts.inbox)).toEqual([false, false, false]);
+    // Where it does say so on one, the others have left it since.
+    expect(readFound(view(bare + row({ id: 'thread-f:4', chips: grey('Inbox') })), true).map((r) => r.facts.inbox)).toEqual([false, false, false, true]);
+  });
+
+  it("have none of Gmail's categories for a label, in English or as the sidebar names them", () => {
+    const social = '<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#category/social">소셜</a>';
+    const rows = row({ id: 'thread-f:1', chips: grey('Inbox') + grey('Updates') }) + row({ id: 'thread-f:2', chips: grey('소셜') + chip('Work/Updates', '#16a765') });
+    expect(found(rows, social).map((r) => r.facts.labels)).toEqual([[], ['Work/Updates']]);
   });
 
   it('leave the reading of the inbox alone: its rows say nothing of where they are', () => {
