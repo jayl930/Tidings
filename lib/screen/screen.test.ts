@@ -3720,6 +3720,37 @@ describe('the motion of our list', () => {
     s.w.dispose();
   });
 
+  it('the last mail of a list scrolled to its end is back: the list stands at its end again, whatever the browser remembers of it', () => {
+    for (const [what, low, end] of [['a plain list', [], 20 * 40 - SIGHT], ['cards', [11, 1], 20 * 40 + 2 * 68 - SIGHT]] as const) {
+      for (const less of [false, true]) {
+        const s = moving(box(20));
+        if (less) (doc(s.w).defaultView as unknown as { matchMedia: (q: string) => unknown }).matchMedia = (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' });
+        if (low.length) cut(s.w, ...low);
+        for (let i = 0; i < 19; i++) key(s.w, 'j');
+        s.w.sched.advance(400);
+        expect([cursorAt(s.w), s.g.scrolled()], what).toEqual(['1', end]);
+        key(s.w, 'e');
+        s.w.sched.advance(3000);
+        expect([cursorAt(s.w), s.g.scrolled()], what).toEqual(['2', end - 40]);
+        // (Now and then the browser goes back to where it was by itself. Not here.)
+        const list = host(s.w).querySelector<HTMLElement>('.tf')!;
+        list.scrollTop = list.scrollTop;
+        const n = s.runs.length;
+        key(s.w, 'z');
+        expect([cursorAt(s.w), s.g.scrolled(), s.g.at(1)], what).toEqual(['1', end, SIGHT - 40 - (low.length ? 24 : 0)]);
+        // The rows above go up for it, and none jumps.
+        expect(s.runs.slice(n).some((r) => r.el === s.row(2) && r.what.startsWith('translateY(40px) > translateY(0px)')), what).toBe(!less);
+        // Not scrolled to its end, the list goes no further than it takes.
+        key(s.w, 'e');
+        s.w.sched.advance(3000);
+        list.scrollTop = end - 40 - 100;
+        key(s.w, 'z');
+        expect(s.g.scrolled(), what).toBe(end - (low.length ? 24 : 0));
+        s.w.dispose();
+      }
+    }
+  });
+
   it('several ticked rows leave at once, and the last row of the list alone', () => {
     const s = moving(box(8));
     for (const n of [7, 5, 4]) s.w.app.core.pick(t(n), true);
