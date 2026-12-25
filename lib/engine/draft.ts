@@ -39,6 +39,8 @@ import { isOurs, letterOf, pick } from './press';
 
 /** Yes, not yet (ask again at the next look), or no: whoever asked gives up. */
 export type May = 'yes' | 'soon' | 'no';
+/** What it is asked for: the user leaves the email, or changes mail, which leaves it, or takes something back, which may. */
+export type Why = 'leave' | 'change' | 'undo';
 
 /** Gmail gets this long to save it, from the moment the email is to be left, and this long where it says that it is saving. */
 export const SAVE_MS = 3_500;
@@ -47,6 +49,8 @@ export const SLOW_SAVE_MS = 10_000;
 export const SURE_MS = 3_000;
 /** How long a box that was discarded gets to go. */
 export const GONE_MS = 1_000;
+/** If Gmail says in a notice that it discarded the box, that is up by then. */
+export const SAID_MS = 400;
 /** Input so soon after the user's hand was in the box is theirs. */
 const HAND_MS = 500;
 /** A box that was asked for is there by then. */
@@ -193,11 +197,10 @@ export class Draft {
 
   /**
    * Whether the email in this view may be left now. Asked again and again, it
-   * gives its answer within a few seconds. `stays`: the user is not leaving
-   * it, but it is not known whether Gmail will stay with it: a new box with
-   * nothing in it is left alone.
+   * gives its answer within a few seconds. For an Undo a new box with nothing
+   * in it is left alone: the user stays, and Gmail most likely does.
    */
-  may(view: HTMLElement | null, stays = false): May {
+  may(view: HTMLElement | null, why: Why = 'leave'): May {
     this.tend(view);
     const now = this.env.now();
     this.unsaved = this.unsaved.filter((u) => !this.undone(u));
@@ -213,7 +216,7 @@ export class Draft {
     }
     this.asked = null;
     this.typedOn = false;
-    if (this.fresh && !stays) {
+    if (this.fresh && why !== 'undo') {
       this.fresh = false;
       const box = boxesIn(view!)[0]!;
       const button = hasWords(box.querySelector(EDITOR)!) ? null : box.querySelector(DISCARD);
@@ -222,7 +225,9 @@ export class Draft {
         pick(button);
       }
     }
-    if (this.dropped?.box.isConnected && now - this.dropped.at < GONE_MS) return 'soon';
+    // (A change gets a notice of Gmail's with an Undo in it. One that is about the box must not be taken for that: it
+    // is up before Gmail is told of the change.)
+    if (this.dropped && now - this.dropped.at < (this.dropped.box.isConnected ? GONE_MS : why === 'change' ? SAID_MS : 0)) return 'soon';
     this.dropped = null;
     return 'yes';
   }

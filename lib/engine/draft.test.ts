@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Draft, EARLY_MS, GONE_MS, SAVE_MS, SLOW_SAVE_MS, SURE_MS } from './draft';
+import { Draft, EARLY_MS, GONE_MS, SAID_MS, SAVE_MS, SLOW_SAVE_MS, SURE_MS } from './draft';
 import type { Env } from './env';
 
 let win: Window;
@@ -257,6 +257,21 @@ describe('a box with nothing written in it', () => {
     expect(may()).toBe('yes');
   });
 
+  it('is left alone for an Undo, and for a change the notice about it is waited for', () => {
+    ask();
+    later(120);
+    draw();
+    draft.tend(view());
+    const heard = armed();
+    expect([draft.may(view(), 'undo'), heard]).toEqual(['yes', []]);
+    expect([draft.may(view(), 'change'), heard.length]).toEqual(['soon', 3]);
+    box()!.remove();
+    later(SAID_MS - 1);
+    expect(draft.may(view(), 'change')).toBe('soon');
+    later(1);
+    expect(draft.may(view(), 'change')).toBe('yes');
+  });
+
   it('is one with nothing in it but what Gmail puts there: a signature, the email that is forwarded', () => {
     ask('f');
     later(120);
@@ -282,6 +297,7 @@ describe('a box with nothing written in it', () => {
     ['asked for as its email came up: that may be a saved draft', () => ((view().firstElementChild as Element).setAttribute('data-thread-perm-id', 'thread-f:3'), draft.tend(view()), ask(), draw())],
     ['with a word in it: that is a saved draft that came late', () => (ask(), draw('Dear you'))],
     ['with a picture in it', () => (ask(), draw('<div><img></div>'))],
+    ['that was there already as r was pressed: the caret goes into that one', () => (draw(), draft.tend(view()), ask())],
     ['asked for while another was there', () => (draw('kept'), draft.tend(view()), ask(), draw())],
     ['that Gmail had once', () => (ask(), draw('', 'Draft saved'))],
     ['one of whose buttons was pressed', () => (ask(), draw(), draft.tend(view()), send(box()!.querySelector('.ajR')!, 'mousedown'))],

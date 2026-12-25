@@ -705,7 +705,7 @@ export class GmailPort implements Port {
    */
   private held(job: Job | null, w: Where): boolean {
     const was = this.waitsIn;
-    const may = job && w.at === 'reader' && this.wouldLeave(job, w.id) ? this.draft.may(w.view, job.type === 'undo') : 'yes';
+    const may = job && w.at === 'reader' && this.wouldLeave(job, w.id) ? this.draft.may(w.view, job.type === 'undo' ? 'undo' : job.type === 'act' ? 'change' : 'leave') : 'yes';
     this.waitsIn = may === 'soon' && w.at === 'reader' ? w.id : null;
     if (may === 'no') this.giveUp(job!, w as Extract<Where, { at: 'reader' }>);
     else if (may === 'yes') return !!job && was !== null && this.gone(job, w, was);

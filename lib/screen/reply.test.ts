@@ -156,7 +156,9 @@ describe.each(LAYOUTS)('an email with a reply that is not saved yet, %s', (_name
     expect(key(w, k, { shift })).toBe(false);
     expect(course(w, 1500)).toEqual(['the email, 4']);
     expect(did(w)).toEqual([]);
-    w.sched.advance(4000);
+    const steps = course(w, 4000);
+    // (Our list does not wait for Gmail to leave the email once it is saved.)
+    if (then === 'our list, none') expect(steps).toEqual(['the email, 4', 'our list, 4', 'our list, none']);
     expect([did(w), at(w), saved(w, 4), box(w).lost, box(w).blank]).toEqual([[change], then, 'thanks', [], 0]);
   });
 
@@ -396,6 +398,24 @@ describe('a box that was just opened, with nothing typed in it', () => {
       w.sched.advance(6000);
       expect([at(w), box(w).blank, box(w).lost, box(w).discarded.length]).toEqual([then, 0, [], 1]);
     }
+  });
+
+  it("Gmail says that it discarded it, with an Undo: z after e is not that one's", () => {
+    const w = up({ split: true });
+    Object.assign(w.gmail.quirks, { noNotice: 1 });
+    box(w).says = 250;
+    open(w, 4);
+    reply(w, '');
+    out(w);
+    key(w, 'e');
+    w.sched.advance(1500);
+    expect([did(w), box(w).discarded.length]).toEqual([['archive 4'], 1]);
+    key(w, 'z');
+    w.sched.advance(4000);
+    // (Gmail has no Undo for that archive here: it is taken back by the mail's id, once its list is there.)
+    key(w, 'Escape');
+    w.sched.advance(20_000);
+    expect([did(w), w.gmail.box.get(t(4))!.inbox]).toEqual([['archive 4', 'inbox 4'], true]);
   });
 
   it('stays while the user does something else: z', () => {

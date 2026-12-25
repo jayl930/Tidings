@@ -27,6 +27,8 @@
  * that is left by its address before its box is saved loses what was typed
  * (`lost`), and a new box with nothing in it that is left so opens an empty
  * window as well (`blank`). Discard takes all three of the mouse's events.
+ * Whether Gmail then says so in a notice, with an Undo of its own, is not
+ * known either (`says`).
  */
 import type { ThreadId } from '../core/types';
 
@@ -37,6 +39,8 @@ export interface ReplyPage {
   after(ms: number, fn: () => void): void;
   /** Something under this element changed: whoever watches it is told. */
   touch(el: Node): void;
+  /** Gmail's notice says this, with an Undo that takes back no change to mail. */
+  note(words: string): void;
 }
 
 /** What was typed in a box, and in which email. */
@@ -80,6 +84,8 @@ export class ReplyBoxes {
   savingMs = SAVING_MS;
   /** The caret goes into a saved draft this long after its email is up. */
   caretMs = 150;
+  /** A box that was discarded gets a notice with an Undo, that much later (ms). Null: none. */
+  says: number | null = null;
   /** What was typed in an email that was left before it was saved: gone. */
   readonly lost: Typed[] = [];
   /** The boxes that were discarded, with what the user had written in them. */
@@ -219,6 +225,7 @@ export class ReplyBoxes {
     this.saved.delete(box.id);
     this.box = null;
     box.el.remove();
+    if (this.says !== null) this.page.after(this.says, () => this.page.note('Draft discarded'));
     this.page.touch(this.up!.view);
   }
 
