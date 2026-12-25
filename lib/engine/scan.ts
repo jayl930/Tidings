@@ -201,6 +201,11 @@ export class Scans {
     this.loop.freshen();
   }
 
+  /** An email has Gmail's reader from here on: the inbox is read once that was left. */
+  later(job: Scan): void {
+    this.cut(job, true);
+  }
+
   private press(job: Scan, view: HTMLElement, phase: 'fresh' | 'last'): void {
     this.loop.unlimit();
     job.fresh = refresh(this.loop.env, view, () => this.loop.settle());

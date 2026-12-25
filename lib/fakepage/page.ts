@@ -506,8 +506,8 @@ export class FakePage implements Truth {
   labels: string[] = [];
   /** The colours of a label, of the chip and of its text, on whichever mail it is. (A label without any: grey, or what the mail says of it.) */
   tints: Record<string, readonly [back: string, text: string]> = {};
-  /** In a tab opened on an email, in the split layout, Gmail loads its list beside the email, out of sight. */
-  listComes = true;
+  /** In a tab opened on an email, in the split layout, Gmail loads its list beside the email, out of sight. (Not on the real thing: `listBeside`.) */
+  listComes = false;
   tucked = new Set<string>();
   /** The category of a conversation that is in one. */
   readonly category = new Map<ThreadId, string>();
@@ -949,7 +949,8 @@ export class FakePage implements Truth {
       if (!this.home) {
         // Nothing of the inbox is in the page yet: at the very start, or when the tab was opened on an email.
         if (first && this.firstList === null) return;
-        return when(first ? (this.firstList ?? this.between(300, 1500)) : this.between(200, 400), () => {
+        if (!first && this.listAfter === null) return;
+        return when(first ? (this.firstList ?? this.between(300, 1500)) : (this.listAfter ?? this.between(200, 400)), () => {
           this.home = this.build(1);
           this.show('home');
         });
@@ -1054,10 +1055,10 @@ export class FakePage implements Truth {
   }
 
   /**
-   * A tab opened on an email has no list yet. In the split layout Gmail
-   * loads it beside the email, out of sight: taken to be so, not looked at
-   * on real Gmail yet (with `listComes` false it does not). With an email
-   * alone on show the list is only loaded once the email is left.
+   * A tab opened on an email has no list, in the split layout neither: the
+   * email stands at the full width, and none came within 15s (live
+   * 2026-12-25). It is only loaded once the email is left. With `listComes`
+   * Gmail loads it beside the email, out of sight, should it ever do so.
    */
   private listBeside(): void {
     if (!this.split || this.home || !this.listComes) return;
@@ -1072,6 +1073,8 @@ export class FakePage implements Truth {
 
   /** When the inbox's list comes in a tab that is opened on it, ms. Null: never (no network, and the page itself from the browser's cache). Left out: after 300 to 1500 ms. */
   firstList: number | null | undefined = undefined;
+  /** The same where Gmail goes to the inbox for the first time from something else, ms. Left out: 200 to 400 ms (not measured yet). */
+  listAfter: number | null | undefined = undefined;
   /** How long Gmail takes to show another app of its own, ms. A scene may change it. */
   appAfter = 150;
   /** Meet, as Gmail shows it: in the column of its mail, with no view of its mail on show and none of them marked as such (live, 2026-12-21). */

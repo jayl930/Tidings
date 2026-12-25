@@ -1,7 +1,9 @@
 // The first seconds of a tab in the new structure that does not start on Home, frame by frame, held against the structure
 // in use on the same stand-in (e2e/lib/v2.mjs, e2e/lib/first.mjs; Home is in e2e/v2-first-frame.mjs).
 // - A tab opened on an email: the panel from the first frame that has Gmail's row, Gmail's card with nothing in it, then
-//   the email.
+//   the email. In the split layout everything stands from that frame on as it does beside an email: the rail, our list's
+//   card, the empty pane; then our rows and the email are in their places. Gmail's list, which is fetched meanwhile
+//   (lib/engine/arrival.ts), is in no frame.
 // - Bundles off: Gmail as it is without us, in every frame.
 import { b, known, load, PLAIN, print, short, sideBySide, since, there, times, uniq } from './lib/first.mjs';
 import { check, ELSEWHERE, report, switchTab, until } from './lib/v2.mjs';
@@ -12,18 +14,26 @@ await b.keep('prefs', PLAIN);
 for (const [name, o] of [['An email', {}], ['An email in the split layout', { split: true }]]) {
   for (const mode of ['0', '1']) {
     const page = await known(mode, o);
-    const up = (p) => until(p, () => !!document.querySelector('div[role="main"] h2.hP')?.getBoundingClientRect().height, null, 30_000);
+    // (Gmail has the email up before it is in sight: its list is fetched first.)
+    const up = (p) => until(p, () => !!document.querySelector('div[role="main"] h2.hP')?.checkVisibility({ visibilityProperty: true }) && document.documentElement.getAttribute('data-tidings-stage') !== 'boot', null, 30_000).then(() => p.waitForTimeout(500));
     const frames = await load(page, o, up, { hash: '#inbox/' + short(20) });
     times[`${name} ${mode}`] = { panel: since(frames, (f) => f.panel), title: since(frames, (f) => f.title), names: since(frames, (f) => (/ /.test(f.names) ? 1 : null)), email: since(frames, (f) => (f.theirs === 'email' ? 1 : null)) };
     print(`${name} ${mode}`, frames);
     if (mode === '1') {
       const [first] = frames;
-      check(`${name}: the panel and its head are there in the first frame that has Gmail's row, and no header or card of ours`, [!!first.panel, !!first.title, first.header, first.cards.length], [true, true, null, 0]);
+      check(`${name}: the panel is there in the first frame that has Gmail's row, ${o.split ? 'with our header' : 'and no header of ours'}, and no card of Home`, [!!first.panel, first.header?.split(' ')[0] ?? null, first.cards.length], [true, o.split ? 'Inbox' : null, 0]);
       check(`${name}: the email comes up`, frames.at(-1).theirs, 'email');
       check(`${name}: no frame shows Gmail's own list`, frames.filter((f) => f.theirs === 'list').length, 0);
-      // (The panel folds for an email: once, and to its rail.)
-      const widths = uniq(frames, (f) => f.panel?.[2]);
-      check(`${name}: the panel never leaves the page, and its width goes one way`, [frames.some((f) => !f.panel), widths.every((w, i) => !i || w < widths[i - 1])], [false, true]);
+      check(`${name}: the panel has one width from the first frame to the last`, uniq(frames, (f) => f.panel?.[2] ?? null), [o.split ? 64 : 264]);
+      const withEmail = frames.filter((f) => f.theirs === 'email');
+      check(`${name}: the email stands where it stays from its first frame on`, uniq(withEmail, (f) => f.column).length, 1);
+      const rows = frames.filter((f) => f.row);
+      check(`${name}: ${o.split ? 'our rows stand where they stay' : 'no row of ours is seen'}`, [rows.length > 0, uniq(rows, (f) => f.row).length], o.split ? [true, 1] : [false, 0]);
+      const state = await page.evaluate(() => [document.documentElement.getAttribute('data-tidings-stage'), document.querySelectorAll('#tidings-list tr.btb').length, location.hash.startsWith('#inbox/')]);
+      check(`${name}: it is the one being read`, state, [o.split ? 'read-split' : 'read', o.split ? 1 : state[1], true]);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(600);
+      check(`${name}: Escape closes it, and our list is there`, await page.evaluate(() => [document.documentElement.getAttribute('data-tidings-stage'), !!document.querySelector('#tidings-list tr.btb')?.getBoundingClientRect().height]), ['list', true]);
     }
     await page.close();
   }
