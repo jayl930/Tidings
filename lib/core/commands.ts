@@ -240,8 +240,8 @@ export class Commands {
   /**
    * The conversations the change would still change, as Gmail has them now.
    * Where that is not known, Gmail is told all the same: it was to change
-   * the same thing by itself, or no look has shown the conversation since
-   * the key was pressed. The key would have changed something then, so a
+   * the same thing by itself, or no look that is to be gone by has shown the
+   * conversation since the key was pressed. The key would have changed something then, so a
    * change before it is off that should have made the difference: Gmail
    * refused that one, and may well have because the mail is not as it was
    * last seen. (Marked read somewhere else, it has no "Mark as read" to
@@ -256,7 +256,7 @@ export class Commands {
     return c.ids.filter((id) => {
       if (c.proven.includes(id)) return false;
       const f = this.mail.believed(id, c.id);
-      return !!f && (!isNoop(c.op, f) || this.mail.unsure(id, c.op) || !this.mail.vouched(id, c.op, c.given));
+      return !!f && (!isNoop(c.op, f) || this.mail.unsure(id, c.op) || !this.mail.vouched(id, c.op, c.given, c.balked));
     });
   }
 
@@ -273,6 +273,7 @@ export class Commands {
   /** Gmail is being told now, about `ids`, and about the rest `later` (from next). */
   start(c: Command, ids: readonly ThreadId[], later: readonly ThreadId[] = []): void {
     c.state = 'running';
+    c.begun = this.mail.now();
     c.tries++;
     c.asked = [...ids];
     c.later = [...later];
@@ -293,6 +294,7 @@ export class Commands {
    * what is left of it (true). Else a fresh read has to tell.
    */
   refused(c: Command): boolean {
+    c.balked = c.begun;
     const left = this.targets(c);
     const rest = c.asked.filter((id) => left.includes(id));
     if (rest.length) {

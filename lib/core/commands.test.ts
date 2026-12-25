@@ -71,6 +71,41 @@ describe('a command', () => {
   });
 });
 
+describe('a change Gmail was never told, and the mail itself, opened by its id for another one, says that it is that way already', () => {
+  // (Deleted elsewhere, then a new reply brought it back: its head still says "Trash", and the user deletes it.)
+  const cases: [string, Op, Partial<Facts>, Partial<Facts>][] = [
+    ['archive', ARCHIVE, {}, { inbox: false, trash: false }],
+    ['delete', { type: 'trash' }, {}, { inbox: false, trash: true }],
+    ['label', { type: 'label', label: 'B', on: true }, {}, { labels: ['A', 'B'] }],
+    ['label off', { type: 'label', label: 'A', on: false }, {}, { labels: [] }],
+    ['back to the inbox', { type: 'inbox', from: 'archive' }, { inbox: false }, { inbox: true, trash: false }],
+  ];
+  for (const [name, op, was, says] of cases) {
+    it(`is told all the same, for what its head says can be old: ${name}`, () => {
+      const { m, cs, rows } = setup();
+      const mine: Facts = { ...rows[0]!, ...was };
+      m.observe('search:x', m.tick(), [mine], false, true);
+      const read = cs.add({ type: 'read', on: true }, ['t1'])!;
+      const c = cs.add(op, ['t1'])!;
+      expect(cs.next(always)![0]).toBe(read);
+      cs.start(read, ['t1']);
+      cs.peeked('t1');
+      cs.evidence(m.observe(byId(['t1']), m.tick(), [{ ...mine, ...says }], false, true));
+      cs.told(read);
+      cs.acked(read);
+      expect(cs.next(always)).toEqual([c, ['t1'], []]);
+      expect(c.state).toBe('queued');
+      cs.start(c, ['t1']);
+      cs.told(c);
+      cs.acked(c);
+      expect(c.state).toBe('done');
+      // And z takes it back in Gmail too.
+      const z = cs.undo()!;
+      expect(cs.next(always)).toEqual([z, ['t1'], []]);
+    });
+  }
+});
+
 describe('one conversation, one command at a time', () => {
   it('the next command for the same conversation waits until the one before is over', () => {
     const { cs } = setup();
@@ -370,8 +405,10 @@ describe('when Gmail does not do it', () => {
       cs.recheck();
     }
     expect([give.state, cs.next(always)]).toEqual(['failed', [take, ['t1'], []]]);
-    // A look from now on tells.
+    // A row of it from now on tells. (What it says of itself, opened by its id, can be old.)
     m.observe(byId(['t1']), m.tick(), rows.slice(0, 1), false, true);
+    expect(cs.next(always)).toEqual([take, ['t1'], []]);
+    m.observe(INBOX, m.tick(), rows.slice(0, 1), false, true);
     expect(cs.next(always)).toEqual([take, [], []]);
   });
 
@@ -590,14 +627,29 @@ describe('a command that goes in parts', () => {
     expect(cs.undo()!.ids).toEqual(['t1']);
   });
 
-  it('refused, and a look just showed that it is that way already: it is over, and nothing has to be read for it', () => {
+  it('a label refused, and the look made for it showed that it is that way already: it is over, and nothing has to be read for it', () => {
     const { m, cs, rows } = setup();
-    const c = cs.add({ type: 'trash' }, ['t1'])!;
+    const c = cs.add({ type: 'label', label: 'B', on: true }, ['t1'])!;
     const [, ids] = cs.next(one)!;
     cs.start(c, ids);
-    cs.evidence(m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, inbox: false, trash: true }], false, true));
+    cs.evidence(m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, labels: ['A', 'B'] }], false, true));
     expect(cs.refused(c)).toBe(true);
     expect(cs.next(one)).toEqual([c, [], []]);
+  });
+
+  it('a delete refused, and the look made for it had the mail in Trash: that can be old, so it is asked for once more, and only the inbox can say that it is over', () => {
+    for (const op of [{ type: 'trash' }, ARCHIVE] as const) {
+      const { m, cs, rows } = setup();
+      const c = cs.add(op, ['t1'])!;
+      const [, ids] = cs.next(one)!;
+      cs.start(c, ids);
+      cs.evidence(m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, inbox: false, trash: true }], false, true));
+      expect([cs.refused(c), c.state], op.type).toEqual([false, 'checking']);
+      m.observe(INBOX, m.tick(), rows.slice(1), true, true);
+      cs.recheck();
+      // (That it is not in the inbox is all an archive wants. It does not say that the mail is in Trash.)
+      expect(c.state, op.type).toBe(op.type === 'archive' ? 'done' : 'queued');
+    }
   });
 });
 

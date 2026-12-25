@@ -22,6 +22,9 @@
  * the mail was changed somewhere else. So when each conversation was last
  * looked at is kept too, and a change of the user's is only taken for made
  * already on the strength of a look since its key was pressed (`vouched`).
+ * (By a row, or by the inbox read in full. What a conversation opened by its
+ * id says of itself is at times how it was before the last change, and Gmail
+ * was never told what is taken for made: the change would be lost.)
  * And two things say that a look from before them is not to be gone by:
  * Gmail could not be told of a change (`refused`: it may well be that way
  * already), and Gmail's own Undo took back something of which nobody here
@@ -54,8 +57,10 @@ interface Rec {
   rowAt: number;
   /** When it was last shown which labels it has and whether it is in Trash: by a row, or by a look at the conversation itself. */
   selfAt: number;
-  /** When it was last shown whether it is in the inbox: by a row, or by the inbox read in full without it. */
+  /** When it was last shown whether it is in the inbox: by a row, or by the inbox read in full without it, or by a look at the conversation itself. */
   placeAt: number;
+  /** The same, but by no look at the conversation itself: what its head says of that can be old. */
+  listAt: number;
   /** When it was last seen to have left the inbox. 0: it never was. */
   leftAt: number;
   /** When Gmail was last told of a change of the user's to it. 0: it never was. */
@@ -139,19 +144,27 @@ export class Mail {
   /**
    * That `op` changes nothing (see `believed`) rests on more than what was
    * seen before `since`: a look after that showed the conversation, or a
-   * change to the same thing Gmail was told of stands. Whether it is read
-   * and its star only a row of its own shows. Its labels, and that it is in
-   * Trash, a look at the conversation itself shows as well, and that it is
-   * out of the inbox also the inbox read in full. And neither counts from
-   * before Gmail could not be told of a change to that same thing, or before
-   * its Undo took back what nobody here knows.
+   * change to the same thing Gmail was told of stands. Only a row of its own
+   * shows that, and that it is out of the inbox also the inbox read in full.
+   * And neither counts from before Gmail could not be told of a change to
+   * that same thing, or before its Undo took back what nobody here knows.
+   *
+   * A look at the conversation itself, by its id, does not count: the chips
+   * in its head say at times where it was, and which labels it had, before
+   * the last change to it (made on another device, or by a new reply). Gmail
+   * told once more what it has already does no harm: it archives and deletes
+   * what is archived and deleted, and a label is only pressed where Gmail's
+   * own menu says that it is not as asked. `refused`: there it said so, and
+   * Gmail was not told. Its menu and its chips say the same then, and for a
+   * label that is enough: a look at the conversation after `refused` counts.
    */
-  vouched(id: ThreadId, op: Op, since: number): boolean {
+  vouched(id: ThreadId, op: Op, since: number, refused?: number): boolean {
     const r = this.recs.get(id);
     if (!r) return false;
     const from = Math.max(this.shakenAt, r.refusedAt?.get(aspect(op)) ?? 0);
     if (r.changes.some((c) => stands(c) && c.at !== null && c.at > from && aspect(c.op) === aspect(op))) return true;
-    return this.lookedAt(id, op) > Math.max(since, from);
+    if (op.type === 'label' && refused !== undefined && r.selfAt > Math.max(refused, from)) return true;
+    return (op.type === 'archive' ? r.listAt : r.rowAt) > Math.max(since, from);
   }
 
   /** When a look last showed how the conversation is in what `op` changes (the counter's value). 0: none did. */
@@ -332,7 +345,7 @@ export class Mail {
   private see(f: Facts, stamp: number, asOf: number, out: Evidence[], can: (c: Change) => boolean = any): void {
     const r = this.recs.get(f.id);
     if (!r) {
-      this.recs.set(f.id, { seen: f, seenAt: asOf, rowAt: asOf, selfAt: asOf, placeAt: asOf, leftAt: 0, toldAt: 0, otherAt: this.clock, changes: [] });
+      this.recs.set(f.id, { seen: f, seenAt: asOf, rowAt: asOf, selfAt: asOf, placeAt: asOf, listAt: asOf, leftAt: 0, toldAt: 0, otherAt: this.clock, changes: [] });
       return;
     }
     if (asOf < r.seenAt) return; // older than what we have
@@ -354,6 +367,7 @@ export class Mail {
     if (says(r.seen) !== says(f)) r.otherAt = this.clock;
     r.seen = f;
     r.seenAt = r.placeAt = asOf;
+    if (can !== itself) r.listAt = asOf;
     if (can !== place) r.selfAt = asOf;
     if (can === any) r.rowAt = asOf;
     if (judged.length) r.changes = r.changes.filter((c) => !judged.includes(c) || unseen.includes(c));
@@ -370,6 +384,7 @@ export class Mail {
     // Known to be out, and nothing to judge.
     if (!r.seen.inbox && !r.changes.some((c) => c.at !== null && c.at < stamp && place(c))) {
       r.placeAt = Math.max(r.placeAt, asOf);
+      r.listAt = Math.max(r.listAt, asOf);
       return;
     }
     // It has been in the inbox since it was last seen, or was told to be, and is not now: archived or deleted, there is no telling which.

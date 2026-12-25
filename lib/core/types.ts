@@ -124,6 +124,10 @@ export interface Command {
   given: number;
   /** How many times telling Gmail was started. */
   tries: number;
+  /** When telling Gmail was last started (the counter's value). */
+  begun?: number;
+  /** And when that was which Gmail last could not be told: a look at the conversation since then has Gmail's refusal beside it (Mail.vouched). */
+  balked?: number;
   /** Gmail was told on the last try. */
   told: boolean;
   /** Gmail was told on any try: it may have made the change, or part of it. */
