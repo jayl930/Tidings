@@ -684,6 +684,71 @@ describe('mail opened behind our list', () => {
     expect(cs.owes()).toBe(false);
   });
 
+  describe('and the user had marked it unread before that, and Gmail had not answered yet', () => {
+    /** Told, and silence. Then it is opened for another change that Gmail was asked for before, and its row says that it is read. */
+    function spoiled(more: ThreadId[] = [], before = (_: Commands): void => {}) {
+      const s = setup();
+      const { m, cs } = s;
+      const rows = s.rows.map((f) => ({ ...f, unread: false }));
+      m.observe(INBOX, m.tick(), rows, true, true);
+      const c = cs.add(UNREAD, ['t1', ...more])!;
+      tell(cs);
+      cs.check(c);
+      before(cs);
+      cs.peeked('t1');
+      return { m, cs, rows, c };
+    }
+
+    it('it is done once the mail is unread again, and not on the word of a row that shows it read', () => {
+      for (const says of ['silent', 'acked'] as const) {
+        const { m, cs, rows, c } = spoiled();
+        cs.mend();
+        if (says === 'acked') cs.acked(c);
+        cs.evidence(m.observe(INBOX, m.tick(), rows, true, true));
+        cs.distrust([], true);
+        expect([c.state, m.shown('t1')!.unread], says).toEqual(['checking', true]);
+        const mend = tell(cs);
+        expect(mend).toMatchObject({ op: UNREAD, mends: true });
+        expect(cs.owes()).toBe(false);
+        cs.acked(mend);
+        expect([c.state, cs.owes()], says).toEqual(['checking', true]);
+        cs.mend();
+        expect([c.state, cs.owes(), cs.open()], says).toEqual(['done', false, []]);
+      }
+    });
+
+    it('it goes once more where the mail could not be made unread again', () => {
+      const { m, cs, rows, c } = spoiled();
+      cs.mend();
+      cs.evidence(m.observe(INBOX, m.tick(), rows, true, true));
+      for (let i = 0; i < MEND_TRIES; i++) {
+        tell(cs);
+        cs.evidence(m.observe(INBOX, m.tick(), rows, true, true));
+      }
+      cs.mend();
+      expect([c.state, cs.next(always)![0]]).toEqual(['queued', c]);
+    });
+
+    it('it is over when the user has marked the mail as read since', () => {
+      const { cs, c } = spoiled([], (q) => void q.add(READ, ['t1']));
+      expect(cs.owes()).toBe(false);
+      const read = tell(cs);
+      expect(read.op).toEqual(READ);
+      cs.acked(read);
+      expect([c.state, cs.owes()]).toEqual(['checking', true]);
+      cs.mend();
+      expect([c.state, cs.owes(), cs.open()]).toEqual(['done', false, []]);
+    });
+
+    it('what else it was for is judged as ever', () => {
+      const { m, cs, rows, c } = spoiled(['t2']);
+      cs.mend();
+      cs.evidence(m.observe(INBOX, m.tick(), [rows[0]!, { ...rows[1]!, unread: true }, rows[2]!], true, true));
+      cs.distrust([], true);
+      expect([c.state, c.proven]).toEqual(['checking', ['t2']]);
+    });
+  });
+
   it("the user's own change to that, still waiting, decides: only when nothing comes of it the mail is made unread again", () => {
     for (const [end, mends] of [['done', 0], ['cancelled', 1]] as const) {
       const { cs } = setup();

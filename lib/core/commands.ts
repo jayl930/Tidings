@@ -53,6 +53,13 @@ export class Commands {
    * of it the mail is made unread again.
    */
   private owed = new Map<ThreadId, Command | null>();
+  /**
+   * A "mark as unread" of the user's that Gmail was told and has not
+   * answered, and the mail of it that was opened behind our list since: Gmail
+   * has that as read by now, whatever it made of the change. So nothing but
+   * the mail being unread again shows that it is as the key asked.
+   */
+  private spoiled: [Command, ThreadId][] = [];
 
   constructor(private mail: Mail) {}
 
@@ -189,6 +196,11 @@ export class Commands {
     if (lone) return [lone, lone.ids, []];
     const held = new Set<string>();
     for (const c of this.inTurn()) {
+      // (Mail that has to be unread again first: what makes it so does not wait for the change that waits for that.)
+      if (c.state === 'checking' && this.spoiled.some(([x]) => x === c)) {
+        for (const id of c.ids) if (!this.spoils(c, id)) held.add(id);
+        continue;
+      }
       const same = c.ids.map((id) => `${id} ${aspect(c.op)}`);
       let part: ThreadId[] | null = [];
       if (c.state === 'queued' && !this.lone(c) && ![...c.ids, ...same].some((x) => held.has(x))) {
@@ -365,7 +377,9 @@ export class Commands {
     // (And a look has shown since that it is not so any more: the Undo they pressed was for this one.)
     if (c.perhaps?.off) c.perhaps = { ...c.perhaps, others: [], open: false };
     if (c.perhaps?.off) return this.retry(c);
-    if (c.state === 'sent' || c.state === 'checking') this.through(c);
+    if (c.state !== 'sent' && c.state !== 'checking') return;
+    if (due(c).some((id) => this.spoils(c, id))) c.proven.push(...due(c).filter((id) => !this.spoils(c, id)));
+    else this.through(c);
   }
 
   /** Gmail has made what it was told: the command is done, or back in the queue for what was left for later. That is no further try. */
@@ -403,6 +417,7 @@ export class Commands {
     if (c.perhaps?.open && !c.perhaps.off && c.state === 'sent') return void (c.perhaps.off = true);
     const rest = this.unmade(c);
     this.mail.drop(c.id, rest);
+    this.spoiled = this.spoiled.filter(([x]) => x !== c);
     const taken = this.taken(c);
     if (taken) c.takenBack = true;
     if (taken === false) delete c.perhaps;
@@ -521,7 +536,7 @@ export class Commands {
       const c = this.all.get(e.cmd);
       if (!c || over(c) || c.proven.includes(e.id)) continue;
       if (!e.ok) wrong.add(c.id);
-      else {
+      else if (!this.spoils(c, e.id)) {
         this.made(c, [e.id]);
         c.proven.push(e.id);
       }
@@ -596,6 +611,8 @@ export class Commands {
    */
   distrust(looked: readonly ThreadId[], whole = false): void {
     for (const c of this.open()) {
+      // (It waits for its mail to be unread again.)
+      if (due(c).length && due(c).every((id) => this.spoils(c, id))) continue;
       if (c.state === 'checking' && c.told && ((whole && !tells(c)) || due(c).every((id) => looked.includes(id)))) this.retry(c);
     }
   }
@@ -612,6 +629,18 @@ export class Commands {
     this.mail.byGmail(id, READ);
     if (!was?.unread) return;
     this.owed.set(id, this.decides(id));
+    for (const c of this.open()) if (c.op.type === 'read' && !c.op.on && !c.mends && c.told && due(c).includes(id) && !this.spoils(c, id)) this.spoiled.push([c, id]);
+  }
+
+  private spoils(c: Command, id: ThreadId): boolean {
+    return this.spoiled.some(([x, y]) => x === c && y === id);
+  }
+
+  /** Those of them whose mail nothing is to make unread again (any more). */
+  private spared(): [Command, ThreadId][] {
+    if (!this.spoiled.length) return [];
+    const mends = this.open().filter((c) => c.mends);
+    return this.spoiled.filter(([, id]) => !this.owed.has(id) && !mends.some((c) => c.ids.includes(id)));
   }
 
   /** The change still to be told that says in the end whether this conversation is read. */
@@ -619,9 +648,9 @@ export class Commands {
     return this.open().filter((c) => c.op.type === 'read' && c.ids.includes(id) && !c.told).pop() ?? null;
   }
 
-  /** Mail that is to be unread again, and nothing else decides about that (any more). */
+  /** Mail that is to be unread again, and nothing else decides about that (any more). Or it is, and a change of the user's waited for that. */
   owes(): boolean {
-    return [...this.owed.values()].some((c) => !c || over(c));
+    return [...this.owed.values()].some((c) => !c || over(c)) || this.spared().length > 0;
   }
 
   /**
@@ -629,7 +658,9 @@ export class Commands {
    * else waits there for that conversation: its row may be at hand now, and
    * once it was archived again it would have to be opened once more. Where
    * nothing came of the user's change that was to decide, and another one
-   * was pressed since, that one decides.
+   * was pressed since, that one decides. And what waited for mail to be
+   * unread again is done, or, where that could not be done, tried again like
+   * any other change Gmail has not made.
    */
   mend(): void {
     for (const [id, by] of this.owed) {
@@ -640,11 +671,21 @@ export class Commands {
         continue;
       }
       this.owed.delete(id);
+      // (That one was the later word, whatever it says.)
+      if (by?.state === 'done') this.spare(id, true);
       if (by?.state === 'done' || !this.mail.has(id)) continue;
       const c = this.join(UNREAD, [id], { mends: true });
       const at = this.live.findIndex((x) => x.state === 'queued' && x.ids.includes(id));
       this.live.splice(at, 0, ...this.live.splice(this.live.indexOf(c), 1));
     }
+    for (const [, id] of this.spared()) this.spare(id, !!this.mail.believed(id)?.unread);
+  }
+
+  /** Nothing is to make it unread again any more: what waited for that is over (`ok`), or was not made. */
+  private spare(id: ThreadId, ok: boolean): void {
+    const those = this.spoiled.filter(([, x]) => x === id);
+    this.spoiled = this.spoiled.filter(([, x]) => x !== id);
+    this.evidence(those.map(([c]) => ({ cmd: c.id, id, ok })));
   }
 
   /**
@@ -657,6 +698,7 @@ export class Commands {
    */
   reads(id: ThreadId): void {
     this.owed.delete(id);
+    this.spoiled = this.spoiled.filter(([, x]) => x !== id);
     for (const c of this.open()) {
       if (c.op.type !== 'read' || c.op.on || !c.ids.includes(id)) continue;
       if (!c.mends) {
