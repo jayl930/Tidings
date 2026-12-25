@@ -116,4 +116,18 @@ describe('Home on a Gmail without importance markers', () => {
     expect(cards(w)).toEqual(['Important: 8 6']);
     w.dispose();
   });
+
+  it('leaves the number of "No label" as Gmail has it (in:inbox has:nouserlabels), whatever chips the rows of its search have', () => {
+    const inboxOnly = { settings: { home: [{ id: 'important', name: 'Important', query: 'is:important in:inbox' }] } };
+    const mails = [...MAILS, m(3, { important: true, labels: ['Work'] })];
+    for (const o of [inboxOnly, {}, { divided: 'tabs' as const, categories: { [t(8)]: 'Updates', [t(6)]: 'Social' } }]) {
+      const { w, asked } = tab(o, mails);
+      w.sched.advance(HELD_MS);
+      expect(asked.length).toBeGreaterThan(0);
+      const entries = w.app.core.bundles().filter((b) => b.kind !== 'home');
+      expect(entries.map((b) => [b.key, b.total])).toEqual([['label:Work', 1], ['nolabel', 5]]);
+      expect(cards(w).at(-1)).toBe('Important: 8 6 3');
+      w.dispose();
+    }
+  });
 });

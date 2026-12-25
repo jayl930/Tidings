@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS, homeQuery as homeQueryInUse } from '../bundles/group'
 import { OTHER_ID, planSections, queryPred, sectionOf as sectionInUse, type RowFacts } from '../home/query';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
-import { DEFAULT_HOME, homeQuery, importanceBy, needsSearch, OTHER, planOf, sectionOf, testOf, type HomeSection } from './home';
+import { DEFAULT_HOME, homeQuery, importanceBy, needsSearch, onlyInbox, OTHER, planOf, sectionOf, testOf, type HomeSection } from './home';
 import type { Facts } from './types';
 
 const section = (query: string, id = query): HomeSection => ({ id, name: id, query });
@@ -117,6 +117,11 @@ describe('the sections', () => {
       expect(planOf(none).map((s) => [s.id, s.name])).toEqual([[OTHER.id, 'Other']]);
       expect([true, false].map((starred) => sectionOf(planOf(none), mail('1', [], { starred })))).toEqual([0, -1]);
     }
+  });
+
+  it('find mail of the inbox alone only where their words say so', () => {
+    expect(['is:important in:inbox', 'in:inbox from:boss', '(is:unread in:inbox) OR (is:starred in:inbox)', '{is:starred is:unread} label:inbox'].map(onlyInbox)).toEqual([true, true, true, true]);
+    expect(['is:starred', homeQuery(DEFAULT_HOME), '-in:inbox', 'in:inbox OR is:starred', '', 'in:inbox )'].map(onlyInbox)).toEqual([false, false, false, false, false, false]);
   });
 
   it('are asked of Gmail when one of them may hold mail that is not in the inbox, or a row cannot tell', () => {

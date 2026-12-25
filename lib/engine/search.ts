@@ -18,6 +18,7 @@
  *   same cell says that Trash or Spam has more that matches (2026-12-08).
  * - Gmail writes the words into its search box: the trip sees to that.
  */
+import { onlyInbox } from '../core/home';
 import { SEARCH, type ListKey } from '../core/types';
 import type { Ticks } from './act/ticks';
 import type { Away, Trip } from './away';
@@ -68,7 +69,7 @@ export class Searches {
     if (trip.late || trip.left || trip.over) return this.answer(job, [], false);
     const { view } = trip;
     if (!view || !isList(view)) return;
-    const rows = readFound(view);
+    const rows = readFound(view, onlyInbox(job.list.slice(SEARCH.length)));
     const count = pagerOf(view);
     const nothing = !rows.length && [...view.querySelectorAll('td.TC')].some((td) => !!td.textContent?.trim());
     if (!nothing && (!rows.length || !count)) return;

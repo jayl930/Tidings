@@ -241,6 +241,12 @@ function outside(tree: Tree): boolean | null {
   return parts.includes(null) ? null : all;
 }
 
+/** What the search finds is all in the inbox: its words say so ('is:important in:inbox'). */
+export function onlyInbox(query: string): boolean {
+  const tree = treeOf(query);
+  return !!tree && outside(tree) === false;
+}
+
 /** The search asks whether mail is important. */
 function asksImportance(tree: Tree): boolean {
   if ('term' in tree) return wordOf(tree.term)?.value === 'important';

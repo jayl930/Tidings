@@ -343,7 +343,7 @@ export function headOf(view: HTMLElement): Pick<Facts, 'inbox' | 'trash' | 'labe
   const names = [...head.querySelectorAll('.hN[data-name]')].map((c) => c.getAttribute('data-name')!.trim());
   const has = (folder: string): boolean => names.includes(folder) || names.includes(folderName(doc, folder) ?? folder);
   const system = systemNames(doc);
-  return { inbox: has('Inbox'), trash: has('Trash'), labels: [...new Set(names)].filter((n) => n && !system.has(n) && !CATEGORIES.has(n)) };
+  return { inbox: has('Inbox'), trash: has('Trash'), labels: [...new Set(names)].filter((n) => n && !system.has(n)) };
 }
 
 /**
@@ -463,17 +463,20 @@ export function undoLink(doc: Document): HTMLElement | null {
 
 const FOLDERS: Record<string, string> = { Inbox: 'inbox', Starred: 'starred', Important: 'imp', Sent: 'sent', Drafts: 'drafts', Spam: 'spam', Trash: 'trash' };
 
+/** The address of one of them, or of a category. */
+const OWN_LINK = new RegExp(`#(${Object.values(FOLDERS).join('|')}|category/[a-z]+)$`);
+
 /**
- * The names of Gmail's own folders, which it writes on rows the way it
- * writes labels: in English, and as the sidebar's links name them in the
- * page's language (a.J-Ke, address ending in #inbox, #starred, ...).
+ * The names of Gmail's own folders and categories, which it writes on rows
+ * the way it writes labels: in English, and as the sidebar's links name them
+ * in the page's language (a.J-Ke, address ending in #inbox, #starred, ...,
+ * #category/social). A category is no label: mail that has nothing else is
+ * mail without a label, for Gmail too (has:nouserlabels).
  */
 export function systemNames(doc: Document): Set<string> {
-  const out = new Set(Object.keys(FOLDERS));
-  for (const folder of Object.keys(FOLDERS)) {
-    const name = folderName(doc, folder);
-    if (name) out.add(name);
-  }
+  const out = new Set([...Object.keys(FOLDERS), ...CATEGORIES]);
+  for (const link of doc.querySelectorAll('a.J-Ke[href]')) if (OWN_LINK.test(link.getAttribute('href')!)) out.add(text(link));
+  out.delete('');
   return out;
 }
 
@@ -578,13 +581,17 @@ const namesOf = (doc: Document, folder: 'Inbox' | 'Trash'): Set<string> => new S
  * The rows of a search of Gmail's, read. They are made as the inbox's are,
  * and each says besides where its conversation is, in a chip of Gmail's own
  * like a label's: "Inbox", "Trash" (live 2026-12-23). One that says neither
- * is archived.
+ * is archived. But where the words ask for mail of the inbox alone
+ * (`onlyInbox`), Gmail leaves the chip "Inbox" out on all of them (seen with
+ * the structure in use): then none has it, and all are in the inbox.
  */
-export function readFound(view: HTMLElement): Row[] {
+export function readFound(view: HTMLElement, onlyInbox = false): Row[] {
   const doc = view.ownerDocument;
   const [inbox, trash] = [namesOf(doc, 'Inbox'), namesOf(doc, 'Trash')];
-  return readRows(view, systemNames(doc)).map((r) => {
+  const rows = readRows(view, systemNames(doc)).map((r) => {
     const chips = [...r.el.querySelectorAll('.at[title]')].map((c) => c.getAttribute('title')!.trim());
     return { ...r, facts: { ...r.facts, inbox: chips.some((c) => inbox.has(c)), trash: chips.some((c) => trash.has(c)) } };
   });
+  if (!onlyInbox || rows.some((r) => r.facts.inbox)) return rows;
+  return rows.map((r) => ({ ...r, facts: { ...r.facts, inbox: !r.facts.trash } }));
 }

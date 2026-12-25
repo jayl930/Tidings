@@ -166,6 +166,7 @@
  * inbox's again (`lateAll`).
  */
 import { inView, type Grouping } from '../core/bundles';
+import { onlyInbox } from '../core/home';
 import { applyOp, CATEGORIES, inverse, isNoop } from '../core/ops';
 import type { PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
@@ -1194,7 +1195,10 @@ export class FakePage implements Truth {
     const plain = plainWords(words).map((w) => w.replace(/[^\p{L}\p{N}\s]/gu, '\\$&'));
     for (const f of rows) {
       const tr = this.doc.createElement('tr');
-      this.paint(tr, f, f.trash ? 'Trash' : f.inbox ? 'Inbox' : undefined);
+      // (No row says "Inbox" where the words ask for mail of the inbox alone. In a category one says that too, before its labels, where the inbox is split by them.)
+      const where = f.trash ? 'Trash' : f.inbox && !onlyInbox(words) ? 'Inbox' : undefined;
+      const category = this.divided === 'tabs' ? this.category.get(f.id) : undefined;
+      this.paint(tr, f, where, category);
       const marked = f.subject.split(new RegExp(`(${plain.join('|')})`, 'iu'));
       if (plain.length) tr.querySelector('.bog > span')!.innerHTML = marked.map((x, i) => (i % 2 ? `<span class="il">${esc(x)}</span>` : esc(x))).join('');
       body.append(tr);
@@ -1793,11 +1797,11 @@ export class FakePage implements Truth {
    * 2026-12-24). `where`: the folder a search's row says its conversation is
    * in, in a chip like a label's, before those.
    */
-  private paint(tr: HTMLElement, f: Facts, where?: string): void {
+  private paint(tr: HTMLElement, f: Facts, ...system: (string | undefined)[]): void {
     tr.className = `zA ${f.unread ? 'zE' : 'yO'}`;
     tr.setAttribute('role', 'row');
     const star = `<span class="${starClass(f.starred, f)}" aria-label="${esc(this.starCalled.get(f.id) ?? starName(f))}" role="button"></span>`;
-    const chips = [...(where ? [where] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))]
+    const chips = [...system.filter((name) => name !== undefined), ...f.labels.slice().sort((a, b) => a.localeCompare(b))]
       .map((l) => {
         const [back, text] = this.tints[l] ?? [f.labelColors[l] ?? '#ddd', '#666'];
         return `<div class="ar as"><div class="at" title="${esc(l)}" style="background-color: ${back}; border-color: ${back};"><div class="au" style="border-color: ${back};"><div class="av" style="color: ${text};">${esc(l.split('/').pop()!)}</div></div></div></div>`;
