@@ -450,6 +450,11 @@ export class GmailPort implements Port {
     return !!view && isList(view) && pageOf(this.born.get(view) ?? '') !== null;
   }
 
+  /** The address Gmail is at for us alone, behind our list: a tab loaded again just then is not to begin there. */
+  get errand(): string | null {
+    return this.behind.errand;
+  }
+
   /**
    * The email Gmail's reader has on show, as the page stands at this very
    * moment (not as it was last told: while Gmail is on its way somewhere,

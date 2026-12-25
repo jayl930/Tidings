@@ -286,6 +286,11 @@ export class Away {
     return this.way !== null;
   }
 
+  /** The address Gmail is at for us alone. Null: it is at one of the user's. */
+  get errand(): string | null {
+    return this.way && isOurs(this.way, this.at) && !this.isTheirs() ? this.at : null;
+  }
+
   /** It is there for this request. */
   isFor(job: object | null): boolean {
     return this.way !== null && this.way.whose === job;

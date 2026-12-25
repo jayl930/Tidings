@@ -232,6 +232,17 @@ describe('what is asked for first', () => {
     w.dispose();
   });
 
+  it('with Gmail taken to another view of its own before the inbox was read, it is left until Gmail is back, and Home has its rows then', () => {
+    const { w } = tab(box(130));
+    until(w, () => w.gmail.address.startsWith('search'));
+    w.gmail.visit('sent');
+    w.sched.advance(5_000);
+    expect(w.gmail.address).toBe('sent');
+    w.gmail.visit('inbox');
+    until(w, () => home(w).length === 26, 60_000);
+    w.dispose();
+  });
+
   it('one that comes to nothing leaves Home waiting for the inbox and is made again after it, and 10 s after the list what is known is shown', () => {
     const { w, went } = tab(box(60));
     w.gmail.quirks.stalls = 1;

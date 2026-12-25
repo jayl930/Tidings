@@ -14,7 +14,7 @@
 //   and the arrows go on moving;
 // - an inbox Gmail shows in several pages is in our list whole, and reading its pages leaves the tab's
 //   history as long as it was.
-import { check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, stagesWith, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, stagesWith, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -31,6 +31,7 @@ async function open(setup) {
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }));
   await page.goto(GMAIL + '#inbox');
   const steps = await page.evaluate(() => history.length);
+  await begun(page);
   await toInbox(page);
   // The keys Gmail gets to hear: what reaches its page.
   await page.evaluate(() => {
@@ -54,7 +55,8 @@ check('rows say which mail is unread', s.unread, ALL.filter((id) => id !== idOf(
 const LEFT = 68 + 264;
 const WIDE = 1280 - 56 - LEFT;
 check("our list stands in place of Gmail's column: from the panel of bundles to Gmail's side panel", [s.panel, s.listLeft, s.list, s.column], ['wide', LEFT, WIDE, 0]);
-check("reading the inbox added no step to the tab's history", s.steps, steps);
+// (One step for all that is done behind our list, Home's search first. An email that is opened is written over it.)
+check("Home's search added one step to the tab's history, and reading the inbox none", s.steps, steps + 1);
 
 await press('j');
 await press('ArrowDown');
@@ -63,11 +65,16 @@ check('j and the down arrow move the cursor', s.cursor, [idOf(4)]);
 await press('k');
 check('k moves it back', (await sight(page)).cursor, [idOf(5)]);
 check('Gmail hears none of them', await heard(), []);
+// (Not with a row ticked: that is reported as spam then, as in Gmail's own list.)
+await press('x');
 await press('x');
 await press('!');
 check("a key Gmail's list would act on stops at our list", [await heard(), (await sight(page)).rows], [[], ALL]);
 await press('?');
 check('a key that has nothing to do with a list goes on to Gmail', await heard(), ['?']);
+// (Gmail's card of its keys is up now, and Escape is for that.)
+await press('Escape');
+check('Gmail closes its card of keys by Escape', await heard(), ['Escape']);
 
 // Open: our list stays until the very email is up.
 await forget(page);
@@ -173,7 +180,7 @@ await until(page, () => location.hash === '#inbox' && document.querySelector('di
 s = await sight(page);
 check('pages: our list has the whole inbox, in order', s.rows, ALL);
 check('pages: our list stood all the while', (await stages(page)).filter((x) => x !== null), ['boot', 'list']);
-check("pages: going through them added no step to the tab's history", s.steps, steps);
+check("pages: going through them added no step to the tab's history", s.steps, steps + 1);
 // An email Gmail has on its second page opens like any other.
 await page.click(`#tidings-list [data-tidings-row="${idOf(1)}"] .bog`);
 await emailIs(idOf(1));

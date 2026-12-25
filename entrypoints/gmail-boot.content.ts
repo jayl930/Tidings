@@ -13,6 +13,7 @@ import { bootViewerKeys } from '../lib/keys/viewerKeys';
 import { isGmailApp } from '../lib/gmail-dom/gmailApp';
 import { notesIn } from '../lib/app/atHand';
 import { bootTab, browserDoor } from '../lib/app/boot';
+import { endErrand } from '../lib/app/errand';
 import { tabMode } from '../lib/app/flag';
 import { keepInViewer } from '../lib/engine/viewerKeys';
 
@@ -28,6 +29,7 @@ export default defineContentScript({
     if (mode === 'none') return;
     // A tab switched to the new structure has its own first moment, and nothing of what follows.
     if (mode === 'new') {
+      endErrand(() => sessionStorage, location); // loaded again while Gmail was at a search of ours: it begins at the inbox
       keepInViewer(window); // j, k and the arrows in Gmail's attachment viewer: not for its list behind it
       return bootTab(browserDoor(window), notesIn(() => localStorage));
     }

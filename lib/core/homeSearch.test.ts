@@ -170,6 +170,15 @@ describe('that search while Home has nothing to show', () => {
     expect([asked(w).filter((x) => x === 'the search').length, w.core.waiting]).toEqual([2, false]);
   });
 
+  it('is not made again and again while the inbox cannot be read either: once after a read of it', () => {
+    const w = start({ habits: { refused: 1, cutRead: 1 }, page: 2 });
+    w.runner.hold(false);
+    w.sched.drain();
+    const went = asked(w);
+    expect(went.slice(0, 3)).toEqual(['the search', 'the inbox', 'the search']);
+    expect([went.filter((x, i) => x === 'the search' && went[i - 1] === x), w.core.waiting, w.runner.idle()]).toEqual([[], false, true]);
+  });
+
   it('cut short for an email it goes first again, and nothing the user does waits for what is not known yet', () => {
     const w = start();
     w.runner.hold(false);

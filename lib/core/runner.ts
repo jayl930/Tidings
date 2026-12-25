@@ -87,6 +87,8 @@ export class Runner {
   private seek = false;
   /** That was tried while Home had nothing to show, and came to nothing: the inbox goes first from now on. */
   private vain = false;
+  /** It is made again once the inbox was read. */
+  private owed = false;
   /** It is not known yet what there is to ask: see `hold`. */
   private held = false;
   /** Conversations the inbox could not speak for: they are to be looked at themselves. */
@@ -217,8 +219,9 @@ export class Runner {
       if (at !== null) this.sawOne(at, some);
       this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true, all && (ev.page ?? { n: all.page, to: 0, total: null, says: '' }), ev.short);
       if (isSearch(ev.list)) {
-        // Home still has nothing to show: the search is made again, after the inbox.
-        if (!all && this.core.waiting && !some && !ev.complete) this.seek = this.vain = true;
+        // Home still has nothing to show: the search is made again after the next read of the inbox, and not before (with Gmail on another view neither can be made, and both are answered at once).
+        if (!all) this.owed = this.core.waiting && !some && !ev.complete;
+        this.vain ||= this.owed;
         // (No command waits for a search: when one goes, there is none.)
         this.busy = false;
         return this.pump();
@@ -228,6 +231,8 @@ export class Runner {
         this.look = cs.unproven();
         this.looked.clear();
         this.missed.clear();
+        this.seek ||= this.owed;
+        this.owed = false;
       }
       // Gmail counts as busy up to here: nothing more is asked of it before what the read proves was worked out in full.
       this.busy = false;

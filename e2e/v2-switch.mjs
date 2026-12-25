@@ -63,6 +63,12 @@ check("Gmail's column has given way to it", [s.list > 0, s.column], [true, 0]);
 await page.reload();
 await stageIs(page, 'list');
 check('the tab stays switched through a reload', (await marks(page)).panel, false);
+// Gmail is behind our list for us, at the search for Home: the tab is loaded again at that very address.
+await until(page, () => location.hash.startsWith('#search/'));
+await page.reload();
+await stageIs(page, 'list');
+check('loaded again while Gmail was at a search of ours, it begins on Home, not at what was searched for', [(await header(page)).name, (await stages(page)).filter((s) => s !== null)], ['Home', ['boot', 'list']]);
+await until(page, () => window.gmail.onShow === 'home' && location.hash === '#inbox');
 
 // ---- another tab ----
 b.serve(inUse);
