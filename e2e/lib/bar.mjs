@@ -1,9 +1,8 @@
-// How the toolbar over Gmail's lists looks on the stand-in page (lib/fakepage/toolbar.ts has what is in it), for the
-// browser tests of the new structure (e2e/lib/v2.mjs): each button where Gmail has it (measured by the structure in use:
-// from the left edge of the list the box 24px in, its arrow 44, Refresh 84, More 124), with a drawing on it that is told
-// from the others by a class of its icon, a round spot under the mouse, another while it is held down, a ring for the
-// focus of the keyboard, and pale where it leads nowhere. Its menus are lists of words. The drawings and the colours are
-// made up: what counts is that Gmail's style sheet draws them, by its classes, and that ours has nothing to do with it.
+// How the toolbar over Gmail's lists looks on the stand-in page (lib/fakepage/toolbar.ts has what is in it, and
+// e2e/lib/v2.mjs where it stands): each button has a drawing that goes by a class of its icon, a round spot under the
+// mouse, another while it is held down, a ring for the focus of the keyboard, and is pale where it leads nowhere. Its
+// menus are lists of words. The drawings and the colours are made up: what counts is that Gmail's style sheet draws them,
+// by its classes, and that ours has nothing to do with it.
 // (Only the toolbar of a list: `.aqK`. The one over an email has no look of its own here.)
 
 /** Each icon's class, and what is drawn for it. */
@@ -42,17 +41,12 @@ div.aqK div.T-I.T-I-Zf-aw2::before { background: ${c.held}; }
 div.aqK div.T-I.T-I-JO::before { box-shadow: inset 0 0 0 2px ${c.ink}; }
 div.aqK div.T-I.T-I-JE { opacity: 0.4; cursor: default; }
 div.aqK div.asa, div.aqK div.T-I-J3 { position: relative; width: 20px; height: 20px; }
-div.aqK div.T-Pm { display: flex; width: 40px; margin-left: 0; }
-div.aqK div.T-Pm > div { position: relative; width: 20px; height: 20px; }
 div.aqK div.T-Pm > div.G-asx { background: ${svg('M7 10l5 5 5-5z', c.ink)} center / 20px no-repeat; }
-span.T-Jo { display: block; width: 20px; height: 20px; }
 div.T-Jo-auh { box-sizing: border-box; width: 16px; height: 16px; position: relative; top: 2px; left: 2px; border: 2px solid ${c.ink}; opacity: 0.7; }
 span.T-Jo-JW div.T-Jo-auh { opacity: 1; }
 span.T-Jo-Jp div.T-Jo-auh { background: ${c.ink}; }
 span.fake-some div.T-Jo-auh { background: linear-gradient(${c.ink}, ${c.ink}) center / 8px 2px no-repeat; }
 ${Object.entries(ICONS).map(([cls, d]) => `div.${cls}.T-I-J3 { background: ${svg(d, c.ink)} center / 20px no-repeat; }`).join('\n')}
-div.aqJ { display: flex; }
-div.ar5, div.ar5 > span.Di { display: flex; height: 20px; }
 div.amH { padding: 0 4px; white-space: nowrap; }
 div.J-M.jQjAxd { width: 200px; background: ${c.card}; color: ${c.words}; font: 400 14px/28px sans-serif; }
 div.J-M.jQjAxd div.J-N { height: 28px; padding: 0 16px; cursor: pointer; white-space: nowrap; overflow: hidden; }

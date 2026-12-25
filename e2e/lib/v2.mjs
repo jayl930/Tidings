@@ -27,6 +27,9 @@ async function script(file) {
 // goes by what stands before it; the side panel. In the column the white card, 16px short of the bottom, with
 // the toolbar across and the list under it. In the split layout the list, a 5px divider and the pane share the
 // width by the ratio Gmail writes on them. Nothing of the page itself scrolls.
+// The toolbar over a list is one line, 20px high: from the left the select-all box with its arrow, 40px wide, 24px in from
+// the edge of a bundle's list, and the buttons; at the right end the count with its two arrows and the button for the split
+// layout (measured by the structure in use; what is drawn on them is in e2e/lib/bar.mjs).
 // A row is a flex box as high as what is in it: its cells, 20px, with 10px above and below. A conversation with
 // attachments has their chips under its subject, which makes its row 80px; in the narrow list (.Zs) the subject
 // has a line of its own and every row is 80px. Under one class (T1fcme, on the list's view) Gmail's style sheet
@@ -85,6 +88,9 @@ div.G-Ni { display: flex; margin-left: -12px; padding-right: 8px; }
 div.G-Ni.G-aE { margin-right: 20px; }
 div.aqL, div.iH { padding-left: 12px; }
 div.T-I { width: 20px; height: 20px; margin: 0 12px; }
+div.aqK div.T-Pm { display: flex; width: 40px; margin-left: 0; }
+div.aqK div.T-Pm > div, span.T-Jo { display: block; width: 20px; height: 20px; }
+div.aqJ, div.ar5, div.ar5 > span.Di { display: flex; }
 div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)) { overflow-y: auto; }
 div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)) > div.aeF { flex: none; }
 div.fake-top { display: flex; padding: 20px 0 8px 46px; }
