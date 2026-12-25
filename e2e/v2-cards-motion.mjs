@@ -279,6 +279,16 @@ const WHOLE = { long: MANY * 40 + 3 * 68, rows: range(MANY, 1).map(down), cards:
 const whole = ({ long, rows, cards }) => ({ long, rows, cards });
 check('200 rows: the list is as long as they are, and each stands where it is counted to', whole(await long()), WHOLE);
 const at = await place();
+/**
+ * How far the list is scrolled once the cursor went to row `n` from where it was scrolled to: no further where the row is
+ * in sight (the first one of a card with its heading), else the row comes to the middle (lib/engine/listScroll.ts).
+ */
+const goes = (n, was, sight) => {
+  if (down(n) < was || down(n) + 40 > was + sight) return Math.max(0, Math.min(WHOLE.long - sight, Math.round(down(n) - (sight - 40) / 2)));
+  return Math.min(was, down(n) - (LONG.some(([, ns]) => ns[0] === n) ? 44 : 0));
+};
+// (Who asked for less motion has the list there at once, and it can be looked at after every step. In a glide: v2-frames.mjs.)
+await page.emulateMedia({ reducedMotion: 'reduce' });
 rec.cut();
 const steps = [];
 for (const [key, times] of [['j', MANY - 1], ['k', MANY - 1]]) {
@@ -295,14 +305,12 @@ await rec.now();
 const jumps = [];
 steps.forEach(([n, scroll, top, sight], i) => {
   const [up, was] = [i >= MANY - 1, i ? steps[i - 1][1] : 0];
-  const first = LONG.some(([, ns]) => ns[0] === n);
   if (n !== (up ? i - MANY + 3 : MANY - 1 - i)) jumps.push(`step ${i}: on row ${n}`);
   if (!close(top + scroll, down(n), 0.6)) jumps.push(`step ${i}: row ${n} stands at ${top + scroll}`);
-  // In sight whole, the first row of a card with its heading; and the list moved no further than that took.
-  if (top < (up && first ? 44 : 0) - 0.6 || top + 40 > sight + 0.6) jumps.push(`step ${i}: row ${n} is at ${top}`);
-  if (Math.abs(scroll - was) > (first ? 84 : 40) + 68 + 0.6 || (scroll - was) * (up ? -1 : 1) < 0) jumps.push(`step ${i}: from ${was} to ${scroll}`);
+  if (top < -0.6 || top + 40 > sight + 0.6) jumps.push(`step ${i}: row ${n} is at ${top}`);
+  if (!close(scroll, goes(n, was, sight), 0.6)) jumps.push(`step ${i}: from ${was} to ${scroll}, not ${goes(n, was, sight)}`);
 });
-check('200 rows, stepped through down and up: the cursor goes row by row, always in sight, and the list never jumps', jumps.slice(0, 5), []);
+check('200 rows, stepped through down and up: the cursor goes row by row, always in sight, and the list moves only for a row that is not', jumps.slice(0, 5), []);
 const holes = [];
 rec.cut().forEach((png, i) => {
   const f = read(png, at);
@@ -314,6 +322,7 @@ rec.cut().forEach((png, i) => {
   holes.push(...wrongIn(f, at, f, f, [], new Map()).wrong.map((w) => `frame ${i}: ${w}`));
 });
 check('200 rows, stepped through: every frame has every row that stands in sight, and the headings', holes.slice(0, 5), []);
+await page.emulateMedia({ reducedMotion: null });
 // With the wheel, through all of it: what comes into sight has the height it was counted by.
 await page.mouse.move((at.left + at.right) / 2, (at.top + at.bottom) / 2);
 for (let i = 0; i < 16; i++) {

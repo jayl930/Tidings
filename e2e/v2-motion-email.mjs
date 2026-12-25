@@ -2,8 +2,8 @@
 // live: e2e/lib/v2.mjs). When it is archived, the rows glide and Gmail's reader goes on to the next one, which may come
 // up in the middle of the motion: in every frame the reader shows the email that was up, nothing, or the next one, each
 // laid out as it is at rest (lib/engine/reader.ts). So too when the first one is opened, and whether Gmail's reader
-// starts an email 46px in or 72px. An email is never seen moving to its place. What is where is read from the frames
-// (e2e/lib/frames.mjs): each part of the reader has a colour of its own, put there by the test.
+// starts an email 46px in or 72px. No part of an email is ever seen moving to its place by itself. What is where is read
+// from the frames (e2e/lib/frames.mjs): each part of the reader has a colour of its own, put there by the test.
 // (The rows themselves: v2-motion.mjs.)
 // Nothing here goes by how long a motion takes: a busy machine paints fewer frames of it, and hands on fewer still.
 // node e2e/v2-motion-email.mjs <extension dir>
@@ -66,6 +66,17 @@ const comesIn = (frame, place) => {
   const [now, then] = [JSON.parse(frame), JSON.parse(place)];
   return Object.keys(then).every((k) => now[k]?.every((v, i) => (i % 2 ? v === then[k][i] : v >= then[k][i] && v <= then[k][i] + 2)));
 };
+/**
+ * From one email to the next beside our list the one fades out as it goes a little way up, and the next one rises in
+ * (lib/engine/emailMotion.ts; moment by moment: v2-read-next.mjs). It is found here by its colours, and so only where it
+ * shows in full: next to nothing of that way is left then. All of it is there, and at most 1px higher or lower.
+ */
+const isAt = (frame, place) => {
+  const [now, then] = [JSON.parse(frame), JSON.parse(place)];
+  return Object.keys(then).every((k) => now[k]?.every((v, i) => Math.abs(v - then[k][i]) <= i % 2));
+};
+/** Of what the frames showed: what is neither nothing nor one of these emails in its place. */
+const elsewhere = (seen, ...places) => seen.filter((v) => v !== NOTHING && !places.some((place) => place && isAt(v, place)));
 // (Where Gmail's reader starts an email was seen to differ: e2e/lib/v2.mjs has the one, this the other.)
 const starts = {};
 for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 72px; }']]) {
@@ -77,7 +88,7 @@ for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 7
     rec.cut();
     await press(n === N ? 'Enter' : 'j');
     still[n] = await upNow(n);
-    check(`${what}: in every frame an email that is opened stands in its place, or is not there yet`, seenIn(rec.cut()).filter((v) => ![still[n], still[n + 1], NOTHING].includes(v) && !(n === N && comesIn(v, still[n]))), []);
+    check(`${what}: in every frame an email that is opened stands in its place, or is not there yet`, elsewhere(seenIn(rec.cut()), still[n], still[n + 1]).filter((v) => !(n === N && comesIn(v, still[n]))), []);
   }
   starts[own] = still[N];
   check(`${what}: it is laid out another way for a long subject than for a short one`, [still[N] === still[N - 2], still[N - 1] === still[N - 3], still[N] === still[N - 1], Object.keys(JSON.parse(still[N])).length], [true, true, false, 5]);
@@ -87,7 +98,7 @@ for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 7
   await press('e');
   const onE = await upNow(N - 3);
   const inE = seenIn(rec.cut());
-  check(`${what}, e on the email being read: in every frame the reader shows that email, nothing, or the next one, each in its place`, inE.filter((v) => ![still[N - 2], still[N - 3], NOTHING].includes(v)), []);
+  check(`${what}, e on the email being read: in every frame the reader shows that email, nothing, or the next one, each in its place`, elsewhere(inE, still[N - 2], still[N - 3]), []);
   check(`${what}, e on the email being read: the next one stands as when it is opened from the list`, onE, still[N - 3]);
   // The next email comes up while the rows make room for the one that comes back: pressed in the page, in the step
   // the next one comes on show.
@@ -114,7 +125,7 @@ for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 7
   const onZ = await upNow(N - 1);
   const inZ = seenIn(rec.cut());
   check(`${what}, z as the next email comes up: the rows glide while it is laid out`, await page.evaluate(() => window.__met), true);
-  check(`${what}, z as the next email comes up: in every frame the reader shows an email in its place, or nothing`, inZ.filter((v) => ![still[N], still[N - 1], NOTHING].includes(v)), []);
+  check(`${what}, z as the next email comes up: in every frame the reader shows an email in its place, or nothing`, elsewhere(inZ, still[N], still[N - 1]), []);
   check(`${what}, z as the next email comes up: it stays, in its place`, onZ, still[N - 1]);
 }
 check("an email stands in the same place wherever Gmail's reader starts it", starts[72], starts[46]);
