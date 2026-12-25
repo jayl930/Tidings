@@ -68,6 +68,8 @@ export class Runner {
   private inRow = new Set<number>();
   /** Commands Gmail was told and is taking its time over: nothing waits for its word on these any more. */
   private slow = new Set<number>();
+  /** Bundles are being switched off: see `finish`. */
+  private last = false;
   private pumping = false;
   private again = false;
 
@@ -100,6 +102,25 @@ export class Runner {
    */
   showing(): ThreadId | null {
     return this.shows;
+  }
+
+  /**
+   * Bundles are being switched off. What the user did is still told to Gmail,
+   * and the email they asked for still opens. Nothing is read or looked at
+   * any more: what could only be told after that is given up.
+   */
+  finish(): void {
+    this.last = true;
+    if (this.reading && !this.reading.hurried) {
+      this.reading.hurried = true;
+      this.port.hurry();
+    }
+    this.pump();
+  }
+
+  /** After `finish`: nothing is with Gmail, and nothing that waits can be told where Gmail is. */
+  get done(): boolean {
+    return !this.busy && !this.core.commands.awaits((c, ids) => this.near(c, ids, false), (c) => this.slow.has(c.id));
   }
 
   /** Nothing is with Gmail and nothing waits to go. */
@@ -269,6 +290,7 @@ export class Runner {
     if (!reading && commands.awaits(near, (c) => this.slow.has(c.id))) return;
     const other = reading ? undefined : commands.next((c, ids) => this.part(c, ids, opening));
     if (other) return this.tell(...other);
+    if (this.last) return this.shows === up ? undefined : this.open(up);
     // Between two emails Gmail is free: a change that has to be told again after a look at the inbox gets that before the next one opens.
     if (!reading && this.verify) return this.read(INBOX);
     if (this.shows !== up) return this.open(up);

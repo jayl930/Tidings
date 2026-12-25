@@ -1,0 +1,100 @@
+/**
+ * Gmail's colours, for what we draw on its page. They are not those of the
+ * computer: Gmail has themes of its own, and the user can change them in
+ * its quick settings while the tab is open.
+ *
+ * What Gmail does then (live 2026-12-20, in the structure in use): it swaps
+ * a style element in the head of its page, and a class on its body. Nothing
+ * in its lists changes, so nobody who follows those hears of it, and what we
+ * had drawn kept the old colours (dark words on dark) until the next click.
+ * So the head and that class are followed here.
+ *
+ * - Looked at is the page as it will be painted, just before it is: ours is
+ *   in the new colours in the frame in which Gmail is. And twice more a
+ *   while later: a style sheet that Gmail loads for it is not there at once.
+ * - Our own style sheets stand in that head too, and one of them changes
+ *   with every bundle that comes on screen. They say nothing of Gmail's
+ *   theme, and looking all the same would have the page styled once more in
+ *   the very frame our list is drawn in.
+ *
+ * What is taken: the colour of the card Gmail's lists stand on, whether that
+ * is a dark one, and for our list's place the colours Gmail has under names
+ * of its own (--gm3-...). It writes those on elements inside its column, not
+ * on the body, so the copies of its rows in our list, which stand beside
+ * that column, took the light ones in a dark theme (live 2026-12-20, there
+ * for the copies the structure in use makes).
+ */
+import { cardColor, isDark, setDark, THEME } from './column';
+import { mainView } from './dom';
+import type { Env } from './env';
+
+/** What the name of each style sheet of ours begins with. */
+const OURS = 'tidings-';
+
+/** After Gmail changed something about its style sheets its colours are looked at at once, and again this much later, ms. */
+export const LOOK_AGAIN_MS = [300, 1500];
+
+/** Everything about Gmail's page that a change of theme changes: its style sheets, and the classes on its body. */
+function marks(doc: Document): unknown[] {
+  const sheets = [...doc.head.querySelectorAll<HTMLElement>('style, link')].filter((el) => !el.id.startsWith(OURS));
+  return [doc.body?.className, ...sheets.flatMap((el) => [el, el.firstChild, (el.firstChild as CharacterData | null)?.length, el.getAttribute('media'), el.getAttribute('href')])];
+}
+
+/** `fn` runs when Gmail's colours may be others than before, just before the browser paints them. Returns the call that stops it. */
+export function onTheme(env: Env, fn: () => void): () => void {
+  const { doc } = env;
+  if (!doc.head || !doc.body) return () => {};
+  let was = marks(doc);
+  let due: (() => void)[] = [];
+  const drop = (): void => due.splice(0).forEach((stop) => stop());
+  const changed = (): void => {
+    const now = marks(doc);
+    if (now.length === was.length && now.every((x, i) => x === was[i])) return;
+    was = now;
+    drop();
+    due = [env.frame(fn), ...LOOK_AGAIN_MS.map((ms) => env.after(ms, fn))];
+  };
+  const stops = [env.watch(doc.head, changed), env.attr(doc.body, 'class', changed), drop];
+  return () => stops.forEach((stop) => stop());
+}
+
+/** Gmail is in a dark theme, going by the card that whatever it has on show stands on. Null: there is nothing to tell by yet. */
+export function gmailIsDark(doc: Document): boolean | null {
+  const view = mainView(doc);
+  const color = view && cardColor(view);
+  return color ? isDark(color) : null;
+}
+
+/** The names of what was last written on an element of ours for Gmail's colours. */
+const written = new WeakMap<HTMLElement, string[]>();
+
+/**
+ * What we draw takes Gmail's colours as they are now. `view`: the view of
+ * Gmail's they are read from (it need not be on show). `host`: the place of
+ * our list. Returns whether Gmail is in a dark theme.
+ */
+export function wearTheme(doc: Document, view: HTMLElement, host: HTMLElement): boolean {
+  const root = doc.documentElement.style;
+  const color = cardColor(view);
+  // (A view that does not say, on its way in or out: as it was.)
+  const dark = color ? isDark(color) : doc.documentElement.getAttribute(THEME) === 'dark';
+  if (color && root.getPropertyValue('--tidings-card') !== color) root.setProperty('--tidings-card', color);
+  setDark(doc, dark);
+  const win = doc.defaultView;
+  if (!win || !host.parentElement) return dark;
+  // What a row of Gmail's takes from around it, where that is another thing than what one of ours does.
+  const theirs = win.getComputedStyle(view);
+  const ours = win.getComputedStyle(host.parentElement);
+  const wanted = new Map<string, string>();
+  for (let i = 0; i < theirs.length; i++) {
+    const name = theirs[i]!;
+    if (!name.startsWith('--') || name.startsWith('--' + OURS)) continue;
+    const value = theirs.getPropertyValue(name);
+    if (value !== ours.getPropertyValue(name)) wanted.set(name, value);
+  }
+  if (theirs.color && theirs.color !== ours.color) wanted.set('color', theirs.color);
+  for (const name of written.get(host) ?? []) if (!wanted.has(name)) host.style.removeProperty(name);
+  for (const [name, value] of wanted) if (host.style.getPropertyValue(name) !== value) host.style.setProperty(name, value);
+  written.set(host, [...wanted.keys()]);
+  return dark;
+}
