@@ -286,7 +286,6 @@ export class GmailPort implements Port {
     this.visits.stop();
     this.answers.stop();
     this.behind.stop();
-    this.searches.stop();
     this.hideNotice();
   }
 
@@ -572,7 +571,7 @@ export class GmailPort implements Port {
     this.heed();
     this.answers.hear();
     this.behind.tend(!!this.job && !this.behind.isFor(this.job));
-    this.searches.tend(w);
+    this.behind.box.tend(w);
     this.menu.tend();
     this.ticks.tidy(w, this.view(), this.labels.holds ?? (this.job?.type === 'act' ? this.job : null));
     // Gmail is on its way out of its reader by itself: until it is, nothing else is asked of it.

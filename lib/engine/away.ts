@@ -11,7 +11,8 @@
  * again, where Gmail is counts as 'behind' (`Where`, in dom.ts). Our screen
  * stands in front all that time. An empty inbox is Gmail's own list, with
  * nothing of ours in front of it: there the page is told not to show what is
- * not the user's (`setBehind`, in column.ts).
+ * not the user's (`setBehind`, in column.ts). The caret stays where someone
+ * types (caret.ts), and Gmail's search box is as it was (searchBox.ts).
  *
  * What it goes by, looked up on real Gmail (2026-12-23, 2026-12-24):
  * - Gmail goes where its address says, and keeps the view it had on show
@@ -44,6 +45,7 @@ import { holdCaret } from './caret';
 import { setBehind } from './column';
 import { cleanHash, emailIn, isList, pageOf } from './dom';
 import { BACK_MS, OPEN_MS, type Loop, type Upkeep } from './loop';
+import { SearchBox } from './searchBox';
 
 /** For this long after it is over, a list that is not the inbox's may still come on show under its address, and Gmail may still give the focus to what it had opened. */
 export const STRAY_MS = 2_000;
@@ -94,12 +96,16 @@ export class Away {
   /** Lets go of the caret. */
   private letGo: (() => void) | null = null;
   private peek: (() => void) | null = null;
+  /** Gmail's search box: Gmail writes over what is in it on every such way. */
+  readonly box: SearchBox;
 
   /** `home`: the list of the inbox Gmail keeps, once it was seen. */
   constructor(
     private loop: Loop & Pick<Upkeep, 'again' | 'broken'>,
     private home: () => HTMLElement | null,
-  ) {}
+  ) {
+    this.box = new SearchBox(loop.env, () => loop.settle());
+  }
 
   /** Gmail is not left behind our list, and nothing is waited for any more. */
   stop(): void {
@@ -107,6 +113,7 @@ export class Away {
     if (way && isOurs(way, this.at)) this.send(way);
     if (way) this.end(way);
     this.calm();
+    this.box.stop();
     this.rest = null;
     setBehind(this.loop.env.doc, false);
   }
@@ -126,6 +133,7 @@ export class Away {
     const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, makes, whose, stay: null, told: null, stop: () => {} });
     this.limit(way, ms);
     this.letGo = holdCaret(env);
+    this.box.hold();
     setBehind(env.doc, true);
     // (The step Gmail is on is ours already when an email was read before, or something was looked up like this.)
     env.go(to, !env.mine());
@@ -152,6 +160,8 @@ export class Away {
     this.calm();
     const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, makes: null, whose: this, stay: null, told: null, stop: () => {} });
     this.limit(way, BACK_MS);
+    this.letGo = holdCaret(this.loop.env);
+    this.box.hold();
     setBehind(this.loop.env.doc, true);
     this.send(way);
   }

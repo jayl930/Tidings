@@ -85,7 +85,11 @@
  *   what was before the last change (`oldChips`).
  * - For an id it does not know Gmail goes to '#all' after 0.06s.
  * - What it has up gets the browser's focus. (An email that is opened to be
- *   read gets it as well: here it does not.)
+ *   read gets it as well: here it does not.) Back on the inbox a row of the
+ *   list gets it (2026-12-25).
+ * - Letters typed in the search box and not sent are gone after it
+ *   (2026-12-25). When exactly was not seen: here they can go at any step of
+ *   the way, there and back.
  * - That reader has "Move to Inbox", which the one under '#inbox/<id>'
  *   has not. Its notice, with an Undo, comes 28-62ms after the press. The
  *   chip does not follow. Gmail then leaves for '#all' by itself, 0.06-1.8s
@@ -411,6 +415,8 @@ export class FakePage implements Truth {
   /** Gmail's search box, and whether it is written once more when the view of Gmail's address is in. */
   readonly search: SearchBox;
   private rewrites = false;
+  /** Gmail's address was a conversation's, by its id, or the list of all mail it goes to from there, until the last step. */
+  private far = false;
   private shown: Shown = null;
   /** Each navigation gets a number: one that was overtaken by the next does nothing more. */
   private nav = 0;
@@ -767,10 +773,15 @@ export class FakePage implements Truth {
     const when = (ms: number, fn: () => void) => this.sched.after(ms, () => me === this.nav && fn());
     const h = cleanHash(this.address);
     const words = searchWords(h);
-    if (this.search.says !== (words ?? '')) {
-      const says = (this.search.says = words ?? '');
+    const { far } = this;
+    this.far = /^all\/./.test(h) || (far && h === 'all');
+    const says = words ?? '';
+    const other = this.search.says !== says;
+    if (other || this.far || far) {
+      this.search.says = says;
       this.rewrites = true;
-      when(this.between(0, 60), () => this.search.write(says));
+      // (By the number of the step where no words change: what else is left to chance stays as it was.)
+      when(other ? this.between(0, 60) : (me * 13) % 60, () => this.search.write(says));
     }
     if (h === 'inbox') {
       if (this.shown === 'home') return;
@@ -784,6 +795,7 @@ export class FakePage implements Truth {
       }
       return when(from === 'reader' ? this.between(110, 390) : this.between(30, 200), () => {
         this.show('home');
+        if (far) this.toRow();
         if (from === 'reader') this.sched.after(this.between(300, 500), () => this.local());
         // Archived by their ticks just before the list was left, the rows may stand there as before.
         for (const id of this.mayStay) {
@@ -851,6 +863,14 @@ export class FakePage implements Truth {
       this.show('other', h);
       this.sched.after(this.between(20, 100), () => me === this.nav - 1 && this.show('home'));
     });
+  }
+
+  /** Back from a conversation it was sent to by its id, Gmail gives the browser's focus to a row of its list. */
+  private toRow(): void {
+    const tr = this.home?.trs.get(this.home.order[0] ?? '');
+    if (!tr) return;
+    tr.tabIndex = -1;
+    tr.focus();
   }
 
   /**

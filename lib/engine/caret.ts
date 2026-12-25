@@ -15,6 +15,11 @@
  * A field that is left for nothing at all (Gmail takes the focus off it
  * before it gives it to something else) counts as left once that step is
  * over.
+ *
+ * Gmail does not hear of a focus that goes straight back: neither that the
+ * field lost it nor that it has it again. As its search box gets the focus
+ * its suggestions may open, and nobody came into it. (Both or neither: one
+ * who hears only the first of the two takes the field for left.)
  */
 import { gmailColumn } from './column';
 import type { Env } from './env';
@@ -36,6 +41,8 @@ export function holdCaret(env: Env): () => void {
   let back = keepFocus(doc);
   let byHand = false;
   let putting = false;
+  /** Gmail did not hear that the field lost the focus, for it goes back there in this step. */
+  let unheard = false;
   const note = (): void => {
     at = focused(doc);
     back = keepFocus(doc);
@@ -45,22 +52,33 @@ export function holdCaret(env: Env): () => void {
     byHand = true;
     env.after(0, () => (byHand = false));
   };
+  /** A focus that goes there goes straight back. */
+  const goesBack = (to: EventTarget | null): boolean => !byHand && isField(at) && at!.isConnected && !!gmailColumn(doc)?.contains(to as Node | null);
+  const hush = (e: Event): void => {
+    if (putting && unheard) e.stopImmediatePropagation();
+  };
   const into = (e: Event): void => {
-    if (putting) return;
-    if (byHand || !isField(at) || !at!.isConnected || !gmailColumn(doc)?.contains(e.target as Node)) return note();
-    putting = true;
-    back();
-    putting = false;
+    if (putting) return hush(e);
+    if (goesBack(e.target)) {
+      putting = true;
+      back();
+      putting = false;
+    }
+    unheard = false;
     note();
   };
   const out = (e: Event): void => {
-    if (!putting && !(e as FocusEvent).relatedTarget) env.after(0, () => focused(doc) !== at && note());
+    if (putting) return;
+    const to = (e as FocusEvent).relatedTarget;
+    if (!to) return void env.after(0, () => focused(doc) !== at && note());
+    unheard = goesBack(to);
+    if (unheard) e.stopImmediatePropagation();
   };
   // (What is selected in a text written in the page itself is gone with the focus: it is kept as it was last.)
   const text = (): void => {
     if (!putting && at?.isContentEditable && focused(doc) === at) note();
   };
-  const heard: Record<string, (e: Event) => void> = { pointerdown: hand, mousedown: hand, mouseup: hand, click: hand, keydown: hand, focusin: into, focusout: out, input: text };
+  const heard: Record<string, (e: Event) => void> = { pointerdown: hand, mousedown: hand, mouseup: hand, click: hand, keydown: hand, blur: out, focusout: out, focus: hush, focusin: into, input: text };
   for (const [type, fn] of Object.entries(heard)) win.addEventListener(type, fn, true);
   doc.addEventListener('selectionchange', text);
   return () => {

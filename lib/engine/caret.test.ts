@@ -69,6 +69,33 @@ describe('the caret, while Gmail is behind our list', () => {
     expect(focus()).toBe('email');
   });
 
+  it('Gmail does not hear of it: it takes the box for one that had the focus all the time', () => {
+    const heard: string[] = [];
+    for (const type of ['blur', 'focusout', 'focus', 'focusin']) for (const id of ['search', 'email']) el(id).addEventListener(type, () => heard.push(`${id} ${type}`));
+    el('search').focus();
+    next();
+    heard.length = 0;
+    el('email').focus();
+    expect([focus(), heard.filter((x) => x.startsWith('search'))]).toEqual(['search', []]);
+    // (What it had opened is told of both: that it got the focus, and that it lost it.)
+    expect(heard).toEqual(expect.arrayContaining(['email focus', 'email blur']));
+    // Where it took the focus off itself it hears that the box has it again.
+    heard.length = 0;
+    el('search').blur();
+    el('email').focus();
+    expect([focus(), heard.filter((x) => x.startsWith('search'))]).toEqual(['search', ['search blur', 'search focusout', 'search focus', 'search focusin']]);
+    // And so it does wherever the box is left for good: by a click, or for something that is none of its views.
+    next();
+    heard.length = 0;
+    fire('reply', 'mousedown');
+    el('reply').focus();
+    next();
+    el('search').focus();
+    next();
+    el('other').focus();
+    expect(heard.filter((x) => x.startsWith('search'))).toEqual(['search blur', 'search focusout', 'search focus', 'search focusin', 'search blur', 'search focusout']);
+  });
+
   it('a message being written is a box too', () => {
     el('draft').focus();
     next();
