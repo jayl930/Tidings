@@ -3844,6 +3844,16 @@ describe('the motion of our list', () => {
       s.w.dispose();
     });
 
+    it('a card that is leaving is gone when another bundle comes on screen, and nothing of the cards is left there', () => {
+      const s = moving(Array.from({ length: 10 }, (_, i) => mail(t(10 - i), i % 2 ? ['Work'] : [])), {}, (w) => cut(w, 10, 1));
+      key(s.w, 'd');
+      s.w.sched.advance(80);
+      expect(cards(s.w)).toBe('Section 1: 1, Section 2: 9');
+      click(s.w, bundleRow(s.w, 'label:Work'));
+      expect([shown(s.w), s.left(), host(s.w).querySelectorAll('.tidings-card-layer').length]).toEqual(['9 7 5 3 1', [], 0]);
+      s.w.dispose();
+    });
+
     it('nothing moves for a user who asked for less motion, and a card without rows is just gone', () => {
       const s = moving(box(4), {}, (w) => cut(w, 4, 1));
       (doc(s.w).defaultView as unknown as { matchMedia: (q: string) => unknown }).matchMedia = (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' });
@@ -3935,6 +3945,12 @@ describe('our list in cards', () => {
       expect([g.at(n)! >= ([40, 20, 60].includes(n) ? 44 : 0), g.at(n)! <= SIGHT - 40], String(n)).toEqual([true, true]);
     }
     expect(g.scrolled()).toBe(0);
+    // Also when that row was in sight already, right at the top, and only its heading was not.
+    for (let i = 0; i < 21; i++) key(w, 'j');
+    host(w).querySelector<HTMLElement>('.tf')!.scrollTop = 20 * 40 + 112;
+    expect([cursorAt(w), g.at(40)]).toEqual(['39', 0]);
+    key(w, 'k');
+    expect([cursorAt(w), g.at(40)]).toEqual(['40', 44]);
     w.dispose();
   });
 

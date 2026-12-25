@@ -50,8 +50,10 @@ const DARK = `html[${THEME}="dark"]`;
  * The rules for the cards, for the style sheet of our rows (look.ts). A
  * heading begins where the square of the toolbar's select-all box is
  * drawn: 27px from the edge of our list (that box is 20px wide and 24px
- * in, and its square is 3px inside it). Ticked rows next to each other do
- * not join into one block here, as in the structure in use.
+ * in, and its square is 3px inside it). The number stands 8px after the
+ * name, one of them inside the name's own box: a letter may reach that far
+ * out of it. Ticked rows next to each other do not join into one block
+ * here, as in the structure in use.
  */
 export const cardsCss = (): string => `
 ${L} { --tidings-card-tint: #f6f8fc; --tidings-card-ink: #1f1f1f; --tidings-card-faint: #444746; }
@@ -77,8 +79,8 @@ ${L} .${CARD}-head {
   position: absolute; left: 11px; right: 11px; top: 0; height: ${HEAD}px; line-height: ${HEAD}px; display: flex; white-space: nowrap;
   font-family: 'Google Sans', Roboto, Arial, sans-serif; -webkit-font-smoothing: antialiased;
 }
-${L} .${CARD}-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 500; letter-spacing: 0.1px; color: var(--tidings-card-ink); }
-${L} .${CARD}-count { flex: none; margin-left: 8px; font-size: 14px; font-weight: 400; letter-spacing: normal; color: var(--tidings-card-faint); }
+${L} .${CARD}-name { min-width: 0; padding-right: 1px; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 500; letter-spacing: 0.1px; color: var(--tidings-card-ink); }
+${L} .${CARD}-count { flex: none; margin-left: 7px; font-size: 14px; font-weight: 400; letter-spacing: normal; color: var(--tidings-card-faint); }
 `;
 
 /** What is in motion, as the reckoning has it (lib/screen/motion.ts): `top`, for what is leaving, is how far down our list it stood. */
