@@ -1,12 +1,14 @@
 /**
  * The header above our list: which bundle is on screen (its colour as a
- * dot, or the house for the whole inbox, and its name) and how much of it
- * is new. It looks as the header of the structure in use does
- * (ui/header/header.css): the name starts on the column of the rows'
- * stars.
+ * dot, or the house for Home and for the whole inbox, and its name) and
+ * how much of it is new. It looks as the header of the structure in use
+ * does (ui/header/header.css): the name starts on the column of the rows'
+ * stars. At its right end are the buttons for the whole bundle
+ * (headerActs.ts), while it is a label's and something is left in it.
  */
 import type { BundleInfo } from '../core/panel';
 import { el, HOUSE, icon, rootOf, setTheme } from './el';
+import { ACTS_CSS, headerActs, type HeaderAsks } from './headerActs';
 import { TOKENS } from './tokens';
 
 export interface HeaderState {
@@ -33,20 +35,28 @@ h1 {
 }
 .bh-new { font-size: 13px; color: var(--ink-3); flex: none; padding-top: 3px; }
 .bh-fill { flex: 1; }
-`;
+${ACTS_CSS}`;
 
 /** What the header says of how much is new: nothing when nothing is. */
 export const freshOf = (b: BundleInfo): string => (b.done ? 'All clear' : b.unread ? `${b.unread} new` : '');
 
-const says = (b: BundleInfo | null): string => (b ? JSON.stringify([b.kind, b.name, b.parent ?? '', b.color, freshOf(b)]) : '');
+const says = (b: BundleInfo | null): string => (b ? JSON.stringify([b.kind, b.name, b.parent ?? '', b.color, freshOf(b), b.done]) : '');
+
+/** The buttons for the whole bundle are there: "No label" has none, as in the structure in use (its keys do it). */
+const clearable = (b: BundleInfo): boolean => b.kind === 'label' && !b.done;
 
 export class Header {
   private root: ShadowRoot;
   private said: string | null = null;
+  private acts: HTMLElement;
 
   /** `host`: the element the header is drawn in. */
-  constructor(private host: HTMLElement) {
+  constructor(
+    private host: HTMLElement,
+    asks: HeaderAsks,
+  ) {
     this.root = rootOf(host, CSS);
+    this.acts = headerActs(host.ownerDocument, asks);
   }
 
   render(s: HeaderState): void {
@@ -59,7 +69,7 @@ export class Header {
     const old = this.root.querySelector('section');
     if (!b) return void old?.remove();
     const kids: (Node | string)[] = [];
-    if (b.kind === 'inbox') kids.push(icon(doc, 'bh-home', '0 0 16 16', 17, HOUSE));
+    if (b.kind === 'home' || b.kind === 'inbox') kids.push(icon(doc, 'bh-home', '0 0 16 16', 17, HOUSE));
     else {
       const dot = el(doc, 'span', 'bh-dot');
       dot.setAttribute('aria-hidden', 'true');
@@ -72,10 +82,13 @@ export class Header {
     const fresh = freshOf(b);
     if (fresh) kids.push(el(doc, 'span', 'bh-new', fresh));
     kids.push(el(doc, 'span', 'bh-fill'));
-    const section = el(doc, 'section', 'bh', ...kids);
+    const section = old ?? el(doc, 'section', 'bh');
     section.setAttribute('aria-label', `Bundle ${b.name}`);
-    if (old) old.replaceWith(section);
-    else this.root.append(section);
+    // (The buttons are never taken off and put back: headerActs.ts.)
+    for (const kid of [...section.childNodes]) if (kid !== this.acts || !clearable(b)) kid.remove();
+    section.prepend(...kids);
+    if (clearable(b) && !this.acts.parentNode) section.append(this.acts);
+    if (!old) this.root.append(section);
   }
 
   /** Nothing of the header stays in its element. */

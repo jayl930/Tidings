@@ -96,6 +96,8 @@ export interface PageWorld {
   screen: Screen | null;
   /** How the screen is laid out. */
   prefs: Prefs;
+  /** The user sets something about the bundles or about Home. */
+  set(change: Partial<PanelSettings>): void;
   /** The page is let go of. */
   dispose(): void;
 }
@@ -130,17 +132,27 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     gmail.order.push(f.id);
   }
   let settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
-  const core = new Core(() => settings);
+  const core = new Core(
+    () => settings,
+    () => w.prefs.autoAdvance,
+  );
   const calls: Call[] = [];
   const said: PortEvent[] = [];
   /** When the read in flight was asked for. */
   let readAt = 0;
-  const engine = new GmailPort(
+  const engine: GmailPort = new GmailPort(
     gmail.env,
     (ev) => {
       said.push(ev);
+      // What the answer does not have up is not wanted any more: it did not come, or was closed.
+      if (ev.type === 'opened' && ev.asked) gmail.wanted = ev.id;
       // The whole inbox, read: it says where every conversation is that did not change after the read was asked for.
       if (ev.type === 'rows' && ev.asked && ev.complete && ev.list === INBOX) gmail.wholeRead(readAt);
+      // The one that was asked for was up behind the inbox already, and is on show from this look on.
+      const up = engine.showing();
+      if (up !== null && up === gmail.wanted) gmail.stays(up);
+      // (It did not come up: nobody waits for it any more.)
+      if (ev.type === 'opened' && ev.asked && ev.id !== gmail.wanted) gmail.wanted = null;
       if (!w.screen) return gmail.emit(ev);
       w.screen.during(() => {
         gmail.emit(ev);
@@ -154,7 +166,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     calls.push(call);
   };
   const port: Port = {
-    near: (ids) => engine.near(ids),
+    near: (ids, op) => engine.near(ids, op),
     kept: (ids) => engine.kept(ids),
     // (What a press of Gmail's buttons does from here on goes down under this command.)
     act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), (gmail.cmd = cmd), (gmail.asked = [...ids]), engine.act(cmd, op, ids, stamp)),
@@ -164,7 +176,8 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
       if (list === INBOX) readAt = sched.now;
       engine.read(list, stamp);
     },
-    open: (id) => (note({ type: 'open', id }), engine.open(id)),
+    hurry: () => engine.hurry(),
+    open: (id) => (note({ type: 'open', id }), (gmail.wanted = id), engine.open(id)),
     close: () => (note({ type: 'close' }), engine.close()),
   };
   const runner = new Runner(core, port);
@@ -179,6 +192,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     said,
     screen: null,
     prefs: { ...DEFAULT_PREFS, ...o.prefs },
+    set: (change) => setSettings(() => change),
     dispose: () => {
       engine.stop();
       w.screen?.stop();
@@ -217,6 +231,8 @@ export interface AppWorld {
   wake(): void;
   /** Whether the tab is on show: the scene sets it. */
   shown: boolean;
+  /** The tab goes out of sight, or is on show again. */
+  sight(on: boolean): void;
   /** The accounts our options page was opened on. */
   options: (string | null)[];
   dispose(): void;
@@ -232,6 +248,10 @@ export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'scre
   settings?: Record<string, unknown>;
   /** How long the place the settings are kept in takes to answer a read, ms. */
   keptDelay?: number;
+  /** What the site's own storage in this browser has from before. */
+  stored?: Record<string, string>;
+  /** The scene is about Home, where a tab starts. Left out: the whole inbox is shown at once instead, whose rows most scenes are about. */
+  home?: boolean;
 }
 
 /** The account of a world that names none. */
@@ -253,6 +273,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
   });
   if (o.keptDelay !== undefined) kept.delay = o.keptDelay;
   const wakers = new Set<() => void>();
+  const watchers = new Set<(on: boolean) => void>();
   const w: AppWorld = {
     sched,
     gmail,
@@ -260,12 +281,18 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
     app: undefined as unknown as App,
     wake: () => wakers.forEach((fn) => fn()),
     shown: true,
+    sight(on) {
+      w.shown = on;
+      watchers.forEach((fn) => fn(on));
+      if (on) w.wake();
+    },
     options: [],
     dispose: () => {
       w.app.stop();
       gmail.dispose();
     },
   };
+  for (const [key, value] of Object.entries(o.stored ?? {})) gmail.doc.defaultView!.localStorage.setItem(key, value);
   gmail.start();
   w.app = startApp(
     gmail.env,
@@ -274,10 +301,15 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
         wakers.add(fn);
         return () => wakers.delete(fn);
       },
+      onSight: (fn) => {
+        watchers.add(fn);
+        return () => watchers.delete(fn);
+      },
       visible: () => w.shown,
       options: (account) => void w.options.push(account),
     },
     kept,
   );
+  if (!o.home) w.app.core.show(INBOX);
   return w;
 }

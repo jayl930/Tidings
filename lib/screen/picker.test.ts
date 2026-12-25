@@ -68,7 +68,9 @@ function page(o: { key?: string; area?: Area | null; beside?: boolean } = {}) {
   for (const type of ['keydown', 'keyup']) doc.defaultView!.addEventListener(type, onL, true);
   const no = (): void => {};
   const more = { sheet: no, close: no, step: no, to: no, choose: no };
-  installKeys(doc, () => 'list', { core, beside: () => false, fold: no, unfold: no, refresh: no, pin: no, label: () => false, more });
+  const never = (): boolean => false;
+  const theirs = { here: never, empty: never, move: never, open: never, close: no, remove: no, row: never, forGood: never };
+  installKeys(doc, () => 'list', { core, beside: () => false, fold: no, unfold: no, refresh: no, pin: no, label: () => false, unseen: () => false, inbox: no, allMail: no, home: no, theirs, more });
   /** What Gmail got to hear. */
   const heard: string[] = [];
   for (const type of ['keydown', 'keypress', 'keyup']) doc.addEventListener(type, (e) => heard.push(`${type} ${(e as KeyboardEvent).key}`));
@@ -189,7 +191,7 @@ describe('opening and closing', () => {
     expect(p.picker.isOpen).toBe(true);
   });
 
-  it('gives the browser’s focus back to what had it, unless that is gone or the focus went elsewhere', () => {
+  it('gives the browser’s focus back to what had it, wherever Gmail has put it meanwhile', () => {
     const p = page();
     const [email, other] = [p.doc.createElement('button'), p.doc.createElement('button')];
     p.doc.body.append(email, other);
@@ -201,7 +203,35 @@ describe('opening and closing', () => {
     p.picker.open();
     other.focus();
     p.picker.close();
-    expect(p.doc.activeElement).toBe(other);
+    expect(p.doc.activeElement).toBe(email);
+    // Nothing had it: nothing has it.
+    email.blur();
+    p.picker.open();
+    other.focus();
+    p.picker.close();
+    expect(p.doc.activeElement).toBe(p.doc.body);
+    // What had it is gone.
+    email.focus();
+    p.picker.open();
+    email.remove();
+    p.press('Escape');
+    expect(p.doc.activeElement).toBe(p.doc.body);
+  });
+
+  it('is back in the box a frame after Gmail took the focus by itself, and stays with whom the engine lends it to', async () => {
+    const p = page();
+    const row = p.doc.createElement('button');
+    p.doc.body.append(row);
+    const frames = () => new Promise((done) => p.win.requestAnimationFrame(() => p.win.requestAnimationFrame(done)));
+    p.press('l');
+    row.focus();
+    expect(p.doc.activeElement).toBe(row);
+    await frames();
+    expect(p.doc.activeElement!.id).toBe(PICKER_ID);
+    p.press('Escape');
+    row.focus();
+    await frames();
+    expect(p.doc.activeElement).toBe(row);
   });
 
   it('closes when what it is about leaves the list, and stays when other mail does', () => {

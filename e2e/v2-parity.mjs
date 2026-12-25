@@ -13,7 +13,7 @@
 //   looks at the frames of that).
 // - An email that has the screen to itself stands as Gmail has it, the same in both.
 // With BOXES=1 every box is printed.
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
+import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, inUse, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -23,9 +23,10 @@ const kinds = {
   2: { subject: 'The one after it', labels: ['Work'] },
   9: { subject: LONG, labels: ['Work'] },
   6: { subject: 'Labels', labels: ['Work', 'Receipts/Of a long name', 'Travel/Of a long name', 'Family'] },
-  3: { subject: 'Bare', labels: [], bare: true },
+  3: { subject: 'Bare', bare: true },
 };
-const MAILS = Array.from({ length: 12 }, (_, i) => mail(12 - i, { unread: false, ...kinds[12 - i] }));
+/** (All of them are Work's: in both structures it is read from that bundle, whose list has the header above it.) */
+const MAILS = Array.from({ length: 12 }, (_, i) => mail(12 - i, { unread: false, labels: ['Work'], ...kinds[12 - i] }));
 
 /** Gmail's reader as it was seen another time: it starts an email as far in as the split layout's pane does. */
 const AT_72 = 'div.fake-top, div.bh { padding-left: 72px; }';
@@ -37,8 +38,9 @@ async function open(mode, split, css = '') {
   await switchTab(page, mode);
   b.serve(await fakeGmail({ mails: MAILS, split, quirks: { bySelf: 0 } }, css));
   await page.goto(GMAIL + '#inbox');
-  if (mode === '1') await stageIs(page, 'list');
-  else await until(page, () => document.body.classList.contains('gb-in-bundle') && !!document.querySelector('gmail-bundles-header')?.offsetWidth, null, 30_000);
+  if (mode === '0') return inUse(page, 'Work');
+  await until(page, () => /^list/.test(document.documentElement.getAttribute('data-tidings-stage') ?? ''), null, 30_000);
+  await clickBundle(page, 'label:Work');
 }
 /** The email `n` up, and everything at rest. */
 async function read(mode, n, split) {

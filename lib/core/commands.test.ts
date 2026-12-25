@@ -449,6 +449,55 @@ describe('when no look can tell what Gmail did', () => {
     expect(cs.next(always)).toEqual([back, ['t1'], []]);
   });
 
+  it('"mark as unread" that Gmail was told of is over for an email the user has read since: it stays read, and Gmail is told again about the others alone', () => {
+    for (const when of ['sent', 'checking', 'queued'] as const) {
+      const { m, cs } = setup();
+      m.byGmail('t1', READ);
+      m.byGmail('t2', READ);
+      cs.add(UNREAD, ['t1', 't2']);
+      const c = when === 'queued' ? unseen(cs) : tell(cs);
+      if (when === 'checking') cs.check(c);
+      expect(c.state).toBe(when);
+      // As the runner does it for an email that is up.
+      cs.reads('t1');
+      m.byGmail('t1', READ);
+      expect(['t1', 't2'].map((id) => m.shown(id)!.unread), when).toEqual([false, true]);
+      if (when !== 'queued') cs.check(c), cs.distrust([], true);
+      expect(cs.next(always), when).toEqual([c, ['t2'], []]);
+      cs.start(c, ['t2']);
+      cs.told(c);
+      cs.acked(c);
+      expect([c.state, ...['t1', 't2'].map((id) => m.shown(id)!.unread)], when).toEqual(['done', false, true]);
+      // And z has only that one to take back.
+      expect(cs.undo()!.ids, when).toEqual(['t2']);
+    }
+  });
+
+  it('read since, and it was for that email alone: it is over with the next look, and Gmail is not told again', () => {
+    const { m, cs, rows } = setup();
+    m.byGmail('t1', READ);
+    cs.add(UNREAD, ['t1']);
+    const c = tell(cs);
+    cs.check(c);
+    cs.reads('t1');
+    m.byGmail('t1', READ);
+    // (Deleted somewhere else, it is in the inbox no more: no row says whether it is read.)
+    cs.evidence(m.observe(INBOX, m.tick(), rows.slice(1), true, true));
+    cs.recheck();
+    cs.distrust([], true);
+    expect([c.state, m.shown('t1')!.unread, cs.next(always)]).toEqual(['done', false, undefined]);
+  });
+
+  it('"mark as unread" that Gmail never heard of comes after the reading: it still goes', () => {
+    const { m, cs } = setup();
+    m.byGmail('t1', READ);
+    const c = cs.add(UNREAD, ['t1'])!;
+    cs.reads('t1');
+    m.byGmail('t1', READ);
+    expect(m.shown('t1')!.unread).toBe(true);
+    expect(cs.next(always)).toEqual([c, ['t1'], []]);
+  });
+
   it("a key of the user's is still only for what it would change on screen", () => {
     const { m, cs } = setup();
     cs.add(READ, ['t1']);
@@ -573,6 +622,23 @@ describe('mail opened behind our list', () => {
       cs.mend();
       expect(cs.open().filter((x) => x.mends)).toHaveLength(mends);
     }
+  });
+
+  it('when nothing comes of that one, and the user has pressed another since, the later one decides, and the mail shows as the last key said', () => {
+    const { m, cs } = setup();
+    const first = cs.add(READ, ['t1'])!;
+    cs.peeked('t1');
+    cs.add(UNREAD, ['t1']);
+    const end = cs.add(READ, ['t1'])!;
+    first.state = 'failed';
+    cs.mend();
+    expect(cs.owes()).toBe(false);
+    expect(cs.open().filter((x) => x.mends)).toEqual([]);
+    expect(m.shown('t1')!.unread).toBe(false);
+    end.state = 'cancelled';
+    cs.open().find((x) => x.op.type === 'read' && !x.op.on)!.state = 'cancelled';
+    cs.mend();
+    expect(cs.open().filter((x) => x.mends)).toHaveLength(1);
   });
 
   it('once the user reads it, it stays read: nothing is owed any more, and nothing is tried again', () => {

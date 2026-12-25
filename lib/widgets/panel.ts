@@ -1,6 +1,6 @@
 /**
- * The panel of bundles, at the left of our list: the whole inbox first,
- * then the pinned bundles, then the others, each with its colour, its name
+ * The panel of bundles, at the left of our list: Home first, then the
+ * pinned bundles, then the others, each with its colour, its name
  * and how much is in it. It looks as the panel of the structure in use
  * does (ui/panel/panel.css, measured live 2026-12-24), wide or folded to
  * its rail, where every bundle is a short line level with its row in the
@@ -22,7 +22,9 @@ import { TOKENS } from './tokens';
 export interface PanelState {
   /** The panel's entries, first to last. */
   bundles: readonly BundleInfo[];
-  /** The key of the bundle on screen. Null: none is (a view of Gmail's own is on show). */
+  /** How much is in the whole inbox, for the words at the foot: it has no entry of its own. */
+  inbox: { total: number; unread: number };
+  /** The key of the bundle on screen. One the panel does not list (the whole inbox), or null (a view of Gmail's own is on show): no entry is marked. */
   on: ViewKey | null;
   /** The keys are with the panel: the bundle on screen carries their mark. */
   focused: boolean;
@@ -88,7 +90,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   scrollbar-width: thin; scrollbar-color: var(--line) transparent;
 }
 .rail .list { padding: 2px 0 12px; }
-/* Between the first entry, the pinned bundles and the rest; as tall on the rail, so the marks stay level with the wide rows. */
+/* Between Home, the pinned bundles and the rest; as tall on the rail, so the marks stay level with the wide rows. */
 .sep { height: 1px; margin: 8px 12px; background: var(--line); }
 .rail .sep { margin: 8px 22px; }
 
@@ -187,16 +189,16 @@ const PENCIL = 'M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 
 const FOLD = 'M12 5l-5 5 5 5';
 const UNFOLD = 'M8 5l5 5-5 5';
 
-/** How much is in a bundle, as its row says it: nothing for an empty inbox, a tick for a bundle with nothing left. */
-export const countOf = (b: BundleInfo): string => (b.kind === 'inbox' && !b.total ? '' : b.done ? '✓' : String(b.total));
+/** How much is in a bundle, as its row says it: nothing for Home with nothing on it, a tick for a bundle with nothing left. */
+export const countOf = (b: BundleInfo): string => (b.kind === 'home' && !b.total ? '' : b.done ? '✓' : String(b.total));
 
 /** A bundle's whole name with what is in it, for the tooltip. */
 export const tipOf = (b: BundleInfo): string => `${b.parent ? `${b.parent}/${b.name}` : b.name}${b.total ? `: ${b.total}${b.unread ? `, ${b.unread} unread` : ''}` : ''}`;
 
 function draw(row: HTMLElement, b: BundleInfo, on: boolean, cur: boolean, rail: boolean): void {
   const doc = row.ownerDocument;
-  const first = b.kind === 'inbox';
-  row.className = ['bun', first ? 'home' : b.kind, on && 'on', cur && 'cur', b.done && 'done', b.unread > 0 && 'unread'].filter(Boolean).join(' ');
+  const first = b.kind === 'home';
+  row.className = ['bun', b.kind, on && 'on', cur && 'cur', b.done && 'done', b.unread > 0 && 'unread'].filter(Boolean).join(' ');
   row.setAttribute('aria-selected', String(on));
   const color = b.color && !plainChip(b.color) ? b.color : '';
   if (rail) {
@@ -362,7 +364,7 @@ export class Panel {
     }
     // Things move for other bundles, or another order of them, alone: not when they are first drawn, and not when the
     // panel folds.
-    const some = s.known && s.bundles.some((b) => b.total || b.kind !== 'inbox');
+    const some = s.known && s.bundles.some((b) => b.total || b.kind !== 'home');
     const order = some ? s.bundles.map((b) => `${b.pinned ? '*' : ' '}${b.key}`).join('\n') : this.order === null ? null : '';
     const was = !turned && this.order !== null && order !== this.order ? this.moves.stand() : null;
     this.order = order;
@@ -372,8 +374,8 @@ export class Panel {
     let lines = 0;
     let prev: BundleInfo | undefined;
     for (const b of s.bundles) {
-      // A thin line between the first entry, the pinned bundles and the rest (none before the rest when nothing is pinned).
-      if (prev && ((b.kind === 'label' && b.pinned && prev.kind === 'inbox') || (!b.pinned && b.kind !== 'inbox' && prev.pinned))) {
+      // A thin line between Home, the pinned bundles and the rest.
+      if (prev && ((b.kind === 'label' && b.pinned && prev.kind === 'home') || (!b.pinned && b.kind !== 'home' && prev.pinned))) {
         if (!this.seps[lines]) {
           this.seps[lines] = el(doc, 'div', 'sep');
           this.seps[lines]!.setAttribute('role', 'separator');
@@ -404,13 +406,13 @@ export class Panel {
       this.gone.set(key, row);
       this.moves.leave(row.el, was, s.rail);
     }
-    const left = s.bundles.some((b) => b.kind !== 'inbox' && !b.done);
-    const say = s.rail || left ? null : s.read ? 'zero' : s.bundles.some((b) => b.total) ? null : 'unread';
+    const left = s.bundles.some((b) => b.kind !== 'home' && !b.done);
+    const say = s.rail || left ? null : s.read ? 'zero' : s.inbox.total ? null : 'unread';
     if (say !== (this.words?.says ?? null)) this.words = say && { el: say === 'zero' ? zero(doc) : unread(doc, () => this.asks.pick(INBOX)), says: say };
     arrange(this.list, [...this.moves.leaving, ...wanted, ...(this.words ? [this.words.el] : [])]);
     if (was) this.moves.run(was, s.rail);
-    const inbox = s.bundles.find((b) => b.kind === 'inbox');
-    const sum = !inbox ? '' : inbox.unread ? `${inbox.unread} unread in ${inbox.total}` : `${inbox.total} in inbox`;
+    const { total, unread: fresh } = s.inbox;
+    const sum = fresh ? `${fresh} unread in ${total}` : `${total} in inbox`;
     if (this.sum.textContent !== sum) this.sum.textContent = sum;
     this.more.render(s.more);
     // The bundle that came on screen is brought into sight, by scrolling the panel's own list alone.

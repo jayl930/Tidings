@@ -7,6 +7,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
+import { cardsCss } from './cards';
 import { HOST_ID, THEME } from './column';
 import { NEAR, ROW_INNER, SIZED } from './copy';
 import { chipCss, hideChip, installLook, lookCss, removeLook } from './look';
@@ -33,6 +34,10 @@ describe('the look of our rows', () => {
     for (const r of RULES) for (const s of r.selectors) expect(s.startsWith(L + ' ') || s === L || s.startsWith(DARK), s).toBe(true);
   });
 
+  it('has the rules for a list in cards with it, after those of a plain one (cards.ts)', () => {
+    expect(lookCss().trimEnd().endsWith(cardsCss().trimEnd())).toBe(true);
+  });
+
   it('draws every row and tells it no height, whatever the frame they stand in says, until the height of a row is known', () => {
     expect(of(`${L} tr.zA`)).toContain('content-visibility: visible !important');
     // (With Gmail's guess left on a row, it would remember the height of a shape it no longer has.)
@@ -45,6 +50,10 @@ describe('the look of our rows', () => {
     // After the rule that draws every row: of two rules that both insist, the later one counts.
     const order = RULES.map((r) => r.selectors.join(', '));
     expect(order.indexOf(sized)).toBeGreaterThan(order.indexOf(`${L} tr.zA`));
+  });
+
+  it('shows no sign of the words Gmail searched for: a row that a search of ours found looks like any other', () => {
+    expect(of(`${L} tr.zA span.il`)).toBe('background: none !important; color: inherit !important; font-weight: inherit !important;');
   });
 
   it('has soft rows: no lines, rounded, inset 8px from the card on both sides', () => {

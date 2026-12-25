@@ -5,7 +5,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { accountOf, accountSlot, cleanHash, cursorRow, isList, isTicked, isYellow, listButton, loadingNotice, mainView, pageHash, pageOf, pagerOf, readerButton, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, systemNames, tickBox, where, wordsOf } from './dom';
+import { accountOf, accountSlot, cleanHash, cursorRow, headOf, isList, isTicked, isYellow, listButton, loadingNotice, mainView, pageHash, pageOf, pagerOf, readerButton, readFound, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, subjectIn, systemNames, tickBox, where, wordsOf } from './dom';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -100,6 +100,16 @@ describe('where Gmail is', () => {
   it('is somewhere else when the address is not of the inbox', () => {
     const doc = gmail(list(row()));
     for (const hash of ['#sent', 'search/in%3Ainbox', 'label/Work', 'settings/general', 'all/FMfcgzGwJRvf']) expect(where(mainView(doc), hash, 'inbox').at, hash).toBe('away');
+  });
+
+  it("is on an email that is not in the inbox where that was opened here, under all mail's address: not where the user reads it there", () => {
+    const view = mainView(gmail(reader()));
+    const email = { at: 'reader', id: 'thread-f:1786000000000000001', view };
+    expect(where(view, '#all/FMfcgzGwJRvf', 'all/FMfcgzGwJRvf', true)).toEqual(email);
+    expect(where(view, '#all/FMfcgzGwJRvf', 'all/FMfcgzGwJRvf', false)).toEqual({ at: 'away' });
+    // The list of all mail is Gmail's own at any step, and a list on show under an email's address is on its way out.
+    expect(where(mainView(gmail(list(row()))), '#all', 'all', true).at).toBe('away');
+    expect(where(mainView(gmail(list(row()))), '#all/FMfcgzGwJRvf', 'inbox', true).at).toBe('none');
   });
 
   it('is not there yet while no view is on show', () => {
@@ -282,9 +292,37 @@ describe("Gmail's Delete", () => {
     expect(readerButton(doc, 'trash')?.getAttribute('act')).toBe('10');
   });
 
+  it('has Move to Inbox beside it in the reader where that has it', () => {
+    expect(readerButton(at(7, 10, 2, 8), 'inbox')?.getAttribute('act')).toBe('8');
+    expect(readerButton(at(7, 10, 2), 'inbox')).toBeNull();
+  });
+
   it('is never the one that deletes for good, which stands in its place in the Trash view', () => {
     const doc = at(7, 17, 2);
     expect([listButton(mainView(doc)!, 'trash'), readerButton(doc, 'trash')]).toEqual([null, null]);
+  });
+});
+
+describe('the head of an email', () => {
+  const chip = (name: string) => `<div class="ahR"><span class="wYeeg"><div><div class="hN" data-name="${name}">${name.split('/').pop()}</div></div></span><span class="wYeeg"><div><div class="hO">x</div></div></span></div>`;
+  const head = (chips: string[], more = '') => page(`${more}<div role="main"><div class="ha"><h2 class="hP" data-thread-perm-id="thread-f:1"> Lunch </h2><div>${chips.map(chip).join('')}</div></div></div>`);
+  const of = (...chips: string[]) => headOf(mainView(head(chips))!);
+
+  it('says where the conversation is, and its labels by their whole paths', () => {
+    expect(of('Inbox', 'A', 'C/x')).toEqual({ inbox: true, trash: false, labels: ['A', 'C/x'] });
+    expect(of('Trash', 'A')).toEqual({ inbox: false, trash: true, labels: ['A'] });
+    // Archived: no chip says so.
+    expect(of('A')).toEqual({ inbox: false, trash: false, labels: ['A'] });
+    expect(subjectIn(mainView(head([]))!)).toBe('Lunch');
+  });
+
+  it("none of Gmail's own folders or categories is a label, in the page's language neither", () => {
+    expect(of('Inbox', 'Sent', 'Starred', 'Updates', 'A')!.labels).toEqual(['A']);
+    expect(headOf(mainView(head(['받은편지함', '보낸편지함', 'A'], SIDEBAR))!)).toEqual({ inbox: true, trash: false, labels: ['A'] });
+  });
+
+  it('is not there where no email is up', () => {
+    expect(headOf(mainView(page('<div role="main"></div>'))!)).toBeNull();
   });
 });
 
@@ -321,6 +359,39 @@ describe("the row Gmail's cursor is on", () => {
     expect(cursorRow(view)).toBe(rows[1]);
     rows[2]!.classList.add('btb');
     expect(cursorRow(view)).toBeNull();
+  });
+});
+
+describe('the rows of a search', () => {
+  // (Search rows, live 2026-12-23: each says in a chip of Gmail's own where its conversation is, before its labels.)
+  const found = (rows: string, sidebar = '') => readFound(mainView(gmail(list(rows) + sidebar))!);
+  const grey = (name: string) => chip(name, '#ddd');
+
+  it('say where their conversation is: in the inbox, in Trash, or in neither', () => {
+    const rows = row({ id: 'thread-f:1', chips: grey('Inbox') }) + row({ id: 'thread-f:2' }) + row({ id: 'thread-f:3', chips: grey('Trash') });
+    expect(found(rows).map((r) => [r.id, r.facts.inbox, r.facts.trash])).toEqual([
+      ['thread-f:1', true, false],
+      ['thread-f:2', false, false],
+      ['thread-f:3', false, true],
+    ]);
+  });
+
+  it("say so in the page's language too", () => {
+    const bin = '<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#trash">휴지통</a>';
+    const rows = row({ id: 'thread-f:1', chips: grey('받은편지함') }) + row({ id: 'thread-f:2', chips: grey('휴지통') });
+    expect(found(rows, bin).map((r) => [r.facts.inbox, r.facts.trash])).toEqual([[true, false], [false, true]]);
+  });
+
+  it('carry their labels without those chips, and all else as a row of the inbox does', () => {
+    const [r] = found(row({ id: 'thread-f:1', unread: true, clip: true, chips: grey('Inbox') + chip('Work/Inbox', '#16a765') }));
+    expect(r!.facts).toMatchObject({ inbox: true, labels: ['Work/Inbox'], labelColors: { 'Work/Inbox': '#16a765' }, unread: true, attachment: true, subject: 'Quarterly numbers' });
+  });
+
+  it('leave the reading of the inbox alone: its rows say nothing of where they are', () => {
+    const doc = gmail(list(row({ chips: grey('Trash') })));
+    const [r] = readRows(mainView(doc)!, systemNames(doc));
+    expect(r!.facts.inbox).toBe(true);
+    expect('trash' in r!.facts).toBe(false);
   });
 });
 

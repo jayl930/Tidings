@@ -25,9 +25,12 @@
  *
  * The colours follow Gmail's theme by the word for it on the page's root
  * element (column.ts, THEME), set when our list's frame is made.
+ *
+ * What is different where the rows stand in cards (Home) is in cards.ts.
  */
+import { cardsCss } from './cards';
 import { HOST_ID, THEME } from './column';
-import { NEAR, ROW_INNER, SIZED } from './copy';
+import { GROWS, NEAR, ROW_INNER, SIZED } from './copy';
 
 const STYLE_ID = 'tidings-look';
 const CHIP_ID = 'tidings-look-chip';
@@ -54,6 +57,14 @@ ${L} tr.zA.x7 { background: var(--tidings-row-picked) !important; }
 ${L} tr.zA.x7 + tr.zA.x7 { border-top-left-radius: 0; border-top-right-radius: 0; }
 ${L} tr.zA.x7:has(+ tr.zA.x7) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 ${L} tr.zA.x7.btb { background: var(--tidings-row-both) !important; }
+/* Rows that glide apart lie over each other: the card's colour stands behind each, its own tint over that. (will-change: one that stays put is drawn in the order of the rows too, not under the one above it.) */
+${L} .${GROWS} table.F tr.zA { background: linear-gradient(var(--tidings-row-own, transparent) 0 0), linear-gradient(var(--tidings-row-under, transparent) 0 0), var(--tidings-card, #fff) !important; transition: none; }
+${L} .${GROWS} tr.zA[${NEAR}] { will-change: transform; }
+${L} .${GROWS} tr.zA:hover { --tidings-row-own: var(--tidings-row-hover); }
+${L} .${GROWS} tr.zA.btb { --tidings-row-own: var(--tidings-row-cursor); }
+${L} .${GROWS} tr.zA.x7 { --tidings-row-own: var(--tidings-row-picked); }
+${L} .${GROWS} tr.zA.x7.btb { --tidings-row-own: var(--tidings-row-both); }
+${L} .${GROWS} tr.zA:not(:hover):not(.btb):not(.x7) { border-radius: 0 !important; }
 ${L} tr.zA td.yX { position: relative; padding-left: 14px !important; }
 ${L} tr.zE td.yX::before {
   content: ""; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px;
@@ -61,13 +72,15 @@ ${L} tr.zE td.yX::before {
 }
 ${L} tr.zA .y2 { color: var(--tidings-row-faint) !important; }
 ${L} tr.zA .brd { display: none !important; }
+/* Gmail marks the words of a search in the rows it finds: nobody here has searched. */
+${L} tr.zA span.il { background: none !important; color: inherit !important; font-weight: inherit !important; }
 /* The buttons of the row under the mouse, but for Snooze: it opens a menu of Gmail's, and nothing here works that yet. */
 ${L} tr.zA li.bqX.brv { display: none !important; }
 ${L} tr.zA:has(.brd) .bog::after {
   content: ""; display: inline-block; width: 13px; height: 13px; margin-left: 6px; vertical-align: -2px;
   background: currentColor; opacity: 0.55; -webkit-mask: ${CLIP} center / contain no-repeat; mask: ${CLIP} center / contain no-repeat;
 }
-`;
+${cardsCss()}`;
 
 /** Our style sheet for the rows is on the page (once). */
 export function installLook(doc: Document): void {
@@ -79,7 +92,7 @@ export function installLook(doc: Document): void {
 }
 
 /** A text as CSS takes it between quotes. */
-const quoted = (text: string): string => `"${text.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
+export const quoted = (text: string): string => `"${text.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
 
 /** The rule that takes the chip of `label` off every row of ours. */
 export const chipCss = (label: string | null): string => (label === null ? '' : `${L} tr.zA div.ar.as:has(> .at[title=${quoted(label)}]) { display: none !important; }`);
@@ -98,6 +111,16 @@ export function hideChip(doc: Document, label: string | null): void {
     (doc.head ?? doc.documentElement).append(st);
   }
   if (st.textContent !== css) st.textContent = css;
+}
+
+/**
+ * A row leaves a bundle that another one takes the place of: it keeps its
+ * chips as they show now, whatever `hideChip` is told next. (The chip of
+ * its own bundle came up on it otherwise, and the subject jumped aside.)
+ */
+export function keepChips(row: HTMLElement): void {
+  const view = row.ownerDocument.defaultView;
+  for (const chip of view ? row.querySelectorAll<HTMLElement>('div.ar.as') : []) chip.style.setProperty('display', view!.getComputedStyle(chip).display, 'important');
 }
 
 /** Our style sheets for the rows are taken off the page. */

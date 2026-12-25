@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mail } from '../sim/world';
 import { Core } from './core';
 import { DEFAULT_PANEL } from './panel';
-import { INBOX, labelView, NO_LABEL, type Op } from './types';
+import { HOME, INBOX, labelView, NO_LABEL, type Op } from './types';
 
 const ARCHIVE: Op = { type: 'archive' };
 
@@ -315,21 +315,23 @@ describe('the panel', () => {
     return c;
   };
 
-  it('lists the whole inbox first, then the bundles with their counts', () => {
+  it('lists Home first, then the bundles with their counts, and not the whole inbox', () => {
     const c = five();
+    c.act({ type: 'star', on: true });
     expect(c.bundles().map((b) => [b.key, b.kind, b.total, b.unread])).toEqual([
-      [INBOX, 'inbox', 7, 7],
+      [HOME, 'home', 1, 1],
       [labelView('C'), 'label', 3, 3],
       [labelView('A'), 'label', 2, 2],
       [labelView('B'), 'label', 1, 1],
       [NO_LABEL, 'nolabel', 1, 1],
     ]);
-    // With nothing read yet there is the inbox alone, with nothing in it.
-    expect(new Core(() => DEFAULT_PANEL).bundles().map((b) => [b.key, b.total, b.done])).toEqual([[INBOX, 0, false]]);
+    // With nothing read yet there is Home alone, with nothing on it.
+    expect(new Core(() => DEFAULT_PANEL).bundles().map((b) => [b.key, b.total, b.done])).toEqual([[HOME, 0, false]]);
   });
 
   it('a step shows the next entry down or up, the cursor on its first row, and stops at the ends', () => {
     const c = five();
+    c.show(HOME);
     c.step(1);
     expect([c.view.key, c.rows(), c.view.cursor]).toEqual([labelView('C'), ['c1', 'c2', 'c3'], 'c1']);
     c.step(2);
@@ -339,9 +341,18 @@ describe('the panel', () => {
     c.step(1);
     expect(c.view.key).toBe(NO_LABEL);
     c.step(-9);
-    expect(c.view.key).toBe(INBOX);
+    expect(c.view.key).toBe(HOME);
     c.step(-1);
-    expect(c.view.key).toBe(INBOX);
+    expect(c.view.key).toBe(HOME);
+  });
+
+  it('from the whole inbox, which has no entry, the first step lands on the first one', () => {
+    for (const [by, key] of [[1, HOME], [-1, HOME], [2, labelView('C')]] as const) {
+      const c = five();
+      expect([c.view.key, c.bundles().some((b) => b.key === INBOX)]).toEqual([INBOX, false]);
+      c.step(by);
+      expect(c.view.key).toBe(key);
+    }
   });
 
   it('a step from a screen the panel does not list counts from its first entry', () => {
@@ -351,11 +362,12 @@ describe('the panel', () => {
     expect(c.view.key).toBe(labelView('C'));
     c.show(labelView('Nothing'));
     c.step(-1);
-    expect(c.view.key).toBe(INBOX);
+    expect(c.view.key).toBe(HOME);
   });
 
   it('a step leaves the ticks and the email of the screen before behind', () => {
     const c = five();
+    c.show(HOME);
     c.step(1);
     c.pick('c2');
     c.open('c2');
@@ -399,7 +411,7 @@ describe('the panel', () => {
     c.act(ARCHIVE);
     expect([c.view.key, c.view.cursor]).toEqual([labelView('B'), 'b1']);
     // The emptied bundle is no longer listed.
-    expect(keys(c)).toEqual([INBOX, labelView('C'), labelView('B'), NO_LABEL]);
+    expect(keys(c)).toEqual([HOME, labelView('C'), labelView('B'), NO_LABEL]);
   });
 
   it('at the bottom of the panel it is the nearest one above, and the whole inbox when no bundle has anything left', () => {
@@ -417,7 +429,7 @@ describe('the panel', () => {
 
   it('a pinned bundle with nothing left stays listed, and is passed over on the way on', () => {
     const c = five({ pinned: ['B', 'A'] });
-    expect(keys(c)).toEqual([INBOX, labelView('B'), labelView('A'), labelView('C'), NO_LABEL]);
+    expect(keys(c)).toEqual([HOME, labelView('B'), labelView('A'), labelView('C'), NO_LABEL]);
     c.show(labelView('A'));
     c.act(ARCHIVE);
     c.act(ARCHIVE);
@@ -462,40 +474,322 @@ describe('the panel', () => {
 
   it('the bundles stay in the order they had when the inbox was read, whatever their counts do', () => {
     const c = five();
-    expect(keys(c)).toEqual([INBOX, labelView('C'), labelView('A'), labelView('B'), NO_LABEL]);
+    expect(keys(c)).toEqual([HOME, labelView('C'), labelView('A'), labelView('B'), NO_LABEL]);
     c.show(labelView('C'));
     c.act(ARCHIVE);
     c.act(ARCHIVE);
     // C has one left now, A two: by the counts A would stand first.
-    expect(keys(c)).toEqual([INBOX, labelView('C'), labelView('A'), labelView('B'), NO_LABEL]);
+    expect(keys(c)).toEqual([HOME, labelView('C'), labelView('A'), labelView('B'), NO_LABEL]);
     // Mail read later by itself (the tab was looked at again) does not sort them either.
     c.loaded(INBOX, c.mail.tick(), [mail('b2', ['B']), mail('b3', ['B']), mail('b4', ['B']), mail('a1', ['A']), mail('b1', ['B']), mail('c3', ['C']), mail('a2', ['A']), mail('n1')], true);
-    expect(keys(c)).toEqual([INBOX, labelView('C'), labelView('A'), labelView('B'), NO_LABEL]);
+    expect(keys(c)).toEqual([HOME, labelView('C'), labelView('A'), labelView('B'), NO_LABEL]);
     // A bundle that is new goes in after the one it follows by the counts.
     c.loaded(INBOX, c.mail.tick(), [mail('d1', ['D']), mail('d2', ['D']), mail('d3', ['D']), mail('b2', ['B']), mail('b3', ['B']), mail('b4', ['B']), mail('a1', ['A']), mail('b1', ['B']), mail('c3', ['C']), mail('a2', ['A']), mail('n1')], true);
-    expect(keys(c)).toEqual([INBOX, labelView('C'), labelView('A'), labelView('B'), labelView('D'), NO_LABEL]);
+    expect(keys(c)).toEqual([HOME, labelView('C'), labelView('A'), labelView('B'), labelView('D'), NO_LABEL]);
   });
 
   it('they are sorted by their counts until the inbox was first read for the asking, and again after the user asked for it', () => {
     const c = new Core(() => DEFAULT_PANEL);
     // Gmail's first page, as it stood when the tab opened: nothing was asked for yet.
     c.observed(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B'])], false);
-    expect(keys(c)).toEqual([INBOX, labelView('A'), labelView('B'), NO_LABEL].filter((k) => k !== NO_LABEL));
+    expect(keys(c)).toEqual([HOME, labelView('A'), labelView('B'), NO_LABEL].filter((k) => k !== NO_LABEL));
     c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], false);
-    expect(keys(c)).toEqual([INBOX, labelView('B'), labelView('A')]);
+    expect(keys(c)).toEqual([HOME, labelView('B'), labelView('A')]);
     // Another page Gmail loaded by itself: still by the counts, nothing is held yet.
     c.loaded(INBOX, c.mail.tick(), [mail('a3', ['A']), mail('a2', ['A']), mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], false);
-    expect(keys(c)).toEqual([INBOX, labelView('A'), labelView('B')]);
+    expect(keys(c)).toEqual([HOME, labelView('A'), labelView('B')]);
     c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], true);
-    expect(keys(c)).toEqual([INBOX, labelView('B'), labelView('A')]);
+    expect(keys(c)).toEqual([HOME, labelView('B'), labelView('A')]);
     // The read that was asked for: from here on the order holds.
     c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], true, true);
     c.loaded(INBOX, c.mail.tick(), [mail('a3', ['A']), mail('a2', ['A']), mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], true, true);
-    expect(keys(c)).toEqual([INBOX, labelView('B'), labelView('A')]);
+    expect(keys(c)).toEqual([HOME, labelView('B'), labelView('A')]);
     c.resort();
-    expect(keys(c)).toEqual([INBOX, labelView('B'), labelView('A')]);
+    expect(keys(c)).toEqual([HOME, labelView('B'), labelView('A')]);
     c.loaded(INBOX, c.mail.tick(), [mail('a3', ['A']), mail('a2', ['A']), mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], true, true);
-    expect(keys(c)).toEqual([INBOX, labelView('A'), labelView('B')]);
+    expect(keys(c)).toEqual([HOME, labelView('A'), labelView('B')]);
+  });
+});
+
+describe('a bundle cleared as a whole', () => {
+  const keys = (c: Core) => c.bundles().map((b) => b.key);
+  const [A, B, C] = ['A', 'B', 'C'].map(labelView) as [string, string, string];
+  /** An inbox of two mails in A, one in B, three in C and two without a label: in the panel C, A, B, "No label". */
+  function five(more: Partial<typeof DEFAULT_PANEL> = {}, goesOn: () => boolean = () => true): Core {
+    const c = new Core(() => ({ ...DEFAULT_PANEL, ...more }), goesOn);
+    c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B']), mail('c1', ['C']), mail('a2', ['A']), mail('c2', ['C']), mail('n1'), mail('c3', ['C']), mail('n2')], true, true);
+    return c;
+  }
+  const TRASH: Op = { type: 'trash' };
+
+  it('is one change to every conversation in it, whatever is ticked or under the cursor, and the next bundle is on screen with the keys where they were', () => {
+    for (const zone of ['panel', 'list'] as const) {
+      const c = five();
+      c.show(C, 'list');
+      c.move(1);
+      c.pick('c3');
+      c.zone(zone);
+      const cmd = c.clear(ARCHIVE)!;
+      expect([cmd.op, cmd.ids]).toEqual([ARCHIVE, ['c1', 'c2', 'c3']]);
+      expect([c.view.key, c.view.cursor, c.view.picked, c.view.zone]).toEqual([A, 'a1', [], zone]);
+      // Again and again: each time the bundle that is on screen by then, deleted too.
+      expect(c.clear(TRASH)!.ids).toEqual(['a1', 'a2']);
+      expect(c.view.key).toBe(B);
+      expect(c.clear(ARCHIVE)!.ids).toEqual(['b1']);
+      // "No label" is a bundle like the others.
+      expect(c.view.key).toBe(NO_LABEL);
+      expect(c.clear(ARCHIVE)!.ids).toEqual(['n1', 'n2']);
+      expect([c.view.key, c.rows()]).toEqual([INBOX, []]);
+    }
+  });
+
+  it('is never the whole inbox, nor a screen that is no bundle, nor one with nothing in it', () => {
+    const c = five({ pinned: ['Z'] });
+    expect(c.clear(ARCHIVE)).toBeNull();
+    for (const key of ['home', 'something else']) {
+      c.show(key);
+      expect(c.clear(ARCHIVE), key).toBeNull();
+    }
+    c.show(labelView('Z'));
+    expect(c.clear(ARCHIVE)).toBeNull();
+    expect(c.view.key).toBe(labelView('Z'));
+    expect(c.rows(INBOX).length).toBe(8);
+  });
+
+  it('closes the email that was read in it, and none of the next bundle comes up', () => {
+    const c = five();
+    c.show(A);
+    c.open('a2');
+    c.clear(ARCHIVE);
+    expect([c.view.key, c.view.open, c.view.cursor]).toEqual([B, null, 'b1']);
+  });
+
+  it('comes back whole with one z, and is on screen again with the cursor on its first row, the keys where they are', () => {
+    for (const zone of ['panel', 'list'] as const) {
+      const c = five();
+      c.show(C, zone);
+      c.clear(ARCHIVE);
+      c.undo();
+      expect([c.view.key, c.rows(), c.view.cursor, c.view.zone]).toEqual([C, ['c1', 'c2', 'c3'], 'c1', zone]);
+      expect(c.undo()).toBeNull();
+      expect(c.view.key).toBe(C);
+    }
+  });
+
+  it('bundles cleared one after the other are walked back one with each z', () => {
+    const c = five();
+    c.show(C, 'panel');
+    for (let i = 0; i < 3; i++) c.clear(ARCHIVE);
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      c.undo();
+      seen.push(`${c.view.key} ${c.view.cursor}`);
+    }
+    expect(seen).toEqual([`${B} b1`, `${A} a1`, `${C} c1`]);
+    expect(c.rows(INBOX).length).toBe(8);
+  });
+
+  it('stands in its old place in the panel once it is back, a bundle that came later too, and with the order not set yet', () => {
+    const was = [HOME, C, A, B, NO_LABEL];
+    for (const key of [C, A, B]) {
+      const c = five();
+      expect(keys(c)).toEqual(was);
+      c.show(key);
+      c.clear(ARCHIVE);
+      expect(keys(c)).toEqual(was.filter((k) => k !== key));
+      c.undo();
+      expect(keys(c)).toEqual(was);
+    }
+    // D was not there when the inbox was read for the asking: it went in after C, which it follows by the counts.
+    const D = labelView('D');
+    const c = five();
+    c.news(INBOX, [mail('d1', ['D']), mail('d2', ['D'])]);
+    const now = keys(c);
+    expect(now.indexOf(D)).toBeGreaterThan(0);
+    expect(now.at(-1)).toBe(NO_LABEL);
+    c.show(D);
+    c.clear(ARCHIVE);
+    c.undo();
+    expect([keys(c), c.view.key]).toEqual([now, D]);
+    // Gmail's first page, before the inbox was ever read for the asking: by the counts.
+    const e = new Core(() => DEFAULT_PANEL);
+    e.observed(INBOX, e.mail.tick(), [mail('a1', ['A']), mail('a2', ['A']), mail('b1', ['B']), mail('n1')], false);
+    e.show(A);
+    e.clear(ARCHIVE);
+    e.undo();
+    expect([keys(e), e.view.key]).toEqual([[HOME, A, B, NO_LABEL], A]);
+  });
+});
+
+describe('z after a change that made the screen go on', () => {
+  const [A, B, C] = ['A', 'B', 'C'].map(labelView) as [string, string, string];
+  function three(goesOn: () => boolean = () => true): Core {
+    const c = new Core(() => DEFAULT_PANEL, goesOn);
+    c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('a2', ['A']), mail('b1', ['B']), mail('b2', ['B']), mail('c1', ['C'])], true, true);
+    return c;
+  }
+
+  it('goes back to the bundle whose last row it was, that row under the cursor, whatever the change was', () => {
+    const last: ((c: Core) => void)[] = [
+      (c) => (c.act(ARCHIVE), c.act(ARCHIVE)),
+      (c) => (c.act({ type: 'trash' }), c.act({ type: 'trash' }, 'list')),
+      (c) => (c.open(), c.act(ARCHIVE), c.act(ARCHIVE)),
+      (c) => (c.act(ARCHIVE), c.act({ type: 'label', label: 'A', on: false })),
+    ];
+    for (const empty of last) {
+      const c = three();
+      c.show(A);
+      empty(c);
+      expect(c.view.key).toBe(B);
+      c.move(1);
+      c.undo();
+      expect([c.view.key, c.rows(), c.view.cursor]).toEqual([A, ['a2'], 'a2']);
+      // The change before that one did not make the screen go anywhere.
+      c.undo();
+      expect([c.view.key, c.rows(), c.view.cursor]).toEqual([A, ['a1', 'a2'], 'a1']);
+    }
+  });
+
+  it('goes back from the whole inbox too, where the screen is once no bundle has anything left: no entry is marked there, and a step down lands on Home', () => {
+    // An inbox that is empty then, and one that holds nothing the panel lists.
+    for (const rest of [[], [mail('n1')]]) {
+      const c = new Core(() => ({ ...DEFAULT_PANEL, showNoLabel: false }));
+      c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('a2', ['A']), ...rest], true, true);
+      c.show(A, 'panel');
+      c.clear(ARCHIVE);
+      expect([c.view.key, c.rows(), c.view.zone, c.bundles().map((b) => b.key)]).toEqual([INBOX, rest.map((f) => f.id), 'panel', [HOME]]);
+      c.undo();
+      expect([c.view.key, c.rows(), c.view.zone]).toEqual([A, ['a1', 'a2'], 'panel']);
+      c.clear(ARCHIVE);
+      c.step(1);
+      expect([c.view.key, c.view.zone]).toEqual([HOME, 'panel']);
+    }
+  });
+
+  it('stays where the user went, or where they changed something else, and takes the change back all the same', () => {
+    const since: [string, (c: Core) => void, string][] = [
+      ['another bundle picked', (c) => c.show(C), C],
+      ['the same one, clicked', (c) => c.show(B, 'list'), B],
+      ['there and back', (c) => (c.show(C), c.show(B)), B],
+      ['a step in the panel', (c) => c.step(1), C],
+      ['a step in the panel and one back', (c) => (c.step(1), c.step(-1)), B],
+      ['a row of the next one archived and taken back', (c) => (c.act(ARCHIVE), c.undo()), B],
+      ['a star put on and taken off again', (c) => (c.act({ type: 'star', on: true }), c.undo()), B],
+      ['an email being read', (c) => c.open(), B],
+      ['rows ticked', (c) => c.pick('b2'), B],
+    ];
+    for (const [what, more, at] of since) {
+      const c = three();
+      c.show(A);
+      c.clear(ARCHIVE);
+      expect(c.view.key).toBe(B);
+      more(c);
+      const { open, picked } = c.view;
+      c.undo();
+      expect([c.view.key, c.rows(A)], what).toEqual([at, ['a1', 'a2']]);
+      expect([c.view.open, c.view.picked], what).toEqual([open, picked]);
+    }
+    // What is no going about something else: the cursor moved, the keys taken to the panel, an email read and closed again, new mail.
+    for (const still of [(c: Core) => c.move(1), (c: Core) => c.zone('panel'), (c: Core) => (c.open(), c.close()), (c: Core) => c.news(INBOX, [mail('b9', ['B'])])]) {
+      const c = three();
+      c.show(A);
+      c.clear(ARCHIVE);
+      still(c);
+      c.undo();
+      expect(c.view.key).toBe(A);
+    }
+  });
+
+  it('goes back also where Gmail took the last mail out of the next bundle meanwhile, and stays where none of the mail is back', () => {
+    const c = three();
+    c.show(A);
+    c.clear(ARCHIVE);
+    c.left(['b1', 'b2']);
+    expect(c.view.key).toBe(C);
+    c.undo();
+    expect(c.view.key).toBe(A);
+    // The mail that was cleared is no bundle's any more by then.
+    let hidden: string[] = [];
+    const d = new Core(() => ({ ...DEFAULT_PANEL, hidden }));
+    d.loaded(INBOX, d.mail.tick(), [mail('a1', ['A']), mail('b1', ['B'])], true, true);
+    d.show(A);
+    d.clear(ARCHIVE);
+    hidden = ['A'];
+    d.regroup();
+    d.undo();
+    expect(d.view.key).toBe(B);
+  });
+
+  it('says of itself where the screen went, whether it was all of a bundle, and whether it was the way back', () => {
+    const c = three();
+    expect(c.passage).toBeNull();
+    c.show(A);
+    c.act(ARCHIVE);
+    // A bundle that is picked is no going on, and neither is a row that leaves others behind.
+    expect(c.passage).toBeNull();
+    c.act(ARCHIVE);
+    const first = c.passage;
+    expect(first).toEqual({ from: A, to: B, whole: false, back: false });
+    c.clear(ARCHIVE);
+    expect(c.passage).toEqual({ from: B, to: C, whole: true, back: false });
+    c.undo();
+    const back = c.passage;
+    expect(back).toEqual({ from: C, to: B, whole: true, back: true });
+    // Whatever happens next that is none is not a new one.
+    c.move(1);
+    c.act({ type: 'star', on: true });
+    expect(c.passage).toBe(back);
+    c.left(['b1', 'b2']);
+    expect(c.passage).toEqual({ from: B, to: C, whole: false, back: false });
+  });
+
+  it('is said before anybody hears of the change', () => {
+    const c = three();
+    const seen: unknown[] = [];
+    c.show(A);
+    c.watch(() => seen.push(`${c.view.key} ${c.passage?.from}`));
+    c.clear(ARCHIVE);
+    expect(seen).toEqual([`${B} ${A}`]);
+  });
+});
+
+describe('with going on to the next bundle turned off', () => {
+  const A = labelView('A');
+  /** Two mails in A, one of B. */
+  function stays(settings: Partial<typeof DEFAULT_PANEL> = {}): Core {
+    const c = new Core(() => ({ ...DEFAULT_PANEL, ...settings }), () => false);
+    c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('a2', ['A']), mail('b1', ['B'])], true, true);
+    c.show(A);
+    return c;
+  }
+
+  it('the screen stays on the emptied bundle, whichever way it got empty, and z brings the rows back into it', () => {
+    const empty: ((c: Core) => void)[] = [(c) => void c.clear(ARCHIVE), (c) => (c.act(ARCHIVE), c.act(ARCHIVE)), (c) => (c.open(), c.act(ARCHIVE), c.act(ARCHIVE)), (c) => c.left(['a1', 'a2'])];
+    empty.forEach((by, i) => {
+      const c = stays();
+      by(c);
+      expect([c.view.key, c.rows(), c.view.cursor, c.view.open]).toEqual([A, [], null, null]);
+      // Nothing is left for the key to be about.
+      expect(c.clear(ARCHIVE)).toBeNull();
+      if (i === empty.length - 1) return;
+      c.undo();
+      expect([c.view.key, c.view.cursor]).toEqual([A, c.rows()[0]]);
+      expect(c.rows()).toContain('a2');
+      expect(c.passage).toEqual({ from: A, to: A, whole: i === 0, back: true });
+    });
+  });
+
+  it('goes by what is set at that moment', () => {
+    let on = false;
+    const c = new Core(() => DEFAULT_PANEL, () => on);
+    c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B']), mail('c1', ['C'])], true, true);
+    c.show(A);
+    c.clear(ARCHIVE);
+    expect(c.view.key).toBe(A);
+    on = true;
+    c.show(labelView('B'));
+    c.clear(ARCHIVE);
+    expect(c.view.key).toBe(labelView('C'));
   });
 });
 

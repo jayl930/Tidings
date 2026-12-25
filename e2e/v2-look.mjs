@@ -15,7 +15,7 @@
 // - The dark colours come with Gmail's dark theme, and a label's bundle does not show that label's own chip.
 // node e2e/v2-look.mjs <extension dir> <the old stand-in page> <out dir>
 import fs from 'node:fs';
-import { boxes, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
+import { boxes, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const OLD = fs.readFileSync(process.argv[3], 'utf8');
@@ -157,7 +157,10 @@ async function open(mode, setup = {}, css = '') {
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, css));
   await page.goto(GMAIL + '#inbox');
   if (mode === 'none') await until(page, (n) => document.querySelectorAll('div[role="main"] tr.zA').length === n, N);
-  else await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, N);
+  else {
+    await toInbox(page);
+    await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, N);
+  }
   if (setup.split && mode === 'none') await until(page, () => !!document.querySelector('div[role="main"] .ae4.Zs'));
 }
 const press = (key) => page.keyboard.press(key);
@@ -360,7 +363,7 @@ check('with the keys in the panel no row shows the cursor', [(await sight(page))
 await press('ArrowRight');
 await until(page, () => !document.getElementById('tidings-panel')?.shadowRoot?.querySelector('aside.focused'));
 // The whole inbox: every chip shows.
-await clickBundle(page, 'inbox');
+await toInbox(page);
 await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, N);
 [first] = await shown([59]);
 check('in the whole inbox a row shows all its chips', first.chips, ['Newsletters', 'Work']);

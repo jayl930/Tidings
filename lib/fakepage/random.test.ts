@@ -5,24 +5,29 @@
  * own rules on top (screenRules.ts). The user moves about, reads,
  * ticks rows, archives, deletes, marks read and unread, stars and unstars,
  * labels (one conversation, or all that are ticked; labels mostly with the
- * picker and its keys), takes it back with z, refreshes and wanders off in
- * Gmail, while mail comes in and changes elsewhere. (The changes the engine
- * does not make yet are left out.) Gmail's own label menu is in sight at no
- * moment of it.
+ * picker and its keys), clears whole bundles with the key in the panel or
+ * the header's buttons, takes it back with z (at once, or long after, once
+ * or twice), clicks the stars and the buttons of rows, presses Gmail's g and
+ * a letter, opens the menu of the panel (onScreen.ts), refreshes and wanders
+ * off in Gmail, while mail comes in and changes elsewhere. Gmail's own label
+ * menu is in sight at no moment of it, and neither is a conversation it was
+ * sent to behind our list.
  *
  * TIDINGS_PAGE_SEEDS=300 npx vitest run lib/fakepage runs more of them,
  * TIDINGS_FROM=301 the next ones. One run with its last steps:
  * TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm"
- * for a Gmail without habits).
+ * for a Gmail without habits). Several, each by itself:
+ * TIDINGS_ONE="59 60,paged".
  */
 import { describe, expect, it } from 'vitest';
-import { PANEL, PANEL_ID } from '../engine/column';
+import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
 import { labelMenu, notice } from '../engine/dom';
 import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
-import { run, type Profile } from '../sim/randomRun';
+import { cleared, run, type Profile } from '../sim/randomRun';
 import { KEY } from '../widgets/panel';
-import { ALL_QUIRKS, NO_QUIRKS, type Quirks } from './page';
+import { onScreen, press } from './onScreen';
+import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
 import type { TestPage } from './testPage';
 import { pageWorld, type PageWorld } from './world';
@@ -30,35 +35,17 @@ import { pageWorld, type PageWorld } from './world';
 // With the screen on the page a run takes twice as long as without: fewer of them by default, to keep `npm test` short.
 const SEEDS = Number(process.env.TIDINGS_PAGE_SEEDS ?? 24);
 const FROM = Number(process.env.TIDINGS_FROM ?? 1);
-const ONE = process.env.TIDINGS_ONE?.split(',');
+const ONE = process.env.TIDINGS_ONE?.split(' ').map((s) => s.split(','));
 const STEPS = 200;
-// (A run with every habit takes 2s on a quiet machine, since labels are in it, and there are two of them for each seed.)
-const TIMEOUT = 60_000 + SEEDS * 8_000;
+// (A run takes 5s on a quiet machine and 8s on GitHub's, and with every habit there are two of them for each seed.)
+const TIMEOUT = 60_000 + SEEDS * 24_000;
 
 const AWAY = ['sent', 'search/in%3Asent', 'settings/general', 'label/A'];
-/** Gmail's address is the inbox's, or one of its emails': also no address at all. */
-const atInbox = (address: string): boolean => address === '' || address.startsWith('inbox');
-
 /** How often Gmail made a change to several conversations at once, in all the runs so far (counted at each rest). */
 let several = 0;
 /** How often Gmail put a label on or took one off, and how often the user went through the picker to the end, in all the runs so far. */
 let labelled = 0;
 let picks = 0;
-
-/** One key, down and up. A letter that nobody took is typed where the focus is. */
-function press(doc: Document, key: string): void {
-  const win = doc.defaultView!;
-  const focused = (): Element => doc.activeElement?.shadowRoot?.activeElement ?? doc.activeElement ?? doc.body;
-  const send = (type: string): boolean => focused().dispatchEvent(new win.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true, composed: true }) as unknown as Event);
-  const at = focused();
-  if (send('keydown') && key.length === 1 && at.tagName === 'INPUT') {
-    const input = at as HTMLInputElement;
-    const [from, to] = [input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length];
-    input.value = input.value.slice(0, from) + key + input.value.slice(to);
-    input.dispatchEvent(new win.Event('input', { bubbles: true, composed: true }) as unknown as Event);
-  }
-  send('keyup');
-}
 
 /** Gmail's label menu is not in sight, nor any notice of Gmail's while our picker is up. (The document here keeps what it worked out about an element until that itself changes: so it does.) */
 let looks = 0;
@@ -76,8 +63,6 @@ const page = (quirks: Quirks): Profile => ({
   // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
   acts: ['archive', 'trash', 'read', 'star', 'label'],
   ticksMany: true,
-  // And it cannot look at a conversation by itself yet.
-  blind: true,
   // The list is back 0.1-0.4s after Gmail's Back button.
   backMs: 450,
   // The user can press Gmail's Back on an email our screen shows (Gmail's reader is on screen for that email
@@ -85,8 +70,10 @@ const page = (quirks: Quirks): Profile => ({
   // is about to leave the email by itself, for a change to it: that it left is then taken for Gmail's own doing.
   readerUp(w) {
     const gmail = w.gmail as TestPage;
-    return w.core.view.open === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
+    return (w.core.view.open ?? w.core.view.guest) === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
   },
+  theirs: (w) => ((w as PageWorld).engine.atHome() ? null : (w.gmail as TestPage).address),
+  finds: (w, list) => (w.gmail as TestPage).finds(list),
   // Ids as Gmail makes them: the engine works the address of an email out from its id.
   id: (n) => 'thread-f:' + (1000 + n),
   // Every other run has Gmail in its split layout: our list then stands beside the email, and in half of those
@@ -102,7 +89,7 @@ const page = (quirks: Quirks): Profile => ({
       before: o.before,
       screen: true,
       split: o.seed % 4 >= 2,
-      prefs: { hideEmptyPane: o.seed % 4 !== 3, autoCollapse: o.seed % 3 !== 0, collapsed: o.seed % 7 === 3 },
+      prefs: { hideEmptyPane: o.seed % 4 !== 3, autoCollapse: o.seed % 3 !== 0, collapsed: o.seed % 7 === 3, autoAdvance: o.goesOn },
       at: o.seed % 5 === 0 ? '' : undefined,
     });
     w.gmail.keys = o.seed % 2 === 1;
@@ -116,6 +103,16 @@ const page = (quirks: Quirks): Profile => ({
     if (!row) return w.core.show(key, 'list');
     row.dispatchEvent(new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
   },
+  // e or d, or a click on one of the header's buttons, where the bundle has them. (Where our list is not on show the core is told.)
+  clear(w, how, dice) {
+    const doc = (w.gmail as TestPage).doc;
+    if (!['list', 'list-split'].includes(stageOf(doc) ?? '')) return void w.core.clear({ type: how });
+    const was = w.core.passage;
+    const button = dice() < 0.4 ? doc.querySelector(`#${HOST_ID} .tidings-head`)?.shadowRoot?.querySelector(`[aria-label="${how === 'archive' ? 'Archive all' : 'Trash all'}"]`) : undefined;
+    button?.dispatchEvent(new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
+    // (A click does nothing while the bundle has not come in yet after the one before.)
+    if (w.core.passage === was) press(w as PageWorld, how === 'archive' ? 'e' : 'd');
+  },
   // l, a letter or two that find one label, Enter, on to the next one or Esc: as fast as keys can come, or slower.
   label(w, dice, pass) {
     const doc = (w.gmail as TestPage).doc;
@@ -128,18 +125,22 @@ const page = (quirks: Quirks): Profile => ({
     for (const key of keys) {
       // (It is not there where nothing of ours is on show, and goes when its conversations do.)
       if (key !== 'l' && !doc.getElementById(PICKER_ID)) return `${pressed.join(' ')}, and it is not up`;
-      press(doc, key);
+      press(w as PageWorld, key);
       pressed.push(key);
       if (gap) pass(gap);
     }
     picks++;
     return `${pressed.join(' ')} (${gap}ms from key to key)`;
   },
+  onScreen: (w, dice, pass, change) => onScreen(w as PageWorld, dice, pass, change),
   check(w) {
     const gmail = w.gmail as TestPage;
     screenRules(w as PageWorld);
-    // The browser's Back, pressed on an email this code opened, comes back to the list.
-    if (!gmail.backLeadsToList()) throw new Error("the browser's Back would not come back to the list");
+    // The browser's Back, pressed on an email this code opened, comes back to the list, or to the address of an email
+    // that the user had just sent the tab to.
+    const below = gmail.history[gmail.step - 1];
+    const theirs = !!below && !below.ours && /^inbox\/[^p]/.test(below.hash);
+    if (!theirs && !gmail.backLeadsToList()) throw new Error("the browser's Back would not come back to the list");
     // However many emails were read, the tab's history is one step longer for it at most.
     const ours = gmail.history.filter((h) => h.ours).length;
     const others = gmail.history.length - ours;
@@ -163,8 +164,8 @@ const page = (quirks: Quirks): Profile => ({
   // Our screen takes the failures out of the core: what the user was told is what its notice said.
   told: (w) => (w as PageWorld).screen!.notice.told.map((n) => n.command.id),
   /**
-   * The user goes somewhere else in Gmail (another list, the settings), or comes back to the inbox, or comes
-   * back to the tab, or sets the empty pane beside the list the other way, or folds or unfolds the panel (on the
+   * The user goes somewhere else in Gmail (another list, the settings), or to an email by its address or the
+   * browser's Forward, or comes back to the inbox, or comes back to the tab, or sets the empty pane beside the list the other way, or folds or unfolds the panel (on the
    * options page, or in another tab).
    */
   extra(w, dice) {
@@ -185,19 +186,42 @@ const page = (quirks: Quirks): Profile => ({
       pw.screen?.update();
       return `the user ${pw.prefs.collapsed ? 'folds' : 'unfolds'} the panel`;
     }
-    const away = !atInbox(gmail.address);
+    if (roll < 0.7) {
+      if (dice() < 0.25) {
+        gmail.browserForward();
+        return "the browser's Forward";
+      }
+      // Whichever there is, in the inbox or not, and now and then one Gmail does not know.
+      const all = [...gmail.box.keys()];
+      const id = all[Math.floor(dice() * all.length)]!;
+      const known = dice() < 0.9;
+      gmail.visit('inbox/' + (known ? gmailLongId(id) : 'FMfcgzNothing'));
+      return `the user goes to the address of ${known ? id : 'an email that is none'}`;
+    }
+    // (Where our screen stands, Gmail is at its inbox for the user, wherever it is behind that.)
+    const away = !pw.engine.atHome();
     const to = away ? 'inbox' : AWAY[Math.floor(dice() * AWAY.length)]!;
     gmail.visit(to);
     return `the user goes to ${to} in Gmail`;
   },
   settle(w) {
     const gmail = w.gmail as TestPage;
-    if (!atInbox(gmail.address)) gmail.visit('inbox');
+    // What the user went to last may not be up yet, with what was there before still on show: an email, or a view of Gmail's
+    // own. It would come up with nobody there to leave it.
+    const up = w.runner.showing();
+    const email = /^inbox\/[^p]/.test(gmail.address) && (up === null || gmail.address !== 'inbox/' + gmailLongId(up));
+    const view = !gmail.history[gmail.step]!.ours && !/^(inbox|$)/.test(gmail.address);
+    if (!(w as PageWorld).engine.atHome() || email || view) gmail.visit('inbox');
   },
 });
 
 describe.runIf(ONE)('one run', () => {
-  it(`seed ${ONE}`, () => run(page(ONE!.includes('calm') ? NO_QUIRKS : ALL_QUIRKS), Number(ONE![0]), ONE!.includes('paged'), STEPS));
+  for (const one of ONE ?? []) {
+    it(`seed ${one}`, { timeout: 60_000 }, async () => {
+      await breathe();
+      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS), Number(one[0]), one.includes('paged'), STEPS);
+    });
+  }
 });
 
 /**
@@ -223,11 +247,16 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
     }
   });
 
-  it('several conversations were changed at once in these runs, and labels put on and taken off, time and again', () => {
-    // (Seven a seed on the whole. A group of few seeds can have a good deal less.)
-    expect(several).toBeGreaterThan(SEEDS);
-    expect(labelled).toBeGreaterThan(SEEDS * 3);
-    expect(picks).toBeGreaterThan(SEEDS * 3);
+  // (Seven a seed on the whole, but one can have none at all: how many is asked where there are enough of them, as in the
+  // ordinary run, and that there are any where a part of GitHub's checks has a few seeds. The long checks go seed by seed
+  // in groups of five, and what is left of a group once one of them has failed.)
+  it.skipIf(SEEDS < 3)('several conversations were changed at once in these runs, whole bundles cleared and brought back, and labels put on and taken off, time and again', () => {
+    const many = SEEDS < 20 ? 0 : SEEDS;
+    expect(several).toBeGreaterThan(many);
+    expect(cleared.bundles).toBeGreaterThan(many);
+    if (many) expect(cleared.back).toBeGreaterThan(0);
+    expect(labelled).toBeGreaterThan(many * 3);
+    expect(picks).toBeGreaterThan(many * 3);
   });
 
   it('a run comes out the same from the same seed', () => {

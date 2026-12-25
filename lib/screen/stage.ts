@@ -15,7 +15,21 @@
  * - Whatever Gmail shows that is not its inbox (another list, a search,
  *   the settings) is Gmail's own, as it is without us. So is everything
  *   while Gmail's page is not as the engine knows it, and an inbox with
- *   nothing in it.
+ *   nothing in it (unless Home is on screen with mail from outside it).
+ * - The last mail of the inbox was archived or deleted: our list stands,
+ *   with nothing in it, until Gmail's own has nothing in it either. Gmail
+ *   takes 0.05 to 0.3s to take the row out, and first has to leave its
+ *   reader where the email was open: the mail would be in sight again for
+ *   that long, as if the key had not been heard. The row is seen leaving
+ *   to its end, also where Gmail is quicker. What Gmail does not take
+ *   out the core brings back, and mail that comes in is in our list at once.
+ * - An email the user opened by one of Gmail's own ways (its address, the
+ *   browser's Forward) is on show from the moment Gmail shows it. Known to
+ *   be in the inbox, it is the email being read. Until then it is a view of
+ *   Gmail's own, also in the first moments of a tab, when Gmail has no list
+ *   that ours could be made after (lib/engine/visits.ts). Left before there
+ *   was one, it stays on show until the list is there, as it does in Gmail:
+ *   nobody sees an empty page.
  * - In Gmail's split layout our list stands beside the email, with the
  *   share of the width Gmail's own split list has and its narrow rows.
  *   With no email up it has an empty pane beside it, as in Gmail, or the
@@ -34,20 +48,35 @@
  *   folds it: fold.ts). Not while Gmail's page is not as the engine knows
  *   it. Before our list first shows it is not there either; once it was on
  *   show it stays, also where Gmail is still on its way to its inbox.
+ * - Another app of Gmail's (Meet, Chat) has the page to itself: nothing of
+ *   ours is there while one is on show (lib/engine/otherApp.ts). Our list
+ *   comes back as it was left.
+ * - Bundles were switched on with the tab open (`byHand`): Gmail stays as it
+ *   is until ours can stand there. Then what is beside the panel comes out
+ *   from under it (lib/engine/turn.ts).
+ * - What we draw has Gmail's colours, and gets them anew when the user gives
+ *   Gmail another theme (lib/engine/theme.ts).
  * - The panel glides to another width when the user gave it that. When an
  *   email comes or goes beside our list it folds in one step with the rest
- *   of the page: a glide would wrap the email anew in every frame. While
- *   the user drags its edge it stands where the mouse is, with no glide
- *   behind it, and whatever is beside it follows.
+ *   of the page: a width that glides would wrap the email anew in every
+ *   frame. That what stands beside it glides over all the same is only shown
+ *   so, on top of the layout (lib/engine/glide.ts). While the user drags its
+ *   edge it stands where the mouse is, with no glide behind it, and whatever
+ *   is beside it follows.
  */
 import type { Core } from '../core/core';
-import { INBOX, type ThreadId } from '../core/types';
-import { cardColor, GLIDE_MS, installStage, isDark, mount, PANEL_W, setDark, setGlide, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
-import { copyFrame, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, type Frame } from '../engine/copy';
+import { HOME, INBOX, type ThreadId } from '../core/types';
+import { GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
+import { copyFrame, drawNear, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, standing, type Frame } from '../engine/copy';
+import { mainView } from '../engine/dom';
 import type { Env } from '../engine/env';
+import { PageGlide } from '../engine/glide';
 import { installLook, removeLook } from '../engine/look';
+import type { AppNow } from '../engine/otherApp';
 import { resized } from '../engine/press';
 import { installReader, ReaderFit, removeReader } from '../engine/reader';
+import { wearTheme } from '../engine/theme';
+import { columnLeft, comeOut, measured } from '../engine/turn';
 import type { Folded } from './fold';
 
 /** What the stage asks of the engine and the runner. */
@@ -60,6 +89,14 @@ export interface StageSource {
   readonly broken: boolean;
   /** The email Gmail's reader has on show at this very moment. None once Gmail was told to leave it. */
   showing(): ThreadId | null;
+  /** Rows are still seen leaving our list. */
+  leaves(): boolean;
+  /** How many conversations stand on the first page of Gmail's own list of the inbox, all of them known to the core. Null: that is not on show. */
+  listed(): number | null;
+  /** A frame for our list where the inbox has had nothing in it to make one after. None before there was anything. */
+  spare(): Frame | null;
+  /** Gmail's mail is on show, or another app of Gmail's in its place. */
+  app(): AppNow;
 }
 
 /** How the user set the screen up, as far as what is on show goes by it. */
@@ -76,6 +113,12 @@ export interface StageLook {
 
 /** The layout when nobody set one: an empty pane beside the list, as Gmail has it, and a panel that never folds. */
 export const PLAIN_LOOK: StageLook = { known: () => true, hidePane: () => false, width: () => PANEL_W, fold: () => ({ rail: false, auto: false }) };
+
+/** How our list stood: how high a row was, and how far it was scrolled, px. */
+export interface Stood {
+  high: number;
+  scroll: number;
+}
 
 /** Our list is in sight. */
 const ours = (mode: Mode | null): boolean => mode === 'list' || mode === 'list-split' || mode === 'read-split';
@@ -98,40 +141,73 @@ export class Stage {
   private dragged: number | null = null;
   /** Gmail's card is a dark one. */
   private night = false;
+  /** Gmail's view our colours were last taken from. */
+  private worn: HTMLElement | null = null;
+  /** Ours cannot stand there yet: Gmail is not that far, or how the user laid the screen out is not known. */
+  private early = true;
+  /** Ends the motion our panel came with. */
+  private coming: (() => void) | null = null;
+  /** How far down our list was when it had to go off the page, and which row the cursor was on. Null: it is there. */
+  private left: { top: number; cursor: ThreadId | null } | null = null;
   /** The panel as it was last put on the page: folded to its rail or not, and whether an email folds it by itself. */
   private folded: Folded = { rail: false, auto: false };
   /** Takes back the word to Gmail that is due once the panel is done gliding. */
   private unsay: (() => void) | null = null;
+  /** The page as it is shown gliding over when an email folds the panel, or unfolds it. */
+  private over: PageGlide;
+  /** How our list stood before its rows took another shape in the last `update`, where they are to be shown gliding to their new places. */
+  private before: Stood | null = null;
   /**
    * Our list stands in the place it keeps between two emails: an email is
    * being read, our list stood beside one, and Gmail's reader shows none
    * the user went to.
    */
   private between = false;
+  /** An email the user opened in Gmail's own way was on show, and there was no list yet to make ours after. */
+  private first = false;
+  /** Nothing is there for our list to show, and Gmail's own empty list stands in its place. */
+  private bare = false;
   /** Gmail's reader laid out as the pane of its split layout, while it stands beside our list. */
   private reader: ReaderFit;
 
-  /** `onFrame`: our list's frame is on the page (again): the rows go in its body. */
+  /**
+   * `onFrame`: our list's frame is on the page (again): the rows go in its
+   * body. `byHand`: bundles were switched on with the tab open, and Gmail's
+   * own page is on show.
+   */
   constructor(
     private env: Env,
     private core: Core,
     private gmail: StageSource,
     private onFrame: (frame: Frame) => void,
     private look: StageLook = PLAIN_LOOK,
+    private byHand = false,
   ) {
     const doc = (this.doc = env.doc);
     installStage(doc);
     installLook(doc);
     installReader(doc);
     this.reader = new ReaderFit(env);
+    this.over = new PageGlide(doc);
   }
 
-  /** The word for how things stand now. Our list's frame is put on the page as soon as there is something to make it after. */
-  private mode(): Mode {
+  /**
+   * The word for how things stand now. Our list's frame is put on the page as
+   * soon as there is something to make it after. Null: another app of Gmail's
+   * is on show, and nothing of ours is on the page.
+   */
+  private mode(): Mode | null {
     const g = this.gmail;
     const open = this.core.view.open;
     if (open === null) this.trail.clear();
     else this.trail.add(open);
+    const app = g.app();
+    // Our list stood beside an email at the last look, or in the place it keeps between two.
+    const stood = stageOf(this.doc);
+    // (Gmail's address is another app's already, its mail still on show: for that moment nothing changes.)
+    if (app === 'leaving' && stood) return stood;
+    this.early = false;
+    if (app === 'other') return this.away();
     const places = mount(this.doc);
     this.where = places ?? this.where;
     const home = g.homeView();
@@ -139,16 +215,36 @@ export class Stage {
       this.build(places.host, home);
       this.share(home);
     }
-    // Our list stood beside an email at the last look, or in the place it keeps between two.
-    const stood = stageOf(this.doc);
+    this.wear(false);
+    // (Gmail still has the other app up, or nothing: ours beside that would push it aside.)
+    if (app === 'coming' && !g.atHome()) return this.away();
     const was = stood === 'read-split' || (stood === 'list-split' && this.between);
     this.between = false;
+    this.bare = false;
     if (g.broken || !g.atHome()) return 'native';
-    // Gmail is not there yet, or how the user laid the screen out is not known yet: nothing of ours is on show.
-    if (!places || !home || !this.look.known()) return 'boot';
-    // An inbox without a single conversation is Gmail's own empty list, with what Gmail says there.
-    if (!this.frame || !this.core.rows(INBOX).length) return 'native';
     const up = g.showing();
+    if (home) this.first = false;
+    if (places && this.look.known()) {
+      const { guest } = this.core.view;
+      if (guest !== null && up === guest) {
+        this.first = !home;
+        return 'native';
+      }
+      if (this.first) return 'native';
+    }
+    // Gmail is not there yet, or how the user laid the screen out is not known yet: nothing of ours is on show.
+    if (!places || !home || !this.look.known()) {
+      this.early = true;
+      return this.byHand ? 'native' : 'boot';
+    }
+    // An inbox without a single conversation is Gmail's own empty list, with what Gmail says there. (Home can have
+    // rows all the same, of mail that is not in the inbox, and shows that there are none yet while it waits for them.)
+    const { core } = this;
+    const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length));
+    if (!this.frame || (!some && !this.outlasts(stood))) {
+      this.bare = !some && up === null;
+      return 'native';
+    }
     const reading = up !== null && this.trail.has(up);
     if (!this.split) return reading ? 'read' : 'list';
     if (reading) return 'read-split';
@@ -156,21 +252,55 @@ export class Stage {
     return this.between || !this.look.hidePane() ? 'list-split' : 'list';
   }
 
+  /**
+   * Nothing is left for our list to show, and it is not Gmail's turn yet:
+   * all that Gmail's own list still has was taken out of the inbox, going
+   * by the core, or Gmail has yet to be told of some of it (it leaves its
+   * list for mail that has no row there), or a row is still seen leaving
+   * ours. Or Gmail is not back on that list, and up to now ours was in
+   * sight, or an email that was opened from it.
+   */
+  private outlasts(stood: Mode | null): boolean {
+    const left = this.gmail.listed();
+    if (left === null) return ours(stood) || stood === 'read';
+    return left > 0 || this.gmail.leaves() || this.core.commands.open().some((c) => c.state !== 'sent' || c.later.length);
+  }
+
+  /** Nothing of ours is on the page, and our list comes back where it was. */
+  private away(): null {
+    if (this.frame && ours(stageOf(this.doc))) this.left = { top: this.frame.scroller.scrollTop, cursor: this.core.view.cursor };
+    leaveRow(this.doc);
+    return null;
+  }
+
   private build(host: HTMLElement, home: HTMLElement): void {
     // (When Gmail builds its row anew, our places go back in as they are, the frame still in its host.)
     if (this.frame && this.split === isSplit(home)) return;
-    const frame = copyFrame(home);
+    // (An inbox with nothing in it has no list to make ours after. Home can have rows all the same: one like theirs does.)
+    const frame = copyFrame(home) ?? (this.frame ? null : this.gmail.spare());
     if (!frame) return;
     this.frame?.root.remove();
     this.frame = frame;
-    this.split = isSplit(home);
+    this.split = isSplit(frame.root);
     host.append(frame.root);
-    const style = this.doc.documentElement.style;
-    const color = cardColor(home);
-    if (color) style.setProperty('--tidings-card', color);
-    this.night = !!color && isDark(color);
-    setDark(this.doc, this.night);
+    this.worn = null;
     this.onFrame(frame);
+  }
+
+  /**
+   * What we draw takes Gmail's colours: from its inbox once that was seen,
+   * until then from whatever it has on show. `again`: they may be others now.
+   */
+  private wear(again: boolean): void {
+    const view = this.gmail.homeView() ?? mainView(this.doc);
+    if (!this.where || !view || (!again && view === this.worn)) return;
+    this.worn = view;
+    this.night = wearTheme(this.doc, view, this.where.host);
+  }
+
+  /** Gmail may be in another theme now. Whoever calls this has everything drawn again. */
+  recolor(): void {
+    this.wear(true);
   }
 
   /**
@@ -194,10 +324,36 @@ export class Stage {
    * the rows change their shape in front of the user, and is in sight
    * whenever our list comes on show.
    */
-  update(keep?: HTMLElement | null): Mode {
+  update(keep?: HTMLElement | null): Mode | null {
+    const from = this.byHand ? columnLeft(this.doc) : null;
+    // (Null where an email is up without our list, as in a tab opened on one. The user is looking at it: it does not go
+    // for a moment and come in anew when our list comes beside it.)
+    const was = ours(stageOf(this.doc)) ? this.panel() : null;
+    const mode = this.lay(keep);
+    const is = this.panel();
+    // An email folded the panel, or unfolded it. (Seen to after all of the page is laid out, and measured, as it stands now.)
+    if (was && is && was.auto !== is.auto) this.over.go(was.width, is.width, mode === 'read-split');
+    // (Where the panel does not fold for an email the rows just stand, as in the structure in use.)
+    else this.before = null;
+    if (!this.byHand || !this.paneled) return mode;
+    this.byHand = false;
+    if (from !== null) this.coming = comeOut(this.env, from);
+    if (!ours(mode)) this.unsay = measured(this.env);
+    return mode;
+  }
+
+  /** The panel as it stands on the page: how wide it is, px, and whether an email folds it by itself. Null: it is not there. */
+  private panel(): { width: number; auto: boolean } | null {
+    const { rail, auto } = this.folded;
+    return panelOf(this.doc) && { width: rail ? RAIL_W : this.wide, auto };
+  }
+
+  /** The page is laid out for how things stand now. */
+  private lay(keep?: HTMLElement | null): Mode | null {
     const seen = ours(stageOf(this.doc));
     const mode = this.mode();
     this.side(mode);
+    this.before = null;
     const frame = this.frame;
     if (!frame || !ours(mode)) {
       this.show(mode);
@@ -209,27 +365,34 @@ export class Stage {
     const row = keep?.isConnected ? keep : null;
     const turned = isNarrow(frame) !== narrow;
     const at = row && seen && turned ? placeOf(frame, row) : null;
+    if (seen && turned) this.before = standing(frame);
     narrowFrame(frame, narrow);
     this.show(mode);
+    // Off the page our list forgot how far down it was. It stands as it did, also with the cursor out of sight.
+    const { left } = this;
+    this.left = null;
+    if (left) frame.scroller.scrollTop = left.top;
+    const same = left?.cursor === this.core.view.cursor;
+    if (left && same) drawNear(frame);
     // The rows have another shape now, and another height: the ones out of sight are counted by the new one.
     if (turned) sizeRows(frame);
     if (!row) return mode;
     if (at !== null) holdPlace(frame, row, at);
     // Our list was not in sight: the user may have gone on to another email meanwhile, and nothing could be
     // scrolled then.
-    else if (!seen) reveal(frame, row);
+    else if (!seen && !same) reveal(frame, row);
     return mode;
   }
 
   /** The word goes on the page, and with it, in the same step, Gmail's reader is laid out for where it stands. */
-  private show(mode: Mode): void {
+  private show(mode: Mode | null): void {
     setStage(this.doc, mode);
     this.reader.update(mode === 'read-split');
   }
 
   /** How the panel of bundles stands with `mode` on show: said on the page in the same step as the stage. */
-  private side(mode: Mode): void {
-    const there = !this.gmail.broken && this.look.known() && (mode !== 'boot' || this.paneled);
+  private side(mode: Mode | null): void {
+    const there = mode !== null && !this.gmail.broken && this.look.known() && (!this.early || this.paneled);
     const was = this.folded;
     const now = (this.folded = this.look.fold(mode === 'read-split' || this.between));
     let drawn = false;
@@ -261,7 +424,7 @@ export class Stage {
    * has another size: it is told once the panel stands (as in the structure
    * in use, lib/gmail-dom/layout.ts: a pane kept a stale size otherwise).
    */
-  private glide(byHand: boolean, mode: Mode): void {
+  private glide(byHand: boolean, mode: Mode | null): void {
     setGlide(this.doc, byHand && this.dragged === null);
     this.unsay?.();
     this.unsay = byHand && !ours(mode) ? this.env.after(GLIDE_MS + 60, () => resized(this.doc)) : null;
@@ -282,6 +445,16 @@ export class Stage {
     return this.split;
   }
 
+  /** Our rows took another shape in the last `update`, and glide to their new places: how our list stood before. Null: nothing of that. */
+  get reshaped(): Stood | null {
+    return this.before;
+  }
+
+  /** Our list has nothing to show, and Gmail's own empty list is on show in its place, with what Gmail says there: the screen is ours all the same. */
+  get empty(): boolean {
+    return this.bare;
+  }
+
   /** Gmail is in a dark theme, going by the card its lists stand on. */
   get dark(): boolean {
     return this.night;
@@ -289,7 +462,9 @@ export class Stage {
 
   /** Gmail as it is without us. */
   stop(): void {
+    this.coming?.();
     this.unsay?.();
+    this.over.stop();
     this.reader.stop();
     this.frame?.root.remove();
     this.frame = null;
@@ -297,6 +472,8 @@ export class Stage {
     unmount(this.doc);
     removeLook(this.doc);
     removeReader(this.doc);
-    for (const name of ['--tidings-card', '--tidings-list-grow', '--tidings-pane-grow', '--tidings-panel-w']) this.doc.documentElement.style.removeProperty(name);
+    // (Whatever of ours was written on the page's root for its style sheets, by whichever part.)
+    const { style } = this.doc.documentElement;
+    for (let i = style.length - 1; i >= 0; i--) if (style[i]?.startsWith('--tidings-')) style.removeProperty(style[i]!);
   }
 }

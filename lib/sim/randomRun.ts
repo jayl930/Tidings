@@ -1,11 +1,12 @@
 /**
  * Random use against a stand-in for Gmail. A run is a few hundred random
  * things a user does (move, tick, open, archive, label, z, switch bundle
- * by a click or with the keys in the panel), at random speed, while Gmail
- * answers late, keeps rows, drops actions and
- * the mailbox changes from outside. After every step the rules below must
- * hold, and whenever everything comes to rest the screen must be Gmail's
- * mailbox, and Gmail's mailbox what the keys said.
+ * by a click or with the keys in the panel, clear a whole bundle, go to
+ * Home and set its sections), at random speed, while Gmail answers late,
+ * keeps rows, drops actions and the mailbox changes from outside. After
+ * every step the rules below must hold, and whenever everything comes to
+ * rest the screen must be Gmail's mailbox, and Gmail's mailbox what the
+ * keys said.
  *
  * The same run goes against either stand-in: the model of Gmail that
  * speaks the Port (fakeGmail.ts), which tests the core, and the page the
@@ -18,10 +19,12 @@
 import { expect } from 'vitest';
 import type { Grouping } from '../core/bundles';
 import type { Core } from '../core/core';
-import { applyOp, aspect, inverse, isNoop } from '../core/ops';
+import { DEFAULT_HOME, isSearch, planOf, sectionOf, type HomeSection } from '../core/home';
+import { applyOp, aspect, CATEGORIES, inverse, isNoop } from '../core/ops';
+import type { PanelSettings } from '../core/panel';
 import type { Runner } from '../core/runner';
 import type { Then } from '../core/view';
-import { INBOX, labelView, NO_LABEL, type Command, type Facts, type Op, type ThreadId, type ViewKey } from '../core/types';
+import { BY_ID, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
 import { mail, type Call } from './world';
@@ -30,19 +33,35 @@ import { mail, type Call } from './world';
 const TAIL = Number(process.env.TIDINGS_TAIL ?? 60);
 const LABELS = ['A', 'B', 'C/x', 'C/y'];
 
+/** Sections a user may have set on Home: the ones it comes with, none, some of the inbox alone, one by a label, and two a row cannot answer for. */
+const section = (name: string, query: string): HomeSection => ({ id: name.toLowerCase(), name, query });
+const HOMES: readonly (readonly HomeSection[])[] = [
+  DEFAULT_HOME,
+  [],
+  [section('New', 'is:unread in:inbox')],
+  [section('Letters', 'label:a -is:unread'), section('Starred', 'is:starred')],
+  [section('Starred', 'is:starred'), section('Boss', 'from:boss')],
+  [section('Boss', '{from:boss is:important} in:inbox'), section('Read', 'is:read has:nouserlabels')],
+];
+
 /** A stand-in for Gmail with the core and the runner wired to it. */
 export interface Stack {
   sched: Sched;
   gmail: Truth;
   core: Core;
   runner: Runner;
+  /** The user sets something about the bundles or about Home. */
+  set(change: Partial<PanelSettings>): void;
   dispose?(): void;
 }
 
 /** What a run goes against. */
 export interface Profile {
-  /** The stack, wired up. Nothing has been read yet. `page`: rows of the inbox on one page of Gmail's (0: all). */
-  make(mails: readonly Facts[], o: { seed: number; page: number; grouping: Grouping; before: (call: Call) => void }): Stack;
+  /**
+   * The stack, wired up. Nothing has been read yet. `page`: rows of the inbox on one page of Gmail's (0: all).
+   * `goesOn`: after a bundle is emptied the screen goes on to the next one.
+   */
+  make(mails: readonly Facts[], o: { seed: number; page: number; grouping: Grouping; goesOn: boolean; before: (call: Call) => void }): Stack;
   /**
    * The keys that change mail are pressed too. False while the stack only
    * reads and shows; a list of changes while it makes only those (z is
@@ -53,8 +72,12 @@ export interface Profile {
   ticksMany?: boolean;
   /** How long Gmail takes at most to be out of its reader once its Back button was pressed. 0: it is at once. */
   backMs: number;
+  /** The view of Gmail's own that is on show (Sent, a search), if one is: the keys are Gmail's from the moment it comes up, also where they were with the panel. Left out: there are none. */
+  theirs?(stack: Stack): string | null;
   /** Gmail's reader is up in a way that lets the user press its Back button. Left out: whenever it shows an email. */
   readerUp?(stack: Stack): boolean;
+  /** What a search of Gmail's shows: its first page. */
+  finds(stack: Stack, list: ListKey): Facts[];
   /** A conversation's id, from its number in the run. */
   id?(n: number): ThreadId;
   /** Something only this stack's user can do. Says what it did, for the trace; nothing when there was nothing to do. */
@@ -62,11 +85,24 @@ export interface Profile {
   /** The user clicks a bundle in the panel, where the stack has one on a page. Left out: the core is told directly. */
   pick?(stack: Stack, key: ViewKey): void;
   /**
+   * The user clears the whole bundle on screen, with the keys in the panel: with the key, or the header's button.
+   * Left out: the core is told directly.
+   */
+  clear?(stack: Stack, how: 'archive' | 'trash', dice: () => number): void;
+  /**
    * The user labels with the stack's own label picker, key after key, with
    * `pass` for the time from one to the next. Says what was pressed, for
    * the trace. Left out: the core is told directly.
    */
   label?(stack: Stack, dice: () => number, pass: (ms: number) => void): string;
+  /**
+   * What the user does on this stack's own page, with the mouse or with keys
+   * that are about no mail. `pass`: time goes by. `change`: a click on
+   * something of a row, which `clicks` does, that makes this change to its
+   * conversation and to no other. Says what it did, for the trace; nothing
+   * when there was nothing to do.
+   */
+  onScreen?(stack: Stack, dice: () => number, pass: (ms: number) => void, change: (op: Op, id: ThreadId, clicks: () => void) => void): string | undefined;
   /** More rules that hold whenever the user has done something or some time has passed. */
   check?(stack: Stack): void;
   /** Rules that hold at every single moment in between too: looked at each time the clock moves on. */
@@ -75,18 +111,6 @@ export interface Profile {
   atRest?(stack: Stack): void;
   /** Before everything is left to come to rest: the user puts Gmail back where the rest can be had. */
   settle?(stack: Stack): void;
-  /**
-   * The stack cannot look at a conversation by itself yet. What became of
-   * a change the inbox does not show (read, a star, a label), to a
-   * conversation that is no longer in the inbox, it has no way to find
-   * out: such a change may be given up although Gmail made it. So may any
-   * change when the inbox could not be read whole since (Refresh was not
-   * taken): looking at the conversation was the other way to find out.
-   * Both hold only where Gmail gave no sign of the change that the stack
-   * could see (Truth.signed). Interim: they go once the engine can look a
-   * conversation up by its id.
-   */
-  blind?: boolean;
   /**
    * The commands the user was told could not be done, by their numbers,
    * where the stack has a screen that takes them out of the core and says
@@ -98,6 +122,16 @@ export interface Profile {
 
 /** How many times Gmail was asked for something by a conversation's id, in all runs so far: for a change of each kind, and for a look. */
 export const byId: Record<string, number> = {};
+/** How many bundles were cleared as a whole in all runs so far, and how many of them z brought back on screen. */
+export const cleared = { bundles: 0, back: 0 };
+
+/**
+ * The conversation is as the change leaves it. Which of Gmail's categories
+ * it is in is not among its facts (see CATEGORIES in lib/core/ops.ts):
+ * `category` says it where that is known, and else there is nothing to
+ * compare.
+ */
+const asAsked = (op: Op, f: Facts, category?: string): boolean => (op.type === 'label' && CATEGORIES.has(op.label) ? category === undefined || !op.on || category === op.label : isNoop(op, f));
 
 type Entry =
   | { kind: 'cmd'; cmd: number }
@@ -115,10 +149,16 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const dice = rng(seed * 7919 + 17);
   const int = (n: number) => Math.floor(dice() * n);
   const one = <T>(xs: readonly T[]): T => xs[int(xs.length)]!;
+  // What has to do with Home has dice of its own: the rest of a run is what it is without them.
+  const homeDice = rng(seed * 104_729 + 5);
+  // And so has what the user does on the page itself.
+  const screenDice = rng(seed * 611_953 + 7);
   // How many rows of the inbox Gmail shows at a time: a few, so that most runs have mail on several pages.
   const page = paged ? 3 + int(8) : 0;
 
   const grouping: Grouping = { hidden: dice() < 0.2 ? ['B'] : [], nested: dice() < 0.3 ? 'parent' : 'leaf' };
+  // (Not by the dice: every run is the same keys as before.)
+  const goesOn = seed % 9 !== 4;
   const views = [INBOX, NO_LABEL, ...(grouping.nested === 'parent' ? ['A', 'B', 'C'] : LABELS).map(labelView)];
   let made = 0;
   const fresh = (more: Partial<Facts> = {}) => {
@@ -126,7 +166,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     return mail(
       profile.id?.(n) ?? 't' + n,
       LABELS.filter(() => dice() < 0.3),
-      { unread: dice() < 0.6, starred: dice() < 0.1, ...more },
+      { unread: dice() < 0.6, starred: dice() < 0.1, important: homeDice() < 0.15, senders: [homeDice() < 0.1 ? 'Boss' : 'Sender'], ...more },
     );
   };
   const mails = Array.from({ length: 6 + int(26) }, () => fresh({ inbox: dice() < 0.85 }));
@@ -153,25 +193,50 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    * and only what Gmail really did counts for it.
    */
   const moot = new Set<number>();
-  /** Commands Gmail was told since the whole inbox was last read. */
-  const unread = new Set<number>();
+  /** Commands called done because the mail they are for said so, and it is not that way (see Truth.misled). */
+  const lied = new Set<string>();
+  /** Which of its emails it was, for a command about several. */
+  const readAfter = new Set<string>();
+  /** Changes Gmail is slow over, and changes its reader was tried for in vain: what waits for those may be left behind as Gmail is sent on. */
+  const slow = new Set<number>();
+  const notThere = new Set<number>();
+  /** Home's sections, as the user has them set. */
+  let sections: readonly HomeSection[] = DEFAULT_HOME;
+  /** The user asked for a refresh or set other sections, and what Gmail says is not all in: Home is worked out anew as it comes. */
+  let renewing = false;
+  /** The last search for Home came through. */
+  let found = false;
+  /** Mail opened behind our list for a command about read or unread, that nobody knew to be unread: the command decides how it is in the end. */
+  const leftTo = new Map<number, Set<ThreadId>>();
+  /** Commands Gmail was told and never said a word about. */
+  const mute = new Set<number>();
   /** Conversations opened behind our list that were unread as far as anyone could know. */
   const unreadAsKnown = new Set<ThreadId>();
 
-  const w = profile.make(mails, { seed, page, grouping, before: door });
+  /** The user went to an email in Gmail's own way, and it came up since time last began to pass: the screen is where that email is. */
+  let went = false;
+  /** The view of Gmail's own that was on show when time last stopped. */
+  let theirs: string | null = null;
+
+  const w = profile.make(mails, { seed, page, grouping, goesOn, before: door });
   if (profile.moment) w.sched.onMoment = () => profile.moment!(w);
   const { core, gmail, sched, runner } = w;
   const hear = gmail.emit;
   gmail.emit = (ev) => {
     const rows = ev.type === 'rows' || ev.type === 'page' || ev.type === 'news';
-    trace.push(`    < ${rows ? `${ev.type} of ${ev.list}${ev.type === 'rows' && !ev.asked ? ' (not asked)' : ''}${ev.type === 'news' || ev.complete ? '' : ', not all'}: ${ev.rows.map((r) => r.id).join(' ')}` : JSON.stringify(ev)}`);
-    if (ev.type === 'told') unread.add(ev.cmd);
-    if (ev.type === 'rows' && ev.asked && ev.complete) unread.clear();
+    trace.push(`    < ${rows ? `${ev.type} of ${ev.list}${ev.type === 'rows' && !ev.asked ? ' (not asked)' : ''}${ev.type === 'news' || ev.complete ? '' : ', not all'}: ${ev.rows.map((r) => r.id + (ev.list.startsWith(BY_ID) ? ` ${JSON.stringify(whole(r))}` : '')).join(' ')}` : JSON.stringify(ev)}`);
+    if (ev.type === 'told') slow.delete(ev.cmd);
+    if (ev.type === 'slow') slow.add(ev.cmd);
+    if (ev.type === 'silent') mute.add(ev.cmd);
+    if (ev.type === 'rows' && ev.asked && isSearch(ev.list)) found = ev.rows.length > 0 || ev.complete;
+    if (ev.type === 'refused' && ev.row) notThere.add(ev.cmd);
     // Reading an email is the user's own doing: what they had set about read or unread gives way to it.
-    if (ev.type === 'opened' && ev.id !== null) {
-      held.get(ev.id)?.delete('read');
-      for (const c of core.commands.open()) if (aspect(c.op) === 'read' && c.ids.includes(ev.id)) moot.add(c.id);
+    const up = ev.type === 'opened' || ev.type === 'entered' ? ev.id : null;
+    if (up !== null) {
+      held.get(up)?.delete('read');
+      for (const c of core.commands.open()) if (aspect(c.op) === 'read' && c.ids.includes(up)) moot.add(c.id), readAfter.add(`${c.id} ${up}`);
     }
+    if (ev.type === 'entered') went = true;
     hear(ev);
   };
   const settled = (id: ThreadId) => !core.commands.open().some((c) => c.ids.includes(id));
@@ -179,8 +244,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   gmail.knownUnread = (id) => {
     const known = !!core.mail.believed(id)?.unread;
     if (known) unreadAsKnown.add(id);
-    // (Where a change to just that is on its way, that one decides how it is in the end.)
-    return known || core.commands.open().some((c) => c.op.type === 'read' && c.ids.includes(id));
+    // (Where a change to just that is on its way, that one decides how it is in the end. Not one the user has read the email after.)
+    const by = core.commands.open().filter((c) => c.op.type === 'read' && c.ids.includes(id) && !readAfter.has(`${c.id} ${id}`));
+    if (!known) for (const c of by) leftTo.set(c.id, (leftTo.get(c.id) ?? new Set()).add(id));
+    return known || by.length > 0;
   };
   gmail.self = (id, op) => {
     // Before whatever Gmail has yet to be told about that same thing: that comes after it, although its key was pressed earlier.
@@ -214,30 +281,67 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const c = core.commands.get(id)!;
       if (c.state !== 'done' && c.state !== 'failed' && c.state !== 'cancelled') continue;
       live.delete(id);
+      // It came to nothing: then the mail is read as Gmail opened it, and nobody could tell that it had not been.
+      if (c.state !== 'done' || c.missed) for (const t of leftTo.get(id) ?? []) if (gmail.box.get(t)?.unread === false) gmail.self(t, { type: 'read', on: true });
       if (moot.has(id)) continue;
+      // The mail, looked at by itself, said how it was before the last change: nobody could know better.
+      const misled = (t: ThreadId) => !!gmail.misled?.has(t);
       if (c.state === 'done') {
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (f && !isNoop(c.op, f)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
+          if (!f || asAsked(c.op, f, gmail.category?.get(t))) continue;
+          if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
+          lied.add(`${id} ${t}`);
         }
-      } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.length)) {
-        // (No look could tell, where one of the conversations left the inbox meanwhile and nothing can look at it by itself: a change to several is given up whole.)
-        // (Interim, until the engine can look a conversation up by its id. Never where Gmail gave a sign of the change.)
-        const unseen = !!profile.blind && !gmail.signed?.(id);
-        if (unseen && unread.has(id)) continue;
-        if (unseen && aspect(c.op) !== 'place' && c.ids.some((t) => !gmail.box.get(t)?.inbox)) continue;
+      } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.some((t) => !misled(t)))) {
+        // Whether mail is read, and its star, only a row of its own shows. Mail that is not in the inbox (the user got
+        // to it on Home) has none there: where Gmail said nothing of the change, the inbox cannot either.
+        if (mute.has(id) && (c.op.type === 'read' || c.op.type === 'star') && c.ids.some((t) => !gmail.box.get(t)?.inbox)) continue;
         // Nothing is on its way to take it back, so it stands as Gmail did it.
         throw new Error(`#${id} is ${c.state === 'failed' ? 'given up' : 'taken back'}, but Gmail did it`);
       }
     }
   });
 
+  /**
+   * Gmail is sent on, to an email or back to its list. A change it could be
+   * told of right where it is does not stay behind: it would wait for as
+   * long as the user reads the next email. That goes for one nothing holds
+   * back, and for one that waits for nothing but Gmail's word on the changes
+   * before it, as long as Gmail is not slow over one of them. So each change
+   * that does wait while other mail is read has one of the other reasons:
+   * its mail is not at hand, Gmail's reader has no way for it or was tried
+   * in vain, Gmail is slow, or one before it has such a reason. (The archive
+   * of an email that goes on being read is kept back until here. What passed
+   * it meanwhile and is with Gmail comes before it.)
+   */
+  function nothingLeft(): void {
+    const before = new Map<ThreadId, Command[]>();
+    const all = core.commands.open();
+    for (const c of [...all.filter((x) => x.state !== 'queued'), ...all.filter((x) => x.state === 'queued')]) {
+      const waitsFor = c.ids.flatMap((id) => before.get(id) ?? []);
+      for (const id of c.ids) before.set(id, [...(before.get(id) ?? []), c]);
+      if (c.state !== 'queued' || c.mends) continue;
+      const ids = core.commands.targets(c);
+      if (!ids.length || !gmail.near(ids, c.op) || (gmail.opened !== null && notThere.has(c.id))) continue;
+      const word = waitsFor.filter((x) => x.state !== 'queued' || core.commands.targets(x).length);
+      if (word.some((x) => x.state !== 'sent' || slow.has(x.id))) continue;
+      // (Gmail leaves its reader by itself for an email it was told to archive, to delete or to mark unread. That it did
+      // not take the press, and stays, nobody knows yet: what comes after has its way in the list.)
+      if (gmail.opened !== null && word.some((x) => x.op.type === 'archive' || x.op.type === 'trash' || (x.op.type === 'read' && !x.op.on))) continue;
+      throw new Error(`#${c.id} could have been told ${word.length ? `in a moment, once Gmail has answered ${word.map((x) => '#' + x.id).join(' ')}` : 'at once'}, and Gmail is sent on`);
+    }
+  }
+
   /** The rules at Gmail's door: what may be asked of it, and when. */
   function door(call: Call): void {
     trace.push(`    > ${JSON.stringify(call)}`);
+    if (call.type === 'open' || call.type === 'close') nothingLeft();
     // Gmail shows the email being read: nothing may load another page under it.
-    const reading = core.view.open !== null && gmail.opened === core.view.open;
+    // (Also one the user went to in Gmail's own way, whether or not it is in the inbox.)
+    const up = core.view.open ?? core.view.guest;
+    const reading = up !== null && gmail.opened === up;
     if (call.type === 'act') {
       const c = core.commands.get(call.cmd);
       if (c && !fixed.has(c.id) && c.mends) {
@@ -258,7 +362,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         call.ids.filter((id) => !was.ids.includes(id)),
         'only the conversations under the key when it was pressed',
       ).toEqual([]);
-      if (reading) expect(gmail.near(call.ids), 'no page is loaded under the open email').toBe(true);
+      if (reading) expect(gmail.near(call.ids, call.op), 'no page is loaded under the open email, and nothing is tried there that has no way there').toBe(true);
       const byIds = !gmail.near(call.ids) && gmail.kept(call.ids).length !== call.ids.length;
       if (byIds) {
         expect(call.ids.length, 'by id one conversation goes at a time').toBe(1);
@@ -271,9 +375,15 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       expect(c?.state).toBe('running');
       expect(c?.undoes).toBe(call.of);
     } else if (call.type === 'read') {
+      if (reading && call.list === BY_ID + core.view.open) return; // (That very email, looked at right where it is up.)
       expect(reading, 'no list is loaded under the open email').toBe(false);
-      if (call.list === INBOX) return;
+      if (call.list === INBOX) {
+        const refused = core.commands.open().some((c) => c.state === 'checking' && !c.told);
+        if (core.view.open !== null) expect(refused, 'an email that was asked for waits for no read, but for one a change needs before it can be told').toBe(true);
+        return;
+      }
       expect(core.view.open, 'an email that was asked for goes before a look at another').toBeNull();
+      if (isSearch(call.list)) return expect(core.commands.open().map((c) => c.id), 'what the user did goes before a search').toEqual([]);
       byId.look = (byId.look ?? 0) + 1;
     }
     else if (call.type === 'open') expect(call.id).toBe(core.view.open);
@@ -340,6 +450,57 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (then === 'list' && reading !== null && !core.rows().includes(reading)) expect(core.view.open, 'the reading is over when its email left the list and the list was asked for').toBeNull();
   }
 
+  function z(): Command | null {
+    const c = core.undo();
+    trace.push(`${sched.now} z${c ? ' = #' + c.id + ' ' + c.state : ''}`);
+    if (c && c.undoes !== undefined && !fixed.has(c.id)) given(c);
+    return c;
+  }
+
+  /**
+   * The bundle on screen is cleared, with the keys in the panel: all of it
+   * and nothing else, and never the whole inbox or Home. The next one that has
+   * something in it is there at once. Often that one is cleared right after
+   * it, or z brings the bundle back, on screen too.
+   */
+  function clear(): void {
+    const how = dice() < 0.7 ? 'archive' : 'trash';
+    const { key, zone } = core.view;
+    const rows = [...core.rows()];
+    const expected = key === INBOX || key === HOME ? [] : rows;
+    const order = core.bundles().map((b) => b.key);
+    const at = order.indexOf(key);
+    pressed = { op: { type: how }, ids: expected };
+    if (profile.clear) profile.clear(w, how, dice);
+    else core.clear({ type: how });
+    pressed = undefined;
+    const c = core.commands.open().find((x) => !fixed.has(x.id) && !x.mends && x.undoes === undefined);
+    trace.push(`${sched.now} ${how} all of ${key}: ${JSON.stringify(expected)}${c ? ' = #' + c.id : ''}`);
+    expect(c && { op: c.op, ids: c.ids }, 'the whole bundle on screen, and nothing else').toEqual(expected.length ? { op: { type: how }, ids: expected } : undefined);
+    expect(core.view.zone, 'the keys stay with the panel').toBe(zone);
+    const next = [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0)).reverse()].find((k) => k !== HOME && core.rows(k).length);
+    expect(core.view.key, 'the screen is on the next bundle with something in it, below or else above').toBe(!c || !goesOn ? key : (next ?? INBOX));
+    if (!c) return;
+    given(c);
+    cleared.bundles++;
+    const then = dice();
+    if (then < 0.3) return clear();
+    if (then > 0.75) return;
+    check();
+    const ms = one([0, 0, 40, 300, 1000, 4000]);
+    if (ms) pass(ms);
+    const taken = z();
+    // (What Gmail did not do is back by itself: z is about an older change then.)
+    if (!taken || (taken !== c && taken.undoes !== c.id)) return;
+    if (!ms) expect(core.rows(key), 'z brings all of it back, as it was').toEqual(rows);
+    expect(core.view.zone, 'z leaves the keys where they are').toBe(zone);
+    // (Mail that lost its label elsewhere meanwhile does not come back to this bundle.)
+    if (!core.rows(key).some((id) => c.ids.includes(id))) return;
+    expect(core.view.key, 'z brings the bundle back on screen').toBe(key);
+    expect(core.view.cursor, 'with its first row under the cursor').toBe(core.rows()[0]);
+    cleared.back++;
+  }
+
   function outside(): void {
     const kind = int(10);
     if (kind < 3) {
@@ -370,7 +531,88 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     held.delete(id);
   }
 
+  /**
+   * More keys on the email being read, within a moment of the last one, and
+   * then often straight on to the next email, or back to the list.
+   */
+  function quick(): void {
+    const id = core.view.open;
+    const { acts } = profile;
+    if (id === null || gmail.opened !== id || core.view.picked.length) return;
+    if (acts !== true && !(acts && (['star', 'label', 'read', 'archive', 'trash'] as const).every((kind) => acts.includes(kind)))) return;
+    for (let n = int(4); n > 0 && core.view.open === id; n--) {
+      check();
+      pass(int(90));
+      check();
+      if (core.view.open !== id || core.view.picked.length) return;
+      const k = dice();
+      act(k < 0.3 ? { type: 'star', on: dice() < 0.6 } : k < 0.6 ? { type: 'label', label: one(LABELS), on: dice() < 0.7 } : k < 0.7 ? { type: 'read', on: false } : { type: k < 0.95 ? 'archive' : 'trash' });
+    }
+    const next = dice();
+    if (core.view.open !== id || next > 0.7) return;
+    trace.push(`${sched.now} and ${next < 0.45 ? 'on' : 'back'}`);
+    if (next < 0.45) core.move(1);
+    else core.close();
+  }
+
+  /** What a user does that has to do with Home, and what the app does by its clock. */
+  function atHome(): void {
+    const roll = homeDice();
+    const some = <T>(xs: readonly T[]): T => xs[Math.floor(homeDice() * xs.length)]!;
+    const say = (s: string) => trace.push(`${sched.now} ${s}`);
+    if (roll < 0.45) {
+      say('click Home');
+      if (profile.pick) profile.pick(w, HOME);
+      else core.show(HOME, 'list');
+      expect([core.view.key, core.view.zone]).toEqual([HOME, 'list']);
+      return;
+    }
+    if (roll < 0.55) return say('the search for Home is due'), runner.search();
+    if (roll < 0.65) {
+      say('refresh, by the user');
+      renewing = true;
+      core.resort();
+      runner.refresh();
+      return runner.search();
+    }
+    if (roll < 0.8) {
+      sections = some(HOMES);
+      const homeLayout = homeDice() < 0.25 ? 'list' : 'sections';
+      say(`sections: ${sections.map((s) => s.query).join(' | ') || 'none'}, as ${homeLayout}`);
+      renewing = true;
+      w.set({ home: sections, homeLayout });
+      return runner.search();
+    }
+    // Something else takes a star off, or puts one on: mostly of mail that is not in the inbox.
+    const free = [...gmail.box.values()].filter((f) => settled(f.id) && (!f.inbox || homeDice() < 0.1));
+    if (!free.length) return;
+    const f = some(free);
+    const op: Op = homeDice() < 0.15 ? { type: 'trash' } : { type: 'star', on: !f.starred };
+    gmail.elsewhere(f.id, op);
+    timeline.push({ kind: 'out', id: f.id, op });
+    held.delete(f.id);
+    say(`outside: ${JSON.stringify(op)} on ${f.id}`);
+  }
+
+  /** The star or a button of a row is clicked (`clicks` does it): that changes this one conversation, and no other. */
+  function change(op: Op, id: ThreadId, clicks: () => void): void {
+    const expected = isNoop(op, core.facts(id)!) ? [] : [id];
+    pressed = { op, ids: expected };
+    clicks();
+    pressed = undefined;
+    const c = core.commands.open().find((x) => !fixed.has(x.id) && !x.mends && x.undoes === undefined);
+    trace.push(`${sched.now} click ${JSON.stringify(op)} on ${id}${c ? ' = #' + c.id : ''}`);
+    expect(c && { op: c.op, ids: c.ids }, 'a click on something of a row is about that row').toEqual(expected.length ? { op, ids: expected } : undefined);
+    if (c) given(c);
+  }
+
   function intent(): void {
+    if (homeDice() < 0.12) return atHome();
+    if (profile.onScreen && screenDice() < 0.08) {
+      const from = sched.now;
+      const did = profile.onScreen(w, screenDice, (ms) => (check(), pass(ms), check()), change);
+      if (did !== undefined) return void trace.push(`${from}-${sched.now} ${did}`);
+    }
     const rows = core.rows();
     let k = int(100);
     const say = (s: string) => trace.push(`${sched.now} ${s}`);
@@ -387,21 +629,26 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     }
     if (k < 13) return act({ type: 'archive' });
     if (k < 16) return act({ type: 'trash' });
-    const z = (): void => {
-      const c = core.undo();
-      say(`z${c ? ' = #' + c.id + ' ' + c.state : ''}`);
-      if (c && c.undoes !== undefined && !fixed.has(c.id)) given(c);
-    };
     if (k < 24) {
-      if (!profile.label || dice() < 0.3) return act({ type: 'label', label: one(LABELS), on: dice() < 0.6 });
+      if (!profile.label || dice() < 0.3) return act({ type: 'label', label: one(LABELS), on: dice() < 0.6 }), quick();
       label();
       // And right behind it, often, e or z.
       const next = dice();
-      return next < 0.4 ? act({ type: 'archive' }) : next < 0.6 ? z() : undefined;
+      return next < 0.4 ? act({ type: 'archive' }) : next < 0.6 ? void z() : quick();
     }
     if (k < 28) return act({ type: 'read', on: dice() < 0.5 });
-    if (k < 32) return act({ type: 'star', on: dice() < 0.5 });
-    if (k < 41) return z();
+    if (k < 32) return act({ type: 'star', on: dice() < 0.5 }), quick();
+    if (k < 41) {
+      // Now and then only once Gmail's own Undo has gone, and now and then twice.
+      if (dice() < 0.3) pass(11_000 + int(4000));
+      z();
+      if (dice() < 0.4) {
+        check();
+        pass(one([0, 100, 700]));
+        z();
+      }
+      return;
+    }
     if (k < 56) {
       const by = one([1, 1, 1, -1, -1, 2, -3, 5]);
       say(`move ${by}`);
@@ -429,12 +676,14 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       // The keys in the panel: the next bundle, or the one before, comes on screen.
       const by = one([1, 1, 1, -1, -1, 2, -3]);
       const list = core.bundles().map((b) => b.key);
-      const at = Math.max(list.indexOf(core.view.key), 0);
+      // (From the whole inbox, which has no entry, the first step lands on the first one.)
+      const at = core.view.key === INBOX ? -1 : Math.max(list.indexOf(core.view.key), 0);
       say(`keys in the panel, step ${by}`);
       core.zone('panel');
       core.step(by);
       expect(core.view.key, 'a step in the panel lands on the entry that many places on').toBe(list[Math.max(0, Math.min(list.length - 1, at + by))]);
       expect(core.view.zone, 'the keys stay with the panel').toBe('panel');
+      if (can === true || (can !== false && can.includes('archive'))) if (dice() < 0.6) clear();
       return;
     }
     if (k < 64) {
@@ -510,9 +759,22 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (v.zone === 'panel') expect(v.open, 'no email is being read while the keys are with the panel').toBeNull();
     // The panel and the lists agree: each entry counts what its list has, and a list with something in it has its entry.
     const entries = core.bundles();
-    expect(entries[0]?.key, "the panel's first entry is the whole inbox").toBe(INBOX);
-    for (const b of entries) expect(b.total, `the panel's count of ${b.key} is what its list has`).toBe(core.rows(b.key).length);
-    if (rows.length) expect(entries.map((b) => b.key), 'the bundle on screen is one the panel lists').toContain(v.key);
+    expect(entries[0]?.key, "the panel's first entry is Home").toBe(HOME);
+    for (const b of entries) {
+      const has = core.rows(b.key).length;
+      // (While Home is on screen a row stays that does not belong there any more: it is not counted.)
+      if (b.key === HOME && v.key === HOME) expect(b.total, "the panel's count of Home is no more than its rows").toBeLessThanOrEqual(has);
+      else expect(b.total, `the panel's count of ${b.key} is what its list has`).toBe(has);
+    }
+    if (rows.length && v.key !== INBOX) expect(entries.map((b) => b.key), 'the bundle on screen is one the panel lists').toContain(v.key);
+    expect(new Set(rows).size, 'no conversation is in a list twice').toBe(rows.length);
+    const atHome = core.rows(HOME);
+    expect(atHome.filter((id) => core.facts(id)!.trash), 'nothing that is in Trash is on Home').toEqual([]);
+    const cards = core.groups(HOME);
+    if (cards) {
+      expect(cards.flatMap((c) => c.ids), "Home's rows are its cards', one after the other").toEqual(atHome);
+      expect(cards.filter((c) => !c.ids.length), 'no card is empty').toEqual([]);
+    }
     for (const [id, m] of held) {
       for (const [a, h] of m) {
         const { state, ids } = core.commands.get(h.cmd)!;
@@ -520,8 +782,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         if (!ids.includes(id)) m.delete(a);
         // Given up (the notice says so) or taken back before Gmail heard of it: the mail shows as Gmail has it.
         // So does mail that was deleted for good, once Gmail has answered: it has no way to be as the key asked.
-        else if (state === 'failed' || state === 'cancelled' || (state === 'done' && !gmail.box.has(id))) m.delete(a);
-        else if (!isNoop(h.op, core.facts(id)!)) throw new Error(`the screen lost ${JSON.stringify(h.op)} on ${id} (#${h.cmd}, ${state})`);
+        // (And so it does where the mail itself said something else for a while.)
+        else if (state === 'failed' || state === 'cancelled' || (state === 'done' && !gmail.box.has(id)) || lied.has(`${h.cmd} ${id}`)) m.delete(a);
+        // (Which of Gmail's categories mail is in no row shows, and neither does the screen.)
+        else if (!asAsked(h.op, core.facts(id)!)) throw new Error(`the screen lost ${JSON.stringify(h.op)} on ${id} (#${h.cmd}, ${state})`);
       }
     }
     profile.check?.(w);
@@ -531,7 +795,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   function pass(ms: number): void {
     const { cursor, picked, key, zone } = core.view;
     const was = [...picked];
+    const before = core.rows();
     usedUp.clear();
+    went = false;
     let left = false;
     /** What the bundle on screen still had in it at the moment the screen left it. */
     let behind: ThreadId[] | undefined;
@@ -543,11 +809,22 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     });
     sched.advance(ms);
     stop();
+    const now = profile.theirs?.(w) ?? null;
+    const came = now !== null && now !== theirs;
+    theirs = now;
+    // On Home a row stays whatever becomes of it, unless it is deleted, or the user asked for a refresh or set other
+    // sections. (Or went to an email that has no row there: then another screen is up.)
+    if (key === HOME && core.view.key === HOME && !renewing) {
+      const now = core.rows();
+      expect(before.filter((id) => !now.includes(id) && !core.facts(id)!.trash), 'no row leaves Home by itself').toEqual([]);
+    }
+    if (runner.idle()) renewing = false;
+    if (went) return;
     // Whatever comes back from Gmail, the screen stays on its bundle unless that one has nothing left, and the keys stay
     // where they are. (Nothing left at that moment: what a change that could not be made had taken out of it comes back
     // later, and the screen does not go back for it.)
-    if (core.view.key !== key) expect(behind ?? core.rows(key), `the screen left ${key} by itself`).toEqual([]);
-    expect(core.view.zone, 'the keys stay where they are').toBe(zone);
+    if (core.view.key !== key) expect(goesOn ? (behind ?? core.rows(key)) : 'going on is turned off', `the screen left ${key} by itself`).toEqual([]);
+    if (!(zone === 'panel' && came)) expect(core.view.zone, 'the keys stay where they are').toBe(zone);
     if (left) return;
     if (cursor !== null) expect(core.view.cursor, 'the cursor stays on its row').toBe(cursor);
     expect(core.view.picked, 'the ticks stay').toEqual(was.filter((id) => !usedUp.has(id)));
@@ -577,6 +854,33 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     }
   }
 
+  /**
+   * Home is what Gmail's mail makes of it: each card has the mail of its
+   * section that is in the inbox, in Gmail's order, and what the last search
+   * showed of the rest.
+   */
+  function homeIsGmail(): void {
+    const plan = planOf(sections);
+    const search = core.homeSearch();
+    const seen = new Set((search ? profile.finds(w, search) : []).map((f) => f.id));
+    const cards = new Map<string, ThreadId[]>();
+    const plain = core.groups(HOME) === null;
+    for (const id of gmail.order) {
+      const f = gmail.box.get(id)!;
+      if (f.trash || (!f.inbox && !seen.has(id))) continue;
+      const at = sectionOf(plan, f);
+      const card = at >= 0 ? plan[at]!.name : seen.has(id) ? 'Other' : null;
+      if (card !== null) cards.set(plain ? 'all' : card, [...(cards.get(plain ? 'all' : card) ?? []), id]);
+    }
+    const inbox = (id: ThreadId) => gmail.box.get(id)?.inbox;
+    // (Where mail outside the inbox stands among the rest is a guess: a search has an order of its own.)
+    const text = (ids: readonly ThreadId[]) => `${ids.filter(inbox).join(' ')} + ${ids.filter((id) => !inbox(id)).sort().join(' ')}`;
+    const theirs = [...cards].map(([name, ids]) => `${name}: ${text(ids)}`).sort();
+    const ours = (core.groups(HOME) ?? [{ name: 'all', ids: core.rows(HOME) }]).map((c) => `${c.name}: ${text(c.ids)}`).sort();
+    const some = (all: string[]) => all.filter((s) => !/:  \+ $/.test(s));
+    expect(some(ours), 'Home is as Gmail has the mail').toEqual(some(theirs));
+  }
+
   /** Everything comes to rest: then the screen is Gmail's mailbox, and the mailbox is what the keys said. */
   function rest(): void {
     trace.push(`${sched.now} --- rest ---`);
@@ -592,6 +896,17 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     expect(runner.idle(), 'everything comes to rest').toBe(true);
     for (const c of fixed.keys()) expect(['done', 'failed', 'cancelled'], `#${c} is over`).toContain(core.commands.get(c)!.state);
     screenIsGmail('after a refresh', true);
+    // Home, by a refresh of the user's: until its search came through, which it does not always.
+    found = false;
+    for (let i = 0; i < 9 && !found; i++) {
+      core.resort();
+      runner.refresh();
+      runner.search();
+      sched.drain();
+      found ||= core.homeSearch() === null;
+    }
+    check();
+    homeIsGmail();
     profile.atRest?.(w);
 
     // Gmail changed only what a command named.
@@ -601,7 +916,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         expect(core.commands.get(d.cmd)?.mends, 'a change no key gave').toBe(true);
         continue;
       }
-      expect(d.op).toEqual(was.op);
+      // (Gmail's Move to Inbox is one button, wherever it brings the mail back from.)
+      expect(d.op.type === 'inbox' && was.op.type === 'inbox' ? was.op : d.op).toEqual(was.op);
       expect(d.ids.filter((id) => !was.ids.includes(id))).toEqual([]);
     }
     // The mailbox is what the keys and the world outside made of it, in the order they came.
@@ -615,7 +931,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         const c = core.commands.get(e.cmd)!;
         // Done: all of it happened. Given up or taken back in time, or a part of it was: only what Gmail did before that.
         const ids = new Set(gmail.did.filter((d) => d.cmd === c.id).flatMap((d) => d.ids));
-        if (c.state === 'done' && !moot.has(c.id)) for (const id of c.ids) ids.add(id);
+        if (c.state === 'done' && !moot.has(c.id)) for (const id of c.ids) if (!lied.has(`${c.id} ${id}`)) ids.add(id);
+        // (Or Gmail had it read before it was told, as it had opened it behind our list: that is as the key said, too.)
+        if (moot.has(c.id) && c.op.type === 'read' && c.op.on) for (const id of c.ids) if (gmail.box.get(id)?.unread === false) ids.add(id);
         for (const id of ids) if (want.has(id)) want.set(id, applyOp(c.op, want.get(id)!));
       }
     }
@@ -634,6 +952,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
 
   try {
     runner.refresh();
+    if (homeDice() < 0.5) runner.search();
     for (let i = 1; i <= steps; i++) {
       intent();
       check();

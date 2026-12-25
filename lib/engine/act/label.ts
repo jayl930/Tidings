@@ -26,7 +26,7 @@
  * that found the rows (or the email) and the menu right.
  */
 import { CATEGORIES } from '../../core/ops';
-import { emailIn, filterBox, isTicked, itemCheck, labelItem, listLabels, readerLabels, readRows, rowEls, systemNames, unnumbered } from '../dom';
+import { emailIn, filterBox, itemCheck, labelItem, listLabels, readerLabels, readRows, systemNames, unnumbered } from '../dom';
 import { CLOSE_MS } from '../menu';
 import { pick, write } from '../press';
 import { refused, type Act, type Tools, type Way } from './way';
@@ -77,7 +77,7 @@ function work(job: Act, button: HTMLElement, tools: Tools): void {
   if (s.presses && !menu.up()) return told();
   if (loop.late()) return giveUp(job, tools);
   if (now < s.next) return menu.soon();
-  const up = menu.open(button, job.ids.join(' '));
+  const up = menu.open(button, job.ids);
   if (!up) return;
   const item = labelItem(up, label);
   if (!item) {
@@ -125,13 +125,15 @@ export const labelRows: Way = (job, view, _change, tools) => {
     job.ticking = true;
     loop.limit(LABEL_MS);
   }
-  // Ticked otherwise than when the menu opened: what it says and does is not for these rows.
-  const mine = new Set(rows.map((r) => r.el));
-  if (rowEls(view).some((el) => isTicked(el) !== mine.has(el))) {
+  // Ticked otherwise than when the menu opened: what it says and does is not for these rows. And the button is
+  // pressed only a moment after they were ticked: Gmail has its toolbar to see to first.
+  if (!ticks.stand(view, rows)) {
     menu.again();
     steps.delete(job);
+    ticks.exactly(view, rows);
+    return loop.late() ? giveUp(job, tools) : menu.soon();
   }
-  const button = ticks.exactly(view, rows) && listLabels(view);
+  const button = listLabels(view);
   if (button) return work(job, button, tools);
   if (loop.late()) giveUp(job, tools);
 };

@@ -5,6 +5,11 @@
  * as it is drawn; what is said here is the answer, and whether it is the
  * whole inbox. A read that could not tell is made again a little later.
  *
+ * It takes several seconds in a large inbox, and an email the user opens
+ * does not wait for that: hurried, the read ends where it is, on whichever
+ * page Gmail stands, and Gmail goes from there to what is asked next. It is
+ * not made again from here then: whoever hurried it asks for it again.
+ *
  * What it goes by (looked up on real Gmail, 2026-12-23):
  * - A further page ('inbox/p2') is loaded anew every time, 1-2s.
  */
@@ -47,12 +52,16 @@ export interface Scan {
   rounds: number;
   /** Where this read last sent Gmail. Anywhere else, someone else sent it. */
   expect: string | null;
+  /** Something else is waited for: it ends as soon as it can. */
+  hurried: boolean;
 }
 
 export class Scans {
   /** A read that came out incomplete is made again later: the wait, and how many times in a row it was. */
   private retry: (() => void) | null = null;
   private tries = 0;
+  /** The Refresh a hurried read had pressed, until Gmail is done with it: Gmail would ignore another press meanwhile, and its answer is no later one's. */
+  private ebbing: Fresh | null = null;
 
   constructor(
     private loop: Turn & Reader & Upkeep,
@@ -63,7 +72,7 @@ export class Scans {
   /** A read is asked for: its rows are as of `stamp`. */
   begin(stamp: number): Scan {
     this.stop();
-    return { type: 'read', stamp, phase: 'home', fresh: null, n: 1, to: 0, first: [], total: null, more: [], holes: false, capped: false, rounds: 0, expect: null };
+    return { type: 'read', stamp, phase: 'home', fresh: null, n: 1, to: 0, first: [], total: null, more: [], holes: false, capped: false, rounds: 0, expect: null, hurried: false };
   }
 
   /** None is made again by itself any more. */
@@ -72,8 +81,21 @@ export class Scans {
     this.retry = null;
   }
 
+  /** A press of Refresh of a read that is over is still with Gmail. */
+  pressing(): boolean {
+    return !!this.ebbing && !this.ebbing.done;
+  }
+
+  /** Nothing of a read is waited for any more. */
+  leave(): void {
+    this.stop();
+    this.ebbing?.stop();
+    this.ebbing = null;
+  }
+
   /** The read is taken one step further, as things stand at this look. */
   step(job: Scan, w: Where): void {
+    if (job.hurried) return this.hurried(job);
     // Sent somewhere by someone else while the pages were gone through: the read ends with what it has.
     if (job.expect !== null && cleanHash(this.loop.env.hash()) !== job.expect) return this.cut(job, true);
     const { home } = this.inbox;
@@ -113,8 +135,20 @@ export class Scans {
 
   /** Before anything: Gmail's first page of the inbox on show, the reader left. */
   private toHome(job: Scan, w: Where): void {
-    // A Refresh of our own comes to its end first: its rows are not this read's.
+    // A Refresh pressed before comes to its end first: its rows are not this read's.
     if (this.loop.freshening()) return;
+    // The user is on the way to an email by one of Gmail's own ways, or has one up (a tab opened on it): it stays on
+    // show, and the inbox is read once it was left. An address that names no email Gmail knows is put right.
+    const coming = this.loop.coming(w);
+    if (coming === 'yes') return;
+    if (coming === 'never') {
+      this.loop.limit(START_MS);
+      return this.loop.env.go('inbox');
+    }
+    if (w.at === 'reader' && w.id !== this.loop.shown()) {
+      this.loop.track(w);
+      return this.cut(job, true);
+    }
     // Gmail has no Refresh while rows are ticked: the ticks of a change just told go first.
     if (w.at === 'list' && !this.loop.late() && this.ticks.leaving()) return;
     if (w.at === 'away') {
@@ -256,6 +290,16 @@ export class Scans {
   private cut(job: Scan, redo: boolean): void {
     job.fresh?.stop();
     if (redo && this.tries++ < MAX_RETRIES) this.loop.again();
+    this.answer(job, [...new Set([...ids(job.first), ...job.more])], false);
+  }
+
+  /**
+   * Something else is waited for: the read ends with what it has. Gmail
+   * stays where it is, on its way or there, and a press of Refresh is left
+   * to run out. Nothing is known of the inbox by it but the rows it read.
+   */
+  private hurried(job: Scan): void {
+    if (job.fresh && !job.fresh.done) this.ebbing = job.fresh;
     this.answer(job, [...new Set([...ids(job.first), ...job.more])], false);
   }
 

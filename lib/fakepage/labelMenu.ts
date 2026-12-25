@@ -1,12 +1,17 @@
 /**
  * Gmail's own label menu, on the page made for tests (page.ts has the rest
- * of that page): one for the list's toolbar, another for the reader's.
+ * of that page): one for the list's toolbar, and for the reader's a new one
+ * with every email that is opened.
  *
- * What was seen on real Gmail (2026-12-14 to 2026-12-24):
- * - The Labels button takes the mouse going down and up. The menu comes 36ms
- *   after it in the list and 22ms after it in the reader, right under body,
- *   and is kept in the page (display:none) once it was opened. Pressed with
- *   the menu open, the button closes it.
+ * What was seen on real Gmail (2026-12-14 to 2026-12-25):
+ * - The Labels button takes the mouse going down and up, also in the moment
+ *   in which a row was ticked. The menu comes 12 to 36ms after it, right
+ *   under body, and is kept in the page (display:none) once it was opened.
+ *   Pressed with the menu open, the button closes it.
+ * - The button says whether the menu counts as open (aria-expanded), in the
+ *   list and in the reader, and says it anew within the press.
+ * - A press on an item at the very point at which the button was pressed
+ *   that opened the menu does nothing (0 of 8 at one point, 24 of 24 at two).
  * - It has a filter box (input.bqf), which has the focus while the menu is
  *   open, the labels (div.J-LC[role=menuitemcheckbox], the whole path in
  *   title, aria-checked "mixed" when only some of the conversations have
@@ -21,13 +26,26 @@
  *   does nothing.
  * - Escape closes it, only in its own filter box and only while that has
  *   the focus. So does the mouse going down anywhere else.
+ * - Closed for the first time, a menu comes back on show by itself, 65 to
+ *   100ms later, always (2026-12-25: in the list once in the life of the
+ *   page, in the reader once with every email). Its button goes on saying
+ *   "closed", it says what it said before, nothing in it does anything, and
+ *   neither Escape nor a click elsewhere takes it away. The next press on
+ *   the button opens it like any other, 11 to 14ms later.
+ * - Gmail counts that one as on show already. So it writes nothing over a
+ *   display:none somebody else put on it: opened then, it is open and is
+ *   not to be seen. (That was how a label came 1.8s late, with the third
+ *   press.)
  * And now and then, by chance (`MenuHabits`): it comes late; opened soon
- * after a change it still says what was before (Q54); closed, it comes back
- * for a moment; and Gmail lets go of it with the menu still up (Q330).
+ * after a change it still says what was before (Q54); it comes back another
+ * time too, sooner or later than that; and Gmail lets go of it at the Escape
+ * with the menu still up (Q330).
  *
  * Harsher than what was seen: a press on a label goes by what the menu says
  * of it, and is for the conversations that are ticked at that moment,
- * whichever were when it opened.
+ * whichever were when it opened. One that stood there already as it was
+ * opened says what it said of the mail before until it is drawn anew. The
+ * menus of emails that were left stay in the page as they were.
  */
 import { CATEGORIES } from '../core/ops';
 import type { ThreadId } from '../core/types';
@@ -37,15 +55,22 @@ export interface MenuHabits {
   lateMenu: number;
   /** Opened soon after a change, it says what was before that. */
   oldMenu: number;
-  /** Closed, it comes back for a moment. */
+  /** It comes back by itself after a later closing too, and sooner or later than after the first. */
   menuBack: number;
   /** At Escape Gmail lets go of it, and leaves it on the screen. */
   stuckMenu: number;
 }
 
+/** Where the mouse was in the window. */
+export interface Spot {
+  x: number;
+  y: number;
+}
+
 /** What the menu needs of the page it is on. */
 export interface MenuPage {
   readonly doc: Document;
+  readonly now: number;
   after(ms: number, fn: () => void): void;
   between(lo: number, hi: number): number;
   chance(p: number): boolean;
@@ -65,19 +90,28 @@ type State = 'true' | 'false' | 'mixed';
 
 export class LabelMenu {
   private el: HTMLElement | null = null;
-  /** Gmail counts it as open. It may be on the screen without that, and out of sight with it. */
+  /** Gmail counts it as open, and its button says so. It may be on show without that, and out of sight with it. */
   private open = false;
+  /** Gmail has it on show, as far as Gmail knows: it writes the menu's display only when that changes. */
+  private stands = false;
+  /** It was closed once, and came back by itself after that. */
+  private back = false;
   /** Each time it is opened or closed gets a number: what was still to come of the one before does not. */
   private turn = 0;
-  /** What each label says. */
+  /** What each label says, and of which conversations. */
   private states = new Map<string, State>();
+  private of = '';
   /** With several conversations: what Apply is to do. */
   private asked = new Map<string, boolean>();
+  /** Its button that was pressed last, and where the mouse was as that opened it. */
+  private button: HTMLElement | null = null;
+  private spot: Spot | null = null;
 
-  /** `targets`: the conversations it is for, as they are at this moment. */
+  /** `targets`: the conversations it is for, as they are at this moment. `each`: every button that comes on the page has a new menu. */
   constructor(
     private page: MenuPage,
     private targets: () => ThreadId[],
+    private each = false,
   ) {
     page.doc.addEventListener('mousedown', (e) => {
       const at = e.target as Element | null;
@@ -85,23 +119,41 @@ export class LabelMenu {
     });
   }
 
-  /** Its button was pressed. */
-  press(): void {
-    if (this.open) return this.shut();
+  /** A button that opens it is on the page. */
+  has(button: HTMLElement): void {
+    button.setAttribute('aria-expanded', 'false');
+    if (!this.each) return;
+    this.el = null;
+    this.open = this.stands = this.back = false;
+    this.turn++;
+  }
+
+  /** Its button was pressed, with the mouse there. */
+  press(button: HTMLElement, spot: Spot): void {
     const { page } = this;
-    this.open = true;
+    this.button = button;
+    if (this.open) return this.shut();
+    this.spot = spot;
+    this.counts(true);
     const me = ++this.turn;
-    page.after(page.chance(page.habits().lateMenu) ? page.between(200, 1500) : page.between(20, 45), () => me === this.turn && this.up());
+    page.after(page.chance(page.habits().lateMenu) ? page.between(200, 1500) : page.between(12, 36), () => me === this.turn && this.up());
+  }
+
+  /** Gmail counts it as open, or as closed. Its button says so. */
+  private counts(open: boolean): void {
+    this.open = open;
+    this.button?.setAttribute('aria-expanded', String(open));
+  }
+
+  /** Gmail puts it on show, or takes it off. */
+  private show(on: boolean): void {
+    if (this.stands !== on) this.el!.style.display = on ? '' : 'none';
+    this.stands = on;
   }
 
   /** Gmail goes somewhere else: its menus close. */
   leave(): void {
     if (this.open) this.shut();
-  }
-
-  /** It is on the screen, as far as Gmail is concerned. */
-  get shown(): boolean {
-    return !!this.el && this.el.style.display !== 'none';
   }
 
   private up(): void {
@@ -110,6 +162,7 @@ export class LabelMenu {
     if (el.parentNode !== page.doc.body) page.doc.body.append(el);
     const ids = this.targets();
     const before = page.chance(page.habits().oldMenu);
+    this.of = ids.join(' ');
     this.asked.clear();
     this.states.clear();
     for (const label of page.labels()) {
@@ -120,28 +173,34 @@ export class LabelMenu {
     box.value = '';
     this.items();
     this.apply(false);
-    el.style.display = '';
+    this.show(true);
     el.style.visibility = 'visible';
-    // (A browser does not focus what is hidden. A document without one would, and it keeps what it worked out about
-    // an element until that element itself changes.)
-    box.setAttribute('data-turn', String(this.turn));
-    if (page.doc.defaultView!.getComputedStyle(box).visibility !== 'hidden') box.focus();
+    this.focus(box);
+  }
+
+  /** Its filter box takes the focus. (A browser does not focus what is hidden. A document without one would, and it keeps what it worked out about an element until that element itself changes.) */
+  private focus(box: HTMLElement): void {
+    box.setAttribute('data-turn', `${this.turn} ${this.page.now}`);
+    if (this.page.doc.defaultView!.getComputedStyle(box).visibility !== 'hidden') box.focus();
   }
 
   private shut(): void {
-    const { page } = this;
-    this.open = false;
+    const { page, el } = this;
+    this.counts(false);
     const me = ++this.turn;
-    if (!this.el) return;
-    this.el.style.display = 'none';
-    if (page.doc.activeElement === this.box()) this.box().blur();
-    if (!page.chance(page.habits().menuBack)) return;
-    page.after(page.between(50, 900), () => {
-      if (me !== this.turn) return;
-      this.el!.style.display = '';
-      page.after(page.between(60, 250), () => {
-        if (me === this.turn) this.el!.style.display = 'none';
-      });
+    if (!el) return;
+    this.show(false);
+    const box = this.box();
+    if (page.doc.activeElement === box) box.blur();
+    const ms = !this.back ? page.between(65, 101) : page.chance(page.habits().menuBack) ? page.between(50, 900) : null;
+    this.back = true;
+    if (ms === null) return;
+    page.after(ms, () => {
+      // (Opened again by then, or of an email that was left: that one comes back all the same.)
+      if (el !== this.el) el.style.display = '';
+      else if (me !== this.turn) return;
+      else this.show(true);
+      this.focus(box);
     });
   }
 
@@ -163,10 +222,10 @@ export class LabelMenu {
     box.addEventListener('input', () => page.after(page.between(5, 40), () => this.items()));
     box.addEventListener('keydown', (e) => {
       if (e.keyCode === 27) {
-        if (page.doc.activeElement !== box || !this.open) return;
-        // Gmail lets go of it: nothing it does closes this one any more.
+        if (page.doc.activeElement !== box || !this.open || el !== this.el) return;
+        // Gmail lets go of it: nothing but its button closes this one any more.
         if (!page.chance(page.habits().stuckMenu)) return this.shut();
-        this.open = false;
+        this.counts(false);
         this.turn++;
       } else page.wrong(`the key ${e.key} went into the filter box of Gmail's label menu`);
     });
@@ -183,7 +242,9 @@ export class LabelMenu {
       if (!pressed) return;
       const act = it.getAttribute('act');
       if (act) return page.wrong(`"${it.textContent}" in Gmail's label menu`);
-      if (!this.open) return;
+      if (el !== this.el) return page.wrong('the label menu of an email that was left');
+      // The mouse is where it was as the menu opened: it only went up again after that press.
+      if (!this.open || (e.clientX === this.spot?.x && e.clientY === this.spot.y)) return;
       if (it.classList.contains('J-LC')) this.pressed(it.getAttribute('title')!);
       else this.applied();
     });
@@ -217,6 +278,7 @@ export class LabelMenu {
 
   private pressed(label: string): void {
     const ids = this.targets();
+    if (this.of !== ids.join(' ')) this.page.wrong("a label in Gmail's menu while that was for other mail");
     const on = this.states.get(label) !== 'true';
     // Gmail ignores what would take a conversation out of its category.
     const ignored = !on && CATEGORIES.has(label);

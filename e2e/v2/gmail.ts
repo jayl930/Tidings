@@ -34,6 +34,8 @@ export interface Setup {
   /** Labels no conversation has, and those among all of them that Gmail's label menu only shows when they are searched for. */
   labels?: string[];
   tucked?: string[];
+  /** The colours of labels: of the chip, and of its text. */
+  tints?: Record<string, readonly [back: string, text: string]>;
 }
 
 declare global {
@@ -76,6 +78,7 @@ window.setTimeout(() => {
   gmail.account = setup.account ?? null;
   gmail.labels.push(...(setup.labels ?? []));
   for (const label of setup.tucked ?? []) gmail.tucked.add(label);
+  Object.assign(gmail.tints, setup.tints);
   for (const f of setup.mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);

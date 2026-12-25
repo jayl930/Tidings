@@ -18,7 +18,9 @@
  * And Gmail's own buttons, which the engine presses (lib/engine/press.ts):
  * finding them is reading too.
  */
+import { CATEGORIES } from '../core/ops';
 import type { Facts, ThreadId } from '../core/types';
+import { learnChip } from './chips';
 
 /** A conversation's row in a list of Gmail's, as it was read. */
 export interface Row {
@@ -42,10 +44,12 @@ export type Where =
   | { at: 'none' }
   /** A page of the inbox (from 1) is on show. */
   | { at: 'list'; page: number; view: HTMLElement }
-  /** An email of the inbox is on show, in full view. */
+  /** An email is on show, in full view: one of the inbox, or one from elsewhere that was opened here. */
   | { at: 'reader'; id: ThreadId; view: HTMLElement }
   /** Something else of Gmail's: another list, a search, the settings. */
-  | { at: 'away' };
+  | { at: 'away' }
+  /** Somewhere this code sent it, behind our list, or on its way there or back (away.ts says which): nothing of it is the user's doing. */
+  | { at: 'behind' };
 
 /**
  * Gmail's address without the state it adds after a '?' (an attachment on
@@ -57,6 +61,18 @@ export const cleanHash = (hash: string): string => hash.replace(/^#/, '').replac
 
 /** The address of a page of the inbox (from 1). */
 export const pageHash = (page: number): string => (page <= 1 ? 'inbox' : `inbox/p${page}`);
+
+/**
+ * Gmail's address is one that our screen stands at: the inbox, an email of
+ * it, or an email that is not in the inbox and was opened here, under
+ * '#all/<id>'. `mine`: the step of the tab's history Gmail is on is one of
+ * our own. At any other step that is an email the user reads in Gmail's own
+ * list of all mail.
+ */
+export function isHome(hash: string, mine: boolean): boolean {
+  const h = cleanHash(hash);
+  return h === 'inbox' || h.startsWith('inbox/') || (mine && h.startsWith('all/'));
+}
 
 /** The page of the inbox (from 1) an address names. None when it names something else. */
 export function pageOf(hash: string): number | null {
@@ -96,13 +112,12 @@ export const isList = (view: HTMLElement): boolean => view.classList.contains('b
  * in, and a list does not say which list it is. So a list counts as the
  * one the address names only when it came on show under that address:
  * `first` is the address under which the view was first seen on show.
- * Until then Gmail is on its way.
+ * Until then Gmail is on its way. (`mine`: see isHome.)
  */
-export function where(view: HTMLElement | null, hash: string, first: string | undefined): Where {
-  const h = cleanHash(hash);
-  if (h !== 'inbox' && !h.startsWith('inbox/')) return { at: 'away' };
+export function where(view: HTMLElement | null, hash: string, first: string | undefined, mine = false): Where {
+  if (!isHome(hash, mine)) return { at: 'away' };
   if (!view) return { at: 'none' };
-  const page = pageOf(h);
+  const page = pageOf(hash);
   if (isList(view)) {
     if (page === null || first === undefined || pageOf(first) !== page) return { at: 'none' };
     return { at: 'list', page, view };
@@ -186,6 +201,17 @@ export const tickBox = (tr: HTMLElement): HTMLElement | null => tr.querySelector
  */
 export const starOf = (tr: HTMLElement): HTMLElement | null => tr.querySelector<HTMLElement>('td.apU span.T-KT');
 
+/**
+ * The stars in Gmail's reader, one in the head of each message that is
+ * drawn there, first to last. Not looked up in detail yet: a star of the
+ * same make as a row's is expected (2026-12-25). Whatever it turns out to
+ * be is put right here, and in `isOn`.
+ */
+export const headStars = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('span.T-KT')];
+
+/** There is a star, of whatever kind. (One that carries no mark at all, neither of "not starred" nor of a kind, is taken for none.) */
+export const isOn = (star: Element): boolean => !star.classList.contains('aXw') && [...star.classList].some((c) => c !== 'T-KT');
+
 /** Everything a row says in words: its text, and what its star is called (which follows the star itself late). */
 export const wordsOf = (tr: HTMLElement): string => `${tr.textContent ?? ''}\n${starOf(tr)?.getAttribute('aria-label') ?? ''}`;
 
@@ -229,8 +255,11 @@ export function listButton(view: HTMLElement, act: ButtonAct): HTMLElement | nul
   return found.length === 1 ? found[0]! : null;
 }
 
+/** What a button of the reader's toolbar does to the email that is up. ('inbox' is its Move to Inbox: under '#all/<id>' it is always there, under '#inbox/<id>' never.) */
+export type ReaderAct = Exclude<ButtonAct, 'read'> | 'inbox';
+
 /** The numbers Gmail gives the buttons of its reader's toolbar. */
-const READER_ACT: Partial<Record<ButtonAct, string>> = { archive: '7', trash: '10', unread: '2' };
+const READER_ACT: Record<ReaderAct, string> = { archive: '7', trash: '10', unread: '2', inbox: '8' };
 
 /**
  * The button for `act` in the toolbar of Gmail's reader. That toolbar is
@@ -240,10 +269,8 @@ const READER_ACT: Partial<Record<ButtonAct, string>> = { archive: '7', trash: '1
  * None when there is no such button on show, or more than one. (An email
  * that is up has no "Mark as read": Gmail marks it by itself.)
  */
-export function readerButton(doc: Document, act: ButtonAct): HTMLElement | null {
-  const n = READER_ACT[act];
-  if (!n) return null;
-  const found = [...doc.querySelectorAll<HTMLElement>(`div.aeH div[gh="mtb"] div.T-I[act="${n}"]`)].filter((b) => {
+export function readerButton(doc: Document, act: ReaderAct): HTMLElement | null {
+  const found = [...doc.querySelectorAll<HTMLElement>(`div.aeH div[gh="mtb"] div.T-I[act="${READER_ACT[act]}"]`)].filter((b) => {
     for (let el: HTMLElement | null = b; el && !el.classList.contains('aeH'); el = el.parentElement) if (el.style.display === 'none') return false;
     return true;
   });
@@ -264,10 +291,20 @@ const inSight = (b: HTMLElement, top: Element): boolean => {
  * looks much the same and takes the mail out of the inbox: a button with
  * that icon is never this one (live, 2026-12-24).
  */
+const isLabels = (b: Element): boolean => b.matches('div.T-I.mw') && !!b.querySelector('div.asb') && !b.querySelector('div.ase');
 const labelsIn = (bar: Element, top: Element): HTMLElement | null => {
-  const found = [...bar.querySelectorAll<HTMLElement>('div.T-I.mw')].filter((b) => b.querySelector('div.asb') && !b.querySelector('div.ase') && inSight(b, top));
+  const found = [...bar.querySelectorAll<HTMLElement>('div.T-I.mw')].filter((b) => isLabels(b) && inSight(b, top));
   return found.length === 1 ? found[0]! : null;
 };
+
+/** Every Labels button on the page, in sight or not: each list has one in its toolbar, and the reader has one. */
+export const labelButtons = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('div.T-I.mw')].filter(isLabels);
+
+/** The Labels button this is part of. */
+export function labelButtonAt(el: Element | null): HTMLElement | null {
+  const b = el?.closest?.<HTMLElement>('div.T-I.mw');
+  return b && isLabels(b) ? b : null;
+}
 
 /** Gmail's Labels button over a list, for all its ticked rows at once. On show only while a row is ticked. */
 export function listLabels(view: HTMLElement): HTMLElement | null {
@@ -281,23 +318,70 @@ export function readerLabels(doc: Document): HTMLElement | null {
   return bar && labelsIn(bar, bar);
 }
 
+/** The subject of the email that is up in this view. */
+export const subjectIn = (view: HTMLElement): string => text(view.querySelector('h2.hP'));
+
 /** The email Gmail's reader has up in this view, whatever the address says. */
 export const emailIn = (view: HTMLElement): ThreadId | null => view.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') || null;
 
-/** Gmail's menus with a filter box: the label menu, and Move to's. They come right under body, and are kept there. */
-export const LABEL_MENU = 'body > div.J-M[role="menu"]:has(input.bqf)';
+/**
+ * What the head of an email says of its conversation, in the chips beside
+ * the subject (div.hN, the whole name in data-name): where it is, and which
+ * labels it has. One that is in neither the inbox nor Trash (archived) has
+ * no chip that says so. Under '#all/<id>' the chips are all that tells where
+ * it is: the buttons are the same wherever that is (live, 2026-12-23). None
+ * while no email is up in this view.
+ */
+export function headOf(view: HTMLElement): Pick<Facts, 'inbox' | 'trash' | 'labels'> | null {
+  const head = view.querySelector('h2.hP[data-thread-perm-id]')?.parentElement;
+  if (!head) return null;
+  const doc = view.ownerDocument;
+  const names = [...head.querySelectorAll('.hN[data-name]')].map((c) => c.getAttribute('data-name')!.trim());
+  const has = (folder: string): boolean => names.includes(folder) || names.includes(folderName(doc, folder) ?? folder);
+  const system = systemNames(doc);
+  return { inbox: has('Inbox'), trash: has('Trash'), labels: [...new Set(names)].filter((n) => n && !system.has(n) && !CATEGORIES.has(n)) };
+}
 
 /**
- * Gmail's label menu, while it is up. There is one for the list and one
- * for the reader, each kept in the page once it was opened: Gmail closes
- * them with an inline display:none (live). It is known by its Apply, which
- * it has also while that is hidden: Move to has none.
+ * Gmail's label menu, for a style sheet. It comes right under body, and is
+ * kept there. Move to's menu has a filter box too, and is the user's own: it
+ * is known by its class aX2, and by its items, which are of another make
+ * (div.J-N). So what is meant here is a menu with a filter box that is not
+ * Move to's: also one that has nothing in it yet.
  */
-export function labelMenu(doc: Document): HTMLElement | null {
-  for (const m of doc.querySelectorAll<HTMLElement>('body > div.J-M[role="menu"]')) {
-    if (m.style.display !== 'none' && filterBox(m) && m.querySelector('div.J-LC[role="menuitemcheckbox"], div.J-JK[role="menuitem"]:not([act])')) return m;
-  }
-  return null;
+export const LABEL_MENU = 'body > div.J-M[role="menu"]:has(input.bqf):not(.aX2):not(:has(div.J-N))';
+
+/** Gmail's menus with a filter box, up or not. */
+const boxed = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > div.J-M[role="menu"]')].filter(filterBox);
+
+/** A menu of Gmail's stands on the page. Gmail takes them off with an inline display:none (live). One that stands need not be open: menu.ts. */
+export const stands = (menu: HTMLElement): boolean => menu.isConnected && menu.style.display !== 'none';
+
+/** The mark on a label menu that is put away (menu.ts): whether it stands or not, it is not in sight, and nobody has it open. */
+export const AWAY = 'data-tidings-away';
+
+/**
+ * Gmail's label menus, up or not. There is one for the list, and in the
+ * reader one for each email that was opened, all kept in the page once they
+ * were opened. They are known by their Apply, which they have also while
+ * that is hidden: Move to has none.
+ */
+export const labelMenus = (doc: Document): HTMLElement[] => boxed(doc).filter((m) => m.querySelector('div.J-LC[role="menuitemcheckbox"], div.J-JK[role="menuitem"]:not([act])'));
+
+/** The label menu that is up. None that is put away. */
+export const labelMenu = (doc: Document): HTMLElement | null => labelMenus(doc).find((m) => stands(m) && !m.hasAttribute(AWAY)) ?? null;
+
+/** Gmail's menu Move to, while the user has it open: with v, or with the mouse. Nothing here ever opens it. */
+export const moveMenu = (doc: Document): HTMLElement | null => boxed(doc).find((m) => stands(m) && (m.matches('.aX2') || !!m.querySelector('div.J-N'))) ?? null;
+
+/**
+ * What the button of a menu says of it: whether Gmail counts it as open. It
+ * says so on the Labels button of the list and of the reader, and changes it
+ * within the press (live, 2026-12-25). Null: it says nothing.
+ */
+export function menuSays(button: Element): 'open' | 'closed' | null {
+  const says = button.getAttribute('aria-expanded');
+  return says === 'true' ? 'open' : says === 'false' ? 'closed' : null;
 }
 
 /** The menu's filter box. */
@@ -359,11 +443,23 @@ const FOLDERS: Record<string, string> = { Inbox: 'inbox', Starred: 'starred', Im
  */
 export function systemNames(doc: Document): Set<string> {
   const out = new Set(Object.keys(FOLDERS));
-  for (const h of Object.values(FOLDERS)) {
-    const name = doc.querySelector(`a.J-Ke[href$="#${h}"]`)?.textContent?.trim();
+  for (const folder of Object.keys(FOLDERS)) {
+    const name = folderName(doc, folder);
     if (name) out.add(name);
   }
   return out;
+}
+
+/** One of them in the page's language. None where the sidebar has no link to it. */
+const folderName = (doc: Document, folder: string): string | null => doc.querySelector(`a.J-Ke[href$="#${FOLDERS[folder]}"]`)?.textContent?.trim() || null;
+
+const inboxNames = new WeakMap<Document, string>();
+
+/** What the page calls the inbox, in its own language. (It stays the same while the page stands: looked up until it is found.) */
+export function inboxName(doc: Document): string {
+  const name = inboxNames.get(doc) ?? folderName(doc, 'Inbox');
+  if (name) inboxNames.set(doc, name);
+  return name ?? 'Inbox';
 }
 
 const text = (el: Element | null | undefined): string => (el?.textContent ?? '').trim();
@@ -393,6 +489,7 @@ export function readRow(tr: HTMLElement, system: ReadonlySet<string>): Row | nul
   const labelColors: Record<string, string> = {};
   for (const chip of tr.querySelectorAll('.at[title]')) {
     const name = (chip.getAttribute('title') ?? '').trim();
+    if (name) learnChip(chip, name, !system.has(name));
     if (!name || system.has(name) || labels.includes(name)) continue;
     labels.push(name);
     labelColors[name] = /background-color:\s*([^;]+)/.exec(chip.getAttribute('style') ?? '')?.[1]?.trim() ?? '';
@@ -433,4 +530,22 @@ export function readRows(view: HTMLElement, system: ReadonlySet<string>): Row[] 
     out.push(row);
   }
   return out;
+}
+
+/** The names one of Gmail's folders goes by on this page: in English, and in the page's language. */
+const namesOf = (doc: Document, folder: 'Inbox' | 'Trash'): Set<string> => new Set([folder, folderName(doc, folder) ?? folder]);
+
+/**
+ * The rows of a search of Gmail's, read. They are made as the inbox's are,
+ * and each says besides where its conversation is, in a chip of Gmail's own
+ * like a label's: "Inbox", "Trash" (live 2026-12-23). One that says neither
+ * is archived.
+ */
+export function readFound(view: HTMLElement): Row[] {
+  const doc = view.ownerDocument;
+  const [inbox, trash] = [namesOf(doc, 'Inbox'), namesOf(doc, 'Trash')];
+  return readRows(view, systemNames(doc)).map((r) => {
+    const chips = [...r.el.querySelectorAll('.at[title]')].map((c) => c.getAttribute('title')!.trim());
+    return { ...r, facts: { ...r.facts, inbox: chips.some((c) => inbox.has(c)), trash: chips.some((c) => trash.has(c)) } };
+  });
 }

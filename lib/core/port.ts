@@ -35,10 +35,14 @@ import type { Facts, ListKey, Op, ThreadId } from './types';
 export interface Port {
   /**
    * These conversations are at hand in what Gmail shows right now (rows of
-   * the page of its list that is loaded, or the email it has open): `act`
-   * on them loads nothing. While Gmail's reader is up only its email is.
+   * the page of its list that is loaded, or the email it has open), for
+   * this very change: `act` on them loads nothing. While Gmail's reader is
+   * up only its email is, and only for a change the reader has a way for:
+   * any other waits for the row in the list. An email that Gmail is about to
+   * leave (by itself, for the change before; or the user has gone to another
+   * one) is at hand no more.
    */
-  near(ids: readonly ThreadId[]): boolean;
+  near(ids: readonly ThreadId[], op: Op): boolean;
   /**
    * Those of these conversations that are rows of the first page of the
    * inbox, which Gmail keeps while its reader is up: Gmail can be told
@@ -77,9 +81,20 @@ export interface Port {
    * conversation asked for by its id (byId, one at a time) is opened behind
    * our list: its row says where it is (`inbox` and `trash` are both set)
    * and which labels it has, and nothing else that is to be gone by. No
-   * row: it could not be looked at.
+   * row: it could not be looked at. The one that is up as the email being
+   * read is looked at right there: nothing is loaded for it.
+   * A search (searchOf) is made behind our list, and Gmail is back on the
+   * inbox after it (1.5s in all). Its first page is read: each row says how
+   * its conversation is, also whether it is in the inbox. `complete`: these
+   * are all it finds. No rows and not `complete`: it could not be made.
    */
   read(list: ListKey, stamp: number): void;
+  /**
+   * The user waits for something else: a read that is with Gmail ends as
+   * soon as it can, with what it has, and is answered as ever (`complete`
+   * false). Nothing happens when no read is with Gmail.
+   */
+  hurry(): void;
   /**
    * Show this conversation in Gmail's reader, found by its id: no list is
    * loaded for it. Answered by 'opened' with `asked`, naming another
@@ -92,10 +107,21 @@ export interface Port {
 
 export type PortEvent =
   | { type: 'told'; cmd: number }
-  | { type: 'refused'; cmd: number }
+  /**
+   * `row`: only the way in Gmail's reader was tried, and it came to
+   * nothing. The conversation's row in the list has a way of its own, once
+   * the reader is left: asked again, the change is made there.
+   */
+  | { type: 'refused'; cmd: number; row?: true }
   /** `undo`: Gmail's notice for it is up and carries Gmail's own Undo. (Said for whoever follows what Gmail does: the core does not go by it.) */
   | { type: 'acked'; cmd: number; undo: boolean }
   | { type: 'silent'; cmd: number }
+  /**
+   * Some time (0.4s) has gone by since Gmail was told, and nothing has shown
+   * yet that it made the change: whoever waits for that to go on waits no
+   * longer. 'acked' or 'silent' still comes.
+   */
+  | { type: 'slow'; cmd: number }
   /**
    * The rows of a list Gmail has just loaded for the request made with
    * `stamp`: nothing newer is known of those conversations. `complete`:
@@ -136,6 +162,13 @@ export type PortEvent =
    * out, and reading is over.
    */
   | { type: 'left' }
+  /**
+   * The user has this email up in Gmail's reader by one of Gmail's own ways:
+   * a tab opened on its address, the browser's Forward, an address typed in.
+   * It is on show already, and stays there: nobody here asked for it, and it
+   * may be mail that is not in the inbox (see Core.entered).
+   */
+  | { type: 'entered'; id: ThreadId }
   /**
    * Gmail took these conversations out of the inbox it has on show, just
    * now, and not because mail above them pushed them to its next page:

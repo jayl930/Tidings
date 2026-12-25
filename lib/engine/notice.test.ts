@@ -236,7 +236,7 @@ describe('the engine, with our notice up', () => {
       b.sched.advance(HEARD_MS - LOOK_MS);
       if (!notice(b.doc)) alone++;
       b.sched.advance(2 * LOOK_MS);
-      expect(b.said.filter((ev) => 'cmd' in ev && ev.cmd === 8).map((ev) => ev.type), `seed ${seed}`).toEqual(['told', 'silent']);
+      expect(b.said.filter((ev) => 'cmd' in ev && ev.cmd === 8).map((ev) => ev.type), `seed ${seed}`).toEqual(['told', 'slow', 'silent']);
       b.end();
     }
     // (In some of the runs ours stood alone while the answer was waited for.)

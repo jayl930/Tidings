@@ -1,8 +1,7 @@
 // Labelling in the new structure (lib/app), in a real browser with the extension loaded and the tab switched to
-// it: real keys at full speed on our own list and on an email, and Gmail's own label menu worked for them by the
-// engine, on the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs). The picker's look is v2-picker.mjs's.
-// In here Gmail's label menu is magenta and its notices are cyan, so that any painted frame says whether one of
-// them is in it.
+// it: real keys at full speed on our own list, and Gmail's own label menu worked for them by the engine, on the
+// stand-in of the unit tests in a real tab (e2e/lib/v2.mjs, e2e/lib/labeling.mjs). On the email being read:
+// v2-label-email.mjs. The picker's look is v2-picker.mjs's.
 // - l, letters, Enter, Esc on the cursor's row, and e right behind: that very mail has its label and is
 //   archived, and no other; z takes back the archive, z again the label;
 // - the same on ticked rows: one change for all of them, and what they had stays;
@@ -10,102 +9,12 @@
 //   closed, the notice is seen: the frames can tell);
 // - a label no mail of the inbox has, one Gmail's menu shows only when it is searched for, and a Korean one,
 //   put together in the picker's box while Gmail's labels are being read;
-// - on the email being read, alone and beside our list: Gmail does not hear the l, the email stays up, and e
-//   behind it archives that email;
-// - the menu the user opens in Gmail's own toolbar is seen as ever, and closed by the user;
 // - with every habit Gmail's menu has (late, behind, back for a moment, left up): row after row, as fast as the
 //   keys come.
 // In all of it no frame shows the menu, nothing but the label asked for is pressed, no letter lands in Gmail's
 // filter box, and no row is left ticked in Gmail's own list.
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
-import { record } from './lib/frames.mjs';
-
-const b = await launch(process.argv[2]);
-const page = await b.ctx.newPage();
-const HAVE = { 8: ['Alpha'], 6: ['Beta'], 2: ['Alpha', 'Beta'], 1: ['Old/Drafts'] };
-const MAILS = [8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(n, { unread: false, labels: HAVE[n] ?? [] }));
-const ALL = MAILS.map((m) => m.id);
-const but = (...ns) => ALL.filter((id) => !ns.map(idOf).includes(id));
-const COLORS = `
-div.J-M { background: rgb(255, 0, 255) !important; }
-div.b8.bAp div.vh { background: rgb(0, 255, 255) !important; }
-`;
-
-/** Gmail's mailbox, newest first: each conversation by its number, with its labels; what is out of the inbox in brackets. `but`: those that are not as they were. */
-const box = (changed = {}) => [8, 7, 6, 5, 4, 3, 2, 1].map((n) => changed[n] ?? [n, ...(HAVE[n] ? [HAVE[n].join('+')] : [])].join(' ')).join(', ');
-/** (Run in the page.) */
-const boxNow = () =>
-  window.gmail.order
-    .map((id) => window.gmail.box.get(id))
-    .map((f) => {
-      const says = [Number(f.id.slice(9)) - 1000, ...(f.labels.length ? [f.labels.join('+')] : [])].join(' ');
-      return f.inbox ? says : `(${says})`;
-    })
-    .join(', ');
-const LOG = `window.__log ??= { heard: [], filter: [], menus: 0 }`;
-
-let film;
-/** A tab on Gmail's page with these settings, switched to the new structure, our list up and the inbox read. */
-async function open(setup) {
-  await film?.stop();
-  b.serve('<!doctype html><title>Gmail</title>');
-  await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
-  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, COLORS));
-  await page.goto(GMAIL + '#inbox');
-  await stageIs(page, 'list');
-  await page.evaluate((log) => {
-    new Function(log)();
-    // The keys Gmail gets to hear, the user's keys that go to its filter box, and the menu on show at any frame.
-    document.addEventListener('keydown', (e) => e.isTrusted && window.__log.heard.push(e.key));
-    window.addEventListener('keydown', (e) => e.isTrusted && document.activeElement?.matches('input.bqf') && window.__log.filter.push(e.key), true);
-    const look = () => {
-      const menu = document.querySelector('div.J-M');
-      if (menu && getComputedStyle(menu).display !== 'none' && getComputedStyle(menu).visibility !== 'hidden') window.__log.menus++;
-      requestAnimationFrame(look);
-    };
-    look();
-  }, LOG);
-  film = await record(page);
-  await settled();
-  await film.now();
-  film.cut();
-}
-const press = async (...keys) => {
-  for (const k of keys) await page.keyboard.press(k);
-};
-/** Everything asked of Gmail has been answered. */
-const settled = () => page.waitForTimeout(2600);
-const chips = (id) => page.evaluate((want) => [...(document.querySelector(`#tidings-list [data-tidings-row="${want}"]`)?.querySelectorAll('.ar .at, .at') ?? [])].map((el) => el.getAttribute('title')).filter((t, i, all) => t && all.indexOf(t) === i), id);
-const isUp = () => page.evaluate(() => !!document.getElementById('tidings-picker'));
-const emailIs = (id) => until(page, (want) => window.gmail.opened === want && document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') === want, id);
-
-/** How many of these frames have the colour in them: magenta (Gmail's menu), cyan (its notice), also under the picker's dim. */
-const magenta = ([r, g, b]) => r - g > 110 && b - g > 110;
-const cyan = ([r, g, b]) => g - r > 110 && b - r > 110;
-const withColor = (frames, is) =>
-  frames.filter((png) => {
-    let n = 0;
-    for (let i = 0; i < png.data.length && n < 200; i += 4 * png.channels) if (is(png.data.subarray(i, i + 3))) n++;
-    return n >= 200;
-  }).length;
-
-/** Gmail's mailbox comes to be `want` (within `ms`), and stays so; and nothing of how it was done was seen (in `frames` either, those cut before) or is left. */
-async function comesTo(what, want, { frames = [], ms = 20_000 } = {}) {
-  await until(page, new Function('want', `return (${boxNow})() === want`), want, ms).catch(() => {});
-  await settled();
-  await film.now();
-  const all = [...frames, ...film.cut()];
-  check(`${what}: Gmail has it so`, await page.evaluate(boxNow), want);
-  check(`${what}: frames were seen, none of them with Gmail's label menu`, [all.length > 3, withColor(all, magenta), await page.evaluate(() => window.__log.menus)], [true, 0, 0]);
-  check(
-    `${what}: nothing else was pressed, no key went to Gmail or its filter box, and no tick and no menu is left`,
-    await page.evaluate(() => [window.gmail.outOfSight, window.__log.heard.splice(0), window.__log.filter, window.gmail.ticks(), [...document.querySelectorAll('div.J-M')].filter((m) => m.style.display !== 'none').length, document.documentElement.hasAttribute('data-tidings-menu')]),
-    [[], [], [], [], 0, false],
-  );
-}
-const didSince = (n) => page.evaluate((from) => window.gmail.did.slice(from).map((d) => [d.op.type, ...(d.op.type === 'label' ? [d.op.label, d.op.on] : []), ...d.ids.map((id) => Number(id.slice(9)) - 1000)]), n);
-const didNow = () => page.evaluate(() => window.gmail.did.length);
+import { ALL, b, box, but, chips, comesTo, cyan, didNow, didSince, film, isUp, open, page, press, withColor } from './lib/labeling.mjs';
+import { check, idOf, report, sight, until } from './lib/v2.mjs';
 
 // ---- our list: the cursor's row ----
 await open({ labels: ['Projects/Atlas', '한글'], tucked: ['Old/Drafts'] });
@@ -174,61 +83,6 @@ await ime.send('Input.insertText', { text: '한글' });
 check('and ends once', await typed(), ['한글', 1]);
 await press('Enter', 'Escape');
 await comesTo('a Korean label', box({ 7: '7 Projects/Atlas', 4: '4 한글', 1: '1' }));
-
-// ---- on the email being read ----
-for (const split of [false, true]) {
-  const how = split ? 'an email beside our list' : 'an email up alone';
-  await open({ split });
-  await press('j', 'Enter');
-  await emailIs(idOf(7));
-  await stageIs(page, split ? 'read-split' : 'read');
-  await film.now();
-  film.cut();
-  await press('l', 'b', 'e', 'Enter');
-  const [open1, stage1] = [await isUp(), (await sight(page)).stage];
-  await press('Escape');
-  check(`${how}: l opens the picker over it, and it stays up`, [open1, stage1, (await sight(page)).stage, await isUp()], [true, split ? 'read-split' : 'read', split ? 'read-split' : 'read', false]);
-  await comesTo(`${how}: l, be, Enter, Esc`, box({ 7: '7 Beta' }));
-  check(`${how}: it is up still, and says so in its head`, [await page.evaluate(() => window.gmail.opened), await page.evaluate(() => document.querySelector('div[role="main"] h2.hP + div')?.textContent.includes('Beta'))], [idOf(7), true]);
-
-  // Off it again and another one on, with e right behind.
-  from = await didNow();
-  await press('l', 'b', 'e', 'Enter', 'a', 'l', 'Enter', 'Escape', 'e');
-  s = await sight(page);
-  check(`${how}: be off, al on, Esc, e: our list no longer has it, the cursor on the row below`, [s.rows, s.cursor, split || s.stage], [but(7), [idOf(6)], split || 'list']);
-  if (split) {
-    // The next email comes up beside our list. What Gmail has not been told of the one before waits until that one is left.
-    await emailIs(idOf(6));
-    await page.waitForTimeout(500);
-    await press('Escape');
-  }
-  await comesTo(`${how}: be off, al on, Esc, e`, box({ 7: '(7 Alpha)' }));
-  check(`${how}: that and nothing else`, await didSince(from), [['label', 'Beta', false, 7], ['label', 'Alpha', true, 7], ['archive', 7]]);
-}
-
-// ---- the menu the user opens in Gmail's own toolbar ----
-await press('Enter');
-await emailIs(idOf(6));
-await stageIs(page, 'read-split');
-await film.now();
-film.cut();
-await page.evaluate(() => void (window.__log.menus = 0));
-const own = await page.evaluate(() => {
-  const r = [...document.querySelectorAll('div.asb')].map((el) => el.closest('.T-I').getBoundingClientRect()).find((r) => r.width);
-  return [r.left + r.width / 2, r.top + r.height / 2];
-});
-await page.mouse.click(...own);
-await page.waitForTimeout(1500);
-await film.now();
-const theirs = film.cut();
-check("Gmail's own Labels button: its menu is seen, and stays, with the focus in its filter box", [withColor(theirs.slice(-1), magenta), await page.evaluate(() => [window.__log.menus > 10, document.activeElement?.matches('input.bqf')])], [1, [true, true]]);
-await press('Escape');
-await page.waitForTimeout(300);
-await page.evaluate(() => (window.__log.heard.splice(0), window.__log.filter.splice(0), (window.__log.menus = 0)));
-await film.now();
-check('closed by the user, it is gone', withColor(film.cut().slice(-1), magenta), 0);
-await press('l', 'a', 'l', 'Enter', 'Escape');
-await comesTo('and l works as before', box({ 7: '(7 Alpha)', 6: '6 Beta+Alpha' }));
 
 // ---- a Gmail with every habit its menu has ----
 await open({ quirks: { bySelf: 0, lateMenu: 0.3, oldMenu: 0.5, menuBack: 0.5, stuckMenu: 0.5, losesTicks: 0.5 }, seed: 7 });

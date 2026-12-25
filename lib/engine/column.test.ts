@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { cardColor, DIVIDE_ID, gmailColumn, HOST_ID, installStage, isDark, middleOf, mount, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setDark, setGlide, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unmount } from './column';
+import { BEHIND, cardColor, DIVIDE_ID, gmailColumn, HOST_ID, installStage, isDark, middleOf, mount, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setBehind, setDark, setGlide, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unmount } from './column';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -100,6 +100,7 @@ describe("our places in Gmail's row", () => {
     setStage(doc, 'list');
     setPanel(doc, 'wide');
     setGlide(doc, true);
+    setBehind(doc, true);
     setDark(doc, true);
     unmount(doc);
     expect(doc.documentElement.outerHTML).toBe(before);
@@ -181,6 +182,13 @@ describe('what is on show', () => {
     expect(css).toContain('visibility: hidden');
     expect(css).toMatch(/animation: tidings-boot 0s linear \d+s forwards/);
     expect(stageCss()).toMatch(/@keyframes tidings-boot \{ to \{ visibility: visible; \} \}/);
+  });
+
+  it("leaves Gmail's card empty where nothing of ours stands in front of what Gmail has open for us", () => {
+    // (All that is in the card, and not the card: its place and its colour stay.)
+    expect(rules(`html[${BEHIND}][${STAGE}="native"] div.nH.bkK > div.nH > *`)).toBe('visibility: hidden !important;');
+    // Everywhere else our own list is in front of it, or it is the user's.
+    expect(stageCss().split(BEHIND).length - 1).toBe(1);
   });
 
   const STAGES = ['list', 'list-split', 'read', 'read-split', 'native', 'boot'];
@@ -339,18 +347,18 @@ describe('the middle of the page, for what is laid over it', () => {
   const HOST = '#' + HOST_ID;
   const BAND = `${HOST} > .tidings-band`;
 
-  it('is our list, from the top of its first row', () => {
+  it('is our list, from the top of the toolbar over it', () => {
     const doc = laid({ [HOST]: [320, 64, 900, 800], [BAND]: [320, 124, 900, 38], 'div.bkK': [1220, 64, 0, 800] });
     setStage(doc, 'list');
-    expect(middleOf(doc)).toEqual({ left: 320, top: 162, width: 900 });
+    expect(middleOf(doc)).toEqual({ left: 320, top: 64, width: 900 });
   });
 
   it('is our list with the empty pane beside it, or with the email beside it', () => {
     const doc = laid({ [HOST]: [320, 64, 400, 800], [BAND]: [320, 124, 400, 38], ['#' + PANE_ID]: [723, 64, 600, 800], 'div.bkK': [723, 64, 597, 800] });
     setStage(doc, 'list-split');
-    expect(middleOf(doc)).toEqual({ left: 320, top: 162, width: 1003 });
+    expect(middleOf(doc)).toEqual({ left: 320, top: 64, width: 1003 });
     setStage(doc, 'read-split');
-    expect(middleOf(doc)).toEqual({ left: 320, top: 162, width: 1000 });
+    expect(middleOf(doc)).toEqual({ left: 320, top: 64, width: 1000 });
   });
 
   it("is what Gmail shows while none of our list is on show: the email, or a place of Gmail's own", () => {

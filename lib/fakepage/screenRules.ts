@@ -10,8 +10,10 @@
  *   user went to since the reader came up; or as Gmail's own: with
  *   something else than its inbox on show, or while its page is not as
  *   the engine knows it, or the inbox is empty. Gmail's list of the inbox
- *   is never in sight otherwise.
- * - With nothing under way, the email being read is in sight.
+ *   is never in sight otherwise, nor with mail in it that was taken out of
+ *   the inbox.
+ * - With nothing under way, the email being read is in sight, and so is
+ *   one the user went to in Gmail's own way that is not in the inbox.
  * - Our list stands beside something only in Gmail's split layout: beside
  *   the email, or beside an empty pane when the user keeps that pane. Its
  *   rows are the narrow ones exactly when something stands beside it.
@@ -20,7 +22,8 @@
  *   never with the whole width for the moment the next email takes.
  * - Our list has the rows of the bundle on screen, all of them, in order,
  *   each a row of ours, saying what the core says: read or unread, its
- *   star, the cursor (while the keys are with the list: with the keys in the panel
+ *   star, its labels in Gmail's order (and on Home "Inbox" before them, for
+ *   mail that is in the inbox), the cursor (while the keys are with the list: with the keys in the panel
  *   no row shows it), the ticks.
  * - At rest every row says what Gmail's mailbox says of its conversation.
  * - The panel of bundles stands beside whatever is on show, and is never
@@ -29,17 +32,18 @@
  *   while an email is read beside our list, the moment between two emails
  *   included.
  * - The panel has the core's entries, all of them, in order, each saying
- *   how much is in it; the bundle on screen is marked, and no bundle is
- *   while a view of Gmail's own is on show; it shows the keys' mark
- *   exactly when the keys are with it. The header above our list names
- *   the bundle on screen.
+ *   how much is in it; the bundle on screen is marked, also where it has
+ *   nothing in it and Gmail's own empty list stands there. Beside a view of
+ *   Gmail's own none is, unless the keys are with the panel: then it is the
+ *   one they are on. It shows the keys' mark exactly when they are with it.
+ *   The header above our list names the bundle on screen.
  * - A change the core gives up is on screen as our notice from that
  *   moment, in the words for it, until its time is over, a later one takes
  *   its place or a later notice of Gmail's own comes; then it is gone. It
  *   never shows when nothing was given up, stands right after Gmail's own
  *   and is never read as Gmail's (noticeRules).
  */
-import { INBOX, type ThreadId } from '../core/types';
+import { HOME, INBOX, type Facts, type ThreadId } from '../core/types';
 import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { notice, OUR_NOTICE, undoLink } from '../engine/dom';
 import { LOOK_MS } from '../engine/gmailPort';
@@ -175,6 +179,11 @@ function noticeRules(w: PageWorld, fail: (text: string) => never): void {
   }
 }
 
+/** There is something for our list to show: mail in the inbox, or on Home, where that is on screen. */
+const something = ({ core }: PageWorld): boolean => core.rows(INBOX).length > 0 || (core.view.key === HOME && (core.waiting || core.rows().length > 0));
+/** There is nothing for it to show: Gmail's own empty list stands in its place, and the screen is ours all the same. */
+const bare = (w: PageWorld): boolean => stageOf(w) === 'native' && !w.engine.broken && w.engine.atHome() && !!w.engine.homeView() && w.engine.showing() === null && !something(w);
+
 /**
  * What is in sight, at every single moment: looked at each time the clock
  * of the run moves on, also in the middle of whatever is under way.
@@ -195,17 +204,23 @@ export function screenSight(w: PageWorld): void {
   if (stage === 'boot' && engine.homeView()) fail("Gmail's inbox is there and nothing of ours is on show");
   const reads = stage === 'read' || stage === 'read-split';
   const rest = w.runner.idle();
+  /** Gmail's address is an email's. */
+  const named = /^(inbox|all)\/(?!p\d+$)/.test(gmail.address);
   if (reads) {
     const ok = v.open !== null && gmail.opened !== null && (rest ? gmail.opened === v.open : trail.has(gmail.opened));
     if (!ok) fail(`Gmail's column is in sight with ${gmail.opened ?? 'no email'} in it, and the email being read is ${v.open ?? 'none'}${rest ? '' : ` (on the way: ${[...trail].join(' ')})`}`);
   }
-  // (Gmail's address is a list's again the moment the user leaves an email with Gmail's own Back: the email is on its way out.)
-  if ((stage === 'list' || stage === 'list-split') && rest && v.open !== null && gmail.opened === v.open && !/^inbox(\/p\d+)?$/.test(gmail.address)) {
+  // (Gmail's address names something else from the moment the user leaves an email with Gmail's own Back, or Gmail leaves it by itself: the email is on its way out.)
+  if ((stage === 'list' || stage === 'list-split') && rest && v.open !== null && gmail.opened === v.open && named) {
     fail(`${v.open} is being read and is up in Gmail, and our list stands in front of it`);
   }
+  // An email the user went to in Gmail's own way that is not in the inbox is in sight as Gmail's own.
+  if (v.guest !== null && v.open !== null) fail(`${v.guest} is a guest beside ${v.open}, which is being read`);
+  if (v.guest !== null && rest && gmail.opened === v.guest && named && stage !== 'native') fail(`the user went to ${v.guest}, and it is not in sight`);
   if (stage === 'native') {
     const list = gmail.onShow === 'home' || gmail.onShow === 'aside';
-    if (list && !engine.broken && core.rows(INBOX).length) fail("Gmail's own list of the inbox is in sight");
+    if (list && !engine.broken && something(w)) fail("Gmail's own list of the inbox is in sight");
+    if (list && !engine.broken && engine.listed()) fail("Gmail's own list is in sight with mail in it, and nothing is left in the inbox");
   }
   // How it is laid out.
   const beside = stage === 'list-split' || stage === 'read-split';
@@ -229,6 +244,10 @@ export function screenSight(w: PageWorld): void {
   }
 }
 
+/** The chips a row of ours should have, first to last, by their titles. */
+const chipsDue = (w: PageWorld, f: Facts): string[] => [...(w.core.view.key === HOME && f.inbox ? ['Inbox'] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))];
+const chipsOf = (row: HTMLElement): string[] => [...row.querySelectorAll('.at')].map((c) => c.getAttribute('title') ?? '?');
+
 /** What the panel and the header say, against the core. */
 function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   const { core, gmail } = w;
@@ -242,7 +261,7 @@ function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   const aside = root.querySelector('aside');
   if (!aside) return fail('the panel is there with nothing drawn in it');
   if (aside.classList.contains('rail') !== rail) fail(`the panel stands ${side} and is drawn ${rail ? 'wide' : 'as the rail'}`);
-  const keys = ours && v.zone === 'panel';
+  const keys = stage !== 'boot' && v.zone === 'panel';
   if (aside.classList.contains('focused') !== keys) fail(`the keys are ${keys ? '' : 'not '}with the panel, and it shows otherwise`);
   const rows = [...root.querySelectorAll<HTMLElement>(`[${KEY}]`)];
   const entries = core.bundles();
@@ -250,7 +269,7 @@ function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   if (drawn !== entries.map((b) => b.key).join(' ')) fail(`the panel has [${drawn}], and the core's entries are [${entries.map((b) => b.key).join(' ')}]`);
   rows.forEach((r, i) => {
     const b = entries[i]!;
-    const on = ours && b.key === v.key;
+    const on = (ours || keys || bare(w)) && b.key === v.key;
     if (r.classList.contains('on') !== on) fail(`${b.key} is ${on ? '' : 'not '}on screen, and its row in the panel shows otherwise`);
     if (r.classList.contains('cur') !== (on && keys)) fail(`${b.key} ${on && keys ? 'has' : 'has not'} the keys, and its row in the panel shows otherwise`);
     if (rail) return;
@@ -289,6 +308,8 @@ export function screenRules(w: PageWorld): void {
     if (!f) return fail(`${id} is in our list and the core knows nothing of it`);
     if (r.classList.contains('zE') !== f.unread || r.classList.contains('yO') === f.unread) fail(`${id} does not show as ${f.unread ? 'unread' : 'read'}`);
     if (!!r.querySelector('.T-KT.aXw') === f.starred) fail(`${id} is ${f.starred ? '' : 'not '}starred and shows otherwise`);
+    const [chips, due] = [chipsOf(r), chipsDue(w, f)].map((x) => x.join(', '));
+    if (chips !== due) fail(`${id} shows the chips [${chips}], and should show [${due}]`);
     const marked = v.zone === 'list' && id === v.cursor;
     if (r.classList.contains('btb') !== marked) fail(`the cursor is on ${v.cursor} with the keys in the ${v.zone}, and ${id} shows ${marked ? 'none' : 'one'}`);
     if (r.classList.contains('x7') !== v.picked.includes(id)) fail(`${id} is ${v.picked.includes(id) ? '' : 'not '}ticked and shows otherwise`);
@@ -305,7 +326,7 @@ export function screenAtRest(w: PageWorld): void {
   const fail = (text: string): never => {
     throw new Error(`the screen at rest (${stage}): ${text}`);
   };
-  if (engine.broken || !core.rows(INBOX).length) {
+  if (engine.broken || !something(w)) {
     if (stage !== 'native') fail("Gmail's own column should be in sight");
     return;
   }
@@ -313,11 +334,13 @@ export function screenAtRest(w: PageWorld): void {
   for (const r of ourRows(w)) {
     const id = r.getAttribute(ROW)!;
     const f = gmail.box.get(id);
+    // (Home has mail that is not in the inbox too. How that is only a search tells, and the engine cannot make one yet.)
+    if (core.view.key === HOME && !f?.inbox) continue;
     if (!f) return fail(`${id} is in our list and not in Gmail's mailbox`);
     const subject = r.querySelector('.bog')?.textContent;
     if (subject !== f.subject) fail(`${id} says "${subject}", and Gmail "${f.subject}"`);
-    const chips = [...r.querySelectorAll('.at')].map((c) => c.getAttribute('title')).sort();
-    if (chips.join('|') !== [...f.labels].sort().join('|')) fail(`${id} shows the labels [${chips.join(', ')}], and Gmail has [${[...f.labels].sort().join(', ')}]`);
+    const [chips, due] = [chipsOf(r), chipsDue(w, f)].map((x) => x.join(', '));
+    if (chips !== due) fail(`${id} shows the chips [${chips}], and going by Gmail's mailbox they should be [${due}]`);
     const starred = !r.querySelector('.T-KT.aXw');
     if (starred !== f.starred) fail(`${id} shows ${starred ? 'a' : 'no'} star, and Gmail has it ${f.starred ? 'starred' : 'not starred'}`);
     if (r.classList.contains('zE') !== f.unread) fail(`${id} shows as ${f.unread ? 'read' : 'unread'}, and in Gmail it is not`);

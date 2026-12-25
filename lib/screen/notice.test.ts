@@ -171,6 +171,8 @@ const doc = (w: AppWorld): Document => w.gmail.doc;
 const ours = (w: AppWorld): HTMLElement | null => doc(w).querySelector<HTMLElement>(`[${OUR_NOTICE}]`);
 const says = (w: AppWorld): string | null => ours(w)?.textContent ?? null;
 const gmails = (w: AppWorld): HTMLElement => doc(w).querySelector<HTMLElement>('div.b8.UC')!;
+/** Gmail does not show an email that is asked for by its id. */
+const neverUp = (w: AppWorld): void => void (w.gmail.quirks = { ...w.gmail.quirks, refused: 1 });
 const presses = (w: AppWorld, taken: boolean): void => void (w.gmail.quirks = { ...w.gmail.quirks, dropped: taken ? 0 : 1 });
 function key(w: AppWorld, k: string, shiftKey = false): void {
   const win = doc(w).defaultView!;
@@ -317,6 +319,7 @@ describe("the notice on Gmail's page", () => {
     key(w, 'e');
     w.sched.advance(20_000);
     expect(gmails(w).classList.contains('bAp')).toBe(false);
+    neverUp(w);
     key(w, 'z');
     expect(w.app.core.rows()).toHaveLength(5);
     until(w, () => !!ours(w));
@@ -386,16 +389,34 @@ describe("the notice on Gmail's page", () => {
     expect(n).toBeGreaterThan(0);
   });
 
-  it('says of z that nothing was undone, once Gmail no longer offers its Undo', () => {
+  it('says of z that nothing was undone, once Gmail no longer offers its Undo and does not show the mail by its id either', () => {
     const w = up(box(4));
     key(w, 'e');
-    // (Its notice is gone by then, and the Undo with it. The way by id is not there yet.)
+    // (Its notice is gone by then, and the Undo with it.)
     w.sched.advance(20_000);
     expect(ours(w)).toBeNull();
+    neverUp(w);
     key(w, 'z');
     until(w, () => !!ours(w));
     expect(says(w)).toBe("Couldn't undo.");
     w.dispose();
+  });
+
+  it('says nothing of a z that brings the mail back by its id, for one or for several', () => {
+    for (const picks of [[4], [4, 3, 1]]) {
+      const w = up(box(4));
+      for (const n of picks) w.app.core.pick(t(n));
+      key(w, 'e');
+      w.sched.advance(20_000);
+      key(w, 'z');
+      for (let ms = 0; ms < 30_000; ms += 5) {
+        w.sched.advance(5);
+        expect(ours(w), `${picks}, ${ms} ms on`).toBeNull();
+      }
+      expect([w.app.core.rows(), w.app.notice.told, w.app.runner.idle()]).toEqual([[4, 3, 2, 1].map(t), [], true]);
+      expect([...w.gmail.box.values()].every((f) => f.inbox && f.unread)).toBe(true);
+      w.dispose();
+    }
   });
 
   it("gives way at once to Gmail's own notice for a later change that worked", () => {

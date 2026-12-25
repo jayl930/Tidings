@@ -51,6 +51,17 @@ describe('the world around the page', () => {
     expect(outside.visible()).toBe(false);
   });
 
+  it('tells when the tab goes out of sight, and when it is on show again, until it is stopped', () => {
+    const t = tab();
+    const heard: boolean[] = [];
+    const stop = browserOutside(t.win as unknown as globalThis.Window, () => {}).onSight((on) => void heard.push(on));
+    t.turn('hidden');
+    t.turn('visible');
+    stop();
+    t.turn('hidden');
+    expect(heard).toEqual([false, true]);
+  });
+
   it('is not heard any more once stopped', () => {
     const t = tab();
     let woken = 0;

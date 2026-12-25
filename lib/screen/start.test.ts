@@ -1,0 +1,334 @@
+/**
+ * Emails the user goes to by one of Gmail's own ways, as the user sees it: a
+ * tab opened on an email's address, a reload while reading, the browser's
+ * Forward, an address typed in. The whole of the new structure on Gmail's
+ * page (lib/fakepage), and what is in sight is looked at at every single
+ * moment.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { INBOX, type Facts, type ThreadId } from '../core/types';
+import { PANEL, PANEL_ID, STAGE } from '../engine/column';
+import { COME_MS, FIRST_MS } from '../engine/gmailPort';
+import { gmailLongId, legacyOf } from '../fakepage/page';
+import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { mail } from '../sim/world';
+import { KEY } from '../widgets/panel';
+import { ROW } from './list';
+
+const t = (n: number): ThreadId => 'thread-f:' + n;
+const num = (id: string | null): string => (id ?? 'none').replace('thread-f:', '');
+const m = (n: number, labels: string[] = [], more: Partial<Facts> = {}): Facts => mail(t(n), labels, { unread: true, ...more });
+/** Five in the inbox, and one that was archived. */
+const MAILS = [m(9, [], { inbox: false }), m(5), m(4, ['Work']), m(3), m(2, ['Work']), m(1)];
+const at = (n: number): string => 'inbox/' + gmailLongId(t(n));
+
+const doc = (w: AppWorld): Document => w.gmail.doc;
+const stage = (w: AppWorld): string | null => doc(w).documentElement.getAttribute(STAGE);
+const panel = (w: AppWorld): string | null => doc(w).documentElement.getAttribute(PANEL);
+/** What the user has in front of them: our list, what of Gmail's stands there, or both. */
+function sight(w: AppWorld): string {
+  const { gmail } = w;
+  const its = gmail.onShow === 'reader' ? `email ${num(gmail.opened)}` : gmail.onShow === null ? 'nothing' : gmail.onShow === 'other' ? 'another view' : "Gmail's list";
+  const s = stage(w);
+  if (s === 'boot') return gmail.onShow === null ? 'nothing' : `an empty page over ${its}`;
+  if (s === 'list' || s === 'list-split') return 'our list';
+  return s === 'read-split' ? `our list and ${its}` : its;
+}
+/** The app in a tab opened on `hash`, with everything the user gets to see, each thing as it comes on show. */
+function tab(hash: string, o: AppWorldOptions = {}, mails = MAILS): { w: AppWorld; seen: string[] } {
+  const w = appWorld(mails, { ...o, at: hash, quirks: { bySelf: 0, ...o.quirks } });
+  const seen: string[] = [];
+  let last = '';
+  w.sched.onMoment = () => {
+    const now = sight(w);
+    if (now !== last) seen.push((last = now));
+  };
+  return { w, seen };
+}
+/** What came on show since the last time this was asked. */
+const since = (seen: string[]): string[] => seen.splice(0);
+/** A key, down and up. True: Gmail got to hear of it. */
+function key(w: AppWorld, k: string): boolean {
+  let heard = false;
+  const hear = (): void => void (heard = true);
+  const win = doc(w).defaultView!;
+  for (const type of ['keydown', 'keypress', 'keyup']) {
+    doc(w).body.addEventListener(type, hear);
+    doc(w).body.dispatchEvent(new win.KeyboardEvent(type, { key: k, code: k, bubbles: true, cancelable: true }) as unknown as Event);
+    doc(w).body.removeEventListener(type, hear);
+  }
+  return heard;
+}
+const view = (w: AppWorld): string => {
+  const { open, guest, cursor } = w.app.core.view;
+  return `reads ${num(open)}, guest ${num(guest)}, cursor ${num(cursor)}`;
+};
+/** The rows of our list, and the one the cursor is on. */
+const rows = (w: AppWorld): string => [...doc(w).querySelectorAll<HTMLElement>(`#tidings-list [${ROW}]`)].map((r) => num(r.getAttribute(ROW)) + (r.classList.contains('btb') ? '*' : '')).join(' ');
+/** The entries of the panel. */
+const entries = (w: AppWorld): string => [...(doc(w).getElementById(PANEL_ID)?.shadowRoot?.querySelectorAll(`[${KEY}]`) ?? [])].map((r) => r.getAttribute(KEY)).join(' ');
+
+afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
+
+describe.each([
+  ['alone on show', false, true],
+  ['in the split layout', true, true],
+  ['in the split layout, with no list loaded beside it', true, false],
+])("a tab opened on an email's address, %s", (_, split, comes) => {
+  const open = (hash: string, mails = MAILS) => {
+    const it = tab(hash, { split }, mails);
+    it.w.gmail.listComes = comes;
+    return it;
+  };
+  const beside = split && comes;
+
+  it('shows that email from the moment Gmail does, and nothing else until it is closed', () => {
+    const { w, seen } = open(at(2));
+    w.sched.advance(60_000);
+    expect(since(seen)).toEqual(beside ? ['nothing', 'email 2', 'our list and email 2'] : ['nothing', 'email 2']);
+    expect(view(w)).toBe(beside ? 'reads 2, guest none, cursor 2' : 'reads none, guest 2, cursor none');
+    expect([panel(w) !== null, w.gmail.address]).toEqual([true, at(2)]);
+    // Nothing was asked of Gmail but its own page.
+    expect(w.gmail.did).toEqual([]);
+    w.dispose();
+  });
+
+  it.each(['Escape', 'u', 'ArrowLeft'])('is closed by %s: our list, whole, the cursor on its row, with no list of Gmail\'s and no empty page in between', (by) => {
+    const { w, seen } = open(at(2));
+    w.sched.advance(5_000);
+    since(seen);
+    expect(key(w, by)).toBe(false);
+    w.sched.advance(10_000);
+    expect(since(seen)).toEqual(['our list']);
+    expect([rows(w), view(w)]).toEqual(['5 4 3 2* 1', 'reads none, guest none, cursor 2']);
+    expect([entries(w), w.gmail.address, w.app.runner.idle(), w.app.engine.broken]).toEqual(['home label:Work nolabel', 'inbox', true, false]);
+    // Gmail marked it read, as any email it shows. It does not come up again.
+    expect([w.app.core.facts(t(2))!.unread, w.app.core.facts(t(3))!.unread]).toEqual([false, true]);
+    w.sched.advance(200_000);
+    expect(since(seen)).toEqual([]);
+    w.dispose();
+  });
+
+  it('that is not in the inbox stays a view of Gmail\'s own, our panel beside it, until the user leaves it', () => {
+    const { w, seen } = open(at(9));
+    w.sched.advance(200_000);
+    expect(since(seen)).toEqual(['nothing', 'email 9']);
+    expect([view(w).split(',').slice(0, 2).join(), panel(w)]).toEqual(['reads none, guest 9', 'wide']);
+    key(w, 'Escape');
+    w.sched.advance(10_000);
+    expect([since(seen).pop(), rows(w)]).toEqual(['our list', '5* 4 3 2 1']);
+    w.dispose();
+  });
+
+  it('that Gmail does not know: its list is asked for in the end, and is ours', () => {
+    const { w, seen } = open('inbox/FMfcgzNothingAtAll');
+    w.sched.advance(FIRST_MS + 5_000);
+    expect(since(seen)).toEqual(['nothing', 'our list']);
+    expect([w.gmail.address, rows(w), w.app.runner.idle(), w.app.engine.broken]).toEqual(['inbox', '5* 4 3 2 1', true, false]);
+    w.dispose();
+  });
+
+  it('by the short id of a link: the same, whatever Gmail makes of the address', () => {
+    const { w, seen } = open('inbox/' + legacyOf(t(2)));
+    w.sched.advance(10_000);
+    expect(since(seen)).toEqual(beside ? ['nothing', 'email 2', 'our list and email 2'] : ['nothing', 'email 2']);
+    expect(w.gmail.address).toBe(at(2));
+    w.dispose();
+  });
+
+  it('closed and left by Gmail\'s own Back is over as well', () => {
+    const { w, seen } = open(at(2));
+    w.sched.advance(5_000);
+    since(seen);
+    w.gmail.visit('inbox');
+    w.sched.advance(10_000);
+    expect(since(seen)).toEqual(['our list']);
+    expect(view(w)).toBe('reads none, guest none, cursor 2');
+    w.dispose();
+  });
+});
+
+describe('the moment after such an email was closed, until the list is there', () => {
+  it('no key gets to the email that is still up in Gmail', () => {
+    const { w, seen } = tab(at(2));
+    w.sched.advance(5_000);
+    // (Gmail's own keys are about the email while it is on show.)
+    expect([key(w, 'e'), key(w, 'a'), key(w, 'j')]).toEqual([true, true, true]);
+    since(seen);
+    key(w, 'Escape');
+    w.sched.advance(100);
+    expect([seen, w.gmail.onShow]).toEqual([[], 'reader']);
+    expect([key(w, 'e'), key(w, 'a'), key(w, 'j'), key(w, 'Escape')]).toEqual([false, false, false, false]);
+    w.sched.advance(5_000);
+    expect(w.gmail.box.get(t(2))!.inbox).toBe(true);
+    w.dispose();
+  });
+
+  it('a bundle clicked in the panel before the list was there leaves the email too', () => {
+    const { w, seen } = tab(at(2));
+    w.sched.advance(5_000);
+    since(seen);
+    w.app.core.show(INBOX, 'panel');
+    w.sched.advance(10_000);
+    expect([seen, w.gmail.address]).toEqual([['our list'], 'inbox']);
+    w.dispose();
+  });
+});
+
+describe.each([['alone on show', false], ['in the split layout', true]])('with our list there, %s', (_, split) => {
+  const up = () => {
+    const it = tab('inbox', { split });
+    it.w.sched.advance(10_000);
+    since(it.seen);
+    return it;
+  };
+  const reading = (n: number): string => (split ? `our list and email ${n}` : `email ${n}`);
+
+  it("the browser's Forward after its Back brings the email back up as the one being read: j, Esc and the rest go on from there", () => {
+    const { w, seen } = up();
+    w.app.core.open(t(3));
+    w.sched.advance(5_000);
+    w.gmail.browserBack();
+    w.sched.advance(5_000);
+    expect([since(seen), view(w)]).toEqual([[reading(3), 'our list'], 'reads none, guest none, cursor 3']);
+    w.gmail.browserForward();
+    w.sched.advance(60_000);
+    expect([since(seen), view(w)]).toEqual([[reading(3)], 'reads 3, guest none, cursor 3']);
+    key(w, 'j');
+    w.sched.advance(5_000);
+    expect([since(seen), view(w)]).toEqual([[reading(2)], 'reads 2, guest none, cursor 2']);
+    key(w, 'Escape');
+    w.sched.advance(60_000);
+    expect([since(seen), view(w), w.gmail.address]).toEqual([['our list'], 'reads none, guest none, cursor 2', 'inbox']);
+    w.dispose();
+  });
+
+  it('Forward right after Back, with Gmail still on its way: the email is up', () => {
+    const { w, seen } = up();
+    w.app.core.open(t(3));
+    w.sched.advance(5_000);
+    w.gmail.browserBack();
+    w.sched.advance(30);
+    w.gmail.browserForward();
+    w.sched.advance(10_000);
+    expect([since(seen).pop(), view(w)]).toEqual([reading(3), 'reads 3, guest none, cursor 3']);
+    w.dispose();
+  });
+
+  it("the address of another email typed in while one is read: that one is read, the cursor on its row, and no email comes up in between", () => {
+    const { w, seen } = up();
+    w.app.core.show('label:Work' as never);
+    w.app.core.open(t(4));
+    w.sched.advance(5_000);
+    since(seen);
+    w.gmail.visit(at(2));
+    w.sched.advance(5_000);
+    // On the screen that has its row.
+    expect([since(seen), view(w), w.app.core.view.key]).toEqual([[reading(2)], 'reads 2, guest none, cursor 2', 'label:Work']);
+    w.gmail.visit(at(5));
+    w.sched.advance(5_000);
+    expect([since(seen), view(w), w.app.core.view.key]).toEqual([[reading(5)], 'reads 5, guest none, cursor 5', INBOX]);
+    w.dispose();
+  });
+
+  it('typed in while an email of ours is on its way: the last word counts', () => {
+    const { w, seen } = up();
+    w.app.core.open(t(4));
+    w.sched.advance(20);
+    w.gmail.visit(at(2));
+    w.sched.advance(20_000);
+    expect([since(seen), view(w), w.app.runner.idle()]).toEqual([[reading(2)], 'reads 2, guest none, cursor 2', true]);
+    w.app.core.close();
+    w.sched.advance(20);
+    w.gmail.visit(at(1));
+    w.sched.advance(20_000);
+    expect([since(seen), view(w), w.app.runner.idle()]).toEqual([['our list', reading(1)], 'reads 1, guest none, cursor 1', true]);
+    w.dispose();
+  });
+
+  it("the address of mail that is not in the inbox: Gmail's own view of it, with our panel, and it is not closed; Esc brings our list, as it was", () => {
+    const { w, seen } = up();
+    w.app.core.point(t(3));
+    w.gmail.visit(at(9));
+    w.sched.advance(200_000);
+    expect([since(seen), view(w), panel(w)]).toEqual([['email 9'], 'reads none, guest 9, cursor 3', 'wide']);
+    expect([key(w, 'j'), key(w, 'e'), key(w, 'Escape')]).toEqual([true, true, false]);
+    w.sched.advance(10_000);
+    expect([since(seen), view(w), w.gmail.address]).toEqual([['our list'], 'reads none, guest none, cursor 3', 'inbox']);
+    w.dispose();
+  });
+
+  it('a bundle cleared as such an email comes up: the email stays, and once it is left Gmail has made the change, and z has that bundle on screen again', () => {
+    for (const ms of [0, 60, 150, 400]) {
+      const { w, seen } = up();
+      w.app.core.show('label:Work', 'panel');
+      expect([key(w, 'e'), w.app.core.view.key]).toEqual([false, 'nolabel']);
+      w.sched.advance(ms);
+      w.gmail.visit(at(9));
+      w.sched.advance(60_000);
+      expect([since(seen).at(-1), w.app.core.view.guest, w.app.core.view.key], `${ms}ms`).toEqual(['email 9', t(9), 'nolabel']);
+      // (Every key but a few is Gmail's there: this one too.)
+      expect([key(w, 'z'), w.app.core.view.key], `${ms}ms`).toEqual([true, 'nolabel']);
+      key(w, 'Escape');
+      w.sched.advance(10_000);
+      // (The keys are with the panel still: no row is marked.)
+      expect([since(seen), rows(w)], `${ms}ms`).toEqual([['our list'], '5 3 1']);
+      expect([4, 2].map((n) => w.gmail.box.get(t(n))!.inbox), `${ms}ms`).toEqual([false, false]);
+      key(w, 'z');
+      expect([w.app.core.view.key, rows(w)], `${ms}ms`).toEqual(['label:Work', '4 2']);
+      w.sched.advance(20_000);
+      expect([4, 2].map((n) => w.gmail.box.get(t(n))!.inbox), `${ms}ms`).toEqual([true, true]);
+      w.dispose();
+    }
+  });
+
+  it('an id Gmail does not know: our list stays, and works on as before once the address is put right', () => {
+    const { w, seen } = up();
+    w.gmail.visit('inbox/FMfcgzNothingAtAll');
+    w.sched.advance(COME_MS - 1_000);
+    expect(w.gmail.address).toBe('inbox/FMfcgzNothingAtAll');
+    w.sched.advance(2_000);
+    expect(w.gmail.address).toBe('inbox');
+    w.gmail.arrive(m(6));
+    w.wake();
+    w.sched.advance(10_000);
+    expect([since(seen), rows(w)]).toEqual([[], '6 5* 4 3 2 1']);
+    w.dispose();
+  });
+
+  it('an email on its way out is not taken for one that was opened: the next address is another email', () => {
+    const { w, seen } = up();
+    const heard: string[] = [];
+    const { runner } = w.app;
+    const handle = runner.handle.bind(runner);
+    runner.handle = (ev) => {
+      if (ev.type === 'entered' || ev.type === 'left') heard.push(ev.type === 'left' ? 'left' : `entered ${num(ev.id)}`);
+      handle(ev);
+    };
+    w.app.core.open(t(3));
+    w.sched.advance(5_000);
+    since(seen);
+    w.gmail.visit('inbox');
+    w.sched.advance(20);
+    w.gmail.visit(at(1));
+    w.sched.advance(10_000);
+    expect([heard, since(seen), view(w)]).toEqual([['left', 'entered 1'], ['our list', reading(1)], 'reads 1, guest none, cursor 1']);
+    w.dispose();
+  });
+});
+
+describe('a reload while an email is read', () => {
+  it.each([false, true])('comes back with that email on show (split layout: %s)', (split) => {
+    const { w } = tab('inbox', { split });
+    w.sched.advance(10_000);
+    w.app.core.open(t(4));
+    w.sched.advance(5_000);
+    const { address } = w.gmail;
+    w.dispose();
+    const next = tab(address, { split });
+    next.w.sched.advance(30_000);
+    expect(next.seen.slice(0, 2)).toEqual(['nothing', 'email 4']);
+    expect(next.seen.every((s) => s === 'nothing' || s.endsWith('email 4'))).toBe(true);
+    next.w.dispose();
+  });
+});

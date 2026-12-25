@@ -12,11 +12,28 @@
  * - A row that is leaving is not in our list any more. It shows in a layer
  *   of its own that takes no room, under the rows that glide over it, in a
  *   table like our list's, so that Gmail's style sheet draws it as before.
+ * - The rows of a whole bundle leave a list that is another one by then
+ *   (`hold`): they show in the part of it that is in sight and nowhere else,
+ *   as wide as they were. The next bundle may be a short one, and rows that
+ *   stuck out below it gave our list a scroll bar for as long as they were
+ *   there.
+ * - The cards the rows stand in (cards.ts) move by the same means. The box
+ *   of a card stands inside the card, and can go its own way there: what
+ *   the card does is undone on it.
  * - While rows move, the browser does not scroll our list by itself to keep
  *   in place what it takes for the row being looked at: that would move
  *   every row once more, a frame late.
+ * - Rows that take another shape (one line, or three beside an email) glide
+ *   from where they stood as they looked before to where they stand now
+ *   (`reshape`), as in the structure in use (lib/gmail-dom/listAnchor.ts).
+ *   Getting higher they start closer together than they are high: each lies
+ *   over the lower lines of the one above until it has moved off them, and
+ *   has the colour of the card behind it for as long (look.ts). Getting
+ *   lower they start further apart: they reach below the end of a list that
+ *   fits, which gets no scroll bar for that.
  */
-import { GLIDES, markRow, NEAR, type Frame } from './copy';
+import { GLIDES, GROWS, markRow, NEAR, type Frame } from './copy';
+import { FIRST } from './places';
 
 /** One thing about a row that changes over time (lib/screen/motion.ts, Act). */
 export interface Slide {
@@ -30,14 +47,22 @@ export interface Slide {
   at: number | null;
 }
 
-/** A row and what moves of it. `top`: it is leaving, and stands this far down our list. */
+/** A row, or a part of a card, and what moves of it. */
 export interface Moving {
   el: HTMLElement;
   acts: readonly Slide[];
+  /** A row that is leaving: it stands this far down our list. */
   top?: number;
+  /** And how far in front, where it leaves a card (cards.ts). Left out: before everything but the rows that stay. */
+  front?: number;
+  /** A card that is leaving, from where it stands in the layer of the cards. */
+  leaves?: boolean;
+  /** The glide of what it stands in, which it does not take part in. */
+  against?: Slide;
 }
 
 const style = (s: Slide, v: number): Keyframe => (s.what === 'down' ? { transform: `translateY(${v}px)` } : s.what === 'aside' ? { translate: `${v}px 0` } : { opacity: v });
+const undone = (v: number): Keyframe => ({ translate: `0 ${-v}px` });
 
 /** Rows may move here: the user did not ask for less motion, and the browser can. */
 export function maySlide(doc: Document): boolean {
@@ -48,7 +73,11 @@ export function maySlide(doc: Document): boolean {
 export class Slides {
   private playing = new Map<HTMLElement, { acts: readonly Slide[]; runs: Animation[] }>();
   private layer: HTMLElement | null = null;
+  /** The part of our list the rows that leave are held in, px: how high and how wide it is, and how far down our list it stands. */
+  private box: { high: number; wide: number; top: number } | null = null;
   private tables = new Map<HTMLElement, HTMLElement>();
+  /** Takes back what was put on our list for rows that take another shape. */
+  private plain: (() => void) | null = null;
 
   constructor(private frame: Frame) {}
 
@@ -56,16 +85,20 @@ export class Slides {
   show(all: readonly Moving[]): void {
     const wanted = new Set(all.map((m) => m.el));
     for (const el of [...this.playing.keys()]) if (!wanted.has(el)) this.drop(el);
+    if (!all.length) this.reshape(null);
     this.frame.scroller.style.setProperty('overflow-anchor', all.length ? 'none' : '');
     if (this.layer) this.layer.style.display = '';
-    for (const { el, acts, top } of all) {
-      if (top !== undefined) this.lift(el, top);
-      if (this.playing.get(el)?.acts === acts) continue;
+    for (const { el, acts: own, top, front, leaves, against } of all) {
+      if (top !== undefined) this.lift(el, top, front);
+      const acts = against ? [...own, against] : own;
+      const was = this.playing.get(el)?.acts;
+      if (was?.length === acts.length && was.every((a, i) => a === acts[i])) continue;
       this.cancel(el);
-      el.toggleAttribute(GLIDES, acts.some((a) => a.what === 'down'));
-      const runs = acts.map((a) => {
-        // (A row that left stays out of sight until it is taken away.)
-        const run = el.animate([style(a, a.from), style(a, a.to)], { duration: a.ms, delay: a.delay, easing: a.curve, fill: top === undefined ? 'backwards' : 'both' });
+      el.toggleAttribute(GLIDES, own.some((a) => a.what === 'down'));
+      const runs = acts.map((a, i) => {
+        const at = i < own.length ? (v: number): Keyframe => style(a, v) : undone;
+        // (What left stays out of sight until it is taken away.)
+        const run = el.animate([at(a.from), at(a.to)], { duration: a.ms, delay: a.delay, easing: a.curve, fill: top === undefined && !leaves ? 'backwards' : 'both' });
         if (a.at !== null) run.startTime = a.at;
         return run;
       });
@@ -85,6 +118,29 @@ export class Slides {
   /** Nothing of a motion is left on the page. */
   stop(): void {
     this.show([]);
+    this.box = null;
+  }
+
+  /** The rows have another shape since this step, and are about to glide: they got higher (`grow`), or lower. Null: that is over. */
+  reshape(grow: boolean | null): void {
+    this.plain?.();
+    this.plain = null;
+    if (grow === null) return;
+    const { root, scroller } = this.frame;
+    if (grow) {
+      root.classList.add(GROWS);
+      this.plain = () => root.classList.remove(GROWS);
+    } else if (scroller.scrollHeight <= scroller.clientHeight) {
+      const was = scroller.style.overflowY;
+      scroller.style.overflowY = 'hidden';
+      this.plain = () => void (scroller.style.overflowY = was);
+    }
+  }
+
+  /** The rows on the page leave all together, for another list: said before that one is there. */
+  hold(): void {
+    const { scroller } = this.frame;
+    this.box = { high: scroller.getBoundingClientRect().height, wide: scroller.clientWidth, top: 0 };
   }
 
   /**
@@ -110,11 +166,11 @@ export class Slides {
     this.tables.delete(el);
     if (this.tables.size) return;
     this.layer?.remove();
-    this.layer = null;
+    this.layer = this.box = null;
   }
 
-  /** A row that is leaving stands in the layer, `top` px down our list. */
-  private lift(el: HTMLElement, top: number): void {
+  /** A row that is leaving stands in the layer, `top` px down our list and this far in `front`. */
+  private lift(el: HTMLElement, top: number, front?: number): void {
     let table = this.tables.get(el);
     if (!table) {
       const doc = el.ownerDocument;
@@ -123,6 +179,11 @@ export class Slides {
         this.layer = doc.createElement('div');
         this.layer.setAttribute('aria-hidden', 'true');
         this.layer.style.cssText = 'position:relative;height:0;pointer-events:none;';
+        if (this.box) {
+          const { high, wide } = this.box;
+          this.box.top = this.frame.scroller.scrollTop;
+          Object.assign(this.layer.style, { top: `${this.box.top}px`, height: `${high}px`, marginBottom: `${-high}px`, width: `${wide}px`, overflow: 'hidden' });
+        }
         ours.before(this.layer);
       }
       table = ours.cloneNode(false) as HTMLElement;
@@ -132,6 +193,8 @@ export class Slides {
       // Neither the cursor nor a tick leaves with it, and it is drawn wherever it stands.
       markRow(el, { cursor: false, picked: false });
       el.setAttribute(NEAR, '');
+      // Nor does it stand under a heading there.
+      el.removeAttribute(FIRST);
       body.append(el);
       table.append(body);
       table.style.position = 'absolute';
@@ -139,6 +202,7 @@ export class Slides {
       this.layer.append(table);
       this.tables.set(el, table);
     }
-    table.style.top = `${top}px`;
+    table.style.top = `${top - (this.box?.top ?? 0)}px`;
+    table.style.zIndex = front === undefined ? '' : String(front);
   }
 }

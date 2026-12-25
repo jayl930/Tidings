@@ -14,11 +14,13 @@ export interface Env {
    * Send Gmail there. `push`: as a new step in the tab's history, so the
    * browser's Back comes back to where Gmail is now. Without it the step
    * Gmail is on is written over, and the history is as long as before.
-   * Sending Gmail where it already is does nothing.
+   * Sending Gmail where it already is does nothing. `theirs`: the user
+   * asked for that step itself, as with a link of Gmail's. It is theirs
+   * then, and not one that was added for something shown on it (`mine`).
    */
-  go(hash: string, push?: boolean): void;
+  go(hash: string, push?: boolean, theirs?: boolean): void;
   /**
-   * The step of the tab's history Gmail is on is one `go` added, and only
+   * The step of the tab's history Gmail is on is one `go` added for us, and only
    * `go` has written over it since: one step back is where Gmail was when
    * it was added.
    */

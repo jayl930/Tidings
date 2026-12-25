@@ -2,7 +2,7 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import type { BundleInfo } from '../core/panel';
-import { INBOX, labelView } from '../core/types';
+import { HOME, labelView } from '../core/types';
 import { KEY, Panel, type PanelState } from './panel';
 
 interface Run {
@@ -15,7 +15,7 @@ interface Run {
   cancel(): void;
 }
 
-const inbox = (total: number): BundleInfo => ({ key: INBOX, kind: 'inbox', name: 'Inbox', total, unread: 0, color: '', pinned: false, done: false });
+const home = (total: number): BundleInfo => ({ key: HOME, kind: 'home', name: 'Home', total, unread: 0, color: '', pinned: true, done: false });
 const label = (name: string, more: Partial<BundleInfo> = {}): BundleInfo => ({ key: labelView(name), kind: 'label', label: name, name, total: 2, unread: 0, color: '', pinned: false, done: false, ...more });
 const [A, B, C, D] = ['A', 'B', 'C', 'D'].map((n) => label(n)) as [BundleInfo, BundleInfo, BundleInfo, BundleInfo];
 
@@ -74,7 +74,7 @@ function made() {
     /** The panel is drawn. Returns what began to move for it, a word each: what, from where (px down, or how strong), after how long, for how long. */
     draw(bundles: BundleInfo[], more: Partial<PanelState> = {}): string[] {
       const had = runs.length;
-      panel.render({ bundles, on: INBOX, focused: false, rail: false, dark: false, more: { open: null, lit: null, on: null, rows: [] }, known: true, read: true, ...more });
+      panel.render({ bundles, inbox: { total: 9, unread: 3 }, on: HOME, focused: false, rail: false, dark: false, more: { open: null, lit: null, on: null, rows: [] }, known: true, read: true, ...more });
       return runs.slice(had).map(told);
     },
     /** What is in the list, top to bottom, a row that is leaving in brackets. */
@@ -93,97 +93,97 @@ function made() {
 describe('the panel of bundles', () => {
   it('lets a bundle that is gone fade where it stood, and closes up under it once it is out of sight', () => {
     const p = made();
-    p.draw([inbox(8), A, B, C, D]);
+    p.draw([home(8), A, B, C, D]);
     const row = p.row('B');
     // It goes 14px aside. What stands above it does not move.
-    expect(p.draw([inbox(6), A, C, D])).toEqual(['B 0.6>0 0 0>14px 0 0+210', 'C 35 200+250', 'D 35 200+250']);
+    expect(p.draw([home(6), A, C, D])).toEqual(['B 0.6>0 0 0>14px 0 0+210', 'C 35 200+250', 'D 35 200+250']);
     // It is still there, struck through, over the room that the others have already.
-    expect([p.list(), row.isConnected, row.classList.contains('done'), row.style.top]).toEqual(['(B) inbox A C D', true, true, '72px']);
+    expect([p.list(), row.isConnected, row.classList.contains('done'), row.style.top]).toEqual(['(B) home - A C D', true, true, '88px']);
     p.over();
-    expect([p.list(), row.isConnected]).toEqual(['inbox A C D', false]);
+    expect([p.list(), row.isConnected]).toEqual(['home - A C D', false]);
   });
 
   it('makes room for a bundle that came in, which shows once the room is there', () => {
     const p = made();
-    p.draw([inbox(6), A, C]);
-    expect(p.draw([inbox(8), A, B, C])).toEqual(['C -35 0+220', 'B 0>1 200+160']);
+    p.draw([home(6), A, C]);
+    expect(p.draw([home(8), A, B, C])).toEqual(['C -35 0+220', 'B 0>1 200+160']);
     // One with nothing in it is as pale from the start as it stays.
-    expect(p.draw([inbox(8), label('P', { pinned: true, total: 0, done: true }), A, B, C]).slice(-1)).toEqual(['P 0>0.5 200+160']);
+    expect(p.draw([home(8), label('P', { pinned: true, total: 0, done: true }), A, B, C]).slice(-1)).toEqual(['P 0>0.5 200+160']);
   });
 
   it('turns a bundle round that comes back while it is still leaving, from how it shows', () => {
     const p = made();
-    p.draw([inbox(8), A, B, C]);
+    p.draw([home(8), A, B, C]);
     const row = p.row('B');
-    p.draw([inbox(6), A, C]);
+    p.draw([home(6), A, C]);
     // (C had 20px to go.)
-    expect(p.draw([inbox(8), A, B, C])).toEqual(['C -15 0+220', 'B 0.3>1 none>1 7px>0 0 0+160']);
-    expect([p.list(), p.row('B') === row, row.className, row.style.top]).toEqual(['inbox A B C', true, 'bun label', '']);
+    expect(p.draw([home(8), A, B, C])).toEqual(['C -15 0+220', 'B 0.3>1 none>1 7px>0 0 0+160']);
+    expect([p.list(), p.row('B') === row, row.className, row.style.top]).toEqual(['home - A B C', true, 'bun label', '']);
     // What was to take it away when it was out of sight does not any more.
     p.over();
-    expect(p.list()).toBe('inbox A B C');
+    expect(p.list()).toBe('home - A B C');
     // Once it is gone, it comes in like any other.
-    p.draw([inbox(6), A, C]);
+    p.draw([home(6), A, C]);
     p.over();
-    expect(p.draw([inbox(8), A, B, C])).toEqual(['C -35 0+220', 'B 0>1 200+160']);
+    expect(p.draw([home(8), A, B, C])).toEqual(['C -35 0+220', 'B 0>1 200+160']);
   });
 
   it('glides to another order from where things show, the lines with the rows', () => {
     const p = made();
-    p.draw([inbox(8), A, B, C]);
-    expect(p.draw([inbox(8), C, A, B])).toEqual(['C 70 0+220', 'A -35 0+220', 'B -35 0+220']);
+    p.draw([home(8), A, B, C]);
+    expect(p.draw([home(8), C, A, B])).toEqual(['C 70 0+220', 'A -35 0+220', 'B -35 0+220']);
     // Again, halfway: everything had 20px to go.
-    expect(p.draw([inbox(8), A, B, C])).toEqual(['A 55 0+220', 'B 55 0+220', 'C -50 0+220']);
+    expect(p.draw([home(8), A, B, C])).toEqual(['A 55 0+220', 'B 55 0+220', 'C -50 0+220']);
     p.over();
-    // Pinned where it stands already: only the lines are new, and what is below them makes way.
+    // Pinned where it stands already: only the line below it is new, and what is below that makes way.
     const pinned = label('A', { pinned: true });
-    expect(p.draw([inbox(8), pinned, B, C])).toEqual(['A -16 0+220', 'B -32 0+220', 'C -32 0+220']);
+    expect(p.draw([home(8), pinned, B, C])).toEqual(['B -16 0+220', 'C -16 0+220']);
     p.over();
     // The next one goes under it, and the line under both goes down.
-    expect(p.draw([inbox(8), pinned, label('C', { pinned: true }), B])).toEqual(['C 51 0+220', '- -35 0+220', 'B -35 0+220']);
+    expect(p.draw([home(8), pinned, label('C', { pinned: true }), B])).toEqual(['C 51 0+220', '- -35 0+220', 'B -35 0+220']);
   });
 
   it('counts in that the browser pulls a list back that got shorter at the end of its scroll', () => {
     const p = made();
     const list = p.host.shadowRoot!.querySelector('.list')!;
-    p.draw([inbox(8), A, B, C, D]);
+    p.draw([home(8), A, B, C, D]);
     let scroll = 60;
     // (35px shorter, it can only be scrolled 25px down.)
     Object.defineProperty(list, 'scrollTop', { get: () => (list.querySelector('.leaving') ? Math.min(25, scroll) : scroll), set: (v: number) => (scroll = v), configurable: true });
-    expect(p.draw([inbox(6), A, B, D], { on: labelView('B') })).toEqual(['C 0.6>0 0 0>14px 0 0+210', 'inbox -35 200+250', 'A -35 200+250', 'B -35 200+250']);
+    expect(p.draw([home(6), A, B, D], { on: labelView('B') })).toEqual(['C 0.6>0 0 0>14px 0 0+210', 'home -35 200+250', '- -35 200+250', 'A -35 200+250', 'B -35 200+250']);
   });
 
   it('moves the marks of the rail the same way: they shrink as they go and grow as they come', () => {
     const p = made();
-    p.draw([inbox(8), A, B], { rail: true });
-    expect(p.draw([inbox(6), B], { rail: true })).toEqual(['A 1>0 1>0.6 0+210', 'B 35 200+250']);
+    p.draw([home(8), A, B], { rail: true });
+    expect(p.draw([home(6), B], { rail: true })).toEqual(['A 1>0 1>0.6 0+210', 'B 35 200+250']);
     p.over();
-    expect(p.draw([inbox(8), A, B], { rail: true })).toEqual(['B -35 0+220', 'A 0>1 0.6>1 200+160']);
+    expect(p.draw([home(8), A, B], { rail: true })).toEqual(['B -35 0+220', 'A 0>1 0.6>1 200+160']);
   });
 
   it('stands still when it is first drawn, however often that is put right as the page loads', () => {
     const p = made();
     // (Before the inbox was read there is no more than its own entry.)
-    expect(p.draw([inbox(0)])).toEqual([]);
-    expect(p.draw([inbox(8), A, B, C], { known: false })).toEqual([]);
+    expect(p.draw([home(0)])).toEqual([]);
+    expect(p.draw([home(8), A, B, C], { known: false })).toEqual([]);
     // The user's own settings come in: one bundle is pinned, one is no bundle.
-    expect(p.draw([inbox(8), label('C', { pinned: true }), A])).toEqual([]);
-    expect(p.list()).toBe('inbox - C - A');
+    expect(p.draw([home(8), label('C', { pinned: true }), A])).toEqual([]);
+    expect(p.list()).toBe('home - C - A');
     p.panel.stop();
   });
 
   it('moves for nothing but other bundles or another order: not when it folds, not for another count, another bundle on screen or another theme', () => {
     const p = made();
-    expect(p.draw([inbox(8), A, B, C])).toEqual([]);
-    expect(p.draw([inbox(9), label('A', { total: 7, unread: 3 }), label('B', { total: 0, done: true }), C], { on: labelView('B'), focused: true, dark: true })).toEqual([]);
-    expect(p.draw([inbox(8), A, B, C], { rail: true })).toEqual([]);
-    expect(p.draw([inbox(8), B, C], { rail: false })).toEqual([]);
-    expect(p.list()).toBe('inbox B C');
+    expect(p.draw([home(8), A, B, C])).toEqual([]);
+    expect(p.draw([home(9), label('A', { total: 7, unread: 3 }), label('B', { total: 0, done: true }), C], { on: labelView('B'), focused: true, dark: true })).toEqual([]);
+    expect(p.draw([home(8), A, B, C], { rail: true })).toEqual([]);
+    expect(p.draw([home(8), B, C], { rail: false })).toEqual([]);
+    expect(p.list()).toBe('home - B C');
     // The last bundle leaves an empty inbox behind, and the next one comes into it.
-    expect(p.draw([inbox(0)])).toEqual(['B 0.6>0 0 0>14px 0 0+210', 'C 0.6>0 0 0>14px 0 0+210']);
+    expect(p.draw([home(0)])).toEqual(['B 0.6>0 0 0>14px 0 0+210', 'C 0.6>0 0 0>14px 0 0+210']);
     p.over();
-    expect(p.draw([inbox(0)])).toEqual([]);
-    expect(p.draw([inbox(4), B, C])).toEqual(['B 0>1 200+160', 'C 0>1 200+160']);
+    expect(p.draw([home(0)])).toEqual([]);
+    expect(p.draw([home(4), B, C])).toEqual(['B 0>1 200+160', 'C 0>1 200+160']);
   });
 
   it('moves nothing where the system asks for less motion, or while the panel is not on show: what is gone is gone at once', () => {
@@ -191,19 +191,19 @@ describe('the panel of bundles', () => {
       const p = made();
       if (why === 'less motion') p.win.happyDOM.settings.device.prefersReducedMotion = 'reduce';
       else p.on.show = false;
-      p.draw([inbox(8), A, B, C]);
-      expect(p.draw([inbox(6), A, C]), why).toEqual([]);
-      expect(p.list(), why).toBe('inbox A C');
-      expect(p.draw([inbox(8), C, A, B]), why).toEqual([]);
+      p.draw([home(8), A, B, C]);
+      expect(p.draw([home(6), A, C]), why).toEqual([]);
+      expect(p.list(), why).toBe('home - A C');
+      expect(p.draw([home(8), C, A, B]), why).toEqual([]);
     }
   });
 
   it('leaves nothing behind when it folds or is taken away while a bundle is leaving', () => {
     const p = made();
-    p.draw([inbox(8), A, B]);
-    p.draw([inbox(6), A]);
-    expect(p.list()).toBe('(B) inbox A');
-    p.draw([inbox(6), A], { rail: true });
-    expect(p.list()).toBe('inbox A');
+    p.draw([home(8), A, B]);
+    p.draw([home(6), A]);
+    expect(p.list()).toBe('(B) home - A');
+    p.draw([home(6), A], { rail: true });
+    expect(p.list()).toBe('home - A');
   });
 });

@@ -9,7 +9,8 @@
  *
  * It speaks the same Port as the engine. Times are those measured on real
  * Gmail (2026-12): a list loads in 0.5-1.3s, a further page of the inbox in
- * 1-1.7s, an email opens by its id in 0.15-0.7s. After an action the row
+ * 1-1.7s, a search in 1.2-2.3s (its first page is all that is read of it),
+ * an email opens by its id in 0.15-0.7s. After an action the row
  * leaves the inbox's list in 0.05-0.3s and Gmail's notice with Undo comes
  * in 0.1-0.4s (live 2026-12-23); both have been seen to take a second or
  * more in other lists, and a row has been seen to stay.
@@ -42,9 +43,10 @@
  * by itself before the further ones, as the engine does.
  */
 import { inView, type Grouping } from '../core/bundles';
+import { isSearch, testOf, wordOf, type Test } from '../core/home';
 import { applyOp, inverse, isNoop } from '../core/ops';
 import type { Port, PortEvent } from '../core/port';
-import { BY_ID, byId, INBOX, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
+import { BY_ID, byId, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import type { Sched } from './sched';
 import type { Truth } from './truth';
 
@@ -82,17 +84,31 @@ interface Drawn {
   at: number;
 }
 
-/** The changes Gmail's reader has a button for, so the only ones that can be made to a conversation found by its id. (A star, and "Mark as read", are on its row alone.) */
-const inReader = (op: Op) => op.type !== 'star' && !(op.type === 'read' && op.on);
+/** Gmail marks an email it has up as read by itself: that is all "Mark as read" takes for a conversation found by its id, and nothing is pressed. */
+const byItself = (op: Op): boolean => op.type === 'read' && op.on;
+/** The changes Gmail's reader has a way for over the email that is being read. (Not that one, which has it already. And "Move to Inbox" is there only for one that was found by its id.) */
+const inReader = (op: Op): boolean => op.type !== 'inbox' && !byItself(op);
 
 /** How long the port waits for Gmail's notice before it reports 'silent'. */
 const PATIENCE = 2500;
+/** And before it says that Gmail is slow over it. */
+const SLOW = 400;
 /** How long Gmail offers Undo for its last action. */
 const UNDO_FOR = 5000;
 /** How long the engine waits before it makes a read that came out incomplete again: twice as long each further time in a row. */
 const RETRY = 5000;
 /** How many reads in a row come out incomplete at most. */
 const MAX_CUTS = 3;
+/** How many rows a search shows at a time, where the inbox is all on one page. */
+const FOUND = 50;
+
+/** The words of a search a row does not answer, and Gmail does: who wrote the mail, and what it says. */
+const byText = (term: string): Test | null => {
+  const w = wordOf(term);
+  const has = (f: Facts, text: string): boolean => [f.subject, ...f.senders].some((s) => s.toLowerCase().includes(text));
+  if (!w) return (f) => has(f, term.toLowerCase());
+  return /^from$/.test(w.op) ? (f) => f.senders.some((s) => s.toLowerCase().includes(w.value)) : null;
+};
 
 export class FakeGmail implements Port, Truth {
   /** The mailbox itself: the truth the tests compare the screen with. */
@@ -130,7 +146,7 @@ export class FakeGmail implements Port, Truth {
   /** Conversations put at the top of Gmail's order (new mail, a new reply): the turn at which each was, last. */
   private topped = new Map<ThreadId, number>();
   private tops = 0;
-  /** The last look by id came to nothing: it was for this one. */
+  /** The last look by id came to nothing, or the last search: it was for this one. */
   private missed: ListKey | null = null;
   /** How many reads of the inbox in a row came out incomplete. */
   private cuts = 0;
@@ -138,6 +154,10 @@ export class FakeGmail implements Port, Truth {
   private retry = 0;
   /** The wait is over: the core is told as soon as Gmail's list is on show and no request is with Gmail. */
   private redo = false;
+  /** Changes that could not be made in the reader: the row in the list is next (the engine's habit). */
+  private inRow = new Set<number>();
+  /** A read is with Gmail: this ends it before it is done. */
+  private cutShort: (() => void) | null = null;
 
   /**
    * `pageSize`: how many rows of the inbox Gmail shows at a time (100 at
@@ -153,9 +173,9 @@ export class FakeGmail implements Port, Truth {
 
   // ---- the port ----
 
-  near(ids: readonly ThreadId[]): boolean {
-    // The reader takes the list's place: while it is up, only its own email is at hand.
-    return ids.every((id) => (this.opened === null ? this.drawn(id) : id === this.opened));
+  near(ids: readonly ThreadId[], op?: Op): boolean {
+    // The reader takes the list's place: while it is up, only its own email is at hand, for what can be done there.
+    return ids.every((id) => (this.opened === null ? this.drawn(id) : id === this.opened && (!op || inReader(op))));
   }
 
   kept(ids: readonly ThreadId[]): ThreadId[] {
@@ -164,23 +184,26 @@ export class FakeGmail implements Port, Truth {
 
   act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number): void {
     this.begin();
-    const byRow = this.near(ids) || this.kept(ids).length === ids.length;
+    const near = () => this.near(ids, op) && !(this.opened !== null && this.inRow.has(cmd));
+    const byRow = near() || this.kept(ids).length === ids.length;
     if (!byRow && ids.length > 1) throw new Error('several conversations were to be found by their ids at once');
-    const way = this.near(ids) ? 0 : byRow ? this.between(100, 400) : this.between(500, 1300);
+    const way = near() ? 0 : byRow ? this.between(100, 400) : this.between(500, 1300);
     this.sched.after(Math.max(0, this.heard - this.sched.now) + this.between(60, 250) + way, () => {
       this.free();
-      if (!byRow && !inReader(op)) return this.emit({ type: 'refused', cmd });
-      if (!this.near(ids)) {
-        // An email nobody is reading any more is left for it.
+      if (!near()) {
+        // An email nobody is reading any more is left for it. (Also the very email it is about, where only its row has a way.)
         if (this.opened !== null) this.leave(false);
-        if (this.kept(ids).length !== ids.length) this.peek(ids[0]!, stamp, false);
+        if (this.kept(ids).length !== ids.length) {
+          this.peek(ids[0]!, stamp, false, byItself(op));
+          if (byItself(op)) return this.readThere(cmd, op, ids[0]!);
+        }
       }
       this.tell(cmd, op, ids, !byRow);
     });
   }
 
-  /** Gmail opens the conversation behind our list: that shows where it is and which labels it has. And Gmail marks it as read: at once, or never. */
-  private peek(id: ThreadId, stamp: number, asked: boolean): void {
+  /** Gmail opens the conversation behind our list: that shows where it is and which labels it has. And Gmail marks it as read: at once, or never. `stays`: it stays up until Gmail has. */
+  private peek(id: ThreadId, stamp: number, asked: boolean, stays = false): void {
     const f = this.box.get(id);
     const known = !!f && this.knownUnread(id);
     if (f) {
@@ -190,25 +213,45 @@ export class FakeGmail implements Port, Truth {
     }
     this.emit({ type: 'rows', list: byId([id]), stamp, rows: this.query(byId([id])), complete: false, asked });
     if (!f?.unread) return;
-    if (this.chance(this.habits.staysUnread)) return this.unshown(id);
+    if (!stays && this.chance(this.habits.staysUnread)) return this.unshown(id);
     this.box.set(id, { ...f, unread: false });
     if (known) this.quietly.add(id);
     else this.self(id, { type: 'read', on: true });
+  }
+
+  /** "Mark as read" was asked for, and Gmail has the conversation up behind our list: it is read by that. Gmail has no notice for it, and so no Undo. */
+  private readThere(cmd: number, op: Op, id: ThreadId): void {
+    if (!this.box.has(id) || this.chance(this.habits.refused)) return this.emit({ type: 'refused', cmd });
+    this.quietly.delete(id);
+    this.did.push({ cmd, op, ids: [id] });
+    this.last = null;
+    this.emit({ type: 'told', cmd });
+    this.emit({ type: 'acked', cmd, undo: false });
   }
 
   /** `byId`: the conversation was opened behind our list for it. */
   private tell(cmd: number, op: Op, ids: readonly ThreadId[], byId: boolean): void {
     // Deleted for good it is not found any more. A row whose conversation left the inbox somewhere else does not always take a press.
     const missing = ids.some((id) => !this.box.has(id) || (!byId && op.type !== 'inbox' && !this.box.get(id)!.inbox && this.chance(0.5)));
-    if (missing || this.chance(this.habits.refused)) return this.emit({ type: 'refused', cmd });
+    if (missing || this.chance(this.habits.refused)) {
+      // A star in the reader is a matter of a key and a click that may do nothing: its row in the list has a way of its own.
+      if (missing || byId || op.type !== 'star' || this.opened === null) return this.emit({ type: 'refused', cmd });
+      this.inRow.add(cmd);
+      return this.emit({ type: 'refused', cmd, row: true });
+    }
     if (ids.some((id) => isNoop(op, this.box.get(id)!)) && this.chance(this.habits.noButton)) return this.emit({ type: 'refused', cmd });
     if (this.chance(this.habits.lost)) {
       this.emit({ type: 'told', cmd });
       this.heard = this.sched.now + PATIENCE;
-      this.sched.after(PATIENCE, () => this.emit({ type: 'silent', cmd }));
-      return;
+      return this.answer(PATIENCE, { type: 'silent', cmd });
     }
     this.change(cmd, op, ids, byId);
+  }
+
+  /** What comes of a change Gmail was just told of is heard in `ms`. Where that takes long, whoever waits for it hears that first. */
+  private answer(ms: number, ev: Extract<PortEvent, { type: 'acked' | 'silent' }>): void {
+    if (ms > SLOW) this.sched.after(SLOW, () => this.emit({ type: 'slow', cmd: ev.cmd }));
+    this.sched.after(ms, () => this.emit(ev));
   }
 
   undo(cmd: number, of: number): void {
@@ -227,34 +270,89 @@ export class FakeGmail implements Port, Truth {
 
   read(list: ListKey, stamp: number): void {
     this.begin();
+    if (isSearch(list)) return this.search(list, stamp);
     if (list !== INBOX) return this.lookAt(list, stamp);
     this.retry++;
     // The inbox is gone through page by page.
     const further = this.pages() - 1;
-    this.sched.after(this.between(300, 1300) + (further > 0 ? further * this.between(100, 900) : 0), () => {
-      this.free();
+    const from = this.sched.now;
+    const first = this.between(300, 1300);
+    const each = further > 0 ? this.between(100, 900) : 0;
+    const whole = (): void => {
       // Whatever was to be read again, this read does.
       this.redo = false;
       if (this.cuts < MAX_CUTS && this.chance(this.habits.cutRead)) return this.cut(stamp);
       this.cuts = 0;
       this.load(stamp);
+    };
+    this.reading(first + further * each, whole, () => {
+      const since = this.sched.now - from - first;
+      if (since >= 0) return this.load(stamp, 1 + (each ? Math.floor(since / each) : 0));
+      // Its first page is not in yet. Gmail may be back on its list by now, or not.
+      if (this.opened !== null && this.rand() < 0.5) this.leave(false);
+      this.emit({ type: 'rows', list: INBOX, stamp, rows: [], complete: false, asked: true });
     });
+  }
+
+  /** A read is with Gmail, and done in `ms`. Hurried, it is over in a moment, and `part` says what there is by then. */
+  private reading(ms: number, whole: () => void, part: () => void): void {
+    let over = false;
+    const end = (say: () => void) => (): void => {
+      if (over) return;
+      over = true;
+      this.cutShort = null;
+      this.free();
+      say();
+    };
+    this.sched.after(ms, end(whole));
+    this.cutShort = () => {
+      this.cutShort = null;
+      this.sched.after(this.between(0, 120), end(part));
+    };
+  }
+
+  /** The user waits for something else: the read that is with Gmail, where there is one, ends with what it has. (It is not made again by itself: whoever asked for it knows that it was cut.) */
+  hurry(): void {
+    this.cutShort?.();
+  }
+
+  /** What a search shows: its first page. */
+  finds(list: ListKey): Facts[] {
+    return this.query(list).slice(0, this.pageSize || FOUND);
+  }
+
+  /** A search is made, and its first page read. Now and then it does not come through (never twice in a row, as with a look by id), and hurried it comes to nothing. */
+  private search(list: ListKey, stamp: number): void {
+    const none = (): void => this.emit({ type: 'rows', list, stamp, rows: [], complete: false, asked: true });
+    const whole = (): void => {
+      if (this.opened !== null) this.leave(false);
+      const lost = this.missed !== list && this.chance(this.habits.refused);
+      this.missed = lost ? list : null;
+      if (lost) return none();
+      const rows = this.finds(list);
+      this.known(rows, false);
+      this.emit({ type: 'rows', list, stamp, rows, complete: rows.length === this.query(list).length, asked: true });
+    };
+    this.reading(this.between(1200, 2300), whole, none);
   }
 
   /** A conversation is looked at by its id: where it is and which labels it has. Now and then it does not come up (never twice in a row, so that every run comes to an end that can be told). */
   private lookAt(list: ListKey, stamp: number): void {
     const ids = list.slice(BY_ID.length).split(',');
     if (ids.length > 1) throw new Error('several conversations were to be looked at at once');
-    this.sched.after(this.between(500, 1300), () => {
-      this.free();
+    const nothing = (): void => this.emit({ type: 'rows', list, stamp, rows: [], complete: false, asked: true });
+    // (The one that is up is looked at right there, and Gmail goes nowhere for it.)
+    if (this.opened === ids[0]) return this.reading(this.between(0, 60), () => this.emit({ type: 'rows', list, stamp, rows: this.query(list), complete: false, asked: true }), nothing);
+    const whole = (): void => {
       if (this.opened !== null) this.leave(false);
       if (this.missed !== list && this.chance(this.habits.refused)) {
         this.missed = list;
-        return this.emit({ type: 'rows', list, stamp, rows: [], complete: false, asked: true });
+        return nothing();
       }
       this.missed = null;
       this.peek(ids[0]!, stamp, true);
-    });
+    };
+    this.reading(this.between(500, 1300), whole, nothing);
   }
 
   open(id: ThreadId): void {
@@ -343,7 +441,12 @@ export class FakeGmail implements Port, Truth {
       // Looked up by itself, a conversation says where it is: in the inbox, in Trash, or neither.
       return this.order.filter((id) => ids.includes(id)).map((id) => ({ ...this.box.get(id)!, trash: !!this.box.get(id)!.trash }));
     }
-    return this.order.map((id) => this.box.get(id)!).filter((f) => inView(list, f, this.grouping));
+    const all = this.order.map((id) => this.box.get(id)!);
+    if (!isSearch(list)) return all.filter((f) => inView(list, f, this.grouping));
+    // Mail in Trash is in no search that does not ask for it.
+    const test = testOf(list.slice(SEARCH.length), byText);
+    if (!test) throw new Error(`the model of Gmail cannot search for ${list}`);
+    return all.filter((f) => !f.trash && test(f));
   }
 
   /**
@@ -504,18 +607,21 @@ export class FakeGmail implements Port, Truth {
     // Now and then no notice comes at all: then there is no Undo to press either.
     const quiet = this.chance(this.habits.noNotice);
     const notice = undo ? this.between(60, 1800) : this.between(20, 200);
-    this.heard = this.sched.now + (quiet && !byId ? PATIENCE : notice);
+    // Gmail leaves an email it has just archived, deleted or marked unread, one that is being read as well as one it
+    // opened by its id: that shows that it took the press. (Of a star that shows by itself there. Of a label, and of
+    // mail that is moved to the inbox, only a notice tells.)
+    const goes = op.type === 'archive' || op.type === 'trash' || (op.type === 'read' && !op.on);
+    const leaves = goes && this.opened !== null && ids.includes(this.opened);
+    const silent = quiet && !leaves && !(byId && (goes || op.type === 'star'));
+    this.heard = this.sched.now + (silent ? PATIENCE : notice);
     // Undo sends the opposite change for the conversations the action named, whether or not it changed them.
     this.last = undo && !quiet ? { cmd, op, ids: [...ids], at: this.sched.now, from: this.sched.now + notice } : null;
     for (const id of changed) if (this.chance(this.habits.keptRow)) this.home?.kept.add(id);
     // 'told' comes before anything that shows what the change did.
     this.emit({ type: 'told', cmd });
-    // Gmail leaves an email it has just archived, deleted or marked unread.
-    const leaves = op.type === 'archive' || op.type === 'trash' || (op.type === 'read' && !op.on);
-    if (leaves && this.opened !== null && ids.includes(this.opened)) this.leave(false);
-    // (Opened by its id, Gmail leaves the conversation by itself once it took the press: that shows it too.)
-    if (quiet && !byId) this.sched.after(PATIENCE, () => this.emit({ type: 'silent', cmd }));
-    else this.sched.after(notice, () => this.emit({ type: 'acked', cmd, undo: undo && !quiet }));
+    if (leaves) this.leave(false);
+    if (silent) this.answer(PATIENCE, { type: 'silent', cmd });
+    else this.answer(notice, { type: 'acked', cmd, undo: undo && !quiet });
     this.sched.after(this.between(50, 1100), () => this.redraw());
   }
 

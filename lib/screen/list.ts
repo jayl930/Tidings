@@ -9,7 +9,9 @@
  *   keys in the panel of bundles no row is marked: the mark is where the
  *   keys are (as in the structure in use).
  * - In a label's bundle the rows do not show that label's own chip: every
- *   row there has it.
+ *   row there has it. On Home, where mail that is in the inbox stands beside
+ *   mail that is not, a row says which it is: Gmail's own chip "Inbox", as
+ *   on the rows of a search.
  * - The row under the mouse shows its buttons in the place of its date, as
  *   Gmail's own rows do. A click on one does what the key for it does, to
  *   that row alone, and so does a click on a star: neither opens the
@@ -17,15 +19,28 @@
  * - When rows leave the bundle on screen, or come back to it, the rows are
  *   shown moving to where they stand (motion.ts says how). Only shown: the
  *   rows are where they belong as soon as they are drawn, and a row that
- *   left is not in our list any more. Anything else that changes our list
+ *   left is not in our list any more. Where the bundle on screen was
+ *   emptied and the screen went on to the next one by itself, that shows as
+ *   a motion of its own (clear.ts). When an email folds the panel, the rows
+ *   take another shape in the same step and glide to their new places with
+ *   the page (lib/engine/glide.ts). Anything else that changes our list
  *   just shows, and ends a motion that is under way.
+ * - In Home the rows stand in cards, as the core cuts them. The cards are
+ *   drawn behind the rows (lib/engine/cards.ts) and move with them.
+ * - A row that is still to come in cannot be seen, so a click where it
+ *   stands is not about it.
  */
 import type { Core } from '../core/core';
-import { labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
+import { HOME, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
-import { hideChip } from '../engine/look';
+import { CardLayer } from '../engine/cards';
+import { FOLD } from '../engine/glide';
+import { hideChip, keepChips } from '../engine/look';
+import { sameCards, spotsOf, type Cards } from '../engine/places';
 import { maySlide, Slides, type Moving } from '../engine/slides';
-import { leftOrBack, Motion, type Clock } from './motion';
+import { inSight, reckon, Turns, type Going } from './clear';
+import { leftOrBack, Motion, shown, type Clock } from './motion';
+import type { Stood } from './stage';
 
 /** Where Gmail's own rows come from: the engine. */
 export interface RowSource {
@@ -54,26 +69,33 @@ export class List {
   /** The row the mouse is on. */
   private under: ThreadId | null = null;
   private unhook: (() => void) | null = null;
-  /** The rows our list was last drawn with, of which bundle, and in which shape. */
+  /** The rows our list was last drawn with, in which cards, of which bundle, and in which shape. */
   private ids: ThreadId[] = [];
+  private cut: Cards = null;
   private key: ViewKey | null = null;
   private narrow = false;
   /** Rows that left a list while it was on screen: one of them in it again is a row that came back, not new mail. */
   private gone = new Set<ThreadId>();
   private motion: Motion;
   private slides: Slides | null = null;
-  /** The rows that are leaving: ours no more, on the page for as long as they show. */
-  private leaving = new Map<ThreadId, HTMLElement>();
+  private cards: CardLayer | null = null;
+  /** The rows that are leaving: ours no more, on the page for as long as they show. `card`: the one the row leaves. */
+  private leaving = new Map<ThreadId, { el: HTMLElement; card?: string }>();
+  private turns: Turns;
+  /** Everything that moved in our list has come to rest. */
+  onRest: (() => void) | null = null;
 
   constructor(
     private core: Core,
     private source: RowSource,
-    clock: Clock,
+    private clock: Clock,
   ) {
+    this.turns = new Turns(core, clock);
     this.motion = new Motion(clock, () => {
       this.slide();
       // The rows that glided out of sight are left undrawn again.
       if (this.frame && this.motion.idle) drawNear(this.frame);
+      if (this.motion.idle) this.onRest?.();
     });
   }
 
@@ -83,8 +105,10 @@ export class List {
     if (body === this.body) return;
     this.unhook?.();
     this.still();
+    this.cards?.stop();
     this.ids = [];
     this.slides = new Slides(frame);
+    this.cards = new CardLayer(frame);
     this.frame = frame;
     this.body = body;
     const rowAt = (e: Event): ThreadId | null => (e.target as Element | null)?.closest?.(`[${ROW}]`)?.getAttribute(ROW) ?? null;
@@ -92,6 +116,8 @@ export class List {
       const at = e.target as Element;
       const id = rowAt(e);
       if (id === null) return;
+      const seen = this.motion.rows.get(id)?.acts.find((a) => a.what === 'seen');
+      if (seen && !shown(seen, this.clock.now())) return;
       const part = partOf(at);
       if (part === 'tick') this.core.pick(id);
       else if (part === 'star') this.change(id, { type: 'star', on: !this.core.facts(id)?.starred });
@@ -111,9 +137,13 @@ export class List {
     };
   }
 
-  /** A star or a button of a row was clicked: the change is made to that row alone. The keys are with the list from here on, as after any click in it. */
+  /**
+   * A star or a button of a row was clicked: the change is made to that row alone. The keys are with the list from here
+   * on, as after any click in it. (Not while the rows are still coming in: the second click of two on a bundle's last
+   * row is not about the row that comes up under it.)
+   */
   private change(id: ThreadId, op: Op | null): void {
-    if (!op || !this.frame) return;
+    if (!op || !this.frame || this.turns.unseen) return;
     if (this.core.view.zone !== 'list') this.core.zone('list');
     this.core.actOn([id], op, isSplit(this.frame.root) ? 'next' : 'list');
   }
@@ -125,6 +155,16 @@ export class List {
     if (was) showButtons(was, false);
     if (is) showButtons(is, true);
     this.under = id;
+  }
+
+  /** Rows that are not in our list any more are still seen leaving it. */
+  get leaves(): boolean {
+    return this.motion.leaving.size > 0;
+  }
+
+  /** The screen went on to another bundle by itself, and its rows have not come in yet. */
+  get unseen(): boolean {
+    return this.turns.unseen;
   }
 
   /** The row of ours for a conversation, when it is on the page. */
@@ -139,11 +179,12 @@ export class List {
       const el = this.entries.get(id)?.el;
       if (el) all.push({ el, acts: m.acts });
     }
-    for (const [id, el] of this.leaving) {
+    for (const [id, { el, card }] of this.leaving) {
       const m = this.motion.leaving.get(id);
-      if (m) all.push({ el, acts: m.acts, top: m.top });
+      if (m) all.push({ el, acts: m.acts, top: m.top, front: card === undefined ? undefined : this.cards?.front(card) });
       else this.leaving.delete(id);
     }
+    if (this.cards) all.push(...this.cards.moving(this.motion.rows, this.motion.leaving));
     this.slides?.show(all);
   }
 
@@ -151,28 +192,54 @@ export class List {
   private still(): void {
     this.motion.stop();
     this.leaving.clear();
+    this.cards?.still();
     this.slides?.stop();
   }
 
-  /** The rows on the page are those of the bundle on screen, in its order, each saying what the core says. */
-  render(): void {
+  /** The cards the rows that are drawn stand in, as the core cuts them. */
+  private cutOf(drawn: ReadonlySet<ThreadId>): Cards {
+    const cards = this.core.groups()?.map(({ id, name, ids }) => ({ id, name, rows: ids.filter((x) => drawn.has(x)).length }));
+    return cards?.filter((c) => c.rows) ?? null;
+  }
+
+  /**
+   * The rows on the page are those of the bundle on screen, in its order,
+   * each saying what the core says. `shape`: how our list stood before the
+   * rows took another shape just now, for them to glide from there.
+   */
+  render(shape: Stood | null = null): void {
     const frame = this.frame;
     const body = this.body;
     if (!frame || !body) return;
     const v = this.core.view;
     const ids = this.core.rows().filter((id) => this.source.row(id) && this.core.facts(id));
     const wanted = new Set(ids);
-    // What this change is: rows leaving the list on screen or coming back to it, which moves, or anything else.
-    const same = ids.length === this.ids.length && ids.every((id, i) => id === this.ids[i]);
-    const there = this.key === v.key && this.narrow === isNarrow(frame);
-    const moves = !same && there && maySlide(body.ownerDocument) ? leftOrBack(this.ids, ids, this.gone) : null;
-    const was = moves && standing(frame);
-    if (moves && was) this.slides?.rest();
+    const cut = this.cutOf(wanted);
+    // What this change is: rows leaving the list on screen or coming back to it, or the screen going to another
+    // bundle by itself, which moves, or anything else.
+    const inPlace = sameCards(this.ids, this.cut, ids, cut);
+    const same = inPlace && ids.length === this.ids.length && ids.every((id, i) => id === this.ids[i]);
+    const flat = this.narrow === isNarrow(frame);
+    const there = this.key === v.key && flat;
+    const turn = this.turns.news(this.key, v.key);
+    const may = !same && ((inPlace && there) || !!turn) && maySlide(body.ownerDocument);
+    // (A bundle's last row comes back as any row does, into a list that had none. All else about a turn is told in clear.ts.)
+    const moves = !may ? null : !turn ? leftOrBack(this.ids, ids, this.gone) : turn.back && !turn.whole ? { out: [], back: ids } : null;
+    const was = may ? standing(frame) : null;
+    // (With a row leaving at that moment it is another list: that ends, and the rest glides.)
+    const from = same && !flat && this.key === v.key && maySlide(body.ownerDocument) ? shape : null;
+    if (from && !this.leaving.size) this.slides?.rest();
+    else if (moves && (was || turn)) this.slides?.rest();
     else if (!same || !there) this.still();
+    if (turn) this.motion.rows.clear();
+    const out = may && turn && !moves && was && flat ? this.turns.out(this.ids, turn) : [];
+    if (was && out.length) this.leave(inSight(out, was), wanted);
     if (this.key === v.key) for (const id of this.ids) if (!wanted.has(id)) this.gone.add(id);
     for (const id of ids) this.gone.delete(id);
-    const before = this.ids;
+    const before = moves && was && !turn ? spotsOf(this.ids, this.cut, was.high) : null;
+    const stoodIn = new Map(moves?.out.map((id) => [id, this.cardOf(id)]));
     this.ids = ids;
+    this.cut = cut;
     this.key = v.key;
     this.narrow = isNarrow(frame);
     // Rows whose conversations left the bundle go first, so that the rest only moves where it has to.
@@ -181,12 +248,13 @@ export class List {
       e.el.remove();
       this.entries.delete(id);
       if (this.under === id) this.under = null;
-      if (!moves || !was) continue;
+      if (!moves?.out.length || !was) continue;
       e.el.removeAttribute(ROW);
-      this.leaving.set(id, e.el);
+      this.leaving.set(id, { el: e.el, card: stoodIn.get(id) });
     }
     hideChip(body.ownerDocument, labelOf(v.key));
     const ticked = new Set(v.picked);
+    const inbox = v.key === HOME;
     const rows: HTMLElement[] = [];
     for (const id of ids) {
       const f = this.core.facts(id)!;
@@ -203,9 +271,9 @@ export class List {
       }
       const cursor = v.zone === 'list' && id === v.cursor;
       const picked = ticked.has(id);
-      const say = `${f.unread}|${f.starred}|${cursor}|${picked}`;
+      const say = `${f.unread}|${f.starred}|${cursor}|${picked}|${inbox && f.inbox}|${f.labels.join('\n')}`;
       if (e.said !== say) {
-        patchRow(e.el, f, { cursor, picked });
+        patchRow(e.el, f, { cursor, picked, inbox });
         e.said = say;
       }
       rows.push(e.el);
@@ -224,20 +292,59 @@ export class List {
     }
     // Whatever else stands in the list is not a row of ours.
     for (const el of here.slice(at)) el.remove();
+    this.cards?.draw(cut, !!before || !!from);
     // How high a row is, once there is one on show to tell: the rows out of sight are then counted, not drawn.
     if (!isSized(frame)) sizeRows(frame);
     // (A list that got shorter may not be scrolled as far any more: read before the cursor's row is seen to.)
-    if (moves && was) this.motion.change({ ...moves, before, after: ids, high: was.high, sight: was.sight, was: was.scroll, scroll: frame.scroller.scrollTop });
+    const stood = was ?? (may && turn ? standing(frame) : null);
+    if (moves && stood && (before || turn)) this.motion.change({ before: before ?? new Map(), after: spotsOf(ids, cut, stood.high), high: stood.high, sight: stood.sight, was: stood.scroll, scroll: frame.scroller.scrollTop });
+    else if (moves && turn) this.still();
+    const now = from && standing(frame);
+    if (now) {
+      this.slides?.reshape(now.high > from.high);
+      this.motion.change({ before: spotsOf(ids, cut, from.high), after: spotsOf(ids, cut, now.high), high: now.high, sight: now.sight, was: from.scroll, scroll: now.scroll, how: FOLD });
+    } else if (from) this.still();
     // The cursor's row is brought into sight when the cursor moved.
     if (v.cursor !== this.cursor) {
       this.cursor = v.cursor;
       const row = v.cursor === null ? undefined : this.entries.get(v.cursor)?.el;
-      if (row) reveal(frame, row);
+      if (row) reveal(frame, row, true);
     }
+    if (stood && turn && !moves) this.comeIn({ out, into: ids, whole: turn.whole, high: stood.high, sight: stood.sight, was: stood.scroll, scroll: frame.scroller.scrollTop });
     // (Also when nothing left or came back: a row in motion may have been drawn anew.)
     this.slide();
     // Other rows may stand in sight now than before: they are drawn in this step, not a frame late.
     drawNear(frame);
+  }
+
+  /** The card a row stands in, as our list was last drawn. */
+  private cardOf(id: ThreadId): string | undefined {
+    let at = this.ids.indexOf(id);
+    return this.cut?.find((c) => (at -= c.rows) < 0)?.id;
+  }
+
+  /** These rows of a bundle that was emptied leave, each looking as it did there. */
+  private leave(out: readonly [ThreadId, number][], wanted: ReadonlySet<ThreadId>): void {
+    if (out.length) this.slides?.hold();
+    for (const [id] of out) {
+      const { el } = this.entries.get(id)!;
+      keepChips(el);
+      el.removeAttribute(ROW);
+      this.leaving.set(id, { el });
+      // (One that is in the next bundle too stands there as another copy.)
+      if (!wanted.has(id)) continue;
+      el.remove();
+      this.entries.delete(id);
+    }
+  }
+
+  /** The rows of the bundle on screen now come in, once those of the one before have left (clear.ts). */
+  private comeIn(how: Going): void {
+    const { rows, leaving, after } = reckon(how);
+    for (const [id, m] of rows) this.motion.rows.set(id, m);
+    for (const [id, l] of leaving) this.motion.leaving.set(id, l);
+    this.motion.wait();
+    if (this.turns.unseen) this.turns.hide(after);
   }
 
   /** Our rows are taken off the page. */
@@ -245,6 +352,9 @@ export class List {
     this.unhook?.();
     this.unhook = null;
     this.still();
+    this.turns.shows();
+    this.cards?.stop();
+    this.cards = null;
     this.slides = null;
     for (const e of this.entries.values()) e.el.remove();
     this.entries.clear();

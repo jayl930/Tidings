@@ -6,8 +6,8 @@
  * TIDINGS_FROM=501 the next 500.
  */
 import { describe, expect, it } from 'vitest';
-import { ALL_HABITS, NO_HABITS, type Habits } from './fakeGmail';
-import { run, type Profile } from './randomRun';
+import { ALL_HABITS, NO_HABITS, type FakeGmail, type Habits } from './fakeGmail';
+import { cleared, run, type Profile } from './randomRun';
 import { rng } from './sched';
 import { mail, world } from './world';
 
@@ -16,8 +16,11 @@ const SEEDS = Number(process.env.TIDINGS_SEEDS ?? 200);
 const FROM = Number(process.env.TIDINGS_FROM ?? 1);
 /** Runs are quick (a few hundredths of a second each), but there are many. */
 const TIMEOUT = 60_000 + SEEDS * 400;
-/** To look at one run: TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm" for a Gmail without habits). */
-const ONE = process.env.TIDINGS_ONE?.split(',');
+/**
+ * To look at one run: TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm" for a Gmail without habits).
+ * Several, each by itself: TIDINGS_ONE="59 60,paged".
+ */
+const ONE = process.env.TIDINGS_ONE?.split(' ').map((s) => s.split(','));
 
 /** How much of the habit of reads that come out incomplete a run has: two in five none of it, one in five all of it. */
 const share = (seed: number): number => [0, 0, 0.2, 0.5, 1][Math.floor(rng(seed * 31 + 7)() * 5)]!;
@@ -26,13 +29,14 @@ const share = (seed: number): number => [0, 0, 0.2, 0.5, 1][Math.floor(rng(seed 
 const model = (habits: Habits): Profile => ({
   acts: true,
   backMs: 0,
-  make: (mails, o) => world(mails, { seed: o.seed, page: o.page, habits: { ...habits, cutRead: habits.cutRead * share(o.seed) }, grouping: o.grouping, before: o.before }),
+  finds: (w, list) => (w.gmail as FakeGmail).finds(list),
+  make: (mails, o) => world(mails, { seed: o.seed, page: o.page, habits: { ...habits, cutRead: habits.cutRead * share(o.seed) }, grouping: o.grouping, goesOn: o.goesOn, before: o.before }),
 });
 const CALM = model(NO_HABITS);
 const HABITS = model(ALL_HABITS);
 
 describe.runIf(ONE)('one run', () => {
-  it(`seed ${ONE}`, () => run(ONE!.includes('calm') ? CALM : HABITS, Number(ONE![0]), ONE!.includes('paged'), 300));
+  for (const one of ONE ?? []) it(`seed ${one}`, () => run(one.includes('calm') ? CALM : HABITS, Number(one[0]), one.includes('paged'), 300));
 });
 
 /** Lets the test runner breathe: a long sweep in one go keeps it from hearing of its own worker. */
@@ -52,6 +56,11 @@ describe.skipIf(ONE)('random keys against the model of Gmail', () => {
       run(HABITS, seed, true, 300);
       await breathe(seed);
     }
+  });
+
+  it('whole bundles were cleared in these runs, and brought back on screen, time and again', () => {
+    expect(cleared.bundles).toBeGreaterThan(SEEDS);
+    expect(cleared.back).toBeGreaterThan(SEEDS / 4);
   });
 
   it('a run comes out the same from the same seed', () => {

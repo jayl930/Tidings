@@ -9,8 +9,9 @@
 //   down the inbox, and back; many steps of the cursor down the list; an email opened beside the list, where
 //   the rows turn narrow, and closed again.
 // node e2e/v2-frames.mjs <extension dir> <the old stand-in page> <out dir>
+import { filmed } from './lib/failing.mjs';
 import { decodePng, linesIn, record } from './lib/frames.mjs';
-import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
+import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -29,6 +30,7 @@ async function open(setup = {}) {
   await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }));
   await page.goto(GMAIL + '#inbox');
+  await toInbox(page);
   await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, N);
   await stageIs(page, 'list');
 }
@@ -47,18 +49,27 @@ const senders = () =>
   });
 /** How many lines of text stand there in a picture of the page. */
 const lines = (png, box) => linesIn(png, box, box.wide);
+/** How many of our rows have their first line of text wholly in sight. */
+const rowsIn = () =>
+  page.evaluate(() => {
+    const scroller = document.querySelector('#tidings-list .tf');
+    const { top } = scroller.getBoundingClientRect();
+    return [...scroller.querySelectorAll('[data-tidings-row] td.yX')].filter((c) => c.getBoundingClientRect().top >= top && c.getBoundingClientRect().bottom <= top + scroller.clientHeight).length;
+  });
 
 const rec = await record(page);
 /**
  * A step is taken, and every frame painted on the way is read: none shows fewer rows of ours than the page
  * did at rest before the step, or does at rest after it (one line less at most: a row cut at an edge). Our
  * list may stand elsewhere after the step than before it (the panel folds beside an email): a frame is read
- * at both places, and the place with more in it counts.
+ * at both places, and the place with more in it counts. `shorter`: the rows are on one line after the step and
+ * were on three before it. They glide together from where they stood: at first as many lines are in sight as
+ * there were rows with their first line in sight.
  */
-async function painted(what, step) {
+async function painted(what, step, shorter = false) {
   await atRest();
   const was = await senders();
-  const before = lines(decodePng(await page.screenshot()), was);
+  const before = shorter ? await rowsIn() : lines(decodePng(await page.screenshot()), was);
   rec.cut();
   await step();
   await atRest();
@@ -68,7 +79,9 @@ async function painted(what, step) {
   const seen = frames.map((f) => Math.max(lines(f, was), lines(f, box)));
   const need = Math.min(before, after) - 1;
   const ok = seen.length > 0 && need > 3 && seen.every((n) => n >= need);
-  check(what, ok ? 'every frame has its rows' : `${before} lines of text before, ${after} after, and in the frames between: ${seen.join(' ') || 'no frame'}`, 'every frame has its rows');
+  const few = seen.flatMap((n, i) => (n < need ? [i] : []));
+  const said = ok ? ['every frame has its rows'] : [`${before} lines of text before, ${after} after, and in the frames between: ${seen.join(' ') || 'no frame'}`];
+  check(what, filmed(said, few.slice(0, 3).map((i) => [`frame ${i}`, frames[i].file])), ['every frame has its rows']);
 }
 
 // ---- the recorder ----
@@ -103,7 +116,7 @@ await painted('on to a bundle whose rows stood far down the inbox: no frame with
   await rowsAre(30);
 });
 await painted('back to the whole inbox: no frame without its rows', async () => {
-  await clickBundle(page, 'inbox');
+  await toInbox(page);
   await rowsAre(N);
 });
 await painted('forty steps down the list: no frame with a row missing', async () => {
@@ -113,7 +126,7 @@ await painted('forty steps down the list: no frame with a row missing', async ()
 await painted('from far down the inbox on to the bundle and back, one right after the other: no frame without rows', async () => {
   await clickBundle(page, 'label:Old');
   await rowsAre(30);
-  await clickBundle(page, 'inbox');
+  await toInbox(page);
   await rowsAre(N);
 });
 
@@ -134,7 +147,7 @@ await painted('on to the next emails: no frame with a row missing', async () => 
 await painted('closed again, the rows back on one line: no frame without them', async () => {
   await press('Escape');
   await stageIs(page, 'list');
-});
+}, true);
 
 await rec.stop();
 report(b.errs);

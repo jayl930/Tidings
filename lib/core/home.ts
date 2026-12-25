@@ -1,0 +1,251 @@
+/**
+ * Home's sections: which there are, and which of them a conversation is in.
+ *
+ * A section is a search of Gmail's, in the words a user would type
+ * ('is:important in:inbox'). Most of those a row answers by itself: its
+ * star, its marker, its labels, whether it is read and in the inbox. So the
+ * core tells what is on Home from what it knows of the mail, and Gmail is
+ * asked with one search for all sections, for what is not in the inbox any
+ * more. A section with a word no row answers (from:, plain words) has no
+ * test: what the search finds for it and no other section takes is "Other".
+ *
+ * The tests are those of the structure in use (lib/home/query.ts), and
+ * home.test.ts runs the two side by side.
+ */
+import { SEARCH, type Facts } from './types';
+
+/** A section as the user set it: a name, and a search. */
+export interface HomeSection {
+  id: string;
+  name: string;
+  query: string;
+}
+
+export const DEFAULT_HOME: readonly HomeSection[] = [
+  { id: 'starred', name: 'Starred', query: 'is:starred' },
+  { id: 'important', name: 'Important', query: 'is:important in:inbox' },
+];
+
+/** Where everything goes that the search found and no section can say is its own. It stands last. */
+export const OTHER = { id: '__other', name: 'Other' };
+
+export type Test = (f: Facts) => boolean;
+
+/** A section with its test. No test: a row cannot tell. */
+export interface Section extends HomeSection {
+  test: Test | null;
+}
+
+/** A search, taken apart. */
+type Tree = { all: Tree[] } | { any: Tree[] } | { not: Tree } | { term: string };
+
+type Token = '(' | '{' | ')' | 'OR' | 'AND' | { not: boolean; term: string };
+
+const BLANK = /\s/;
+const END = /[\s(){}]/;
+
+/** The words of a search. Null: it is not one we understand (a quote that is not closed, a minus before a bracket). */
+function tokens(query: string): Token[] | null {
+  const out: Token[] = [];
+  let i = 0;
+  while (i < query.length) {
+    const c = query[i]!;
+    if (BLANK.test(c)) i++;
+    else if (c === '(' || c === '{') out.push(c), i++;
+    else if (c === ')' || c === '}') out.push(')'), i++;
+    else {
+      const not = c === '-';
+      if (not) i++;
+      let term = '';
+      while (i < query.length && !END.test(query[i]!)) {
+        if (query[i] !== '"') {
+          term += query[i++];
+          continue;
+        }
+        const end = query.indexOf('"', i + 1);
+        if (end < 0) return null;
+        term += query.slice(i, end + 1);
+        i = end + 1;
+      }
+      if (!term) return null;
+      if (!not && (term === 'OR' || term === '|')) out.push('OR');
+      else if (!not && term === 'AND') out.push('AND');
+      else out.push({ not, term });
+    }
+  }
+  return out;
+}
+
+/**
+ * A search as Gmail reads it: words side by side all have to hold, OR
+ * binds tighter than that, and in { } one of them is enough. Null: it is
+ * not one we understand.
+ */
+function treeOf(query: string): Tree | null {
+  const list = tokens(query);
+  if (!list?.length) return null;
+  let i = 0;
+  let clear = true;
+  const lost = (): Tree => {
+    clear = false;
+    return { any: [] };
+  };
+  const together = (one: boolean): Tree => {
+    const parts: Tree[] = [];
+    while (i < list.length && list[i] !== ')') {
+      if (list[i] === 'AND') i++;
+      else parts.push(either());
+    }
+    return one ? { any: parts } : { all: parts };
+  };
+  const either = (): Tree => {
+    const parts = [single()];
+    while (list[i] === 'OR') {
+      i++;
+      parts.push(single());
+    }
+    return parts.length === 1 ? parts[0]! : { any: parts };
+  };
+  const single = (): Tree => {
+    const at = list[i++];
+    if (at === '(' || at === '{') {
+      const inside = together(at === '{');
+      if (list[i] !== ')') return lost();
+      i++;
+      return inside;
+    }
+    if (typeof at !== 'object') return lost();
+    return at.not ? { not: { term: at.term } } : { term: at.term };
+  };
+  const tree = together(false);
+  return clear && i === list.length ? tree : null;
+}
+
+/** A label as Gmail's searches spell it: what is no letter or digit is a hyphen. (The quotes are named by their codes: lib/structure.test.ts takes one in a pattern for the start of a string.) */
+const spelled = (label: string): string =>
+  label
+    .toLowerCase()
+    .replace(/[\s/&()\x22\x27{}[\]<>,;:!?#$%^*+=|\\~\x60@]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+
+/** What a word's row test is about. Null: a word no row answers. */
+export const wordOf = (term: string): { op: string; value: string } | null => {
+  const m = /^([a-z_]+):(.+)$/i.exec(term);
+  return m && { op: m[1]!.toLowerCase(), value: m[2]!.replace(/^\x22(.*)\x22$/, '$1').toLowerCase() };
+};
+
+/** The kinds of star Gmail's has: knows. */
+const STAR = /-star$|-bang$|-guillemet$|-check$|-info$|-question$/;
+
+/** One word of a search as a test. Null: a row cannot tell. */
+function wordTest(term: string): Test | null {
+  const w = wordOf(term);
+  if (!w) return null;
+  const { op, value } = w;
+  switch (`${op}:${value}`) {
+    case 'is:starred':
+    case 'label:starred':
+      return (f) => f.starred;
+    case 'is:unstarred':
+      return (f) => !f.starred;
+    case 'is:important':
+    case 'label:important':
+      return (f) => f.important;
+    case 'is:unread':
+    case 'label:unread':
+      return (f) => f.unread;
+    case 'is:read':
+      return (f) => !f.unread;
+    case 'has:attachment':
+      return (f) => f.attachment;
+    case 'has:userlabels':
+      return (f) => f.labels.length > 0;
+    case 'has:nouserlabels':
+      return (f) => f.labels.length === 0;
+    case 'in:inbox':
+    case 'label:inbox':
+      return (f) => f.inbox;
+    case 'in:anywhere':
+    case 'in:all':
+      return () => true;
+  }
+  // (A row that only says "Starred" has the plain yellow one.)
+  if (op === 'has' && STAR.test(value)) return (f) => f.starred && (f.star ?? 'yellow-star') === value;
+  if (op !== 'label') return null;
+  const want = spelled(value);
+  // (That label alone, not the ones below it.)
+  return (f) => f.labels.some((l) => spelled(l) === want);
+}
+
+function testTree(tree: Tree, more?: (term: string) => Test | null): Test | null {
+  if ('term' in tree) return wordTest(tree.term) ?? more?.(tree.term) ?? null;
+  if ('not' in tree) {
+    const test = testTree(tree.not, more);
+    return test && ((f) => !test(f));
+  }
+  const parts = ('all' in tree ? tree.all : tree.any).map((t) => testTree(t, more));
+  if (parts.includes(null)) return null;
+  const tests = parts as Test[];
+  return 'all' in tree ? (f) => tests.every((t) => t(f)) : (f) => tests.some((t) => t(f));
+}
+
+/**
+ * A search as a test on what a row says. Null when any part of it needs
+ * more than that. `more`: tests for the words a row does not answer, for
+ * whoever knows more of the mail (the model of Gmail).
+ */
+export function testOf(query: string, more?: (term: string) => Test | null): Test | null {
+  const tree = treeOf(query);
+  return tree && testTree(tree, more);
+}
+
+/** Whether the search can find mail that is not in the inbox: false, it never does; true or null, it does or it may. */
+function outside(tree: Tree): boolean | null {
+  if ('term' in tree) {
+    const w = wordOf(tree.term);
+    const word = w ? `${w.op}:${w.value}` : '';
+    return word === 'in:inbox' || word === 'label:inbox' ? false : word === 'in:anywhere' || word === 'in:all' ? true : null;
+  }
+  if ('not' in tree) {
+    const it = outside(tree.not);
+    return it === null ? null : !it;
+  }
+  const all = 'all' in tree;
+  const parts = (all ? tree.all : tree.any).map(outside);
+  // One that never does is enough where all have to hold, and one that always does where any may.
+  if (parts.includes(!all)) return !all;
+  return parts.includes(null) ? null : all;
+}
+
+/** The search Home is without any section of its own: its mail is all in "Other", as in the structure in use. */
+const NONE: HomeSection = { ...OTHER, query: 'is:starred' };
+
+/** The sections with their tests. One without a search is not there. */
+export function planOf(home: readonly HomeSection[]): Section[] {
+  const some = home.filter((s) => s.query.trim());
+  return (some.length ? some : [NONE]).map((s) => ({ ...s, test: testOf(s.query) }));
+}
+
+/** The first section a conversation is in, by its place among them. -1: none can say so. */
+export const sectionOf = (plan: readonly Section[], f: Facts): number => plan.findIndex((s) => s.test?.(f));
+
+/** One search for all sections. */
+export function homeQuery(home: readonly HomeSection[]): string {
+  const all = home.map((s) => s.query.trim()).filter(Boolean);
+  return all.length > 1 ? all.map((q) => `(${q})`).join(' OR ') : (all[0] ?? NONE.query);
+}
+
+/**
+ * Gmail has to be asked what is on Home: a section may hold mail that is
+ * not in the inbox, or a row cannot tell what is in it. Else the inbox
+ * says it all.
+ */
+export const needsSearch = (plan: readonly Section[]): boolean =>
+  plan.some((s) => {
+    const tree = s.test && treeOf(s.query);
+    return !tree || outside(tree) !== false;
+  });
+
+/** A list of Gmail's that is a search. */
+export const isSearch = (list: string): boolean => list.startsWith(SEARCH);

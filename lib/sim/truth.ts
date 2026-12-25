@@ -12,6 +12,8 @@ import type { Facts, ListKey, Op, ThreadId } from '../core/types';
 export interface Truth {
   /** The mailbox itself: what the screen is compared with. */
   readonly box: Map<ThreadId, Facts>;
+  /** Which of Gmail's categories a conversation is in, for those that are in one. Left out: the stand-in has no categories. */
+  readonly category?: ReadonlyMap<ThreadId, string>;
   /** Newest first. */
   readonly order: ThreadId[];
   /** Every change Gmail made for us, in order. */
@@ -43,8 +45,14 @@ export interface Truth {
    * is (in the inbox or not) is as Gmail let know, the rest is not.
    */
   readonly behind: Map<ThreadId, boolean>;
-  /** These conversations are at hand in what Gmail shows right now. */
-  near(ids: readonly ThreadId[]): boolean;
+  /**
+   * Conversations that said how they were before the last change to them
+   * when they were last opened by their ids: whoever looked was told
+   * wrong. Left out: the stand-in never does that.
+   */
+  readonly misled?: Pick<ReadonlySet<ThreadId>, 'has'>;
+  /** These conversations are at hand in what Gmail shows right now, for this change where one is named: not every change has a way of its own in Gmail's reader. */
+  near(ids: readonly ThreadId[], op?: Op): boolean;
   /** Those of these conversations that are rows of the first page of the inbox, as Gmail has it on show or keeps it. */
   kept(ids: readonly ThreadId[]): ThreadId[];
   /** The user leaves the reader with Gmail's own Back button. */

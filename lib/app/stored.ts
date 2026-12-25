@@ -12,6 +12,7 @@
  * (the panel folded, its width, a bundle pinned) is kept there too: item.ts
  * says how, so that nothing else in those values is lost.
  */
+import type { HomeSection } from '../core/home';
 import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
 import { fields, Item, type Change, type Kept } from './item';
 
@@ -25,13 +26,15 @@ export interface Prefs {
   collapsed: boolean;
   /** The panel folds to its rail while an email is read beside the list. */
   autoCollapse: boolean;
+  /** After a bundle is emptied the screen goes on to the next one. */
+  autoAdvance: boolean;
   /** In Gmail's split layout: no empty pane while no email is being read, the list has the whole width. */
   hideEmptyPane: boolean;
   /** The options that turn keys off (the ids in lib/screen/keyTable.ts; one that is not known there turns nothing off). */
   keysOff: readonly string[];
 }
 
-export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse: true, hideEmptyPane: true, keysOff: [] };
+export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse: true, autoAdvance: true, hideEmptyPane: true, keysOff: [] };
 
 /** The panel is never narrower or wider than this, whatever was kept. */
 export const MIN_WIDTH = 208;
@@ -43,6 +46,12 @@ export const settingsKey = (account: string): string => 'sync:settings:' + accou
 
 const strings = (v: unknown, or: readonly string[]): string[] => (Array.isArray(v) && v.every((x) => typeof x === 'string') ? [...(v as string[])] : [...or]);
 const flag = (v: unknown, or: boolean): boolean => (typeof v === 'boolean' ? v : or);
+/** Home's sections: a list of them, each with its id, its name and its search. An empty list is one too. */
+const sections = (v: unknown, or: readonly HomeSection[]): HomeSection[] => {
+  const all = Array.isArray(v) ? v.map(fields) : null;
+  if (!all?.every((s) => [s.id, s.name, s.query].every((x) => typeof x === 'string'))) return [...or];
+  return all.map((s) => ({ id: s.id as string, name: s.name as string, query: s.query as string }));
+};
 
 /** A kept value as settings: whatever it lacks, or has in a shape that is not the settings', is the default. */
 export function asSettings(v: unknown): PanelSettings {
@@ -55,6 +64,8 @@ export function asSettings(v: unknown): PanelSettings {
     countMode: o.countMode === 'unread' ? 'unread' : 'all',
     showNoLabel: flag(o.showNoLabel, d.showNoLabel),
     hideDone: flag(o.hideDone, d.hideDone),
+    home: sections(o.home, d.home),
+    homeLayout: o.homeLayout === 'list' ? 'list' : 'sections',
   };
 }
 
@@ -66,6 +77,7 @@ export function asPrefs(v: unknown): Prefs {
     width: Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, width)),
     collapsed: flag(o.collapsed, d.collapsed),
     autoCollapse: flag(o.autoCollapse, d.autoCollapse),
+    autoAdvance: flag(o.autoAdvance, d.autoAdvance),
     hideEmptyPane: flag(o.hideEmptyPane, d.hideEmptyPane),
     keysOff: strings(o.keysOff, d.keysOff),
   };

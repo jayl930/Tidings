@@ -14,7 +14,7 @@ import { labelView, NO_LABEL } from './types';
 /** What the panel in use shows of a bundle, in the new one's words. */
 const asInfo = (b: Bundle): BundleInfo => ({
   key: b.key,
-  kind: b.kind as 'label' | 'nolabel',
+  kind: b.kind,
   ...(b.label === undefined ? {} : { label: b.label }),
   name: b.name,
   ...(b.parent === undefined ? {} : { parent: b.parent }),
@@ -84,6 +84,7 @@ describe('the bundles of the panel', () => {
     const some = (p: number) => labels.filter(() => rand() < p);
     for (let round = 0; round < 300; round++) {
       const s: PanelSettings = {
+        ...DEFAULT_PANEL,
         hidden: rand() < 0.3 ? some(0.2) : [],
         nested: rand() < 0.5 ? 'parent' : 'leaf',
         pinned: rand() < 0.6 ? some(0.3) : [],

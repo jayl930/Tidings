@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mergeOrder } from './order';
+import { rng } from '../sim/sched';
+import { fitOrder, mergeOrder } from './order';
 
 describe('mergeOrder', () => {
   it('takes the first list as it comes', () => {
@@ -35,5 +36,52 @@ describe('mergeOrder', () => {
 
   it('counts a conversation once when a list names it twice', () => {
     expect(mergeOrder(['a'], ['b', 'b', 'a'])).toEqual(['b', 'a']);
+  });
+});
+
+describe('fitOrder', () => {
+  /** The inbox holds the small letters. */
+  const fit = (known: string, seen: string) => fitOrder([...known], [...seen], (id) => id === id.toLowerCase()).join('');
+
+  it('moves nothing the inbox holds, whatever order the search has it in', () => {
+    expect(fit('abcd', 'dba')).toBe('abcd');
+    expect(mergeOrder([...'abcd'], [...'dba']).join('')).not.toBe('abcd');
+  });
+
+  it('puts what is new just before the next one the inbox holds, or after the one before it when none follows', () => {
+    expect(fit('abcd', 'aXYd')).toBe('abcXYd');
+    expect(fit('abcd', 'Xa')).toBe('Xabcd');
+    expect(fit('abcd', 'bXY')).toBe('abXYcd');
+    expect(fit('ab', 'XY')).toBe('abXY');
+    // Mail in the inbox that was not read yet is new too.
+    expect(fit('abd', 'ac')).toBe('acbd');
+  });
+
+  it('leaves mail that left the inbox at its old place while that agrees with the search, and moves it when it does not', () => {
+    // X was archived between a and b: the search, with a and d in it, says nothing else.
+    expect(fit('aXbcd', 'aXd')).toBe('aXbcd');
+    // A reply came in for it since: it stands above a now.
+    expect(fit('aXbcd', 'Xad')).toBe('Xabcd');
+    // Two of them change places.
+    expect(fit('aXYb', 'aYXb')).toBe('aYXb');
+    expect(fit('aXbY', 'YX')).toBe('abYX');
+  });
+
+  it('for any order: the inbox stands as it stood, nothing is lost or doubled, and what the search found agrees with it wherever the inbox does', () => {
+    const rand = rng(4);
+    const all = [...'abcdefghPQRSTUVW'];
+    const small = (id: string) => id === id.toLowerCase();
+    for (let round = 0; round < 3000; round++) {
+      // Gmail's own order, and the one we know: the inbox as Gmail has it, the rest anywhere.
+      const truth = all.map((id) => [rand(), id] as const).sort((x, y) => x[0] - y[0]).map(([, id]) => id);
+      const known = truth.filter((id) => small(id) && rand() < 0.9);
+      for (const id of truth) if (!small(id) && rand() < 0.5) known.splice(Math.floor(rand() * (known.length + 1)), 0, id);
+      const seen = truth.filter(() => rand() < 0.5);
+      const out = fitOrder(known, seen, small);
+      const was = known.filter(small);
+      expect(out.filter((id) => small(id) && was.includes(id))).toEqual(was);
+      expect(out.slice().sort()).toEqual([...new Set([...known, ...seen])].sort());
+      expect(out.filter((id) => seen.includes(id))).toEqual(seen);
+    }
   });
 });

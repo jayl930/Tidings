@@ -63,7 +63,17 @@ export type ListKey = ViewKey;
 export const BY_ID = 'id:';
 export const byId = (ids: readonly ThreadId[]): ListKey => BY_ID + ids.join(',');
 
+/**
+ * What a search of Gmail's finds, by the words a user would type: the one
+ * list that is no part of the inbox. Home asks for it, for mail that is not
+ * in the inbox any more and still belongs there (it has a star).
+ */
+export const SEARCH = 'search:';
+export const searchOf = (query: string): ListKey => SEARCH + query;
+
 export const INBOX: ListKey = 'inbox';
+/** The screen a tab starts on: mail that needs doing, in the sections the user set (home.ts). No list of Gmail's. */
+export const HOME: ViewKey = 'home';
 export const NO_LABEL: ViewKey = 'nolabel';
 export const labelView = (label: string): ViewKey => 'label:' + label;
 /** The label a screen is the bundle of. None for a screen that is not one label's. */

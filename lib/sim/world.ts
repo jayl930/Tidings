@@ -41,6 +41,10 @@ export interface World {
   runner: Runner;
   /** Every request made of Gmail, in order. */
   calls: Call[];
+  /** How often a read that was with Gmail was hurried. */
+  hurried: number;
+  /** The user sets something about the bundles or about Home. */
+  set(change: Partial<PanelSettings>): void;
 }
 
 export interface WorldOptions {
@@ -50,6 +54,8 @@ export interface WorldOptions {
   page?: number;
   /** What is a bundle, and anything else the user set about the bundles. */
   grouping?: Grouping & Partial<PanelSettings>;
+  /** After a bundle is emptied the screen goes on to the next one. It does when left out. */
+  goesOn?: boolean;
   /** Runs before each request reaches Gmail: where a test checks the rules at the door. */
   before?: (call: Call, w: World) => void;
 }
@@ -64,25 +70,36 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
   }
-  const settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
-  const core = new Core(() => settings);
+  let settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
+  const core = new Core(
+    () => settings,
+    () => o.goesOn ?? true,
+  );
   const calls: Call[] = [];
   const note = (call: Call) => {
     o.before?.(call, w);
     calls.push(call);
   };
   const port: Port = {
-    near: (ids) => gmail.near(ids),
+    near: (ids, op) => gmail.near(ids, op),
     kept: (ids) => gmail.kept(ids),
     act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), gmail.act(cmd, op, ids, stamp)),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), gmail.undo(cmd, of)),
     read: (list, stamp) => (note({ type: 'read', list }), gmail.read(list, stamp)),
+    hurry: () => {
+      w.hurried++;
+      gmail.hurry();
+    },
     open: (id) => (note({ type: 'open', id }), gmail.open(id)),
     close: () => (note({ type: 'close' }), gmail.close()),
   };
   const runner = new Runner(core, port);
   gmail.emit = (ev) => runner.handle(ev);
-  const w: World = { sched, gmail, core, runner, calls };
+  const set = (change: Partial<PanelSettings>): void => {
+    settings = { ...settings, ...change };
+    core.regroup();
+  };
+  const w: World = { sched, gmail, core, runner, calls, hurried: 0, set };
   return w;
 }
 

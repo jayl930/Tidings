@@ -41,7 +41,10 @@
  * - read: Gmail's column alone, with the email.
  * - read-split: our list at the split layout's share, Gmail's column beside it
  *   (how the email is laid out in it then: reader.ts).
- * - native: Gmail's column alone, whatever it shows.
+ * - native: Gmail's column alone, whatever it shows. An empty inbox is
+ *   Gmail's own list like that, with nothing of ours in front of it. So
+ *   Gmail's card stands empty for as long as what is in it was opened by us
+ *   (BEHIND, away.ts) and not by the user.
  *
  * The panel of bundles has a word of its own on the root element (PANEL):
  * wide, or folded to its rail. It stands at the left of whatever the stage
@@ -50,7 +53,9 @@
  * measured live 2026-12-24: 264px wide, the rail 64px). With it there,
  * nothing after it has a left margin: our list and Gmail's column start
  * where the panel ends. Folded or given another width by the user, it glides
- * there (GLIDE: the time and the curve of the structure in use).
+ * there (GLIDE: the time and the curve of the structure in use). Folded by an
+ * email it has its width at once, and what stands beside it is shown gliding
+ * over (glide.ts).
  *
  * Our list's element holds, from the top: the place of the header of the
  * bundle on screen, a band as high as Gmail's toolbar is in the structure
@@ -62,6 +67,9 @@ import { mainView, refreshButton } from './dom';
 /** The attribute on the page's root element that says what is on show. */
 export const STAGE = 'data-tidings-stage';
 export type Stage = 'boot' | 'list' | 'list-split' | 'read' | 'read-split' | 'native';
+
+/** The attribute on the page's root element that is there while what Gmail has on show is ours and not the user's: it was sent there behind our list (away.ts). */
+export const BEHIND = 'data-tidings-behind';
 
 /** The attribute on the page's root element that says Gmail is in a dark theme ("dark"). Absent: a light one. */
 export const THEME = 'data-tidings-theme';
@@ -102,6 +110,7 @@ export const stageCss = (): string => `
 html[${STAGE}="boot"] ${COLUMN} { visibility: hidden; animation: tidings-boot 0s linear 6s forwards; }
 ${each(['boot', 'native', 'read'], COLUMN).replace(/html\[/g, `html:not([${PANEL}])[`)} { margin-left: 16px; }
 ${each(['list', 'list-split'], COLUMN)} { flex: 0 0 0px !important; width: 0 !important; min-width: 0 !important; max-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
+html[${BEHIND}][${STAGE}="native"] ${COLUMN} > div.nH > * { visibility: hidden !important; }
 html[${STAGE}="read-split"] ${COLUMN} { flex: var(--tidings-pane-grow, 60) 0 0px !important; min-width: 344px !important; margin-left: 0 !important; }
 html[${STAGE}="read-split"] ${COLUMN} > div.nH { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
 #${PANEL_ID}, #${HOST_ID}, #${DIVIDE_ID}, #${PANE_ID} { display: none; box-sizing: border-box; min-width: 0; align-self: stretch; contain: size; margin: 0 0 16px 0; overflow: hidden; }
@@ -151,6 +160,9 @@ export function setPanel(doc: Document, mode: PanelMode | null): void {
 export const setGlide = (doc: Document, on: boolean): void => void doc.documentElement.toggleAttribute(GLIDE, on);
 
 export const panelOf = (doc: Document): PanelMode | null => doc.documentElement.getAttribute(PANEL) as PanelMode | null;
+
+/** What Gmail has on show is ours, or it is the user's (again). */
+export const setBehind = (doc: Document, on: boolean): void => void doc.documentElement.toggleAttribute(BEHIND, on);
 
 /** Gmail is in a dark theme, or in a light one: what we draw on its page takes its colours for it. */
 export function setDark(doc: Document, dark: boolean): void {
@@ -216,6 +228,30 @@ export function mount(doc: Document): Places | null {
   return places;
 }
 
+/** Everything that stands right of the panel in Gmail's row, on show or not: our list, the divider, the empty pane, Gmail's column. None while ours are not there. */
+export function besidePanel(doc: Document): HTMLElement[] {
+  const places = made.get(doc);
+  const column = gmailColumn(doc);
+  return places && column ? [...inRow(places).slice(1), column] : [];
+}
+
+/** How far right of its place all of that shows at this moment, px, while it glides there (glide.ts). */
+function asideOf(doc: Document): number {
+  const column = gmailColumn(doc);
+  const at = column && /^matrix\((.*)\)$/.exec(doc.defaultView?.getComputedStyle(column).transform ?? '');
+  return at ? parseFloat(at[1]!.split(',')[4]!) || 0 : 0;
+}
+
+/**
+ * Our elements are out of Gmail's row, as they are, until `mount` puts them
+ * back: for as long as another app of Gmail's has its column (otherApp.ts).
+ * With none of ours before it that has the margin Gmail gives it.
+ */
+export function leaveRow(doc: Document): void {
+  const places = made.get(doc);
+  for (const el of places ? inRow(places) : []) el.remove();
+}
+
 /**
  * Where the middle of Gmail's Refresh button would stand in our band: as
  * far from the left as in Gmail's own toolbar, which starts where our band
@@ -232,14 +268,14 @@ export function refreshSpot(view: HTMLElement): { x: number; y: number } | null 
 
 /** Our elements and our style sheet are taken off the page: Gmail as it is without us. */
 export function unmount(doc: Document): void {
-  const places = made.get(doc);
-  for (const el of places ? inRow(places) : []) el.remove();
+  leaveRow(doc);
   made.delete(doc);
   doc.getElementById(STYLE_ID)?.remove();
   setStage(doc, null);
   setPanel(doc, null);
   setGlide(doc, false);
   setDark(doc, false);
+  setBehind(doc, false);
 }
 
 /**
@@ -282,10 +318,11 @@ export function splitOf(view: HTMLElement): { list: number; pane: number } | nul
 
 /**
  * The middle of the page, for what is laid over it (the label picker): our
- * list with what stands beside it, from the top of its first row; with no
- * list of ours on show, what Gmail has there, from under its toolbar.
- * `left`, `top` and `width` in the window, px. None where nothing of that
- * has a box.
+ * list with what stands beside it, from the top of our toolbar over it, which
+ * is where Gmail's own part begins too; with no list of ours on show, what
+ * Gmail has there, from under its toolbar.
+ * `left`, `top` and `width` in the window, px: where it stands, not where it
+ * shows while it glides there. None where nothing of that has a box.
  */
 export function middleOf(doc: Document): { left: number; top: number; width: number } | null {
   const box = (el: Element | null | undefined): DOMRect | null => {
@@ -294,11 +331,12 @@ export function middleOf(doc: Document): { left: number; top: number; width: num
   };
   const stage = stageOf(doc);
   const places = made.get(doc);
+  const aside = asideOf(doc);
   if (stage !== 'list' && stage !== 'list-split' && stage !== 'read-split') {
     const r = box(mainView(doc)) ?? box(gmailColumn(doc));
-    return r && { left: r.left, top: r.top, width: r.width };
+    return r && { left: r.left - aside, top: r.top, width: r.width };
   }
   const list = box(places?.host);
   const last = stage === 'read-split' ? box(gmailColumn(doc)) : stage === 'list-split' ? box(places?.pane) : list;
-  return list && { left: list.left, top: box(places?.band)?.bottom ?? list.top, width: (last ?? list).right - list.left };
+  return list && { left: list.left - aside, top: list.top, width: (last ?? list).right - list.left };
 }

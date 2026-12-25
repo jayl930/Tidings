@@ -1,0 +1,102 @@
+/**
+ * The caret stays where the user is typing while Gmail is somewhere behind
+ * our list (away.ts). Gmail gives the browser's focus to what it opens, and
+ * does so with no regard to where it is: a letter typed in its search box,
+ * in a message being written or in our own picker would then go nowhere, or
+ * be one of Gmail's keys.
+ *
+ * So a focus that goes from a field someone types in into Gmail's views goes
+ * straight back, in the same event, with whatever was selected there: no key
+ * comes in between. Not where the user's own hand is behind it: a click, or
+ * a key that takes the user out of a field (Tab, Enter, Esc). Such a move is
+ * made in the very step that the click or the key is, so that is what tells
+ * (`byHand`). What the engine itself presses is nobody's hand.
+ *
+ * A field that is left for nothing at all (Gmail takes the focus off it
+ * before it gives it to something else) counts as left once that step is
+ * over.
+ *
+ * For a step of its own the engine lends the focus to Gmail (an Escape in the
+ * filter box of its label menu, press.ts): that is no place anyone types in,
+ * and is not followed. (It was: Gmail opened something in that very moment,
+ * the focus went "back" into Gmail's hidden filter box, and the next l with it.)
+ *
+ * Gmail does not hear of a focus that goes straight back: neither that the
+ * field lost it nor that it has it again. As its search box gets the focus
+ * its suggestions may open, and nobody came into it. (Both or neither: one
+ * who hears only the first of the two takes the field for left.)
+ *
+ * What Gmail had opened can become the user's own: the email is asked for,
+ * and stays on show. Then what Gmail gave the focus to has it, as with any
+ * email that is opened: the arrow keys scroll it.
+ */
+import { gmailColumn } from './column';
+import type { Env } from './env';
+import { focused, isLent, isOurs, keepFocus } from './press';
+
+/** Someone types in it. */
+const isField = (el: HTMLElement | null): boolean => !!el && (el.matches('input, textarea') || el.isContentEditable);
+
+/** The keys that take the user out of a field. */
+const LEAVES = new Set(['Tab', 'Enter', 'Escape']);
+
+/** From now on, until the call it returns. `own`: what Gmail has opened meanwhile is the user's by now, and gets the focus. */
+export function holdCaret(env: Env): (own?: boolean) => void {
+  const { doc } = env;
+  const win = doc.defaultView;
+  if (!win) return () => {};
+  /** What has the focus, and the call that puts it back there as it was. */
+  let at = focused(doc);
+  let back = keepFocus(doc);
+  let byHand = false;
+  let putting = false;
+  /** Gives the focus to what Gmail gave it to last, by itself, whether or not it was left there. */
+  let given: (() => void) | null = null;
+  /** Gmail did not hear that the field lost the focus, for it goes back there in this step. */
+  let unheard = false;
+  const note = (): void => {
+    at = focused(doc);
+    back = keepFocus(doc);
+  };
+  const hand = (e: Event): void => {
+    if (isOurs(e) || (e.type === 'keydown' && !LEAVES.has((e as KeyboardEvent).key))) return;
+    byHand = true;
+    env.after(0, () => (byHand = false));
+  };
+  /** A focus that goes there goes straight back. */
+  const goesBack = (to: EventTarget | null): boolean => !byHand && isField(at) && at!.isConnected && !!gmailColumn(doc)?.contains(to as Node | null);
+  const hush = (e: Event): void => {
+    if (putting && unheard) e.stopImmediatePropagation();
+  };
+  const into = (e: Event): void => {
+    if (putting) return hush(e);
+    if (isLent()) return;
+    if (!byHand && gmailColumn(doc)?.contains(e.target as Node)) given = keepFocus(doc);
+    if (goesBack(e.target)) {
+      putting = true;
+      back();
+      putting = false;
+    }
+    unheard = false;
+    note();
+  };
+  const out = (e: Event): void => {
+    if (putting || isLent()) return;
+    const to = (e as FocusEvent).relatedTarget;
+    if (!to) return void env.after(0, () => focused(doc) !== at && note());
+    unheard = goesBack(to);
+    if (unheard) e.stopImmediatePropagation();
+  };
+  // (What is selected in a text written in the page itself is gone with the focus: it is kept as it was last.)
+  const text = (): void => {
+    if (!putting && at?.isContentEditable && focused(doc) === at) note();
+  };
+  const heard: Record<string, (e: Event) => void> = { pointerdown: hand, mousedown: hand, mouseup: hand, click: hand, keydown: hand, blur: out, focusout: out, focus: hush, focusin: into, input: text };
+  for (const [type, fn] of Object.entries(heard)) win.addEventListener(type, fn, true);
+  doc.addEventListener('selectionchange', text);
+  return (own) => {
+    for (const [type, fn] of Object.entries(heard)) win.removeEventListener(type, fn, true);
+    doc.removeEventListener('selectionchange', text);
+    if (own) given?.();
+  };
+}
