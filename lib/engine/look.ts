@@ -25,7 +25,10 @@
  *
  * The colours follow Gmail's theme by the word for it on the page's root
  * element (column.ts, THEME), set when our list's frame is made.
+ *
+ * What is different where the rows stand in cards (Home) is in cards.ts.
  */
+import { cardsCss } from './cards';
 import { HOST_ID, THEME } from './column';
 import { NEAR, ROW_INNER, SIZED } from './copy';
 
@@ -69,7 +72,7 @@ ${L} tr.zA:has(.brd) .bog::after {
   content: ""; display: inline-block; width: 13px; height: 13px; margin-left: 6px; vertical-align: -2px;
   background: currentColor; opacity: 0.55; -webkit-mask: ${CLIP} center / contain no-repeat; mask: ${CLIP} center / contain no-repeat;
 }
-`;
+${cardsCss()}`;
 
 /** Our style sheet for the rows is on the page (once). */
 export function installLook(doc: Document): void {

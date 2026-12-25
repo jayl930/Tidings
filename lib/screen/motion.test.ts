@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ThreadId } from '../core/types';
+import { spotsOf, type Cards } from '../engine/places';
 import { Sched } from '../sim/sched';
 import { ASIDE, leftOrBack, MOST, Motion, NO_FRAME_MS, shown, type Act, type Clock } from './motion';
 
@@ -14,13 +15,21 @@ const ids = (...ns: number[]): ThreadId[] => ns.map(t);
 const box = (n: number): ThreadId[] => Array.from({ length: n }, (_, i) => t(n - i));
 const FRAME = 16;
 
-/** A list of ours with its rows counted, no page behind it: `frames` off, nothing is ever painted. */
-function list(rows: ThreadId[], o: { high?: number; sight?: number; scroll?: number; frames?: boolean } = {}) {
+/** The rows in cards: the first has those down to number `from[0]`, the next those down to `from[1]`, and so on. A card without a row is none. */
+const cut = (...from: number[]) => (rows: ThreadId[]): Cards =>
+  from
+    .map((low, i) => ({ id: String(i + 1), name: '', rows: rows.filter((id) => Number(id.slice(9)) >= low && Number(id.slice(9)) < (from[i - 1] ?? Infinity)).length }))
+    .filter((c) => c.rows);
+
+/** A list of ours with its rows counted, no page behind it: `frames` off, nothing is ever painted. `cards`: how its rows are cut into cards. */
+function list(rows: ThreadId[], o: { high?: number; sight?: number; scroll?: number; frames?: boolean; cards?: (rows: ThreadId[]) => Cards } = {}) {
   const sched = new Sched();
   const high = o.high ?? 40;
   const sight = o.sight ?? 400;
   let scroll = o.scroll ?? 0;
   let ends = 0;
+  const spots = (ids: ThreadId[]) => spotsOf(ids, o.cards?.(ids) ?? null, high);
+  const long = (ids: ThreadId[]): number => ids.length * high + (o.cards?.(ids)?.length ?? 0) * 68;
   const after = (ms: number, fn: () => void): (() => void) => {
     let on = true;
     sched.after(ms, () => on && fn());
@@ -41,15 +50,14 @@ function list(rows: ThreadId[], o: { high?: number; sight?: number; scroll?: num
     to(next: ThreadId[]): void {
       const was = scroll;
       const before = rows;
-      const moves = leftOrBack(before, next, new Set(next.filter((id) => !before.includes(id))))!;
-      scroll = Math.max(0, Math.min(scroll, next.length * high - sight));
+      scroll = Math.max(0, Math.min(scroll, long(next) - sight));
       rows = next;
-      motion.change({ ...moves, before, after: next, high, sight, was, scroll });
+      motion.change({ before: spots(before), after: spots(next), high, sight, was, scroll });
     },
     /** How far down the part in sight a row of the list shows now. */
     at(n: number): number {
       const a = find(motion.rows.get(t(n))?.acts, 'down');
-      return rows.indexOf(t(n)) * high - scroll + (a ? shown(a, sched.now) : 0);
+      return spots(rows).get(t(n))!.at - scroll + (a ? shown(a, sched.now) : 0);
     },
     /** Where a row that is leaving shows: down, aside, and how much of it. */
     gone(n: number): number[] | null {
@@ -62,11 +70,18 @@ function list(rows: ThreadId[], o: { high?: number; sight?: number; scroll?: num
     shows(n: number): number[] {
       const acts = motion.rows.get(t(n))?.acts;
       const v = (what: Act['what'], none: number): number => (find(acts, what) ? shown(find(acts, what)!, sched.now) : none);
-      return [rows.indexOf(t(n)) * high - scroll + v('down', 0), v('aside', 0), v('seen', 1)];
+      return [spots(rows).get(t(n))!.at - scroll + v('down', 0), v('aside', 0), v('seen', 1)];
     },
     /** What a row does, as [what, from, to, how long, after how long]. */
     acts: (n: number) => (motion.rows.get(t(n)) ?? motion.leaving.get(t(n)))?.acts.map((a) => [a.what, a.from, a.to, a.ms, a.delay, a.curve]),
     moving: (): number[] => [...motion.rows.keys()].map((id) => Number(id.replace('thread-f:', ''))),
+    /** What a part of a card does, by its name among the rows. */
+    part: (name: string) => (motion.rows.get(name) ?? motion.leaving.get(name))?.acts,
+    /** Where a part of a card that is in our list shows now, down the part in sight. */
+    edge(name: string): number {
+      const a = find(motion.rows.get(name)?.acts, 'down');
+      return spots(rows).get(name)!.at - scroll + (a ? shown(a, sched.now) : 0);
+    },
   };
 }
 
@@ -344,5 +359,95 @@ describe('a second change in the middle of a motion, at any moment', () => {
     expect(aside).toBeLessThan(ASIDE);
     expect(seen).toBeGreaterThan(0);
     expect(seen).toBeLessThan(1);
+  });
+});
+
+describe('rows in cards', () => {
+  /** Three cards: 9 8 7, then 6 5, then 4 3 2 1. Their upper edges stand at 0, 188 and 336, their rows from 44, 232 and 380 on. */
+  const three = { cards: cut(7, 5, 1), sight: 800 };
+  const what = (acts: Act[] | undefined) => acts?.map((a) => [a.what, a.from, a.to, a.ms, a.delay]);
+
+  it('a row out of the middle of a card: what is below it closes up, in the cards below too, and the lower edge of its card with it', () => {
+    const l = list(box(9), three);
+    l.to(ids(9, 7, 6, 5, 4, 3, 2, 1));
+    expect(l.gone(8)).toEqual([84, 0, 1]);
+    const up = [['down', 40, 0, 200, 50]];
+    for (const name of ['foot:1', 'head:2', 'foot:2', 'head:3', 'foot:3']) expect(what(l.part(name)), name).toEqual(up);
+    for (const n of [7, 6, 5, 4, 3, 2, 1]) expect(l.acts(n)?.map((a) => a.slice(0, 5)), String(n)).toEqual(up);
+    // The heading over it and the row above it stay where they are.
+    expect([l.part('head:1'), l.acts(9)]).toEqual([undefined, undefined]);
+    // A card below goes as one: its heading and its lower edge are one and the same glide.
+    expect(l.part('head:2')![0]).toBe(l.part('foot:2')![0]);
+  });
+
+  it('the first row of a card leaves alone: the heading stays, and the next row comes up under it', () => {
+    const l = list(box(9), three);
+    l.to(ids(9, 8, 7, 5, 4, 3, 2, 1));
+    expect([l.part('head:2'), l.gone(6), l.at(5)]).toEqual([undefined, [232, 0, 1], 272]);
+    expect(what(l.part('foot:2'))).toEqual([['down', 40, 0, 200, 50]]);
+  });
+
+  it('the last row of a card takes it along, heading and all, and the cards below close up over the room of both', () => {
+    const l = list(ids(9, 8, 6, 4, 3), { ...three });
+    l.to(ids(9, 8, 4, 3));
+    const leaves = [['seen', 1, 0, 160, 0], ['aside', 0, ASIDE, 240, 0]];
+    for (const name of ['head:2', 'foot:2', t(6)]) expect(what(l.part(name)), name).toEqual(leaves);
+    // It stands where it stood: 8 and 9 in a card of 132 above it, 16 between them.
+    expect([l.motion.leaving.get('head:2')!.top, l.gone(6)![0]]).toEqual([148, 192]);
+    for (const name of ['head:3', 'foot:3', t(4), t(3)]) expect(what(l.part(name)), name).toEqual([['down', 108, 0, 200, 50]]);
+    expect(l.part('foot:1')).toBeUndefined();
+    l.sched.drain();
+    expect(l.motion.idle).toBe(true);
+  });
+
+  it('a row back makes room the same way, with its card when that was gone', () => {
+    const l = list(ids(9, 8, 4, 3), { ...three });
+    l.to(ids(9, 8, 6, 4, 3));
+    const comes = [['seen', 0, 1, 240, 60], ['aside', ASIDE, 0, 240, 60]];
+    for (const name of ['head:2', 'foot:2', t(6)]) expect(what(l.part(name)), name).toEqual(comes);
+    for (const name of ['head:3', 'foot:3', t(4)]) expect(what(l.part(name)), name).toEqual([['down', -108, 0, 200, 0]]);
+    l.sched.drain();
+    // One more in that card: its heading stays, its lower edge goes down for it.
+    l.to(ids(9, 8, 6, 5, 4, 3));
+    expect([l.part('head:2'), what(l.part('foot:2')), what(l.part('head:3'))]).toEqual([undefined, [['down', -40, 0, 200, 0]], [['down', -40, 0, 200, 0]]]);
+  });
+
+  it('a card that comes back while it is still leaving turns round where it shows, as its row does', () => {
+    const l = list(ids(9, 6, 3), { ...three });
+    l.to(ids(9, 3));
+    l.sched.advance(FRAME + 80);
+    l.to(ids(9, 6, 3));
+    const [card, row] = [what(l.part('head:2')), what(l.part(t(6)))];
+    expect(card).toEqual(row);
+    expect(card!.map((a) => a.slice(2))).toEqual([[1, 240, 0], [0, 240, 0]]);
+    expect([Number(card![0]![1]) > 0, Number(card![0]![1]) < 0.5]).toEqual([true, true]);
+    expect(l.motion.leaving.size).toBe(0);
+  });
+
+  it('at any moment every row stands in its card, 44px under the upper edge and 8px over the lower one, also when a second row leaves meanwhile', () => {
+    for (let gap = 0; gap <= 320; gap += 20) {
+      const l = list(box(9), three);
+      l.to(ids(9, 7, 6, 5, 4, 3, 2, 1));
+      l.sched.advance(gap);
+      l.to(ids(9, 7, 6, 5, 4, 2, 1));
+      for (let ms = 0; ms < 500; ms += 8) {
+        const all = [l.at(9) - l.edge('head:1'), l.at(6) - l.edge('head:2'), l.at(4) - l.edge('head:3'), l.edge('foot:1') - l.at(7), l.edge('foot:2') - l.at(5), l.edge('foot:3') - l.at(1)];
+        all.forEach((v, i) => expect(v, `${gap}ms, ${ms}ms after, ${i}`).toBeCloseTo(i < 3 ? 44 : 48, 6));
+        l.sched.advance(8);
+      }
+      expect(l.motion.idle).toBe(true);
+    }
+  });
+
+  it('a card takes part when any of it is in sight, one that is not does not', () => {
+    // A hundred rows in the first card, and scrolled into the middle of it: neither of its edges is anywhere near.
+    const l = list(box(120), { cards: cut(20, 10, 1), scroll: 2000 });
+    l.to(box(120).filter((id) => id !== t(71)));
+    expect([...l.motion.rows.keys()].filter((id) => !id.startsWith('thread'))).toEqual([]);
+    // Scrolled to the end, where nothing can come up any more: what is above comes down, and the heading far above with it.
+    const k = list(box(120), { cards: cut(20, 10, 1), scroll: 120 * 40 + 3 * 68 - 400 });
+    k.to(box(120).filter((id) => id !== t(3)));
+    expect(what(k.part('head:3'))).toEqual([['down', -40, 0, 200, 50]]);
+    expect([k.part('foot:3'), k.part('head:1')]).toEqual([undefined, undefined]);
   });
 });

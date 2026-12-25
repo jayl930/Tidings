@@ -52,7 +52,7 @@ export interface Going {
   scroll: number;
 }
 
-/** The rows of a list in sight, at least in part, each with how far down there it stands, px. */
+/** The rows of a list in sight, at least in part, each with how far down there it stands, px. (A plain list: the screen never goes to Home or away from it by itself, and only Home has its rows in cards.) */
 export function inSight(ids: readonly ThreadId[], at: { high: number; sight: number; scroll: number }): [ThreadId, number][] {
   return ids.map((id, i): [ThreadId, number] => [id, i * at.high - at.scroll]).filter(([, y]) => y > -at.high && y < at.sight);
 }

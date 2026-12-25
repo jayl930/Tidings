@@ -14,6 +14,7 @@ import type { Facts, Op } from '../core/types';
 import { bare } from './bare';
 import { fitChips } from './chips';
 import { buttonAt, inboxName, starOf, type ButtonAct } from './dom';
+import { FIRST, HEAD, rowTops, type Cards } from './places';
 
 /** What our screen marks on a row, apart from what the conversation is. */
 export interface Marks {
@@ -32,6 +33,8 @@ export interface Frame {
   body: HTMLElement;
   /** The element whose class makes the rows narrow ones, on three lines. None when Gmail's list has no such element. */
   narrower: HTMLElement | null;
+  /** The cards its rows stand in (cards.ts). Null: one plain list. */
+  cards: Cards;
 }
 
 /**
@@ -94,7 +97,7 @@ export function copyFrame(view: HTMLElement): Frame | null {
   last!.append(grid);
   // (Whether Gmail's own list was narrow at the moment of the copy says nothing about ours.)
   narrower?.classList.remove(NARROW);
-  return { root: root!, scroller: scroller ?? root!, body, narrower };
+  return { root: root!, scroller: scroller ?? root!, body, narrower, cards: null };
 }
 
 /** The rows of our list are drawn narrow, on three lines. */
@@ -128,8 +131,9 @@ export function narrowFrame(frame: Frame, on: boolean): void {
 
 /** On the frame of our list once the height of its rows is known. */
 export const SIZED = 'tidings-sized';
-/** How high a row of our list is inside its padding and border. */
+/** How high a row of our list is inside its padding and border, and how high it is with them. */
 export const ROW_INNER = '--tidings-row-inner';
+export const ROW_HIGH = '--tidings-row-high';
 /** On a row of our list that is drawn whatever the browser makes of where it stands. */
 export const NEAR = 'data-tidings-near';
 /** On a row of our list that is gliding to its place (slides.ts): it shows somewhere else than it stands. */
@@ -166,6 +170,7 @@ export function sizeRows(frame: Frame): void {
   // A row left undrawn is as high as it is told its content is, plus its own padding and border.
   const inner = high - px(s.paddingTop) - px(s.paddingBottom) - px(s.borderTopWidth) - px(s.borderBottomWidth);
   root.style.setProperty(ROW_INNER, `${inner}px`);
+  root.style.setProperty(ROW_HIGH, `${high}px`);
   root.classList.add(SIZED);
 }
 
@@ -173,10 +178,10 @@ export function sizeRows(frame: Frame): void {
  * The rows of our list that stand in sight, and a few above and below
  * them, are drawn: said on each of them, and taken back from the others,
  * which the browser then draws or not by where they stand. Told by
- * counting, the rows being as high as each other: nothing is asked of a
- * row but the first. Called whenever our rows or the place of our list
- * changed by our doing. A row that is gliding is drawn as well, wherever it
- * stands: it may be in sight on its way out of it.
+ * counting (places.ts): nothing is asked of a row but the first. Called
+ * whenever our rows or the place of our list changed by our doing. A row
+ * that is gliding is drawn as well, wherever it stands: it may be in sight
+ * on its way out of it.
  */
 export function drawNear(frame: Frame): void {
   if (!isSized(frame)) return;
@@ -185,11 +190,13 @@ export function drawNear(frame: Frame): void {
   const first = rows[0]?.getBoundingClientRect();
   // Our list is not on show, or has no row: nothing stands in sight.
   if (!first || !(first.height > 0) || !(sight > 0)) return;
-  const above = frame.scroller.getBoundingClientRect().top - first.top + glideOf(rows[0]!);
-  // The first row that is in sight at least in part, and the last one.
-  const from = Math.floor(above / first.height) - AROUND;
-  const to = Math.ceil((above + sight) / first.height) - 1 + AROUND;
-  for (let i = 0; i < rows.length; i++) rows[i]!.toggleAttribute(NEAR, (i >= from && i <= to) || rows[i]!.hasAttribute(GLIDES));
+  const tops = rowTops(frame.cards, rows.length, first.height);
+  // How far down our list the part in sight begins.
+  const above = frame.scroller.getBoundingClientRect().top - first.top + glideOf(rows[0]!) + tops[0]!;
+  // As many rows end above the part in sight, and as many begin above its end.
+  const from = tops.filter((top) => top + first.height <= above).length - AROUND;
+  const to = tops.filter((top) => top < above + sight).length + AROUND;
+  for (let i = 0; i < rows.length; i++) rows[i]!.toggleAttribute(NEAR, (i >= from && i < to) || rows[i]!.hasAttribute(GLIDES));
 }
 
 /** How far down from where it stands a row of ours shows at this moment, px: a row that is gliding. */
@@ -217,13 +224,19 @@ export function placeOf(frame: Frame, row: HTMLElement): number {
  * scrollIntoView: that scrolls whatever can be scrolled around the row,
  * Gmail's page included, seen live 2026-12-24.) The rows that stand in
  * sight then are drawn at once.
+ *
+ * The first row of a card comes with the heading above it: when the user
+ * goes to it (`heading`), and when it has to be brought into sight anyway.
+ * (A row that is in sight and only has to stay where it stands does not
+ * move for its heading.)
  */
-export function reveal(frame: Frame, row: HTMLElement): void {
+export function reveal(frame: Frame, row: HTMLElement, heading = false): void {
   const box = frame.scroller.getBoundingClientRect();
   const now = row.getBoundingClientRect();
   const glide = glideOf(row);
   const at = { top: now.top - glide, bottom: now.bottom - glide };
   const bottom = box.top + frame.scroller.clientHeight;
+  if (row.hasAttribute(FIRST) && (heading || at.top < box.top || at.bottom > bottom)) at.top -= HEAD;
   if (at.top < box.top) frame.scroller.scrollTop -= box.top - at.top;
   else if (at.bottom > bottom) frame.scroller.scrollTop += Math.min(at.bottom - bottom, at.top - box.top);
   drawNear(frame);

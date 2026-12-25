@@ -8,8 +8,9 @@ import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, FRESHEN_EVERY_MS, FRESHEN_GAP_MS } fro
 import { PREFS_KEY, settingsKey } from '../app/stored';
 import type { Command, Facts, ThreadId } from '../core/types';
 import { DIVIDE_ID, GLIDE, GLIDE_MS, HOST_ID, PANE_ID, PANEL, PANEL_ID, STAGE, THEME } from '../engine/column';
-import { GLIDES, NEAR, ROW_INNER, SIZED } from '../engine/copy';
+import { GLIDES, NEAR, ROW_HIGH, ROW_INNER, SIZED } from '../engine/copy';
 import { chipCss, lookCss } from '../engine/look';
+import { FIRST } from '../engine/places';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
@@ -71,6 +72,29 @@ const near = (w: AppWorld): string => {
 /** How the rows out of sight are counted: by how high a row is (what is in it), or not at all, every row being drawn. */
 const counted = (w: AppWorld): string => host(w).querySelector<HTMLElement>(`.${SIZED}`)?.style.getPropertyValue(ROW_INNER) ?? 'every row drawn';
 
+/**
+ * The whole inbox stands in cards from now on, as Home will: the first has the conversations down to number `low[0]`,
+ * the next those down to `low[1]`, and so on. (The core does not cut anything yet.) The list is told so with the
+ * next change there is, or, by `cut`, at once.
+ */
+function cutNext(w: AppWorld, ...low: number[]): void {
+  const core = w.app.core;
+  core.groups = (key = core.view.key) =>
+    key === 'inbox'
+      ? low.map((n, i) => ({ id: `s${i + 1}`, name: `Section ${i + 1}`, ids: core.rows(key).filter((id) => Number(num(id)) >= n && Number(num(id)) < (low[i - 1] ?? Infinity)) }))
+      : null;
+}
+function cut(w: AppWorld, ...low: number[]): void {
+  cutNext(w, ...low);
+  w.app.core.regroup();
+}
+/** The cards of our list that show, top to bottom, each by its heading. A leaving one in brackets. */
+const cards = (w: AppWorld): string =>
+  [...host(w).querySelectorAll<HTMLElement>('.tidings-card')]
+    .filter((c) => c.style.display !== 'none')
+    .map((c) => [...c.querySelectorAll('[role="heading"] > *')].map((x) => x.textContent).join(': '))
+    .join(', ');
+
 /** How high the part of our list in sight is, in a scene that gives the page a layout. */
 const SIGHT = 400;
 /**
@@ -79,7 +103,8 @@ const SIGHT = 400;
  * SIGHT high, a row of ours is 40 high on one line and 80 when narrow, the
  * list cannot be scrolled past its end, and nothing has a box or can be
  * scrolled while our list is not on show: then the browser keeps where
- * the list was scrolled to (all as tried in Chromium, 2026-12-24).
+ * the list was scrolled to (all as tried in Chromium, 2026-12-24). The
+ * first row of a card has the room above it that the style sheet gives it.
  */
 function layout(w: AppWorld): { at(n: number): number | null; scrolled(): number } {
   const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
@@ -87,7 +112,10 @@ function layout(w: AppWorld): { at(n: number): number | null; scrolled(): number
   const scroller = (): HTMLElement | null => host(w)?.querySelector<HTMLElement>('.tf') ?? null;
   const high = (): number => (narrow(w) ? 80 : 40);
   const kept = new WeakMap<Element, number>();
-  const within = (v: number): number => Math.max(0, Math.min(v, ours(w).length * high() - SIGHT));
+  const room = (r: HTMLElement): number => ({ top: 44, next: 68 })[r.getAttribute(FIRST) ?? ''] ?? 0;
+  /** How far down our list a row of it stands. The one after the last: how long the list is. */
+  const down = (i: number): number => ours(w).slice(0, i + 1).reduce((sum, r) => sum + room(r), 0) + i * high() + (i === ours(w).length && ours(w).some(room) ? 24 : 0);
+  const within = (v: number): number => Math.max(0, Math.min(v, down(ours(w).length) - SIGHT));
   Object.defineProperty(proto, 'scrollTop', {
     configurable: true,
     get(this: HTMLElement) {
@@ -108,7 +136,7 @@ function layout(w: AppWorld): { at(n: number): number | null; scrolled(): number
     if (!onShow()) return box(0, 0);
     if (this === scroller()) return box(100, SIGHT);
     if (!this.hasAttribute(ROW)) return box(0, 0);
-    return box(100 + ours(w).indexOf(this) * high() - scroller()!.scrollTop, high());
+    return box(100 + down(ours(w).indexOf(this)) - scroller()!.scrollTop, high());
   };
   return {
     /** How far down in the part of our list in sight the row of a conversation stands. Null: our list is not on show. */
@@ -3542,6 +3570,8 @@ describe('the motion of our list', () => {
     what: string;
     startTime: number | null;
     on: boolean;
+    /** What it left is out of sight once it is over, until it is taken away. */
+    stays: boolean;
   }
   /** Our list on a page with a layout and a browser that can animate: what it is asked for is kept. */
   function moving(mails: readonly Facts[], o: AppWorldOptions = {}, start: (w: AppWorld) => void = () => {}) {
@@ -3552,7 +3582,7 @@ describe('the motion of our list', () => {
     const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
     const text = (k: Keyframe): string => String(k.transform ?? k.translate ?? k.opacity);
     proto.animate = function (this: HTMLElement, frames: Keyframe[], how: KeyframeAnimationOptions): Animation {
-      const run = { el: this, what: `${text(frames[0]!)} > ${text(frames[1]!)} in ${how.duration} after ${how.delay}`, startTime: null, on: true, cancel: () => void (run.on = false) };
+      const run = { el: this, what: `${text(frames[0]!)} > ${text(frames[1]!)} in ${how.duration} after ${how.delay}`, startTime: null, on: true, stays: how.fill === 'both', cancel: () => void (run.on = false) };
       runs.push(run);
       return run as unknown as Animation;
     } as typeof proto.animate;
@@ -4047,6 +4077,106 @@ describe('the motion of our list', () => {
       s.w.dispose();
     });
   });
+
+  describe('in cards', () => {
+    /** A part of a card of ours, by its name: the card itself, or its box. */
+    const card = (w: AppWorld, name: string, part = ''): HTMLElement => {
+      const el = [...host(w).querySelectorAll<HTMLElement>('.tidings-card')].find((c) => c.textContent!.startsWith(name))!;
+      return part ? el.querySelector<HTMLElement>(part)! : el;
+    };
+    const UP = 'translateY(40px) > translateY(0px) in 200 after 50';
+
+    it('d on a row in the middle of a card: the rows below glide up in every card, the cards below with them, and its own closes over it', () => {
+      const s = moving(box(12), {}, (w) => cut(w, 9, 6, 1));
+      key(s.w, 'j');
+      key(s.w, 'd');
+      expect([shown(s.w), cards(s.w), cursorAt(s.w)]).toEqual(['12 10 9 8 7 6 5 4 3 2 1', 'Section 1: 3, Section 2: 3, Section 3: 5', '10']);
+      expect(s.leaving()[0]!.closest('table')!.style.top).toBe('84px');
+      for (const n of [10, 9, 8, 6, 5]) expect(s.does(n), String(n)).toEqual([UP]);
+      // The first card stays, and its lower edge comes up by itself. The ones below go as a whole.
+      expect([s.of(card(s.w, 'Section 1')), s.of(card(s.w, 'Section 1', '.tidings-card-box'))]).toEqual([[], [UP]]);
+      expect([s.of(card(s.w, 'Section 2')), s.of(card(s.w, 'Section 2', '.tidings-card-box'))]).toEqual([[UP], []]);
+      s.w.sched.advance(400);
+      expect(s.left()).toEqual([]);
+      s.w.dispose();
+    });
+
+    it('the last row of a card takes it along; z has both back, and the rows below make room for both', () => {
+      const s = moving(box(8), {}, (w) => cut(w, 6, 5, 1));
+      for (let i = 0; i < 3; i++) key(s.w, 'j');
+      const middle = card(s.w, 'Section 2');
+      key(s.w, 'd');
+      expect([shown(s.w), cursorAt(s.w)]).toEqual(['8 7 6 4 3 2 1', '4']);
+      // The one that leaves is still there, behind the others, and goes as its row does.
+      expect(cards(s.w)).toBe('Section 2: 1, Section 1: 3, Section 3: 4');
+      expect([s.of(middle), middle.style.top]).toEqual([s.of(s.leaving()[0]!), '188px']);
+      expect(s.of(middle)).toEqual(['1 > 0 in 160 after 0', '0px 0 > 32px 0 in 240 after 0']);
+      expect(s.runs.filter((r) => r.on && r.stays).map((r) => r.el)).toEqual([s.leaving()[0], s.leaving()[0], middle, middle]);
+      expect(s.leaving()[0]!.hasAttribute(FIRST)).toBe(false);
+      // A row, a heading, 8px under the row and 16px between the cards.
+      const far = 'translateY(108px) > translateY(0px) in 200 after 50';
+      expect([s.does(4), s.of(card(s.w, 'Section 3'))]).toEqual([[far], [far]]);
+      s.w.sched.advance(400);
+      expect([s.left(), cards(s.w)]).toEqual([[], 'Section 1: 3, Section 3: 4']);
+      s.w.sched.advance(3000);
+      key(s.w, 'z');
+      expect([shown(s.w), cursorAt(s.w), cards(s.w)]).toEqual(['8 7 6 5 4 3 2 1', '5', 'Section 1: 3, Section 2: 1, Section 3: 4']);
+      const comes = ['0 > 1 in 240 after 60', '32px 0 > 0px 0 in 240 after 60'];
+      expect([s.does(5), s.of(card(s.w, 'Section 2'))]).toEqual([comes, comes]);
+      expect(s.does(4)).toEqual(['translateY(-108px) > translateY(0px) in 200 after 0']);
+      s.w.sched.advance(400);
+      expect([s.left(), near(s.w)]).toEqual([[], '8 to 1']);
+      s.w.dispose();
+    });
+
+    it('d, d and z at any moment: every card is there once, with its rows, and nothing is left behind', () => {
+      for (let gap = 0; gap <= 320; gap += 40) {
+        const s = moving(box(6), {}, (w) => cut(w, 6, 5, 1));
+        key(s.w, 'd');
+        s.w.sched.advance(gap);
+        key(s.w, 'd');
+        s.w.sched.advance(gap / 2);
+        key(s.w, 'z');
+        expect([shown(s.w), cursorAt(s.w)], `${gap}ms`).toEqual(['5 4 3 2 1', '5']);
+        s.w.sched.advance(500);
+        expect([s.left(), cards(s.w), s.g.at(5), s.g.at(4)], `${gap}ms`).toEqual([[], 'Section 2: 1, Section 3: 4', 44, 152]);
+        s.w.dispose();
+      }
+    });
+
+    it('a row that is cut into another card just shows there, and so does everything else', () => {
+      const s = moving(box(8), {}, (w) => cut(w, 6, 1));
+      const n = s.runs.length;
+      cut(s.w, 7, 1);
+      expect([cards(s.w), s.runs.length, s.left()]).toEqual(['Section 1: 2, Section 2: 6', n, []]);
+      // Also when a row leaves in the same step.
+      cutNext(s.w, 6, 1);
+      key(s.w, 'd');
+      expect([shown(s.w), cards(s.w), s.runs.length, s.left()]).toEqual(['7 6 5 4 3 2 1', 'Section 1: 2, Section 2: 5', n, []]);
+      // The next one moves again.
+      key(s.w, 'd');
+      expect([cards(s.w), s.runs.length > n]).toEqual(['Section 1: 1, Section 2: 5', true]);
+      s.w.dispose();
+    });
+
+    it('a card that is leaving is gone when another bundle comes on screen, and nothing of the cards is left there', () => {
+      const s = moving(Array.from({ length: 10 }, (_, i) => mail(t(10 - i), i % 2 ? ['Work'] : [])), {}, (w) => cut(w, 10, 1));
+      key(s.w, 'd');
+      s.w.sched.advance(80);
+      expect(cards(s.w)).toBe('Section 1: 1, Section 2: 9');
+      click(s.w, bundleRow(s.w, 'label:Work'));
+      expect([shown(s.w), s.left(), host(s.w).querySelectorAll('.tidings-card-layer').length]).toEqual(['9 7 5 3 1', [], 0]);
+      s.w.dispose();
+    });
+
+    it('nothing moves for a user who asked for less motion, and a card without rows is just gone', () => {
+      const s = moving(box(4), {}, (w) => cut(w, 4, 1));
+      (doc(s.w).defaultView as unknown as { matchMedia: (q: string) => unknown }).matchMedia = (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' });
+      key(s.w, 'd');
+      expect([shown(s.w), cards(s.w), s.runs.length, s.left()]).toEqual(['3 2 1', 'Section 2: 3', 0, []]);
+      s.w.dispose();
+    });
+  });
 });
 
 describe('a bundle cleared with one key', () => {
@@ -4375,5 +4505,114 @@ describe('a bundle cleared with one key', () => {
         w.dispose();
       }
     });
+  });
+});
+
+describe('our list in cards', () => {
+  it('has a heading over the rows of each card, and nothing but rows among its rows', () => {
+    const w = up([m(7), m(6), m(5), m(4), mail(t(3), ['Work']), mail(t(2), ['Work']), mail(t(1), ['Work'])]);
+    cut(w, 5, 4, 1);
+    expect([shown(w), cards(w)]).toEqual(['7 6 5 4 3 2 1', 'Section 1: 3, Section 2: 1, Section 3: 3']);
+    const body = ours(w)[0]!.parentElement!;
+    expect([...body.children]).toEqual(ours(w));
+    expect(ours(w).map((r) => r.getAttribute(FIRST))).toEqual(['top', null, null, 'next', 'next', null, null]);
+    // The cursor goes from the last row of a card to the first of the next.
+    for (let i = 0; i < 4; i++) key(w, 'j');
+    expect(cursorAt(w)).toBe('3');
+    // A bundle is one plain list, and nothing of the cards is left there.
+    click(w, bundleRow(w, 'label:Work'));
+    expect([shown(w), cards(w), host(w).querySelectorAll(`[${FIRST}], .tidings-card-layer, .tidings-carded`).length]).toEqual(['3 2 1', '', 0]);
+    w.dispose();
+  });
+
+  it('a row Gmail draws anew keeps the room for the heading above it, and a card nobody has rows of is not there', () => {
+    const w = up(box(4));
+    cut(w, 5, 3, 1);
+    expect(cards(w)).toBe('Section 2: 2, Section 3: 2');
+    w.gmail.reword(t(4), 'Now at five');
+    w.sched.advance(100);
+    expect([ours(w)[0]!.textContent!.includes('Now at five'), ours(w)[0]!.getAttribute(FIRST)]).toEqual([true, 'top']);
+    w.dispose();
+  });
+
+  it('a click on a heading or between two cards does nothing; ticks, stars and the buttons of a row work as in a plain list', () => {
+    const w = up(box(5));
+    cut(w, 4, 1);
+    const body = ours(w)[0]!.parentElement!;
+    click(w, body);
+    click(w, host(w).querySelector('[role="heading"]')!);
+    expect([stage(w), cursorAt(w), w.app.core.view.picked.length, w.app.core.view.open]).toEqual(['list', '5', 0, null]);
+    click(w, ours(w)[2]!.querySelector('td.oZ-x3')!);
+    expect([w.app.core.view.picked, ours(w)[2]!.classList.contains('x7')]).toEqual([[t(3)], true]);
+    click(w, ours(w)[3]!.querySelector('td.apU')!);
+    expect(w.app.core.facts(t(2))!.starred).toBe(true);
+    click(w, ours(w)[1]!);
+    expect(w.app.core.view.open).toBe(t(4));
+    w.dispose();
+  });
+
+  it('with the keys in the panel no row is marked', () => {
+    const w = up(box(5));
+    cut(w, 4, 1);
+    key(w, 'ArrowLeft');
+    expect([panelHasKeys(w), cursorAt(w)]).toEqual([true, '']);
+    key(w, 'ArrowRight');
+    expect(cursorAt(w)).toBe('5');
+    w.dispose();
+  });
+
+  it("the cursor's row comes into sight, the first row of a card with its heading, and the rows around are drawn", () => {
+    const w = up(box(60));
+    cut(w, 41, 21, 1);
+    const g = layout(w);
+    key(w, 'j');
+    expect(counted(w)).toBe('40px');
+    // Down: each row that is not in sight comes to the bottom, no further.
+    let was = g.scrolled();
+    for (let i = 0; i < 58; i++) {
+      key(w, 'j');
+      const n = Number(cursorAt(w));
+      const at = g.at(n)!;
+      expect([at >= 0, at <= SIGHT - 40, g.scrolled() >= was, g.scrolled() - was <= 108], String(n)).toEqual([true, true, true, true]);
+      was = g.scrolled();
+      // Every row in sight is drawn.
+      const drawn = ours(w).filter((r) => r.hasAttribute(NEAR)).map((r) => Number(num(r.getAttribute(ROW))));
+      const inSight = Array.from({ length: 60 }, (_, x) => 60 - x).filter((x) => g.at(x)! > -40 && g.at(x)! < SIGHT);
+      expect(inSight.filter((x) => !drawn.includes(x)), String(n)).toEqual([]);
+      expect(drawn.length, String(n)).toBeLessThan(18);
+    }
+    expect(cursorAt(w)).toBe('1');
+    // And up: the first row of a card has its heading in sight above it.
+    for (let i = 0; i < 59; i++) {
+      key(w, 'k');
+      const n = Number(cursorAt(w));
+      expect([g.at(n)! >= ([40, 20, 60].includes(n) ? 44 : 0), g.at(n)! <= SIGHT - 40], String(n)).toEqual([true, true]);
+    }
+    expect(g.scrolled()).toBe(0);
+    // Also when that row was in sight already, right at the top, and only its heading was not.
+    for (let i = 0; i < 21; i++) key(w, 'j');
+    host(w).querySelector<HTMLElement>('.tf')!.scrollTop = 20 * 40 + 112;
+    expect([cursorAt(w), g.at(40)]).toEqual(['39', 0]);
+    key(w, 'k');
+    expect([cursorAt(w), g.at(40)]).toEqual(['40', 44]);
+    w.dispose();
+  });
+
+  it('beside an email the row the user is on stays where it stands, and the cards are counted by the height the rows have then', () => {
+    const w = up(box(60), { split: true });
+    cut(w, 41, 21, 1);
+    const g = layout(w);
+    const high = (): string => host(w).querySelector<HTMLElement>('.tidings-carded')!.style.getPropertyValue(ROW_HIGH);
+    // (No empty pane beside the list while no email is up: the rows are on one line until then.)
+    for (let i = 0; i < 40; i++) key(w, 'j');
+    for (let i = 0; i < 4; i++) key(w, 'k');
+    const at = g.at(24);
+    expect([cursorAt(w), narrow(w), high(), at! > 100]).toEqual(['24', false, '40px', true]);
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    expect([stage(w), narrow(w), high(), g.at(24)]).toEqual(['read-split', true, '80px', at]);
+    key(w, 'u');
+    expect([narrow(w), high(), g.at(24)]).toEqual([false, '40px', at]);
+    w.dispose();
   });
 });

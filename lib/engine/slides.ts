@@ -17,11 +17,15 @@
  *   as wide as they were. The next bundle may be a short one, and rows that
  *   stuck out below it gave our list a scroll bar for as long as they were
  *   there.
+ * - The cards the rows stand in (cards.ts) move by the same means. The box
+ *   of a card stands inside the card, and can go its own way there: what
+ *   the card does is undone on it.
  * - While rows move, the browser does not scroll our list by itself to keep
  *   in place what it takes for the row being looked at: that would move
  *   every row once more, a frame late.
  */
 import { GLIDES, markRow, NEAR, type Frame } from './copy';
+import { FIRST } from './places';
 
 /** One thing about a row that changes over time (lib/screen/motion.ts, Act). */
 export interface Slide {
@@ -35,14 +39,20 @@ export interface Slide {
   at: number | null;
 }
 
-/** A row and what moves of it. `top`: it is leaving, and stands this far down our list. */
+/** A row, or a part of a card, and what moves of it. */
 export interface Moving {
   el: HTMLElement;
   acts: readonly Slide[];
+  /** A row that is leaving: it stands this far down our list. */
   top?: number;
+  /** A card that is leaving, from where it stands in the layer of the cards. */
+  leaves?: boolean;
+  /** The glide of what it stands in, which it does not take part in. */
+  against?: Slide;
 }
 
 const style = (s: Slide, v: number): Keyframe => (s.what === 'down' ? { transform: `translateY(${v}px)` } : s.what === 'aside' ? { translate: `${v}px 0` } : { opacity: v });
+const undone = (v: number): Keyframe => ({ translate: `0 ${-v}px` });
 
 /** Rows may move here: the user did not ask for less motion, and the browser can. */
 export function maySlide(doc: Document): boolean {
@@ -65,14 +75,17 @@ export class Slides {
     for (const el of [...this.playing.keys()]) if (!wanted.has(el)) this.drop(el);
     this.frame.scroller.style.setProperty('overflow-anchor', all.length ? 'none' : '');
     if (this.layer) this.layer.style.display = '';
-    for (const { el, acts, top } of all) {
+    for (const { el, acts: own, top, leaves, against } of all) {
       if (top !== undefined) this.lift(el, top);
-      if (this.playing.get(el)?.acts === acts) continue;
+      const acts = against ? [...own, against] : own;
+      const was = this.playing.get(el)?.acts;
+      if (was?.length === acts.length && was.every((a, i) => a === acts[i])) continue;
       this.cancel(el);
-      el.toggleAttribute(GLIDES, acts.some((a) => a.what === 'down'));
-      const runs = acts.map((a) => {
-        // (A row that left stays out of sight until it is taken away.)
-        const run = el.animate([style(a, a.from), style(a, a.to)], { duration: a.ms, delay: a.delay, easing: a.curve, fill: top === undefined ? 'backwards' : 'both' });
+      el.toggleAttribute(GLIDES, own.some((a) => a.what === 'down'));
+      const runs = acts.map((a, i) => {
+        const at = i < own.length ? (v: number): Keyframe => style(a, v) : undone;
+        // (What left stays out of sight until it is taken away.)
+        const run = el.animate([at(a.from), at(a.to)], { duration: a.ms, delay: a.delay, easing: a.curve, fill: top === undefined && !leaves ? 'backwards' : 'both' });
         if (a.at !== null) run.startTime = a.at;
         return run;
       });
@@ -151,6 +164,8 @@ export class Slides {
       // Neither the cursor nor a tick leaves with it, and it is drawn wherever it stands.
       markRow(el, { cursor: false, picked: false });
       el.setAttribute(NEAR, '');
+      // Nor does it stand under a heading there.
+      el.removeAttribute(FIRST);
       body.append(el);
       table.append(body);
       table.style.position = 'absolute';
