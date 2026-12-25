@@ -130,7 +130,8 @@ describe('the first frame of a tab', () => {
     const seen = [words(w)];
     w.sched.onMoment = () => void (words(w) !== seen.at(-1) && seen.push(words(w)));
     w.sched.advance(10_000);
-    expect(seen).toEqual(['boot list-split rail', 'list-split - rail', 'read-split - rail']);
+    // (Our list and the email come in one step.)
+    expect(seen).toEqual(['boot list-split rail', 'read-split - rail']);
     expect([w.app.core.view.open, w.app.core.view.cursor]).toEqual([t(5), t(5)]);
     // Closed, the page is as it is after any other email.
     w.app.core.close();

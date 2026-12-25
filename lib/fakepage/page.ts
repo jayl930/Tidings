@@ -1022,7 +1022,7 @@ export class FakePage implements Truth {
       // An id Gmail does not know, or an email it does not get: nothing on the page changes.
       if (id === undefined || this.chance(this.quirks.refused)) return;
       const short = mail[1] === legacyOf(id) && mail[1] !== gmailLongId(id);
-      return when(this.loaded.has(id) ? this.between(130, 200) : this.between(300, 1600), () => {
+      return when(this.loaded.has(id) ? (this.againAfter ?? this.between(130, 200)) : this.between(300, 1600), () => {
         this.read(id, short);
         this.listBeside();
       });
@@ -1104,6 +1104,8 @@ export class FakePage implements Truth {
   firstList: number | null | undefined = undefined;
   /** The same where Gmail goes to the inbox for the first time from something else, ms. Left out: 200 to 400 ms (not measured yet). */
   listAfter: number | null | undefined = undefined;
+  /** How long an email takes to come up that was up before, ms. Left out: 130 to 200 ms. */
+  againAfter: number | undefined = undefined;
   /** How long Gmail takes to show another app of its own, ms. A scene may change it. */
   appAfter = 150;
   /** Meet, as Gmail shows it: in the column of its mail, with no view of its mail on show and none of them marked as such (live, 2026-12-21). */

@@ -37,6 +37,9 @@
  *   that is known from the last time, everything stands from the first frame
  *   as it does beside an email, the panel folded to its rail where an email
  *   folds it: our list and the email come into their places, and nothing moves.
+ *   Both in the same frame: our rows are known about 0.1s before the email is
+ *   back (live 2026-12-25), and wait for it (EMAIL_MS at most, so that an email
+ *   that is late does not keep the list from the user).
  * - In Gmail's split layout our list stands beside the email, with the
  *   share of the width Gmail's own split list has and its narrow rows.
  *   With no email up it has an empty pane beside it, as in Gmail, or the
@@ -114,7 +117,12 @@ export interface StageSource {
   app(): AppNow;
   /** The email the tab was opened on is still to come up in its place: 'due' while Gmail loads it, 'now' while its list is fetched for it. */
   readonly arriving: 'due' | 'now' | null;
+  /** What is on show is to be worked out again: time has passed. */
+  again(): void;
 }
+
+/** Our list waits this long for the email a tab was opened on, ms, to come into its place in the same frame (the email took 0.11s). */
+export const EMAIL_MS = 300;
 
 /** How the user set the screen up, as far as what is on show goes by it. */
 export interface StageLook {
@@ -189,6 +197,8 @@ export class Stage {
   private between = false;
   /** An email the user opened in Gmail's own way was on show, and there was no list yet to make ours after. */
   private first = false;
+  /** Our list could stand there already, and waits for the email the tab was opened on. */
+  private wait: { over: boolean; stop(): void } | null = null;
   /** Nothing is there for our list to show, and Gmail's own empty list stands in its place. */
   private bare = false;
   /**
@@ -249,15 +259,15 @@ export class Stage {
     this.wear(false);
     // (Gmail still has the other app up, or nothing: ours beside that would push it aside.)
     if (app === 'coming' && !g.atHome()) return this.away();
-    const was = stood === 'read-split' || (stood === 'list-split' && this.between);
+    const was = stood === 'read-split' || (this.between && (stood === 'list-split' || stood === 'boot'));
     this.between = false;
     this.bare = false;
     if (!g.atHome()) this.passing = true;
     if (g.broken || !g.atHome()) return 'native';
     if (g.arriving && !(this.slow && g.arriving === 'due')) {
-      // (In the split layout its place is kept beside our list, which is there as soon as the email is known to be in it.)
+      // (In the split layout its place is kept beside our list, which can be there as soon as the email is known to be in it.)
       this.between = home ? this.split : firstOf(this.doc) === 'list-split';
-      this.early = !this.between || !this.frame || open === null || !this.look.known();
+      this.early = !this.between || !this.frame || open === null || !this.look.known() || this.waits();
       return this.early ? 'boot' : 'list-split';
     }
     const up = g.showing();
@@ -280,15 +290,28 @@ export class Stage {
     // rows all the same, of mail that is not in the inbox, and shows that there are none yet while it waits for them.)
     const { core } = this;
     const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length)) || (allOf(core.view.key) !== null && core.rows().length);
-    if (!this.frame || (!some && !this.outlasts(stood))) {
+    // (An email that is being read is on show whatever our list has.)
+    const reading = up !== null && this.trail.has(up);
+    if (!this.frame || (!some && !reading && !this.outlasts(stood))) {
       this.bare = !some && up === null && !this.passing;
       return 'native';
     }
-    const reading = up !== null && this.trail.has(up);
     if (!this.split) return reading ? 'read' : 'list';
     if (reading) return 'read-split';
     this.between = open !== null && was;
     return this.between || !this.look.hidePane() ? 'list-split' : 'list';
+  }
+
+  /** Our list could be there, and the email is not: it is waited for, for a moment. */
+  private waits(): boolean {
+    this.wait ??= {
+      over: false,
+      stop: this.env.after(EMAIL_MS, () => {
+        this.wait!.over = true;
+        this.gmail.again();
+      }),
+    };
+    return !this.wait.over;
   }
 
   /**
@@ -523,6 +546,7 @@ export class Stage {
   stop(): void {
     this.coming?.();
     this.unsay?.();
+    this.wait?.stop();
     this.over.stop();
     this.reader.stop();
     this.frame?.root.remove();

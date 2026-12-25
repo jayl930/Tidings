@@ -70,7 +70,7 @@ describe.each([
   ['in the split layout', true],
 ])("a tab opened on an email of the inbox's second page, %s", (_, split) => {
   const EMPTY = 'an empty page over ';
-  const comes = (n: number): string[] => (split ? ['nothing', `${EMPTY}email ${n}`, 'our list', `our list and email ${n}`] : ['nothing', `${EMPTY}email ${n}`, `${EMPTY}Gmail's list`, `email ${n}`]);
+  const comes = (n: number): string[] => ['nothing', `${EMPTY}email ${n}`, `${EMPTY}Gmail's list`, split ? `our list and email ${n}` : `email ${n}`];
 
   it('that email is the one being read, in the place an email has, as one of the first page is', () => {
     const { w, seen } = tab(at(4), { split });

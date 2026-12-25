@@ -214,6 +214,11 @@ describe('what is on show', () => {
     expect(stageCss()).toContain(`${email} { visibility: visible; animation: none; }`);
   });
 
+  it('keeps rows of ours that are drawn in that first moment out of sight, but not the header and the band over them', () => {
+    expect(stageCss()).toContain(`html[${STAGE}="boot"] #${HOST_ID} > :not(.tidings-head):not(.tidings-band) { visibility: hidden; }`);
+    expect(rules(`#${HOST_ID} > :not(.tidings-head)`)).toBe('visibility: hidden;');
+  });
+
   it("are put there by the first script once Gmail's menu is in its row, and gone on with by the next one, which shares nothing with it but the page", async () => {
     expect(mount(page(GMAIL), true)).toBeNull();
     const doc = page(GMAIL.replace('sidebar', '<div role="navigation"></div>'));
