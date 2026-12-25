@@ -16,6 +16,9 @@
 //   is slow over the label the next email does not wait, and the e reaches it once that one is left. (How long each
 //   took from the e is printed.)
 // - the menu the user opens in Gmail's own toolbar is seen as ever, and closed by the user;
+// - Gmail's menu Move to, opened with its key right behind a label: seen at once, with the focus in its box, and
+//   one Escape closes that menu and nothing else. The label comes to Gmail all the same;
+// - the browser's focus is where it was before the l, once the picker has closed and Gmail has its label;
 // - with every habit Gmail's menu has (late, behind, back for a moment, left up): row after row, as fast as the
 //   keys come.
 // In all of it no frame shows the menu, nothing but the label asked for is pressed, no letter lands in Gmail's
@@ -74,6 +77,8 @@ async function open(setup) {
   await film.now();
   film.cut();
 }
+/** What has the browser's focus. */
+const focused = () => page.evaluate(() => [document.activeElement?.localName, document.activeElement?.className, document.activeElement?.getAttribute('title')].join(' '));
 const press = async (...keys) => {
   for (const k of keys) await page.keyboard.press(k);
 };
@@ -187,11 +192,14 @@ for (const split of [false, true]) {
   await stageIs(page, split ? 'read-split' : 'read');
   await film.now();
   film.cut();
+  const had = await focused();
   await press('l', 'b', 'e', 'Enter');
   const [open1, stage1] = [await isUp(), (await sight(page)).stage];
   await press('Escape');
   check(`${how}: l opens the picker over it, and it stays up`, [open1, stage1, (await sight(page)).stage, await isUp()], [true, split ? 'read-split' : 'read', split ? 'read-split' : 'read', false]);
+  const has = await focused();
   await comesTo(`${how}: l, be, Enter, Esc`, box({ 7: '7 Beta' }));
+  check(`${how}: the focus is where it was before the l, and stays there`, [has, await focused()], [had, had]);
   check(`${how}: it is up still, and says so in its head`, [await page.evaluate(() => window.gmail.opened), await page.evaluate(() => document.querySelector('div[role="main"] h2.hP + div')?.textContent.includes('Beta'))], [idOf(7), true]);
 
   // Off it again and another one on, with e right behind.
@@ -263,6 +271,30 @@ await film.now();
 check('closed by the user, it is gone', withColor(film.cut().slice(-1), magenta), 0);
 await press('l', 'a', 'l', 'Enter', 'Escape');
 await comesTo('and l works as before', box({ 6: '6 Beta+Alpha' }));
+
+// ---- Gmail's own menu Move to, right behind a label ----
+await page.evaluate(() => void (window.gmail.keys = true));
+/** It is seen, and has the focus in its box. */
+const moving = () =>
+  page.evaluate(() => {
+    const menu = document.querySelector('div.J-M.aX2');
+    return [!!menu && menu.style.display !== 'none' && getComputedStyle(menu).visibility === 'visible', !!menu && document.activeElement === menu.querySelector('input.bqf')];
+  });
+for (const [when, ms, want] of [['in the same moment', 0, '6 Alpha'], ['a moment later', 400, '6 Alpha+Beta']]) {
+  await press('l', 'b', 'e', 'Enter', 'Escape');
+  await page.waitForTimeout(ms);
+  await press('v');
+  await until(page, () => document.activeElement?.closest('div.J-M.aX2')).catch(() => {});
+  const first = await moving();
+  await page.waitForTimeout(700);
+  check(`v behind a label, ${when}: Gmail's menu Move to is seen with the focus in its box, and stays`, [first, await moving()], [[true, true], [true, true]]);
+  await press('Escape');
+  check(`v behind a label, ${when}: one Escape closes it, and the email stays up`, [(await moving())[0], await page.evaluate(() => window.gmail.opened)], [false, idOf(6)]);
+  // (The frames say nothing here: that menu is of the colour of the other one.)
+  await until(page, new Function('want', `return (${boxNow})() === want`), box({ 6: want })).catch(() => {});
+  await settled();
+  check(`v behind a label, ${when}: the label has come to Gmail, and nothing else was pressed`, await page.evaluate((now) => [new Function(`return (${now})()`)(), window.gmail.outOfSight, window.gmail.ticks()], String(boxNow)), [box({ 6: want }), [], []]);
+}
 
 // ---- a Gmail with every habit its menu has ----
 await open({ quirks: { bySelf: 0, lateMenu: 0.3, oldMenu: 0.5, menuBack: 0.5, stuckMenu: 0.5, losesTicks: 0.5 }, seed: 7 });
