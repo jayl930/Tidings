@@ -38,7 +38,9 @@ export interface Port {
    * the page of its list that is loaded, or the email it has open), for
    * this very change: `act` on them loads nothing. While Gmail's reader is
    * up only its email is, and only for a change the reader has a way for:
-   * any other waits for the row in the list.
+   * any other waits for the row in the list. An email that Gmail is about to
+   * leave (by itself, for the change before; or the user has gone to another
+   * one) is at hand no more.
    */
   near(ids: readonly ThreadId[], op: Op): boolean;
   /**

@@ -314,6 +314,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (!ids.length || !gmail.near(ids, c.op) || (gmail.opened !== null && notThere.has(c.id))) continue;
       const word = waitsFor.filter((x) => x.state !== 'queued' || core.commands.targets(x).length);
       if (word.some((x) => x.state !== 'sent' || slow.has(x.id))) continue;
+      // (Gmail leaves its reader by itself for an email it was told to archive, to delete or to mark unread. That it did
+      // not take the press, and stays, nobody knows yet: what comes after has its way in the list.)
+      if (gmail.opened !== null && word.some((x) => x.op.type === 'archive' || x.op.type === 'trash' || (x.op.type === 'read' && !x.op.on))) continue;
       throw new Error(`#${c.id} could have been told ${word.length ? `in a moment, once Gmail has answered ${word.map((x) => '#' + x.id).join(' ')}` : 'at once'}, and Gmail is sent on`);
     }
   }

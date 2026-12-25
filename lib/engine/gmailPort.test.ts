@@ -1343,6 +1343,42 @@ describe('a change', () => {
     b.end();
   });
 
+  it("to the email in the reader, that Gmail leaves it for: until it has, nothing is at hand there any more, for the next change would wait for the list", () => {
+    const STAR = { type: 'star', on: true } as const;
+    for (const op of [ARCHIVE, { type: 'trash' }, { type: 'read', on: false }] as const) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const at = `${op.type}, seed ${seed}`;
+        const b = bare(box(3), { seed });
+        b.readAll();
+        b.engine.open(t(2));
+        b.sched.drain();
+        expect(b.engine.near([t(2)], STAR), at).toBe(true);
+        b.more();
+        act(b, 7, op, 2);
+        b.sched.advance(1);
+        for (let ms = 0; !b.log().includes('opened none'); ms++) {
+          expect([b.engine.near([t(2)], STAR), ms < PART_MS], at).toEqual([false, true]);
+          b.sched.advance(1);
+        }
+        expect(b.more(), at).not.toContain('left');
+        b.end();
+      }
+    }
+  });
+
+  it('to the email in the reader, that Gmail does not leave although it was to: after a while it is at hand again', () => {
+    const b = bare(box(3), { quirks: { dropped: 1 } });
+    b.readAll();
+    b.engine.open(t(2));
+    b.sched.drain();
+    act(b, 7, ARCHIVE, 2);
+    b.sched.advance(PART_MS - 10);
+    expect(b.engine.near([t(2)], ARCHIVE)).toBe(false);
+    b.sched.advance(20);
+    expect([b.engine.near([t(2)], ARCHIVE), b.gmail.opened]).toEqual([true, t(2)]);
+    b.end();
+  });
+
   it('to the email in the reader, as the user sends Gmail somewhere else: that is not Gmail showing that it took the press', () => {
     const b = bare(box(3), { quirks: { dropped: 1 } });
     b.readAll();
