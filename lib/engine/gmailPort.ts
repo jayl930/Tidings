@@ -756,6 +756,7 @@ export class GmailPort implements Port {
    */
   private homeward(): void {
     const at = cleanHash(this.env.hash());
+    if (this.behind.isLeft()) this.behind.fetch();
     if (at === 'all' && this.outside && !this.behind.on && !this.behind.isTheirs()) {
       this.behind.fetch();
       if (this.job?.type === 'open' && this.job.sent) this.job.unknown = true;

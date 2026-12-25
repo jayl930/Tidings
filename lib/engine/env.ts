@@ -34,6 +34,13 @@ export interface Env {
    * below, or it is not the inbox's list.
    */
   rewind(): boolean;
+  /**
+   * Someone else added the step Gmail is on, on top of the one `go` added
+   * last, and `rewind` would go back past both. It is so until that is
+   * done, which is a moment after the call, also where the address is the
+   * same on both ends of the way.
+   */
+  atop(): boolean;
   /** `fn` runs `ms` from now. The call it returns takes it back. */
   after(ms: number, fn: () => void): () => void;
   /** The time, in ms, on the clock the browser's own animations go by. */

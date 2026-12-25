@@ -631,6 +631,7 @@ export class FakePage implements Truth {
       go: (hash, push, theirs) => this.go(hash, !!push, !theirs),
       mine: () => this.tab.mine(),
       rewind: () => this.tab.rewind(),
+      atop: () => this.tab.atop(),
       after: (ms, fn) => {
         let on = true;
         this.sched.after(ms, () => on && fn());
