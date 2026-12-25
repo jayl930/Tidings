@@ -16,7 +16,7 @@ const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
 const shot = async () => decodePng(await page.screenshot());
 /** Gmail's notice of a change is not painted: it comes up over the rows when it likes (e2e/v2-motion.mjs says more). Square corners of the list, for the same reason. */
-const PLAIN = 'div.b8 { opacity: 0 !important; } div.b8:not(.bAp) div.vh { display: none; } #tidings-list, div.nH.bkK > div.nH { border-radius: 0 !important; }';
+const PLAIN = 'div.b8 { opacity: 0 !important; } #tidings-list, div.nH.bkK > div.nH { border-radius: 0 !important; }';
 
 /**
  * Gmail's page in a structure, 'old', the one in use, or 'new', on Home with all of its `cards`. (It has its title from

@@ -1,6 +1,6 @@
 // The engine behind our list, in a real browser (the new structure): it reads a search of Gmail's while our
-// list stands, and opens mail that is not in the inbox. Nobody on the screen asks for either yet: so the page starts
-// the app itself, and the extension is not in this browser at all (e2e/lib/by-page.mjs).
+// list stands, and opens mail that is not in the inbox. The searches are asked for by the test, one by one: so the page
+// starts the app itself, and the extension is not in this browser at all (e2e/lib/by-page.mjs).
 // - The recorder sees Gmail's words in its search box when nothing of ours stands before them: without that,
 //   what follows would mean nothing.
 // - While Gmail searches, in every frame the browser paints the whole window is as it was: our list, the panel,
@@ -9,13 +9,13 @@
 //   history is one step longer at most.
 // - A letter typed in the box while Gmail is away for us is there afterwards, and the caret behind it.
 // - Mail that is not in the inbox opens in Gmail's reader, beside our list where Gmail is split, and Esc brings
-//   the list back; so does the browser's Back.
+//   the list back; so does the browser's Back. The user opens it from Home, where mail with a star stands wherever it is.
 // node e2e/v2-search.mjs <extension dir> <the old stand-in page> <out dir>
 import fs from 'node:fs';
 import path from 'node:path';
 import { byPage, scene } from './lib/by-page.mjs';
 import { encodePng, record } from './lib/frames.mjs';
-import { check, idOf, mail, report, sight, stageIs, until } from './lib/v2.mjs';
+import { check, clickBundle, idOf, mail, report, sight, stageIs, until } from './lib/v2.mjs';
 
 /** Mail that has a star: two conversations of the inbox, and two that are archived. */
 const STARS = [22, 14, 9, 3];
@@ -59,6 +59,7 @@ function differ(a, b, but) {
   return parts;
 }
 const out = process.argv[4];
+if (out) fs.mkdirSync(out, { recursive: true });
 let pictures = 0;
 /** The two frames as pictures in the out dir, to be looked at. */
 function keep(...frames) {
@@ -146,15 +147,13 @@ await rec.stop();
 
 // ---- mail that is not in the inbox ----
 const shown = (id) => until(page, (want) => window.tidings.app.engine.showing() === want, id);
-/** The app is told to show it. (The core takes no row for it that is in none of its lists: what asks for one comes later.) */
-const read = (id) => page.evaluate((want) => {
-  const { app } = window.tidings;
-  const { core } = app;
-  window.gmail.wanted = want;
-  const rows = core.rows.bind(core);
-  core.rows = (...of) => (rows(...of).includes(want) ? rows(...of) : [...rows(...of), want]);
-  core.open(want);
-}, id);
+/** The user opens this one from Home: its entry in the panel, down to its row, Enter. */
+async function read(id) {
+  await clickBundle(page, 'home');
+  await until(page, (want) => !!document.querySelector(`#tidings-list [data-tidings-row="${want}"]`), id);
+  for (let i = 0; i < 40 && (await sight(page)).cursor[0] !== id; i++) await press('j');
+  await press('Enter');
+}
 for (const split of [true, false]) {
   await scene(`mail that is not in the inbox, ${split ? 'Gmail split' : 'Gmail as it is'}`, async () => {
     await open({ split });

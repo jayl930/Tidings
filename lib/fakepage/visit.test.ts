@@ -122,6 +122,21 @@ describe('a conversation opened by its id behind the inbox', () => {
     expect([...steps].sort(), 'Gmail writes over the step it is on, or adds one').toEqual([2, 3]);
   });
 
+  it('told to come back before it left by itself, Gmail does not leave the same conversation opened from the inbox since', () => {
+    for (const seed of SEEDS) {
+      const g = gmail([mail(t(2), [], { inbox: false }), mail(t(1))], seed);
+      g.visit(t(2));
+      g.until(() => g.up() !== null);
+      g.press(8);
+      if (!g.page.env.rewind()) g.page.env.go('inbox');
+      g.until(() => g.up() === null && g.rows().length > 0);
+      g.page.visit('inbox/' + gmailLongId(t(2)));
+      g.until(() => g.page.opened === t(2));
+      g.sched.advance(3000);
+      expect([g.page.address, g.page.opened, g.page.onShow], `seed ${seed}`).toEqual(['inbox/' + gmailLongId(t(2)), t(2), 'reader']);
+    }
+  });
+
   it('mail that was unread is read from then on, and Mark as unread makes it unread for good', () => {
     let read = 0;
     for (const seed of SEEDS) {

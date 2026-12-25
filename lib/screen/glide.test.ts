@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
 import { DIVIDE_ID, GLIDE, HOST_ID, middleOf, PANE_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { GROWS } from '../engine/copy';
+import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
@@ -71,7 +72,6 @@ function layout(doc: Document, proto: HTMLElement): void {
 /** The app at rest beside Gmail's split layout, in a browser that can animate: what it is asked for is kept. `n`: how much mail there is. */
 function start(o: AppWorldOptions = {}, less = false, n = 6) {
   const w = (world = appWorld(box(n), { split: true, ...o, quirks: { bySelf: 0 } }));
-  w.sched.advance(10_000);
   const doc = w.gmail.doc;
   const root = doc.documentElement;
   const win = doc.defaultView! as unknown as { HTMLElement: typeof HTMLElement; matchMedia: (q: string) => { matches: boolean } };
@@ -102,6 +102,7 @@ function start(o: AppWorldOptions = {}, less = false, n = 6) {
     runs.push(run);
     return anim as unknown as Animation;
   } as typeof proto.animate;
+  w.sched.advance(10_000);
   const at = (id: string): HTMLElement => doc.getElementById(id)!;
   const column = doc.querySelector<HTMLElement>('div.nH.bkK')!;
   const parts: [string, HTMLElement][] = [
@@ -233,6 +234,14 @@ describe('an email folds the panel', () => {
     expect([s.stage(), s.moves(), s.left()]).toEqual([stage, [], []]);
     s.go('Escape');
     expect([s.moves(), s.left()]).toEqual([[], []]);
+  });
+
+  it('nothing moves in a tab opened on an email, where our list comes beside one that is up: it is being looked at', () => {
+    const s = start({ at: 'inbox/' + gmailLongId('thread-f:4') });
+    expect([s.stage(), s.moves(), s.left()]).toEqual(['read-split rail', [], []]);
+    // Closed, the page glides back as after any other.
+    s.go('Escape');
+    expect([s.stage(), s.moves()]).toEqual(['list wide', page(-200)]);
   });
 
   it('what is around the email gets no scroll bar while the email stands out to the right', async () => {

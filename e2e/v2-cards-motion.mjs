@@ -20,7 +20,7 @@ const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
 const shot = async () => decodePng(await page.screenshot());
 /** Gmail's notice of a change is not painted: it comes up over the rows when it likes (e2e/v2-motion.mjs says more). Square corners of the list, for the same reason. */
-const PLAIN = 'div.b8 { opacity: 0 !important; } div.b8:not(.bAp) div.vh { display: none; } #tidings-list, div.nH.bkK > div.nH { border-radius: 0 !important; }';
+const PLAIN = 'div.b8 { opacity: 0 !important; } #tidings-list, div.nH.bkK > div.nH { border-radius: 0 !important; }';
 
 /** Home with these cards: [name, the numbers of its conversations]. Each is a section for the label of its name, so all of it is in the inbox and there is nothing to search for. */
 async function open({ cards, css = '', ...setup }) {
@@ -98,6 +98,12 @@ function read(png, at) {
  * the lower edge. (The patch is 14px down its row. In that column the round corner takes 4.4px off a card at either end.)
  */
 const OF = { head: 17 - 4.4, first: 44 + 14 - 4.4, last: (high) => high - 14 + 8 - 4.4 };
+/**
+ * The corners of the cards in the cut of our list, for two pictures to be held against each other without them: once
+ * something has moved the browser smooths a round corner a shade differently. (How round they are: e2e/v2-cards.mjs.)
+ */
+const corners = (cards, at) =>
+  cards.flatMap(([top, end]) => [top - 4.4, end + 4.4].flatMap((y) => [16, Math.round(at.right - at.left) - 34].map((x) => [x, y - at.top - 8, x + 18, y - at.top + 8])));
 const close = (a, z, by = 1.7) => Math.abs(a - z) <= by;
 /**
  * What is wrong with a frame on the way from `was` to `is`, for the rows, the cards and their headings. `lone`: the
@@ -165,13 +171,13 @@ async function scene(name, start, steps) {
       const before = new Map();
       const seen = frames.map((f) => wrongIn(read(f, at), at, was, is, lone, before));
       const last = frames.at(-1);
-      got.push({ what, stands, wrong: seen.flatMap((s, i) => s.wrong.map((w) => `frame ${i} of ${frames.length}: ${w}`)).slice(0, 4), moving: seen.filter((s) => s.moving).length, last: cutOut(last, Math.round(at.left), Math.round(at.top), Math.round(at.right - at.left), Math.round(at.bottom - at.top)), left: await page.evaluate(() => document.querySelectorAll('#tidings-list [data-tidings-glides], #tidings-list [aria-hidden="true"] tr, .tidings-card-apart').length + document.getElementById('tidings-list').getAnimations({ subtree: true }).length) });
+      got.push({ what, stands, corners: corners(is.cards, at), wrong: seen.flatMap((s, i) => s.wrong.map((w) => `frame ${i} of ${frames.length}: ${w}`)).slice(0, 4), moving: seen.filter((s) => s.moving).length, last: cutOut(last, Math.round(at.left), Math.round(at.top), Math.round(at.right - at.left), Math.round(at.bottom - at.top)), left: await page.evaluate(() => document.querySelectorAll('#tidings-list [data-tidings-glides], #tidings-list [aria-hidden="true"] tr, .tidings-card-apart').length + document.getElementById('tidings-list').getAnimations({ subtree: true }).length) });
     }
     if (got.some((g) => !g.stands && !g.moving) && round < 2) continue;
     for (const [i, g] of got.entries()) {
       check(`${name}, ${g.what}: in every frame each row and each card is on its way or at one of its places, with its heading and its rows`, g.wrong, []);
       if (!g.stands) check(`${name}, ${g.what}: there are frames with the rows on their way`, g.moving > 0, true);
-      const differs = apart(still[i], g.last);
+      const differs = apart(still[i], g.last, g.corners);
       if (differs || process.env.PICS) {
         save(`${name} ${g.what} still`, still[i]);
         save(`${name} ${g.what} last frame`, g.last);

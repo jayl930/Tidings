@@ -3,6 +3,7 @@
 // yet, stands in nothing but the picture. So each part of the page has a colour of its own here, and a picture is read
 // for which of them it has: an email in Gmail's reader, Gmail's own rows, Gmail's label menu, our rows; or Gmail's card
 // with nothing in it, which is what an empty reader looks like.
+import { filmed } from './failing.mjs';
 import { record } from './frames.mjs';
 
 /** The colours, as rules for the page (fakeGmail in v2.mjs takes them). Our empty pane and our panel, which go by the colour of Gmail's card, get others. */
@@ -45,12 +46,13 @@ export async function insight(page) {
   const film = await record(page);
   let stood = [];
   return {
-    /** What was in sight from the last time this was asked, how the page stood then, up to how it stands now: each thing once for as long as it stood. */
+    /** What was in sight from the last time this was asked, how the page stood then, up to how it stands now: each thing once for as long as it stood. (With the first frame of each, for a check that does not hold.) */
     async seen() {
       await film.now();
-      const all = [...stood, ...film.cut().map(partsIn)];
+      const all = [...stood, ...film.cut().map((png) => [partsIn(png), png.file])];
       stood = all.slice(-1);
-      return all.filter((s, i) => s !== all[i - 1]);
+      const story = all.filter(([s], i) => s !== all[i - 1]?.[0]);
+      return filmed(story.map(([s]) => s), story);
     },
     stop: () => film.stop(),
   };
