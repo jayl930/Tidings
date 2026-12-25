@@ -132,6 +132,8 @@
  *   (`messages`, which a scene sets) it is about the last one here
  *   (`current`), and a click on a star in a head does what it does on a
  *   row: neither was looked up yet.
+ * - Some 2s after that Gmail draws the star in the head again as it was
+ *   before, and 26ms later as it is (live 2026-12-25, 2 of 2).
  *
  * And of a search (2026-12-23, 2026-12-24; search.ts has what the words find):
  * - '#search/<words>' brings a list like the inbox's, 1.21-1.32s after the
@@ -2075,8 +2077,10 @@ export class FakePage implements Truth {
     if (on.length > 1) this.messages.set(f.id, on);
     if (f.starred !== op.on) this.noted(op, [f.id]);
     this.signs.add(this.cmd);
+    const before = one.className;
     one.className = this.headClass(next || !was, this.box.get(f.id)!);
     this.touch(this.reader!);
+    this.headAgain(at, before, one.className);
     // The row in the list that is kept: also when that is on show again by then.
     this.acted.add(f.id);
     this.actedHome.add(f.id);
@@ -2144,6 +2148,23 @@ export class FakePage implements Truth {
     this.did.push({ cmd: this.cmd, op, ids: changed });
     if (!this.unseen.has(this.cmd)) this.unseen.set(this.cmd, { op, ids: new Set(this.asked ?? ids) });
     this.rowsFollow(ids);
+  }
+
+  /** The server's answer to a star is in: Gmail draws the one in the head anew, first as it was `before`, and then as it `is`. */
+  private headAgain(at: number, before: string, is: string): void {
+    const { reader } = this;
+    this.sched.after(2_000, () => {
+      const old = this.reader === reader ? this.heads().at(at) : undefined;
+      if (!old || old.className !== is) return;
+      const drawn = old.cloneNode(true) as HTMLElement;
+      drawn.className = before;
+      old.replaceWith(drawn);
+      this.touch(reader!);
+      this.sched.after(26, () => {
+        if (drawn.className === before) drawn.className = is;
+        this.touch(reader!);
+      });
+    });
   }
 
   /** The star that a row shows goes off for a moment, by itself: in the list on show, or in the one that is kept while an email is up. */

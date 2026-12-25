@@ -30,6 +30,8 @@
  *   (act/changes.ts): a new one is a line there;
  * - menu.ts: Gmail's label menu, worked out of sight;
  * - labels.ts: the labels there are, read from that menu;
+ * - headStar.ts: the star in the head of the email that is up, steady while
+ *   Gmail draws the head again;
  * - visits.ts: emails the user goes to by one of Gmail's own ways;
  * - arrival.ts: a tab opened straight on an email, and the list for it;
  * - draft.ts: what is being written under the email that is up, and whether
@@ -75,6 +77,7 @@ import type { Env } from './env';
 import { Gmails } from './act/gmails';
 import { Glance } from './glance';
 import { ByHand } from './hands';
+import { HeadStar } from './headStar';
 import { facts, ids, Inbox } from './inbox';
 import { Labels } from './labels';
 import { BACK_MS, OPEN_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
@@ -217,6 +220,8 @@ export class GmailPort implements Port {
   private away = false;
   /** Whether the first page will do when it is back. */
   private whole: Whole;
+  /** The star in the head of the email that is up. */
+  private headStar: HeadStar;
   /**
    * Gmail's page is not as this code knows it: its inbox did not come, or
    * its Refresh could not be pressed or followed. Until a page comes back
@@ -307,7 +312,8 @@ export class GmailPort implements Port {
     this.draft = new Draft(env, this.settle, (ms) => this.answers.aside(ms));
     this.stays = new Stays(env, () => this.draft.writing, (id, view) => this.visits.named({ at: 'reader', id, view }), (to) => this.leaveFor(() => env.go(to)));
     this.caret = new DraftCaret(env);
-    this.inbox = new Inbox(loop, () => this.glance.want());
+    this.headStar = new HeadStar(env);
+    this.inbox = new Inbox(loop, () => this.glance.want(), (id) => this.headStar.told(id));
     this.whole = new Whole(env, () => this.inbox.readAt, () => {
       this.redo = true;
       this.settle();
@@ -330,6 +336,7 @@ export class GmailPort implements Port {
     if (this.on) return;
     this.on = true;
     if (opened) this.arrival.begin();
+    this.headStar.start();
     this.dirty = true;
     this.stops.push(this.env.onHash(this.settle));
     this.menu.start();
@@ -367,6 +374,7 @@ export class GmailPort implements Port {
     this.visits.stop();
     this.arrival.stop();
     this.whole.done();
+    this.headStar.stop();
     this.answers.stop();
     this.behind.stop();
     this.hideNotice();
@@ -757,6 +765,7 @@ export class GmailPort implements Port {
     this.visits.seen(w, this.shown);
     this.attach();
     this.look();
+    this.headStar.look(w);
     if (this.arrival.step(w, this.job?.type === 'open' || this.job?.type === 'close')) return;
     if (this.load?.fresh.done) this.landed();
     this.heed();
