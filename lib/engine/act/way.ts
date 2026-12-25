@@ -4,7 +4,7 @@
  * (Change), and what a way has to work with (Tools).
  */
 import type { PortEvent } from '../../core/port';
-import type { Op, ThreadId } from '../../core/types';
+import type { ListKey, Op, ThreadId } from '../../core/types';
 import type { Answers, Shows } from '../answers';
 import type { Away } from '../away';
 import type { Asked, Inbox } from '../inbox';
@@ -16,8 +16,10 @@ import type { Ticks } from './ticks';
 /**
  * A change to make. `sent`: Gmail was sent to its list for it, away from an
  * email nobody is reading any more. `trip`: it is sent out for it, to the
- * one conversation by its id. `ticking`: rows of Gmail's list are being
- * ticked for it.
+ * one conversation by its id, or to the search that has them together
+ * (`among`, gather.ts). `ticking`: rows of Gmail's list are being ticked
+ * for it. `hurried`: something else is waited for, and it is given up where
+ * Gmail was not told yet (only ever said of one by way of a search).
  */
 export interface Act extends ById {
   type: 'act';
@@ -26,6 +28,8 @@ export interface Act extends ById {
   ids: ThreadId[];
   stamp: number;
   ticking: boolean;
+  among?: ListKey;
+  hurried?: boolean;
 }
 
 /**
@@ -54,11 +58,11 @@ export interface Change extends Shows {
 
 /** What a change is made with: the parts of the engine, as far as that goes. */
 export interface Tools {
-  loop: Turn & Reader & Pick<Upkeep, 'freshen'>;
+  loop: Turn & Reader & Pick<Upkeep, 'freshen' | 'freshening'>;
   inbox: Asked & Pick<Inbox, 'row' | 'has' | 'knownSince'>;
-  ticks: Pick<Ticks, 'exactly' | 'stand' | 'owe' | 'standing' | 'stuck'>;
+  ticks: Pick<Ticks, 'exactly' | 'stand' | 'owe' | 'standing' | 'stuck' | 'leaving'>;
   answers: Pick<Answers, 'tell' | 'unheard' | 'expects' | 'offered' | 'part' | 'took' | 'waits' | 'since'>;
-  behind: Pick<Away, 'go' | 'back' | 'backAfter'>;
+  behind: Pick<Away, 'go' | 'back' | 'backAfter' | 'box'>;
   menu: Pick<LabelMenu, 'open' | 'again' | 'close' | 'up' | 'taken' | 'soon'>;
   /** The changes (their commands) that could not be made in Gmail's reader: from then on their way is the row in the list. */
   inRow: Set<number>;

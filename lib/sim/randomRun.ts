@@ -19,6 +19,7 @@
 import { expect } from 'vitest';
 import { inView, type Grouping } from '../core/bundles';
 import type { Core } from '../core/core';
+import { canGather, FROM } from '../core/gather';
 import { DEFAULT_HOME, isSearch, planOf, sectionOf, type HomeSection } from '../core/home';
 import { applyOp, aspect, CATEGORIES, inverse, isNoop } from '../core/ops';
 import type { PanelSettings } from '../core/panel';
@@ -141,6 +142,8 @@ export interface Profile {
 export const byId: Record<string, number> = {};
 /** How many bundles were cleared as a whole in all runs so far, and how many of them z brought back on screen. */
 export const cleared = { bundles: 0, back: 0 };
+/** How often many conversations were changed by way of a search that has them together (lib/core/gather.ts). */
+export const gathered = { times: 0 };
 /** How many changes the user made with Gmail itself were the newest as z was pressed, in all runs so far. */
 export const theirsTaken = { back: 0 };
 /** How many times all mail of a label was on screen in all runs so far, and how many times it was looked through to its end and held against Gmail's. */
@@ -450,6 +453,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       ).toEqual([]);
       // (Gmail leaves an email by itself 0.1-0.2s after the user has done something to it, and until then nobody can know.)
       if (reading && sched.now - handAt > 200) expect(gmail.near(call.ids, call.op), 'no page is loaded under the open email, and nothing is tried there that has no way there').toBe(true);
+      if (call.among !== undefined) {
+        // Many go by way of a search that has them together: when nothing else is wanted of Gmail, and only what is not at hand.
+        expect([canGather(call.op), isSearch(call.among), core.view.open], 'only what takes mail out of the inbox goes by way of a search, and not while an email is asked for').toEqual([true, true, null]);
+        expect(call.ids.length - gmail.kept(call.ids).length, 'what is at hand needs no search').toBeGreaterThanOrEqual(FROM);
+        gathered.times++;
+        return;
+      }
       const byIds = !gmail.near(call.ids) && gmail.kept(call.ids).length !== call.ids.length;
       if (byIds) {
         expect(call.ids.length, 'by id one conversation goes at a time').toBe(1);

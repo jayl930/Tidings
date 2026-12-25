@@ -80,8 +80,13 @@ export interface Port {
    * Gmail leaving its reader by itself after a change to the email in it.
    * Never a row as it stood before, and never a row that is merely no
    * longer on its page.
+   * `among`: a search (searchOf) that has them together, where they are
+   * neither at hand nor all of them rows Gmail kept (gather.ts). They are
+   * changed in one go in its list, behind ours: as many of them as its
+   * first page has. 'told' says which those were, where it was not all. It
+   * is 'refused' (`among`) where nothing came of that way.
    */
-  act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number): void;
+  act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number, among?: ListKey): void;
   /**
    * Press Gmail's own Undo to take back the command `of` (or the change the
    * user made with Gmail itself that has this number): at once where
@@ -118,7 +123,8 @@ export interface Port {
   /**
    * The user waits for something else: a read that is with Gmail ends as
    * soon as it can, with what it has, and is answered as ever (`complete`
-   * false). Nothing happens when no read is with Gmail.
+   * false). So does a change by way of a search that Gmail was not told of
+   * yet ('refused', `held`). Nothing happens when neither is with Gmail.
    */
   hurry(): void;
   /**
@@ -132,15 +138,17 @@ export interface Port {
 }
 
 export type PortEvent =
-  | { type: 'told'; cmd: number }
+  /** `ids`: of these alone, not of all that was asked for (`among` in `act`). The others are still to be told. */
+  | { type: 'told'; cmd: number; ids?: ThreadId[] }
   /**
    * `row`: only the way in Gmail's reader was tried, and it came to
    * nothing. The conversation's row in the list has a way of its own, once
    * the reader is left: asked again, the change is made there.
    * `held`: nothing was tried. The email that is up could not be left for
-   * it, as what the user writes there is not saved.
+   * it, as what the user writes there is not saved. Or it was hurried.
+   * `among`: only the way by the search came to nothing. The others are left.
    */
-  | { type: 'refused'; cmd: number; row?: true; held?: true }
+  | { type: 'refused'; cmd: number; row?: true; held?: true; among?: true }
   /** `undo`: Gmail's notice for it is up and carries Gmail's own Undo. (Said for whoever follows what Gmail does: the core does not go by it.) */
   | { type: 'acked'; cmd: number; undo: boolean }
   | { type: 'silent'; cmd: number }

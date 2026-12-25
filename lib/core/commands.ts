@@ -372,9 +372,18 @@ export class Commands {
     return !!f && isNoop(c.op, f);
   }
 
-  /** Gmail was told, exactly for the conversations it was started with. */
-  told(c: Command): void {
+  /** Gmail was told, exactly for the conversations it was started with. `only`: for these of them, and the others are left for later. (Where the user has taken it back meanwhile, for never.) */
+  told(c: Command, only?: readonly ThreadId[]): void {
     if (c.state !== 'running') return;
+    if (only) {
+      const rest = c.asked.filter((id) => !only.includes(id));
+      c.asked = [...only];
+      if (c.undoneBy === undefined) c.later.push(...rest);
+      else {
+        this.mail.drop(c.id, rest);
+        c.ids = c.ids.filter((id) => !rest.includes(id));
+      }
+    }
     c.state = 'sent';
     c.told = c.heard = true;
     // (Not where only Gmail's own Undo takes it back.)

@@ -1,7 +1,8 @@
 /**
  * A change to mail is made: Gmail is told of it with its own buttons, to
  * the conversations that are at hand (rows of the list on show, or the
- * email in the reader), or to one that is not, found by its id (byId.ts).
+ * email in the reader), or to one that is not, found by its id (byId.ts),
+ * or to many that are not, in the list of a search (gather.ts).
  * What this decides is when, and where: which of the change's ways it is
  * made by (changes.ts) goes by what Gmail has on show.
  *
@@ -17,6 +18,7 @@ import { readRows, systemNames, type Where } from '../dom';
 import { BACK_MS, START_MS } from '../loop';
 import { byId } from './byId';
 import { changeOf, inTheReader } from './changes';
+import { gather } from './gather';
 import { notInReader, refused, type Act, type Tools } from './way';
 
 /**
@@ -33,7 +35,10 @@ export function acting(job: Act, w: Where, tools: Tools): void {
   const { loop, answers } = tools;
   const change = changeOf(job.op);
   // It is being made behind our list.
-  if (job.trip && change) return byId(job, w, change, tools);
+  if (job.trip && change) return (job.among ? gather : byId)(job, w, change, tools);
+  // (Many that would go by way of a search wait like that also for an email the user is at: nothing was tried.)
+  const later = (): void => loop.over({ type: 'refused', cmd: job.cmd, held: true });
+  if (job.hurried) return later();
   const refuse = (): void => loop.over(refused(job));
   const [id] = job.ids;
   // (Several are rows of the list, whichever email is up.)
@@ -47,7 +52,7 @@ export function acting(job: Act, w: Where, tools: Tools): void {
   // (One the user went to just now, by one of Gmail's own ways: it stays on show, and the change waits.)
   if (other && w.id !== loop.shown() && !job.sent) {
     loop.track(w);
-    return refuse();
+    return job.among ? later() : refuse();
   }
   if (answers.unheard()) return loop.track(w);
   if (w.at === 'away') {
@@ -84,6 +89,7 @@ export function acting(job: Act, w: Where, tools: Tools): void {
       loop.moved(null);
     } else loop.track(w);
   }
+  if (job.among) return gather(job, w, change, tools);
   if (!several && !(change.row && readRows(w.view, systemNames(loop.env.doc)).some((r) => r.id === id))) return byId(job, w, change, tools);
   const way = several ? change.several : change.row;
   return way ? way(job, w.view, change, tools) : refuse();
