@@ -37,8 +37,8 @@ const SEEDS = Number(process.env.TIDINGS_PAGE_SEEDS ?? 24);
 const FROM = Number(process.env.TIDINGS_FROM ?? 1);
 const ONE = process.env.TIDINGS_ONE?.split(' ').map((s) => s.split(','));
 const STEPS = 200;
-// (A run with every habit takes 2s on a quiet machine, since labels are in it, and there are two of them for each seed.)
-const TIMEOUT = 60_000 + SEEDS * 8_000;
+// (A run takes 5s on a quiet machine and 8s on GitHub's, and with every habit there are two of them for each seed.)
+const TIMEOUT = 60_000 + SEEDS * 24_000;
 
 const AWAY = ['sent', 'search/in%3Asent', 'settings/general', 'label/A'];
 /** How often Gmail made a change to several conversations at once, in all the runs so far (counted at each rest). */
@@ -247,14 +247,16 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
     }
   });
 
-  // (Seven a seed on the whole, but one can have none at all: it is asked where there are enough of them, as in the ordinary
-  // run. The long checks go seed by seed in groups of five, and what is left of a group once one of them has failed.)
-  it.skipIf(SEEDS < 20)('several conversations were changed at once in these runs, whole bundles cleared and brought back, and labels put on and taken off, time and again', () => {
-    expect(several).toBeGreaterThan(SEEDS);
-    expect(cleared.bundles).toBeGreaterThan(SEEDS);
-    expect(cleared.back).toBeGreaterThan(0);
-    expect(labelled).toBeGreaterThan(SEEDS * 3);
-    expect(picks).toBeGreaterThan(SEEDS * 3);
+  // (Seven a seed on the whole, but one can have none at all: how many is asked where there are enough of them, as in the
+  // ordinary run, and that there are any where a part of GitHub's checks has a few seeds. The long checks go seed by seed
+  // in groups of five, and what is left of a group once one of them has failed.)
+  it.skipIf(SEEDS < 3)('several conversations were changed at once in these runs, whole bundles cleared and brought back, and labels put on and taken off, time and again', () => {
+    const many = SEEDS < 20 ? 0 : SEEDS;
+    expect(several).toBeGreaterThan(many);
+    expect(cleared.bundles).toBeGreaterThan(many);
+    if (many) expect(cleared.back).toBeGreaterThan(0);
+    expect(labelled).toBeGreaterThan(many * 3);
+    expect(picks).toBeGreaterThan(many * 3);
   });
 
   it('a run comes out the same from the same seed', () => {

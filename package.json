@@ -10,7 +10,7 @@
     "build": "wxt build",
     "zip": "wxt zip",
     "compile": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=20000",
     "postinstall": "wxt prepare",
     "e2e": "node e2e/run-all.mjs",
     "breakages": "node lib/sim/parallel.mjs all",

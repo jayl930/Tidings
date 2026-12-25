@@ -68,7 +68,13 @@ jobs:
         run: npm run compile
       - name: Unit tests
         if: matrix.shard == 1
-        run: npm test
+        run: npm test -- --exclude lib/fakepage/random.test.ts
+      # (Its 24 seeds take one machine nine minutes, and are dealt out to eight of them.)
+      - name: Random use of the whole stack
+        if: matrix.shard >= 2 && matrix.shard <= 9
+        env:
+          PART: ${{ matrix.shard }}
+        run: TIDINGS_PAGE_SEEDS=3 TIDINGS_FROM=$(( (PART - 2) * 3 + 1 )) npx vitest run lib/fakepage/random.test.ts
       - name: Build
         run: npm run build
       - name: Install headless Chromium for e2e
