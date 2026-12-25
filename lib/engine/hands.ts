@@ -95,7 +95,7 @@ interface Parts {
   loop: Turn & Reader;
   inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starredUnseen'>;
   ticks: Pick<Ticks, 'owe'>;
-  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'whose' | 'begun' | 'ended' | 'hear'>;
+  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear'>;
   /** The engine is at work with Gmail right now: a press that is made is one of its own. */
   working: () => boolean;
   /** The next number of the core's counter. */
@@ -143,6 +143,7 @@ export class ByHand {
     const { answers, loop } = this.parts;
     answers.whose = () => this.heard();
     answers.begun = () => this.doing !== null && loop.env.now() - this.doing.at < SLOW_MS;
+    answers.untold = () => this.doing !== null;
     answers.ended = () => void (this.doing = null);
   }
 
@@ -212,7 +213,10 @@ export class ByHand {
     const view = loop.view();
     const offer = answers.onShow();
     if (offer?.link.contains(at)) return this.undone(offer);
-    if (undoLink(loop.env.doc)?.contains(at)) this.parts.unknown();
+    if (undoLink(loop.env.doc)?.contains(at)) {
+      answers.pressed(at);
+      this.parts.unknown();
+    }
     if (!view || !at.closest) return;
     const tr = at.closest<HTMLElement>('tr.zA');
     if (tr && !view.contains(tr)) return;

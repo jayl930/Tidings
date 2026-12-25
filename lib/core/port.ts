@@ -215,6 +215,13 @@ export type PortEvent =
   /** Gmail's own Undo for a change the user made with Gmail itself is not on offer any more, or it is not known which offer is for it. */
   | { type: 'lapsed'; cmd: number }
   /**
+   * The user pressed Gmail's own Undo, and it was for one of these changes:
+   * nobody can say for which (two were told within a moment, and one notice
+   * came). None of them is told Gmail again: how the mail is when it is
+   * looked at next is how they want it.
+   */
+  | { type: 'perhaps'; cmds: number[] }
+  /**
    * The inbox changed in a way the rows on show cannot tell (Gmail's count
    * of it moved, a row left its page for no reason we know): it has to be
    * read again.

@@ -510,6 +510,39 @@ describe("the user takes it back with Gmail's own Undo", () => {
     }
   });
   it.each([
+    ['Mute, and Gmail does it: the mail is back', true, 'A,B'],
+    ['Mute, and Gmail does nothing, for its keys are off: the label is off again', false, 'A'],
+  ] as [string, boolean, string][])('told a label of ours, and before it says a word the user presses %s, and nothing is told Gmail once more', (_name, keys, labels) => {
+    let near = 0;
+    for (const seed of [...SEEDS, ...SEEDS.map((s) => s + 100)]) {
+      world({ seed });
+      w.gmail.labels = ['B'];
+      w.gmail.keys = keys;
+      w.core.goes = () => 'list';
+      read(4);
+      w.core.act({ type: 'label', label: 'B', on: true });
+      until(() => w.said.some((ev) => ev.type === 'told'));
+      if (undoUp()) {
+        w.dispose();
+        continue;
+      }
+      near++;
+      byKey(w.gmail, 'm');
+      w.sched.advance(2500);
+      click();
+      w.sched.advance(1);
+      // (Which of the two it was for, Gmail has yet to show.)
+      expect(w.core.facts(t(4))!.labels.join(), `seed ${seed}`).toBe('A,B');
+      w.core.close();
+      w.sched.advance(15000);
+      expect([gmails(), w.gmail.box.get(t(4))!.labels.join()], `seed ${seed}`).toEqual(['5 4 3 2 1', labels]);
+      expect([ours(), w.core.facts(t(4))!.labels.join(), failed()], `seed ${seed}`).toEqual(['5 4 3 2 1', labels, '']);
+      expect(asked(), `seed ${seed}`).toEqual(['act label 4']);
+      w.dispose();
+    }
+    expect(near).toBeGreaterThan(5);
+  });
+  it.each([
     ['a change of ours, with a click on it', () => void w.core.act(ARCHIVE, 'list'), click],
     ['one of their own, with a click on it', () => press('9'), click],
     ["one of their own, with Gmail's key", () => press('9'), key],

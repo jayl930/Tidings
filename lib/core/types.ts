@@ -122,6 +122,8 @@ export interface Command {
   undoes?: number;
   /** The command that takes this one back. Such a command is never tried again. */
   undoneBy?: number;
+  /** The user may have taken it back with Gmail's own Undo: it is never tried again either, and nothing is said of it. */
+  perhaps?: true;
   /** Conversations Gmail has shown to be as the command left them: they are done with, whatever becomes of the rest. */
   proven: ThreadId[];
   /** Those it was given up for, where it is done for the others: they are no longer among its `ids`. */

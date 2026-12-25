@@ -54,6 +54,8 @@ const short = (ev: PortEvent): string => {
       return `acked ${ev.cmd}${ev.undo ? ' with Undo' : ''}`;
     case 'refused':
       return `refused ${ev.cmd}${ev.row ? ' there' : ''}`;
+    case 'perhaps':
+      return `perhaps ${ev.cmds.join(' or ')}`;
     default:
       return `${ev.type} ${ev.cmd}`;
   }

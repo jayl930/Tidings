@@ -364,6 +364,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
           lied.add(`${id} ${t}`);
         }
       } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.some((t) => !misled(t) && !undoneByHand.has(`${id} ${t}`)))) {
+        // The user pressed an Undo that may have been for this one. It was, where the mail is not that way any more.
+        if (c.perhaps && c.ids.every((t) => !asAsked(c.op, gmail.box.get(t)!, gmail.category?.get(t)))) continue;
         // Whether mail is read, and its star, only a row of its own shows. Mail that is not in the inbox (the user got
         // to it on Home) has none there: where Gmail said nothing of the change, the inbox cannot either.
         if (mute.has(id) && (c.op.type === 'read' || c.op.type === 'star') && c.ids.some((t) => !gmail.box.get(t)?.inbox)) continue;
@@ -1150,11 +1152,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const [is, should] = [JSON.stringify(whole(f)), JSON.stringify(whole(want.get(id)!))];
       if (is !== should) throw new Error(`${id} in Gmail is ${is}, the keys said ${should}`);
     }
-    // Whatever was given up is in the notice, unless the user took it back.
+    // Whatever was given up is in the notice, unless the user took it back, or may have.
     hearTold();
     for (const id of fixed.keys()) {
       const c = core.commands.get(id)!;
-      if ((c.state === 'failed' || c.missed) && c.undoneBy === undefined) expect(noticed.has(id), `#${id} failed with a notice`).toBe(true);
+      if ((c.state === 'failed' || c.missed) && c.undoneBy === undefined && !c.perhaps) expect(noticed.has(id), `#${id} failed with a notice`).toBe(true);
     }
   }
 

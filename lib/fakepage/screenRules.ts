@@ -39,7 +39,8 @@
  *   The header above our list names the bundle on screen.
  * - A change the core gives up is on screen as our notice from that
  *   moment, in the words for it, until its time is over, a later one takes
- *   its place or a later notice of Gmail's own comes; then it is gone. It
+ *   its place or a later notice of Gmail's own comes; then it is gone. So is
+ *   what Gmail did not do of what was asked of it by a button of ours. It
  *   never shows when nothing was given up, stands right after Gmail's own
  *   and is never read as Gmail's (noticeRules).
  */
@@ -114,7 +115,7 @@ function besideOf(w: PageWorld): Beside {
 
 /** What our notice has to say, followed here from the core's own commands and from Gmail's page. */
 interface Due {
-  /** The words for the last change that was given up, and when that was. None yet: nothing was. */
+  /** The words for the last change that was given up (or the last thing asked of Gmail itself that came to nothing), and when that was. None yet: nothing was. */
   words: string | null;
   at: number;
   /** When Gmail showed a notice of its own after that. */
@@ -140,13 +141,19 @@ function dueOf(w: PageWorld): Due {
       }
       if (c.state !== 'failed' && c.state !== 'done' && c.state !== 'cancelled') continue;
       over.add(id);
-      // (One the user took back meanwhile is nothing to tell.)
+      // (One the user took back meanwhile, or may have, is nothing to tell.)
       // (Given up for a part of its conversations, it is that part the user hears of.)
       const rest = c.state === 'failed' ? c.ids : (c.missed ?? []);
       // (Nothing is said of what the user did with Gmail itself: they see that there. A z only Gmail's own Undo could carry out may name no mail.)
-      if ((rest.length || c.state === 'failed') && c.undoneBy === undefined && !c.mends && c.hand === undefined) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, fresh: true });
+      if ((rest.length || c.state === 'failed') && c.undoneBy === undefined && !c.perhaps && !c.mends && c.hand === undefined) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, fresh: true });
     }
   });
+  // What the user asked Gmail itself for with a button or a key of ours, and Gmail did not do, is said there as well.
+  const say = w.engine.onWords;
+  w.engine.onWords = (words) => {
+    Object.assign(due, { words, at: w.sched.now, gmails: null, fresh: true });
+    say?.(words);
+  };
   dues.set(w, due);
   return due;
 }
