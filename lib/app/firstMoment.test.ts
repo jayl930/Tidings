@@ -393,7 +393,7 @@ describe('a key pressed before there is a row', () => {
       end();
     });
 
-    it.each([['e'], ['d'], ['#'], ['s'], ['l'], ['I', true], ['U', true]])('changes no mail by %s, nobody has seen the row, and what is pressed after it is not done', (key, shift = false) => {
+    it.each([['e'], ['y'], ['d'], ['#'], ['s'], ['l'], ['I', true], ['U', true]])('changes no mail by %s, nobody has seen the row, and what is pressed after it is not done', (key, shift = false) => {
       const { w, end } = tab();
       for (const [k, s] of [['j'], [key, shift], ['j'], ['Enter']] as [string, boolean?][]) expect(press(w, k, s), k).toBe('');
       w.sched.advance(5_000);

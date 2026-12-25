@@ -27,6 +27,12 @@
  *   under body is put in its place as the others are. One that came up where
  *   nobody sees it (Gmail's button says it is open) is closed again, and the
  *   user is told. Else nothing is said: what it did is Gmail's to show.
+ * - What Gmail has no button for that is always there is done by its key
+ *   (`key:<the key>`), typed at Gmail's page once exactly those rows are
+ *   ticked. Where Gmail's keys are turned off nothing comes of it, as in the
+ *   structure in use. = and - mark mail as important or not. That is no change
+ *   our list has a word for: it shows once Gmail's rows do, and z is Gmail's
+ *   own Undo.
  * - What Gmail does then is a change of the user's own (../hands.ts): our
  *   list shows it once Gmail has done it, and z takes it back by Gmail's Undo.
  * - The ticks stay until that is seen, or until there is nothing more to wait
@@ -58,12 +64,14 @@ import type { Env } from '../env';
 import type { ByHand } from '../hands';
 import { HEARD_MS } from '../answers';
 import { PEEK_MS, PLACING, type LabelMenu } from '../menu';
-import { enter, escape, pick, press, pressToOpen, rightClick, type Spot } from '../press';
+import { enter, escape, pick, press, pressKey, pressToOpen, rightClick, type Spot } from '../press';
 import type { Ticks } from './ticks';
 
 /** Those we know, each of which has a key of Gmail's own. */
 export type KnownAct = 'spam' | 'snooze' | 'mute' | 'move' | 'tasks' | 'more';
-export type GmailsAct = KnownAct | OtherAct;
+/** Those that are done by a key of Gmail's alone. */
+export type KeyAct = `key:${'=' | '-' | '_'}`;
+export type GmailsAct = KnownAct | OtherAct | KeyAct;
 export interface GmailsOwn {
   /** Gmail does this to exactly these conversations, as far as they are rows of its page. `at`: where its menu is to be, if there is one. */
   run(act: GmailsAct, ids: readonly ThreadId[], at: HTMLElement): void;
@@ -107,6 +115,8 @@ interface Doing {
 }
 
 const isOther = (act: Doing['act']): act is OtherAct => act.startsWith('other:');
+/** The key that does it. */
+const keyFor = (act: Doing['act']): string | null => (act.startsWith('key:') ? act.slice('key:'.length) : null);
 
 /** What the user is told of those that could not be done. */
 export function wordsFor(act: Doing['act'], n: number): string {
@@ -114,6 +124,7 @@ export function wordsFor(act: Doing['act'], n: number): string {
   if (act === 'spam') return `Couldn't report ${them} as spam.`;
   if (act === 'tasks') return `Couldn't add ${them} to Tasks.`;
   if (act === 'more' || act === 'row' || isOther(act)) return `Couldn't open Gmail's menu for ${them}.`;
+  if (keyFor(act) !== null) return `Couldn't mark ${them}.`;
   return `Couldn't ${act} ${them}.`;
 }
 
@@ -205,7 +216,8 @@ export class Gmails implements GmailsOwn {
     // (Pressed only a moment after they were ticked: act/label.ts says why.)
     const stand = this.ticks.stand(w.view, rows);
     const right = this.ticks.exactly(w.view, rows) && stand;
-    const button = !right ? null : d.act === 'row' ? rows.find((r) => r.id === d.on)!.el : gmailsButton(w.view, d.act === 'mute' ? 'more' : d.act);
+    const key = keyFor(d.act);
+    const button = !right ? null : key !== null ? w.view : d.act === 'row' ? rows.find((r) => r.id === d.on)!.el : gmailsButton(w.view, d.act === 'mute' ? 'more' : (d.act as Exclude<typeof d.act, 'row' | 'mute' | KeyAct>));
     if (!button) {
       if (this.env.now() >= d.until) return this.fail(d, d.ids.length);
       // (Gmail needs a moment to show the button for a tick, and nothing tells that it did.)
@@ -213,13 +225,16 @@ export class Gmails implements GmailsOwn {
       return true;
     }
     d.before = new Set(menusOf(this.env.doc));
-    d.until = this.env.now() + (d.act === 'spam' || d.act === 'tasks' ? SEEN_MS : RUN_MS);
+    d.over = d.act === 'spam' || d.act === 'tasks' || key !== null;
+    d.until = this.env.now() + (d.over ? SEEN_MS : RUN_MS);
     this.hands.about(d.ids);
     if (d.act === 'spam') this.hands.leaving(d.ids);
-    d.over = d.act === 'spam' || d.act === 'tasks';
+    // (The mail stays where it is: of the change only that is known that there is one, for z.)
+    if (key !== null) this.hands.leaving([]);
     if (isOther(d.act)) d.other = button;
     if (!d.over) this.env.doc.documentElement.setAttribute(PLACING, '');
-    if (d.over || d.act === 'mute') press(button);
+    if (key !== null) pressKey(this.env.doc, key);
+    else if (d.over || d.act === 'mute') press(button);
     else if (d.act === 'row') {
       rightClick(button, d.at as Spot);
       return this.pressed(d, w.view);

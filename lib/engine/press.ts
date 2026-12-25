@@ -147,20 +147,24 @@ function send(el: Element, e: Event): void {
   el.dispatchEvent(e);
 }
 
+/** The keys that type a sign and are pressed here: the browser's name and number for each, and whether Shift is held down for it. */
+const SIGNS: Record<string, readonly [code: string, n: number, shift: boolean]> = { '=': ['Equal', 187, false], '-': ['Minus', 189, false], _: ['Minus', 189, true] };
+
 /**
- * A letter is typed at Gmail's page itself, in no box of it: for one of
- * Gmail's own keys, which it takes only where the user has turned them on
- * in its settings. Gmail goes by the number of a key (keyCode), so each of
- * the three events has the one the browser gives it: the key's going down
- * and up, the letter's for what it types.
+ * A letter is typed at Gmail's page itself, in no box of it, or one of a few
+ * signs: for one of Gmail's own keys, which it takes only where the user has
+ * turned them on in its settings. Gmail goes by the number of a key
+ * (keyCode), so each of the three events has the one the browser gives it:
+ * the key's going down and up, the letter's for what it types.
  */
 export function pressKey(doc: Document, letter: string): void {
   const view = doc.defaultView;
   if (!view) return;
   const upper = letter.toUpperCase();
+  const [code, down, shiftKey] = SIGNS[letter] ?? [`Key${upper}`, upper.charCodeAt(0), false];
   for (const name of ['keydown', 'keypress', 'keyup']) {
-    const n = (name === 'keypress' ? letter : upper).charCodeAt(0);
-    const e = new view.KeyboardEvent(name, { key: letter, code: `Key${upper}`, keyCode: n, which: n, charCode: name === 'keypress' ? n : 0, bubbles: true, cancelable: true, composed: true });
+    const n = name === 'keypress' ? letter.charCodeAt(0) : down;
+    const e = new view.KeyboardEvent(name, { key: letter, code, shiftKey, keyCode: n, which: n, charCode: name === 'keypress' ? n : 0, bubbles: true, cancelable: true, composed: true });
     ours.add(e);
     doc.body.dispatchEvent(e);
   }

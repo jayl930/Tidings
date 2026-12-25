@@ -43,12 +43,12 @@
  */
 import type { Core } from '../core/core';
 import { allOf, HOME, type Facts, type Op, type ThreadId } from '../core/types';
-import type { GmailsAct, GmailsOwn, KnownAct } from '../engine/act/gmails';
+import type { GmailsAct, GmailsOwn, KeyAct, KnownAct } from '../engine/act/gmails';
 import { Bar, type BarHit, type BarLook, type BarPart } from '../engine/bar';
 import { BarMenus, gmailsMenus, type BarChoice, type BarMenuOf, type OurMenu } from '../engine/barMenu';
 import type { Stage as Mode } from '../engine/column';
 import type { Env } from '../engine/env';
-import { isOurs } from '../engine/press';
+import { focusOn, isOurs } from '../engine/press';
 import type { RowsOf } from './select';
 
 /** What a press on the toolbar asks for that is not the core's to do. */
@@ -72,6 +72,8 @@ export interface ToolbarSource {
 }
 
 const GMAILS: Partial<Record<BarPart, GmailsAct>> = { spam: 'spam', snooze: 'snooze', tasks: 'tasks', move: 'move', more: 'more' };
+
+const isKey = (act: KnownAct | KeyAct): act is KeyAct => act.startsWith('key:');
 
 /** Which rows a choice in the menu of the box is about. */
 const KIND: Record<RowsOf, (f: Facts) => boolean> = {
@@ -241,9 +243,13 @@ export class Toolbar {
    * it, its menu hangs on the band. With no row ticked Snooze is for the row under the cursor, and its menu hangs
    * there. False: there is nothing it could be about.
    */
-  gmails(act: KnownAct): boolean {
+  gmails(act: KnownAct | KeyAct): boolean {
     const ids = this.ticked();
     const id = this.core.view.cursor;
+    if (isKey(act)) {
+      if (ids.length && !this.does.unseen() && this.bar) this.does.own().run(act, ids, this.bar.el);
+      return true;
+    }
     if (!ids.length && act === 'snooze' && id !== null) return this.snooze(id);
     if (!ids.length && act !== 'more') return false;
     const part = act === 'mute' ? 'more' : act;
@@ -253,6 +259,13 @@ export class Toolbar {
     // (An item of More: that menu is not seen.)
     else if (!this.does.unseen()) this.does.own().run(act, ids, at);
     return true;
+  }
+
+  /** The keyboard is on the toolbar: on its first button, the box. Tab goes on from there, Enter and the space bar press the one it is on. False: there is none. */
+  enter(): boolean {
+    const box = this.bar?.buttonOf('select');
+    if (box) focusOn(box);
+    return !!box;
   }
 
   /** Snooze for one row alone, ticked or not: Gmail's menu comes up at `at`, its button for it, or at the row. False: it has no row. */

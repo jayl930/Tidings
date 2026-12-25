@@ -13,7 +13,9 @@
  * Report spam 9, over the reader and over a split list with an email beside
  * it (2026-12-16). Taken to be the same, and not looked up yet: that a list's
  * toolbar has them with the same marks while rows are ticked, and that these
- * menus are right under body like the others.
+ * menus are right under body like the others. Nor was it looked up what
+ * marking as important by + and - looks like: here Gmail says so with an Undo,
+ * as it does for the rest. What _ does to ticked rows is not known: nothing here.
  */
 import type { ThreadId } from '../core/types';
 
@@ -28,6 +30,8 @@ export interface HandsPage {
   leaves(words: string, ids: readonly ThreadId[]): void;
   /** Gmail says that it did something that leaves the mail where it is. */
   says(words: string): void;
+  /** Gmail marks these as important, or as not important, and says so. */
+  marks(important: boolean, ids: readonly ThreadId[]): void;
   /** Move to opens, or closes. */
   moveTo(): void;
 }
@@ -156,6 +160,8 @@ export class GmailsOwn {
     if (strokes === '49 33 49') this.page.leaves('Conversation reported as spam.', ids);
     else if (strokes === '77 109 77') this.page.leaves('Conversation muted.', ids);
     else if (strokes === '66 98 66') this.snooze.press();
+    else if (strokes === '187 61 187' || strokes === '187 43 187') this.page.marks(true, ids);
+    else if (strokes === '189 45 189') this.page.marks(false, ids);
     else return false;
     return true;
   }
