@@ -150,7 +150,7 @@
 import { inView, type Grouping } from '../core/bundles';
 import { applyOp, CATEGORIES, inverse, isNoop } from '../core/ops';
 import type { PortEvent } from '../core/port';
-import { BY_ID, INBOX, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
+import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import type { Env } from '../engine/env';
 import type { Truth } from '../sim/truth';
 import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
@@ -386,7 +386,12 @@ export class FakePage implements Truth {
   /** The commands Gmail gave a sign of. */
   private signs = new Set<number>();
   /** Gmail was told to archive the email in its reader, to delete it or to mark it unread, and is about to leave it by itself. */
-  leaving = false;
+  get leaving(): boolean {
+    return this.parts || (this.shown === 'reader' && this.reader === this.departing);
+  }
+  private parts = false;
+  /** The view of an email up under '#all/<id>' that Gmail is about to leave so. */
+  private departing: HTMLElement | null = null;
   /** How many notices there were so far. (One may be gone again within the moment it came in.) */
   noticesShown = 0;
   /** Each notice gets a number: one that another took the place of does nothing more. */
@@ -574,9 +579,14 @@ export class FakePage implements Truth {
   // ---- the world outside (as the model of Gmail has it) ----
 
   near(ids: readonly ThreadId[], op?: Op): boolean {
-    if (this.opened !== null) return ids.every((id) => id === this.opened) && !(op?.type === 'read' && op.on);
+    // (On its way somewhere else, by its address or in a moment by itself, nothing Gmail still has on show is at hand.)
+    const at = cleanHash(this.address);
+    const page = /^inbox(?:\/p(\d+))?$/.exec(at);
+    // (And "Move to Inbox", which is there over an email that is not in the inbox, makes Gmail leave the email under the
+    // eyes of whoever reads it: that is for when they are done with it.)
+    if (this.opened !== null) return !page && !this.leaving && ids.every((id) => id === this.opened) && !(op?.type === 'read' && op.on) && op?.type !== 'inbox';
     const v = this.list();
-    return !!v && ids.every((id) => v.trs.has(id));
+    return !!v && !!page && v.page === Number(page[1] ?? 1) && ids.every((id) => v.trs.has(id));
   }
 
   kept(ids: readonly ThreadId[]): ThreadId[] {
@@ -899,8 +909,9 @@ export class FakePage implements Truth {
       else old.remove();
     }
     if (this.shown === 'reader') {
+      // (Another one that was asked for is still to come, whatever is left for the list meanwhile.)
+      if (what !== 'reader' && this.wanted === this.opened) this.wanted = null;
       this.opened = this.visited = null;
-      if (what !== 'reader') this.wanted = null;
       // The reader's toolbar goes with it.
       this.bar.innerHTML = '';
     }
@@ -955,6 +966,12 @@ export class FakePage implements Truth {
     } else if (this.chance(0.5)) count(total);
     else this.sched.after(this.between(1, 60), () => count(total));
     return el;
+  }
+
+  /** The mail a search shows, as the mailbox is now: the first page of what it finds. */
+  finds(list: ListKey): Facts[] {
+    const all = this.order.map((id) => this.box.get(id)!).filter(finds(list.slice(SEARCH.length)));
+    return this.paged() ? all.slice(0, this.pageSize) : all;
   }
 
   /**
@@ -1480,10 +1497,10 @@ export class FakePage implements Truth {
         if (behind) return this.departs(id, op);
         // Gmail leaves the email it has just archived, deleted or marked unread, for its list: whichever email its
         // reader has up by then.
-        this.leaving = true;
+        this.parts = true;
         const cmd = this.cmd;
         this.sched.after(this.between(100, 160), () => {
-          this.leaving = false;
+          this.parts = false;
           if (this.shown !== 'reader') return;
           if (this.opened === id) this.signs.add(cmd);
           this.back();
@@ -1501,6 +1518,7 @@ export class FakePage implements Truth {
   private departs(id: ThreadId, op: Op): void {
     if (op.type === 'read') this.marks++;
     const cmd = this.cmd;
+    this.departing = this.reader;
     this.sched.after(op.type === 'read' ? this.between(150, 190) : this.between(63, 1819), () => {
       if ((this.visited ?? this.opened) !== id) return;
       this.signs.add(cmd);

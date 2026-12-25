@@ -190,6 +190,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   let sections: readonly HomeSection[] = DEFAULT_HOME;
   /** The user asked for a refresh or set other sections, and what Gmail says is not all in: Home is worked out anew as it comes. */
   let renewing = false;
+  /** The last search for Home came through. */
+  let found = false;
   /** Mail opened behind our list for a command about read or unread, that nobody knew to be unread: the command decides how it is in the end. */
   const leftTo = new Map<number, Set<ThreadId>>();
   /** Commands Gmail was told and never said a word about. */
@@ -210,6 +212,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (ev.type === 'told') slow.delete(ev.cmd);
     if (ev.type === 'slow') slow.add(ev.cmd);
     if (ev.type === 'silent') mute.add(ev.cmd);
+    if (ev.type === 'rows' && ev.asked && isSearch(ev.list)) found = ev.rows.length > 0 || ev.complete;
     if (ev.type === 'refused' && ev.row) notThere.add(ev.cmd);
     // Reading an email is the user's own doing: what they had set about read or unread gives way to it.
     const up = ev.type === 'opened' || ev.type === 'entered' ? ev.id : null;
@@ -761,8 +764,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     });
     sched.advance(ms);
     stop();
-    // On Home a row stays whatever becomes of it, unless it is deleted, or the user asked for a refresh or set other sections.
-    if (key === HOME && !renewing) {
+    // On Home a row stays whatever becomes of it, unless it is deleted, or the user asked for a refresh or set other
+    // sections. (Or went to an email that has no row there: then another screen is up.)
+    if (key === HOME && core.view.key === HOME && !renewing) {
       const now = core.rows();
       expect(before.filter((id) => !now.includes(id) && !core.facts(id)!.trash), 'no row leaves Home by itself').toEqual([]);
     }
@@ -845,12 +849,14 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     expect(runner.idle(), 'everything comes to rest').toBe(true);
     for (const c of fixed.keys()) expect(['done', 'failed', 'cancelled'], `#${c} is over`).toContain(core.commands.get(c)!.state);
     screenIsGmail('after a refresh', true);
-    // Home, by a refresh of the user's. Twice: a search does not always come through, though never twice in a row.
-    for (let i = profile.finds ? 2 : 1; i > 0; i--) {
+    // Home, by a refresh of the user's: until its search came through, which it does not always.
+    found = false;
+    for (let i = 0; i < 9 && !found; i++) {
       core.resort();
       runner.refresh();
       runner.search();
       sched.drain();
+      found ||= core.homeSearch() === null;
     }
     check();
     homeIsGmail();

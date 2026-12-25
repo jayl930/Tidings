@@ -144,6 +144,8 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     gmail.env,
     (ev) => {
       said.push(ev);
+      // What the answer does not have up is not wanted any more: it did not come, or was closed.
+      if (ev.type === 'opened' && ev.asked) gmail.wanted = ev.id;
       // The whole inbox, read: it says where every conversation is that did not change after the read was asked for.
       if (ev.type === 'rows' && ev.asked && ev.complete && ev.list === INBOX) gmail.wholeRead(readAt);
       if (!w.screen) return gmail.emit(ev);
