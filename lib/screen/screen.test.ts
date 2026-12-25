@@ -4175,6 +4175,28 @@ describe('a bundle cleared with one key', () => {
     w.dispose();
   });
 
+  it('after a long bundle that is longer: the last of its rows leaves later, and so the next ones come in later', () => {
+    const mails = [...Array.from({ length: 12 }, (_, i) => mail(t(30 - i), ['Work'])), mail(t(3), ['News']), mail(t(2), ['News'])];
+    const w = up(mails);
+    // (The rows have to stand somewhere for their motion to be told.)
+    layout(w);
+    (doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement).animate = (() => ({ startTime: null, cancel() {} })) as unknown as HTMLElement['animate'];
+    click(w, bundleRow(w, WORK));
+    key(w, 'j');
+    key(w, 'ArrowLeft');
+    key(w, 'e');
+    key(w, 'ArrowRight');
+    expect([header(w), shown(w), cursorAt(w)]).toEqual(['News, 2 new', '3 2', '3']);
+    // Ten rows were in sight: 240 + 9 x 28 for them to leave, and 260 for the next ones to come in.
+    w.sched.advance(700);
+    key(w, 'e');
+    expect(shown(w)).toBe('3 2');
+    w.sched.advance(120);
+    key(w, 'e');
+    expect(shown(w)).toBe('2');
+    w.dispose();
+  });
+
   it('with an email of it up, alone or beside our list, the bundle goes and the email with it', () => {
     for (const split of [false, true]) {
       const w = up(MAILS, { split });
