@@ -849,21 +849,59 @@ describe('what is on show', () => {
     w.dispose();
   });
 
-  it('draws the rows that come into sight when rows above them leave, in the same step, with the cursor where it was', () => {
+  it('draws the rows that come into sight when rows leave, in the same step, with the cursor where it was', () => {
     const w = up(box(40));
     const g = layout(w);
     for (let i = 0; i < 26; i++) key(w, 'j');
     w.sched.advance(300);
     expect([cursorAt(w), g.scrolled()]).toEqual(['14', 820]);
     expect(near(w)).toBe('23 to 7');
-    // Twelve conversations at the top are archived in another tab.
-    for (let n = 40; n > 28; n--) w.gmail.elsewhere(t(n), { type: 'archive' });
+    // Twelve conversations in sight and below are archived in another tab.
+    for (let n = 19; n > 6; n--) if (n !== 14) w.gmail.elsewhere(t(n), { type: 'archive' });
     w.gmail.catchUp();
     w.sched.advance(2000);
     expect([ours(w).length, cursorAt(w)]).toEqual([28, '14']);
-    // (The page of these scenes leaves the list scrolled as far as it still goes: other rows stand in sight now.)
-    expect(near(w)).toBe('13 to 1');
+    // (The list is scrolled as far as it still goes.)
+    expect([g.scrolled(), near(w)]).toEqual([720, '25 to 1']);
     w.dispose();
+  });
+
+  it('rows that leave above what is in sight, or come in there, move nothing in sight', () => {
+    const w = up(box(40));
+    const g = layout(w);
+    for (let i = 0; i < 26; i++) key(w, 'j');
+    w.sched.advance(300);
+    const at = g.at(14);
+    for (let n = 40; n > 28; n--) w.gmail.elsewhere(t(n), { type: 'archive' });
+    w.gmail.catchUp();
+    w.sched.advance(2000);
+    expect([ours(w).length, g.scrolled(), g.at(14), near(w)]).toEqual([28, 820 - 480, at, '23 to 7']);
+    w.gmail.arrive(mail(t(41)));
+    w.gmail.arrive(mail(t(42)));
+    w.gmail.catchUp();
+    w.sched.advance(2000);
+    expect([ours(w).length, g.scrolled(), g.at(14), near(w)]).toEqual([30, 420, at, '23 to 7']);
+    w.dispose();
+  });
+
+  it('new mail while the list scrolls after the cursor: the way ends where it would have', () => {
+    const ends = [false, true].map((comes) => {
+      const w = up(box(40));
+      const g = layout(w);
+      for (let i = 0; i < 10; i++) key(w, 'j');
+      w.sched.advance(60);
+      expect(g.scrolled()).toBeGreaterThan(0);
+      expect(g.scrolled()).toBeLessThan(220);
+      if (comes) {
+        w.gmail.arrive(mail(t(41)));
+        w.gmail.catchUp();
+      }
+      w.sched.advance(400);
+      const end = [cursorAt(w), g.at(30), ours(w).length];
+      w.dispose();
+      return end;
+    });
+    expect(ends).toEqual([['30', 180, 40], ['30', 180, 41]]);
   });
 
   it('counts the rows by their new height when they change their shape, and draws the ones that stand in sight then', () => {
