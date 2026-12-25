@@ -53,6 +53,20 @@ describe('the search for what is on Home', () => {
     expect(asked(w, reading)).toEqual(['close', 'the search']);
   });
 
+  // (It takes Gmail off the page that shows what came of the change.)
+  it.each([
+    ["Gmail's word on it", {}, ['act', 'the search']],
+    ['a look at the inbox, where Gmail neither says so nor takes the row away', { noNotice: 1, keptRow: 1 }, ['act', 'the inbox', 'the search']],
+  ])('and until it is certain that Gmail did it: %s', (_, habits, calls) => {
+    const owed: number[] = [];
+    const w = started(some(), { habits, before: (call, at) => void (call.type === 'read' && call.list === SEARCH && owed.push(at.core.commands.open().length)) });
+    const from = w.calls.length;
+    w.core.act({ type: 'archive' });
+    w.runner.search();
+    w.sched.drain();
+    expect([asked(w, from), owed]).toEqual([calls, [0]]);
+  });
+
   it('is one at a time, and one more for however many were asked for meanwhile', () => {
     const w = started(some());
     const from = w.calls.length;

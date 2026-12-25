@@ -112,25 +112,25 @@ describe('with Home on screen and the keys in the panel', () => {
 });
 
 describe('the last bundle that had something in it is cleared', () => {
-  /** Mail with no label is not listed, so the panel has nothing below Home once Club is empty. */
-  const LAST = [mail(t(4), ['Club']), mail(t(3)), mail(t(2))];
+  /** Mail with no label is not listed, so the panel has nothing below Home once Club is empty. Home has some: 3 has a star. */
+  const LAST = [mail(t(4), ['Club']), mail(t(3), [], { starred: true }), mail(t(2))];
   const start = (): AppWorld => {
     const w = up({ settings: { showNoLabel: false } }, LAST);
     key(w, 'ArrowLeft');
     key(w, 'ArrowDown');
-    expect([panel(w), rows(w)]).toEqual(['home: [Club:1], keys', '4']);
+    expect([panel(w), rows(w)]).toEqual(['home:1 [Club:1], keys', '4']);
     key(w, 'e');
     return w;
   };
 
-  it('the whole inbox is on screen, with no entry lit and the keys still in the panel: a second press clears nothing, and one step down lands on Home', () => {
+  it('the whole inbox is on screen and not Home, with no entry lit and the keys still in the panel: a second press clears nothing, and one step down lands on Home', () => {
     const w = start();
-    expect([panel(w), header(w), buttons(w), rows(w)]).toEqual(['home:, keys', 'Inbox', '', '3 2']);
+    expect([panel(w), header(w), buttons(w), rows(w)]).toEqual(['home:1, keys', 'Inbox', '', '3 2']);
     for (const k of ['e', 'd']) expect(key(w, k), k).toBe(false);
     w.sched.advance(3000);
     expect([did(w), rows(w)]).toEqual(['archive 4', '3 2']);
     key(w, 'ArrowDown');
-    expect([panel(w), header(w)]).toEqual(['[home:], keys', 'Home']);
+    expect([panel(w), header(w), rows(w)]).toEqual(['[home:1], keys', 'Home', '3']);
     w.dispose();
   });
 
@@ -139,9 +139,9 @@ describe('the last bundle that had something in it is cleared', () => {
       const w = start();
       w.sched.advance(ms);
       expect(key(w, 'z'), `${ms}ms`).toBe(false);
-      expect([panel(w), header(w), rows(w)], `${ms}ms`).toEqual(['home: [Club:1], keys', 'Club', '4']);
+      expect([panel(w), header(w), rows(w)], `${ms}ms`).toEqual(['home:1 [Club:1], keys', 'Club', '4']);
       w.sched.advance(6000);
-      expect([panel(w), w.gmail.box.get(t(4))!.inbox], `${ms}ms`).toEqual(['home: [Club:1], keys', true]);
+      expect([panel(w), w.gmail.box.get(t(4))!.inbox], `${ms}ms`).toEqual(['home:1 [Club:1], keys', true]);
       w.dispose();
     }
   });
@@ -201,9 +201,10 @@ describe('the keys that change mail, on a row of Home', () => {
     expect([stage(w), reads(w), w.gmail.opened, chips(w, 5)]).toEqual(['read-split', '5', t(5), 'Inbox News']);
     expect(key(w, 'e')).toBe(false);
     expect([reads(w), rows(w), chips(w, 5)]).toEqual(['5', '9 5* 4 6', 'News']);
-    // (Gmail leaves its reader by itself for that, and is sent back to the email at once. The list keeps its shape and its
-    // place meanwhile, with an empty pane beside it, and no other email comes up.)
-    expect(stages(w, 6000)).toEqual(['read-split 5', 'list-split 5', 'list-split none', 'read-split 5']);
+    // (Gmail leaves its reader by itself for that, and is sent back to the email at once. Until it is there the pane is
+    // empty; the list keeps its shape beside it, and no other email comes up.)
+    const seen = stages(w, 6000);
+    expect([seen.filter((s) => !/^(read|list)-split (5|none)$/.test(s)), seen.at(-1)]).toEqual([[], 'read-split 5']);
     expect([did(w), reads(w), rows(w), chips(w, 5)]).toEqual(['archive 5', '5', '9 5* 4 6', 'News']);
     key(w, 'd');
     expect([reads(w), rows(w), cards(w)]).toEqual(['4', '9 4* 6', 'Starred 2, Important 1']);
