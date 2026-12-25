@@ -33,8 +33,11 @@
  * - At the right stand Gmail's count and the buttons it has there, the one
  *   for the split layout among them. That one is Gmail's to work: a press on
  *   ours is a press on Gmail's (`asGmail`). The count says how many rows our
- *   list has, all on one page. While an email is read beside the list all
- *   of that fades away, as in the structure in use (lib/gmail-dom/readTop.ts).
+ *   list has, all on one page. While an email is read beside the list
+ *   nothing stands there, and it fades in again afterwards, as in the
+ *   structure in use (lib/gmail-dom/readTop.ts). (There it also fades out,
+ *   where it was. Here it goes at once: the list is narrow by then, and it
+ *   would be seen jumping to the end of it.)
  * - In a narrow list what stands at the right gives way first: the count
  *   with its arrows, then the rest. Then the buttons move closer, down to
  *   4px on either side of an icon, and then the gaps between their groups.
@@ -125,7 +128,7 @@ ${L}[data-tidings-tight] .Cq .G-Ni.G-aE { margin-right: var(--tidings-bar-gap) !
 ${L}[data-tidings-tight] .Cq .T-I { margin-right: var(--tidings-bar-side) !important; }
 ${L}[data-tidings-tight] .Cq .T-I:not([${PART}="select"]) { margin-left: var(--tidings-bar-side) !important; }
 ${L} .Cr { opacity: 1; transition: opacity 200ms ease 60ms; }
-${reading} .Cr { opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
+${reading} .Cr { opacity: 0; visibility: hidden; transition: none; }
 ${L} .T-I-JE { pointer-events: none; }
 ${L}[data-tidings-busy] [${PART}="refresh"] .T-I-J3 { background-image: none !important; }
 ${L} .${OWN}, ${L} .${SOME} { background: var(--tidings-bar-icon) !important; -webkit-mask: var(--tidings-bar-mask) center / 20px no-repeat; mask: var(--tidings-bar-mask) center / 20px no-repeat; }

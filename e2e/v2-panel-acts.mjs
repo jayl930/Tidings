@@ -98,7 +98,8 @@ await entriesAre(['home', 'label:Alpha', 'label:Work', 'label:Newsletters', 'lab
 
 // The mail of a bundle goes elsewhere: it keeps its place until the user asks for the inbox to be read afresh.
 // (The first time is for the places themselves: one unpinned since they were last set has none to keep.)
-const read = () => until(page, () => !document.querySelector('#tidings-list > .tidings-band > *'));
+// (The sign of it stands in the band beside the toolbar.)
+const read = () => until(page, () => !document.querySelector('#tidings-list > .tidings-band > :not(.tidings-bar)'));
 await press('r');
 await read();
 await page.evaluate((ids) => {
