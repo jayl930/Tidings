@@ -236,12 +236,14 @@ const page = (quirks: Quirks, divided?: Parts, reload = false): Profile => ({
   /**
    * The user goes somewhere else in Gmail (another list, the settings), or to an email by its address or the
    * browser's Forward, or comes back to the inbox, or comes back to the tab, or sets the empty pane beside the list the other way, or folds or unfolds the panel (on the
-   * options page, or in another tab).
+   * options page, or in another tab). Nobody looks at the page before it has heard of another address: the browser
+   * says so at once.
    */
   extra(w, dice) {
     const gmail = w.gmail as TestPage;
     const pw = w as PageWorld;
     const roll = dice();
+    const visit = (hash: string): void => (gmail.visit(hash), w.sched.advance(0));
     if (roll < 0.3) {
       pw.engine.freshen();
       return 'the user comes back to the tab';
@@ -259,19 +261,20 @@ const page = (quirks: Quirks, divided?: Parts, reload = false): Profile => ({
     if (roll < 0.7) {
       if (dice() < 0.25) {
         gmail.browserForward();
+        w.sched.advance(0);
         return "the browser's Forward";
       }
       // Whichever there is, in the inbox or not, and now and then one Gmail does not know.
       const all = [...gmail.box.keys()];
       const id = all[Math.floor(dice() * all.length)]!;
       const known = dice() < 0.9;
-      gmail.visit('inbox/' + (known ? gmailLongId(id) : 'FMfcgzNothing'));
+      visit('inbox/' + (known ? gmailLongId(id) : 'FMfcgzNothing'));
       return `the user goes to the address of ${known ? id : 'an email that is none'}`;
     }
     // (Where our screen stands, Gmail is at its inbox for the user, wherever it is behind that.)
     const away = !pw.engine.atHome();
     const to = away ? 'inbox' : AWAY[Math.floor(dice() * AWAY.length)]!;
-    gmail.visit(to);
+    visit(to);
     return `the user goes to ${to} in Gmail`;
   },
   // The user's own hand on Gmail's buttons, menus and keys (randomHands.ts).

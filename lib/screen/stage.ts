@@ -81,7 +81,7 @@ import type { Core } from '../core/core';
 import { allOf, HOME, INBOX, type ThreadId } from '../core/types';
 import { firstOf, GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, drawNear, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, standing, type Frame } from '../engine/copy';
-import { mainView } from '../engine/dom';
+import { cleanHash, mainView } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { PageGlide } from '../engine/glide';
 import { installLook, removeLook } from '../engine/look';
@@ -137,6 +137,9 @@ export interface Stood {
   scroll: number;
 }
 
+/** The address is an email's of the inbox, not one of the inbox's pages. */
+const toEmail = (hash: string): boolean => /^inbox\/(?!p\d+$)/.test(cleanHash(hash));
+
 /** Our list is in sight. */
 export const ours = (mode: Mode | null): boolean => mode === 'list' || mode === 'list-split' || mode === 'read-split';
 
@@ -188,6 +191,11 @@ export class Stage {
   private first = false;
   /** Nothing is there for our list to show, and Gmail's own empty list stands in its place. */
   private bare = false;
+  /**
+   * The user has sent Gmail from a view of its own to an email by its address: that view stays on show until the email
+   * is up. No empty list comes, and nothing of ours is on screen.
+   */
+  private passing = false;
   /** Gmail's reader laid out as the pane of its split layout, while it stands beside our list. */
   private reader: ReaderFit;
 
@@ -244,6 +252,7 @@ export class Stage {
     const was = stood === 'read-split' || (stood === 'list-split' && this.between);
     this.between = false;
     this.bare = false;
+    if (!g.atHome()) this.passing = true;
     if (g.broken || !g.atHome()) return 'native';
     if (g.arriving && !(this.slow && g.arriving === 'due')) {
       // (In the split layout its place is kept beside our list, which is there as soon as the email is known to be in it.)
@@ -252,6 +261,7 @@ export class Stage {
       return this.early ? 'boot' : 'list-split';
     }
     const up = g.showing();
+    if (up !== null || !toEmail(this.env.hash())) this.passing = false;
     if (home) this.first = false;
     if (places && this.look.known()) {
       const { guest } = this.core.view;
@@ -271,7 +281,7 @@ export class Stage {
     const { core } = this;
     const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length)) || (allOf(core.view.key) !== null && core.rows().length);
     if (!this.frame || (!some && !this.outlasts(stood))) {
-      this.bare = !some && up === null;
+      this.bare = !some && up === null && !this.passing;
       return 'native';
     }
     const reading = up !== null && this.trail.has(up);

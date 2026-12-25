@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
 import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
+import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
@@ -198,6 +199,49 @@ describe('nothing is left in the inbox', () => {
     s.w.gmail.visit('sent');
     s.w.sched.advance(5000);
     expect([s.key('z'), s.keysInPanel(), s.key('ArrowLeft'), s.keysInPanel()]).toEqual([true, false, false, true]);
+  });
+
+  describe('Gmail is sent to an email by its address, one that is not in the inbox', () => {
+    /** Which entry of the panel is marked from here on, one after the other. */
+    const marks = (s: Scene, hash: string): string[] => {
+      const out = [s.marked()];
+      s.w.gmail.visit(hash);
+      for (let t = 0; t < 3000; t += 5) {
+        s.w.sched.advance(5);
+        if (s.marked() !== out.at(-1)) out.push(s.marked());
+      }
+      return out;
+    };
+    const email = 'inbox/' + gmailLongId('thread-f:1');
+
+    it("from a view of Gmail's own: that is on show until the email is, and no bundle is marked for a moment on the way", () => {
+      const s = start([m(1, { inbox: false })], { home: true });
+      expect(marks(s, 'sent')).toEqual(['home', '']);
+      expect(marks(s, email)).toEqual(['']);
+      expect([sight(s), s.w.app.core.view.guest]).toEqual(['Gmail: an email', 'thread-f:1']);
+      // Closed again, by the key or by a click on Gmail's own Inbox: marked at once, however long Gmail takes to be there.
+      expect([s.key('u'), s.marked()]).toEqual([false, 'home']);
+      s.w.sched.advance(3000);
+      expect([sight(s), s.marked()]).toEqual(['Gmail: nothing', 'home']);
+      expect(marks(s, email)).toEqual(['home', '']);
+      expect(marks(s, 'inbox')).toEqual(['', 'home']);
+    });
+
+    it("from a view of Gmail's own the keys are Gmail's on the way too: z is about what it has there", () => {
+      const s = start([m(2), m(1, { inbox: false })]);
+      s.key('e');
+      s.w.sched.advance(20_000);
+      s.w.gmail.visit('sent');
+      s.w.sched.advance(5000);
+      s.w.gmail.visit(email);
+      s.w.sched.advance(1);
+      expect([s.stage(), s.w.app.core.rows('inbox'), s.key('z'), s.w.app.core.rows('inbox')]).toEqual(['native', [], true, []]);
+    });
+
+    it('from the empty list of the inbox: marked until the email is up', () => {
+      const s = start([m(1, { inbox: false })], { home: true });
+      expect(marks(s, email)).toEqual(['home', '']);
+    });
   });
 });
 
