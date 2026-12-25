@@ -1137,11 +1137,11 @@ export class FakePage implements Truth {
         if (this.opened === id && cleanHash(this.address) === 'inbox/' + legacyOf(id)) this.go('inbox/' + gmailLongId(id), true, false);
       });
     }
-    // Gmail marks an email read by itself: at once, after a few seconds, or never.
+    // Gmail marks an email read by itself: at once, after a few seconds, or never. One it was sent to by its id, behind our list: in a moment.
     const me = ++this.marks;
     const known = behind && this.knownUnread(id);
-    if (this.chance(this.quirks.staysUnread)) return void (f.unread && this.unshown(id));
-    this.sched.after(behind && this.chance(0.7) ? this.between(0, 40) : this.between(0, 3200), () => (behind && this.opened !== id ? this.markVisited(id, me, known) : this.markRead(id)));
+    if (this.chance(this.quirks.staysUnread) && !behind) return void (f.unread && this.unshown(id));
+    this.sched.after(behind ? this.between(0, this.chance(0.7) ? 10 : 40) : this.between(0, 3200), () => (behind && this.opened !== id ? this.markVisited(id, me, known) : this.markRead(id)));
   }
 
   /** This conversation was opened behind the inbox, and stays on show, for the user has asked for it by now: from here on it is the one being read. */

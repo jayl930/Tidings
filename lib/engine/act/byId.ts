@@ -18,9 +18,9 @@
  *   0.03s later Gmail does not take it any more. So each has a way out of
  *   its own, or is made in the row once that is back.
  * - "Mark as read" is not there, and need not be: Gmail marks what it has
- *   up as read by itself. Once the conversation is up, it is done, and
- *   Gmail comes back. Taken back (z) it is "Mark as unread" by the id,
- *   pressed in the step in which the conversation comes up.
+ *   up as read by itself, a moment after it came up (READ_MS). Then it is
+ *   done, and Gmail comes back. Taken back (z) it is "Mark as unread" by the
+ *   id, pressed in the step in which the conversation comes up.
  *
  * Gmail stays there until it has answered the change, or the time for that
  * is up: its notice, or that it went on by itself, or whatever else shows
@@ -41,6 +41,8 @@ import { refused, type Act, type Change, type Tools } from './way';
 export const ROW_MS = 700;
 /** How long the toolbar over an email that came up gets to have its buttons. */
 export const BAR_MS = 1_000;
+/** How long a conversation is left up for Gmail to mark it as read. (Nothing on its page shows when it did.) */
+export const READ_MS = 50;
 
 /** Since when a change waits: for the row, then for the toolbar. */
 const since = new WeakMap<Act, { row?: number; up?: number }>();
@@ -67,14 +69,17 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
     // Gmail has it as read from here on, whatever comes of the change. What it shows of itself is from before that.
     loop.say({ type: 'peeked', id });
     loop.say({ type: 'rows', list: idList([id]), stamp: job.stamp, rows: [seenIn(view, id, tools)], complete: false, asked: false });
+    if (change.reader === byItself) loop.env.after(READ_MS, () => loop.settle());
   }
   const trip = job.trip!;
   const back = (): void => {
     behind.back(trip);
     refuse();
   };
-  // (Move to Inbox is there for every conversation: the toolbar is as it is going to be. Where nothing is pressed none is waited for.)
-  if (change.reader !== byItself && !readerButton(loop.env.doc, 'inbox')) return now - at.up < BAR_MS ? undefined : back();
+  // (Where nothing is pressed no toolbar is waited for. Else: Move to Inbox is there for every conversation, and with it the toolbar is as it is going to be.)
+  if (change.reader === byItself) {
+    if (now - at.up < READ_MS) return;
+  } else if (!readerButton(loop.env.doc, 'inbox')) return now - at.up < BAR_MS ? undefined : back();
   const made: { told?: Told } = {};
   change.reader(job, view, change, {
     ...tools,

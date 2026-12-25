@@ -84,13 +84,13 @@ describe('nothing is left in the inbox', () => {
     expect([s.side(), s.key('\\'), s.side()]).toEqual(['wide', false, 'rail']);
   });
 
-  it("beside a view of Gmail's own nothing of that holds: z and the left arrow are Gmail's", () => {
+  it("beside a view of Gmail's own z is Gmail's, and the left arrow hands the keys to the panel, as beside any", () => {
     const s = start([m(1)]);
     s.key('e');
     s.w.sched.advance(3000);
     s.w.gmail.visit('sent');
     s.w.sched.advance(5000);
-    expect([s.key('z'), s.key('ArrowLeft'), s.keysInPanel()]).toEqual([true, true, false]);
+    expect([s.key('z'), s.keysInPanel(), s.key('ArrowLeft'), s.keysInPanel()]).toEqual([true, false, false, true]);
   });
 });
 

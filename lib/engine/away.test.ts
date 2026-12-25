@@ -105,7 +105,8 @@ describe('Gmail sent behind our list', () => {
     s.away.back(s.up(t(2)));
     s.sched.drain();
     expect(s.steps()).toEqual(['inbox', '>inbox*']);
-    expect(s.said).toEqual([]);
+    // (That one is in the inbox and was unread: Gmail has marked it as read, and its row says so.)
+    expect(s.said).toEqual(['page', 'news']);
   });
 
   it('is for one request: nothing else is asked of Gmail before its list is on show again', () => {
@@ -545,10 +546,12 @@ describe('Gmail sent behind our list', () => {
         s.sched.advance(4000);
         search.input.focus();
         type(s, 'lunch');
+        // Gmail's own Delete is pressed, which takes the focus, and the user is back in the box before Gmail has left the
+        // email. (It writes nothing there before its address has changed.)
+        s.press(10);
+        search.input.focus();
         search.input.setSelectionRange(2, 2);
         const { opened } = search;
-        // Gmail's own Delete is pressed. It writes nothing there before its address has changed.
-        s.press(10);
         s.until(() => s.away.on);
         const seen = watch(s);
         s.until(s.isHome);

@@ -84,6 +84,7 @@ const page = (quirks: Quirks): Profile => ({
     const gmail = w.gmail as TestPage;
     return (w.core.view.open ?? w.core.view.guest) === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
   },
+  theirs: (w) => ((w as PageWorld).engine.atHome() ? null : (w.gmail as TestPage).address),
   finds: (w, list) => (w.gmail as TestPage).finds(list),
   // Ids as Gmail makes them: the engine works the address of an email out from its id.
   id: (n) => 'thread-f:' + (1000 + n),

@@ -12,7 +12,7 @@ import { TestPage } from '../fakepage/testPage';
 import { pageStarted, type PageWorld } from '../fakepage/world';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { BAR_MS, ROW_MS } from './act/byId';
+import { BAR_MS, READ_MS, ROW_MS } from './act/byId';
 import { HEAD_MS } from './act/star';
 import { HEARD_MS } from './answers';
 import { ANSWER_MS } from './away';
@@ -376,8 +376,7 @@ describe('a change to one conversation by its id', () => {
     }
   });
 
-  it('Mark as read is done once the conversation is up, with nothing to press, and taken back it is unread again', () => {
-    let marked = 0;
+  it('Mark as read is done a moment after the conversation came up, with nothing to press, and taken back it is unread again', () => {
     for (const seed of SEEDS) {
       const s = scene({ seed });
       // (No toolbar is waited for either.)
@@ -386,13 +385,15 @@ describe('a change to one conversation by its id', () => {
       page.toolbar = () => {};
       s.act(7, READ, 2);
       s.hears('peeked 2');
-      expect(s.more(), `seed ${seed}`).toEqual(['peeked 2', 'rows of 2', 'told 7', 'acked 7']);
+      expect(s.more(), `seed ${seed}`).toEqual(['peeked 2', 'rows of 2']);
       expect(s.row()).toMatchObject({ id: t(2), inbox: false });
-      // Gmail is on its way back in the same moment.
-      expect([s.gmail.address, s.gmail.did], `seed ${seed}`).toEqual(['inbox', []]);
+      // Gmail marks it by itself, and gets the time for that.
+      expect(s.hears('acked 7'), `seed ${seed}`).toBe(READ_MS);
+      expect(s.more(), `seed ${seed}`).toEqual(['told 7', 'acked 7']);
+      // It is on its way back in the same moment.
+      expect([s.gmail.address, s.gmail.did, s.gmail.box.get(t(2))!.unread], `seed ${seed}`).toEqual(['inbox', [], false]);
       s.pass(1000);
       expect([s.isHome(), s.calm()], `seed ${seed}`).toEqual([true, []]);
-      if (!s.gmail.box.get(t(2))!.unread) marked++;
       page.toolbar = toolbar;
       // z: Gmail has no Undo for it, and that is said at once. So it is marked as unread by its id, in the very moment it comes up.
       s.engine.undo(8, 7);
@@ -404,7 +405,6 @@ describe('a change to one conversation by its id', () => {
       s.pass(5000);
       expect([s.isHome(), s.gmail.box.get(t(2))!.unread, s.more()], `seed ${seed}`).toEqual([true, true, ['acked 9 with Undo']]);
     }
-    expect(marked).toBeGreaterThan(SEEDS.length / 2);
   });
 
   it('a star is put on and taken off, for mail on another page and for mail that is not in the inbox: made, answered, and taken back the same way', () => {

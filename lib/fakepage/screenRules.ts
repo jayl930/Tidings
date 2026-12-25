@@ -31,10 +31,11 @@
  *   while an email is read beside our list, the moment between two emails
  *   included.
  * - The panel has the core's entries, all of them, in order, each saying
- *   how much is in it; the bundle on screen is marked, and no bundle is
- *   while a view of Gmail's own is on show; it shows the keys' mark
- *   exactly when the keys are with it. The header above our list names
- *   the bundle on screen.
+ *   how much is in it; the bundle on screen is marked, also where it has
+ *   nothing in it and Gmail's own empty list stands there. Beside a view of
+ *   Gmail's own none is, unless the keys are with the panel: then it is the
+ *   one they are on. It shows the keys' mark exactly when they are with it.
+ *   The header above our list names the bundle on screen.
  * - A change the core gives up is on screen as our notice from that
  *   moment, in the words for it, until its time is over, a later one takes
  *   its place or a later notice of Gmail's own comes; then it is gone. It
@@ -179,6 +180,8 @@ function noticeRules(w: PageWorld, fail: (text: string) => never): void {
 
 /** There is something for our list to show: mail in the inbox, or on Home, where that is on screen. */
 const something = ({ core }: PageWorld): boolean => core.rows(INBOX).length > 0 || (core.view.key === HOME && (core.waiting || core.rows().length > 0));
+/** There is nothing for it to show: Gmail's own empty list stands in its place, and the screen is ours all the same. */
+const bare = (w: PageWorld): boolean => stageOf(w) === 'native' && !w.engine.broken && w.engine.atHome() && !!w.engine.homeView() && w.engine.showing() === null && !something(w);
 
 /**
  * What is in sight, at every single moment: looked at each time the clock
@@ -256,7 +259,7 @@ function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   const aside = root.querySelector('aside');
   if (!aside) return fail('the panel is there with nothing drawn in it');
   if (aside.classList.contains('rail') !== rail) fail(`the panel stands ${side} and is drawn ${rail ? 'wide' : 'as the rail'}`);
-  const keys = ours && v.zone === 'panel';
+  const keys = stage !== 'boot' && v.zone === 'panel';
   if (aside.classList.contains('focused') !== keys) fail(`the keys are ${keys ? '' : 'not '}with the panel, and it shows otherwise`);
   const rows = [...root.querySelectorAll<HTMLElement>(`[${KEY}]`)];
   const entries = core.bundles();
@@ -264,7 +267,7 @@ function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   if (drawn !== entries.map((b) => b.key).join(' ')) fail(`the panel has [${drawn}], and the core's entries are [${entries.map((b) => b.key).join(' ')}]`);
   rows.forEach((r, i) => {
     const b = entries[i]!;
-    const on = ours && b.key === v.key;
+    const on = (ours || keys || bare(w)) && b.key === v.key;
     if (r.classList.contains('on') !== on) fail(`${b.key} is ${on ? '' : 'not '}on screen, and its row in the panel shows otherwise`);
     if (r.classList.contains('cur') !== (on && keys)) fail(`${b.key} ${on && keys ? 'has' : 'has not'} the keys, and its row in the panel shows otherwise`);
     if (rail) return;

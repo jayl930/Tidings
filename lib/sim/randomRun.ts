@@ -72,6 +72,8 @@ export interface Profile {
   ticksMany?: boolean;
   /** How long Gmail takes at most to be out of its reader once its Back button was pressed. 0: it is at once. */
   backMs: number;
+  /** The view of Gmail's own that is on show (Sent, a search), if one is: the keys are Gmail's from the moment it comes up, also where they were with the panel. Left out: there are none. */
+  theirs?(stack: Stack): string | null;
   /** Gmail's reader is up in a way that lets the user press its Back button. Left out: whenever it shows an email. */
   readerUp?(stack: Stack): boolean;
   /** What a search of Gmail's shows: its first page. */
@@ -203,6 +205,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
 
   /** The user went to an email in Gmail's own way, and it came up since time last began to pass: the screen is where that email is. */
   let went = false;
+  /** The view of Gmail's own that was on show when time last stopped. */
+  let theirs: string | null = null;
 
   const w = profile.make(mails, { seed, page, grouping, goesOn, before: door });
   if (profile.moment) w.sched.onMoment = () => profile.moment!(w);
@@ -771,6 +775,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     });
     sched.advance(ms);
     stop();
+    const now = profile.theirs?.(w) ?? null;
+    const came = now !== null && now !== theirs;
+    theirs = now;
     // On Home a row stays whatever becomes of it, unless it is deleted, or the user asked for a refresh or set other
     // sections. (Or went to an email that has no row there: then another screen is up.)
     if (key === HOME && core.view.key === HOME && !renewing) {
@@ -783,7 +790,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     // where they are. (Nothing left at that moment: what a change that could not be made had taken out of it comes back
     // later, and the screen does not go back for it.)
     if (core.view.key !== key) expect(goesOn ? (behind ?? core.rows(key)) : 'going on is turned off', `the screen left ${key} by itself`).toEqual([]);
-    expect(core.view.zone, 'the keys stay where they are').toBe(zone);
+    if (!(zone === 'panel' && came)) expect(core.view.zone, 'the keys stay where they are').toBe(zone);
     if (left) return;
     if (cursor !== null) expect(core.view.cursor, 'the cursor stays on its row').toBe(cursor);
     expect(core.view.picked, 'the ticks stay').toEqual(was.filter((id) => !usedUp.has(id)));
