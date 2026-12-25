@@ -40,6 +40,9 @@
  * neither ours nor what Gmail makes of ours. Then it is over at once, and our
  * screen gives way as it does for any view of Gmail's own. (Not before that
  * view is in: until then what we had opened is still on show, see `isRest`.)
+ * Its list of all mail is such an address where they have just pressed its
+ * own keys for that, g a (`allMail`): Gmail being there is their doing then,
+ * and shows nothing of the change it was told of.
  *
  * What may follow what. The next thing is asked for once the last one was
  * answered, and a change or a look is answered while Gmail is still there.
@@ -76,6 +79,8 @@ import { SearchBox } from './searchBox';
 export const STRAY_MS = 2_000;
 /** While an answer is waited for there that does not tell itself (Gmail's notice), Gmail is looked at this often. */
 export const PEEK_MS = 20;
+/** How long after Gmail's own keys for its list of all mail (g a) its address is taken to change by them. It does within the key. */
+const GO_MS = 1_000;
 /** Where something else is to be asked of Gmail, such an answer is waited for there no longer than this (it takes 0.03-0.12s). It can still come later. */
 export const ANSWER_MS = 500;
 
@@ -121,6 +126,8 @@ export class Away {
   /** Lets go of the caret. `own`: what Gmail opened is the user's, and gets the focus. */
   private letGo: ((own: boolean) => void) | null = null;
   private peek: (() => void) | null = null;
+  /** When the user last pressed Gmail's own keys for its list of all mail. */
+  private toAll = -Infinity;
   /** Gmail's search box: Gmail writes over what is in it on every such way. */
   readonly box: SearchBox;
 
@@ -232,7 +239,20 @@ export class Away {
     return true;
   }
 
+  /**
+   * The user pressed Gmail's own keys for its list of all mail (g a), and
+   * Gmail goes there by them, where they are turned on.
+   */
+  allMail(): void {
+    this.toAll = this.loop.env.now();
+  }
+
   // ---- for the loop ----
+
+  /** Gmail is at its list of all mail because the user has just asked for that. */
+  isTheirs(): boolean {
+    return this.at === 'all' && this.loop.env.now() - this.toAll <= GO_MS;
+  }
 
   /** Gmail is behind our list for us, or on its way there or back. */
   get on(): boolean {
@@ -280,7 +300,7 @@ export class Away {
       if (pageOf(at) !== 1) this.release();
       return false;
     }
-    const ours = isOurs(way, at);
+    const ours = isOurs(way, at) && !this.isTheirs();
     if (at !== way.told) way.told = null;
     if (!way.over) {
       way.view = ours && view && view !== this.home() && (!isList(view) || isOurs(way, first)) ? view : null;

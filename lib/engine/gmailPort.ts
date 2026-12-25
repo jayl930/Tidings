@@ -89,8 +89,6 @@ export { COME_MS, FIRST_MS } from './visits';
 
 /** While a request is with Gmail, it is looked at this often whatever else is noticed. */
 export const LOOK_MS = 100;
-/** How long after Gmail's own keys for a place (g a) its address is taken to change by them. It does within the key. */
-const GO_MS = 1000;
 
 /** The request Gmail is busy with, and how far it is. */
 type Job =
@@ -155,8 +153,6 @@ export class GmailPort implements Port {
   private sentTo: string | null = null;
   /** At the last look Gmail's address was that of such an email, opened here. */
   private outside = false;
-  /** When the user last pressed Gmail's own keys for its list of all mail. */
-  private toAll = -Infinity;
   /** The view Gmail had on show at the last look, and the email in it. */
   private front: HTMLElement | null = null;
   private sight: ThreadId | null = null;
@@ -363,10 +359,11 @@ export class GmailPort implements Port {
    * The user pressed Gmail's own keys for its list of all mail (g a), and
    * Gmail goes there by them, where they are turned on. From an email that
    * is not in the inbox its Back button leads to the same address, and that
-   * is taken home (`homeward`): this is not.
+   * is taken home (`homeward`): this is not. Nor is it a sign of anything
+   * Gmail was told of behind our list.
    */
   allMail(): void {
-    this.toAll = this.env.now();
+    this.behind.allMail();
   }
 
   /** Gmail is being sent to an email or back to its list: what its reader shows is about to change, and a key of Gmail's would act on one email or the other. */
@@ -563,7 +560,7 @@ export class GmailPort implements Port {
    */
   private homeward(): void {
     const at = cleanHash(this.env.hash());
-    if (this.outside && at === 'all' && !this.behind.on && this.env.now() - this.toAll > GO_MS) {
+    if (this.outside && at === 'all' && !this.behind.on && !this.behind.isTheirs()) {
       this.behind.fetch();
       if (this.job?.type === 'open' && this.job.sent) this.job.unknown = true;
       // The user left it, unless Gmail was told something that makes it leave (`leaves`, in answers.ts).

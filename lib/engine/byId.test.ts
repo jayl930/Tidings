@@ -594,6 +594,28 @@ describe('a change to one conversation by its id', () => {
     expect(s.more().filter((x) => x.endsWith(' 9'))).toEqual(['told 9', 'silent 9']);
   });
 
+  it("nor as the user goes to Gmail's list of all mail with its own keys: it goes there by itself too, after a change it took", () => {
+    const s = scene({ page: 3, quirks: { dropped: 1 } });
+    s.act(9, ARCHIVE, 4);
+    s.hears('told 9');
+    s.pass(200);
+    // (g a, as the screen says it, and as Gmail does it.)
+    s.engine.allMail();
+    s.gmail.visit('all');
+    s.sched.advance(HEARD_MS + 1000);
+    expect(s.more().filter((x) => x.endsWith(' 9'))).toEqual(['told 9', 'silent 9']);
+    // And it stays there: that is where the user wants to be.
+    expect([s.gmail.address, s.engine.atHome()]).toEqual(['all', false]);
+    // Where Gmail's keys are off nothing comes of g a. A moment later it is Gmail alone that goes there, and it is brought back.
+    const off = scene({ page: 3, quirks: { noNotice: 1 } });
+    off.engine.allMail();
+    off.pass(1100);
+    off.act(9, ARCHIVE, 4);
+    off.hears('acked 9');
+    off.pass(1500);
+    expect(off.isHome()).toBe(true);
+  });
+
   it('a row that is on its way back into the list is waited for: the next change is made in it', () => {
     for (const seed of SEEDS) {
       const s = scene({ seed });
