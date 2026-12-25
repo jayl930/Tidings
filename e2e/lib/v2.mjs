@@ -7,6 +7,7 @@ import { chromium } from 'playwright';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { closeWelcome } from './close-welcome.mjs';
+import { folder, show, taken, watched } from './failing.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const GMAIL = 'https://mail.google.com/mail/u/0/';
@@ -32,8 +33,8 @@ async function script(file) {
 // has a line of its own and every row is 80px. Under one class (T1fcme, on the list's view) Gmail's style sheet
 // leaves the rows that are out of sight undrawn and counts each as 20px of cells until it has been drawn once.
 // Gmail's notice is a dark box at the bottom left of the window, 24px right of where the menu ends and 24px from
-// the bottom, as wide as what it says; no motion. (Out of sight, without bAp, its element is moved off the
-// window by a style of its own and its box is empty: that the box itself has no look then is taken for granted.)
+// the bottom, as wide as what it says; no motion. (Out of sight, without bAp, its element is moved off the window by
+// a style of its own. Its box is empty then: the stand-in may leave its words in it, and they take no room on the page.)
 // Gmail's label menu lies over the page (z-index 7) where Gmail puts it; its look here is made up, but one that is seen.
 // (All of the rest as measured live; what the chips add to a row of the narrow list was not, here nothing.)
 // Gmail's search box: a form in its top bar, 48px high, with the input absolute in a positioned element that has no
@@ -59,6 +60,7 @@ div.meet { flex: 1 1 auto; padding: 24px; }
 span.il { background: #ffe082; font-weight: 700; }
 div.vY { position: fixed; top: 0; left: 50%; z-index: 9; }
 div.b8 div.UD, div.b8 div.UB { display: none; }
+div.b8:not(.bAp) { position: absolute; top: -10000px; }
 div.b8.bAp div.vh { position: fixed; left: 0; bottom: 0; margin: 24px 24px 24px 92px; display: flex; align-items: center; box-sizing: border-box; height: 52px; padding: 8px 52px 8px 24px; background: rgb(32, 33, 36); color: #fff; font: 400 14px/16px "Google Sans", Roboto, RobotoDraft, Helvetica, Arial, sans-serif; border-radius: 4px; max-width: 640px; min-width: 0; box-shadow: rgba(60, 64, 67, 0.3) 0 1px 3px 0, rgba(60, 64, 67, 0.15) 0 4px 8px 3px; z-index: 990; }
 span.aT { display: flex; position: relative; }
 span.bAq { display: block; margin: 10px 24px 10px 0; }
@@ -154,6 +156,14 @@ export async function fakeGmail(setup, css = '', file = 'gmail.ts') {
 }
 
 /**
+ * What every browser of these tests is started with: letters are smoothed in grey. Where the machine smooths them in
+ * colour (GitHub's does, and so may a screen of few pixels), the browser does so only for what is not on a layer of its
+ * own at that moment: the same words look otherwise in the one structure than in the other, and otherwise in the last
+ * frame of a motion than in the next one, with nothing else about them different. (A Mac has no such letters at all.)
+ */
+export const GREY = '--disable-lcd-text';
+
+/**
  * A browser with the extension in it. What Gmail's address answers with is the test's to say (`serve(html)`:
  * every page loaded from then on). Each tab keeps a record of every word the stage was at, from before
  * anything of the page ran (`stages(page)`).
@@ -162,7 +172,7 @@ export async function launch(ext) {
   const ctx = await chromium.launchPersistentContext('', {
     headless: true,
     channel: 'chromium',
-    args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
+    args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, GREY],
     viewport: { width: 1280, height: 800 },
   });
   closeWelcome(ctx);
@@ -180,7 +190,10 @@ export async function launch(ext) {
     note();
   });
   const errs = [];
-  const watch = (page) => page.on('pageerror', (e) => errs.push(String(e)));
+  const watch = (page) => {
+    page.on('pageerror', (e) => errs.push(String(e)));
+    watched(page);
+  };
   ctx.pages().forEach(watch);
   ctx.on('page', watch);
   return {
@@ -197,7 +210,10 @@ export async function launch(ext) {
       const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'));
       return sw.evaluate(async (k) => (await chrome.storage.sync.get(k))[k] ?? null, key);
     },
-    close: () => ctx.close(),
+    async close() {
+      await taken();
+      await ctx.close();
+    },
   };
 }
 
@@ -388,8 +404,15 @@ export async function clickBundle(page, key) {
   await page.mouse.click(at[0], at[1]);
 }
 
-/** Waits until the page stands as `test` (run in the page, handed `arg`) says. */
-export const until = (page, test, arg, ms = 15_000) => page.waitForFunction(test, arg, { timeout: ms, polling: 20 });
+/** Waits until the page stands as `test` (run in the page, handed `arg`) says. What was waited for is said when it does not come. */
+export async function until(page, test, arg, ms = 15_000) {
+  try {
+    return await page.waitForFunction(test, arg, { timeout: ms, polling: 20 });
+  } catch (e) {
+    if (e?.name !== 'TimeoutError') throw e;
+    throw new Error(`waited ${ms / 1000} s in vain for ${String(test).replace(/\s+/g, ' ').slice(0, 400)}${arg === undefined || arg === null ? '' : `, with ${JSON.stringify(arg).slice(0, 200)}`}`);
+  }
+}
 /** What stands beside the panel is on its way: it glides over when an email folds the panel, and back (lib/engine/glide.ts). */
 const gliding = () => document.getAnimations().some((a) => a.constructor.name === 'Animation' && a.timeline === document.timeline && a.playState === 'running' && a.effect.target.matches('#tidings-list, div.nH.bkK, div.Tm'));
 /** The stage has this word, and the page stands: a box that is read while it glides over is on its way to its place. */
@@ -403,12 +426,17 @@ export const stageIs = async (page, stage, ms) => {
 
 const checks = [];
 const began = Date.now();
-/** One thing that has to hold. A line starting with FAIL fails the script (e2e/run-all.mjs). With CLOCK=1 each says when it was looked at: for whoever has to make a script shorter. */
+/**
+ * One thing that has to hold. A line starting with FAIL fails the script (e2e/run-all.mjs), and where the pictures of it
+ * are stands under it (failing.mjs). With CLOCK=1 each says when it was looked at: for whoever has to make a script shorter.
+ */
 export function check(what, got, want) {
   const ok = JSON.stringify(got) === JSON.stringify(want);
   checks.push(ok);
   if (process.env.CLOCK) console.log(`${((Date.now() - began) / 1000).toFixed(1)} s: ${what}`);
-  if (!ok) console.log(`FAIL ${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
+  if (ok) return;
+  console.log(`FAIL ${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
+  show(what, got);
 }
 /** The time on the page's own clock. */
 export const clock = (page) => page.evaluate(() => performance.now());
@@ -427,6 +455,7 @@ export const told = (page) => page.evaluate(() => window.__told);
 export const times = (what, from, changes) => console.log(`     ${what}: ${changes.map(([kind, at]) => `${kind} ${Math.round(at - from)} ms`).join(', ')}`);
 /** The end of a script: how many held, and the page's errors. */
 export function report(errs) {
-  console.log(`${checks.filter(Boolean).length} of ${checks.length} checks held`);
+  const held = checks.filter(Boolean).length;
+  console.log(`${held} of ${checks.length} checks held${held < checks.length ? `; pictures of the others are in ${folder()}` : ''}`);
   console.log('errors', errs);
 }

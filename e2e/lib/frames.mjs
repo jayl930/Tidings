@@ -5,7 +5,7 @@
 // a tab is made), each read for how many lines of text stand in a part of it.
 import zlib from 'node:zlib';
 
-/** The pixels of a PNG as the browser writes its frames: 8 bits a channel, RGB or RGBA, not interlaced. */
+/** The pixels of a PNG as the browser writes its frames: 8 bits a channel, RGB or RGBA, not interlaced. (And the file as it was, as `file`: what does not hold is kept as pictures, failing.mjs.) */
 export function decodePng(buf) {
   let at = 8;
   let width = 0;
@@ -50,7 +50,7 @@ export function decodePng(buf) {
       out[o + x] = v & 255;
     }
   }
-  return { width, height, channels, data: out };
+  return { width, height, channels, data: out, file: buf };
 }
 
 /** A picture as a PNG file, to be looked at: `data` has red, green and blue for each pixel. */
