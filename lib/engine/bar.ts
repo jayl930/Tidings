@@ -235,15 +235,18 @@ export class Bar {
     const bar = toolbarOf(view);
     if (!bar || (view === this.of && !this.lacks.some((part) => buttonsIn(bar).some((b) => partOf(b) === part)))) return;
     this.theirs = bar.querySelector('[role="checkbox"]');
+    const more = view === this.of;
     this.of = view;
-    this.copy(view, bar);
+    this.copy(view, bar, more);
     this.said = '';
     this.fits.clear();
     if (this.look) this.draw(this.look);
   }
 
-  private copy(view: HTMLElement, bar: HTMLElement): void {
+  /** `more`: of the same one, that has more in it now. The buttons ours has of it already stay the ones they are: a menu may hang on one. */
+  private copy(view: HTMLElement, bar: HTMLElement, more: boolean): void {
     const doc = view.ownerDocument;
+    const stay = new Map([...this.buttons].filter(([part]) => more && part !== 'pager' && !this.lacks.includes(part)));
     this.buttons.clear();
     // The elements from the view down, for their classes: Gmail's rules may go by any of them.
     let top: HTMLElement | null = null;
@@ -266,6 +269,11 @@ export class Bar {
       const gmails = theirs[i]!;
       const part = partOf(gmails);
       if (!part) return b.remove();
+      const same = stay.get(part)?.shift();
+      if (same) {
+        b.replaceWith(same);
+        return void this.buttons.set(part, [...(this.buttons.get(part) ?? []), same]);
+      }
       for (const name of gmails.getAttributeNames()) if (said(name)) b.setAttribute(name, gmails.getAttribute(name)!);
       this.make(part, b);
     });

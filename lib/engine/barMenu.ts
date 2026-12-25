@@ -66,8 +66,10 @@ html[${THEME}="dark"] > body > div.J-M[${OUR_MENU}] { color-scheme: dark; }
 
 const ofMenu = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('div.J-N[role="menuitem"]')];
 const off = (item: HTMLElement): boolean => item.getAttribute('aria-disabled') === 'true' || item.classList.contains('J-N-JE');
-/** Gmail's menus that are up, but for one with a box to type in: that is about labels. */
-const menusUp = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div.J-M[role="menu"]:not([${OUR_MENU}])`)].filter((m) => m.style.display !== 'none' && !m.querySelector('input'));
+/** Gmail's own menus that are up. */
+export const gmailsMenus = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div.J-M[role="menu"]:not([${OUR_MENU}])`)].filter((m) => m.style.display !== 'none');
+/** But for one with a box to type in: that is about labels. */
+const menusUp = (doc: Document): HTMLElement[] => gmailsMenus(doc).filter((m) => !m.querySelector('input'));
 
 /** A copy of Gmail's menu, each entry marked with what it is for. None: it is not the one we know. */
 function copyOf(kind: BarMenuOf, menu: HTMLElement): HTMLElement | null {

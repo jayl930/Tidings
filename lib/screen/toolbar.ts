@@ -35,7 +35,7 @@
 import type { Core } from '../core/core';
 import { HOME, type Facts, type Op, type ThreadId } from '../core/types';
 import { Bar, type BarHit, type BarLook, type BarPart } from '../engine/bar';
-import { BarMenus, type BarChoice, type BarMenuOf, type OurMenu } from '../engine/barMenu';
+import { BarMenus, gmailsMenus, type BarChoice, type BarMenuOf, type OurMenu } from '../engine/barMenu';
 import type { Stage as Mode } from '../engine/column';
 import type { Env } from '../engine/env';
 import { isOurs } from '../engine/press';
@@ -81,6 +81,10 @@ export class Toolbar {
   private lit = -1;
   /** The key that was taken as it went down: what more comes of it is not for the list. */
   private held: string | null = null;
+  /** The button Gmail was last asked at: a menu of its own may hang there. */
+  private asked: HTMLElement | null = null;
+  /** That button, where the menu was up as the mouse went down. Gmail closes it for that press, and the press opens no other. */
+  private shut: HTMLElement | null = null;
   private unlisten: () => void = () => {};
 
   constructor(
@@ -166,7 +170,9 @@ export class Toolbar {
 
   /** `keyed`: by the keyboard. */
   private press({ part, at, box }: BarHit, keyed = false): void {
-    const again = this.at === at;
+    // (On the button a menu hangs on, ours or Gmail's, a press closes it.)
+    const again = this.at === at || (this.shut === at && !keyed);
+    this.shut = null;
     this.close();
     if (again) return;
     const ids = this.ticked();
@@ -190,7 +196,9 @@ export class Toolbar {
         if (!ids.length) return this.drop('more', at, keyed);
     }
     const act = GMAILS[part];
-    if (act && ids.length && !this.does.unseen()) this.does.own()?.run(act, ids, at);
+    if (!act || !ids.length || this.does.unseen()) return;
+    this.does.own()?.run(act, ids, at);
+    this.asked = at;
   }
 
   private change(ids: readonly ThreadId[], op: Op): void {
@@ -248,7 +256,10 @@ export class Toolbar {
 
   /** The mouse went down somewhere else: an open menu closes, as Gmail's does. */
   private elsewhere(e: Event): void {
-    if (!this.at || isOurs(e)) return;
+    if (isOurs(e)) return;
+    if (!gmailsMenus(this.env.doc).length) this.asked = null;
+    this.shut = this.asked;
+    if (!this.at) return;
     const on = e.target as Element | null;
     if (!this.menu?.el.contains(on) && !this.at.contains(on)) this.close();
   }

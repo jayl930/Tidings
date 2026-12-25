@@ -176,8 +176,11 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     const words = (): (string | null)[] => ['archive', 'trash', 'read', 'labels'].map((p) => button(w, p).getAttribute('data-tooltip'));
     expect([words(), !!button(w, 'archive').querySelector('.tidings-drawn')]).toEqual([['Archive', 'Delete', 'Mark as read', null], true]);
     const last = w.app.engine.homeView()!.querySelector('[act="20"]')!.closest('.G-Ni')!;
+    const were = ['select', 'refresh', 'more', 'aside'].map((p) => button(w, p));
     for (const g of early) last.before(g);
     key(w, 'j');
+    // The ones that were copies stay the ones they are: a menu may hang on one.
+    expect(['select', 'refresh', 'more', 'aside'].map((p, i) => button(w, p) === were[i])).toEqual([true, true, true, true]);
     expect([words(), band(w).querySelector('.tidings-drawn')]).toEqual([['Archive', 'Delete', 'Mark as read', 'Labels'], null]);
     expect(parts(w)).toBe('select archive trash read labels aside');
     w.dispose();
@@ -308,6 +311,30 @@ describe('what a press on it does', () => {
     for (const part of ['spam', 'snooze', 'tasks', 'move', 'more']) click(w, button(w, part));
     expect(asked).toEqual(['spam', 'snooze', 'tasks', 'move', 'more'].map((act) => [act, '3 2', act]));
     expect(ticked(w)).toBe('3 2');
+    w.dispose();
+  });
+
+  it("on the button a menu of Gmail's hangs on: Gmail closes it, and it is not opened again by the same press", () => {
+    const w = up(box(3));
+    key(w, 'x');
+    // Gmail's menu: right under body, and closed as the mouse goes down anywhere else.
+    const gmails = doc(w).createElement('div');
+    gmails.className = 'J-M brx';
+    gmails.setAttribute('role', 'menu');
+    gmails.style.display = 'none';
+    doc(w).body.append(gmails);
+    doc(w).addEventListener('mousedown', () => void (gmails.style.display = 'none'));
+    let asked = 0;
+    (w.app.engine as object as { gmails: GmailsOwn }).gmails = { run: () => (asked++, void (gmails.style.display = '')) };
+    w.app.core.regroup();
+    const press = (el: Element): [number, boolean] => (click(w, el), [asked, gmails.style.display === '']);
+    expect([press(button(w, 'snooze')), press(button(w, 'snooze')), press(button(w, 'snooze'))]).toEqual([[1, true], [1, false], [2, true]]);
+    // Another button, with that menu up: the press is for its own.
+    expect(press(button(w, 'move'))).toEqual([3, true]);
+    // That one was closed long ago, and a menu of Gmail's from somewhere else is up: no press is lost for it.
+    expect([press(doc(w).body), press(doc(w).body)]).toEqual([[3, false], [3, false]]);
+    gmails.style.display = '';
+    expect(press(button(w, 'move'))).toEqual([4, true]);
     w.dispose();
   });
 
