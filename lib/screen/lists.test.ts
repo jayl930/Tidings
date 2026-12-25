@@ -191,19 +191,22 @@ describe('g and a letter', () => {
   });
 
   it("a is Gmail's list of all mail from an email that is not in the inbox too: nobody is taken home from there, as they are after Gmail's own Back", () => {
+    const w = up({ home: true }, [m(4), m(3), m(2, { inbox: false, starred: true })]);
+    w.sched.advance(10_000);
+    // The keys first: the way back after the next time is home again.
     for (const [how, to] of [['g a', 'all'], ["Gmail's Back", 'inbox']] as const) {
-      const w = up({ home: true }, [m(4), m(3), m(2, { inbox: false, starred: true })]);
-      w.sched.advance(10_000);
       w.gmail.wanted = t(2);
       w.app.core.open(t(2));
       w.sched.advance(5000);
-      expect([w.gmail.address, stage(w)]).toEqual(['all/' + longId(t(2)), 'read']);
+      expect([w.gmail.address, stage(w)], how).toEqual(['all/' + longId(t(2)), 'read']);
       if (how === 'g a') expect(keys(w, 'g', 'a')).toEqual([true, true]);
-      else w.gmail.back();
+      else for (const type of ['mousedown', 'mouseup']) mouse(w, doc(w).querySelector('div.aeH [act="19"]')!, type);
       w.sched.advance(5000);
       expect([w.gmail.address, stage(w), w.app.core.view.open], how).toEqual([to, to === 'all' ? 'native' : 'list', null]);
-      w.dispose();
+      w.gmail.visit('inbox');
+      w.sched.advance(5000);
     }
+    w.dispose();
   });
 
   it('is never one of our keys: a letter that leads nowhere does nothing at all, and l does not open our label picker', () => {
