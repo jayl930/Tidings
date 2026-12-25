@@ -45,7 +45,7 @@
  */
 import { bare } from './bare';
 import { THEME } from './column';
-import { isTicked, mainView, rowEls } from './dom';
+import { isTicked, listToolbar, mainView, rowEls } from './dom';
 import type { Env } from './env';
 import { keepFocus, pick, press } from './press';
 
@@ -249,7 +249,7 @@ export class BarMenus {
 
   /** Where Gmail opens it: its own arrow, or its own More. */
   private gmails(kind: BarMenuOf, view: HTMLElement): HTMLElement | null {
-    const bar = view.querySelector('div.G-atb');
+    const bar = listToolbar(view);
     if (kind === 'more') return bar?.querySelector<HTMLElement>('div.T-I.nf') ?? null;
     const box = bar?.querySelector('div.T-I [role="checkbox"]');
     const rest = [...(box?.closest('div.T-I')?.querySelectorAll<HTMLElement>('*') ?? [])].filter((e) => !box!.contains(e) && !e.contains(box!));
@@ -265,7 +265,7 @@ export class BarMenus {
     };
     const wrong = (): boolean => {
       if (!rowEls(view).some(isTicked)) return false;
-      const box = view.querySelector('div.G-atb div.T-I [role="checkbox"]');
+      const box = listToolbar(view)?.querySelector('div.T-I [role="checkbox"]');
       if (box) press(box);
       this.strange.add(kind);
       return true;

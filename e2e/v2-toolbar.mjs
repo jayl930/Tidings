@@ -71,6 +71,8 @@ const places = (mode) =>
 /** The four buttons at the right, after the count. The arrow of the button for the split layout has no name (live 2026-12-25). */
 const SPLITS = '';
 const ASIDE = ['Toggle split pane mode', SPLITS, 'Input tools', 'Select input tool'];
+/** A menu of the toolbar: Gmail has the one at the arrow of the box in the toolbar itself, the others under body. */
+const MENUS = ':is(body, div.G-tF) > div.J-M[role="menu"]';
 const mid = ([left, top, width, height]) => [left + width / 2, top + height / 2];
 /** What is painted there now. */
 async function cut([left, top, width, height]) {
@@ -155,13 +157,13 @@ async function states(mode, ours) {
     const spot = what === 'the arrow' ? (await boxOf(mode)).arrow : mid((await places(mode))[what]);
     await page.mouse.click(...spot);
     await away();
-    await until(page, () => [...document.querySelectorAll('body > div.J-M[role="menu"]')].some((m) => m.offsetWidth && getComputedStyle(m).visibility === 'visible'));
+    await until(page, (menus) => [...document.querySelectorAll(menus)].some((m) => m.offsetWidth && getComputedStyle(m).visibility === 'visible'), MENUS);
     await rest();
-    const menu = await page.evaluate(() => {
-      const el = [...document.querySelectorAll('body > div.J-M[role="menu"]')].filter((m) => m.offsetWidth && getComputedStyle(m).visibility === 'visible');
+    const menu = await page.evaluate((menus) => {
+      const el = [...document.querySelectorAll(menus)].filter((m) => m.offsetWidth && getComputedStyle(m).visibility === 'visible');
       const r = el[0]?.getBoundingClientRect();
       return el.length === 1 ? [r.left, r.top, r.width, r.height] : null;
-    });
+    }, MENUS);
     if (!menu) throw new Error(`no menu, or more than one, at ${what} (${mode})`);
     const from = (await places(mode)).band;
     seen[`the menu at ${what}: its place`] = menu.map((v, i) => Math.round(v - (from[i] ?? 0) * (i < 2)));

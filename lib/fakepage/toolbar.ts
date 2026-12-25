@@ -8,8 +8,9 @@
  * numbers, and which of them are on show when (lib/engine/dom.ts); where
  * each stands (2026-12-16); the classes for the mouse (T-I-JW), a button
  * held down (T-I-Zf-aw2) and the focus of the keyboard (T-I-JO); that a menu
- * of Gmail's is made when it is first opened, right under body, and stays in
- * the page out of sight from then on.
+ * of Gmail's is made when it is first opened, and stays in the page out of
+ * sight from then on: that of More right under body, that of the arrow beside
+ * the box in the toolbar, behind its groups (2026-12-25).
  *
  * Not looked up yet, and made here as Gmail's other buttons and menus are:
  * the box with its arrow, what the box is called with only some rows ticked,
@@ -118,6 +119,8 @@ class Menu {
     private picked: (item: HTMLElement) => void,
     /** What it says is seen to as it comes up. */
     private comes: (menu: HTMLElement) => void = () => {},
+    /** What it stands in. */
+    private home: HTMLElement = page.doc.body,
   ) {
     page.doc.addEventListener('mousedown', (e) => {
       const at = e.target as Element | null;
@@ -142,13 +145,16 @@ class Menu {
   private up(): void {
     const { doc } = this.page;
     const el = (this.el ??= this.make());
-    if (el.parentNode !== doc.body) doc.body.append(el);
+    if (el.parentNode !== this.home) this.home.append(el);
     const at = this.button.getBoundingClientRect();
     el.style.display = '';
+    // (It is placed from what holds it. Where nothing about it does, that is the page, whatever room the page's body keeps free at its top.)
+    const holds = el.offsetParent;
+    const from = holds && holds !== doc.body ? holds.getBoundingClientRect() : { left: 0, top: 0 };
     // (It stays inside the window, as Gmail's do: those at the right end of the toolbar would run out of it.)
     const over = at.left + el.getBoundingClientRect().width - (doc.defaultView?.innerWidth ?? Infinity);
-    el.style.left = `${at.left - Math.max(0, over)}px`;
-    el.style.top = `${at.bottom}px`;
+    el.style.left = `${at.left - Math.max(0, over) - from.left}px`;
+    el.style.top = `${at.bottom - from.top}px`;
     el.style.visibility = 'visible';
     this.comes(el);
   }
@@ -193,7 +199,7 @@ export class ListBar {
     this.box = select.querySelector<HTMLElement>('.T-Jo')!;
     const more = el.querySelector<HTMLElement>('.nf')!;
     const items = CHOICES.map(([what, name]) => `<div class="J-N" selector="${what}" role="menuitem" style="user-select: none;"><div class="J-N-Jz">${name}</div></div>`).join('');
-    const pick = new Menu(page, select, `<div class="SK AX">${items}</div>`, (it) => this.choose(it.getAttribute('selector')!));
+    const pick = new Menu(page, select, `<div class="SK AX">${items}</div>`, (it) => this.choose(it.getAttribute('selector')!), undefined, el.querySelector<HTMLElement>('.G-tF')!);
     const rest = new Menu(page, more, '<div class="SK AX"><div class="J-N" role="menuitem"><div class="J-N-Jz">Mark all as read</div></div><div class="J-Kh"></div><div class="J-N J-N-JE" role="menuitem" aria-disabled="true"><div class="J-N-Jz">Select messages to see more actions</div></div></div>', () => page.readAll());
     // (A kind of split is one of several, and says whether it is the one in use.)
     const kinds = new Menu(page, el.querySelector<HTMLElement>('.fake-splits')!, SPLITS.map((name) => entry(name, 'menuitemradio')).join(''), (it) => page.turn(it.textContent as SplitKind), (menu) => {

@@ -61,6 +61,7 @@
  */
 import { bare } from './bare';
 import { BAND_H, HOST_ID, THEME } from './column';
+import { listToolbar } from './dom';
 import type { Env } from './env';
 import { press } from './press';
 
@@ -166,8 +167,6 @@ function installBar(doc: Document): void {
   (doc.head ?? doc.documentElement).append(st);
 }
 
-/** Gmail's toolbar over its list. */
-const toolbarOf = (view: HTMLElement): HTMLElement | null => view.querySelector<HTMLElement>('div.G-atb');
 const buttonsIn = (bar: HTMLElement): HTMLElement[] => [...bar.querySelectorAll<HTMLElement>('div.T-I')];
 
 const hide = (el: Element, on: boolean): void => void el.toggleAttribute('hidden', on);
@@ -262,7 +261,7 @@ export class Bar {
     // (Asked at every step of the user's: Gmail's page is only looked at where there is something to look for.)
     const same = !!view && view === this.of && view.contains(this.source);
     if (!view || (same && !this.lacks.length)) return;
-    const bar = toolbarOf(view);
+    const bar = listToolbar(view);
     if (!bar || (same && !this.lacks.some((part) => buttonsIn(bar).some((b) => partOf(b) === part)))) return;
     if (bar !== this.source) {
       this.deaf();
@@ -467,7 +466,7 @@ export class Bar {
   private number(n: number | null, of: number | string | undefined): void {
     const place = this.el.querySelector<HTMLElement>('.ar5');
     if (!place) return;
-    if (n && this.of && !place.querySelector('.ts')) this.count(toolbarOf(this.of)!);
+    if (n && this.of && !place.querySelector('.ts')) this.count(listToolbar(this.of)!);
     const says = [...place.querySelectorAll('.Dj .ts')];
     this.mute = !!n && says.length !== 3;
     place.style.visibility = n && !this.mute ? '' : 'hidden';
@@ -571,7 +570,7 @@ export class Bar {
 
   /** Gmail's own button in the place of this one at the right: what they do is Gmail's alone to do. */
   gmailsFor(at: HTMLElement): HTMLElement | null {
-    const bar = this.of && toolbarOf(this.of);
+    const bar = this.of && listToolbar(this.of);
     return (bar && buttonsIn(bar).filter((b) => partOf(b) === 'aside')[this.asideAt(at)]) ?? null;
   }
   asGmail(at: HTMLElement): void {

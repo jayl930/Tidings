@@ -14,6 +14,7 @@ import { mail } from '../sim/world';
 import { Bar, PART, type BarPart } from './bar';
 import { OUR_MENU } from './barMenu';
 import { HOST_ID } from './column';
+import { listToolbar } from './dom';
 import type { Env } from './env';
 
 const ALL: BarPart[] = ['select', 'archive', 'spam', 'trash', 'read', 'snooze', 'tasks', 'move', 'labels', 'more', 'aside'];
@@ -188,24 +189,14 @@ describe("Gmail's own menu", () => {
   const ticked = (w: AppWorld): number => w.app.engine.homeView()!.querySelectorAll('tr.zA.x7').length;
   /** The entries of Gmail's menu, as it comes up, are these. */
   const menuSays = (w: AppWorld, items: string): void => {
-    const body = w.gmail.doc.body;
-    const append = body.append.bind(body);
-    body.append = (...nodes: (Node | string)[]) => {
-      for (const n of nodes) if (typeof n !== 'string' && (n as Element).matches?.('.jQjAxd') && !(n as Element).hasAttribute(OUR_MENU)) (n as Element).innerHTML = items;
-      append(...nodes);
-    };
-  };
-  /** The page made for tests has both menus under body. Real Gmail has the one at the arrow in its toolbar: it is put there as it comes. */
-  const inToolbar = (w: AppWorld): void => {
-    const body = w.gmail.doc.body;
-    const append = body.append.bind(body);
-    body.append = (...nodes: (Node | string)[]) => {
-      for (const n of nodes) {
-        const theirs = typeof n !== 'string' && (n as Element).matches?.('.jQjAxd') && !(n as Element).hasAttribute(OUR_MENU);
-        if (theirs) w.app.engine.homeView()!.querySelector('.G-tF')!.append(n);
-        else append(n);
-      }
-    };
+    // (More's stands under body, the arrow's in the toolbar.)
+    for (const home of [w.gmail.doc.body, listToolbar(w.app.engine.homeView()!)!.querySelector<HTMLElement>('.G-tF')!]) {
+      const append = home.append.bind(home);
+      home.append = (...nodes: (Node | string)[]) => {
+        for (const n of nodes) if (typeof n !== 'string' && (n as Element).matches?.('.jQjAxd') && !(n as Element).hasAttribute(OUR_MENU)) (n as Element).innerHTML = items;
+        append(...nodes);
+      };
+    }
   };
   const item = (words: string, more = ''): string => `<div class="J-N" role="menuitem"${more}>${words}</div>`;
 
@@ -223,7 +214,6 @@ describe("Gmail's own menu", () => {
   it("is found where Gmail has it, in its toolbar for the arrow and under body for More: ours is up as soon as Gmail's was, which nobody saw", () => {
     for (const [part, home] of [['select', '.G-tF'], ['more', 'body']] as const) {
       const w = up(() => {});
-      if (part === 'select') inToolbar(w);
       const { doc } = w.gmail;
       const theirs = (): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`${home} > div.J-M.jQjAxd:not([${OUR_MENU}])`)];
       menuSays(w, ['all', 'none', 'read', 'unread', 'starred', 'unstarred'].slice(0, part === 'more' ? 1 : 6).map((c, i) => item(`Wahl ${i + 1}`, ` selector="${c}"`)).join(''));
@@ -247,6 +237,30 @@ describe("Gmail's own menu", () => {
     const bar = new Bar({ doc: w.gmail.doc, watch: () => () => {}, sizes: () => () => {} } as unknown as Env, band);
     bar.after(view);
     expect([band.querySelectorAll('.J-M').length, band.querySelectorAll(`[${PART}="select"]`).length, view.querySelectorAll('.J-M').length]).toEqual([0, 1, 1]);
+  });
+
+  it('is opened at the toolbar that is on show: hidden ones stand in the page beside it, over a page of search results', () => {
+    const w = up((view) => {
+      const bar = view.querySelector<HTMLElement>('div.G-atb')!;
+      // One is hidden itself, the other by what it stands in.
+      for (const own of [true, false]) {
+        const box = view.ownerDocument.createElement('div');
+        const other = bar.cloneNode(true) as HTMLElement;
+        other.querySelector('.T-Pm')!.setAttribute('data-hidden', '');
+        box.append(other);
+        (own ? other : box).style.display = 'none';
+        bar.before(box);
+      }
+    });
+    const view = w.app.engine.homeView()!;
+    expect(view.querySelectorAll('div.G-atb').length).toBe(3);
+    expect(listToolbar(view)!.querySelector('[data-hidden]')).toBeNull();
+    let hidden = 0;
+    for (const b of view.querySelectorAll('[data-hidden]')) b.addEventListener('mousedown', () => hidden++);
+    menuSays(w, ['all', 'none', 'read', 'unread', 'starred', 'unstarred'].map((c, i) => item(`Wahl ${i + 1}`, ` selector="${c}"`)).join(''));
+    click(w, 'select');
+    w.sched.advance(600);
+    expect([entries(w).split(',')[0], hidden]).toEqual(['Wahl 1', 0]);
   });
 
   it('is not copied where it is not the one we know: ours says it in English then, and Gmail is not asked again', () => {

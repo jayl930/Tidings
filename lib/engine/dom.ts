@@ -316,9 +316,20 @@ export function labelButtonAt(el: Element | null): HTMLElement | null {
   return b && isLabels(b) ? b : null;
 }
 
+/**
+ * Gmail's toolbar over the list in this view. On a page of search results
+ * hidden ones stand in the page beside it, with buttons of the same marks
+ * (live, 2026-12-25): it is the one that is on show. Where none is, as
+ * Gmail has put all of it away for a moment, the first.
+ */
+export function listToolbar(view: HTMLElement): HTMLElement | null {
+  const all = [...view.querySelectorAll<HTMLElement>('div.G-atb')];
+  return all.find((bar) => inSight(bar, view)) ?? all[0] ?? null;
+}
+
 /** Gmail's Labels button over a list, for all its ticked rows at once. On show only while a row is ticked. */
 export function listLabels(view: HTMLElement): HTMLElement | null {
-  const bar = view.querySelector('div.G-atb');
+  const bar = listToolbar(view);
   return bar && labelsIn(bar, view);
 }
 
