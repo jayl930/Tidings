@@ -237,9 +237,12 @@ describe('the keys that change mail, on a row of Home', () => {
       key(w, k);
       expect([reads(w), rows(w)]).toEqual([open, list]);
       w.sched.advance(20_000);
-      expect([did(w), reads(w), stage(w), rows(w)]).toEqual([made, open, open === 'none' ? 'list' : 'read-split', list]);
+      // (With the archive Gmail has left that email: the next one does not wait for what it could only be told there by going back.)
+      expect([did(w), reads(w), stage(w), rows(w)]).toEqual([k === 'd' ? 'archive 5' : made, open, open === 'none' ? 'list' : 'read-split', list]);
+      if (open !== 'none') key(w, 'Escape');
+      w.sched.advance(6000);
       const { inbox, trash, unread } = w.gmail.box.get(t(5))!;
-      expect([inbox, !!trash, unread]).toEqual([false, k === 'd', k === 'U']);
+      expect([did(w), inbox, !!trash, unread, rows(w)]).toEqual([made, false, k === 'd', k === 'U', list]);
       expect(w.app.runner.idle()).toBe(true);
       w.dispose();
     });

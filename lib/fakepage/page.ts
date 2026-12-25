@@ -216,13 +216,18 @@ export interface Quirks extends MenuHabits {
   oddSearch: number;
   /** The count over a search says "many" where it finds more than one page. */
   many: number;
+  /**
+   * An email that was changed behind the inbox, and was left again before Gmail went on by itself, is left by Gmail then
+   * all the same when it is up anew, opened from the inbox. (Whether the real thing ever does was not looked up.)
+   */
+  leavesAnew: number;
 }
 
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, leavesAnew: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, leavesAnew: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
 
 /** A list as the page holds it: one page of the inbox. */
 interface ListView {
@@ -1709,9 +1714,8 @@ export class FakePage implements Truth {
     const from = (this.departing = this.reader);
     this.sched.after(op.type === 'read' ? this.between(150, 190) : this.between(63, 1819), () => {
       if ((this.visited ?? this.opened) !== id) return;
-      // (It is that view it leaves: told to come back before it went, Gmail never went (live, lib/engine/act/byId.ts). The
-      // same email opened from the inbox since is another view, and stays. That one case was not looked up.)
-      if (this.reader !== from) return;
+      // (It is that view it leaves: told to come back before it went, Gmail never went (live, lib/engine/act/byId.ts).)
+      if (this.reader !== from && !this.chance(this.quirks.leavesAnew)) return;
       this.signs.add(cmd);
       this.go('all', this.chance(0.7), false);
     });

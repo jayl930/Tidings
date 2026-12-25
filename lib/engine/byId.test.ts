@@ -731,7 +731,7 @@ describe('a change to one conversation by its id', () => {
 });
 
 describe('with the core in it', () => {
-  const full = (n: number, seed = 1): PageWorld => pageStarted(Array.from({ length: n }, (_, i) => mail(t(n - i))), { seed, quirks: { bySelf: 0 }, screen: true });
+  const full = (n: number, seed = 1, quirks: Partial<Quirks> = {}): PageWorld => pageStarted(Array.from({ length: n }, (_, i) => mail(t(n - i))), { seed, quirks: { bySelf: 0, ...quirks }, screen: true });
   /** Time passes, with mail that is unread in the inbox showing as that all along, and nothing but the list on show. */
   const pass = (w: PageWorld, ms: number, rows: readonly string[]): void => {
     for (let i = 0; i < ms; i += 5) {
@@ -817,7 +817,7 @@ describe('with the core in it', () => {
   it('one is opened as soon as it was brought back: should Gmail leave it for its list of all mail only then, our list is back, and not that one', () => {
     let left = 0;
     for (const seed of SEEDS) {
-      const w = full(4, seed);
+      const w = full(4, seed, { leavesAnew: 1 });
       w.core.act(ARCHIVE);
       w.sched.advance(20_000);
       w.core.undo();
