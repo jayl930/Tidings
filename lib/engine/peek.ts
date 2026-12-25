@@ -157,6 +157,8 @@ export function seenIn(view: HTMLElement, id: ThreadId, { inbox, answers }: Peek
   for (const { op, said, at } of answers.since(id)) {
     const moves = op.type !== 'label' && op.type !== 'read' && op.type !== 'star';
     const read = there !== null && inbox.knownSince(id) > at;
+    // (Brought back, and out again since with nobody here having heard why: all of the inbox was read after it, and has it no more.)
+    if (op.type === 'inbox' && read && !there) continue;
     if (said || (op.type === 'trash' && read && !there && head.inbox)) is = applyOp(op, is);
     // (Its row, read since, says it all.)
     else if (read && (there || moves)) continue;
