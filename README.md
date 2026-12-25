@@ -148,7 +148,8 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   (`panel.ts`) with what moves in it (`moves.ts`), the names beside its rail
   (`railTip.ts`) and the menu and the sheet of keys at its foot (`more.ts`),
   the header of the bundle on screen (`header.ts`), the sign that the inbox is
-  being read (`spinner.ts`) and the label picker (`picker.ts`). Plain DOM in a
+  being read (`spinner.ts`), the card that says that Gmail's shortcuts are off
+  (`keysCard.ts`) and the label picker (`picker.ts`). Plain DOM in a
   shadow root, drawn from the state they are handed; they know nothing of
   Gmail, of the engine or of the keys.
 - `lib/screen/` — the screen of the new structure: our own
@@ -167,7 +168,9 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   moment in a tab; `outside.ts`: what it hears of the tab; `stored.ts`: what
   the user set, read and kept where the structure in use keeps it, `item.ts`:
   so that nothing else there is lost; `width.ts`: the panel's edge while it is
-  dragged) and the switch
+  dragged; `labelLog.ts` and `inboxNote.ts`: the label log and the last look at
+  the inbox, for the options page; `sorting.ts`: the way to Gmail's filters for
+  `lib/sort/`, which both structures share) and the switch
   between the old structure and the new one (`flag.ts`). The switch is off
   unless switched on, and a tab runs one structure or the other, never both.
   For one tab: `sessionStorage['tidings-v2'] = '1'` in the Gmail tab, then
