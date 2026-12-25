@@ -344,6 +344,15 @@ const upNow = async (n) => {
   return reader(await shot());
 };
 const seenIn = (frames) => [...new Set(frames.map(reader))];
+/**
+ * An email that folds the panel comes in from the right with the page (lib/engine/glide.ts; moment by moment:
+ * v2-fold.mjs). By the time it shows in full there is next to nothing left of the way: every part of it is as
+ * high as it will be, and 2px to the right at the most.
+ */
+const comesIn = (frame, place) => {
+  const [now, then] = [JSON.parse(frame), JSON.parse(place)];
+  return Object.keys(then).every((k) => now[k]?.every((v, i) => (i % 2 ? v === then[k][i] : v >= then[k][i] && v <= then[k][i] + 2)));
+};
 // (Where Gmail's reader starts an email was seen to differ: e2e/lib/v2.mjs has the one, this the other.)
 const starts = {};
 for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 72px; }']]) {
@@ -355,7 +364,7 @@ for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 7
     rec.cut();
     await press(n === N ? 'Enter' : 'j');
     still[n] = await upNow(n);
-    check(`${what}: in every frame an email that is opened stands in its place, or is not there yet`, seenIn(rec.cut()).filter((v) => ![still[n], still[n + 1], NOTHING].includes(v)), []);
+    check(`${what}: in every frame an email that is opened stands in its place, or is not there yet`, seenIn(rec.cut()).filter((v) => ![still[n], still[n + 1], NOTHING].includes(v) && !(n === N && comesIn(v, still[n]))), []);
   }
   starts[own] = still[N];
   check(`${what}: it is laid out another way for a long subject than for a short one`, [still[N] === still[N - 2], still[N - 1] === still[N - 3], still[N] === still[N - 1], Object.keys(JSON.parse(still[N])).length], [true, true, false, 5]);
