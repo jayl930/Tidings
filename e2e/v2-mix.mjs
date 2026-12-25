@@ -21,6 +21,10 @@ const HAVE = { 8: ['Alpha'], 6: ['Beta'], 2: ['Alpha', 'Beta'] };
 // (12 and 10 are archived, and have a star: they stand on Home.)
 const MAILS = [mail(12, { inbox: false, starred: true, unread: false }), mail(10, { inbox: false, starred: true, unread: false }), ...[8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(n, { unread: n % 3 === 0, labels: HAVE[n] ?? [] }))];
 const eyes = await insight(page);
+// The user has asked for less motion: an email then stands there as soon as it is up. (With motion the first one beside our
+// list comes in from the right, 60 ms after the page has set off, and an empty reader is in the frames before it, which is
+// how it is meant to be: v2-fold.mjs, v2-motion-email.mjs and v2-ordinary.mjs look at that. Here none may be seen at all.)
+await page.emulateMedia({ reducedMotion: 'reduce' });
 
 /** A tab on Gmail's page, switched to the new structure, the whole inbox in our list. Gmail's answers come as fast as on the real one. */
 async function open(split) {

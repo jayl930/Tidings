@@ -33,10 +33,9 @@ const rowOf = (r, g, bl) => (bl === 200 && r % 6 === 0 && r + g === 255 && r > 0
 /**
  * Gmail's notice of a change is not painted: it comes up over the rows at the lower left, 0.1 to 1.8s after the key
  * (lib/fakepage/page.ts), so that it is in one picture of the same list and not in the next. It is there all the
- * same, for our code to find and its Undo to be pressed; and the rows under it are looked at too. (Once it is out of
- * sight the stand-in page leaves its words in it, which then push the whole page down: on the real one it is empty.)
+ * same, for our code to find and its Undo to be pressed; and the rows under it are looked at too.
  */
-const NO_NOTICE = 'div.b8 { opacity: 0 !important; } div.b8:not(.bAp) div.vh { display: none; }';
+const NO_NOTICE = 'div.b8 { opacity: 0 !important; }';
 /**
  * The list has square corners here. The window cuts its last row off, with letters under the round corner, and the
  * browser draws that corner in one of two ways that differ by a hair: always in the one while nothing has moved, and
@@ -241,36 +240,54 @@ await scene(
 await open();
 for (let i = 0; i < 3; i++) await press('j');
 await rest();
-/** How much of the row the user sees at every look at a frame, as [is it back in our list, its opacity, how far aside it is]. */
-const watchRow = (id) =>
-  page.evaluate((id) => {
-    const seen = (window.__row = []);
-    const tick = () => {
-      if (window.__row !== seen) return;
-      const back = document.querySelector(`#tidings-list [data-tidings-row="${id}"]`);
-      const el = back ?? document.querySelector('#tidings-list [aria-hidden="true"] tr');
-      const cs = el && getComputedStyle(el);
-      seen.push([!!back, cs ? Number(cs.opacity) : 0, cs ? parseFloat(cs.translate) || 0 : 32]);
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }, id);
-// (On a busy machine the z may come when the row has all but left: the best of a few goes tells.)
+/**
+ * z in the middle of the row's way out, pressed from inside the page, with how the row shows right before it and right
+ * after it, in the same step: [is it back in our list, its opacity, how far aside it is]. (By the clock and not by the
+ * frames: a busy machine paints its next one when most of the way is over.) Then how it shows until it stands. Null: the
+ * page was too busy to be there in time.
+ */
+const turnedRound = (id) =>
+  page.evaluate(
+    (id) =>
+      new Promise((done) => {
+        const row = () => document.querySelector(`#tidings-list [data-tidings-row="${id}"]`);
+        const look = () => {
+          const el = row() ?? document.querySelector('#tidings-list [aria-hidden="true"] tr');
+          const cs = el && getComputedStyle(el);
+          return [!!row(), cs ? Number(cs.opacity) : 0, cs ? parseFloat(cs.translate) || 0 : 32];
+        };
+        const wait = () => {
+          const before = look();
+          if (before[0] || before[1] > 0.9) return void setTimeout(wait, 3);
+          if (before[1] < 0.4) return done(null);
+          document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', keyCode: 90, bubbles: true, cancelable: true }));
+          const [after, then] = [look(), []];
+          const go = () => {
+            then.push(look());
+            if (then.at(-1)[1] < 1 && then.length < 600) return void requestAnimationFrame(go);
+            done({ before, after, then });
+          };
+          requestAnimationFrame(go);
+        };
+        wait();
+      }),
+    id,
+  );
 let turn = null;
-for (let round = 0; round < 5 && !(turn?.fell < 0.3); round++) {
-  await watchRow(idOf(N - 3));
+for (let round = 0; round < 8 && !turn; round++) {
+  const turning = turnedRound(idOf(N - 3));
   await press('e');
-  await page.waitForTimeout(50);
-  await press('z');
+  turn = await turning;
+  // (Too late: the row is taken back once it is gone.)
+  if (!turn) await press('z');
   await rest();
-  const looks = await page.evaluate(() => window.__row.splice(0));
-  const from = looks.findIndex(([back]) => !back);
-  const to = looks.findIndex(([back], i) => i > from && back);
-  if (from < 0 || to < 0 || looks[to - 1][1] < 0.4) continue;
-  const [last, after] = [looks[to - 1], looks.slice(to)];
-  turn = { fell: last[1] - Math.min(...after.map((l) => l[1])), aside: Math.max(...after.map((l) => l[2])) - last[2], ends: after.at(-1) };
 }
-check('z while the row is still leaving: it turns round where it shows, and ends in its place', [turn?.fell < 0.3, turn?.aside < 8, turn?.ends], [true, true, [true, 1, 0]]);
+const falls = turn ? [turn.after, ...turn.then].filter((l, i, all) => i && l[1] < all[i - 1][1] - 0.01).length : null;
+check(
+  'z while the row is still leaving: it turns round where it shows, only comes back from there, and ends in its place',
+  [turn && Math.abs(turn.after[1] - turn.before[1]) < 0.3, turn && turn.after[2] - turn.before[2] < 8, falls, turn?.then.at(-1)],
+  [true, true, 0, [true, 1, 0]],
+);
 if (process.env.BOXES) console.log(JSON.stringify(turn));
 
 await scene(

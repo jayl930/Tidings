@@ -20,7 +20,7 @@ const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
 const shot = async () => decodePng(await page.screenshot());
 /** Gmail's notice of a change is not painted: it comes up over the rows when it likes (e2e/v2-motion.mjs says more). Square corners of the list, for the same reason. */
-const PLAIN = 'div.b8 { opacity: 0 !important; } div.b8:not(.bAp) div.vh { display: none; } #tidings-list, div.nH.bkK > div.nH { border-radius: 0 !important; }';
+const PLAIN = 'div.b8 { opacity: 0 !important; } #tidings-list, div.nH.bkK > div.nH { border-radius: 0 !important; }';
 
 /** Home with these cards: [name, the numbers of its conversations]. Each is a section for the label of its name, so all of it is in the inbox and there is nothing to search for. */
 async function open({ cards, css = '', ...setup }) {

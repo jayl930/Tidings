@@ -4,6 +4,7 @@
 // every frame the browser hands on while something happens (the DevTools screencast, which is how a video of
 // a tab is made), each read for how many lines of text stand in a part of it.
 import zlib from 'node:zlib';
+import { lately } from './failing.mjs';
 
 /** The pixels of a PNG as the browser writes its frames: 8 bits a channel, RGB or RGBA, not interlaced. (And the file as it was, as `file`: what does not hold is kept as pictures, failing.mjs.) */
 export function decodePng(buf) {
@@ -28,27 +29,34 @@ export function decodePng(buf) {
   const raw = zlib.inflateSync(Buffer.concat(parts));
   const stride = width * channels;
   const out = Buffer.alloc(stride * height);
+  // (A line holds what each byte differs by from the ones left of it and above it, in one of five ways, each with a loop
+  // of its own: most of the time of a script that reads frames goes by here.)
   for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)];
     const line = y * (stride + 1) + 1;
     const o = y * stride;
-    for (let x = 0; x < stride; x++) {
-      const left = x >= channels ? out[o + x - channels] : 0;
-      const up = y ? out[o + x - stride] : 0;
-      const upLeft = x >= channels && y ? out[o + x - stride - channels] : 0;
-      let v = raw[line + x];
-      if (filter === 1) v += left;
-      else if (filter === 2) v += up;
-      else if (filter === 3) v += (left + up) >> 1;
-      else if (filter === 4) {
-        const p = left + up - upLeft;
-        const a = Math.abs(p - left);
-        const b = Math.abs(p - up);
-        const c = Math.abs(p - upLeft);
-        v += a <= b && a <= c ? left : b <= c ? up : upLeft;
-      }
-      out[o + x] = v & 255;
+    const up = o - stride;
+    const filter = raw[line - 1];
+    if (!filter || (filter === 2 && !y)) {
+      raw.copy(out, o, line, line + stride);
+      continue;
     }
+    if (filter === 2) {
+      for (let x = 0; x < stride; x++) out[o + x] = raw[line + x] + out[up + x];
+      continue;
+    }
+    // (There is nothing left of the first pixel.)
+    for (let x = 0; x < channels; x++) out[o + x] = raw[line + x] + (filter === 1 || !y ? 0 : filter === 3 ? out[up + x] >> 1 : out[up + x]);
+    if (filter === 1 || (filter === 4 && !y)) for (let x = channels; x < stride; x++) out[o + x] = raw[line + x] + out[o + x - channels];
+    else if (filter === 3) for (let x = channels; x < stride; x++) out[o + x] = raw[line + x] + ((out[o + x - channels] + (y ? out[up + x] : 0)) >> 1);
+    else
+      for (let x = channels; x < stride; x++) {
+        const left = out[o + x - channels];
+        const above = out[up + x];
+        const corner = out[up + x - channels];
+        const [a, b] = [Math.abs(above - corner), Math.abs(left - corner)];
+        const c = Math.abs(left + above - 2 * corner);
+        out[o + x] = raw[line + x] + (a <= b && a <= c ? left : b <= c ? above : corner);
+      }
   }
   return { width, height, channels, data: out, file: buf };
 }
@@ -119,7 +127,11 @@ export async function record(page) {
   return {
     // (In the order they were painted: the browser makes the pictures side by side, and now and then hands on a
     // later one first.)
-    cut: () => shots.splice(0).sort((p, q) => p.at - q.at || p.n - q.n).map(({ data }) => decodePng(Buffer.from(data, 'base64'))),
+    cut() {
+      const files = shots.splice(0).sort((p, q) => p.at - q.at || p.n - q.n).map(({ data }) => Buffer.from(data, 'base64'));
+      lately(files);
+      return files.map(decodePng);
+    },
     /**
      * Waits until a frame painted from now on is here, and with it the page as it stands. A small mark in the
      * bottom right corner of the window is given a colour it did not have, over and over until a frame shows it: a

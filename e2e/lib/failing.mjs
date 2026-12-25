@@ -58,9 +58,23 @@ export const keep = (words, frames) =>
     return at;
   });
 
-/** The pictures of what does not hold are said: of the tab, and of the frames `got` was read from. */
+/** The frames that were read last (frames.mjs), for a check that does not say which of them it goes by. */
+let last = [];
+export const lately = (files) => {
+  if (files.length) last = files;
+};
+/** Some of them, from the first to the last: each once, however many checks go by them. */
+function some() {
+  const all = last;
+  last = [];
+  const n = Math.min(6, all.length);
+  return Array.from({ length: n }, (_, i) => Math.round((i * (all.length - 1)) / Math.max(1, n - 1))).map((i) => [`frame ${i + 1} of ${all.length}`, all[i]]);
+}
+
+/** The pictures of what does not hold are said: of the tab, and of the frames `got` was read from. Not known which those are: some of the last ones that were read at all. */
 export function show(what, got) {
-  const files = [...keep(what, framesOf(got)), photo(what)].filter(Boolean);
+  const own = framesOf(got);
+  const files = [...keep(what, own.length ? own : some()), photo(what)].filter(Boolean);
   if (files.length) console.log(`     pictures: ${files.join(', ')}`);
 }
 

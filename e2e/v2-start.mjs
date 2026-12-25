@@ -8,6 +8,7 @@
 // - the browser's Forward after its Back, with the tab's own history: the email is the one being read, and j goes on;
 // - mail that is not in the inbox: Gmail's own view of it stays, with our panel beside it, until Esc.
 import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { filmed } from './lib/failing.mjs';
 import { record } from './lib/frames.mjs';
 
 const b = await launch(process.argv[2]);
@@ -32,14 +33,12 @@ const inFrame = (png) => {
   });
   return has.map(([name]) => name).join(' and ') || 'nothing';
 };
-/** What the frames show one after the other, each thing once for as long as it stands. */
-const story = (frames) => frames.map(inFrame).filter((s, i, all) => s !== all[i - 1]);
-
 let film;
-/** What was painted since the last time, up to how the page stands now. */
+/** What was painted since the last time, up to how the page stands now: what the frames show one after the other, each thing once for as long as it stands. (With the first frame of each, for a check that does not hold.) */
 const painted = async () => {
   await film.now();
-  return story(film.cut());
+  const story = film.cut().map((png) => [inFrame(png), png.file]).filter(([s], i, all) => s !== all[i - 1]?.[0]);
+  return filmed(story.map(([s]) => s), story);
 };
 const settled = () => page.waitForTimeout(2600);
 const how = () =>

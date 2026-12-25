@@ -413,14 +413,13 @@ export async function until(page, test, arg, ms = 15_000) {
     throw new Error(`waited ${ms / 1000} s in vain for ${String(test).replace(/\s+/g, ' ').slice(0, 400)}${arg === undefined || arg === null ? '' : `, with ${JSON.stringify(arg).slice(0, 200)}`}`);
   }
 }
-/** What stands beside the panel is on its way: it glides over when an email folds the panel, and back (lib/engine/glide.ts). */
-const gliding = () => document.getAnimations().some((a) => a.constructor.name === 'Animation' && a.timeline === document.timeline && a.playState === 'running' && a.effect.target.matches('#tidings-list, div.nH.bkK, div.Tm'));
+/** What stands beside the panel is on its way: it glides over when an email folds the panel, and back (lib/engine/glide.ts), and the rows of our list with it, which set off a frame later (lib/engine/slides.ts). */
+const gliding = () => document.getAnimations().some((a) => a.constructor.name === 'Animation' && a.timeline === document.timeline && a.playState === 'running' && a.effect.target.matches('#tidings-list, div.nH.bkK, div.Tm, [data-tidings-glides]'));
 /** The stage has this word, and the page stands: a box that is read while it glides over is on its way to its place. */
 export const stageIs = async (page, stage, ms) => {
   await until(page, (s) => document.documentElement.getAttribute('data-tidings-stage') === s, stage, ms);
   if (!(await page.evaluate(gliding))) return;
   await until(page, `!(${gliding})()`);
-  // (The rows of our list go with the page and set off a frame later.)
   await page.waitForTimeout(50);
 };
 
