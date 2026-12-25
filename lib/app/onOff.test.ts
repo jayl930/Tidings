@@ -309,6 +309,23 @@ describe('what the user is in the middle of', () => {
     }
   });
 
+  it('Gmail is still on its way back to its inbox: our list stays in front of it until that is there', () => {
+    for (const from of ['an email', 'Sent']) {
+      const w = up(box(5));
+      if (from === 'Sent') w.gmail.visit('sent');
+      else key(w, 'Enter');
+      w.sched.advance(3000);
+      if (from === 'Sent') w.gmail.visit('inbox');
+      else key(w, 'Escape');
+      w.sched.advance(10);
+      expect([stage(w), w.gmail.onShow === 'home'], from).toEqual(['list', false]);
+      off(w, false);
+      for (let ms = 0; ms < 1000 && w.tab.app; ms += 5) w.sched.advance(5);
+      expect([on(w), traces(w), w.gmail.onShow, w.gmail.address], from).toEqual([false, [], 'home', 'inbox']);
+      w.dispose();
+    }
+  });
+
   it('a change to mail that Gmail has to look up is seen through behind our list, and Gmail is back on its inbox before that goes', () => {
     const w = up(box(8), { page: 3 });
     // The last rows of our list: Gmail has them on further pages only.
