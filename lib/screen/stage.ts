@@ -15,7 +15,7 @@
  * - Whatever Gmail shows that is not its inbox (another list, a search,
  *   the settings) is Gmail's own, as it is without us. So is everything
  *   while Gmail's page is not as the engine knows it, and an inbox with
- *   nothing in it.
+ *   nothing in it (unless Home is on screen with mail from outside it).
  * - In Gmail's split layout our list stands beside the email, with the
  *   share of the width Gmail's own split list has and its narrow rows.
  *   With no email up it has an empty pane beside it, as in Gmail, or the
@@ -41,7 +41,7 @@
  *   behind it, and whatever is beside it follows.
  */
 import type { Core } from '../core/core';
-import { INBOX, type ThreadId } from '../core/types';
+import { HOME, INBOX, type ThreadId } from '../core/types';
 import { cardColor, GLIDE_MS, installStage, isDark, mount, PANEL_W, setDark, setGlide, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, type Frame } from '../engine/copy';
 import type { Env } from '../engine/env';
@@ -146,8 +146,11 @@ export class Stage {
     if (g.broken || !g.atHome()) return 'native';
     // Gmail is not there yet, or how the user laid the screen out is not known yet: nothing of ours is on show.
     if (!places || !home || !this.look.known()) return 'boot';
-    // An inbox without a single conversation is Gmail's own empty list, with what Gmail says there.
-    if (!this.frame || !this.core.rows(INBOX).length) return 'native';
+    // An inbox without a single conversation is Gmail's own empty list, with what Gmail says there. (Home can have
+    // rows all the same, of mail that is not in the inbox, and shows that there are none yet while it waits for them.)
+    const { core } = this;
+    const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length));
+    if (!this.frame || !some) return 'native';
     const up = g.showing();
     const reading = up !== null && this.trail.has(up);
     if (!this.split) return reading ? 'read' : 'list';

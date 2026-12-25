@@ -1,0 +1,179 @@
+/**
+ * Where a tab starts, and when Home asks Gmail, on a page made for the
+ * test. The engine there cannot make a search yet: these scenes answer in
+ * its place, as Gmail would, after `slow` ms.
+ */
+import { describe, expect, it } from 'vitest';
+import { isSearch } from '../core/home';
+import { HOME, INBOX, type Facts, type ListKey } from '../core/types';
+import { settingsKey } from './stored';
+import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { mail } from '../sim/world';
+import { HOME_OLD_MS, HOME_WAIT_MS } from './homeSearch';
+
+const t = (n: number): string => 'thread-f:' + n;
+const starred = (n: number, more: Partial<Facts> = {}): Facts => mail(t(n), [], { starred: true, ...more });
+const MAILS = [mail(t(5), ['Work']), starred(4), mail(t(3)), starred(2)];
+/** Starred, and archived long ago. */
+const OLD = starred(1, { inbox: false, trash: false });
+
+/** A tab on Gmail whose searches are answered `slow` ms after they are asked (null: they come to nothing, at once). */
+function tab(slow: number | null, o: AppWorldOptions = {}): { w: AppWorld; asked: ListKey[] } {
+  const w = appWorld(MAILS, { home: true, quirks: { bySelf: 0 }, ...o });
+  const { engine, runner } = w.app;
+  const read = engine.read.bind(engine);
+  const asked: ListKey[] = [];
+  engine.read = (list, stamp) => {
+    if (!isSearch(list)) return read(list, stamp);
+    asked.push(list);
+    if (slow === null) return read(list, stamp);
+    const rows = [...w.gmail.box.values(), OLD].filter((f) => f.starred);
+    w.sched.after(slow, () => runner.handle({ type: 'rows', list, stamp, rows, complete: true, asked: true }));
+  };
+  return { w, asked };
+}
+const num = (w: AppWorld): string => w.app.core.rows().map((id) => id.replace('thread-f:', '')).join(' ');
+/** Time passes until that is so. Says how long it took. */
+const until = (w: AppWorld, so: () => boolean): number => {
+  const from = w.sched.now;
+  while (!so()) {
+    if (w.sched.now - from > 60_000) throw new Error('that never came to be');
+    w.sched.advance(10);
+  }
+  return w.sched.now - from;
+};
+
+describe('where a tab starts', () => {
+  it("on Home when Gmail opens on its bare inbox, and where the user asked to be when it opens on anything else", () => {
+    const at = (address: string): string => {
+      const { w } = tab(null, { at: address });
+      const { key } = w.app.core.view;
+      w.dispose();
+      return key;
+    };
+    expect(['', 'inbox', 'inbox/p2', 'inbox/FMfcgz', 'sent', 'inbox?compose=new', 'search/is%3Astarred'].map(at)).toEqual([HOME, HOME, INBOX, INBOX, INBOX, INBOX, INBOX]);
+  });
+
+  it('Home shows nothing until its search was answered, and then all of it at once', () => {
+    const { w } = tab(1500);
+    const { core } = w.app;
+    until(w, () => !core.resorting);
+    expect([core.waiting, num(w), core.rows(INBOX).length]).toEqual([true, '', 4]);
+    const seen = new Set<string>();
+    until(w, () => (seen.add(num(w)), !core.waiting));
+    w.sched.advance(10_000);
+    expect([[...seen], num(w)]).toEqual([['', '4 2 1'], '4 2 1']);
+    w.dispose();
+  });
+
+  it('Home waits 3 s after the inbox at most: then it shows what the inbox has of it', () => {
+    const { w } = tab(20_000);
+    const { core } = w.app;
+    until(w, () => !core.resorting);
+    expect(until(w, () => !core.waiting)).toBe(HOME_WAIT_MS);
+    expect(num(w)).toBe('4 2');
+    // What it finds in the end joins the rows that are there.
+    w.sched.advance(20_000);
+    expect(num(w)).toBe('4 2 1');
+    w.dispose();
+  });
+
+  it('a search that comes to nothing holds nothing up, and neither does one that is not needed', () => {
+    for (const settings of [undefined, { home: [{ id: 's', name: 'Starred', query: 'is:starred in:inbox' }] }]) {
+      const { w, asked } = tab(null, { settings });
+      until(w, () => !w.app.core.resorting);
+      expect(until(w, () => !w.app.core.waiting)).toBeLessThan(100);
+      expect([num(w), asked.length > 0]).toEqual(['4 2', !settings]);
+      w.dispose();
+    }
+  });
+
+  it('while Home waits the arrows stay with it, and lead on to the bundles once it is known to be empty', () => {
+    const { w } = tab(null);
+    const win = w.gmail.doc.defaultView!;
+    const down = (): void => void w.gmail.doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }) as unknown as Event);
+    w.sched.advance(10_000);
+    for (const id of [t(4), t(2)]) w.gmail.elsewhere(id, { type: 'star', on: false });
+    w.app.core.resort();
+    w.app.runner.refresh();
+    w.sched.advance(10_000);
+    w.app.core.show(HOME);
+    w.app.core.await(true);
+    down();
+    expect([num(w), w.app.core.view.key, w.app.core.view.zone]).toEqual(['', HOME, 'list']);
+    w.app.core.await(false);
+    down();
+    expect([w.app.core.view.key, w.app.core.view.zone]).toEqual(['label:Work', 'panel']);
+    w.dispose();
+  });
+
+  it('a bundle picked meanwhile shows at once', () => {
+    const { w } = tab(2000);
+    until(w, () => !w.app.core.resorting);
+    w.app.core.show('label:Work', 'list');
+    expect([w.app.core.waiting, num(w)]).toEqual([true, '5']);
+    w.dispose();
+  });
+});
+
+describe('when Home asks Gmail', () => {
+  it('when the user asks for a refresh, after the inbox', () => {
+    const { w, asked } = tab(1000);
+    const win = w.gmail.doc.defaultView!;
+    w.sched.advance(20_000);
+    w.app.core.show(INBOX);
+    w.app.core.zone('panel');
+    w.gmail.doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }) as unknown as Event);
+    expect(asked.length).toBe(1);
+    w.sched.advance(10_000);
+    expect(asked.length).toBe(2);
+    w.dispose();
+  });
+
+  it('when it comes on screen and the last search is more than a minute old', () => {
+    const { w, asked } = tab(1000);
+    const { core } = w.app;
+    w.shown = false;
+    w.sched.advance(10_000);
+    core.show(INBOX);
+    expect(asked.length).toBe(1);
+    w.sched.advance(HOME_OLD_MS - 20_000);
+    core.show(HOME);
+    w.sched.advance(5000);
+    expect(asked.length).toBe(1);
+    core.show(INBOX);
+    w.sched.advance(20_000);
+    core.show(HOME);
+    // Moving about on it is no coming on screen.
+    core.move(1);
+    core.show(HOME);
+    w.sched.advance(HOME_OLD_MS * 3);
+    core.move(-1);
+    w.sched.advance(5000);
+    expect(asked.length).toBe(2);
+    w.dispose();
+  });
+
+  it('whenever the inbox is brought up to date while it is on screen, and not while something else is', () => {
+    const { w, asked } = tab(1000);
+    w.sched.advance(20_000);
+    expect(asked.length).toBe(1);
+    w.wake();
+    w.sched.advance(20_000);
+    expect(asked.length).toBe(2);
+    w.app.core.show(INBOX);
+    w.wake();
+    w.sched.advance(20_000);
+    expect(asked.length).toBe(2);
+    w.dispose();
+  });
+
+  it('for other sections as soon as they are set, and what the old ones found counts no more', () => {
+    const { w, asked } = tab(1000);
+    w.sched.advance(20_000);
+    w.kept.set(settingsKey(ACCOUNT), { home: [{ id: 'w', name: 'Old', query: 'is:starred -in:inbox' }] });
+    w.sched.advance(5000);
+    expect([asked.length, asked.at(-1), num(w)]).toEqual([2, 'search:is:starred -in:inbox', '1']);
+    w.dispose();
+  });
+});

@@ -24,7 +24,8 @@
  * already on the strength of a look since its key was pressed (`vouched`).
  */
 import { applyOp, aspect, verdict } from './ops';
-import { mergeOrder } from './order';
+import { isSearch } from './home';
+import { fitOrder, mergeOrder } from './order';
 import { BY_ID, INBOX, type Evidence, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
 interface Change {
@@ -51,6 +52,8 @@ interface Rec {
   selfAt: number;
   /** When it was last shown whether it is in the inbox: by a row, or by the inbox read in full without it. */
   placeAt: number;
+  /** When it was last seen to have left the inbox. 0: it never was. */
+  leftAt: number;
   /** In the order the user made them. */
   changes: Change[];
 }
@@ -133,6 +136,26 @@ export class Mail {
     return (op.type === 'archive' ? r.placeAt : op.type === 'read' || op.type === 'star' ? r.rowAt : r.selfAt) > since;
   }
 
+  /** Every conversation we know of, wherever it is, newest first. */
+  all(): readonly ThreadId[] {
+    return this.order;
+  }
+
+  /**
+   * More is known of the conversation than a search asked for at `stamp`
+   * can show: a row or a look since then says how it is, or a change of
+   * the user's stands that Gmail was told of after it, or not yet.
+   */
+  newer(id: ThreadId, stamp: number): boolean {
+    const r = this.recs.get(id);
+    return !!r && (Math.max(r.rowAt, r.selfAt) > stamp || r.changes.some((c) => stands(c) && (c.at === null || c.at > stamp)));
+  }
+
+  /** It was seen to leave the inbox after `stamp`. */
+  leftSince(id: ThreadId, stamp: number): boolean {
+    return (this.recs.get(id)?.leftAt ?? 0) > stamp;
+  }
+
   /** The conversations on the screen `view`, newest first. */
   list(view: ViewKey): ThreadId[] {
     return this.order.filter((id) => {
@@ -203,11 +226,12 @@ export class Mail {
    * show. `loaded`: Gmail loaded them just now, so they are newer than
    * anything known, whatever came in while the request was on its way.
    * Otherwise they are a list that has stood since then, and a row may be
-   * as old as `stamp`. `complete` is only ever said of the inbox: these are
-   * all its rows, so a conversation that is not among them is not in the
-   * inbox. Of any other rows nothing is made of what they leave out. A
+   * as old as `stamp`. `complete`, said of the inbox: these are all its
+   * rows, so a conversation that is not among them is not in the inbox. Of
+   * any other rows nothing is made here of what they leave out. A
    * conversation looked up by its id says where it is and which labels it
-   * has: the rest of what is known of it stays as it was.
+   * has: the rest of what is known of it stays as it was. What a search
+   * finds says nothing of the order the inbox is in (see fitOrder).
    * Returns what the rows prove about the commands Gmail was told of.
    */
   observe(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, loaded = false): Evidence[] {
@@ -222,10 +246,8 @@ export class Mail {
     }
     // The inbox, read in full, speaks for every conversation: it is in it or it is not.
     if (list === INBOX && complete) for (const [id, r] of this.recs) if (!present.has(id)) this.gone(r, stamp, asOf, out);
-    this.order = mergeOrder(
-      this.order,
-      rows.map((f) => f.id),
-    );
+    const seen = rows.map((f) => f.id);
+    this.order = isSearch(list) ? fitOrder(this.order, seen, (id) => !!this.recs.get(id)?.seen.inbox) : mergeOrder(this.order, seen);
     return out;
   }
 
@@ -251,7 +273,7 @@ export class Mail {
   private see(f: Facts, stamp: number, asOf: number, out: Evidence[], can: (c: Change) => boolean = any): void {
     const r = this.recs.get(f.id);
     if (!r) {
-      this.recs.set(f.id, { seen: f, seenAt: asOf, rowAt: asOf, selfAt: asOf, placeAt: asOf, changes: [] });
+      this.recs.set(f.id, { seen: f, seenAt: asOf, rowAt: asOf, selfAt: asOf, placeAt: asOf, leftAt: 0, changes: [] });
       return;
     }
     if (asOf < r.seenAt) return; // older than what we have
@@ -269,6 +291,7 @@ export class Mail {
       // No command stands behind a change Gmail made by itself: nothing to prove.
       else if (c.cmd) out.push({ cmd: c.cmd, id: f.id, ok });
     }
+    if (r.seen.inbox && !f.inbox) r.leftAt = asOf;
     r.seen = f;
     r.seenAt = r.placeAt = asOf;
     if (can !== place) r.selfAt = asOf;

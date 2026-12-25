@@ -2,7 +2,7 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import type { BundleInfo } from '../core/panel';
-import { INBOX, labelView, NO_LABEL } from '../core/types';
+import { HOME, INBOX, labelView, NO_LABEL } from '../core/types';
 import { arrange, plainChip } from './el';
 import { freshOf, Header } from './header';
 
@@ -32,13 +32,16 @@ describe('the header of the bundle on screen', () => {
     expect(section.querySelector('.bh-new')!.textContent).toBe('2 new');
   });
 
-  it('has the house for the whole inbox, a plain dot where there is no colour, and says nothing of new mail where there is none', () => {
+  it('has the house for Home and for the whole inbox, a plain dot where there is no colour, and says nothing of new mail where there is none', () => {
     const host = place();
     const header = new Header(host);
     header.render({ bundle: inbox(5), dark: false });
     const section = () => host.shadowRoot!.querySelector('section')!;
     expect([...section().children].map((el) => el.getAttribute('class') ?? el.tagName.toLowerCase())).toEqual(['bh-home', 'h1', 'bh-fill']);
     expect(section().querySelector('h1')!.textContent).toBe('Inbox');
+    header.render({ bundle: { ...inbox(5, 2), key: HOME, kind: 'home', name: 'Home', pinned: true }, dark: false });
+    expect([...section().children].map((el) => el.getAttribute('class') ?? el.tagName.toLowerCase())).toEqual(['bh-home', 'h1', 'bh-new', 'bh-fill']);
+    expect([section().querySelector('h1')!.textContent, section().querySelector('.bh-new')!.textContent]).toEqual(['Home', '2 new']);
     header.render({ bundle: none, dark: false });
     expect(section().querySelector<HTMLElement>('.bh-dot')!.style.getPropertyValue('--sw')).toBe('');
     expect(section().querySelector('.bh-new')).toBeNull();

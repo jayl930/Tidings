@@ -12,6 +12,7 @@
  * (the panel folded, its width, a bundle pinned) is kept there too: item.ts
  * says how, so that nothing else in those values is lost.
  */
+import type { HomeSection } from '../core/home';
 import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
 import { fields, Item, type Change, type Kept } from './item';
 
@@ -43,6 +44,12 @@ export const settingsKey = (account: string): string => 'sync:settings:' + accou
 
 const strings = (v: unknown, or: readonly string[]): string[] => (Array.isArray(v) && v.every((x) => typeof x === 'string') ? [...(v as string[])] : [...or]);
 const flag = (v: unknown, or: boolean): boolean => (typeof v === 'boolean' ? v : or);
+/** Home's sections: a list of them, each with its id, its name and its search. An empty list is one too. */
+const sections = (v: unknown, or: readonly HomeSection[]): HomeSection[] => {
+  const all = Array.isArray(v) ? v.map(fields) : null;
+  if (!all?.every((s) => [s.id, s.name, s.query].every((x) => typeof x === 'string'))) return [...or];
+  return all.map((s) => ({ id: s.id as string, name: s.name as string, query: s.query as string }));
+};
 
 /** A kept value as settings: whatever it lacks, or has in a shape that is not the settings', is the default. */
 export function asSettings(v: unknown): PanelSettings {
@@ -55,6 +62,8 @@ export function asSettings(v: unknown): PanelSettings {
     countMode: o.countMode === 'unread' ? 'unread' : 'all',
     showNoLabel: flag(o.showNoLabel, d.showNoLabel),
     hideDone: flag(o.hideDone, d.hideDone),
+    home: sections(o.home, d.home),
+    homeLayout: o.homeLayout === 'list' ? 'list' : 'sections',
   };
 }
 

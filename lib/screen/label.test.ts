@@ -198,7 +198,7 @@ describe('l, letters, Enter, Esc', () => {
 
   it('with the keys in the panel it is about the row under the cursor; in a bundle its own label goes last, as the picker closes', () => {
     const u = user(MAIL());
-    u.keys(20, 'ArrowLeft', 'j');
+    u.keys(20, 'ArrowLeft', 'j', 'j');
     u.pass(1_000);
     expect(u.w.app.core.view.key).toBe('label:Alpha');
     u.keys(20, 'l', 'a', 'l', 'p', 'Enter');
@@ -222,7 +222,7 @@ describe('l, letters, Enter, Esc', () => {
     expect(on()).toEqual(['Social']);
     u.keys(20, 'Escape');
     u.rest();
-    expect([u.w.gmail.category.get(t(3)), u.box(), u.w.app.core.bundles().map((b) => b.name), u.told()]).toEqual(['Social', '5 Alpha, 4 Beta, 3, 2, 1 Alpha', ['Inbox', 'Alpha', 'Beta', 'No label'], []]);
+    expect([u.w.gmail.category.get(t(3)), u.box(), u.w.app.core.bundles().map((b) => b.name), u.told()]).toEqual(['Social', '5 Alpha, 4 Beta, 3, 2, 1 Alpha', ['Home', 'Alpha', 'Beta', 'No label'], []]);
     u.clean();
   });
 

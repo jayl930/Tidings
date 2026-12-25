@@ -39,7 +39,7 @@
  *   never shows when nothing was given up, stands right after Gmail's own
  *   and is never read as Gmail's (noticeRules).
  */
-import { INBOX, type ThreadId } from '../core/types';
+import { HOME, INBOX, type ThreadId } from '../core/types';
 import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { notice, OUR_NOTICE, undoLink } from '../engine/dom';
 import { LOOK_MS } from '../engine/gmailPort';
@@ -175,6 +175,9 @@ function noticeRules(w: PageWorld, fail: (text: string) => never): void {
   }
 }
 
+/** There is something for our list to show: mail in the inbox, or on Home, where that is on screen. */
+const something = ({ core }: PageWorld): boolean => core.rows(INBOX).length > 0 || (core.view.key === HOME && (core.waiting || core.rows().length > 0));
+
 /**
  * What is in sight, at every single moment: looked at each time the clock
  * of the run moves on, also in the middle of whatever is under way.
@@ -205,7 +208,7 @@ export function screenSight(w: PageWorld): void {
   }
   if (stage === 'native') {
     const list = gmail.onShow === 'home' || gmail.onShow === 'aside';
-    if (list && !engine.broken && core.rows(INBOX).length) fail("Gmail's own list of the inbox is in sight");
+    if (list && !engine.broken && something(w)) fail("Gmail's own list of the inbox is in sight");
   }
   // How it is laid out.
   const beside = stage === 'list-split' || stage === 'read-split';
@@ -305,7 +308,7 @@ export function screenAtRest(w: PageWorld): void {
   const fail = (text: string): never => {
     throw new Error(`the screen at rest (${stage}): ${text}`);
   };
-  if (engine.broken || !core.rows(INBOX).length) {
+  if (engine.broken || !something(w)) {
     if (stage !== 'native') fail("Gmail's own column should be in sight");
     return;
   }

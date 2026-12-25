@@ -13,6 +13,10 @@
  * Never more often than once in ten seconds, and the engine only presses
  * when Gmail's list is on show and nothing else is asked of Gmail.
  *
+ * A tab opened on Gmail's bare inbox starts on Home, as in the structure in
+ * use. Opened on anything else it is where the user asked to be. (When Home
+ * asks Gmail: homeSearch.ts.)
+ *
  * What the user set (lib/app/stored.ts) is read here too: how the screen
  * is laid out, and, once Gmail's page says whose mail it is, which labels
  * are bundles. Until the layout is known nothing of ours is on show.
@@ -20,11 +24,13 @@
 import { Core } from '../core/core';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
+import { HOME, INBOX } from '../core/types';
 import { middleOf, panelOf, refreshSpot, stageOf } from '../engine/column';
 import { accountOf, accountSlot } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
+import { onInboxClick } from '../engine/nav';
 import { installNotice } from '../engine/notice';
 import { Around } from '../screen/around';
 import { Fold } from '../screen/fold';
@@ -34,6 +40,7 @@ import { MorePlace } from '../screen/more';
 import { Notice } from '../screen/notice';
 import { Picker } from '../screen/picker';
 import { Stage } from '../screen/stage';
+import { HomeSearch, isBareInbox } from './homeSearch';
 import type { Change } from './item';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
 import { Width } from './width';
@@ -255,6 +262,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const removeNotice = installNotice(doc, () => notice.close());
   const stops = [core.watch(redraw), installKeys(doc, keyMode, hands, () => setup.prefs().keysOff), env.onHash(update)];
   stops.push(core.watch(() => notice.take()));
+  // The whole inbox has no entry in our panel: Gmail's own is the way to it.
+  stops.push(onInboxClick(doc, () => core.show(INBOX, 'list')));
   engine.onLook = redraw;
   update();
   return {
@@ -329,6 +338,11 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
     () => core.mail.tick(),
   );
   const runner = new Runner(core, engine);
+  if (isBareInbox(env.hash())) {
+    core.show(HOME);
+    core.await(true);
+  }
+  const home = new HomeSearch(env, core, runner);
 
   // ---- whose mail this is: the bundle settings are kept per account ----
   let account: string | null = null;
@@ -372,6 +386,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
       return;
     }
     engine.freshen();
+    home.freshen();
     cool = env.after(FRESHEN_GAP_MS, () => {
       cool = null;
       if (!wanted) return;
@@ -404,9 +419,13 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
   const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled)];
   engine.start();
-  screen = startScreen(env, core, engine, { refresh: () => runner.refresh(), options: () => outside.options(account) }, stored);
+  const refresh = (): void => {
+    runner.refresh();
+    home.ask();
+  };
+  screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account) }, stored);
   who();
-  runner.refresh();
+  refresh();
   every();
 
   return {
@@ -422,6 +441,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
       cool?.();
       tick?.();
       waiting?.();
+      home.stop();
       stored.stop();
       engine.stop();
       screen?.stop();

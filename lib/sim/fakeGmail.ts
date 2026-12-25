@@ -9,7 +9,8 @@
  *
  * It speaks the same Port as the engine. Times are those measured on real
  * Gmail (2026-12): a list loads in 0.5-1.3s, a further page of the inbox in
- * 1-1.7s, an email opens by its id in 0.15-0.7s. After an action the row
+ * 1-1.7s, a search in 1.2-2.3s (its first page is all that is read of it),
+ * an email opens by its id in 0.15-0.7s. After an action the row
  * leaves the inbox's list in 0.05-0.3s and Gmail's notice with Undo comes
  * in 0.1-0.4s (live 2026-12-23); both have been seen to take a second or
  * more in other lists, and a row has been seen to stay.
@@ -42,9 +43,10 @@
  * by itself before the further ones, as the engine does.
  */
 import { inView, type Grouping } from '../core/bundles';
+import { isSearch, testOf, wordOf, type Test } from '../core/home';
 import { applyOp, inverse, isNoop } from '../core/ops';
 import type { Port, PortEvent } from '../core/port';
-import { BY_ID, byId, INBOX, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
+import { BY_ID, byId, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import type { Sched } from './sched';
 import type { Truth } from './truth';
 
@@ -93,6 +95,16 @@ const UNDO_FOR = 5000;
 const RETRY = 5000;
 /** How many reads in a row come out incomplete at most. */
 const MAX_CUTS = 3;
+/** How many rows a search shows at a time, where the inbox is all on one page. */
+const FOUND = 50;
+
+/** The words of a search a row does not answer, and Gmail does: who wrote the mail, and what it says. */
+const byText = (term: string): Test | null => {
+  const w = wordOf(term);
+  const has = (f: Facts, text: string): boolean => [f.subject, ...f.senders].some((s) => s.toLowerCase().includes(text));
+  if (!w) return (f) => has(f, term.toLowerCase());
+  return /^from$/.test(w.op) ? (f) => f.senders.some((s) => s.toLowerCase().includes(w.value)) : null;
+};
 
 export class FakeGmail implements Port, Truth {
   /** The mailbox itself: the truth the tests compare the screen with. */
@@ -130,7 +142,7 @@ export class FakeGmail implements Port, Truth {
   /** Conversations put at the top of Gmail's order (new mail, a new reply): the turn at which each was, last. */
   private topped = new Map<ThreadId, number>();
   private tops = 0;
-  /** The last look by id came to nothing: it was for this one. */
+  /** The last look by id came to nothing, or the last search: it was for this one. */
   private missed: ListKey | null = null;
   /** How many reads of the inbox in a row came out incomplete. */
   private cuts = 0;
@@ -227,6 +239,7 @@ export class FakeGmail implements Port, Truth {
 
   read(list: ListKey, stamp: number): void {
     this.begin();
+    if (isSearch(list)) return this.search(list, stamp);
     if (list !== INBOX) return this.lookAt(list, stamp);
     this.retry++;
     // The inbox is gone through page by page.
@@ -238,6 +251,25 @@ export class FakeGmail implements Port, Truth {
       if (this.cuts < MAX_CUTS && this.chance(this.habits.cutRead)) return this.cut(stamp);
       this.cuts = 0;
       this.load(stamp);
+    });
+  }
+
+  /** What a search shows: its first page. */
+  finds(list: ListKey): Facts[] {
+    return this.query(list).slice(0, this.pageSize || FOUND);
+  }
+
+  /** A search is made, and its first page read. Now and then it does not come through (never twice in a row, as with a look by id). */
+  private search(list: ListKey, stamp: number): void {
+    this.sched.after(this.between(1200, 2300), () => {
+      this.free();
+      if (this.opened !== null) this.leave(false);
+      const lost = this.missed !== list && this.chance(this.habits.refused);
+      this.missed = lost ? list : null;
+      if (lost) return this.emit({ type: 'rows', list, stamp, rows: [], complete: false, asked: true });
+      const rows = this.finds(list);
+      this.known(rows, false);
+      this.emit({ type: 'rows', list, stamp, rows, complete: rows.length === this.query(list).length, asked: true });
     });
   }
 
@@ -343,7 +375,12 @@ export class FakeGmail implements Port, Truth {
       // Looked up by itself, a conversation says where it is: in the inbox, in Trash, or neither.
       return this.order.filter((id) => ids.includes(id)).map((id) => ({ ...this.box.get(id)!, trash: !!this.box.get(id)!.trash }));
     }
-    return this.order.map((id) => this.box.get(id)!).filter((f) => inView(list, f, this.grouping));
+    const all = this.order.map((id) => this.box.get(id)!);
+    if (!isSearch(list)) return all.filter((f) => inView(list, f, this.grouping));
+    // Mail in Trash is in no search that does not ask for it.
+    const test = testOf(list.slice(SEARCH.length), byText);
+    if (!test) throw new Error(`the model of Gmail cannot search for ${list}`);
+    return all.filter((f) => !f.trash && test(f));
   }
 
   /**

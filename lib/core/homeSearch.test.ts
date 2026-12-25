@@ -1,0 +1,102 @@
+/**
+ * The search for what is on Home, on its way through the runner and the
+ * model of Gmail: when it goes, what goes before it, and what its answer
+ * says of mail the user changes meanwhile.
+ */
+import { describe, expect, it } from 'vitest';
+import { mail, started, world, type World } from '../sim/world';
+import { DEFAULT_HOME, homeQuery } from './home';
+import { HOME, INBOX, searchOf } from './types';
+
+const SEARCH = searchOf(homeQuery(DEFAULT_HOME));
+/** Two starred ones, of which o1 was archived long ago. */
+const some = () => [mail('t1'), mail('s1', [], { starred: true }), mail('o1', [], { starred: true, inbox: false }), mail('t2')];
+const asked = (w: World, from = 0): string[] => w.calls.slice(from).map((c) => (c.type === 'read' ? (c.list === INBOX ? 'the inbox' : c.list === SEARCH ? 'the search' : c.list) : c.type));
+
+describe('the search for what is on Home', () => {
+  it('goes after the inbox, and what it finds is on Home', () => {
+    const w = world(some());
+    w.runner.search();
+    w.runner.refresh();
+    w.core.show(HOME);
+    w.sched.drain();
+    // (Nothing else was asked for when it was: it went at once.)
+    expect(asked(w)).toEqual(['the search', 'the inbox']);
+    expect(w.core.rows()).toEqual(['s1', 'o1']);
+    const v = world(some());
+    v.runner.refresh();
+    v.runner.search();
+    expect(v.runner.idle()).toBe(false);
+    v.sched.drain();
+    expect(asked(v)).toEqual(['the inbox', 'the search']);
+    expect([v.runner.idle(), v.core.rows(HOME)]).toEqual([true, ['s1', 'o1']]);
+  });
+
+  it('waits until what the user did has gone to Gmail, and until no email is being read', () => {
+    const w = started(some());
+    const from = w.calls.length;
+    w.core.act({ type: 'star', on: true });
+    w.runner.search();
+    w.core.point('t2');
+    w.core.act({ type: 'star', on: true });
+    w.sched.drain();
+    expect(asked(w, from)).toEqual(['act', 'act', 'the search']);
+    expect(w.core.rows(HOME)).toEqual(['t1', 's1', 'o1', 't2']);
+    w.core.open('t1');
+    w.sched.drain();
+    const reading = w.calls.length;
+    w.runner.search();
+    w.sched.advance(60_000);
+    expect(asked(w, reading)).toEqual([]);
+    w.core.close();
+    w.sched.drain();
+    expect(asked(w, reading)).toEqual(['close', 'the search']);
+  });
+
+  it('is one at a time, and one more for however many were asked for meanwhile', () => {
+    const w = started(some());
+    const from = w.calls.length;
+    for (let i = 0; i < 5; i++) w.runner.search();
+    w.sched.drain();
+    expect(asked(w, from)).toEqual(['the search', 'the search']);
+  });
+
+  it('is not made at all when no section can hold mail that is outside the inbox', () => {
+    const w = started(some());
+    w.set({ home: [{ id: 'a', name: 'Starred', query: 'is:starred in:inbox' }] });
+    const from = w.calls.length;
+    w.runner.search();
+    w.sched.drain();
+    expect([asked(w, from), w.runner.idle(), w.core.rows(HOME)]).toEqual([[], true, ['s1']]);
+  });
+
+  it('takes nothing back that the user did while it was on its way', () => {
+    const w = started(some());
+    w.core.show(HOME);
+    w.runner.search();
+    // Gmail is told of it after the search was asked for, and the row the search finds may be from before.
+    w.core.point('s1');
+    w.core.act({ type: 'star', on: false });
+    w.sched.drain();
+    expect([w.core.rows(), w.core.bundles()[0]!.total, w.gmail.box.get('s1')!.starred, w.core.facts('s1')!.starred]).toEqual([['s1', 'o1'], 1, false, false]);
+    // Out of sight and back, only what fits is there.
+    w.core.show(INBOX);
+    w.core.show(HOME);
+    expect(w.core.rows()).toEqual(['o1']);
+  });
+
+  it('one that does not come through changes nothing: what the last one found stands', () => {
+    const w = started(some());
+    w.runner.search();
+    w.sched.drain();
+    w.gmail.elsewhere('o1', { type: 'star', on: false });
+    // (It is refused once, as Gmail refuses anything now and then.)
+    w.gmail.habits.refused = 1;
+    w.runner.search();
+    w.sched.drain();
+    expect([w.core.rows(HOME), w.runner.idle()]).toEqual([['s1', 'o1'], true]);
+    w.runner.search();
+    w.sched.drain();
+    expect(w.core.rows(HOME)).toEqual(['s1']);
+  });
+});

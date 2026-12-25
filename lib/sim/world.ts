@@ -41,6 +41,8 @@ export interface World {
   runner: Runner;
   /** Every request made of Gmail, in order. */
   calls: Call[];
+  /** The user sets something about the bundles or about Home. */
+  set(change: Partial<PanelSettings>): void;
 }
 
 export interface WorldOptions {
@@ -64,7 +66,7 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
   }
-  const settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
+  let settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
   const core = new Core(() => settings);
   const calls: Call[] = [];
   const note = (call: Call) => {
@@ -82,7 +84,11 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
   };
   const runner = new Runner(core, port);
   gmail.emit = (ev) => runner.handle(ev);
-  const w: World = { sched, gmail, core, runner, calls };
+  const set = (change: Partial<PanelSettings>): void => {
+    settings = { ...settings, ...change };
+    core.regroup();
+  };
+  const w: World = { sched, gmail, core, runner, calls, set };
   return w;
 }
 

@@ -11,9 +11,10 @@
  * not be made any more. Every other change by id, and every look by id,
  * takes a second or more and waits until the email is closed. Such a change
  * goes one conversation at a time, so a key that opens an email waits for
- * one of them at most.
+ * one of them at most. The search for what is on Home goes last of all.
  */
 import type { Core } from './core';
+import { isSearch } from './home';
 import type { Port, PortEvent } from './port';
 import { byId, INBOX, type Command, type ListKey, type ThreadId } from './types';
 
@@ -30,6 +31,8 @@ export class Runner {
   private verify = false;
   /** The inbox is to be read again when Gmail is free. */
   private fresh = false;
+  /** Gmail is to be asked what is on Home, once it is free. */
+  private seek = false;
   /** Conversations the inbox could not speak for: they are to be looked at themselves. */
   private look: ThreadId[] = [];
   /** The one being looked at. */
@@ -56,6 +59,16 @@ export class Runner {
   }
 
   /**
+   * Ask Gmail what is on Home of the mail that is not in the inbox (see
+   * Core.homeSearch). That takes it a second or two, so everything the user
+   * did or asked for goes first, and a read of the inbox.
+   */
+  search(): void {
+    this.seek = true;
+    this.pump();
+  }
+
+  /**
    * The conversation Gmail's reader shows. The screen shows Gmail's reader
    * only while this is the email being read, never another one.
    */
@@ -66,7 +79,7 @@ export class Runner {
   /** Nothing is with Gmail and nothing waits to go. */
   idle(): boolean {
     const { commands, view } = this.core;
-    if (this.busy || commands.open().length || this.verify || this.fresh || this.look.length) return false;
+    if (this.busy || commands.open().length || this.verify || this.fresh || this.seek || this.look.length) return false;
     return this.shows === view.open;
   }
 
@@ -82,6 +95,8 @@ export class Runner {
       this.looking = null;
       if (at !== null) this.sawOne(at, ev.rows.length > 0);
       this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true);
+      // (No command waits for a search: when one goes, there is none.)
+      if (isSearch(ev.list)) return;
       if (ev.list === INBOX) {
         // What the inbox cannot show (the labels of mail that is no longer in it) is looked at next, one conversation at a time.
         this.look = cs.unproven();
@@ -188,7 +203,11 @@ export class Runner {
       this.looking = this.look.shift()!;
       return this.read(byId([this.looking]));
     }
-    if (this.fresh) this.read(INBOX);
+    if (this.fresh) return this.read(INBOX);
+    if (!this.seek || commands.open().length) return;
+    this.seek = false;
+    const home = this.core.homeSearch();
+    if (home !== null) this.read(home);
   }
 
   /** Those of `ids` Gmail can be told about right now, in one go. None: the command has to wait. (The order is told at the top of this file.) */
