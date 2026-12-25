@@ -149,6 +149,8 @@ export class Draft {
   private asked: { at: number; text: string } | null = null;
   private typedOn = false;
   private refused = -Infinity;
+  /** An Escape was taken as it went down: its going up is too. */
+  private took = false;
   /** Discard was pressed. `told`: Gmail gives a notice of it. */
   private dropped: { box: HTMLElement; at: number; told: boolean } | null = null;
   private stops: (() => void)[] = [];
@@ -166,6 +168,13 @@ export class Draft {
     if (!win) return;
     const heard: Record<string, (e: Event) => void> = {
       keydown: (e) => (this.anew(e), this.touched(e), this.key(e as KeyboardEvent)),
+      // (Gmail hears all of a key or nothing of it.)
+      keyup: (e) => {
+        if (!this.took || isOurs(e) || (e as KeyboardEvent).key !== 'Escape') return;
+        this.took = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
       mousedown: (e) => (this.anew(e), this.pressed(e)),
       click: (e) => this.clicked(e),
       change: (e) => this.pressed(e),
@@ -349,9 +358,11 @@ export class Draft {
   private escaped(e: KeyboardEvent, box: HTMLElement): void {
     const { doc } = this.env;
     if (popupUp(doc)) return;
-    const mine = this.dropped?.box === box || (this.fresh && !this.unsaved.length && boxesIn(this.view!).includes(box) && this.drop(box));
-    if (mine) {
+    if (this.fresh && !this.unsaved.length && boxesIn(this.view!).includes(box) && this.drop(box)) {
       this.fresh = false;
+      this.took = true;
+      // (The box is there a moment longer. The next Escape is for the email all the same, however soon it comes.)
+      focused(doc)?.blur();
       e.preventDefault();
       return e.stopImmediatePropagation();
     }

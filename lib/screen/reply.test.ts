@@ -510,17 +510,14 @@ describe('a box that was just opened, with nothing typed in it', () => {
       }
   });
 
-  it('two in a row, or one that is held down: the box goes once, and the email with a press after it', () => {
+  it('two in a row, however fast: the box goes once, and the email closes', () => {
     const w = up();
     open(w, 4);
     reply(w, '');
     key(w, 'Escape');
     key(w, 'Escape');
-    w.sched.advance(2000);
-    expect([box(w).text, box(w).discarded.length, at(w), box(w).blank]).toEqual([null, 1, 'the email, 4', 0]);
-    key(w, 'Escape');
     w.sched.advance(3000);
-    expect(at(w)).toBe('our list, none');
+    expect([at(w), box(w).discarded.length, box(w).blank]).toEqual(['our list, none', 1, 0]);
   });
 
   it("Escape in it is for a menu of Gmail's that is open first, and for the box with the next", () => {
