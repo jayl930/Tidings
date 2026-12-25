@@ -45,6 +45,8 @@ export interface Moving {
   acts: readonly Slide[];
   /** A row that is leaving: it stands this far down our list. */
   top?: number;
+  /** And how far in front, where it leaves a card (cards.ts). Left out: before everything but the rows that stay. */
+  front?: number;
   /** A card that is leaving, from where it stands in the layer of the cards. */
   leaves?: boolean;
   /** The glide of what it stands in, which it does not take part in. */
@@ -75,8 +77,8 @@ export class Slides {
     for (const el of [...this.playing.keys()]) if (!wanted.has(el)) this.drop(el);
     this.frame.scroller.style.setProperty('overflow-anchor', all.length ? 'none' : '');
     if (this.layer) this.layer.style.display = '';
-    for (const { el, acts: own, top, leaves, against } of all) {
-      if (top !== undefined) this.lift(el, top);
+    for (const { el, acts: own, top, front, leaves, against } of all) {
+      if (top !== undefined) this.lift(el, top, front);
       const acts = against ? [...own, against] : own;
       const was = this.playing.get(el)?.acts;
       if (was?.length === acts.length && was.every((a, i) => a === acts[i])) continue;
@@ -140,8 +142,8 @@ export class Slides {
     this.layer = this.box = null;
   }
 
-  /** A row that is leaving stands in the layer, `top` px down our list. */
-  private lift(el: HTMLElement, top: number): void {
+  /** A row that is leaving stands in the layer, `top` px down our list and this far in `front`. */
+  private lift(el: HTMLElement, top: number, front?: number): void {
     let table = this.tables.get(el);
     if (!table) {
       const doc = el.ownerDocument;
@@ -174,5 +176,6 @@ export class Slides {
       this.tables.set(el, table);
     }
     table.style.top = `${top - (this.box?.top ?? 0)}px`;
+    table.style.zIndex = front === undefined ? '' : String(front);
   }
 }

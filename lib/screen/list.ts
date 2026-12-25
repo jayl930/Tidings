@@ -75,8 +75,8 @@ export class List {
   private motion: Motion;
   private slides: Slides | null = null;
   private cards: CardLayer | null = null;
-  /** The rows that are leaving: ours no more, on the page for as long as they show. */
-  private leaving = new Map<ThreadId, HTMLElement>();
+  /** The rows that are leaving: ours no more, on the page for as long as they show. `card`: the one the row leaves. */
+  private leaving = new Map<ThreadId, { el: HTMLElement; card?: string }>();
   private turns: Turns;
 
   constructor(
@@ -167,9 +167,9 @@ export class List {
       const el = this.entries.get(id)?.el;
       if (el) all.push({ el, acts: m.acts });
     }
-    for (const [id, el] of this.leaving) {
+    for (const [id, { el, card }] of this.leaving) {
       const m = this.motion.leaving.get(id);
-      if (m) all.push({ el, acts: m.acts, top: m.top });
+      if (m) all.push({ el, acts: m.acts, top: m.top, front: card === undefined ? undefined : this.cards?.front(card) });
       else this.leaving.delete(id);
     }
     if (this.cards) all.push(...this.cards.moving(this.motion.rows, this.motion.leaving));
@@ -218,6 +218,7 @@ export class List {
     if (this.key === v.key) for (const id of this.ids) if (!wanted.has(id)) this.gone.add(id);
     for (const id of ids) this.gone.delete(id);
     const before = moves && was && !turn ? spotsOf(this.ids, this.cut, was.high) : null;
+    const stoodIn = new Map(moves?.out.map((id) => [id, this.cardOf(id)]));
     this.ids = ids;
     this.cut = cut;
     this.key = v.key;
@@ -230,7 +231,7 @@ export class List {
       if (this.under === id) this.under = null;
       if (!moves?.out.length || !was) continue;
       e.el.removeAttribute(ROW);
-      this.leaving.set(id, e.el);
+      this.leaving.set(id, { el: e.el, card: stoodIn.get(id) });
     }
     hideChip(body.ownerDocument, labelOf(v.key));
     const ticked = new Set(v.picked);
@@ -292,6 +293,12 @@ export class List {
     drawNear(frame);
   }
 
+  /** The card a row stands in, as our list was last drawn. */
+  private cardOf(id: ThreadId): string | undefined {
+    let at = this.ids.indexOf(id);
+    return this.cut?.find((c) => (at -= c.rows) < 0)?.id;
+  }
+
   /** These rows of a bundle that was emptied leave, each looking as it did there. */
   private leave(out: readonly [ThreadId, number][], wanted: ReadonlySet<ThreadId>): void {
     if (out.length) this.slides?.hold();
@@ -299,7 +306,7 @@ export class List {
       const { el } = this.entries.get(id)!;
       keepChips(el);
       el.removeAttribute(ROW);
-      this.leaving.set(id, el);
+      this.leaving.set(id, { el });
       // (One that is in the next bundle too stands there as another copy.)
       if (!wanted.has(id)) continue;
       el.remove();

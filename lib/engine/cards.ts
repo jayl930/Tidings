@@ -12,7 +12,13 @@
  *   stand above it and in it. It is said so in the style sheet, so a card
  *   is right with the rows of either shape, wide or narrow.
  * - Behind every row at once stands one box, not a slice behind each: a
- *   row that leaves leaves no hole.
+ *   row that leaves leaves no hole. The box covers what is behind it, in
+ *   the dark theme too: where a card closes up over one that is leaving,
+ *   the two tints do not add up.
+ * - From the back to the front: the cards that are leaving, then the others
+ *   from the top down, then all rows. A row that leaves shows in front of
+ *   the card it stood in, but behind the one below: that one closes up over
+ *   its place, heading first, and nobody sees a name through a row.
  * - In motion (lib/screen/motion.ts) a card has two parts, its upper edge
  *   with the heading, and its lower edge. Where both go the same way the
  *   card glides as one. Where they do not (a row left it, or came back)
@@ -31,6 +37,10 @@ export const CARDED = 'tidings-carded';
 const CARD = 'tidings-card';
 /** On a card whose lower edge goes another way than its heading. */
 const APART = 'tidings-card-apart';
+/** On a card that is not in our list any more, for as long as it shows. */
+const LEAVES = 'tidings-card-leaves';
+/** On what the cards and the rows stand in: what is in front there is nobody else's business. */
+const GROUND = 'tidings-card-ground';
 
 /** The number of a card from the top, the rows above it and in it, and how much further down than where it stands its lower edge shows at most. */
 const NTH = '--tidings-card-nth';
@@ -57,20 +67,23 @@ const DARK = `html[${THEME}="dark"]`;
  */
 export const cardsCss = (): string => `
 ${L} { --tidings-card-tint: #f6f8fc; --tidings-card-ink: #1f1f1f; --tidings-card-faint: #444746; }
-${DARK} ${L} { --tidings-card-tint: #ffffff0f; --tidings-card-ink: #e3e3e3; --tidings-card-faint: #c4c7c5; }
+${DARK} ${L} { --tidings-card-tint: color-mix(in srgb, #fff 5.88%, var(--tidings-card, #1f1f1f)); --tidings-card-ink: #e3e3e3; --tidings-card-faint: #c4c7c5; }
 ${C} { --tidings-row-hover: #e9eef6; --tidings-row-cursor: #e3e9f2; }
 ${DARK} ${C} { --tidings-row-hover: #ffffff14; --tidings-row-cursor: #ffffff1a; }
-${C} table.F.zt { position: relative; margin: 0 ${INSET + PAD}px; width: calc(100% - ${2 * (INSET + PAD)}px) !important; background: transparent !important; }
+${C} .${GROUND} { isolation: isolate; }
+${C} table.F.zt { position: relative; z-index: 999; margin: 0 ${INSET + PAD}px; width: calc(100% - ${2 * (INSET + PAD)}px) !important; background: transparent !important; }
 ${C} table.F.zt > tbody { display: flex !important; flex-direction: column; padding-bottom: ${FOOT + GAP}px; }
 ${C} tr.zA { border-radius: 12px !important; }
 ${C} tr.zA[${FIRST}="top"] { margin-top: ${HEAD}px; }
 ${C} tr.zA[${FIRST}="next"] { margin-top: ${FOOT + GAP + HEAD}px; }
 ${L} .${CARD}-layer { position: relative; height: 0; pointer-events: none; user-select: none; overflow-anchor: none; }
 ${L} .${CARD} {
+  z-index: calc(var(${NTH}) + 1);
   position: absolute; left: ${INSET}px; right: ${INSET}px;
   top: calc(var(${ABOVE}) * var(${ROW_HIGH}, 40px) + var(${NTH}) * ${HEAD + FOOT + GAP}px);
   height: calc(var(${ROWS}) * var(${ROW_HIGH}, 40px) + ${HEAD + FOOT}px);
 }
+${L} .${LEAVES} { z-index: 0; }
 ${L} .${CARD}-clip, ${L} .${CARD}-box { position: absolute; inset: 0; border-radius: 16px; }
 ${L} .${CARD}-box { background: var(--tidings-card-tint); }
 ${L} .${APART} > .${CARD}-clip { overflow: clip; bottom: calc(-1 * var(${MORE})); border-radius: 16px 16px 0 0; }
@@ -124,6 +137,7 @@ export class CardLayer {
     for (const [id, d] of this.drawn) {
       if (wanted.has(id)) continue;
       this.drawn.delete(id);
+      d.el.classList.add(LEAVES);
       if (leave) this.leaving.set(id, d);
       else d.el.remove();
     }
@@ -142,6 +156,7 @@ export class CardLayer {
       if (this.layer!.children[i] !== el) this.layer!.insertBefore(el, this.layer!.children[i] ?? null);
     });
     if (this.layer?.childElementCount) return;
+    this.layer?.parentElement?.classList.remove(GROUND);
     this.layer?.remove();
     this.layer = null;
   }
@@ -168,6 +183,7 @@ export class CardLayer {
     const d = this.drawn.get(c.id) ?? back ?? this.make();
     if (back) {
       this.leaving.delete(c.id);
+      back.el.classList.remove(LEAVES);
       back.el.style.display = '';
       back.el.style.top = '';
     }
@@ -190,7 +206,9 @@ export class CardLayer {
     if (!this.layer) {
       this.layer = el('-layer');
       // Before everything else beside the rows: what leaves (slides.ts) shows in front of the cards.
-      this.frame.body.parentElement!.parentElement!.prepend(this.layer);
+      const ground = this.frame.body.parentElement!.parentElement!;
+      ground.classList.add(GROUND);
+      ground.prepend(this.layer);
     }
     const d = { el: el(''), box: el('-box'), name: el('-name', 'span'), count: el('-count', 'span') };
     const clip = el('-clip');
@@ -201,6 +219,11 @@ export class CardLayer {
     head.append(d.name, d.count);
     d.el.append(clip, head);
     return d;
+  }
+
+  /** How far in front a row shows that is leaving the card `id`, as the rules count it: before that card, and behind the one below. */
+  front(id: string): number {
+    return this.drawn.has(id) ? Number(this.drawn.get(id)!.el.style.getPropertyValue(NTH)) + 1 : 0;
   }
 
   /** What of the cards is in motion, for slides.ts to show. A card that left and is none of it is gone. */
