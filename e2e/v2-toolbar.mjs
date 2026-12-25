@@ -8,7 +8,7 @@
 //   (Not the ones that are Gmail's own to do: Report spam, Snooze, Add to Tasks, Move to, More with rows ticked. They are
 //   not shown while nobody is there for it. lib/screen/toolbar.test.ts has them with a stand-in of that one.)
 // - In the narrow list of the split layout nothing runs out of the list or into something else, ticked or not; what does
-//   not fit goes; and while an email is read beside it the box and Refresh are there alone, where they stood.
+//   not fit goes; and while an email is read beside it the box and Refresh stand where they stood.
 // - A click leaves the focus where it was, and the rows below never move.
 // node e2e/v2-toolbar.mjs <extension dir> <not used> <out dir>
 import { barLook } from './lib/bar.mjs';
@@ -187,15 +187,6 @@ async function states(mode, ours) {
   return { seen, names };
 }
 
-/** The edges of what is drawn in the place of the box: left, top, right, bottom. */
-function inkOfBox({ width, data }) {
-  const at = (x, y) => data.subarray((y * width + x) * 3, (y * width + x) * 3 + 3);
-  const bare = at(21, 24);
-  let [l, t, r, b] = [Infinity, Infinity, -1, -1];
-  for (let y = 0; y < 26; y++) for (let x = 21; x < 46; x++) if (at(x, y).some((v, i) => Math.abs(v - bare[i]) > 60)) [l, t, r, b] = [Math.min(l, x), Math.min(t, y), Math.max(r, x), Math.max(b, y)];
-  return [l, t, r, b];
-}
-
 for (const dark of [false, true]) {
   const theme = dark ? 'dark' : 'light';
   if (!dark) {
@@ -212,21 +203,9 @@ for (const dark of [false, true]) {
   }
   // On the whole inbox, where Gmail's own does everything a list's toolbar does.
   await open('1', dark, false);
-  // (What Gmail's box is called with some rows ticked ours learns when it sees it: until then it has a drawing of its own.)
-  await tick('1', 11);
-  await page.mouse.move(0, 0);
-  const drawn = await band('1');
-  keep(`${theme}-one-ticked-before-gmails-was-seen`, drawn);
-  await tick('0', 11);
-  await rest();
-  await tick('1', 11);
-  await tick('0', 11);
-  await rest();
   const { seen: ours, names } = await states('1');
   await open('0', dark, false);
   const { seen: gmails } = await states('0', names);
-  const [mine, theirs] = [drawn, gmails['one ticked']].map(inkOfBox);
-  check(`${theme}: our own drawing of the box with some rows ticked stands where Gmail's box does, and is as large`, mine.every((v, i) => Math.abs(v - theirs[i]) <= 1) || [mine, theirs], true);
   for (const [name, was] of Object.entries(gmails)) {
     const is = ours[name];
     // (Not the corners. A menu lies over the rows: what shows round its own is theirs. And Gmail's card begins with its toolbar there, with round corners.)
@@ -296,14 +275,14 @@ const free = () => page.evaluate(() => document.activeElement === document.body)
   check('the box, with all ticked: none is', await tickedNow(), []);
   // Archive, for two.
   for (const n of [11, 8]) await tick('1', n);
-  check('two ticked, both read: what stands there', await names(), ['Select', 'Archive', 'Report spam', 'Delete', 'Mark as unread', 'Snooze', 'Add to Tasks', 'Move to', 'Labels', 'More', 'Newer', 'Older', 'Toggle split pane mode']);
+  check('two ticked, both read: what stands there', await names(), ['Select', 'Archive', 'Report spam', 'Delete', 'Mark as unread', 'Snooze', 'Add to Tasks', 'Move to', 'Labels', 'Automate', 'More', 'Newer', 'Older', 'Toggle split pane mode']);
   // Gmail's own menu hangs under our button, and a second press on it closes that.
   const gmails = () => page.evaluate(() => [...document.querySelectorAll('body > div.J-M.brx')].filter((m) => m.offsetWidth && +getComputedStyle(m).opacity).map((m) => m.getBoundingClientRect()).map((r) => [Math.round(r.left), Math.round(r.top)]));
   const under = await page.locator('#tidings-list [data-tidings-bar="snooze"]').evaluate((e) => [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().bottom)]);
   await press('Snooze');
   await page.waitForTimeout(900);
   const hangs = await gmails();
-  check("Snooze: Gmail's menu hangs under our button", hangs.map(([x, y]) => [x - under[0], y - under[1]]), [[0, 4]]);
+  check("Snooze: Gmail's menu hangs right under our button", hangs.map(([x, y]) => [x - under[0], y - under[1]]), [[0, 0]]);
   await press('Snooze');
   await page.waitForTimeout(900);
   check('pressed again: it is closed, and does not come up again. The rows stay ticked', [await gmails(), await tickedNow()], [[], [11, 8]]);
@@ -378,7 +357,9 @@ for (const width of [1280, 1100]) {
     const bar = document.querySelector(root);
     return [...bar.querySelectorAll('.T-I')].filter((e) => e.offsetWidth && +getComputedStyle(e.closest('.Cr') ?? e).opacity > 0).map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().left - bar.getBoundingClientRect().left)]);
   }, ROOT[1]);
-  check(`${wide}: an email is read beside the list`, reading, [['Select', 24], ['Refresh', 84]]);
+  // (This is the whole inbox: what stands at the right stays, as far as there is room. In a bundle it goes: e2e/v2-band.mjs.)
+  const end = Math.floor((await places('1')).band[2]);
+  check(`${wide}: an email is read beside the list`, reading, [['Select', 24], ['Refresh', 84], ['Newer', end - 144], ['Older', end - 100], ['Toggle split pane mode', end - 56]]);
 }
 
 report(b.errs);

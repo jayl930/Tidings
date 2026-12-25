@@ -428,13 +428,16 @@ export function itemCheck(item: Element): 'on' | 'off' | 'some' {
 export const unnumbered = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('div.J-JK[role="menuitem"]:not([act])')].filter((e) => inSight(e, menu));
 
 /** What Gmail has a button for over its list that no command of ours stands for. */
-export type OwnAct = 'spam' | 'snooze' | 'tasks' | 'move' | 'more';
+export type OwnAct = 'spam' | 'snooze' | 'tasks' | 'move' | 'more' | OtherAct;
+/** One we know nothing of, by Gmail's number for it. */
+export type OtherAct = `other:${string}`;
 /** Its marks: Gmail's number for it (Report spam 9, Snooze 290, Add to Tasks 95: live over an email, 2026-12-16), or, where it has none, its icon (Move to) or its class (More). */
-const OWN_ACT: Record<OwnAct, string> = { spam: '[act="9"]', snooze: '[act="290"]', tasks: '[act="95"]', move: ':has(div.ase)', more: '.nf' };
+const OWN_ACT: Record<Exclude<OwnAct, OtherAct>, string> = { spam: '[act="9"]', snooze: '[act="290"]', tasks: '[act="95"]', move: ':has(div.ase)', more: '.nf' };
 
 /** That button over a list, for all its ticked rows at once. None where it is not on show, or where more than one looks like it. (That a list's toolbar has the marks of the reader's is taken to be so.) */
 export function gmailsButton(view: HTMLElement, act: OwnAct): HTMLElement | null {
-  const found = [...view.querySelectorAll<HTMLElement>(`div.G-atb div.T-I${OWN_ACT[act]}`)].filter((b) => inSight(b, view));
+  const marks = act in OWN_ACT ? OWN_ACT[act as keyof typeof OWN_ACT] : `[act="${act.slice('other:'.length)}"]`;
+  const found = [...view.querySelectorAll<HTMLElement>(`div.G-atb div.T-I${marks}`)].filter((b) => inSight(b, view));
   return found.length === 1 ? found[0]! : null;
 }
 

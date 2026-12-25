@@ -1554,11 +1554,21 @@ export class FakePage implements Truth {
         there: () => this.list() === list(),
         readAll: () => void this.does({ type: 'read', on: true }, list().order.filter((id) => this.box.get(id)!.unread)),
         turn: () => this.turnSplit(),
+        automate: () => {
+          const v = list();
+          if (!v.ticked.size) return void this.outOfSight.push('Automate, with no row ticked');
+          this.automated.push(v.order.filter((id) => v.ticked.has(id)));
+          this.onAutomate(el.querySelector<HTMLElement>('[act="358"]')!);
+        },
         wrong: (what) => void this.outOfSight.push(what),
       },
       el,
     );
   }
+
+  /** The conversations Automate was pressed for, each time. What it opens is a scene's to say: nobody has looked it up. */
+  readonly automated: ThreadId[][] = [];
+  onAutomate: (button: HTMLElement) => void = () => {};
 
   /** The user turns the split layout on, or off: Gmail builds its list anew. */
   turnSplit(): void {

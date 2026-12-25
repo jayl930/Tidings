@@ -223,3 +223,64 @@ describe("Gmail's own menu for it", () => {
     expect([ours(), gmails(), ...clean()]).toEqual(['4 3 2 1', '4 3 2 1', [], [], false]);
   });
 });
+
+describe('a button of Gmail\'s we know nothing of', () => {
+  const button = (): HTMLElement => w.engine.homeView()!.querySelector<HTMLElement>('[act="358"]')!;
+  /** What it opens: a menu under body, one inside the toolbar, or nothing. */
+  function opens(what: 'menu' | 'inside' | 'nothing'): () => HTMLElement | null {
+    let el: HTMLElement | null = null;
+    w.gmail.onAutomate = (b) => {
+      if (what === 'nothing') return;
+      const on = b.getAttribute('aria-expanded') !== 'true';
+      b.setAttribute('aria-expanded', String(on));
+      el ??= Object.assign(w.gmail.doc.createElement('div'), { className: 'J-M' });
+      el.setAttribute('role', 'menu');
+      el.style.display = on ? '' : 'none';
+      (what === 'menu' ? w.gmail.doc.body : b.parentElement!).append(el);
+    };
+    return () => el;
+  }
+
+  it('is pressed with exactly those rows ticked, and nothing more is said where it opens nothing', () => {
+    world();
+    opens('nothing');
+    run('other:358', 4, 2);
+    w.sched.advance(10_000);
+    expect([w.gmail.automated.map(nums), said, clean()]).toEqual([['4 2'], [], [[], [], false]]);
+    expect(w.gmail.doc.documentElement.hasAttribute(PLACING)).toBe(false);
+  });
+
+  it('has its menu where the user pressed, and the ticks go once that is closed', () => {
+    world();
+    const menu = opens('menu');
+    run('other:358', 3);
+    w.sched.advance(1000);
+    expect([menu()!.style.left, menu()!.style.top, w.gmail.ticks(), said]).toEqual(['200px', '64px', [t(3)], []]);
+    menu()!.style.display = 'none';
+    w.sched.advance(1000);
+    expect([w.gmail.automated.map(nums), clean()]).toEqual([['3'], [[], [], false]]);
+  });
+
+  it('is pressed again where its menu came up behind our list, and the user is told', () => {
+    world();
+    const menu = opens('inside');
+    run('other:358', 3, 1);
+    w.sched.advance(10_000);
+    expect([menu()!.style.display, button().getAttribute('aria-expanded'), said, clean()]).toEqual(['none', 'false', ["Couldn't open Gmail's menu for 2 conversations."], [[], [], false]]);
+  });
+
+  it("has its menu right under a button of our toolbar, as Gmail's own has it, and a little under any other place", () => {
+    for (const [cls, top] of [['tidings-bar', '60px'], ['', '64px']] as const) {
+      world();
+      const bar = w.gmail.doc.createElement('div');
+      bar.className = cls;
+      const at = bar.appendChild(w.gmail.doc.createElement('div'));
+      at.getBoundingClientRect = () => ({ left: 200, right: 220, top: 40, bottom: 60, width: 20, height: 20 }) as DOMRect;
+      w.engine.gmails.run('snooze', [t(3)], at);
+      w.sched.advance(1000);
+      expect([menuUp()!.style.left, menuUp()!.style.top]).toEqual(['200px', top]);
+      if (!cls) continue;
+      w.dispose();
+    }
+  });
+});
