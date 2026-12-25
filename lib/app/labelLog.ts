@@ -3,7 +3,8 @@
  * the mail had before, for the page of that name in the options. (Later it
  * is what better rules for labels are made from.) It is the log of the
  * structure in use (lib/labelLog.ts), under the same name and in the same
- * shape: both write one log, and labelLog.test.ts holds them side by side.
+ * shape: both write one log, and labelLogBoth.test.ts holds the two side
+ * by side.
  *
  * What goes in it comes from the core (Core.labelled), once Gmail is known
  * to have made the change. So nothing is in it that the user did not do: no

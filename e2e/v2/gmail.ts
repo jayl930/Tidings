@@ -85,6 +85,8 @@ window.setTimeout(() => {
   for (const label of setup.tucked ?? []) gmail.tucked.add(label);
   Object.assign(gmail.tints, setup.tints);
   gmail.keys = setup.keys ?? true;
+  // (So no j of ours is needed to find that out: what a script says of the keys Gmail hears is about the user's.)
+  gmail.marksFirst = true;
   gmail.settings.filters.push(...(setup.filters ?? []));
   for (const f of setup.mails) {
     gmail.box.set(f.id, f);
