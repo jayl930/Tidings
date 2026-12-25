@@ -128,8 +128,8 @@ export function where(view: HTMLElement | null, hash: string, first: string | un
   return { at: 'reader', id, view };
 }
 
-/** Gmail's own rows of a list, top to bottom. */
-export const rowEls = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('table.F.zt tr.zA')];
+/** Gmail's own rows of a list, top to bottom. (An inbox in parts has a list for each, div.ae4: not of one that is not on show.) */
+export const rowEls = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('table.F.zt tr.zA')].filter((tr) => tr.closest<HTMLElement>('.ae4')?.style.display !== 'none');
 
 /** A number as Gmail writes it: "1,234", "1 234". */
 const number = (text: string | null | undefined): number | null => {
@@ -137,12 +137,13 @@ const number = (text: string | null | undefined): number | null => {
   return digits ? Number(digits) : null;
 };
 
-/** Gmail's count over the list. None when it shows none (an empty list). */
+/** Gmail's count over the list. None when it shows none (an empty list). (With sections each has one, but for one with nothing in it: the first there is.) */
 export function pagerOf(view: HTMLElement): Pager | null {
-  const parts = [...(view.querySelector('span.Dj')?.querySelectorAll('.ts') ?? [])].map((e) => number(e.textContent));
-  const [from, to, total] = parts;
-  if (from == null || to == null) return null;
-  return { from, to, total: total ?? null };
+  for (const count of view.querySelectorAll('span.Dj')) {
+    const [from, to, total] = [...count.querySelectorAll('.ts')].map((e) => number(e.textContent));
+    if (from != null && to != null) return { from, to, total: total ?? null };
+  }
+  return null;
 }
 
 /** Gmail's Refresh button over the list, when it is there to be pressed (it is not while rows are ticked). */

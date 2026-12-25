@@ -100,6 +100,8 @@ interface Parts {
   working: () => boolean;
   /** The next number of the core's counter. */
   tick: () => number;
+  /** The user pressed Gmail's Undo, and what it takes back is not known: Gmail's list will show it, where it has all of the inbox. */
+  unknown: () => void;
 }
 
 export class ByHand {
@@ -207,6 +209,7 @@ export class ByHand {
     const view = loop.view();
     const offer = answers.offered();
     if (offer?.link.contains(at)) return this.undone(offer);
+    if (undoLink(loop.env.doc)?.contains(at)) this.parts.unknown();
     if (!view || !at.closest) return;
     const tr = at.closest<HTMLElement>('tr.zA');
     if (tr && !view.contains(tr)) return;

@@ -26,11 +26,20 @@
  * Not looked up: what stands on the first page of several for a moment once
  * all of its rows have left it in one go. An empty page there is not taken
  * for an empty inbox before it was loaded afresh (`emptied`).
+ *
+ * An inbox that Gmail splits (parted.ts) has only a part of itself in that
+ * list, and nothing there tells of the rest: neither the count, nor where a
+ * new row stands among all of the mail, nor what became of one that is
+ * missing. So there the list is read for what it does tell (what a row says
+ * of its conversation, that a row went which Gmail was told to take out),
+ * and the search that has all of the inbox for everything else (`Parts`).
+ * Of a conversation with a row in the list that row is the one to copy.
  */
 import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { Blinks } from './blink';
 import { pagerOf, readRows, systemNames, wordsOf, type Row } from './dom';
 import type { Loop } from './loop';
+import { partedIn, type Parted } from './parted';
 
 /** Gmail's count and its rows move a moment apart: a difference between them counts once it has stood this long. */
 export const DOUBT_MS = 1_000;
@@ -82,6 +91,24 @@ export interface Pages {
 export interface Found {
   /** A search was made just now, and these are its rows: the screen's copies of mail that is not in the inbox are made of them. */
   found(rows: readonly Row[]): void;
+}
+
+/** An inbox that Gmail splits, for whoever reads it through the search that has all of it (sweep.ts, glance.ts). */
+export interface Parts {
+  /** How it is split, as its list was last seen. Null: it is one list. */
+  readonly parted: Parted | null;
+  /** There is something to make our list of. */
+  readonly ready: boolean;
+  /** These rows stand on a page of that search. */
+  swept(rows: readonly Row[]): void;
+  /** All of it was found, and Gmail counted this many over it. */
+  counted(found: number, total: number | null): void;
+  /** Gmail's count over that search is what is known of the inbox, as far as that can be told. */
+  agrees(total: number | null): boolean;
+  /** Mail that is known to be in the inbox is not among these. */
+  misses(found: { has(id: ThreadId): boolean }): boolean;
+  /** The inbox has to be read again. */
+  outdated(): void;
 }
 
 /** What it is told of the changes Gmail was asked for (act/). */
@@ -156,7 +183,33 @@ export function stands(row: Row, was: readonly Row[], now: readonly Row[]): bool
   return !was.slice(0, old).some((r) => below.has(r.id)) && !was.slice(old + 1).some((r) => above.has(r.id));
 }
 
-export class Inbox implements Pages, Found, Asked {
+/** The rows that stand above one they stood below. */
+function risen(was: readonly Row[], now: readonly Row[]): Set<ThreadId> {
+  const before = new Map(was.map((r, i) => [r.id, i]));
+  const up = new Set<ThreadId>();
+  let above = Infinity;
+  for (const r of [...now].reverse()) {
+    const at = before.get(r.id);
+    if (at === undefined) continue;
+    if (at > above) up.add(r.id);
+    else above = at;
+  }
+  return up;
+}
+
+export class Inbox implements Pages, Parts, Found, Asked {
+  parted: Parted | null = null;
+  /**
+   * Of an inbox in parts there is something to show: a page of the search
+   * that has all of it, or the list of Primary where that has mail. Not
+   * before: an empty Primary is no empty inbox, and rows in the order of
+   * their sections are in no order of the inbox's.
+   */
+  private begun = false;
+  /** How many more Gmail counts over that search than it finds. */
+  private over = 0;
+  /** New conversations its list showed, for which the search was asked for once. */
+  private wondered = new Set<ThreadId>();
   home: Home | null = null;
   aside: Page | null = null;
   /** The first page was not the whole inbox, and lost all of its rows: the mail that comes next may only not be there yet. Until rows are, or the list was loaded afresh. */
@@ -220,7 +273,11 @@ export class Inbox implements Pages, Found, Asked {
   private starring = new Map<ThreadId, { el: HTMLElement; on: boolean }>();
   private blinks: Blinks;
 
-  constructor(private loop: Loop) {
+  /** `wonder`: the list of an inbox in parts shows something new, and cannot tell what it means for the inbox. */
+  constructor(
+    private loop: Loop,
+    private wonder: () => void = () => {},
+  ) {
     this.blinks = new Blinks(loop);
   }
 
@@ -261,6 +318,10 @@ export class Inbox implements Pages, Found, Asked {
     return list.flatMap((id) => this.store.get(id)?.facts ?? []);
   }
 
+  get ready(): boolean {
+    return !this.parted || this.begun;
+  }
+
   /** It is known which conversations are in the inbox. */
   isKnown(): boolean {
     return this.sure;
@@ -295,20 +356,29 @@ export class Inbox implements Pages, Found, Asked {
    */
   read(view: HTMLElement, page: number, scanning: boolean): Drawn {
     const rows = this.blinks.steady(readRows(view, systemNames(this.loop.env.doc)));
+    const reworded = new Set<ThreadId>();
+    const strange = new Set<ThreadId>();
     for (const r of rows) {
       const old = this.store.get(r.id);
       const words = wordsOf(r.el);
+      if (!old) strange.add(r.id);
+      else if (this.words.get(r.id) !== words) reworded.add(r.id);
       if (!old || old.el !== r.el || !same(old.facts, r.facts) || this.words.get(r.id) !== words) this.revs.set(r.id, ++this.drawn);
       this.words.set(r.id, words);
       this.store.set(r.id, r);
       this.sought.delete(r.id);
     }
-    return page === 1 ? this.firstPage(view, rows, scanning) : this.furtherPage(view, rows);
+    if (page !== 1) return this.furtherPage(view, rows);
+    // (One whose sections have all gone but one is in parts still, for as long as its view stands.)
+    this.parted = partedIn(view) ?? (this.home?.view === view ? this.parted : null);
+    return this.parted ? this.part(view, rows, { reworded, strange }) : this.firstPage(view, rows, scanning);
   }
 
   /** The first page as it stands. The very first time: as Gmail has it, on our screen before anything is asked of Gmail. */
   private firstPage(view: HTMLElement, rows: Row[], scanning: boolean): Drawn {
     this.emptied = !rows.length && (this.emptied || (!!this.home?.rows.length && !this.home.whole));
+    // (Should it turn out to have more parts later, when mail comes into another: the screen has had it from here on.)
+    this.begun = true;
     const whole = !this.emptied && this.whole(view, rows);
     this.pageAt = this.loop.env.now();
     const home = this.home;
@@ -322,19 +392,7 @@ export class Inbox implements Pages, Found, Asked {
     d.news = d.news.filter((r) => !this.onlyStarred(r, home.rows));
     const missed = (id: ThreadId): boolean => !this.returning.has(id);
     const gone = this.left(view, rows, whole, { gone: d.gone.filter(missed), lost: d.lost.filter(missed) });
-    // A row that still stands as it stood when Gmail was told to take its conversation out is not news, whatever it says.
-    for (const [id, el] of this.behind) {
-      const now = rows.find((r) => r.id === id);
-      if (now?.el === el) continue;
-      // (Told to bring it back meanwhile, Gmail did just that when it draws the row anew.)
-      if (now && !this.returning.has(id) && stands(now, home.rows, rows)) this.behind.set(id, now.el);
-      else this.behind.delete(id);
-    }
-    const news = d.news.filter((r) => !this.behind.has(r.id));
-    for (const [id, { el, on }] of this.starring) {
-      const now = rows.find((r) => r.id === id);
-      if (now?.el !== el || now.facts.starred === on) this.starring.delete(id);
-    }
+    const news = this.newsOf(d.news, home.rows, rows);
     for (const r of news) this.returning.delete(r.id);
     if (d.changed || (whole && !home.whole)) {
       this.loop.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(rows), complete: whole });
@@ -347,6 +405,75 @@ export class Inbox implements Pages, Found, Asked {
       for (const id of gone) this.all.delete(id);
     }
     this.count(view, scanning);
+    return { news, gone };
+  }
+
+  /** What is news of the rows Gmail drew anew, going by what it was told. */
+  private newsOf(drawn: readonly Row[], was: readonly Row[], rows: readonly Row[]): Row[] {
+    // A row that still stands as it stood when Gmail was told to take its conversation out is not news, whatever it says.
+    for (const [id, el] of this.behind) {
+      const now = rows.find((r) => r.id === id);
+      if (now?.el === el) continue;
+      // (Told to bring it back meanwhile, Gmail did just that when it draws the row anew.)
+      if (now && !this.returning.has(id) && stands(now, was, rows)) this.behind.set(id, now.el);
+      else this.behind.delete(id);
+    }
+    for (const [id, { el, on }] of this.starring) {
+      const now = rows.find((r) => r.id === id);
+      if (now?.el !== el || now.facts.starred === on) this.starring.delete(id);
+    }
+    return drawn.filter((r) => !this.behind.has(r.id));
+  }
+
+  /**
+   * The list of an inbox in parts as it stands. The very first time that of
+   * Primary goes to the screen as it is: the rest joins it. From then on it
+   * is said what a row says of a conversation that is known, where that
+   * stands as it stood, and that one is gone which Gmail was told to take
+   * out. A new conversation, one that moved up, one that is missing with
+   * nobody having taken it out: what that means the search will tell.
+   * `reworded`: rows that do not say what they said. `strange`: those of
+   * conversations none was ever read of.
+   */
+  private part(view: HTMLElement, rows: Row[], { reworded, strange }: { reworded: ReadonlySet<ThreadId>; strange: ReadonlySet<ThreadId> }): Drawn {
+    this.pageAt = this.loop.env.now();
+    const home = this.home;
+    this.home = { view, rows, stamp: home?.stamp ?? 0, whole: false };
+    this.unsure.clear();
+    this.undoubt();
+    const first = this.parted === 'tabs' && !this.begun && rows.length > 0;
+    if (first) {
+      this.begun = true;
+      this.loop.say({ type: 'page', list: INBOX, stamp: this.home.stamp, rows: facts(rows), complete: false });
+    }
+    if (!home || first) return { news: [], gone: [] };
+    const d = diff(home.rows, rows);
+    const left = [...d.gone, ...d.lost].filter((id) => !this.returning.has(id));
+    const gone = left.filter((id) => this.behind.has(id));
+    const drawn = d.news.filter((r) => !this.onlyStarred(r, home.rows));
+    const news = this.newsOf(drawn, home.rows, rows);
+    // Nobody here took it out, and no new row pushed it off the end.
+    let odd = left.length > gone.length && (d.gone.some((id) => !gone.includes(id)) || rows.length < home.rows.length);
+    const up = risen(home.rows, rows);
+    for (const r of news) {
+      const back = this.returning.delete(r.id);
+      const known = back || (this.all ? this.all.has(r.id) : home.rows.some((old) => old.id === r.id));
+      if (!known) {
+        odd ||= !this.wondered.has(r.id);
+        this.wondered.add(r.id);
+        // (One that was in the inbox before is back in it, and has its old place until the search says otherwise.)
+        if (strange.has(r.id)) continue;
+        this.all?.add(r.id);
+      }
+      // (One by one: together they would say something of their order.)
+      this.loop.say({ type: 'news', list: INBOX, rows: [r.facts] });
+      // New mail in a conversation: its row says so, and stands higher. (One that was read goes down to another
+      // section, and those below it stand higher too.)
+      odd ||= !back && up.has(r.id) && reworded.has(r.id);
+    }
+    if (gone.length) this.loop.say({ type: 'gone', ids: gone });
+    for (const id of gone) this.all?.delete(id);
+    if (odd) this.wonder();
     return { news, gone };
   }
 
@@ -468,6 +595,36 @@ export class Inbox implements Pages, Found, Asked {
     }
   }
 
+  swept(rows: readonly Row[]): void {
+    this.begun = true;
+    const here = new Set(ids(this.home?.rows ?? []));
+    for (const r of rows) {
+      this.sought.delete(r.id);
+      this.attic.delete(r.id);
+      this.all?.add(r.id);
+      // (Its row in Gmail's own list has what a search's has not, and is brought up to date by Gmail.)
+      if (here.has(r.id)) continue;
+      const old = this.store.get(r.id);
+      const says = wordsOf(r.el);
+      if (old && this.words.get(r.id) === says && same(old.facts, r.facts)) continue;
+      this.revs.set(r.id, ++this.drawn);
+      this.words.set(r.id, says);
+      this.store.set(r.id, { ...r, el: r.el.cloneNode(true) as HTMLElement });
+    }
+  }
+
+  counted(found: number, total: number | null): void {
+    this.over = total === null ? 0 : total - found;
+  }
+
+  agrees(total: number | null): boolean {
+    return !this.sure || total === null || total - this.over === this.all!.size;
+  }
+
+  misses(found: { has(id: ThreadId): boolean }): boolean {
+    return [...(this.all ?? ids(this.home?.rows ?? []))].some((id) => !found.has(id));
+  }
+
   loaded(stamp: number): void {
     if (this.home) this.home.stamp = stamp;
     if (this.home && this.emptied) this.home.whole = this.whole(this.home.view, this.home.rows);
@@ -481,6 +638,12 @@ export class Inbox implements Pages, Found, Asked {
     this.sure = !!all;
     this.staleSaid = false;
     this.undoubt();
+    this.wondered.clear();
+    if (this.parted && !this.begun) {
+      // The search did not come. What Gmail's own list has is better than nothing.
+      this.begun = true;
+      if (this.home) this.loop.say({ type: 'page', list: INBOX, stamp: this.home.stamp, rows: facts(this.home.rows), complete: false });
+    }
     if (!all) return;
     this.all = new Set(all);
     this.knownAt = this.loop.env.now();
@@ -505,10 +668,13 @@ export class Inbox implements Pages, Found, Asked {
     for (const r of rows) {
       this.behind.set(r.id, r.el);
       this.returning.delete(r.id);
+      if (this.parted) this.all?.delete(r.id);
     }
   }
 
   takenOutUnseen(id: ThreadId): void {
+    // (No list on show will tell that it is gone: not one of another tab.)
+    if (this.parted) this.all?.delete(id);
     const row = this.home?.rows.find((r) => r.id === id);
     if (row) this.behind.set(id, row.el);
   }
@@ -523,6 +689,7 @@ export class Inbox implements Pages, Found, Asked {
     for (const id of list) {
       this.unsure.delete(id);
       this.returning.add(id);
+      if (this.parted) this.all?.add(id);
     }
   }
 

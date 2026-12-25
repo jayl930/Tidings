@@ -114,6 +114,8 @@ interface Way extends Trip {
   over: boolean;
   /** Where Gmail was sent, and what it makes of that address by itself. */
   to: string;
+  /** Where it was on this trip before that. */
+  past: Set<string>;
   makes: RegExp | null;
   /** The request it is for. */
   whose: object;
@@ -172,7 +174,7 @@ export class Away {
     const { env } = this.loop;
     this.calm();
     this.rest = null;
-    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, makes, whose, stay: null, told: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, told: null, stop: () => {} });
     this.limit(way, ms);
     this.letGo = holdCaret(env);
     this.box.hold();
@@ -180,6 +182,21 @@ export class Away {
     // (The step Gmail is on is ours already when an email was read before, or something was looked up like this.)
     env.go(to, !env.mine());
     return way;
+  }
+
+  /**
+   * It goes on from there for the same request, to the next page of the same
+   * list. Whether Gmail makes a view of its own for that is not known: the
+   * one of before counts as the page's too, and whoever asked looks at which
+   * page it has.
+   */
+  further(trip: Trip, to: string, ms = OPEN_MS): void {
+    const way = this.way;
+    if (!way || way !== trip || way.over) return;
+    way.past.add(way.to);
+    way.to = to;
+    this.limit(way, ms);
+    this.loop.env.go(to);
   }
 
   /** Gmail can come back now. */
@@ -200,7 +217,7 @@ export class Away {
   fetch(): void {
     if (this.way) return;
     this.calm();
-    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, makes: null, whose: this, stay: null, told: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, past: new Set(), makes: null, whose: this, stay: null, told: null, stop: () => {} });
     this.limit(way, BACK_MS);
     this.letGo = holdCaret(this.loop.env);
     this.box.hold();
@@ -313,7 +330,7 @@ export class Away {
     const ours = isOurs(way, at) && !this.isTheirs();
     if (at !== way.told) way.told = null;
     if (!way.over) {
-      way.view = ours && view && view !== this.home() && (!isList(view) || isOurs(way, first)) ? view : null;
+      way.view = ours && view && view !== this.home() && (!isList(view) || isOurs(way, first) || way.past.has(first ?? '')) ? view : null;
       way.left ||= ours && at !== way.to;
       if (ours) return true;
     } else if (pageOf(at) === 1) {

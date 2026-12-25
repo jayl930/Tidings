@@ -17,7 +17,8 @@
  * TIDINGS_FROM=301 the next ones. One run with its last steps:
  * TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm"
  * for a Gmail without habits). Several, each by itself:
- * TIDINGS_ONE="59 60,paged".
+ * TIDINGS_ONE="59 60,paged". With ",tabs" Gmail splits the inbox into tabs by
+ * category, with ",sections" into sections (parts.ts): only asked for by name.
  */
 import { describe, expect, it } from 'vitest';
 import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
@@ -29,6 +30,7 @@ import { KEY } from '../widgets/panel';
 import { onScreen, press } from './onScreen';
 import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
 import { readersButton } from './hands';
+import type { Parts } from './parts';
 import { byOwnHand, ownHand } from './randomHands';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
 import type { TestPage } from './testPage';
@@ -80,8 +82,13 @@ function menuUnseen(doc: Document): void {
   if (doc.getElementById(PICKER_ID) && seen(notice(doc))) throw new Error("Gmail's notice is in sight beside the label picker");
 }
 
+/** Two in five are in another tab than Primary: which, their number says. (With sections nothing goes by it.) */
+const categoryOf = (id: string): string | undefined => ({ 0: 'Social', 1: 'Promotions' })[Number(id.split(':')[1]) % 5];
+/** How Gmail splits the inbox in a run that was asked for by name. */
+const partsOf = (one: readonly string[]): Parts | undefined => (one.includes('tabs') ? 'tabs' : one.includes('sections') ? (['important', 'unread', 'starred'] as const)[Number(one[0]) % 3] : undefined);
+
 /** Gmail's page with these habits, the engine reading it. */
-const page = (quirks: Quirks): Profile => ({
+const page = (quirks: Quirks, divided?: Parts): Profile => ({
   // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
   acts: ['archive', 'trash', 'read', 'star', 'label'],
   ticksMany: true,
@@ -124,7 +131,17 @@ const page = (quirks: Quirks): Profile => ({
       prefs: { hideEmptyPane: o.seed % 4 !== 3, autoCollapse: o.seed % 3 !== 0, collapsed: o.seed % 7 === 3, autoAdvance: o.goesOn },
       at: o.seed % 5 === 0 ? '' : undefined,
       knowsKeys: true,
+      divided,
+      categories: divided && Object.fromEntries(mails.flatMap((f) => (categoryOf(f.id) ? [[f.id, categoryOf(f.id)!]] : []))),
     });
+    if (divided) {
+      const { gmail } = w;
+      const arrive = gmail.arrive.bind(gmail);
+      gmail.arrive = (f) => {
+        if (categoryOf(f.id)) gmail.category.set(f.id, categoryOf(f.id)!);
+        arrive(f);
+      };
+    }
     w.gmail.keys = o.seed % 2 === 1;
     w.gmail.kinds = o.seed % 3 === 2 ? 3 : 1;
     return w;
@@ -256,7 +273,7 @@ describe.runIf(ONE)('one run', () => {
   for (const one of ONE ?? []) {
     it(`seed ${one}`, { timeout: 60_000 }, async () => {
       await breathe();
-      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS), Number(one[0]), one.includes('paged'), STEPS);
+      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, partsOf(one)), Number(one[0]), one.includes('paged'), STEPS);
     });
   }
 });

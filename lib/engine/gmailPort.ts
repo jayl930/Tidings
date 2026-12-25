@@ -21,6 +21,8 @@
  * - away.ts: Gmail sent somewhere behind our list, and back;
  * - peek.ts: one conversation looked at there, found by its id;
  * - scan.ts: a read of the whole inbox, through its pages;
+ * - sweep.ts and glance.ts: the same, and what is new, for an inbox that
+ *   Gmail splits into tabs or sections (parted.ts);
  * - search.ts: a search of Gmail's, behind our list;
  * - answers.ts: what Gmail was told, and what it answers;
  * - act/: how a change to mail is made. The kinds of change are one table
@@ -68,6 +70,7 @@ import { DraftCaret } from './draftCaret';
 import { Stays } from './stays';
 import type { Env } from './env';
 import { Gmails } from './act/gmails';
+import { Glance } from './glance';
 import { ByHand } from './hands';
 import { facts, ids, Inbox } from './inbox';
 import { Labels } from './labels';
@@ -75,10 +78,12 @@ import { BACK_MS, OPEN_MS, START_MS, type Reader, type Turn, type Upkeep } from 
 import { LabelMenu } from './menu';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { isOtherApp } from './otherApp';
+import { isCategory } from './parted';
 import { looking, type Look } from './peek';
 import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
 import { Searches, type Search } from './search';
+import { Sweeps } from './sweep';
 import { longId } from './token';
 import { Visits } from './visits';
 
@@ -96,6 +101,7 @@ export { BACK_MS, OPEN_MS, START_MS } from './loop';
 export { REFRESH_MS } from './refresh';
 export { MAX_PAGES, MAX_RETRIES, PAGE_MS, RETRY_MS } from './scan';
 export { SEARCH_MS } from './search';
+export { ALL_HASH, MAX_SWEPT } from './sweep';
 export { COME_MS, FIRST_MS } from './visits';
 
 /** While a request is with Gmail, it is looked at this often whatever else is noticed. */
@@ -149,6 +155,8 @@ export class GmailPort implements Port {
   private behind: Away;
   /** The searches made there. */
   private searches: Searches;
+  /** What is new in an inbox that Gmail splits. */
+  private glance: Glance;
   /** What is being written under the email that is up. */
   private draft: Draft;
   private stays: Stays;
@@ -264,6 +272,7 @@ export class GmailPort implements Port {
       },
       caughtUp: () => {
         this.redo = this.want = this.away = false;
+        this.glance.spare();
       },
       sound: () => {
         this.broken = this.blocked = false;
@@ -277,16 +286,17 @@ export class GmailPort implements Port {
     this.draft = new Draft(env, this.settle, (ms) => this.answers.aside(ms));
     this.stays = new Stays(env, () => this.draft.writing, (id, view) => this.visits.named({ at: 'reader', id, view }), (to) => this.leaveFor(() => env.go(to)));
     this.caret = new DraftCaret(env);
-    this.inbox = new Inbox(loop);
+    this.inbox = new Inbox(loop, () => this.glance.want());
     this.answers = new Answers(loop);
     this.ticks = new Ticks(env, this.inbox, this.answers);
-    this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick });
+    this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick, unknown: () => this.glance.want() });
     this.menu = new LabelMenu(env, this.settle);
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
     this.gmails = new Gmails(env, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words), this.settle);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set() };
-    this.scans = new Scans(loop, this.inbox, this.ticks);
+    this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
+    this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind));
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
   }
 
@@ -351,9 +361,15 @@ export class GmailPort implements Port {
     return this.row(id)?.querySelector('[data-legacy-last-message-id]')?.getAttribute('data-legacy-last-message-id') ?? null;
   }
 
-  /** The view of Gmail's that holds the first page of the inbox, for the frame of the screen's own list. None before it was seen. */
+  /**
+   * The view of Gmail's that holds the first page of the inbox, for the frame
+   * of the screen's own list. None before it was seen. (Nor while all that is
+   * known of an inbox in tabs is that Primary is empty, or of one with
+   * sections in which section a row stands: our list has its turn when there
+   * is something to show in it.)
+   */
   homeView(): HTMLElement | null {
-    return this.inbox.home?.view ?? null;
+    return (this.inbox.ready && this.inbox.home?.view) || null;
   }
 
   /** A frame for that list where the inbox has not had a row to make it after since the tab was opened. None before a search found something. */
@@ -369,6 +385,8 @@ export class GmailPort implements Port {
    */
   atHome(): boolean {
     if (isHome(this.env.hash(), this.opened())) return true;
+    // (Whether another tab is a view of its own is not known. So this does not wait for one.)
+    if (this.inbox.parted && isCategory(this.env.hash())) return false;
     const view = this.view();
     if (this.whereIs(view).at === 'behind' || this.behind.isRest(view)) return true;
     return !!view && isList(view) && pageOf(this.born.get(view) ?? '') !== null;
@@ -479,6 +497,7 @@ export class GmailPort implements Port {
   freshen(): void {
     if (this.inbox.isKnown()) this.want = true;
     else this.redo = true;
+    this.glance.want();
     if (this.on && !this.settling) this.later();
   }
 
@@ -709,6 +728,7 @@ export class GmailPort implements Port {
     this.answers.hear();
     this.byHand.look();
     if (was && this.job?.type === 'open' && !this.job.sent) w = this.fromBehind(this.job, w);
+    this.glance.step(!!this.job);
     this.behind.tend(!!this.job && !this.behind.isFor(this.job));
     this.behind.box.tend(w);
     this.menu.tend();
@@ -859,7 +879,7 @@ export class GmailPort implements Port {
     const view = this.view();
     if (!view || !isList(view)) return this.beside(view);
     const page = pageOf(this.born.get(view) ?? '');
-    if (page === null) return;
+    if (page === null || (this.inbox.parted && isCategory(this.env.hash()))) return;
     if (!this.dirty && (page === 1 ? this.inbox.home : this.inbox.aside)?.view === view) return;
     this.dirty = false;
     this.looked = true;
@@ -948,7 +968,10 @@ export class GmailPort implements Port {
       this.want = false;
       return this.inbox.outdated();
     }
-    if (this.load || !this.want || this.scans.pressing()) return;
+    if (this.load || this.scans.pressing()) return;
+    // What is new comes first: that is what the user waits for. (Gmail's notice stays up meanwhile, with its Undo.)
+    if (!this.answers.pending() && !this.ticks.leaving() && this.glance.start()) return;
+    if (!this.want) return;
     // Refresh takes Gmail's notice away, and its Undo with it (live 2026-12-23): while its Undo for the last change
     // is on offer, the list is left as it is. And while Gmail has yet to answer a change: its notice is on its way.
     // (Pressed before the notice was up, Refresh left it alone the one time that was tried: not built on.)
@@ -972,6 +995,8 @@ export class GmailPort implements Port {
     if (fresh.late || !home || this.view() !== home.view) return;
     this.broken = this.blocked = false;
     this.inbox.loaded(stamp);
+    // (Of an inbox in parts it is only what the look at that list said of it already.)
+    if (this.inbox.parted) return;
     this.say({ type: 'rows', list: INBOX, stamp, rows: facts(home.rows), complete: home.whole, asked: false });
   }
 
