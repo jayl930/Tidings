@@ -422,6 +422,34 @@ describe("the user presses Gmail's own Undo", () => {
     expect(b.core.undo()!.ids).toEqual(['t1']);
   });
 
+  it('for a label, just as ours that takes it off again is told: that one changes nothing then, nor would its Undo. z puts the label on by the id', () => {
+    const b = bench();
+    const x = (on: boolean): Op => ({ type: 'label', label: 'x', on });
+    const on = b.core.actOn(['t2'], x(true))!;
+    b.say({ type: 'told', cmd: on.id }, { type: 'acked', cmd: on.id, undo: true });
+    const off = b.core.actOn(['t2'], x(false))!;
+    expect(b.asked.at(-1)).toBe(`act ${off.id} label t2`);
+    b.byHand(x(false), ['t2'], { takes: on.id });
+    b.say({ type: 'acked', cmd: -1, undo: false }, { type: 'told', cmd: off.id }, { type: 'acked', cmd: off.id, undo: true });
+    expect(off.state).toBe('done');
+    const z = b.core.undo()!;
+    expect(z.op).toEqual(x(true));
+    expect(b.asked.at(-1)).toBe(`act ${z.id} label t2`);
+  });
+
+  it("is the way for z where nothing else takes a change back, also of mail that had left the inbox before it", () => {
+    const b = bench();
+    b.ours('t1');
+    // The inbox is being read, and t1 waits for that to come back to it. The user snoozes it where they still see it.
+    b.say({ type: 'stale' });
+    b.core.actOn(['t1'], BACK);
+    const t = b.byHand(AWAY, ['t1'], { only: true });
+    b.say({ type: 'acked', cmd: t, undo: true });
+    const z = b.core.undo()!;
+    b.say({ type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows: [], complete: false, asked: true });
+    expect(b.asked.at(-1)).toBe(`undo ${z.id} of ${t}`);
+  });
+
   describe('for one of two changes, and nobody can say which, and Gmail turns out not to have the mail as our key asked', () => {
     /** A label of ours is told, they archive other mail with Gmail itself, and press the Undo that comes. `made`: Gmail had shown by then that it did theirs. */
     function either(o: { made?: boolean; theirs?: string[]; open?: true } = {}) {

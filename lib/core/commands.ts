@@ -341,11 +341,20 @@ export class Commands {
     if (applyOp(op, was) !== was) this.labelled.push({ id, label: op.label, on: op.on, before: [...was.labels], undo });
   }
 
+  /** The conversation is as the command wants it without the command, as far as is known. (Not known at all: it is not said to be.) */
+  private has(id: ThreadId, c: Command): boolean {
+    const f = this.mail.believed(id, c.id);
+    return !!f && isNoop(c.op, f);
+  }
+
   /** Gmail was told, exactly for the conversations it was started with. */
   told(c: Command): void {
     if (c.state !== 'running') return;
     c.state = 'sent';
     c.told = c.heard = true;
+    // (Not where only Gmail's own Undo takes it back.)
+    if (!c.only && c.asked.some((id) => this.has(id, c))) c.already = true;
+    else delete c.already;
     this.mail.told(c.id, c.later);
     if (this.lone(c)) this.mail.shaken();
     this.lastTold = c.id;

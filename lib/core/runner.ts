@@ -448,7 +448,9 @@ export class Runner {
   /**
    * Gmail's own Undo takes back its last action whole. It is the way only
    * when that is exactly what is asked: the command taken back is the last
-   * one Gmail was told, and it was about these conversations. Whether Gmail
+   * one Gmail was told, it was about these conversations, and none of them
+   * was that way before it (`already`): Gmail's Undo gives back what they
+   * had, and would leave a label on that they had already. Whether Gmail
    * offers its Undo for it is the port's to know: it presses the Undo, waits
    * for it while Gmail's notice may still be on its way (z is often pressed
    * before that is up), or refuses, and the change then goes by id.
@@ -456,6 +458,7 @@ export class Runner {
   private gmailUndo(c: Command, ids: readonly ThreadId[]): boolean {
     const { commands } = this.core;
     const of = c.undoes === undefined ? undefined : commands.get(c.undoes);
+    if (of?.already) return false;
     return !!of && commands.lastTold === of.id && !this.byId.has(c.id) && sameIds(ids, of.asked);
   }
 
