@@ -72,10 +72,11 @@ describe('the table of keys', () => {
       // The keys are with the panel of bundles.
       panel: [
         'j Down: the next bundle, on and on while held down',
-        'Shift+J Shift+K o u Left e i s Shift+X Shift+L Shift+Z Shift+P Shift+R Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K o u Left Shift+E Shift+D # i s Shift+X Shift+L Shift+Z Shift+P Shift+R Shift+\\ a Backspace Delete: stops here',
         'k Up: the bundle above, on and on while held down',
         'Enter Right Esc: hands the keys back to the list, on and on while held down',
-        'd #: nothing yet: deleting a whole bundle comes later',
+        'e: archives the whole bundle on screen (archiveBundle)',
+        'd: deletes the whole bundle on screen (trashBundle)',
         'x: nothing: no row is in sight for it',
         'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
@@ -184,11 +185,18 @@ describe('the table of keys', () => {
 
   it("with the key for deleting turned off: d is Gmail's own again everywhere but in the panel (its new message in a tab of its own), # is with an email up only", () => {
     const said = (key: string, shift: boolean) => Object.fromEntries((['list', 'coming', 'changing', 'reading', 'reading-split', 'panel'] as const).map((mode) => [mode, doing(mode, key, shift, ['deleteRow'])]));
-    const panel = 'nothing yet: deleting a whole bundle comes later';
-    expect(said('d', false)).toEqual({ list: "Gmail's", coming: "Gmail's", changing: "Gmail's", reading: "Gmail's", 'reading-split': "Gmail's", panel });
-    expect(said('#', true)).toEqual({ list: 'stops here', coming: 'stops here', changing: 'stops here', reading: "Gmail's", 'reading-split': "Gmail's", panel });
+    expect(said('d', false)).toEqual({ list: "Gmail's", coming: "Gmail's", changing: "Gmail's", reading: "Gmail's", 'reading-split': "Gmail's", panel: 'deletes the whole bundle on screen (trashBundle)' });
+    expect(said('#', true)).toEqual({ list: 'stops here', coming: 'stops here', changing: 'stops here', reading: "Gmail's", 'reading-split': "Gmail's", panel: 'stops here' });
     // Shift+D is nobody's all the same.
-    expect(new Set(Object.values(said('d', true)).map((what) => what.split(':')[0]))).toEqual(new Set(['nothing', 'nothing yet']));
+    expect(new Set(Object.values(said('d', true)).map((what) => what.split(':')[0]))).toEqual(new Set(['nothing', 'stops here']));
+  });
+
+  it('with the keys for whole bundles turned off e and d do nothing in the panel, Gmail does not get them, and the keys of the list are as they were', () => {
+    const off = ['archiveBundle', 'trashBundle'];
+    expect(['e', 'd'].map((key) => doing('panel', key, false, off))).toEqual(['stops here', 'stops here']);
+    expect(['e', 'd'].map((key) => doing('list', key, false, off))).toEqual(['archives (archiveRow)', 'deletes (deleteRow)']);
+    // One of the two alone.
+    expect(['e', 'd'].map((key) => doing('panel', key, false, ['trashBundle']))).toEqual(['archives the whole bundle on screen (archiveBundle)', 'stops here']);
   });
 
   it('turns keys off by the options of the options page, and an option that is not known turns nothing off', () => {

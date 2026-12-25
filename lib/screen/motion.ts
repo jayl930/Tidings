@@ -238,7 +238,7 @@ export class Motion {
   }
 
   /** What there is to wait for: the first frame of what was set off just now, else the next end of something. */
-  private wait(): void {
+  wait(): void {
     for (const off of this.waits.splice(0)) off();
     if (this.idle) return;
     const acts = [...this.rows.values(), ...this.leaving.values()].map((m) => m.acts);
