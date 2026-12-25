@@ -261,14 +261,22 @@ describe('l, letters, Enter, Esc', () => {
   });
 
   it('whatever habits Gmail has: what was asked for is what it has in the end, on that mail and no other', () => {
+    let ignored = 0;
     for (let seed = 1; seed <= 25; seed++) {
-      const u = user(MAIL(), { seed, split: seed % 2 === 0, quirks: { lateMenu: 0.3, oldMenu: 0.5, menuBack: 0.4, stuckMenu: 0.3, losesTicks: 0.6, unticked: 0.1, slowBar: 0.4, noNotice: 0.1, dropped: 0.05 } });
+      const u = user(MAIL(), { seed, split: seed % 2 === 0, quirks: { lateMenu: 0.3, oldMenu: 0.5, menuBack: 0.4, stuckMenu: 0.3, losesTicks: 0.6, unticked: 0.1, slowBar: 0.4, noNotice: 0.1, dropped: 0.05, numbButton: 0.4, muteButton: 0.5, slowFirst: 0.5 } });
       const gap = GAPS[seed % GAPS.length]!;
       u.keys(gap, 'j', 'j', 'l', 'b', 'e', 'Enter', 'Escape', 'j', 'l', 'a', 'l', 'p', 'Enter', 'Escape', 'e');
       u.rest();
       u.pass(20_000);
-      expect([seed, u.box(), u.told()]).toEqual([seed, '5 Alpha, 4 Beta, 3 Beta, (2 Alpha), 1 Alpha', []]);
+      // (What Gmail ignores twice is not asked of it a third time: the user is told.)
+      const lost = (what: string) => u.w.gmail.ignored.filter((d) => (d.op.type === 'label' ? d.op.label : d.op.type) === what).length > 1;
+      const said = { Beta: "Couldn't add the label Beta to the conversation.", Alpha: "Couldn't add the label Alpha to the conversation.", archive: "Couldn't archive the conversation." };
+      const words = Object.entries(said).flatMap(([what, says]) => (lost(what) ? [says] : []));
+      ignored += words.length;
+      const two = `2${lost('Alpha') ? '' : ' Alpha'}`;
+      expect([seed, u.box(), u.told().sort()]).toEqual([seed, `5 Alpha, 4 Beta, 3${lost('Beta') ? '' : ' Beta'}, ${lost('archive') ? two : `(${two})`}, 1 Alpha`, words.sort()]);
       u.clean();
     }
+    expect(ignored).toBeLessThan(3);
   }, 60_000);
 });

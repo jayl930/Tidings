@@ -7,7 +7,7 @@ import { Window } from 'happy-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { holdCaret } from './caret';
 import type { Env } from './env';
-import { press } from './press';
+import { escape, press } from './press';
 
 let win: Window;
 let doc: Document;
@@ -94,6 +94,18 @@ describe('the caret, while Gmail is behind our list', () => {
     next();
     el('other').focus();
     expect(heard.filter((x) => x.startsWith('search'))).toEqual(['search blur', 'search focusout', 'search focus', 'search focusin', 'search blur', 'search focusout']);
+  });
+
+  it("a box of Gmail's that the engine lends the focus to for one step is not one the user types in", () => {
+    escape(el('search'));
+    // In the same moment Gmail gives the focus to what it opens. (It went "back" into the filter box of Gmail's label
+    // menu, and the user's next key with it.)
+    el('email').focus();
+    expect(focus()).toBe('email');
+    el('other').focus();
+    escape(el('search'));
+    next();
+    expect(focus()).toBe('other');
   });
 
   it('a message being written is a box too', () => {

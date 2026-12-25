@@ -16,7 +16,7 @@ import { mail } from '../sim/world';
 import { changeOf } from './act/changes';
 import { labelReader } from './act/label';
 import type { Tools } from './act/way';
-import { labelMenu, mainView, readerLabels } from './dom';
+import { labelMenu, mainView, moveMenu, readerLabels } from './dom';
 import { GmailPort, LABEL_MS, LATE_MS, READ_MS } from './gmailPort';
 import { QUIET, VEIL } from './menu';
 
@@ -323,7 +323,8 @@ describe('a label is put on and taken off', () => {
     s.gmail.rowEl(t(2))!.querySelector<HTMLElement>('.oZ-jc')!.click();
     expect(s.gmail.ticks()).toEqual([t(3)]);
     s.pass(150);
-    expect([s.gmail.ticks(), opened, s.gmail.did]).toEqual([[t(3), t(2)], 2, []]);
+    // (The second press closes the menu that is on its way for the one row, the third opens it for both.)
+    expect([s.gmail.ticks(), opened, s.gmail.did]).toEqual([[t(3), t(2)], 3, []]);
     expect(s.end()).toBe('told');
     s.rest();
     expect(s.labels()).toBe('3: A, 2: A, 1: A');
@@ -405,16 +406,17 @@ describe("the user's focus, and what is seen", () => {
     s.dispose();
   });
 
-  it('while a syllable is being put together the focus is not taken even for that step, and the menu works on the next time', () => {
-    const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+  it.each([0, 1])('while a syllable is being put together the focus is not taken even for that step, and the menu works on the next time at once (the button does not say how it stands: %i)', (muteButton) => {
+    const s = scene([mail(t(2)), mail(t(1), ['A'])], { quirks: { muteButton } });
     const compose = (type: string) => s.own.dispatchEvent(new (s.doc.defaultView!.Event)(type, { bubbles: true }));
     compose('compositionstart');
     s.engine.labels.readLabels();
     s.pass(READ_MS);
     expect([s.engine.labels.labels()?.map((l) => l.label), s.blurs, s.menuUp()]).toEqual([['A', ...CATS], 0, false]);
     compose('compositionend');
-    // Gmail still counts it as open: the first press only closes it, and one more opens it.
-    expect(s.make(label('A'), 2)).toBe('told');
+    // Gmail still counts it as open: a press on its button alone would only close it.
+    const at = s.sched.now;
+    expect([s.make(label('A'), 2), s.sched.now - at < 150]).toEqual(['told', true]);
     s.rest();
     expect(s.labels()).toBe('2: A, 1: A');
     s.clean();
@@ -466,6 +468,87 @@ describe("the user's focus, and what is seen", () => {
     s.dispose();
   });
 
+  it("Gmail's menu Move to is the user's: opened right after a label it is seen at once with the focus in its box, and one Escape closes it", () => {
+    for (const reader of [true, false]) {
+      const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+      if (reader) s.open(2);
+      expect(s.make(label('A'), 2)).toBe('told');
+      expect(s.doc.documentElement.hasAttribute(VEIL)).toBe(true);
+      s.own.blur();
+      if (!reader) s.gmail.rowEl(t(1))!.querySelector<HTMLElement>('.oZ-jc')!.click();
+      s.gmail.moveTo();
+      s.sched.advance(30);
+      const menu = moveMenu(s.doc)!;
+      expect([sightOf(menu), s.doc.activeElement === menu.querySelector('input')]).toEqual(['visible', true]);
+      s.sched.advance(3_000);
+      expect([sightOf(menu), s.doc.activeElement === menu.querySelector('input')]).toEqual(['visible', true]);
+      menu.querySelector('input')!.dispatchEvent(new (s.doc.defaultView!.KeyboardEvent)('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+      expect([moveMenu(s.doc), s.gmail.outOfSight]).toEqual([null, []]);
+      s.dispose();
+    }
+  });
+
+  it("Gmail's key for Move to, pressed a moment before our press on the Labels button or after it: that menu comes all the same, and the label after it", () => {
+    for (let ms = 0; ms <= 60; ms += 5) {
+      const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+      s.gmail.keys = true;
+      s.open(2);
+      s.own.blur();
+      const win = s.doc.defaultView!;
+      const v = () => {
+        for (const type of ['keydown', 'keypress', 'keyup']) s.doc.body.dispatchEvent(new win.KeyboardEvent(type, { key: 'v', keyCode: type === 'keypress' ? 118 : 86, bubbles: true }));
+      };
+      // (The label is asked for with the key, up to 60ms before it: anywhere in what is done for it.)
+      s.ask(label('A'), 2);
+      s.sched.advance(ms);
+      const told = s.said.some((e) => e.type === 'told');
+      v();
+      s.sched.advance(1_000);
+      expect([ms, moveMenu(s.doc)?.contains(s.doc.activeElement), s.said.some((e) => e.type === 'told')]).toEqual([ms, true, told]);
+      s.gmail.moveTo();
+      s.own.focus();
+      expect([ms, s.end(), s.labels()]).toEqual([ms, 'told', '2: A, 1: A']);
+      s.rest();
+      s.clean();
+      s.dispose();
+      // And the key first, the label right behind it.
+      const r = scene([mail(t(2)), mail(t(1), ['A'])]);
+      r.gmail.keys = true;
+      r.open(2);
+      r.own.blur();
+      const view = r.doc.defaultView!;
+      for (const type of ['keydown', 'keypress', 'keyup']) r.doc.body.dispatchEvent(new view.KeyboardEvent(type, { key: 'v', keyCode: type === 'keypress' ? 118 : 86, bubbles: true }));
+      r.sched.advance(ms / 4);
+      r.ask(label('A'), 2);
+      r.sched.advance(1_000);
+      expect([ms / 4, moveMenu(r.doc)?.contains(r.doc.activeElement), r.gmail.did]).toEqual([ms / 4, true, []]);
+      r.dispose();
+    }
+  }, 30_000);
+
+  it('a label asked for while Move to is open waits until that is closed, and does not close it', () => {
+    const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+    s.open(2);
+    s.gmail.moveTo();
+    s.sched.advance(30);
+    s.ask(label('A'), 2);
+    s.engine.labels.readLabels();
+    s.sched.advance(1_000);
+    expect([!!moveMenu(s.doc), labelMenu(s.doc), s.gmail.did]).toEqual([true, null, []]);
+    s.gmail.moveTo();
+    s.own.focus();
+    expect([s.end(), s.labels()]).toEqual(['told', '2: A, 1: A']);
+    s.rest();
+    // Nobody is in it any more: a label does not wait for one that was left standing.
+    s.gmail.moveTo();
+    s.sched.advance(30);
+    s.own.focus();
+    expect([s.make(label('A', false), 2), moveMenu(s.doc)]).toEqual(['told', null]);
+    s.rest();
+    s.clean();
+    s.dispose();
+  });
+
   it("Gmail's notices are out of sight for as long as that is asked for, our own notice is not", () => {
     const s = scene([mail(t(2)), mail(t(1), ['A'])]);
     s.engine.labels.quiet(true);
@@ -490,6 +573,91 @@ describe("the user's focus, and what is seen", () => {
       expect([ms, s.gmail.ticks(), s.doc.documentElement.hasAttribute(VEIL), s.doc.documentElement.hasAttribute(QUIET), !!s.doc.getElementById('tidings-menu')]).toEqual([ms, [], false, false, false]);
       s.gmail.dispose();
     }
+  });
+});
+
+describe("Gmail's menu when it is slow, or its button when it takes no press", () => {
+  /** The longest a label took, from being asked for to Gmail being told, on a row and in the reader, and how often the button was pressed for one label at the most. */
+  const longest = (quirks: Partial<Quirks>, seeds = 24): { ms: number; presses: number } => {
+    const most = { ms: 0, presses: 0 };
+    for (let seed = 1; seed <= seeds; seed++) {
+      const s = scene([mail(t(2)), mail(t(1), ['A'])], { seed, quirks });
+      if (seed % 3 === 0) s.open(2);
+      let presses = 0;
+      s.doc.addEventListener('mousedown', (e) => void ((e.target as Element).closest('.mw') && presses++));
+      for (const on of [true, false, true]) {
+        presses = 0;
+        const at = s.sched.now;
+        expect([seed, s.make(label('A', on), 2)]).toEqual([seed, 'told']);
+        most.ms = Math.max(most.ms, s.sched.now - at);
+        most.presses = Math.max(most.presses, presses);
+        s.pass(2_500);
+      }
+      s.rest();
+      expect([seed, s.labels()]).toEqual([seed, '2: A, 1: A']);
+      s.clean();
+      s.dispose();
+    }
+    return most;
+  };
+
+  it('its button is pressed a moment after the row was ticked, not in the same step: Gmail has its toolbar to see to first', () => {
+    const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+    const [ticked, pressed]: number[][] = [[], []];
+    s.doc.addEventListener('click', (e) => void ((e.target as Element).closest('.oZ-jc') && ticked!.push(s.sched.now)));
+    s.doc.addEventListener('mousedown', (e) => void ((e.target as Element).closest('.mw') && pressed!.push(s.sched.now)));
+    s.make(label('A'), 2);
+    s.rest();
+    s.engine.labels.readLabels();
+    s.pass(READ_MS);
+    // (Each ticks the row, presses the button, and takes the tick off again.)
+    expect([ticked!.length, pressed!.length]).toEqual([4, 2]);
+    for (const [i, at] of pressed!.entries()) expect(at).toBeGreaterThan(ticked![2 * i]!);
+    s.rest();
+    s.clean();
+    s.dispose();
+  });
+
+  it('with nothing odd: a tenth of a second, one press', () => {
+    const { ms, presses } = longest({});
+    expect([ms <= 100, presses]).toEqual([true, 1]);
+    expect(longest({ muteButton: 1 }).presses).toBe(1);
+  });
+
+  it('the button takes no press for up to 200ms after a tick: it is pressed again at once, and it is over in a third of a second', () => {
+    const { ms, presses } = longest({ numbButton: 1 });
+    expect([ms <= 330, presses > 1]).toEqual([true, true]);
+  });
+
+  it('the menu has to be loaded first, or is slow every time: it is waited for, and the button is not pressed a second time', () => {
+    expect(longest({ slowFirst: 1 })).toEqual({ ms: expect.closeTo(1_800, -3), presses: 1 });
+    const { ms, presses } = longest({ lateMenu: 1 });
+    expect([ms <= 1_600, presses]).toEqual([true, 1]);
+  });
+
+  it('where the button does not say how its menu stands it takes longer, and still gets there', () => {
+    // (Lost and slow at once cannot be told apart by time alone, and may be given up: the core asks again.)
+    for (const quirks of [{ numbButton: 1 }, { slowFirst: 1 }, { stuckMenu: 1, menuBack: 1 }, { lateMenu: 1, stuckMenu: 1 }]) {
+      const { ms } = longest({ ...quirks, muteButton: 1 }, 12);
+      expect([quirks, ms < LABEL_MS]).toEqual([quirks, true]);
+    }
+  }, 60_000);
+
+  it('a menu that comes back for a moment while the button takes no press is not worked with: nothing in it does anything', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = scene([mail(t(4)), mail(t(3)), mail(t(2)), mail(t(1))], { seed, labels: ['A'], quirks: { numbButton: 1, menuBack: 1 } });
+      // (Said to be told, and Gmail was not: `scene` finds that out.)
+      for (const n of [4, 3, 2, 1]) expect([seed, n, s.make(label('A'), n)]).toEqual([seed, n, 'told']);
+      s.rest();
+      expect([seed, s.labels()]).toEqual([seed, '4: A, 3: A, 2: A, 1: A']);
+      s.clean();
+      s.dispose();
+    }
+  }, 30_000);
+
+  it('a menu that Gmail let go of, or that comes back for a moment, is not taken for the one that was asked for', () => {
+    const { ms } = longest({ stuckMenu: 1, menuBack: 1, oldMenu: 0.5 });
+    expect(ms).toBeLessThan(1_500);
   });
 });
 

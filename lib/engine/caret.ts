@@ -16,6 +16,11 @@
  * before it gives it to something else) counts as left once that step is
  * over.
  *
+ * For a step of its own the engine lends the focus to Gmail (an Escape in the
+ * filter box of its label menu, press.ts): that is no place anyone types in,
+ * and is not followed. (It was: Gmail opened something in that very moment,
+ * the focus went "back" into Gmail's hidden filter box, and the next l with it.)
+ *
  * Gmail does not hear of a focus that goes straight back: neither that the
  * field lost it nor that it has it again. As its search box gets the focus
  * its suggestions may open, and nobody came into it. (Both or neither: one
@@ -27,7 +32,7 @@
  */
 import { gmailColumn } from './column';
 import type { Env } from './env';
-import { focused, isOurs, keepFocus } from './press';
+import { focused, isLent, isOurs, keepFocus } from './press';
 
 /** Someone types in it. */
 const isField = (el: HTMLElement | null): boolean => !!el && (el.matches('input, textarea') || el.isContentEditable);
@@ -65,6 +70,7 @@ export function holdCaret(env: Env): (own?: boolean) => void {
   };
   const into = (e: Event): void => {
     if (putting) return hush(e);
+    if (isLent()) return;
     if (!byHand && gmailColumn(doc)?.contains(e.target as Node)) given = keepFocus(doc);
     if (goesBack(e.target)) {
       putting = true;
@@ -75,7 +81,7 @@ export function holdCaret(env: Env): (own?: boolean) => void {
     note();
   };
   const out = (e: Event): void => {
-    if (putting) return;
+    if (putting || isLent()) return;
     const to = (e as FocusEvent).relatedTarget;
     if (!to) return void env.after(0, () => focused(doc) !== at && note());
     unheard = goesBack(to);

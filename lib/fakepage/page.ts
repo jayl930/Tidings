@@ -158,6 +158,7 @@ import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId 
 import type { Env } from '../engine/env';
 import type { Truth } from '../sim/truth';
 import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
+import { MoveMenu } from './moveMenu';
 import { finds, plainWords, searchWords } from './search';
 import { SearchBox } from './searchBox';
 import type { Tab } from './tab';
@@ -219,8 +220,8 @@ export interface Quirks extends MenuHabits {
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0, numbButton: 0, muteButton: 0, slowFirst: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1, numbButton: 0.2, muteButton: 0.3, slowFirst: 0.3 };
 
 /** A list as the page holds it: one page of the inbox. */
 interface ListView {
@@ -279,7 +280,7 @@ export function gmailLongId(id: ThreadId): string {
 const ICONS: Record<string, string> = { Labels: 'asb ', 'Move to': 'ase ' };
 /** A group of buttons in Gmail's toolbar: each with Gmail's number for it (some have none), its class and its name. */
 const group = (buttons: [act: string, cls: string, title: string][], more = ''): string =>
-  `<div class="G-Ni J-J5-Ji"${more}>${buttons.map(([act, cls, title]) => `<div class="T-I J-J5-Ji ${cls} T-I-ax7 mA"${act ? ` act="${act}"` : ''} role="button" title="${title}"><div class="asa"><div class="${ICONS[title] ?? ''}T-I-J3 J-J5-Ji"></div></div></div>`).join('')}</div>`;
+  `<div class="G-Ni J-J5-Ji"${more}>${buttons.map(([act, cls, title]) => `<div class="T-I J-J5-Ji ${cls} T-I-ax7 mA"${act ? ` act="${act}"` : ''} role="button" tabindex="0"${title === 'Labels' ? ' aria-haspopup="true"' : ''} title="${title}"><div class="asa"><div class="${ICONS[title] ?? ''}T-I-J3 J-J5-Ji"></div></div></div>`).join('')}</div>`;
 /** The two that open a menu, side by side in every toolbar. They have no number. */
 const MENUS: [act: string, cls: string, title: string][] = [
   ['', 'T-I-Js-IF ns L3', 'Move to'],
@@ -310,6 +311,8 @@ export class FakePage implements Truth {
   readonly box = new Map<ThreadId, Facts>();
   readonly order: ThreadId[] = [];
   readonly did: { cmd: number; op: Op; ids: ThreadId[] }[] = [];
+  /** What it was told to do and did not take (`dropped`). */
+  readonly ignored: { op: Op; ids: ThreadId[] }[] = [];
   opened: ThreadId | null = null;
   emit: (ev: PortEvent) => void = () => {};
   self: (id: ThreadId, op: Op) => void = () => {};
@@ -464,6 +467,7 @@ export class FakePage implements Truth {
   /** Gmail's label menu: one for the list, another for the reader. */
   private listMenu: LabelMenu;
   private readerMenu: LabelMenu;
+  private moveMenu: MoveMenu;
 
   private watchers = new Set<{ node: Node; fn: () => void; due: boolean }>();
   private attrs = new Set<{ node: Element; name: string; fn: (was: string | null) => void }>();
@@ -522,6 +526,9 @@ export class FakePage implements Truth {
       const up = this.visited ?? this.opened;
       return this.shown === 'reader' && up !== null ? [up] : [];
     });
+    this.moveMenu = new MoveMenu(menus);
+    // The buttons of Gmail's toolbars take the browser's focus as the mouse goes down on them.
+    doc.addEventListener('mousedown', (e) => (e.target as Element | null)?.closest?.<HTMLElement>('.T-I[role="button"][tabindex]')?.focus());
     this.env = {
       doc,
       hash: () => this.address,
@@ -922,6 +929,7 @@ export class FakePage implements Truth {
     }
     this.listMenu.leave();
     this.readerMenu.leave();
+    this.moveMenu.leave();
     // What was on show goes: the first page is kept, hidden; the rest is thrown away.
     for (const old of [...this.views.children] as HTMLElement[]) {
       if (old.getAttribute('role') !== 'main') continue;
@@ -1206,7 +1214,7 @@ export class FakePage implements Truth {
     el.className = 'bGI nH oy8Mbf S4 T1fcme';
     el.innerHTML = `
       <div class="D E G-atb" gh="tm"><div class="nH aqK">
-        <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF"><div class="G-Ni J-J5-Ji"><div class="T-I J-J5-Ji nu T-I-ax7 L3" role="button" act="20"><div class="asa"><div class="asf T-I-J3 J-J5-Ji"></div></div></div></div>${[[7, 'lR', 'Archive'], [10, 'nX', 'Delete'], [1, '', 'Mark as read'], [2, 'bvt', 'Mark as unread']].map(([act, cls, title]) => `<div class="G-Ni J-J5-Ji" style="display: none;"><div class="T-I J-J5-Ji ${cls} T-I-ax7 mA" act="${act}" role="button" title="${title}"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div></div>`).join('')}${group(MENUS, ' style="display: none;"')}</div></div></div>
+        <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF"><div class="G-Ni J-J5-Ji"><div class="T-I J-J5-Ji nu T-I-ax7 L3" role="button" tabindex="0" act="20"><div class="asa"><div class="asf T-I-J3 J-J5-Ji"></div></div></div></div>${[[7, 'lR', 'Archive'], [10, 'nX', 'Delete'], [1, '', 'Mark as read'], [2, 'bvt', 'Mark as unread']].map(([act, cls, title]) => `<div class="G-Ni J-J5-Ji" style="display: none;"><div class="T-I J-J5-Ji ${cls} T-I-ax7 mA" act="${act}" role="button" tabindex="0" title="${title}"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div></div>`).join('')}${group(MENUS, ' style="display: none;"')}</div></div></div>
         <div class="Cr aqJ"><div class="ar5 J-J5-Ji"><span class="Di"><div class="amH J-J5-Ji"><span class="Dj"></span></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-IF L3"></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-Gs L3"></div></span></div></div>
       </div></div>
       ${
@@ -1269,6 +1277,7 @@ export class FakePage implements Truth {
       if (id !== undefined && this.list() !== v) this.outOfSight.push(`the tick box of ${id}`);
       if (id === undefined || this.list() !== v || this.chance(this.quirks.unticked)) return;
       if (!v.ticked.delete(id)) v.ticked.add(id);
+      this.listMenu.ticked();
       this.mark(v, id);
       this.bars(v, true);
       this.touch(v.el);
@@ -1585,7 +1594,7 @@ export class FakePage implements Truth {
    * `soon`: its notice comes this soon after the press (from, to).
    */
   private does(op: Op, ids: readonly ThreadId[], ticked = false, soon?: [number, number]): boolean {
-    if (this.chance(this.quirks.dropped)) return false;
+    if (this.chance(this.quirks.dropped)) return void this.ignored.push({ op, ids: [...ids] }), false;
     const changed = ids.filter((id) => {
       const f = this.box.get(id);
       return !!f && !isNoop(op, f);
@@ -1713,8 +1722,10 @@ export class FakePage implements Truth {
    */
   private typed(e: KeyboardEvent): void {
     this.strokes = e.type === 'keydown' ? `${e.keyCode}` : `${this.strokes} ${e.keyCode}`;
-    if (e.type !== 'keyup' || this.strokes !== '83 115 83' || !this.keys) return;
+    if (e.type !== 'keyup' || !this.keys) return;
     if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
+    if (this.strokes === '86 118 86') return this.moveTo();
+    if (this.strokes !== '83 115 83') return;
     const v = this.list();
     if (!v && this.heads().length) return this.headStar(this.current, false);
     if (!v) return void this.outOfSight.push('the key s');
@@ -1779,10 +1790,22 @@ export class FakePage implements Truth {
 
   // ---- labels ----
 
+  /** The user opens Gmail's menu Move to, with v or with its button, or closes it that way: for the email that is up, or the ticked rows. */
+  moveTo(): void {
+    if (this.shown !== 'reader' && !this.tickedRows().length) return;
+    this.listMenu.leave();
+    this.readerMenu.leave();
+    this.moveMenu.press();
+  }
+
   /** What Gmail's label menu needs of this page. */
   private menuPage(): MenuPage {
+    const { sched } = this;
     return {
       doc: this.doc,
+      get now() {
+        return sched.now;
+      },
       after: (ms, fn) => this.sched.after(ms, fn),
       between: (lo, hi) => this.between(lo, hi),
       chance: (p) => this.chance(p),
@@ -1811,15 +1834,16 @@ export class FakePage implements Truth {
 
   /** The buttons Labels and Move to in a toolbar. They take the mouse going down and up on them. `there`: the toolbar is on show for the mail the menu is for. */
   private menuButton(bar: HTMLElement, menu: LabelMenu, there: () => boolean): void {
-    for (const b of bar.querySelectorAll('.mw, .ns')) {
+    for (const b of bar.querySelectorAll<HTMLElement>('.mw, .ns')) {
       let down = false;
+      if (b.classList.contains('mw')) menu.has(b);
       b.addEventListener('mousedown', () => (down = true));
-      b.addEventListener('mouseup', () => {
+      b.addEventListener('mouseup', (e) => {
         const pressed = down;
         down = false;
         if (!there()) this.outOfSight.push(`the toolbar's button ${b.getAttribute('title')}`);
         else if (b.classList.contains('ns')) this.outOfSight.push('Move to');
-        else if (pressed) menu.press();
+        else if (pressed) menu.press(b, { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
       });
     }
   }

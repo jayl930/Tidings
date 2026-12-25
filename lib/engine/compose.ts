@@ -7,7 +7,7 @@
  * "?compose=new").
  */
 import type { Env } from './env';
-import { press, tap } from './press';
+import { pressFor } from './press';
 
 /** Gmail's Compose button, by its look and by the name Gmail gives it. */
 const BUTTONS = ['.T-I.T-I-KE', 'div[role="button"][gh="cm"]'];
@@ -16,8 +16,7 @@ export function openCompose(env: Env): void {
   for (const one of BUTTONS) {
     const button = env.doc.querySelector(one);
     if (!button) continue;
-    press(button);
-    tap(button);
+    pressFor(button);
     return;
   }
   // Without the button Gmail opens the window for that address, over whatever view it shows. (One that is

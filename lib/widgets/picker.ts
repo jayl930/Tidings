@@ -13,9 +13,8 @@
  * A row keeps its element for as long as the picker is up: drawn anew under
  * the pointer it would lose a click.
  *
- * It is the only thing we draw that has the browser's focus. When it goes,
- * whatever had the focus before gets it back: an email in Gmail's reader is
- * scrolled by the keys only while the focus is in it.
+ * It is the only thing we draw that has the browser's focus. Who had it before
+ * gets it back from whoever opened the picker (lib/screen/picker.ts).
  */
 import { arrange, el, icon, rootOf, setTheme } from './el';
 import { TOKENS } from './tokens';
@@ -166,8 +165,6 @@ export class PickerBox {
   private list: HTMLElement;
   private rows = new Map<string, Drawn>();
   private lit = 0;
-  /** What had the browser's focus before the picker came up. */
-  private before: Element | null;
 
   /** `host`: the element the picker is drawn in, on the page already. */
   constructor(
@@ -175,7 +172,6 @@ export class PickerBox {
     calls: PickerCalls,
   ) {
     const doc = (this.doc = host.ownerDocument);
-    this.before = doc.activeElement;
     this.root = rootOf(host, CSS);
     this.input = el(doc, 'input');
     this.input.placeholder = 'Add or remove labels';
@@ -275,7 +271,12 @@ export class PickerBox {
     return e.composedPath()[0] === this.input;
   }
 
-  /** The browser's focus is in the box. `all`: its text is selected, so that what is typed next takes its place. */
+  /** The browser's focus is in the box now. */
+  get hasFocus(): boolean {
+    return this.root.activeElement === this.input;
+  }
+
+  /** It is to be there. `all`: its text is selected, so that what is typed next takes its place. */
   takeFocus(all = false): void {
     this.input.focus({ preventScroll: true });
     if (all) this.input.select();
@@ -289,11 +290,9 @@ export class PickerBox {
     return input.value;
   }
 
-  /** Nothing of the picker stays in its element, and the browser's focus is where it was, unless someone else has taken it. */
+  /** Nothing of the picker stays in its element. */
   stop(): void {
-    const ours = this.doc.activeElement === this.host;
     this.rows.clear();
     this.root.replaceChildren();
-    if (ours && this.before?.isConnected) (this.before as HTMLElement).focus({ preventScroll: true });
   }
 }

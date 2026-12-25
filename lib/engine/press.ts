@@ -3,22 +3,95 @@
  * own buttons (div.T-I[role=button]: Refresh, Archive, Back, ...) do
  * nothing on a click alone: they take the mouse going down and up on them
  * (live 2026-12-23, also while the list is hidden).
+ *
+ * Where a press lands: in the middle of what is pressed, as a user's does.
+ * Gmail goes by that. A press on an item of one of its menus at the very
+ * point at which the button was pressed that opened the menu does nothing
+ * (live 2026-12-25: 0 of 8 at one point, 24 of 24 at two; with no point given
+ * every press is at 0,0). It is made so on purpose: the mouse going up again
+ * after the press that opened a menu must not pick what came up under it. So
+ * no two presses in a row land on the same point here:
+ * - One that would is made a pixel further right, still in the same thing.
+ * - What has no size at the moment (the buttons of a row the mouse is not
+ *   on, a menu that is put out of sight) has no middle. It gets a point of
+ *   its own above the window's left corner, by a number no other element
+ *   has: no user's press lands there, and none on anything with a size.
+ *
+ * And the browser's focus stays where it is. Gmail's buttons take it as the
+ * mouse goes down on them (it was found on Refresh after our label picker
+ * was closed, live 2026-12-25). Where Gmail puts it somewhere else all the
+ * same, it is back in the same step, with what was selected there.
  */
 export function press(el: Element): void {
-  const view = el.ownerDocument.defaultView;
-  if (!view) return;
-  for (const type of ['mousedown', 'mouseup']) send(el, new view.MouseEvent(type, { bubbles: true, cancelable: true, view }));
+  // (While its toolbar is inert nothing in it can take the focus at all: given back, it would have left the user's
+  // box for a moment, and a syllable being put together there, in Korean, would be broken off.)
+  const bar = el.closest('[gh="mtb"], [gh="tm"]') ?? el;
+  const was = bar.hasAttribute('inert');
+  lend(el.ownerDocument, () => {
+    bar.setAttribute('inert', '');
+    mouse(el, ['mousedown', 'mouseup']);
+    if (!was) bar.removeAttribute('inert');
+  });
 }
 
 /**
  * The buttons on a row of Gmail's list (Archive, Mark as read, ...) and the
  * Undo in its notice are of another make: they take a click alone, with the
  * mouse nowhere near (live 2026-12-23, also while the list is hidden).
+ * Several at once are one call: where each of them stands is looked up
+ * before the first is clicked. (Looked up in between, the browser would have
+ * to lay Gmail's page out anew for every tick on it.)
  */
-export function tap(el: Element): void {
+export function tap(...els: readonly Element[]): void {
+  if (!els.length) return;
+  const at = els.map(spotOn);
+  lend(els[0]!.ownerDocument, () => els.forEach((el, i) => mouse(el, ['click'], at[i])));
+}
+
+/** An item of Gmail's label menu takes all three: the mouse going down and up on it, and the click (live, also while the menu is out of sight). */
+export function pick(el: Element): void {
+  lend(el.ownerDocument, () => mouse(el, ['mousedown', 'mouseup', 'click']));
+}
+
+/** The same for something the user asked to have open: whatever Gmail gives the focus to then keeps it. */
+export function pressFor(el: Element): void {
+  mouse(el, ['mousedown', 'mouseup', 'click']);
+}
+
+/** A point in the window. */
+interface Spot {
+  x: number;
+  y: number;
+}
+/** The points of the last presses on a page: the next one lands on none of them. (More than one: between the press that opens a menu and the one on its item there may be another.) */
+const spots = new WeakMap<Document, Spot[]>();
+const KEPT_SPOTS = 4;
+/** The number of each element that was pressed while it had no size, and how far apart their points are: room for a few presses in a row on each. */
+const numbers = new WeakMap<Element, number>();
+const APART = 2 * KEPT_SPOTS;
+let numbered = 0;
+
+/** Where a press on this element lands now. */
+function spotOn(el: Element): Spot {
+  const doc = el.ownerDocument;
+  const last = spots.get(doc) ?? [];
+  const r = el.getBoundingClientRect();
+  const spot = { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  if (!r.width || !r.height) {
+    if (!numbers.has(el)) numbers.set(el, ++numbered);
+    Object.assign(spot, { x: -APART * numbers.get(el)!, y: -1 });
+  }
+  while (last.some((p) => p.x === spot.x && p.y === spot.y)) spot.x++;
+  spots.set(doc, [...last, spot].slice(-KEPT_SPOTS));
+  return spot;
+}
+
+/** One press on this element: these events, all at one point. */
+function mouse(el: Element, types: readonly string[], { x, y } = spotOn(el)): void {
   const view = el.ownerDocument.defaultView;
   if (!view) return;
-  send(el, new view.MouseEvent('click', { bubbles: true, cancelable: true, view }));
+  const at = { clientX: x, clientY: y, screenX: x + (view.screenX || 0), screenY: y + (view.screenY || 0) + Math.max(0, view.outerHeight - view.innerHeight || 0) };
+  for (const type of types) send(el, new view.MouseEvent(type, { bubbles: true, cancelable: true, view, ...at }));
 }
 
 /**
@@ -61,12 +134,6 @@ export function pressKey(doc: Document, letter: string): void {
   }
 }
 
-/** An item of Gmail's label menu takes all three: the mouse going down and up on it, and the click (live, also while the menu is out of sight). */
-export function pick(el: Element): void {
-  press(el);
-  tap(el);
-}
-
 /** Something is written into a box of Gmail's. Gmail goes by the event that says so, not by the keys; the focus is not needed. */
 export function write(box: HTMLInputElement, text: string): void {
   const view = box.ownerDocument.defaultView;
@@ -79,17 +146,37 @@ export function write(box: HTMLInputElement, text: string): void {
  * Escape is pressed in a box of Gmail's, which takes it only while it has
  * the browser's focus. That is back where it was in the same step, with
  * whatever was selected there: no key of the user's comes in between.
+ * False: the box could not take the focus, and Gmail did not hear the key.
  */
-export function escape(box: HTMLElement): void {
+export function escape(box: HTMLElement): boolean {
   const doc = box.ownerDocument;
   const view = doc.defaultView;
-  if (!view) return;
+  if (!view) return false;
+  return lend(doc, () => {
+    box.focus({ preventScroll: true });
+    if (focused(doc) !== box) return false;
+    const e = new view.KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true });
+    ours.add(e);
+    box.dispatchEvent(e);
+    return true;
+  });
+}
+
+/** How many of the calls below are under way. */
+let lent = 0;
+/** The browser's focus is lent to something of Gmail's for the length of this step: where it is right now is nobody's doing, and whoever follows it looks away. */
+export const isLent = (): boolean => lent > 0;
+
+/** `fn` runs, and the browser's focus is where it was before it, whatever that made of it. */
+function lend<T>(doc: Document, fn: () => T): T {
   const back = keepFocus(doc);
-  box.focus({ preventScroll: true });
-  const e = new view.KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true });
-  ours.add(e);
-  box.dispatchEvent(e);
-  back();
+  lent++;
+  try {
+    return fn();
+  } finally {
+    back();
+    lent--;
+  }
 }
 
 /** What has the browser's focus, also inside one of our own shadow roots. */
