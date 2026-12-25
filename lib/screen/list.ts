@@ -29,6 +29,10 @@
  *   Gmail's own does (lib/engine/listScroll.ts), after anything else no
  *   further than it takes. On the way to the next email the cursor is shown
  *   gliding to its new row (lib/engine/cursorGlide.ts).
+ * - The mail that was last in a list scrolled to its end is back: the list
+ *   stands at its end again, as before that mail left it. (Said by us: once
+ *   its last row had left it the browser went back there by itself one time,
+ *   and 24px short of it another. Chromium, 2026-12-25.)
  * - In Home the rows stand in cards, as the core cuts them. The cards are
  *   drawn behind the rows (lib/engine/cards.ts) and move with them.
  * - A row that is still to come in cannot be seen, so a click where it
@@ -43,7 +47,7 @@ import type { Env } from '../engine/env';
 import { FOLD } from '../engine/glide';
 import { ListScroll } from '../engine/listScroll';
 import { hideChip, keepChips } from '../engine/look';
-import { sameCards, spotsOf, type Cards } from '../engine/places';
+import { longIs, sameCards, spotsOf, type Cards } from '../engine/places';
 import { maySlide, Slides, type Moving } from '../engine/slides';
 import { inSight, reckon, Turns, type Going } from './clear';
 import { leftOrBack, Motion, shown } from './motion';
@@ -251,6 +255,8 @@ export class List {
     // (A bundle's last row comes back as any row does, into a list that had none. All else about a turn is told in clear.ts.)
     const moves = !may ? null : !turn ? leftOrBack(this.ids, ids, this.gone) : turn.back && !turn.whole ? { out: [], back: ids } : null;
     const was = may ? standing(frame) : null;
+    const full = there && inPlace && this.lastBack(ids) ? (was ?? standing(frame)) : null;
+    const atEnd = full && full.scroll > 0 && full.scroll + full.sight >= longIs(this.cut, this.ids.length, full.high) - 1;
     // (With a row leaving at that moment it is another list: that ends, and the rest glides.)
     const from = same && !flat && this.key === v.key && maySlide(body.ownerDocument) ? shape : null;
     if (from && !this.leaving.size) this.slides?.rest();
@@ -320,6 +326,7 @@ export class List {
     this.cards?.draw(cut, !!before || !!from);
     // How high a row is, once there is one on show to tell: the rows out of sight are then counted, not drawn.
     if (!isSized(frame)) sizeRows(frame);
+    if (atEnd) frame.scroller.scrollTop = longIs(cut, ids.length, full.high) - full.sight;
     // (A list that got shorter may not be scrolled as far any more: read before the cursor's row is seen to.)
     const stood = was ?? (may && turn ? standing(frame) : null);
     if (moves && stood && (before || turn)) this.motion.change({ before: before ?? new Map(), after: spotsOf(ids, cut, stood.high), high: stood.high, sight: stood.sight, was: stood.scroll, scroll: frame.scroller.scrollTop });
@@ -346,6 +353,12 @@ export class List {
     this.slide();
     // Other rows may stand in sight now than before: they are drawn in this step, not a frame late.
     drawNear(frame);
+  }
+
+  /** The last of these rows was in our list before, left it, and is back. */
+  private lastBack(ids: readonly ThreadId[]): boolean {
+    const last = ids.at(-1);
+    return last !== undefined && last !== this.ids.at(-1) && this.gone.has(last);
   }
 
   /** The card a row stands in, as our list was last drawn. */

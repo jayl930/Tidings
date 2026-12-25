@@ -56,6 +56,9 @@ export function rowTops(cards: Cards, n: number, high: number): number[] {
   return tops;
 }
 
+/** How long our list is, px: its `n` rows, and what the cards have around them, the room under the last one too. */
+export const longIs = (cards: Cards, n: number, high: number): number => n * high + (cards?.length ?? 0) * (HEAD + FOOT + GAP);
+
 /** Where everything in our list stands: each row, by its conversation, and the parts of the cards. (The upper edge goes for the whole card: it is in sight when any of it is.) */
 export function spotsOf(ids: readonly ThreadId[], cards: Cards, high: number): Map<string, Spot> {
   const tops = rowTops(cards, ids.length, high);
