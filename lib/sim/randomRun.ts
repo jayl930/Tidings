@@ -22,6 +22,7 @@ import type { Core } from '../core/core';
 import { DEFAULT_HOME, isSearch, planOf, sectionOf, type HomeSection } from '../core/home';
 import { applyOp, aspect, CATEGORIES, inverse, isNoop } from '../core/ops';
 import type { PanelSettings } from '../core/panel';
+import type { PortEvent } from '../core/port';
 import type { Runner } from '../core/runner';
 import type { Then } from '../core/view';
 import { BY_ID, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
@@ -82,6 +83,11 @@ export interface Profile {
   id?(n: number): ThreadId;
   /** Something only this stack's user can do. Says what it did, for the trace; nothing when there was nothing to do. */
   extra?(stack: Stack, dice: () => number): string | undefined;
+  /**
+   * The user does something with Gmail's own buttons, menus or keys, or takes it back with Gmail's own Undo; `pass`
+   * is for the time in between. Says what they did, for the trace; nothing when there was nothing to press.
+   */
+  hand?(stack: Stack, dice: () => number, pass: (ms: number) => void): string | undefined;
   /** The user clicks a bundle in the panel, where the stack has one on a page. Left out: the core is told directly. */
   pick?(stack: Stack, key: ViewKey): void;
   /**
@@ -116,6 +122,8 @@ export interface Profile {
 export const byId: Record<string, number> = {};
 /** How many bundles were cleared as a whole in all runs so far, and how many of them z brought back on screen. */
 export const cleared = { bundles: 0, back: 0 };
+/** How many changes the user made with Gmail itself were the newest as z was pressed, in all runs so far. */
+export const theirsTaken = { back: 0 };
 
 /**
  * The conversation is as the change leaves it. Which of Gmail's categories
@@ -143,6 +151,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const one = <T>(xs: readonly T[]): T => xs[int(xs.length)]!;
   // What has to do with Home has dice of its own: the rest of a run is what it is without them.
   const homeDice = rng(seed * 104_729 + 5);
+  // And so has what the user does with Gmail's own buttons, menus and keys.
+  const handDice = rng(seed * 15_485_863 + 11);
   // How many rows of the inbox Gmail shows at a time: a few, so that most runs have mail on several pages.
   const page = paged ? 3 + int(8) : 0;
 
@@ -198,11 +208,15 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   let found = false;
   /** Mail opened behind our list for a command about read or unread, that nobody knew to be unread: the command decides how it is in the end. */
   const leftTo = new Map<number, Set<ThreadId>>();
+  /** The user's last change of all, where they made it with Gmail itself: the next z is about that. */
+  let newest: number | null = null;
   /** Commands Gmail was told and never said a word about. */
   const mute = new Set<number>();
   /** Conversations opened behind our list that were unread as far as anyone could know. */
   const unreadAsKnown = new Set<ThreadId>();
 
+  /** When the user last pressed something in Gmail itself. */
+  let handAt = -Infinity;
   /** The user went to an email in Gmail's own way, and it came up since time last began to pass: the screen is where that email is. */
   let went = false;
   /** The view of Gmail's own that was on show when time last stopped. */
@@ -216,7 +230,16 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const rows = ev.type === 'rows' || ev.type === 'page' || ev.type === 'news';
     trace.push(`    < ${rows ? `${ev.type} of ${ev.list}${ev.type === 'rows' && !ev.asked ? ' (not asked)' : ''}${ev.type === 'news' || ev.complete ? '' : ', not all'}: ${ev.rows.map((r) => r.id + (ev.list.startsWith(BY_ID) ? ` ${JSON.stringify(whole(r))}` : '')).join(' ')}` : JSON.stringify(ev)}`);
     if (ev.type === 'told') slow.delete(ev.cmd);
-    if (ev.type === 'slow') slow.add(ev.cmd);
+    // (A change the user made with Gmail itself comes under a number of Gmail's side.)
+    if (ev.type === 'slow') slow.add(core.commands.get(ev.cmd)?.id ?? ev.cmd);
+    if (ev.type === 'theirs') {
+      // They have pressed it: from here on that is what they want of this mail, whatever Gmail makes of it.
+      for (const id of ev.ids) held.delete(id);
+      // And whether Gmail had made a change of ours that it has not answered, nobody can tell any more.
+      for (const c of core.commands.open()) if (c.told && aspect(c.op) === aspect(ev.op) && c.ids.some((id) => ev.ids.includes(id))) moot.add(c.id);
+    }
+    // (Taken back with Gmail's own Undo is taken back as by z: the screen goes to the mail that is back.)
+    if (ev.type === 'theirs' && ev.takes !== undefined) went = true;
     if (ev.type === 'silent') mute.add(ev.cmd);
     if (ev.type === 'rows' && ev.asked && isSearch(ev.list)) found = ev.rows.length > 0 || ev.complete;
     if (ev.type === 'refused' && ev.row) notThere.add(ev.cmd);
@@ -227,7 +250,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       for (const c of core.commands.open()) if (aspect(c.op) === 'read' && c.ids.includes(up)) moot.add(c.id), readAfter.add(`${c.id} ${up}`);
     }
     if (ev.type === 'entered') went = true;
+    const known = ev.type === 'theirs' && !!core.commands.get(ev.cmd);
     hear(ev);
+    if (ev.type === 'theirs' && !known) hearHand(ev);
   };
   const settled = (id: ThreadId) => !core.commands.open().some((c) => c.ids.includes(id));
   gmail.quiet = settled;
@@ -336,7 +361,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         return;
       }
       // Gmail can be told within the key press itself: then the command is the one that key is giving.
-      const of = c?.undoes === undefined ? undefined : fixed.get(c.undoes);
+      const of = c?.undoes === undefined ? undefined : (fixed.get(c.undoes) ?? byHand(c.undoes));
       const was = fixed.get(call.cmd) ?? pressed ?? (of && { op: inverse(of.op), ids: of.ids }) ?? (c && picked(c));
       if (!c || !was) throw new Error('Gmail was told a command no key gave');
       expect(c.state).toBe('running');
@@ -346,7 +371,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         call.ids.filter((id) => !was.ids.includes(id)),
         'only the conversations under the key when it was pressed',
       ).toEqual([]);
-      if (reading) expect(gmail.near(call.ids, call.op), 'no page is loaded under the open email, and nothing is tried there that has no way there').toBe(true);
+      // (Gmail leaves an email by itself 0.1-0.2s after the user has done something to it, and until then nobody can know.)
+      if (reading && sched.now - handAt > 200) expect(gmail.near(call.ids, call.op), 'no page is loaded under the open email, and nothing is tried there that has no way there').toBe(true);
       const byIds = !gmail.near(call.ids) && gmail.kept(call.ids).length !== call.ids.length;
       if (byIds) {
         expect(call.ids.length, 'by id one conversation goes at a time').toBe(1);
@@ -357,7 +383,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     } else if (call.type === 'undo') {
       const c = core.commands.get(call.cmd);
       expect(c?.state).toBe('running');
-      expect(c?.undoes).toBe(call.of);
+      expect(c?.undoes).toBe(core.commands.get(call.of)?.id);
     } else if (call.type === 'read') {
       expect(reading, 'no list is loaded under the open email').toBe(false);
       if (call.list === INBOX) {
@@ -373,7 +399,26 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     else expect(core.view.open).toBeNull();
   }
 
+  /** A change the user made with Gmail itself. */
+  function byHand(id: number): Command | undefined {
+    const c = core.commands.get(id);
+    return c?.hand === undefined ? undefined : c;
+  }
+  /** A z for a change only Gmail's own Undo takes back: what that does is Gmail's to know, and so is to which mail, where nobody saw what the user did. */
+  function byGmailAlone(id: number): boolean {
+    return !!byHand(core.commands.get(id)?.undoes ?? 0)?.only;
+  }
+  /** One was told: done is to mean done for it too, and it is the newest change there is, unless it takes one back. */
+  function hearHand(ev: Extract<PortEvent, { type: 'theirs' }>): void {
+    const c = core.commands.get(ev.cmd);
+    if (!c) throw new Error('the core knows nothing of what the user did with Gmail itself');
+    if (!c.only) live.add(c.id);
+    if (ev.takes === undefined) newest = c.id;
+    else if (newest !== null && newest === core.commands.get(ev.takes)?.id) newest = null;
+  }
+
   function given(c: Command): void {
+    newest = null;
     fixed.set(c.id, { op: c.op, ids: [...c.ids] });
     live.add(c.id);
     timeline.push({ kind: 'cmd', cmd: c.id });
@@ -396,7 +441,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    * about what was under the keys as a picker was opened, and nothing else.
    */
   function picked(c: Command): { op: Op; ids: ThreadId[] } | undefined {
-    if (c.op.type !== 'label' || c.undoes !== undefined || !pickers.some((ids) => c.ids.every((id) => ids.includes(id)))) return undefined;
+    if (c.op.type !== 'label' || c.undoes !== undefined || c.hand !== undefined || !pickers.some((ids) => c.ids.every((id) => ids.includes(id)))) return undefined;
     if (!fixed.has(c.id)) {
       given(c);
       for (const id of c.ids) usedUp.add(id);
@@ -434,8 +479,16 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   }
 
   function z(): Command | null {
+    core.beforeUndo();
+    // (One that Gmail did not make is no change: z goes past it, as past one of ours that could not be done. And there
+    // is nothing left to take back where the mail has come back by itself, or is gone.)
+    const theirs = newest === null ? undefined : core.commands.get(newest);
+    const stands = theirs?.only || theirs?.ids.some((id) => core.facts(id) && !isNoop(inverse(theirs.op), core.facts(id)!));
+    const due = stands && !['failed', 'cancelled'].includes(theirs!.state) ? theirs : undefined;
+    newest = null;
     const c = core.undo();
     trace.push(`${sched.now} z${c ? ' = #' + c.id + ' ' + c.state : ''}`);
+    if (due) expect(c?.undoes, `z takes back the newest change, whoever made it (#${due.id})`).toBe(due.id), theirsTaken.back++;
     if (c && c.undoes !== undefined && !fixed.has(c.id)) given(c);
     return c;
   }
@@ -457,7 +510,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (profile.clear) profile.clear(w, how, dice);
     else core.clear({ type: how });
     pressed = undefined;
-    const c = core.commands.open().find((x) => !fixed.has(x.id) && !x.mends && x.undoes === undefined);
+    const c = core.commands.open().find((x) => !fixed.has(x.id) && !x.mends && x.undoes === undefined && x.hand === undefined);
     trace.push(`${sched.now} ${how} all of ${key}: ${JSON.stringify(expected)}${c ? ' = #' + c.id : ''}`);
     expect(c && { op: c.op, ids: c.ids }, 'the whole bundle on screen, and nothing else').toEqual(expected.length ? { op: { type: how }, ids: expected } : undefined);
     expect(core.view.zone, 'the keys stay with the panel').toBe(zone);
@@ -577,8 +630,25 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     say(`outside: ${JSON.stringify(op)} on ${f.id}`);
   }
 
+  /** Gmail's own buttons, menus and keys; and then, often, z, at once or after a while. */
+  function hand(): boolean {
+    const from = sched.now;
+    const did = profile.hand!(w, handDice, (ms) => (check(), pass(ms), check()));
+    if (did === undefined) return false;
+    handAt = sched.now;
+    trace.push(`${from}-${sched.now} ${did}`);
+    if (handDice() < 0.4) {
+      check();
+      pass([0, 60, 300, 1500, 6000, 14_000][Math.floor(handDice() * 6)]!);
+      check();
+      z();
+    }
+    return true;
+  }
+
   function intent(): void {
     if (homeDice() < 0.12) return atHome();
+    if (profile.hand && handDice() < 0.12 && hand()) return;
     const rows = core.rows();
     let k = int(100);
     const say = (s: string) => trace.push(`${sched.now} ${s}`);
@@ -882,6 +952,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         expect(core.commands.get(d.cmd)?.mends, 'a change no key gave').toBe(true);
         continue;
       }
+      if (byGmailAlone(d.cmd)) continue;
       // (Gmail's Move to Inbox is one button, wherever it brings the mail back from.)
       expect(d.op.type === 'inbox' && was.op.type === 'inbox' ? was.op : d.op).toEqual(was.op);
       expect(d.ids.filter((id) => !was.ids.includes(id))).toEqual([]);
@@ -895,6 +966,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       else if (e.kind === 'gone') want.delete(e.id);
       else {
         const c = core.commands.get(e.cmd)!;
+        if (byGmailAlone(c.id)) {
+          for (const d of gmail.did) if (d.cmd === c.id) for (const id of d.ids) if (want.has(id)) want.set(id, applyOp(d.op, want.get(id)!));
+          continue;
+        }
         // Done: all of it happened. Given up or taken back in time, or a part of it was: only what Gmail did before that.
         const ids = new Set(gmail.did.filter((d) => d.cmd === c.id).flatMap((d) => d.ids));
         if (c.state === 'done' && !moot.has(c.id)) for (const id of c.ids) if (!lied.has(`${c.id} ${id}`)) ids.add(id);
