@@ -154,6 +154,18 @@ export class AllMail {
     return true;
   }
 
+  /** There is more of it than was read, as far as is known. (After a search that could not be made: once it is asked for again.) */
+  get more(): boolean {
+    return this.key !== null && !this.end && (!this.failed || this.due !== null);
+  }
+
+  /** What comes below the last row is wanted now, however the last search went. False: nothing does. */
+  want(): boolean {
+    if (this.key === null || this.end) return false;
+    if (!this.asked) this.due ??= this.total ? 'on' : 'anew';
+    return true;
+  }
+
   /** What is due to be asked for. */
   next(): Asking | null {
     const label = this.key === null ? null : allOf(this.key);

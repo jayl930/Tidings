@@ -473,6 +473,8 @@ export class FakePage implements Truth {
   private others = new Map<string, HTMLElement>();
   /** A further page of a search shows the first one. (Not looked up on real Gmail: what it shows for a page after the last.) */
   pageless = false;
+  /** What it says over a search that finds nothing. (In another language something else.) */
+  noMatch = 'No messages matched your search. Try using search options such as sender, date, size and more.';
   /** The list of the search that is on show, or was last. */
   private found: HTMLElement | null = null;
   /** A search was made before in this tab: the next one is quicker. */
@@ -1209,7 +1211,7 @@ export class FakePage implements Truth {
     // Mail in Trash that matches is not found, and the list says that there is some (seen live, 2026-12-08).
     const binned = [...this.box.values()].some((f) => f.trash && !is(f) && is({ ...f, trash: false })) ? says('Some messages in Trash or Spam match your search. <span class="ahf">View messages</span>') : '';
     if (!rows.length) {
-      el.querySelector('.rows')!.innerHTML = says('No messages matched your search. Try using search options such as sender, date, size and more.') + binned;
+      el.querySelector('.rows')!.innerHTML = says(this.noMatch) + binned;
       return el;
     }
     el.querySelector('.rows')!.innerHTML = '<table class="F cf zt" role="grid"><tbody></tbody></table>' + binned;

@@ -412,6 +412,11 @@ export class GmailPort implements Port {
     return this.searches.frame;
   }
 
+  /** What Gmail says over a search that found nothing. Null: none has in this tab. */
+  nothing(): string | null {
+    return this.searches.says;
+  }
+
   /**
    * Gmail is on its inbox or an email of it, or on its way somewhere else
    * with the inbox's list still on show (it keeps the view it had until the

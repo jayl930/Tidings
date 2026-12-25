@@ -15,6 +15,7 @@ import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world
 import { mail } from '../sim/world';
 import { AGAIN_MS } from './further';
 import { ROW } from './list';
+import { SAYS } from '../engine/noRows';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const num = (id: string | null): string => (id ?? 'none').replace('thread-f:', '');
@@ -55,6 +56,8 @@ const button = (w: AppWorld, says: string): HTMLElement => headRoot(w).querySele
 /** What the header says and which buttons it has. */
 const header = (w: AppWorld): string =>
   [headRoot(w).querySelector('h1')!.textContent, headRoot(w).querySelector('.bh-new')?.textContent ?? '', [...headRoot(w).querySelectorAll('button')].map((b) => b.getAttribute('aria-label')).join(', ')].join(' | ');
+/** What our list says for want of rows. */
+const says = (w: AppWorld): string | null => host(w).querySelector('table.TB td.TC')?.textContent ?? null;
 /** What the toolbar counts. */
 const count = (w: AppWorld): string | null => {
   const place = host(w).querySelector<HTMLElement>('.tidings-band .ar5')!;
@@ -186,6 +189,36 @@ describe('v with a pinned bundle on screen', () => {
     none.dispose();
   });
 
+  it('with nothing known of it our list says what Gmail says of a search that finds nothing, until there are rows', () => {
+    // As in the structure in use: the bundle with nothing in it says so, and its "View all" goes on saying so meanwhile.
+    const w = up([mail(t(9)), old(8), old(6)]);
+    expect([rows(w), says(w)]).toEqual(['', SAYS]);
+    key(w, 'v');
+    expect([rows(w), says(w)]).toEqual(['', SAYS]);
+    let last = '';
+    const seen: string[] = [];
+    for (let i = 0; i < 400; i++) {
+      w.sched.advance(10);
+      const now = `${rows(w) || 'no rows'}, ${says(w) ? 'words' : 'no words'}`;
+      if (now !== last) seen.push((last = now));
+    }
+    expect(seen).toEqual(['no rows, words', '8* 6, no words']);
+    key(w, 'v');
+    expect([rows(w), says(w)]).toEqual(['', SAYS]);
+    // Neither Home nor another bundle with mail says so.
+    w.app.core.show(INBOX, 'list');
+    expect([rows(w).replace('*', ''), says(w)]).toEqual(['9', null]);
+    w.dispose();
+    // A label with no mail at all: Gmail's own words, as it writes them, once it has.
+    const none = up([mail(t(1))]);
+    none.gmail.noMatch = 'Niets gevonden.';
+    key(none, 'v');
+    expect(says(none)).toBe(SAYS);
+    none.sched.advance(3000);
+    expect([rows(none), says(none)]).toEqual(['', 'Niets gevonden.']);
+    none.dispose();
+  });
+
   it('goes to another bundle from there as from the bundle, and that one is shown as it is', () => {
     const w = up(MAILS, { settings: { pinned: ['Work', 'News'] } });
     key(w, 'v');
@@ -219,6 +252,79 @@ describe('the further pages of a big label', () => {
     expect([ours(w).length, last(w), count(w)]).toEqual([130, '2 1', '1–130 of 130']);
     w.sched.advance(20_000);
     expect(seen).toHaveLength(3);
+    w.dispose();
+  });
+
+  /** "View all" of 130 conversations with the first 50 read, and the email of its `n`th row up. */
+  const readTo = (n: number): AppWorld => {
+    const w = up(many(130), { page: 50 });
+    key(w, 'v');
+    w.sched.advance(4000);
+    w.app.core.point(w.app.core.rows()[n - 1]!);
+    key(w, 'Enter');
+    w.sched.advance(4000);
+    return w;
+  };
+  /** From email to email, with time for each of them to come up. */
+  const goDown = (w: AppWorld, times: number): void => {
+    for (let i = 0; i < times; i++) key(w, 'j'), w.sched.advance(1500);
+  };
+
+  it('come in too for who goes from email to email: j in the last one that was read leads to the first of the next page', () => {
+    const w = readTo(30);
+    goDown(w, 20);
+    // While an email is up no page is read.
+    expect([reads(w), num(inReader(w)), ours(w).length]).toEqual(['81', '81', 50]);
+    key(w, 'j');
+    w.sched.advance(100);
+    // Gmail has one reader and one list: the email is closed, and the cursor is on its row until the next one is known.
+    expect([reads(w), num(w.app.core.view.cursor)]).toEqual(['none', '81']);
+    w.sched.advance(4000);
+    expect([reads(w), num(inReader(w)), num(w.app.core.view.cursor), ours(w).length, count(w)?.endsWith('of 130') ?? true]).toEqual(['80', '80', '80', 100, true]);
+    w.dispose();
+  });
+
+  it('and what is pressed on the way there counts: more steps, a step back, and nothing that changes mail', () => {
+    const w = readTo(50);
+    key(w, 'j');
+    for (const k of ['j', 'j', 'k', 'e', 'd']) w.sched.advance(100), key(w, k);
+    w.sched.advance(5000);
+    expect([reads(w), num(inReader(w)), did(w)]).toEqual(['79', '79', '']);
+    w.dispose();
+    const v = readTo(50);
+    key(v, 'j');
+    v.sched.advance(300);
+    key(v, 'k');
+    v.sched.advance(5000);
+    expect([reads(v), num(inReader(v))]).toEqual(['81', '81']);
+    v.dispose();
+  });
+
+  it('and nothing opens for who does something else meanwhile, or where Gmail cannot be asked', () => {
+    const w = readTo(50);
+    key(w, 'j');
+    w.sched.advance(200);
+    w.app.core.point(t(90));
+    w.sched.advance(6000);
+    expect([reads(w), num(w.app.core.view.cursor), ours(w).length]).toEqual(['none', '90', 100]);
+    w.dispose();
+    const v = readTo(50);
+    v.gmail.quirks.stalls = 9;
+    key(v, 'j');
+    v.sched.advance(20_000);
+    expect([reads(v), num(v.app.core.view.cursor), ours(v).length]).toEqual(['none', '81', 50]);
+    v.dispose();
+  });
+
+  it('and at the end of the list j stays with its last email', () => {
+    const w = up(many(8), { page: 50 });
+    key(w, 'v');
+    w.sched.advance(4000);
+    w.app.core.point(t(1));
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    goDown(w, 1);
+    expect([reads(w), num(inReader(w))]).toEqual(['1', '1']);
     w.dispose();
   });
 

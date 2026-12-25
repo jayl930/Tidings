@@ -3678,7 +3678,8 @@ describe('the motion of our list', () => {
         // (The page itself glides over when an email folds the panel: glide.test.ts.)
         if (runs.some((r) => r.on && r.el.parentElement?.closest(`#${HOST_ID}`))) out.push('something moves');
         if (host(w).querySelector(`[${GLIDES}]`)) out.push('a row is marked as gliding');
-        if (host(w).querySelectorAll('table').length !== 1) out.push('a row that left is on the page');
+        // (The words for a bundle with nothing in it are a table of their own.)
+        if (host(w).querySelectorAll('table:not(.TB)').length !== 1) out.push('a row that left is on the page');
         if (host(w).querySelector<HTMLElement>('.tf')!.style.getPropertyValue('overflow-anchor')) out.push('the browser may not hold the list in place');
         if (ours(w).some((r) => r.getAttribute('style'))) out.push('a row has a style of its own');
         return out;
@@ -4116,9 +4117,11 @@ describe('the motion of our list', () => {
     it('with going on turned off its rows leave the same way, and nothing comes in', () => {
       const s = on(3, 'panel', { prefs: { autoAdvance: false } });
       key(s.w, 'e');
-      expect([header(s.w), shown(s.w), s.leaving().map(s.of)]).toEqual(['Work, All clear', '', [OUT(0), OUT(28), OUT(56)]]);
+      const says = (): string | undefined => host(s.w).querySelector('td.TC')?.textContent?.slice(0, 19);
+      expect([header(s.w), shown(s.w), s.leaving().map(s.of), says()]).toEqual(['Work, All clear', '', [OUT(0), OUT(28), OUT(56)], undefined]);
       s.w.sched.advance(700);
-      expect(s.left()).toEqual([]);
+      // The bundle has nothing in it, and says so once the last row has gone.
+      expect([s.left(), says()]).toEqual([[], 'No messages matched']);
       key(s.w, 'z');
       expect([header(s.w), [60, 59, 58].map(s.does)]).toEqual(['Work, 3 new', [IN(0), IN(22), IN(44)]]);
       s.w.dispose();
