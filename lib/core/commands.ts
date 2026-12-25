@@ -385,8 +385,12 @@ export class Commands {
     const was = this.mail.believed(id);
     this.mail.byGmail(id, READ);
     if (!was?.unread) return;
-    const waits = this.open().filter((c) => c.op.type === 'read' && c.ids.includes(id) && !c.told);
-    this.owed.set(id, waits.pop() ?? null);
+    this.owed.set(id, this.decides(id));
+  }
+
+  /** The change still to be told that says in the end whether this conversation is read. */
+  private decides(id: ThreadId): Command | null {
+    return this.open().filter((c) => c.op.type === 'read' && c.ids.includes(id) && !c.told).pop() ?? null;
   }
 
   /** Mail that is to be unread again, and nothing else decides about that (any more). */
@@ -397,11 +401,18 @@ export class Commands {
   /**
    * The changes that make it unread again join the queue, before whatever
    * else waits there for that conversation: its row may be at hand now, and
-   * once it was archived again it would have to be opened once more.
+   * once it was archived again it would have to be opened once more. Where
+   * nothing came of the user's change that was to decide, and another one
+   * was pressed since, that one decides.
    */
   mend(): void {
     for (const [id, by] of this.owed) {
       if (by && !over(by)) continue;
+      const next = by?.state === 'done' ? null : this.decides(id);
+      if (next) {
+        this.owed.set(id, next);
+        continue;
+      }
       this.owed.delete(id);
       if (by?.state === 'done' || !this.mail.has(id)) continue;
       const c = this.join(UNREAD, [id], { mends: true });

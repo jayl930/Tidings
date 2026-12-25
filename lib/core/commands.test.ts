@@ -624,6 +624,23 @@ describe('mail opened behind our list', () => {
     }
   });
 
+  it('when nothing comes of that one, and the user has pressed another since, the later one decides, and the mail shows as the last key said', () => {
+    const { m, cs } = setup();
+    const first = cs.add(READ, ['t1'])!;
+    cs.peeked('t1');
+    cs.add(UNREAD, ['t1']);
+    const end = cs.add(READ, ['t1'])!;
+    first.state = 'failed';
+    cs.mend();
+    expect(cs.owes()).toBe(false);
+    expect(cs.open().filter((x) => x.mends)).toEqual([]);
+    expect(m.shown('t1')!.unread).toBe(false);
+    end.state = 'cancelled';
+    cs.open().find((x) => x.op.type === 'read' && !x.op.on)!.state = 'cancelled';
+    cs.mend();
+    expect(cs.open().filter((x) => x.mends)).toHaveLength(1);
+  });
+
   it('once the user reads it, it stays read: nothing is owed any more, and nothing is tried again', () => {
     for (const at of ['owed', 'queued', 'sent', 'checking'] as const) {
       const { cs } = setup();
