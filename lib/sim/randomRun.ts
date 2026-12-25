@@ -163,6 +163,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const moot = new Set<number>();
   /** Commands Gmail was told since the whole inbox was last read. */
   const unread = new Set<number>();
+  /** Changes Gmail is slow over, and changes its reader was tried for in vain: what waits for those may be left behind as Gmail is sent on. */
+  const slow = new Set<number>();
+  const notThere = new Set<number>();
   /** Conversations opened behind our list that were unread as far as anyone could know. */
   const unreadAsKnown = new Set<ThreadId>();
 
@@ -173,7 +176,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   gmail.emit = (ev) => {
     const rows = ev.type === 'rows' || ev.type === 'page' || ev.type === 'news';
     trace.push(`    < ${rows ? `${ev.type} of ${ev.list}${ev.type === 'rows' && !ev.asked ? ' (not asked)' : ''}${ev.type === 'news' || ev.complete ? '' : ', not all'}: ${ev.rows.map((r) => r.id).join(' ')}` : JSON.stringify(ev)}`);
-    if (ev.type === 'told') unread.add(ev.cmd);
+    if (ev.type === 'told') unread.add(ev.cmd), slow.delete(ev.cmd);
+    if (ev.type === 'slow') slow.add(ev.cmd);
+    if (ev.type === 'refused' && ev.row) notThere.add(ev.cmd);
     if (ev.type === 'rows' && ev.asked && ev.complete) unread.clear();
     // Reading an email is the user's own doing: what they had set about read or unread gives way to it.
     if (ev.type === 'opened' && ev.id !== null) {
@@ -241,9 +246,34 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     }
   });
 
+  /**
+   * Gmail is sent on, to an email or back to its list. A change it could be
+   * told of right where it is does not stay behind: it would wait for as
+   * long as the user reads the next email. That goes for one nothing holds
+   * back, and for one that waits for nothing but Gmail's word on the changes
+   * before it, as long as Gmail is not slow over one of them. So each change
+   * that does wait while other mail is read has one of the other reasons:
+   * its mail is not at hand, Gmail's reader has no way for it or was tried
+   * in vain, Gmail is slow, or one before it has such a reason.
+   */
+  function nothingLeft(): void {
+    const before = new Map<ThreadId, Command[]>();
+    for (const c of core.commands.open()) {
+      const waitsFor = c.ids.flatMap((id) => before.get(id) ?? []);
+      for (const id of c.ids) before.set(id, [...(before.get(id) ?? []), c]);
+      if (c.state !== 'queued' || c.mends) continue;
+      const ids = core.commands.targets(c);
+      if (!ids.length || !gmail.near(ids, c.op) || (gmail.opened !== null && notThere.has(c.id))) continue;
+      const word = waitsFor.filter((x) => x.state !== 'queued' || core.commands.targets(x).length);
+      if (word.some((x) => x.state !== 'sent' || slow.has(x.id))) continue;
+      throw new Error(`#${c.id} could have been told ${word.length ? `in a moment, once Gmail has answered ${word.map((x) => '#' + x.id).join(' ')}` : 'at once'}, and Gmail is sent on`);
+    }
+  }
+
   /** The rules at Gmail's door: what may be asked of it, and when. */
   function door(call: Call): void {
     trace.push(`    > ${JSON.stringify(call)}`);
+    if (call.type === 'open' || call.type === 'close') nothingLeft();
     // Gmail shows the email being read: nothing may load another page under it.
     const reading = core.view.open !== null && gmail.opened === core.view.open;
     if (call.type === 'act') {
@@ -266,7 +296,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         call.ids.filter((id) => !was.ids.includes(id)),
         'only the conversations under the key when it was pressed',
       ).toEqual([]);
-      if (reading) expect(gmail.near(call.ids), 'no page is loaded under the open email').toBe(true);
+      if (reading) expect(gmail.near(call.ids, call.op), 'no page is loaded under the open email, and nothing is tried there that has no way there').toBe(true);
       const byIds = !gmail.near(call.ids) && gmail.kept(call.ids).length !== call.ids.length;
       if (byIds) {
         expect(call.ids.length, 'by id one conversation goes at a time').toBe(1);
@@ -280,7 +310,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       expect(c?.undoes).toBe(call.of);
     } else if (call.type === 'read') {
       expect(reading, 'no list is loaded under the open email').toBe(false);
-      if (call.list === INBOX) return;
+      if (call.list === INBOX) {
+        const refused = core.commands.open().some((c) => c.state === 'checking' && !c.told);
+        if (core.view.open !== null) expect(refused, 'an email that was asked for waits for no read, but for one a change needs before it can be told').toBe(true);
+        return;
+      }
       expect(core.view.open, 'an email that was asked for goes before a look at another').toBeNull();
       byId.look = (byId.look ?? 0) + 1;
     }
@@ -378,6 +412,28 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     held.delete(id);
   }
 
+  /**
+   * More keys on the email being read, within a moment of the last one, and
+   * then often straight on to the next email, or back to the list.
+   */
+  function quick(): void {
+    const id = core.view.open;
+    if (id === null || gmail.opened !== id || profile.acts !== true || core.view.picked.length) return;
+    for (let n = int(4); n > 0 && core.view.open === id; n--) {
+      check();
+      pass(int(90));
+      check();
+      if (core.view.open !== id || core.view.picked.length) return;
+      const k = dice();
+      act(k < 0.3 ? { type: 'star', on: dice() < 0.6 } : k < 0.6 ? { type: 'label', label: one(LABELS), on: dice() < 0.7 } : k < 0.7 ? { type: 'read', on: false } : { type: k < 0.95 ? 'archive' : 'trash' });
+    }
+    const next = dice();
+    if (core.view.open !== id || next > 0.7) return;
+    trace.push(`${sched.now} and ${next < 0.45 ? 'on' : 'back'}`);
+    if (next < 0.45) core.move(1);
+    else core.close();
+  }
+
   function intent(): void {
     const rows = core.rows();
     let k = int(100);
@@ -401,14 +457,14 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (c && c.undoes !== undefined && !fixed.has(c.id)) given(c);
     };
     if (k < 24) {
-      if (!profile.label || dice() < 0.3) return act({ type: 'label', label: one(LABELS), on: dice() < 0.6 });
+      if (!profile.label || dice() < 0.3) return act({ type: 'label', label: one(LABELS), on: dice() < 0.6 }), quick();
       label();
       // And right behind it, often, e or z.
       const next = dice();
-      return next < 0.4 ? act({ type: 'archive' }) : next < 0.6 ? z() : undefined;
+      return next < 0.4 ? act({ type: 'archive' }) : next < 0.6 ? z() : quick();
     }
     if (k < 28) return act({ type: 'read', on: dice() < 0.5 });
-    if (k < 32) return act({ type: 'star', on: dice() < 0.5 });
+    if (k < 32) return act({ type: 'star', on: dice() < 0.5 }), quick();
     if (k < 41) return z();
     if (k < 56) {
       const by = one([1, 1, 1, -1, -1, 2, -3, 5]);
