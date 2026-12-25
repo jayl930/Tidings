@@ -52,6 +52,7 @@ import { ROW } from '../screen/list';
 import { NOTICE_MS, wordsFor } from '../screen/notice';
 import { freshOf } from '../widgets/header';
 import { countOf, KEY } from '../widgets/panel';
+import { keptBy } from './changed';
 import type { PageWorld } from './world';
 
 const stageOf = (w: PageWorld): string | null => w.gmail.doc.documentElement.getAttribute(STAGE);
@@ -150,16 +151,23 @@ function dueOf(w: PageWorld): Due {
   return due;
 }
 
+/** The notices on the page: ours, all there are, what the first of them says, and whether whoever reads Gmail's takes ours for it; and Gmail's own. */
+const noticesOn = keptBy((doc) => {
+  const all = [...doc.querySelectorAll<HTMLElement>(`[${OUR_NOTICE}]`)];
+  const ours = all[0] ?? null;
+  const mistaken = !!ours && (notice(doc) === ours || (!!undoLink(doc) && ours.contains(undoLink(doc))));
+  return { all, ours, said: ours?.textContent ?? null, mistaken, gmails: [...doc.querySelectorAll<HTMLElement>('div.b8.UC')].find((el) => !all.includes(el))! };
+}, `.b8, [${OUR_NOTICE}]`);
+/** Our rows are the narrow ones, that stand beside something. */
+const narrowOn = keptBy((doc) => !!doc.getElementById(HOST_ID)?.querySelector('.ae4.Zs'));
+
 /** Our notice, at every single moment. */
 function noticeRules(w: PageWorld, fail: (text: string) => never): void {
   const { doc } = w.gmail;
   const { now } = w.sched;
   const due = dueOf(w);
-  const all = [...doc.querySelectorAll<HTMLElement>(`[${OUR_NOTICE}]`)];
-  const ours = all[0] ?? null;
-  const said = ours?.textContent ?? null;
-  // Gmail's own. (Counted by the page: one that Refresh took away in the very moment it came was a later one too.)
-  const gmails = [...doc.querySelectorAll<HTMLElement>('div.b8.UC')].find((el) => !all.includes(el))!;
+  const { all, ours, said, mistaken, gmails } = noticesOn(doc);
+  // (Gmail's are counted by the page: one that Refresh took away in the very moment it came was a later one too.)
   const came = w.gmail.noticesShown !== due.shown;
   due.shown = w.gmail.noticesShown;
   if (came && due.words !== null && due.gmails === null) due.gmails = now;
@@ -174,7 +182,7 @@ function noticeRules(w: PageWorld, fail: (text: string) => never): void {
     if (now - due.at >= NOTICE_MS) fail(`our notice is still up ${now - due.at}ms after "${said}" was given up`);
     if (due.gmails !== null && !both && now - due.gmails > LOOK_MS) fail(`our notice is still up ${now - due.gmails}ms after Gmail showed a later one`);
     if (ours.previousElementSibling !== gmails) fail("our notice does not stand right after Gmail's own");
-    if (notice(doc) === ours || (undoLink(doc) && ours.contains(undoLink(doc)))) fail("our notice is read as Gmail's own");
+    if (mistaken) fail("our notice is read as Gmail's own");
   } else if (due.words !== null && now - due.at < NOTICE_MS && due.gmails === null) {
     fail(`"${due.words}" was given up ${fresh ? 'at this moment' : `${now - due.at}ms ago`}, and no notice says so`);
   }
@@ -231,7 +239,7 @@ export function screenSight(w: PageWorld): void {
   if (stage === 'list' && gmail.split && !w.prefs.hideEmptyPane) fail('our list has the whole width, and the user keeps the empty pane beside it');
   if (stood.wide) fail('our list was given the whole width between two emails: it stood beside the one before, and the next was still to come');
   if (beside || stage === 'list') {
-    const narrow = !!gmail.doc.getElementById(HOST_ID)?.querySelector('.ae4.Zs');
+    const narrow = narrowOn(gmail.doc);
     if (narrow !== beside) fail(`our rows are ${narrow ? 'narrow' : 'on one line'}`);
   }
   // The panel of bundles.

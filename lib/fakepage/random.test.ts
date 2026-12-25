@@ -27,6 +27,7 @@ import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
 import { cleared, run, theirsTaken, type Profile } from '../sim/randomRun';
 import { KEY } from '../widgets/panel';
+import { keptBy } from './changed';
 import { onScreen, press } from './onScreen';
 import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
 import { readersButton } from './hands';
@@ -71,15 +72,20 @@ function key(page: TestPage, name: string): void {
   });
 }
 
-/** Gmail's label menu is not in sight, nor any notice of Gmail's while our picker is up. (The document here keeps what it worked out about an element until that itself changes: so it does.) */
+/** Gmail's label menu is in sight, or a notice of Gmail's while our picker is up: which. (The document here keeps what it worked out about an element until that itself changes: so it does.) */
 let looks = 0;
-function menuUnseen(doc: Document): void {
+const seenOf = keptBy((doc) => {
   const seen = (el: Element | null): boolean => {
     el?.setAttribute('data-looked-at', String(++looks));
     return !!el && doc.defaultView!.getComputedStyle(el).visibility !== 'hidden';
   };
-  if (seen(labelMenu(doc))) throw new Error("Gmail's label menu is in sight");
-  if (doc.getElementById(PICKER_ID) && seen(notice(doc))) throw new Error("Gmail's notice is in sight beside the label picker");
+  if (seen(labelMenu(doc))) return "Gmail's label menu is in sight";
+  return doc.getElementById(PICKER_ID) && seen(notice(doc)) ? "Gmail's notice is in sight beside the label picker" : null;
+});
+/** Neither is. */
+function menuUnseen(doc: Document): void {
+  const wrong = seenOf(doc);
+  if (wrong) throw new Error(wrong);
 }
 
 /** Two in five are in another tab than Primary: which, their number says. (With sections nothing goes by it.) */
