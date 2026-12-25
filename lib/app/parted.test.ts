@@ -163,10 +163,11 @@ describe('an inbox with tabs', () => {
   it('leaves the search alone while the user is in Gmail’s search box', () => {
     read();
     w.gmail.search.input.focus();
-    const before = w.gmail.history.length;
+    const went: string[] = [];
+    w.gmail.env.onHash(() => went.push(w.gmail.address));
     w.wake();
     w.sched.advance(3_000);
-    expect([w.gmail.address, w.gmail.history.length]).toEqual(['inbox', before]);
+    expect(went).toEqual([]);
   });
 
   it('is on Home as a plain inbox is: starred mail of another tab stands there', () => {
