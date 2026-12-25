@@ -206,9 +206,12 @@ const page = (quirks: Quirks): Profile => ({
   },
   settle(w) {
     const gmail = w.gmail as TestPage;
-    // (An email the user went to and that is not up yet, also with the one before still on show, would come up with nobody there to close it.)
+    // What the user went to last may not be up yet, with what was there before still on show: an email, or a view of Gmail's
+    // own. It would come up with nobody there to leave it.
     const up = w.runner.showing();
-    if (!(w as PageWorld).engine.atHome() || (/^inbox\/[^p]/.test(gmail.address) && (up === null || gmail.address !== 'inbox/' + gmailLongId(up)))) gmail.visit('inbox');
+    const email = /^inbox\/[^p]/.test(gmail.address) && (up === null || gmail.address !== 'inbox/' + gmailLongId(up));
+    const view = !gmail.history[gmail.step]!.ours && !/^(inbox|$)/.test(gmail.address);
+    if (!(w as PageWorld).engine.atHome() || email || view) gmail.visit('inbox');
   },
 });
 
