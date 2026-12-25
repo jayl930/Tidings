@@ -1969,17 +1969,19 @@ describe('a change', () => {
     w.dispose();
   });
 
-  it('with the core in it: z after Gmail\'s notice has gone cannot be done yet, and says so: the mail stays archived', () => {
+  it('with the core in it: z after Gmail\'s notice has gone brings the mail back all the same, on our screen at once and in Gmail in the end, unread as it was', () => {
     const w = full(box(3));
     const c = w.core.act(ARCHIVE)!;
     w.sched.drain();
-    expect(c.state).toBe('done');
+    expect([c.state, undoLink(w.gmail)]).toEqual(['done', null]);
     const back = w.core.undo()!;
+    expect(w.core.rows()).toEqual([t(3), t(2), t(1)]);
     w.sched.drain();
-    expect(back.state).toBe('failed');
-    expect(w.core.failures().map((f) => f.id)).toEqual([back.id]);
-    expect(w.core.rows()).toEqual([t(2), t(1)]);
-    expect(w.gmail.box.get(t(3))?.inbox).toBe(false);
+    expect(back.state).toBe('done');
+    expect(w.core.failures()).toEqual([]);
+    expect(w.core.rows()).toEqual([t(3), t(2), t(1)]);
+    expect(w.gmail.box.get(t(3))).toMatchObject({ inbox: true, unread: true });
+    expect(w.core.facts(t(3))).toMatchObject({ inbox: true, unread: true });
     w.dispose();
   });
 });
@@ -3106,22 +3108,18 @@ describe('the engine', () => {
     b.end();
   });
 
-  it('answers what it cannot do yet as not done', () => {
+  it('answers what it cannot do as not done', () => {
     const b = bare(box(8), { page: 3 });
     b.readAll();
     b.more();
-    // Several of which one is on a page Gmail does not have on show, one that is on such a page, a change no button of a row makes.
+    // Several of which one is on a page Gmail does not have on show, one there that no button of an open email makes, a look at two at once.
     b.engine.act(7, { type: 'archive' }, [t(8), t(2)], 9);
     b.sched.advance(10);
-    b.engine.act(8, { type: 'archive' }, [t(2)], 9);
+    b.engine.act(8, { type: 'read', on: true }, [t(2)], 9);
     b.sched.advance(10);
-    b.engine.act(9, { type: 'inbox', from: 'trash' }, [t(8)], 9);
+    b.engine.read(`id:${t(2)},${t(1)}`, 10);
     b.sched.advance(10);
-    b.engine.act(10, { type: 'inbox', from: 'archive' }, [t(8)], 9);
-    b.sched.advance(10);
-    b.engine.read('id:' + t(2), 10);
-    b.sched.advance(10);
-    expect(b.more()).toEqual(['refused 7', 'refused 8', 'refused 9', 'refused 10', 'answer: ']);
+    expect(b.more()).toEqual(['refused 7', 'refused 8', 'answer: ']);
     expect(b.gmail.did).toEqual([]);
     expect(b.gmail.address).toBe('inbox');
     b.end();

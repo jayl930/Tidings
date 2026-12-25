@@ -5,7 +5,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { accountOf, accountSlot, cleanHash, cursorRow, isList, isTicked, isYellow, listButton, loadingNotice, mainView, pageHash, pageOf, pagerOf, readerButton, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, systemNames, tickBox, where, wordsOf } from './dom';
+import { accountOf, accountSlot, cleanHash, cursorRow, headOf, isList, isTicked, isYellow, listButton, loadingNotice, mainView, pageHash, pageOf, pagerOf, readerButton, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, subjectIn, systemNames, tickBox, where, wordsOf } from './dom';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -282,9 +282,37 @@ describe("Gmail's Delete", () => {
     expect(readerButton(doc, 'trash')?.getAttribute('act')).toBe('10');
   });
 
+  it('has Move to Inbox beside it in the reader where that has it', () => {
+    expect(readerButton(at(7, 10, 2, 8), 'inbox')?.getAttribute('act')).toBe('8');
+    expect(readerButton(at(7, 10, 2), 'inbox')).toBeNull();
+  });
+
   it('is never the one that deletes for good, which stands in its place in the Trash view', () => {
     const doc = at(7, 17, 2);
     expect([listButton(mainView(doc)!, 'trash'), readerButton(doc, 'trash')]).toEqual([null, null]);
+  });
+});
+
+describe('the head of an email', () => {
+  const chip = (name: string) => `<div class="ahR"><span class="wYeeg"><div><div class="hN" data-name="${name}">${name.split('/').pop()}</div></div></span><span class="wYeeg"><div><div class="hO">x</div></div></span></div>`;
+  const head = (chips: string[], more = '') => page(`${more}<div role="main"><div class="ha"><h2 class="hP" data-thread-perm-id="thread-f:1"> Lunch </h2><div>${chips.map(chip).join('')}</div></div></div>`);
+  const of = (...chips: string[]) => headOf(mainView(head(chips))!);
+
+  it('says where the conversation is, and its labels by their whole paths', () => {
+    expect(of('Inbox', 'A', 'C/x')).toEqual({ inbox: true, trash: false, labels: ['A', 'C/x'] });
+    expect(of('Trash', 'A')).toEqual({ inbox: false, trash: true, labels: ['A'] });
+    // Archived: no chip says so.
+    expect(of('A')).toEqual({ inbox: false, trash: false, labels: ['A'] });
+    expect(subjectIn(mainView(head([]))!)).toBe('Lunch');
+  });
+
+  it("none of Gmail's own folders or categories is a label, in the page's language neither", () => {
+    expect(of('Inbox', 'Sent', 'Starred', 'Updates', 'A')!.labels).toEqual(['A']);
+    expect(headOf(mainView(head(['받은편지함', '보낸편지함', 'A'], SIDEBAR))!)).toEqual({ inbox: true, trash: false, labels: ['A'] });
+  });
+
+  it('is not there where no email is up', () => {
+    expect(headOf(mainView(page('<div role="main"></div>'))!)).toBeNull();
   });
 });
 

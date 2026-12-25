@@ -6,22 +6,25 @@
 import type { PortEvent } from '../../core/port';
 import type { Op, ThreadId } from '../../core/types';
 import type { Answers, Shows } from '../answers';
-import type { Asked } from '../inbox';
+import type { Away } from '../away';
+import type { Asked, Inbox } from '../inbox';
 import type { Reader, Turn, Upkeep } from '../loop';
 import type { LabelMenu } from '../menu';
+import type { ById } from '../peek';
 import type { Ticks } from './ticks';
 
 /**
  * A change to make. `sent`: Gmail was sent to its list for it, away from an
- * email nobody is reading any more. `ticking`: rows of Gmail's list are
- * being ticked for it.
+ * email nobody is reading any more. `trip`: it is sent out for it, to the
+ * one conversation by its id. `ticking`: rows of Gmail's list are being
+ * ticked for it.
  */
-export interface Act {
+export interface Act extends ById {
   type: 'act';
   cmd: number;
   op: Op;
   ids: ThreadId[];
-  sent: boolean;
+  stamp: number;
   ticking: boolean;
 }
 
@@ -41,7 +44,7 @@ export interface Change extends Shows {
   row: Way | null;
   /** How it is made to several at once, all of them rows of the list on show. */
   several: Way | null;
-  /** How it is made to the email Gmail's reader has up. */
+  /** How it is made to the email Gmail's reader has up: one that is being read, or one that was opened behind our list for it (byId.ts). */
   reader: Way | null;
   /** Gmail leaves its reader by itself when the email in it is changed this way. */
   parts: boolean;
@@ -52,9 +55,10 @@ export interface Change extends Shows {
 /** What a change is made with: the parts of the engine, as far as that goes. */
 export interface Tools {
   loop: Turn & Reader & Pick<Upkeep, 'freshen'>;
-  inbox: Asked;
+  inbox: Asked & Pick<Inbox, 'row' | 'has'>;
   ticks: Pick<Ticks, 'exactly' | 'owe' | 'standing' | 'stuck'>;
-  answers: Pick<Answers, 'tell' | 'unheard' | 'offered' | 'part'>;
+  answers: Pick<Answers, 'tell' | 'unheard' | 'offered' | 'part' | 'took' | 'waits' | 'since'>;
+  behind: Pick<Away, 'go' | 'back' | 'backAfter'>;
   menu: Pick<LabelMenu, 'open' | 'again' | 'close' | 'up' | 'taken' | 'soon'>;
 }
 

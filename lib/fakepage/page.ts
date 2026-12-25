@@ -81,7 +81,11 @@
  * And of a conversation opened by its id behind the inbox (2026-12-24):
  * - '#all/<its long id>' shows it in Gmail's reader wherever it is, also
  *   archived or in Trash, 0.1-1.07s after the address is set. Where it is
- *   only its chips tell: "Inbox", "Trash", or neither.
+ *   only its chips tell: "Inbox", "Trash", or neither. At times they say
+ *   what was before the last change (`oldChips`).
+ * - For an id it does not know Gmail goes to '#all' after 0.06s.
+ * - What it has up gets the browser's focus. (An email that is opened to be
+ *   read gets it as well: here it does not.)
  * - That reader has "Move to Inbox", which the one under '#inbox/<id>'
  *   has not. Its notice, with an Undo, comes 28-62ms after the press. The
  *   chip does not follow. Gmail then leaves for '#all' by itself, 0.06-1.8s
@@ -177,13 +181,15 @@ export interface Quirks extends MenuHabits {
   lateAll: number;
   /** When Gmail draws its list anew after a change to labels, the ticks in it are gone. */
   losesTicks: number;
+  /** The chips in the head of a conversation opened behind the inbox say where it was, and which labels it had, before the last change to that. */
+  oldChips: number;
 }
 
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, oldChips: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, oldChips: 0.1, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
 
 /** A list as the page holds it: one page of the inbox. */
 interface ListView {
@@ -348,6 +354,8 @@ export class FakePage implements Truth {
   /** Each change that is to get a notice gets a number, and the time its notice is due. */
   private changes = 0;
   private noteAt = 0;
+  /** Each conversation as it was before the last change to where it is or to its labels. */
+  private before = new Map<ThreadId, Facts>();
   /** Conversations Gmail changed at a press of one of its buttons, whose rows do not show it yet: in the list on show, and in the kept first page. */
   private acted = new Set<ThreadId>();
   private actedHome = new Set<ThreadId>();
@@ -732,7 +740,8 @@ export class FakePage implements Truth {
     const any = /^all\/(.+)$/.exec(h);
     if (any) {
       const id = [...this.box.keys()].find((t) => gmailLongId(t) === any[1]);
-      if (id === undefined || this.chance(this.quirks.refused)) return;
+      if (id === undefined) return when(63, () => this.go('all', this.chance(0.7), false));
+      if (this.chance(this.quirks.refused)) return;
       return when(this.between(97, 1070), () => this.read(id, false, true));
     }
     // Something else of Gmail's: another list, the settings.
@@ -827,10 +836,14 @@ export class FakePage implements Truth {
     if (!f) return;
     const el = (this.reader = this.doc.createElement('div'));
     el.className = 'nH';
-    el.innerHTML = this.emailHtml(f);
+    el.innerHTML = this.emailHtml(f, behind && this.chance(this.quirks.oldChips) ? this.before.get(id) : f);
     this.show('reader');
     if (behind) this.visited = id;
     else this.opened = id;
+    if (behind) {
+      el.tabIndex = -1;
+      el.focus();
+    }
     // Opened behind the inbox before, it is read already: from here on by the user.
     if (!behind && this.quietly.delete(id) && !f.unread) this.self(id, { type: 'read', on: true });
     this.loaded.add(id);
@@ -865,8 +878,8 @@ export class FakePage implements Truth {
    * Gmail's own icons at the right end, then the messages. A chip is .ahR >
    * .wYeeg > div > .hN, its x in a second .wYeeg (live, 2026-12-23).
    */
-  private emailHtml(f: Facts): string {
-    const chips = this.headChips(f);
+  private emailHtml(f: Facts, head: Facts = f): string {
+    const chips = this.headChips(head);
     return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7"><div class="adn" data-message-id="m"><div class="a3s">Text</div></div></div></div></div></div></div>`;
   }
 
@@ -1327,6 +1340,13 @@ export class FakePage implements Truth {
     });
   }
 
+  /** The mailbox has the change to this conversation. */
+  private change(id: ThreadId, op: Op): void {
+    const f = this.box.get(id)!;
+    if (op.type !== 'read' && op.type !== 'star') this.before.set(id, f);
+    this.box.set(id, applyOp(op, f));
+  }
+
   /**
    * Gmail makes a change, told to by one of its own buttons: the mailbox
    * has it at once, the rows follow, and its notice comes after that.
@@ -1340,16 +1360,14 @@ export class FakePage implements Truth {
       return !!f && !isNoop(op, f);
     });
     if (op.type === 'label') this.labelling(op, changed);
-    for (const id of changed) this.box.set(id, applyOp(op, this.box.get(id)!));
+    for (const id of changed) this.change(id, op);
     if (op.type === 'read') for (const id of changed) this.quietly.delete(id);
     this.did.push({ cmd: this.cmd, op, ids: changed });
     this.unseen.set(this.cmd, { op, ids: new Set(ids) });
     if (ticked && takesOut(op)) for (const id of ids) this.mayStay.add(id);
     const cmd = this.cmd;
     this.rowsFollow(ids, op.type === 'label' ? this.between(100, 1200) : undefined);
-    // (Interim: a delete always gets its notice. Where neither the notice nor its row leaving shows it, only a look at
-    // the conversation itself could tell that it is in Trash, and the engine has no such look yet.)
-    if (op.type !== 'trash' && this.chance(this.quirks.noNotice)) return true;
+    if (this.chance(this.quirks.noNotice)) return true;
     const mine = ++this.changes;
     const several = ids.length > 1;
     const words =
@@ -1518,7 +1536,7 @@ export class FakePage implements Truth {
       if (CATEGORIES.has(op.label) && category) this.category.set(id, category);
       else if (CATEGORIES.has(op.label)) this.category.delete(id);
       this.sched.after(this.between(50, 400), () => {
-        const head = this.shown === 'reader' && this.opened === id ? this.reader!.querySelector('.ha .J-J5-Ji') : null;
+        const head = this.shown === 'reader' && (this.opened ?? this.visited) === id ? this.reader!.querySelector('.ha .J-J5-Ji') : null;
         const f = this.box.get(id);
         if (!head || !f) return;
         head.innerHTML = this.headChips(f);
@@ -1697,7 +1715,7 @@ export class FakePage implements Truth {
       return !!f && !isNoop(op, f);
     });
     if (op.type === 'label') this.labelling(op, changed);
-    for (const id of changed) this.box.set(id, applyOp(op, this.box.get(id)!));
+    for (const id of changed) this.change(id, op);
     if (op.type === 'read') for (const id of changed) this.quietly.delete(id);
     this.did.push({ cmd: this.cmd, op, ids: changed });
     this.unseen.set(this.cmd, { op, ids: new Set(o.ids) });

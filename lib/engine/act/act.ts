@@ -1,8 +1,9 @@
 /**
  * A change to mail is made: Gmail is told of it with its own buttons, to
  * the conversations that are at hand (rows of the list on show, or the
- * email in the reader). What this decides is when, and where: which of the
- * change's ways it is made by (changes.ts) goes by what Gmail has on show.
+ * email in the reader), or to one that is not, found by its id (byId.ts).
+ * What this decides is when, and where: which of the change's ways it is
+ * made by (changes.ts) goes by what Gmail has on show.
  *
  * What it goes by, looked up on real Gmail:
  * - A change is made with Gmail's own buttons: the ones each row of its
@@ -11,14 +12,10 @@
  * - While Gmail's reader is up, a click on a row's own button in the list
  *   Gmail keeps does nothing (live 2026-12-24). Rows are ticked, and their
  *   buttons pressed, only in the list that is on show.
- *
- * For now a change is made only to conversations that are at hand: rows of
- * the list on show, or the email in the reader. A conversation on a page
- * Gmail does not have on show, and one that left the inbox, come next:
- * until then those requests are answered "could not".
  */
-import type { Where } from '../dom';
+import { readRows, systemNames, type Where } from '../dom';
 import { BACK_MS, START_MS } from '../loop';
+import { byId } from './byId';
 import { changeOf } from './changes';
 import { refused, type Act, type Tools } from './way';
 
@@ -34,6 +31,9 @@ import { refused, type Act, type Tools } from './way';
  */
 export function acting(job: Act, w: Where, tools: Tools): void {
   const { loop, answers } = tools;
+  const change = changeOf(job.op);
+  // It is being made behind our list.
+  if (job.trip && change) return byId(job, w, change, tools);
   if (answers.unheard()) return loop.track(w);
   const refuse = (): void => loop.over(refused(job));
   if (w.at === 'away') {
@@ -42,19 +42,19 @@ export function acting(job: Act, w: Where, tools: Tools): void {
     loop.sleep();
     return;
   }
-  if (w.at === 'none') {
+  if (w.at === 'none' || w.at === 'behind') {
     // (On the way out of an email that this did not send Gmail out of: the user went back.)
     if (!job.sent) loop.track(w);
     if (loop.late()) refuse();
     return;
   }
-  const change = changeOf(job.op);
   const [id] = job.ids;
   if (!change || id === undefined) return refuse();
   // (Several are rows of the list, whichever email is up.)
   const several = job.ids.length > 1;
   if (w.at === 'reader') {
-    if (several || w.id !== id) {
+    // (Nor can what brings a conversation back to the inbox be done in the reader the inbox's emails are read in.)
+    if (several || w.id !== id || job.op.type === 'inbox') {
       // An email is still up in Gmail's reader that nobody is reading any more (or this would not be asked): the
       // row is in the list.
       if (loop.late()) return refuse();
@@ -72,6 +72,7 @@ export function acting(job: Act, w: Where, tools: Tools): void {
       loop.moved(null);
     } else loop.track(w);
   }
+  if (!several && !(change.row && readRows(w.view, systemNames(loop.env.doc)).some((r) => r.id === id))) return byId(job, w, change, tools);
   const way = several ? change.several : change.row;
   return way ? way(job, w.view, change, tools) : refuse();
 }

@@ -13,6 +13,8 @@ import type { Env } from './env';
 
 /** How long Gmail gets to be there at all, before a read of the inbox is given up. */
 export const START_MS = 30_000;
+/** How long it gets to show an email asked for by its id (0.15-0.2s, 1.5s the first time) before it counts as not shown. */
+export const OPEN_MS = 10_000;
 /** How long it gets to bring its list back (0.1-0.4s). */
 export const BACK_MS = 5_000;
 

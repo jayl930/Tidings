@@ -7,7 +7,7 @@
 export function press(el: Element): void {
   const view = el.ownerDocument.defaultView;
   if (!view) return;
-  for (const type of ['mousedown', 'mouseup']) el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true, view }));
+  for (const type of ['mousedown', 'mouseup']) send(el, new view.MouseEvent(type, { bubbles: true, cancelable: true, view }));
 }
 
 /**
@@ -18,7 +18,7 @@ export function press(el: Element): void {
 export function tap(el: Element): void {
   const view = el.ownerDocument.defaultView;
   if (!view) return;
-  el.dispatchEvent(new view.MouseEvent('click', { bubbles: true, cancelable: true, view }));
+  send(el, new view.MouseEvent('click', { bubbles: true, cancelable: true, view }));
 }
 
 /**
@@ -31,11 +31,16 @@ export function resized(doc: Document): void {
   if (view) view.dispatchEvent(new view.Event('resize'));
 }
 
-/** The keys pressed here, which are not the user's. */
+/** The keys and the mouse as they are pressed here, which are not the user's. */
 const ours = new WeakSet<Event>();
 
-/** The key was pressed by the engine: whoever takes the user's keys before Gmail lets it pass. */
+/** The key or the mouse was pressed by the engine: whoever takes the user's keys before Gmail lets it pass, and whoever goes by the user's hands leaves it out. */
 export const isOurs = (e: Event): boolean => ours.has(e);
+
+function send(el: Element, e: Event): void {
+  ours.add(e);
+  el.dispatchEvent(e);
+}
 
 /**
  * A letter is typed at Gmail's page itself, in no box of it: for one of
@@ -88,14 +93,14 @@ export function escape(box: HTMLElement): void {
 }
 
 /** What has the browser's focus, also inside one of our own shadow roots. */
-function focused(doc: Document): HTMLElement | null {
+export function focused(doc: Document): HTMLElement | null {
   let el = doc.activeElement;
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
   return el as HTMLElement | null;
 }
 
-/** The call it returns puts the browser's focus back where it is now. */
-function keepFocus(doc: Document): () => void {
+/** The call it returns puts the browser's focus back where it is now, with whatever is selected there. */
+export function keepFocus(doc: Document): () => void {
   const was = focused(doc);
   // (A box of one line keeps its own place in the text. Text that is written in the page itself does not.)
   const sel = was?.isContentEditable ? doc.getSelection() : null;
