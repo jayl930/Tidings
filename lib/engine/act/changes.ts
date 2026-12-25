@@ -10,7 +10,7 @@
  */
 import type { Op } from '../../core/types';
 import { labelReader, labelRows } from './label';
-import { byToolbar } from './reader';
+import { byItself, byToolbar } from './reader';
 import { byRow } from './row';
 import { byTicks } from './several';
 import { inReader, putOn, takeOff } from './star';
@@ -30,8 +30,8 @@ const CHANGES: Partial<Record<Kind, Change>> = {
   trash: { row: byRow('trash'), several: byTicks('trash'), reader: byToolbar('trash'), parts: true, leaves: true, gone: true },
   // (No row and no toolbar over a list has it, and neither has the reader an email of the inbox is read in: it is there only for one that was opened by its id.)
   inbox: { row: null, several: null, reader: byToolbar('inbox'), parts: true, leaves: false },
-  // (An email that is up has no "Mark as read": Gmail marks it by itself.)
-  read: { row: byRow('read'), several: byTicks('read'), reader: null, parts: false, leaves: false },
+  // (An email that is up has no "Mark as read": Gmail marks it by itself. One with no row at hand is opened by its id for that.)
+  read: { row: byRow('read'), several: byTicks('read'), reader: byItself, parts: false, leaves: false },
   unread: { row: byRow('unread'), several: byTicks('unread'), reader: byToolbar('unread'), parts: true, leaves: false },
   // (Gmail gives no notice for a star.)
   star: { row: putOn, several: putOn, reader: inReader, parts: false, leaves: false, quiet: true },
@@ -43,5 +43,10 @@ const CHANGES: Partial<Record<Kind, Change>> = {
 /** What is known of this kind of change. None: nothing known here makes it. */
 export const changeOf = (op: Op): Change | null => CHANGES[kindOf(op)] ?? null;
 
-/** It has a way in the reader an email of the inbox is read in. (Move to Inbox is there only for one that was opened by its id.) */
-export const inTheReader = (op: Op): boolean => op.type !== 'inbox' && !!changeOf(op)?.reader;
+/**
+ * It has a way in the reader an email of the inbox is read in. (Move to
+ * Inbox is there only for one that was opened by its id. And an email the
+ * user has up is marked as read by Gmail when it is: where they ask for it
+ * all the same, its row is what can be told.)
+ */
+export const inTheReader = (op: Op): boolean => op.type !== 'inbox' && !(op.type === 'read' && op.on) && !!changeOf(op)?.reader;

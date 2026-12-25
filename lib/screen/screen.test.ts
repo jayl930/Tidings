@@ -2190,8 +2190,8 @@ describe('the keys that change mail', () => {
     w.dispose();
   });
 
-  it('mail marked as read without a sign, that left the inbox by another hand at that moment: a look at it says nothing of that, so it is given up, and the user is told', () => {
-    // (Gmail has an email it opens as read, whatever it was, and no button there that marks it.)
+  it('mail marked as read without a sign, that left the inbox by another hand at that moment: it is marked by its id, and nobody hears of it', () => {
+    // (Gmail has an email it opens as read, whatever it was: that is all it takes.)
     const w = up(box(4), { quirks: { noNotice: 1 } });
     key(w, 'j');
     // Archived somewhere else: Gmail's list in this tab still has the row.
@@ -2199,8 +2199,8 @@ describe('the keys that change mail', () => {
     key(w, 'I', { shiftKey: true });
     w.sched.advance(30_000);
     expect(did(w)).toBe('read on 3');
-    expect(shown(w)).toBe('4 2 1');
-    expect(gaveUp(w).map((c) => c.op)).toEqual([{ type: 'read', on: true }]);
+    expect([shown(w), w.gmail.box.get(t(3))!.unread]).toEqual(['4 2 1', false]);
+    expect(gaveUp(w)).toEqual([]);
     expect(w.app.runner.idle()).toBe(true);
     w.dispose();
   });
@@ -3204,8 +3204,7 @@ describe('ticked rows', () => {
     w.dispose();
   });
 
-  it('of which one left the inbox by another hand, with no sign from Gmail for the change: it cannot be looked at yet, so the whole change is given up and the user is told, and the others show as Gmail has them', () => {
-    // (Until the engine can look at a conversation by itself: then it is found done.)
+  it('of which one left the inbox by another hand, with no sign from Gmail for the change: that one is marked by its id, and all of them are as asked', () => {
     const w = up(box(4), { quirks: { noNotice: 1 } });
     for (const k of ['j', 'x', 'j', 'x']) key(w, k);
     w.gmail.elsewhere(t(3), { type: 'archive' });
@@ -3213,8 +3212,8 @@ describe('ticked rows', () => {
     w.sched.advance(40_000);
     expect(did(w)).toBe('read on 3 2');
     expect([shown(w), unread(w)]).toEqual(['4 2 1', '4 1']);
-    expect(gaveUp(w).map((c) => c.op)).toEqual([{ type: 'read', on: true }]);
-    expect([w.app.runner.idle(), w.gmail.ticks()]).toEqual([true, []]);
+    expect(gaveUp(w)).toEqual([]);
+    expect([w.app.runner.idle(), w.gmail.ticks(), w.gmail.box.get(t(3))!.unread]).toEqual([true, [], false]);
     w.dispose();
   });
 

@@ -2155,7 +2155,10 @@ describe('a star', () => {
     b.gmail.doc.addEventListener('keydown', (e) => press(e.key));
     return Object.assign(b, {
       presses,
+      /** When a star was last asked for. */
+      pressedAt: 0,
       ask(cmd: number, op: typeof STAR | typeof UNSTAR, ...ns: number[]): void {
+        this.pressedAt = b.sched.now;
         b.gmail.cmd = cmd;
         b.gmail.asked = ns.map(t);
         b.engine.act(cmd, op, ns.map(t), 9);
@@ -2360,6 +2363,28 @@ describe('a star', () => {
       off.sched.advance(1);
       expect([off.more(), off.presses]).toEqual([['refused 7 there'], []]);
       off.end();
+    });
+
+    it('put on in its row a moment before, and to come off: the row, which Gmail blinks out of sight just then, is no proof that it did', () => {
+      const b = ready(box(4), { keys: true });
+      b.ask(6, STAR, 3);
+      b.hears('acked 6');
+      b.engine.open(t(3));
+      while (b.engine.showing() !== t(3)) b.sched.advance(1);
+      while (b.sched.now < b.pressedAt + 1900) b.sched.advance(1);
+      b.more();
+      // Neither Gmail's key nor a click does anything, and 0.2 s later its row has no star for 0.28 s.
+      b.gmail.quirks = { ...b.gmail.quirks, dropped: 1 };
+      b.ask(7, UNSTAR, 3);
+      let blinked = false;
+      const said: string[] = [];
+      for (let ms = 0; ms < HEAD_MS + LOOK_MS + 2; ms++) {
+        b.sched.advance(1);
+        blinked ||= b.gmail.homeRow(t(3))!.querySelector('.T-KT')!.classList.contains('aXw');
+        said.push(...b.answers());
+      }
+      expect([blinked, said, b.starred()]).toEqual([true, ['refused 7 there'], '3']);
+      b.end();
     });
 
     it('that is there already is not put on once more; one of another kind than the yellow one is not clicked on again', () => {
@@ -3236,6 +3261,9 @@ describe('the engine', () => {
     // For a change the reader has a way for: any other waits for the row in the list.
     expect(b.engine.near([t(7)], { type: 'archive' })).toBe(true);
     expect(b.engine.near([t(7)], { type: 'read', on: true })).toBe(false);
+    expect(b.engine.near([t(7)], { type: 'star', on: true })).toBe(true);
+    // (The reader it is up in has no Move to Inbox: that goes by its id.)
+    expect(b.engine.near([t(7)], { type: 'inbox', from: 'archive' })).toBe(false);
     expect(b.engine.near([t(8)])).toBe(false);
     expect(b.engine.near([t(7), t(8)])).toBe(false);
     b.end();
@@ -3309,14 +3337,12 @@ describe('the engine', () => {
     const b = bare(box(8), { page: 3 });
     b.readAll();
     b.more();
-    // Several of which one is on a page Gmail does not have on show, one there that no button of an open email makes, a look at two at once.
+    // Several of which one is on a page Gmail does not have on show, a look at two at once.
     b.engine.act(7, { type: 'archive' }, [t(8), t(2)], 9);
-    b.sched.advance(10);
-    b.engine.act(8, { type: 'read', on: true }, [t(2)], 9);
     b.sched.advance(10);
     b.engine.read(`id:${t(2)},${t(1)}`, 10);
     b.sched.advance(10);
-    expect(b.more()).toEqual(['refused 7', 'refused 8', 'answer: ']);
+    expect(b.more()).toEqual(['refused 7', 'answer: ']);
     expect(b.gmail.did).toEqual([]);
     expect(b.gmail.address).toBe('inbox');
     b.end();
