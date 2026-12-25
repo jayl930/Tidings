@@ -375,8 +375,16 @@ export const labelMenus = (doc: Document): HTMLElement[] => boxed(doc).filter((m
 /** The label menu that is up. None that is put away. */
 export const labelMenu = (doc: Document): HTMLElement | null => labelMenus(doc).find((m) => stands(m) && !m.hasAttribute(AWAY)) ?? null;
 
-/** Gmail's menu Move to, while the user has it open: with v, or with the mouse. Nothing here ever opens it. */
-export const moveMenu = (doc: Document): HTMLElement | null => boxed(doc).find((m) => stands(m) && (m.matches('.aX2') || !!m.querySelector('div.J-N'))) ?? null;
+/**
+ * Gmail's menu Move to, while the user has it open: with v, or with the
+ * mouse. Gmail keeps one for the list and one for each email, like its label
+ * menus, and one that stands need not be open: of several that stand it is
+ * the one with the browser's focus in it.
+ */
+export const moveMenu = (doc: Document): HTMLElement | null => {
+  const all = boxed(doc).filter((m) => stands(m) && (m.matches('.aX2') || !!m.querySelector('div.J-N')));
+  return all.find((m) => m.contains(doc.activeElement)) ?? all[0] ?? null;
+};
 
 /**
  * What the button of a menu says of it: whether Gmail counts it as open. It

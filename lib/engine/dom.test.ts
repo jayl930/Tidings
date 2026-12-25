@@ -5,7 +5,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { accountOf, accountSlot, cleanHash, cursorRow, headOf, isList, isTicked, isYellow, listButton, loadingNotice, mainView, pageHash, pageOf, pagerOf, readerButton, readFound, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, subjectIn, systemNames, tickBox, where, wordsOf } from './dom';
+import { accountOf, accountSlot, cleanHash, cursorRow, headOf, isList, isTicked, isYellow, listButton, loadingNotice, mainView, moveMenu, pageHash, pageOf, pagerOf, readerButton, readFound, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, subjectIn, systemNames, tickBox, where, wordsOf } from './dom';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -431,5 +431,20 @@ describe('the account the page is signed in to', () => {
     expect(accountSlot('/mail/u/0/')).toBe('u0');
     expect(accountSlot('/mail/u/12/')).toBe('u12');
     expect(accountSlot('/mail/')).toBe('u0');
+  });
+});
+
+describe("Gmail's menu Move to", () => {
+  it('is the one the focus is in, of the several that stand: Gmail keeps one for its list and one for each email', () => {
+    const menu = (n: number, more = ''): string => `<div class="J-M aX2" role="menu" id="m${n}"${more}><input class="bqf"></div>`;
+    const doc = page(menu(1) + menu(2) + menu(3, ' style="display: none;"'));
+    const box = (n: number): HTMLElement => doc.querySelector<HTMLElement>(`#m${n} input`)!;
+    expect(moveMenu(doc)?.id).toBe('m1');
+    box(2).focus();
+    expect(moveMenu(doc)?.id).toBe('m2');
+    box(1).focus();
+    expect(moveMenu(doc)?.id).toBe('m1');
+    for (const m of doc.querySelectorAll<HTMLElement>('.aX2')) m.style.display = 'none';
+    expect(moveMenu(doc)).toBeNull();
   });
 });
