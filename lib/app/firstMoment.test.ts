@@ -177,12 +177,15 @@ describe('the first frame of a tab', () => {
 
 describe('from there on', () => {
   /** What must not change from the first frame until our rows are there: said at every moment. */
-  const stands = (w: SwitchWorld): unknown[] => [root(w).getAttribute(PANEL), root(w).getAttribute(PANEL) === 'rail' || panelW(w), root(w).hasAttribute(GLIDE), head(w), grey(w), host(w, PANEL_ID).shadowRoot!.querySelector('.title')?.textContent];
+  const stands = (w: SwitchWorld): unknown[] => [root(w).getAttribute(PANEL), root(w).getAttribute(PANEL) === 'rail' || panelW(w), root(w).hasAttribute(GLIDE), head(w), grey(w), host(w, PANEL_ID).shadowRoot!.querySelector('.title')?.textContent, colours(w)];
+  /** Whether the page, the panel, our header and the grey cards are drawn for a dark theme. */
+  const colours = (w: SwitchWorld): boolean[] => [root(w), host(w, PANEL_ID), doc(w).querySelector('.tidings-head')!, doc(w).querySelector('[data-grey]')!].map((el) => el.getAttribute(el === root(w) ? THEME : 'data-theme') === 'dark');
 
-  it.each([['alone', {}], ['on the rail', { prefs: { collapsed: true } }], ['in the split layout', { split: true, prefs: { hideEmptyPane: false } }], ['of a tab nobody looks at', {}]] as const)('nothing of it leaves the page or changes until the rows are there, %s', (name, o) => {
+  it.each([['alone', {}], ['on the rail', { prefs: { collapsed: true } }], ['in the split layout', { split: true, prefs: { hideEmptyPane: false } }], ['of a tab nobody looks at', {}], ['in the dark', { first: (gmail: SwitchWorld['gmail']) => gmail.theme('div.aeF { background-color: rgb(32, 33, 36); }') }]] as const)('nothing of it leaves the page or changes until the rows are there, %s', (name, o) => {
     const { before, w } = next(o);
     if (name === 'of a tab nobody looks at') w.shown = false;
     const first = stands(w);
+    expect(colours(w)).toEqual(Array(4).fill(name === 'in the dark'));
     const were = [PANEL_ID, HOST_ID].map((id) => host(w, id)).concat(doc(w).querySelector<HTMLElement>('[data-grey]')!);
     let last = '';
     const seen: string[] = [];

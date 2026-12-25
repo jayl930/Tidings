@@ -65,7 +65,7 @@
  */
 import type { Core } from '../core/core';
 import { HOME, INBOX, type ThreadId } from '../core/types';
-import { GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
+import { GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, drawNear, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, standing, type Frame } from '../engine/copy';
 import { mainView } from '../engine/dom';
 import type { Env } from '../engine/env';
@@ -250,11 +250,12 @@ export class Stage {
     return this.between || !this.look.hidePane() ? 'list-split' : 'list';
   }
 
-  /** What the first script put on the page is ours from here on: the panel is there, as wide as it says. */
+  /** What the first script put on the page is ours from here on: the panel is there, as wide as it says, all of it in the colours it says. */
   private takeOver(): void {
     const word = panelOf(this.doc);
     if (!word) return;
     this.noted = this.paneled = true;
+    this.night = this.doc.documentElement.getAttribute(THEME) === 'dark';
     this.folded = { rail: word === 'rail', auto: false };
     this.wide = parseFloat(this.doc.documentElement.style.getPropertyValue('--tidings-panel-w')) || 0;
   }
