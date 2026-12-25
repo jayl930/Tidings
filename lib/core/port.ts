@@ -78,6 +78,10 @@ export interface Port {
    * our list: its row says where it is (`inbox` and `trash` are both set)
    * and which labels it has, and nothing else that is to be gone by. No
    * row: it could not be looked at.
+   * A search (searchOf) is made behind our list, and Gmail is back on the
+   * inbox after it (1.5s in all). Its first page is read: each row says how
+   * its conversation is, also whether it is in the inbox. `complete`: these
+   * are all it finds. No rows and not `complete`: it could not be made.
    */
   read(list: ListKey, stamp: number): void;
   /**
