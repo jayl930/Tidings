@@ -1098,7 +1098,7 @@ export class GmailPort implements Port {
     // Gmail did not come back, or has another view on show by now (an email that was opened meanwhile): nothing to go by.
     if (fresh.late || !home || this.view() !== home.view) return;
     this.broken = this.blocked = false;
-    this.inbox.loaded(stamp);
+    this.inbox.loaded(stamp, fresh.at);
     // (Of an inbox in parts it is only what the look at that list said of it already.)
     if (this.inbox.parted) return;
     this.say({ type: 'rows', list: INBOX, stamp, rows: facts(home.rows), complete: home.whole, asked: false });

@@ -136,10 +136,10 @@ export class Scans {
           return;
         }
         this.loop.unlimit();
-        const late = job.fresh.late;
+        const { late, at } = job.fresh;
         job.fresh = null;
         if (!late) {
-          this.inbox.loaded(job.stamp);
+          this.inbox.loaded(job.stamp, at);
           this.loop.sound();
         } else if (job.phase === 'fresh') {
           // Gmail did not come back from Refresh: nothing on show is known to be fresh. Once more in a while.

@@ -13,6 +13,7 @@ import { gmailLongId } from '../fakepage/page';
 import type { TestPage } from '../fakepage/testPage';
 import { pageStarted, type PageWorld, type PageWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
+import type { Inbox } from './inbox';
 
 const ARCHIVE: Op = { type: 'archive' };
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1);
@@ -250,4 +251,36 @@ describe("the star in the head of the email that is up, which Gmail draws for a 
       }
       expect(pressed).toBeGreaterThan(30);
     });
+});
+
+describe("a Refresh of Gmail's list", () => {
+  /** Mail was archived. Gmail is told to bring it back (as act/byId.ts does it) right before a Refresh is pressed, or right after. */
+  const known = (first: 'told' | 'pressed'): unknown[] => {
+    world({ quirks: { bySelf: 0 } });
+    const { inbox } = w.engine as unknown as { inbox: Pick<Inbox, 'comingBack' | 'holds' | 'knownSince'> };
+    // (Done elsewhere: with an Undo on offer no Refresh is pressed.)
+    w.gmail.elsewhere(t(4), ARCHIVE);
+    w.engine.freshen();
+    w.sched.advance(10_000);
+    expect(inbox.holds(t(4))).toBe(false);
+    if (first === 'told') inbox.comingBack([t(4)]);
+    w.sched.advance(5);
+    const { presses } = w.gmail;
+    w.engine.freshen();
+    until(() => w.gmail.presses > presses);
+    w.sched.advance(5);
+    const at = w.sched.now;
+    if (first === 'pressed') inbox.comingBack([t(4)]);
+    const said = w.said.length;
+    until(() => w.said.slice(said).some((ev) => ev.type === 'rows' && ev.list === INBOX));
+    return [inbox.holds(t(4)), inbox.knownSince(t(4)) > at];
+  };
+
+  it('that was pressed before Gmail was told to bring mail back says nothing about that, though it comes back without it', () => {
+    expect(known('pressed')).toEqual([true, false]);
+  });
+
+  it('that was pressed after it says that the mail did not come back', () => {
+    expect(known('told')[0]).toBe(false);
+  });
 });
