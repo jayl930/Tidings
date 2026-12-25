@@ -135,6 +135,23 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     w.dispose();
   });
 
+  it("has the count although Gmail's own comes a moment after its rows, with nothing else", () => {
+    const w = appWorld(box(3), { quirks: { bySelf: 0 } });
+    const page = w.gmail as unknown as { build(n: number): { el: HTMLElement } };
+    const build = page.build.bind(page);
+    // (Gmail writes it as it brings its list up to date.)
+    page.build = (n) => {
+      const v = build(n);
+      v.el.querySelector('span.Dj')!.replaceChildren();
+      return v;
+    };
+    for (let i = 0; i < 1000 && !(doc(w).getElementById(HOST_ID) && parts(w)); i++) w.sched.advance(10);
+    expect([parts(w), count(w)]).toEqual(['select refresh more aside', null]);
+    w.sched.advance(10_000);
+    expect([w.app.engine.homeView()!.querySelector('span.Dj')!.textContent, count(w)]).toEqual(['1–3 of 3', '1–3 of 3']);
+    w.dispose();
+  });
+
   it('has the count of a bundle on it, and none on Home', () => {
     const w = up([mail(t(3), ['Work']), mail(t(2), ['Work']), m(1)], { settings: { mode: 'all' } });
     w.app.core.show('label:Work');

@@ -184,6 +184,8 @@ export class Bar {
   private lacks: BarPart[] = [];
   private look: BarLook | null = null;
   private said = '';
+  /** There is a count to show, and Gmail has no words for it yet: they come with its rows, or a moment later. */
+  private mute = false;
   /** How wide the band is, px. Not known: 0. */
   private width = 0;
   private fits = new Map<string, Fit>();
@@ -362,7 +364,7 @@ export class Bar {
     if (!this.of) return;
     const parts = [...look.parts].join(' ');
     const say = `${parts}|${look.ticks}|${look.count}|${look.busy}`;
-    if (say === this.said) return;
+    if (say === this.said && !this.mute) return;
     this.said = say;
     for (const [part, all] of this.buttons) if (part !== 'pager') for (const b of all) hide(b, !look.parts.has(part));
     this.groups();
@@ -397,8 +399,9 @@ export class Bar {
     if (!place) return;
     if (n && this.of && !place.querySelector('.ts')) this.count(toolbarOf(this.of)!);
     const says = [...place.querySelectorAll('.Dj .ts')];
-    place.style.visibility = n && says.length === 3 ? '' : 'hidden';
-    if (!n || says.length !== 3) return;
+    this.mute = !!n && says.length !== 3;
+    place.style.visibility = n && !this.mute ? '' : 'hidden';
+    if (!n || this.mute) return;
     const text = n.toLocaleString(this.el.ownerDocument.documentElement.lang || undefined);
     ['1', text, text].forEach((t, i) => (says[i]!.textContent = t.replace(/^1$/, i ? text : '1')));
   }
