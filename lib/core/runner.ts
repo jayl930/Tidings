@@ -28,6 +28,12 @@
  * has the inbox read before the next email opens: it goes right after that,
  * and not minutes later.
  *
+ * An email the user may only be passing by (a key held down, Core.move) is
+ * not asked for before they rest on it: Gmail marks as read whatever comes
+ * up in its reader. What it shows stays there meanwhile, and nothing is
+ * loaded in its place. A change to the very email the cursor is on goes all
+ * the same.
+ *
  * An email the user opened by one of Gmail's own ways ('entered') counts as
  * one that is being read, whether or not it is in the inbox: nothing goes
  * that would take it off the screen, and it is never asked for again once
@@ -291,6 +297,7 @@ export class Runner {
     const other = reading ? undefined : commands.next((c, ids) => this.part(c, ids, opening));
     if (other) return this.tell(...other);
     if (this.last) return this.shows === up ? undefined : this.open(up);
+    if (opening && this.core.passing) return;
     // Between two emails Gmail is free: a change that has to be told again after a look at the inbox gets that before the next one opens.
     if (!reading && this.verify) return this.read(INBOX);
     if (this.shows !== up) return this.open(up);

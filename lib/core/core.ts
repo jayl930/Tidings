@@ -43,6 +43,8 @@ export class Core {
   private home: OnHome;
   /** Where the screen went by itself, and the way back. */
   private trail = new Trail();
+  /** The email being read, as long as the user may only be passing by it (see `move`). */
+  private by: ThreadId | null = null;
 
   /**
    * Both as they are at the moment of asking. `settings`: what the user set
@@ -215,17 +217,48 @@ export class Core {
     });
   }
 
-  /** The cursor `by` rows down (up when negative). While an email is open, the one it lands on opens. */
-  move(by: number): void {
+  /**
+   * The cursor `by` rows down (up when negative). While an email is open,
+   * the one it lands on opens. `passing`: the user may be on the way to one
+   * further on (a key held down, or pressed again and again). It is the
+   * email being read all the same, and every key is about it. Only Gmail is
+   * not asked for it before `rest`: it marks as read whatever it shows.
+   */
+  move(by: number, passing = false): void {
     this.change(() => {
       const rows = this.rows();
       const v = this.view;
       v.zone = 'list';
       if (!rows.length) return;
-      const i = v.cursor === null ? -1 : rows.indexOf(v.cursor);
-      v.cursor = rows[Math.max(0, Math.min(rows.length - 1, i + by))]!;
+      v.cursor = rows[this.at(by)]!;
+      const was = v.open;
       if (v.open !== null) v.open = v.cursor;
+      // (At either end it is the same email as before: what was said of that one stays.)
+      if (v.open !== was || !passing) this.by = passing ? v.open : null;
     });
+  }
+
+  /** The place of the row that is `by` rows down from the cursor's, or of the last one that way. */
+  private at(by: number): number {
+    const rows = this.rows();
+    const i = this.view.cursor === null ? -1 : rows.indexOf(this.view.cursor);
+    return Math.max(0, Math.min(rows.length - 1, i + by));
+  }
+
+  /** The row the cursor would come to by `move`. Null: it is on the last one that way, or there is none. */
+  beyond(by: number): ThreadId | null {
+    const id = this.rows()[this.at(by)] ?? null;
+    return id === this.view.cursor ? null : id;
+  }
+
+  /** The user may only be passing by the email being read: Gmail is not to be asked for it yet. */
+  get passing(): boolean {
+    return this.by !== null && this.by === this.view.open;
+  }
+
+  /** The user stays with the email being read: Gmail is asked for it now. */
+  rest(): void {
+    if (this.passing) this.change(() => (this.by = null));
   }
 
   /** The cursor on a row (a click). While an email is open, that row's opens, and the ticks go as they do in `open`. */
@@ -235,6 +268,7 @@ export class Core {
       this.view.zone = 'list';
       this.view.cursor = id;
       if (this.view.open === null) return;
+      this.by = null;
       this.view.open = id;
       this.view.picked = [];
     });
@@ -271,6 +305,7 @@ export class Core {
       this.view.open = id;
       this.view.guest = null;
       this.view.picked = [];
+      this.by = null;
     });
   }
 
