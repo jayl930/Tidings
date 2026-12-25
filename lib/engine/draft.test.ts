@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Draft, EARLY_MS, GONE_MS, SAID_MS, SAVE_MS, SLOW_SAVE_MS, SURE_MS } from './draft';
+import { Draft, EARLY_MS, FILE_MS, GONE_MS, SAID_MS, SAVE_MS, SLOW_SAVE_MS, SURE_MS } from './draft';
 import type { Env } from './env';
 
 let win: Window;
@@ -37,6 +37,12 @@ const type = (text: string, into: HTMLElement = editor()): void => {
   send(into, 'keydown', { key: 'x' });
   into.textContent = text;
   send(into, 'input');
+};
+/** A file is dropped there, or chosen in the box there is for that. */
+const file = (at: Element, how: 'drop' | 'change'): void => {
+  const e = new (doc.defaultView!.Event)(how, { bubbles: true });
+  Object.defineProperty(how === 'drop' ? e : at, how === 'drop' ? 'dataTransfer' : 'files', { value: how === 'drop' ? { files: [{}] } : [{}], configurable: true });
+  at.dispatchEvent(e);
 };
 /** `ms` go by, and Gmail is looked at. */
 const later = (ms: number): void => {
@@ -90,6 +96,41 @@ describe('what counts as written', () => {
     to.value = 's';
     send(to, 'input');
     expect(may()).toBe('soon');
+  });
+
+  it('is a file that is put to it, until Gmail has saved it', () => {
+    doc.body.insertAdjacentHTML('beforeend', '<input type="file" id="chosen">');
+    for (const how of ['drop', 'change'] as const) {
+      draw('there', 'Draft saved');
+      draft.tend(view());
+      file(how === 'drop' ? editor() : doc.getElementById('chosen')!, how);
+      expect([draft.writing, may()], how).toEqual([true, 'soon']);
+      says('Draft saving\u2026');
+      expect(may(), how).toBe('soon');
+      says('Draft saved');
+      expect(may(), how).toBe('yes');
+      box()!.remove();
+    }
+  });
+
+  it('is no file Gmail does not take, after a while, and none that goes to a message in a window of its own', () => {
+    draw('there', 'Draft saved');
+    draft.tend(view());
+    file(editor(), 'drop');
+    later(FILE_MS - 1);
+    expect(draft.writing).toBe(true);
+    later(1);
+    expect([draft.writing, may()]).toEqual([false, 'yes']);
+    // What was typed since is another matter.
+    file(editor(), 'drop');
+    type('there you are');
+    later(FILE_MS);
+    expect(draft.writing).toBe(true);
+    says('Draft saving\u2026');
+    says('Draft saved');
+    doc.body.insertAdjacentHTML('beforeend', '<div role="dialog"><input type="file" id="chosen"></div>');
+    file(doc.getElementById('chosen')!, 'change');
+    expect([draft.writing, may()]).toEqual([false, 'yes']);
   });
 
   it('is nothing once it is as it was before Gmail had any of it', () => {
@@ -302,7 +343,7 @@ describe('a box with nothing written in it', () => {
     ['that Gmail had once', () => (ask(), draw('', 'Draft saved'))],
     ['one of whose buttons was pressed', () => (ask(), draw(), draft.tend(view()), send(box()!.querySelector('.ajR')!, 'mousedown'))],
     ['one of whose buttons was pressed by a key', () => (ask(), draw(), draft.tend(view()), send(box()!.querySelector('.ajR')!, 'keydown', { key: 'Enter' }))],
-    ['that a file was put to', () => (ask(), draw(), draft.tend(view()), send(editor(), 'drop'))],
+    ['that something was dropped on', () => (ask(), draw(), draft.tend(view()), send(editor(), 'drop'))],
   ])('%s is left as it is', (_what, how) => {
     how();
     draft.tend(view());

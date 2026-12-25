@@ -463,15 +463,28 @@ describe('a box that was just opened, with nothing typed in it', () => {
     expect([at(w), box(w).discarded, box(w).lost]).toEqual(['our list, none', [], []]);
   });
 
-  it('a file that is put to it is something of the user\'s', () => {
+  it.each([
+    ['is something of the user\'s, and waited for until it is saved', true],
+    ['holds nothing up for good where Gmail does not take it', false],
+  ])('a file that is put to it %s', (_what, takes) => {
     const w = up();
+    box(w).takesFiles = takes;
     open(w, 4);
     reply(w, '');
-    mouse(w, box(w).editor!, ['drop']);
+    const drop = new (doc(w).defaultView!.Event)('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [{}] } });
+    box(w).editor!.dispatchEvent(drop as unknown as Event);
     out(w);
     key(w, 'Escape');
-    w.sched.advance(3000);
-    expect([at(w), box(w).discarded]).toEqual(['our list, none', []]);
+    expect(course(w, 1500)).toEqual(['the email, 4']);
+    w.sched.advance(4000);
+    if (!takes) {
+      expect(at(w)).toBe('the email, 4');
+      w.sched.advance(26_000);
+      key(w, 'Escape');
+      w.sched.advance(1000);
+    }
+    expect([at(w), saved(w, 4), box(w).lost, box(w).discarded]).toEqual(['our list, none', takes ? '' : undefined, [], []]);
   });
 });
 

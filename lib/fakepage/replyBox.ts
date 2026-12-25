@@ -82,6 +82,8 @@ export class ReplyBoxes {
   online = true;
   /** How long a save takes. */
   savingMs = SAVING_MS;
+  /** Gmail takes the files that are put to a box, and saves the reply with them. */
+  takesFiles = true;
   /** The caret goes into a saved draft this long after its email is up. */
   caretMs = 150;
   /** A box that was discarded gets a notice with an Undo, that much later (ms). Null: none. */
@@ -204,6 +206,7 @@ export class ReplyBoxes {
     editor.textContent = text;
     const box: Box = (this.box = { id, el, editor, kept: kept ? text : null, typed: false, edits: 0, covered: 0 });
     el.addEventListener('input', () => !this.own && this.wrote(box));
+    el.addEventListener('drop', (e) => this.takesFiles && !!(e as DragEvent).dataTransfer?.files.length && this.wrote(box));
     editor.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') editor.blur();
     });

@@ -23,6 +23,9 @@
  * - Gmail tells of input by itself as a box opens, and writes the forwarded
  *   email into it. So what counts as typed is input right after a key, a
  *   paste or the like in the box. And Gmail draws a box anew now and then.
+ * - A file that is put to a reply counts as typed, but not for good: whether
+ *   Gmail takes it is not known here, and nothing is saved for one it does
+ *   not take.
  *
  * The wait has an end. Gmail may never say it (there is no network): then the
  * answer is no, the email stays with what was written in it, and whatever
@@ -51,6 +54,8 @@ export const SURE_MS = 3_000;
 export const GONE_MS = 1_000;
 /** If Gmail says in a notice that it discarded the box, that is up by then. */
 export const SAID_MS = 400;
+/** For so long a file that was put to a reply counts as not saved. */
+export const FILE_MS = 30_000;
 /** Input so soon after the user's hand was in the box is theirs. */
 const HAND_MS = 500;
 /** A box that was asked for is there by then. */
@@ -72,6 +77,9 @@ const boxOf = (at: EventTarget | null): HTMLElement | null => {
   return box?.closest('[role="dialog"]') ? null : box;
 };
 const boxesIn = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('.M9')].filter((box) => box.querySelector(EDITOR) && !box.closest('[role="dialog"]'));
+
+/** Files were chosen, or dropped here. */
+const hasFiles = (e: Event): boolean => e.type !== 'mousedown' && !!((e as DragEvent).dataTransfer ?? (e.target as HTMLInputElement | null))?.files?.length;
 
 /** The text of a box, to be known again. */
 const textOf = (box: HTMLElement): string => box.querySelector(EDITOR)?.innerHTML ?? '';
@@ -100,6 +108,8 @@ interface Unsaved {
   at: number;
   /** The text before the first of it. Null: not known, or no longer what Gmail has. */
   was: string | null;
+  /** From then on it is waited for no longer. */
+  until: number;
   words: Node | null;
   says: string;
   /** Since the last key: a save began, and the line said that one is over. */
@@ -186,7 +196,7 @@ export class Draft {
         if (!box) return false;
         Object.assign(u, { box, words: null, says: '' });
       }
-      return !this.saved(u);
+      return !this.saved(u) && this.env.now() < u.until;
     });
     if (this.due >= this.env.now() && boxes.length) {
       this.fresh = boxes.length === 1;
@@ -280,19 +290,27 @@ export class Draft {
 
   private input(e: Event): void {
     const box = isOurs(e) ? null : boxOf(e.target);
-    const now = this.env.now();
-    if (!box || now - this.hand > HAND_MS) return;
+    if (!box || this.env.now() - this.hand > HAND_MS) return;
     const inText = !!(e.target as Element).closest(EDITOR);
-    const before = this.before?.box === box ? this.before.text : null;
-    let u = this.unsaved.find((x) => x.box === box);
     // (Gmail tells of input by itself, too: where nothing is another than before, nothing was typed.)
-    if (inText && !u && before === textOf(box)) return;
-    if (!u) this.unsaved.push((u = { box, at: now, was: before, words: null, says: '', began: false, over: false }));
+    if (inText && !this.unsaved.some((u) => u.box === box) && this.textBefore(box) === textOf(box)) return;
+    const u = this.wrote(box, Infinity);
     if (!inText) u.was = null;
-    Object.assign(u, { at: now, began: false, over: false }, lineOf(box));
     if (!this.asked || (inText && this.asked.text === this.text())) return;
     this.typedOn = true;
     this.settle();
+  }
+
+  private textBefore(box: HTMLElement): string | null {
+    return this.before?.box === box ? this.before.text : null;
+  }
+
+  /** Something came into this box just now, and none of it is saved. */
+  private wrote(box: HTMLElement, until: number): Unsaved {
+    const at = this.env.now();
+    let u = this.unsaved.find((x) => x.box === box);
+    if (!u) this.unsaved.push((u = { box, at, was: this.textBefore(box), until, words: null, says: '', began: false, over: false }));
+    return Object.assign(u, { at, until: Math.max(u.until, until), began: false, over: false }, lineOf(box));
   }
 
   /** r, a, f: Gmail's keys for a reply, a reply to all, a forward. */
@@ -313,7 +331,14 @@ export class Draft {
 
   /** One of the buttons of a box is pressed, a file is put to it. */
   private pressed(e: Event): void {
-    if (!isOurs(e) && (e.type !== 'mousedown' || (boxOf(e.target) && !(e.target as Element).closest(EDITOR)))) this.fresh = false;
+    if (isOurs(e)) return;
+    const at = e.target as Element;
+    let box = boxOf(at);
+    if (e.type !== 'mousedown' || (box && !at.closest(EDITOR))) this.fresh = false;
+    if (!hasFiles(e)) return;
+    // (Where Gmail has the box that files are chosen with is not known. In a window of its own it is not the reply's.)
+    if (!box && this.view && !at.closest('[role="dialog"]')) box = boxesIn(this.view)[0] ?? null;
+    if (box) this.wrote(box, this.env.now() + FILE_MS).was = null;
   }
 
   /** The user asks for a new box. Not where there is one, or where one may be on its way that came with the email: that is a saved draft. */
