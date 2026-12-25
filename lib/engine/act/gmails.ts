@@ -41,7 +41,9 @@ import { PEEK_MS, PLACING, type LabelMenu } from '../menu';
 import { pick, press } from '../press';
 import type { Ticks } from './ticks';
 
-export type GmailsAct = 'spam' | 'snooze' | 'mute' | 'move' | 'tasks' | 'more' | OtherAct;
+/** Those we know, each of which has a key of Gmail's own. */
+export type KnownAct = 'spam' | 'snooze' | 'mute' | 'move' | 'tasks' | 'more';
+export type GmailsAct = KnownAct | OtherAct;
 export interface GmailsOwn {
   /** Gmail does this to exactly these conversations, as far as they are rows of its page. `at`: where its menu is to be, if there is one. */
   run(act: GmailsAct, ids: readonly ThreadId[], at: HTMLElement): void;

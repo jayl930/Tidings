@@ -1572,7 +1572,7 @@ describe('the panel of bundles', () => {
       key(w, 'ArrowLeft');
       expect(key(w, '?', { shiftKey: true })).toBe(false);
       expect(open(w)).toBe('sheet');
-      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Open', 'Collapse panel', 'Archive bundle', 'Trash bundle', 'View all', 'Archive the row under the cursor', 'Delete the row under the cursor', 'Labels', 'Refresh']);
+      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Scroll the open email', 'Open', 'Collapse panel', 'Bundles on/off', 'Archive bundle', 'Trash bundle', 'View all', 'Archive the row under the cursor', 'Delete the row under the cursor', 'Labels', 'Refresh']);
       key(w, 'ArrowDown');
       expect(panel(w)).toBe('Home: - Work:3 News:2 None:1');
       key(w, '?', { shiftKey: true });
@@ -3448,7 +3448,7 @@ describe('the buttons of a row of ours', () => {
   const rowOf = (w: AppWorld, n: number): HTMLElement => ours(w).find((r) => r.getAttribute(ROW) === t(n))!;
   /** The mouse comes to this part of our page, as the browser tells it. */
   const over = (w: AppWorld, at: Element): void => void at.dispatchEvent(new (doc(w).defaultView!.MouseEvent)('mouseover', { bubbles: true }) as unknown as Event);
-  const press = (w: AppWorld, n: number, button: 'brq' | 'bru' | 'brr' | 'SHFPQe' | 'brv'): void => click(w, rowOf(w, n).querySelector('li.' + button)!);
+  const press = (w: AppWorld, n: number, button: 'brq' | 'bru' | 'brr' | 'SHFPQe'): void => click(w, rowOf(w, n).querySelector('li.' + button)!);
   /** The rows that show their buttons, by their numbers. */
   const buttons = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('aqw')).map((r) => num(r.getAttribute(ROW))).join(' ');
   const ticked = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('x7')).map((r) => num(r.getAttribute(ROW))).join(' ');
@@ -3552,9 +3552,8 @@ describe('the buttons of a row of ours', () => {
     w.dispose();
   });
 
-  it('do nothing, and open nothing, for Snooze, whose menu is not ours yet, nor for a click between them', () => {
+  it('do nothing, and open nothing, for a click between them', () => {
     const w = up(box(3));
-    press(w, 2, 'brv');
     click(w, rowOf(w, 2).querySelector('ul.bqY')!);
     click(w, rowOf(w, 2).querySelector('td.bq4')!);
     expect([shown(w), cursorAt(w), w.app.core.view.open, w.app.runner.idle()]).toEqual(['3 2 1', '3', null, true]);

@@ -22,11 +22,18 @@
  * - Gmail keeps a window it closed in the page, laid out and out of sight
  *   (live 2026-12-16): what cannot be seen is not open. The label menu that
  *   is opened out of sight for our own work (menu.ts) is not either.
+ * - A window of Gmail's that stands over the page has the keys wherever the
+ *   browser's focus is (`windowUp`): its help of keyboard shortcuts takes no
+ *   focus and has no role, and Escape did not close it over our list (live
+ *   2026-12-25). So what tells is where such a thing stands, not what has the
+ *   focus: over the middle of the page, or marked as one that has to be
+ *   answered first. The card with a sender's details that comes up under the
+ *   mouse, and a message being written at the corner, stand in nobody's way.
  */
 import type { Env } from './env';
 
 const TYPED_IN = [
-  'input, textarea, select, [contenteditable=""], [contenteditable="true"], .M9',
+  'input, textarea, select, [contenteditable=""], [contenteditable="true"], .M9, [aria-modal="true"], div.wa',
   ...['textbox', 'combobox', 'searchbox', 'menu', 'menuitem', 'listbox', 'spinbutton', 'slider', 'dialog', 'alertdialog'].map((role) => `[role="${role}"]`),
 ].join(', ');
 
@@ -51,3 +58,16 @@ const MESSAGE = '.M9, [contenteditable="true"]';
 /** Something of Gmail's is open over the page that Escape closes. */
 export const popupUp = (doc: Document): boolean =>
   anyShown(doc, '[role="menu"], [role="alertdialog"], [role="listbox"], div[role="main"] .ajA') || [...doc.querySelectorAll<HTMLElement>('[role="dialog"]')].some((el) => shown(el) && !el.querySelector(MESSAGE));
+
+/** Gmail's help of keyboard shortcuts (div.wa, which has no role), and whatever says of itself that it is to be answered first. */
+const FIRST = '[aria-modal="true"], [role="alertdialog"], div.wa';
+/** It stands over the middle of the page. */
+function central(el: HTMLElement): boolean {
+  const view = el.ownerDocument.defaultView;
+  const box = el.getBoundingClientRect();
+  const [x, y] = [(view?.innerWidth ?? 0) / 2, (view?.innerHeight ?? 0) / 2];
+  return box.left <= x && x <= box.right && box.top <= y && y <= box.bottom;
+}
+/** A window of Gmail's stands over the page: its help, a question, a dialog. (One with a page of its own in it, a frame, has the keys already where they are for it.) */
+export const windowUp = (doc: Document): boolean =>
+  [...doc.querySelectorAll<HTMLElement>(`${FIRST}, [role="dialog"]`)].some((el) => shown(el) && !el.querySelector(MESSAGE) && (el.matches(FIRST) || (!el.querySelector('iframe') && central(el))));

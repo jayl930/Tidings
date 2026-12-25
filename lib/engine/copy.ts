@@ -391,7 +391,7 @@ export function partOf(target: Element): Part {
 
 const OPS: Record<ButtonAct, Op> = { archive: { type: 'archive' }, trash: { type: 'trash' }, read: { type: 'read', on: true }, unread: { type: 'read', on: false } };
 
-/** What the button of a row that a click landed on does to its conversation. None: the click was beside them, or on one that does nothing here yet. */
+/** What the button of a row that a click landed on does to its conversation. None: the click was beside them, or on Snooze. */
 export function changeAt(target: Element): Op | null {
   const act = buttonAt(target);
   return act && OPS[act];

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { KEYS as CATALOG } from '../keys/catalog';
 import { entryOf, type KeyMode } from './keyTable';
+import { ONOFF_KEY } from '../app/onOff';
 import { MorePlace, SHEET, type MoreSource } from './more';
 
 function made(more: Partial<MoreSource> = {}): { place: MorePlace; did: string[]; says(): string } {
@@ -84,12 +85,18 @@ describe('the sheet of keys', () => {
   it('says what the sheet of the structure in use says, in its order, and only of keys that work here', () => {
     const words = CATALOG.map((k) => `${k.id ?? ''} ${k.keys.join(' ')} ${k.what}`);
     const mine = SHEET.map((r) => `${r.off ?? ''} ${r.keys.join(' ')} ${r.what}`);
-    expect(mine).toEqual(words.filter((w) => mine.includes(w)));
-    const NAMES: Record<string, string> = { '←': 'ArrowLeft', '→': 'ArrowRight', '↑': 'ArrowUp', '↓': 'ArrowDown' };
-    const works = (name: string, off?: string): boolean => (['list', 'panel'] as KeyMode[]).some((mode) => {
-      const e = entryOf(mode, NAMES[name] ?? name, false);
-      return !!e && e.off === off;
-    });
+    // Row by row the same card.
+    expect(mine).toEqual(words);
+    const NAMES: Record<string, string> = { '←': 'ArrowLeft', '→': 'ArrowRight', '↑': 'ArrowUp', '↓': 'ArrowDown', Space: ' ' };
+    const works = (name: string, off?: string): boolean => {
+      const key = name.replace('⇧', '');
+      // (The switch has a key of its own, whatever is on show: lib/app/onOff.test.ts.)
+      if (name === '⇧\\') return ONOFF_KEY === '|';
+      return (['list', 'panel', 'reading-split'] as KeyMode[]).some((mode) => {
+        const e = entryOf(mode, NAMES[key] ?? key, name !== key);
+        return !!e && e.off === off;
+      });
+    };
     for (const r of SHEET) for (const k of r.keys) expect(works(k, r.off), `${k}: ${r.what}`).toBe(true);
     // Whatever else can be turned off and works here is on it.
     const known = new Set(SHEET.map((r) => r.off));

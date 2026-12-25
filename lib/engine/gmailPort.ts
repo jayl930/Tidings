@@ -72,6 +72,7 @@ import type { Frame } from './copy';
 import { cleanHash, emailIn, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
 import { Draft } from './draft';
 import { DraftCaret } from './draftCaret';
+import { DraftMark } from './draftMark';
 import { Stays } from './stays';
 import type { Env } from './env';
 import { Gmails } from './act/gmails';
@@ -168,6 +169,7 @@ export class GmailPort implements Port {
   private draft: Draft;
   private stays: Stays;
   private caret: DraftCaret;
+  private mark: DraftMark;
   /** The email that is to be left once what is written under it is saved. */
   private waitsIn: ThreadId | null = null;
   /** Somewhere else the user wants Gmail to go, by no request, and the email it is up to then. */
@@ -311,6 +313,11 @@ export class GmailPort implements Port {
     this.draft = new Draft(env, this.settle, (ms) => this.answers.aside(ms));
     this.stays = new Stays(env, () => this.draft.writing, (id, view) => this.visits.named({ at: 'reader', id, view }), (to) => this.leaveFor(() => env.go(to)));
     this.caret = new DraftCaret(env);
+    this.mark = new DraftMark(env, (id) => this.inbox.row(id)?.el, () => {
+      // (The screen draws our row of it anew at the next look, which is this one or comes right after.)
+      this.looked = true;
+      this.settle();
+    });
     this.headStar = new HeadStar(env);
     this.inbox = new Inbox(loop, () => this.glance.want(), (id) => this.headStar.told(id));
     this.whole = new Whole(env, () => this.inbox.readAt, () => {
@@ -342,6 +349,7 @@ export class GmailPort implements Port {
     this.byHand.start();
     this.draft.start();
     this.caret.start();
+    this.mark.start();
     this.later();
   }
 
@@ -366,6 +374,7 @@ export class GmailPort implements Port {
     this.draft.stop();
     this.stays.stop();
     this.caret.stop();
+    this.mark.stop();
     this.job = null;
     this.out.length = 0;
     this.inbox.stop();
@@ -381,14 +390,17 @@ export class GmailPort implements Port {
 
   // ---- for the screen ----
 
-  /** Gmail's own row of a conversation as it was last read, for the screen's copy of it. */
+  /** Gmail's own row of a conversation as it was last read, for the screen's copy of it. (With the mark of a draft put right: draftMark.ts.) */
   row(id: ThreadId): HTMLElement | undefined {
-    return this.inbox.row(id)?.el;
+    const el = this.inbox.row(id)?.el;
+    return el && this.mark.fit(id, el);
   }
 
   /** A number that is another one whenever Gmail drew that row anew or made it say something else: a copy made before is old. 0: no such row. */
   rev(id: ThreadId): number {
-    return this.inbox.rev(id);
+    const rev = this.inbox.rev(id);
+    // (What is known of a draft in it is a number of its own, far from where the other counts.)
+    return rev && rev + this.mark.rev(id) * 2 ** 32;
   }
 
   /** The last message of a conversation, as Gmail's row of it says. Null: no such row. */
@@ -764,6 +776,7 @@ export class GmailPort implements Port {
     const was = this.behind.on;
     let w = this.where();
     this.draft.tend(this.view());
+    this.mark.tend(this.view());
     this.caret.tend();
     // (Where it stands after that is for the next look.)
     if (this.depart(this.view())) return void (this.again = true);

@@ -1,12 +1,13 @@
 /**
- * The caret stays where the user is typing while Gmail is somewhere behind
- * our list (away.ts). Gmail gives the browser's focus to what it opens, and
+ * The caret stays where the user is typing: while Gmail is somewhere behind
+ * our list (away.ts), and at all times where a row of its list that nobody
+ * sees would get it (hiddenRow.ts). Gmail gives the browser's focus to what it opens, and
  * does so with no regard to where it is: a letter typed in its search box,
  * in a message being written or in our own picker would then go nowhere, or
  * be one of Gmail's keys.
  *
- * So a focus that goes from a field someone types in into Gmail's views goes
- * straight back, in the same event, with whatever was selected there: no key
+ * So a focus that goes from a field someone types in into Gmail's views, or
+ * to such a row, goes straight back, in the same event, with whatever was selected there: no key
  * comes in between. Not where the user's own hand is behind it: a click, or
  * a key that takes the user out of a field (Tab, Enter, Esc). Such a move is
  * made in the very step that the click or the key is, so that is what tells
@@ -40,8 +41,12 @@ const isField = (el: HTMLElement | null): boolean => !!el && (el.matches('input,
 /** The keys that take the user out of a field. */
 const LEAVES = new Set(['Tab', 'Enter', 'Escape']);
 
-/** From now on, until the call it returns. `own`: what Gmail has opened meanwhile is the user's by now, and gets the focus. */
-export function holdCaret(env: Env): (own?: boolean) => void {
+/**
+ * From now on, until the call it returns. `own`: what Gmail has opened
+ * meanwhile is the user's by now, and gets the focus. `shut`: where the
+ * caret does not go (left out: Gmail's views, all of them).
+ */
+export function holdCaret(env: Env, shut: (to: Node | null) => boolean = (to) => !!gmailColumn(env.doc)?.contains(to)): (own?: boolean) => void {
   const { doc } = env;
   const win = doc.defaultView;
   if (!win) return () => {};
@@ -64,14 +69,14 @@ export function holdCaret(env: Env): (own?: boolean) => void {
     env.after(0, () => (byHand = false));
   };
   /** A focus that goes there goes straight back. */
-  const goesBack = (to: EventTarget | null): boolean => !byHand && isField(at) && at!.isConnected && !!gmailColumn(doc)?.contains(to as Node | null);
+  const goesBack = (to: EventTarget | null): boolean => !byHand && isField(at) && at!.isConnected && shut(to as Node | null);
   const hush = (e: Event): void => {
     if (putting && unheard) e.stopImmediatePropagation();
   };
   const into = (e: Event): void => {
     if (putting) return hush(e);
     if (isLent()) return;
-    if (!byHand && gmailColumn(doc)?.contains(e.target as Node)) given = keepFocus(doc);
+    if (!byHand && shut(e.target as Node)) given = keepFocus(doc);
     if (goesBack(e.target)) {
       putting = true;
       back();

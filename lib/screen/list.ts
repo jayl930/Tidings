@@ -45,6 +45,7 @@ import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchR
 import { CardLayer } from '../engine/cards';
 import { CursorGlide } from '../engine/cursorGlide';
 import type { Env } from '../engine/env';
+import { snoozeAt } from '../engine/dom';
 import { FOLD } from '../engine/glide';
 import { ListScroll } from '../engine/listScroll';
 import { hideChip, keepChips } from '../engine/look';
@@ -68,6 +69,9 @@ export interface RowSource {
 /** The attribute that names the conversation of a row of ours. */
 export const ROW = 'data-tidings-row';
 
+/** The mouse went so far with its button down, px: that is a drag. */
+const DRAG = 5;
+
 interface Entry {
   el: HTMLElement;
   /** The number Gmail's row had when it was copied. */
@@ -83,6 +87,8 @@ export class List {
   private cursor: ThreadId | null = null;
   /** The row the mouse is on. */
   private under: ThreadId | null = null;
+  /** The row whose box was clicked last. */
+  private boxed: ThreadId | null = null;
   private unhook: (() => void) | null = null;
   /** The rows our list was last drawn with, in which cards, of which bundle, and in which shape. */
   private ids: ThreadId[] = [];
@@ -102,6 +108,8 @@ export class List {
   private known = false;
   /** Everything that moved in our list has come to rest. */
   onRest: (() => void) | null = null;
+  /** The Snooze button of a row was clicked: `at`. */
+  onSnooze: ((id: ThreadId, at: HTMLElement) => void) | null = null;
   /** The keys are taking the cursor to another row right now (see `step`), and it is shown gliding there. */
   private stepping: { glides: boolean } | null = null;
   private scroll: ListScroll | null = null;
@@ -140,24 +148,35 @@ export class List {
     this.frame = frame;
     this.body = body;
     const rowAt = (e: Event): ThreadId | null => (e.target as Element | null)?.closest?.(`[${ROW}]`)?.getAttribute(ROW) ?? null;
-    const onClick = (e: Event) => {
+    // Where the button of the mouse went down. A drag over a row ends in a click too, and asks for no email.
+    let down: { x: number; y: number } | null = null;
+    const onDown = (e: Event) => void (down = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
+    const onClick = (e: MouseEvent) => {
       const at = e.target as Element;
+      const dragged = !!down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > DRAG;
+      down = null;
       const id = rowAt(e);
       if (id === null) return;
       const seen = this.motion.rows.get(id)?.acts.find((a) => a.what === 'seen');
       if (seen && !shown(seen, this.clock.now())) return;
       const part = partOf(at);
-      if (part === 'tick') this.core.pick(id);
+      if (part === 'tick') this.tick(id, e.shiftKey);
       else if (part === 'star') this.change(id, { type: 'star', on: !this.core.facts(id)?.starred });
-      else if (part === 'action') this.change(id, changeAt(at));
-      else this.core.open(id);
+      else if (part === 'action') {
+        const snooze = snoozeAt(at);
+        if (snooze) this.onSnooze?.(id, snooze);
+        else this.change(id, changeAt(at));
+      }
+      else if (!dragged) this.core.open(id);
     };
     const onOver = (e: Event) => this.point(rowAt(e));
     const onLeave = () => this.point(null);
+    body.addEventListener('mousedown', onDown);
     body.addEventListener('click', onClick);
     body.addEventListener('mouseover', onOver);
     body.addEventListener('mouseleave', onLeave);
     this.unhook = () => {
+      body.removeEventListener('mousedown', onDown);
       body.removeEventListener('click', onClick);
       body.removeEventListener('mouseover', onOver);
       body.removeEventListener('mouseleave', onLeave);
@@ -174,6 +193,19 @@ export class List {
     if (!op || !this.frame || this.turns.unseen) return;
     if (this.core.view.zone !== 'list') this.core.zone('list');
     this.core.actOn([id], op, isSplit(this.frame.root) ? 'next' : 'list');
+  }
+
+  /** The box of a row was clicked. With Shift all rows from the one clicked before it on become what this one becomes, as in Gmail. */
+  private tick(id: ThreadId, all: boolean): void {
+    const rows = this.core.rows();
+    const { picked } = this.core.view;
+    const from = all && this.boxed !== null ? rows.indexOf(this.boxed) : -1;
+    const to = rows.indexOf(id);
+    this.boxed = id;
+    if (from < 0 || to < 0) return this.core.pick(id);
+    const those = new Set(rows.slice(Math.min(from, to), Math.max(from, to) + 1));
+    const on = !picked.includes(id);
+    this.core.pickOnly(rows.filter((x) => (those.has(x) ? on : picked.includes(x))));
   }
 
   /** The mouse is on this row of ours, or on none. */
