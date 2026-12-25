@@ -86,8 +86,16 @@ describe('fitOrder', () => {
     expect(fit('abcd', 'Xa')).toBe('Xabcd');
     expect(fit('abcd', 'bXY')).toBe('abXYcd');
     expect(fit('ab', 'XY')).toBe('abXY');
-    // Mail in the inbox that was not read yet is new too.
-    expect(fit('abd', 'ac')).toBe('acbd');
+  });
+
+  it('puts mail of the inbox that was not read yet below what is known of the inbox, for that is its first page', () => {
+    expect(fit('abd', 'ae')).toBe('abde');
+    expect(fit('abd', 'aefg')).toBe('abdefg');
+    expect(fit('abd', 'aXef')).toBe('aXbdef');
+    expect(fit('abdXY', 'ae')).toBe('abdeXY');
+    // Where one follows that is known, it is known better.
+    expect(fit('abd', 'acd')).toBe('abcd');
+    expect(fit('abd', 'nae')).toBe('nabde');
   });
 
   it('leaves mail that left the inbox at its old place while that agrees with the search, and moves it when it does not', () => {
