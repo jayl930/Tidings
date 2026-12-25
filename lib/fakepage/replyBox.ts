@@ -93,6 +93,8 @@ export class ReplyBoxes {
   online = true;
   /** How long a save takes. */
   savingMs = SAVING_MS;
+  /** Escape leaves the browser's focus on the box itself. (Not looked up on real Gmail: it took more than one there.) */
+  lingers = false;
   /** Gmail takes the files that are put to a box, and saves the reply with them. */
   takesFiles = true;
   /** The caret goes into a saved draft this long after its email is up. */
@@ -224,6 +226,7 @@ export class ReplyBoxes {
     const { id, view } = this.up!;
     const el = doc.createElement('div');
     el.className = 'M9';
+    el.tabIndex = -1;
     el.innerHTML =
       '<div class="fake-reply-body"><input class="agP" aria-label="To recipients"><div role="textbox" contenteditable="true" class="Pv5YRd TIYGAd UNQklc"></div><div role="textbox" contenteditable="true" g_editable="true" aria-label="Message Body" class="Am Al editable"></div>' +
       '<div role="button" class="ajR" tabindex="0" aria-label="Show trimmed content"></div><div class="oh J-Z-I" role="button" tabindex="1" aria-label="Discard draft"></div></div>';
@@ -233,7 +236,9 @@ export class ReplyBoxes {
     el.addEventListener('input', () => !this.own && this.wrote(box));
     el.addEventListener('drop', (e) => this.takesFiles && !!(e as DragEvent).dataTransfer?.files.length && this.wrote(box));
     editor.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') editor.blur();
+      if (e.key !== 'Escape') return;
+      editor.blur();
+      if (this.lingers) el.focus();
     });
     const heard: string[] = [];
     for (const type of ['mousedown', 'mouseup', 'click']) {

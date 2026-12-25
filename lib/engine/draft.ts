@@ -23,6 +23,13 @@
  * - Gmail tells of input by itself as a box opens, and writes the forwarded
  *   email into it. So what counts as typed is input right after a key, a
  *   paste or the like in the box. And Gmail draws a box anew now and then.
+ * - Escape in a box takes the caret out of it, and no more: the box stays.
+ *   Of a new one with nothing of the user's in it nothing is seen to happen
+ *   by that, and the email closes with a later Escape. So here it takes that
+ *   box away, by the same button, and the next one closes the email. Any
+ *   other box stays, and the caret is out of all of it by then: also where
+ *   Gmail leaves the focus on some part of the box, which would have the
+ *   next Escape as well.
  * - A file that is put to a reply counts as typed, but not for good: whether
  *   Gmail takes it is not known here, and nothing is saved for one it does
  *   not take.
@@ -38,7 +45,8 @@
  */
 import { emailIn } from './dom';
 import type { Env } from './env';
-import { isOurs, letterOf, pick } from './press';
+import { popupUp } from './popups';
+import { focused, isOurs, letterOf, pick } from './press';
 
 /** Yes, not yet (ask again at the next look), or no: whoever asked gives up. */
 export type May = 'yes' | 'soon' | 'no';
@@ -235,20 +243,24 @@ export class Draft {
     this.typedOn = false;
     if (this.fresh && why !== 'undo') {
       this.fresh = false;
-      const box = boxesIn(view!)[0]!;
-      const button = hasWords(box.querySelector(EDITOR)!) ? null : box.querySelector(DISCARD);
-      if (button) {
-        const told = !isBlank(textOf(box));
-        this.dropped = { box, at: now, told };
-        pick(button);
-        if (told) this.said(SAID_MS);
-      }
+      this.drop(boxesIn(view!)[0]!);
     }
     // (A change gets a notice of Gmail's with an Undo in it. One that is about the box must not be taken for that: it
     // is up before Gmail is told of the change.)
     if (this.dropped && now - this.dropped.at < (this.dropped.box.isConnected ? GONE_MS : why === 'change' && this.dropped.told ? SAID_MS : 0)) return 'soon';
     this.dropped = null;
     return 'yes';
+  }
+
+  /** This new box is taken away, by its own Discard button. False: there is something of the user's in it. */
+  private drop(box: HTMLElement): boolean {
+    const button = hasWords(box.querySelector(EDITOR)!) ? null : box.querySelector(DISCARD);
+    if (!button) return false;
+    const told = !isBlank(textOf(box));
+    this.dropped = { box, at: this.env.now(), told };
+    pick(button);
+    if (told) this.said(SAID_MS);
+    return true;
   }
 
   private forget(): void {
@@ -328,8 +340,25 @@ export class Draft {
     const box = boxOf(e.target);
     // (A key on one of the buttons of the box: something may come of it that is not in the text.)
     if (box && !(e.target as Element).closest(EDITOR)) this.fresh = false;
+    if (box && e.key === 'Escape' && !(e.ctrlKey || e.metaKey || e.altKey || e.isComposing)) return this.escaped(e, box);
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !/^[raf]$/.test(letterOf(e))) return;
     if (!(e.target as Element | null)?.closest?.(`input, textarea, select, ${EDITOR}`)) this.asks();
+  }
+
+  /** Escape in a box. (What of Gmail's is open over the page, its suggestions for a name say, closes by it first.) */
+  private escaped(e: KeyboardEvent, box: HTMLElement): void {
+    const { doc } = this.env;
+    if (popupUp(doc)) return;
+    const mine = this.dropped?.box === box || (this.fresh && !this.unsaved.length && boxesIn(this.view!).includes(box) && this.drop(box));
+    if (mine) {
+      this.fresh = false;
+      e.preventDefault();
+      return e.stopImmediatePropagation();
+    }
+    this.env.after(0, () => {
+      const has = focused(doc);
+      if (boxOf(has) === box) has!.blur();
+    });
   }
 
   private clicked(e: Event): void {

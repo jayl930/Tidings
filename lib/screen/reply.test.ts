@@ -94,6 +94,11 @@ function out(w: AppWorld): void {
   expect(key(w, 'Escape')).toBe(true);
   expect(doc(w).activeElement).toBe(doc(w).body);
 }
+/** The caret is taken out of the box by a click beside it: the box stays, also with nothing in it. */
+function beside(w: AppWorld): void {
+  mouse(w, doc(w).querySelector('h2.hP')!);
+  (doc(w).activeElement as HTMLElement).blur();
+}
 const rowOf = (w: AppWorld, n: number): HTMLElement => doc(w).getElementById(HOST_ID)!.querySelector<HTMLElement>(`[${ROW}="${t(n)}"]`)!;
 const panel = (w: AppWorld): ShadowRoot => doc(w).getElementById(PANEL_ID)!.shadowRoot!;
 const entry = (w: AppWorld, key: string): HTMLElement => panel(w).querySelector<HTMLElement>(`.bun[data-key="${key}"]`)!;
@@ -434,7 +439,7 @@ describe('a box that was just opened, with nothing typed in it', () => {
       open(w, 4);
       reply(w, '', by);
       if (by === 'f') expect(box(w).text).toContain('Forwarded');
-      out(w);
+      beside(w);
       key(w, k);
       expect(at(w)).toBe('our list, 4');
       w.sched.advance(3000);
@@ -448,7 +453,7 @@ describe('a box that was just opened, with nothing typed in it', () => {
       open(w, 4);
       mouse(w, doc(w).querySelector('.ams')!);
       w.sched.advance(300);
-      out(w);
+      beside(w);
       key(w, k);
       w.sched.advance(6000);
       expect([at(w), box(w).blank, box(w).lost, box(w).discarded.length]).toEqual([then, 0, [], 1]);
@@ -459,7 +464,7 @@ describe('a box that was just opened, with nothing typed in it', () => {
     const w = up({ split: true });
     open(w, 4);
     reply(w, '');
-    out(w);
+    beside(w);
     key(w, 'e');
     w.sched.advance(120);
     expect([did(w), box(w).discarded.length]).toEqual([['archive 4'], 1]);
@@ -476,7 +481,7 @@ describe('a box that was just opened, with nothing typed in it', () => {
     open(w, 4);
     // (One with nothing in it at all goes without a word: a forward has the email in it.)
     reply(w, '', 'f');
-    out(w);
+    beside(w);
     key(w, 'e');
     w.sched.advance(1500);
     expect([did(w), box(w).discarded.length]).toEqual([['archive 4'], 1]);
@@ -488,6 +493,47 @@ describe('a box that was just opened, with nothing typed in it', () => {
     expect([did(w), w.gmail.box.get(t(4))!.inbox]).toEqual([['archive 4', 'inbox 4'], true]);
   });
 
+  it('Escape in it takes it away, where one can see it, and the next Escape closes the email', () => {
+    for (const split of [false, true])
+      for (const by of ['r', 'f']) {
+        const w = up({ split });
+        open(w, 4);
+        reply(w, '', by);
+        expect(key(w, 'Escape')).toBe(false);
+        w.sched.advance(40);
+        expect([box(w).text, box(w).discarded, at(w), doc(w).activeElement === doc(w).body]).toEqual([null, [{ id: t(4), text: '' }], 'the email, 4', true]);
+        w.sched.advance(2000);
+        expect(at(w)).toBe('the email, 4');
+        key(w, 'Escape');
+        w.sched.advance(3000);
+        expect([at(w), box(w).blank, box(w).discarded.length]).toEqual(['our list, none', 0, 1]);
+      }
+  });
+
+  it('two in a row, or one that is held down: the box goes once, and the email with a press after it', () => {
+    const w = up();
+    open(w, 4);
+    reply(w, '');
+    key(w, 'Escape');
+    key(w, 'Escape');
+    w.sched.advance(2000);
+    expect([box(w).text, box(w).discarded.length, at(w), box(w).blank]).toEqual([null, 1, 'the email, 4', 0]);
+    key(w, 'Escape');
+    w.sched.advance(3000);
+    expect(at(w)).toBe('our list, none');
+  });
+
+  it("Escape in it is for a menu of Gmail's that is open first, and for the box with the next", () => {
+    const w = up();
+    open(w, 4);
+    reply(w, '');
+    doc(w).body.insertAdjacentHTML('beforeend', '<div role="listbox" id="names">x</div>');
+    doc(w).getElementById('names')!.getBoundingClientRect = () => ({ width: 100, height: 100, left: 0, right: 100, top: 0, bottom: 100 }) as DOMRect;
+    expect(key(w, 'Escape')).toBe(true);
+    w.sched.advance(500);
+    expect(box(w).text).toBe('');
+  });
+
   it('stays while the user does something else: z', () => {
     const w = up({ split: true });
     open(w, 4);
@@ -495,7 +541,7 @@ describe('a box that was just opened, with nothing typed in it', () => {
     w.sched.advance(5000);
     expect(at(w)).toBe('the email, 3');
     reply(w, '');
-    out(w);
+    beside(w);
     key(w, 'z');
     w.sched.advance(1000);
     expect([did(w), at(w), box(w).text, box(w).discarded]).toEqual([['archive 4', 'inbox 4'], 'the email, 3', '', []]);
@@ -817,5 +863,23 @@ describe('a new message in a window at the corner', () => {
     expect([at(w), box(w).editor?.isConnected]).toEqual(['the email, 4', true]);
     type(w, '!');
     expect([editor.textContent, box(w).text]).toEqual(['jk!', 'Draft']);
+  });
+});
+
+describe('Escape in a box with something in it', () => {
+  it('takes the caret out of all of it, whatever part of it Gmail leaves the focus on, and the next one closes the email', () => {
+    for (const lingers of [false, true]) {
+      const w = up();
+      box(w).lingers = lingers;
+      open(w, 4);
+      reply(w, 'words');
+      w.sched.advance(5000);
+      expect(key(w, 'Escape')).toBe(true);
+      w.sched.advance(10);
+      expect([doc(w).activeElement === doc(w).body, box(w).text, at(w)]).toEqual([true, 'words', 'the email, 4']);
+      key(w, 'Escape');
+      w.sched.advance(3000);
+      expect([at(w), saved(w, 4)]).toEqual(['our list, none', 'words']);
+    }
   });
 });
