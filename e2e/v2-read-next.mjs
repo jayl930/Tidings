@@ -4,32 +4,42 @@
 //   in, and the cursor glides to its new row, each at the place and as strong as in the structure in use at every
 //   moment (its numbers: lib/gmail-dom/readMotion.ts). The motions are read at the same moments however fast the
 //   machine is: each is halted in the frame it begins in, looked at moment by moment, and let go on.
+// - Half way, the colour of the cursor is painted there and nowhere else, behind the rows, on one line and in cards.
 // - The next email stands, once it is in, where it stands when it is opened from the list.
 // - A run of quick steps, and a key held down: an email is on show in every frame that was painted, in its place and in
 //   full. Only the first one of the run and the last come up, and what was passed by is unread in Gmail.
 // - Our list scrolls after the cursor: a row out of sight comes to the middle in a glide, and the wheel stops it.
 // - Space and Shift+Space page the email, the arrows scroll one that is up alone, the next one starts at its top.
 // - Nothing of it moves for a user who asked for less motion.
-// node e2e/v2-read-next.mjs <extension dir>
+// node e2e/v2-read-next.mjs <extension dir> <the old stand-in page> <out dir>
 import { decodePng, record } from './lib/frames.mjs';
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+import { keeper } from './lib/pictures.mjs';
+import { ACCOUNT, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
 
+/** A picture of a step that is not as it should be is kept in the folder the script is given. */
+const save = keeper(process.argv[4] ?? '.');
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
 const N = 40;
 const MAILS = Array.from({ length: N }, (_, i) => mail(N - i, { subject: i % 2 ? 'Short' : 'A subject with enough words in it that it goes on for more than one line in any window we look at here' }));
 /** The text of an email has a colour of its own, to be found in the pictures. */
 const TEXT = [250, 120, 0];
+/** And so has the cursor of our list. */
+const CURSOR = [0, 200, 90];
 const press = (key) => page.keyboard.press(key);
 const rest = (ms = 700) => page.waitForTimeout(ms);
-async function open(split) {
+/** The inbox, or with `cards` ([name, the numbers of its conversations]...) Home: each card is a section for the label of its name. */
+async function open(split, cards = null) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await switchTab(page, '1');
-  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split }, `div.a3s { background: rgb(${TEXT}); }`));
+  if (cards) await b.keep('settings:' + ACCOUNT, { home: cards.map(([name]) => ({ id: name, name, query: `label:${name.toLowerCase()} in:inbox` })) });
+  const mails = cards ? cards.flatMap(([name, ns]) => ns.map((n) => mail(n, { labels: [name] }))) : MAILS;
+  b.serve(await fakeGmail({ mails, quirks: { bySelf: 0 }, split }, `div.a3s { background: rgb(${TEXT}); } #tidings-list * { --tidings-row-cursor: rgb(${CURSOR}) !important; } #tidings-list tr.btb { outline: none !important; }`));
   await page.goto(GMAIL + '#inbox');
-  await toInbox(page);
-  await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, N);
+  if (cards) await until(page, (n) => document.querySelectorAll('.tidings-card').length === n, cards.length);
+  else await toInbox(page);
+  await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, mails.length);
   await rest();
 }
 /** The email `n` is up in Gmail's reader, and nothing moves any more. */
@@ -291,6 +301,54 @@ check('up alone, the other arrow scrolls it back', (await scrolled())[0], 3 * 96
 await press('j');
 await upNow(N - 1);
 check('up alone, j goes to the next email, which starts at its top, and nothing moves', [(await scrolled())[0], await met()], [0, []]);
+
+// ---- the cursor on its way, as it is painted ----
+/** A step, and the cursor held where it is 25ms later: whether a picture has its colour there, all of it, and nowhere else in our list. */
+const onItsWay = async (key) => {
+  await page.evaluate(() => {
+    window.__held = null;
+    const look = () => {
+      const run = document.querySelector('.tidings-cursor-layer > div')?.getAnimations()[0];
+      if (!run) return requestAnimationFrame(look);
+      run.pause();
+      run.currentTime = 25;
+      window.__held = run;
+    };
+    look();
+  });
+  const rows = () => page.evaluate(() => { const r = document.querySelector('#tidings-list .btb').getBoundingClientRect(); return [r.top, r.bottom]; });
+  const was = await rows();
+  await press(key);
+  await until(page, () => !!window.__held);
+  await rest();
+  const is = await rows();
+  const png = decodePng(await page.screenshot());
+  const at = await page.evaluate(() => { const [r, s] = [window.__held.effect.target, document.querySelector('#tidings-list .tf')].map((el) => el.getBoundingClientRect()); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, from: s.top, to: s.bottom }; });
+  await page.evaluate(() => window.__held.play());
+  await rest();
+  // (Letters stand in front of it, a long subject over most of its width, and its corners are round. A line of the picture has it where a tenth of the row's width does: beside it there is none of that colour at all.)
+  const [from, to] = [Math.ceil(at.left) + 14, Math.floor(at.right) - 14];
+  const has = (y) => {
+    let n = 0;
+    for (let x = from; x < to; x++) if (CURSOR.every((v, k) => Math.abs(png.data[(y * png.width + x) * png.channels + k] - v) <= 3)) n++;
+    return n > (to - from) / 10;
+  };
+  const seen = [];
+  for (let y = Math.ceil(at.from); y < at.to; y++) if (has(y)) seen.push(y);
+  const whole = seen.length === seen.at(-1) - seen[0] + 1 && Math.abs(seen[0] - at.top) <= 1.5 && Math.abs(at.bottom - 1 - seen.at(-1)) <= 1.5;
+  const between = Math.min(was[0], is[0]) + 5 < at.top && at.bottom < Math.max(was[1], is[1]) - 5;
+  if (whole && between) return 'there, whole, and nowhere else';
+  save(`v2-read-next cursor ${key}`, png);
+  return { seen: [seen[0], seen.at(-1), seen.length], at, was, is };
+};
+await open(true);
+await press('Enter');
+await upNow(N);
+for (const key of ['ArrowDown', 'k']) check(`${key}, the cursor on its way`, await onItsWay(key), 'there, whole, and nowhere else');
+await open(true, [['First', [6, 5]], ['Second', [4, 3, 2, 1]]]);
+await press('Enter');
+await upNow(6);
+for (const key of ['ArrowDown', 'j', 'ArrowUp']) check(`in cards, ${key}, the cursor on its way`, await onItsWay(key), 'there, whole, and nowhere else');
 
 // ---- less motion ----
 await page.emulateMedia({ reducedMotion: 'reduce' });
