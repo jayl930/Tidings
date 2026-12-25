@@ -171,12 +171,15 @@ describe('that search while Home has nothing to show', () => {
   });
 
   it('is not made again and again while the inbox cannot be read either: once after a read of it', () => {
-    const w = start({ habits: { refused: 1, cutRead: 1 }, page: 2 });
+    const w = start({ habits: { cutRead: 1 } });
+    // (Gmail is on another view: neither can be made, and both are answered with nothing.)
+    const hear = w.runner.handle.bind(w.runner);
+    w.runner.handle = (ev) => hear(ev.type === 'rows' ? { ...ev, rows: [], complete: false } : ev);
     w.runner.hold(false);
-    w.sched.drain();
+    w.sched.advance(60_000);
     const went = asked(w);
     expect(went.slice(0, 3)).toEqual(['the search', 'the inbox', 'the search']);
-    expect([went.filter((x, i) => x === 'the search' && went[i - 1] === x), w.core.waiting, w.runner.idle()]).toEqual([[], false, true]);
+    expect([went.length > 3, went.filter((x, i) => x === 'the search' && went[i - 1] === x), w.core.waiting]).toEqual([true, [], true]);
   });
 
   it('cut short for an email it goes first again, and nothing the user does waits for what is not known yet', () => {
