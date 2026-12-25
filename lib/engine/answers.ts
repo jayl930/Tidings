@@ -152,6 +152,14 @@ export class Answers {
   private open: Either | null = null;
   /** What Gmail was told about each conversation since a row last said how it is: the last change to where it is, to each of its labels, ... */
   private last = new Map<ThreadId, Map<string, Told>>();
+  /**
+   * Mail that Gmail was told to archive since its row was last drawn, or that
+   * the user sent out of the inbox in another way. Its row can leave after the
+   * notice for that has come (0.05-0.3s after the press, the notice 0.13-0.4s),
+   * with the next change to it told by then: that it leaves is no sign that
+   * the mail was deleted.
+   */
+  private archived = new Set<ThreadId>();
   /** Gmail is leaving its reader by itself, because of what it was told about the email in it. */
   private parting: { id: ThreadId; told: Told; late: boolean; led: boolean; stop(): void } | null = null;
   /** How many changes the user made with Gmail itself. */
@@ -221,6 +229,7 @@ export class Answers {
     for (const id of t.ids) {
       if (!this.last.has(id)) this.last.set(id, new Map());
       this.last.get(id)!.set(aspect(op), t);
+      if (shows.gone && op.type !== 'trash') this.archived.add(id);
     }
     // Gmail's Undo is for the last thing it was told: the offer that was known is no longer one to press.
     this.gone();
@@ -372,11 +381,13 @@ export class Answers {
    */
   witness({ news, gone }: Drawn): void {
     for (const r of news) this.last.delete(r.id);
+    for (const r of news) this.archived.delete(r.id);
     for (const t of this.told) {
       if (t.said) continue;
       for (const r of news) if (t.ids.includes(r.id) && verdict(t.op, r.facts) === true) t.seen.add(r.id);
-      // Taken out of the inbox: that shows a change that takes it out of there (archive, delete), and no other.
-      if (t.shows.gone) for (const id of gone) if (t.ids.includes(id)) t.seen.add(id);
+      // Taken out of the inbox: that shows a change that takes it out of there (archive, delete), and no other. Archived
+      // it is then, whichever it was. Deleted only where Gmail was not told to archive it before.
+      if (t.shows.gone) for (const id of gone) if (t.ids.includes(id) && !(t.op.type === 'trash' && this.archived.has(id))) t.seen.add(id);
     }
   }
 

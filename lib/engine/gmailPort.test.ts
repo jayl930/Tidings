@@ -2327,6 +2327,63 @@ describe('a delete', () => {
     }
   });
 
+  it('of mail archived just before, which Gmail does not take: its row leaves for the archive, and that is no answer to the delete', () => {
+    let stood = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const at = `seed ${seed}`;
+      const b = ready({ seed });
+      // (The notice is there before the row has left: seen live 0.13s after the press, and the row up to 0.3s.)
+      b.gmail.noticeMs = [1, 2];
+      b.gmail.cmd = 7;
+      b.engine.act(7, { type: 'archive' }, [t(3)], 9);
+      b.until(() => b.said.some((ev) => ev.type === 'acked'), 40);
+      if (!b.gmail.rowEl(t(3))) {
+        b.end();
+        continue;
+      }
+      stood++;
+      b.gmail.quirks = { ...b.gmail.quirks, dropped: 1 };
+      act(b, 8, 3);
+      b.sched.advance(HEARD_MS + 10);
+      const said = b.more();
+      expect(said.filter((x) => /^(told|gone|acked|silent)/.test(x)), at).toEqual(['told 7', 'acked 7 with Undo', 'told 8', 'gone: 3', 'silent 8']);
+      expect(inTrash(b), at).toBe('');
+      b.end();
+    }
+    expect(stood).toBeGreaterThan(6);
+  });
+
+  it('of mail that was archived and brought back since: that its row leaves says it again', () => {
+    const b = ready({ seed: 1 });
+    b.gmail.cmd = 7;
+    b.engine.act(7, { type: 'archive' }, [t(3)], 9);
+    b.sched.advance(2500);
+    b.gmail.cmd = 8;
+    b.engine.undo(8, 7);
+    b.sched.drain();
+    expect(b.more()).toContain('news: 3');
+    act(b, 9, 3);
+    b.hears('gone: 3');
+    expect([b.more().slice(-2), undoLink(b.gmail)]).toEqual([['gone: 3', 'acked 9'], null]);
+    b.end();
+  });
+
+  it('and with the core in it such mail is deleted in the end, and not called deleted before', () => {
+    const w = full(box(3));
+    w.gmail.noticeMs = [1, 2];
+    w.core.act({ type: 'archive' });
+    w.sched.advance(10);
+    expect(w.gmail.rowEl(t(3))).toBeTruthy();
+    w.gmail.quirks = { ...w.gmail.quirks, dropped: 1 };
+    const c = w.core.actOn([t(3)], TRASH)!;
+    w.sched.advance(HEARD_MS + 10);
+    expect([c.state, w.gmail.box.get(t(3))!.trash]).not.toEqual(['done', false]);
+    w.gmail.quirks = { ...w.gmail.quirks, dropped: 0 };
+    w.sched.drain();
+    expect([c.state, c.tries, w.gmail.box.get(t(3))!.trash]).toEqual(['done', 2, true]);
+    w.dispose();
+  });
+
   it('with the core in it: one Gmail did not take is found out by reading the inbox, and made on the second try', () => {
     const w = full(box(3), { quirks: { dropped: 1 } });
     const c = w.core.act(TRASH)!;
