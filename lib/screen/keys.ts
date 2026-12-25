@@ -6,7 +6,10 @@
  * What each key does, where and why, is the table's to say (keyTable.ts).
  * Here is what holds for every key alike:
  * - Gmail's own views, a text being typed, a menu or a dialog that is
- *   open, a key held with Ctrl, Alt or the command key: not ours.
+ *   open, a key held with Ctrl, Alt or the command key: not ours. (What of
+ *   Gmail's has the keys to itself: lib/engine/popups.ts.)
+ * - A letter right after a plain g is Gmail's "go to", and never one of ours
+ *   (goTo.ts).
  * - A key is known by the letter on it, whichever language is being typed.
  * - A key held down goes down again and again. What does its work once is
  *   not done again, and the key stays whose it was when it went down.
@@ -23,8 +26,10 @@
  *   get what is left of it.
  */
 import { HOST_ID, PANEL_ID } from '../engine/column';
+import { popupUp, typing } from '../engine/popups';
 import { isOurs } from '../engine/press';
-import { entryOf, stops, type Hands, type KeyEntry, type KeyMode } from './keyTable';
+import { GoTo } from './goTo';
+import { entryOf, escapes, goesFrom, goesOn, stops, type Hands, type KeyEntry, type KeyMode } from './keyTable';
 
 export type { Hands, KeyMode } from './keyTable';
 
@@ -34,16 +39,6 @@ function keyOf(e: KeyboardEvent): string {
   if (/[a-z]/i.test(e.key)) return e.key.toLowerCase();
   const letter = /^Key([A-Z])$/.exec(e.code);
   return letter && !/[!-~]/.test(e.key) ? letter[1]!.toLowerCase() : e.key;
-}
-
-/** Something is being typed, or a menu or a dialog of Gmail's has the keys. */
-function elsewhere(doc: Document, e: KeyboardEvent): boolean {
-  for (const el of [e.target, doc.activeElement]) {
-    const at = el as Element | null;
-    if (!at?.closest) continue;
-    if (at.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"], [role="textbox"]')) return true;
-  }
-  return false;
 }
 
 /**
@@ -80,6 +75,9 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
   };
   /** Whether each entry had something to do when its key last went down. */
   const did = new Map<KeyEntry, boolean>();
+  const goTo = new GoTo();
+  /** The key that came right after a g, while it is held down, and whether it was kept from Gmail. */
+  let second: { code: string; ours: boolean } | null = null;
 
   /**
    * What a key does here. True: it is ours, and Gmail does not get it.
@@ -98,12 +96,23 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
   const down = (e: KeyboardEvent) => {
     if (isOurs(e)) return;
     const m = mode();
-    if (m === 'off' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || elsewhere(doc, e)) return;
+    const key = keyOf(e);
+    const plain = !(e.ctrlKey || e.metaKey || e.altKey || e.isComposing || typing(doc, e));
+    if (e.repeat && second?.code === e.code) return second.ours ? take(e, false) : undefined;
+    second = null;
+    const after = goTo.next(key, e.shiftKey, plain, e.timeStamp);
+    if (m === 'off' || !plain) return;
+    // (Whatever of Gmail's is open over the email closes by it, and the email stays.)
+    if (key === 'Escape' && escapes(m) && popupUp(doc)) return;
     const button = buttonOf(m, e);
     if (button && (e.key === 'Enter' || e.key === ' ')) return take(e, true);
     let ours = true;
     try {
-      ours = act(m, keyOf(e), e.shiftKey, e.repeat);
+      if (after && goesFrom(m)) {
+        ours = !goesOn(m, after, key);
+        second = { code: e.code, ours };
+        if (after === 'inbox') hands.inbox();
+      } else ours = act(m, key, e.shiftKey, e.repeat);
     } finally {
       // (Also when something of ours failed over it: on its own Gmail would do with it whatever it does to the row we do not show.)
       if (ours) {

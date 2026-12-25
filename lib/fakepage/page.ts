@@ -159,6 +159,7 @@ import type { Env } from '../engine/env';
 import type { Truth } from '../sim/truth';
 import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
 import { MoveMenu } from './moveMenu';
+import { OwnLists } from './ownLists';
 import { finds, plainWords, searchWords } from './search';
 import { SearchBox } from './searchBox';
 import type { Tab } from './tab';
@@ -377,6 +378,10 @@ export class FakePage implements Truth {
   strangeHeads = false;
   /** The numbers of the events of the key that is being pressed. */
   private strokes = '';
+  /** Gmail's lists beside the inbox, and the keys it has for them. */
+  readonly own: OwnLists;
+  /** The list the email in the reader was opened from, when it is one of those: Back leads there. */
+  private from: string | null = null;
 
   private views: HTMLElement;
   private notice: HTMLElement;
@@ -522,6 +527,7 @@ export class FakePage implements Truth {
       if (all.includes(star)) this.headStar(all.indexOf(star), true);
       else this.outOfSight.push('a star in the reader');
     });
+    this.own = this.ownLists();
     const menus = this.menuPage();
     this.listMenu = new LabelMenu(menus, () => this.tickedRows());
     this.readerMenu = new LabelMenu(menus, () => {
@@ -614,6 +620,7 @@ export class FakePage implements Truth {
   /** The user leaves the reader with Gmail's own Back button, or the browser's where that leads to the list. */
   back(): void {
     if (this.shown !== 'reader') return;
+    if (this.from !== null) return this.go(this.from, true, false);
     const below = this.tab.below();
     if (below !== null && cleanHash(below) === 'inbox' && this.rand() < 0.5) this.browserBack();
     else this.go('inbox', true, false);
@@ -856,6 +863,14 @@ export class FakePage implements Truth {
         this.listBeside();
       });
     }
+    const one = OwnLists.email(h);
+    const there = one && [...this.box.keys()].find((t) => gmailLongId(t) === one.id);
+    if (there) {
+      return when(this.between(100, 400), () => {
+        this.read(there, false);
+        this.from = one.list;
+      });
+    }
     if (words !== null) {
       if (this.chance(this.quirks.stalls)) return;
       const up = this.loading(this.between(100, 400));
@@ -944,7 +959,7 @@ export class FakePage implements Truth {
     if (this.shown === 'reader') {
       // (Where another one was up, the one that was asked for is still to come.)
       if (what !== 'reader' && this.opened === this.wanted) this.wanted = null;
-      this.opened = this.visited = null;
+      this.opened = this.visited = this.from = null;
       // The reader's toolbar goes with it.
       this.bar.innerHTML = '';
     }
@@ -956,6 +971,7 @@ export class FakePage implements Truth {
     el.style.display = '';
     el.setAttribute('role', 'main');
     if (el.parentNode !== this.views) this.views.append(el);
+    this.own.came(el, this.keys);
     this.shown = what;
     this.touch(this.views);
     // (The inbox's says how much unread mail there is. A search's is given a number of its own here, to be hard on whoever reads it. An email's comes with it: `read`.)
@@ -1045,6 +1061,7 @@ export class FakePage implements Truth {
         }
         el.querySelector('span.Dj')!.innerHTML = `<span><span class="ts">1</span>–<span class="ts">${rows.length}</span></span> of <span class="ts">${rows.length}</span>`;
       } else el.querySelector('.rows')!.innerHTML = '<table class="cf TB"><tbody><tr class="TD"><td class="TC">No conversations</td></tr></tbody></table>';
+      this.own.adopt(el, hash);
     }
     this.others.set(hash, el);
     return el;
@@ -1151,6 +1168,7 @@ export class FakePage implements Truth {
     const view = tr.closest<HTMLElement>('div.bGI');
     const pane = view?.querySelector('.Nr.Nm > .Nu.S3');
     if (!f || !view) return;
+    if (this.own.has(view)) return this.own.open(view, tr);
     if (!pane) return this.sched.after(this.between(40, 80), () => this.read(f.id, false));
     const v = this.list();
     if (v?.el === view && v.ticked.size) {
@@ -1160,10 +1178,60 @@ export class FakePage implements Truth {
       this.bars(v);
       this.touch(view);
     }
+    this.intoPane(view, pane, f);
+  }
+
+  /** `still`: it is the one to come up, also by the time it does. */
+  private intoPane(view: HTMLElement, pane: Element, f: Facts, still = () => true): void {
     this.sched.after(this.between(40, 80), () => {
+      if (!still()) return;
       pane.innerHTML = this.emailHtml(f);
       view.querySelector('.G-tF')!.innerHTML = `${group([['', 'fake-select', 'Select']])}${ACTIONS}${group([['20', 'nu', 'Refresh']], ' style="display: none;"')}${MORE}`;
       this.touch(view);
+    });
+  }
+
+  /** What Gmail's lists beside the inbox need of this page. */
+  private ownLists(): OwnLists {
+    /** The pane and the toolbar of a list, as they were before an email came up beside it. */
+    const were = new Map<HTMLElement, [pane: string, bar: string]>();
+    /** The email that is to come up in it: of several asked for quickly it is the last. */
+    const asked = new Map<HTMLElement, ThreadId>();
+    const paneOf = (list: HTMLElement): Element | null => list.querySelector('.Nr.Nm > .Nu.S3');
+    return new OwnLists({
+      doc: this.doc,
+      now: () => this.sched.now,
+      address: () => cleanHash(this.address),
+      visit: (hash) => this.visit(hash),
+      list: () => (this.shown === 'other' ? this.views.querySelector<HTMLElement>(':scope > [role="main"]') : null),
+      reading: () => (this.shown === 'reader' && this.from !== null ? this.opened : null),
+      emailOf: gmailLongId,
+      inPane: (list, id) => {
+        const pane = paneOf(list);
+        const f = this.box.get(id);
+        if (!pane || !f) return false;
+        if (!were.has(list)) were.set(list, [pane.innerHTML, list.querySelector('.G-tF')!.innerHTML]);
+        asked.set(list, id);
+        this.intoPane(list, pane, f, () => asked.get(list) === id);
+        return true;
+      },
+      emptied: (list) => {
+        const was = were.get(list);
+        asked.delete(list);
+        if (!was || !were.delete(list)) return;
+        paneOf(list)!.innerHTML = was[0];
+        list.querySelector('.G-tF')!.innerHTML = was[1];
+        this.touch(list);
+      },
+      facts: (id) => this.box.get(id),
+      change: (type, ids) => {
+        const was = this.telling;
+        this.telling = 0;
+        this.does({ type }, ids, ids.length > 1);
+        this.telling = was;
+      },
+      touch: (el) => this.touch(el),
+      search: (words) => this.search.write(words),
     });
   }
 
@@ -1734,6 +1802,8 @@ export class FakePage implements Truth {
   private typed(e: KeyboardEvent): void {
     this.strokes = e.type === 'keydown' ? `${e.keyCode}` : `${this.strokes} ${e.keyCode}`;
     if (e.type !== 'keyup' || !this.keys) return;
+    const typed = /^\d+ (\d+) \d+$/.exec(this.strokes)?.[1];
+    if (typed && !(e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]') && this.own.typed(String.fromCharCode(Number(typed)))) return;
     if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
     if (this.strokes === '86 118 86') return this.moveTo();
     if (this.strokes !== '83 115 83') return;

@@ -127,7 +127,9 @@ export class Around {
 
   /**
    * `mode`: what is on show. While it is a view of Gmail's own, or nothing
-   * of ours yet, no bundle is marked as the one on screen. `rail`: the
+   * of ours yet, no bundle is marked as the one on screen: beside a view of
+   * Gmail's own only while the keys are with the panel, and then it is the
+   * one they are on. `rail`: the
    * panel stands folded. `dark`: Gmail is in a dark theme. `reading`: where
    * the sign stands that the inbox is read because the user asked for it.
    * Null: it is not. `empty`: Gmail's own empty list stands where ours has
@@ -139,8 +141,10 @@ export class Around {
     // (A refresh the user asked for makes the order due again, not the reading.)
     this.read ||= !this.core.resorting || this.core.rows(INBOX).length > 0;
     const v = this.core.view;
+    const focused = mode !== 'boot' && v.zone === 'panel';
     const last = this.stillHome();
-    this.panel.render({ bundles: last ? this.core.bundles().map((b) => (b.kind === 'home' ? { ...b, ...last } : b)) : this.core.bundles(), inbox: wholeInbox(this.core), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
+    const bundles = this.core.bundles().map((b) => (last && b.kind === 'home' ? { ...b, ...last } : b));
+    this.panel.render({ bundles, inbox: wholeInbox(this.core), on: ours || focused ? v.key : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
     this.spinner?.render({ at: reading, dark });
     const home = ours && v.key === HOME;

@@ -1626,8 +1626,8 @@ describe('the panel of bundles', () => {
     expect(moments).toBeGreaterThan(400);
     expect([stage(w), side(w)]).toEqual(['native', 'wide']);
     expect(panel(w)).toBe('Home: - Work:3 News:2 None:1');
-    // Gmail's own keys are Gmail's there: the panel takes none.
-    expect(key(w, 'ArrowLeft')).toBe(true);
+    // Gmail's own keys are Gmail's there. (The few that are ours: lists.test.ts.)
+    expect(key(w, 'j')).toBe(true);
     expect(panelHasKeys(w)).toBe(false);
     click(w, bundleRow(w, NEWS));
     // Our list is there at once with that bundle, Gmail still on its way to its inbox.
@@ -2005,7 +2005,7 @@ describe('the keys', () => {
 
   it('that Gmail\'s list would act on stop at our list: Gmail\'s own list is not on show', () => {
     const w = up(box(3));
-    for (const k of ['z', 'm', '!', 'g', 'I', '*', 'Delete', 'Backspace', 'Escape']) expect(key(w, k), k).toBe(false);
+    for (const k of ['z', 'm', '!', 'I', '*', 'Delete', 'Backspace', 'Escape']) expect(key(w, k), k).toBe(false);
     expect(key(w, 'S', { shiftKey: true })).toBe(false);
     // Nothing changed for it.
     expect(shown(w)).toBe('3 2 1');
@@ -2015,7 +2015,7 @@ describe('the keys', () => {
 
   it('that have nothing to do with a list go on to Gmail', () => {
     const w = up(box(3));
-    for (const k of ['c', '/', '?', ' ', 'Tab', 'F5', 'Shift', 'PageDown']) expect(key(w, k), k).toBe(true);
+    for (const k of ['c', '/', '?', ' ', 'Tab', 'F5', 'Shift', 'PageDown', 'g']) expect(key(w, k), k).toBe(true);
     expect(key(w, 'j', { ctrlKey: true })).toBe(true);
     expect(cursorAt(w)).toBe('3');
     w.dispose();
