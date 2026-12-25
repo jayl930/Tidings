@@ -327,6 +327,11 @@ export class Inbox implements Pages, Parts, Found, Asked {
     return this.sure;
   }
 
+  /** When all of it was last read. Null: that is not known. */
+  get readAt(): number | null {
+    return this.sure ? this.knownAt : null;
+  }
+
   /**
    * This one is among them. (One that was still is after a read that could
    * not tell all: nothing has shown it leaving. Unless the first page holds

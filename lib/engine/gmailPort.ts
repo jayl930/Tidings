@@ -20,7 +20,8 @@
  * - refresh.ts: one press of Gmail's Refresh;
  * - away.ts: Gmail sent somewhere behind our list, and back;
  * - peek.ts: one conversation looked at there, found by its id;
- * - scan.ts: a read of the whole inbox, through its pages;
+ * - scan.ts: a read of the whole inbox, through its pages, and whole.ts:
+ *   when that is made again;
  * - sweep.ts and glance.ts: the same, and what is new, for an inbox that
  *   Gmail splits into tabs or sections (parted.ts);
  * - search.ts: a search of Gmail's, behind our list;
@@ -88,6 +89,7 @@ import { Searches, type Search } from './search';
 import { Sweeps } from './sweep';
 import { longId } from './token';
 import { Visits } from './visits';
+import { Whole } from './whole';
 
 // (The times and numbers the parts go by, for the tests: each is said where it is used.)
 export { TICK_MS } from './act/several';
@@ -213,6 +215,8 @@ export class GmailPort implements Port {
   private redo = false;
   /** The user has Gmail at something else than its inbox. */
   private away = false;
+  /** Whether the first page will do when it is back. */
+  private whole: Whole;
   /**
    * Gmail's page is not as this code knows it: its inbox did not come, or
    * its Refresh could not be pressed or followed. Until a page comes back
@@ -277,6 +281,7 @@ export class GmailPort implements Port {
       caughtUp: () => {
         this.redo = this.want = this.away = false;
         this.glance.spare();
+        if (this.inbox.isKnown()) this.whole.done();
       },
       sound: () => {
         this.broken = this.blocked = false;
@@ -303,6 +308,10 @@ export class GmailPort implements Port {
     this.stays = new Stays(env, () => this.draft.writing, (id, view) => this.visits.named({ at: 'reader', id, view }), (to) => this.leaveFor(() => env.go(to)));
     this.caret = new DraftCaret(env);
     this.inbox = new Inbox(loop, () => this.glance.want());
+    this.whole = new Whole(env, () => this.inbox.readAt, () => {
+      this.redo = true;
+      this.settle();
+    });
     this.answers = new Answers(loop);
     this.ticks = new Ticks(env, this.inbox, this.answers);
     this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick, unknown: () => this.glance.want() });
@@ -357,6 +366,7 @@ export class GmailPort implements Port {
     this.scans.leave();
     this.visits.stop();
     this.arrival.stop();
+    this.whole.done();
     this.answers.stop();
     this.behind.stop();
     this.hideNotice();
@@ -954,7 +964,9 @@ export class GmailPort implements Port {
     else if (this.away) {
       this.away = false;
       // Whatever happened to the inbox meanwhile was not seen.
-      this.redo = true;
+      if (this.whole.returned()) this.want = true;
+      else this.redo = true;
+      this.glance.want();
     }
     const now = w.at === 'reader' ? w.id : null;
     if (now === this.shown || this.visits.passing(w)) return;
