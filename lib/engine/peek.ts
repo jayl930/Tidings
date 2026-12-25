@@ -60,8 +60,12 @@ const ALL = /^all(\/|$)/;
 export function looking(job: Look, w: Where, tools: Peeking): void {
   const { loop, behind } = tools;
   const over = (rows: Facts[]): void => loop.over({ type: 'rows', list: job.list, stamp: job.stamp, rows, complete: false, asked: true });
-  // (Hurried, it is not begun any more. With Gmail on its way there it is over, unless the conversation has come up.)
-  if (!job.trip && (job.hurried || !atList(job, w, loop))) return job.hurried || loop.late() ? over([]) : undefined;
+  if (!job.trip) {
+    // (Hurried, it is not begun any more.)
+    const there = !job.hurried && atList(job, w, loop);
+    if (!there) return there === false || loop.late() ? over([]) : undefined;
+  }
+  // (With Gmail on its way there it is over, unless the conversation has come up.)
   const view = bringUp(job, job.id, tools);
   if (view === null && job.hurried) behind.back(job.trip!);
   if (!view) return view === false || job.hurried ? over([]) : undefined;
@@ -74,17 +78,24 @@ export function looking(job: Look, w: Where, tools: Peeking): void {
  * The first page of Gmail's inbox is on show: it can be sent out from
  * there. Where it is not (an email nobody is reading any more is still up,
  * a further page), Gmail is brought there first. Where the user has it at
- * something else it is left there.
+ * something else it is left there. Null: it is not there yet. False: it is
+ * not going to be, for the user has an email up that they went to just now.
  */
-export function atList(job: ById, w: Where, loop: Peeking['loop']): boolean {
+export function atList(job: ById, w: Where, loop: Peeking['loop']): boolean | null {
   if (w.at === 'away') {
     if (loop.late() || !loop.limited()) loop.limit(START_MS);
     loop.sleep();
-    return false;
+    return null;
   }
   if (w.at === 'none' || w.at === 'behind') {
     if (!job.sent) loop.track(w);
-    return false;
+    return null;
+  }
+  // By one of Gmail's own ways, that is: nobody was told of it yet. It stays on show, and is told. (One on its way out,
+  // under the address of another, is not: that other one is waited for. Unless it does not come, see visits.ts.)
+  if (w.at === 'reader' && w.id !== loop.shown() && !job.sent && loop.coming(w) !== 'never') {
+    loop.track(w);
+    return loop.shown() === w.id ? false : null;
   }
   if (w.at === 'list' && w.page === 1) {
     // Gmail's reader was left for the list. Sent there for this: said as it is, not as the user's doing.
@@ -99,7 +110,7 @@ export function atList(job: ById, w: Where, loop: Peeking['loop']): boolean {
     loop.limit(BACK_MS);
     loop.env.go('inbox');
   }
-  return false;
+  return null;
 }
 
 /** The conversation is brought up behind our list: the view it is in, once it is there. Null: it is on its way. False: it did not come up, or is up no more, and Gmail is on its way back. */
