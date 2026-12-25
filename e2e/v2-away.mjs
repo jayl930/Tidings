@@ -251,8 +251,8 @@ await bare.now();
 const pictures = bare.cut();
 await bare.stop();
 const card = await page.evaluate(() => document.querySelector('div.nH.bkK > div.nH').getBoundingClientRect().toJSON());
-const seen = pictures.filter((f) => marked(f).red && marked(f).green).map((f) => linesIn(f, card, 1280));
-check('an empty inbox: of the email Gmail has open for us no painted frame shows a word', [seen.length > 3, seen.filter((n) => n)], [true, []]);
+const [behind, own] = [pictures.filter(red), pictures.filter((f) => marked(f).green)];
+check('an empty inbox: with an email open for us behind our list, Gmail has its column on show in no painted frame, and has it from then on', [behind.length > 3, behind.filter((f) => marked(f).green).length, own.length > 3, own.filter((f) => linesIn(f, card, 1280) !== 1).length], [true, 0, true, 0]);
 await home();
 check("and then Gmail's own words are there, with everything as the keys left it", [linesIn(pictures.at(-1), card, 1280), (await sight(page)).stage, (await did()).slice(0, 2), (await did()).slice(2).sort()], [1, 'native', ['archive 9', 'inbox 9'], ['archive 7', 'archive 9']]);
 
