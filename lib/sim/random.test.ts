@@ -16,8 +16,11 @@ const SEEDS = Number(process.env.TIDINGS_SEEDS ?? 200);
 const FROM = Number(process.env.TIDINGS_FROM ?? 1);
 /** Runs are quick (a few hundredths of a second each), but there are many. */
 const TIMEOUT = 60_000 + SEEDS * 400;
-/** To look at one run: TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm" for a Gmail without habits). */
-const ONE = process.env.TIDINGS_ONE?.split(',');
+/**
+ * To look at one run: TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm" for a Gmail without habits).
+ * Several, each by itself: TIDINGS_ONE="59 60,paged".
+ */
+const ONE = process.env.TIDINGS_ONE?.split(' ').map((s) => s.split(','));
 
 /** How much of the habit of reads that come out incomplete a run has: two in five none of it, one in five all of it. */
 const share = (seed: number): number => [0, 0, 0.2, 0.5, 1][Math.floor(rng(seed * 31 + 7)() * 5)]!;
@@ -33,7 +36,7 @@ const CALM = model(NO_HABITS);
 const HABITS = model(ALL_HABITS);
 
 describe.runIf(ONE)('one run', () => {
-  it(`seed ${ONE}`, () => run(ONE!.includes('calm') ? CALM : HABITS, Number(ONE![0]), ONE!.includes('paged'), 300));
+  for (const one of ONE ?? []) it(`seed ${one}`, () => run(one.includes('calm') ? CALM : HABITS, Number(one[0]), one.includes('paged'), 300));
 });
 
 /** Lets the test runner breathe: a long sweep in one go keeps it from hearing of its own worker. */

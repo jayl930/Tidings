@@ -14,7 +14,8 @@
  * TIDINGS_PAGE_SEEDS=300 npx vitest run lib/fakepage runs more of them,
  * TIDINGS_FROM=301 the next ones. One run with its last steps:
  * TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm"
- * for a Gmail without habits).
+ * for a Gmail without habits). Several, each by itself:
+ * TIDINGS_ONE="59 60,paged".
  */
 import { describe, expect, it } from 'vitest';
 import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
@@ -31,7 +32,7 @@ import { pageWorld, type PageWorld } from './world';
 // With the screen on the page a run takes twice as long as without: fewer of them by default, to keep `npm test` short.
 const SEEDS = Number(process.env.TIDINGS_PAGE_SEEDS ?? 24);
 const FROM = Number(process.env.TIDINGS_FROM ?? 1);
-const ONE = process.env.TIDINGS_ONE?.split(',');
+const ONE = process.env.TIDINGS_ONE?.split(' ').map((s) => s.split(','));
 const STEPS = 200;
 // (A run with every habit takes 2s on a quiet machine, since labels are in it, and there are two of them for each seed.)
 const TIMEOUT = 60_000 + SEEDS * 8_000;
@@ -220,7 +221,12 @@ const page = (quirks: Quirks): Profile => ({
 });
 
 describe.runIf(ONE)('one run', () => {
-  it(`seed ${ONE}`, () => run(page(ONE!.includes('calm') ? NO_QUIRKS : ALL_QUIRKS), Number(ONE![0]), ONE!.includes('paged'), STEPS));
+  for (const one of ONE ?? []) {
+    it(`seed ${one}`, { timeout: 60_000 }, async () => {
+      await breathe();
+      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS), Number(one[0]), one.includes('paged'), STEPS);
+    });
+  }
 });
 
 /**

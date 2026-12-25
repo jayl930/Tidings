@@ -410,11 +410,25 @@ export class Commands {
     }
   }
 
-  /** The user reads this conversation: it is read now, and stays so. Gmail is not told to make it unread any more, whatever came of telling it before. */
+  /**
+   * The user reads this conversation: it is read now, and stays so,
+   * whatever was to make it unread before that. What was to do so for mail
+   * opened behind our list is off, whatever came of telling Gmail. And a
+   * "mark as unread" of the user's that Gmail heard of before is over for
+   * this conversation: no look can tell any more whether Gmail did it, and
+   * told once more it would make mail unread that was read since.
+   */
   reads(id: ThreadId): void {
     this.owed.delete(id);
     for (const c of this.open()) {
-      if (!c.mends || !c.ids.includes(id)) continue;
+      if (c.op.type !== 'read' || c.op.on || !c.ids.includes(id)) continue;
+      if (!c.mends) {
+        if (!c.heard || c.state === 'running' || c.proven.includes(id)) continue;
+        // (What Gmail was told stands, with the reading on top. What it was still to be told goes.)
+        if (!c.told || c.later.includes(id)) this.mail.drop(c.id, [id]);
+        c.proven.push(id);
+        continue;
+      }
       // (Gmail is being told this very moment: what comes of that comes, but it is not tried again.)
       if (c.state === 'running') c.undoneBy = c.id;
       else {
