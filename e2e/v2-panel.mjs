@@ -20,7 +20,7 @@
 // - the counts follow the mail, the bundles stay in their order, and when the bundle on screen has nothing
 //   left the next one comes on screen;
 // - the bundle settings (pinned, hidden) are followed while the tab is open.
-import { boxes, check, clickBundle, header, idOf, launch, mail, panel, report, sight, stageIs, toInbox, until } from './lib/v2.mjs';
+import { begun, boxes, check, clickBundle, header, idOf, launch, mail, panel, report, sight, stageIs, toInbox, until } from './lib/v2.mjs';
 import { COLOR, keysOf, NUMBERS, onOf, ORDER, paneling, SCREENS, SETTINGS } from './lib/paneling.mjs';
 
 const ext = process.argv[2];
@@ -32,6 +32,8 @@ const H = 800;
 const r1 = (v) => Math.round(v * 10) / 10;
 const curOf = (p) => p.rows.filter((r) => r.cur).map((r) => r.key);
 const topsOf = (p) => p.rows.map((r) => r.box[1]);
+/** How many conversations of the inbox are unread in Gmail itself. */
+const unread = () => page.evaluate(() => [...window.gmail.box.values()].filter((f) => f.inbox && f.unread).length);
 
 // ---- the panel as it stands: the user pinned Work and Alpha ----
 await b.keep(SETTINGS, { pinned: ['Work', 'Alpha'] });
@@ -211,6 +213,10 @@ await stageIs(page, 'read');
 p = await panel(page);
 let x = await boxes(page);
 check('an email is up: the panel is as it was, its bundle marked', [p.word, x.panel, onOf(p), p.focused, x.column[0]], ['wide', [68, 64, 264, H - 80], ['label:Work'], false, 332]);
+// (Gmail marks it as read a moment after it came up, up to 3.2 s in the stand-in, and not at all when it is left before
+// that: it is unread again then, and the panel counts it.)
+await until(page, (id) => !window.gmail.box.get(id).unread, idOf(12));
+check('and the footer counts one unread email less', [(await panel(page)).sum, await unread()], ['3 unread in 14', 3]);
 await press('ArrowLeft');
 await stageIs(page, 'list');
 await until(page, () => window.gmail.opened === null);
@@ -245,7 +251,7 @@ await page.evaluate((m) => {
 await screenIs('label:Receipts', [idOf(15), ...SCREENS['label:Receipts'].rows]);
 p = await panel(page);
 h = await header(page);
-check('new mail: its bundle counts it, the footer too, and the header of the bundle on screen', [p.rows.map((r) => [r.key, r.count, r.fresh]), p.sum, h.fresh], [
+check('new mail: its bundle counts it, the footer too, and the header of the bundle on screen', [p.rows.map((r) => [r.key, r.count, r.fresh]), p.sum, await unread(), h.fresh], [
   [
     ['home', '2', true],
     ['label:Work', '5', true],
@@ -256,8 +262,11 @@ check('new mail: its bundle counts it, the footer too, and the header of the bun
   ],
   // (One of the four unread emails was read above.)
   '4 unread in 15',
+  4,
   '1 new',
 ]);
+await begun(page);
+check('and it is the same number once the inbox was read again', (await panel(page)).sum, '4 unread in 15');
 check('the bundles stay in their order, though Receipts now has more unread than Newsletters', keysOf(p), ORDER);
 // The mail of the bundle on screen is archived somewhere else: the next bundle comes on screen.
 await page.evaluate((ids) => {
