@@ -38,6 +38,11 @@
  * Nothing is lost where nothing comes of it: Gmail was told nothing then,
  * and the change goes the way it went before ('refused' with `among`).
  *
+ * The same way back: mail that was archived is ticked in the list of a search
+ * for its label, and moved back with Move to Inbox. That button was seen
+ * beside Archive over such a list, and never pressed there. Where it is not
+ * found, or nothing comes of it, they go back one by one, by their ids.
+ *
  * What it goes by, looked up on real Gmail (2026-12-25, round 18, a label
  * with less than one page of mail):
  * - The search has its rows 0.57-0.78s after its address was set, all of
@@ -53,7 +58,7 @@
  *   ../dom.ts, pass them over.
  */
 import { SEARCH, type ThreadId } from '../../core/types';
-import { isList, listButton, pageOf, pagerOf, readRows, rowsOnShow, systemNames, type ButtonAct, type Where } from '../dom';
+import { isList, listButton, pageOf, pagerOf, readRows, rowsOnShow, systemNames, type ListAct, type Where } from '../dom';
 import { atList } from '../peek';
 import { press } from '../press';
 import { searchHash } from '../search';
@@ -125,11 +130,12 @@ export function gather(job: Act, w: Where, change: Change, tools: Tools): void {
     loop.limit(TICK_MS);
   }
   const now = ticks.exactly(list, rows);
-  const button = now && listButton(view, job.op.type as ButtonAct);
+  const button = now && listButton(view, job.op.type as ListAct);
   if (!button) return;
   press(button);
   // (The rows of these that stand in the inbox's list, out of sight, are behind until it is back.)
   if (change.leaves) for (const r of now) inbox.takenOutUnseen(r.id);
+  else if (job.op.type === 'inbox') inbox.comingBack(now.map((r) => r.id));
   const told = answers.tell(job.cmd, job.op, now.map((r) => r.id), false, change, now.length < wanted.size);
   behind.backAfter(trip, () => answers.waits(told));
 }

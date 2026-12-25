@@ -355,6 +355,8 @@ const MORE = group([['', 'nf', 'More']]);
 const INBOX_BUTTON = '<div class="T-I J-J5-Ji fake-inbox mA T-I-ax7" act="8" role="button" tabindex="0" title="Move to Inbox"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div>';
 /** The words ask for the mail of the inbox with a label, or with one of some. */
 const forLabel = (words: string): boolean => /^in:inbox \(?label:/.test(words);
+/** For anything with a label. */
+const ofLabel = (words: string): boolean => /\blabel:/.test(words);
 
 /** The kinds of star a user can set Gmail to use, in the order a click goes through them. Null: the plain yellow one. */
 const STARS = [null, 'blue-star', 'red-bang', 'green-check'] as const;
@@ -1205,6 +1207,8 @@ export class FakePage implements Truth {
   private soughtFor = false;
   /** Where mail was before its last change to that, and when that was. */
   private lately = new Map<ThreadId, { inbox: boolean; trash: boolean | undefined; at: number }>();
+  /** The list of a search has no Move to Inbox (not looked up for every search). */
+  noInbox = false;
   /** The count over a search comes so long after its rows (from, to), where a scene says so. */
   countMs: [number, number] | null = null;
   /** What it finds. */
@@ -1278,10 +1282,10 @@ export class FakePage implements Truth {
    */
   private results(words: string, page: number): HTMLElement {
     const el = this.listEl();
-    el.querySelector('[act="10"]')!.insertAdjacentHTML('afterend', INBOX_BUTTON);
+    if (!this.noInbox) el.querySelector('[act="10"]')!.insertAdjacentHTML('afterend', INBOX_BUTTON);
     const is = finds(words);
     const some = forLabel(words);
-    const old = /\blabel:/.test(words) && this.chance(this.quirks.oldFound);
+    const old = ofLabel(words) && this.chance(this.quirks.oldFound);
     const was = (f: Facts): Facts => {
       const before = old ? this.lately.get(f.id) : undefined;
       return before && this.sched.now - before.at < 20_000 ? { ...f, inbox: before.inbox, trash: before.trash } : f;

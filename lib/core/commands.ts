@@ -110,6 +110,7 @@ export class Commands {
     this.mail.change(c.id, c.op, c.ids);
     this.mail.told(c.id);
     c.asked = [...c.ids];
+    c.last = [...c.ids];
     // (Gmail's notice was there first, so it is done already: this is for the label log.)
     if (c.state === 'done') this.made(c, c.ids);
     return c;
@@ -314,6 +315,32 @@ export class Commands {
   }
 
   /**
+   * Telling Gmail did not begin, and the user has taken the change back
+   * meanwhile: what Gmail was not told it never is. What it made of the
+   * parts before is the z's to take back. False: Gmail had heard of these
+   * very ones before, and there is no telling what it made of that.
+   */
+  callOff(c: Command): boolean {
+    if (c.state !== 'running' || c.undoneBy === undefined || c.tries > 1) return false;
+    this.never(c, this.unmade(c));
+    c.asked = [];
+    c.later = [];
+    c.state = c.ids.length ? 'done' : 'cancelled';
+    return true;
+  }
+
+  /** The user has taken the change back, and of these Gmail will never hear: nothing is left of it for them. Neither is there anything for the z to do, where Gmail had not heard of them before. */
+  private never(c: Command, rest: readonly ThreadId[]): void {
+    this.mail.drop(c.id, rest);
+    c.ids = c.ids.filter((id) => !rest.includes(id));
+    const back = this.all.get(c.undoneBy!);
+    if (c.tries > 1 || back?.state !== 'queued') return;
+    this.mail.drop(back.id, rest);
+    back.ids = back.ids.filter((id) => !rest.includes(id));
+    if (!back.ids.length) back.state = 'cancelled';
+  }
+
+  /**
    * Gmail could not be told. Where a look since then has shown what was
    * asked for as it should be, that is why, and the command goes on with
    * what is left of it (true). Else a fresh read has to tell.
@@ -379,13 +406,11 @@ export class Commands {
       const rest = c.asked.filter((id) => !only.includes(id));
       c.asked = [...only];
       if (c.undoneBy === undefined) c.later.push(...rest);
-      else {
-        this.mail.drop(c.id, rest);
-        c.ids = c.ids.filter((id) => !rest.includes(id));
-      }
+      else this.never(c, rest);
     }
     c.state = 'sent';
     c.told = c.heard = true;
+    c.last = [...c.asked];
     // (Not where only Gmail's own Undo takes it back.)
     if (!c.only && c.asked.some((id) => this.has(id, c))) c.already = true;
     else delete c.already;
@@ -447,6 +472,7 @@ export class Commands {
     if (c.only) {
       c.ids = [...c.proven];
       c.asked = [...c.proven];
+      c.last = [...c.proven];
       c.state = 'done';
       return;
     }

@@ -17,6 +17,15 @@
  * - Nothing else. "No label", mail picked on Home, mail that shares no
  *   label: those go the way they went before.
  *
+ * The same the other way round: z for many that were archived, where Gmail's
+ * own Undo is not for them (any more). They are looked for by their label
+ * alone, and moved back in one go. (Not by "-in:inbox": Gmail holds back for
+ * up to 20s what it was told, and its search may not know yet that they left.)
+ * How much archived mail has that label nobody here knows, so it is not asked:
+ * the newest comes first, and the engine goes through some pages of it. (Mail
+ * that was deleted goes one by one: whether the list of a search in Trash has
+ * the button for that was not looked up.)
+ *
  * What it goes by was looked up on real Gmail (live 2026-12-25, round 18):
  * the rows of such a search are all there when its list comes, its ticks and
  * its Archive work with Gmail's column out of sight, and the notice and its
@@ -43,24 +52,29 @@ interface Known {
   believed(id: ThreadId): Facts | undefined;
 }
 
-/** The change can be made to ticked rows of any list, and takes them out of the inbox. */
-export const canGather = (op: Op): boolean => op.type === 'archive' || op.type === 'trash';
+/** The change is back into the inbox. */
+const isBack = (op: Op): boolean => op.type === 'inbox' && op.from === 'archive';
+/** The change can be made to ticked rows of the list of a search: it takes them out of the inbox, or back into it. */
+export const canGather = (op: Op): boolean => op.type === 'archive' || op.type === 'trash' || isBack(op);
 
-/** The search that has these conversations of the inbox together. Null: there is none. */
-export function searchFor(ids: readonly ThreadId[], mail: Known): ListKey | null {
+/** The search that has these conversations together, for this change. Null: there is none. */
+export function searchFor(ids: readonly ThreadId[], mail: Known, op: Op = { type: 'archive' }): ListKey | null {
+  const back = isBack(op);
   const labels = ids.map((id) => (mail.believed(id)?.labels ?? []).filter((l) => !CATEGORIES.has(l)));
   const [first] = labels;
   if (!first?.length) return null;
-  const inbox = mail.all().flatMap((id) => {
+  const there = mail.all().flatMap((id) => {
     const f = mail.believed(id);
-    return f?.inbox ? [f.labels] : [];
+    return f && (back ? !f.trash : f.inbox) ? [f.labels] : [];
   });
-  /** How many conversations of the inbox a search for these labels finds. */
-  const found = (some: readonly string[]): number => inbox.filter((has) => has.some((l) => some.includes(l))).length;
+  /** How many conversations a search for these labels finds, as far as is known. */
+  const found = (some: readonly string[]): number => there.filter((has) => has.some((l) => some.includes(l))).length;
   const top = (l: string): string => l.split('/')[0]!;
   const ones = first.filter((l) => labels.every((has) => has.includes(l))).map((l) => [l]);
   const tops = [...new Set(first.map(top))].filter((t) => labels.every((has) => has.some((l) => top(l) === t)));
   const groups = tops.map((t) => [...new Set(labels.flat())].filter((l) => top(l) === t).sort()).filter((g) => g.length <= LABELS);
   const [best] = (ones.length ? ones : groups).map((some) => ({ some, n: found(some) })).sort((a, b) => a.n - b.n);
-  return best && best.n <= ids.length + OTHERS ? searchOf(`in:inbox ${queryFor(best.some)}`) : null;
+  if (!best) return null;
+  if (back) return searchOf(queryFor(best.some));
+  return best.n <= ids.length + OTHERS ? searchOf(`in:inbox ${queryFor(best.some)}`) : null;
 }

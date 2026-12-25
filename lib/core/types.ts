@@ -134,6 +134,8 @@ export interface Command {
   heard: boolean;
   /** The conversations Gmail was last told about: those of `ids` the change still had to change, or the part of them that went in one go. */
   asked: ThreadId[];
+  /** Those Gmail was told about last, whatever was begun since: what its own Undo is for. */
+  last?: ThreadId[];
   /**
    * As far as was known then, one of those was that way already as Gmail was
    * told. Gmail's own Undo puts such a one back to what it had, and that is

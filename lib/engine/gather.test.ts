@@ -193,8 +193,24 @@ describe('more than one page of the search, which nobody has seen on real Gmail'
 });
 
 describe('z', () => {
-  it("at once, in the middle of it, or right after it: 10 on one page are brought back by Gmail's own Undo, in one go", () => {
-    for (const ms of [0, 100, 1000, 1500, 2500, 5000]) {
+  it('before Gmail was told: it never is, and it is free for the next thing at once', () => {
+    for (const ms of [0, 100, 300, 500]) {
+      const mails = scattered();
+      const w = start(mails);
+      const from = w.calls.length;
+      w.core.clear({ type: 'archive' });
+      w.sched.advance(ms);
+      w.core.undo();
+      expect(w.core.rows(WORK), `${ms}ms`).toEqual(of(mails, 'Work'));
+      expect(told(w), `${ms}ms`).toBeLessThanOrEqual(60);
+      expect([asked(w, from), did(w)], `${ms}ms`).toEqual(['[20]', '']);
+      expect(until(w, () => w.gmail.address === 'inbox'), `${ms}ms`).toBeLessThanOrEqual(400);
+      atRest(w, mails, true);
+    }
+  });
+
+  it("in the middle of it, or right after it: 10 on one page are brought back by Gmail's own Undo, in one go", () => {
+    for (const ms of [1000, 1500, 2500, 5000]) {
       const mails = scattered(6);
       const w = start(mails);
       const from = w.calls.length;
@@ -208,7 +224,7 @@ describe('z', () => {
     }
   });
 
-  it("where Gmail's notice goes with the search, and long after: they are brought back one by one", () => {
+  it("where Gmail's notice goes with the search, and long after: they are brought back in the list of their label, in one go", () => {
     for (const [quirks, ms] of [[{ noteGoes: 1 }, 5000], [{}, 60_000]] as const) {
       const mails = scattered(6);
       const w = start(mails, quirks);
@@ -217,19 +233,59 @@ describe('z', () => {
       expect(did(w)).toBe('archive 10');
       w.core.undo();
       expect(w.core.rows(WORK)).toEqual(of(mails, 'Work'));
+      expect(told(w)).toBeLessThan(4000);
+      expect(did(w)).toBe('archive 10, inbox 10');
       atRest(w, mails, true);
     }
   });
 
-  it('while the first page of two is told: the second never is', () => {
+  it("of one that was told in parts: Gmail's own Undo for the last part, and the list of their label for the others", () => {
+    for (const oldFound of [0, 1]) {
+      const mails = scattered();
+      const w = start(mails, { oldFound });
+      const from = w.calls.length;
+      w.core.clear({ type: 'archive' });
+      told(w);
+      w.core.undo();
+      expect(w.core.rows(WORK)).toEqual(of(mails, 'Work'));
+      expect(told(w)).toBeLessThan(4500);
+      expect([asked(w, from), did(w)]).toEqual(['[20] [10] undo [10]', 'archive 10, archive 10, inbox 10, inbox 10']);
+      atRest(w, mails, true);
+    }
+  });
+
+  it('of mail that was deleted: one by one, but for what the Undo is for', () => {
+    const mails = scattered();
+    const w = start(mails);
+    w.core.clear({ type: 'trash' });
+    told(w);
+    w.core.undo();
+    told(w);
+    expect(did(w).split(', ').filter((d) => !d.startsWith('read'))).toEqual(['trash 10', 'trash 10', 'inbox 10', ...Array(10).fill('inbox 1')]);
+    atRest(w, mails, true);
+  });
+
+  it('where the list of their label has no button for it: one by one', () => {
+    const mails = scattered(6);
+    const w = start(mails);
+    w.core.clear({ type: 'archive' });
+    told(w);
+    w.sched.advance(60_000);
+    w.gmail.noInbox = true;
+    w.core.undo();
+    told(w);
+    expect(did(w).split(', ').filter((d) => !d.startsWith('read'))).toEqual(['archive 10', ...Array(10).fill('inbox 1')]);
+    atRest(w, mails, true);
+  });
+
+  it('as the first page of two is told: the second never is', () => {
     const mails = scattered();
     const w = start(mails);
     w.core.clear({ type: 'archive' });
-    w.sched.advance(300);
+    until(w, () => did(w) !== '');
     w.core.undo();
     told(w);
-    // (What was told in parts is brought back one by one: Gmail's Undo is for all of a change.)
-    expect(did(w).split(', ').filter((d) => !d.startsWith('read'))).toEqual(['archive 10', ...Array(10).fill('inbox 1')]);
+    expect(did(w)).toBe('archive 10, inbox 10');
     atRest(w, mails, true);
   });
 });
