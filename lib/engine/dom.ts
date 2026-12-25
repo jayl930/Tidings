@@ -497,6 +497,12 @@ export function systemNames(doc: Document): Set<string> {
 /** One of them in the page's language. None where the sidebar has no link to it. */
 const folderName = (doc: Document, folder: string): string | null => doc.querySelector(`a.J-Ke[href$="#${FOLDERS[folder]}"]`)?.textContent?.trim() || null;
 
+/** What Gmail writes on a row with a draft in it, where none was seen yet: its name for the drafts, and in English for one. */
+export function draftWord(doc: Document): string {
+  const name = folderName(doc, 'Drafts') ?? 'Drafts';
+  return name === 'Drafts' ? 'Draft' : name;
+}
+
 const inboxNames = new WeakMap<Document, string>();
 
 /** What the page calls the inbox, in its own language. (It stays the same while the page stands: looked up until it is found.) */

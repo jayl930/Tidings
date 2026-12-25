@@ -79,17 +79,17 @@ const SAME_MS = 250;
 
 /** What a reply is written in. (Its box has a second field one can write in, of another make: live round 14.) */
 const EDITOR = '[contenteditable="true"]:not(.Pv5YRd)';
-const DISCARD = '[aria-label^="Discard"], [data-tooltip^="Discard"], .oh.J-Z-I';
+export const DISCARD = '[aria-label^="Discard"], [data-tooltip^="Discard"], .oh.J-Z-I';
 /** Gmail's Reply and Forward: under the email, and the arrow in its head. */
 const ASKS = /^(reply|forward|답장|전달)/i;
-const SAVING = /(\u2026|\.\.\.)$/;
+export const SAVING = /(\u2026|\.\.\.)$/;
 
 /** The box of a reply something is in, outside a window of its own. */
-const boxOf = (at: EventTarget | null): HTMLElement | null => {
+export const boxOf = (at: EventTarget | null): HTMLElement | null => {
   const box = (at as Element | null)?.closest?.<HTMLElement>('.M9') ?? null;
   return box?.closest('[role="dialog"]') ? null : box;
 };
-const boxesIn = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('.M9')].filter((box) => box.querySelector(EDITOR) && !box.closest('[role="dialog"]'));
+export const boxesIn = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('.M9')].filter((box) => box.querySelector(EDITOR) && !box.closest('[role="dialog"]'));
 
 /** Files were chosen, or dropped here. */
 const hasFiles = (e: Event): boolean => e.type !== 'mousedown' && !!((e as DragEvent).dataTransfer ?? (e.target as HTMLInputElement | null))?.files?.length;
@@ -109,7 +109,7 @@ function hasWords(at: Node): boolean {
 }
 
 /** What the line under a box says, and the very words: the same can be said again. */
-function lineOf(box: HTMLElement): { words: Node | null; says: string } {
+export function lineOf(box: HTMLElement): { words: Node | null; says: string } {
   const line = box.querySelector('.oG');
   return { words: line?.firstChild ?? null, says: line?.textContent?.trim() ?? '' };
 }

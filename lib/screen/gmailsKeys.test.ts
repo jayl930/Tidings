@@ -2,7 +2,8 @@
  * Gmail's own keys for what no command of ours stands for, in our list:
  * snooze (b), report spam (!), mute (m), add to Tasks (Shift+T), More (.),
  * and * with a letter, which ticks rows by their kind. As in the structure
- * in use, where Gmail's own list has the keys. And the Snooze button of a row.
+ * in use, where Gmail's own list has the keys. And what the mouse does on a row
+ * that is Gmail's way too: the Snooze button, Shift on a box, a drag.
  * (How Gmail is made to do it: lib/engine/act/gmails.test.ts.)
  */
 import { describe, expect, it } from 'vitest';
@@ -201,6 +202,39 @@ describe('the Snooze button of a row', () => {
     doc(w).body.insertAdjacentHTML('beforeend', '<div class="J-M" role="menu">x</div>');
     click(w, at);
     expect(all.length).toBe(1);
+    w.dispose();
+  });
+});
+
+describe('the mouse on a row', () => {
+  const tick = (w: AppWorld, n: number, shiftKey = false): void => void rowOf(w, n).querySelector('.oZ-jc')!.dispatchEvent(new (doc(w).defaultView!.MouseEvent)('click', { bubbles: true, cancelable: true, shiftKey }) as unknown as Event);
+
+  it('with Shift on a box every row from the last one clicked becomes what this one does', () => {
+    const w = up(box(6));
+    tick(w, 5);
+    tick(w, 2, true);
+    expect(ticked(w)).toBe('5 4 3 2');
+    tick(w, 3, true);
+    expect(ticked(w)).toBe('5 4');
+    tick(w, 1);
+    expect(ticked(w)).toBe('5 4 1');
+    w.sched.advance(3000);
+    expect([w.app.core.view.open, w.gmail.ticks()]).toEqual([null, []]);
+    w.dispose();
+  });
+
+  it('opens its email by a click, once for two in a row, and not by a drag over its text', () => {
+    const w = up(box(3), { split: true });
+    const at = rowOf(w, 2).querySelector('.bog')!;
+    const send = (type: string, x: number, y: number): void => void at.dispatchEvent(new (doc(w).defaultView!.MouseEvent)(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }) as unknown as Event);
+    send('mousedown', 100, 50);
+    send('mouseup', 160, 52);
+    send('click', 160, 52);
+    w.sched.advance(2000);
+    expect(w.app.core.view.open).toBeNull();
+    for (let i = 0; i < 2; i++) for (const type of ['mousedown', 'mouseup', 'click']) send(type, 100 + i, 50);
+    w.sched.advance(3000);
+    expect([w.app.core.view.open, w.gmail.opened]).toEqual([t(2), t(2)]);
     w.dispose();
   });
 });

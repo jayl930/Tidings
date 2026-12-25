@@ -433,7 +433,7 @@ export class FakePage implements Truth {
   private bar: HTMLElement;
   /** Gmail's notice of what it did, and the change its Undo would take back while it offers one. */
   private toast: HTMLElement;
-  private offer: { op: Op; ids: ThreadId[]; ticked: boolean; link: HTMLElement } | null = null;
+  private offer: { op: Op; ids: ThreadId[]; ticked: boolean; undone?: () => void; link: HTMLElement } | null = null;
   /** Conversations an Undo brings back whose rows were ticked when they left: they come back ticked. */
   private backTicked = new Set<ThreadId>();
   /** Changes Gmail made whose rows have not all shown it yet, by command, and the conversations still to show it. */
@@ -567,7 +567,7 @@ export class FakePage implements Truth {
     this.views = doc.getElementById('views')!;
     this.views.removeAttribute('id');
     this.views.addEventListener('click', (e) => this.beside(e));
-    this.replies = new ReplyBoxes({ doc, after: (ms, fn) => this.sched.after(ms, fn), touch: (el) => this.touch(el), note: (words) => this.note(words, { op: { type: 'read', on: true }, ids: [], ticked: false }) });
+    this.replies = new ReplyBoxes({ doc, after: (ms, fn) => this.sched.after(ms, fn), touch: (el) => this.touch(el), note: (words, undone) => this.note(words, { op: { type: 'read', on: true }, ids: [], ticked: false, undone }) });
     this.search = new SearchBox(doc, (words) => this.go('search/' + encodeURIComponent(words).replace(/%20/g, '+'), true, false));
     // Gmail's own menu: a click on an entry goes there, and nowhere when Gmail is there already.
     doc.querySelector('.aeN')!.addEventListener('click', (e) => {
@@ -1842,7 +1842,7 @@ export class FakePage implements Truth {
       <td class="oZ-x3 xY"><div class="oZ-jc T-Jo J-J5-Ji" role="checkbox" aria-checked="false"></div></td>
       <td class="apU xY">${star}</td>
       <td class="WA xY">${marker}</td>
-      <td class="yX xY"><div class="yW"><span class="bA4">${senders}</span></div></td>
+      <td class="yX xY"><div class="yW"><span class="bA4">${senders}</span>${this.replies?.saved.has(f.id) ? ', <span class="boq">Draft</span>' : ''}</div></td>
       <td class="a4W xY"><div class="xS"><div class="xT">${chips ? `<div class="yi">${chips}</div>` : ''}<div class="y6"><span class="bog"><span data-thread-id="#${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}" data-legacy-last-message-id="${this.lastOf(f.id)}"${f.unread ? ' class="bqe"' : ''}>${esc(f.subject)}</span></span></div><span class="y2"> - Text</span></div></div>${f.attachment ? '<div class="brd"><div class="brc" role="link" title="file.pdf"><span class="brg">file.pdf</span></div></div>' : ''}</td>
       <td class="yf xY">${f.attachment ? '<img class="yE" alt="Attachment">' : ''}</td>
       <td class="xW xY"><span title="Wed, Dec 23"><span${f.unread ? ' class="bq3"' : ''}>Dec 23</span></span></td>
@@ -2441,7 +2441,7 @@ export class FakePage implements Truth {
    * It goes when its button is clicked, else after some ten seconds (9975
    * to 9987 ms on the real one).
    */
-  private note(words: string, undo: { op: Op; ids: ThreadId[]; ticked: boolean } | null): void {
+  private note(words: string, undo: { op: Op; ids: ThreadId[]; ticked: boolean; undone?: () => void } | null): void {
     const me = ++this.notes;
     this.noticesShown++;
     const vh = this.toast.querySelector('.vh')!;
@@ -2485,6 +2485,7 @@ export class FakePage implements Truth {
   private undoes(link: HTMLElement): void {
     const o = this.offer;
     if (!o || o.link !== link || !this.toast.classList.contains('bAp') || this.chance(this.quirks.dropped)) return;
+    o.undone?.();
     const op = inverse(o.op);
     const changed = o.ids.filter((id) => {
       const f = this.box.get(id);

@@ -28,6 +28,10 @@
  * - Discarded, an empty box is gone after 31ms, without a word. One with
  *   text in it gets a notice, "Draft discarded" with an Undo, 52 to 72ms
  *   after the press (live round 14).
+ * - The row of a conversation with a draft in it has a mark after the names
+ *   (page.ts draws it from `saved`). The row of the list that is kept behind
+ *   the email is not drawn again for a draft that comes or goes: it was seen
+ *   to say "Draft" until the tab was loaded anew (live 2026-12-25, 2 of 3).
  * - Gmail's own way back from the email (its Back button, u), with something
  *   in the box that is not saved, or with a new box and nothing in it, opens
  *   an empty New Message window, and the email stays.
@@ -46,8 +50,8 @@ export interface ReplyPage {
   after(ms: number, fn: () => void): void;
   /** Something under this element changed: whoever watches it is told. */
   touch(el: Node): void;
-  /** Gmail's notice says this, with an Undo that takes back no change to mail. */
-  note(words: string): void;
+  /** Gmail's notice says this, with an Undo that takes back no change to mail: `undone` runs with it. */
+  note(words: string, undone: () => void): void;
 }
 
 /** What was typed in a box, and in which email. */
@@ -255,11 +259,18 @@ export class ReplyBoxes {
   private discard(box: Box): void {
     if (this.box !== box) return;
     this.discarded.push({ id: box.id, text: box.typed ? (box.editor.textContent ?? '') : '' });
+    const kept = this.saved.get(box.id);
     this.saved.delete(box.id);
     this.box = null;
     box.el.remove();
-    if (box.editor.textContent) this.page.after(this.says, () => this.page.note('Draft discarded'));
+    if (box.editor.textContent) this.page.after(this.says, () => this.page.note('Draft discarded', () => kept !== undefined && this.restore(box.id, kept)));
     this.page.touch(this.up!.view);
+  }
+
+  /** Its Undo was pressed: the draft is there again, and its box, where its email is still up. */
+  private restore(id: ThreadId, text: string): void {
+    this.saved.set(id, text);
+    if (this.up?.id === id && !this.box) this.draw(text, true);
   }
 
   /** The user wrote something: it is saved once no key was pressed for a while. */
