@@ -118,11 +118,11 @@ describe('v with a pinned bundle on screen', () => {
     w.dispose();
   });
 
-  it('has the chip "Inbox" on the mail that is in the inbox, and not the chip of the label itself, which every row has', () => {
+  it('shows neither the chip "Inbox" on the mail that is in the inbox nor the chip of the label itself, which every row has', () => {
     const w = up();
     key(w, 'v');
     w.sched.advance(3000);
-    expect([9, 8, 6].map((n) => chips(w, n))).toEqual(['Inbox', '', 'Plans']);
+    expect([9, 8, 6].map((n) => chips(w, n))).toEqual(['', '', 'Plans']);
     key(w, 'v');
     expect(chips(w, 9)).toBe('');
     w.dispose();
@@ -294,7 +294,7 @@ describe('while all mail of a bundle is on screen', () => {
     expect([did(w), rows(w).replace('*', ''), chips(w, 9), lit(w), count(w)]).toEqual(['archive 9', '9 8 6 5 2', '', 'label:Work:1', '1–5 of 5']);
     key(w, 'z');
     w.sched.advance(5000);
-    expect([chips(w, 9), lit(w), w.gmail.box.get(t(9))!.inbox]).toEqual(['Inbox', 'label:Work:2', true]);
+    expect([chips(w, 9), lit(w), w.gmail.box.get(t(9))!.inbox]).toEqual(['', 'label:Work:2', true]);
     click(w, row(w, 8).querySelector('[role="checkbox"]')!);
     key(w, 'd');
     w.sched.advance(5000);

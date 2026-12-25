@@ -201,6 +201,14 @@ export class Toolbar {
     this.asked = at;
   }
 
+  /** The key for "Move to": the ticked rows, by a press on that button. Where the band has no room for it, its menu hangs on the band. False: no row is ticked. */
+  move(): boolean {
+    if (!this.ticked().length) return false;
+    const at = this.bar?.buttonOf('move') ?? this.bar?.el;
+    if (at) this.press({ part: 'move', at, box: false }, true);
+    return true;
+  }
+
   private change(ids: readonly ThreadId[], op: Op): void {
     if (!ids.length || this.does.unseen()) return;
     // (The keys are with the list from here on, as after any click in it.)

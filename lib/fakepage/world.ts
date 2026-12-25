@@ -276,6 +276,8 @@ export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'scre
   keptDelay?: number;
   /** What the site's own storage in this browser has from before. */
   stored?: Record<string, string>;
+  /** The tab was plain Gmail so far, and bundles are switched on in it now. */
+  byHand?: boolean;
   /** The scene is about Home, where a tab starts. Left out: the whole inbox is shown at once instead, whose rows most scenes are about. */
   home?: boolean;
 }
@@ -344,6 +346,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
       clock: clockOf(sched, gmail.env.doc),
     },
     kept,
+    o.byHand,
   );
   if (!o.home) w.app.core.show(INBOX);
   return w;

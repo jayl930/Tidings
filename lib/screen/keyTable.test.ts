@@ -36,13 +36,13 @@ function listOf(mode: KeyMode): string[] {
 }
 
 describe('the table of keys', () => {
-  it('has one thing to do for a key in a mode, never two', () => {
+  it('has one thing to do for a key in a mode, never two: a second only for a key that is turned off', () => {
     const twice: string[] = [];
     for (const mode of MODES)
       for (const key of ALL)
         for (const shift of [false, true]) {
           const all = KEYS.filter((e) => e.keys.includes(key) && e.in.includes(mode) && (e.shift === 'any' || shift === (e.shift === 'with')));
-          if (all.length > 1) twice.push(`${mode}, ${nameOf(key, shift)}: ${all.map((e) => e.what).join(' and ')}`);
+          if (all.length > 1 && !(all.length === 2 && all[0]!.off && !all[1]!.off)) twice.push(`${mode}, ${nameOf(key, shift)}: ${all.map((e) => e.what).join(' and ')}`);
         }
     expect(twice).toEqual([]);
   });
@@ -93,7 +93,7 @@ describe('the table of keys', () => {
         'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
         "Home End Space Tab ? / c g F5: Gmail's",
-        'v: every conversation with the label of the pinned bundle on screen, or the bundle again (viewAll)',
+        "v: moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again (viewAll)",
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // The keys are with the panel of bundles.
@@ -110,7 +110,7 @@ describe('the table of keys', () => {
         'Home: the first of the panel, on and on while held down',
         'End: the last of the panel, on and on while held down',
         'p: pins the bundle on screen, or unpins it (pin)',
-        'v: every conversation with the label of the pinned bundle on screen, or the bundle again (viewAll)',
+        "v: moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again (viewAll)",
         'r: reads the inbox afresh and sorts the bundles by it (refresh)',
         '\\: folds the panel, or unfolds it (collapse)',
         "Space Tab / c g F5: Gmail's",
@@ -239,7 +239,7 @@ describe('the table of keys', () => {
         "j k Down Up o Enter Right u Esc e d # i s x l Shift+Z Home End p Shift+V r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
         'Left: hands the keys to the panel, on and on while held down',
         'z: takes the last change back, if there is one',
-        'v: every conversation with the label of the pinned bundle on screen, or the bundle again (viewAll)',
+        "v: moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again (viewAll)",
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // The menu at the foot of the panel is open.
@@ -285,8 +285,10 @@ describe('the table of keys', () => {
       for (const key of e.keys)
         for (const mode of e.in) {
           const shift = e.shift === 'with';
-          expect(entryOf(mode, key, shift, ['nonsense'])).toBe(e);
-          if (e.off) expect(entryOf(mode, key, shift, [e.off])).toBeUndefined();
+          // (v on ticked rows: what is left of it where it is turned off.)
+          const left = key === 'v' && mode === 'list' ? KEYS.find((x) => x.keys.includes('v') && !x.off) : undefined;
+          if (e !== left) expect(entryOf(mode, key, shift, ['nonsense'])).toBe(e);
+          if (e.off) expect(entryOf(mode, key, shift, [e.off])).toBe(left);
         }
     expect(KEYS.some((e) => e.off)).toBe(true);
   });

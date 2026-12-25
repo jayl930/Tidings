@@ -148,7 +148,8 @@ describe("Gmail's theme changed with the tab open", () => {
   });
 
   it('a tab opened on an email has it before the inbox was ever there', () => {
-    const w = up(box(3), { at: 'inbox/' + gmailLongId(t(3)) }, DARK);
+    // (Bundles are switched on there: a tab that starts with them has its list first.)
+    const w = up(box(3), { at: 'inbox/' + gmailLongId(t(3)), byHand: true }, DARK);
     // (Whatever Gmail has on show stands on that card.)
     expect(!!w.app.engine.homeView()).toBe(false);
     expect([doc(w).documentElement.getAttribute(STAGE), themes(w)]).toEqual(['native', 'dark dark dark']);

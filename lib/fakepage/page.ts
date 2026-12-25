@@ -132,6 +132,8 @@
  *   (`messages`, which a scene sets) it is about the last one here
  *   (`current`), and a click on a star in a head does what it does on a
  *   row: neither was looked up yet.
+ * - Some 2s after that Gmail draws the star in the head again as it was
+ *   before, and 26ms later as it is (live 2026-12-25, 2 of 2).
  *
  * And of a search (2026-12-23, 2026-12-24; search.ts has what the words find):
  * - '#search/<words>' brings a list like the inbox's, 1.21-1.32s after the
@@ -511,8 +513,8 @@ export class FakePage implements Truth {
   labels: string[] = [];
   /** The colours of a label, of the chip and of its text, on whichever mail it is. (A label without any: grey, or what the mail says of it.) */
   tints: Record<string, readonly [back: string, text: string]> = {};
-  /** In a tab opened on an email, in the split layout, Gmail loads its list beside the email, out of sight. */
-  listComes = true;
+  /** In a tab opened on an email, in the split layout, Gmail loads its list beside the email, out of sight. (Not on the real thing: `listBeside`.) */
+  listComes = false;
   tucked = new Set<string>();
   /** The category of a conversation that is in one. */
   readonly category = new Map<ThreadId, string>();
@@ -954,7 +956,8 @@ export class FakePage implements Truth {
       if (!this.home) {
         // Nothing of the inbox is in the page yet: at the very start, or when the tab was opened on an email.
         if (first && this.firstList === null) return;
-        return when(first ? (this.firstList ?? this.between(300, 1500)) : this.between(200, 400), () => {
+        if (!first && this.listAfter === null) return;
+        return when(first ? (this.firstList ?? this.between(300, 1500)) : (this.listAfter ?? this.between(200, 400)), () => {
           this.home = this.build(1);
           this.show('home');
         });
@@ -1059,10 +1062,10 @@ export class FakePage implements Truth {
   }
 
   /**
-   * A tab opened on an email has no list yet. In the split layout Gmail
-   * loads it beside the email, out of sight: taken to be so, not looked at
-   * on real Gmail yet (with `listComes` false it does not). With an email
-   * alone on show the list is only loaded once the email is left.
+   * A tab opened on an email has no list, in the split layout neither: the
+   * email stands at the full width, and none came within 15s (live
+   * 2026-12-25). It is only loaded once the email is left. With `listComes`
+   * Gmail loads it beside the email, out of sight, should it ever do so.
    */
   private listBeside(): void {
     if (!this.split || this.home || !this.listComes) return;
@@ -1077,6 +1080,8 @@ export class FakePage implements Truth {
 
   /** When the inbox's list comes in a tab that is opened on it, ms. Null: never (no network, and the page itself from the browser's cache). Left out: after 300 to 1500 ms. */
   firstList: number | null | undefined = undefined;
+  /** The same where Gmail goes to the inbox for the first time from something else, ms. Left out: 200 to 400 ms (not measured yet). */
+  listAfter: number | null | undefined = undefined;
   /** How long Gmail takes to show another app of its own, ms. A scene may change it. */
   appAfter = 150;
   /** Meet, as Gmail shows it: in the column of its mail, with no view of its mail on show and none of them marked as such (live, 2026-12-21). */
@@ -2081,8 +2086,10 @@ export class FakePage implements Truth {
     if (on.length > 1) this.messages.set(f.id, on);
     if (f.starred !== op.on) this.noted(op, [f.id]);
     this.signs.add(this.cmd);
+    const before = one.className;
     one.className = this.headClass(next || !was, this.box.get(f.id)!);
     this.touch(this.reader!);
+    this.headAgain(at, before, one.className);
     // The row in the list that is kept: also when that is on show again by then.
     this.acted.add(f.id);
     this.actedHome.add(f.id);
@@ -2150,6 +2157,23 @@ export class FakePage implements Truth {
     this.did.push({ cmd: this.cmd, op, ids: changed });
     if (!this.unseen.has(this.cmd)) this.unseen.set(this.cmd, { op, ids: new Set(this.asked ?? ids) });
     this.rowsFollow(ids);
+  }
+
+  /** The server's answer to a star is in: Gmail draws the one in the head anew, first as it was `before`, and then as it `is`. */
+  private headAgain(at: number, before: string, is: string): void {
+    const { reader } = this;
+    this.sched.after(2_000, () => {
+      const old = this.reader === reader ? this.heads().at(at) : undefined;
+      if (!old || old.className !== is) return;
+      const drawn = old.cloneNode(true) as HTMLElement;
+      drawn.className = before;
+      old.replaceWith(drawn);
+      this.touch(reader!);
+      this.sched.after(26, () => {
+        if (drawn.className === before) drawn.className = is;
+        this.touch(reader!);
+      });
+    });
   }
 
   /** The star that a row shows goes off for a moment, by itself: in the list on show, or in the one that is kept while an email is up. */

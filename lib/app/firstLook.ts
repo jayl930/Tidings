@@ -10,8 +10,8 @@
  *   other noted last. Neither a width that is just being dragged nor the rail
  *   an email folds the panel to is noted.
  * - What that structure has no word for stands beside it: how our list shares
- *   the width with an empty pane, how many bundles the panel listed, whether
- *   Home had cards. Numbers, no names: the names of the user's labels are not
+ *   the width with an empty pane, and with an email, how many bundles the
+ *   panel listed, whether Home had cards. Numbers, no names: the names of the user's labels are not
  *   for the storage of a site.
  *
  * It is a note, no more: what the user set is in the browser's storage
@@ -36,6 +36,8 @@ export interface FirstLook {
   card: string;
   /** How our list shares the width with the empty pane beside it. Null: it has all of it. */
   shares: { list: number; pane: number } | null;
+  /** How it shares the width with an email, and whether the panel is folded to its rail then. Null: an email has the place of our list. */
+  mail: { list: number; pane: number; rail: boolean } | null;
   /** How many bundles the panel listed: pinned ones, and others. */
   bundles: readonly [pinned: number, others: number];
   /** Home had a card for each of its sections. */
@@ -52,6 +54,8 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 const count = (v: unknown): number => (typeof v === 'number' && v >= 0 && v <= 200 ? Math.round(v) : 0);
 const share = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
+const shared = (list: unknown, pane: unknown): { list: number; pane: number } | null => (share(list) && share(pane) ? { list: share(list), pane: share(pane) } : null);
+
 /** `store`: handed over as a call, because reaching for a blocked one throws. */
 export function firstLooks(store: () => Store | null | undefined): FirstLooks {
   /** What was last written here. */
@@ -63,11 +67,14 @@ export function firstLooks(store: () => Store | null | undefined): FirstLooks {
         const { w, bg } = fields(JSON.parse(at?.getItem(SLOT_NOTE) ?? 'null'));
         const card = typeof bg === 'string' ? /^color-mix\(in srgb, (.+) 96%, #6f8fbf\)$/.exec(bg)?.[1] : undefined;
         if (typeof w !== 'number' || !(w >= RAIL && w <= 1000) || !card) return null;
-        const { list, pane, pinned, others, cards } = fields(JSON.parse(at?.getItem(FIRST_NOTE) ?? 'null'));
+        const { list, pane, mail, pinned, others, cards } = fields(JSON.parse(at?.getItem(FIRST_NOTE) ?? 'null'));
+        const by = fields(mail);
+        const beside = shared(by.list, by.pane);
         return {
           width: w === RAIL ? null : w,
           card,
-          shares: share(list) && share(pane) ? { list: share(list), pane: share(pane) } : null,
+          shares: shared(list, pane),
+          mail: beside && { ...beside, rail: by.rail === true },
           bundles: [count(pinned), count(others)],
           cards: cards !== false,
         };
@@ -76,9 +83,9 @@ export function firstLooks(store: () => Store | null | undefined): FirstLooks {
         return null;
       }
     },
-    keep({ width, card, shares, bundles: [pinned, others], cards }) {
+    keep({ width, card, shares, mail, bundles: [pinned, others], cards }) {
       const slot = JSON.stringify({ w: width ?? RAIL, bg: tinted(card), mb: UNDER });
-      const first = JSON.stringify({ ...shares, pinned, others, cards });
+      const first = JSON.stringify({ ...shares, mail, pinned, others, cards });
       if (slot + first === kept) return;
       kept = slot + first;
       try {

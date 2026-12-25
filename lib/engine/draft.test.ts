@@ -298,6 +298,22 @@ describe('a box with nothing written in it', () => {
     expect(may()).toBe('yes');
   });
 
+  it("that the user asked for with Gmail's button is discarded, whichever of its two names the button goes by", () => {
+    for (const names of ['aria-label="Reply"', 'data-tooltip="Reply"', 'aria-label="" data-tooltip="Reply"', 'class="ams"']) {
+      view().insertAdjacentHTML('beforeend', `<div role="button" ${names}></div>`);
+      const button = view().lastElementChild!;
+      send(button, 'click');
+      button.remove();
+      later(120);
+      draw();
+      draft.tend(view());
+      const heard = armed();
+      expect([names, may(), heard.length]).toEqual([names, 'soon', 3]);
+      box()!.remove();
+      expect(may()).toBe('yes');
+    }
+  });
+
   it.each([
     ["with the email that is forwarded in it, for a change Gmail's notice about it is waited for", '<br><div class="gmail_quote">Forwarded message</div>', SAID_MS],
     ['with nothing in it, there is none', '<br>', 0],

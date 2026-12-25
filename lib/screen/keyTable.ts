@@ -80,6 +80,11 @@
  *   an email up too: Gmail does not hear of it then, or its own label menu
  *   would come up as well. From there on every key is the picker's
  *   (picker.ts), until it closes.
+ * - v is Gmail's "Move to", for the rows that are ticked: its menu opens at
+ *   our button for it, as by a click. With an email up Gmail gets the key
+ *   itself. With nothing ticked Gmail has nothing for it to do either (the
+ *   mail under the cursor is not chosen by that: "No conversations
+ *   selected"), and it does nothing.
  * - z takes the last change back, wherever the keys are. With nothing of
  *   ours to take back it is like any other key.
  * - A letter with Shift is a key of its own: it never moves the cursor.
@@ -210,6 +215,8 @@ export interface Hands {
   pin(): void;
   /** The label picker opens for the mail under the keys. False: there is none. */
   label(): boolean;
+  /** Gmail's own menu for moving mail opens for the ticked rows. False: there are none. */
+  move(): boolean;
   /** The screen went on to another bundle by itself, and its rows have not come in yet: the user has not seen what is under the keys. */
   unseen(): boolean;
   /** From row to row and from email to email, and through the email that is up (reading.ts). `again`: the key is held down, and this is one more of it. */
@@ -343,7 +350,9 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['e'], in: ['panel'], off: 'archiveBundle', what: 'archives the whole bundle on screen', does: (h) => void h.core.clear({ type: 'archive' }) },
   { keys: ['d'], in: ['panel'], off: 'trashBundle', what: 'deletes the whole bundle on screen', does: (h) => void h.core.clear({ type: 'trash' }) },
   { keys: ['p'], in: ['panel'], off: 'pin', what: 'pins the bundle on screen, or unpins it', does: (h) => h.pin() },
-  { keys: ['v'], in: ['list', 'panel', 'empty'], off: 'viewAll', what: 'every conversation with the label of the pinned bundle on screen, or the bundle again', does: (h) => !h.core.view.picked.length && h.core.viewAll() },
+  { keys: ['v'], in: ['list', 'panel', 'empty'], off: 'viewAll', what: "moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again", does: (h) => (h.core.view.picked.length ? h.move() : h.core.viewAll()) },
+  // (Turned off, the key still is Gmail's own for the ticked rows.)
+  { keys: ['v'], in: ['list'], what: "moves the ticked rows, by Gmail's own menu", does: (h) => h.move() },
   { keys: ['r'], in: ['panel'], off: 'refresh', what: 'reads the inbox afresh and sorts the bundles by it', does: (h) => h.refresh() },
   { keys: ['\\'], in: ['starting', 'panel', ...MAIL, ...THEIRS, 'gmail-panel', 'empty'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
 

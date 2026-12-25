@@ -273,10 +273,14 @@ export class Inbox implements Pages, Parts, Found, Asked {
   private starring = new Map<ThreadId, { el: HTMLElement; on: boolean }>();
   private blinks: Blinks;
 
-  /** `wonder`: the list of an inbox in parts shows something new, and cannot tell what it means for the inbox. */
+  /**
+   * `wonder`: the list of an inbox in parts shows something new, and cannot tell what it means for the inbox.
+   * `starredThere`: the star of an email was changed in Gmail's reader.
+   */
   constructor(
     private loop: Loop,
     private wonder: () => void = () => {},
+    private starredThere: (id: ThreadId) => void = () => {},
   ) {
     this.blinks = new Blinks(loop);
   }
@@ -325,6 +329,11 @@ export class Inbox implements Pages, Parts, Found, Asked {
   /** It is known which conversations are in the inbox. */
   isKnown(): boolean {
     return this.sure;
+  }
+
+  /** When all of it was last read. Null: that is not known. */
+  get readAt(): number | null {
+    return this.sure ? this.knownAt : null;
   }
 
   /**
@@ -680,6 +689,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
   starredUnseen(id: ThreadId, on: boolean): void {
     const row = this.home?.rows.find((r) => r.id === id);
     if (row) this.starring.set(id, { el: row.el, on });
+    this.starredThere(id);
   }
 
   /** They are no longer ones that left with no telling why, and their rows may be missing from a list that is behind for a moment more. */

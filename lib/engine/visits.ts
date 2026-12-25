@@ -18,13 +18,15 @@
  *   it (lib/screen/stage.ts).
  *
  * The first moments of a tab opened on an email. Gmail has nothing but its
- * reader then, 0.3-1.6s after the start. With an email alone on show there
- * is no list at all until the email is left: nothing here can say yet whose
- * mail it is, so it is a guest, and the read of the inbox the app asks for at
- * the start ends with nothing (scan.ts) and is made when the email is left.
- * (Going to the list for it, as the read did before, took the email off the
- * screen.) In the split layout Gmail loads its list beside the email, out of
- * sight: that one is read where it is (GmailPort.look), and the email is the
+ * reader then, and no list at all, in the split layout neither, until the
+ * email is left. A tab that starts with bundles has the list fetched before
+ * the email is in sight (arrival.ts). Where bundles are switched on with the
+ * email in front of the user, or the list did not come, nothing here can say
+ * whose mail it is. So it is a guest, and the read of the inbox the app asks
+ * for at the start ends with nothing (scan.ts) and is made when the email is
+ * left. (Going to the list for it, as the read did before, took the email
+ * off the screen.) Should Gmail ever load its list beside the email, out of
+ * sight, that one is read where it is (GmailPort.look), and the email is the
  * one being read from then on, our list beside it.
  */
 import type { ThreadId } from '../core/types';

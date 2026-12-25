@@ -13,8 +13,12 @@
  * not looked up: it writes also over what is just being typed there, and
  * what it searches for is what it heard was typed (the event that says so),
  * not what stands in the box. Its suggestions open at that event, while the
- * caret is in the box, and as the box gets the focus.
+ * caret is in the box, and as the box gets the focus. The button that
+ * empties it does no more than that: Gmail's address stays, with the results
+ * on show, and the searches made lately open below the box (live 2026-12-25).
  */
+import { focusOn } from '../engine/press';
+
 export class SearchBox {
   readonly form: HTMLFormElement;
   readonly input: HTMLInputElement;
@@ -39,7 +43,11 @@ export class SearchBox {
     });
     this.input.addEventListener('focus', () => this.suggest());
     this.input.addEventListener('blur', () => (this.suggests = false));
-    form.querySelector('[aria-label="Clear search"]')!.addEventListener('click', () => this.write(''));
+    form.querySelector('[aria-label="Clear search"]')!.addEventListener('click', () => {
+      this.write('');
+      focusOn(this.input);
+      this.suggest();
+    });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       this.suggests = false;

@@ -31,9 +31,11 @@ import { HOME, INBOX, type ThreadId, type ViewKey } from '../core/types';
 import { cardOf, middleOf, panelOf, stageOf, type Stage as Mode } from '../engine/column';
 import { accountOf, accountSlot, inboxName, senderIn, shortIn } from '../engine/dom';
 import { openCompose } from '../engine/compose';
+import { onSearchCleared } from '../engine/cross';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { hideInbox } from '../engine/headChip';
+import { offHidden } from '../engine/hiddenRow';
 import { onInboxClick } from '../engine/nav';
 import { installNotice } from '../engine/notice';
 import { OtherApp } from '../engine/otherApp';
@@ -265,6 +267,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       },
       spare: () => engine.spareFrame(),
       app: () => other.look(),
+      get arriving() {
+        return engine.arriving;
+      },
     },
     (frame) => {
       list.into(frame);
@@ -325,8 +330,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   /** How our screen stands, for the first frame of the next tab (firstLook.ts). */
   const note = (mode: Mode | null): void => {
     if (mode === null || mode === 'boot' || core.resorting || !setup.prefsKnown() || !setup.settingsKnown()) return;
-    const { width, collapsed, hideEmptyPane } = setup.prefs();
-    notes.look.keep({ width: collapsed ? null : width, card: cardOf(doc), shares: hideEmptyPane ? null : stage.shared, bundles: countedIn(core.bundles()), cards: core.groups(HOME) !== null });
+    const { width, collapsed, hideEmptyPane, autoCollapse } = setup.prefs();
+    notes.look.keep({ width: collapsed ? null : width, card: cardOf(doc), shares: hideEmptyPane ? null : stage.shared, mail: stage.shared && { ...stage.shared, rail: collapsed || autoCollapse }, bundles: countedIn(core.bundles()), cards: core.groups(HOME) !== null });
   };
   /** The list has to be drawn again, not only what is on show. */
   const redraw = (): void => {
@@ -370,6 +375,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     if (more.open && panelOf(doc) === 'wide') return more.open;
     const s = stageOf(doc);
     if (s === 'list' || s === 'list-split' || soon(doc)) return core.view.open !== null ? 'coming' : core.view.zone === 'panel' ? 'panel' : starting() ? 'starting' : 'list';
+    // (Behind Gmail's empty card its list comes and goes: no key is for that.)
+    if (engine.arriving === 'now') return 'changing';
     // (While Gmail's page is not as the engine knows it nothing of ours is there, the panel neither.)
     if (s === 'native' && panelOf(doc)) {
       if (core.view.guest !== null) return 'guest';
@@ -404,6 +411,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     refresh,
     pin: () => around.pin(core.view.key),
     label: () => picker.open(),
+    move: () => bar.move(),
     unseen: () => list.unseen,
     reading: steps,
     // (Gmail goes there too, by the key itself, where its keys are turned on. It is a step of the tab's history all the same.)
@@ -426,7 +434,10 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   stops.push(core.watch(() => notice.take()));
   // The whole inbox has no entry in our panel: Gmail's own is the way to it.
   stops.push(onInboxClick(doc, () => core.show(INBOX, 'list')));
+  // The search is emptied with its results on show: back to the bundle and the row it was started from, one step on in the history.
+  stops.push(onSearchCleared(env, () => engine.goHome(true)));
   stops.push(onTheme(env, recolor), () => other.stop());
+  stops.push(offHidden(env));
   stops.push(
     env.after(SLOW_MS, () => {
       stage.slow = true;
@@ -628,7 +639,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
   stops.push(outside.onSight((seen) => runner.seen(seen)));
   stops.push(core.watch(() => owed.look()));
-  engine.start();
+  engine.start(!byHand);
   const refresh = (): void => {
     runner.refresh();
     home.ask();
