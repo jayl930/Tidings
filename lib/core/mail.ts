@@ -176,6 +176,11 @@ export class Mail {
     return !!r && (Math.max(r.rowAt, r.selfAt) > stamp || r.changes.some((c) => stands(c) && (c.at === null || c.at > stamp)));
   }
 
+  /** The user changed where it is or which labels it has, and a search asked for at `stamp` cannot show it: Gmail was told of it after that, or not yet. */
+  touched(id: ThreadId, stamp: number): boolean {
+    return !!this.recs.get(id)?.changes.some((c) => stands(c) && (c.at === null || c.at > stamp) && c.op.type !== 'read' && c.op.type !== 'star');
+  }
+
   /** It was seen to leave the inbox after `stamp`. */
   leftSince(id: ThreadId, stamp: number): boolean {
     return (this.recs.get(id)?.leftAt ?? 0) > stamp;
@@ -258,10 +263,11 @@ export class Mail {
    * any other rows nothing is made here of what they leave out. A
    * conversation looked up by its id says where it is and which labels it
    * has: the rest of what is known of it stays as it was. What a search
-   * finds says nothing of the order the inbox is in (see fitOrder).
+   * finds says nothing of the order the inbox is in (see fitOrder). `after`:
+   * what they stand below, for a further page of a search.
    * Returns what the rows prove about the commands Gmail was told of.
    */
-  observe(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, loaded = false): Evidence[] {
+  observe(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, loaded = false, after: ThreadId | null = null): Evidence[] {
     const out: Evidence[] = [];
     const present = new Set<ThreadId>();
     const asOf = loaded ? this.tick() : stamp;
@@ -274,6 +280,7 @@ export class Mail {
     // The inbox, read in full, speaks for every conversation: it is in it or it is not.
     if (list === INBOX && complete) for (const [id, r] of this.recs) if (!present.has(id)) this.gone(r, stamp, asOf, out);
     const seen = rows.map((f) => f.id);
+    if (after !== null && !present.has(after)) seen.unshift(after);
     this.order = isSearch(list) ? fitOrder(this.order, seen, (id) => !!this.recs.get(id)?.seen.inbox) : mergeOrder(this.order, seen);
     return out;
   }

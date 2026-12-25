@@ -30,7 +30,7 @@ export const mail = (id: ThreadId, labels: string[] = [], more: Partial<Facts> =
 export type Call =
   | { type: 'act'; cmd: number; op: Op; ids: ThreadId[] }
   | { type: 'undo'; cmd: number; of: number }
-  | { type: 'read'; list: ListKey }
+  | { type: 'read'; list: ListKey; page?: number }
   | { type: 'open'; id: ThreadId }
   | { type: 'close' };
 
@@ -85,7 +85,7 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
     kept: (ids) => gmail.kept(ids),
     act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), gmail.act(cmd, op, ids, stamp)),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), gmail.undo(cmd, of)),
-    read: (list, stamp) => (note({ type: 'read', list }), gmail.read(list, stamp)),
+    read: (list, stamp, page) => (note({ type: 'read', list, ...(page === undefined ? {} : { page }) }), gmail.read(list, stamp, page)),
     hurry: () => {
       w.hurried++;
       gmail.hurry();

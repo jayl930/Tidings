@@ -1,0 +1,220 @@
+/**
+ * "View all" of a pinned bundle: every conversation with its label, wherever
+ * it is but in Trash and Spam (screen 'all:<path>', types.ts). What is on it
+ * and in what order, and what Gmail has to be asked for it.
+ *
+ * - The inbox tells of its own mail alone. The rest a search of Gmail's for
+ *   the label tells, page after page as Gmail has them: the first one when
+ *   the screen comes up, each further one when the user comes near the end
+ *   of what is there, and none before that. A label can have thousands.
+ * - Until the first page is in, what is known shows: the bundle's mail in the
+ *   inbox at first, and what was there the last time when the user comes back
+ *   to the same label (as in the structure in use). Mail of the inbox that
+ *   the pages read so far do not reach stands below them, and what lies
+ *   between comes in as they are read.
+ * - A conversation in it is the same one as in the inbox, in a bundle and on
+ *   Home: a change made here shows there, and the other way round. What was
+ *   on this screen stays when it is archived. It goes when its label is taken
+ *   off or when it is deleted, and is back on undo.
+ * - A page that is read again (a refresh, the tab looked at again) speaks for
+ *   its own part of the list. What stood between its rows and is not on it
+ *   any more is gone, unless the user has changed it since: that the search
+ *   could not show.
+ * - Which page comes next goes by how many conversations Gmail still has of
+ *   those we have seen, not by how many pages were read: with three of the
+ *   first page deleted, Gmail's second page begins three further down.
+ * - How many there are Gmail says, over each page. What left the list or
+ *   joined it since is taken off that or added to it. At the end of the list
+ *   the rows are counted.
+ */
+import type { Mail } from './mail';
+import { spelled } from './home';
+import type { PanelSettings } from './panel';
+import type { FoundPage } from './port';
+import { allOf, searchOf, type Facts, type ListKey, type ThreadId, type ViewKey } from './types';
+
+/** The next page is asked for when the user has come so near to the last row Gmail's pages have shown. */
+export const AHEAD = 15;
+
+/** A page of a search, as it is asked for. */
+export interface Asking {
+  list: ListKey;
+  page: number;
+}
+
+/** How many conversations there are. `says`: Gmail does not count them, and this is its word for that. */
+export type Total = { of: number } | { says: string };
+
+/** A label in the words of Gmail's search, as Gmail writes them itself. One with no letter and no digit has only its name. */
+const wordFor = (label: string): string => 'label:' + (spelled(label) || `"${label}"`);
+
+/** The search for all mail of these labels. */
+export const queryFor = (labels: readonly string[]): string => (labels.length === 1 ? wordFor(labels[0]!) : `(${labels.map(wordFor).join(' OR ')})`);
+
+export class AllMail {
+  /** The screen that all of this is about: the one that is up, or was last. */
+  private key: ViewKey | null = null;
+  /** Its search, as it was last asked for. */
+  private list: ListKey | null = null;
+  /** The conversations that are on it, as long as they belong there. */
+  private here = new Set<ThreadId>();
+  /** Those among them that Gmail's pages have shown, and that its number speaks of. */
+  private counted = new Set<ThreadId>();
+  /** The last row of the page that was read last. */
+  private last: ThreadId | null = null;
+  private total: Total | null = null;
+  /** When the last answer was asked for: what Gmail was told after that, it does not show. */
+  private stamp = 0;
+  /** How many rows Gmail has on a page. */
+  private size = 0;
+  /** The next page is this one at least: the one before had nothing new. */
+  private least = 1;
+  /** Gmail has no more than was read. */
+  private end = false;
+  /** What is to be asked for: the first page, or the one that comes next. */
+  private due: 'anew' | 'on' | null = null;
+  /** What is with Gmail. */
+  private asked: 'anew' | 'on' | null = null;
+  /** The search that was made last could not be made. */
+  failed = false;
+
+  constructor(
+    private mail: Mail,
+    private settings: () => PanelSettings,
+  ) {}
+
+  /** The user goes to a screen: where it is a "View all", Gmail is asked for its first page. */
+  come(key: ViewKey): void {
+    this.due = null;
+    if (allOf(key) === null) return;
+    if (key !== this.key) {
+      Object.assign(this, { key, list: null, last: null, total: null, stamp: this.mail.now(), size: 0, least: 1, end: false, asked: null, failed: false });
+      this.here.clear();
+      this.counted.clear();
+    }
+    this.due = 'anew';
+  }
+
+  /** The first page is to be read again. */
+  renew(): void {
+    this.due = 'anew';
+  }
+
+  // ---- what is on it ----
+
+  /** On the list though no page has shown it: mail that is known to be in the inbox, and what the user has just given the label or brought back. */
+  private joins(id: ThreadId): boolean {
+    return !!this.mail.shown(id)?.inbox || this.mail.touched(id, this.stamp);
+  }
+
+  /** The rows, newest first. */
+  rows(key: ViewKey): ThreadId[] {
+    return this.mail.list(key).filter((id) => (key === this.key && this.here.has(id)) || this.joins(id));
+  }
+
+  /** After every change. What joined the screen `key` stays on it from then on. */
+  look(key: ViewKey): void {
+    if (key !== this.key) this.due = null;
+    else for (const id of this.rows(key)) this.here.add(id);
+  }
+
+  /** The number over the list. Null: Gmail has not said it yet. */
+  count(): Total | null {
+    const { key, total } = this;
+    if (key === null || !total) return null;
+    const rows = this.rows(key);
+    if (this.end) return { of: rows.length };
+    if (!('of' in total)) return total;
+    const on = new Set(rows);
+    const gone = [...this.counted].filter((id) => !on.has(id)).length;
+    const joined = rows.slice(0, this.reach(rows) + 1).filter((id) => !this.counted.has(id)).length;
+    return { of: Math.max(rows.length, total.of - gone + joined) };
+  }
+
+  /** The place among the rows of the last one that Gmail's pages have shown. -1: none is there. */
+  private reach(rows: readonly ThreadId[]): number {
+    return rows.reduce((to, id, i) => (this.counted.has(id) ? i : to), -1);
+  }
+
+  // ---- what Gmail is asked ----
+
+  /** The user has come down to the row `i` of the list (from 0). True: the next page is asked for. */
+  down(i: number): boolean {
+    if (this.key === null || !this.total || this.end || this.due || this.asked) return false;
+    if (i < this.reach(this.rows(this.key)) - AHEAD) return false;
+    this.due = 'on';
+    return true;
+  }
+
+  /** What is due to be asked for. */
+  next(): Asking | null {
+    const label = this.key === null ? null : allOf(this.key);
+    if (!this.due || label === null) return null;
+    if (this.due === 'anew' || this.list === null) return { list: searchOf(queryFor(this.labels(label))), page: 1 };
+    const on = new Set(this.rows(this.key!));
+    const still = [...this.counted].filter((id) => on.has(id)).length;
+    return { list: this.list, page: Math.max(this.least, Math.floor(still / this.size) + 1) };
+  }
+
+  /** It goes to Gmail now. */
+  goes({ list }: Asking): void {
+    this.asked = this.due;
+    this.due = null;
+    this.list = list;
+  }
+
+  /** It was cut short: it is due again, if it is still wanted. */
+  again(list: ListKey): void {
+    if (list === this.list) this.due ??= this.asked;
+    this.asked = null;
+  }
+
+  /** The labels a bundle is made of. Where it is one for a top-level label, those below it that are known: a search for a label finds nothing of the ones below it. */
+  private labels(label: string): string[] {
+    const { nested, hidden, pinned } = this.settings();
+    if (nested !== 'parent') return [label];
+    const all = [...pinned, ...this.mail.all().flatMap((id) => this.mail.shown(id)!.labels)];
+    return [label, ...[...new Set(all)].filter((l) => l.startsWith(label + '/') && !hidden.includes(l)).sort()];
+  }
+
+  /** For whoever puts the rows of a page in order: the row they come after. */
+  after(list: ListKey, page: FoundPage): ThreadId | null {
+    return list === this.list && page.n > 1 ? this.last : null;
+  }
+
+  /** The answer. The mail in it is known already (Mail.observe). */
+  answered(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, page: FoundPage): void {
+    if (list !== this.list) return;
+    this.asked = null;
+    this.failed = !rows.length && !complete;
+    if (this.failed) return;
+    const first = page.n === 1;
+    const found = rows.map((f) => f.id);
+    if (first) this.size = found.length;
+    this.end = !found.length || (page.total === null ? !first && found.length < this.size : page.to >= page.total);
+    if (first || found.length) this.total = page.total === null ? { says: page.says } : { of: page.total };
+    this.least = found.some((id) => !this.counted.has(id)) ? 1 : page.n + 1;
+    this.stamp = stamp;
+    if (first || found.length) this.missing(found, first);
+    for (const id of found) this.here.add(id), this.counted.add(id);
+    this.last = found.at(-1) ?? this.last;
+    // (Gmail's number does not speak any more of what it was told to take away before this was asked for.)
+    if (this.key === null) return;
+    const on = new Set(this.mail.list(this.key));
+    for (const id of this.counted) if (!on.has(id) && !this.mail.touched(id, stamp)) this.counted.delete(id);
+  }
+
+  /** What stood where these rows of a page stand, and is not among them, is gone. */
+  private missing(found: readonly ThreadId[], first: boolean): void {
+    const at = new Map(this.mail.all().map((id, i) => [id, i]));
+    const from = first ? -1 : at.get(found[0]!)!;
+    const to = this.end ? Infinity : at.get(found.at(-1)!)!;
+    const has = new Set(found);
+    for (const id of [...this.here]) {
+      const i = at.get(id)!;
+      if (has.has(id) || i < from || i > to || this.mail.touched(id, this.stamp)) continue;
+      this.here.delete(id);
+      this.counted.delete(id);
+    }
+  }
+}

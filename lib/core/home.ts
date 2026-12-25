@@ -122,7 +122,7 @@ function treeOf(query: string): Tree | null {
 }
 
 /** A label as Gmail's searches spell it: what is no letter or digit is a hyphen. (The quotes are named by their codes: lib/structure.test.ts takes one in a pattern for the start of a string.) */
-const spelled = (label: string): string =>
+export const spelled = (label: string): string =>
   label
     .toLowerCase()
     .replace(/[\s/&()\x22\x27{}[\]<>,;:!?#$%^*+=|\\~\x60@]+/g, '-')

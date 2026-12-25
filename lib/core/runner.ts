@@ -13,6 +13,9 @@
  * takes a second or more and waits until the email is closed. Such a change
  * goes one conversation at a time, so a key that opens an email waits for
  * one of them at most. The search for what is on Home goes last of all.
+ * That for "View all" (allMail.ts) is one the user waits for: it goes as
+ * soon as all they did is with Gmail and no email is up, before any look or
+ * read that nobody asked for, and has one of those cut short.
  * One look is made under an email: at that email itself, where Gmail did
  * not take a label for it. Its head says which labels it has, and nothing
  * is loaded for that. So the label goes once more, or is given up and said
@@ -52,6 +55,7 @@
  * that would take it off the screen, and it is never asked for again once
  * it is gone.
  */
+import type { Asking } from './allMail';
 import type { Core } from './core';
 import { isSearch } from './home';
 import type { Port, PortEvent } from './port';
@@ -73,8 +77,8 @@ export class Runner {
   private verify = false;
   /** The inbox is to be read again when Gmail is free. */
   private fresh = false;
-  /** The read that is with Gmail: which email was wanted in its reader as it was asked for, whether it was hurried since, and whether it is a look at the very email being read. */
-  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean } | null = null;
+  /** The read that is with Gmail: which email was wanted in its reader as it was asked for, whether it was hurried since, whether it is a look at the very email being read, and which page of "View all" it is, where it is one. */
+  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; all?: Asking } | null = null;
   /** Gmail is to be asked what is on Home, once it is free. */
   private seek = false;
   /** Conversations the inbox could not speak for: they are to be looked at themselves. */
@@ -157,7 +161,7 @@ export class Runner {
   /** Nothing is with Gmail and nothing waits to go. */
   idle(): boolean {
     const { commands } = this.core;
-    if (this.busy || commands.open().length || this.verify || this.fresh || this.seek || this.look.length) return false;
+    if (this.busy || commands.open().length || this.verify || this.fresh || this.seek || this.look.length || this.core.allDue()) return false;
     return this.shows === this.up;
   }
 
@@ -180,9 +184,11 @@ export class Runner {
       const some = ev.rows.length > 0;
       const cut = !!this.reading?.hurried && !(isSearch(ev.list) ? some || ev.complete : at === null ? ev.complete : some);
       const here = !!this.reading?.here;
+      const all = this.reading?.all;
       this.reading = null;
       if (cut) {
-        if (isSearch(ev.list)) this.seek = true;
+        if (all) this.core.allGoes(all, true);
+        else if (isSearch(ev.list)) this.seek = true;
         else if (at === null) this.fresh = true;
         else this.look.unshift(at);
         this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete);
@@ -190,7 +196,7 @@ export class Runner {
         return this.pump();
       }
       if (at !== null) this.sawOne(at, some);
-      this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true);
+      this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true, all && (ev.page ?? { n: all.page, to: 0, total: null, says: '' }));
       if (isSearch(ev.list)) {
         // (No command waits for a search: when one goes, there is none.)
         this.busy = false;
@@ -345,6 +351,8 @@ export class Runner {
     if (!reading && this.verify) return this.read(INBOX);
     if (this.shows !== up) return this.open(up);
     if (reading) return commands.labelsOwed(up).length ? this.lookAt(up, true) : undefined;
+    const all = commands.open().length ? null : this.core.allDue();
+    if (all) return this.readAll(all);
     if (this.look.length) return this.lookAt(this.look.shift()!);
     if (this.fresh) return this.read(INBOX);
     if (!this.seek || commands.open().length) return;
@@ -353,10 +361,12 @@ export class Runner {
     if (home !== null) this.read(home);
   }
 
-  /** The user has asked for another email since the read that is with Gmail was, or has closed the one they had: Gmail is wanted for that. */
+  /** The user has asked for another email since the read that is with Gmail was, or has closed the one they had, or has gone to "View all": Gmail is wanted for that. */
   private hasten(): void {
     const r = this.reading;
-    if (!r || r.hurried || this.up === r.wanted || this.up === this.shows) return;
+    if (!r || r.hurried) return;
+    const all = this.up === null && !this.core.commands.open().length ? this.core.allDue() : null;
+    if ((!all || r.all?.list === all.list) && (this.up === r.wanted || this.up === this.shows)) return;
     r.hurried = true;
     this.port.hurry();
   }
@@ -436,6 +446,14 @@ export class Runner {
     this.reading = { wanted: this.up, hurried: false, here };
     if (list === INBOX) this.verify = this.fresh = false;
     this.port.read(list, this.core.mail.tick());
+  }
+
+  /** A page of "View all". */
+  private readAll(all: Asking): void {
+    this.busy = true;
+    this.reading = { wanted: this.up, hurried: false, here: false, all };
+    this.core.allGoes(all);
+    this.port.read(all.list, this.core.mail.tick(), all.page);
   }
 }
 
