@@ -18,7 +18,7 @@
 import { expect } from 'vitest';
 import type { Grouping } from '../core/bundles';
 import type { Core } from '../core/core';
-import { applyOp, aspect, inverse, isNoop } from '../core/ops';
+import { applyOp, aspect, CATEGORIES, inverse, isNoop } from '../core/ops';
 import type { Runner } from '../core/runner';
 import type { Then } from '../core/view';
 import { INBOX, labelView, NO_LABEL, type Command, type Facts, type Op, type ThreadId, type ViewKey } from '../core/types';
@@ -98,6 +98,14 @@ export interface Profile {
 
 /** How many times Gmail was asked for something by a conversation's id, in all runs so far: for a change of each kind, and for a look. */
 export const byId: Record<string, number> = {};
+
+/**
+ * The conversation is as the change leaves it. Which of Gmail's categories
+ * it is in is not among its facts (see CATEGORIES in lib/core/ops.ts):
+ * `category` says it where that is known, and else there is nothing to
+ * compare.
+ */
+const asAsked = (op: Op, f: Facts, category?: string): boolean => (op.type === 'label' && CATEGORIES.has(op.label) ? category === undefined || !op.on || category === op.label : isNoop(op, f));
 
 type Entry =
   | { kind: 'cmd'; cmd: number }
@@ -219,7 +227,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (f && !isNoop(c.op, f)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
+          if (f && !asAsked(c.op, f, gmail.category?.get(t))) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
         }
       } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.length)) {
         // (No look could tell, where one of the conversations left the inbox meanwhile and nothing can look at it by itself: a change to several is given up whole.)
@@ -521,7 +529,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         // Given up (the notice says so) or taken back before Gmail heard of it: the mail shows as Gmail has it.
         // So does mail that was deleted for good, once Gmail has answered: it has no way to be as the key asked.
         else if (state === 'failed' || state === 'cancelled' || (state === 'done' && !gmail.box.has(id))) m.delete(a);
-        else if (!isNoop(h.op, core.facts(id)!)) throw new Error(`the screen lost ${JSON.stringify(h.op)} on ${id} (#${h.cmd}, ${state})`);
+        // (Which of Gmail's categories mail is in no row shows, and neither does the screen.)
+        else if (!asAsked(h.op, core.facts(id)!)) throw new Error(`the screen lost ${JSON.stringify(h.op)} on ${id} (#${h.cmd}, ${state})`);
       }
     }
     profile.check?.(w);

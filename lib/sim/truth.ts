@@ -12,6 +12,8 @@ import type { Facts, ListKey, Op, ThreadId } from '../core/types';
 export interface Truth {
   /** The mailbox itself: what the screen is compared with. */
   readonly box: Map<ThreadId, Facts>;
+  /** Which of Gmail's categories a conversation is in, for those that are in one. Left out: the stand-in has no categories. */
+  readonly category?: ReadonlyMap<ThreadId, string>;
   /** Newest first. */
   readonly order: ThreadId[];
   /** Every change Gmail made for us, in order. */
