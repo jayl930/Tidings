@@ -466,6 +466,8 @@ export class FakePage implements Truth {
   readonly settings: Settings;
   /** Gmail's other views (Sent, a label), by address: kept once drawn, as Gmail keeps its lists. */
   private others = new Map<string, HTMLElement>();
+  /** A further page of a search shows the first one. (Not looked up on real Gmail: what it shows for a page after the last.) */
+  pageless = false;
   /** The list of the search that is on show, or was last. */
   private found: HTMLElement | null = null;
   /** A search was made before in this tab: the next one is quicker. */
@@ -1013,7 +1015,7 @@ export class FakePage implements Truth {
       return this.sched.after(ms, () => {
         up();
         if (me !== this.nav) return;
-        const el = this.results(words, searchPage(h));
+        const el = this.results(words, this.pageless ? 1 : searchPage(h));
         if (this.oneView && this.shown === 'other' && this.found?.isConnected) {
           this.found.replaceChildren(...el.childNodes);
           return this.touch(this.found);

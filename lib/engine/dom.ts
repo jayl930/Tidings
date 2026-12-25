@@ -146,6 +146,9 @@ export function pagerOf(view: HTMLElement): Pager | null {
   return null;
 }
 
+/** What Gmail writes in the place of the total over a list: a number, or a word where it does not count ("many"). */
+export const totalSaid = (view: HTMLElement): string => view.querySelectorAll('span.Dj .ts')[2]?.textContent?.trim() ?? '';
+
 /** Gmail's Refresh button over the list, when it is there to be pressed (it is not while rows are ticked). */
 export function refreshButton(view: HTMLElement): HTMLElement | null {
   const b = view.querySelector<HTMLElement>('div.T-I[role="button"][act="20"]');

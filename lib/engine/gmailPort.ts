@@ -542,9 +542,9 @@ export class GmailPort implements Port {
     this.take({ type: 'undo', cmd, of });
   }
 
-  read(list: ListKey, stamp: number): void {
+  read(list: ListKey, stamp: number, page?: number): void {
     if (list.startsWith(SEARCH)) {
-      this.take(this.searches.begin(list, stamp));
+      this.take(this.searches.begin(list, stamp, page));
       return this.limit(START_MS);
     }
     const [id, ...more] = list.startsWith(BY_ID) ? list.slice(BY_ID.length).split(',') : [];

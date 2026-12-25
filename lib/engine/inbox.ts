@@ -47,7 +47,7 @@ export const DOUBT_MS = 1_000;
 export const SETTLE_MS = 300;
 /** How many rows of conversations that left the inbox are kept, for the screen to show one that is brought back. */
 export const KEPT_LEFT = 200;
-/** How many rows that searches of Gmail's found are kept besides those of the last one. */
+/** How many rows that searches of Gmail's found are kept besides those that may be on the screen now. */
 export const KEPT_FOUND = 200;
 
 /** A page of the inbox as it was last read. */
@@ -89,8 +89,8 @@ export interface Pages {
 
 /** For mail that is not in the inbox: what a search of Gmail's shows of it (search.ts). */
 export interface Found {
-  /** A search was made just now, and these are its rows: the screen's copies of mail that is not in the inbox are made of them. */
-  found(rows: readonly Row[]): void;
+  /** A search was made just now, and these are its rows: the screen's copies of mail that is not in the inbox are made of them. `wanted`: the conversations a search found that may be on the screen now. Their rows are kept, however many there are. */
+  found(rows: readonly Row[], wanted: ReadonlySet<ThreadId>): void;
 }
 
 /** An inbox that Gmail splits, for whoever reads it through the search that has all of it (sweep.ts, glance.ts). */
@@ -580,7 +580,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
 
   // ---- what it is told ----
 
-  found(rows: readonly Row[]): void {
+  found(rows: readonly Row[], wanted: ReadonlySet<ThreadId>): void {
     for (const r of rows) {
       const old = this.sought.get(r.id);
       const says = wordsOf(r.el);
@@ -589,10 +589,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
       // (A copy of its own is kept: with Gmail's row the whole list would be, which Gmail throws away.)
       this.sought.set(r.id, still ? old : { row: { ...r, el: r.el.cloneNode(true) as HTMLElement }, words: says, rev: ++this.drawn });
     }
-    for (const id of this.sought.keys()) {
-      if (this.sought.size <= rows.length + KEPT_FOUND) break;
-      this.sought.delete(id);
-    }
+    const spare = [...this.sought.keys()].filter((id) => !wanted.has(id));
+    for (const id of spare.slice(0, Math.max(0, spare.length - KEPT_FOUND))) this.sought.delete(id);
   }
 
   swept(rows: readonly Row[]): void {
