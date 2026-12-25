@@ -345,7 +345,11 @@ export class FakePage implements Truth {
   account: string | null = null;
   /** Gmail's own keys are turned on in its settings. */
   keys = false;
-  /** With them on, Gmail's cursor is on the first row of the inbox from the moment that is there. Else a j has to bring it. (The structure in use reckons with both on the real thing.) */
+  /**
+   * With them on, Gmail's cursor is on the first row of the inbox from the moment that is there, and goes on to the row
+   * that takes its place when its own leaves. Else a j has to bring it. (The structure in use reckons with both on the
+   * real thing, and with the cursor going on.)
+   */
   marksFirst = false;
   /** How many kinds of star the user has set Gmail to use. */
   kinds = 1;
@@ -1545,7 +1549,8 @@ export class FakePage implements Truth {
    */
   private bars(v: ListView, slow = false): void {
     for (const id of v.ticked) if (!v.trs.has(id)) v.ticked.delete(id);
-    // (A row drawn anew still has Gmail's cursor.)
+    // (A row drawn anew still has Gmail's cursor, and one that left hands it on.)
+    if (this.marksFirst && v.cursor !== null && !v.trs.has(v.cursor)) v.cursor = this.order.slice(this.order.indexOf(v.cursor)).find((id) => v.trs.has(id)) ?? v.order.at(-1) ?? null;
     if (v.cursor !== null) this.mark(v, v.cursor);
     const was = v.el.getAttribute('data-ticks') === 'some';
     const some = v.ticked.size > 0;

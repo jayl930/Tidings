@@ -13,11 +13,12 @@ import { TestPage } from './testPage';
 const t = (n: number): string => 'thread-f:' + n;
 
 /** Gmail with three mails in it, the newest (3) with a star. */
-function gmail(seed: number, o: { keys?: boolean; kinds?: number } = {}) {
+function gmail(seed: number, o: { keys?: boolean; kinds?: number; marksFirst?: boolean } = {}) {
   const sched = new Sched();
   const page = new TestPage(sched, rng(seed), { ...NO_QUIRKS, bySelf: 0 }, DEFAULT_GROUPING);
   page.keys = !!o.keys;
   page.kinds = o.kinds ?? 1;
+  page.marksFirst = !!o.marksFirst;
   for (const n of [3, 2, 1]) {
     page.box.set(t(n), mail(t(n), [], { starred: n === 3 }));
     page.order.push(t(n));
@@ -33,7 +34,8 @@ function gmail(seed: number, o: { keys?: boolean; kinds?: number } = {}) {
     star: (n: number): string => `${el(n).className}, ${el(n).getAttribute('aria-label')}`,
     click: (n: number) => click(el(n)),
     tick: (n: number) => click(page.rowEl(t(n))!.querySelector('.oZ-jc')!),
-    cursor: (): string => [3, 2, 1].filter((n) => page.rowEl(t(n))!.classList.contains('btb')).join(' '),
+    cursor: (): string => [3, 2, 1].filter((n) => page.rowEl(t(n))?.classList.contains('btb')).join(' '),
+    archive: (n: number) => click(page.rowEl(t(n))!.querySelector('li.bqX.brq')!),
     s(numbers: readonly number[] = [83, 115, 83]): void {
       ['keydown', 'keypress', 'keyup'].forEach((type, i) => page.doc.body.dispatchEvent(new (page.doc.defaultView!.KeyboardEvent)(type, { key: 's', keyCode: numbers[i], bubbles: true } as KeyboardEventInit)));
     },
@@ -129,6 +131,22 @@ describe('stars on the page made for tests', () => {
       expect(g.starred(), String(numbers)).toBe('3');
       g.page.dispose();
     }
+  });
+
+  it("where Gmail's cursor is there by itself it is on the first row, goes on to the row below as its own leaves, and from the last row to the one above", () => {
+    const g = gmail(1, { keys: true, marksFirst: true });
+    expect(g.cursor()).toBe('3');
+    g.archive(3);
+    g.sched.drain();
+    expect(g.cursor()).toBe('2');
+    g.tick(1);
+    g.tick(1);
+    g.sched.drain();
+    expect(g.cursor()).toBe('1');
+    g.archive(1);
+    g.sched.drain();
+    expect(g.cursor()).toBe('2');
+    g.page.dispose();
   });
 
   it("with an email up in the reader s is about that one: its head shows it at once, its row in the list out of sight 0.15-0.21s later, and there is no notice", () => {

@@ -393,6 +393,8 @@ const starred = (n, on) => until(page, ([id, want]) => window.gmail.box.get(id).
 const [YELLOW, NONE] = ['T-KT T-KT-Jp', 'aXw T-KT'];
 await open({}, BUTTONS);
 await wasRead();
+// (Gmail's own keys turned off, up to the last star: one comes off by a click then.)
+await page.evaluate(() => void (window.gmail.keys = false));
 await press('j');
 await press('s');
 check('s: the row shows its star at once', (await star(7))[0], YELLOW);
