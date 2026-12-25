@@ -138,8 +138,11 @@ const page = (quirks: Quirks): Profile => ({
   check(w) {
     const gmail = w.gmail as TestPage;
     screenRules(w as PageWorld);
-    // The browser's Back, pressed on an email this code opened, comes back to the list.
-    if (!gmail.backLeadsToList()) throw new Error("the browser's Back would not come back to the list");
+    // The browser's Back, pressed on an email this code opened, comes back to the list, or to the address of an email
+    // that the user had just sent the tab to.
+    const below = gmail.history[gmail.step - 1];
+    const theirs = !!below && !below.ours && /^inbox\/[^p]/.test(below.hash);
+    if (!theirs && !gmail.backLeadsToList()) throw new Error("the browser's Back would not come back to the list");
     // However many emails were read, the tab's history is one step longer for it at most.
     const ours = gmail.history.filter((h) => h.ours).length;
     const others = gmail.history.length - ours;
