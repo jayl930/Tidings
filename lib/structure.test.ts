@@ -51,6 +51,8 @@ const CHANCE = ['Math.random', 'crypto'];
 const ACTS = ['dispatchEvent', 'MouseEvent', 'KeyboardEvent', 'PointerEvent', 'InputEvent', 'click', 'focus'];
 /** The one file that may. */
 const HANDS = 'lib/engine/press.ts';
+/** And the user's own hands, in random use of the page made for tests. */
+const USER = 'lib/fakepage/onScreen.ts';
 /** The one thing we draw that is typed into: its own box has the browser's focus while it is up, and whoever had it before gets it back. */
 const BOX = 'lib/widgets/picker.ts';
 /** Gmail's own menus with a filter box take the focus when they open, and so do those on the page made for tests. */
@@ -200,7 +202,7 @@ describe('the new structure', () => {
   it('lets one file alone make Gmail believe the user did something', () => {
     const wrong: string[] = [];
     for (const f of files) {
-      if (f === HANDS) continue;
+      if (f === HANDS || f === USER) continue;
       const { code } = parsed.get(f)!;
       for (const name of ACTS) {
         if ((f === BOX || MENUS.includes(f)) && name === 'focus') continue;

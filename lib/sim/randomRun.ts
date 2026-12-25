@@ -95,6 +95,14 @@ export interface Profile {
    * the trace. Left out: the core is told directly.
    */
   label?(stack: Stack, dice: () => number, pass: (ms: number) => void): string;
+  /**
+   * What the user does on this stack's own page, with the mouse or with keys
+   * that are about no mail. `pass`: time goes by. `change`: a click on
+   * something of a row, which `clicks` does, that makes this change to its
+   * conversation and to no other. Says what it did, for the trace; nothing
+   * when there was nothing to do.
+   */
+  onScreen?(stack: Stack, dice: () => number, pass: (ms: number) => void, change: (op: Op, id: ThreadId, clicks: () => void) => void): string | undefined;
   /** More rules that hold whenever the user has done something or some time has passed. */
   check?(stack: Stack): void;
   /** Rules that hold at every single moment in between too: looked at each time the clock moves on. */
@@ -143,6 +151,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const one = <T>(xs: readonly T[]): T => xs[int(xs.length)]!;
   // What has to do with Home has dice of its own: the rest of a run is what it is without them.
   const homeDice = rng(seed * 104_729 + 5);
+  // And so has what the user does on the page itself.
+  const screenDice = rng(seed * 611_953 + 7);
   // How many rows of the inbox Gmail shows at a time: a few, so that most runs have mail on several pages.
   const page = paged ? 3 + int(8) : 0;
 
@@ -580,8 +590,25 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     say(`outside: ${JSON.stringify(op)} on ${f.id}`);
   }
 
+  /** The star or a button of a row is clicked (`clicks` does it): that changes this one conversation, and no other. */
+  function change(op: Op, id: ThreadId, clicks: () => void): void {
+    const expected = isNoop(op, core.facts(id)!) ? [] : [id];
+    pressed = { op, ids: expected };
+    clicks();
+    pressed = undefined;
+    const c = core.commands.open().find((x) => !fixed.has(x.id) && !x.mends && x.undoes === undefined);
+    trace.push(`${sched.now} click ${JSON.stringify(op)} on ${id}${c ? ' = #' + c.id : ''}`);
+    expect(c && { op: c.op, ids: c.ids }, 'a click on something of a row is about that row').toEqual(expected.length ? { op, ids: expected } : undefined);
+    if (c) given(c);
+  }
+
   function intent(): void {
     if (homeDice() < 0.12) return atHome();
+    if (profile.onScreen && screenDice() < 0.08) {
+      const from = sched.now;
+      const did = profile.onScreen(w, screenDice, (ms) => (check(), pass(ms), check()), change);
+      if (did !== undefined) return void trace.push(`${from}-${sched.now} ${did}`);
+    }
     const rows = core.rows();
     let k = int(100);
     const say = (s: string) => trace.push(`${sched.now} ${s}`);

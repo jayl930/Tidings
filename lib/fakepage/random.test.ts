@@ -7,9 +7,11 @@
  * labels (one conversation, or all that are ticked; labels mostly with the
  * picker and its keys), clears whole bundles with the key in the panel or
  * the header's buttons, takes it back with z (at once, or long after, once
- * or twice), refreshes and wanders off in Gmail, while mail comes in and
- * changes elsewhere. Gmail's own label menu is in sight at no moment of it,
- * and neither is a conversation it was sent to behind our list.
+ * or twice), clicks the stars and the buttons of rows, presses Gmail's g and
+ * a letter, opens the menu of the panel (onScreen.ts), refreshes and wanders
+ * off in Gmail, while mail comes in and changes elsewhere. Gmail's own label
+ * menu is in sight at no moment of it, and neither is a conversation it was
+ * sent to behind our list.
  *
  * TIDINGS_PAGE_SEEDS=300 npx vitest run lib/fakepage runs more of them,
  * TIDINGS_FROM=301 the next ones. One run with its last steps:
@@ -24,6 +26,7 @@ import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
 import { cleared, run, type Profile } from '../sim/randomRun';
 import { KEY } from '../widgets/panel';
+import { onScreen, press } from './onScreen';
 import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
 import type { TestPage } from './testPage';
@@ -43,21 +46,6 @@ let several = 0;
 /** How often Gmail put a label on or took one off, and how often the user went through the picker to the end, in all the runs so far. */
 let labelled = 0;
 let picks = 0;
-
-/** One key, down and up. A letter that nobody took is typed where the focus is. */
-function press(doc: Document, key: string): void {
-  const win = doc.defaultView!;
-  const focused = (): Element => doc.activeElement?.shadowRoot?.activeElement ?? doc.activeElement ?? doc.body;
-  const send = (type: string): boolean => focused().dispatchEvent(new win.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true, composed: true }) as unknown as Event);
-  const at = focused();
-  if (send('keydown') && key.length === 1 && at.tagName === 'INPUT') {
-    const input = at as HTMLInputElement;
-    const [from, to] = [input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length];
-    input.value = input.value.slice(0, from) + key + input.value.slice(to);
-    input.dispatchEvent(new win.Event('input', { bubbles: true, composed: true }) as unknown as Event);
-  }
-  send('keyup');
-}
 
 /** Gmail's label menu is not in sight, nor any notice of Gmail's while our picker is up. (The document here keeps what it worked out about an element until that itself changes: so it does.) */
 let looks = 0;
@@ -123,7 +111,7 @@ const page = (quirks: Quirks): Profile => ({
     const button = dice() < 0.4 ? doc.querySelector(`#${HOST_ID} .tidings-head`)?.shadowRoot?.querySelector(`[aria-label="${how === 'archive' ? 'Archive all' : 'Trash all'}"]`) : undefined;
     button?.dispatchEvent(new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
     // (A click does nothing while the bundle has not come in yet after the one before.)
-    if (w.core.passage === was) press(doc, how === 'archive' ? 'e' : 'd');
+    if (w.core.passage === was) press(w as PageWorld, how === 'archive' ? 'e' : 'd');
   },
   // l, a letter or two that find one label, Enter, on to the next one or Esc: as fast as keys can come, or slower.
   label(w, dice, pass) {
@@ -137,13 +125,14 @@ const page = (quirks: Quirks): Profile => ({
     for (const key of keys) {
       // (It is not there where nothing of ours is on show, and goes when its conversations do.)
       if (key !== 'l' && !doc.getElementById(PICKER_ID)) return `${pressed.join(' ')}, and it is not up`;
-      press(doc, key);
+      press(w as PageWorld, key);
       pressed.push(key);
       if (gap) pass(gap);
     }
     picks++;
     return `${pressed.join(' ')} (${gap}ms from key to key)`;
   },
+  onScreen: (w, dice, pass, change) => onScreen(w as PageWorld, dice, pass, change),
   check(w) {
     const gmail = w.gmail as TestPage;
     screenRules(w as PageWorld);
@@ -217,8 +206,9 @@ const page = (quirks: Quirks): Profile => ({
   },
   settle(w) {
     const gmail = w.gmail as TestPage;
-    // (An email the user went to and that is not up yet would come up with nobody there to close it.)
-    if (!(w as PageWorld).engine.atHome() || (/^inbox\/[^p]/.test(gmail.address) && w.runner.showing() === null)) gmail.visit('inbox');
+    // (An email the user went to and that is not up yet, also with the one before still on show, would come up with nobody there to close it.)
+    const up = w.runner.showing();
+    if (!(w as PageWorld).engine.atHome() || (/^inbox\/[^p]/.test(gmail.address) && (up === null || gmail.address !== 'inbox/' + gmailLongId(up)))) gmail.visit('inbox');
   },
 });
 
