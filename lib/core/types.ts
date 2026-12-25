@@ -121,6 +121,21 @@ export interface Command {
    * back, and no notice says when it could not be done.
    */
   mends?: true;
+  /**
+   * The user made it with Gmail itself (byHand.ts): Gmail has it already, and
+   * is never told it from here. The number, below zero, that Gmail's side
+   * gave it: Gmail's answers to it come under that, and z asks for Gmail's
+   * Undo of it under that.
+   */
+  hand?: number;
+  /**
+   * No change of ours puts it back as it was (mail that was snoozed, muted,
+   * moved or reported as spam, or a change of which nobody here knows the
+   * mail): only Gmail's own Undo does, for as long as that is on offer.
+   */
+  only?: true;
+  /** And that is not on offer any more. */
+  lapsed?: true;
 }
 
 /** What a read of Gmail says about a command: this conversation is as the command left it, or not. */

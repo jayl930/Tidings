@@ -81,8 +81,46 @@ export class Commands {
     return c;
   }
 
+  /**
+   * A change the user made with Gmail itself (byHand.ts): on screen from now
+   * on, and told. `c`: it is among the commands already, and its mail has
+   * only now become known. It is the newest there is for z, unless it takes
+   * one back.
+   */
+  enter(op: Op, ids: ThreadId[], more: Pick<Command, 'hand' | 'only' | 'undoes'>, c?: Command): Command {
+    if (c) {
+      this.mail.change(c.id, op, ids);
+      this.mail.told(c.id);
+      c.asked = [...ids];
+      return c;
+    }
+    c = this.join(op, ids, more);
+    this.all.set(c.hand!, c);
+    if (c.undoes === undefined) this.undoable.push(c.id);
+    this.start(c, ids);
+    this.told(c);
+    return c;
+  }
+
+  /** z does not come to this one any more. */
+  forget(c: Command): void {
+    this.undoable = this.undoable.filter((id) => id !== c.id);
+  }
+
+  /** A z that only Gmail's own Undo can carry out. */
+  lone(c: Command): boolean {
+    return c.undoes !== undefined && !!this.all.get(c.undoes)?.only;
+  }
+
+  /** And that was not on offer (any more): nothing was changed, and the user is told. */
+  fail(c: Command): void {
+    this.mail.drop(c.id);
+    c.state = 'failed';
+    this.failures.push(c);
+  }
+
   /** A new command, last in the queue, its change on screen. */
-  private join(op: Op, ids: ThreadId[], more: Pick<Command, 'undoes' | 'mends'>): Command {
+  private join(op: Op, ids: ThreadId[], more: Pick<Command, 'undoes' | 'mends' | 'hand' | 'only'>): Command {
     const c: Command = { id: ++this.seq, op, ids, state: 'queued', given: this.mail.now(), tries: 0, told: false, heard: false, asked: [], later: [], proven: [], ...more };
     this.all.set(c.id, c);
     this.live.push(c);
@@ -105,6 +143,13 @@ export class Commands {
       const c = this.all.get(id)!;
       // One that could not be done left nothing to take back: z goes to the change before it.
       if (c.state === 'cancelled' || c.state === 'failed') continue;
+      if (c.only) {
+        const back = this.join(inverse(c.op), [...c.ids], { undoes: c.id });
+        c.undoneBy = back.id;
+        // Known already: it is said at once, and no row comes back for a moment.
+        if (c.lapsed || this.lastTold !== c.id) this.fail(back);
+        return back;
+      }
       if (c.state === 'queued') {
         c.state = 'cancelled';
         this.mail.drop(c.id);
@@ -131,9 +176,12 @@ export class Commands {
    * later ones for its conversations waiting, the others pass it.
    */
   next(now: (c: Command, ids: ThreadId[]) => ThreadId[]): [Command, ThreadId[], ThreadId[]] | undefined {
+    // Gmail's Undo is there for a moment, and for the last thing Gmail was told: nothing goes before it.
+    const lone = this.open().find((c) => c.state === 'queued' && this.lone(c) && this.all.get(c.undoes!)!.state !== 'sent');
+    if (lone) return [lone, lone.ids, []];
     const held = new Set<ThreadId>();
     for (const c of this.open()) {
-      if (c.state === 'queued' && !c.ids.some((id) => held.has(id))) {
+      if (c.state === 'queued' && !this.lone(c) && !c.ids.some((id) => held.has(id))) {
         const ids = this.targets(c);
         const part = ids.length ? now(c, ids) : ids;
         if (!ids.length || part.length) return [c, part, ids.filter((id) => !part.includes(id))];
@@ -287,15 +335,23 @@ export class Commands {
   retry(c: Command): void {
     const rest = this.unmade(c);
     this.mail.drop(c.id, rest);
-    if (c.tries < (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined) {
+    // The mail is not as we took it that Gmail would have it. What Gmail did to it is not ours to say, and its Undo is still the way back.
+    if (c.only) {
+      c.ids = [...c.proven];
+      c.asked = [...c.proven];
+      c.state = 'done';
+      return;
+    }
+    // (What the user did by their own hand is not done over from here, and neither is what only Gmail's Undo does.)
+    if (c.tries < (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined && c.hand === undefined && !this.lone(c)) {
       c.told = false;
       c.later = [];
       c.state = 'queued';
       this.mail.change(c.id, c.op, rest);
       return;
     }
-    // Nothing to say of what the user took back, or never asked for.
-    const say = c.undoneBy === undefined && !c.mends;
+    // Nothing to say of what the user took back, or never asked for, or made with Gmail itself and saw there.
+    const say = c.undoneBy === undefined && !c.mends && c.hand === undefined;
     if (rest.length === c.ids.length) {
       c.state = 'failed';
       if (say) this.failures.push(c);

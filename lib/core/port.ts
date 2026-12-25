@@ -66,7 +66,8 @@ export interface Port {
    */
   act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number): void;
   /**
-   * Press Gmail's own Undo to take back the command `of`: at once where
+   * Press Gmail's own Undo to take back the command `of` (or the change the
+   * user made with Gmail itself that has this number): at once where
    * Gmail offers it for that command, else as soon as it does, for as long
    * as Gmail's notice for that command may still be on its way. Answered as
    * act is; 'refused' when Gmail's Undo is not surely for that command, or
@@ -172,6 +173,19 @@ export type PortEvent =
    * they are not in the inbox.
    */
   | { type: 'gone'; ids: ThreadId[] }
+  /**
+   * The user changed mail with Gmail itself, just now: one of its buttons,
+   * menus or keys. `cmd`: a number of its own, below zero. 'acked' or
+   * 'silent' come for it as for a command, and `undo` can be asked for it.
+   * `op`: the change, as far as it is one of ours. `only`: it is none, and
+   * `op` is what our list shows of it (snoozed or muted, mail leaves the
+   * inbox as it does archived). No `ids`: of which mail it is, is not known
+   * (yet: said again with the same number, it is). `takes`: they pressed
+   * Gmail's own Undo for that change, a command's or one of their own.
+   */
+  | { type: 'theirs'; cmd: number; op: Op; ids: ThreadId[]; only?: true; takes?: number }
+  /** Gmail's own Undo for a change the user made with Gmail itself is not on offer any more, or it is not known which offer is for it. */
+  | { type: 'lapsed'; cmd: number }
   /**
    * The inbox changed in a way the rows on show cannot tell (Gmail's count
    * of it moved, a row left its page for no reason we know): it has to be

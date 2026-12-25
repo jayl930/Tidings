@@ -209,6 +209,7 @@ export class Runner {
       return failed ? this.core.close() : this.core.update(() => {});
     }
     if (ev.type === 'peeked') return this.core.update(() => cs.peeked(ev.id));
+    if (ev.type === 'theirs') return this.core.theirs(ev);
     const c = cs.get(ev.cmd);
     if (!c) return;
     switch (ev.type) {
@@ -221,6 +222,7 @@ export class Runner {
       case 'refused':
         if (c.state !== 'running') return;
         this.busy = false;
+        if (this.viaUndo && cs.lone(c)) return this.core.update(() => cs.fail(c));
         if (this.viaUndo) {
           // Gmail's Undo is not surely for that command any more: the opposite change goes by id.
           this.byId.add(c.id);
@@ -234,6 +236,9 @@ export class Runner {
         return this.core.update(() => {
           if (!cs.refused(c)) this.verify = true;
         });
+      case 'lapsed':
+        c.lapsed = true;
+        return;
       case 'slow':
         this.slow.add(c.id);
         return this.pump();
@@ -338,11 +343,12 @@ export class Runner {
 
   private tell(c: Command, ids: ThreadId[], later: ThreadId[]): void {
     const { commands, mail } = this.core;
-    if (!ids.length) return this.core.update(() => commands.skip(c));
+    if (commands.lone(c) && !this.gmailUndo(c, ids)) return this.core.update(() => commands.fail(c));
+    if (!ids.length && !commands.lone(c)) return this.core.update(() => commands.skip(c));
     this.busy = true;
     this.viaUndo = this.gmailUndo(c, ids);
     this.core.update(() => commands.start(c, ids, later));
-    if (this.viaUndo) this.port.undo(c.id, c.undoes!);
+    if (this.viaUndo) this.port.undo(c.id, commands.get(c.undoes!)!.hand ?? c.undoes!);
     else this.port.act(c.id, c.op, ids, mail.tick());
   }
 
