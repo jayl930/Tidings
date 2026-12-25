@@ -252,6 +252,22 @@ describe('the pages of "View all"', () => {
     }
   });
 
+  it('and below the last one also where Gmail does not say how many there are, and only a page with nothing on it is the end', () => {
+    const w = up(many(101));
+    const { emit } = w.gmail;
+    w.gmail.emit = (ev) => emit(ev.type === 'rows' && ev.page ? { ...ev, page: { ...ev.page, total: null, says: 'many' } } : ev);
+    w.core.viewAll();
+    w.sched.drain();
+    for (const i of [49, 99]) w.core.down(i), w.sched.drain();
+    expect(w.core.rows()).toEqual(ids(1, 101));
+    w.gmail.elsewhere('m101', { type: 'trash' });
+    w.core.resort();
+    w.runner.refresh();
+    w.sched.drain();
+    for (const i of [49, 99]) w.core.down(i), w.sched.drain();
+    expect([asked(w).at(-1), w.core.rows()]).toEqual(['label:work 3', ids(1, 100)]);
+  });
+
   it('hold mail of the inbox further down than they reach, and what lies between comes with the next one', () => {
     const w = up(many(120, 60).map((f, i) => (i % 2 && f.inbox ? { ...f, inbox: false } : f)));
     w.core.viewAll();
