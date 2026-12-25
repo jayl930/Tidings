@@ -223,6 +223,45 @@ describe('a look at one conversation by its id', () => {
     s.pass(3000);
     expect(s.row()).toMatchObject({ inbox: false, labels: ['B'] });
   });
+
+  it('that it left the inbox, or is back in it, is known from the inbox itself, whatever its chips or the last change say', () => {
+    const s = scene({ quirks: { oldChips: 1 } });
+    // Given a label here, then archived on another device: its row is gone from the list, and its chips are from before all that.
+    s.act(1, { type: 'label', label: 'B', on: true }, 5);
+    s.pass(HEARD_MS + 1000);
+    expect(s.gmail.box.get(t(5))!.labels).toEqual(['B']);
+    s.gmail.elsewhere(t(5), ARCHIVE);
+    s.gmail.catchUp();
+    s.pass(500);
+    expect(s.rows()).not.toContain(5);
+    s.look(5);
+    s.hears('answer of 5');
+    expect(s.row()).toMatchObject({ inbox: false, trash: false, labels: ['B'] });
+    s.pass(1000);
+    // Archived here, and brought back on another device: its row is drawn anew.
+    s.act(2, ARCHIVE, 7);
+    s.pass(HEARD_MS);
+    s.gmail.elsewhere(t(7), BACK);
+    s.gmail.catchUp();
+    s.pass(500);
+    expect(s.rows()).toContain(7);
+    s.look(7);
+    s.hears('answer of 7');
+    expect(s.row()).toMatchObject({ inbox: true, trash: false });
+  });
+
+  it('another conversation comes up there: nothing is taken from it, and nothing is changed', () => {
+    const s = scene();
+    const page = s.gmail as unknown as { read(id: ThreadId, ...rest: unknown[]): void };
+    const { read } = page;
+    page.read = (id, ...rest) => read.call(page, id === t(2) ? t(7) : id, ...rest);
+    s.look(2);
+    s.pass(OPEN_MS + 2000);
+    expect(s.calm()).toEqual(['answer of nothing']);
+    s.act(7, { type: 'trash' }, 2);
+    s.pass(OPEN_MS + 2000);
+    expect([s.calm(), s.gmail.did, s.isHome()]).toEqual([['refused 7'], [], true]);
+  });
 });
 
 describe('a change to one conversation by its id', () => {
@@ -292,6 +331,11 @@ describe('a change to one conversation by its id', () => {
       expect(s.gmail.box.get(t(2))!.inbox).toBe(true);
       expect(s.below().every((a) => a === 'inbox'), `seed ${seed}`).toBe(true);
     }
+    // Nor does any row show it: of mail on a further page of the inbox Gmail has no list on show.
+    const s = scene({ page: 3, quirks: { noNotice: 1 } });
+    s.act(7, ARCHIVE, 4);
+    expect(s.hears('acked 7')).toBeLessThan(HEARD_MS);
+    expect(s.gmail.box.get(t(4))!.inbox).toBe(false);
   });
 
   it('Gmail does not take the press: it is given its time, and is back', () => {
@@ -369,6 +413,20 @@ describe('a change to one conversation by its id', () => {
     s.pass(1000);
     expect(s.more()).toContain('refused 8');
     expect(s.been.filter((a) => a.startsWith('all/'))).toHaveLength(1);
+  });
+
+  it('nor can it with that one button missing: Gmail is not left there either', () => {
+    const s = scene({ page: 3 });
+    const page = s.gmail as unknown as { toolbar(id: ThreadId): void };
+    const { toolbar } = page;
+    page.toolbar = (id) => {
+      toolbar.call(page, id);
+      s.gmail.doc.querySelector('div.aeH [act="7"]')?.remove();
+    };
+    s.act(7, ARCHIVE, 4);
+    s.hears('refused 7');
+    s.pass(1000);
+    expect([s.isHome(), s.gmail.did, s.gmail.box.get(t(4))!.inbox]).toEqual([true, [], true]);
   });
 
   it('it does not come up: refused, with Gmail back', () => {
