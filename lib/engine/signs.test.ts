@@ -13,6 +13,7 @@ import { gmailLongId } from '../fakepage/page';
 import type { TestPage } from '../fakepage/testPage';
 import { pageStarted, type PageWorld, type PageWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
+import { HEARD_MS } from './answers';
 import type { Inbox } from './inbox';
 
 const ARCHIVE: Op = { type: 'archive' };
@@ -183,6 +184,10 @@ describe("Gmail's Undo of what is none of our changes", () => {
       until(() => !!undoUp());
       w.sched.advance(200);
       const back = w.core.undo()!;
+      // (Gmail says that it took its Undo, and no row comes: that is looked up soon, not once all the time for an answer is up.)
+      const at = w.sched.now;
+      until(() => back.state === 'checking' || back.state === 'failed');
+      expect(w.sched.now - at, `seed ${seed}`).toBeLessThan(HEARD_MS / 2);
       w.sched.advance(20_000);
       expect([lies, back.state, ours(), gmails(), failed()], `seed ${seed}`).toEqual([[], 'failed', '5 3 2 1', '5 3 2 1', '4']);
       w.dispose();
