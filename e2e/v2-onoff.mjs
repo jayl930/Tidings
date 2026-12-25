@@ -143,14 +143,15 @@ for (const mode of ['0', '1']) {
   await here(page, mode);
   await pressed(page, mode, true);
   await page.waitForTimeout(700);
+  // (With the mouse on it first: so the button was painted anew right before either picture. Until it is, the browser may
+  // smooth its round edge a shade differently, going by what was painted around it when the tab was opened.)
   const looks = async (name) => {
-    await page.mouse.move(600, 500);
-    await page.waitForTimeout(250);
-    s.looks[name] = await shot(page, sel);
     await page.hover(sel);
     await page.waitForTimeout(250);
     s.looks[name + ', the mouse on it'] = await shot(page, sel);
     await page.mouse.move(600, 500);
+    await page.waitForTimeout(250);
+    s.looks[name] = await shot(page, sel);
   };
   s.before = await page.evaluate((sel) => document.querySelector(sel).nextElementSibling?.querySelector('[aria-label="Support"]') !== null, sel);
   s.words = [await page.getAttribute(sel, 'aria-label'), await page.getAttribute(sel, 'data-tooltip')];
