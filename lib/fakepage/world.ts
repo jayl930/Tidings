@@ -188,10 +188,10 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), (gmail.cmd = cmd), (gmail.asked = [...ids]), engine.act(cmd, op, ids, stamp)),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), (gmail.cmd = cmd), engine.undo(cmd, of)),
     beforeUndo: () => engine.beforeUndo(),
-    read: (list, stamp) => {
+    read: (list, stamp, page) => {
       note({ type: 'read', list });
       if (list === INBOX) readAt = sched.now;
-      engine.read(list, stamp);
+      engine.read(list, stamp, page);
     },
     hurry: () => engine.hurry(),
     open: (id) => (note({ type: 'open', id }), (gmail.wanted = id), engine.open(id)),

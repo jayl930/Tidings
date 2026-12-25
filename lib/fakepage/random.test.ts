@@ -163,6 +163,11 @@ const page = (quirks: Quirks, divided?: Parts): Profile => ({
     // (A click does nothing while the bundle has not come in yet after the one before.)
     if (w.core.passage === was) press(w as PageWorld, how === 'archive' ? 'e' : 'd');
   },
+  // v, where our list has the keys or the panel beside it. (Where it is not on show the core is told.)
+  viewAll(w) {
+    if (['list', 'list-split'].includes(stageOf((w.gmail as TestPage).doc) ?? '')) press(w as PageWorld, 'v');
+    else w.core.viewAll();
+  },
   // l, a letter or two that find one label, Enter, on to the next one or Esc: as fast as keys can come, or slower.
   label(w, dice, pass) {
     const doc = (w.gmail as TestPage).doc;

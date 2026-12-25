@@ -17,7 +17,7 @@
  * way again.
  */
 import { expect } from 'vitest';
-import type { Grouping } from '../core/bundles';
+import { inView, type Grouping } from '../core/bundles';
 import type { Core } from '../core/core';
 import { DEFAULT_HOME, isSearch, planOf, sectionOf, type HomeSection } from '../core/home';
 import { applyOp, aspect, CATEGORIES, inverse, isNoop } from '../core/ops';
@@ -25,7 +25,7 @@ import type { PanelSettings } from '../core/panel';
 import type { PortEvent } from '../core/port';
 import type { Runner } from '../core/runner';
 import type { Then } from '../core/view';
-import { BY_ID, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
+import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
 import { mail, type Call } from './world';
@@ -113,6 +113,8 @@ export interface Profile {
   onScreen?(stack: Stack, dice: () => number, pass: (ms: number) => void, change: (op: Op, id: ThreadId, clicks: () => void) => void): string | undefined;
   /** More rules that hold whenever the user has done something or some time has passed. */
   check?(stack: Stack): void;
+  /** The user presses v. Left out: the core is told directly. */
+  viewAll?(stack: Stack): void;
   /** Rules that hold at every single moment in between too: looked at each time the clock moves on. */
   moment?(stack: Stack): void;
   /** More rules that hold once everything has come to rest and the screen is Gmail's mailbox. */
@@ -134,6 +136,8 @@ export const byId: Record<string, number> = {};
 export const cleared = { bundles: 0, back: 0 };
 /** How many changes the user made with Gmail itself were the newest as z was pressed, in all runs so far. */
 export const theirsTaken = { back: 0 };
+/** How many times all mail of a label was on screen in all runs so far, and how many times it was looked through to its end and held against Gmail's. */
+export const alls = { shown: 0, whole: 0 };
 
 /**
  * The conversation is as the change leaves it. Which of Gmail's categories
@@ -165,6 +169,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const screenDice = rng(seed * 611_953 + 7);
   // And so has what the user does with Gmail's own buttons, menus and keys.
   const handDice = rng(seed * 15_485_863 + 11);
+  // And so has "View all" of a bundle.
+  const allDice = rng(seed * 32_452_843 + 13);
   // How many rows of the inbox Gmail shows at a time: a few, so that most runs have mail on several pages.
   const page = paged ? 3 + int(8) : 0;
 
@@ -559,8 +565,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    */
   function clear(): void {
     const how = dice() < 0.7 ? 'archive' : 'trash';
-    const { key, zone } = core.view;
-    const rows = [...core.rows()];
+    const { zone, key: up } = core.view;
+    // (While all mail of its label is on screen the bundle is its mail in the inbox, as in the panel.)
+    const key = bundleOf(up);
+    const rows = [...core.rows(key)];
     const expected = key === INBOX || key === HOME ? [] : rows;
     const order = core.bundles().map((b) => b.key);
     const at = order.indexOf(key);
@@ -573,7 +581,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     expect(c && { op: c.op, ids: c.ids }, 'the whole bundle on screen, and nothing else').toEqual(expected.length ? { op: { type: how }, ids: expected } : undefined);
     expect(core.view.zone, 'the keys stay with the panel').toBe(zone);
     const next = [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0)).reverse()].find((k) => k !== HOME && core.rows(k).length);
-    expect(core.view.key, 'the screen is on the next bundle with something in it, below or else above').toBe(!c || !goesOn ? key : (next ?? INBOX));
+    expect(core.view.key, 'the screen is on the next bundle with something in it, below or else above').toBe(!c ? up : !goesOn ? key : (next ?? INBOX));
     if (!c) return;
     given(c);
     cleared.bundles++;
@@ -694,6 +702,35 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     say(`outside: ${JSON.stringify(op)} on ${f.id}`);
   }
 
+  /**
+   * All mail of a label: the bundle is pinned and v pressed, with the keys in the list or in the panel. Once it is up
+   * the user mostly goes further down in it, or back to the bundle. What else they do there is what they do anywhere.
+   */
+  function viewAll(): void {
+    const say = (s: string) => trace.push(`${sched.now} ${s}`);
+    if (allOf(core.view.key) !== null) {
+      if (allDice() < 0.7) return say('further down in all mail'), core.down(core.rows().length - 1);
+      say('back to the bundle');
+      const key = bundleOf(core.view.key);
+      expect([core.viewAll(), core.view.key]).toEqual([true, key]);
+      return;
+    }
+    const labels = views.filter((v) => v !== INBOX && v !== NO_LABEL && !grouping.hidden.includes(v.slice('label:'.length)));
+    const key = labels[Math.floor(allDice() * labels.length)]!;
+    const label = key.slice('label:'.length);
+    say(`all mail of ${label}`);
+    w.set({ pinned: [label] });
+    core.show(key, allDice() < 0.7 ? 'list' : 'panel');
+    const before = core.rows();
+    if (core.view.key !== key) return;
+    if (profile.viewAll) profile.viewAll(w);
+    else core.viewAll();
+    if (allOf(core.view.key) === null) return;
+    expect(core.view.key).toBe(allView(label));
+    expect(before.filter((id) => !core.rows().includes(id)), 'all mail of the bundle is among all mail of its label').toEqual([]);
+    alls.shown++;
+  }
+
   /** The star or a button of a row is clicked (`clicks` does it): that changes this one conversation, and no other. */
   function change(op: Op, id: ThreadId, clicks: () => void): void {
     const expected = isNoop(op, core.facts(id)!) ? [] : [id];
@@ -726,6 +763,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
 
   function intent(): void {
     if (homeDice() < 0.12) return atHome();
+    if (allDice() < (allOf(core.view.key) === null ? 0.05 : 0.15)) return viewAll();
     if (profile.onScreen && screenDice() < 0.08) {
       const from = sched.now;
       const did = profile.onScreen(w, screenDice, (ms) => (check(), pass(ms), check()), change);
@@ -796,11 +834,12 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const by = one([1, 1, 1, -1, -1, 2, -3]);
       const list = core.bundles().map((b) => b.key);
       // (From the whole inbox, which has no entry, the first step lands on the first one.)
-      const at = core.view.key === INBOX ? -1 : Math.max(list.indexOf(core.view.key), 0);
+      const at = core.view.key === INBOX ? -1 : Math.max(list.indexOf(bundleOf(core.view.key)), 0);
       say(`keys in the panel, step ${by}`);
       core.zone('panel');
       core.step(by);
-      expect(core.view.key, 'a step in the panel lands on the entry that many places on').toBe(list[Math.max(0, Math.min(list.length - 1, at + by))]);
+      // (At either end of it the same one is lit still, with all mail of its label on screen where that was.)
+      expect(bundleOf(core.view.key), 'a step in the panel lands on the entry that many places on').toBe(list[Math.max(0, Math.min(list.length - 1, at + by))]);
       expect(core.view.zone, 'the keys stay with the panel').toBe('panel');
       if (can === true || (can !== false && can.includes('archive'))) if (dice() < 0.6) clear();
       return;
@@ -886,7 +925,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (b.key === HOME && v.key === HOME) expect(b.total, "the panel's count of Home is no more than its rows").toBeLessThanOrEqual(has);
       else expect(b.total, `the panel's count of ${b.key} is what its list has`).toBe(has);
     }
-    if (rows.length && v.key !== INBOX) expect(entries.map((b) => b.key), 'the bundle on screen is one the panel lists').toContain(v.key);
+    if (rows.length && v.key !== INBOX) expect(entries.map((b) => b.key), 'the bundle on screen is one the panel lists').toContain(bundleOf(v.key));
+    if (allOf(v.key) !== null) expect(rows.filter((id) => !inView(v.key, core.facts(id)!, grouping)), 'all mail of a label has the label, and none of it is in Trash').toEqual([]);
     expect(new Set(rows).size, 'no conversation is in a list twice').toBe(rows.length);
     const atHome = core.rows(HOME);
     expect(atHome.filter((id) => core.facts(id)!.trash), 'nothing that is in Trash is on Home').toEqual([]);
@@ -1001,6 +1041,31 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     expect(some(ours), 'Home is as Gmail has the mail').toEqual(some(theirs));
   }
 
+  /** All mail of the label on screen, looked through to its end, is what Gmail has with that label. (A search does not always come through: then it is made again.) */
+  function allIsGmail(): void {
+    const { key } = core.view;
+    if (allOf(key) === null) return;
+    // (As the user's Refresh does it: Home is asked for with it.)
+    core.resort();
+    runner.refresh();
+    runner.search();
+    sched.drain();
+    for (let i = 0; i < 60; i++) {
+      const were = core.rows().length;
+      if (core.allFailed || !core.allCount()) core.freshen();
+      else core.down(were - 1);
+      if (!core.allDue() && !core.allFailed && runner.idle()) break;
+      sched.drain();
+    }
+    if (core.allFailed || !core.allCount()) return;
+    // (With a bundle for each top-level label the search names those below it that are known. Of the others nobody here has heard.)
+    const known = new Set(core.mail.all().flatMap((id) => core.mail.shown(id)!.labels));
+    const text = (ids: readonly ThreadId[]) => ids.slice().sort().join(' ');
+    const theirs = gmail.order.map((id) => gmail.box.get(id)!).filter((f) => inView(key, f, grouping) && f.labels.some((l) => known.has(l)));
+    expect(text(core.rows()), 'all mail of a label is what Gmail has with it').toBe(text(theirs.map((f) => f.id)));
+    alls.whole++;
+  }
+
   /** Everything comes to rest: then the screen is Gmail's mailbox, and the mailbox is what the keys said. */
   function rest(): void {
     trace.push(`${sched.now} --- rest ---`);
@@ -1027,6 +1092,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     }
     check();
     homeIsGmail();
+    allIsGmail();
+    check();
     profile.atRest?.(w);
 
     // Gmail changed only what a command named.

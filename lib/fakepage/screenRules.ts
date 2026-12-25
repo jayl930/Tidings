@@ -43,7 +43,7 @@
  *   never shows when nothing was given up, stands right after Gmail's own
  *   and is never read as Gmail's (noticeRules).
  */
-import { HOME, INBOX, type Facts, type ThreadId } from '../core/types';
+import { allOf, bundleOf, HOME, INBOX, type Facts, type ThreadId } from '../core/types';
 import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { notice, OUR_NOTICE, undoLink } from '../engine/dom';
 import { LOOK_MS } from '../engine/gmailPort';
@@ -181,7 +181,7 @@ function noticeRules(w: PageWorld, fail: (text: string) => never): void {
 }
 
 /** There is something for our list to show: mail in the inbox, or on Home, where that is on screen. */
-const something = ({ core }: PageWorld): boolean => core.rows(INBOX).length > 0 || (core.view.key === HOME && (core.waiting || core.rows().length > 0));
+const something = ({ core }: PageWorld): boolean => core.rows(INBOX).length > 0 || (core.view.key === HOME && (core.waiting || core.rows().length > 0)) || (allOf(core.view.key) !== null && core.rows().length > 0);
 /** There is nothing for it to show: Gmail's own empty list stands in its place, and the screen is ours all the same. */
 const bare = (w: PageWorld): boolean => stageOf(w) === 'native' && !w.engine.broken && w.engine.atHome() && !!w.engine.homeView() && w.engine.showing() === null && !something(w);
 
@@ -246,7 +246,7 @@ export function screenSight(w: PageWorld): void {
 }
 
 /** The chips a row of ours should have, first to last, by their titles. */
-const chipsDue = (w: PageWorld, f: Facts): string[] => [...(w.core.view.key === HOME && f.inbox ? ['Inbox'] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))];
+const chipsDue = (w: PageWorld, f: Facts): string[] => [...((w.core.view.key === HOME || allOf(w.core.view.key) !== null) && f.inbox ? ['Inbox'] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))];
 const chipsOf = (row: HTMLElement): string[] => [...row.querySelectorAll('.at')].map((c) => c.getAttribute('title') ?? '?');
 
 /** What the panel and the header say, against the core. */
@@ -270,7 +270,7 @@ function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   if (drawn !== entries.map((b) => b.key).join(' ')) fail(`the panel has [${drawn}], and the core's entries are [${entries.map((b) => b.key).join(' ')}]`);
   rows.forEach((r, i) => {
     const b = entries[i]!;
-    const on = (ours || keys || bare(w)) && b.key === v.key;
+    const on = (ours || keys || bare(w)) && b.key === bundleOf(v.key);
     if (r.classList.contains('on') !== on) fail(`${b.key} is ${on ? '' : 'not '}on screen, and its row in the panel shows otherwise`);
     if (r.classList.contains('cur') !== (on && keys)) fail(`${b.key} ${on && keys ? 'has' : 'has not'} the keys, and its row in the panel shows otherwise`);
     if (rail) return;
@@ -286,7 +286,8 @@ function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   const title = head?.querySelector('h1')?.textContent;
   if (title !== b.name) fail(`the header says "${title}", and the bundle on screen is ${v.key}`);
   const fresh = head?.querySelector('.bh-new')?.textContent ?? '';
-  if (fresh !== freshOf(b)) fail(`the header says "${fresh}" of what is new, and should say "${freshOf(b)}"`);
+  const says = allOf(v.key) !== null ? 'All mail' : freshOf(b);
+  if (fresh !== says) fail(`the header says "${fresh}" of what is new, and should say "${says}"`);
 }
 
 /** The rules that hold whenever the user has done something or some time has passed: what is in sight, and what our list says. */
@@ -336,7 +337,7 @@ export function screenAtRest(w: PageWorld): void {
     const id = r.getAttribute(ROW)!;
     const f = gmail.box.get(id);
     // (Home has mail that is not in the inbox too. How that is only a search tells, and the engine cannot make one yet.)
-    if (core.view.key === HOME && !f?.inbox) continue;
+    if ((core.view.key === HOME || allOf(core.view.key) !== null) && !f?.inbox) continue;
     if (!f) return fail(`${id} is in our list and not in Gmail's mailbox`);
     const subject = r.querySelector('.bog')?.textContent;
     if (subject !== f.subject) fail(`${id} says "${subject}", and Gmail "${f.subject}"`);
