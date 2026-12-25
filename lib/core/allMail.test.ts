@@ -274,6 +274,27 @@ describe('mail far down on "View all"', () => {
     expect([w.gmail.box.get('m150')?.inbox, w.core.rows().at(-1), w.core.allCount()]).toEqual([false, 'm150', { of: 160 }]);
   });
 
+  it('that got the label somewhere else since is there once the user has pressed Refresh and is down there again', () => {
+    const w = up(many(160).map((f) => (f.id === 'm70' ? { ...f, labels: [] } : f)));
+    w.core.viewAll();
+    w.sched.drain();
+    w.core.down(40);
+    w.sched.drain();
+    expect(w.core.rows()).toEqual([...ids(1, 69), ...ids(71, 101)]);
+    w.gmail.elsewhere('m70', { type: 'label', label: 'Work', on: true });
+    // The tab is looked at again: the first page alone is, wherever the user is.
+    w.calls.length = 0;
+    w.core.freshen();
+    w.sched.drain();
+    expect([w.core.down(60), w.sched.drain(), asked(w), w.core.rows().includes('m70')]).toEqual([undefined, undefined, ['label:work 1'], false]);
+    w.core.resort();
+    w.runner.refresh();
+    w.sched.drain();
+    w.core.down(60);
+    w.sched.drain();
+    expect([asked(w).filter((a) => a !== 'the inbox').slice(1), w.core.rows(), w.core.allCount()]).toEqual([['label:work 1', 'label:work 2'], ids(1, 101), { of: 160 }]);
+  });
+
   it('is counted once where it was deleted as Gmail was asked, and brought back before the answer', () => {
     const w = far();
     w.core.actOn(['m3'], { type: 'trash' });

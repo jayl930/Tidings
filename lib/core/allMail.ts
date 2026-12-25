@@ -20,6 +20,11 @@
  *   its own part of the list. What stood between its rows and is not on it
  *   any more is gone, unless the user has changed it since: that the search
  *   could not show (`joins`).
+ * - When the user comes to the screen or presses Refresh, the pages after the
+ *   first are read again too as they go down: mail can have got the label
+ *   somewhere in the middle. While it only stands on screen (the tab looked
+ *   at again) the first page has to do: a user far down would have one page
+ *   after the other read each time.
  * - Which page comes next goes by how many conversations Gmail still has of
  *   those we have seen, not by how many pages were read: with three of the
  *   first page deleted, Gmail's second page begins three further down.
@@ -73,6 +78,8 @@ export class AllMail {
   private end = false;
   /** What is to be asked for: the first page, or the one that comes next. */
   private due: 'anew' | 'on' | null = null;
+  /** With the next first page, what the further ones showed counts as not read. */
+  private afresh = false;
   /** What is with Gmail. */
   private asked: 'anew' | 'on' | null = null;
   /** The search that was made last could not be made. */
@@ -92,12 +99,13 @@ export class AllMail {
       this.here.clear();
       this.counted.clear();
     }
-    this.due = 'anew';
+    this.renew(true);
   }
 
-  /** The first page is to be read again. */
-  renew(): void {
+  /** The first page is to be read again. `whole`: and the further ones after it, once the user is there. */
+  renew(whole: boolean): void {
     this.due = 'anew';
+    this.afresh ||= whole;
   }
 
   // ---- what is on it ----
@@ -192,6 +200,8 @@ export class AllMail {
     const first = page.n === 1;
     const found = rows.map((f) => f.id);
     if (first) this.size = found.length;
+    if (first && this.afresh) this.counted.clear();
+    if (first) this.afresh = false;
     this.end = !found.length || (page.total === null ? !first && found.length < this.size : page.to >= page.total);
     if (first || found.length) this.total = page.total === null ? { says: page.says } : { of: page.total };
     this.least = found.some((id) => !this.counted.has(id)) ? 1 : page.n + 1;

@@ -552,13 +552,13 @@ export class Core {
     this.change(() => {
       this.sortDue = true;
       this.home.renew();
-      if (allOf(this.view.key) !== null) this.all.renew();
+      if (allOf(this.view.key) !== null) this.all.renew(true);
     });
   }
 
   /** The inbox is brought up to date: "View all" with it, while it is on screen. */
   freshen(): void {
-    if (allOf(this.view.key) !== null) this.change(() => this.all.renew());
+    if (allOf(this.view.key) !== null) this.change(() => this.all.renew(false));
   }
 
   // ---- what Gmail is asked for "View all", for the runner ----
