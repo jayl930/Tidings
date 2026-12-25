@@ -74,8 +74,8 @@ export interface Profile {
   backMs: number;
   /** Gmail's reader is up in a way that lets the user press its Back button. Left out: whenever it shows an email. */
   readerUp?(stack: Stack): boolean;
-  /** What a search of Gmail's shows, where the stack can make one: its first page. Left out: every search comes to nothing. */
-  finds?(stack: Stack, list: ListKey): Facts[];
+  /** What a search of Gmail's shows: its first page. */
+  finds(stack: Stack, list: ListKey): Facts[];
   /** A conversation's id, from its number in the run. */
   id?(n: number): ThreadId;
   /** Something only this stack's user can do. Says what it did, for the trace; nothing when there was nothing to do. */
@@ -816,13 +816,12 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   /**
    * Home is what Gmail's mail makes of it: each card has the mail of its
    * section that is in the inbox, in Gmail's order, and what the last search
-   * showed of the rest. (Where no search comes through, only the inbox is
-   * known.)
+   * showed of the rest.
    */
   function homeIsGmail(): void {
     const plan = planOf(sections);
     const search = core.homeSearch();
-    const seen = new Set((search && profile.finds ? profile.finds(w, search) : []).map((f) => f.id));
+    const seen = new Set((search ? profile.finds(w, search) : []).map((f) => f.id));
     const cards = new Map<string, ThreadId[]>();
     const plain = core.groups(HOME) === null;
     for (const id of gmail.order) {
@@ -834,10 +833,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     }
     const inbox = (id: ThreadId) => gmail.box.get(id)?.inbox;
     // (Where mail outside the inbox stands among the rest is a guess: a search has an order of its own.)
-    const text = (ids: readonly ThreadId[]) => `${ids.filter(inbox).join(' ')}${profile.finds ? ` + ${ids.filter((id) => !inbox(id)).sort().join(' ')}` : ''}`;
+    const text = (ids: readonly ThreadId[]) => `${ids.filter(inbox).join(' ')} + ${ids.filter((id) => !inbox(id)).sort().join(' ')}`;
     const theirs = [...cards].map(([name, ids]) => `${name}: ${text(ids)}`).sort();
     const ours = (core.groups(HOME) ?? [{ name: 'all', ids: core.rows(HOME) }]).map((c) => `${c.name}: ${text(c.ids)}`).sort();
-    const some = (all: string[]) => all.filter((s) => !/: ( \+ )?$/.test(s));
+    const some = (all: string[]) => all.filter((s) => !/:  \+ $/.test(s));
     expect(some(ours), 'Home is as Gmail has the mail').toEqual(some(theirs));
   }
 
