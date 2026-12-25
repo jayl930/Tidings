@@ -7,7 +7,8 @@
 // - our list, the header above it and the panel stand still meanwhile, in every frame the browser painted, and
 //   nothing of the email Gmail has open behind them shows in any;
 // - the address is the inbox's again, the tab's history is as long as after an email was opened once, and the browser's
-//   Back does not lead to what was done behind;
+//   Back does not lead to what was done behind. So it is where the user clicks Gmail's own "Inbox" while Home's search is
+//   made at the tab's start, and where they click another view then: Back is the inbox, not the list of that search;
 // - e, e, z, z: the second z has no Undo of Gmail's either, and both conversations are back and stay;
 // - unread mail that is brought back like this is unread in our list in every frame, and in Gmail in the end, though
 //   Gmail had it open;
@@ -34,6 +35,7 @@ async function open(setup = {}, css) {
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, css));
   await page.goto(GMAIL + '#inbox');
   const first = await steps();
+  // (That is a click on Gmail's own "Inbox", most of the time in the middle of Home's search: it costs no step.)
   await toInbox(page);
   await begun(page);
   await page.evaluate(() => {
@@ -255,6 +257,22 @@ const [behind, own] = [pictures.filter(red), pictures.filter((f) => marked(f).gr
 check('an empty inbox: with an email open for us behind our list, Gmail has its column on show in no painted frame, and has it from then on', [behind.length > 3, behind.filter((f) => marked(f).green).length, own.length > 3, own.filter((f) => linesIn(f, card, 1280) !== 1).length], [true, 0, true, 0]);
 await home();
 check("and then Gmail's own words are there, with everything as the keys left it", [linesIn(pictures.at(-1), card, 1280), (await sight(page)).stage, (await did()).slice(0, 2), (await did()).slice(2).sort()], [1, 'native', ['archive 9', 'inbox 9'], ['archive 7', 'archive 9']]);
+
+// ---- another view of Gmail's, clicked while Home's search is made at the tab's start ----
+b.serve('<!doctype html><title>Gmail</title>');
+await page.goto(ELSEWHERE);
+await switchTab(page, '1');
+b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 } }));
+await page.goto(GMAIL + '#inbox');
+await until(page, () => location.hash.startsWith('#search/'));
+await page.evaluate(() => void (location.hash = 'starred'));
+await until(page, () => document.documentElement.getAttribute('data-tidings-stage') === 'native');
+await page.waitForTimeout(500);
+await page.evaluate(() => history.back());
+await until(page, () => location.hash === '#inbox').catch(() => {});
+await stageIs(page, 'list').catch(() => {});
+s = await sight(page);
+check("another view clicked during Home's search: the browser's Back brings our list on the inbox, not the list of that search", [s.address, s.stage], ['inbox', 'list']);
 
 report(b.errs);
 await b.close();

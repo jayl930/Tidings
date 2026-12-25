@@ -24,6 +24,8 @@ export interface Tab {
   mine(): boolean;
   /** Back to the step below the one last added through the engine's own door, as the engine asks for it (Env.rewind). False: not done. A real tab cannot tell. */
   rewind(): boolean;
+  /** On a step someone else added on top of the engine's last one, with the inbox's list below that (Env.atop). A real tab cannot tell. */
+  atop(): boolean;
   /** The address one step back. None at the first step, and where it cannot be told. */
   below(): string | null;
   /** `fn` runs whenever the tab came to be at another address or another step, however it did. */
@@ -35,6 +37,8 @@ export class ModelTab implements Tab {
   /** `ours`: the step was added through the engine's own door, and only that has written over it since. */
   readonly history: { hash: string; ours: boolean }[];
   step = 0;
+  /** Where the engine's last step is. None, or no more: -1. */
+  private last = -1;
   private moved: () => void = () => {};
 
   /** `at`: the address the tab is opened on. */
@@ -51,6 +55,8 @@ export class ModelTab implements Tab {
       this.history.length = this.step + 1;
       this.history.push({ hash, ours });
       this.step++;
+      if (ours) this.last = this.step;
+      else if (this.last >= this.step) this.last = -1;
     } else this.history[this.step] = { hash, ours: ours && this.history[this.step]!.ours };
     this.moved();
   }
@@ -80,6 +86,10 @@ export class ModelTab implements Tab {
       return true;
     }
     return false;
+  }
+
+  atop(): boolean {
+    return this.last > 0 && this.last === this.step - 1 && this.history[this.last]!.ours && /^(inbox)?(\?|$)/.test(this.history[this.last - 1]!.hash);
   }
 
   below(): string | null {

@@ -15,6 +15,13 @@
  * the box with its arrow, what the box is called with only some rows ticked,
  * the two menus of the bar with nothing ticked (the one at the arrow, and
  * More), and the button for the split layout.
+ *
+ * Seen since (2026-12-25): with only some rows ticked the box has the class
+ * T-Jo-ayH; the icon of Mark as unread is a drawing in the page (svg.aoH) and
+ * no picture of the style sheet; Automate stands in the toolbar of the
+ * account that was looked at. What Automate opens nobody has looked up: here
+ * it is nothing, or what a scene says (page.ts, `onAutomate`), and it is
+ * written down for which mail it was pressed.
  */
 import type { ThreadId } from '../core/types';
 
@@ -33,6 +40,8 @@ export interface BarPage {
   readAll(): void;
   /** The split layout goes on or off. */
   turn(): void;
+  /** Automate was pressed for the ticked rows. */
+  automate(): void;
   /** Something that is not there was pressed. */
   wrong(what: string): void;
 }
@@ -50,7 +59,7 @@ export const listBar = (): string => `<div class="D E G-atb" gh="tm"><div class=
   <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF">${[
     group(SELECT, '', false),
     group(one(['7', 'lR mA', 'Archive', 'ar8 ']) + one(['9', 'nN mA', 'Report spam', 'asl ']) + one(['10', 'nX mA', 'Delete', 'ar9 ']), ' G-aE'),
-    group(one(['1', 'mA', 'Mark as read', 'fake-read ']) + one(['2', 'bvt mA', 'Mark as unread', 'fake-unread ']) + one(['290', 'mA', 'Snooze', 'fake-snooze ']) + one(['95', 'mA', 'Add to Tasks', 'fake-tasks ']), ' G-aE'),
+    group(one(['1', 'mA', 'Mark as read', 'fake-read ']) + one(['2', 'bvt mA', 'Mark as unread', '']).replace(/<div class="T-I-J3 J-J5-Ji"><\/div>/, '<svg class="aoH" viewBox="0 0 24 24" width="20" height="20" jsname="icon"><path d="M3 6h12v12H3zM17 3h5v5h-5z"></path></svg>') + one(['290', 'mA', 'Snooze', 'fake-snooze ']) + one(['95', 'mA', 'Add to Tasks', 'fake-tasks ']), ' G-aE'),
     group(one(['', 'T-I-Js-IF ns L3', 'Move to', 'ase '], MENU) + one(['', 'T-I-Js-Gs mw L3', 'Labels', 'asb '], MENU) + one(['358', 'mA', 'Automate', 'fake-automate '])),
     group(one(['20', 'nu L3', 'Refresh', 'asf ']), '', false),
     group(one(['', 'nf L3', 'More', 'fake-more '], MENU), '', false),
@@ -169,8 +178,7 @@ export class ListBar {
     // (With rows ticked it is another menu: hands.ts.)
     this.pressed(more, (e) => void (page.rows().some((r) => r.ticked) || rest.press(e)));
     this.pressed(el.querySelector<HTMLElement>('.fake-split')!, () => page.turn());
-    // (Nothing on this page does what this one does.)
-    this.pressed(el.querySelector<HTMLElement>('[act="358"]')!, () => page.wrong('Automate, in the toolbar'));
+    this.pressed(el.querySelector<HTMLElement>('[act="358"]')!, () => page.automate());
     this.lit();
   }
 
@@ -227,7 +235,7 @@ export class ListBar {
     const all = ticked > 0 && ticked === of;
     const some = ticked > 0 && !all;
     this.box.classList.toggle('T-Jo-Jp', all);
-    this.box.classList.toggle('fake-some', some);
+    this.box.classList.toggle('T-Jo-ayH', some);
     this.box.setAttribute('aria-checked', some ? 'mixed' : String(all));
   }
 

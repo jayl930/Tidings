@@ -185,6 +185,7 @@ import { SearchBox } from './searchBox';
 import { Settings } from './settings';
 import type { Tab } from './tab';
 import { ListBar, listBar, olderIs } from './toolbar';
+import { Windows } from './windows';
 
 /** The time Gmail's page goes by. */
 export interface Clock {
@@ -432,7 +433,7 @@ export class FakePage implements Truth {
   private bar: HTMLElement;
   /** Gmail's notice of what it did, and the change its Undo would take back while it offers one. */
   private toast: HTMLElement;
-  private offer: { op: Op; ids: ThreadId[]; ticked: boolean; link: HTMLElement } | null = null;
+  private offer: { op: Op; ids: ThreadId[]; ticked: boolean; undone?: () => void; link: HTMLElement } | null = null;
   /** Conversations an Undo brings back whose rows were ticked when they left: they come back ticked. */
   private backTicked = new Set<ThreadId>();
   /** Changes Gmail made whose rows have not all shown it yet, by command, and the conversations still to show it. */
@@ -469,10 +470,14 @@ export class FakePage implements Truth {
   private reader: HTMLElement | null = null;
   /** Gmail's settings. */
   readonly settings: Settings;
+  /** What Gmail opens over its page. */
+  readonly windows: Windows;
   /** Gmail's other views (Sent, a label), by address: kept once drawn, as Gmail keeps its lists. */
   private others = new Map<string, HTMLElement>();
   /** A further page of a search shows the first one. (Not looked up on real Gmail: what it shows for a page after the last.) */
   pageless = false;
+  /** What it says over a search that finds nothing. (In another language something else.) */
+  noMatch = 'No messages matched your search. Try using search options such as sender, date, size and more.';
   /** The list of the search that is on show, or was last. */
   private found: HTMLElement | null = null;
   /** A search was made before in this tab: the next one is quicker. */
@@ -564,7 +569,7 @@ export class FakePage implements Truth {
     this.views = doc.getElementById('views')!;
     this.views.removeAttribute('id');
     this.views.addEventListener('click', (e) => this.beside(e));
-    this.replies = new ReplyBoxes({ doc, after: (ms, fn) => this.sched.after(ms, fn), touch: (el) => this.touch(el), note: (words) => this.note(words, { op: { type: 'read', on: true }, ids: [], ticked: false }) });
+    this.replies = new ReplyBoxes({ doc, after: (ms, fn) => this.sched.after(ms, fn), touch: (el) => this.touch(el), note: (words, undone) => this.note(words, { op: { type: 'read', on: true }, ids: [], ticked: false, undone }) });
     this.search = new SearchBox(doc, (words) => this.go('search/' + encodeURIComponent(words).replace(/%20/g, '+'), true, false));
     // Gmail's own menu: a click on an entry goes there, and nowhere when Gmail is there already.
     doc.querySelector('.aeN')!.addEventListener('click', (e) => {
@@ -584,6 +589,7 @@ export class FakePage implements Truth {
       else this.outOfSight.push('a star in the reader');
     });
     this.own = this.ownLists();
+    this.windows = new Windows({ doc, keys: () => this.keys });
     this.settings = new Settings({
       doc,
       after: (ms, fn) => this.sched.after(ms, fn),
@@ -625,6 +631,7 @@ export class FakePage implements Truth {
       go: (hash, push, theirs) => this.go(hash, !!push, !theirs),
       mine: () => this.tab.mine(),
       rewind: () => this.tab.rewind(),
+      atop: () => this.tab.atop(),
       after: (ms, fn) => {
         let on = true;
         this.sched.after(ms, () => on && fn());
@@ -1209,7 +1216,7 @@ export class FakePage implements Truth {
     // Mail in Trash that matches is not found, and the list says that there is some (seen live, 2026-12-08).
     const binned = [...this.box.values()].some((f) => f.trash && !is(f) && is({ ...f, trash: false })) ? says('Some messages in Trash or Spam match your search. <span class="ahf">View messages</span>') : '';
     if (!rows.length) {
-      el.querySelector('.rows')!.innerHTML = says('No messages matched your search. Try using search options such as sender, date, size and more.') + binned;
+      el.querySelector('.rows')!.innerHTML = says(this.noMatch) + binned;
       return el;
     }
     el.querySelector('.rows')!.innerHTML = '<table class="F cf zt" role="grid"><tbody></tbody></table>' + binned;
@@ -1554,11 +1561,21 @@ export class FakePage implements Truth {
         there: () => this.list() === list(),
         readAll: () => void this.does({ type: 'read', on: true }, list().order.filter((id) => this.box.get(id)!.unread)),
         turn: () => this.turnSplit(),
+        automate: () => {
+          const v = list();
+          if (!v.ticked.size) return void this.outOfSight.push('Automate, with no row ticked');
+          this.automated.push(v.order.filter((id) => v.ticked.has(id)));
+          this.onAutomate(el.querySelector<HTMLElement>('[act="358"]')!);
+        },
         wrong: (what) => void this.outOfSight.push(what),
       },
       el,
     );
   }
+
+  /** The conversations Automate was pressed for, each time. What it opens is a scene's to say: nobody has looked it up. */
+  readonly automated: ThreadId[][] = [];
+  onAutomate: (button: HTMLElement) => void = () => {};
 
   /** The user turns the split layout on, or off: Gmail builds its list anew. */
   turnSplit(): void {
@@ -1838,7 +1855,7 @@ export class FakePage implements Truth {
       <td class="oZ-x3 xY"><div class="oZ-jc T-Jo J-J5-Ji" role="checkbox" aria-checked="false"></div></td>
       <td class="apU xY">${star}</td>
       <td class="WA xY">${marker}</td>
-      <td class="yX xY"><div class="yW"><span class="bA4">${senders}</span></div></td>
+      <td class="yX xY"><div class="yW"><span class="bA4">${senders}</span>${this.replies?.saved.has(f.id) ? ', <span class="boq">Draft</span>' : ''}</div></td>
       <td class="a4W xY"><div class="xS"><div class="xT">${chips ? `<div class="yi">${chips}</div>` : ''}<div class="y6"><span class="bog"><span data-thread-id="#${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}" data-legacy-last-message-id="${this.lastOf(f.id)}"${f.unread ? ' class="bqe"' : ''}>${esc(f.subject)}</span></span></div><span class="y2"> - Text</span></div></div>${f.attachment ? '<div class="brd"><div class="brc" role="link" title="file.pdf"><span class="brg">file.pdf</span></div></div>' : ''}</td>
       <td class="yf xY">${f.attachment ? '<img class="yE" alt="Attachment">' : ''}</td>
       <td class="xW xY"><span title="Wed, Dec 23"><span${f.unread ? ' class="bq3"' : ''}>Dec 23</span></span></td>
@@ -2234,12 +2251,12 @@ export class FakePage implements Truth {
 
   // ---- labels ----
 
-  /** The user opens Gmail's menu Move to, with v or with its button, or closes it that way: for the email that is up, or the ticked rows. */
-  moveTo(): void {
+  /** The user opens Gmail's menu Move to, with v or with its button (`button`), or closes it that way: for the email that is up, or the ticked rows. */
+  moveTo(button = false): void {
     if (this.shown !== 'reader' && !this.tickedRows().length) return;
     this.listMenu.leave();
     this.readerMenu.leave();
-    this.moveMenu.press();
+    this.moveMenu.press(button);
   }
 
   /** What Gmail's label menu needs of this page. */
@@ -2267,6 +2284,7 @@ export class FakePage implements Truth {
       },
       change: (label, on, ids) => void this.does({ type: 'label', label, on }, ids, ids.length > 1),
       wrong: (what) => void this.outOfSight.push(what),
+      restyled: (el, was) => this.tell(el, 'style', was),
       move: (to) => this.lone(`Conversation moved to ${quoted(to)}.`, this.mailUp(), CATEGORIES.has(to) ? { type: 'label', label: to, on: true } : { type: to === 'Trash' ? 'trash' : 'archive' }),
     };
   }
@@ -2288,7 +2306,7 @@ export class FakePage implements Truth {
         down = false;
         if (!there()) this.outOfSight.push(`the toolbar's button ${b.getAttribute('title')}`);
         else if (b.classList.contains('ns') && !this.users && !this.moves) this.outOfSight.push('Move to');
-        else if (b.classList.contains('ns')) this.moveTo();
+        else if (b.classList.contains('ns')) this.moveTo(true);
         else if (pressed) menu.press(b, { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
       });
     }
@@ -2437,7 +2455,7 @@ export class FakePage implements Truth {
    * It goes when its button is clicked, else after some ten seconds (9975
    * to 9987 ms on the real one).
    */
-  private note(words: string, undo: { op: Op; ids: ThreadId[]; ticked: boolean } | null): void {
+  private note(words: string, undo: { op: Op; ids: ThreadId[]; ticked: boolean; undone?: () => void } | null): void {
     const me = ++this.notes;
     this.noticesShown++;
     const vh = this.toast.querySelector('.vh')!;
@@ -2481,6 +2499,7 @@ export class FakePage implements Truth {
   private undoes(link: HTMLElement): void {
     const o = this.offer;
     if (!o || o.link !== link || !this.toast.classList.contains('bAp') || this.chance(this.quirks.dropped)) return;
+    o.undone?.();
     const op = inverse(o.op);
     const changed = o.ids.filter((id) => {
       const f = this.box.get(id);

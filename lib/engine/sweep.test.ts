@@ -63,6 +63,7 @@ function scene(mails: readonly Facts[], o: Options = {}) {
     sched,
     gmail,
     engine,
+    said,
     /** What was said since this was last asked. */
     more: () => said.slice(from, (from = said.length)).map(short),
     /** What was last said of this mail. */
@@ -179,6 +180,7 @@ describe('an inbox that Gmail splits', () => {
     s.sched.advance(120_000);
     const said = s.more();
     expect(said.filter((x) => x.startsWith('answer'))).toEqual(['answer: ' + nums(box(MAX_SWEPT + 5).slice(0, MAX_SWEPT))]);
+    expect(s.said.findLast((ev) => ev.type === 'rows' && ev.asked)).toMatchObject({ short: { total: MAX_SWEPT + 5, size: 1 } });
     expect(said).not.toContain('stale');
   });
 
@@ -196,6 +198,8 @@ describe('an inbox that Gmail splits', () => {
     s.more();
     s.sched.advance(RETRY_MS * 20);
     expect(s.more()).toEqual([]);
+    // Only the last answer says that this was all.
+    expect(s.said.flatMap((ev) => (ev.type === 'rows' && ev.asked ? [!!ev.short] : []))).toEqual([false, false, false, true]);
   });
 
   it('gives way at once when something else is waited for, and Gmail is back on its list', () => {

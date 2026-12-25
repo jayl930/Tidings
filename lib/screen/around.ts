@@ -168,7 +168,7 @@ export class Around {
     const focused = mode !== 'boot' && v.zone === 'panel';
     const last = this.stillHome();
     const bundles = this.core.bundles().map((b) => (last && b.kind === 'home' ? { ...b, ...last } : b));
-    this.panel.render({ bundles, inbox: wholeInbox(this.core), on: ours || focused ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey: ours && !this.read ? this.grey : null });
+    this.panel.render({ bundles, inbox: wholeInbox(this.core), on: ours || focused ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey: ours && !this.read ? this.grey : null, short: reading ? null : this.core.inboxShort() });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark, all: allOf(v.key) !== null, canAll: this.core.viewsAll && { key: this.does.allKey() } });
     this.bar?.render(mode, reading);
     this.spinner?.render({ at: reading ? (this.bar?.refreshSpot() ?? null) : null, dark });
@@ -180,10 +180,12 @@ export class Around {
   private cards(): { name: string; rows: number }[] | null {
     const { core } = this;
     if (!core.waiting || core.view.key !== HOME) return null;
-    const last = this.last.read()?.map((c) => ({ name: c.name, rows: c.total })) ?? null;
+    const kept = this.last.read();
+    const last = kept?.length ? kept.map((c) => ({ name: c.name, rows: c.total })) : null;
     // (Not known yet how the user has Home: what the first script drew stays.)
     if (!this.does.known()) return this.skeleton?.there ? last : null;
-    return core.groups() ? (last ?? core.homeNames().map((name) => ({ name, rows: SOME }))) : null;
+    // (Nothing was on it: its cards say so.)
+    return core.groups() ? (last ?? core.homeNames().map((name) => ({ name, rows: kept ? 0 : SOME }))) : null;
   }
 
   /**
@@ -193,7 +195,8 @@ export class Around {
    */
   private stillHome(): { total: number; unread: number } | null {
     const now = this.core.homeShape();
-    if (now) this.last.keep(now);
+    // (A tab nobody looks at may be long out of date: what it knows is not what the next one starts with.)
+    if (now && this.places?.host.ownerDocument.visibilityState !== 'hidden') this.last.keep(now);
     const was = now || (this.core.view.key === HOME && !this.core.waiting) ? null : this.last.read();
     const sum = (of: 'total' | 'unread'): number => was!.reduce((n, c) => n + c[of], 0);
     return was && { total: sum('total'), unread: sum('unread') };

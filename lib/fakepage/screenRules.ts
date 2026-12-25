@@ -34,7 +34,8 @@
  * - The panel has the core's entries, all of them, in order, each saying
  *   how much is in it; the bundle on screen is marked, also where it has
  *   nothing in it and Gmail's own empty list stands there. Beside a view of
- *   Gmail's own none is, unless the keys are with the panel: then it is the
+ *   Gmail's own none is (nor while that is still on show for an email the
+ *   user went to from there), unless the keys are with the panel: then it is the
  *   one they are on. It shows the keys' mark exactly when they are with it.
  *   The header above our list names the bundle on screen.
  * - A change the core gives up is on screen as our notice from that
@@ -145,7 +146,7 @@ function dueOf(w: PageWorld): Due {
       // (Given up for a part of its conversations, it is that part the user hears of.)
       const rest = c.state === 'failed' ? c.ids : (c.missed ?? []);
       // (Nothing is said of what the user did with Gmail itself: they see that there. A z only Gmail's own Undo could carry out may name no mail.)
-      if ((rest.length || c.state === 'failed') && c.undoneBy === undefined && !c.perhaps && !c.mends && c.hand === undefined) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, fresh: true });
+      if ((rest.length || c.state === 'failed') && c.undoneBy === undefined && !c.takenBack && !c.mends && c.hand === undefined) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, fresh: true });
     }
   });
   // What the user asked Gmail itself for with a button or a key of ours, and Gmail did not do, is said there as well.
@@ -197,8 +198,14 @@ function noticeRules(w: PageWorld, fail: (text: string) => never): void {
 
 /** There is something for our list to show: mail in the inbox, or on Home, where that is on screen. */
 const something = ({ core }: PageWorld): boolean => core.rows(INBOX).length > 0 || (core.view.key === HOME && (core.waiting || core.rows().length > 0)) || (allOf(core.view.key) !== null && core.rows().length > 0);
-/** There is nothing for it to show: Gmail's own empty list stands in its place, and the screen is ours all the same. */
-const bare = (w: PageWorld): boolean => stageOf(w) === 'native' && !w.engine.broken && w.engine.atHome() && !!w.engine.homeView() && w.engine.showing() === null && !something(w);
+/** Gmail's address is an email's. */
+const named = (w: PageWorld): boolean => /^(inbox|all)\/(?!p\d+$)/.test(w.gmail.address);
+/**
+ * There is nothing for it to show: Gmail's own empty list stands in its place, and the screen is ours all the same. (Not
+ * while a view of Gmail's own is on show until an email is up that the user went to from there: no empty list comes.)
+ */
+const bare = (w: PageWorld): boolean =>
+  stageOf(w) === 'native' && !w.engine.broken && w.engine.atHome() && !!w.engine.homeView() && w.engine.showing() === null && !something(w) && !(w.gmail.onShow === 'other' && named(w));
 
 /**
  * What is in sight, at every single moment: looked at each time the clock
@@ -220,19 +227,17 @@ export function screenSight(w: PageWorld): void {
   if (stage === 'boot' && engine.homeView()) fail("Gmail's inbox is there and nothing of ours is on show");
   const reads = stage === 'read' || stage === 'read-split';
   const rest = w.runner.idle();
-  /** Gmail's address is an email's. */
-  const named = /^(inbox|all)\/(?!p\d+$)/.test(gmail.address);
   if (reads) {
     const ok = v.open !== null && gmail.opened !== null && (rest ? gmail.opened === v.open : trail.has(gmail.opened));
     if (!ok) fail(`Gmail's column is in sight with ${gmail.opened ?? 'no email'} in it, and the email being read is ${v.open ?? 'none'}${rest ? '' : ` (on the way: ${[...trail].join(' ')})`}`);
   }
   // (Gmail's address names something else from the moment the user leaves an email with Gmail's own Back, or Gmail leaves it by itself: the email is on its way out.)
-  if ((stage === 'list' || stage === 'list-split') && rest && v.open !== null && gmail.opened === v.open && named) {
+  if ((stage === 'list' || stage === 'list-split') && rest && v.open !== null && gmail.opened === v.open && named(w)) {
     fail(`${v.open} is being read and is up in Gmail, and our list stands in front of it`);
   }
   // An email the user went to in Gmail's own way that is not in the inbox is in sight as Gmail's own.
   if (v.guest !== null && v.open !== null) fail(`${v.guest} is a guest beside ${v.open}, which is being read`);
-  if (v.guest !== null && rest && gmail.opened === v.guest && named && stage !== 'native') fail(`the user went to ${v.guest}, and it is not in sight`);
+  if (v.guest !== null && rest && gmail.opened === v.guest && named(w) && stage !== 'native') fail(`the user went to ${v.guest}, and it is not in sight`);
   if (stage === 'native') {
     const list = gmail.onShow === 'home' || gmail.onShow === 'aside';
     if (list && !engine.broken && something(w)) fail("Gmail's own list of the inbox is in sight");

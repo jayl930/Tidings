@@ -6,7 +6,8 @@
 // - Every row of ours is as high as the next one, in sight or not: 40px on one line, 80px in the narrow list
 //   beside an email. The ones out of sight are left undrawn, as Gmail's own are, but counted as exactly that
 //   high and not by a guess; the ones in sight are drawn by our own word (what is painted of them, frame by
-//   frame: e2e/v2-frames.mjs). The attachments show as a clip after the subject, not as chips. So the row the
+//   frame: e2e/v2-frames.mjs). The attachments show as a clip after the subject, not as chips, and it is seen after a
+//   subject that is too long for its line as well, whichever of Gmail's boxes cuts that. So the row the
 //   user is on is where it was when our list comes back from somewhere else in Gmail.
 // - In an unread conversation only the senders of the unread mail are in bold, as in Gmail's own row.
 // - The look is the one of the structure in use: the same sample rows put on that structure's page (the old
@@ -15,6 +16,8 @@
 // - The dark colours come with Gmail's dark theme, and a label's bundle does not show that label's own chip.
 // node e2e/v2-look.mjs <extension dir> <the old stand-in page> <out dir>
 import fs from 'node:fs';
+import { decodePng } from './lib/frames.mjs';
+import { cutOut } from './lib/pictures.mjs';
 import { boxes, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
@@ -69,6 +72,7 @@ const lookOf = ({ mode, own, dark, panel }) => {
     const sender = tr.querySelector('td.yX');
     const subject = tr.querySelector('.bog');
     const dot = st(sender, '::before');
+    // (How it is laid out is not compared: ours shares the line with the words. Where it stands is looked at in pictures, below.)
     const clip = st(subject, '::after');
     out[tr.getAttribute('data-sample')] = {
       row: pick(st(tr), ['backgroundColor', 'boxShadow', 'borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomLeftRadius', 'borderBottomRightRadius', 'transitionProperty', 'transitionDuration']),
@@ -81,7 +85,7 @@ const lookOf = ({ mode, own, dark, panel }) => {
       clip:
         clip.content === 'none'
           ? null
-          : { ...pick(clip, ['display', 'width', 'height', 'marginLeft', 'verticalAlign', 'opacity', 'maskImage', 'maskSize', 'maskRepeat', 'maskPosition']), inTextColour: clip.backgroundColor === st(subject).color },
+          : { ...pick(clip, ['width', 'height', 'marginLeft', 'verticalAlign', 'opacity', 'maskImage', 'maskSize', 'maskRepeat', 'maskPosition']), inTextColour: clip.backgroundColor === st(subject).color },
       chips: [...tr.querySelectorAll('div.ar.as')].map((c) => st(c).display !== 'none'),
     };
   }
@@ -246,6 +250,52 @@ await stageIs(page, 'list');
 x = await boxes(page);
 r = await rowsOf(OURS);
 check('back from another list of Gmail: the row the user is on stands where it stood, the rows as high as they were', [(await sight(page)).cursor, cursorAt(x), inSight(x), uniq(r.high), grid(r, 40)], [[idOf(N - 50)], before, true, [40], true]);
+
+// The clip is seen whichever of Gmail's boxes cuts the line, and however long the subject is: right after a short one, and
+// at the end of the line, on ground of its own, after one that is cut. (Which box it is on the real page is not known.)
+const DOTS = 'min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+const CUTS = {
+  'the frame of the line': '',
+  'the box of the subject': `div.xT { display: flex; } div.y6 { display: block; ${DOTS} }`,
+  "the subject's words": `div.xT, div.y6 { display: flex; min-width: 0; } span.bog { display: block; ${DOTS} }`,
+  'a line for the subject alone': `div.xS { height: 40px !important; } div.y6, span.y2 { display: block; ${DOTS} }`,
+};
+const LONG = 'A subject with so many words in it that it does not fit on the line of its row, whatever the window, and is cut short somewhere at the end of it, long before the last one of them';
+await open('1');
+await stageIs(page, 'list');
+await settled(page);
+await page.mouse.move(2, 2);
+for (const [cut, css] of Object.entries(CUTS)) {
+  const style = await page.addStyleTag({ content: css || '/* as it is */' });
+  const found = {};
+  for (const [n, subject] of [[57, 'Short'], [54, LONG]]) {
+    const at = await page.evaluate(([id, subject]) => {
+      const row = document.querySelector(`#tidings-list [data-tidings-row="${id}"]`);
+      row.querySelector('.bog > span').textContent = subject;
+      const [cell, words] = [row.querySelector('td.a4W'), row.querySelector('.bog > span')].map((e) => e.getBoundingClientRect());
+      const text = document.createRange();
+      text.selectNodeContents(row.querySelector('.bog > span'));
+      return { left: Math.floor(cell.left), top: Math.floor(cell.top), width: Math.ceil(cell.width), height: Math.ceil(cell.height), words: Math.max(words.right, text.getBoundingClientRect().right) - Math.floor(cell.left), end: row.querySelector('.bog').getBoundingClientRect().right - Math.floor(cell.left) };
+    }, [idOf(n), subject]);
+    const cell = async () => cutOut(decodePng(await page.screenshot()), at.left, at.top, at.width, at.height);
+    const with_ = await cell();
+    const off = await page.addStyleTag({ content: '#tidings-list td.a4W::after, #tidings-list .bog::after { -webkit-mask: linear-gradient(transparent, transparent) !important; mask: linear-gradient(transparent, transparent) !important; }' });
+    const without = await cell();
+    await off.evaluate((e) => e.remove());
+    // Where the two differ is the clip. (Its drawing begins 1px in from its box.)
+    const px = [];
+    if (with_.width !== without.width) throw new Error('the cell is not as wide as it was');
+    for (let i = 0; i < with_.data.length; i += 3) if (Math.abs(with_.data[i] - without.data[i]) > 16) px.push([(i / 3) % at.width, Math.floor(i / 3 / at.width)]);
+    const xs = px.map(([x]) => x);
+    const [from, to] = [Math.min(...xs), Math.max(...xs)];
+    const wanted = Math.min(at.words + 6, at.end - 13);
+    // (Nothing else stands there: without the clip its place is all of one colour.)
+    const under = new Set(px.map(([x, y]) => without.data[(y * at.width + x) * 3]));
+    found[subject === LONG ? 'long' : 'short'] = [px.length > 20, from >= wanted - 1 && to <= wanted + 13, under.size];
+  }
+  check(`the clip is seen where it belongs, after a short subject and a long one, where ${cut} cuts it`, found, { short: [true, true, 1], long: [true, true, 1] });
+  await style.evaluate((e) => e.remove());
+}
 
 // ---- our list beside an email: the narrow rows ----
 await open('1', { split: true });

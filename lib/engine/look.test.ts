@@ -108,10 +108,16 @@ describe('the look of our rows', () => {
     expect(clip).toMatch(/mask: url\("data:image\/svg\+xml,[^"]+"\) center \/ contain no-repeat;/);
   });
 
-  it('leaves Snooze out of the buttons of a row: nothing here works its menu yet', () => {
-    expect(of(`${L} tr.zA li.bqX.brv`)).toBe('display: none !important;');
-    // The others are Gmail's own to show and to hide.
-    expect(RULES.filter((r) => r.selectors.some((s) => /bqX|bqY|bq4|aqw/.test(s))).length).toBe(1);
+  it('the clip has its place on the line whatever the subject says: the words give way, with dots', () => {
+    const line = of(`${L} tr.zA:has(.brd) .bog`);
+    for (const part of ['display: inline-flex !important;', 'max-width: 100%;', 'min-width: 0;']) expect(line).toContain(part);
+    const words = of(`${L} tr.zA:has(.brd) .bog > span`);
+    for (const part of ['flex: 0 1 auto;', 'min-width: 0;', 'overflow: hidden;', 'text-overflow: ellipsis;']) expect(words).toContain(part);
+    expect(of(`${L} tr.zA:has(.brd) .bog::after`)).toContain('flex: none;');
+  });
+
+  it("has nothing to say about the buttons of a row: they are Gmail's own to show and to hide, Snooze among them", () => {
+    expect(RULES.filter((r) => r.selectors.some((s) => /bqX|bqY|bq4|aqw/.test(s)))).toEqual([]);
   });
 
   it('is put on the page once, and taken off again', () => {

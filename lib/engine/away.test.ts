@@ -93,9 +93,11 @@ describe('Gmail sent behind our list', () => {
     expect(isList(trip.view!)).toBe(false);
     s.sched.advance(300);
     still();
+    // (A tab that is loaded again just now is not to begin there: lib/app/errand.ts.)
+    expect(s.engine.errand).toBe('all/' + longId(t(3)));
     s.away.back(trip);
     expect(trip).toMatchObject({ view: null, over: true });
-    expect(s.gmail.address).toBe('inbox');
+    expect([s.gmail.address, s.engine.errand]).toEqual(['inbox', null]);
     s.until(s.isHome, still);
     s.sched.drain();
     expect(s.said).toEqual([]);
@@ -259,6 +261,7 @@ describe('Gmail sent behind our list', () => {
     const s = scene();
     const trip = s.up(t(3));
     s.gmail.tab.go('sent', true, false);
+    expect(s.engine.errand).toBe(null);
     s.until(() => trip.over);
     expect([trip.view, s.away.on]).toEqual([null, false]);
     // What we had opened is still on show: our screen stands in front of it until the user's view is in.

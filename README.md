@@ -235,6 +235,22 @@ the label `long checks`, or start "Long checks" by hand under Actions, where the
 seeds can be chosen. Each machine's page ends with the breakages no test noticed
 and the seeds that failed.
 
+Green means that everything was run. A machine has 90 minutes: a run that is
+given `--minutes=57` stops by itself when they are over, names what it did not
+get to ("NOT RUN, for the time was over") and is red for it. A seed that only ran
+out of time is run again by itself first, and then listed as
+"DID NOT END IN TIME" if it still does not end.
+
+`lib/sim/caught.json` says of each breakage which file of tests caught it last
+time and how many seconds that took. That file is tried first, and the parts are
+dealt out by the seconds, so that all machines end at about the same time. An
+entry it does not know, or knows wrongly, only takes longer. To bring it up to
+date, save the logs of a run and give them to it:
+
+```sh
+node lib/sim/parallel.mjs learn part-1.log part-2.log
+```
+
 ### Rules for the keyboard layer
 
 - Listen after Gmail (window, bubble phase). Claim a key in the capture phase

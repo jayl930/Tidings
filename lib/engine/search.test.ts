@@ -115,6 +115,151 @@ const inInbox = (id: ThreadId): string => 'inbox/' + longId(id);
 /** The pages of a test are let go of only once the event loop has gone round. */
 afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
 
+describe('the first search of a tab, which Gmail leaves by itself for the inbox it has just loaded', () => {
+  /** Gmail goes to `where` a moment after each time it was sent to a search, `times` times. */
+  function leaves(times: number, where = 'inbox') {
+    const s = scene(box(3), { page: 5 });
+    s.until(() => s.said.length > 0);
+    let sent = 0;
+    s.search('is:starred');
+    const had = s.said.length;
+    s.until(() => {
+      if (s.gmail.address.startsWith('search') && sent < times) {
+        sent++;
+        s.sched.advance(200);
+        s.gmail.tab.go(where, false, false);
+      }
+      return s.said.slice(had).some((ev) => ev.type === 'rows' && ev.asked);
+    });
+    return { s, sent };
+  }
+
+  it('is made again, three times in all', () => {
+    for (const [times, came] of [[1, true], [2, true], [3, false], [9, false]] as const) {
+      const { s, sent } = leaves(times);
+      expect([sent, s.engine['searches'].came], String(times)).toEqual([Math.min(times, 3), came]);
+      s.end();
+    }
+  });
+
+  it('is not where it is gone to something else', () => {
+    const { s, sent } = leaves(9, 'inbox/p2');
+    expect([sent, s.gmail.address]).toEqual([1, 'inbox/p2']);
+    s.end();
+  });
+
+  it('and not once a search came through: that is the user leaving it', () => {
+    const { s } = leaves(0);
+    s.until(() => s.gmail.address === 'inbox');
+    s.search('is:unread');
+    s.until(() => s.gmail.address.startsWith('search'));
+    s.sched.advance(200);
+    s.gmail.tab.go('inbox', false, false);
+    s.answer();
+    expect([s.more().at(-1), s.gmail.address]).toEqual(['answer: ', 'inbox']);
+    s.end();
+  });
+});
+
+describe('the user goes somewhere by a link of Gmail\'s while a search of ours is made', () => {
+  /** Gmail is at the search, whose list has come or not, `ms` after it was sent there. */
+  function at(ms: number, seed = 1) {
+    const s = scene(box(3), { seed, page: 5 });
+    s.until(() => s.said.length > 0);
+    s.search('is:starred');
+    s.until(() => s.gmail.address.startsWith('search'));
+    s.sched.advance(ms);
+    return s;
+  }
+
+  it('to the inbox: the tab\'s history is one step longer in the end, as without that, and the search is made all the same', () => {
+    for (const ms of [0, 5, 100, 400, 900]) {
+      for (let seed = 1; seed <= 4; seed++) {
+        const s = at(ms, seed);
+        s.gmail.visit('inbox');
+        // Our list stands from the click on, and nothing Gmail has up behind it is anybody's.
+        s.until(() => s.said.some((ev) => ev.type === 'rows' && ev.asked), 60_000);
+        s.until(() => {
+          expect([s.engine.atHome(), s.engine.showing()], `${ms} ms, seed ${seed}`).toEqual([true, null]);
+          return s.gmail.address === 'inbox' && s.gmail.onShow === 'home';
+        });
+        s.sched.drain();
+        expect([steps(s.gmail), s.engine['searches'].came], `${ms} ms, seed ${seed}`).toEqual([['inbox', '>inbox*'], true]);
+        s.end();
+      }
+    }
+  });
+
+  it('to the inbox, again and again: no click costs a step', () => {
+    const s = at(100);
+    for (let i = 0; i < 5; i++) {
+      s.gmail.visit('inbox');
+      s.sched.drain();
+      // (Once a search has come through in the tab, the click ends one for good: Gmail stays on the step it began at,
+      // and what lies ahead of that is gone with the next step.)
+      expect(steps(s.gmail), `click ${i}`).toEqual(i ? ['>inbox', 'search/is%3Aunread*', 'inbox'] : ['inbox', '>inbox*']);
+      if (i) s.gmail.browserForward();
+      s.sched.drain();
+      expect(steps(s.gmail).slice(0, 2), `the browser's Forward after click ${i}`).toEqual(['inbox', '>inbox*']);
+      s.gmail.browserBack();
+      s.sched.drain();
+      s.search('is:unread');
+      s.until(() => s.gmail.address.startsWith('search'));
+      s.sched.advance(100);
+    }
+    s.end();
+  });
+
+  it('to the inbox, in a browser, which goes back a moment after it is told: it is told once, and nothing is asked of Gmail before', () => {
+    for (const ms of [0, 100, 900]) {
+      const s = at(ms);
+      const { tab } = s.gmail;
+      const now = tab.rewind.bind(tab);
+      let told = 0;
+      tab.rewind = () => {
+        if (!tab.atop()) return now();
+        told++;
+        s.sched.after(700, now);
+        return true;
+      };
+      s.gmail.visit('inbox');
+      s.until(() => {
+        if (tab.step < 2) return true;
+        expect([steps(s.gmail).length, s.gmail.address], `${ms} ms`).toEqual([3, 'inbox']);
+        return false;
+      }, 2000);
+      s.sched.drain();
+      expect([told, steps(s.gmail), s.engine['searches'].came], `${ms} ms`).toEqual([1, ['inbox', '>inbox*'], true]);
+      s.end();
+    }
+  });
+
+  it('to another view: the browser\'s Back brings them to the inbox, not to a list they never asked for', () => {
+    const s = at(100);
+    s.gmail.visit('starred');
+    s.sched.drain();
+    expect(s.gmail.address).toBe('starred');
+    s.gmail.browserBack();
+    s.until(() => s.gmail.address === 'inbox', 1000);
+    s.until(() => {
+      expect([s.engine.atHome(), s.engine.showing()]).toEqual([true, null]);
+      return s.gmail.onShow === 'home';
+    });
+    s.sched.drain();
+    expect(steps(s.gmail)).toEqual(['inbox', '>inbox*', 'starred']);
+    // The same search made by the user is theirs, and so is the way back to it.
+    const theirs = s.gmail.history.length;
+    s.gmail.visit('search/is%3Astarred');
+    s.sched.advance(3000);
+    s.gmail.visit('starred');
+    s.sched.advance(3000);
+    s.gmail.browserBack();
+    s.sched.advance(3000);
+    expect([s.gmail.address, theirs]).toEqual(['search/is%3Astarred', 3]);
+    s.end();
+  });
+});
+
 describe('a read of the inbox that is hurried', () => {
   /** What a user waits for an email they open, from the list at rest. */
   const plain = (seed: number): number => {
@@ -204,6 +349,60 @@ describe('a read of the inbox that is hurried', () => {
     s.sched.advance(RETRY_MS * 10);
     expect([s.more(), s.sched.pending(), s.gmail.ticks()]).toEqual([[], 0, []]);
     s.end();
+  });
+
+  it('has no Refresh before the further pages where a search went first in the tab, and says nothing of the first page until the one after them', () => {
+    const s = scene(box(9), { page: 3 });
+    s.search('is:starred');
+    s.answer();
+    s.more();
+    s.read();
+    s.until(() => s.gmail.address === 'inbox/p3');
+    expect([s.gmail.presses, s.more()]).toEqual([0, ['news: 6 5 4']]);
+    // Cut short here, what it says of is what was loaded for it.
+    s.engine.hurry();
+    s.sched.advance(0);
+    expect(s.more()).toEqual(['answer: 6 5 4']);
+    s.until(() => s.gmail.address === 'inbox');
+    s.read();
+    s.answer();
+    expect([s.gmail.presses, s.more().at(-1)]).toEqual([1, 'answer whole: 9 8 7 6 5 4 3 2 1']);
+    // Any other read has the one before them too.
+    s.read();
+    s.answer();
+    expect(s.gmail.presses).toBe(3);
+    s.end();
+  });
+
+  it('that way too the inbox is whole only where its first page is as it was: else it is gone through once more', () => {
+    const s = scene(box(9), { page: 3 });
+    s.search('is:starred');
+    s.answer();
+    s.read();
+    s.until(() => s.gmail.address === 'inbox/p3');
+    s.gmail.elsewhere(t(8), { type: 'archive' });
+    s.gmail.arrive(m(10));
+    s.answer();
+    const answer = s.said.at(-1)!;
+    expect([short(answer), s.gmail.presses]).toEqual(['answer whole: 10 9 7 6 5 4 3 2 1', 2]);
+    s.end();
+  });
+
+  it('a page that has stood for a while is loaded afresh first all the same, and so is the only one', () => {
+    const old = scene(box(9), { page: 3 });
+    old.search('is:starred');
+    old.sched.advance(30_000);
+    old.read();
+    old.answer();
+    expect([old.gmail.presses, old.more().at(-1)]).toEqual([2, 'answer whole: 9 8 7 6 5 4 3 2 1']);
+    old.end();
+    const one = scene(box(2));
+    one.search('is:starred');
+    one.answer();
+    one.read();
+    one.answer();
+    expect(one.gmail.presses).toBe(1);
+    one.end();
   });
 
   it('says nothing of the inbox it did not see: what was known stays known', () => {

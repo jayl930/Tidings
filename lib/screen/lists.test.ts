@@ -408,8 +408,8 @@ describe("from Gmail's own list into our panel, and back", () => {
 });
 
 describe("what is in Gmail's own lists", () => {
-  it('the arrows down and up move its cursor from the page itself, the right arrow opens its email, and the left arrow and Escape close that for the list it came from', () => {
-    for (const back of ['ArrowLeft', 'Escape']) {
+  it('the arrows down and up move its cursor from the page itself, the right arrow opens its email, and the left arrow, Escape and u close that for the list it came from', () => {
+    for (const back of ['ArrowLeft', 'Escape', 'u']) {
       const w = up();
       goTo(w, 'sent');
       expect(keys(w, 'ArrowDown', 'ArrowDown', 'ArrowUp')).toEqual([false, false, false]);
@@ -427,15 +427,25 @@ describe("what is in Gmail's own lists", () => {
     }
   });
 
-  it('closes an email also with Gmail\'s keys turned off', () => {
+  it.each(['Escape', 'u'])('closes an email also with Gmail\'s keys turned off: %s', (back) => {
     const w = up({ off: true });
     goTo(w, 'sent');
     mouse(w, view(w).querySelector('tr.zA .bog')!, 'click');
     w.sched.advance(3000);
     expect(w.gmail.opened).toBe(t(9));
-    key(w, 'Escape');
+    key(w, back);
     w.sched.advance(3000);
     expect([stage(w), w.gmail.address, w.gmail.opened]).toEqual(['native', 'sent', null]);
+    w.dispose();
+  });
+
+  it.each(['sent', 'drafts', 'starred', 'search/lunch', 'label/Work'])("in the list of %s u is Gmail's own, and there is nothing it could go back from", (hash) => {
+    const w = up();
+    goTo(w, hash);
+    const was = theirs(w);
+    expect(key(w, 'u')).toBe(true);
+    w.sched.advance(3000);
+    expect([theirs(w), asked(w), w.gmail.address, hasKeys(w)]).toEqual([was, [], hash, false]);
     w.dispose();
   });
 

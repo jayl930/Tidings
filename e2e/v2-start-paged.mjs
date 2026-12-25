@@ -1,0 +1,81 @@
+// A tab opened on an email of the inbox that stands on a further page than Gmail's first (lib/engine/ownHead.ts), in a
+// real browser, on the stand-in of the unit tests (e2e/lib/v2.mjs; an email of the first page is in e2e/v2-start.mjs).
+// Seen on real Gmail in live round 17: our list was there for a tenth of a second, then the panel went from 64 to 264 px
+// and the email stood at the full width. In both layouts, looked at from the moment our list or the email is there:
+// - the email is the one being read, in the split layout beside our list, and the panel has one width all the time;
+// - k has the inbox read until it is known where that leads, and goes there; Escape leads to our list;
+// - with an archive of it that is still to be told (e on Home, then F5) it stands the same, and Escape has Gmail told.
+import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+
+const b = await launch(process.argv[2]);
+const page = await b.ctx.newPage();
+const MAILS = [8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(n));
+/** The short id of an email, as a link has it. */
+const short = (n) => (1000 + n).toString(16).padStart(16, '0');
+/** From the start of each page: how it stands at every frame, each thing once for as long as it stands so. */
+await page.addInitScript(() => {
+  const seen = (window.seen = []);
+  const look = () => {
+    const stage = document.documentElement?.getAttribute('data-tidings-stage');
+    if (stage && stage !== 'boot') {
+      const email = document.querySelector('div[role="main"] h2.hP')?.getBoundingClientRect();
+      const now = `${stage}, panel ${Math.round(document.querySelector('#tidings-panel')?.getBoundingClientRect().width ?? 0)}${email?.width && /read|native/.test(stage) ? ', email' : ''}`;
+      if (now !== seen.at(-1)) seen.push(now);
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+});
+const how = () => page.evaluate(() => [document.documentElement.getAttribute('data-tidings-stage'), window.gmail.opened]);
+
+for (const split of [false, true]) {
+  const where = split ? 'split' : 'alone';
+  const reading = split ? 'read-split' : 'read';
+  const setup = { mails: MAILS, quirks: { bySelf: 0 }, split, page: 3 };
+  /** The tab is opened on that email, which our screen has seen before in this browser. */
+  const open = async (n) => {
+    b.serve('<!doctype html><title>Gmail</title>');
+    await page.goto(ELSEWHERE);
+    b.serve(await fakeGmail(setup));
+    await page.goto(GMAIL + '#inbox/' + short(n));
+    await stageIs(page, reading);
+    await page.waitForTimeout(800);
+  };
+  b.serve('<!doctype html><title>Gmail</title>');
+  await page.goto(ELSEWHERE);
+  await switchTab(page, '1');
+  b.serve(await fakeGmail(setup));
+  await page.goto(GMAIL + '#inbox');
+  await toInbox(page);
+  await begun(page);
+  await page.keyboard.press('Enter');
+  await stageIs(page, reading);
+  await page.waitForTimeout(500);
+
+  await open(4);
+  const seen = await page.evaluate(() => window.seen);
+  const last = `${reading}, panel ${split ? 64 : 264}, email`;
+  check(`${where}: the email comes up ${split ? 'beside our list, which may be there a moment before it' : 'alone'}, and the panel has one width`, seen.filter((s) => !(split && s === 'list-split, panel 64')), [last]);
+  check(`${where}: it is the one being read`, await how(), [reading, idOf(4)]);
+  await page.keyboard.press('k');
+  await until(page, (id) => window.gmail.opened === id, idOf(5));
+  await stageIs(page, reading);
+  check(`${where}, k: the one above it on that page`, await how(), [reading, idOf(5)]);
+
+  await open(4);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  check(`${where}, Escape: our list, at once`, [/^list/.test((await how())[0]), await page.locator('#tidings-list tr.zA').count() >= 3], [true, true]);
+  await until(page, () => document.querySelectorAll('#tidings-list tr.zA').length === 8);
+
+  // (Written down by the tab before: e on Home, with the email up.)
+  await page.evaluate((id) => localStorage.setItem('tidings-owed:u0', JSON.stringify([{ id, last: window.gmail.lastOf(id) }])), idOf(4));
+  await open(4);
+  check(`${where}, its archive still to be told: it stands the same, and is in the inbox`, [...(await how()), await page.evaluate((id) => window.gmail.box.get(id).inbox, idOf(4))], [reading, idOf(4), true]);
+  await page.keyboard.press('Escape');
+  await until(page, (id) => !window.gmail.box.get(id).inbox && !localStorage.getItem('tidings-owed:u0'), idOf(4));
+  check(`${where}, Escape: Gmail was told of it, and nothing is written down any more`, await page.evaluate(() => [window.gmail.did.map((d) => d.op.type), localStorage.getItem('tidings-owed:u0')]), [['archive'], null]);
+}
+
+report(b.errs);
+await b.close();

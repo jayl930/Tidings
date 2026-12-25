@@ -34,6 +34,8 @@
  *   Gmail draws the head again;
  * - visits.ts: emails the user goes to by one of Gmail's own ways;
  * - arrival.ts: a tab opened straight on an email, and the list for it;
+ * - ownHead.ts: an email that is up and that no list has shown: what it says
+ *   of itself;
  * - draft.ts: what is being written under the email that is up, and whether
  *   that email may be left now (`held` and `leaveFor` ask it, and nothing here
  *   takes Gmail from an email without them);
@@ -72,6 +74,7 @@ import type { Frame } from './copy';
 import { cleanHash, emailIn, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
 import { Draft } from './draft';
 import { DraftCaret } from './draftCaret';
+import { DraftMark } from './draftMark';
 import { Stays } from './stays';
 import type { Env } from './env';
 import { Gmails } from './act/gmails';
@@ -82,6 +85,7 @@ import { facts, ids, Inbox } from './inbox';
 import { Labels } from './labels';
 import { BACK_MS, OPEN_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { LabelMenu } from './menu';
+import { OwnHead } from './ownHead';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { isOtherApp } from './otherApp';
 import { isCategory } from './parted';
@@ -168,6 +172,7 @@ export class GmailPort implements Port {
   private draft: Draft;
   private stays: Stays;
   private caret: DraftCaret;
+  private mark: DraftMark;
   /** The email that is to be left once what is written under it is saved. */
   private waitsIn: ThreadId | null = null;
   /** Somewhere else the user wants Gmail to go, by no request, and the email it is up to then. */
@@ -212,6 +217,8 @@ export class GmailPort implements Port {
   private visits: Visits;
   /** The email the tab was opened on. */
   private arrival: Arrival;
+  /** What an email says of itself that no list has shown. */
+  private ownHead: OwnHead;
   /** The first page is to be loaded afresh once Gmail is free: its kept rows are not kept up to date. */
   private want = false;
   /** The inbox is to be read again: a read was cut short, or Gmail was somewhere else for a while. */
@@ -304,13 +311,18 @@ export class GmailPort implements Port {
       free: () => !this.draft.writing,
       opens: (id) => {
         this.shown = id;
-        this.say({ type: 'entered', id });
+        this.enter(id);
         if (this.job?.type === 'read') this.scans.later(this.job);
       },
     });
     this.draft = new Draft(env, this.settle, (ms) => this.answers.aside(ms));
     this.stays = new Stays(env, () => this.draft.writing, (id, view) => this.visits.named({ at: 'reader', id, view }), (to) => this.leaveFor(() => env.go(to)));
     this.caret = new DraftCaret(env);
+    this.mark = new DraftMark(env, (id) => this.inbox.row(id)?.el, () => {
+      // (The screen draws our row of it anew at the next look, which is this one or comes right after.)
+      this.looked = true;
+      this.settle();
+    });
     this.headStar = new HeadStar(env);
     this.inbox = new Inbox(loop, () => this.glance.want(), (id) => this.headStar.told(id));
     this.whole = new Whole(env, () => this.inbox.readAt, () => {
@@ -325,8 +337,9 @@ export class GmailPort implements Port {
     this.gmails = new Gmails(env, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words), this.settle);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set() };
+    this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null);
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
-    this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind));
+    this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came);
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
   }
 
@@ -342,6 +355,7 @@ export class GmailPort implements Port {
     this.byHand.start();
     this.draft.start();
     this.caret.start();
+    this.mark.start();
     this.later();
   }
 
@@ -366,6 +380,7 @@ export class GmailPort implements Port {
     this.draft.stop();
     this.stays.stop();
     this.caret.stop();
+    this.mark.stop();
     this.job = null;
     this.out.length = 0;
     this.inbox.stop();
@@ -381,14 +396,17 @@ export class GmailPort implements Port {
 
   // ---- for the screen ----
 
-  /** Gmail's own row of a conversation as it was last read, for the screen's copy of it. */
+  /** Gmail's own row of a conversation as it was last read, for the screen's copy of it. (With the mark of a draft put right: draftMark.ts.) */
   row(id: ThreadId): HTMLElement | undefined {
-    return this.inbox.row(id)?.el;
+    const el = this.inbox.row(id)?.el;
+    return el && this.mark.fit(id, el);
   }
 
   /** A number that is another one whenever Gmail drew that row anew or made it say something else: a copy made before is old. 0: no such row. */
   rev(id: ThreadId): number {
-    return this.inbox.rev(id);
+    const rev = this.inbox.rev(id);
+    // (What is known of a draft in it is a number of its own, far from where the other counts.)
+    return rev && rev + this.mark.rev(id) * 2 ** 32;
   }
 
   /** The last message of a conversation, as Gmail's row of it says. Null: no such row. */
@@ -401,15 +419,20 @@ export class GmailPort implements Port {
    * of the screen's own list. None before it was seen. (Nor while all that is
    * known of an inbox in tabs is that Primary is empty, or of one with
    * sections in which section a row stands: our list has its turn when there
-   * is something to show in it.)
+   * is something to show in it. The search for Home may have found that.)
    */
   homeView(): HTMLElement | null {
-    return (this.inbox.ready && this.inbox.home?.view) || null;
+    return ((this.inbox.ready || this.searches.frame) && this.inbox.home?.view) || null;
   }
 
   /** A frame for that list where the inbox has not had a row to make it after since the tab was opened. None before a search found something. */
   spareFrame(): Frame | null {
     return this.searches.frame;
+  }
+
+  /** What Gmail says over a search that found nothing. Null: none has in this tab. */
+  nothing(): string | null {
+    return this.searches.says;
   }
 
   /**
@@ -425,6 +448,11 @@ export class GmailPort implements Port {
     const view = this.view();
     if (this.whereIs(view).at === 'behind' || this.behind.isRest(view)) return true;
     return !!view && isList(view) && pageOf(this.born.get(view) ?? '') !== null;
+  }
+
+  /** The address Gmail is at for us alone, behind our list: a tab loaded again just then is not to begin there. */
+  get errand(): string | null {
+    return this.behind.errand;
   }
 
   /**
@@ -521,6 +549,11 @@ export class GmailPort implements Port {
   /** The email the tab was opened on is still to come up in its place (arrival.ts). */
   get arriving(): 'due' | 'now' | null {
     return this.arrival.now;
+  }
+
+  /** Which one that is, once it was seen. */
+  get arrivesOn(): ThreadId | null {
+    return this.arrival.on;
   }
 
   /** Gmail is being sent to an email or back to its list: what its reader shows is about to change, and a key of Gmail's would act on one email or the other. */
@@ -723,6 +756,7 @@ export class GmailPort implements Port {
    */
   private homeward(): void {
     const at = cleanHash(this.env.hash());
+    if (this.behind.isLeft()) this.behind.fetch();
     if (at === 'all' && this.outside && !this.behind.on && !this.behind.isTheirs()) {
       this.behind.fetch();
       if (this.job?.type === 'open' && this.job.sent) this.job.unknown = true;
@@ -759,6 +793,7 @@ export class GmailPort implements Port {
     const was = this.behind.on;
     let w = this.where();
     this.draft.tend(this.view());
+    this.mark.tend(this.view());
     this.caret.tend();
     // (Where it stands after that is for the next look.)
     if (this.depart(this.view())) return void (this.again = true);
@@ -766,6 +801,7 @@ export class GmailPort implements Port {
     this.attach();
     this.look();
     this.headStar.look(w);
+    this.ownHead.look(w);
     if (this.arrival.step(w, this.job?.type === 'open' || this.job?.type === 'close')) return;
     if (this.load?.fresh.done) this.landed();
     this.heed();
@@ -902,7 +938,7 @@ export class GmailPort implements Port {
   /** The email that was waited in is up no more, by the user's own doing: that is the later word. True: the request is over. */
   private gone(job: Job, w: Where, was: ThreadId): boolean {
     if (job.type !== 'open' || (w.at === 'reader' && w.id === was)) return false;
-    if (w.at === 'reader') this.say({ type: 'entered', id: w.id });
+    if (w.at === 'reader') this.enter(w.id);
     // (On its way to a list there is nothing to be seen of it yet.)
     else if (w.at === 'list' || pageOf(this.env.hash()) !== null) this.say({ type: 'left' });
     else return false;
@@ -982,7 +1018,13 @@ export class GmailPort implements Port {
     if (now === null) return this.leave();
     if (this.shown !== null) this.byHand.left(this.shown);
     this.shown = now;
-    this.say({ type: 'entered', id: now });
+    this.enter(now);
+  }
+
+  /** The user is on this email, by one of Gmail's own ways. What it says of itself comes first, where nothing else tells whose mail it is. */
+  private enter(id: ThreadId): void {
+    this.ownHead.tell(id);
+    this.say({ type: 'entered', id });
   }
 
   /** The reader was left with nobody here asking. Back on the list, sooner or later, its kept rows will be behind. */
@@ -1100,7 +1142,7 @@ export class GmailPort implements Port {
       // writes its own over it as a new step, and the browser's Back would open the email again: that is the way
       // only for an id of a make nothing can be worked out for. (What Gmail's address says while an email is on show
       // is never kept for the next time: on the way from one email to another it names the one that is not up yet.)
-      const inside = this.inbox.holds(job.id);
+      const inside = this.inbox.holds(job.id) || this.ownHead.holds(job.id);
       const to = (inside ? 'inbox/' : 'all/') + id;
       if (!inside) this.sentTo = to;
       // From one email to the next the step Gmail is on is written over. From the list a step is added, so that
@@ -1127,7 +1169,7 @@ export class GmailPort implements Port {
   /** The user sent Gmail to an email of their own choice while one was being opened or closed here, and that one is up: theirs is the last word. */
   private visited(w: Where): boolean {
     if (w.at !== 'reader' || !this.visits.named(w)) return false;
-    this.say({ type: 'entered', id: w.id });
+    this.enter(w.id);
     this.answerOpen(w, true);
     return true;
   }

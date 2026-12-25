@@ -37,6 +37,7 @@ import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked,
 import type { Asked } from './inbox';
 import type { Reader, Turn } from './loop';
 import { isOurs } from './press';
+import { inDrafts, inTrashOrSpam } from './theirs';
 
 /** How long after a press its Undo may come on offer (0.13-0.4s live). */
 export const DEED_MS = 4_000;
@@ -95,7 +96,7 @@ interface Parts {
   loop: Turn & Reader;
   inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starredUnseen'>;
   ticks: Pick<Ticks, 'owe'>;
-  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear'>;
+  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear'>;
   /** The engine is at work with Gmail right now: a press that is made is one of its own. */
   working: () => boolean;
   /** The next number of the core's counter. */
@@ -143,7 +144,7 @@ export class ByHand {
     const { answers, loop } = this.parts;
     answers.whose = () => this.heard();
     answers.begun = () => this.doing !== null && loop.env.now() - this.doing.at < SLOW_MS;
-    answers.untold = () => this.doing !== null;
+    answers.untold = () => this.doing;
     answers.ended = () => void (this.doing = null);
   }
 
@@ -289,6 +290,9 @@ export class ByHand {
   /** Gmail does this at the press: the user has told it. */
   private made(op: Op, ids: readonly ThreadId[]): void {
     this.doing = null;
+    // (Among the drafts it is the draft that is thrown away, and the conversation stays where it is. In Trash and in Spam the mail is gone for good, and was in no list of ours.)
+    const at = this.parts.loop.env.hash();
+    if (op === TRASH && (inDrafts(at) || inTrashOrSpam(at))) return;
     this.parts.answers.hear();
     this.tell({ op, ids });
     this.soon();
@@ -298,6 +302,7 @@ export class ByHand {
     const { loop, inbox, answers } = this.parts;
     const change = changeOf(deed.op) ?? {};
     const t = answers.byHand(deed, change);
+    answers.turnedOut(deed, t.cmd);
     this.did = { told: t, ids: deed.ids, at: loop.env.now(), again: !!deed.again };
     if ('leaves' in change && change.leaves) for (const id of deed.ids) inbox.takenOutUnseen(id);
     // Gmail leaves the email in its reader by itself for it.
@@ -359,7 +364,9 @@ export class ByHand {
     if (!d || !answers.begun()) return false;
     this.doing = null;
     const told = answers.byHand({ op: AWAY, ids: [], only: true, stamp: d.stamp });
-    this.did = { told, ids: d.ids, at: loop.env.now(), again: d.again };
+    answers.turnedOut(d, told.cmd);
+    // (For another label it never leaves the email.)
+    this.did = { told, ids: d.ids, at: loop.env.now(), again: d.again, ...(d.labels ? { stays: true } : {}) };
     return true;
   }
 
@@ -367,6 +374,7 @@ export class ByHand {
 
   /** At every look, once it is known what Gmail's notice says. */
   look(): void {
+    const { answers } = this.parts;
     const { env } = this.parts.loop;
     this.watch();
     const now = env.now();
@@ -380,7 +388,9 @@ export class ByHand {
     // (Gmail asks something first: a day and a time to snooze to, whether to unsubscribe too.)
     if (dialogUp(env.doc)) d.at = now;
     if (d.labels) this.relabelled(d);
-    if (now - d.at > DEED_MS) this.doing = null;
+    if (this.doing !== d || now - d.at <= DEED_MS) return;
+    this.doing = null;
+    answers.turnedOut(d, null);
   }
 
   /** The labels at the subject are other ones than they were at the press: each that came or went is a change of theirs. */
@@ -398,6 +408,7 @@ export class ByHand {
     for (const op of ops) {
       const t = answers.byHand({ op, ids: d.ids, stamp: d.stamp }, ops.length > 1 ? { quiet: true } : {});
       for (const id of d.ids) t.seen.add(id);
+      answers.turnedOut(d, t.cmd);
     }
   }
 

@@ -252,4 +252,22 @@ describe("the tab's history", () => {
     expect(tab.rewind()).toBe(false);
     expect(at()).toEqual([4, 'sent']);
   });
+
+  it('says where someone else\'s step lies on the last one the engine added, and nowhere else', () => {
+    const { tab } = gmail([mail(t(1))], 1).page;
+    expect(tab.atop(), 'nothing was added').toBe(false);
+    tab.go('search/x', true, true);
+    expect(tab.atop(), 'on the step itself').toBe(false);
+    tab.go('inbox', true, false);
+    expect(tab.atop()).toBe(true);
+    // (Below the search is that step now, and below that one of ours again: that one is not the last.)
+    tab.go('search/y', true, true);
+    tab.back();
+    expect(tab.atop()).toBe(false);
+    tab.forward();
+    tab.go('inbox', true, false);
+    expect([tab.atop(), tab.rewind(), tab.step, tab.atop()]).toEqual([true, true, 2, false]);
+    tab.go('sent', true, false);
+    expect(tab.atop()).toBe(false);
+  });
 });

@@ -13,6 +13,10 @@
  * takes a second or more and waits until the email is closed. Such a change
  * goes one conversation at a time, so a key that opens an email waits for
  * one of them at most. The search for what is on Home goes last of all.
+ * Only while Home is on screen with nothing on it, at the start of a tab, it
+ * goes before the inbox is read: that takes a second or two for each of its
+ * pages, and all of them were waited for. Comes nothing of it, the inbox has
+ * its turn, and it is made once more after that.
  * That for "View all" (allMail.ts) is one the user waits for: it goes as
  * soon as all they did is with Gmail and no email is up, before any look or
  * read that nobody asked for, and has one of those cut short.
@@ -59,7 +63,7 @@ import type { Asking } from './allMail';
 import type { Core } from './core';
 import { isSearch } from './home';
 import type { Port, PortEvent } from './port';
-import { byId, INBOX, type Command, type ListKey, type ThreadId } from './types';
+import { byId, HOME, INBOX, type Command, type ListKey, type ThreadId } from './types';
 
 /** How often a conversation is looked at that does not come up, before that is left at that. A change Gmail was told of and never answered is given up then, and the user told so: that has to be right. */
 export const LOOKS = 4;
@@ -81,6 +85,12 @@ export class Runner {
   private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; all?: Asking } | null = null;
   /** Gmail is to be asked what is on Home, once it is free. */
   private seek = false;
+  /** That was tried while Home had nothing to show, and came to nothing: the inbox goes first from now on. */
+  private vain = false;
+  /** It is made again once the inbox was read. */
+  private owed = false;
+  /** It is not known yet what there is to ask: see `hold`. */
+  private held = false;
   /** Conversations the inbox could not speak for: they are to be looked at themselves. */
   private look: ThreadId[] = [];
   /** The one being looked at. */
@@ -98,6 +108,8 @@ export class Runner {
   private last = false;
   /** Nobody looks at the tab. */
   private unseen = false;
+  /** Of this one it is not known yet whether it is still to be made: it waits, whatever is up (lib/app/owed.ts). */
+  unsure: (c: Command) => boolean = () => false;
   private pumping = false;
   private again = false;
 
@@ -122,6 +134,17 @@ export class Runner {
    */
   search(): void {
     this.seek = true;
+    this.pump();
+  }
+
+  /**
+   * Nothing is read or searched for of all that nobody waits for (`on`):
+   * what the user set is not known yet, and with it what is to be on Home.
+   * What the user does goes to Gmail all the same.
+   */
+  hold(on: boolean): void {
+    if (on === this.held) return;
+    this.held = on;
     this.pump();
   }
 
@@ -196,8 +219,11 @@ export class Runner {
         return this.pump();
       }
       if (at !== null) this.sawOne(at, some);
-      this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true, all && (ev.page ?? { n: all.page, to: 0, total: null, says: '' }));
+      this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true, all && (ev.page ?? { n: all.page, to: 0, total: null, says: '' }), ev.short);
       if (isSearch(ev.list)) {
+        // Home still has nothing to show: the search is made again after the next read of the inbox, and not before (with Gmail on another view neither can be made, and both are answered at once).
+        if (!all) this.owed = this.core.waiting && !some && !ev.complete;
+        this.vain ||= this.owed;
         // (No command waits for a search: when one goes, there is none.)
         this.busy = false;
         return this.pump();
@@ -207,6 +233,8 @@ export class Runner {
         this.look = cs.unproven();
         this.looked.clear();
         this.missed.clear();
+        this.seek ||= this.owed;
+        this.owed = false;
       }
       // Gmail counts as busy up to here: nothing more is asked of it before what the read proves was worked out in full.
       this.busy = false;
@@ -254,13 +282,7 @@ export class Runner {
     }
     if (ev.type === 'peeked') return this.core.update(() => cs.peeked(ev.id));
     if (ev.type === 'theirs') return this.core.theirs(ev);
-    if (ev.type === 'perhaps') {
-      for (const cmd of ev.cmds) {
-        const c = cs.get(cmd);
-        if (c) c.perhaps = true;
-      }
-      return;
-    }
+    if (ev.type === 'perhaps') return this.core.update(() => cs.mayBeUndone(ev.cmds, ev.open));
     const c = cs.get(ev.cmd);
     if (!c) return;
     switch (ev.type) {
@@ -345,7 +367,7 @@ export class Runner {
     const reading = up !== null && this.shows === up;
     const opening = up !== null && !reading;
     const near = (c: Command, ids: ThreadId[]) => this.near(c, ids, up !== null);
-    const unkept = (now: (c: Command, ids: ThreadId[]) => ThreadId[]) => (c: Command, ids: ThreadId[]) => (this.keeps(c) ? null : now(c, ids));
+    const unkept = (now: (c: Command, ids: ThreadId[]) => ThreadId[]) => (c: Command, ids: ThreadId[]) => (this.keeps(c) || this.unsure(c) ? null : now(c, ids));
     const next = commands.next(unkept((c, ids) => (near(c, ids) || this.gmailUndo(c, ids) ? ids : [])));
     if (next) return this.tell(...next);
     // Something more could be told right where Gmail is, but for its word on the change before.
@@ -360,12 +382,21 @@ export class Runner {
     if (reading) return commands.labelsOwed(up).length ? this.lookAt(up, true) : undefined;
     const all = commands.open().length ? null : this.core.allDue();
     if (all) return this.readAll(all);
+    if (this.held) return;
+    if (this.core.waiting && this.core.view.key === HOME && !this.vain && this.seekHome()) return;
     if (this.look.length) return this.lookAt(this.look.shift()!);
     if (this.fresh) return this.read(INBOX);
-    if (!this.seek || commands.open().length) return;
+    this.seekHome();
+  }
+
+  /** Gmail is asked what is on Home, where that is due and nothing the user did waits for it. False: it is not asked. */
+  private seekHome(): boolean {
+    if (!this.seek || this.core.commands.open().length) return false;
     this.seek = false;
     const home = this.core.homeSearch();
-    if (home !== null) this.read(home);
+    if (home === null) return false;
+    this.read(home);
+    return true;
   }
 
   /** The user has asked for another email since the read that is with Gmail was, or has closed the one they had, or has gone to "View all": Gmail is wanted for that. */
@@ -424,7 +455,9 @@ export class Runner {
   /**
    * Gmail's own Undo takes back its last action whole. It is the way only
    * when that is exactly what is asked: the command taken back is the last
-   * one Gmail was told, and it was about these conversations. Whether Gmail
+   * one Gmail was told, it was about these conversations, and none of them
+   * was that way before it (`already`): Gmail's Undo gives back what they
+   * had, and would leave a label on that they had already. Whether Gmail
    * offers its Undo for it is the port's to know: it presses the Undo, waits
    * for it while Gmail's notice may still be on its way (z is often pressed
    * before that is up), or refuses, and the change then goes by id.
@@ -432,6 +465,7 @@ export class Runner {
   private gmailUndo(c: Command, ids: readonly ThreadId[]): boolean {
     const { commands } = this.core;
     const of = c.undoes === undefined ? undefined : commands.get(c.undoes);
+    if (of?.already) return false;
     return !!of && commands.lastTold === of.id && !this.byId.has(c.id) && sameIds(ids, of.asked);
   }
 

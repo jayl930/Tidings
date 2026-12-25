@@ -8,10 +8,12 @@
  * - Nothing ticked: the box with its arrow, Refresh, More.
  * - Rows ticked: the box, Archive, Report spam, Delete, Mark as read or as
  *   unread (as unread where all of them are read, as Gmail does it), Snooze,
- *   Add to Tasks, Move to, Labels, More.
+ *   Add to Tasks, Move to, Labels, whatever else Gmail has for them in this
+ *   account (Automate), More.
  * - An email is read beside the list with nothing ticked: the box and
  *   Refresh alone. What else Gmail has then is about that email, and stands
- *   over it (as in the structure in use).
+ *   over it (as in the structure in use). Over the whole inbox the count and
+ *   the button for the split layout stay, as there.
  * The toolbar is drawn from the core in the same step as the rows: a button
  * never comes a frame after the tick it is there for.
  *
@@ -20,8 +22,11 @@
  * unread Shift+I and Shift+U, Labels l, Refresh r in the panel. The box
  * ticks all rows, or takes off what is ticked, and its menu ticks those of
  * one kind. More, with nothing ticked, marks all of the list as read.
- * Report spam, Snooze, Add to Tasks, Move to and what is in More for ticked
- * rows are Gmail's own doing (lib/engine/act/gmails.ts).
+ * Report spam, Snooze, Add to Tasks, Move to, what we know nothing of and
+ * what is in More for ticked rows are Gmail's own doing
+ * (lib/engine/act/gmails.ts), by Gmail's own keys for them too. Snooze is
+ * there for one row as well: by b on the row under the cursor with nothing
+ * ticked, and by the button of a row.
  *
  * The keys: a press with the mouse leaves the focus where it is. Tab comes
  * to the buttons as it does to Gmail's own. Enter and the space bar press
@@ -33,12 +38,13 @@
  */
 import type { Core } from '../core/core';
 import { allOf, HOME, type Facts, type Op, type ThreadId } from '../core/types';
-import type { GmailsAct, GmailsOwn } from '../engine/act/gmails';
+import type { GmailsAct, GmailsOwn, KnownAct } from '../engine/act/gmails';
 import { Bar, type BarHit, type BarLook, type BarPart } from '../engine/bar';
 import { BarMenus, gmailsMenus, type BarChoice, type BarMenuOf, type OurMenu } from '../engine/barMenu';
 import type { Stage as Mode } from '../engine/column';
 import type { Env } from '../engine/env';
 import { isOurs } from '../engine/press';
+import type { RowsOf } from './select';
 
 /** What a press on the toolbar asks for that is not the core's to do. */
 export interface ToolbarSource {
@@ -46,6 +52,8 @@ export interface ToolbarSource {
   gmails(): HTMLElement | null;
   /** The conversation has a row in our list that can be seen. */
   drawn(id: ThreadId): boolean;
+  /** That row. */
+  rowOf(id: ThreadId): HTMLElement | undefined;
   /** The inbox is read afresh. */
   refresh(): void;
   /** The label picker opens for the mail under the keys. */
@@ -61,7 +69,7 @@ export interface ToolbarSource {
 const GMAILS: Partial<Record<BarPart, GmailsAct>> = { spam: 'spam', snooze: 'snooze', tasks: 'tasks', move: 'move', more: 'more' };
 
 /** Which rows a choice in the menu of the box is about. */
-const KIND: Record<Exclude<BarChoice, 'readAll'>, (f: Facts) => boolean> = {
+const KIND: Record<RowsOf, (f: Facts) => boolean> = {
   all: () => true,
   none: () => false,
   read: (f) => !f.unread,
@@ -135,14 +143,17 @@ export class Toolbar {
     bar.after(this.does.gmails());
     const rows = this.rows();
     const ticked = this.ticked();
+    const beside = mode === 'read-split';
+    const inbox = core.view.key === 'inbox';
     // (Of all mail of a label Gmail says how many there are, with the first page of them.)
     const all = core.allCount();
     const look: BarLook = {
-      parts: this.parts(ticked, mode === 'read-split'),
+      parts: this.parts(ticked, beside, inbox),
       ticks: !ticked.length ? 'none' : ticked.length === rows.length ? 'all' : 'some',
       count: core.view.key === HOME || (allOf(core.view.key) !== null && !all) ? null : rows.length,
       of: all ? ('of' in all ? all.of : all.says) : undefined,
       busy,
+      quiet: beside && !inbox,
     };
     bar.draw(look);
     // (What it hung on may be gone: our list is not on show any more, or the rows were ticked by a key.)
@@ -150,10 +161,10 @@ export class Toolbar {
     if (this.at && !(there && this.stands(this.at))) this.close();
   }
 
-  private parts(ticked: readonly ThreadId[], reading: boolean): Set<BarPart> {
-    if (!ticked.length) return new Set<BarPart>(reading ? ['select', 'refresh'] : ['select', 'refresh', 'more', 'aside']);
+  private parts(ticked: readonly ThreadId[], reading: boolean, inbox: boolean): Set<BarPart> {
+    if (!ticked.length) return new Set<BarPart>(reading ? ['select', 'refresh', ...(inbox ? (['aside'] as const) : [])] : ['select', 'refresh', 'more', 'aside']);
     const read = ticked.every((id) => !this.core.facts(id)?.unread);
-    return new Set<BarPart>(['select', 'archive', 'trash', read ? 'unread' : 'read', 'labels', 'aside', ...(Object.keys(GMAILS) as BarPart[])]);
+    return new Set<BarPart>(['select', 'archive', 'trash', read ? 'unread' : 'read', 'labels', 'other', 'aside', ...(Object.keys(GMAILS) as BarPart[])]);
   }
 
   /** Where the middle of the icon of Refresh stands in the band, px. None: it is not there. */
@@ -169,7 +180,7 @@ export class Toolbar {
   // ---- what a press does ----
 
   /** `keyed`: by the keyboard. */
-  private press({ part, at, box }: BarHit, keyed = false): void {
+  private press({ part, at, box, act: number }: BarHit, keyed = false): void {
     // (On the button a menu hangs on, ours or Gmail's, a press closes it.)
     const again = this.at === at || (this.shut === at && !keyed);
     this.shut = null;
@@ -195,17 +206,43 @@ export class Toolbar {
       case 'more':
         if (!ids.length) return this.drop('more', at, keyed);
     }
-    const act = GMAILS[part];
+    const act = number ? (`other:${number}` as const) : GMAILS[part];
     if (!act || !ids.length || this.does.unseen()) return;
     this.does.own().run(act, ids, at);
     this.asked = at;
   }
 
-  /** The key for "Move to": the ticked rows, by a press on that button. Where the band has no room for it, its menu hangs on the band. False: no row is ticked. */
-  move(): boolean {
-    if (!this.ticked().length) return false;
-    const at = this.bar?.buttonOf('move') ?? this.bar?.el;
-    if (at) this.press({ part: 'move', at, box: false }, true);
+  /**
+   * A key of Gmail's own for one of these: the ticked rows, by a press on that button. Where the band has no room for
+   * it, its menu hangs on the band. With no row ticked Snooze is for the row under the cursor, and its menu hangs
+   * there. False: there is nothing it could be about.
+   */
+  gmails(act: KnownAct): boolean {
+    const ids = this.ticked();
+    const id = this.core.view.cursor;
+    if (!ids.length && act === 'snooze' && id !== null) return this.snooze(id);
+    if (!ids.length && act !== 'more') return false;
+    const part = act === 'mute' ? 'more' : act;
+    const at = this.bar?.buttonOf(part) ?? this.bar?.el;
+    if (!at) return true;
+    if (act !== 'mute') this.press({ part, at, box: false }, true);
+    // (An item of More: that menu is not seen.)
+    else if (!this.does.unseen()) this.does.own().run(act, ids, at);
+    return true;
+  }
+
+  /** Snooze for one row alone, ticked or not: Gmail's menu comes up at `at`, its button for it, or at the row. False: it has no row. */
+  snooze(id: ThreadId, at?: HTMLElement): boolean {
+    const row = this.does.rowOf(id);
+    if (!row) return false;
+    const again = !!at && this.shut === at;
+    this.shut = null;
+    this.close();
+    if (again || this.does.unseen()) return true;
+    // (The keys are with the list from here on, as after any click in it.)
+    if (this.core.view.zone !== 'list') this.core.zone('list');
+    this.asked = at ?? null;
+    this.does.own().run('snooze', [id], at ?? row);
     return true;
   }
 
@@ -219,6 +256,12 @@ export class Toolbar {
   /** These rows are ticked, and no others. (Not rows that are still to come in.) */
   private tick(ids: readonly ThreadId[]): void {
     if (!this.does.unseen()) this.core.pickOnly(ids);
+  }
+
+  /** The rows of one kind, by Gmail's keys for it. */
+  tickThose(which: RowsOf): void {
+    this.close();
+    this.tick(this.rows().filter((id) => KIND[which](this.core.facts(id)!)));
   }
 
   // ---- the menus ----
@@ -250,7 +293,7 @@ export class Toolbar {
     const what = this.menu?.choices[i];
     if (!what) return;
     this.close();
-    if (what !== 'readAll') return this.tick(this.rows().filter((id) => KIND[what](this.core.facts(id)!)));
+    if (what !== 'readAll') return this.tickThose(what);
     // (The rows stay where they are, and so does the email that is up: Gmail marks that one by itself.)
     this.change(this.rows().filter((id) => this.core.facts(id)!.unread), { type: 'read', on: true });
   }

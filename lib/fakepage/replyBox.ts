@@ -28,6 +28,10 @@
  * - Discarded, an empty box is gone after 31ms, without a word. One with
  *   text in it gets a notice, "Draft discarded" with an Undo, 52 to 72ms
  *   after the press (live round 14).
+ * - The row of a conversation with a draft in it has a mark after the names
+ *   (page.ts draws it from `saved`). The row of the list that is kept behind
+ *   the email is not drawn again for a draft that comes or goes: it was seen
+ *   to say "Draft" until the tab was loaded anew (live 2026-12-25, 2 of 3).
  * - Gmail's own way back from the email (its Back button, u), with something
  *   in the box that is not saved, or with a new box and nothing in it, opens
  *   an empty New Message window, and the email stays.
@@ -46,8 +50,8 @@ export interface ReplyPage {
   after(ms: number, fn: () => void): void;
   /** Something under this element changed: whoever watches it is told. */
   touch(el: Node): void;
-  /** Gmail's notice says this, with an Undo that takes back no change to mail. */
-  note(words: string): void;
+  /** Gmail's notice says this, with an Undo that takes back no change to mail: `undone` runs with it. */
+  note(words: string, undone: () => void): void;
 }
 
 /** What was typed in a box, and in which email. */
@@ -93,6 +97,8 @@ export class ReplyBoxes {
   online = true;
   /** How long a save takes. */
   savingMs = SAVING_MS;
+  /** Escape leaves the browser's focus on the box itself. (Not looked up on real Gmail: it took more than one there.) */
+  lingers = false;
   /** Gmail takes the files that are put to a box, and saves the reply with them. */
   takesFiles = true;
   /** The caret goes into a saved draft this long after its email is up. */
@@ -224,6 +230,7 @@ export class ReplyBoxes {
     const { id, view } = this.up!;
     const el = doc.createElement('div');
     el.className = 'M9';
+    el.tabIndex = -1;
     el.innerHTML =
       '<div class="fake-reply-body"><input class="agP" aria-label="To recipients"><div role="textbox" contenteditable="true" class="Pv5YRd TIYGAd UNQklc"></div><div role="textbox" contenteditable="true" g_editable="true" aria-label="Message Body" class="Am Al editable"></div>' +
       '<div role="button" class="ajR" tabindex="0" aria-label="Show trimmed content"></div><div class="oh J-Z-I" role="button" tabindex="1" aria-label="Discard draft"></div></div>';
@@ -233,7 +240,9 @@ export class ReplyBoxes {
     el.addEventListener('input', () => !this.own && this.wrote(box));
     el.addEventListener('drop', (e) => this.takesFiles && !!(e as DragEvent).dataTransfer?.files.length && this.wrote(box));
     editor.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') editor.blur();
+      if (e.key !== 'Escape') return;
+      editor.blur();
+      if (this.lingers) el.focus();
     });
     const heard: string[] = [];
     for (const type of ['mousedown', 'mouseup', 'click']) {
@@ -250,11 +259,18 @@ export class ReplyBoxes {
   private discard(box: Box): void {
     if (this.box !== box) return;
     this.discarded.push({ id: box.id, text: box.typed ? (box.editor.textContent ?? '') : '' });
+    const kept = this.saved.get(box.id);
     this.saved.delete(box.id);
     this.box = null;
     box.el.remove();
-    if (box.editor.textContent) this.page.after(this.says, () => this.page.note('Draft discarded'));
+    if (box.editor.textContent) this.page.after(this.says, () => this.page.note('Draft discarded', () => kept !== undefined && this.restore(box.id, kept)));
     this.page.touch(this.up!.view);
+  }
+
+  /** Its Undo was pressed: the draft is there again, and its box, where its email is still up. */
+  private restore(id: ThreadId, text: string): void {
+    this.saved.set(id, text);
+    if (this.up?.id === id && !this.box) this.draw(text, true);
   }
 
   /** The user wrote something: it is saved once no key was pressed for a while. */

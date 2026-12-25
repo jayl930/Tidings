@@ -87,6 +87,8 @@ export interface MenuPage {
   wrong(what: string): void;
   /** An item of Move to was picked: the mail goes there. */
   move(to: string): void;
+  /** The style of this menu was written anew: whoever follows it hears what it was. */
+  restyled(el: Element, was: string | null): void;
 }
 
 type State = 'true' | 'false' | 'mixed';

@@ -45,7 +45,8 @@
  *   taken for nobody's, and the next one that comes is for the later change.
  *   The same where it is yet to be seen whether Gmail did what they pressed.
  *   If the user presses that very Undo, one of the two is taken back, and
- *   nobody can say which: neither is told Gmail once more ('perhaps').
+ *   nobody can say which: that is said ('perhaps'), and the core finds out
+ *   by how the mail is after it.
  * - An Undo on offer that nothing told here waits for is for something the
  *   user did that nobody heard (a menu, a message they sent). It is the
  *   newest change there is, whatever mail it was.
@@ -126,6 +127,16 @@ export interface Offer {
   link: HTMLElement;
 }
 
+/** An Undo of Gmail's that is for one of several changes. */
+interface Either {
+  link: HTMLElement;
+  cmds: number[];
+  /** Or for this, which the user pressed and of which nothing has shown yet. */
+  untold: object | null;
+  /** The user pressed it. */
+  pressed: boolean;
+}
+
 export class Answers {
   /** The changes Gmail was told of and has not answered yet, oldest first. */
   private told: Told[] = [];
@@ -136,7 +147,9 @@ export class Answers {
   /** The one that was, for as long as its Undo stands there all the same: Gmail was told something else, and the notice for that is still to come. */
   private standing: Offer | null = null;
   /** An Undo on show that is for one of these changes, and nobody can say for which. */
-  private either: { link: HTMLElement; cmds: number[] } | null = null;
+  private either: Either | null = null;
+  /** The last one of those that may be for something the user pressed, until it is known what became of that. */
+  private open: Either | null = null;
   /** What Gmail was told about each conversation since a row last said how it is: the last change to where it is, to each of its labels, ... */
   private last = new Map<ThreadId, Map<string, Told>>();
   /** Gmail is leaving its reader by itself, because of what it was told about the email in it. */
@@ -149,8 +162,8 @@ export class Answers {
   whose: () => Told | null = () => null;
   /** The user has just pressed something in Gmail that it may give an Undo for in a moment. Set by whoever hears them. */
   begun: () => boolean = () => false;
-  /** They have pressed something there since Gmail was last told anything, and nothing has shown of it yet. Set there too. */
-  untold: () => boolean = () => false;
+  /** What they have pressed there since Gmail was last told anything, and nothing has shown of yet. Set there too. */
+  untold: () => object | null = () => null;
   /** Gmail was told something by the engine: what the user had pressed before and nothing showed of was nothing. Set there too. */
   ended: () => void = () => {};
 
@@ -160,7 +173,7 @@ export class Answers {
     for (const t of this.told.splice(0)) t.stop();
     this.parting?.stop();
     this.parting = null;
-    this.offer = this.standing = this.either = null;
+    this.offer = this.standing = this.either = this.open = null;
   }
 
   // ---- for those who tell Gmail something ----
@@ -253,9 +266,25 @@ export class Answers {
     return this.offer ?? this.standing;
   }
 
-  /** The user presses Gmail's Undo: where that is for one of several changes, none of them is made once more. */
+  /** The user presses Gmail's Undo: where that is for one of several changes, the core has to know. */
   pressed(at: Element): void {
-    if (this.either?.link.contains(at)) this.loop.say({ type: 'perhaps', cmds: this.either.cmds });
+    const e = this.either;
+    if (!e?.link.contains(at)) return;
+    e.pressed = true;
+    this.perhaps(e);
+  }
+
+  private perhaps({ cmds, untold }: Either): void {
+    this.loop.say({ type: 'perhaps', cmds: [...cmds], ...(untold ? { open: true } : {}) });
+  }
+
+  /** It is known what became of something the user pressed (`untold`): a change of this number. Null: Gmail did nothing of it. */
+  turnedOut(of: object, cmd: number | null): void {
+    const e = this.open;
+    if (!e || e.untold !== of) return;
+    this.open = e.untold = null;
+    if (cmd !== null) e.cmds.push(cmd);
+    if (e.pressed) this.perhaps(e);
   }
 
   /** Gmail has yet to answer a change: one to this conversation, where one is named. */
@@ -324,7 +353,8 @@ export class Answers {
     const [first, ...more] = this.waiting();
     if (first && (more.length || this.untold())) {
       first.passed = true;
-      this.either = { link, cmds: [first, ...more].map((t) => t.cmd) };
+      this.either = { link, cmds: [first, ...more].map((t) => t.cmd), untold: this.untold(), pressed: false };
+      if (this.either.untold) this.open = this.either;
       return this.lapse(first.cmd);
     }
     // (It may be the notice nobody waits for any more, of a change whose time was up, or one that is about no mail.)

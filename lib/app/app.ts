@@ -216,12 +216,14 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const bar = new Toolbar(env, core, {
     gmails: () => engine.homeView(),
     drawn: (id) => engine.row(id) !== undefined,
+    rowOf: (id) => list.rowOf(id),
     refresh: () => refresh(),
     label: () => void picker.open(),
-    unseen: () => list.unseen,
+    unseen: () => list.unseen || core.goesOnward,
     beside: () => stage.sideBySide,
     own: () => engine.gmails,
   });
+  list.onSnooze = (id, at) => void bar.snooze(id, at);
   const around = new Around(core, {
     known: () => setup.settingsKnown(),
     goHome: () => engine.goHome(),
@@ -230,7 +232,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     compose: () => openCompose(env),
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
     // (The second click of a double click comes when the header names the next bundle already: nobody has seen that one yet.)
-    clear: (op) => void (list.unseen || core.clear(op)),
+    clear: (op) => void (list.unseen || core.goesOnward || core.clear(op)),
     allKey: () => !setup.prefs().keysOff.includes('viewAll'),
     keys: () => asks.shortcuts?.says ?? null,
     turnOn: () => engine.leaveFor(() => asks.shortcuts?.turnOn()),
@@ -374,7 +376,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     if (viewerUp(env)) return 'off';
     if (more.open && panelOf(doc) === 'wide') return more.open;
     const s = stageOf(doc);
-    if (s === 'list' || s === 'list-split' || soon(doc)) return core.view.open !== null ? 'coming' : core.view.zone === 'panel' ? 'panel' : starting() ? 'starting' : 'list';
+    if (s === 'list' || s === 'list-split' || soon(doc)) return core.view.open !== null || core.goesOnward ? 'coming' : core.view.zone === 'panel' ? 'panel' : starting() ? 'starting' : 'list';
     // (Behind Gmail's empty card its list comes and goes: no key is for that.)
     if (engine.arriving === 'now') return 'changing';
     // (While Gmail's page is not as the engine knows it nothing of ours is there, the panel neither.)
@@ -411,8 +413,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     refresh,
     pin: () => around.pin(core.view.key),
     label: () => picker.open(),
-    move: () => bar.move(),
-    unseen: () => list.unseen,
+    gmails: (act) => bar.gmails(act),
+    tick: (which) => bar.tickThose(which),
+    unseen: () => list.unseen || core.goesOnward,
     reading: steps,
     // (Gmail goes there too, by the key itself, where its keys are turned on. It is a step of the tab's history all the same.)
     inbox: () => {
@@ -505,13 +508,14 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     rules = now;
     if (!screen) {
       if (regroup) core.regroup();
-      return;
+      return home.told();
     }
     screen.during(() => {
       // Which labels are bundles changed: every list is as the settings say now.
       if (regroup) core.regroup();
       screen!.update();
     });
+    home.told();
   };
   const stored = new Stored(kept, settled);
   rules = stored.settings();
@@ -540,8 +544,8 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     core.show(HOME);
     core.await(true);
   }
-  const home = new HomeSearch(env, core, runner);
-  const owed = new Owed(core, runner, (id) => engine.lastMessage(id), () => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''));
+  const home = new HomeSearch(env, core, runner, () => stored.settingsKnown());
+  const owed = new Owed(core, runner, (id) => engine.lastMessage(id), () => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''), () => engine.arrivesOn);
 
   // ---- what is written down for the options page ----
   const log = new LabelLog(kept, outside.clock, () => stored.prefs());

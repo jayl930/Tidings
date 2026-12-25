@@ -22,6 +22,10 @@
  *   up: that Gmail goes to one of them straight from its inbox, and what it
  *   shows for a page after the last one. "Nothing found" and the first page
  *   again both count as that there is no such page.
+ * - Sent somewhere right after its list first came, Gmail can come to the end
+ *   of loading its inbox only then, and puts that address back (the structure
+ *   in use, lib/gmail-dom/startHome.ts, sends it there up to three times).
+ *   So does this, until a search has come through once in this tab.
  */
 import { onlyInbox } from '../core/home';
 import type { FoundPage } from '../core/port';
@@ -29,12 +33,14 @@ import { SEARCH, type ListKey, type ThreadId } from '../core/types';
 import type { Ticks } from './act/ticks';
 import type { Away, Trip } from './away';
 import { copyFrame, type Frame } from './copy';
-import { isList, pagerOf, readFound, totalSaid, type Row, type Where } from './dom';
+import { isList, pageOf, pagerOf, readFound, totalSaid, type Row, type Where } from './dom';
 import { facts, ids, type Found } from './inbox';
-import type { Turn, Upkeep } from './loop';
+import { BACK_MS, type Turn, type Upkeep } from './loop';
 
 /** How long the list of a search gets to come before the search counts as one that could not be made. */
 export const SEARCH_MS = 8_000;
+/** How often Gmail is sent to one where it goes back to its inbox by itself. */
+export const SENDS = 3;
 
 /** A search that was asked for, and how far it is. */
 export interface Search {
@@ -55,9 +61,15 @@ export const searchHash = (words: string): string => 'search/' + encodeURICompon
 export class Searches {
   /** The frame of a list of our own, made after the first list a search found something for: an inbox with nothing in it has none to go by. */
   frame: Frame | null = null;
+  /** What Gmail said over the last one that found nothing, in the user's language. */
+  says: string | null = null;
   /** What the last search for its first page alone found (Home's), and what the pages of the other one did so far, and of which list. */
   private once = new Set<ThreadId>();
   private paged: { list: ListKey; ids: Set<ThreadId> } | null = null;
+  /** How often Gmail was sent to one. */
+  private sent = 0;
+  /** One came through in this tab. */
+  came = false;
 
   constructor(
     private loop: Turn & Pick<Upkeep, 'freshening'>,
@@ -76,6 +88,11 @@ export class Searches {
     // (Whoever comes into Gmail's own search box is about to search: ours is out of the way before they have typed much.)
     if (job.hurried || this.behind.box.isBusy()) return this.answer(job, [], false);
     if (!trip) return this.set(job, w);
+    if (trip.over && !this.came && this.sent < SENDS && pageOf(this.loop.env.hash()) === 1) {
+      job.trip = null;
+      this.loop.limit(BACK_MS);
+      return this.set(job, w);
+    }
     // Nothing came, or the user has taken Gmail somewhere else.
     if (trip.late || trip.left || trip.over) return this.answer(job, [], false);
     const { view } = trip;
@@ -84,6 +101,9 @@ export class Searches {
     const count = pagerOf(view);
     const nothing = !rows.length && [...view.querySelectorAll('td.TC')].some((td) => !!td.textContent?.trim());
     if (!nothing && (!rows.length || !count)) return;
+    this.came = true;
+    // (Where Trash or Spam has some that match, the cell is about those.)
+    if (nothing) this.says = [...view.querySelectorAll('td.TC')].find((td) => !td.querySelector('.ahf'))?.textContent?.trim() || this.says;
     if (job.page === undefined) this.once = new Set(ids(rows));
     else {
       if (this.paged?.list !== job.list) this.paged = { list: job.list, ids: new Set() };
@@ -103,6 +123,7 @@ export class Searches {
     if (w.at !== 'list' || this.loop.freshening() || this.ticks.leaving()) return;
     if (w.page !== 1) return this.loop.env.go('inbox');
     this.loop.unlimit();
+    this.sent++;
     const further = (job.page ?? 1) > 1 ? `/p${job.page}` : '';
     job.trip = this.behind.go(searchHash(job.list.slice(SEARCH.length)) + further, job, { ms: SEARCH_MS });
   }

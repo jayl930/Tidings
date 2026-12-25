@@ -66,8 +66,8 @@ const HANDS = 'lib/engine/press.ts';
 const USER = 'lib/fakepage/onScreen.ts';
 /** The one thing we draw that is typed into: its own box has the browser's focus while it is up, and whoever had it before gets it back. */
 const BOX = 'lib/widgets/picker.ts';
-/** Gmail's own menus with a filter box take the focus when they open, and so do those on the page made for tests. That page moves it about as Gmail does, too. */
-const MENUS = ['lib/fakepage/page.ts', 'lib/fakepage/labelMenu.ts', 'lib/fakepage/moveMenu.ts', 'lib/fakepage/hands.ts'];
+/** Gmail's own menus with a filter box and its questions take the focus when they open, and so do those on the page made for tests. That page moves it about as Gmail does, too. */
+const MENUS = ['lib/fakepage/windows.ts', 'lib/fakepage/page.ts', 'lib/fakepage/labelMenu.ts', 'lib/fakepage/moveMenu.ts', 'lib/fakepage/hands.ts'];
 /** The box of a reply on the page made for tests: as on Gmail's, the caret goes into it by itself, and it tells of input that nobody typed. */
 const REPLY = 'lib/fakepage/replyBox.ts';
 

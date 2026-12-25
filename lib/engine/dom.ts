@@ -219,7 +219,10 @@ export const isOn = (star: Element): boolean => !star.classList.contains('aXw') 
 /** Everything a row says in words: its text, and what its star is called (which follows the star itself late). */
 export const wordsOf = (tr: HTMLElement): string => `${tr.textContent ?? ''}\n${starOf(tr)?.getAttribute('aria-label') ?? ''}`;
 
-/** Which of a row's own buttons this stands in. None: beside them, or in one that nothing here is known for (Snooze). */
+/** The Snooze button of a row that this stands in: it opens a menu of Gmail's. */
+export const snoozeAt = (el: Element): HTMLElement | null => el.closest<HTMLElement>('ul.bqY > li.bqX.brv');
+
+/** Which of a row's own buttons this stands in. None: beside them, or in Snooze (`snoozeAt`), which is no change by itself. */
 export function buttonAt(el: Element): ButtonAct | null {
   const li = el.closest('ul.bqY > li.bqX');
   const acts = Object.keys(ROW_BUTTON) as ButtonAct[];
@@ -428,13 +431,16 @@ export function itemCheck(item: Element): 'on' | 'off' | 'some' {
 export const unnumbered = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('div.J-JK[role="menuitem"]:not([act])')].filter((e) => inSight(e, menu));
 
 /** What Gmail has a button for over its list that no command of ours stands for. */
-export type OwnAct = 'spam' | 'snooze' | 'tasks' | 'move' | 'more';
+export type OwnAct = 'spam' | 'snooze' | 'tasks' | 'move' | 'more' | OtherAct;
+/** One we know nothing of, by Gmail's number for it. */
+export type OtherAct = `other:${string}`;
 /** Its marks: Gmail's number for it (Report spam 9, Snooze 290, Add to Tasks 95: live over an email, 2026-12-16), or, where it has none, its icon (Move to) or its class (More). */
-const OWN_ACT: Record<OwnAct, string> = { spam: '[act="9"]', snooze: '[act="290"]', tasks: '[act="95"]', move: ':has(div.ase)', more: '.nf' };
+const OWN_ACT: Record<Exclude<OwnAct, OtherAct>, string> = { spam: '[act="9"]', snooze: '[act="290"]', tasks: '[act="95"]', move: ':has(div.ase)', more: '.nf' };
 
 /** That button over a list, for all its ticked rows at once. None where it is not on show, or where more than one looks like it. (That a list's toolbar has the marks of the reader's is taken to be so.) */
 export function gmailsButton(view: HTMLElement, act: OwnAct): HTMLElement | null {
-  const found = [...view.querySelectorAll<HTMLElement>(`div.G-atb div.T-I${OWN_ACT[act]}`)].filter((b) => inSight(b, view));
+  const marks = act in OWN_ACT ? OWN_ACT[act as keyof typeof OWN_ACT] : `[act="${act.slice('other:'.length)}"]`;
+  const found = [...view.querySelectorAll<HTMLElement>(`div.G-atb div.T-I${marks}`)].filter((b) => inSight(b, view));
   return found.length === 1 ? found[0]! : null;
 }
 
@@ -493,6 +499,12 @@ export function systemNames(doc: Document): Set<string> {
 
 /** One of them in the page's language. None where the sidebar has no link to it. */
 const folderName = (doc: Document, folder: string): string | null => doc.querySelector(`a.J-Ke[href$="#${FOLDERS[folder]}"]`)?.textContent?.trim() || null;
+
+/** What Gmail writes on a row with a draft in it, where none was seen yet: its name for the drafts, and in English for one. */
+export function draftWord(doc: Document): string {
+  const name = folderName(doc, 'Drafts') ?? 'Drafts';
+  return name === 'Drafts' ? 'Draft' : name;
+}
 
 const inboxNames = new WeakMap<Document, string>();
 

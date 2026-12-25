@@ -35,6 +35,17 @@
  * mail that fits joins. So what is on screen can be more than what fits;
  * Home's count goes by what fits. It is worked out anew when it comes on
  * screen, when the user asks for a refresh, and when its settings change.
+ *
+ * At the start of a tab Home does not wait for the whole inbox, which can
+ * take many seconds. It shows what the search found, and what is known of
+ * the inbox by then, its first page. Where the search holds all it finds,
+ * nothing more can come but new mail. Where it finds more than it reports,
+ * older mail of the inbox comes to be known as the further pages are read,
+ * and some of it belongs on Home. It may not push rows down under the user's
+ * eyes: what goes below everything on screen joins at once, and the rest is
+ * kept back (`late`) until Home is worked out anew. Its count leaves that out
+ * as long, so that it is never more than there are rows; what is written
+ * down for the next tab (`shape`) has it.
  */
 import { homeQuery, importanceBy, mayBeIn, needsSearch, OTHER, planOf, sectionOf, type Section } from './home';
 import type { Mail } from './mail';
@@ -77,7 +88,7 @@ export class OnHome {
   /** Whether mail is important, as the searches for Home have shown, where its row does not say. */
   private marks = new Map<ThreadId, boolean>();
   /** The mail the last search could speak for, whatever it said. */
-  private judged: ReadonlySet<ThreadId> = new Set();
+  private judged = new Set<ThreadId>();
   /** What Gmail was told up to here (the counter's value) its server knows of by now, and so does a search. */
   sentTo = Infinity;
   /** The rows on screen, each with the place of its card. Null: Home is not on screen, or is to be worked out anew. */
@@ -86,8 +97,16 @@ export class OnHome {
   private due = false;
   /** Home has nothing to show until it is known what is on it (at the start of a tab). */
   waiting = false;
-  /** Gmail has said once what is on Home, of the mail outside the inbox too: until then the inbox tells no more than a part of it. */
+  /** Gmail has said once all that is on Home, of the mail outside the inbox too: until then no more than a part of it is known. */
   known = false;
+  /** The inbox was read for the asking, as far as it is read at all. */
+  private read = false;
+  /** Gmail's list of the inbox shows all of it, whether or not that was asked for. */
+  private whole = false;
+  /** All mail that was known as Home came on screen, where the inbox was not read by then. Null: it was. */
+  private base: ReadonlySet<ThreadId> | null = null;
+  /** Mail that belongs among the rows on screen, came to be known only after them, and would push some of them down. */
+  private late = new Set<ThreadId>();
 
   constructor(
     private mail: Mail,
@@ -109,14 +128,14 @@ export class OnHome {
       this.judged = new Set();
       if (!first) this.due = this.asks();
     }
-    if (others || homeLayout !== was.homeLayout) this.held = null;
+    if (others || homeLayout !== was.homeLayout) this.anew();
     return this.plan;
   }
 
-  /** The search that finds what is on Home. Null: the inbox says it all. */
+  /** The search that finds what is on Home. Null: the inbox says it all. (Not before it was read, while Home waits for that: the search tells it sooner.) */
   search(): ListKey | null {
     this.sections();
-    return this.asks() ? searchOf(homeQuery(this.settings().home)) : null;
+    return this.asks() || (this.waiting && !this.read) ? searchOf(homeQuery(this.settings().home)) : null;
   }
 
   /** Gmail has to be asked: the inbox does not say it all. */
@@ -144,22 +163,42 @@ export class OnHome {
    * did not find, unless that is not as it was when the search was made.
    */
   private learn(rows: readonly Facts[], stamp: number, complete: boolean): void {
-    const judged = new Set<ThreadId>();
-    const take = (f: Facts, found: boolean): void => {
-      if (this.mail.toldSince(f.id, this.sentTo)) return;
-      judged.add(f.id);
-      const important = f.important === null ? importanceBy(this.plan, f, found) : null;
-      if (important !== null) this.marks.set(f.id, important);
-    };
-    for (const f of rows) take(f, true);
+    this.judged = new Set();
+    for (const f of rows) this.judge(f, true);
     const found = new Set(rows.map((f) => f.id));
     for (const id of this.mail.all()) {
       const f = this.mail.shown(id)!;
       if (found.has(id) || f.trash || this.mail.otherSince(id, stamp)) continue;
-      if (complete) take(f, false);
-      else judged.add(id);
+      if (complete) this.judge(f, false);
+      else this.judged.add(id);
     }
-    this.judged = judged;
+  }
+
+  /** The search found this one, or did not. */
+  private judge(f: Facts, found: boolean): void {
+    if (this.mail.toldSince(f.id, this.sentTo)) return;
+    this.judged.add(f.id);
+    const important = f.important === null ? importanceBy(this.plan, f, found) : null;
+    if (important !== null) this.marks.set(f.id, important);
+  }
+
+  /**
+   * The inbox was read for the first time, after the search for Home was
+   * made: what its further pages brought was there all the time, and the
+   * search speaks for that too. (Not for what came in above everything known
+   * then: that is new mail.)
+   */
+  private judgeRest({ stamp, complete }: Found): void {
+    let below = false;
+    for (const id of this.mail.all()) {
+      if (this.judged.has(id)) below = true;
+      else if (below && !this.mail.toldSince(id, stamp)) {
+        const f = this.mail.shown(id)!;
+        if (f.trash) continue;
+        if (complete) this.judge(f, false);
+        else this.judged.add(id);
+      }
+    }
   }
 
   /** There is mail in the inbox that may belong on Home, and the last search could not speak for it: it came in since, or was changed. */
@@ -187,14 +226,20 @@ export class OnHome {
     return this.found?.other.has(id) && mayBeIn(this.plan, f) ? this.plan.length : null;
   }
 
-  /** The same for what is on screen: a row that was there stays where it was. */
+  /** The same for what is on screen: a row that was there stays where it was, and one that is kept back is not there. */
   private stands(id: ThreadId): number | null {
+    if (this.late.has(id)) return null;
     const at = this.held?.get(id);
     return at === undefined ? this.fits(id) : this.mail.shown(id)?.trash ? null : at;
   }
 
-  /** What belongs on Home at this moment, whatever else stays on screen. */
+  /** What belongs on Home at this moment, whatever else stays on screen, and without what is kept back from there. */
   now(): ThreadId[] {
+    return this.all().filter((id) => !this.late.has(id));
+  }
+
+  /** The same with what is kept back. */
+  private all(): ThreadId[] {
     this.sections();
     return this.waiting ? [] : this.mail.all().filter((id) => this.fits(id) !== null);
   }
@@ -213,7 +258,7 @@ export class OnHome {
   /** The cards with what belongs in them at this moment, whatever else stays on screen, those with nothing in them left out. */
   shape(): HomeCard[] {
     const cards: HomeCard[] = [...this.sections(), OTHER].map(({ name }) => ({ name, total: 0, unread: 0 }));
-    for (const id of this.now()) {
+    for (const id of this.all()) {
       const card = cards[this.fits(id)!]!;
       card.total++;
       if (this.mail.shown(id)!.unread) card.unread++;
@@ -236,18 +281,53 @@ export class OnHome {
   /** After every change. `on`: Home is on screen. What fits joins the rows there, and stays from then on. */
   look(on: boolean): void {
     this.sections();
-    if (!on || this.waiting) return void (this.held = null);
-    this.held ??= new Map();
-    for (const id of this.mail.all()) {
-      if (this.held.has(id)) continue;
-      const at = this.fits(id);
-      if (at !== null) this.held.set(id, at);
+    // (All of the inbox stands in Gmail's list, and there is nothing to search for: no need to wait for more.)
+    if (this.waiting && this.whole && !this.asks()) this.sure();
+    if (!on || this.waiting) return this.anew();
+    if (!this.held) {
+      this.held = new Map();
+      this.base = this.read ? null : new Set(this.mail.all());
     }
+    this.join();
   }
 
-  /** Home is worked out anew: what does not fit any more goes. */
+  /** What fits by now joins the rows on screen, unless it is to be kept back. */
+  private join(): void {
+    const held = this.held!;
+    const order = this.mail.all();
+    /** Some mail that was known as Home came on screen stands above: no new mail, which comes in at the top. */
+    let below = false;
+    let places: Map<ThreadId, number> | null = null;
+    order.forEach((id, i) => {
+      const known = !this.base || this.base.has(id);
+      below ||= known;
+      if (held.has(id) || this.late.has(id)) return;
+      const at = this.fits(id);
+      if (at === null) return;
+      if (!known && below) {
+        places ??= new Map(order.map((x, n) => [x, n]));
+        if (this.pushes(at, i, places)) return void this.late.add(id);
+      }
+      held.set(id, at);
+    });
+  }
+
+  /** A row in the card `at`, with the place `i` in the order of all mail, would stand above one that is on screen. */
+  private pushes(at: number, i: number, places: ReadonlyMap<ThreadId, number>): boolean {
+    const one = this.settings().homeLayout === 'list';
+    return [...this.held!].some(([id, card]) => (!one && card !== at ? card > at : places.get(id)! > i));
+  }
+
+  /** Home is worked out anew: what does not fit any more goes, and what was kept back joins. */
   anew(): void {
-    this.held = null;
+    this.held = this.base = null;
+    this.late.clear();
+  }
+
+  /** The inbox tells all that is on Home. */
+  private sure(): void {
+    this.due = this.waiting = false;
+    this.known = true;
   }
 
   /** The user asked for a refresh: that is done now, and again as what Gmail says to it comes in. */
@@ -256,26 +336,45 @@ export class OnHome {
     this.due = true;
   }
 
-  /** The inbox was read for the asking. */
-  inboxRead(): void {
+  /** Gmail's list of the inbox holds all of it. */
+  inboxWhole(): void {
+    this.whole = true;
+  }
+
+  /** The inbox was read for the asking. `all`: as far as it is read at all. (Else it is read again in a while, and its older mail comes to be known only then.) */
+  inboxRead(all: boolean): void {
+    // (What came with it is of its further pages still.)
+    if (this.held && this.base) this.join();
+    if (!this.read && this.found) this.judgeRest(this.found);
     if (this.due) this.anew();
+    // (No search is to come that would end that.)
+    if (!this.asks()) this.due = false;
+    if (!all) return;
+    this.read = true;
+    this.base = null;
+    if (this.found) this.known = true;
     // (With nothing to search for, that was all there is to know.)
-    if (this.search() !== null) return;
-    this.due = this.waiting = false;
-    this.known = true;
+    if (this.search() === null) this.sure();
   }
 
   /** The answer to a search. One for other sections than there are by now says nothing of these. */
   answered(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean): void {
     if (list !== this.search()) return;
+    const came = rows.length > 0 || complete;
+    // It could not be made, and the inbox was not read yet: there is next to nothing to show. It is made again after that.
+    if (!came && this.waiting && !this.read) return;
     // (No rows, and not all there is: it could not be made. The last one stands.)
-    if (rows.length || complete) {
+    if (came) {
+      // (Home had to come on screen without one: what this one says goes there as it is.)
+      if (!this.found) this.late.clear();
+      if (!this.found && this.base) this.base = new Set(this.mail.all());
       this.learn(rows, stamp, complete);
       // (Where every section has a test, only what the search could speak for: the star it was found for may just have been taken off.)
       const some = this.plan.some((s) => !s.test);
       const other = rows.filter((f) => (some || this.judged.has(f.id)) && mayBeIn(this.plan, this.marked(f)));
       this.found = { ids: new Set(rows.map((f) => f.id)), stamp, complete, other: new Set(other.map((f) => f.id)) };
-      this.known = true;
+      // (Where it finds more than it reports, and the inbox was not read yet, there is more to come.)
+      this.known ||= complete || this.read;
     }
     if (this.due) this.anew();
     this.due = this.waiting = false;

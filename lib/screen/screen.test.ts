@@ -1572,7 +1572,7 @@ describe('the panel of bundles', () => {
       key(w, 'ArrowLeft');
       expect(key(w, '?', { shiftKey: true })).toBe(false);
       expect(open(w)).toBe('sheet');
-      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Open', 'Collapse panel', 'Archive bundle', 'Trash bundle', 'View all', 'Archive the row under the cursor', 'Delete the row under the cursor', 'Labels', 'Refresh']);
+      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Scroll the open email', 'Open', 'Collapse panel', 'Bundles on/off', 'Archive bundle', 'Trash bundle', 'View all', 'Archive the row under the cursor', 'Delete the row under the cursor', 'Labels', 'Refresh']);
       key(w, 'ArrowDown');
       expect(panel(w)).toBe('Home: - Work:3 News:2 None:1');
       key(w, '?', { shiftKey: true });
@@ -3448,7 +3448,7 @@ describe('the buttons of a row of ours', () => {
   const rowOf = (w: AppWorld, n: number): HTMLElement => ours(w).find((r) => r.getAttribute(ROW) === t(n))!;
   /** The mouse comes to this part of our page, as the browser tells it. */
   const over = (w: AppWorld, at: Element): void => void at.dispatchEvent(new (doc(w).defaultView!.MouseEvent)('mouseover', { bubbles: true }) as unknown as Event);
-  const press = (w: AppWorld, n: number, button: 'brq' | 'bru' | 'brr' | 'SHFPQe' | 'brv'): void => click(w, rowOf(w, n).querySelector('li.' + button)!);
+  const press = (w: AppWorld, n: number, button: 'brq' | 'bru' | 'brr' | 'SHFPQe'): void => click(w, rowOf(w, n).querySelector('li.' + button)!);
   /** The rows that show their buttons, by their numbers. */
   const buttons = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('aqw')).map((r) => num(r.getAttribute(ROW))).join(' ');
   const ticked = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('x7')).map((r) => num(r.getAttribute(ROW))).join(' ');
@@ -3552,9 +3552,8 @@ describe('the buttons of a row of ours', () => {
     w.dispose();
   });
 
-  it('do nothing, and open nothing, for Snooze, whose menu is not ours yet, nor for a click between them', () => {
+  it('do nothing, and open nothing, for a click between them', () => {
     const w = up(box(3));
-    press(w, 2, 'brv');
     click(w, rowOf(w, 2).querySelector('ul.bqY')!);
     click(w, rowOf(w, 2).querySelector('td.bq4')!);
     expect([shown(w), cursorAt(w), w.app.core.view.open, w.app.runner.idle()]).toEqual(['3 2 1', '3', null, true]);
@@ -3678,7 +3677,8 @@ describe('the motion of our list', () => {
         // (The page itself glides over when an email folds the panel: glide.test.ts.)
         if (runs.some((r) => r.on && r.el.parentElement?.closest(`#${HOST_ID}`))) out.push('something moves');
         if (host(w).querySelector(`[${GLIDES}]`)) out.push('a row is marked as gliding');
-        if (host(w).querySelectorAll('table').length !== 1) out.push('a row that left is on the page');
+        // (The words for a bundle with nothing in it are a table of their own.)
+        if (host(w).querySelectorAll('table:not(.TB)').length !== 1) out.push('a row that left is on the page');
         if (host(w).querySelector<HTMLElement>('.tf')!.style.getPropertyValue('overflow-anchor')) out.push('the browser may not hold the list in place');
         if (ours(w).some((r) => r.getAttribute('style'))) out.push('a row has a style of its own');
         return out;
@@ -4116,9 +4116,11 @@ describe('the motion of our list', () => {
     it('with going on turned off its rows leave the same way, and nothing comes in', () => {
       const s = on(3, 'panel', { prefs: { autoAdvance: false } });
       key(s.w, 'e');
-      expect([header(s.w), shown(s.w), s.leaving().map(s.of)]).toEqual(['Work, All clear', '', [OUT(0), OUT(28), OUT(56)]]);
+      const says = (): string | undefined => host(s.w).querySelector('td.TC')?.textContent?.slice(0, 19);
+      expect([header(s.w), shown(s.w), s.leaving().map(s.of), says()]).toEqual(['Work, All clear', '', [OUT(0), OUT(28), OUT(56)], undefined]);
       s.w.sched.advance(700);
-      expect(s.left()).toEqual([]);
+      // The bundle has nothing in it, and says so once the last row has gone.
+      expect([s.left(), says()]).toEqual([[], 'No messages matched']);
       key(s.w, 'z');
       expect([header(s.w), [60, 59, 58].map(s.does)]).toEqual(['Work, 3 new', [IN(0), IN(22), IN(44)]]);
       s.w.dispose();

@@ -34,7 +34,7 @@ function narrow(width: number, parts: BarPart[], pushed = true) {
   const band = doc.createElement('div');
   doc.body.append(band);
   let resized = (): void => {};
-  const bar = new Bar({ doc, sizes: (_: unknown, fn: () => void) => ((resized = fn), () => {}) } as unknown as Env, band);
+  const bar = new Bar({ doc, watch: () => () => {}, sizes: (_: unknown, fn: () => void) => ((resized = fn), () => {}) } as unknown as Env, band);
   let wide = width;
   let measured = 0;
   const { el } = bar;
@@ -117,6 +117,20 @@ describe('the toolbar in the room there is', () => {
       const w = narrow(540, ALL, pushed);
       expect([w.names().split(' ').length, w.right(), w.lefts().slice(0, 3)]).toEqual([10, 'false,false', [24, 84, 128]]);
     }
+  });
+
+  it('first leaves out what we know nothing of, as the structure in use does', () => {
+    const all: BarPart[] = [...ALL, 'other'];
+    const t = narrow(892, all);
+    const whole = t.names().split(' ');
+    const gone: string[] = [];
+    for (let px = 480; px > 300; px -= 10) {
+      t.to(px);
+      const has = t.names().split(' ');
+      const now = whole.filter((x) => !has.includes(x)).sort().join(' ');
+      if (now !== gone.at(-1)) gone.push(now);
+    }
+    expect(gone).toEqual(['', 'other', 'other tasks', 'other snooze tasks']);
   });
 
   it('then moves the buttons closer, then their groups, and only then leaves some out, those used least first', () => {

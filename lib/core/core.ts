@@ -14,7 +14,7 @@ import { isSearch } from './home';
 import { applyOp } from './ops';
 import { OnHome, type Card, type HomeCard } from './onHome';
 import { bundlesOf, homeEntry, keepOrder, nextOf, orderOf, type BundleInfo, type PanelSettings } from './panel';
-import type { FoundPage } from './port';
+import type { FoundPage, Short } from './port';
 import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
 import { allOf, allView, bundleOf, HOME, INBOX, labelOf, labelView, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
@@ -32,6 +32,8 @@ export class Core {
   private held: ViewKey[] | null = null;
   /** The panel's order is set by the counts again when the inbox is next read for the asking. */
   private sortDue = true;
+  /** The inbox was not read in full: how many of it are not known (null: Gmail does not say), and how many Gmail has on a page. */
+  private lacks: { rest: number | null; size: number } | null = null;
   /** An email that was up before the inbox was ever read, and was closed: the cursor goes on its row when the rows come. */
   private from: ThreadId | null = null;
   /** The panel's entries as they stand, until the next change. */
@@ -48,8 +50,18 @@ export class Core {
   private all: AllMail;
   /** Where the screen went by itself, and the way back. */
   private trail = new Trail();
+  /** The email being read, where its place in the inbox is not known (Mail.isAdrift). */
+  private lost: ThreadId | null = null;
   /** The email being read, as long as the user may only be passing by it (see `move`). */
   private by: ThreadId | null = null;
+  /**
+   * The user went on from the last email of "View all" that was read, or from
+   * one whose place in the inbox is not known: so many emails on from `from`
+   * is where they want to be (see `onward`). `read`: the inbox was read since.
+   */
+  private onto: { key: ViewKey; from: ThreadId; by: number; read?: boolean } | null = null;
+  /** The email being read, archived already and with no row in the list, while it goes on being read (see `readsOn`). */
+  private apart: ThreadId | null = null;
 
   /**
    * Both as they are at the moment of asking. `settings`: what the user set
@@ -71,6 +83,21 @@ export class Core {
   /** The rows of a bundle or of all its label's mail, newest first, or of Home, card by card. The screen we are on when none is named. */
   rows(key: ViewKey = this.view.key): ThreadId[] {
     return key === HOME ? this.home.rows() : allOf(key) !== null ? this.all.rows(key) : this.mail.list(key);
+  }
+
+  /**
+   * The rows of the screen on show, and in its place among them the email
+   * being read that has no row (`apart`): what the steps to the next email
+   * and the cursor go by. (Deleted, it is left like any other.)
+   */
+  private line(): ThreadId[] {
+    const rows = this.rows();
+    const { apart } = this;
+    if (apart === null || rows.includes(apart) || (apart !== this.view.open && apart !== this.onto?.from) || this.facts(apart)?.trash) return rows;
+    const all = this.mail.all();
+    const below = all.slice(all.indexOf(apart) + 1).find((id) => rows.includes(id));
+    const at = below === undefined ? rows.length : rows.indexOf(below);
+    return [...rows.slice(0, at), apart, ...rows.slice(at)];
   }
 
   /**
@@ -97,6 +124,20 @@ export class Core {
     return this.listed;
   }
 
+  /** All of the inbox is known. */
+  private whole(): void {
+    this.lacks = null;
+    this.home.inboxWhole();
+  }
+
+  /** The inbox is known in part only: so many of its conversations, of so many (null: Gmail does not count them), and Gmail has `size` on a page. Null: nothing says so. */
+  inboxShort(): { seen: number; total: number | null; size: number } | null {
+    if (!this.lacks || (this.lacks.rest !== null && this.lacks.rest <= 0)) return null;
+    const { rest, size } = this.lacks;
+    const seen = this.rows(INBOX).length;
+    return { seen, total: rest === null ? null : seen + rest, size };
+  }
+
   /** The search of Gmail's that finds what is on Home. Null: the inbox says it all. */
   homeSearch(): ListKey | null {
     return this.home.search();
@@ -117,7 +158,7 @@ export class Core {
     return this.home.waiting;
   }
 
-  /** Home's cards by how much belongs in each. Null: Gmail has not said yet what is on Home. */
+  /** Home's cards by how much belongs in each. Null: Gmail has not said yet all that is on Home. */
   homeShape(): HomeCard[] | null {
     return this.home.known ? this.home.shape() : null;
   }
@@ -170,12 +211,15 @@ export class Core {
   private change<T>(fn: () => T): T {
     const key = this.view.key;
     const before = this.was;
+    const lost = this.lost ?? this.onto?.from ?? null;
     const out = fn();
     this.listed = null;
+    const left = lost !== null && ![this.view.open, this.view.guest, this.onto?.from].includes(lost) && this.mail.isAdrift(lost);
+    if (left) this.mail.letGo(lost);
     this.takeIn();
     this.home.look(this.view.key === HOME);
     this.all.look(this.view.key);
-    let rows = this.rows();
+    let rows = this.line();
     // The bundle on screen had something in it and has nothing left: the screen goes on to the next one (see
     // nextOf), with no email up. Where the user turned that off it stays. (Home stays, and so do the whole inbox and "View all".)
     if (key !== INBOX && key !== HOME && allOf(key) === null && this.view.key === key && before.length && !rows.length) {
@@ -185,9 +229,17 @@ export class Core {
       rows = this.rows();
     }
     this.trail.did();
+    // (What stands next to an email whose place nobody knows is not known either: once it is left, or gone, the cursor
+    // is on the first row, and no other email comes up for it.)
+    if (lost !== null && this.view.cursor === lost && (left || !rows.includes(lost))) Object.assign(this.view, { open: null, cursor: null });
     settle(this.view, before, rows);
+    this.lost = null;
+    this.arrive();
+    if (this.view.open !== null && this.mail.isAdrift(this.view.open)) this.lost = this.view.open;
     // (The user has gone on from the email they were passing by: it is one like any other from here on.)
     if (this.by !== this.view.open) this.by = null;
+    // (It is left, or has its row again.)
+    if (this.apart !== null && (!rows.includes(this.apart) || this.rows().includes(this.apart))) this.apart = null;
     this.was = rows;
     this.order = this.bundles().map((b) => b.key);
     for (const w of this.watchers) w();
@@ -287,8 +339,10 @@ export class Core {
    */
   move(by: number, passing = false): void {
     this.change(() => {
-      const rows = this.rows();
+      const rows = this.line();
       const v = this.view;
+      if (this.onto && Math.abs(by) === 1) return void (this.onto.by += by);
+      if (this.lost !== null) return;
       v.zone = 'list';
       if (!rows.length) return;
       v.cursor = rows[this.at(by)]!;
@@ -301,15 +355,69 @@ export class Core {
 
   /** The place of the row that is `by` rows down from the cursor's, or of the last one that way. */
   private at(by: number): number {
-    const rows = this.rows();
+    const rows = this.line();
     const i = this.view.cursor === null ? -1 : rows.indexOf(this.view.cursor);
     return Math.max(0, Math.min(rows.length - 1, i + by));
   }
 
-  /** The row the cursor would come to by `move`. Null: it is on the last one that way, or there is none. */
+  /** The row the cursor would come to by `move`. Null: it is on the last one that way, or there is none, or nobody knows which. */
   beyond(by: number): ThreadId | null {
-    const id = this.rows()[this.at(by)] ?? null;
+    if (this.lost !== null) return null;
+    const id = this.line()[this.at(by)] ?? null;
     return id === this.view.cursor ? null : id;
+  }
+
+  /**
+   * On from the last row of "View all" while its email is being read, though
+   * Gmail has more than was read so far. It is asked for no page while an
+   * email is up, for it has one reader and one list and shows one of them. So
+   * the email closes, the page is read, and the email the user went on to
+   * opens as soon as it is known. Steps they take meanwhile count, and one
+   * back brings up the email they came from. Whatever else they do is what
+   * they want instead. False: there is nothing more, or this is another screen.
+   *
+   * The same, either way, from an email whose place in the inbox is not known
+   * (a tab was opened on it, and it is on a further page than Gmail's first):
+   * the inbox is read until it is.
+   */
+  onward(by: 1 | -1 = 1): boolean {
+    const { key, cursor, open } = this.view;
+    if (open === null || cursor === null) return false;
+    if (this.lost === null && (by < 0 || allOf(key) === null || this.beyond(1) !== null || !this.all.want())) return false;
+    this.change(() => {
+      this.onto = { key, from: cursor, by };
+      this.view.open = null;
+    });
+    return true;
+  }
+
+  /** The user is on the way to an email that nobody has seen yet: no key that changes mail is about the row the cursor is on. */
+  get goesOnward(): boolean {
+    return this.onto !== null;
+  }
+
+  /** After every change: the email they went on to is there, or it is known that there is none. */
+  private arrive(): void {
+    const { onto, view: v } = this;
+    if (!onto) return;
+    const same = v.key === onto.key && v.cursor === onto.from && v.zone === 'list' && !v.picked.length && v.open === null && v.guest === null;
+    if (allOf(onto.key) === null) return this.found(onto, same);
+    const there = same && onto.by > 0 && this.beyond(1) !== null;
+    if (same && !there && onto.by > 0 && this.all.more) return;
+    this.onto = null;
+    if (there) v.cursor = this.rows()[this.at(onto.by)]!;
+    // (Could Gmail not be asked, the list stays: the email would come up seconds after the key.)
+    if (same && !this.all.failed) v.open = v.cursor;
+  }
+
+  /** The same for one whose place in the inbox was not known: it is now, and with it the email they want, or the inbox was read and tells no more. */
+  private found(onto: NonNullable<Core['onto']>, same: boolean): void {
+    const rows = this.line();
+    const by = this.mail.isAdrift(onto.from) ? 0 : onto.by;
+    const to = rows.indexOf(onto.from) + by;
+    if (same && onto.by !== 0 && !onto.read && (by === 0 || rows[to] === undefined)) return;
+    this.onto = null;
+    if (same) this.view.open = this.view.cursor = rows[Math.max(0, Math.min(rows.length - 1, to))]!;
   }
 
   /** The user may only be passing by the email being read: Gmail is not to be asked for it yet. */
@@ -383,6 +491,7 @@ export class Core {
       const v = this.view;
       if (v.guest !== null && !this.rows(INBOX).length) this.from = v.guest;
       v.open = v.guest = null;
+      this.onto = null;
     });
   }
 
@@ -398,7 +507,33 @@ export class Core {
    * as in Gmail where an email has the screen to itself.
    */
   act(op: Op, then: Then = 'next'): Command | null {
-    return this.actOn(targetsOf(this.view, this.rows()), op, then);
+    return this.actOn(this.targets(), op, then);
+  }
+
+  /** The mail under the keys right now. */
+  targets(): ThreadId[] {
+    return targetsOf(this.view, this.line());
+  }
+
+  /**
+   * The email being read was archived in the tab before this one, which was
+   * loaded anew before Gmail was told (lib/app/owed.ts). It goes on being
+   * read, as it did there: it has no row from now on and is not counted,
+   * and Gmail is told once it is left. z takes it back like any change.
+   */
+  readsOn(): Command | null {
+    const { open } = this.view;
+    if (open === null) return null;
+    return this.change(() => {
+      const c = this.commands.add({ type: 'archive' }, [open]);
+      if (c) this.apart = open;
+      return c;
+    });
+  }
+
+  /** A change that Gmail was not told of is not to be made after all: the mail shows as it was. */
+  withdraw(c: Command): void {
+    this.change(() => this.commands.withdraw(c));
   }
 
   /**
@@ -423,7 +558,7 @@ export class Core {
       // Marked unread, the email being read closes, as it does in Gmail: left up, it would be read again at once.
       if (op.type === 'read' && !op.on) v.open = null;
       // (On Home and in "View all" an archived row stays: the list is back with the cursor on it, as in the structure in use.)
-      else if (then === 'list' && (((v.key === HOME || allOf(v.key) !== null) && op.type === 'archive') || !this.rows().includes(v.open))) v.open = null;
+      else if (then === 'list' && (((v.key === HOME || allOf(v.key) !== null) && op.type === 'archive') || !this.line().includes(v.open))) v.open = null;
       return c;
     });
   }
@@ -536,15 +671,20 @@ export class Core {
    * the bundles stay where they are. The answer to a search says what is
    * on Home of the mail that is not in the inbox (onHome.ts), and that to a
    * search of which a `page` was asked for what is in "View all" (allMail.ts).
+   * `short`: that is all that is read of the inbox, though it is not all of it.
    */
-  loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, asked = false, page?: FoundPage): void {
+  loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, asked = false, page?: FoundPage, short?: Short): void {
     this.change(() => {
       this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true, page && this.all.after(list, page)));
+      if (list === INBOX && complete) this.whole();
+      if (list === INBOX && asked && this.onto) this.onto.read = true;
       if (page) return this.all.answered(list, stamp, rows, complete, page);
       if (isSearch(list)) return this.home.answered(list, stamp, rows, complete);
       // (A read that was cut short before it saw a single row, with an email up that the tab was opened on, tells nothing.)
       if (list !== INBOX || !asked || (!complete && !rows.length)) return;
-      this.home.inboxRead();
+      // (What of it is not known stays as it is while the user archives and mail comes in.)
+      if (short) this.lacks = { size: short.size, rest: short.total === null ? null : short.total - this.rows(INBOX).length };
+      this.home.inboxRead(complete || !!short);
       if (!this.sortDue) return;
       this.sortDue = false;
       this.listed = null;
@@ -585,10 +725,11 @@ export class Core {
   }
 
   /**
-   * Home shows nothing until it is known what is on it (`on`): the inbox
-   * was read and its search was answered, or whoever has the clock says
-   * that it took long enough (`on` false). A tab starts with it: rows that
-   * come in a second later would push the cards down under the user's eyes.
+   * Home shows nothing until it is known what is on it (`on`): its search
+   * was answered, or, where the inbox says it all, that was read, or whoever
+   * has the clock says that it took long enough (`on` false). A tab starts
+   * with it: rows that come in a second later would push the cards down
+   * under the user's eyes.
    */
   await(on: boolean): void {
     if (on !== this.home.waiting) this.change(() => (this.home.waiting = on));
@@ -601,7 +742,10 @@ export class Core {
 
   /** The list Gmail has on show as it stands, loaded with `stamp` a while ago (see Mail.observe). */
   observed(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean): void {
-    this.change(() => this.commands.evidence(this.mail.observe(list, stamp, rows, complete)));
+    this.change(() => {
+      this.commands.evidence(this.mail.observe(list, stamp, rows, complete));
+      if (list === INBOX && complete) this.whole();
+    });
   }
 
   /** Rows Gmail drew just now by itself: they are as of this moment. */

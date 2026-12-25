@@ -100,6 +100,20 @@ export const bundleOf = (view: ViewKey): ViewKey => {
  */
 export type CmdState = 'queued' | 'running' | 'sent' | 'checking' | 'done' | 'failed' | 'cancelled';
 
+/** The user pressed an Undo of Gmail's that was for one of several changes (commands.ts, `mayBeUndone`). */
+export interface Perhaps {
+  /** The others it may have been for. */
+  others: readonly number[];
+  /** Those of them Gmail had shown to be made by then. */
+  made: readonly number[];
+  /** When this was said (the counter of what is known of the mail): only a look since then tells. */
+  at: number;
+  /** It may also have been for something the user had pressed of which nothing had shown yet, and still has not. */
+  open: boolean;
+  /** Meanwhile a look has shown that Gmail does not have the mail as the key asked. */
+  off?: true;
+}
+
 export interface Command {
   id: number;
   op: Op;
@@ -110,20 +124,32 @@ export interface Command {
   given: number;
   /** How many times telling Gmail was started. */
   tries: number;
+  /** When telling Gmail was last started (the counter's value). */
+  begun?: number;
+  /** And when that was which Gmail last could not be told: a look at the conversation since then has Gmail's refusal beside it (Mail.vouched). */
+  balked?: number;
   /** Gmail was told on the last try. */
   told: boolean;
   /** Gmail was told on any try: it may have made the change, or part of it. */
   heard: boolean;
   /** The conversations Gmail was last told about: those of `ids` the change still had to change, or the part of them that went in one go. */
   asked: ThreadId[];
+  /**
+   * As far as was known then, one of those was that way already as Gmail was
+   * told. Gmail's own Undo puts such a one back to what it had, and that is
+   * no change: whatever takes this one back goes by id.
+   */
+  already?: true;
   /** Those that still had to be changed and were left for later when `asked` went: Gmail was not told about them yet. */
   later: ThreadId[];
   /** The command this one takes back. */
   undoes?: number;
   /** The command that takes this one back. Such a command is never tried again. */
   undoneBy?: number;
-  /** The user may have taken it back with Gmail's own Undo: it is never tried again either, and nothing is said of it. */
-  perhaps?: true;
+  /** The user pressed an Undo of Gmail's that was for this one or for another: until it is known for which. */
+  perhaps?: Perhaps;
+  /** It was for this one: it is never tried again either, and nothing is said of it. */
+  takenBack?: true;
   /** Conversations Gmail has shown to be as the command left them: they are done with, whatever becomes of the rest. */
   proven: ThreadId[];
   /** Those it was given up for, where it is done for the others: they are no longer among its `ids`. */

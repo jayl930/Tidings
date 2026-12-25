@@ -13,7 +13,20 @@
  *   body with its place written into it: it is put where the user pressed.
  *   They pick in it with the mouse or with keys, as ever. Closed with nothing
  *   picked, the ticks go and nothing has happened.
+ * - It is in its place in the first frame it is seen in, and stays there: Gmail
+ *   writes its own place again a moment later (it stood wrong for 60ms, live
+ *   2026-12-25), and that is put right before it is painted.
+ * - The keys are the menu's as soon as it is up. Gmail gives it the focus, Move
+ *   to within the press (press.ts: pressToOpen). Where Gmail gave it to nothing
+ *   in it, it gets it here: in a menu without the focus no key does anything,
+ *   Escape neither. Once it is closed nothing in it keeps the focus, and the
+ *   keys are the list's.
  * - Mute is an item of More: that menu is not shown, and the item is pressed.
+ * - A button we know nothing of (`other:<Gmail's number>`, as Automate) may
+ *   open a menu, or something else, or do its work at once. A menu right
+ *   under body is put in its place as the others are. One that came up where
+ *   nobody sees it (Gmail's button says it is open) is closed again, and the
+ *   user is told. Else nothing is said: what it did is Gmail's to show.
  * - What Gmail does then is a change of the user's own (../hands.ts): our
  *   list shows it once Gmail has done it, and z takes it back by Gmail's Undo.
  * - The ticks stay until that is seen, or until there is nothing more to wait
@@ -27,15 +40,18 @@
  * (../labels.ts): nothing else is done with Gmail while it is at it.
  */
 import type { ThreadId } from '../../core/types';
-import { gmailsButton, menusOf, muteItem, readRows, systemNames, dialogUp, type Where } from '../dom';
+import { filterBox, gmailsButton, menusOf, muteItem, readRows, systemNames, dialogUp, type OtherAct, type Where } from '../dom';
+import { BAR } from '../bar';
 import type { Env } from '../env';
 import type { ByHand } from '../hands';
 import { HEARD_MS } from '../answers';
 import { PEEK_MS, PLACING, type LabelMenu } from '../menu';
-import { pick, press } from '../press';
+import { enter, pick, press, pressToOpen } from '../press';
 import type { Ticks } from './ticks';
 
-export type GmailsAct = 'spam' | 'snooze' | 'mute' | 'move' | 'tasks' | 'more';
+/** Those we know, each of which has a key of Gmail's own. */
+export type KnownAct = 'spam' | 'snooze' | 'mute' | 'move' | 'tasks' | 'more';
+export type GmailsAct = KnownAct | OtherAct;
 export interface GmailsOwn {
   /** Gmail does this to exactly these conversations, as far as they are rows of its page. `at`: where its menu is to be, if there is one. */
   run(act: GmailsAct, ids: readonly ThreadId[], at: HTMLElement): void;
@@ -45,7 +61,7 @@ export interface GmailsOwn {
 export const RUN_MS = 3_000;
 /** How long after the press, or after something was picked, it gets to show what it did (its Undo comes 0.13-0.4s after). */
 export const SEEN_MS = 2_000;
-/** Between the place that was pressed and the menu, and between the menu and the window's edge, px. */
+/** Between the place that was pressed and the menu, and between the menu and the window's edge, px. (At a button of a toolbar the menu begins right where the button ends, as Gmail's own does: seen live, 2026-12-25.) */
 const GAP = 4;
 
 /** What was asked for, and how far it is. */
@@ -60,27 +76,35 @@ interface Doing {
   /** The menus that were up as the button was pressed. Null: it has not been yet. */
   before: ReadonlySet<Element> | null;
   menu: HTMLElement | null;
+  /** The end of keeping it in its place. */
+  free: () => void;
   /** Nothing more is to be pressed: what Gmail does is waited for. */
   over: boolean;
+  /** Gmail's button, where it is one we know nothing of. */
+  other: HTMLElement | null;
 }
+
+const isOther = (act: GmailsAct): act is OtherAct => act.startsWith('other:');
 
 /** What the user is told of those that could not be done. */
 export function wordsFor(act: GmailsAct, n: number): string {
   const them = n === 1 ? 'the conversation' : `${n} conversations`;
   if (act === 'spam') return `Couldn't report ${them} as spam.`;
   if (act === 'tasks') return `Couldn't add ${them} to Tasks.`;
-  if (act === 'more') return `Couldn't open Gmail's menu for ${them}.`;
+  if (act === 'more' || isOther(act)) return `Couldn't open Gmail's menu for ${them}.`;
   return `Couldn't ${act} ${them}.`;
 }
 
 export class Gmails implements GmailsOwn {
   private doing: Doing | null = null;
+  /** The next look, while one is asked for. */
+  private peek: (() => void) | null = null;
 
   constructor(
     private env: Env,
     private ticks: Pick<Ticks, 'exactly' | 'stand' | 'leaving'>,
     private hands: Pick<ByHand, 'about' | 'leaving' | 'busy'>,
-    private menu: Pick<LabelMenu, 'taken'>,
+    private menu: Pick<LabelMenu, 'taken' | 'notTheirs'>,
     /** The user is told something, in the place of Gmail's notice. */
     private say: (words: string) => void,
     private look: () => void,
@@ -89,13 +113,17 @@ export class Gmails implements GmailsOwn {
   run(act: GmailsAct, ids: readonly ThreadId[], at: HTMLElement): void {
     this.stop();
     if (!ids.length) return;
-    this.doing = { act, ids: [...new Set(ids)], at, ticking: false, begun: false, until: this.env.now() + HEARD_MS + RUN_MS, before: null, menu: null, over: false };
+    this.menu.notTheirs();
+    this.doing = { act, ids: [...new Set(ids)], at, ticking: false, begun: false, until: this.env.now() + HEARD_MS + RUN_MS, before: null, menu: null, free: () => {}, over: false, other: null };
     this.look();
   }
 
   stop(): void {
     if (this.doing) this.hands.about(null);
+    this.doing?.free();
     this.doing = null;
+    this.peek?.();
+    this.peek = null;
     this.shown();
   }
 
@@ -138,14 +166,25 @@ export class Gmails implements GmailsOwn {
     const stand = this.ticks.stand(w.view, rows);
     const right = this.ticks.exactly(w.view, rows) && stand;
     const button = right ? gmailsButton(w.view, d.act === 'mute' ? 'more' : d.act) : null;
-    if (!button) return this.env.now() < d.until || this.fail(d, d.ids.length);
+    if (!button) {
+      if (this.env.now() >= d.until) return this.fail(d, d.ids.length);
+      // (Gmail needs a moment to show the button for a tick, and nothing tells that it did.)
+      this.soon();
+      return true;
+    }
     d.before = new Set(menusOf(this.env.doc));
     d.until = this.env.now() + (d.act === 'spam' || d.act === 'tasks' ? SEEN_MS : RUN_MS);
     this.hands.about(d.ids);
     if (d.act === 'spam') this.hands.leaving(d.ids);
     d.over = d.act === 'spam' || d.act === 'tasks';
+    if (isOther(d.act)) d.other = button;
     if (!d.over) this.env.doc.documentElement.setAttribute(PLACING, '');
-    press(button);
+    if (d.over || d.act === 'mute') press(button);
+    else {
+      pressToOpen(button);
+      // (Its menu may be up by now, and is seen from the next frame on.)
+      return this.pressed(d);
+    }
     if (!d.over) this.soon();
     return true;
   }
@@ -163,6 +202,18 @@ export class Gmails implements GmailsOwn {
     const up = menusOf(doc);
     d.menu ??= up.find((m) => !d.before!.has(m)) ?? null;
     if (!d.menu) {
+      const { other } = d;
+      if (other && (dialogUp(doc) || now >= d.until)) {
+        // (Its menu is up behind our list.)
+        if (!dialogUp(doc) && other.getAttribute('aria-expanded') === 'true') {
+          press(other);
+          return this.fail(d, d.ids.length);
+        }
+        this.shown();
+        d.over = true;
+        d.until = now;
+        return dialogUp(doc) || this.end();
+      }
       if (now >= d.until) return this.fail(d, d.ids.length);
       this.soon();
       return true;
@@ -177,19 +228,36 @@ export class Gmails implements GmailsOwn {
       return true;
     }
     if (up.includes(d.menu)) {
+      const first = doc.documentElement.hasAttribute(PLACING);
       this.place(d.menu, d.at);
       this.shown();
+      if (first) this.came(d, d.menu);
     } else {
       // It is closed: something was picked in it, or nothing.
+      d.free();
+      const has = doc.activeElement as HTMLElement | null;
+      if (d.menu.contains(has)) has!.blur();
       d.over = true;
       d.until = now + (this.hands.busy ? SEEN_MS : 0);
     }
     return true;
   }
 
+  /** The user's menu is up and in its place: there it stays, with the keys. */
+  private came(d: Doing, menu: HTMLElement): void {
+    if (!menu.contains(this.env.doc.activeElement)) enter(filterBox(menu) ?? menu);
+    d.free = this.env.attr(menu, 'style', () => {
+      if (menusOf(this.env.doc).includes(menu)) this.place(menu, d.at);
+      else this.look();
+    });
+  }
+
   /** The menu comes in 15 to 40ms, and nothing tells that it did. */
   private soon(): void {
-    this.env.after(PEEK_MS, this.look);
+    this.peek ??= this.env.after(PEEK_MS, () => {
+      this.peek = null;
+      this.look();
+    });
   }
 
   /** Gmail's menu stands where the user pressed: under that place, or over it where there is no room, and inside the window. */
@@ -198,8 +266,9 @@ export class Gmails implements GmailsOwn {
     if (!view) return;
     const a = at.getBoundingClientRect();
     const m = menu.getBoundingClientRect();
-    const under = a.bottom + GAP;
-    const top = under + m.height > view.innerHeight - GAP && a.top - GAP - m.height >= GAP ? a.top - GAP - m.height : under;
+    const gap = at.closest(`.${BAR}`) ? 0 : GAP;
+    const under = a.bottom + gap;
+    const top = under + m.height > view.innerHeight - GAP && a.top - gap - m.height >= GAP ? a.top - gap - m.height : under;
     const left = Math.max(GAP, Math.min(a.left, view.innerWidth - GAP - m.width));
     for (const [name, px] of [['left', left], ['top', top]] as const) {
       const wanted = `${Math.round(px)}px`;

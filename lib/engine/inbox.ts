@@ -74,6 +74,8 @@ export interface Drawn {
 export interface Pages {
   /** The first page. None before it was seen. */
   readonly home: Readonly<Home> | null;
+  /** When that was first seen. */
+  readonly homeAt: number;
   /** The further page that was read last. */
   readonly aside: Readonly<Page> | null;
   /** The first page has just been loaded afresh: every row of it is as Gmail has it, as of `stamp`. */
@@ -211,6 +213,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
   /** New conversations its list showed, for which the search was asked for once. */
   private wondered = new Set<ThreadId>();
   home: Home | null = null;
+  homeAt = 0;
   aside: Page | null = null;
   /** The first page was not the whole inbox, and lost all of its rows: the mail that comes next may only not be there yet. Until rows are, or the list was loaded afresh. */
   private emptied = false;
@@ -392,6 +395,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
     this.pageAt = this.loop.env.now();
     const home = this.home;
     if (!home) {
+      this.homeAt = this.pageAt;
       this.home = { view, rows, stamp: 0, whole };
       this.loop.say({ type: 'page', list: INBOX, stamp: 0, rows: facts(rows), complete: whole });
       return { news: [], gone: [] };

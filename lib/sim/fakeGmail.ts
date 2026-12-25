@@ -23,7 +23,7 @@
  *
  * Two habits are the engine's. It refuses a change that one of its
  * conversations has no button for, as it is that way in Gmail already
- * (lib/engine/act/row.ts and several.ts). And a read of the inbox that was
+ * (lib/engine/act/row.ts and several.ts; label.ts also by the id). And a read of the inbox that was
  * asked for may come out incomplete, and is made again (lib/engine/scan.ts,
  * and `idle` in gmailPort.ts). What the core hears then:
  * - 'rows' for that read, `asked` and not `complete`, with what there is.
@@ -239,7 +239,9 @@ export class FakeGmail implements Port, Truth {
       this.inRow.add(cmd);
       return this.emit({ type: 'refused', cmd, row: true });
     }
-    if (ids.some((id) => isNoop(op, this.box.get(id)!)) && this.chance(this.habits.noButton)) return this.emit({ type: 'refused', cmd });
+    // (Opened by its id a conversation has Archive, Delete, Mark as unread and Move to Inbox wherever it is: only the label menu and the star say there that nothing is to be done. Live 2026-12-23.)
+    const always = byId && op.type !== 'label' && op.type !== 'star';
+    if (ids.some((id) => isNoop(op, this.box.get(id)!)) && this.chance(this.habits.noButton) && !always) return this.emit({ type: 'refused', cmd });
     if (this.chance(this.habits.lost)) {
       this.emit({ type: 'told', cmd });
       this.heard = this.sched.now + PATIENCE;

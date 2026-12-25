@@ -90,6 +90,11 @@ export interface Profile {
    * is for the time in between. Says what they did, for the trace; nothing when there was nothing to press.
    */
   hand?(stack: Stack, dice: () => number, pass: (ms: number) => void): string | undefined;
+  /**
+   * Something of Gmail's stands in front of the user and has the keys (a menu they asked for a while ago): they are
+   * done with it before they do anything else. Says what they did; nothing when there is none.
+   */
+  inFront?(stack: Stack, dice: () => number): string | undefined;
   /** The user clicks a bundle in the panel, where the stack has one on a page. Left out: the core is told directly. */
   pick?(stack: Stack, key: ViewKey): void;
   /**
@@ -240,6 +245,12 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const undoneByHand = new Set<string>();
   /** What the user changed with Gmail itself after one of our commands had: the command, and the conversation. Of one that goes in parts the rest may still be to come, and it is done once that is, however this one stands by then. */
   const overtaken = new Set<string>();
+  /**
+   * What still waited for Gmail as the user did something with Gmail itself to the same mail, by the number of their
+   * change and the conversation. Gmail does it after theirs, although its key was pressed before (see `now`): once it
+   * has, that is how the mail stands, and theirs is done all the same.
+   */
+  const waited = new Map<string, number[]>();
   /** Commands Gmail was told and never said a word about. */
   const mute = new Set<number>();
   /** Conversations opened behind our list that were unread as far as anyone could know. */
@@ -359,13 +370,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`)) continue;
+          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t))) continue;
           if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
           lied.add(`${id} ${t}`);
         }
       } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.some((t) => !misled(t) && !undoneByHand.has(`${id} ${t}`)))) {
         // The user pressed an Undo that may have been for this one. It was, where the mail is not that way any more.
-        if (c.perhaps && c.ids.every((t) => !asAsked(c.op, gmail.box.get(t)!, gmail.category?.get(t)))) continue;
+        if ((c.perhaps || c.takenBack) && c.ids.every((t) => !asAsked(c.op, gmail.box.get(t)!, gmail.category?.get(t)))) continue;
         // Whether mail is read, and its star, only a row of its own shows. Mail that is not in the inbox (the user got
         // to it on Home) has none there: where Gmail said nothing of the change, the inbox cannot either.
         if (mute.has(id) && (c.op.type === 'read' || c.op.type === 'star') && c.ids.some((t) => !gmail.box.get(t)?.inbox)) continue;
@@ -484,6 +495,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const c = core.commands.get(ev.cmd);
     if (!c) throw new Error('the core knows nothing of what the user did with Gmail itself');
     if (!c.only) live.add(c.id);
+    for (const id of c.ids) waited.set(`${c.id} ${id}`, core.commands.open().filter((x) => x !== c && x.ids.includes(id) && aspect(x.op) === aspect(c.op) && !didTo(x.id, id)).map((x) => x.id));
     if (restores(c)) moot.add(c.id);
     // (Told only now, it is as old as their press: a key pressed after that is the newer change.)
     if (ev.takes === undefined) newest = ev.stamp !== undefined && since ? null : c.id;
@@ -773,6 +785,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   }
 
   function intent(): void {
+    const first = profile.inFront?.(w, handDice);
+    if (first !== undefined) {
+      handAt = sched.now;
+      since = false;
+      trace.push(`${sched.now} ${first}`);
+      check();
+    }
     if (homeDice() < 0.12) return atHome();
     if (allDice() < (allOf(core.view.key) === null ? 0.05 : 0.15)) return viewAll();
     if (profile.onScreen && screenDice() < 0.08) {
@@ -1078,9 +1097,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (core.allFailed || !core.allCount()) return;
     // (With a bundle for each top-level label the search names those below it that are known. Of the others nobody here has heard.)
     const known = new Set(core.mail.all().flatMap((id) => core.mail.shown(id)!.labels));
-    const text = (ids: readonly ThreadId[]) => ids.slice().sort().join(' ');
-    const theirs = gmail.order.map((id) => gmail.box.get(id)!).filter((f) => inView(key, f, grouping) && f.labels.some((l) => known.has(l)));
-    expect(text(core.rows()), 'all mail of a label is what Gmail has with it').toBe(text(theirs.map((f) => f.id)));
+    const theirs = gmail.order.map((id) => gmail.box.get(id)!).filter((f) => inView(key, f, grouping) && f.labels.some((l) => known.has(l))).map((f) => f.id);
+    const ours = core.rows();
+    const without = (some: readonly ThreadId[], others: readonly ThreadId[]) => some.filter((id) => !others.includes(id)).sort().join(' ');
+    expect(`too many: ${without(ours, theirs)}, missing: ${without(theirs, ours)}`, 'all mail of a label is what Gmail has with it').toBe('too many: , missing: ');
     alls.whole++;
   }
 
@@ -1152,11 +1172,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const [is, should] = [JSON.stringify(whole(f)), JSON.stringify(whole(want.get(id)!))];
       if (is !== should) throw new Error(`${id} in Gmail is ${is}, the keys said ${should}`);
     }
-    // Whatever was given up is in the notice, unless the user took it back, or may have.
+    // Whatever was given up is in the notice, unless the user took it back. (With Gmail's own Undo they can only have where Gmail had made it.)
     hearTold();
     for (const id of fixed.keys()) {
       const c = core.commands.get(id)!;
-      if ((c.state === 'failed' || c.missed) && c.undoneBy === undefined && !c.perhaps) expect(noticed.has(id), `#${id} failed with a notice`).toBe(true);
+      if ((c.state === 'failed' || c.missed) && c.undoneBy === undefined && !(c.takenBack && c.ids.every((t) => didTo(id, t)))) expect(noticed.has(id), `#${id} failed with a notice`).toBe(true);
     }
   }
 

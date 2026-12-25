@@ -20,9 +20,20 @@
  * - A button Gmail did not draw yet when the copy was made is copied as soon
  *   as it is there. Until then ours is one of Gmail's make with a drawing of
  *   our own on it (the same Material icon), and says what the button on a
- *   row of Gmail's says for the same thing, where there is one.
- * - A button nobody here can do the work of is left out: Automate, and
- *   whatever Gmail may add.
+ *   row of Gmail's says for the same thing, where there is one. The same
+ *   drawing stands where Gmail's button is there and the svg in it is still
+ *   empty.
+ * - What Gmail changes in a button of its own later (its icon, its words)
+ *   ours has as well, in the same frame (`follow`). Its classes are left
+ *   out: they are for the mouse on Gmail's own.
+ * - Which buttons there are for ticked rows is Gmail's to say: it goes by
+ *   the account. One we know nothing of (Automate, 358, live 2026-12-25, and
+ *   whatever Gmail may add) is 'other', and goes by Gmail's number for it: a
+ *   press on ours is one on Gmail's with exactly the ticked rows ticked
+ *   (act/gmails.ts). One that Gmail keeps out of sight by itself, and not
+ *   with its group, ours does not show. Left out are a button for ticked
+ *   rows without a number, which could not be told from another one, and
+ *   "Delete forever" (17), which nothing of ours ever presses.
  * - Gmail's script puts a class on a button for the mouse over it, for one
  *   that is held down and for the focus of the keyboard. Ours get the same
  *   ones from here. A press with the mouse takes no focus, so the keys stay
@@ -34,11 +45,12 @@
  *   for the split layout among them. That one is Gmail's to work: a press on
  *   ours is a press on Gmail's (`asGmail`). The count says how many rows our
  *   list has, all on one page. (In "View all" of a bundle more of them come in
- *   as the user goes down, and it says of how many, as Gmail does.) While an email is read beside the list
- *   nothing stands there, and it fades in again afterwards, as in the
+ *   as the user goes down, and it says of how many, as Gmail does.) While an email of a bundle or of Home is read beside the list
+ *   nothing stands there (`quiet`), and it fades in again afterwards, as in the
  *   structure in use (lib/gmail-dom/readTop.ts). (There it also fades out,
  *   where it was. Here it goes at once: the list is narrow by then, and it
- *   would be seen jumping to the end of it.)
+ *   would be seen jumping to the end of it.) Over the whole inbox it stays,
+ *   as there.
  * - In a narrow list what stands at the right gives way first: the count
  *   with its arrows, then the rest. Then the buttons move closer, down to
  *   4px on either side of an icon, and then the gaps between their groups.
@@ -46,15 +58,16 @@
  *   it. More and Select always stay.
  */
 import { bare } from './bare';
-import { BAND_H, HOST_ID, STAGE, THEME } from './column';
+import { BAND_H, HOST_ID, THEME } from './column';
 import type { Env } from './env';
 import { press } from './press';
 
-export type BarPart = 'select' | 'refresh' | 'archive' | 'spam' | 'trash' | 'read' | 'unread' | 'snooze' | 'tasks' | 'move' | 'labels' | 'more' | 'pager' | 'aside';
+export type BarPart = 'select' | 'refresh' | 'archive' | 'spam' | 'trash' | 'read' | 'unread' | 'snooze' | 'tasks' | 'move' | 'labels' | 'other' | 'more' | 'pager' | 'aside';
 
 /** The mark on each button of ours: what it is for. */
 export const PART = 'data-tidings-bar';
-const BAR = 'tidings-bar';
+/** The class of our toolbar. */
+export const BAR = 'tidings-bar';
 const STYLE_ID = 'tidings-bar';
 
 /** How the toolbar is to stand. */
@@ -69,24 +82,29 @@ export interface BarLook {
   of?: number | string;
   /** The list is being read afresh: the sign of that stands in the place of the icon of Refresh. */
   busy: boolean;
+  /** Nothing is to be seen at the right. */
+  quiet?: boolean;
 }
 
 /** The numbers Gmail has on its buttons (dom.ts). Labels, Move to and More have none. */
 const NUMBERS: Record<string, BarPart> = { 20: 'refresh', 7: 'archive', 9: 'spam', 10: 'trash', 1: 'read', 2: 'unread', 290: 'snooze', 95: 'tasks' };
 
 /** What goes first where not all of them fit. (l does what Labels does.) */
-const LEAST: readonly BarPart[] = ['tasks', 'snooze', 'spam', 'move', 'labels'];
+const LEAST: readonly BarPart[] = ['other', 'tasks', 'snooze', 'spam', 'move', 'labels'];
 
 /** The space at either side of an icon and between two groups, px: as Gmail has it, and at the least. */
 const ROOM = { side: 12, gap: 20 };
 const TIGHT = 4;
+
+/** "Delete forever". (It stands in Trash alone.) */
+const NEVER = '17';
 
 /** What one of Gmail's buttons is for. None: nothing here can do its work. */
 function partOf(b: HTMLElement): BarPart | null {
   if (b.querySelector('[role="checkbox"]')) return 'select';
   if (b.closest('.ar5')) return 'pager';
   const act = b.getAttribute('act');
-  if (act) return NUMBERS[act] ?? null;
+  if (act) return NUMBERS[act] ?? (act === NEVER || !b.closest('.Cq') ? null : 'other');
   if (b.querySelector('div.ase')) return 'move';
   if (b.matches('.mw') && b.querySelector('div.asb')) return 'labels';
   if (b.matches('.nf')) return 'more';
@@ -102,9 +120,8 @@ const ICON = {
   read: mask('M21.99 8c0-.72-.37-1.35-.94-1.7L12 1 2.95 6.3C2.38 6.65 2 7.28 2 8v10c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2l-.01-10zM12 3.32L19.99 8v.01L12 13 4 8l8-4.68zM4 18v-7.66l8 5.02 7.99-4.99L20 18H4z'),
   unread: mask('M22 8.98V18c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2h10.1c-.06.32-.1.66-.1 1 0 1.48.65 2.79 1.67 3.71L12 11 4 6v2l8 5 5.3-3.32c.54.2 1.1.32 1.7.32 1.13 0 2.16-.39 3-1.02zM16 5c0 1.66 1.34 3 3 3s3-1.34 3-3-1.34-3-3-3-3 1.34-3 3z'),
   labels: mask('M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16zM16 17H5V7h11l3.55 5L16 17z'),
-  some: mask('M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10H7v-2h10v2z'),
 };
-type Drawn = Exclude<keyof typeof ICON, 'some'>;
+type Drawn = keyof typeof ICON;
 /** The groups Gmail has them in, and the button on a row of Gmail's that does the same and has a word for it. */
 const DRAWN: readonly { part: Drawn; row?: string }[][] = [
   [{ part: 'archive', row: 'brq' }, { part: 'trash', row: 'bru' }],
@@ -112,11 +129,12 @@ const DRAWN: readonly { part: Drawn; row?: string }[][] = [
   [{ part: 'labels' }],
 ];
 const OWN = 'tidings-drawn';
-/** On the box while some of the rows are ticked, and Gmail's own was never seen so. */
-const SOME = 'tidings-some';
+/** Gmail's box while some of the rows are ticked, its classes (live 2026-12-25): its own outlined box with a line in it. */
+const SOME: readonly string[] = ['T-Jo', 'J-J5-Ji', 'T-Jo-ayH'];
+/** The parts Gmail may have no use for in this account, or for these rows: whether they are on show is Gmail's to say. */
+const GMAILS_SAY: ReadonlySet<BarPart> = new Set<BarPart>(['spam', 'snooze', 'tasks', 'move', 'other', 'aside']);
 
 const L = `#${HOST_ID} .${BAR}`;
-const reading = `html[${STAGE}="read-split"] ${L}`;
 
 /** The style sheet for the toolbar over our list. */
 export const barCss = (): string => `
@@ -131,13 +149,11 @@ ${L}[data-tidings-tight] .Cq .G-Ni.G-aE { margin-right: var(--tidings-bar-gap) !
 ${L}[data-tidings-tight] .Cq .T-I { margin-right: var(--tidings-bar-side) !important; }
 ${L}[data-tidings-tight] .Cq .T-I:not([${PART}="select"]) { margin-left: var(--tidings-bar-side) !important; }
 ${L} .Cr { opacity: 1; transition: opacity 200ms ease 60ms; }
-${reading} .Cr { opacity: 0; visibility: hidden; transition: none; }
+${L}[data-tidings-quiet] .Cr { opacity: 0; visibility: hidden; transition: none; }
 ${L} .T-I-JE { pointer-events: none; }
 ${L}[data-tidings-busy] [${PART}="refresh"] .T-I-J3 { background-image: none !important; }
-${L} .${OWN}, ${L} .${SOME} { background: var(--tidings-bar-icon) !important; -webkit-mask: var(--tidings-bar-mask) center / 20px no-repeat; mask: var(--tidings-bar-mask) center / 20px no-repeat; }
+${L} .${OWN} { background: var(--tidings-bar-icon) !important; -webkit-mask: var(--tidings-bar-mask) center / 20px no-repeat; mask: var(--tidings-bar-mask) center / 20px no-repeat; }
 ${L} .${OWN} { width: 20px; height: 20px; }
-${L} .${SOME} { --tidings-bar-mask: ${ICON.some}; }
-${L} .${SOME} > * { visibility: hidden; }
 `;
 
 /** Our style sheet for the toolbar is on the page (once). */
@@ -155,6 +171,9 @@ const buttonsIn = (bar: HTMLElement): HTMLElement[] => [...bar.querySelectorAll<
 
 const hide = (el: Element, on: boolean): void => void el.toggleAttribute('hidden', on);
 
+/** An icon that Gmail has not filled yet: a drawing in the page with nothing in it. */
+const empty = (svg: SVGElement): boolean => ![...svg.querySelectorAll('*')].some((e) => e.tagName.toLowerCase() !== 'path' || e.getAttribute('d'));
+
 /** What Gmail says about a button that a plain copy leaves out: that the keyboard gets to it, that it has a menu, and how its tooltip stands. */
 const said = (name: string): boolean => name === 'tabindex' || name === 'aria-haspopup' || name === 'aria-disabled' || name.startsWith('data-tooltip-');
 
@@ -165,6 +184,8 @@ export interface BarHit {
   at: HTMLElement;
   /** Of Select: on its box, not on its arrow. */
   box: boolean;
+  /** Of one we know nothing of: Gmail's number for it. */
+  act?: string;
 }
 
 /** How the buttons stand in the room there is. */
@@ -193,13 +214,15 @@ export class Bar {
   private width = 0;
   private fits = new Map<string, Fit>();
   private stops: (() => void)[] = [];
-  /** Gmail's own box, and the classes it has while some of the rows are ticked, once it was seen so. */
-  private theirs: Element | null = null;
-  private some: string[] | null = null;
+  /** Gmail's toolbar, and the end of listening to it. */
+  private source: HTMLElement | null = null;
+  private deaf: () => void = () => {};
+  /** Gmail's button for each of ours, and what was in it when ours had it from there last. */
+  private twins = new Map<HTMLElement, { gmails: HTMLElement; had: string }>();
 
   /** `band`: where it stands. */
   constructor(
-    env: Env,
+    private env: Env,
     private band: HTMLElement,
   ) {
     const { doc } = env;
@@ -221,6 +244,7 @@ export class Bar {
   /** It is off the page. */
   stop(): void {
     for (const stop of this.stops.splice(0)) stop();
+    this.deaf();
     this.el.ownerDocument.getElementById(STYLE_ID)?.remove();
     this.el.remove();
   }
@@ -234,13 +258,17 @@ export class Bar {
 
   /** It is a copy of the toolbar in this view of Gmail's from here on. Whatever Gmail drew there since is taken in. */
   after(view: HTMLElement | null): void {
-    if (view === this.of) this.learn();
     // (Asked at every step of the user's: Gmail's page is only looked at where there is something to look for.)
-    if (!view || (view === this.of && !this.lacks.length)) return;
+    const same = !!view && view === this.of && view.contains(this.source);
+    if (!view || (same && !this.lacks.length)) return;
     const bar = toolbarOf(view);
-    if (!bar || (view === this.of && !this.lacks.some((part) => buttonsIn(bar).some((b) => partOf(b) === part)))) return;
-    this.theirs = bar.querySelector('[role="checkbox"]');
-    const more = view === this.of;
+    if (!bar || (same && !this.lacks.some((part) => buttonsIn(bar).some((b) => partOf(b) === part)))) return;
+    if (bar !== this.source) {
+      this.deaf();
+      this.source = bar;
+      this.deaf = this.env.watch(bar, () => this.follow());
+    }
+    const more = same;
     this.of = view;
     this.copy(view, bar, more);
     this.said = '';
@@ -253,6 +281,8 @@ export class Bar {
     const doc = view.ownerDocument;
     const stay = new Map([...this.buttons].filter(([part]) => more && part !== 'pager' && !this.lacks.includes(part)));
     this.buttons.clear();
+    const twins = this.twins;
+    this.twins = new Map();
     // The elements from the view down, for their classes: Gmail's rules may go by any of them.
     let top: HTMLElement | null = null;
     let last: HTMLElement | null = null;
@@ -277,10 +307,13 @@ export class Bar {
       const same = stay.get(part)?.shift();
       if (same) {
         b.replaceWith(same);
+        this.twins.set(same, twins.get(same)!);
         return void this.buttons.set(part, [...(this.buttons.get(part) ?? []), same]);
       }
       for (const name of gmails.getAttributeNames()) if (said(name)) b.setAttribute(name, gmails.getAttribute(name)!);
       this.make(part, b);
+      this.twins.set(b, { gmails, had: '' });
+      this.like(b);
     });
     // Whatever else Gmail has in its toolbar (the chips of a search) has nothing to do with our list.
     for (const e of [...mine.children]) if (!e.querySelector(`[${PART}]`)) e.remove();
@@ -294,6 +327,38 @@ export class Bar {
     this.el.replaceChildren(top!);
     this.greyOut();
     this.count(bar);
+  }
+
+  /** Gmail changed something in its toolbar. */
+  private follow(): void {
+    const { look } = this;
+    if (!this.of || !this.source) return;
+    this.after(this.of);
+    for (const b of this.twins.keys()) this.like(b);
+    if (look) this.draw(look);
+  }
+
+  /** A button of ours has the icon and the words that Gmail's has now. (Not the box: what it says is about our rows.) */
+  private like(b: HTMLElement): void {
+    const twin = this.twins.get(b)!;
+    const part = b.getAttribute(PART) as BarPart;
+    if (part === 'select' || part === 'pager') return;
+    const now = bare(twin.gmails);
+    const words = ['title', 'data-tooltip', 'aria-label'].map((name) => [name, now.getAttribute(name)] as const);
+    const has = JSON.stringify([words, now.innerHTML]);
+    if (has === twin.had) return;
+    twin.had = has;
+    for (const [name, says] of words) if (says === null) b.removeAttribute(name); else b.setAttribute(name, says);
+    b.replaceChildren(...now.childNodes);
+    if (part in ICON) for (const svg of b.querySelectorAll('svg')) if (empty(svg)) svg.replaceWith(this.drawing(part as Drawn));
+  }
+
+  /** The icon of a button, by us. */
+  private drawing(part: Drawn): HTMLElement {
+    const icon = this.el.ownerDocument.createElement('div');
+    icon.className = OWN;
+    icon.style.setProperty('--tidings-bar-mask', ICON[part]);
+    return icon;
   }
 
   private make(part: BarPart, b: HTMLElement): void {
@@ -322,10 +387,7 @@ export class Bar {
         b.setAttribute('tabindex', '0');
         const word = cls && view.querySelector(`ul.bqY > li.bqX.${cls}`)?.getAttribute('data-tooltip');
         if (word) for (const name of ['data-tooltip', 'aria-label']) b.setAttribute(name, word);
-        const icon = doc.createElement('div');
-        icon.className = OWN;
-        icon.style.setProperty('--tidings-bar-mask', ICON[part]);
-        b.append(icon);
+        b.append(this.drawing(part));
         g.append(b);
         this.make(part, b);
         this.lacks.push(part);
@@ -353,24 +415,28 @@ export class Bar {
     if (theirs && mine && theirs.querySelectorAll('.ts').length === 3) mine.replaceChildren(...bare(theirs).childNodes);
   }
 
-  /** Gmail's own box is seen with some of the rows ticked: from here on ours looks like that then. */
-  private learn(): void {
-    if (this.some || this.theirs?.getAttribute('aria-checked') !== 'mixed') return;
-    this.some = [...this.theirs.classList].filter((c) => c !== 'T-Jo-JW' && c !== 'T-Jo-JO');
-    this.said = '';
+  // ---- what it shows ----
+
+  /** This button of ours is on show, as far as there is room for it. */
+  private wanted(part: BarPart, b: HTMLElement): boolean {
+    return this.look!.parts.has(part) && !(GMAILS_SAY.has(part) && this.twins.get(b)?.gmails.style.display === 'none');
   }
 
-  // ---- what it shows ----
+  /** How many of each there are. */
+  private onShow(): string {
+    return [...this.buttons].map(([part, all]) => all.filter((b) => this.wanted(part, b)).length).join('');
+  }
 
   draw(look: BarLook): void {
     this.look = look;
     if (!this.of) return;
     const parts = [...look.parts].join(' ');
-    const say = `${parts}|${look.ticks}|${look.count}|${look.of}|${look.busy}`;
+    const say = `${parts}|${this.onShow()}|${look.ticks}|${look.count}|${look.of}|${look.busy}|${!!look.quiet}`;
     if (say === this.said && !this.mute) return;
     this.said = say;
-    for (const [part, all] of this.buttons) if (part !== 'pager') for (const b of all) hide(b, !look.parts.has(part));
+    for (const [part, all] of this.buttons) if (part !== 'pager') for (const b of all) hide(b, !this.wanted(part, b));
     this.groups();
+    this.el.toggleAttribute('data-tidings-quiet', !!look.quiet);
     this.el.toggleAttribute('data-tidings-busy', look.busy);
     this.tick(look.ticks);
     this.number(look.count, look.of);
@@ -386,9 +452,8 @@ export class Bar {
     const box = this.box();
     if (!box) return;
     const hover = box.classList.contains('T-Jo-JW');
-    box.className = ticks === 'some' && this.some ? this.some.join(' ') : 'T-Jo J-J5-Ji';
+    box.className = ticks === 'some' ? SOME.join(' ') : 'T-Jo J-J5-Ji';
     box.classList.toggle('T-Jo-Jp', ticks === 'all');
-    box.classList.toggle(SOME, ticks === 'some' && !this.some);
     box.classList.toggle('T-Jo-JW', hover);
     box.setAttribute('aria-checked', ticks === 'some' ? 'mixed' : String(ticks === 'all'));
   }
@@ -424,7 +489,7 @@ export class Bar {
   private fit(): void {
     if (!this.width || !this.of || !this.look) return;
     // (The count is as wide as what it says.)
-    const key = `${this.width}|${[...this.look.parts].join(' ')}|${this.el.querySelector('.Dj')?.textContent?.length}`;
+    const key = `${this.width}|${[...this.look.parts].join(' ')}|${this.onShow()}|${this.el.querySelector('.Dj')?.textContent?.length}`;
     let fit = this.fits.get(key);
     if (!fit) this.fits.set(key, (fit = this.measure()));
     this.stand(fit);
@@ -434,7 +499,7 @@ export class Bar {
     this.el.toggleAttribute('data-tidings-tight', right === 'none');
     this.el.style.setProperty('--tidings-bar-side', `${side}px`);
     this.el.style.setProperty('--tidings-bar-gap', `${gap}px`);
-    for (const part of LEAST) for (const b of this.buttons.get(part) ?? []) hide(b, !this.look!.parts.has(part) || out.includes(part));
+    for (const part of LEAST) for (const b of this.buttons.get(part) ?? []) hide(b, !this.wanted(part, b) || out.includes(part));
     this.groups();
     for (const [sel, off] of [['.ar5', right !== 'all'], ['.Cr', right === 'none']] as const) for (const e of this.el.querySelectorAll(sel)) hide(e, off);
   }
@@ -457,7 +522,7 @@ export class Bar {
     }
     const out: BarPart[] = [];
     for (const part of [null, ...LEAST]) {
-      if (part && !this.look!.parts.has(part)) continue;
+      if (part && !(this.buttons.get(part) ?? []).some((b) => this.wanted(part, b))) continue;
       if (part) out.push(part);
       // As Gmail has them, then the space beside the icons goes, then the one between the groups. (Rounded down: never a fraction of a pixel too wide.)
       fit = { ...ROOMY, out: [...out], right: 'none' };
@@ -484,7 +549,9 @@ export class Bar {
   hit(at: EventTarget | null): BarHit | null {
     const b = (at as Element | null)?.closest?.<HTMLElement>(`[${PART}]`);
     if (!b || !this.el.contains(b) || b.getAttribute('aria-disabled') === 'true') return null;
-    return { part: b.getAttribute(PART) as BarPart, at: b, box: !!(at as Element).closest('[role="checkbox"]') };
+    const part = b.getAttribute(PART) as BarPart;
+    const act = part === 'other' ? (this.twins.get(b)?.gmails.getAttribute('act') ?? undefined) : undefined;
+    return { part, at: b, box: !!(at as Element).closest('[role="checkbox"]'), ...(act && { act }) };
   }
 
   /** Our button for this, where it stands in the band and can be pressed. */

@@ -44,7 +44,6 @@
  * - Of the screen, where to stand and how to look (PickerScreen).
  */
 import type { Core } from '../core/core';
-import { targetsOf } from '../core/view';
 import { isOurs, keepFocus } from '../engine/press';
 import { PICKER_W, PickerBox } from '../widgets/picker';
 import { Picking, type LabelSource } from './picking';
@@ -132,7 +131,7 @@ export class Picker {
   open(): boolean {
     if (this.up) return true;
     const { doc, core, screen } = this;
-    const ids = targetsOf(core.view, core.rows());
+    const ids = core.targets();
     if (!ids.length) return false;
     const picking = new Picking(core, this.gmail, ids, () => (screen.beside() ? 'next' : 'list'));
     doc.getElementById(PICKER_ID)?.remove();

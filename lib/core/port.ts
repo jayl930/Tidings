@@ -32,6 +32,12 @@
  */
 import type { Facts, ListKey, Op, ThreadId } from './types';
 
+/** What Gmail says of an inbox that is not known in full: how many it counts in it (null: it says "many"), and how many it has on a page. */
+export interface Short {
+  total: number | null;
+  size: number;
+}
+
 /** A page of what a search finds: which one it is (from 1), the numbers Gmail has over it, and the last of them in Gmail's words where it is none ("many"). */
 export interface FoundPage {
   n: number;
@@ -149,9 +155,10 @@ export type PortEvent =
    * `stamp`: nothing newer is known of those conversations. `complete`:
    * these are all the rows of the inbox (only ever said of the inbox; one
    * page of several is not all of it). `asked`: this answers a `read`, and
-   * `page` one that named a page, where that came.
+   * `page` one that named a page, where that came. `short`: the inbox was
+   * not read in full, and is not read again before that is asked for.
    */
-  | { type: 'rows'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; asked: boolean; page?: FoundPage }
+  | { type: 'rows'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; asked: boolean; page?: FoundPage; short?: Short }
   /**
    * The list Gmail has on show, as it stands now that Gmail has drawn it
    * again by itself. `stamp` is still that of the request that loaded it:
@@ -217,10 +224,13 @@ export type PortEvent =
   /**
    * The user pressed Gmail's own Undo, and it was for one of these changes:
    * nobody can say for which (two were told within a moment, and one notice
-   * came). None of them is told Gmail again: how the mail is when it is
-   * looked at next is how they want it.
+   * came). How the mail of all of them is when it is looked at next tells
+   * most of the time. `open`: or it was for something else the user had
+   * pressed, of which nothing has shown yet. Said again without it once that
+   * is known: with the number of that among them, or, where Gmail did
+   * nothing of it, with the same ones.
    */
-  | { type: 'perhaps'; cmds: number[] }
+  | { type: 'perhaps'; cmds: number[]; open?: true }
   /**
    * The inbox changed in a way the rows on show cannot tell (Gmail's count
    * of it moved, a row left its page for no reason we know): it has to be

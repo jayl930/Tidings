@@ -40,7 +40,16 @@
  * of our own, or over the one that is there since the last time. The way
  * back is written over that step. Where Gmail has put a step of its own on
  * top, it goes back past both (Env.rewind). So the browser's Back does not
- * lead to what was done behind our list.
+ * lead to what was done behind our list. Two ways of the user's lead there
+ * all the same, most of all in the first seconds of a tab, when the search
+ * for Home is made:
+ * - A click on Gmail's own "Inbox" adds a step on top of ours, with the
+ *   same address as the one below it. They are at the inbox then, and Gmail
+ *   goes back past both here too (`hop`): the click costs no step, and what
+ *   is asked for next adds none on top of it.
+ * - A click on another view of Gmail's leaves our step below that one. When
+ *   the browser's Back comes to it, a list only we had asked for would come
+ *   up. Gmail is brought back to its inbox from there (`isLeft`).
  *
  * The user may take Gmail somewhere else meanwhile: to an address that is
  * neither ours nor what Gmail makes of ours. Then it is over at once, and our
@@ -123,6 +132,8 @@ interface Way extends Trip {
   stay: { while: () => boolean; since: number; leaves: boolean } | null;
   /** Gmail was told to come back, and its address is still the one it had then: it may change a moment after the call. */
   told: string | null;
+  /** The user went to the inbox by a step on top of ours, which Gmail has to go back past first: it is to be told so, or was. */
+  hop: 'due' | 'told' | null;
   /** Takes back its time limit. */
   stop(): void;
 }
@@ -138,6 +149,8 @@ export class Away {
   private peek: (() => void) | null = null;
   /** When the user last pressed Gmail's own keys for its list of all mail. */
   private toAll = -Infinity;
+  /** The addresses of the lists Gmail was sent to for us. */
+  private lists = new Set<string>();
   /** Gmail's search box: Gmail writes over what is in it on every such way. */
   readonly box: SearchBox;
 
@@ -174,14 +187,24 @@ export class Away {
     const { env } = this.loop;
     this.calm();
     this.rest = null;
-    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, told: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, told: null, hop: null, stop: () => {} });
     this.limit(way, ms);
     this.letGo = holdCaret(env);
     this.box.hold();
     setBehind(env.doc, true);
+    if (!to.startsWith('all/')) this.lists.add(to);
     // (The step Gmail is on is ours already when an email was read before, or something was looked up like this.)
     env.go(to, !env.mine());
     return way;
+  }
+
+  /**
+   * Gmail is at a list only we had asked for, at our own step, and for
+   * nobody: the browser's Back or Forward came to it. (An email that was
+   * opened like that comes up as any other, and is the user's.)
+   */
+  isLeft(): boolean {
+    return !this.way && this.lists.has(this.at) && this.loop.env.mine();
   }
 
   /**
@@ -195,6 +218,7 @@ export class Away {
     if (!way || way !== trip || way.over) return;
     way.past.add(way.to);
     way.to = to;
+    this.lists.add(to);
     this.limit(way, ms);
     this.loop.env.go(to);
   }
@@ -217,7 +241,7 @@ export class Away {
   fetch(): void {
     if (this.way) return;
     this.calm();
-    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, past: new Set(), makes: null, whose: this, stay: null, told: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, past: new Set(), makes: null, whose: this, stay: null, told: null, hop: null, stop: () => {} });
     this.limit(way, BACK_MS);
     this.letGo = holdCaret(this.loop.env);
     this.box.hold();
@@ -286,6 +310,11 @@ export class Away {
     return this.way !== null;
   }
 
+  /** The address Gmail is at for us alone. Null: it is at one of the user's. */
+  get errand(): string | null {
+    return this.way && isOurs(this.way, this.at) && !this.isTheirs() ? this.at : null;
+  }
+
   /** It is there for this request. */
   isFor(job: object | null): boolean {
     return this.way !== null && this.way.whose === job;
@@ -333,7 +362,15 @@ export class Away {
       way.view = ours && view && view !== this.home() && (!isList(view) || isOurs(way, first) || way.past.has(first ?? '')) ? view : null;
       way.left ||= ours && at !== way.to;
       if (ours) return true;
+      if (pageOf(at) === 1 && this.loop.env.atop()) {
+        way.over = true;
+        way.view = null;
+        way.hop = 'due';
+        this.limit(way, BACK_MS);
+        return true;
+      }
     } else if (pageOf(at) === 1) {
+      if (way.hop && this.loop.env.atop()) return true;
       if (!view || first === undefined || !isList(view) || pageOf(first) !== 1) return true;
       this.end(way);
       return false;
@@ -365,6 +402,9 @@ export class Away {
       this.end(way);
       this.loop.broken(false);
       this.loop.again();
+    } else if (way.hop === 'due') {
+      way.hop = 'told';
+      env.rewind();
     } else if (way.told === null && pageOf(env.hash()) !== 1) this.send(way);
   }
 

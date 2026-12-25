@@ -40,13 +40,14 @@ export interface Theirs {
 export const AWAY: Op = { type: 'archive' };
 
 /** What this has of the queue. */
-type Queue = Pick<Commands, 'get' | 'enter' | 'known' | 'forget' | 'lastTold'>;
+type Queue = Pick<Commands, 'get' | 'enter' | 'known' | 'forget' | 'lastTold' | 'overtaken'>;
 
 /**
  * It joins the commands, as told. Of its mail only that counts which it
  * changes, as far as is known here: taking it back is about nothing else.
  */
 export function adopt(cs: Queue, mail: Mail, t: Theirs): Command {
+  cs.overtaken(t.op, t.ids);
   const of = t.takes === undefined ? undefined : cs.get(t.takes);
   if (of) return undone(cs, of, t);
   const ids = t.ids.filter((id) => {

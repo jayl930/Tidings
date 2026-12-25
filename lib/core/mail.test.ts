@@ -310,6 +310,16 @@ describe("Gmail's own changes", () => {
     expect(m.unsure('t2', { type: 'read', on: true })).toBe(false);
   });
 
+  it('it shows as read also where Gmail may have marked it read before, for a key that was given up since', () => {
+    const { m } = inbox();
+    m.change(1, { type: 'read', on: true }, ['t1']);
+    m.told(1);
+    m.drop(1);
+    expect([m.shown('t1')!.unread, m.doubted('t1', { type: 'read', on: true })]).toEqual([true, true]);
+    m.byGmail('t1', { type: 'read', on: true });
+    expect([m.shown('t1')!.unread, m.doubted('t1', { type: 'read', on: true })]).toEqual([false, false]);
+  });
+
   it('a row drawn before Gmail opened the email is old news: the email stays read on screen', () => {
     const { m, rows, stamp } = inbox();
     m.byGmail('t1', { type: 'read', on: true });
@@ -455,19 +465,36 @@ describe('a look at a conversation itself, by its id', () => {
     expect(m.shown('t1')).toMatchObject({ inbox: false, trash: true, labels: ['B'], unread: known.unread, starred: true });
   });
 
-  it('is what a change to its place or a label can be called made already on, and not one to read or a star', () => {
+  it('is nothing a change can be called made already on: what its head says can be from before the last change to it', () => {
     const { m, rows } = inbox();
     const since = m.now();
     m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, inbox: false, trash: true }], false, true);
     const vouched = (op: Op) => m.vouched('t1', op, since);
-    expect([vouched({ type: 'trash' }), vouched({ type: 'label', label: 'A', on: true })]).toEqual([true, true]);
-    expect([vouched({ type: 'read', on: true }), vouched({ type: 'star', on: false })]).toEqual([false, false]);
+    const ops: Op[] = [{ type: 'archive' }, { type: 'trash' }, { type: 'inbox', from: 'archive' }, { type: 'label', label: 'A', on: true }, { type: 'read', on: true }, { type: 'star', on: false }];
+    expect(ops.filter(vouched)).toEqual([]);
+    // The inbox read in full says that it is out of there, and a row of its own says everything.
+    m.observe(INBOX, m.tick(), rows.slice(1), true, true);
+    expect(ops.filter(vouched)).toEqual([{ type: 'archive' }]);
+    m.observe(INBOX, m.tick(), rows, true, true);
+    expect(ops.filter(vouched)).toEqual(ops);
+  });
+
+  it('is enough for a label where Gmail would not take it for that mail either: its menu said the same', () => {
+    const { m, rows } = inbox();
+    const since = m.now();
+    m.observe(byId(['t1']), m.tick(), [rows[0]!], false, true);
+    const refused = m.now();
+    const vouched = (op: Op) => m.vouched('t1', op, since, refused);
+    const label: Op = { type: 'label', label: 'A', on: true };
+    expect([label, { type: 'trash' } as const, ARCHIVE].map(vouched), 'the look was before Gmail was asked').toEqual([false, false, false]);
+    m.observe(byId(['t1']), m.tick(), [rows[0]!], false, true);
+    expect([label, { type: 'trash' } as const, ARCHIVE].map(vouched)).toEqual([true, false, false]);
   });
 
   it('is not gone by any more once Gmail could not be told of a change to that same thing: only a look after that is', () => {
     const { m, rows } = inbox();
     const since = m.now();
-    const look = () => void m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, labels: ['A'] }], false, true);
+    const look = () => void m.observe(INBOX, m.tick(), [{ ...rows[0]!, labels: ['A'] }], false, true);
     const vouched = (id: string, op: Op) => m.vouched(id, op, since);
     look();
     m.refused(['t1'], { type: 'label', label: 'A', on: false });

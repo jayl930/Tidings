@@ -38,6 +38,7 @@ import { checkShortcuts, shortcutsOff } from '../../lib/gmail-dom/shortcuts';
 import { installSortRunner } from '../../lib/sort/runner';
 import { isGmailApp } from '../../lib/gmail-dom/gmailApp';
 import { notesIn } from '../../lib/app/atHand';
+import { noteErrand } from '../../lib/app/errand';
 import { tabMode } from '../../lib/app/flag';
 import { startSwitched } from '../../lib/app/onOff';
 import { startSorting } from '../../lib/app/sorting';
@@ -85,6 +86,7 @@ export default defineContentScript({
       const env = browserEnv(window);
       const tab = startSwitched(env, browserOutside(window, options), browserKept(), notesIn(() => localStorage));
       ctx.onInvalidated(() => tab.stop());
+      ctx.addEventListener(window, 'pagehide', () => noteErrand(() => sessionStorage, tab.app?.engine.errand ?? null));
       // Sort existing mail runs here when the options page asks, bundles on or off.
       ctx.onInvalidated(startSorting(env, () => tab.app, installSortRunner));
       return;

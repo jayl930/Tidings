@@ -10,6 +10,14 @@
  * page Gmail stands, and Gmail goes from there to what is asked next. It is
  * not made again from here then: whoever hurried it asks for it again.
  *
+ * Where the search for Home went first, as a tab starts, the read comes that
+ * much later. It makes up for a part of that: Gmail has only just loaded its
+ * first page, and the Refresh before the further ones is left out, which
+ * would take 0.6-1.1s and show the same. Whether that page still holds the
+ * Refresh at the end tells, as ever. Until then what stands on it is as old
+ * as the page, and is no part of an answer: it says nothing of what Gmail
+ * was told since.
+ *
  * An inbox that Gmail splits (parted.ts) has no pages that could be gone
  * through like that: it is read through the search that has all of it, in
  * one trip behind our list (sweep.ts). Its rows are as Gmail has them, so
@@ -18,6 +26,7 @@
  * What it goes by (looked up on real Gmail, 2026-12-23):
  * - A further page ('inbox/p2') is loaded anew every time, 1-2s.
  */
+import type { Short } from '../core/port';
 import { INBOX, type ThreadId } from '../core/types';
 import type { Ticks } from './act/ticks';
 import { cleanHash, pageHash, pagerOf, type Row, type Where } from './dom';
@@ -34,6 +43,8 @@ export const MAX_PAGES = 20;
 export const RETRY_MS = 5_000;
 /** How many times in a row, before it is left to the next Refresh. */
 export const MAX_RETRIES = 3;
+/** So long after it was first seen the page a tab starts with counts as just loaded. */
+export const YOUNG_MS = 10_000;
 
 /** One read, on its way. */
 export interface Scan {
@@ -47,6 +58,8 @@ export interface Scan {
   to: number;
   /** The first page as it was read when the further pages were begun, and Gmail's count of the inbox then. */
   first: Row[];
+  /** That page is the one the tab started with, and was not loaded afresh for this read. */
+  old: boolean;
   total: number | null;
   /** The conversations of the further pages, in Gmail's order. */
   more: ThreadId[];
@@ -76,12 +89,14 @@ export class Scans {
     private inbox: Pages & Pick<Parts, 'parted'>,
     private ticks: Pick<Ticks, 'leaving'>,
     private sweeps: Sweeps,
+    /** A search was made in this tab. */
+    private sought: () => boolean,
   ) {}
 
   /** A read is asked for: its rows are as of `stamp`. */
   begin(stamp: number): Scan {
     this.stop();
-    return { type: 'read', stamp, phase: 'home', fresh: null, n: 1, to: 0, first: [], total: null, more: [], holes: false, capped: false, rounds: 0, expect: null, hurried: false, sweep: null };
+    return { type: 'read', stamp, phase: 'home', fresh: null, n: 1, to: 0, first: [], old: false, total: null, more: [], holes: false, capped: false, rounds: 0, expect: null, hurried: false, sweep: null };
   }
 
   /** None is made again by itself any more. */
@@ -171,7 +186,9 @@ export class Scans {
     if (w.at === 'list' && w.page === 1) {
       // Gmail's reader is left for the list: said as it is, not as the user's doing.
       if (this.loop.shown() !== null) this.loop.moved(null);
-      return this.inbox.parted ? this.sweep(job) : this.press(job, w.view, 'fresh');
+      if (this.inbox.parted) return this.sweep(job);
+      if (!this.young(job, w.view)) this.press(job, w.view, 'fresh');
+      return;
     }
     if (this.loop.late()) {
       // Gmail's inbox did not come. When it does, it is read.
@@ -179,6 +196,16 @@ export class Scans {
       return this.cut(job, true);
     }
     if (this.loop.view()) this.loop.env.go('inbox');
+  }
+
+  /** The tab has only just started, with a search, and its inbox has more than one page: the further ones are gone through at once. */
+  private young(job: Scan, view: HTMLElement): boolean {
+    const { home, homeAt } = this.inbox;
+    const p = pagerOf(view);
+    if (!this.sought() || home?.view !== view || home.stamp !== 0 || this.loop.env.now() - homeAt > YOUNG_MS || p?.total == null || p.from !== 1 || p.to >= p.total) return false;
+    job.old = true;
+    this.round(job, home.rows, p.total, p.to);
+    return true;
   }
 
   /** An inbox in parts is gone through in the search that has all of it. */
@@ -293,10 +320,15 @@ export class Scans {
     const still = p?.total != null && p.total === job.total && rows.length === job.first.length && rows.every((r, i) => r.id === job.first[i]!.id);
     // No longer on the first page and not taken out of its middle: pushed to the next page, as far as anyone can tell.
     const out = new Set(diff(job.first, rows).gone);
-    const all = [...new Set([...ids(rows), ...ids(job.first), ...job.more])].filter((id) => !out.has(id));
+    const all = [...new Set([...ids(rows), ...this.read(job)])].filter((id) => !out.has(id));
     const complete = !job.holes && still && all.length === p!.total;
     if (!complete && !job.holes && job.rounds < 2 && p?.total != null && p.to < p.total) return this.round(job, rows, p.total, p.to);
     this.finish(job, all, complete);
+  }
+
+  /** The conversations of the pages gone through so far whose rows were loaded for this read. */
+  private read(job: Scan): ThreadId[] {
+    return [...new Set([...(job.old ? [] : ids(job.first)), ...job.more])];
   }
 
   private finish(job: Scan, all: ThreadId[], complete: boolean): void {
@@ -305,7 +337,7 @@ export class Scans {
     this.loop.caughtUp();
     if (complete) this.tries = 0;
     else if (!job.capped) this.retryLater();
-    this.answer(job, all, complete);
+    this.answer(job, all, complete, !complete && !this.retry);
   }
 
   /** Not the whole inbox, for now: it is read once more in a while. */
@@ -325,8 +357,9 @@ export class Scans {
    */
   private cut(job: Scan, redo: boolean): void {
     job.fresh?.stop();
-    if (redo && this.tries++ < MAX_RETRIES) this.loop.again();
-    this.answer(job, [...new Set([...ids(job.first), ...job.more])], false);
+    const again = redo && this.tries++ < MAX_RETRIES;
+    if (again) this.loop.again();
+    this.answer(job, this.read(job), false, !again && !this.retry);
   }
 
   /**
@@ -336,13 +369,21 @@ export class Scans {
    */
   private hurried(job: Scan): void {
     if (job.fresh && !job.fresh.done) this.ebbing = job.fresh;
-    this.answer(job, [...new Set([...ids(job.first), ...job.more])], false);
+    this.answer(job, this.read(job), false);
   }
 
-  /** Each conversation as it was last read, wherever that was. */
-  private answer(job: Scan, all: readonly ThreadId[], complete: boolean): void {
+  /** Each conversation as it was last read, wherever that was. `last`: though it is not the whole inbox, it is not read again by itself. */
+  private answer(job: Scan, all: readonly ThreadId[], complete: boolean, last = false): void {
     if (job.sweep) this.sweeps.end(job.sweep);
     const rows = job.sweep ? facts([...job.sweep.rows.values()]) : this.inbox.facts(all);
-    this.loop.over({ type: 'rows', list: INBOX, stamp: job.stamp, rows, complete: complete && rows.length === all.length, asked: true });
+    this.loop.over({ type: 'rows', list: INBOX, stamp: job.stamp, rows, complete: complete && rows.length === all.length, asked: true, ...(last ? { short: this.short(job) } : {}) });
+  }
+
+  /** What Gmail says of an inbox that was not read in full. */
+  private short({ sweep, first, total }: Scan): Short {
+    if (sweep) return { total: sweep.first?.total ?? null, size: sweep.first?.ids.length ?? 0 };
+    const { home } = this.inbox;
+    // (Cut short before the further pages were begun, it goes by the first one as it stands.)
+    return first.length || !home ? { total, size: first.length } : { total: pagerOf(home.view)?.total ?? null, size: home.rows.length };
   }
 }

@@ -9,11 +9,26 @@ import type { Sched } from '../sim/sched';
 import { FakePage, type Quirks } from './page';
 import { ModelTab } from './tab';
 
+/**
+ * In a menu that is there and hidden by `visibility`, by whoever's style
+ * sheet: nothing in it takes the focus either (measured live with Gmail's
+ * label menu). One that is there and transparent does. (Asked for menus
+ * alone, for it takes long. The mark is there because the document keeps what
+ * it worked out about an element until that element itself changes.)
+ */
+let asked = 0;
+function unseen(el: HTMLElement): boolean {
+  if (!el.closest('body > [role="menu"]')) return false;
+  el.setAttribute('data-asked', String(++asked));
+  return el.ownerDocument.defaultView!.getComputedStyle(el).visibility === 'hidden';
+}
+
 // What is not on show takes no focus in a browser. happy-dom gives it all the same. (Its windows share their classes: once is for all of them.)
 const { prototype } = new Window().HTMLElement as unknown as { prototype: HTMLElement };
 const { focus } = prototype;
 prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
   for (let el: HTMLElement | null = this; el; el = el.parentElement) if (el.style?.display === 'none') return;
+  if (unseen(this)) return;
   focus.call(this, options);
 };
 
