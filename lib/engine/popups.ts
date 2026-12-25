@@ -27,7 +27,7 @@ const TYPED_IN = [
 ].join(', ');
 
 /** Something is being typed, or a menu or a dialog of Gmail's has the keys. */
-export function typing(doc: Document, e: Event): boolean {
+export function typing(doc: Document, e: Pick<Event, 'target'>): boolean {
   return [e.target, doc.activeElement].some((at) => !!(at as Element | null)?.closest?.(TYPED_IN));
 }
 

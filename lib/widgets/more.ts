@@ -86,25 +86,29 @@ kbd { font: 500 11px/1 var(--font-num); border: 1px solid var(--line); border-ra
 .sheet .close { margin-top: 10px; font-size: 11.5px; color: var(--ink-3); }
 `;
 
+/** The button with the three dots, with nothing open. */
+export function dotsOf(doc: Document): HTMLButtonElement {
+  const dots = el(doc, 'button', 'icon dots', icon(doc, '', '0 -960 960 960', 18, DOTS));
+  dots.title = 'More';
+  dots.setAttribute('aria-label', 'More');
+  dots.setAttribute('aria-haspopup', 'menu');
+  dots.setAttribute('aria-expanded', 'false');
+  return dots;
+}
+
 export class More {
   private doc: Document;
-  /** The button with the three dots: it goes in the foot. */
-  readonly dots: HTMLButtonElement;
   /** The menu or the sheet, whichever is open, and what the sheet was drawn from. */
   private up: { el: HTMLElement; said: string } | null = null;
   private unlisten: (() => void) | null = null;
 
-  /** `aside`: the panel, over whose foot they open. */
+  /** `aside`: the panel, over whose foot they open. `dots`: the button in that foot. */
   constructor(
     private aside: HTMLElement,
     private asks: MoreAsks,
+    private dots: HTMLButtonElement,
   ) {
-    const doc = (this.doc = aside.ownerDocument);
-    this.dots = el(doc, 'button', 'icon dots', icon(doc, '', '0 -960 960 960', 18, DOTS));
-    this.dots.title = 'More';
-    this.dots.setAttribute('aria-label', 'More');
-    this.dots.setAttribute('aria-haspopup', 'menu');
-    this.dots.setAttribute('aria-expanded', 'false');
+    this.doc = aside.ownerDocument;
     // (A click the browser makes of a key counts no presses of the mouse.)
     this.dots.addEventListener('click', (e) => asks.menu(e.detail === 0));
   }

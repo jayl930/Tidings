@@ -728,6 +728,14 @@ export class FakePage implements Truth {
     return bar;
   }
 
+  /** Gmail writes what it says in its empty search box (a few seconds after its page came something else than before, live 2026-12-16). As in the browser that is told also where it is the same. */
+  hint(text: string): void {
+    const box = this.search.input;
+    const was = box.placeholder;
+    box.placeholder = text;
+    this.tell(box, 'placeholder', was);
+  }
+
   /** Gmail writes something else into the tab's title (how much unread mail there is). */
   retitle(text: string): void {
     this.doc.title = text;
@@ -819,7 +827,8 @@ export class FakePage implements Truth {
       const from = this.shown;
       if (!this.home) {
         // Nothing of the inbox is in the page yet: at the very start, or when the tab was opened on an email.
-        return when(first ? this.between(300, 1500) : this.between(200, 400), () => {
+        if (first && this.firstList === null) return;
+        return when(first ? (this.firstList ?? this.between(300, 1500)) : this.between(200, 400), () => {
           this.home = this.build(1);
           this.show('home');
         });
@@ -931,6 +940,8 @@ export class FakePage implements Truth {
     });
   }
 
+  /** When the inbox's list comes in a tab that is opened on it, ms. Null: never (no network, and the page itself from the browser's cache). Left out: after 300 to 1500 ms. */
+  firstList: number | null | undefined = undefined;
   /** How long Gmail takes to show another app of its own, ms. A scene may change it. */
   appAfter = 150;
   /** Meet, as Gmail shows it: in the column of its mail, with no view of its mail on show and none of them marked as such (live, 2026-12-21). */
@@ -2285,6 +2296,9 @@ export class FakePage implements Truth {
     const was = el.getAttribute(name);
     if (was === value) return;
     el.setAttribute(name, value);
+    this.tell(el, name, was);
+  }
+  private tell(el: Element, name: string, was: string | null): void {
     for (const a of this.attrs) if (a.node === el && a.name === name) this.sched.after(0, () => this.attrs.has(a) && a.fn(was));
   }
 

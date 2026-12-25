@@ -79,7 +79,7 @@ export function startSwitched(env: Env, outside: Outside, kept: Kept, notes: Not
         wait = env.after(WAIT_MS, turn);
         return;
       }
-      app = startApp(env, outside, kept, started && outside.visible());
+      app = startApp(env, outside, kept, started && outside.visible(), notes);
     } else if (!on && app) {
       going = true;
       app.leave(outside.visible(), () => {

@@ -5,6 +5,20 @@
  * - Gmail's column is kept out of sight from the start, so that its own list
  *   never shows before ours stands in its place. Should nothing of ours ever
  *   get going, the column comes into sight by itself (lib/engine/column.ts).
+ * - Our panel stands in its place from the frame in which Gmail's row is put
+ *   on the page: put there later it pushed Gmail's column aside in front of
+ *   the user (QA 2026-12-17, in the structure in use). It is as wide as it
+ *   was, or folded to its rail, with Home and a row in grey for each bundle.
+ *   Beside it stand our header and Home's cards in grey, or, in a tab opened
+ *   on an email, Gmail's card with nothing in it, or, on another view of
+ *   Gmail's own, that view as Gmail draws it. All of it goes by how it stood
+ *   last (firstLook.ts). Where nothing was noted yet there is none of it.
+ *   The script that starts everything goes on with the same elements. Should
+ *   it not come they go by themselves, and Gmail is as it is without us.
+ *   What is typed there meanwhile is not for Gmail's list behind it
+ *   (lib/screen/earlyKeys.ts).
+ * - Gmail's search box says from its first frame what Gmail settled on last
+ *   time (lib/engine/searchHint.ts).
  * - Not with bundles switched off: such a tab is plain Gmail from its first
  *   frame. Nor in a tab opened on another app of Gmail's (Meet, Chat).
  * - The button that switches bundles off and on stands in Gmail's top bar in
@@ -19,18 +33,26 @@
  * Kept apart from app.ts: the script that runs this is the first thing in
  * the tab and carries nothing it does not need.
  */
-import { installStage, setStage } from '../engine/column';
+import { installStage, layFirst, mount, setStage, unclaimed, unmount } from '../engine/column';
+import { isHome, pageOf } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { isOtherApp } from '../engine/otherApp';
+import { sayHint } from '../engine/searchHint';
 import { standInBar } from '../engine/topBar';
+import { holdKeys } from '../screen/earlyKeys';
+import { drawEarly } from '../widgets/early';
 import { drawOnOff, makeOnOff } from '../widgets/onOff';
 import type { Notes } from './atHand';
+import type { FirstLook } from './firstLook';
+import { isBareInbox } from './homeSearch';
 
-/** Gmail's top bar is waited for this long, ms: after that it is the other script's to look for. */
+/** Gmail's top bar and its row are waited for this long, ms: after that they are the other script's to look for. */
 export const BAR_MS = 20_000;
+/** What nobody has taken over by then goes again, ms (as in the structure in use). */
+export const ORPHAN_MS = 8_000;
 
 /** What the first moment needs of the tab. */
-export interface Door extends Pick<Env, 'doc' | 'hash' | 'after'> {
+export interface Door extends Pick<Env, 'doc' | 'hash' | 'after' | 'attr'> {
   /** `fn` runs whenever elements came or went anywhere in the page, before they are painted. Returns the call that stops it. */
   grows(fn: () => void): () => void;
 }
@@ -41,18 +63,47 @@ export function bootStage(doc: Document): void {
   setStage(doc, 'boot');
 }
 
+/** What stood on the page the last time stands there again, in Gmail's row. False: that is not there yet. */
+function standAsLast(door: Door, look: FirstLook, notes: Notes): boolean {
+  const { doc } = door;
+  const places = mount(doc, true);
+  if (!places) return false;
+  const address = door.hash();
+  const on = isBareInbox(address) ? 'home' : pageOf(address) !== null ? 'inbox' : null;
+  const first = on ? (look.shares ? 'list-split' : 'list') : isHome(address, false) ? 'email' : 'native';
+  const dark = notes.dark.read() === true;
+  const home = notes.home.read();
+  const sum = (of: 'total' | 'unread'): number => home?.reduce((n, c) => n + c[of], 0) ?? 0;
+  layFirst(doc, look, first, dark);
+  drawEarly(places, {
+    on,
+    rail: look.width === null,
+    dark,
+    home: { total: sum('total'), unread: sum('unread') },
+    // (Where the inbox is not what Gmail loads it takes longer than a moment until it is known what the bundles are.)
+    grey: on && look.bundles,
+    cards: on === 'home' && look.cards && home ? home.map((c) => ({ name: c.name, rows: c.total })) : null,
+    narrow: first === 'list-split',
+  });
+  if (on) holdKeys(doc);
+  door.after(ORPHAN_MS, () => unclaimed(doc) && unmount(doc));
+  return true;
+}
+
 /** All that the first script does in a tab that runs the new structure. */
 export function bootTab(door: Door, notes: Notes): void {
   const { doc } = door;
   const off = notes.off.read() === true;
-  if (!off && !isOtherApp(door.hash())) bootStage(doc);
+  const ours = !off && !isOtherApp(door.hash());
+  if (ours) bootStage(doc);
   const button = makeOnOff(doc);
   drawOnOff(button, !off, notes.dark.read() === true);
-  let done = false;
+  const look = ours ? notes.look.read() : null;
+  /** What waits for its place on Gmail's page. Each says whether it is there now. */
+  let due = [() => standInBar(doc, button), ...(ours ? [() => sayHint(door, notes.hint)] : []), ...(look ? [() => standAsLast(door, look, notes)] : [])];
   const place = (): void => {
-    if (done || !standInBar(doc, button)) return;
-    done = true;
-    stop();
+    due = due.filter((stands) => !stands());
+    if (!due.length) stop();
   };
   const stop = door.grows(place);
   door.after(BAR_MS, stop);
@@ -72,6 +123,11 @@ export function browserDoor(win: Window & typeof globalThis): Door {
       // Told before the next frame is painted.
       const seen = new win.MutationObserver(() => fn());
       seen.observe(win.document.documentElement, { childList: true, subtree: true });
+      return () => seen.disconnect();
+    },
+    attr(node, name, fn) {
+      const seen = new win.MutationObserver((changes) => changes.forEach((c) => fn(c.oldValue)));
+      seen.observe(node, { attributes: true, attributeFilter: [name], attributeOldValue: true });
       return () => seen.disconnect();
     },
   };

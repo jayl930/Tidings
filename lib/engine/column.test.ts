@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { BEHIND, cardColor, DIVIDE_ID, gmailColumn, HOST_ID, installStage, isDark, middleOf, mount, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setBehind, setDark, setGlide, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unmount } from './column';
+import { BEHIND, FIRST, cardColor, DIVIDE_ID, gmailColumn, HOST_ID, installStage, isDark, middleOf, mount, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setBehind, setDark, setGlide, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unmount } from './column';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -192,7 +192,7 @@ describe('what is on show', () => {
   });
 
   const STAGES = ['list', 'list-split', 'read', 'read-split', 'native', 'boot'];
-  const shown = (stage: string, id: string) => /display: (flex|block)/.test(rules(`[${STAGE}="${stage}"]`, '#' + id));
+  const shown = (stage: string, id: string) => /display: (flex|block)/.test(rules(`[${STAGE}="${stage}"] #${id}`));
 
   it('shows our list across the page or beside the pane or the email, and not at all with an email alone', () => {
     expect(rules(`#${HOST_ID}`, `#${DIVIDE_ID}`, `#${PANE_ID}`)).toContain('display: none');
@@ -200,6 +200,18 @@ describe('what is on show', () => {
     expect(STAGES.filter((s) => shown(s, DIVIDE_ID))).toEqual(['list-split', 'read-split']);
     expect(STAGES.filter((s) => shown(s, PANE_ID))).toEqual(['list-split']);
     expect(rules(`[${STAGE}="list"]`, '#' + HOST_ID)).toContain('flex: 1 1 auto');
+  });
+
+  it('looks in the first moment of a tab as it is about to, where that is known: as with our list there, or with an empty card of Gmail\'s', () => {
+    const all = [...stageCss().matchAll(/([^{}]+)\{/g)].map(([, selector]) => selector!.split(',').map((one) => one.trim()));
+    for (const stage of ['list', 'list-split'])
+      for (const one of all.flat().filter((x) => x.startsWith(`html[${STAGE}="${stage}"]`))) {
+        const first = one.replace(`[${STAGE}="${stage}"]`, `[${STAGE}="boot"][${FIRST}="${stage}"]`);
+        expect(all.find((rule) => rule.includes(one)), one).toContain(first);
+      }
+    const email = `html[${STAGE}="boot"][${FIRST}="email"] div.nH.bkK`;
+    expect(rules(`${email} > div.nH > *`)).toMatch(/^visibility: hidden; animation: tidings-boot 0s linear \d+s forwards;$/);
+    expect(stageCss()).toContain(`${email} { visibility: visible; animation: none; }`);
   });
 
   it("shares the width beside our list as Gmail's split layout does: by the ratio, with its least widths", () => {
