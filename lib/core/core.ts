@@ -255,7 +255,7 @@ export class Core {
 
   /** The user may only be passing by the email being read: Gmail is not to be asked for it yet. */
   get passing(): boolean {
-    return this.by !== null && this.by === this.view.open;
+    return this.by !== null;
   }
 
   /** The user stays with the email being read: Gmail is asked for it now. */
