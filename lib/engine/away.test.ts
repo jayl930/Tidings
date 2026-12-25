@@ -337,10 +337,16 @@ describe('Gmail sent behind our list', () => {
 
   it('something else waits for Gmail: it stays there half a second longer at most', () => {
     const s = scene();
-    const trip = s.up(t(3));
-    s.away.backAfter(trip, () => true);
-    s.engine.open(t(2));
+    s.away.backAfter(s.up(t(3)), () => true);
+    s.engine.act(1, { type: 'star', on: true }, [t(2)], 1);
     expect(s.until(() => s.gmail.address === 'inbox')).toBeLessThan(700);
+    s.sched.drain();
+    expect(s.said.filter((x) => x === 'told' || x === 'acked')).toEqual(['told', 'acked']);
+    // (An email is gone to from there: next.test.ts has all that can follow.)
+    s.away.backAfter(s.up(t(3)), () => true);
+    s.engine.open(t(2));
+    expect(s.until(() => s.gmail.address !== 'all/' + longId(t(3)))).toBeLessThan(700);
+    expect(s.gmail.address).toBe('inbox/' + longId(t(2)));
     s.sched.drain();
     expect(s.engine.showing()).toBe(t(2));
   });

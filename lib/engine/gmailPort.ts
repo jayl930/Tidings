@@ -537,7 +537,7 @@ export class GmailPort implements Port {
     const at = cleanHash(this.env.hash());
     if (this.outside && at === 'all' && !this.behind.on) {
       this.behind.fetch();
-      if (this.job?.type === 'open') this.job.unknown = true;
+      if (this.job?.type === 'open' && this.job.sent) this.job.unknown = true;
       // The user left it, unless Gmail was told something that makes it leave (`leaves`, in answers.ts).
       else if (!this.job && this.shown !== null && !this.answers.isParting()) this.leave();
     }
@@ -564,13 +564,15 @@ export class GmailPort implements Port {
   private step(): void {
     this.asleep = false;
     this.homeward();
-    const w = this.where();
+    const was = this.behind.on;
+    let w = this.where();
     this.visits.seen(w, this.shown);
     this.attach();
     this.look();
     if (this.load?.fresh.done) this.landed();
     this.heed();
     this.answers.hear();
+    if (was && this.job?.type === 'open' && !this.job.sent) w = this.fromBehind(this.job, w);
     this.behind.tend(!!this.job && !this.behind.isFor(this.job));
     this.searches.tend(w);
     this.menu.tend();
@@ -746,6 +748,34 @@ export class GmailPort implements Port {
   }
 
   // ---- open and close ----
+
+  /**
+   * An email is asked for, and Gmail was behind our list up to now (away.ts
+   * says what may follow what). The very one it has up there stays, and that
+   * is said in this very look: it is on show from here on. To another one
+   * Gmail goes from there, once it can. Where Gmail is after that.
+   */
+  private fromBehind(job: Extract<Job, { type: 'open' }>, w: Where): Where {
+    if (!this.behind.on) {
+      // The user has taken it from there to an email by one of Gmail's own ways: that is the later word (`visited`).
+      if (this.visits.coming(w, this.view() !== null) === 'yes') this.underway(job);
+      return w;
+    }
+    const to = 'all/' + (longId(job.id) ?? this.inbox.row(job.id)?.legacy);
+    if (!this.behind.handOver(to, job.id)) return this.behind.goOn() ? this.where() : w;
+    this.sentTo = to;
+    this.outside = true;
+    this.underway(job);
+    const at = this.where();
+    if (at.at === 'reader' && at.id === job.id) this.answerOpen(at, true);
+    return at;
+  }
+
+  /** Gmail is at the email that comes of it, or on its way there: that is waited for from here on. */
+  private underway(job: Extract<Job, { type: 'open' }>): void {
+    job.sent = true;
+    this.limit(OPEN_MS);
+  }
 
   private opening(job: Extract<Job, { type: 'open' }>, w: Where): void {
     if (w.at === 'reader' && w.id === job.id) return this.answerOpen(w, job.sent);

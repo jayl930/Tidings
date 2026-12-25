@@ -15,6 +15,10 @@
  * A field that is left for nothing at all (Gmail takes the focus off it
  * before it gives it to something else) counts as left once that step is
  * over.
+ *
+ * What Gmail had opened can become the user's own: the email is asked for,
+ * and stays on show. Then what Gmail gave the focus to has it, as with any
+ * email that is opened: the arrow keys scroll it.
  */
 import { gmailColumn } from './column';
 import type { Env } from './env';
@@ -26,8 +30,8 @@ const isField = (el: HTMLElement | null): boolean => !!el && (el.matches('input,
 /** The keys that take the user out of a field. */
 const LEAVES = new Set(['Tab', 'Enter', 'Escape']);
 
-/** From now on, until the call it returns. */
-export function holdCaret(env: Env): () => void {
+/** From now on, until the call it returns. `own`: what Gmail has opened meanwhile is the user's by now, and gets the focus. */
+export function holdCaret(env: Env): (own?: boolean) => void {
   const { doc } = env;
   const win = doc.defaultView;
   if (!win) return () => {};
@@ -36,6 +40,8 @@ export function holdCaret(env: Env): () => void {
   let back = keepFocus(doc);
   let byHand = false;
   let putting = false;
+  /** Gives the focus to what Gmail gave it to last, by itself, whether or not it was left there. */
+  let given: (() => void) | null = null;
   const note = (): void => {
     at = focused(doc);
     back = keepFocus(doc);
@@ -47,7 +53,9 @@ export function holdCaret(env: Env): () => void {
   };
   const into = (e: Event): void => {
     if (putting) return;
-    if (byHand || !isField(at) || !at!.isConnected || !gmailColumn(doc)?.contains(e.target as Node)) return note();
+    const inside = !!gmailColumn(doc)?.contains(e.target as Node);
+    if (inside && !byHand) given = keepFocus(doc);
+    if (byHand || !isField(at) || !at!.isConnected || !inside) return note();
     putting = true;
     back();
     putting = false;
@@ -63,8 +71,9 @@ export function holdCaret(env: Env): () => void {
   const heard: Record<string, (e: Event) => void> = { pointerdown: hand, mousedown: hand, mouseup: hand, click: hand, keydown: hand, focusin: into, focusout: out, input: text };
   for (const [type, fn] of Object.entries(heard)) win.addEventListener(type, fn, true);
   doc.addEventListener('selectionchange', text);
-  return () => {
+  return (own) => {
     for (const [type, fn] of Object.entries(heard)) win.removeEventListener(type, fn, true);
     doc.removeEventListener('selectionchange', text);
+    if (own) given?.();
   };
 }

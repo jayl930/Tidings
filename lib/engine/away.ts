@@ -39,7 +39,32 @@
  * neither ours nor what Gmail makes of ours. Then it is over at once, and our
  * screen gives way as it does for any view of Gmail's own. (Not before that
  * view is in: until then what we had opened is still on show, see `isRest`.)
+ *
+ * What may follow what. The next thing is asked for once the last one was
+ * answered, and a change or a look is answered while Gmail is still there.
+ * So whatever comes next can find Gmail behind our list:
+ * - An email, the very one Gmail has up there or is on its way to: it stays,
+ *   and is on show from that look on (`handOver`). It is the one the user has
+ *   just changed, most of the time. Gmail's answer to the change comes with
+ *   the email on show, as for any email that is changed while it is read.
+ * - Another email: Gmail goes to it from where it is, as from one email to
+ *   the next (`goOn`), and what it had up stays behind our list until that
+ *   one is in. First it gets to answer the change it was told of, half a
+ *   second at most (ANSWER_MS): sent on before, it might keep its notice to
+ *   itself, and the Undo in it.
+ * - Neither where Gmail goes on from there by itself after the change
+ *   (`leaves`): its own step and one of ours would cross. It is brought back
+ *   to the list as soon as it has answered, and goes out from there again.
+ * - Nor where it is on its way back already. That is waited for (0.1-0.4s),
+ *   and so it is by whatever else can be asked for: a change, z, a look, a
+ *   search, a read of the inbox all begin at the list.
+ * - An email is never closed with Gmail here: what is closed was opened from
+ *   the list, or was handed over, and is an email like any other by then.
+ * - The user goes to an email by one of Gmail's own ways while one that was
+ *   asked for here waits for Gmail: theirs is the later word, and is the one
+ *   that is read (GmailPort.step).
  */
+import type { ThreadId } from '../core/types';
 import { holdCaret } from './caret';
 import { setBehind } from './column';
 import { cleanHash, emailIn, isList, pageOf } from './dom';
@@ -77,8 +102,8 @@ interface Way extends Trip {
   makes: RegExp | null;
   /** The request it is for. */
   whose: object;
-  /** Gmail stays there while this holds, and comes back then. `since`: from when on. */
-  stay: { while: () => boolean; since: number } | null;
+  /** Gmail stays there while this holds, and comes back then. `since`: from when on. `leaves`: it goes on from there by itself before long. */
+  stay: { while: () => boolean; since: number; leaves: boolean } | null;
   /** Gmail was told to come back, and its address is still the one it had then: it may change a moment after the call. */
   told: string | null;
   /** Takes back its time limit. */
@@ -91,8 +116,8 @@ export class Away {
   private rest: { view: HTMLElement; email: string | null } | null = null;
   /** It is over since less than STRAY_MS: the call that ends that. */
   private wary: (() => void) | null = null;
-  /** Lets go of the caret. */
-  private letGo: (() => void) | null = null;
+  /** Lets go of the caret. `own`: what Gmail opened is the user's, and gets the focus. */
+  private letGo: ((own: boolean) => void) | null = null;
   private peek: (() => void) | null = null;
 
   /** `home`: the list of the inbox Gmail keeps, once it was seen. */
@@ -156,9 +181,45 @@ export class Away {
     this.send(way);
   }
 
-  /** Gmail stays there while `holds` does, and comes back then, or as soon as it has gone on from there by itself. */
-  backAfter(trip: Trip, holds: () => boolean): void {
-    if (this.way === trip) this.way.stay = { while: holds, since: this.loop.env.now() };
+  /**
+   * Gmail stays there while `holds` does, and comes back then, or as soon as
+   * it has gone on from there by itself. `leaves`: it is going to, for it was
+   * told of a change that makes it. Not in this very look: an email that is
+   * asked for next can take it from there.
+   */
+  backAfter(trip: Trip, holds: () => boolean, leaves = false): void {
+    if (this.way === trip) this.way.stay = { while: holds, since: this.loop.env.now(), leaves };
+  }
+
+  // ---- for the user, who asks for an email meanwhile ----
+
+  /**
+   * This email, at `to`, is asked for, and Gmail was sent behind our list
+   * for that very one: it stays there, and the email is the user's from now
+   * on, up already or still on its way. False: it was sent there for
+   * something else, or is not to stay.
+   */
+  handOver(to: string, id: ThreadId): boolean {
+    const way = this.way;
+    if (!way?.stay || way.over || way.left || way.late || way.stay.leaves || way.to !== to || (way.view && emailIn(way.view) !== id)) return false;
+    this.end(way);
+    this.calm(true);
+    return true;
+  }
+
+  /**
+   * Another one is asked for. True: Gmail can be sent to it from the email it
+   * has up there, which is not needed any more. That one stands behind our
+   * list until the other is in.
+   */
+  goOn(): boolean {
+    const way = this.way;
+    if (!way?.view || way.over || way.left || way.stay?.leaves || !this.isDue(way, true)) return false;
+    const { view } = way;
+    this.end(way);
+    this.release();
+    this.rest = { view, email: emailIn(view) };
+    return true;
   }
 
   // ---- for the loop ----
@@ -234,7 +295,7 @@ export class Away {
     const { env } = this.loop;
     if (!way.over) {
       if (!way.stay) return;
-      if (!way.stay.while() || way.left || way.late || (waited && env.now() - way.stay.since >= ANSWER_MS)) return this.back(way);
+      if (this.isDue(way, waited)) return this.back(way);
       this.peek ??= env.after(PEEK_MS, () => {
         this.peek = null;
         this.loop.settle();
@@ -251,6 +312,11 @@ export class Away {
   }
 
   // ---- inside ----
+
+  /** Whoever sent Gmail there is done with it, or it is not to be kept there any longer. `waited`: something else is to be asked of it. */
+  private isDue({ stay, left, late }: Way, waited: boolean): boolean {
+    return !!stay && (!stay.while() || left || late || (waited && this.loop.env.now() - stay.since >= ANSWER_MS));
+  }
 
   /** Gmail's address, without the drafts it keeps in it. */
   private get at(): string {
@@ -287,15 +353,15 @@ export class Away {
   }
 
   /** What may still come of it is not waited for any more. */
-  private calm(): void {
+  private calm(own = false): void {
     this.wary?.();
     this.wary = null;
-    this.release();
+    this.release(own);
   }
 
   /** The focus goes where Gmail puts it again. */
-  private release(): void {
-    this.letGo?.();
+  private release(own = false): void {
+    this.letGo?.(own);
     this.letGo = null;
   }
 }

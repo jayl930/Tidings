@@ -50,7 +50,7 @@ export interface Peeking {
   loop: Turn & Reader & Pick<Upkeep, 'freshen'>;
   inbox: Pick<Inbox, 'row' | 'has'>;
   answers: Pick<Answers, 'since'>;
-  behind: Pick<Away, 'go' | 'back'>;
+  behind: Pick<Away, 'go' | 'back' | 'backAfter'>;
 }
 
 /** What Gmail makes of '#all/<id>' by itself. */
@@ -65,13 +65,13 @@ export function looking(job: Look, w: Where, tools: Peeking): void {
     const there = !job.hurried && atList(job, w, loop);
     if (!there) return there === false || loop.late() ? over([]) : undefined;
   }
-  // (With Gmail on its way there it is over, unless the conversation has come up.)
   const view = bringUp(job, job.id, tools);
-  if (view === null && job.hurried) behind.back(job.trip!);
-  if (!view) return view === false || job.hurried ? over([]) : undefined;
-  loop.say({ type: 'peeked', id: job.id });
-  over([seenIn(view, job.id, tools)]);
-  behind.back(job.trip!);
+  // (With Gmail on its way there it is over, unless the conversation has come up.)
+  if (!view && !(view === null && job.hurried)) return view === false ? over([]) : undefined;
+  if (view) loop.say({ type: 'peeked', id: job.id });
+  over(view ? [seenIn(view, job.id, tools)] : []);
+  // (In the next look, no sooner: what is asked for next may be this very email.)
+  behind.backAfter(job.trip!, () => false);
 }
 
 /**
