@@ -143,6 +143,14 @@ describe('a change the user makes with Gmail itself', () => {
     expect(b.core.view.picked).toEqual(['t2']);
   });
 
+  it('uses them up where it is about every mail that is ticked, as one of our keys does: over the email that is up and ticked, too', () => {
+    const b = bench();
+    b.core.open('t2');
+    b.core.pick('t2');
+    b.byHand({ type: 'star', on: true }, ['t2']);
+    expect([b.core.view.picked, b.core.view.open]).toEqual([[], 't2']);
+  });
+
   it('that a look shows Gmail never made is off our screen, is not told Gmail from here, and nothing is said of it', () => {
     const b = bench();
     b.ours('t1');
