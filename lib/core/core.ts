@@ -145,6 +145,8 @@ export class Core {
     }
     this.trail.did();
     settle(this.view, before, rows);
+    // (The user has gone on from the email they were passing by: it is one like any other from here on.)
+    if (this.by !== this.view.open) this.by = null;
     this.was = rows;
     this.order = this.bundles().map((b) => b.key);
     for (const w of this.watchers) w();

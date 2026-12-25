@@ -88,6 +88,21 @@ describe('an email the user may only be passing by', () => {
     expect(w.gmail.query(INBOX).map((f) => f.id)).toEqual(['t1', 't2', 't4', 't5', 't6']);
   });
 
+  it('is one like any other once the user has gone on from it: archived, brought back and next in turn, it opens', () => {
+    const w = reading();
+    w.core.move(5, true);
+    w.core.act(ARCHIVE);
+    w.core.rest();
+    w.sched.drain();
+    expect(w.runner.showing()).toBe('t5');
+    w.core.undo();
+    w.sched.drain();
+    expect(w.core.rows()).toEqual(['t1', 't2', 't3', 't4', 't5', 't6']);
+    w.core.act(ARCHIVE);
+    w.sched.drain();
+    expect([w.core.view.open, w.runner.showing()]).toEqual(['t6', 't6']);
+  });
+
   it('a click on its row asks for it at once, and so does a step that is not a quick one', () => {
     const w = reading();
     w.core.move(1, true);
