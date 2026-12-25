@@ -11,7 +11,8 @@ import { OFF_KEY, bootSearchHint } from '../lib/gmail-dom/searchHint';
 import { bootPlaceholders } from '../lib/gmail-dom/bootSlot';
 import { bootViewerKeys } from '../lib/keys/viewerKeys';
 import { isGmailApp } from '../lib/gmail-dom/gmailApp';
-import { bootStage } from '../lib/app/boot';
+import { notesIn } from '../lib/app/atHand';
+import { bootTab, browserDoor } from '../lib/app/boot';
 import { tabMode } from '../lib/app/flag';
 
 const READY_ATTR = 'data-gb-ready';
@@ -25,7 +26,7 @@ export default defineContentScript({
     // A tab set to run nothing of ours (lib/app/flag) is Gmail as it is without us.
     if (mode === 'none') return;
     // A tab switched to the new structure has its own first moment, and nothing of what follows.
-    if (mode === 'new') return bootStage(document);
+    if (mode === 'new') return bootTab(browserDoor(window), notesIn(() => localStorage));
     const st = document.createElement('style');
     st.id = 'gmail-bundles-first-load';
     st.textContent = `

@@ -37,7 +37,7 @@ function keyOf(e: KeyboardEvent): string {
 }
 
 /** Something is being typed, or a menu or a dialog of Gmail's has the keys. */
-function elsewhere(doc: Document, e: KeyboardEvent): boolean {
+export function elsewhere(doc: Document, e: KeyboardEvent): boolean {
   for (const el of [e.target, doc.activeElement]) {
     const at = el as Element | null;
     if (!at?.closest) continue;

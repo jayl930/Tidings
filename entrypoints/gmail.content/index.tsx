@@ -37,8 +37,9 @@ import { LabelPicker } from '../../ui/labels/LabelPicker';
 import { checkShortcuts, shortcutsOff } from '../../lib/gmail-dom/shortcuts';
 import { installSortRunner } from '../../lib/sort/runner';
 import { isGmailApp } from '../../lib/gmail-dom/gmailApp';
-import { startApp } from '../../lib/app/app';
+import { notesIn } from '../../lib/app/atHand';
 import { tabMode } from '../../lib/app/flag';
+import { startSwitched } from '../../lib/app/onOff';
 import type { Kept } from '../../lib/app/stored';
 import { browserOutside } from '../../lib/app/outside';
 import { browserEnv } from '../../lib/engine/browser';
@@ -49,8 +50,8 @@ const SLIDE_MS = 160;
 const SLIDE = `flex-basis ${SLIDE_MS}ms cubic-bezier(.2,0,0,1), width ${SLIDE_MS}ms cubic-bezier(.2,0,0,1)`;
 const TOGGLE_KEY = '\\';
 
-/** The browser's synced storage, as the new structure reads the user's settings from it and keeps them there (lib/app/stored). */
-const syncedKept = (): Kept => ({
+/** The browser's storage, as the new structure reads the user's settings from it and keeps them there (lib/app/stored: the synced one; lib/app/onOff: this browser's own). */
+const browserKept = (): Kept => ({
   // (It cannot be read any more once the extension was reloaded under this tab.)
   read: (key, fn) => void storage.getItem(key as StorageItemKey).then(fn, () => fn(undefined)),
   watch(key, fn) {
@@ -80,8 +81,8 @@ export default defineContentScript({
     if (mode === 'none') return;
     // A tab switched to the new structure runs that alone: nothing below starts in it.
     if (mode === 'new') {
-      const app = startApp(browserEnv(window), browserOutside(window, options), syncedKept());
-      ctx.onInvalidated(() => app.stop());
+      const tab = startSwitched(browserEnv(window), browserOutside(window, options), browserKept(), notesIn(() => localStorage));
+      ctx.onInvalidated(() => tab.stop());
       return;
     }
     // First of all our key listeners: shortcut letters by key in any input language (ㅣ = l),
