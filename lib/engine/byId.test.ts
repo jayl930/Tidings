@@ -614,6 +614,16 @@ describe('a change to one conversation by its id', () => {
     off.hears('acked 9');
     off.pass(1500);
     expect(off.isHome()).toBe(true);
+    // Nor is the user brought back from there who has opened that very email meanwhile, and leaves it like that.
+    const read = scene();
+    read.act(7, BACK, 2);
+    read.hears('acked 7 with Undo');
+    read.engine.open(t(2));
+    while (read.engine.showing() === null) read.sched.advance(1);
+    read.engine.allMail();
+    read.gmail.visit('all');
+    read.sched.advance(3000);
+    expect([read.gmail.address, read.engine.atHome()]).toEqual(['all', false]);
   });
 
   it('a row that is on its way back into the list is waited for: the next change is made in it', () => {
@@ -786,5 +796,29 @@ describe('with the core in it', () => {
     expect(w.core.rows()).toEqual([t(4), t(3), t(2), t(1)]);
     expect(w.gmail.box.get(t(4))).toMatchObject({ inbox: true, unread: true });
     w.dispose();
+  });
+
+  it('nor is one lost that is opened as soon as it was brought back: Gmail can still leave it for its list of all mail, and it comes up again', () => {
+    let left = 0;
+    for (const seed of SEEDS) {
+      const w = full(4, seed);
+      w.core.act(ARCHIVE);
+      w.sched.advance(20_000);
+      w.core.undo();
+      w.sched.advance(100);
+      w.core.open(t(4));
+      for (let ms = 0, was = ''; ms < 8000; ms++) {
+        w.sched.advance(1);
+        // (Nobody closed it.)
+        if (w.gmail.address === 'inbox' && was === 'inbox/' + longId(t(4))) left++;
+        was = w.gmail.address;
+        expect(w.engine.atHome(), `seed ${seed}, ${ms}ms`).toBe(true);
+      }
+      expect([w.core.view.open, w.engine.showing()], `seed ${seed}`).toEqual([t(4), t(4)]);
+      // (Nothing of it is left in the tab's history.)
+      expect(w.gmail.history.map((h) => h.hash), `seed ${seed}`).not.toContain('all');
+      w.dispose();
+    }
+    expect(left).toBeGreaterThan(0);
   });
 });

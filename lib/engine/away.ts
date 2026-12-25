@@ -22,7 +22,8 @@
  * - Told to change the conversation that is up under '#all/<id>', Gmail
  *   leaves for '#all' by itself, and so it does at once for an id it does
  *   not know (`makes`). It can do so in the very moment in which it is told
- *   to come back: then it is told once more.
+ *   to come back: then it is told once more. Or later still, should the user
+ *   have that very conversation up again by then (`isStray`; not looked up).
  * - Back at '#inbox' the list Gmail kept is on show 0.1-0.4s later: the same
  *   element, its rows in place, with no Refresh needed.
  * - The list of '#all' never came on show where Gmail was told to come back
@@ -74,6 +75,7 @@ import { setBehind } from './column';
 import { cleanHash, emailIn, isList, pageOf } from './dom';
 import { BACK_MS, OPEN_MS, type Loop, type Upkeep } from './loop';
 import { SearchBox } from './searchBox';
+import { longId } from './token';
 
 /** For this long after it is over, a list that is not the inbox's may still come on show under its address, and Gmail may still give the focus to what it had opened. */
 export const STRAY_MS = 2_000;
@@ -128,6 +130,8 @@ export class Away {
   private peek: (() => void) | null = null;
   /** When the user last pressed Gmail's own keys for its list of all mail. */
   private toAll = -Infinity;
+  /** Where it was last sent, when it was told of a change there after which it goes on by itself, and was back before it had. */
+  private leaving: string | null = null;
   /** Gmail's search box: Gmail writes over what is in it on every such way. */
   readonly box: SearchBox;
 
@@ -254,6 +258,16 @@ export class Away {
     return this.at === 'all' && this.loop.env.now() - this.toAll <= GO_MS;
   }
 
+  /**
+   * Gmail has just left this email for its list of all mail, and nobody
+   * asked it to: it was told to change it behind our list, came back as
+   * soon as it had answered, and goes on by itself only now, with the email
+   * up again for the user.
+   */
+  isStray(id: ThreadId | null): boolean {
+    return id !== null && this.leaving === 'all/' + longId(id) && this.at === 'all' && !this.isTheirs();
+  }
+
   /** Gmail is behind our list for us, or on its way there or back. */
   get on(): boolean {
     return this.way !== null;
@@ -374,6 +388,7 @@ export class Away {
     way.over = true;
     way.view = null;
     this.way = null;
+    this.leaving = way.stay?.leaves && !way.left ? way.to : null;
     this.peek?.();
     this.peek = null;
     this.wary = this.loop.env.after(STRAY_MS, () => {
@@ -386,6 +401,7 @@ export class Away {
   private calm(own = false): void {
     this.wary?.();
     this.wary = null;
+    this.leaving = null;
     this.release(own);
   }
 

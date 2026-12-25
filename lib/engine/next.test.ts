@@ -201,9 +201,10 @@ describe('the email Gmail has up behind our list is asked for', () => {
         s.hears('answer opened 2');
         s.sched.advance(HEARD_MS + 5000);
         const said = s.more();
-        // (The page made for tests can be as late with that step of Gmail's own as 1.8s. It leaves the email then, and says so.)
-        const late = op !== UNREAD && said.at(-1) === 'left';
-        expect(said, at).toEqual(['peeked 2', 'told 1', 'acked 1 with Undo', 'answer opened 2', ...(late ? ['left'] : [])]);
+        // (The page made for tests can be as late with that step of Gmail's own as 1.8s. It leaves the email then, and that is
+        // said as its own doing: who reads it has it opened again.)
+        const late = op !== UNREAD && said.at(-1) === 'opened none';
+        expect(said, at).toEqual(['peeked 2', 'told 1', 'acked 1 with Undo', 'answer opened 2', ...(late ? ['opened none'] : [])]);
         // (Nothing of what Gmail did in between was in front of the user.)
         expect([s.seen(), s.engine.showing()], at).toEqual(late ? [['our list', '2', 'our list'], null] : [['our list', '2'], t(2)]);
         s.end();
