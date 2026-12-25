@@ -130,7 +130,10 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     gmail.order.push(f.id);
   }
   let settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
-  const core = new Core(() => settings);
+  const core = new Core(
+    () => settings,
+    () => w.prefs.autoAdvance,
+  );
   const calls: Call[] = [];
   const said: PortEvent[] = [];
   /** When the read in flight was asked for. */
