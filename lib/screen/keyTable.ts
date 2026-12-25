@@ -80,6 +80,11 @@
  *   an email up too: Gmail does not hear of it then, or its own label menu
  *   would come up as well. From there on every key is the picker's
  *   (picker.ts), until it closes.
+ * - v is Gmail's "Move to", for the rows that are ticked: its menu opens at
+ *   our button for it, as by a click. With an email up Gmail gets the key
+ *   itself. With nothing ticked Gmail has nothing for it to do either (the
+ *   mail under the cursor is not chosen by that: "No conversations
+ *   selected"), and it does nothing.
  * - z takes the last change back, wherever the keys are. With nothing of
  *   ours to take back it is like any other key.
  * - A letter with Shift is a key of its own: it never moves the cursor.
@@ -206,6 +211,8 @@ export interface Hands {
   pin(): void;
   /** The label picker opens for the mail under the keys. False: there is none. */
   label(): boolean;
+  /** Gmail's own menu for moving mail opens for the ticked rows. False: there are none. */
+  move(): boolean;
   /** The screen went on to another bundle by itself, and its rows have not come in yet: the user has not seen what is under the keys. */
   unseen(): boolean;
   /** From row to row and from email to email, and through the email that is up (reading.ts). `again`: the key is held down, and this is one more of it. */
@@ -325,6 +332,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['x'], in: ROWS, what: 'ticks the row, or unticks it', does: (h) => tick(h) },
   { keys: ['x'], in: ['panel', 'changing', 'reading'], what: 'nothing: no row is in sight for it', does: () => {} },
   { keys: ['l'], in: ['panel', ...MAIL], off: 'label', what: 'opens the label picker', does: (h) => h.unseen() || h.label() },
+  { keys: ['v'], in: ['list'], what: "moves the ticked rows, by Gmail's own menu", does: (h) => h.move() },
   { keys: ['z'], in: ['starting', 'panel', ...MAIL, 'empty'], what: 'takes the last change back, if there is one', does: (h) => h.core.undo() !== null },
 
   // ---- the panel of bundles ----

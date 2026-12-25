@@ -484,6 +484,11 @@ export class Bar {
     return { part: b.getAttribute(PART) as BarPart, at: b, box: !!(at as Element).closest('[role="checkbox"]') };
   }
 
+  /** Our button for this, where it stands in the band and can be pressed. */
+  buttonOf(part: BarPart): HTMLElement | null {
+    return [...this.el.querySelectorAll<HTMLElement>(`[${PART}="${part}"]`)].find((b) => !b.hidden && this.hit(b)) ?? null;
+  }
+
   /** A press on ours is a press on Gmail's own button of the same place: for what is Gmail's alone to do. */
   asGmail(at: HTMLElement): void {
     const bar = this.of && toolbarOf(this.of);

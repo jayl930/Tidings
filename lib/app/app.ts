@@ -35,6 +35,7 @@ import { onSearchCleared } from '../engine/cross';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { hideInbox } from '../engine/headChip';
+import { offHidden } from '../engine/hiddenRow';
 import { onInboxClick } from '../engine/nav';
 import { installNotice } from '../engine/notice';
 import { OtherApp } from '../engine/otherApp';
@@ -404,6 +405,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     refresh,
     pin: () => around.pin(core.view.key),
     label: () => picker.open(),
+    move: () => bar.move(),
     unseen: () => list.unseen,
     reading: steps,
     // (Gmail goes there too, by the key itself, where its keys are turned on. It is a step of the tab's history all the same.)
@@ -429,6 +431,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   // The search is emptied with its results on show: back to the bundle and the row it was started from, one step on in the history.
   stops.push(onSearchCleared(env, () => engine.goHome(true)));
   stops.push(onTheme(env, recolor), () => other.stop());
+  stops.push(offHidden(env));
   stops.push(
     env.after(SLOW_MS, () => {
       stage.slow = true;
