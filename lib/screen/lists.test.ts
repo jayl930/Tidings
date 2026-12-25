@@ -313,8 +313,9 @@ describe("from Gmail's own list into our panel, and back", () => {
     goTo(w, 'sent');
     const link = doc(w).querySelector<HTMLElement>('.aeN a')!;
     link.focus();
-    for (const k of ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight']) expect(key(w, k, { on: link }), k).toBe(true);
-    expect(hasKeys(w)).toBe(false);
+    for (const k of ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'e', '#']) expect(key(w, k, { on: link }), k).toBe(true);
+    w.sched.advance(500);
+    expect([hasKeys(w), asked(w)]).toEqual([false, []]);
     w.dispose();
   });
 });
@@ -371,17 +372,38 @@ describe("what is in Gmail's own lists", () => {
     w.dispose();
   });
 
-  it("e, #, x, s, l and z are Gmail's own there", () => {
+  it("x, s, l and z are Gmail's own there, and so are e and # with rows ticked", () => {
     const w = up();
     goTo(w, 'label/Work');
     expect(keys(w, 'x', 'j', 'x', 'e')).toEqual([true, true, true, true]);
     expect(asked(w)).toEqual(['archive 6 5']);
-    expect(keys(w, 's', 'l', 'z', 'j', '#')).toEqual([true, true, true, true, true]);
+    expect(keys(w, 's', 'l', 'z', 'j', 'x', '#')).toEqual([true, true, true, true, true, true]);
     w.sched.advance(500);
     expect([asked(w), theirs(w)]).toEqual([['archive 6 5', 'trash 1'], '6 [5]']);
     // (Nothing of it went through the core: it is Gmail's own doing.)
-    expect(w.gmail.own.heard).toEqual(['x', 'j', 'x', 'e', 'j', '#']);
+    expect(w.gmail.own.heard).toEqual(['x', 'j', 'x', 'e', 'j', 'x', '#']);
     w.dispose();
+  });
+
+  it("e and # are about the row under Gmail's cursor where none is ticked: its own keys do nothing with it", () => {
+    const w = up();
+    goTo(w, 'label/Work');
+    // (A label's list keeps what is archived. Held down it is done once.)
+    expect(key(w, 'e', { held: 3 })).toBe(false);
+    w.sched.advance(500);
+    expect([asked(w), theirs(w)]).toEqual([['archive 6'], '[6] 5 1']);
+    key(w, 'j');
+    expect(key(w, '#', { shift: true })).toBe(false);
+    w.sched.advance(500);
+    expect([asked(w), theirs(w), w.gmail.own.heard]).toEqual([['archive 6', 'trash 5'], '6 [1]', ['j']]);
+    w.dispose();
+    // Turned off they are Gmail's.
+    const off = up({ prefs: { keysOff: ['archiveRow', 'deleteRow'] } });
+    goTo(off, 'label/Work');
+    expect(keys(off, 'e', '#')).toEqual([true, true]);
+    off.sched.advance(500);
+    expect(asked(off)).toEqual([]);
+    off.dispose();
   });
 
   it('d deletes what Gmail\'s own keys are about: the row under its cursor, the ticked rows, the email that is up', () => {

@@ -5,9 +5,11 @@
  * is Gmail that does it, told by its own keys and buttons, to what its own
  * keys are about there.
  *
- * - Gmail's keys are about the ticked rows, else the email that is up (in
- *   its reader, or in the pane beside the list), else the row its cursor is
- *   on. It shows a cursor only where its keys are turned on.
+ * - Gmail's keys that change mail are about the ticked rows, else the email
+ *   that is up (in its reader, or in the pane beside the list). With only
+ *   its cursor on a row they do nothing ("No conversations selected"): there
+ *   the row's own buttons are pressed. It shows a cursor only where its keys
+ *   are turned on.
  * - Nothing here may delete for good. Gmail's Delete does in Trash and in
  *   Spam, and discarding a draft does: in those lists, in a search of them,
  *   and for mail that says it is in one of them, nothing is pressed.
@@ -118,7 +120,23 @@ export class Theirs {
     return [...at.querySelectorAll('.at[title], .hN[data-name]')].some((chip) => names.includes((chip.getAttribute('title') ?? chip.getAttribute('data-name'))!.trim()));
   }
 
-  /** What Gmail's keys are about goes to Trash. Nothing happens where there is no such mail, or where it would be deleted for good. */
+  /**
+   * The row under Gmail's cursor is archived, or goes to Trash, where
+   * Gmail's own key for it would do nothing. False: rows are ticked or an
+   * email is up, and that key does it, or there is no such row, or none
+   * that may be touched.
+   */
+  row(act: 'archive' | 'trash'): boolean {
+    const view = this.view();
+    if (!view || !isList(view) || !this.here() || emailIn(view) !== null || rowEls(view).some(isTicked) || this.forGood()) return false;
+    if (act === 'trash' && inDrafts(this.env.hash())) return false;
+    const row = cursorRow(view);
+    const button = row && !this.gone(row) && rowButton(row, act);
+    if (button) tap(button);
+    return !!button;
+  }
+
+  /** What Gmail's keys are about goes to Trash, or the row under its cursor. Nothing happens where there is no such mail, or where it would be deleted for good. */
   remove(): void {
     const { doc } = this.env;
     const view = this.view();
@@ -134,8 +152,6 @@ export class Theirs {
       if (button && !ticked.some((tr) => this.gone(tr))) press(button);
       return;
     }
-    const row = cursorRow(view);
-    const button = row && !this.gone(row) && rowButton(row, 'trash');
-    if (button) tap(button);
+    this.row('trash');
   }
 }

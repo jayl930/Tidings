@@ -12,8 +12,9 @@
  *   to be so.)
  * - j and k move the cursor, and with an email in the pane of the split
  *   layout bring up the next one. o opens the cursor's email, u leads back
- *   to the list, x ticks the row, # deletes what is ticked, else what is up
- *   or under the cursor.
+ *   to the list, x ticks the row, # deletes and e archives what is ticked,
+ *   else what is up. With only the cursor on a row they do nothing ("No
+ *   conversations selected"). A row's own buttons are about that row.
  * - An email is at the list's address and its own id ("sent/<id>"), and
  *   Back leads to that list. In the pane of the split layout the address
  *   stays as it was.
@@ -90,6 +91,7 @@ export class OwnLists {
       if (!tr) return;
       if (at!.closest('[role="checkbox"]')) return this.tick(el, tr);
       if (at!.closest('li.bru')) this.gone(el, [tr]);
+      if (at!.closest('li.brq')) this.page.change('archive', [idOf(tr)]);
     });
   }
 
@@ -138,6 +140,7 @@ export class OwnLists {
     else if (letter === 'o') this.cursor(list) && this.open(list, this.cursor(list)!);
     else if (letter === 'u') this.page.emptied(list);
     else if (letter === 'x') this.cursor(list) && this.tick(list, this.cursor(list)!);
+    else if (!this.about(list).length) return;
     else if (letter === '#') this.remove(list);
     else if (letter === 'e') this.leave(list, 'archive');
     else return;
@@ -188,13 +191,13 @@ export class OwnLists {
     this.page.touch(el);
   }
 
-  /** What Gmail's keys are about in the list: the ticked rows, else the email in the pane, else the row under the cursor. */
+  /** What Gmail's keys are about in the list: the ticked rows, else the email in the pane. */
   private about(el: HTMLElement): Element[] {
     const rows = this.rows(el);
     const ticked = rows.filter((tr) => tr.classList.contains('x7'));
     if (ticked.length) return ticked;
     const up = el.querySelector('h2.hP')?.getAttribute('data-thread-perm-id');
-    return rows.filter((tr) => (up ? idOf(tr) === up : tr.classList.contains('btb')));
+    return rows.filter((tr) => idOf(tr) === up);
   }
 
   private remove(el: HTMLElement): void {

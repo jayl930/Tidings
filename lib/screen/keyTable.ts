@@ -114,8 +114,10 @@
  *   do e, d and r, which are about our bundles, as they do what they do.
  *   A key that is about a row does nothing there.
  * - The mail in such a list is none of the core's. What changes it are
- *   Gmail's own keys (e, #, x, s, l, z), and Gmail's own Undo. d deletes
- *   there too, by Gmail's own button (lib/engine/theirs.ts).
+ *   Gmail's own keys (e, #, x, s, l, z), and Gmail's own Undo. Its e and #
+ *   want a ticked row or an email that is up: with neither they are ours,
+ *   and about the row under its cursor. d deletes there too. All three by
+ *   Gmail's own buttons (lib/engine/theirs.ts).
  * - Nothing is deleted for good by any key of ours: in Trash and Spam, and
  *   in a search of them, d does nothing, and # does not reach Gmail, whose
  *   Delete is for good there. (In the structure in use # does.) d discards
@@ -201,8 +203,10 @@ export interface Hands {
     open(): boolean;
     /** The email that is up closes, for the list it was opened from. */
     close(): void;
-    /** What Gmail's keys are about goes to Trash, unless it would be deleted for good. */
+    /** What Gmail's keys are about goes to Trash, or the row under its cursor, unless it would be deleted for good. */
     remove(): void;
+    /** The row under Gmail's cursor is archived, or goes to Trash. False: Gmail's own key is to do it, for rows are ticked or an email is up, or there is no such row. */
+    row(act: 'archive' | 'trash'): boolean;
     /** Gmail's own key for deleting deletes for good here. */
     forGood(): boolean;
   };
@@ -313,7 +317,9 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['ArrowUp'], in: ['gmail-email'], repeat: true, what: "the email before, with Gmail's list beside it", does: (h) => h.theirs.move(-1) },
   { keys: ['ArrowLeft', 'Escape'], in: ['gmail-email'], what: "closes the email: Gmail's list is back that it was opened in", does: (h) => h.theirs.close() },
   { keys: ['d'], in: THEIRS, off: 'deleteRow', what: 'deletes, and does nothing where that would be for good', does: (h) => h.theirs.remove() },
-  { keys: ['#'], in: THEIRS, shift: 'any', what: "nothing in Trash and Spam, and Gmail's own elsewhere", does: (h) => h.theirs.forGood() },
+  { keys: ['e'], in: ['gmail'], off: 'archiveRow', what: "archives the row under Gmail's cursor, and is Gmail's own where rows are ticked", does: (h) => h.theirs.row('archive') },
+  { keys: ['#'], in: ['gmail'], shift: 'any', off: 'deleteRow', what: "deletes the row under Gmail's cursor, and is Gmail's own where rows are ticked; nothing in Trash and Spam", does: (h) => h.theirs.forGood() || h.theirs.row('trash') },
+  { keys: ['#'], in: ['gmail-email', 'guest'], shift: 'any', off: 'deleteRow', what: "nothing in Trash and Spam, and Gmail's own elsewhere", does: (h) => h.theirs.forGood() },
   { keys: ['e', 'd'], in: THEIRS, shift: 'with', what: 'nothing: with Caps Lock on, Gmail would take it for the key without Shift', does: () => {} },
   { keys: ['j'], in: ['gmail-panel'], repeat: true, what: "the next bundle, in the place of Gmail's view", does: (h) => bundle(h, 1) },
   { keys: ['k'], in: ['gmail-panel'], repeat: true, what: "the bundle above, in the place of Gmail's view", does: (h) => bundle(h, -1) },

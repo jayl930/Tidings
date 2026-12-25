@@ -56,7 +56,7 @@ describe('the table of keys', () => {
         'u Esc Left: closes the email, on and on while held down',
         'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
         'd: deletes, and does nothing where that would be for good (deleteRow)',
-        "#: nothing in Trash and Spam, and Gmail's own elsewhere",
+        "#: nothing in Trash and Spam, and Gmail's own elsewhere (deleteRow)",
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // Our list, no email.
@@ -169,14 +169,15 @@ describe('the table of keys', () => {
       ],
       // A view of Gmail's own, our panel beside it.
       gmail: [
-        "j k Shift+Down Shift+Up o Enter Shift+Right u Esc Shift+Left e i s x l z Home End p r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
+        "j k Shift+Down Shift+Up o Enter Shift+Right u Esc Shift+Left i s x l z Home End p r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
         "Down: the next row of Gmail's list, or, with none in it, the next bundle, on and on while held down",
         "Up: the row above in Gmail's list, or, with none in it, the bundle above, on and on while held down",
         "Right: opens the email under Gmail's cursor",
         'Left: hands the keys to the panel, on and on while held down',
+        "e: archives the row under Gmail's cursor, and is Gmail's own where rows are ticked (archiveRow)",
         'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
         'd: deletes, and does nothing where that would be for good (deleteRow)',
-        "#: nothing in Trash and Spam, and Gmail's own elsewhere",
+        "#: deletes the row under Gmail's cursor, and is Gmail's own where rows are ticked; nothing in Trash and Spam (deleteRow)",
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // An email the user opened there.
@@ -187,7 +188,7 @@ describe('the table of keys', () => {
         "Esc Left: closes the email: Gmail's list is back that it was opened in",
         'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
         'd: deletes, and does nothing where that would be for good (deleteRow)',
-        "#: nothing in Trash and Spam, and Gmail's own elsewhere",
+        "#: nothing in Trash and Spam, and Gmail's own elsewhere (deleteRow)",
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // The same view of Gmail's own, and the keys are with our panel.
