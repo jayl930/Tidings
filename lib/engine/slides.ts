@@ -23,8 +23,16 @@
  * - While rows move, the browser does not scroll our list by itself to keep
  *   in place what it takes for the row being looked at: that would move
  *   every row once more, a frame late.
+ * - Rows that take another shape (one line, or three beside an email) glide
+ *   from where they stood as they looked before to where they stand now
+ *   (`reshape`), as in the structure in use (lib/gmail-dom/listAnchor.ts).
+ *   Getting higher they start closer together than they are high: each lies
+ *   over the lower lines of the one above until it has moved off them, and
+ *   has the colour of the card behind it for as long (look.ts). Getting
+ *   lower they start further apart: they reach below the end of a list that
+ *   fits, which gets no scroll bar for that.
  */
-import { GLIDES, markRow, NEAR, type Frame } from './copy';
+import { GLIDES, GROWS, markRow, NEAR, type Frame } from './copy';
 import { FIRST } from './places';
 
 /** One thing about a row that changes over time (lib/screen/motion.ts, Act). */
@@ -66,6 +74,8 @@ export class Slides {
   /** The part of our list the rows that leave are held in, px: how high and how wide it is, and how far down our list it stands. */
   private box: { high: number; wide: number; top: number } | null = null;
   private tables = new Map<HTMLElement, HTMLElement>();
+  /** Takes back what was put on our list for rows that take another shape. */
+  private plain: (() => void) | null = null;
 
   constructor(private frame: Frame) {}
 
@@ -73,6 +83,7 @@ export class Slides {
   show(all: readonly Moving[]): void {
     const wanted = new Set(all.map((m) => m.el));
     for (const el of [...this.playing.keys()]) if (!wanted.has(el)) this.drop(el);
+    if (!all.length) this.reshape(null);
     this.frame.scroller.style.setProperty('overflow-anchor', all.length ? 'none' : '');
     if (this.layer) this.layer.style.display = '';
     for (const { el, acts: own, top, leaves, against } of all) {
@@ -106,6 +117,22 @@ export class Slides {
   stop(): void {
     this.show([]);
     this.box = null;
+  }
+
+  /** The rows have another shape since this step, and are about to glide: they got higher (`grow`), or lower. Null: that is over. */
+  reshape(grow: boolean | null): void {
+    this.plain?.();
+    this.plain = null;
+    if (grow === null) return;
+    const { root, scroller } = this.frame;
+    if (grow) {
+      root.classList.add(GROWS);
+      this.plain = () => root.classList.remove(GROWS);
+    } else if (scroller.scrollHeight <= scroller.clientHeight) {
+      const was = scroller.style.overflowY;
+      scroller.style.overflowY = 'hidden';
+      this.plain = () => void (scroller.style.overflowY = was);
+    }
   }
 
   /** The rows on the page leave all together, for another list: said before that one is there. */

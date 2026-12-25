@@ -8,8 +8,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
 import { DIVIDE_ID, GLIDE, HOST_ID, middleOf, PANE_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
+import { GROWS } from '../engine/copy';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
+import { ROW } from './list';
 
 const box = (n: number): Facts[] => Array.from({ length: n }, (_, i) => mail('thread-f:' + (n - i), []));
 
@@ -31,13 +33,44 @@ let proto: HTMLElement | null = null;
 afterEach(() => {
   world?.dispose();
   // (Every page of these scenes is made of the same elements.)
-  if (proto) Reflect.deleteProperty(proto, 'animate');
+  if (proto) for (const name of ['animate', 'scrollTop', 'scrollHeight', 'clientHeight', 'getBoundingClientRect']) Reflect.deleteProperty(proto, name);
   world = proto = null;
 });
 
-/** The app at rest beside Gmail's split layout, in a browser that can animate: what it is asked for is kept. */
-function start(o: AppWorldOptions = {}, less = false) {
-  const w = (world = appWorld(box(6), { split: true, ...o, quirks: { bySelf: 0 } }));
+/** How much of our list is in sight, in the scenes that give it a layout. */
+const SIGHT = 400;
+/** Our list has a layout from now on: a row of it is 40 high on one line and 80 on three, and it scrolls no further than its end. */
+function layout(doc: Document, proto: HTMLElement): void {
+  const host = doc.getElementById(HOST_ID)!;
+  const scroller = (): HTMLElement => host.querySelector<HTMLElement>('.tf')!;
+  const rows = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>(`[${ROW}]`)];
+  const high = (): number => (host.querySelector('.ae4.Zs') ? 80 : 40);
+  const onShow = (): boolean => ['list', 'list-split', 'read-split'].includes(doc.documentElement.getAttribute(STAGE) ?? '');
+  let at = 0;
+  const top = (): number => Math.max(0, Math.min(at, rows().length * high() - SIGHT));
+  const of = (name: string, value: (el: HTMLElement) => number, set?: (v: number) => void): void => {
+    Object.defineProperty(proto, name, {
+      configurable: true,
+      get(this: HTMLElement) {
+        return onShow() ? value(this) : 0;
+      },
+      set(this: HTMLElement, v: number) {
+        if (this === scroller()) set?.(v);
+      },
+    });
+  };
+  of('scrollTop', (el) => (el === scroller() ? top() : 0), (v) => (at = v));
+  of('clientHeight', (el) => (el === scroller() ? SIGHT : 0));
+  of('scrollHeight', (el) => (el === scroller() ? Math.max(SIGHT, rows().length * high()) : 0));
+  proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+    const [from, height] = !onShow() ? [0, 0] : this === scroller() ? [100, SIGHT] : this.hasAttribute(ROW) ? [100 + rows().indexOf(this) * high() - top(), high()] : [0, 0];
+    return { top: from, bottom: from + height, height, left: 0, right: 0, width: 0 } as DOMRect;
+  };
+}
+
+/** The app at rest beside Gmail's split layout, in a browser that can animate: what it is asked for is kept. `n`: how much mail there is. */
+function start(o: AppWorldOptions = {}, less = false, n = 6) {
+  const w = (world = appWorld(box(n), { split: true, ...o, quirks: { bySelf: 0 } }));
   w.sched.advance(10_000);
   const doc = w.gmail.doc;
   const root = doc.documentElement;
@@ -97,8 +130,25 @@ function start(o: AppWorldOptions = {}, less = false) {
       w.sched.advance(3000);
     },
     stage: (): string => `${root.getAttribute(STAGE)} ${root.getAttribute(PANEL)}`,
-    /** What is on its way: what, from where to where, for how long. */
-    moves: (): string[] => runs.filter((r) => r.on).map((r) => `${of(r.el)}: ${say(r.from)} > ${say(r.to)}, ${r.how.duration} after ${r.how.delay ?? 0}, ${r.how.easing}, ${r.how.fill}`),
+    /** Our list has a layout from now on, and the height of its rows is known. */
+    laidOut() {
+      layout(doc, proto!);
+      key('j');
+      key('k');
+    },
+    /** How far from its place each row of ours starts, top to bottom, by its conversation, where it is on its way. */
+    rows: (): string => runs.filter((r) => r.on && r.el.hasAttribute(ROW)).map((r) => `${r.el.getAttribute(ROW)!.slice(9)}: ${parseInt(String(r.from.transform).slice(11))}`).join(', '),
+    /** A key, and the clock runs until the rows have set off. */
+    setOff(k: string) {
+      key(k);
+      for (let i = 0; i < 300 && !this.rows(); i++) w.sched.advance(10);
+    },
+    /** The numbers they glide by, each once. */
+    rowsBy: (): string[] => [...new Set(runs.filter((r) => r.on && r.el.hasAttribute(ROW)).map((r) => `${say(r.to)}, ${r.how.duration} after ${r.how.delay}, ${r.how.easing}`))],
+    grows: (): boolean => !!at(HOST_ID).querySelector(`.${GROWS}`),
+    scroller: (): HTMLElement => at(HOST_ID).querySelector<HTMLElement>('.tf')!,
+    /** What of the page itself is on its way: what, from where to where, for how long. */
+    moves: (): string[] => runs.filter((r) => r.on && !r.el.closest(`[${ROW}]`)).map((r) => `${of(r.el)}: ${say(r.from)} > ${say(r.to)}, ${r.how.duration} after ${r.how.delay ?? 0}, ${r.how.easing}, ${r.how.fill}`),
     /** All of it has come to its end, and whoever waits for that has heard of it. */
     async over() {
       for (const r of runs) r.end();
@@ -216,5 +266,85 @@ describe('an email folds the panel', () => {
     expect([rests!.left, rests!.width]).toEqual([132, 1087]);
     for (const el of [s.doc.getElementById(HOST_ID)!, s.column]) el.style.transform = 'matrix(1, 0, 0, 1, 120, 0)';
     expect(middleOf(s.doc)).toEqual(rests);
+  });
+});
+
+describe('the rows of our list, which take another shape in the same step', () => {
+  it('glide from where they stood to where they stand; the one that is opened stays put', () => {
+    const s = start({}, false, 20);
+    s.laidOut();
+    for (const k of ['j', 'j', 'j']) s.key(k);
+    s.setOff('Enter');
+    // Conversation 17 is the fourth row: 120 down on one line, and still there on three. Each row below it was 40 nearer.
+    expect(s.scroller().scrollTop).toBe(120);
+    // (All that stood in sight, or near it, are seen going: the lower ones out of the picture.)
+    expect(s.rows()).toBe('20: 120, 19: 80, 18: 40, 16: -40, 15: -80, 14: -120, 13: -160, 12: -200, 11: -240, 10: -280, 9: -320, 8: -360, 7: -400, 6: -440, 5: -480');
+    expect(s.rowsBy()).toEqual(['translateY(0px), 200 after 0, cubic-bezier(.2,0,0,1)']);
+    // With the page, not one after the other.
+    expect(s.moves().slice(0, 4)).toEqual(page(200));
+  });
+
+  it('getting higher they have a colour of their own behind them, for as long as they glide', () => {
+    const s = start({}, false, 20);
+    s.laidOut();
+    expect(s.grows()).toBe(false);
+    s.setOff('Enter');
+    expect([s.stage(), s.grows()]).toEqual(['read-split rail', true]);
+    s.w.sched.advance(300);
+    expect([s.rows(), s.grows()]).toEqual(['', false]);
+  });
+
+  it('and back when it is closed; a list that fits gets no scroll bar for what reaches below its end meanwhile', () => {
+    const s = start({}, false, 6);
+    s.laidOut();
+    s.go('Enter');
+    s.w.sched.advance(1000);
+    expect([s.rows(), s.scroller().style.overflowY]).toEqual(['', 'auto']);
+    s.key('Escape');
+    expect(s.rows()).toBe('5: 40, 4: 80, 3: 120, 2: 160, 1: 200');
+    expect([s.grows(), s.scroller().style.overflowY]).toEqual([false, 'hidden']);
+    s.w.sched.advance(1000);
+    expect([s.rows(), s.scroller().style.overflowY]).toEqual(['', 'auto']);
+  });
+
+  it('a longer one keeps its scroll bar', () => {
+    const s = start({}, false, 20);
+    s.laidOut();
+    s.go('Enter');
+    s.w.sched.advance(1000);
+    s.key('Escape');
+    expect([s.rows() !== '', s.scroller().style.overflowY]).toEqual([true, 'auto']);
+  });
+
+  it('closed while they still glide, they turn round where they show', () => {
+    const s = start({}, false, 6);
+    s.laidOut();
+    s.setOff('Enter');
+    expect(s.rows()).toBe('5: -40, 4: -80, 3: -120, 2: -160, 1: -200');
+    // (The first frame is painted, and this much later they have made most of the way.)
+    s.w.sched.advance(80);
+    const before = s.rows();
+    s.key('Escape');
+    const after = s.rows().split(', ').map((x) => Number(x.split(': ')[1]));
+    expect([before, after.every((by, i) => by > 0 && by < (i + 1) * 40)]).toEqual(['5: -40, 4: -80, 3: -120, 2: -160, 1: -200', true]);
+  });
+
+  it('glide with the panel folded by hand too, where nothing else moves', () => {
+    const s = start({ prefs: { collapsed: true } }, false, 6);
+    s.laidOut();
+    s.setOff('Enter');
+    expect([s.rows(), s.moves()]).toEqual(['5: -40, 4: -80, 3: -120, 2: -160, 1: -200', []]);
+  });
+
+  it.each([
+    ['the panel is not to fold for an email', { prefs: { autoCollapse: false } }, false],
+    ['the user wants less motion', {}, true],
+  ] as const)('just stand where they belong: %s', (_, o, less) => {
+    const s = start(o as AppWorldOptions, less, 6);
+    s.laidOut();
+    s.setOff('Enter');
+    expect([s.stage().split(' ')[0], s.rows(), s.grows()]).toEqual(['read-split', '', false]);
+    s.key('Escape');
+    expect([s.stage().split(' ')[0], s.rows()]).toEqual(['list', '']);
   });
 });

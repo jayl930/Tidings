@@ -30,7 +30,7 @@
  */
 import { cardsCss } from './cards';
 import { HOST_ID, THEME } from './column';
-import { NEAR, ROW_INNER, SIZED } from './copy';
+import { GROWS, NEAR, ROW_INNER, SIZED } from './copy';
 
 const STYLE_ID = 'tidings-look';
 const CHIP_ID = 'tidings-look-chip';
@@ -57,6 +57,14 @@ ${L} tr.zA.x7 { background: var(--tidings-row-picked) !important; }
 ${L} tr.zA.x7 + tr.zA.x7 { border-top-left-radius: 0; border-top-right-radius: 0; }
 ${L} tr.zA.x7:has(+ tr.zA.x7) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 ${L} tr.zA.x7.btb { background: var(--tidings-row-both) !important; }
+/* Rows that glide apart lie over each other: the card's colour stands behind each, its own tint over that. (will-change: one that stays put is drawn in the order of the rows too, not under the one above it.) */
+${L} .${GROWS} table.F tr.zA { background: linear-gradient(var(--tidings-row-own, transparent) 0 0), linear-gradient(var(--tidings-row-under, transparent) 0 0), var(--tidings-card, #fff) !important; transition: none; }
+${L} .${GROWS} tr.zA[${NEAR}] { will-change: transform; }
+${L} .${GROWS} tr.zA:hover { --tidings-row-own: var(--tidings-row-hover); }
+${L} .${GROWS} tr.zA.btb { --tidings-row-own: var(--tidings-row-cursor); }
+${L} .${GROWS} tr.zA.x7 { --tidings-row-own: var(--tidings-row-picked); }
+${L} .${GROWS} tr.zA.x7.btb { --tidings-row-own: var(--tidings-row-both); }
+${L} .${GROWS} tr.zA:not(:hover):not(.btb):not(.x7) { border-radius: 0 !important; }
 ${L} tr.zA td.yX { position: relative; padding-left: 14px !important; }
 ${L} tr.zE td.yX::before {
   content: ""; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px;

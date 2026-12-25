@@ -18,24 +18,28 @@ const CARD = { left: 500, top: 64, right: 1200 };
 /**
  * Gmail's column with an email of `lines` lines of subject and chips as
  * wide as given; `icons`: where Gmail's own icons end; `own`: how far in
- * from the column's edge Gmail's reader itself starts the email.
+ * from the column's edge Gmail's reader itself starts the email; `coming`:
+ * how far right of its place it shows, with its buttons, while it comes in.
  */
-function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?: number; buttons?: boolean; own?: number } = {}) {
+function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?: number; buttons?: boolean; own?: number; coming?: number } = {}) {
   const doc = new Window().document as unknown as Document;
-  const { lines = 1, chips = [60], icons = [1130, 1168], scrolled = 0, buttons = true, own = 46 } = o;
+  const { lines = 1, chips = [60], icons = [1130, 1168], scrolled = 0, buttons = true, own = 46, coming = 0 } = o;
   const email = (n: number) => `<div class="ha"><h2 class="hP">Subject ${n}</h2>${chips.length ? `<div>${chips.map(() => '<div class="ahR"><span><i class="hN">Label</i></span></div>').join('')}</div>` : ''}</div>${icons.map(() => '<b aria-label="Icon"></b>').join('')}`;
   doc.body.innerHTML = `<div class="nH bkK"><div class="nH"><div class="aeH"><div class="G-atb"><div gh="mtb"><div class="G-tF"><div class="G-Ni"><div class="T-I" act="19"></div></div><div class="G-Ni acts"><div class="T-I" act="7"></div></div></div></div></div></div><div class="Tm"><div role="main">${email(1)}</div></div></div></div>`;
   const q = (s: string): HTMLElement => doc.querySelector<HTMLElement>(s)!;
   const px = (el: HTMLElement, name: string, or: number): number => parseFloat(el.style.getPropertyValue(name) || String(or));
   const state = { buttons, lines, own, told: null as (() => void) | null };
-  const rect = (left: number, top: number, width: number, height: number): DOMRect => ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
+  const boxOf = (left: number, top: number, width: number, height: number): DOMRect => ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
+  if (coming) q('.Tm').style.setProperty('translate', `${coming}px 0`);
   const proto = doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
   proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
     const bar = q('.aeH');
+    /** (All but the card itself shows with the glide in it.) */
+    const rect = (left: number, top: number, width: number, height: number): DOMRect => boxOf(left + coming, top, width, height);
     // The buttons: 300 wide, the last one's box ending 20 short of the toolbar's end.
     const right = CARD.right - px(bar, '--tidings-acts-right', 12);
     const top = CARD.top + px(bar, '--tidings-acts-top', 62);
-    if (this.matches('.nH.bkK > .nH')) return rect(CARD.left, CARD.top, CARD.right - CARD.left, 720);
+    if (this.matches('.nH.bkK > .nH')) return boxOf(CARD.left, CARD.top, CARD.right - CARD.left, 720);
     if (this === bar) return rect(right - 300, top, state.buttons ? 300 : 0, 20);
     if (this.matches('.acts')) return rect(right - 300, top, state.buttons ? 300 : 0, 20);
     if (this.matches('[act="7"]')) return rect(right - 40, top, state.buttons ? 20 : 0, 20);
@@ -199,6 +203,16 @@ describe('the places', () => {
     expect([p.acts()[0], p.chips()[0]]).toEqual([72, 72]);
     p.fit.update(false);
     expect(p.state.told).toBeNull();
+  });
+
+  it('an email that is still coming in, from a little to the right, is measured where it will stand', () => {
+    // (One page after the other: they are made of the same elements.)
+    const laid = (o: Parameters<typeof page>[0]): string[] => {
+      const p = page(o);
+      p.fit.update(true);
+      return p.left();
+    };
+    for (const o of [{}, { lines: 3 }, { chips: [300, 300] }, { icons: [] }, { own: 72 }, { icons: [1130, 1195] }]) expect(laid({ ...o, coming: 16 }), JSON.stringify(o)).toEqual(laid(o));
   });
 
   it('nothing is left on it once it does not stand beside our list, and nothing is put on it elsewhere', () => {

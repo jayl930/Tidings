@@ -115,12 +115,11 @@ export class Around {
    */
   render(mode: Mode, rail: boolean, dark: boolean, reading: { x: number; y: number } | null = null, empty = false): void {
     if (!this.panel || !this.header) return;
-    const ours = mode !== 'native' && mode !== 'boot';
-    const here = ours || empty;
+    const ours = empty || (mode !== 'native' && mode !== 'boot');
     // (A refresh the user asked for makes the order due again, not the reading.)
     this.read ||= !this.core.resorting || this.core.rows(INBOX).length > 0;
     const v = this.core.view;
-    this.panel.render({ bundles: this.core.bundles(), inbox: wholeInbox(this.core), on: here ? v.key : null, focused: here && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
+    this.panel.render({ bundles: this.core.bundles(), inbox: wholeInbox(this.core), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
     this.spinner?.render({ at: reading, dark });
   }

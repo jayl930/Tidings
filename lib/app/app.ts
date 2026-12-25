@@ -233,7 +233,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     }
     if (!stale) return;
     stale = false;
-    list.render();
+    list.render(stage.reshaped);
   };
   /** The list has to be drawn again, not only what is on show. */
   const redraw = (): void => {
@@ -249,9 +249,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // (While Gmail's page is not as the engine knows it nothing of ours is there, the panel neither.)
     if (s === 'native' && panelOf(doc)) {
       if (core.view.guest !== null) return 'guest';
+      if (stage.empty && !engine.moving) return core.view.zone === 'panel' ? 'panel' : 'empty';
       // (An email the tab was opened on was closed, and stays on show until Gmail's list is there.)
-      if (engine.moving) return 'changing';
-      return !stage.empty ? 'gmail' : core.view.zone === 'panel' ? 'panel' : 'empty';
+      return engine.moving ? 'changing' : 'gmail';
     }
     if (s !== 'read' && s !== 'read-split') return 'off';
     // Gmail's own keys are about the email in its reader: they get through only while that is the email being

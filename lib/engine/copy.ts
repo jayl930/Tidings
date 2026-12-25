@@ -138,6 +138,8 @@ export const ROW_HIGH = '--tidings-row-high';
 export const NEAR = 'data-tidings-near';
 /** On a row of our list that is gliding to its place (slides.ts): it shows somewhere else than it stands. */
 export const GLIDES = 'data-tidings-glides';
+/** On the frame of our list while its rows glide apart, having got higher (slides.ts): each has a colour of its own behind it. */
+export const GROWS = 'tidings-grows';
 /** How many rows beyond the ones in sight are drawn as well, above and below. */
 const AROUND = 3;
 

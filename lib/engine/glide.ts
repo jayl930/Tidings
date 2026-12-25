@@ -29,7 +29,7 @@ import { besidePanel, PANEL_ID } from './column';
 import { emailParts } from './reader';
 import { maySlide } from './slides';
 
-/** How the page glides over. */
+/** How the page glides over, and the rows of our list with it, which take another shape in the same step (lib/screen/list.ts). */
 export const FOLD = { ms: 200, delay: 0, curve: 'cubic-bezier(.2,0,0,1)' };
 /** The email comes in this much later, from this far right of its place, px. */
 export const EMAIL_DELAY = 60;

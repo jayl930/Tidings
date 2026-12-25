@@ -289,7 +289,7 @@ export function entryOf(mode: KeyMode, key: string, shift: boolean, off: readonl
 }
 
 /** Something of Gmail's own is in sight: a key with nothing of ours to do is about that. */
-const GMAILS: readonly KeyMode[] = ['reading', 'reading-split', 'gmail', 'guest', 'empty'];
+const GMAILS: readonly KeyMode[] = ['empty', 'reading', 'reading-split', 'gmail', 'guest'];
 /** Something of ours is open over the page: until it closes no key that types something is for what is behind it. */
 const OVER: readonly KeyMode[] = ['menu', 'sheet'];
 /** A key with nothing of ours to do stops here. Otherwise it goes on to Gmail. (d in the panel is about a bundle also when it is turned off.) */
