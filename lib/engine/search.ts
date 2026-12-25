@@ -61,6 +61,8 @@ export const searchHash = (words: string): string => 'search/' + encodeURICompon
 export class Searches {
   /** The frame of a list of our own, made after the first list a search found something for: an inbox with nothing in it has none to go by. */
   frame: Frame | null = null;
+  /** What Gmail said over the last one that found nothing, in the user's language. */
+  says: string | null = null;
   /** What the last search for its first page alone found (Home's), and what the pages of the other one did so far, and of which list. */
   private once = new Set<ThreadId>();
   private paged: { list: ListKey; ids: Set<ThreadId> } | null = null;
@@ -100,6 +102,8 @@ export class Searches {
     const nothing = !rows.length && [...view.querySelectorAll('td.TC')].some((td) => !!td.textContent?.trim());
     if (!nothing && (!rows.length || !count)) return;
     this.came = true;
+    // (Where Trash or Spam has some that match, the cell is about those.)
+    if (nothing) this.says = [...view.querySelectorAll('td.TC')].find((td) => !td.querySelector('.ahf'))?.textContent?.trim() || this.says;
     if (job.page === undefined) this.once = new Set(ids(rows));
     else {
       if (this.paged?.list !== job.list) this.paged = { list: job.list, ids: new Set() };

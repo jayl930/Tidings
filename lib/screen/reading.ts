@@ -6,7 +6,8 @@
  *
  * - A step beside our list is a motion: the cursor glides to its new row, the
  *   email that is up fades out, and the next one rises in once Gmail has it.
- *   At the first and the last row the email only gives a little.
+ *   At the first and the last row the email only gives a little. (Where Gmail
+ *   has more of the list than was read, the last one is no end: Core.onward.)
  * - Quick steps, a key held down or pressed again within 150ms, have none:
  *   the cursor moves with every press, and what is up stays as it is until
  *   the email the user stops on is there. Nor has an email that is up alone,
@@ -92,7 +93,10 @@ export class Reading {
     const run = again || now - this.last < QUICK_MS;
     this.last = now;
     const moves = !run && (this.at.beside() || this.left !== null) && maySlide(env.doc);
-    if (core.beyond(way) === null) return moves && !this.left ? this.motion.nudge(way) : undefined;
+    if (core.beyond(way) === null) {
+      if (way === 1 && core.onward()) return;
+      return moves && !this.left ? this.motion.nudge(way) : undefined;
+    }
     this.wait?.();
     this.wait = null;
     if (moves) this.leave(way, WAIT_MS.step);

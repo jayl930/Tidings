@@ -52,6 +52,8 @@ export class Core {
   private trail = new Trail();
   /** The email being read, as long as the user may only be passing by it (see `move`). */
   private by: ThreadId | null = null;
+  /** The user went on from the last email of "View all" that was read: so many emails on from `from` is where they want to be (see `onward`). */
+  private onto: { key: ViewKey; from: ThreadId; by: number } | null = null;
 
   /**
    * Both as they are at the moment of asking. `settings`: what the user set
@@ -202,6 +204,7 @@ export class Core {
     }
     this.trail.did();
     settle(this.view, before, rows);
+    this.arrive();
     // (The user has gone on from the email they were passing by: it is one like any other from here on.)
     if (this.by !== this.view.open) this.by = null;
     this.was = rows;
@@ -305,6 +308,7 @@ export class Core {
     this.change(() => {
       const rows = this.rows();
       const v = this.view;
+      if (this.onto && Math.abs(by) === 1) return void (this.onto.by += by);
       v.zone = 'list';
       if (!rows.length) return;
       v.cursor = rows[this.at(by)]!;
@@ -326,6 +330,43 @@ export class Core {
   beyond(by: number): ThreadId | null {
     const id = this.rows()[this.at(by)] ?? null;
     return id === this.view.cursor ? null : id;
+  }
+
+  /**
+   * On from the last row of "View all" while its email is being read, though
+   * Gmail has more than was read so far. It is asked for no page while an
+   * email is up, for it has one reader and one list and shows one of them. So
+   * the email closes, the page is read, and the email the user went on to
+   * opens as soon as it is known. Steps they take meanwhile count, and one
+   * back brings up the email they came from. Whatever else they do is what
+   * they want instead. False: there is nothing more, or this is another screen.
+   */
+  onward(): boolean {
+    const { key, cursor, open } = this.view;
+    if (allOf(key) === null || open === null || cursor === null || this.beyond(1) !== null || !this.all.want()) return false;
+    this.change(() => {
+      this.onto = { key, from: cursor, by: 1 };
+      this.view.open = null;
+    });
+    return true;
+  }
+
+  /** The user is on the way to an email that nobody has seen yet: no key that changes mail is about the row the cursor is on. */
+  get goesOnward(): boolean {
+    return this.onto !== null;
+  }
+
+  /** After every change: the email they went on to is there, or it is known that there is none. */
+  private arrive(): void {
+    const { onto, view: v } = this;
+    if (!onto) return;
+    const same = v.key === onto.key && v.cursor === onto.from && v.zone === 'list' && !v.picked.length && v.open === null && v.guest === null;
+    const there = same && onto.by > 0 && this.beyond(1) !== null;
+    if (same && !there && onto.by > 0 && this.all.more) return;
+    this.onto = null;
+    if (there) v.cursor = this.rows()[this.at(onto.by)]!;
+    // (Could Gmail not be asked, the list stays: the email would come up seconds after the key.)
+    if (same && !this.all.failed) v.open = v.cursor;
   }
 
   /** The user may only be passing by the email being read: Gmail is not to be asked for it yet. */

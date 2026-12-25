@@ -473,6 +473,8 @@ export class FakePage implements Truth {
   private others = new Map<string, HTMLElement>();
   /** A further page of a search shows the first one. (Not looked up on real Gmail: what it shows for a page after the last.) */
   pageless = false;
+  /** What it says over a search that finds nothing. (In another language something else.) */
+  noMatch = 'No messages matched your search. Try using search options such as sender, date, size and more.';
   /** The list of the search that is on show, or was last. */
   private found: HTMLElement | null = null;
   /** A search was made before in this tab: the next one is quicker. */
@@ -1209,7 +1211,7 @@ export class FakePage implements Truth {
     // Mail in Trash that matches is not found, and the list says that there is some (seen live, 2026-12-08).
     const binned = [...this.box.values()].some((f) => f.trash && !is(f) && is({ ...f, trash: false })) ? says('Some messages in Trash or Spam match your search. <span class="ahf">View messages</span>') : '';
     if (!rows.length) {
-      el.querySelector('.rows')!.innerHTML = says('No messages matched your search. Try using search options such as sender, date, size and more.') + binned;
+      el.querySelector('.rows')!.innerHTML = says(this.noMatch) + binned;
       return el;
     }
     el.querySelector('.rows')!.innerHTML = '<table class="F cf zt" role="grid"><tbody></tbody></table>' + binned;
@@ -1554,11 +1556,21 @@ export class FakePage implements Truth {
         there: () => this.list() === list(),
         readAll: () => void this.does({ type: 'read', on: true }, list().order.filter((id) => this.box.get(id)!.unread)),
         turn: () => this.turnSplit(),
+        automate: () => {
+          const v = list();
+          if (!v.ticked.size) return void this.outOfSight.push('Automate, with no row ticked');
+          this.automated.push(v.order.filter((id) => v.ticked.has(id)));
+          this.onAutomate(el.querySelector<HTMLElement>('[act="358"]')!);
+        },
         wrong: (what) => void this.outOfSight.push(what),
       },
       el,
     );
   }
+
+  /** The conversations Automate was pressed for, each time. What it opens is a scene's to say: nobody has looked it up. */
+  readonly automated: ThreadId[][] = [];
+  onAutomate: (button: HTMLElement) => void = () => {};
 
   /** The user turns the split layout on, or off: Gmail builds its list anew. */
   turnSplit(): void {

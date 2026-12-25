@@ -148,11 +148,30 @@ export class AllMail {
 
   // ---- what Gmail is asked ----
 
-  /** The user has come down to the row `i` of the list (from 0). True: the next page is asked for. */
+  /**
+   * The user has come down to the row `i` of the list (from 0). True: the
+   * next page is asked for. Not after a search that could not be made: this
+   * is called after every answer, and with the user in Gmail's search box
+   * each search is refused in the same moment. Asked again right away, that
+   * went on for ever and the page stood still. (It is made again after a
+   * while: lib/screen/further.ts.)
+   */
   down(i: number): boolean {
-    if (this.key === null || !this.total || this.end || this.due || this.asked) return false;
+    if (this.key === null || !this.total || this.end || this.due || this.asked || this.failed) return false;
     if (i < this.reach(this.rows(this.key)) - AHEAD) return false;
     this.due = 'on';
+    return true;
+  }
+
+  /** There is more of it than was read, as far as is known. (After a search that could not be made: once it is asked for again.) */
+  get more(): boolean {
+    return this.key !== null && !this.end && (!this.failed || this.due !== null);
+  }
+
+  /** What comes below the last row is wanted now, however the last search went. False: nothing does. */
+  want(): boolean {
+    if (this.key === null || this.end) return false;
+    if (!this.asked) this.due ??= this.total ? 'on' : 'anew';
     return true;
   }
 

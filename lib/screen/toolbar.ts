@@ -8,10 +8,12 @@
  * - Nothing ticked: the box with its arrow, Refresh, More.
  * - Rows ticked: the box, Archive, Report spam, Delete, Mark as read or as
  *   unread (as unread where all of them are read, as Gmail does it), Snooze,
- *   Add to Tasks, Move to, Labels, More.
+ *   Add to Tasks, Move to, Labels, whatever else Gmail has for them in this
+ *   account (Automate), More.
  * - An email is read beside the list with nothing ticked: the box and
  *   Refresh alone. What else Gmail has then is about that email, and stands
- *   over it (as in the structure in use).
+ *   over it (as in the structure in use). Over the whole inbox the count and
+ *   the button for the split layout stay, as there.
  * The toolbar is drawn from the core in the same step as the rows: a button
  * never comes a frame after the tick it is there for.
  *
@@ -20,8 +22,9 @@
  * unread Shift+I and Shift+U, Labels l, Refresh r in the panel. The box
  * ticks all rows, or takes off what is ticked, and its menu ticks those of
  * one kind. More, with nothing ticked, marks all of the list as read.
- * Report spam, Snooze, Add to Tasks, Move to and what is in More for ticked
- * rows are Gmail's own doing (lib/engine/act/gmails.ts).
+ * Report spam, Snooze, Add to Tasks, Move to, what we know nothing of and
+ * what is in More for ticked rows are Gmail's own doing
+ * (lib/engine/act/gmails.ts).
  *
  * The keys: a press with the mouse leaves the focus where it is. Tab comes
  * to the buttons as it does to Gmail's own. Enter and the space bar press
@@ -135,14 +138,17 @@ export class Toolbar {
     bar.after(this.does.gmails());
     const rows = this.rows();
     const ticked = this.ticked();
+    const beside = mode === 'read-split';
+    const inbox = core.view.key === 'inbox';
     // (Of all mail of a label Gmail says how many there are, with the first page of them.)
     const all = core.allCount();
     const look: BarLook = {
-      parts: this.parts(ticked, mode === 'read-split'),
+      parts: this.parts(ticked, beside, inbox),
       ticks: !ticked.length ? 'none' : ticked.length === rows.length ? 'all' : 'some',
       count: core.view.key === HOME || (allOf(core.view.key) !== null && !all) ? null : rows.length,
       of: all ? ('of' in all ? all.of : all.says) : undefined,
       busy,
+      quiet: beside && !inbox,
     };
     bar.draw(look);
     // (What it hung on may be gone: our list is not on show any more, or the rows were ticked by a key.)
@@ -150,10 +156,10 @@ export class Toolbar {
     if (this.at && !(there && this.stands(this.at))) this.close();
   }
 
-  private parts(ticked: readonly ThreadId[], reading: boolean): Set<BarPart> {
-    if (!ticked.length) return new Set<BarPart>(reading ? ['select', 'refresh'] : ['select', 'refresh', 'more', 'aside']);
+  private parts(ticked: readonly ThreadId[], reading: boolean, inbox: boolean): Set<BarPart> {
+    if (!ticked.length) return new Set<BarPart>(reading ? ['select', 'refresh', ...(inbox ? (['aside'] as const) : [])] : ['select', 'refresh', 'more', 'aside']);
     const read = ticked.every((id) => !this.core.facts(id)?.unread);
-    return new Set<BarPart>(['select', 'archive', 'trash', read ? 'unread' : 'read', 'labels', 'aside', ...(Object.keys(GMAILS) as BarPart[])]);
+    return new Set<BarPart>(['select', 'archive', 'trash', read ? 'unread' : 'read', 'labels', 'other', 'aside', ...(Object.keys(GMAILS) as BarPart[])]);
   }
 
   /** Where the middle of the icon of Refresh stands in the band, px. None: it is not there. */
@@ -169,7 +175,7 @@ export class Toolbar {
   // ---- what a press does ----
 
   /** `keyed`: by the keyboard. */
-  private press({ part, at, box }: BarHit, keyed = false): void {
+  private press({ part, at, box, act: number }: BarHit, keyed = false): void {
     // (On the button a menu hangs on, ours or Gmail's, a press closes it.)
     const again = this.at === at || (this.shut === at && !keyed);
     this.shut = null;
@@ -195,7 +201,7 @@ export class Toolbar {
       case 'more':
         if (!ids.length) return this.drop('more', at, keyed);
     }
-    const act = GMAILS[part];
+    const act = number ? (`other:${number}` as const) : GMAILS[part];
     if (!act || !ids.length || this.does.unseen()) return;
     this.does.own().run(act, ids, at);
     this.asked = at;

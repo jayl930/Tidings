@@ -40,7 +40,7 @@
  *   stands is not about it.
  */
 import type { Core } from '../core/core';
-import { allOf, HOME, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
+import { allOf, HOME, INBOX, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
 import { CardLayer } from '../engine/cards';
 import { CursorGlide } from '../engine/cursorGlide';
@@ -52,6 +52,7 @@ import { longIs, sameCards, spotsOf, type Cards } from '../engine/places';
 import { maySlide, Slides, type Moving } from '../engine/slides';
 import { inSight, reckon, Turns, type Going } from './clear';
 import { leftOrBack, Motion, shown } from './motion';
+import { NoRows, SAYS } from '../engine/noRows';
 import type { Stood } from './stage';
 
 /** Where Gmail's own rows come from: the engine. */
@@ -60,6 +61,8 @@ export interface RowSource {
   row(id: ThreadId): HTMLElement | undefined;
   /** Another number whenever that row was drawn anew or says something else. */
   rev(id: ThreadId): number;
+  /** What Gmail says over a search that found nothing. Null: it has not said it yet. */
+  nothing(): string | null;
 }
 
 /** The attribute that names the conversation of a row of ours. */
@@ -94,6 +97,9 @@ export class List {
   /** The rows that are leaving: ours no more, on the page for as long as they show. `card`: the one the row leaves. */
   private leaving = new Map<ThreadId, { el: HTMLElement; card?: string }>();
   private turns: Turns;
+  private noRows = new NoRows();
+  /** The inbox was read once: a bundle with no rows has no mail. */
+  private known = false;
   /** Everything that moved in our list has come to rest. */
   onRest: (() => void) | null = null;
   /** The keys are taking the cursor to another row right now (see `step`), and it is shown gliding there. */
@@ -111,7 +117,9 @@ export class List {
       this.slide();
       // The rows that glided out of sight are left undrawn again.
       if (this.frame && this.motion.idle) drawNear(this.frame);
-      if (this.motion.idle) this.onRest?.();
+      if (!this.motion.idle) return;
+      this.say();
+      this.onRest?.();
     });
   }
 
@@ -355,6 +363,15 @@ export class List {
     this.slide();
     // Other rows may stand in sight now than before: they are drawn in this step, not a frame late.
     drawNear(frame);
+    this.say();
+  }
+
+  /** A bundle with no mail says so, once its last row has left. (Home has its cards, and an empty inbox Gmail's own page.) */
+  private say(): void {
+    const { key, body, core } = this;
+    this.known ||= !core.resorting;
+    const none = this.known && key !== null && key !== HOME && key !== INBOX && !this.ids.length && !this.leaving.size;
+    if (body) this.noRows.show(body, none ? (this.source.nothing() ?? SAYS) : null);
   }
 
   /** The last of these rows was in our list before, left it, and is back. */
@@ -395,6 +412,7 @@ export class List {
 
   /** Our rows are taken off the page. */
   stop(): void {
+    this.noRows.stop();
     this.unhook?.();
     this.unhook = null;
     this.still();

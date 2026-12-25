@@ -11,7 +11,6 @@ const ICONS = {
   asl: 'M8 3h8l5 5v8l-5 5H8l-5-5V8z',
   ar9: 'M5 6h14v2H5zM7 10h10v10H7z',
   'fake-read': 'M3 10l9-6 9 6v10H3z',
-  'fake-unread': 'M3 6h12v12H3zM17 3h5v5h-5z',
   'fake-snooze': 'M12 3l8 9-8 9-8-9z',
   'fake-tasks': 'M4 4h7v7H4zM13 13h7v7h-7z',
   ase: 'M3 6h8l2 3h8v10H3zM10 12h6v3h-6z',
@@ -45,8 +44,9 @@ div.aqK div.T-Pm > div.G-asx { background: ${svg('M7 10l5 5 5-5z', c.ink)} cente
 div.T-Jo-auh { box-sizing: border-box; width: 16px; height: 16px; position: relative; top: 2px; left: 2px; border: 2px solid ${c.ink}; opacity: 0.7; }
 span.T-Jo-JW div.T-Jo-auh { opacity: 1; }
 span.T-Jo-Jp div.T-Jo-auh { background: ${c.ink}; }
-span.fake-some div.T-Jo-auh { background: linear-gradient(${c.ink}, ${c.ink}) center / 8px 2px no-repeat; }
+span.T-Jo-ayH div.T-Jo-auh { background: linear-gradient(${c.ink}, ${c.ink}) center / 8px 2px no-repeat; }
 ${Object.entries(ICONS).map(([cls, d]) => `div.${cls}.T-I-J3 { background: ${svg(d, c.ink)} center / 20px no-repeat; }`).join('\n')}
+svg.aoH { display: block; width: 20px; height: 20px; fill: ${c.ink}; }
 div.amH { padding: 0 4px; white-space: nowrap; }
 div.J-M.jQjAxd { width: 200px; background: ${c.card}; color: ${c.words}; font: 400 14px/28px sans-serif; }
 div.J-M.jQjAxd div.J-N { height: 28px; padding: 0 16px; cursor: pointer; white-space: nowrap; overflow: hidden; }
