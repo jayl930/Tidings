@@ -290,3 +290,33 @@ describe('l, letters, Enter, Esc', () => {
     expect(ignored).toBeLessThan(3);
   }, 60_000);
 });
+
+describe('a label Gmail does not take', () => {
+  it.each([false, true])('is on in the picker, opened again on that mail, for as long as it is tried, and off from the moment the user is told that nothing came of it (on the email being read: %s)', (reading) => {
+    for (const nothing of ['its Labels button', 'the label in its menu']) {
+      const u = user(MAIL());
+      u.keys(50, 'j', 'j', ...(reading ? ['Enter'] : []));
+      u.pass(3_000);
+      if (nothing === 'its Labels button') u.doc.addEventListener('mousedown', (e) => void ((e.target as Element).closest('.mw') && e.stopImmediatePropagation()), true);
+      else u.w.gmail.quirks.dropped = 1;
+      u.keys(20, 'l', 'b', 'e', 'Enter', 'Escape', 'l');
+      const beta = () => u.picker()!.shadowRoot!.querySelector('[data-label="Beta"]')!.getAttribute('aria-checked');
+      const said: string[] = [];
+      for (let ms = 0; ms < 14_000; ms += 20) {
+        u.pass(20);
+        const now = `${beta()}, told: ${u.told().length}`;
+        if (said.at(-1) !== now) said.push(now);
+      }
+      expect([nothing, said, u.told()]).toEqual([nothing, ['true, told: 0', 'false, told: 1'], ["Couldn't add the label Beta to the conversation."]]);
+      u.keys(20, 'Escape');
+      u.pass(500);
+      u.keys(20, 'l');
+      u.pass(300);
+      expect([nothing, beta(), u.w.app.core.facts(t(3))!.labels, u.w.gmail.opened]).toEqual([nothing, 'false', [], reading ? t(3) : null]);
+      u.keys(20, 'Escape', 'Escape');
+      u.rest();
+      expect([nothing, u.box()]).toEqual([nothing, '5 Alpha, 4 Beta, 3, 2, 1 Alpha']);
+      u.clean();
+    }
+  }, 30_000);
+});

@@ -363,6 +363,28 @@ export class Commands {
   }
 
   /**
+   * The labels Gmail could not be told of, or did not answer, for just this
+   * conversation. While it is the email being read its own head says what
+   * came of them: the inbox is not needed for that.
+   */
+  labelsOwed(id: ThreadId): Command[] {
+    return this.open().filter((c) => c.state === 'checking' && c.op.type === 'label' && this.unmade(c).every((x) => x === id));
+  }
+
+  /** The email being read was looked at right there, and these still have no proof: over where nothing is left to change, else once more, or given up. */
+  relabel(id: ThreadId): void {
+    for (const c of this.labelsOwed(id)) {
+      if (!c.told && !this.targets(c).length) this.skip(c);
+      else this.retry(c);
+    }
+  }
+
+  /** There is one Gmail could not be told of: the inbox has to be read before it can go. */
+  stuck(): boolean {
+    return this.open().some((c) => c.state === 'checking' && !c.told);
+  }
+
+  /**
    * These conversations were looked at themselves, and a command still has
    * no proof: once more, or given up. `whole`: all of the inbox was read
    * just now. Then the same goes for a command no look at a conversation

@@ -198,6 +198,22 @@ describe('a look at one conversation by its id', () => {
     expect(s.isHome()).toBe(true);
   });
 
+  it('the email being read is looked at right where it is up: Gmail goes nowhere, and its head says which labels it has, whatever its row said', () => {
+    const s = scene();
+    s.engine.open(t(6));
+    s.sched.advance(3000);
+    s.more();
+    // Somebody else puts a label on it and takes one off: its row in the list Gmail keeps does not tell.
+    s.gmail.box.set(t(6), { ...s.gmail.box.get(t(6))!, labels: ['C/x'] });
+    s.gmail.doc.querySelector('.ha .J-J5-Ji')!.innerHTML = '<div class="wYeeg"><div><div class="hN" data-name="Inbox">Inbox</div></div></div><div class="wYeeg"><div><div class="hN" data-name="C/x">x</div></div></div>';
+    const at = [s.gmail.address, s.gmail.history.length];
+    s.look(6);
+    s.sched.advance(1);
+    expect([s.more(), s.row()!.labels, s.row()!.inbox, s.row()!.trash]).toEqual([['answer of 6'], ['C/x'], true, false]);
+    s.sched.advance(5000);
+    expect([s.engine.showing(), s.gmail.address, s.gmail.history.length, s.calm()]).toEqual([t(6), ...at, []]);
+  });
+
   it('goes out from the first page only: from a further one Gmail is brought there first', () => {
     const s = scene({ page: 3 });
     s.gmail.tab.go('inbox/p2', true, false);

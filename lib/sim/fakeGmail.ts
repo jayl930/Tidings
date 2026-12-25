@@ -327,6 +327,8 @@ export class FakeGmail implements Port, Truth {
     const ids = list.slice(BY_ID.length).split(',');
     if (ids.length > 1) throw new Error('several conversations were to be looked at at once');
     const nothing = (): void => this.emit({ type: 'rows', list, stamp, rows: [], complete: false, asked: true });
+    // (The one that is up is looked at right there, and Gmail goes nowhere for it.)
+    if (this.opened === ids[0]) return this.reading(this.between(0, 60), () => this.emit({ type: 'rows', list, stamp, rows: this.query(list), complete: false, asked: true }), nothing);
     const whole = (): void => {
       if (this.opened !== null) this.leave(false);
       if (this.missed !== list && this.chance(this.habits.refused)) {

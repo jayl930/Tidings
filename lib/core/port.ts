@@ -79,7 +79,8 @@ export interface Port {
    * conversation asked for by its id (byId, one at a time) is opened behind
    * our list: its row says where it is (`inbox` and `trash` are both set)
    * and which labels it has, and nothing else that is to be gone by. No
-   * row: it could not be looked at.
+   * row: it could not be looked at. The one that is up as the email being
+   * read is looked at right there: nothing is loaded for it.
    * A search (searchOf) is made behind our list, and Gmail is back on the
    * inbox after it (1.5s in all). Its first page is read: each row says how
    * its conversation is, also whether it is in the inbox. `complete`: these
