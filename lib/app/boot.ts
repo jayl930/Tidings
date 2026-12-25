@@ -90,7 +90,7 @@ function standAsLast(door: Door, look: FirstLook, notes: Notes): boolean {
     dark,
     home: { total: sum('total'), unread: sum('unread') },
     // (Where the inbox is not what Gmail loads it takes longer than a moment until it is known what the bundles are.)
-    grey: on && look.bundles,
+    grey: first === 'native' ? null : look.bundles,
     cards: on === 'home' && look.cards && home ? home.map((c) => ({ name: c.name, rows: c.total })) : null,
     narrow: first === 'list-split',
   });

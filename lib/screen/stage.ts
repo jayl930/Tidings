@@ -302,6 +302,11 @@ export class Stage {
     return this.between || !this.look.hidePane() ? 'list-split' : 'list';
   }
 
+  /** Our list has its rows, and is held back for the email the tab was opened on. */
+  get waiting(): boolean {
+    return this.early && this.between && this.core.rows(INBOX).length > 0;
+  }
+
   /** Our list could be there, and the email is not: it is waited for, for a moment. */
   private waits(): boolean {
     this.wait ??= {
