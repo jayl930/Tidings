@@ -167,6 +167,9 @@ describe('what every widget is made with', () => {
   it("tells Gmail's plain grey chip from a label's own colour", () => {
     expect(plainChip('rgb(231, 231, 231)')).toBe(true);
     expect(plainChip('rgba(240, 240, 240, 1)')).toBe(true);
+    // (As it is written on the chip itself.)
+    for (const grey of ['#ddd', '#e1e3e1', '#E7E7E7']) expect(plainChip(grey), grey).toBe(true);
+    for (const own of ['#fcdec8', '#fce', '#787878', '#eeeeee80']) expect(plainChip(own), own).toBe(false);
     // A pastel, a dark grey, no colour at all.
     expect(plainChip('rgb(252, 222, 200)')).toBe(false);
     expect(plainChip('rgb(120, 120, 120)')).toBe(false);
