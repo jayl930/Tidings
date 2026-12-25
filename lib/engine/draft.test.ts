@@ -298,18 +298,23 @@ describe('a box with nothing written in it', () => {
     expect(may()).toBe('yes');
   });
 
-  it('is left alone for an Undo, and for a change the notice about it is waited for', () => {
-    ask();
+  it.each([
+    ["with the email that is forwarded in it, for a change Gmail's notice about it is waited for", '<br><div class="gmail_quote">Forwarded message</div>', SAID_MS],
+    ['with nothing in it, there is none', '<br>', 0],
+  ])('is left alone for an Undo. Discarded %s', (_what, text, ms) => {
+    ask('f');
     later(120);
-    draw();
+    draw(text);
     draft.tend(view());
     const heard = armed();
     expect([draft.may(view(), 'undo'), heard]).toEqual(['yes', []]);
     expect([draft.may(view(), 'change'), heard.length]).toEqual(['soon', 3]);
     box()!.remove();
-    later(SAID_MS - 1);
-    expect(draft.may(view(), 'change')).toBe('soon');
-    later(1);
+    if (ms) {
+      later(ms - 1);
+      expect(draft.may(view(), 'change')).toBe('soon');
+      later(1);
+    }
     expect(draft.may(view(), 'change')).toBe('yes');
   });
 

@@ -30,7 +30,7 @@
  *   the old one.
  * - An email that is opened becomes read by itself, at once or seconds
  *   later; its row in the kept list only shows that 0.3-0.5s after the
- *   list is back.
+ *   list is back (52-65ms after an email opened by its id, 2026-12-25).
  * And, seen on 2026-12-24:
  * - The page is a row: Gmail's menu, two empty elements, the one column
  *   with everything else, the side panel.
@@ -92,8 +92,22 @@
  *   the way, there and back.
  * - That reader has "Move to Inbox", which the one under '#inbox/<id>'
  *   has not. Its notice, with an Undo, comes 28-62ms after the press. The
- *   chip does not follow. Gmail then leaves for '#all' by itself, 0.06-1.8s
- *   after the press, and 0.17s after "Mark as unread".
+ *   chip does not follow.
+ * - Gmail then always leaves for '#all' by itself (2026-12-25): 107-132ms
+ *   after the press where its list of all mail was on show before in this
+ *   tab, else not before 2.3-2.5s after the email came up. (Archive and
+ *   Delete are taken to be the same.) After "Mark as unread" it is 71-89ms.
+ * - Told to go somewhere else in the same step as such a press, or in the
+ *   next, Gmail mostly leaves for '#all' all the same (3 of 4). Told so 50ms
+ *   after it or later it does as it is told, and stays there: also where that
+ *   is the same email, which is a new view then. (Between those two nothing
+ *   was measured: here it can be lost up to HOLD_MS.)
+ * - Mail that was unread is read from the moment it came up there, also where
+ *   it is left in that very step (18 of 18). But "Mark as unread" does nothing
+ *   in the step in which it comes up: Gmail stays, and the mail ends up read
+ *   (6 of 6). 40ms later it works (9 of 9), and for mail that was read before
+ *   it does at once (12 of 12). Here the time in between is left to chance,
+ *   and an email of the inbox is taken to be the same.
  * - Back at '#inbox' the kept list has the row at its old place, without a
  *   Refresh.
  * - Taken back with Undo while an email was up, a conversation once was
@@ -220,18 +234,16 @@ export interface Quirks extends MenuHabits {
   oddSearch: number;
   /** The count over a search says "many" where it finds more than one page. */
   many: number;
-  /**
-   * An email that was changed behind the inbox, and was left again before Gmail went on by itself, is left by Gmail then
-   * all the same when it is up anew, opened from the inbox. (Whether the real thing ever does was not looked up.)
-   */
-  leavesAnew: number;
 }
 
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, leavesAnew: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, leavesAnew: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
+
+/** So soon after a press that makes Gmail leave an email for its list of all mail, being told to go somewhere else may be lost on it. */
+export const HOLD_MS = 50;
 
 /** A list as the page holds it: one page of the inbox. */
 interface ListView {
@@ -425,11 +437,11 @@ export class FakePage implements Truth {
   private signs = new Set<number>();
   /** Gmail was told to archive the email in its reader, to delete it or to mark it unread, and is about to leave it by itself. */
   get leaving(): boolean {
-    return this.parts || (this.shown === 'reader' && this.reader === this.departing);
+    return this.parts || (this.shown === 'reader' && !!this.departing && this.reader === this.departing.from);
   }
   private parts = false;
-  /** The view of an email up under '#all/<id>' that Gmail is about to leave so. */
-  private departing: HTMLElement | null = null;
+  /** The view of an email up under '#all/<id>' that Gmail is about to leave so, and since when. `held`: it was told to go somewhere else meanwhile, and that is lost on it. */
+  private departing: { from: HTMLElement | null; since: number; held: boolean } | null = null;
   /** How many notices there were so far. (One may be gone again within the moment it came in.) */
   noticesShown = 0;
   /** Each notice gets a number: one that another took the place of does nothing more. */
@@ -480,8 +492,8 @@ export class FakePage implements Truth {
   private outsideAt = new Map<ThreadId, number>();
   /** Back in the inbox, and missing from the kept list all the same (`keptOut`). */
   private out = new Set<ThreadId>();
-  /** Gmail is to mark the conversation in its reader as read: the number of that. Another number: not any more. */
-  private marks = 0;
+  /** The email in the reader: when it came up, how long after that "Mark as unread" does nothing (it was unread), and whether Gmail is still to mark it as read. */
+  private came = { at: 0, deaf: 0, marks: true };
   /** Conversations Gmail has as read only because they were opened behind the inbox: whoever did that has to see to it. */
   private quietly = new Set<ThreadId>();
 
@@ -897,6 +909,10 @@ export class FakePage implements Truth {
 
   /** The tab is at another address or another step: whoever follows the address hears of it, and Gmail goes there. */
   private moved(): void {
+    // Told to go somewhere else while it is about to leave an email by itself: that holds, unless it came too soon.
+    const { departing } = this;
+    if (departing && this.sched.now - departing.since < HOLD_MS && this.chance(0.75)) departing.held = true;
+    else this.departing = null;
     for (const fn of this.hashers) this.sched.after(0, () => this.hashers.has(fn) && fn());
     this.route(false);
   }
@@ -905,6 +921,9 @@ export class FakePage implements Truth {
   private route(first: boolean): void {
     const me = ++this.nav;
     const when = (ms: number, fn: () => void) => this.sched.after(ms, () => me === this.nav && fn());
+    // Something is written under the email that is not saved: the address is another one, and nothing else is. Gmail
+    // does not go there later either, once it is saved.
+    if (this.shown === 'reader' && this.replies.holds()) return;
     const h = cleanHash(this.address);
     const words = searchWords(h);
     const { far } = this;
@@ -931,7 +950,7 @@ export class FakePage implements Truth {
       return when(from === 'reader' ? this.between(110, 390) : this.between(30, 200), () => {
         this.show('home');
         if (far) this.toRow();
-        if (from === 'reader') this.sched.after(this.between(300, 500), () => this.local());
+        if (from === 'reader') this.sched.after(far ? this.between(52, 66) : this.between(300, 500), () => this.local());
         // Archived by their ticks just before the list was left, the rows may stand there as before.
         for (const id of this.mayStay) {
           if (!this.actedHome.has(id) || this.box.get(id)?.inbox || !this.chance(this.quirks.staysPut)) continue;
@@ -1006,7 +1025,11 @@ export class FakePage implements Truth {
       if (!late || me !== this.nav - 1 || cleanHash(this.address) !== 'inbox' || this.shown !== 'home') return;
       // Overtaken, and on show for a moment all the same.
       this.show('other', h);
-      this.sched.after(this.between(20, 100), () => me === this.nav - 1 && this.show('home'));
+      this.sched.after(this.between(20, 100), () => {
+        if (me !== this.nav - 1) return;
+        this.show('home');
+        this.settleRows();
+      });
     });
   }
 
@@ -1248,11 +1271,12 @@ export class FakePage implements Truth {
         if (this.opened === id && cleanHash(this.address) === 'inbox/' + legacyOf(id)) this.go('inbox/' + gmailLongId(id), true, false);
       });
     }
-    // Gmail marks an email read by itself: at once, after a few seconds, or never. One it was sent to by its id, behind our list: in a moment.
-    const me = ++this.marks;
-    const known = behind && this.knownUnread(id);
-    if (this.chance(this.quirks.staysUnread) && !behind) return void (f.unread && this.unshown(id));
-    this.sched.after(behind ? this.between(0, this.chance(0.7) ? 10 : 40) : this.between(0, 3200), () => (behind && this.opened !== id ? this.markVisited(id, me, known) : this.markRead(id)));
+    // (By the number of the step: what else is left to chance stays as it was.)
+    const came = (this.came = { at: this.sched.now, deaf: f.unread ? 4 + ((this.nav * 13) % 37) : 0, marks: true });
+    // Gmail marks an email read by itself: at once, after a few seconds, or never. One it was sent to by its id, behind our list: always, and in that very step.
+    if (behind) return this.markVisited(id, this.knownUnread(id));
+    if (this.chance(this.quirks.staysUnread)) return void (f.unread && this.unshown(id));
+    this.sched.after(this.between(0, 3200), () => came.marks && this.markRead(id));
   }
 
   /** This conversation was opened behind the inbox, and stays on show, for the user has asked for it by now: from here on it is the one being read. */
@@ -1276,10 +1300,9 @@ export class FakePage implements Truth {
   }
 
   /** The conversation opened behind the inbox is read from now on, for all Gmail knows. `known`: it was known to be unread. */
-  private markVisited(id: ThreadId, me: number, known: boolean): void {
+  private markVisited(id: ThreadId, known: boolean): void {
     const f = this.box.get(id);
     if (!f?.unread) return;
-    if (this.visited !== id || me !== this.marks) return this.unshown(id);
     this.box.set(id, { ...f, unread: false });
     this.selfChanged.add(id);
     if (known) this.quietly.add(id);
@@ -1813,7 +1836,10 @@ export class FakePage implements Truth {
         if (act === '19') return behind ? this.go('all', true, false) : this.back();
         const to: Op = { type: 'inbox', from: this.box.get(id)?.trash ? 'trash' : 'archive' };
         const op: Op | null = act === '7' ? { type: 'archive' } : act === '10' ? { type: 'trash' } : act === '2' ? { type: 'read', on: false } : act === '8' ? to : null;
+        // (Not yet, for mail that was unread as it came up a moment ago: nothing comes of the press, and Gmail marks it as read.)
+        if (act === '2' && this.sched.now - this.came.at < this.came.deaf) return void this.ignored.push({ op: op!, ids: [id] });
         if (!op || !this.does(op, [id], false, behind ? [28, 63] : undefined)) return;
+        if (act === '2') this.came.marks = false;
         if (behind) return this.departs(id, op);
         // Gmail leaves the email it has just archived, deleted or marked unread, for its list: whichever email its
         // reader has up by then.
@@ -1856,7 +1882,8 @@ export class FakePage implements Truth {
 
   /** Gmail takes these conversations out of the inbox for something no command of ours stands for, or moves them to another of its tabs. Whatever pressed the button: the user wanted it. */
   private lone(words: string, ids: readonly ThreadId[], op: Op = { type: 'archive' }): void {
-    const up = this.shown === 'reader' ? this.opened : null;
+    // (Also one that is up behind our list: nothing is ticked for it.)
+    const up = this.shown === 'reader' ? (this.visited ?? this.opened) : null;
     this.byUser(() => {
       const takes = this.does(op, ids, up === null, undefined, words) && op.type !== 'label';
       if (takes && up !== null && ids.includes(up)) this.partsWith(up);
@@ -1872,16 +1899,19 @@ export class FakePage implements Truth {
   /**
    * Told to change the conversation it has up behind the inbox, Gmail
    * leaves it by itself for '#all', and not for the inbox. It writes that
-   * over the step it is on, or adds one of its own.
+   * over the step it is on, or adds one of its own. Told to go somewhere
+   * else before that, it does not, unless that came too soon (`moved`): then
+   * it goes to '#all' whatever it has on show by then.
    */
   private departs(id: ThreadId, op: Op): void {
-    if (op.type === 'read') this.marks++;
     const cmd = this.cmd;
-    const from = (this.departing = this.reader);
-    this.sched.after(op.type === 'read' ? this.between(150, 190) : this.between(63, 1819), () => {
-      if ((this.visited ?? this.opened) !== id) return;
-      // (It is that view it leaves: told to come back before it went, Gmail never went (live, lib/engine/act/byId.ts).)
-      if (this.reader !== from && !this.chance(this.quirks.leavesAnew)) return;
+    const me = (this.departing = { from: this.reader, since: this.sched.now, held: false });
+    // (Its list of all mail takes a while the first time, and is waited for with the email on show.)
+    const first = this.others.has('all') ? 0 : this.came.at + this.between(2300, 2500) - this.sched.now;
+    this.sched.after(op.type === 'read' ? this.between(71, 90) : Math.max(first, this.between(107, 133)), () => {
+      if (this.departing !== me) return;
+      this.departing = null;
+      if (!me.held && (this.visited ?? this.opened) !== id) return;
       this.signs.add(cmd);
       this.go('all', this.chance(0.7), false);
     });

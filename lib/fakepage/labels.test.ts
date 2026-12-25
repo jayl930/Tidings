@@ -209,7 +209,7 @@ describe("Gmail's label menu on the page made for tests", () => {
     expect(says()).toBe('false');
   });
 
-  it('closed for the first time it comes back by itself 65 to 100ms later, always: its button says "closed", nothing takes it away, nothing in it does anything, and its button opens it as ever', () => {
+  it('closed for the first time it comes back by itself 65 to 100ms later, always: its button says "closed", nothing takes it away, nothing in it does anything, and its button opens it with what it says drawn within the press', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const g = gmail([mail(t(2), ['A']), mail(t(1))], seed);
       const says = () => g.button().getAttribute('aria-expanded');
@@ -232,8 +232,6 @@ describe("Gmail's label menu on the page made for tests", () => {
       g.sched.advance(3_000);
       expect([g.says(), says(), g.labels(2, 1), g.menu()!.contains(row)]).toEqual(['A true', 'false', 'A | ', true]);
       g.press(g.button());
-      expect([g.says(), says()]).toEqual(['A true', 'true']);
-      g.sched.advance(36);
       expect([g.says(), says(), g.menu()!.contains(row)]).toEqual(['A false', 'true', false]);
       // That was once in the life of the page.
       g.menu()!.querySelector('input')!.focus();

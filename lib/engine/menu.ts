@@ -38,13 +38,18 @@
  *   was open and not to be seen, the next press closed it, and a label came
  *   1.8s late, with the third.
  *
- * What a menu says that stood there already as its button was pressed may
- * for a moment still be how the mail before stands. A press on a label turns
- * it over, so such a menu is not worked with until Gmail has drawn it anew:
- * its rows are others, or one of them says something else. Without that sign
- * it is taken after DRAWN_MS if it was for the same mail before. If it was
- * for other mail it is closed and opened once more: closed, it is off the
- * page, and what comes up then was drawn for that press.
+ * What a menu says that stood there already as its button was pressed is how
+ * the mail before stands. A press on a label turns it over, so it has to be
+ * known that the menu was drawn for the mail at hand:
+ * - Its rows are others, or one of them says something else: it was.
+ * - It is the one this button opened before, and the button says "open" since
+ *   the press: it was, within the press (live round 13: its ticks are right
+ *   as soon as the mouse has gone down). Mail that stands just as the mail
+ *   before did is no reason to open it twice.
+ * - Where the button says nothing, or the menu was only on its way back as it
+ *   was pressed: after DRAWN_MS, if it was for the same mail before. If it was
+ *   for other mail it is closed and opened once more: closed, it is off the
+ *   page, and what comes up then was drawn for that press.
  *
  * What became of a press is read off the button:
  * - It says "closed" still, a few frames later: Gmail did not take it. It is
@@ -85,10 +90,9 @@ export const LATE_MS = 2_000;
 /** The button goes on saying "closed" after a press: it is pressed again this long after it, twice, and from then on each time twice as long after the one before. */
 export const LOST_MS = 50;
 /**
- * A menu that stood there already as its button was pressed: for this long it
- * may still say how things stood before, with nothing to show that it was
- * drawn anew. (Not measured yet. In plain Gmail such a menu was open 11 to
- * 14ms after the press, any other 12 to 36ms after it.)
+ * A menu that is not known to have been drawn for the press: for this long it
+ * may still say how things stood before. (In plain Gmail any menu was open 11
+ * to 36ms after the press.)
  */
 export const DRAWN_MS = 60;
 /** The same where the menu that stands there is not known to be this button's: the right one may yet come. */
@@ -124,6 +128,8 @@ interface Pressed {
   tries: number;
   /** The label menus on the page then: what one said that stood there, or may come back by itself. Null: it was closed. */
   before: ReadonlyMap<HTMLElement, Says | null>;
+  /** Those of them that stood there. */
+  stood: ReadonlySet<HTMLElement>;
   /** The one that came of it, once it did. */
   menu: HTMLElement | null;
 }
@@ -339,12 +345,14 @@ export class LabelMenu {
   /** The menu this press brought. */
   private come(at: Pressed): HTMLElement | null {
     const long = this.env.now() - at.since >= DRAWN_MS;
+    const open = menuSays(at.button) === 'open';
     const menu = labelMenus(this.env.doc).find((m) => {
       if (!stands(m)) return false;
       const was = at.before.get(m);
       if (!was || !same(was, saysOf(m))) return true;
       // (With words in its filter box it shows what was looked for then, and not all there is.)
-      return long && this.its.get(at.button) === m && this.mail.get(m) === at.mail && !filterBox(m)?.value;
+      if (this.its.get(at.button) !== m || filterBox(m)?.value) return false;
+      return (open && at.stood.has(m)) || (long && this.mail.get(m) === at.mail);
     });
     if (!menu) return null;
     this.show(menu);
@@ -373,10 +381,12 @@ export class LabelMenu {
       if (own) this.key(own);
       if (menuSays(button) === 'open') press(button);
     }
-    const before = new Map(labelMenus(this.env.doc).map((m) => [m, stands(m) || this.put.has(m) ? saysOf(m) : null]));
+    const all = labelMenus(this.env.doc);
+    const before = new Map(all.map((m) => [m, stands(m) || this.put.has(m) ? saysOf(m) : null]));
+    const stood = new Set(all.filter(stands));
     if (own) this.show(own);
     press(button);
-    this.at = { button, mail, since: this.env.now(), tries: (this.at?.tries ?? 0) + 1, before, menu: null };
+    this.at = { button, mail, since: this.env.now(), tries: (this.at?.tries ?? 0) + 1, before, stood, menu: null };
   }
 
   /** What the button was pressed for is over: the menu it opens is put away. (Also one that came and was closed by Gmail between two looks: it will be back.) */

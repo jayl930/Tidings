@@ -12,15 +12,17 @@
  *   Gmail then goes on to '#all' by itself: with Move to Inbox in the same
  *   frame, with Mark as unread 0.13s later. Told to come back 0.02s after the
  *   notice, it never had the list of all mail on show, and the row stood at
- *   its place 0.18-0.2s after the press.
+ *   its place 0.18-0.2s after the press. (How soon it can be told so is said
+ *   in ../away.ts.)
  * - The "Inbox" chip never follows. Nobody waits for it.
  * - A second change can be made there only in the same step as the first:
  *   0.03s later Gmail does not take it any more. So each has a way out of
  *   its own, or is made in the row once that is back.
- * - "Mark as read" is not there, and need not be: Gmail marks what it has
- *   up as read by itself, a moment after it came up (READ_MS). Then it is
- *   done, and Gmail comes back. Taken back (z) it is "Mark as unread" by the
- *   id, pressed in the step in which the conversation comes up.
+ * - "Mark as read" is not there, and need not be: what Gmail has up is read,
+ *   also where it is left in the very step in which it came up (18 of 18,
+ *   2026-12-25). So it is done then, and Gmail comes back at once. Taken back
+ *   (z) it is "Mark as unread" by the id, pressed in the step in which the
+ *   conversation comes up, unless it was unread (reader.ts).
  *
  * Gmail stays there until it has answered the change, or the time for that
  * is up: its notice, or that it went on by itself, or whatever else shows
@@ -41,8 +43,6 @@ import { refused, type Act, type Change, type Tools } from './way';
 export const ROW_MS = 700;
 /** How long the toolbar over an email that came up gets to have its buttons. */
 export const BAR_MS = 1_000;
-/** How long a conversation is left up for Gmail to mark it as read. (Nothing on its page shows when it did.) */
-export const READ_MS = 50;
 
 /** Since when a change waits: for the row, then for the toolbar. */
 const since = new WeakMap<Act, { row?: number; up?: number }>();
@@ -69,7 +69,6 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
     // Gmail has it as read from here on, whatever comes of the change. What it shows of itself is from before that.
     loop.say({ type: 'peeked', id });
     loop.say({ type: 'rows', list: idList([id]), stamp: job.stamp, rows: [seenIn(view, id, tools)], complete: false, asked: false });
-    if (change.reader === byItself) loop.env.after(READ_MS, () => loop.settle());
   }
   const trip = job.trip!;
   const back = (): void => {
@@ -77,14 +76,13 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
     refuse();
   };
   // (Where nothing is pressed no toolbar is waited for. Else: Move to Inbox is there for every conversation, and with it the toolbar is as it is going to be.)
-  if (change.reader === byItself) {
-    if (now - at.up < READ_MS) return;
-  } else if (!readerButton(loop.env.doc, 'inbox')) return now - at.up < BAR_MS ? undefined : back();
+  if (change.reader !== byItself && !readerButton(loop.env.doc, 'inbox')) return now - at.up < BAR_MS ? undefined : back();
   const made: { told?: Told } = {};
   change.reader(job, view, change, {
     ...tools,
     loop: {
       ...loop,
+      upSince: () => at.up!,
       // It cannot be made there either. (No row is left to try for it: that is all there is to say.)
       over: () => back(),
     },
