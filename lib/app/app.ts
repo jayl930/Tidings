@@ -28,7 +28,7 @@ import { Core } from '../core/core';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
 import { HOME, INBOX } from '../core/types';
-import { middleOf, panelOf, refreshSpot, stageOf } from '../engine/column';
+import { middleOf, panelOf, stageOf } from '../engine/column';
 import { accountOf, accountSlot, inboxName } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import type { Env } from '../engine/env';
@@ -42,12 +42,14 @@ import { Theirs } from '../engine/theirs';
 import { Around } from '../screen/around';
 import { Beside } from '../screen/beside';
 import { Fold } from '../screen/fold';
+import type { HasGmails } from '../screen/gmailsOwn';
 import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { List } from '../screen/list';
 import { MorePlace } from '../screen/more';
 import { Notice } from '../screen/notice';
 import { Picker } from '../screen/picker';
 import { Stage } from '../screen/stage';
+import { Toolbar } from '../screen/toolbar';
 import { HomeSearch, isBareInbox } from './homeSearch';
 import type { Change } from './item';
 import { lastHome } from './lastHome';
@@ -197,6 +199,16 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     },
     (to) => setup.setPrefs({ width: to }),
   );
+  // (Before the keys of the list: one pressed on a button of it, or with its menu open, is the toolbar's.)
+  const bar = new Toolbar(env, core, {
+    gmails: () => engine.homeView(),
+    drawn: (id) => engine.row(id) !== undefined,
+    refresh: () => refresh(),
+    label: () => void picker.open(),
+    unseen: () => list.unseen,
+    beside: () => stage.sideBySide,
+    own: () => (engine as object as HasGmails).gmails ?? null,
+  });
   const around = new Around(core, {
     known: () => setup.settingsKnown(),
     goHome: () => engine.goHome(),
@@ -206,12 +218,11 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
     // (The second click of a double click comes when the header names the next bundle already: nobody has seen that one yet.)
     clear: (op) => void (list.unseen || core.clear(op)),
-  }, more, lastHome(() => doc.defaultView?.localStorage));
-  /** The user asked for the inbox to be read afresh, and it is not in yet: where the sign of it stands. */
-  let reading: { x: number; y: number } | null = null;
+  }, more, lastHome(() => doc.defaultView?.localStorage), bar);
+  /** The user asked for the inbox to be read afresh, and it is not in yet. */
+  let reading = false;
   const refresh = (): void => {
-    const home = engine.homeView();
-    reading ??= home && refreshSpot(home);
+    reading = true;
     core.resort();
     asks.refresh();
     redraw();
@@ -260,7 +271,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}`;
     if (stale || fresh || look !== drawn) {
       drawn = look;
-      if (!core.resorting) reading = null;
+      if (!core.resorting) reading = false;
       around.render(mode ?? 'native', stage.rail, stage.dark, reading, stage.empty);
     }
     if (!stale) return;
@@ -275,6 +286,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const close = (): void => {
     picker.close();
     if (more.open) more.close();
+    bar.close();
     notice.close();
   };
   /** Gmail may have other colours than before. */
@@ -364,6 +376,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       list.stop();
       width.stop();
       around.stop();
+      bar.stop();
       beside.stop();
       stage.stop();
       notice.stop();

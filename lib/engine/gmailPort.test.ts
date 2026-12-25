@@ -265,7 +265,7 @@ describe('when Gmail comes up', () => {
     const b = bare(box(3));
     b.sched.advance(2000);
     // Gmail puts its Refresh away while rows of the list are ticked.
-    const group = b.gmail.doc.querySelector<HTMLElement>('[role="main"] .G-Ni')!;
+    const group = b.gmail.doc.querySelector('[role="main"] [act="20"]')!.closest<HTMLElement>('.G-Ni')!;
     group.style.display = 'none';
     b.read();
     b.sched.advance(1000);
@@ -575,7 +575,7 @@ describe("Gmail's Refresh", () => {
   it('that cannot be pressed when it is wanted (rows are ticked) is pressed once it can be', () => {
     const w = full(box(3));
     const presses = w.gmail.presses;
-    const group = w.gmail.doc.querySelector<HTMLElement>('[role="main"] .G-Ni')!;
+    const group = w.gmail.doc.querySelector('[role="main"] [act="20"]')!.closest<HTMLElement>('.G-Ni')!;
     group.style.display = 'none';
     w.gmail.arrive(m(4));
     w.engine.freshen();

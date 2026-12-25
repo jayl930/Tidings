@@ -163,6 +163,7 @@ import { OwnLists } from './ownLists';
 import { finds, plainWords, searchWords } from './search';
 import { SearchBox } from './searchBox';
 import type { Tab } from './tab';
+import { ListBar, listBar } from './toolbar';
 
 /** The time Gmail's page goes by. */
 export interface Clock {
@@ -243,6 +244,8 @@ interface ListView {
   turn: number;
   /** What each row says, as it was last drawn. */
   said: Map<ThreadId, string>;
+  /** The box and the menus of its toolbar. */
+  bar: ListBar;
   /** How many conversations had been put at the top of Gmail's order when the rows were last drawn. */
   at: number;
   /** The count last written over it. */
@@ -536,7 +539,8 @@ export class FakePage implements Truth {
     });
     this.moveMenu = new MoveMenu(menus);
     // The buttons of Gmail's toolbars take the browser's focus as the mouse goes down on them.
-    doc.addEventListener('mousedown', (e) => (e.target as Element | null)?.closest?.<HTMLElement>('.T-I[role="button"][tabindex]')?.focus());
+    // (The browser does it: not where someone tells it to leave that.)
+    doc.addEventListener('mousedown', (e) => e.defaultPrevented || (e.target as Element | null)?.closest?.<HTMLElement>('.T-I[role="button"][tabindex]')?.focus());
     this.env = {
       doc,
       hash: () => this.address,
@@ -986,6 +990,7 @@ export class FakePage implements Truth {
     this.listMenu.leave();
     this.readerMenu.leave();
     this.moveMenu.leave();
+    this.home?.bar.leave();
     this.meet?.remove();
     // What was on show goes: the first page is kept, hidden; the rest is thrown away.
     for (const old of [...this.views.children] as HTMLElement[]) {
@@ -1332,10 +1337,7 @@ export class FakePage implements Truth {
     const el = this.doc.createElement('div');
     el.className = 'bGI nH oy8Mbf S4 T1fcme';
     el.innerHTML = `
-      <div class="D E G-atb" gh="tm"><div class="nH aqK">
-        <div class="Cq aqL" gh="mtb"><div class="bzn"><div class="G-tF"><div class="G-Ni J-J5-Ji"><div class="T-I J-J5-Ji nu T-I-ax7 L3" role="button" tabindex="0" act="20"><div class="asa"><div class="asf T-I-J3 J-J5-Ji"></div></div></div></div>${[[7, 'lR', 'Archive'], [10, 'nX', 'Delete'], [1, '', 'Mark as read'], [2, 'bvt', 'Mark as unread']].map(([act, cls, title]) => `<div class="G-Ni J-J5-Ji" style="display: none;"><div class="T-I J-J5-Ji ${cls} T-I-ax7 mA" act="${act}" role="button" tabindex="0" title="${title}"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div></div>`).join('')}${group(MENUS, ' style="display: none;"')}</div></div></div>
-        <div class="Cr aqJ"><div class="ar5 J-J5-Ji"><span class="Di"><div class="amH J-J5-Ji"><span class="Dj"></span></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-IF L3"></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-Gs L3"></div></span></div></div>
-      </div></div>
+      ${listBar()}
       ${
         this.split
           ? `<div class="Nr UI Nm vy"><div class="Nu tf aZ6" style="flex-grow: ${this.share.list}; height: 799px;"><div class="ae4"><div class="Cp"><div class="rows"></div></div></div></div><div class="Nt"></div><div class="Nu S3 aZ6" style="flex-grow: ${this.share.pane}; height: 799px;"><div class="aia"><div><div class="nH ao8">No conversations selected</div></div></div></div></div>`
@@ -1349,6 +1351,40 @@ export class FakePage implements Truth {
       });
     }
     return el;
+  }
+
+  /** What stands in the toolbar over a page of the inbox, but for the buttons for ticked rows (toolbar.ts). */
+  private listBar(el: HTMLElement, list: () => ListView): ListBar {
+    return new ListBar(
+      {
+        doc: this.doc,
+        after: (ms, fn) => this.sched.after(ms, fn),
+        between: (lo, hi) => this.between(lo, hi),
+        rows: () => list().order.map((id) => ({ id, unread: this.box.get(id)!.unread, starred: this.box.get(id)!.starred, ticked: list().ticked.has(id) })),
+        tick: (ids) => {
+          const v = list();
+          const were = [...v.ticked];
+          v.ticked = new Set(ids);
+          for (const id of new Set([...were, ...ids])) this.mark(v, id);
+          this.listMenu.ticked();
+          this.bars(v, true);
+          this.touch(v.el);
+        },
+        there: () => this.list() === list(),
+        readAll: () => void this.does({ type: 'read', on: true }, list().order.filter((id) => this.box.get(id)!.unread)),
+        turn: () => this.turnSplit(),
+        wrong: (what) => void this.outOfSight.push(what),
+      },
+      el,
+    );
+  }
+
+  /** The user turns the split layout on, or off: Gmail builds its list anew. */
+  turnSplit(): void {
+    this.split = !this.split;
+    this.home?.el.remove();
+    this.home = this.build(1);
+    if (this.shown === 'home') this.show('home');
   }
 
   /** The user moves the divider of the split layout (in this tab's Gmail, or in another tab): the lists on the page get the new shares. */
@@ -1365,7 +1401,7 @@ export class FakePage implements Truth {
   /** A page of the inbox, built anew: its rows are as the mailbox is now. */
   private build(page: number): ListView {
     const el = this.listEl();
-    const v: ListView = { el, page, order: [], trs: new Map(), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, said: new Map(), at: this.tops, total: 0 };
+    const v: ListView = { el, page, bar: this.listBar(el, () => v), order: [], trs: new Map(), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, said: new Map(), at: this.tops, total: 0 };
     // Gmail's buttons take the mouse going down and up on them; a click alone does nothing.
     const button = el.querySelector('[act="20"]')!;
     let down = false;
@@ -1376,7 +1412,7 @@ export class FakePage implements Truth {
     });
     this.menuButton(el, this.listMenu, () => this.list() === v && v.ticked.size > 0 && el.querySelector<HTMLElement>('.mw')!.closest<HTMLElement>('.G-Ni')!.style.display !== 'none');
     // The toolbar's buttons for ticked rows, of the same make: one press is for all of them.
-    for (const b of el.querySelectorAll<HTMLElement>('[act]:not([act="20"])')) {
+    for (const b of el.querySelectorAll<HTMLElement>('[act="7"], [act="10"], [act="1"], [act="2"]')) {
       let held = false;
       b.addEventListener('mousedown', () => (held = true));
       b.addEventListener('mouseup', () => {
@@ -1520,6 +1556,7 @@ export class FakePage implements Truth {
     if (v.cursor !== null) this.mark(v, v.cursor);
     const was = v.el.getAttribute('data-ticks') === 'some';
     const some = v.ticked.size > 0;
+    v.bar.says(v.ticked.size, v.trs.size);
     // (Left as it is while nothing is ticked: a scene may have hidden Refresh itself.)
     if (!was && !some) return;
     if (some) v.el.setAttribute('data-ticks', 'some');

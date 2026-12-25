@@ -59,10 +59,11 @@
  *
  * Our list's element holds, from the top: the place of the header of the
  * bundle on screen, a band as high as Gmail's toolbar is in the structure
- * in use (38px: the rows start where they start there), and the rows.
+ * in use (38px: the rows start where they start there) with ours in it
+ * (bar.ts), and the rows.
  */
 
-import { mainView, refreshButton } from './dom';
+import { mainView } from './dom';
 
 /** The attribute on the page's root element that says what is on show. */
 export const STAGE = 'data-tidings-stage';
@@ -250,20 +251,6 @@ function asideOf(doc: Document): number {
 export function leaveRow(doc: Document): void {
   const places = made.get(doc);
   for (const el of places ? inRow(places) : []) el.remove();
-}
-
-/**
- * Where the middle of Gmail's Refresh button would stand in our band: as
- * far from the left as in Gmail's own toolbar, which starts where our band
- * does. Gmail's column has no width while our list is on show, and what
- * stands at the left of its toolbar keeps its place all the same. None when
- * the button is not there or has no box.
- */
-export function refreshSpot(view: HTMLElement): { x: number; y: number } | null {
-  const column = gmailColumn(view.ownerDocument);
-  const box = refreshButton(view)?.getBoundingClientRect();
-  if (!column || !box?.width) return null;
-  return { x: Math.round(box.left + box.width / 2 - column.getBoundingClientRect().left), y: BAND_H / 2 };
 }
 
 /** Our elements and our style sheet are taken off the page: Gmail as it is without us. */
