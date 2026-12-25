@@ -55,9 +55,24 @@ export function carried(written: string): string {
 export function browserEnv(win: Tab): Env {
   const written = (): string => win.location.hash.replace(/^#/, '');
   const view = (address: string): string => address.replace(/\?.*$/, '');
-  /** The steps of the tab's history that `go` added and the user did not ask for, by their keys. */
+  /** The steps of the tab's history that `go` added and the user did not ask for, by their keys, the last one last. */
   const ours = new Set<string>();
   const key = (): string | null => win.navigation?.currentEntry?.key || null;
+  const steps = (): Step[] => win.navigation?.entries?.() ?? [];
+  const index = (): number => win.navigation?.currentEntry?.index ?? -1;
+  /** How far it is to the inbox's list below a step of ours, which is the one the tab is on or the next one down. Null: that is not how it stands. */
+  const past = (): number | null => {
+    const all = steps();
+    const at = index();
+    for (let i = at; i > 0 && i >= at - 1; i--) {
+      if (!ours.has(all[i]?.key ?? '')) continue;
+      const below = all[i - 1];
+      if (!below?.sameDocument || !below.url || !/^[^#]*(#(inbox)?(\?.*)?)?$/.test(below.url)) return null;
+      // (A draft that was opened since would close: that step knows nothing of it.)
+      return carried(below.url) === carried(written()) ? i - 1 - at : null;
+    }
+    return null;
+  };
 
   return {
     doc: win.document,
@@ -76,19 +91,11 @@ export function browserEnv(win: Tab): Env {
       return k !== null && ours.has(k);
     },
     rewind() {
-      const steps = win.navigation?.entries?.() ?? [];
-      const at = win.navigation?.currentEntry?.index ?? -1;
-      for (let i = at; i > 0 && i >= at - 1; i--) {
-        if (!ours.has(steps[i]?.key ?? '')) continue;
-        const below = steps[i - 1];
-        if (!below?.sameDocument || !below.url || !/^[^#]*(#(inbox)?(\?.*)?)?$/.test(below.url)) return false;
-        // (A draft that was opened since would close: that step knows nothing of it.)
-        if (carried(below.url) !== carried(written())) return false;
-        win.history.go(i - 1 - at);
-        return true;
-      }
-      return false;
+      const by = past();
+      if (by !== null) win.history.go(by);
+      return by !== null;
     },
+    atop: () => steps()[index() - 1]?.key === [...ours].at(-1) && past() !== null,
     after(ms, fn) {
       const timer = win.setTimeout(fn, ms);
       return () => win.clearTimeout(timer);

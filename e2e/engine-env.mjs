@@ -95,6 +95,15 @@ for (const [what, add] of [['our own step', () => {}], ['our own step and one th
   await settle();
   check(`and past nothing else: ${what}`, [await index(), await theirs(() => window.went), await ours('env.mine()')], [from, ['#inbox'], false]);
 }
+// The page's own step has the address of the one below ours: the address says nothing of the way back then.
+await ours("env.go('search/x', true)");
+check('on our own step nobody has added one', await ours('env.atop()'), false);
+await theirs(() => { location.hash = 'inbox'; });
+await settle();
+await theirs(() => (window.went = []));
+check('a step to the inbox that the page added on ours is told, until Gmail is back past both', await ours('[env.atop(), env.rewind(), env.atop(), env.hash()]'), [true, true, true, 'inbox']);
+await settle();
+check('and then it is not any more, with no change of address on the way', [await ours('env.atop()'), await index(), await theirs(() => window.went)], [false, from, []]);
 await theirs(() => { location.hash = 'sent'; });
 await ours("env.go('all/FFF', true)");
 await settle();
