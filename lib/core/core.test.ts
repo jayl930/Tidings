@@ -644,6 +644,7 @@ describe('z after a change that made the screen go on', () => {
       ['the same one, clicked', (c) => c.show(B, 'list'), B],
       ['there and back', (c) => (c.show(C), c.show(B)), B],
       ['a step in the panel', (c) => c.step(1), C],
+      ['a step in the panel and one back', (c) => (c.step(1), c.step(-1)), B],
       ['a row of the next one archived and taken back', (c) => (c.act(ARCHIVE), c.undo()), B],
       ['a star put on and taken off again', (c) => (c.act({ type: 'star', on: true }), c.undo()), B],
       ['an email being read', (c) => c.open(), B],
