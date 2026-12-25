@@ -1051,6 +1051,25 @@ describe('opened behind our list', () => {
     expect(w.core.facts('t4')!.unread).toBe(false);
   });
 
+  it('mail is not made unread again while an email is up, also not in the moment Gmail has left that one and has not said so yet', () => {
+    const w = started(five().map((f) => ({ ...f, unread: true })));
+    w.core.open('t1');
+    w.sched.drain();
+    expect(w.gmail.opened).toBe('t1');
+    // Gmail has gone back to its list by itself: t2 has its row there, and the core has not heard of it.
+    const near = w.gmail.near.bind(w.gmail);
+    w.gmail.near = (ids, op) => ids.includes('t2') || near(ids, op);
+    w.gmail.box.set('t2', { ...w.gmail.box.get('t2')!, unread: false });
+    const from = w.calls.length;
+    const acts = () => w.calls.slice(from).flatMap((c) => (c.type === 'act' ? [[c.op, c.ids]] : []));
+    w.core.update((cs) => cs.peeked('t2'));
+    expect(acts()).toEqual([]);
+    w.gmail.near = near;
+    w.core.close();
+    w.sched.drain();
+    expect(acts()).toEqual([[{ type: 'read', on: false }, ['t2']]]);
+  });
+
   it('a look that does not come up is made once more before a change is taken for not made', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const w = started(five(), { seed, habits: { noNotice: 1, keptRow: 1, refused: 0.3 } });

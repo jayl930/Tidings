@@ -262,7 +262,7 @@ export class Runner {
     // Gmail shows the email being read: nothing may load another page under it.
     const reading = up !== null && this.shows === up;
     const opening = up !== null && !reading;
-    const near = (c: Command, ids: ThreadId[]) => this.near(c, ids, opening);
+    const near = (c: Command, ids: ThreadId[]) => this.near(c, ids, up !== null);
     const next = commands.next((c, ids) => (near(c, ids) || this.gmailUndo(c, ids) ? ids : []));
     if (next) return this.tell(...next);
     // Something more could be told right where Gmail is, but for its word on the change before.
@@ -292,9 +292,15 @@ export class Runner {
     this.port.hurry();
   }
 
-  /** All of `ids` are at hand for this change in what Gmail shows. (What only puts right what was done behind our list never stands between a key and its email: `opening`.) */
-  private near(c: Command, ids: ThreadId[], opening: boolean): boolean {
-    if ((c.mends && opening) || (this.shows !== null && this.inRow.has(c.id))) return false;
+  /**
+   * All of `ids` are at hand for this change in what Gmail shows. `wanted`:
+   * an email is up, or was asked for. What only puts right what was done
+   * behind our list never stands between a key and its email: also not in
+   * the moment in which Gmail has left the email by itself, its list is
+   * there again, and nobody has said yet that the email is not up any more.
+   */
+  private near(c: Command, ids: ThreadId[], wanted: boolean): boolean {
+    if ((c.mends && wanted) || (this.shows !== null && this.inRow.has(c.id))) return false;
     return this.port.near(ids, c.op);
   }
 

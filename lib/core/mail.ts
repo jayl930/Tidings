@@ -189,11 +189,13 @@ export class Mail {
    * read. It is on screen from now on like a change Gmail was told of, with
    * no command behind it: the next fresh look at the conversation says how
    * it is. It comes after what Gmail was told before, and before what Gmail
-   * has yet to be told: those changes of the user's still come on top.
+   * has yet to be told: those changes of the user's still come on top. A
+   * doubt about that same thing is settled by it.
    */
   byGmail(id: ThreadId, op: Op): void {
     const r = this.recs.get(id);
     if (!r) return;
+    r.changes = r.changes.filter((c) => !c.doubt || aspect(c.op) !== aspect(op));
     const told = r.changes.filter((c) => c.at !== null);
     const now = told.filter(stands).reduce(apply, r.seen);
     if (applyOp(op, now) === now) return;
