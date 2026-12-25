@@ -1259,13 +1259,17 @@ describe('a change', () => {
       expect(said.filter((x) => /^gone:.* [12]\b|^page whole: $/.test(x)), `seed ${seed}`).toEqual([]);
       b.readAll();
       expect(b.more().at(-1), `seed ${seed}`).toBe('answer whole: 2 1');
-      // The rest goes too, and the list is loaded afresh: now it is empty.
-      act(b, 8, ARCHIVE, 2, 1);
-      b.sched.advance(HEARD_MS + DOUBT_MS + 500);
-      b.readAll();
-      expect(b.more().at(-1), `seed ${seed}`).toBe('answer whole: ');
       b.end();
     }
+    // Where the others were archived elsewhere it is empty, once the list is loaded afresh.
+    const b = bare(box(5), { page: 3 });
+    b.readAll();
+    for (const n of [2, 1]) b.gmail.elsewhere(t(n), ARCHIVE);
+    act(b, 7, ARCHIVE, 5, 4, 3);
+    b.sched.advance(HEARD_MS + DOUBT_MS + 500);
+    b.readAll();
+    expect(b.more().at(-1)).toBe('answer whole: ');
+    b.end();
   });
 
   it('whose press Gmail did not take, to a row that mail coming in then pushes off the page: the row is not taken for archived', () => {

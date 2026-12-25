@@ -312,7 +312,7 @@ describe('what no key of ours does', () => {
 describe('at the email itself', () => {
   it.each<[string, () => void]>([
     ["Gmail's Back button", () => press('19')],
-    ['g i, as the screen says it', () => w.engine.goHome()],
+    ['g i, as the screen says it and as Gmail does it', () => (w.engine.goHome(true), w.gmail.visit('inbox'))],
     ["the browser's Back, a second later", () => (w.sched.advance(1200), w.gmail.back())],
   ])('an archive of ours that Gmail did not take, and then %s: that the email is left is no proof of it, and Gmail is told again', (_name, leave) => {
     for (const seed of SEEDS) {
