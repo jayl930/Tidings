@@ -457,8 +457,7 @@ export class Commands {
       return;
     }
     // (What the user did by their own hand is not done over from here.)
-    // (Nor is Gmail's own Undo there a second time.)
-    if (c.tries < (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined && taken === false && c.hand === undefined && !this.lone(c)) {
+    if (c.tries < (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined && taken === false && c.hand === undefined) {
       c.told = false;
       c.later = [];
       c.state = 'queued';
@@ -700,7 +699,8 @@ export class Commands {
         continue;
       }
       this.owed.delete(id);
-      // (That one was the later word, whatever it says.)
+      // (That one was the later word, whatever it says. But what was taken back by it nobody has seen made: that is not called done.)
+      if (by?.state === 'done') this.disown(id);
       if (by?.state === 'done') this.spare(id, true);
       if (by?.state === 'done' || !this.mail.has(id)) continue;
       const c = this.join(UNREAD, [id], { mends: true });
@@ -708,6 +708,12 @@ export class Commands {
       this.live.splice(at, 0, ...this.live.splice(this.live.indexOf(c), 1));
     }
     for (const [, id] of this.spared()) this.spare(id, !!this.mail.believed(id)?.unread);
+  }
+
+  /** The user's changes to this mail that waited for it to be unread again, and that they took back since: Gmail was never seen to have made them. */
+  private disown(id: ThreadId): void {
+    const back = this.spoiled.filter(([c, x]) => x === id && c.undoneBy !== undefined);
+    this.evidence(back.map(([c]) => ({ cmd: c.id, id, ok: false })));
   }
 
   /** Nothing is to make it unread again any more: what waited for that is over (`ok`), or was not made. */
