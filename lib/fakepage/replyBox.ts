@@ -172,7 +172,7 @@ export class ReplyBoxes {
       editor.focus();
       this.told(editor);
       if (!forward) return;
-      editor.textContent = FORWARDED;
+      editor.innerHTML = `<br><div class="gmail_quote">${FORWARDED}</div>`;
       this.told(editor);
     });
   }

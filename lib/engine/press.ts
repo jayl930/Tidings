@@ -134,6 +134,9 @@ export function pressKey(doc: Document, letter: string): void {
   }
 }
 
+/** The letter on a key the user pressed, as Gmail goes by it, whichever language is being typed (the Korean ㅓ is j). A key that is no letter's: its name. */
+export const letterOf = (e: KeyboardEvent): string => (/^[!-~]$/.test(e.key) ? e.key.toLowerCase() : (/^Key([A-Z])$/.exec(e.code ?? '')?.[1]?.toLowerCase() ?? e.key));
+
 /** Something is written into a box of Gmail's. Gmail goes by the event that says so, not by the keys; the focus is not needed. */
 export function write(box: HTMLInputElement, text: string): void {
   const view = box.ownerDocument.defaultView;
@@ -186,6 +189,9 @@ export function focused(doc: Document): HTMLElement | null {
   return el as HTMLElement | null;
 }
 
+/** The browser's focus goes there, and nothing scrolls for it. */
+export const focusOn = (el: HTMLElement): void => el.focus({ preventScroll: true });
+
 /** The call it returns puts the browser's focus back where it is now, with whatever is selected there. */
 export function keepFocus(doc: Document): () => void {
   const was = focused(doc);
@@ -196,7 +202,7 @@ export function keepFocus(doc: Document): () => void {
     const now = focused(doc);
     if (now === was) return;
     if (!was || was === doc.body || !was.isConnected) return now?.blur();
-    was.focus({ preventScroll: true });
+    focusOn(was);
     if (at) sel!.setBaseAndExtent(...at);
   };
 }

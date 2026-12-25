@@ -11,7 +11,8 @@
  *   email the user went to on the way. Whatever else Gmail's reader comes
  *   to show is not ours to show: our list stands in front of it.
  * - Closing shows our list at once: nothing waits for Gmail to get back
- *   to its own.
+ *   to its own. Only an email with a reply that is not saved yet stays on
+ *   show until it is (lib/engine/draft.ts), as in the structure in use.
  * - Whatever Gmail shows that is not its inbox (another list, a search,
  *   the settings) is Gmail's own, as it is without us. So is everything
  *   while Gmail's page is not as the engine knows it, and an inbox with
@@ -82,6 +83,8 @@ export interface StageSource {
   readonly broken: boolean;
   /** The email Gmail's reader has on show at this very moment. None once Gmail was told to leave it. */
   showing(): ThreadId | null;
+  /** That email is to be left, and stays on show until what is written under it is saved. */
+  readonly staying: boolean;
   /** A frame for our list where the inbox has had nothing in it to make one after. None before there was anything. */
   spare(): Frame | null;
   /** Gmail's mail is on show, or another app of Gmail's in its place. */
@@ -187,7 +190,8 @@ export class Stage {
    */
   private mode(): Mode | null {
     const g = this.gmail;
-    const open = this.core.view.open;
+    // (One that is left once what is written under it is saved is open until then.)
+    const open = this.core.view.open ?? (g.staying ? g.showing() : null);
     if (open === null) this.trail.clear();
     else this.trail.add(open);
     const app = g.app();

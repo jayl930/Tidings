@@ -182,7 +182,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     update();
   };
   const more = new MorePlace({
-    visit: (view) => env.go(view, true),
+    visit: (view) => engine.leaveFor(() => env.go(view, true)),
     at: () => env.hash(),
     options: () => asks.options(),
     off: () => setup.prefs().keysOff,
@@ -230,6 +230,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
         return engine.broken;
       },
       showing: () => engine.showing(),
+      get staying() {
+        return engine.staying;
+      },
       spare: () => engine.spareFrame(),
       app: () => other.look(),
     },
@@ -242,7 +245,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   );
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
-  const theirs = new Theirs(env);
+  const theirs = new Theirs(env, (go) => engine.leaveFor(go));
   const update = (): void => {
     if (!on) return;
     if (held) {
@@ -322,7 +325,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     unseen: () => list.unseen,
     // (Gmail goes there too, by the key itself, where its keys are turned on. It is a step of the tab's history all the same.)
     inbox: () => {
-      if (!engine.atHome()) env.go('inbox', true);
+      if (!engine.atHome()) engine.leaveFor(() => env.go('inbox', true));
       core.show(INBOX, 'list');
     },
     home: () => engine.goHome(),

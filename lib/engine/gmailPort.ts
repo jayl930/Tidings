@@ -27,7 +27,11 @@
  *   (act/changes.ts): a new one is a line there;
  * - menu.ts: Gmail's label menu, worked out of sight;
  * - labels.ts: the labels there are, read from that menu;
- * - visits.ts: emails the user goes to by one of Gmail's own ways.
+ * - visits.ts: emails the user goes to by one of Gmail's own ways;
+ * - draft.ts: what is being written under the email that is up, and whether
+ *   that email may be left now (`held` and `leaveFor` ask it, and nothing here
+ *   takes Gmail from an email without them);
+ * - draftCaret.ts: the caret Gmail puts in a saved draft as its email comes up.
  * A new kind of request is a part of its own too, a name in `Job` and a
  * line in `step`.
  *
@@ -49,14 +53,16 @@
 import type { Port, PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type ListKey, type Op, type ThreadId } from '../core/types';
 import { acting } from './act/act';
-import { inTheReader } from './act/changes';
+import { changeOf, inTheReader } from './act/changes';
 import { Ticks } from './act/ticks';
 import { undoing, type Undo } from './act/undo';
-import type { Act, Tools } from './act/way';
+import { notInReader, refused, type Act, type Tools } from './act/way';
 import { Answers } from './answers';
 import { Away } from './away';
 import type { Frame } from './copy';
-import { cleanHash, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
+import { cleanHash, emailIn, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
+import { Draft } from './draft';
+import { DraftCaret } from './draftCaret';
 import type { Env } from './env';
 import { facts, ids, Inbox } from './inbox';
 import { Labels } from './labels';
@@ -133,6 +139,15 @@ export class GmailPort implements Port {
   private behind: Away;
   /** The searches made there. */
   private searches: Searches;
+  /** What is being written under the email that is up. */
+  private draft: Draft;
+  private caret: DraftCaret;
+  /** The email that is to be left once what is written under it is saved. */
+  private waitsIn: ThreadId | null = null;
+  /** What `staying` was at the last look. */
+  private stayed = false;
+  /** Somewhere else the user wants Gmail to go, by no request, and the email it is up to then. */
+  private going: { go: () => void; from: ThreadId | null } | null = null;
 
   /** The request Gmail is busy with. */
   private job: Job | null = null;
@@ -244,6 +259,8 @@ export class GmailPort implements Port {
       },
     };
     this.visits = new Visits(env, this.settle);
+    this.draft = new Draft(env, this.settle);
+    this.caret = new DraftCaret(env);
     this.inbox = new Inbox(loop);
     this.answers = new Answers(loop);
     this.ticks = new Ticks(env, this.inbox, this.answers);
@@ -262,6 +279,8 @@ export class GmailPort implements Port {
     this.dirty = true;
     this.stops.push(this.env.onHash(this.settle));
     this.menu.start();
+    this.draft.start();
+    this.caret.start();
     this.later();
   }
 
@@ -280,6 +299,9 @@ export class GmailPort implements Port {
     this.load?.fresh.stop();
     this.load = null;
     if (this.job?.type === 'read') this.job.fresh?.stop();
+    this.waitsIn = this.going = null;
+    this.draft.stop();
+    this.caret.stop();
     this.job = null;
     this.out.length = 0;
     this.inbox.stop();
@@ -329,13 +351,19 @@ export class GmailPort implements Port {
    * The email Gmail's reader has on show, as the page stands at this very
    * moment (not as it was last told: while Gmail is on its way somewhere,
    * what it has on show is nobody's word). None once Gmail was told to go
-   * back to its list: the email still there is on its way out. Nor is
-   * one that was opened behind our list on show to anyone.
+   * back to its list: the email still there is on its way out. (Not before
+   * it was told: `staying`.) Nor is one that was opened behind our list on
+   * show to anyone.
    */
   showing(): ThreadId | null {
-    if (this.job?.type === 'close') return null;
+    if (this.job?.type === 'close' && !this.staying) return null;
     const w = this.whereIs(this.view());
     return w.at === 'reader' ? w.id : null;
+  }
+
+  /** What is written under the email Gmail has up is not saved yet: it stays on show until it can be left, whatever was asked for. */
+  get staying(): boolean {
+    return this.draft.writing && this.whereIs(this.view()).at === 'reader';
   }
 
   /**
@@ -345,7 +373,31 @@ export class GmailPort implements Port {
    * already.
    */
   goHome(): void {
-    if (this.on && !this.atHome()) this.env.go('inbox');
+    if (this.on && !this.atHome()) this.leaveFor(() => this.env.go('inbox'));
+  }
+
+  /**
+   * `go` takes Gmail somewhere else, by the user's word and by no request of
+   * the core's: to a view of its own, to the next email there. It runs now,
+   * or as soon as what is written under the email that is up is saved. Never,
+   * where Gmail does not save it, or the user has gone on by themselves.
+   */
+  leaveFor(go: () => void): void {
+    if (!this.on) return go();
+    const view = this.view();
+    this.going = { go, from: view && emailIn(view) };
+    this.depart(view);
+    if (this.going && !this.settling) this.later();
+  }
+
+  /** True: Gmail is on its way there. */
+  private depart(view: HTMLElement | null): boolean {
+    const { going } = this;
+    const may = going && ((view && emailIn(view)) === going.from ? this.draft.may(view) : 'no');
+    if (!going || may === 'soon') return false;
+    this.going = null;
+    if (may === 'yes') going.go();
+    return may === 'yes';
   }
 
   /** Gmail is being sent to an email or back to its list: what its reader shows is about to change, and a key of Gmail's would act on one email or the other. */
@@ -425,6 +477,7 @@ export class GmailPort implements Port {
   }
 
   open(id: ThreadId): void {
+    this.caret.opens();
     this.take({ type: 'open', id, sent: false });
   }
 
@@ -466,6 +519,11 @@ export class GmailPort implements Port {
       do {
         this.again = false;
         this.step();
+        // (The email that was to be left is out of the way of the screen from the moment that what is written there is saved.)
+        if (this.stayed !== this.staying) {
+          this.stayed = !this.stayed;
+          this.looked = true;
+        }
         // What there is to say is said once the look is over: whatever it leads the core to ask comes in between two looks.
         while (this.on && this.out.length) this.emit(this.out.shift()!);
         if (this.looked && this.on) {
@@ -479,7 +537,7 @@ export class GmailPort implements Port {
       // when whoever listens failed on something said: the rest is still said, and Gmail is still looked at.)
       // (Gmail's notice is not among its views: nothing tells when it comes or goes. And a Refresh held back for an
       // Undo on offer is pressed once that is gone.)
-      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.answers.pending() || this.answers.isParting() || (this.want && this.answers.offered()) || this.ticks.going() || this.menu.busy || this.labels.busy || this.behind.on;
+      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.answers.pending() || this.answers.isParting() || (this.want && this.answers.offered()) || this.ticks.going() || this.menu.busy || this.labels.busy || this.behind.on || this.going;
       if (this.on && !this.poll && (waits || this.ownNotice)) {
         this.poll = this.env.after(LOOK_MS, () => {
           this.poll = null;
@@ -571,6 +629,10 @@ export class GmailPort implements Port {
     this.homeward();
     const was = this.behind.on;
     let w = this.where();
+    this.draft.tend(this.view());
+    this.caret.tend();
+    // (Where it stands after that is for the next look.)
+    if (this.depart(this.view())) return void (this.again = true);
     this.visits.seen(w, this.shown);
     this.attach();
     this.look();
@@ -591,6 +653,7 @@ export class GmailPort implements Port {
     // change before has not begun.)
     if (this.labels.turn(w, !job || job !== this.begun || !!this.answers.unheard())) return;
     this.begun = job;
+    if (this.held(job, w)) return;
     if (!job) {
       this.track(w);
       this.idle(w);
@@ -631,6 +694,82 @@ export class GmailPort implements Port {
     this.say(ev);
     // Gmail is free: what waited for that gets its turn in the same look.
     this.again = true;
+  }
+
+  // ---- what is written under the email that is up ----
+
+  /**
+   * The one place where a request that takes Gmail from the email it has up
+   * asks whether it can be left. True: not at this look. It waits, or is
+   * given up: then the email is the one that is being read again.
+   */
+  private held(job: Job | null, w: Where): boolean {
+    const was = this.waitsIn;
+    const may = job && w.at === 'reader' && this.wouldLeave(job, w.id) ? this.draft.may(w.view, job.type === 'undo') : 'yes';
+    this.waitsIn = may === 'soon' && w.at === 'reader' ? w.id : null;
+    if (may === 'no') this.giveUp(job!, w as Extract<Where, { at: 'reader' }>);
+    else if (may === 'yes') return !!job && was !== null && this.gone(job, w, was);
+    return true;
+  }
+
+  /** It takes Gmail from this email. (While that is being read the core asks for nothing that does but an Undo: whatever else is asked for comes once the user has left it.) */
+  private wouldLeave(job: Job, id: ThreadId): boolean {
+    switch (job.type) {
+      case 'open':
+        return !job.sent && job.id !== id;
+      case 'close':
+        return !job.sent;
+      case 'read':
+        return job.phase === 'home' && !job.hurried;
+      case 'look':
+        return !job.sent && !job.trip && !job.hurried;
+      case 'act':
+        return !job.sent && !job.trip && (!this.isAbout(job, id) || !!changeOf(job.op)?.parts);
+      case 'undo':
+        // (Whether Gmail stays where it is as it takes something back is not known.)
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** A change that is made to this email, in Gmail's reader. */
+  private isAbout(job: Act, id: ThreadId): boolean {
+    return job.ids.length === 1 && job.ids[0] === id && inTheReader(job.op) && !this.tools.inRow.has(job.cmd);
+  }
+
+  /** Gmail does not save what is written there, or the user goes on writing: the key is given up, and nothing leaves. */
+  private giveUp(job: Job, w: Extract<Where, { at: 'reader' }>): void {
+    switch (job.type) {
+      case 'open':
+      case 'close':
+        this.say({ type: 'entered', id: w.id });
+        return this.answerOpen(w, false);
+      case 'act':
+        // (Tried once more, it is refused in the same moment, and so is the read in between: then it has failed.)
+        if (this.isAbout(job, w.id)) return this.over(refused(job));
+        // One to other mail waits until this email is left after all.
+        this.say({ type: 'entered', id: w.id });
+        return notInReader(job, this.tools);
+      case 'undo':
+        // (The opposite is done by the mail's id then, and waits like any other change.)
+        return this.over(refused(job));
+      case 'read':
+      case 'look':
+        this.redo = true;
+        return this.over({ type: 'rows', list: job.type === 'read' ? INBOX : job.list, stamp: job.stamp, rows: [], complete: false, asked: true });
+    }
+  }
+
+  /** The email that was waited in is up no more, by the user's own doing: that is the later word. True: the request is over. */
+  private gone(job: Job, w: Where, was: ThreadId): boolean {
+    if (job.type !== 'open' || (w.at === 'reader' && w.id === was)) return false;
+    if (w.at === 'reader') this.say({ type: 'entered', id: w.id });
+    // (On its way to a list there is nothing to be seen of it yet.)
+    else if (w.at === 'list' || pageOf(this.env.hash()) !== null) this.say({ type: 'left' });
+    else return false;
+    this.answerOpen(w, false);
+    return true;
   }
 
   // ---- what Gmail draws ----
@@ -830,6 +969,7 @@ export class GmailPort implements Port {
   /** `moved`: Gmail was sent somewhere for it. */
   private answerOpen(w: Where, moved: boolean): void {
     this.shown = w.at === 'reader' ? w.id : null;
+    if (this.shown !== null && this.job?.type === 'open' && this.job.id === this.shown) this.caret.opens();
     // Back on the list, sooner or later: its kept rows will be behind.
     if (moved) this.want = true;
     this.over({ type: 'opened', id: this.shown, asked: true });
