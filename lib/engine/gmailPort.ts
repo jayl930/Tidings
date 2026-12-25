@@ -326,7 +326,7 @@ export class GmailPort implements Port {
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set() };
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
-    this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind));
+    this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came);
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
   }
 
@@ -401,10 +401,10 @@ export class GmailPort implements Port {
    * of the screen's own list. None before it was seen. (Nor while all that is
    * known of an inbox in tabs is that Primary is empty, or of one with
    * sections in which section a row stands: our list has its turn when there
-   * is something to show in it.)
+   * is something to show in it. The search for Home may have found that.)
    */
   homeView(): HTMLElement | null {
-    return (this.inbox.ready && this.inbox.home?.view) || null;
+    return ((this.inbox.ready || this.searches.frame) && this.inbox.home?.view) || null;
   }
 
   /** A frame for that list where the inbox has not had a row to make it after since the tab was opened. None before a search found something. */

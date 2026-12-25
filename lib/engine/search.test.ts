@@ -206,6 +206,60 @@ describe('a read of the inbox that is hurried', () => {
     s.end();
   });
 
+  it('has no Refresh before the further pages where a search went first in the tab, and says nothing of the first page until the one after them', () => {
+    const s = scene(box(9), { page: 3 });
+    s.search('is:starred');
+    s.answer();
+    s.more();
+    s.read();
+    s.until(() => s.gmail.address === 'inbox/p3');
+    expect([s.gmail.presses, s.more()]).toEqual([0, ['news: 6 5 4']]);
+    // Cut short here, what it says of is what was loaded for it.
+    s.engine.hurry();
+    s.sched.advance(0);
+    expect(s.more()).toEqual(['answer: 6 5 4']);
+    s.until(() => s.gmail.address === 'inbox');
+    s.read();
+    s.answer();
+    expect([s.gmail.presses, s.more().at(-1)]).toEqual([1, 'answer whole: 9 8 7 6 5 4 3 2 1']);
+    // Any other read has the one before them too.
+    s.read();
+    s.answer();
+    expect(s.gmail.presses).toBe(3);
+    s.end();
+  });
+
+  it('that way too the inbox is whole only where its first page is as it was: else it is gone through once more', () => {
+    const s = scene(box(9), { page: 3 });
+    s.search('is:starred');
+    s.answer();
+    s.read();
+    s.until(() => s.gmail.address === 'inbox/p3');
+    s.gmail.elsewhere(t(8), { type: 'archive' });
+    s.gmail.arrive(m(10));
+    s.answer();
+    const answer = s.said.at(-1)!;
+    expect([short(answer), s.gmail.presses]).toEqual(['answer whole: 10 9 7 6 5 4 3 2 1', 2]);
+    s.end();
+  });
+
+  it('a page that has stood for a while is loaded afresh first all the same, and so is the only one', () => {
+    const old = scene(box(9), { page: 3 });
+    old.search('is:starred');
+    old.sched.advance(30_000);
+    old.read();
+    old.answer();
+    expect([old.gmail.presses, old.more().at(-1)]).toEqual([2, 'answer whole: 9 8 7 6 5 4 3 2 1']);
+    old.end();
+    const one = scene(box(2));
+    one.search('is:starred');
+    one.answer();
+    one.read();
+    one.answer();
+    expect(one.gmail.presses).toBe(1);
+    one.end();
+  });
+
   it('says nothing of the inbox it did not see: what was known stays known', () => {
     const s = scene(box(9), { page: 3 });
     s.readAll();

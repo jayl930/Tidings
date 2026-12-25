@@ -55,22 +55,23 @@ describe('where a tab starts', () => {
     expect(['', 'inbox', 'inbox/p2', 'inbox/FMfcgz', 'sent', 'inbox?compose=new', 'search/is%3Astarred'].map(at)).toEqual([HOME, HOME, INBOX, INBOX, INBOX, INBOX, INBOX]);
   });
 
-  it('Home shows nothing until its search was answered, and then all of it at once', () => {
-    const { w } = tab(1500);
+  it('Home shows nothing until its search was answered, and then all of it at once, before the inbox is read', () => {
+    const { w } = tab(3000);
     const { core } = w.app;
-    until(w, () => !core.resorting);
+    until(w, () => core.rows(INBOX).length > 0);
     expect([core.waiting, num(w), core.rows(INBOX).length]).toEqual([true, '', 4]);
     const seen = new Set<string>();
     until(w, () => (seen.add(num(w)), !core.waiting));
+    expect(core.resorting).toBe(true);
     w.sched.advance(10_000);
     expect([[...seen], num(w)]).toEqual([['', '4 2 1'], '4 2 1']);
     w.dispose();
   });
 
-  it('Home waits 10 s after the inbox at most: then it shows what the inbox has of it', () => {
+  it("Home waits 10 s after Gmail's list is there at most: then it shows what that has of it", () => {
     const { w } = tab(20_000);
     const { core } = w.app;
-    until(w, () => !core.resorting);
+    until(w, () => core.rows(INBOX).length > 0);
     // (As long as the structure in use does: lib/gmail-dom/startHome.ts.)
     expect(until(w, () => !core.waiting)).toBe(10_000);
     expect(num(w)).toBe('4 2');
@@ -123,8 +124,8 @@ describe('where a tab starts', () => {
   });
 
   it('a bundle picked meanwhile shows at once', () => {
-    const { w } = tab(2000);
-    until(w, () => !w.app.core.resorting);
+    const { w } = tab(3000);
+    until(w, () => w.app.core.rows(INBOX).length > 0);
     w.app.core.show('label:Work', 'list');
     expect([w.app.core.waiting, num(w)]).toEqual([true, '5']);
     w.dispose();

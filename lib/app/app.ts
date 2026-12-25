@@ -505,13 +505,14 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     rules = now;
     if (!screen) {
       if (regroup) core.regroup();
-      return;
+      return home.told();
     }
     screen.during(() => {
       // Which labels are bundles changed: every list is as the settings say now.
       if (regroup) core.regroup();
       screen!.update();
     });
+    home.told();
   };
   const stored = new Stored(kept, settled);
   rules = stored.settings();
@@ -540,7 +541,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     core.show(HOME);
     core.await(true);
   }
-  const home = new HomeSearch(env, core, runner);
+  const home = new HomeSearch(env, core, runner, () => stored.settingsKnown());
   const owed = new Owed(core, runner, (id) => engine.lastMessage(id), () => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''));
 
   // ---- what is written down for the options page ----
