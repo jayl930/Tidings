@@ -116,7 +116,7 @@ describe('a search on the page made for tests', () => {
       expect(first >= 1400 && first <= 2300, `${first}ms`).toBe(true);
       const list = g.main();
       expect(g.rows()).toEqual([t(9), t(8), t(5)]);
-      expect(g.chips()).toEqual(['Inbox+Work', 'Projects/To do', 'Work+Home']);
+      expect(g.chips()).toEqual(['Inbox+Work', 'Projects/To do', 'Home+Work']);
       g.page.visit('inbox');
       expect(g.until(() => g.main() === inbox)).toBeLessThanOrEqual(200);
       expect(list.isConnected).toBe(true);

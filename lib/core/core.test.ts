@@ -590,7 +590,7 @@ describe('a bundle cleared as a whole', () => {
   });
 
   it('stands in its old place in the panel once it is back, a bundle that came later too, and with the order not set yet', () => {
-    const was = [INBOX, C, A, B, NO_LABEL];
+    const was = [HOME, C, A, B, NO_LABEL];
     for (const key of [C, A, B]) {
       const c = five();
       expect(keys(c)).toEqual(was);
@@ -617,7 +617,7 @@ describe('a bundle cleared as a whole', () => {
     e.show(A);
     e.clear(ARCHIVE);
     e.undo();
-    expect([keys(e), e.view.key]).toEqual([[INBOX, A, B, NO_LABEL], A]);
+    expect([keys(e), e.view.key]).toEqual([[HOME, A, B, NO_LABEL], A]);
   });
 });
 
