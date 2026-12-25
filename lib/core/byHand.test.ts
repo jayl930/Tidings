@@ -465,6 +465,17 @@ describe("the user presses Gmail's own Undo", () => {
       expect(either({ made: true, theirs: [] }).look('t1', 't2', 't4')).toEqual([[], 1, 'failed']);
     });
 
+    it('that Gmail had made theirs was seen before they pressed the Undo, and nothing of it since: that is no sign that it stands', () => {
+      const b = bench();
+      const c = b.core.actOn(['t2'], { type: 'label', label: 'B', on: true })!;
+      const t = b.byHand(ARCHIVE, ['t3']);
+      const look = (...ids: string[]): PortEvent => ({ type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows: b.rows.filter((r) => ids.includes(r.id)), complete: ids.length > 1, asked: true });
+      b.say({ type: 'acked', cmd: t, undo: false }, look('t1', 't2', 't4'));
+      b.say({ type: 'told', cmd: c.id }, { type: 'perhaps', cmds: [c.id, t] }, { type: 'silent', cmd: c.id });
+      b.say(look('t2'));
+      expect([c.state, b.failed().length]).toEqual(['failed', 1]);
+    });
+
     it('or for something they pressed of which nothing has shown yet: that may be all it was for, until it is known', () => {
       expect(either({ open: true }).look('t1', 't2', 't3', 't4')).toEqual([[], 1, 'failed']);
       // A row shows that ours is off before it is: that is waited for.

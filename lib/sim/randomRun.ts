@@ -1078,9 +1078,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (core.allFailed || !core.allCount()) return;
     // (With a bundle for each top-level label the search names those below it that are known. Of the others nobody here has heard.)
     const known = new Set(core.mail.all().flatMap((id) => core.mail.shown(id)!.labels));
-    const text = (ids: readonly ThreadId[]) => ids.slice().sort().join(' ');
-    const theirs = gmail.order.map((id) => gmail.box.get(id)!).filter((f) => inView(key, f, grouping) && f.labels.some((l) => known.has(l)));
-    expect(text(core.rows()), 'all mail of a label is what Gmail has with it').toBe(text(theirs.map((f) => f.id)));
+    const theirs = gmail.order.map((id) => gmail.box.get(id)!).filter((f) => inView(key, f, grouping) && f.labels.some((l) => known.has(l))).map((f) => f.id);
+    const ours = core.rows();
+    const without = (some: readonly ThreadId[], others: readonly ThreadId[]) => some.filter((id) => !others.includes(id)).sort().join(' ');
+    expect(`too many: ${without(ours, theirs)}, missing: ${without(theirs, ours)}`, 'all mail of a label is what Gmail has with it').toBe('too many: , missing: ');
     alls.whole++;
   }
 

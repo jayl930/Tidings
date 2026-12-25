@@ -236,6 +236,22 @@ describe('the pages of "View all"', () => {
     expect(w.core.rows()).toEqual(ids(1, 120));
   });
 
+  it('show what was deleted somewhere else as gone also where it stood between two of them, or below the last', () => {
+    for (const [gone, n] of [['m51', 120], ['m101', 101], ['m120', 120]] as const) {
+      const w = up(many(n));
+      w.core.viewAll();
+      w.sched.drain();
+      for (const i of [49, 99]) w.core.down(i), w.sched.drain();
+      expect(w.core.rows()).toEqual(ids(1, n));
+      w.gmail.elsewhere(gone, { type: 'trash' });
+      w.core.resort();
+      w.runner.refresh();
+      w.sched.drain();
+      for (const i of [49, 99]) w.core.down(i), w.sched.drain();
+      expect(w.core.rows(), gone).toEqual(ids(1, n).filter((id) => id !== gone));
+    }
+  });
+
   it('hold mail of the inbox further down than they reach, and what lies between comes with the next one', () => {
     const w = up(many(120, 60).map((f, i) => (i % 2 && f.inbox ? { ...f, inbox: false } : f)));
     w.core.viewAll();
