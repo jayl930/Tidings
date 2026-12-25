@@ -1691,9 +1691,12 @@ export class FakePage implements Truth {
   private departs(id: ThreadId, op: Op): void {
     if (op.type === 'read') this.marks++;
     const cmd = this.cmd;
-    this.departing = this.reader;
+    const from = (this.departing = this.reader);
     this.sched.after(op.type === 'read' ? this.between(150, 190) : this.between(63, 1819), () => {
       if ((this.visited ?? this.opened) !== id) return;
+      // (It is that view it leaves: told to come back before it went, Gmail never went (live, lib/engine/act/byId.ts). The
+      // same email opened from the inbox since is another view, and stays. That one case was not looked up.)
+      if (this.reader !== from) return;
       this.signs.add(cmd);
       this.go('all', this.chance(0.7), false);
     });
