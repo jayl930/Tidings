@@ -4,6 +4,7 @@
 //   known as ours for as long as it is there (written over, left with Back, come back to with Forward);
 // - sending it somewhere over the step it is on leaves the history as long as it was;
 // - a step someone else added is not ours;
+// - going back past a step of ours, also with one of the page's on top of it, goes by neither address;
 // - Gmail's open drafts ('?compose=…' in the address) go along, an attachment on show does not;
 // - the page's own history.state is never touched;
 // - a change of address, a change under an element, each change of one attribute and a change of size are told.
@@ -76,6 +77,30 @@ await settle();
 check('a step someone else added is not ours', await state(), { hash: 'sent', mine: false, length: L + 2 });
 await ours("env.go('inbox')");
 check('written over a step of someone else, it stays theirs', await state(), { hash: 'inbox', mine: false, length: L + 2 });
+
+// ---- back past a step of ours ----
+// Every address the tab had is noted: going back past a step must not go by it.
+await theirs(() => { location.hash = 'starred'; });
+await theirs(() => { location.hash = 'inbox'; window.addEventListener('hashchange', () => (window.went ??= []).push(location.hash)); });
+await settle();
+const index = () => theirs(() => navigation.currentEntry.index);
+const from = await index();
+check('with no step of ours just below there is nothing to go back past', await ours('env.rewind()'), false);
+for (const [what, add] of [['our own step', () => {}], ['our own step and one the page added on it', () => { location.hash = 'all'; }], ['our own step, written over by the page', () => { location.replace('#all'); }]]) {
+  await ours("env.go('all/FFF', true)");
+  await theirs(add);
+  await settle();
+  await theirs(() => (window.went = []));
+  check(`back past ${what}`, await ours('env.rewind()'), true);
+  await settle();
+  check(`and past nothing else: ${what}`, [await index(), await theirs(() => window.went), await ours('env.mine()')], [from, ['#inbox'], false]);
+}
+await theirs(() => { location.hash = 'sent'; });
+await ours("env.go('all/FFF', true)");
+await settle();
+check('not where the step below is somewhere else', [await ours('env.rewind()'), await ours('env.hash()')], [false, 'all/FFF']);
+await ours("env.go('inbox')");
+await settle();
 
 // ---- drafts in the address ----
 await theirs(() => { location.hash = 'inbox?compose=new'; });

@@ -33,6 +33,8 @@ export const SHEET: readonly (SheetRow & { off?: KeyOption })[] = [
   { keys: ['→'], what: 'Open' },
   { off: 'collapse', keys: ['\\'], what: 'Collapse panel' },
   { off: 'archiveRow', keys: ['e'], what: 'Archive the row under the cursor' },
+  { off: 'deleteRow', keys: ['d', '#'], what: 'Delete the row under the cursor' },
+  { off: 'label', keys: ['l'], what: 'Labels' },
   { off: 'pin', keys: ['p'], what: 'Pin' },
   { off: 'refresh', keys: ['r'], what: 'Refresh' },
 ];
@@ -46,9 +48,9 @@ export class MorePlace {
 
   constructor(private does: MoreSource) {}
 
-  /** The dots were clicked. */
-  menu(): void {
-    this.set(this.open === 'menu' ? null : 'menu');
+  /** The dots were clicked, or pressed with a key (`keyed`): then the keys show at once where they are, on the first entry. */
+  menu(keyed = false): void {
+    this.set(this.open === 'menu' ? null : 'menu', keyed);
   }
 
   sheet(): void {
@@ -91,11 +93,11 @@ export class MorePlace {
     };
   }
 
-  private set(open: MoreState['open']): void {
+  private set(open: MoreState['open'], keyed = false): void {
     if (open === this.open) return;
     this.open = open;
     this.at = 0;
-    this.keyed = false;
+    this.keyed = keyed;
     this.does.changed();
   }
 }

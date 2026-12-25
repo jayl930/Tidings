@@ -23,6 +23,15 @@ export interface Env {
    * it was added.
    */
   mine(): boolean;
+  /**
+   * Back, in the tab's history, to the inbox's list below the step `go`
+   * added last: past that step, and past one that someone else added on
+   * top of it. Nothing is written over, and the browser's Back then leads
+   * where it led before that step was added. The address changes a moment
+   * after the call. False, and nothing done: there is no such step just
+   * below, or it is not the inbox's list.
+   */
+  rewind(): boolean;
   /** `fn` runs `ms` from now. The call it returns takes it back. */
   after(ms: number, fn: () => void): () => void;
   /** The time, in ms, on the clock the browser's own animations go by. */

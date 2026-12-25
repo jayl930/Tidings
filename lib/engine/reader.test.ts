@@ -15,15 +15,19 @@ const body = (part: string): string => RULES.filter((r) => r.selector.includes(p
 
 const CARD = { left: 500, top: 64, right: 1200 };
 
-/** Gmail's column with an email of `lines` lines of subject and chips as wide as given; `icons`: where Gmail's own icons end. */
-function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?: number; buttons?: boolean } = {}) {
+/**
+ * Gmail's column with an email of `lines` lines of subject and chips as
+ * wide as given; `icons`: where Gmail's own icons end; `own`: how far in
+ * from the column's edge Gmail's reader itself starts the email.
+ */
+function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?: number; buttons?: boolean; own?: number } = {}) {
   const doc = new Window().document as unknown as Document;
-  const { lines = 1, chips = [60], icons = [1130, 1168], scrolled = 0, buttons = true } = o;
+  const { lines = 1, chips = [60], icons = [1130, 1168], scrolled = 0, buttons = true, own = 46 } = o;
   const email = (n: number) => `<div class="ha"><h2 class="hP">Subject ${n}</h2>${chips.length ? `<div>${chips.map(() => '<div class="ahR"><span><i class="hN">Label</i></span></div>').join('')}</div>` : ''}</div>${icons.map(() => '<b aria-label="Icon"></b>').join('')}`;
   doc.body.innerHTML = `<div class="nH bkK"><div class="nH"><div class="aeH"><div class="G-atb"><div gh="mtb"><div class="G-tF"><div class="G-Ni"><div class="T-I" act="19"></div></div><div class="G-Ni acts"><div class="T-I" act="7"></div></div></div></div></div></div><div class="Tm"><div role="main">${email(1)}</div></div></div></div>`;
   const q = (s: string): HTMLElement => doc.querySelector<HTMLElement>(s)!;
   const px = (el: HTMLElement, name: string, or: number): number => parseFloat(el.style.getPropertyValue(name) || String(or));
-  const state = { buttons, lines, told: null as (() => void) | null };
+  const state = { buttons, lines, own, told: null as (() => void) | null };
   const rect = (left: number, top: number, width: number, height: number): DOMRect => ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
   const proto = doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
   proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
@@ -36,11 +40,12 @@ function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?
     if (this.matches('.acts')) return rect(right - 300, top, state.buttons ? 300 : 0, 20);
     if (this.matches('[act="7"]')) return rect(right - 40, top, state.buttons ? 20 : 0, 20);
     const under = CARD.top + 20 + 28 * state.lines - scrolled;
-    if (this.matches('h2')) return rect(572, CARD.top + 20 - scrolled, 200, 28 * state.lines);
+    const left = CARD.left + state.own + px(q('.nH.bkK > .nH'), '--tidings-inset', 0);
+    if (this.matches('h2')) return rect(left, CARD.top + 20 - scrolled, 200, 28 * state.lines);
     const dy = this.closest('.ha') ? px(this.closest<HTMLElement>('.ha')!, '--tidings-chips-dy', 0) : 0;
-    if (this.matches('h2 + div')) return rect(572, under + dy, 400, 20);
+    if (this.matches('h2 + div')) return rect(left, under + dy, 400, 20);
     const chip = this.matches('.ahR') ? [...this.parentElement!.children].indexOf(this) : -1;
-    if (chip >= 0) return rect(572 + chips.slice(0, chip).reduce((a, b) => a + b, 0), under + dy, chips[chip]!, 20);
+    if (chip >= 0) return rect(left + chips.slice(0, chip).reduce((a, b) => a + b, 0), under + dy, chips[chip]!, 20);
     const icon = this.matches('[aria-label]') ? [...this.parentElement!.querySelectorAll('[aria-label]')].indexOf(this) : -1;
     if (icon >= 0) return rect(icons[icon]! - 20, CARD.top + 20 - scrolled, 20, 20);
     return rect(0, 0, 0, 0);
@@ -63,7 +68,9 @@ function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?
     acts: () => [q('.acts').getBoundingClientRect().top + 10 - CARD.top, q('[act="7"]').getBoundingClientRect().right],
     /** The middle of the first line of chips, from the card's top as if nothing were scrolled, and the width they are given. */
     chips: () => [q('.ahR').getBoundingClientRect().top + 10 - CARD.top + scrolled, q('.ha').style.getPropertyValue('--tidings-chips-w')],
-    left: () => [q('.aeH'), q('.ha')].map((el) => el.style.cssText),
+    left: () => [q('.aeH'), q('.ha'), q('.nH.bkK > .nH')].map((el) => el.style.cssText),
+    /** How far in from the column's edge the subject starts. */
+    start: () => q('h2').getBoundingClientRect().left - CARD.left,
   };
 }
 
@@ -74,7 +81,7 @@ describe('the rules', () => {
   });
 
   it("put the email at the top of the card and where the split layout's pane has it, the buttons over it", () => {
-    expect(body('div[role="main"]:has(h2.hP)')).toContain('padding-left: 26px !important');
+    expect(body('div[role="main"]:has(h2.hP)')).toContain('padding-left: var(--tidings-inset, 0px) !important');
     expect(RULES.find((r) => r.selector.endsWith(' div.aeH'))!.body).toContain('position: absolute !important');
     expect(body('.G-Ni:has([act="19"])')).toBe('display: none !important;');
   });
@@ -100,6 +107,35 @@ describe('the rules', () => {
 });
 
 describe('the places', () => {
+  it("the email starts where the split layout's pane has it, however far in Gmail's reader has it itself", () => {
+    for (const own of [46, 72, 40]) {
+      for (const more of [{}, { buttons: false }, { chips: [] }]) {
+        const p = page({ own, ...more });
+        p.fit.update(true);
+        expect(p.start(), `${own}`).toBe(72);
+      }
+    }
+    // Further in already: it is not pulled back.
+    const p = page({ own: 80 });
+    p.fit.update(true);
+    expect(p.start()).toBe(80);
+  });
+
+  it('and so does the next one, from its first frame, and one that Gmail starts somewhere else while it is up', () => {
+    const p = page();
+    p.fit.update(true);
+    p.next();
+    // (Nothing was measured yet for this one.)
+    expect(p.start()).toBe(72);
+    for (const own of [72, 46]) {
+      p.state.own = own;
+      // (However often it is looked at.)
+      for (let i = 0; i < 2; i++) p.state.told!();
+      expect(p.start()).toBe(72);
+      expect(p.chips()).toEqual([72, '304px']);
+    }
+  });
+
   it('one line: the lower of the two gives way', () => {
     expect(lineUp(136, 122, false)).toEqual({ drop: 0, push: 14 });
     expect(lineUp(136, 150.4, false)).toEqual({ drop: 14, push: 0 });
@@ -169,10 +205,10 @@ describe('the places', () => {
     const p = page();
     setStage(p.doc, 'read');
     p.fit.update(false);
-    expect(p.left()).toEqual(['', '']);
+    expect(p.left()).toEqual(['', '', '']);
     p.fit.update(true);
     expect(p.left().every((s) => s !== '')).toBe(true);
     p.fit.update(false);
-    expect(p.left().map((s) => s.trim())).toEqual(['', '']);
+    expect(p.left().map((s) => s.trim())).toEqual(['', '', '']);
   });
 });

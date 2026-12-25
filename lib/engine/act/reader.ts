@@ -15,6 +15,6 @@ export const byToolbar =
     if (!b) return loop.over(refused(job));
     press(b);
     if (change.leaves) inbox.takenOutUnseen(id);
-    const t = answers.tell(job.cmd, job.op, job.ids, false);
+    const t = answers.tell(job.cmd, job.op, job.ids, false, change);
     if (change.parts) answers.part(id, t);
   };

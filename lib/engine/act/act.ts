@@ -43,6 +43,8 @@ export function acting(job: Act, w: Where, tools: Tools): void {
     return;
   }
   if (w.at === 'none') {
+    // (On the way out of an email that this did not send Gmail out of: the user went back.)
+    if (!job.sent) loop.track(w);
     if (loop.late()) refuse();
     return;
   }
@@ -64,9 +66,11 @@ export function acting(job: Act, w: Where, tools: Tools): void {
     return change.reader ? change.reader(job, w.view, change, tools) : refuse();
   }
   if (loop.shown() !== null) {
-    // Gmail's reader was left for the list: said as it is, not as the user's doing.
-    loop.freshen();
-    loop.moved(null);
+    // Gmail's reader was left for the list. Sent there for this change: said as it is, not as the user's doing.
+    if (job.sent) {
+      loop.freshen();
+      loop.moved(null);
+    } else loop.track(w);
   }
   const way = several ? change.several : change.row;
   return way ? way(job, w.view, change, tools) : refuse();

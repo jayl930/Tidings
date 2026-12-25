@@ -155,8 +155,9 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   };
   const port: Port = {
     near: (ids) => engine.near(ids),
+    kept: (ids) => engine.kept(ids),
     // (What a press of Gmail's buttons does from here on goes down under this command.)
-    act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), (gmail.cmd = cmd), engine.act(cmd, op, ids, stamp)),
+    act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), (gmail.cmd = cmd), (gmail.asked = [...ids]), engine.act(cmd, op, ids, stamp)),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), (gmail.cmd = cmd), engine.undo(cmd, of)),
     read: (list, stamp) => {
       note({ type: 'read', list });
@@ -194,7 +195,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     settings = { ...settings, ...change(settings) };
     core.regroup();
   };
-  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), options: () => {} }, { prefs: () => w.prefs, prefsKnown: () => true, setPrefs, setSettings });
+  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), options: () => {} }, { prefs: () => w.prefs, prefsKnown: () => true, settingsKnown: () => true, setPrefs, setSettings });
   return w;
 }
 

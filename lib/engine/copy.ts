@@ -10,7 +10,8 @@
  * id), so a click on a copy never reaches Gmail as a click on a row of
  * its own, and nothing Gmail looks up by id lands on a copy.
  */
-import type { Facts } from '../core/types';
+import type { Facts, Op } from '../core/types';
+import { buttonAt, starOf, type ButtonAct } from './dom';
 
 /** What our screen marks on a row, apart from what the conversation is. */
 export interface Marks {
@@ -261,20 +262,57 @@ export function isSplit(view: HTMLElement): boolean {
 /** The names of a row's senders. */
 const NAMES = '.yW [email]';
 
+/** How a star or a button of a row looks (its class), and what it is called (its label, and its tooltip where it has one). */
+interface Look {
+  cls: string;
+  words: [name: string, value: string][];
+}
+/** What it is called: each of these that Gmail's own has. */
+const WORDS = ['aria-label', 'title', 'data-tooltip'];
+const lookOf = (el: Element): Look => ({ cls: el.className, words: WORDS.flatMap((name) => (el.hasAttribute(name) ? [[name, el.getAttribute(name)!] as [string, string]] : [])) });
+
+/** It looks and is called as Gmail had it (`was`), or, where that no longer holds, like `now`. */
+function look(el: Element | null, was: Look | null | undefined, now: { cls: string; name: string } | null): void {
+  if (!el || !was) return;
+  el.className = now ? now.cls : was.cls;
+  for (const [attr, value] of was.words) el.setAttribute(attr, now ? now.name : value);
+}
+
+/** The class of a star that is on, as one click on Gmail's own puts it there, and of one that is off (live 2026-12-23). */
+const ON = { cls: 'T-KT T-KT-Jp', name: 'Starred' };
+const OFF = { cls: 'aXw T-KT', name: 'Not starred' };
+
+/** The one button of a row that is not always the same: it names what it would do, which is to mark an unread row read, or a read one unread. */
+const markOf = (copy: HTMLElement): HTMLElement | null => copy.querySelector<HTMLElement>('ul.bqY > li.bqX.brr, ul.bqY > li.bqX.SHFPQe');
+const AS_READ = { cls: 'bqX brr', name: 'Mark as read' };
+const AS_UNREAD = { cls: 'bqX SHFPQe', name: 'Mark as unread' };
+
+/** Gmail's class on the row the mouse is on: its buttons show, in the place of its date (live 2026-12-16). */
+const UNDER_MOUSE = 'aqw';
+
 /**
  * What Gmail's own row said when a copy was made of it: whether its
- * conversation was unread, and which of its senders' names were in bold.
- * In an unread conversation Gmail sets in bold only the senders of the
- * mail that is unread (zF), not the ones whose mail was read (yP): seen
- * live, 2026-12-24.
+ * conversation was unread, which of its senders' names were in bold, its
+ * star, and the button that marks it read or unread. In an unread
+ * conversation Gmail sets in bold only the senders of the mail that is unread
+ * (zF), not the ones whose mail was read (yP): seen live, 2026-12-24.
  */
-const said = new WeakMap<HTMLElement, { unread: boolean; bold: boolean[] }>();
+const said = new WeakMap<HTMLElement, { unread: boolean; bold: boolean[]; starred: boolean; star: Look | null; mark: Look | null }>();
 
-/** A copy of one of Gmail's rows, for our own list. */
+/** A copy of one of Gmail's rows, for our own list. (Where the mouse is on Gmail's own, that says nothing about ours.) */
 export function copyRow(el: HTMLElement): HTMLElement {
   const copy = el.cloneNode(true) as HTMLElement;
   for (const e of [copy, ...copy.querySelectorAll('*')]) strip(e);
-  said.set(copy, { unread: copy.classList.contains('zE'), bold: [...copy.querySelectorAll(NAMES)].map((s) => s.classList.contains('zF')) });
+  copy.classList.remove(UNDER_MOUSE);
+  const star = starOf(copy);
+  const mark = markOf(copy);
+  said.set(copy, {
+    unread: copy.classList.contains('zE'),
+    bold: [...copy.querySelectorAll(NAMES)].map((s) => s.classList.contains('zF')),
+    starred: !!star && !star.classList.contains('aXw'),
+    star: star && lookOf(star),
+    mark: mark && lookOf(mark),
+  });
   return copy;
 }
 
@@ -288,6 +326,11 @@ export function copyRow(el: HTMLElement): HTMLElement {
  *   copy says what that row said, and every name when it is we who say
  *   "unread" (Gmail draws the row anew then, and the new copy has its
  *   names as Gmail set them).
+ * - the star: as Gmail's own row had it (it may be of another kind than the
+ *   yellow one) while the copy says what that row said, else the yellow
+ *   star, or none.
+ * - the button that marks it: "read" on an unread row (brr), "unread" on a
+ *   read one (SHFPQe), in Gmail's own words where it had that button.
  * - the cursor: the row btb, its first cell PE.
  * - a tick: the row x7, its box T-Jo-Jp and aria-checked.
  */
@@ -303,6 +346,8 @@ export function patchRow(copy: HTMLElement, f: Facts, m: Marks): void {
     s.classList.toggle('yP', !bold);
   });
   copy.querySelector('td.xW span > span')?.classList.toggle('bq3', f.unread);
+  look(starOf(copy), was?.star, f.starred === was?.starred ? null : f.starred ? ON : OFF);
+  look(markOf(copy), was?.mark, f.unread === was?.unread ? null : f.unread ? AS_READ : AS_UNREAD);
   markRow(copy, m);
 }
 
@@ -317,10 +362,21 @@ export function markRow(copy: HTMLElement, m: Marks): void {
   box?.setAttribute('aria-checked', String(m.picked));
 }
 
+/** The mouse is on a row of ours, or no longer: it shows its buttons as Gmail's do, or its date. */
+export const showButtons = (copy: HTMLElement, on: boolean): void => void copy.classList.toggle(UNDER_MOUSE, on);
+
 /** Which part of a row of ours a click on `target` landed on. */
 export function partOf(target: Element): Part {
   if (target.closest('td.oZ-x3')) return 'tick';
   if (target.closest('td.apU')) return 'star';
   if (target.closest('td.bq4')) return 'action';
   return 'row';
+}
+
+const OPS: Record<ButtonAct, Op> = { archive: { type: 'archive' }, trash: { type: 'trash' }, read: { type: 'read', on: true }, unread: { type: 'read', on: false } };
+
+/** What the button of a row that a click landed on does to its conversation. None: the click was beside them, or on one that does nothing here yet. */
+export function changeAt(target: Element): Op | null {
+  const act = buttonAt(target);
+  return act && OPS[act];
 }

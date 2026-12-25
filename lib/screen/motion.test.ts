@@ -58,6 +58,12 @@ function list(rows: ThreadId[], o: { high?: number; sight?: number; scroll?: num
       const v = (what: Act['what'], none: number): number => (find(l.acts, what) ? shown(find(l.acts, what)!, sched.now) : none);
       return [l.top - scroll + v('down', 0), v('aside', 0), v('seen', 1)];
     },
+    /** Where a row of the list shows, down the part in sight and aside, and how much of it. */
+    shows(n: number): number[] {
+      const acts = motion.rows.get(t(n))?.acts;
+      const v = (what: Act['what'], none: number): number => (find(acts, what) ? shown(find(acts, what)!, sched.now) : none);
+      return [rows.indexOf(t(n)) * high - scroll + v('down', 0), v('aside', 0), v('seen', 1)];
+    },
     /** What a row does, as [what, from, to, how long, after how long]. */
     acts: (n: number) => (motion.rows.get(t(n)) ?? motion.leaving.get(t(n)))?.acts.map((a) => [a.what, a.from, a.to, a.ms, a.delay, a.curve]),
     moving: (): number[] => [...motion.rows.keys()].map((id) => Number(id.replace('thread-f:', ''))),
@@ -65,6 +71,8 @@ function list(rows: ThreadId[], o: { high?: number; sight?: number; scroll?: num
 }
 
 const GLIDE = 'cubic-bezier(.2,0,0,1)';
+/** How far cubic-bezier(.3,0,.8,.15) has come after half its time. */
+const ASIDE_HALF = 0.1540;
 
 describe('what moves', () => {
   it('is a list that a few rows left, or came back to, and nothing else', () => {
@@ -117,6 +125,16 @@ describe.each([40, 80])('the motion of rows %ipx high', (high) => {
     // Nothing is waited for any more.
     l.sched.drain();
     expect(l.ends()).toBe(1);
+  });
+
+  it('a row that leaves shows, at any moment, as the browser has it by then: half of the time is not half of the way', () => {
+    const l = list(box(8), { high });
+    l.to(ids(8, 7, 5, 4, 3, 2, 1));
+    l.sched.advance(FRAME + 80);
+    // (cubic-bezier(.25,.1,.25,1), which is ease, at half its time; then the other one.)
+    expect(l.gone(6)![2]).toBeCloseTo(1 - 0.8024, 3);
+    l.sched.advance(40);
+    expect(l.gone(6)![1]).toBeCloseTo(ASIDE * ASIDE_HALF, 2);
   });
 
   it('a row back: the rows below make room at once, and it comes in from the side a little later', () => {
@@ -233,19 +251,64 @@ describe('a second change in the middle of a motion, at any moment', () => {
     }
   });
 
-  it('the row back: the rows below turn round where they are, and it comes in', () => {
+  it('the row back: the rows below turn round where they are, and so does the row while it is still leaving; once it has left it comes in', () => {
+    let turned = 0;
     for (let gap = 0; gap <= 400; gap += 7) {
       const l = list(box(6));
       l.to(ids(6, 4, 3, 2, 1));
       l.sched.advance(gap);
       const was = l.at(4);
+      const left = gap < FRAME + 240 ? l.motion.leaving.get(t(5)) : undefined;
+      // As it would show a frame later had it gone on leaving.
+      const next = (what: Act['what']): number => shown(left!.acts.find((a) => a.what === what)!, l.sched.now + FRAME);
+      const from = left ? [80 - 40, next('aside'), next('seen')] : [40, ASIDE, 0];
       l.to(box(6));
       expect(l.gone(5)).toBeNull();
       expect(Math.abs(l.at(4) - was), `${gap}`).toBeLessThan(14);
-      expect(l.acts(5)!.map((a) => a[0])).toEqual(['seen', 'aside']);
-      watched(l, [4, 3, 2, 1], 1);
-      expect(l.at(4)).toBe(80);
+      expect(l.shows(5), `${gap}`).toEqual(from);
+      if (left && gap > FRAME) {
+        turned++;
+        expect(l.acts(5)!.map((a) => a.slice(2)), `${gap}`).toEqual([[1, 240, 0, GLIDE], [0, 240, 0, GLIDE]]);
+      }
+      let last = l.shows(5);
+      for (let ms = 0; ms < 400; ms += 4) {
+        l.sched.advance(4);
+        const now = l.shows(5);
+        expect([now[0], now[1]! <= last[1]!, now[2]! >= last[2]!], `${gap}, ${ms}ms after`).toEqual([40, true, true]);
+        last = now;
+      }
+      expect(last).toEqual([40, 0, 1]);
+      expect([l.motion.idle, l.at(4)]).toEqual([true, 80]);
     }
+    expect(turned).toBeGreaterThan(20);
+  });
+
+  it('the row back in another place than it left from: it glides there from where it shows', () => {
+    const l = list(box(8));
+    l.to(ids(8, 7, 5, 4, 3, 2, 1));
+    l.sched.advance(100);
+    l.to(ids(8, 5, 4, 3, 2, 1));
+    l.sched.advance(60);
+    // 6 left from the third place and 7, above it, a moment later: 6 comes back in the second.
+    const [down, aside, seen] = l.gone(6)!;
+    l.to(ids(8, 6, 5, 4, 3, 2, 1));
+    const now = l.shows(6);
+    expect(down).toBe(80);
+    expect(now[0]).toBe(80);
+    expect(now[1]! - aside!).toBeGreaterThan(0);
+    expect(now[1]! - aside!).toBeLessThan(6);
+    expect(seen! - now[2]!).toBeGreaterThanOrEqual(0);
+    expect(seen! - now[2]!).toBeLessThan(0.1);
+    watched(l, [6], -1);
+    expect(l.shows(6)).toEqual([40, 0, 1]);
+  });
+
+  it('in the very frame it left in: nothing moves at all', () => {
+    const l = list(box(5));
+    l.to(ids(5, 4, 2, 1));
+    l.to(box(5));
+    expect(l.acts(3)).toBeUndefined();
+    expect(l.shows(3)).toEqual([80, 0, 1]);
   });
 
   it('in the very frame the first one was set off: one glide, with one wait', () => {

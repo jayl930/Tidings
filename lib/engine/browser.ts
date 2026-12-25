@@ -17,6 +17,9 @@
  *   a stale one.
  * - A change of address tells itself by popstate and by hashchange, a step
  *   to the same address elsewhere in the history by popstate alone.
+ * - The steps of this page's own site are listed with their addresses
+ *   (navigation.entries()), and history.go(-2) goes back past a step
+ *   without its address ever being the tab's.
  *
  * Gmail keeps the drafts being written in its address ('?compose=…' after
  * whatever view it is on) and takes that part along wherever it goes
@@ -25,8 +28,17 @@
  */
 import type { Env } from './env';
 
+/** One step of the tab's history, as the browser lists it. */
+interface Step {
+  key: string;
+  index: number;
+  url: string | null;
+  /** The page need not be loaded anew to get there. */
+  sameDocument: boolean;
+}
+
 /** The tab's window, with a history whose steps have keys. */
-type Tab = Window & typeof globalThis & { navigation?: { currentEntry?: { key: string } | null } };
+type Tab = Window & typeof globalThis & { navigation?: { currentEntry?: Step | null; entries?: () => Step[] } };
 
 /** The part of an address, as written after the '#', that goes along when Gmail is sent elsewhere: its open drafts. */
 export function carried(written: string): string {
@@ -61,6 +73,18 @@ export function browserEnv(win: Tab): Env {
     mine() {
       const k = key();
       return k !== null && ours.has(k);
+    },
+    rewind() {
+      const steps = win.navigation?.entries?.() ?? [];
+      const at = win.navigation?.currentEntry?.index ?? -1;
+      for (let i = at; i > 0 && i >= at - 1; i--) {
+        if (!ours.has(steps[i]?.key ?? '')) continue;
+        const below = steps[i - 1];
+        if (!below?.sameDocument || !below.url || !/^[^#]*(#(inbox)?(\?.*)?)?$/.test(below.url)) return false;
+        win.history.go(i - 1 - at);
+        return true;
+      }
+      return false;
     },
     after(ms, fn) {
       const timer = win.setTimeout(fn, ms);

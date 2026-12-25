@@ -41,6 +41,12 @@ describe('the menu at the foot of the panel', () => {
     // Opened again it starts from its first entry.
     place.menu();
     expect(says()).toBe('menu - drafts');
+    // Opened with a key it shows that at once.
+    place.menu();
+    place.menu(true);
+    expect(says()).toBe('menu sent drafts');
+    place.step(1);
+    expect(says()).toBe('menu drafts drafts');
   });
 
   it('does what the entry says, and is closed by it', () => {

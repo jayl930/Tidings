@@ -27,14 +27,17 @@
  *
  * What it needs of others:
  * - Of the engine, the user's labels (LabelSource in picking.ts). It is
- *   asked to read them each time the picker opens. If it goes through
- *   Gmail's own label menu for that, or to tell Gmail of a change, it keeps
- *   the menu and Gmail's notices out of sight for as long as the picker is
- *   open, and it cannot use keys for it: here every key is the picker's.
+ *   asked to read them each time the picker opens, once the picker is on
+ *   the page with the focus in its box. It goes through Gmail's own label
+ *   menu for that, and to tell Gmail of a change: out of sight, with the
+ *   focus left where it is. Gmail's notices are out of sight too while the
+ *   picker is open. The one key the engine presses for it (Escape, in
+ *   Gmail's menu) is no key of the user's, and passes.
  * - Of the screen, where to stand and how to look (PickerScreen).
  */
 import type { Core } from '../core/core';
 import { targetsOf } from '../core/view';
+import { isOurs } from '../engine/press';
 import { PICKER_W, PickerBox } from '../widgets/picker';
 import { Picking, type LabelSource } from './picking';
 
@@ -159,7 +162,8 @@ export class Picker {
     };
     resize();
     box.takeFocus();
-    this.gmail.readLabels();
+    this.gmail.quiet(true);
+    this.gmail.readLabels(ids);
     return true;
   }
 
@@ -185,6 +189,7 @@ export class Picker {
     for (const s of o.stops) s();
     o.box.stop();
     o.host.remove();
+    this.gmail.quiet(false);
     return o.picking;
   }
 
@@ -220,6 +225,7 @@ export class Picker {
   // ---- its keys ----
 
   private down(e: KeyboardEvent): void {
+    if (isOurs(e)) return;
     const ours = this.held.has(e.code);
     if (!this.up) {
       // The key that closed it is still held down.

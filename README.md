@@ -145,7 +145,8 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   timers and the browser come to it through one door
   (`env.ts`; in Gmail's tab that is `browser.ts`).
 - `lib/widgets/` — what the new structure draws itself: the panel of bundles
-  (`panel.ts`) with the menu and the sheet of keys at its foot (`more.ts`),
+  (`panel.ts`) with what moves in it (`moves.ts`), the names beside its rail
+  (`railTip.ts`) and the menu and the sheet of keys at its foot (`more.ts`),
   the header of the bundle on screen (`header.ts`), the sign that the inbox is
   being read (`spinner.ts`) and the label picker (`picker.ts`). Plain DOM in a
   shadow root, drawn from the state they are handed; they know nothing of
@@ -165,7 +166,8 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   and when Gmail's list is brought up to date by itself; `boot.ts`: its first
   moment in a tab; `outside.ts`: what it hears of the tab; `stored.ts`: what
   the user set, read and kept where the structure in use keeps it, `item.ts`:
-  so that nothing else there is lost) and the switch
+  so that nothing else there is lost; `width.ts`: the panel's edge while it is
+  dragged) and the switch
   between the old structure and the new one (`flag.ts`). The switch is off
   unless switched on, and a tab runs one structure or the other, never both.
   For one tab: `sessionStorage['tidings-v2'] = '1'` in the Gmail tab, then

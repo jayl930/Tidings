@@ -12,7 +12,18 @@
  *   not done again, and the key stays whose it was when it went down.
  * - What was taken going down is taken going up too, with what it types:
  *   Gmail hears all of a key or nothing of it.
+ * - Tab goes to the buttons of our panel as to any other of the page. Enter
+ *   and the space bar press the one it is on: the browser does that by
+ *   itself, and here is only seen to it that neither Gmail nor the table
+ *   hears of it. It is pressed once, however long the key is held down. A
+ *   key that does something else of ours takes the focus off the button:
+ *   Enter is the list's again then.
+ * - A key the engine presses for Gmail is not the user's: it passes.
+ * - A key of ours that fails halfway is ours all the same: Gmail does not
+ *   get what is left of it.
  */
+import { PANEL_ID } from '../engine/column';
+import { isOurs } from '../engine/press';
 import { entryOf, stops, type Hands, type KeyEntry, type KeyMode } from './keyTable';
 
 export type { Hands, KeyMode } from './keyTable';
@@ -36,6 +47,18 @@ function elsewhere(doc: Document, e: KeyboardEvent): boolean {
 }
 
 /**
+ * The button of our panel that the browser's focus is on. None while the
+ * menu or the sheet of keys is open: Enter is about those then (the focus
+ * stays on the three dots that opened them).
+ */
+function buttonOf(m: KeyMode, e: KeyboardEvent): HTMLElement | null {
+  if (m === 'menu' || m === 'sheet') return null;
+  const at = e.composedPath()[0] as Element | undefined;
+  const root = at?.getRootNode?.() as Partial<ShadowRoot> | undefined;
+  return root?.host?.id === PANEL_ID ? at!.closest('button') : null;
+}
+
+/**
  * Takes the keys from now on. `mode`: how things stand at the moment of a
  * key. `hands`: what the keys do their work with. `off`: the options that
  * turn keys off, as the user has them at that moment. Returns the call that
@@ -44,10 +67,15 @@ function elsewhere(doc: Document, e: KeyboardEvent): boolean {
 export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, off: () => readonly string[] = () => []): () => void {
   const win = doc.defaultView;
   if (!win) return () => {};
-  /** Keys that were taken going down: their going up, and what they type, are taken too. */
-  const held = new Set<string>();
-  const take = (e: KeyboardEvent) => {
-    e.preventDefault();
+  /**
+   * Keys that were taken going down: their going up, and what they type,
+   * are taken too. True: the key was for a button, and what the browser
+   * does with it (it presses the button) is let be.
+   */
+  const held = new Map<string, boolean>();
+  const take = (e: KeyboardEvent, button: boolean) => {
+    held.set(e.code, button);
+    if (!button || e.repeat) e.preventDefault();
     e.stopImmediatePropagation();
   };
   /** Whether each entry had something to do when its key last went down. */
@@ -68,16 +96,27 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
   };
 
   const down = (e: KeyboardEvent) => {
+    if (isOurs(e)) return;
     const m = mode();
     if (m === 'off' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || elsewhere(doc, e)) return;
-    if (!act(m, keyOf(e), e.shiftKey, e.repeat)) return;
-    held.add(e.code);
-    take(e);
+    const button = buttonOf(m, e);
+    if (button && (e.key === 'Enter' || e.key === ' ')) return take(e, true);
+    let ours = true;
+    try {
+      ours = act(m, keyOf(e), e.shiftKey, e.repeat);
+    } finally {
+      // (Also when something of ours failed over it: on its own Gmail would do with it whatever it does to the row we do not show.)
+      if (ours) {
+        button?.blur();
+        take(e, false);
+      }
+    }
   };
   const after = (e: KeyboardEvent) => {
+    if (isOurs(e)) return;
     if (!held.has(e.code)) return;
+    take(e, held.get(e.code)!);
     if (e.type === 'keyup') held.delete(e.code);
-    take(e);
   };
   win.addEventListener('keydown', down, true);
   win.addEventListener('keypress', after, true);

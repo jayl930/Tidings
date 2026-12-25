@@ -19,8 +19,8 @@
  *   an empty pane beside it, whatever the user set about that pane, and
  *   never with the whole width for the moment the next email takes.
  * - Our list has the rows of the bundle on screen, all of them, in order,
- *   each a row of ours, saying what the core says: read or unread, the
- *   cursor (while the keys are with the list: with the keys in the panel
+ *   each a row of ours, saying what the core says: read or unread, its
+ *   star, the cursor (while the keys are with the list: with the keys in the panel
  *   no row shows it), the ticks.
  * - At rest every row says what Gmail's mailbox says of its conversation.
  * - The panel of bundles stands beside whatever is on show, and is never
@@ -136,7 +136,9 @@ function dueOf(w: PageWorld): Due {
       if (c.state !== 'failed' && c.state !== 'done' && c.state !== 'cancelled') continue;
       over.add(id);
       // (One the user took back meanwhile is nothing to tell.)
-      if (c.state === 'failed' && c.undoneBy === undefined) Object.assign(due, { words: wordsFor(c), at: w.sched.now, gmails: null, fresh: true });
+      // (Given up for a part of its conversations, it is that part the user hears of.)
+      const rest = c.state === 'failed' ? c.ids : (c.missed ?? []);
+      if (rest.length && c.undoneBy === undefined && !c.mends) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, fresh: true });
     }
   });
   dues.set(w, due);
@@ -286,6 +288,7 @@ export function screenRules(w: PageWorld): void {
     const f = core.facts(id);
     if (!f) return fail(`${id} is in our list and the core knows nothing of it`);
     if (r.classList.contains('zE') !== f.unread || r.classList.contains('yO') === f.unread) fail(`${id} does not show as ${f.unread ? 'unread' : 'read'}`);
+    if (!!r.querySelector('.T-KT.aXw') === f.starred) fail(`${id} is ${f.starred ? '' : 'not '}starred and shows otherwise`);
     const marked = v.zone === 'list' && id === v.cursor;
     if (r.classList.contains('btb') !== marked) fail(`the cursor is on ${v.cursor} with the keys in the ${v.zone}, and ${id} shows ${marked ? 'none' : 'one'}`);
     if (r.classList.contains('x7') !== v.picked.includes(id)) fail(`${id} is ${v.picked.includes(id) ? '' : 'not '}ticked and shows otherwise`);

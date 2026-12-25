@@ -53,6 +53,8 @@ const ACTS = ['dispatchEvent', 'MouseEvent', 'KeyboardEvent', 'PointerEvent', 'I
 const HANDS = 'lib/engine/press.ts';
 /** The one thing we draw that is typed into: its own box has the browser's focus while it is up, and whoever had it before gets it back. */
 const BOX = 'lib/widgets/picker.ts';
+/** Gmail's own menu takes the focus when it opens, and so does the one on the page made for tests. */
+const MENU = 'lib/fakepage/labelMenu.ts';
 
 /**
  * Each new folder: the folders it may import from, the packages it may
@@ -201,7 +203,7 @@ describe('the new structure', () => {
       if (f === HANDS) continue;
       const { code } = parsed.get(f)!;
       for (const name of ACTS) {
-        if (f === BOX && name === 'focus') continue;
+        if ((f === BOX || f === MENU) && name === 'focus') continue;
         // Sent, made or called: `x.dispatchEvent(`, `new MouseEvent(`, `row.click()`.
         const re = new RegExp(`(?<![\\w$])${name}\\s*\\(`);
         const line = code.split('\n').findIndex((l) => re.test(l));

@@ -22,7 +22,7 @@ export interface PickerSetup {
 function make(o: PickerSetup) {
   const core = new Core(() => DEFAULT_PANEL);
   core.observed(INBOX, core.mail.tick(), o.mails, true);
-  const source: LabelSource = { labels: () => o.labels, readLabels: () => source.onLabels?.(), onLabels: null };
+  const source: LabelSource = { labels: () => o.labels, checks: () => null, readLabels: () => source.onLabels?.(), quiet: () => {}, onLabels: null };
   const page = { core, dark: false, picker: null as Picker | null };
   const picker = (page.picker = new Picker(document, core, source, { area: () => o.area, dark: () => page.dark, beside: () => false }));
   window.addEventListener('keydown', (e) => {

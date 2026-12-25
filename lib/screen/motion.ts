@@ -21,7 +21,9 @@
  *   after the change, and a few around them, take part.
  * - A change in the middle of a motion: a row goes on from where it shows at
  *   that moment to its new place. A row the change does not touch goes on as
- *   it was, and so does one that is leaving.
+ *   it was, and so does one that is leaving. One that comes back while it is
+ *   still leaving (z right after e) turns round where it shows, as much of
+ *   it as shows: it does not go first and then come in.
  * - A motion counts from the first frame painted of it, not from the key:
  *   Gmail holds the page up for a moment after most keys, and a motion
  *   counted from the key would be half over when it first shows.
@@ -112,23 +114,29 @@ export function leftOrBack(before: readonly ThreadId[], after: readonly ThreadId
   return before.filter((id) => has.has(id)).every((id, i) => id === stayed[i]) ? { out, back } : null;
 }
 
-/** How far cubic-bezier(.2,0,0,1), the curve of everything that can be met halfway, has come after `x` of its time (both 0 to 1). */
-function eased(x: number): number {
+/** The four numbers of a curve, as the browser reads its name. */
+const POINTS: Record<string, readonly number[]> = { ease: [0.25, 0.1, 0.25, 1] };
+const pointsOf = (curve: string): readonly number[] => (POINTS[curve] ??= curve.slice(curve.indexOf('(') + 1, -1).split(',').map(Number));
+
+/** How far a curve has come after `x` of its time (both 0 to 1): everything that moves can be met halfway. */
+function eased(curve: string, x: number): number {
+  const [x1, y1, x2, y2] = pointsOf(curve) as [number, number, number, number];
+  const at = (t: number, a: number, b: number): number => 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
   let low = 0;
   let high = 1;
   let t = x;
   for (let i = 0; i < 24; i++) {
     t = (low + high) / 2;
-    if (3 * (1 - t) * (1 - t) * t * 0.2 + t * t * t < x) low = t;
+    if (at(t, x1, x2) < x) low = t;
     else high = t;
   }
-  return 3 * (1 - t) * t * t + t * t * t;
+  return at(t, y1, y2);
 }
 
 /** Where an act has come to. */
 export function shown(a: Act, now: number): number {
   const x = a.at === null ? 0 : (now - a.at - a.delay) / a.ms;
-  return x <= 0 ? a.from : x >= 1 ? a.to : a.from + (a.to - a.from) * eased(x);
+  return x <= 0 ? a.from : x >= 1 ? a.to : a.from + (a.to - a.from) * eased(a.curve, x);
 }
 
 const over = (a: Act, now: number): boolean => a.at !== null && now >= a.at + a.delay + a.ms;
@@ -161,7 +169,13 @@ export class Motion {
     const place = new Map(c.before.map((id, i) => [id, i * high - c.was]));
     // What stands in the list goes along when it is scrolled: a row that is leaving stays where it shows.
     for (const l of this.leaving.values()) l.top += c.scroll - c.was;
-    for (const id of c.back) this.leaving.delete(id);
+    /** Rows that come back while they are still leaving. */
+    const turned = new Map<ThreadId, Leaver>();
+    for (const id of c.back) {
+      const l = this.leaving.get(id);
+      if (l) turned.set(id, l);
+      this.leaving.delete(id);
+    }
     for (const id of c.out) {
       const y = place.get(id)!;
       const acts = this.rows.get(id)?.acts ?? [];
@@ -182,16 +196,20 @@ export class Motion {
     const how = c.back.length ? ROOM : CLOSE;
     c.after.forEach((id, i) => {
       const y = i * high - c.scroll;
-      const from = place.get(id);
+      const l = turned.get(id);
+      const from = l ? l.top - c.scroll : place.get(id);
       if (from === undefined) {
         if (near(y)) this.rows.set(id, { acts: [act('seen', 0, 1, BACK), act('aside', ASIDE, 0, BACK)] });
         return;
       }
       const by = from - y;
-      if (Math.abs(by) < 0.5) return;
-      const acts = this.rows.get(id)?.acts ?? [];
+      if (!l && Math.abs(by) < 0.5) return;
+      const acts = (l ?? this.rows.get(id))?.acts ?? [];
       const old = acts.find((a) => a.what === 'down');
-      const rest = acts.filter((a) => a.what !== 'down');
+      // On its way already, a row that turns round does not stop to wait. (One that never showed as leaving has nothing to turn.)
+      const rest = !l
+        ? acts.filter((a) => a.what !== 'down')
+        : acts.filter((a) => a.what !== 'down' && met(a) !== a.from).map((a) => act(a.what, met(a), a.what === 'seen' ? 1 : 0, { ...BACK, delay: 0 }));
       const start = by + (old ? met(old) : 0);
       if (Math.abs(start) >= 0.5 && (near(from) || near(y))) {
         // On its way already, it does not stop to wait. Set off in this very frame, it is one glide.

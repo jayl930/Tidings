@@ -23,6 +23,12 @@ class Labels implements LabelSource {
     return this.known;
   }
   readLabels(): void {}
+  quiet(): void {}
+  /** How they stand on the picker's conversations, once they were read for those. */
+  said: Record<string, 'on' | 'off' | 'some'> | null = null;
+  checks() {
+    return this.said && new Map(Object.entries(this.said));
+  }
   /** They are read, and these are what there is. */
   come(...names: string[]): void {
     this.known = names.map((label) => ({ label, color: '' }));
@@ -386,5 +392,60 @@ describe('the picker has nothing left to be about', () => {
     expect(ticked.p.ids).toEqual(['t2']);
     ticked.core.close();
     expect(ticked.p.over).toBe(false);
+  });
+});
+
+describe("Gmail's categories", () => {
+  const CATS = ['Social', 'Promotions', 'Updates', 'Forums'];
+  /** Read for its conversations: they are in `at` (some of them, or all). */
+  const read = (o: Set, said: Record<string, 'on' | 'off' | 'some'>) => {
+    const w = opened(o);
+    w.labels.said = said;
+    w.labels.come('A', 'B', 'Projects/Atlas', ...CATS);
+    w.p.labelsRead();
+    return w;
+  };
+
+  it('stand among the labels; the one the conversation is in is with its own', () => {
+    const { p } = read({ first: on('t2') }, { A: 'on', Social: 'on' });
+    expect([listed(p), p.first]).toEqual(['A+ Social+ B Projects/Atlas Promotions Updates Forums', 2]);
+    expect(read({ first: tick('t1', 't2') }, { Social: 'some' }).p.rows()!.find((r) => r.label === 'Social')!.check).toBe('some');
+  });
+
+  it('one that is picked takes the conversation out of the one it was in, and stays until another is picked', () => {
+    const { core, p, told } = read({ first: on('t3') }, { Social: 'on' });
+    p.pick('Social');
+    expect([told(), listed(p)]).toEqual([[], 'Social+ A B Projects/Atlas Promotions Updates Forums']);
+    p.pick('Forums');
+    expect([told(), listed(p), row(p, 'Forums').pending]).toEqual([['+Forums t3'], 'Social A B Projects/Atlas Promotions Updates Forums+', true]);
+    p.pick('Forums');
+    p.pick('Updates');
+    expect([told(), listed(p)]).toEqual([['+Forums t3', '+Updates t3'], 'Social A B Projects/Atlas Promotions Updates+ Forums']);
+    // It is no label of the conversation's: nothing on our screen changes for it.
+    expect([core.facts('t3')!.labels, core.bundles().map((b) => b.name)]).toEqual([[], ['Inbox', 'A', 'Atlas', 'B', 'No label']]);
+  });
+
+  it('one that Gmail did not take is as it was, and says so', () => {
+    const { core, p } = read({ first: on('t3') }, { Social: 'on' });
+    p.pick('Forums');
+    core.commands.open()[0]!.state = 'failed';
+    expect([listed(p), row(p, 'Forums').failed]).toEqual(['Social+ A B Projects/Atlas Promotions Updates Forums', true]);
+  });
+
+  it('does not wait for the picker to close in "No label": the conversation stays there', () => {
+    const { core, p, told } = read({ key: NO_LABEL }, {});
+    p.pick('Social');
+    expect([told(), core.rows(NO_LABEL)]).toEqual([['+Social t3'], ['t3']]);
+    p.pick('A');
+    expect([told(), core.rows(NO_LABEL)]).toEqual([['+Social t3'], ['t3']]);
+    p.finish();
+    expect([told(), core.rows(NO_LABEL)]).toEqual([['+Social t3', '+A t3'], []]);
+  });
+
+  it('none is said to be on while that is not known', () => {
+    const { labels, p } = opened({ first: on('t3') });
+    labels.come('A', ...CATS);
+    p.labelsRead();
+    expect(listed(p)).toBe('A Social Promotions Updates Forums');
   });
 });

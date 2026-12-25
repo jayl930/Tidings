@@ -31,12 +31,22 @@ export interface Truth {
   /** Asked before Gmail changes a conversation by itself: false keeps it as it is. */
   quiet: (id: ThreadId) => boolean;
   /**
+   * Asked as a conversation is opened by its id behind the list, before
+   * Gmail marks it as read: it is known that it is unread. Then it has to be
+   * unread again. Else (it became unread elsewhere, or Gmail left it unread
+   * when it was read) nobody could tell, and that it is read from now on
+   * goes down as Gmail's own doing (`self`).
+   */
+  knownUnread: (id: ThreadId) => boolean;
+  /**
    * Conversations that are not as Gmail has let anyone know. True: where it
    * is (in the inbox or not) is as Gmail let know, the rest is not.
    */
   readonly behind: Map<ThreadId, boolean>;
   /** These conversations are at hand in what Gmail shows right now. */
   near(ids: readonly ThreadId[]): boolean;
+  /** Those of these conversations that are rows of the first page of the inbox, as Gmail has it on show or keeps it. */
+  kept(ids: readonly ThreadId[]): ThreadId[];
   /** The user leaves the reader with Gmail's own Back button. */
   back(): void;
   /** New mail. */

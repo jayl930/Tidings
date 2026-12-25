@@ -12,9 +12,11 @@
 // - there are frames with the rows on their way: they do not jump;
 // - the last frame is, pixel for pixel, the list as it is drawn for a user who asked for no motion, where no
 //   frame has a row on its way.
+// And z while the row is still on its way out turns it round where it shows: it does not go first and then come in.
 // And with the email on show beside the list archived: while the rows glide, and when the next email comes up in
 // the middle of a motion, the reader shows in every frame the email that was up, nothing, or the next one, each
-// laid out as it is at rest (lib/engine/reader.ts).
+// laid out as it is at rest (lib/engine/reader.ts): so too when the first one is opened, and whether Gmail's reader
+// starts an email 46px in or 72px. An email is never seen moving to its place.
 // Nothing here goes by how long a motion takes: a busy machine paints fewer frames of it, and hands on fewer still.
 // node e2e/v2-motion.mjs <extension dir> <the old stand-in page> <out dir>
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -34,9 +36,10 @@ const rowOf = (r, g, bl) => (bl === 200 && r % 6 === 0 && r + g === 255 && r > 0
 /**
  * Gmail's notice of a change is not painted: it comes up over the rows at the lower left, 0.1 to 1.8s after the key
  * (lib/fakepage/page.ts), so that it is in one picture of the same list and not in the next. It is there all the
- * same, for our code to find and its Undo to be pressed; and the rows under it are looked at too.
+ * same, for our code to find and its Undo to be pressed; and the rows under it are looked at too. (Once it is out of
+ * sight the stand-in page leaves its words in it, which then push the whole page down: on the real one it is empty.)
  */
-const NO_NOTICE = 'div.b8 { opacity: 0 !important; }';
+const NO_NOTICE = 'div.b8 { opacity: 0 !important; } div.b8:not(.bAp) div.vh { display: none; }';
 /**
  * The list has square corners here. The window cuts its last row off, with letters under the round corner, and the
  * browser draws that corner in one of two ways that differ by a hair: always in the one while nothing has moved, and
@@ -236,6 +239,42 @@ await scene(
     }, [N - 3, N - 4], { two: true }],
   ],
 );
+// ---- z while the row is still leaving ----
+await open();
+for (let i = 0; i < 3; i++) await press('j');
+await rest();
+/** How much of the row the user sees at every look at a frame, as [is it back in our list, its opacity, how far aside it is]. */
+const watchRow = (id) =>
+  page.evaluate((id) => {
+    const seen = (window.__row = []);
+    const tick = () => {
+      if (window.__row !== seen) return;
+      const back = document.querySelector(`#tidings-list [data-tidings-row="${id}"]`);
+      const el = back ?? document.querySelector('#tidings-list [aria-hidden="true"] tr');
+      const cs = el && getComputedStyle(el);
+      seen.push([!!back, cs ? Number(cs.opacity) : 0, cs ? parseFloat(cs.translate) || 0 : 32]);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, id);
+// (On a busy machine the z may come when the row has all but left: the best of a few goes tells.)
+let turn = null;
+for (let round = 0; round < 5 && !(turn?.fell < 0.3); round++) {
+  await watchRow(idOf(N - 3));
+  await press('e');
+  await page.waitForTimeout(50);
+  await press('z');
+  await rest();
+  const looks = await page.evaluate(() => window.__row.splice(0));
+  const from = looks.findIndex(([back]) => !back);
+  const to = looks.findIndex(([back], i) => i > from && back);
+  if (from < 0 || to < 0 || looks[to - 1][1] < 0.4) continue;
+  const [last, after] = [looks[to - 1], looks.slice(to)];
+  turn = { fell: last[1] - Math.min(...after.map((l) => l[1])), aside: Math.max(...after.map((l) => l[2])) - last[2], ends: after.at(-1) };
+}
+check('z while the row is still leaving: it turns round where it shows, and ends in its place', [turn?.fell < 0.3, turn?.aside < 8, turn?.ends], [true, true, [true, 1, 0]]);
+if (process.env.BOXES) console.log(JSON.stringify(turn));
+
 await scene(
   'the wide list, scrolled to its end',
   async () => {
@@ -297,56 +336,65 @@ function reader(png) {
 const NOTHING = '{}';
 /** A long subject and a short one in turn, so that the reader is laid out another way for each next email. */
 const TURNS = MAILS.map((m, i) => ({ ...m, labels: ['Work'], subject: i % 2 ? 'Short' : 'A subject with enough words in it that it goes on for more than one line in any window we look at here' }));
-await open({ split: true, mails: TURNS }, PARTS_CSS);
 /** The email `n` up in the reader, and at rest. */
 const upNow = async (n) => {
   await until(page, (id) => document.documentElement.getAttribute('data-tidings-stage') === 'read-split' && document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') === id, idOf(n));
   await rest();
   return reader(await shot());
 };
-/** What the reader shows for each email when it is opened at rest. */
-const still = {};
-for (const n of [N, N - 1, N - 2, N - 3]) {
-  await press(n === N ? 'Enter' : 'j');
-  still[n] = await upNow(n);
-}
-check('the reader is laid out another way for a long subject than for a short one', [still[N] === still[N - 2], still[N - 1] === still[N - 3], still[N] === still[N - 1], Object.keys(JSON.parse(still[N])).length], [true, true, false, 5]);
 const seenIn = (frames) => [...new Set(frames.map(reader))];
-await press('k');
-await upNow(N - 2);
-rec.cut();
-await press('e');
-const onE = await upNow(N - 3);
-const inE = seenIn(rec.cut());
-check('e on the email being read: in every frame the reader shows that email, nothing, or the next one, each in its place', inE.filter((v) => ![still[N - 2], still[N - 3], NOTHING].includes(v)), []);
-check('e on the email being read: the next one stands as when it is opened from the list', onE, still[N - 3]);
-// The next email comes up while the rows make room for the one that comes back: pressed in the page, in the step the
-// next one comes on show.
-for (const n of [N - 1, N]) {
+// (Where Gmail's reader starts an email was seen to differ: e2e/lib/v2.mjs has the one, this the other.)
+const starts = {};
+for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 72px; }']]) {
+  const what = `the reader starting at ${own}`;
+  await open({ split: true, mails: TURNS }, PARTS_CSS + css);
+  /** What the reader shows for each email when it is opened at rest. */
+  const still = {};
+  for (const n of [N, N - 1, N - 2, N - 3]) {
+    rec.cut();
+    await press(n === N ? 'Enter' : 'j');
+    still[n] = await upNow(n);
+    check(`${what}: in every frame an email that is opened stands in its place, or is not there yet`, seenIn(rec.cut()).filter((v) => ![still[n], still[n + 1], NOTHING].includes(v)), []);
+  }
+  starts[own] = still[N];
+  check(`${what}: it is laid out another way for a long subject than for a short one`, [still[N] === still[N - 2], still[N - 1] === still[N - 3], still[N] === still[N - 1], Object.keys(JSON.parse(still[N])).length], [true, true, false, 5]);
   await press('k');
-  await upNow(n);
-}
-rec.cut();
-await page.evaluate(() => {
-  window.__met = null;
-  let left = false;
-  const seen = new MutationObserver(() => {
-    const at = document.documentElement.getAttribute('data-tidings-stage');
-    if (at !== 'read-split') left = true;
-    else if (left) {
-      seen.disconnect();
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', keyCode: 90, bubbles: true, cancelable: true }));
-      window.__met = document.querySelectorAll('#tidings-list [data-tidings-glides]').length > 0;
-    }
+  await upNow(N - 2);
+  rec.cut();
+  await press('e');
+  const onE = await upNow(N - 3);
+  const inE = seenIn(rec.cut());
+  check(`${what}, e on the email being read: in every frame the reader shows that email, nothing, or the next one, each in its place`, inE.filter((v) => ![still[N - 2], still[N - 3], NOTHING].includes(v)), []);
+  check(`${what}, e on the email being read: the next one stands as when it is opened from the list`, onE, still[N - 3]);
+  // The next email comes up while the rows make room for the one that comes back: pressed in the page, in the step
+  // the next one comes on show.
+  for (const n of [N - 1, N]) {
+    await press('k');
+    await upNow(n);
+  }
+  rec.cut();
+  await page.evaluate(() => {
+    window.__met = null;
+    let left = false;
+    const seen = new MutationObserver(() => {
+      const at = document.documentElement.getAttribute('data-tidings-stage');
+      if (at !== 'read-split') left = true;
+      else if (left) {
+        seen.disconnect();
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', keyCode: 90, bubbles: true, cancelable: true }));
+        window.__met = document.querySelectorAll('#tidings-list [data-tidings-glides]').length > 0;
+      }
+    });
+    seen.observe(document.documentElement, { attributes: true, attributeFilter: ['data-tidings-stage'] });
   });
-  seen.observe(document.documentElement, { attributes: true, attributeFilter: ['data-tidings-stage'] });
-});
-await press('e');
-const onZ = await upNow(N - 1);
-const inZ = seenIn(rec.cut());
-check('z as the next email comes up: the rows glide while it is laid out', await page.evaluate(() => window.__met), true);
-check('z as the next email comes up: in every frame the reader shows an email in its place, or nothing', inZ.filter((v) => ![still[N], still[N - 1], NOTHING].includes(v)), []);
-check('z as the next email comes up: it stays, in its place', onZ, still[N - 1]);
+  await press('e');
+  const onZ = await upNow(N - 1);
+  const inZ = seenIn(rec.cut());
+  check(`${what}, z as the next email comes up: the rows glide while it is laid out`, await page.evaluate(() => window.__met), true);
+  check(`${what}, z as the next email comes up: in every frame the reader shows an email in its place, or nothing`, inZ.filter((v) => ![still[N], still[N - 1], NOTHING].includes(v)), []);
+  check(`${what}, z as the next email comes up: it stays, in its place`, onZ, still[N - 1]);
+}
+check("an email stands in the same place wherever Gmail's reader starts it", starts[72], starts[46]);
 
 await rec.stop();
 report(b.errs);

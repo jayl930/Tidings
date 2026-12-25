@@ -21,6 +21,8 @@ import type { MorePlace } from './more';
 
 /** What a click in the panel asks for that is not the core's to do. */
 export interface PanelSource {
+  /** The bundles are listed by the user's own settings: those were read. */
+  known(): boolean;
   /** Gmail goes to its inbox when it shows something else. */
   goHome(): void;
   /** The panel folds to its rail, or unfolds. */
@@ -29,6 +31,8 @@ export interface PanelSource {
   compose(): void;
   /** The bundle of this label is pinned from now on (`on`), or it is not any more. */
   pin(label: string, on: boolean): void;
+  /** The panel's edge is dragged: the mouse stands `by` px right of where it took hold of it. Null: it let go. */
+  drag(by: number | null): void;
 }
 
 /**
@@ -55,6 +59,8 @@ export class Around {
   private header: Header | null = null;
   private spinner: Spinner | null = null;
   private places: Places | null = null;
+  /** The inbox was read once. */
+  private read = false;
 
   constructor(
     private core: Core,
@@ -72,7 +78,8 @@ export class Around {
       fold: () => this.does.fold(),
       compose: () => this.does.compose(),
       pin: (key) => this.pin(key),
-      menu: () => this.more.menu(),
+      drag: (by) => this.does.drag(by),
+      menu: (keyed) => this.more.menu(keyed),
       choose: (id) => this.more.choose(id),
       close: () => this.more.close(),
     });
@@ -102,8 +109,10 @@ export class Around {
   render(mode: Mode, rail: boolean, dark: boolean, reading: { x: number; y: number } | null = null): void {
     if (!this.panel || !this.header) return;
     const ours = mode !== 'native' && mode !== 'boot';
+    // (A refresh the user asked for makes the order due again, not the reading.)
+    this.read ||= !this.core.resorting || this.core.rows(INBOX).length > 0;
     const v = this.core.view;
-    this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail) });
+    this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
     this.spinner?.render({ at: reading, dark });
   }

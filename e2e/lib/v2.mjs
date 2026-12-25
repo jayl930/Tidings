@@ -32,6 +32,7 @@ const script = async () =>
 // Gmail's notice is a dark box at the bottom left of the window, 24px right of where the menu ends and 24px from
 // the bottom, as wide as what it says; no motion. (Out of sight, without bAp, its element is moved off the
 // window by a style of its own and its box is empty: that the box itself has no look then is taken for granted.)
+// Gmail's label menu lies over the page (z-index 7) where Gmail puts it; its look here is made up, but one that is seen.
 // (All of the rest as measured live; what the chips add to a row of the narrow list was not, here nothing.)
 const LAYOUT = `
 html, body { margin: 0; height: 100%; overflow: hidden; font: 14px sans-serif; background: #f6f8fc; }
@@ -98,6 +99,9 @@ div.ae4.Zs tr.zA td.a4W { flex: 0 0 100%; height: 20px; }
 .T1fcme tr.zA { content-visibility: auto; contain-intrinsic-height: auto 20px; }
 tr.btb { outline: 1px solid #888; outline-offset: -1px; }
 span.zF { font-weight: 700; }
+div.J-M { position: absolute; z-index: 7; box-sizing: border-box; width: 260px; padding: 8px 0; background: #fff; border-radius: 4px; box-shadow: rgba(0, 0, 0, 0.2) 0 2px 6px 2px; }
+div.J-M > div.fake-title, div.fake-find, div.J-LC, div.J-JK { height: 28px; line-height: 28px; padding: 0 16px; overflow: hidden; white-space: nowrap; }
+div.J-Kh { margin: 6px 0; border-top: 1px solid #ddd; }
 `;
 
 /** The address Gmail's page is signed in with. */
@@ -283,7 +287,8 @@ export const panel = (page) =>
       foot: box(root?.querySelector('.foot')),
       sum: root?.querySelector('.foot .sum')?.textContent ?? null,
       lines: [...(root?.querySelectorAll('.sep') ?? [])].map(box),
-      rows: [...(root?.querySelectorAll('[data-key]') ?? [])].map((r) => ({
+      // (Not the row of a bundle that is gone and can still be seen leaving.)
+      rows: [...(root?.querySelectorAll('[data-key]:not(.leaving)') ?? [])].map((r) => ({
         key: r.getAttribute('data-key'),
         name: r.querySelector('.name')?.textContent ?? null,
         count: r.querySelector('.c')?.textContent ?? null,

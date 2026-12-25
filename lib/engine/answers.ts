@@ -17,8 +17,8 @@
  *   that waits for a notice, however fast the user pressed the keys. An
  *   Undo that was pressed holds nothing up: the notice that answers it
  *   offers no Undo.
- * - Told to archive the email in its reader, or to mark it unread, Gmail
- *   leaves the reader for its list by itself, 0.13s later.
+ * - Told to archive the email in its reader, to delete it or to mark it
+ *   unread, Gmail leaves the reader for its list by itself, 0.13s later.
  */
 import { verdict } from '../core/ops';
 import type { Op, ThreadId } from '../core/types';
@@ -28,8 +28,16 @@ import type { Reader, Turn, Upkeep } from './loop';
 
 /** How long Gmail gets to show that it made a change it was told of: the row itself (0.05-0.3s), its notice (0.13-0.4s). */
 export const HEARD_MS = 4_000;
-/** How long Gmail gets to leave its reader once it was told to archive the email in it, or to mark it unread (0.13s). */
+/** How long Gmail gets to leave its reader once it was told to archive the email in it, to delete it or to mark it unread (0.13s). */
 export const PART_MS = 2_000;
+
+/** How a kind of change shows that Gmail made it, apart from its notice and a row that says so: columns of the table of changes (act/changes.ts). */
+export interface Shows {
+  /** Gmail taking the conversation out of the inbox's list shows it. Left out: that shows nothing of this change. */
+  gone?: true;
+  /** Gmail gives no notice for it, and so no Undo either: its rows alone show it. Nobody waits for one. */
+  quiet?: true;
+}
 
 /** A change Gmail was told of, until Gmail has answered or its time for that is up. */
 export interface Told {
@@ -47,6 +55,7 @@ export interface Told {
   seen: Set<ThreadId>;
   /** Told by Gmail's own Undo: Gmail's notice then says so, and offers no Undo for it. */
   undone: boolean;
+  shows: Shows;
   /** Gmail has shown that it made the change, and that was said. */
   said: boolean;
   stop(): void;
@@ -81,9 +90,9 @@ export class Answers {
 
   // ---- for those who tell Gmail something ----
 
-  /** Gmail was told, at this very moment: said before anything that shows what the change did. */
-  tell(cmd: number, op: Op, list: readonly ThreadId[], undone: boolean): Told {
-    const t: Told = { cmd, op, ids: [...list], seen: new Set(), undone, said: false, stop: () => {} };
+  /** Gmail was told, at this very moment: said before anything that shows what the change did. `shows`: the change's own line of the table. */
+  tell(cmd: number, op: Op, list: readonly ThreadId[], undone: boolean, shows: Shows = {}): Told {
+    const t: Told = { cmd, op, ids: [...list], seen: new Set(), undone, shows, said: false, stop: () => {} };
     t.stop = this.loop.env.after(HEARD_MS, () => {
       // Its time is up: nothing showed that Gmail made the change.
       this.told = this.told.filter((x) => x !== t);
@@ -99,7 +108,7 @@ export class Answers {
 
   /** The change whose notice, with Gmail's Undo for it, is still to come. There is one at most: the next is not told before (`acting`, in act/act.ts). */
   unheard(): Told | undefined {
-    return this.told.find((t) => !t.undone);
+    return this.told.find((t) => !t.undone && !t.shows.quiet);
   }
 
   /** Gmail's Undo as it is on offer at this look. None when it is not known whose it is. */
@@ -145,6 +154,8 @@ export class Answers {
       if (t.said || !(t.ids.every((id) => t.seen.has(id)) || (t === last && plain))) continue;
       t.said = true;
       this.loop.say({ type: 'acked', cmd: t.cmd, undo: false });
+      // (Nothing more is to come for it.)
+      if (t.shows.quiet) this.forget(t);
     }
   }
 
@@ -156,8 +167,8 @@ export class Answers {
     for (const t of this.told) {
       if (t.said) continue;
       for (const r of news) if (t.ids.includes(r.id) && verdict(t.op, r.facts) === true) t.seen.add(r.id);
-      // Taken out of the inbox: that says "archived", and nothing more.
-      if (t.op.type === 'archive') for (const id of gone) if (t.ids.includes(id)) t.seen.add(id);
+      // Taken out of the inbox: that shows a change that takes it out of there (archive, delete), and no other.
+      if (t.shows.gone) for (const id of gone) if (t.ids.includes(id)) t.seen.add(id);
     }
   }
 
@@ -168,7 +179,7 @@ export class Answers {
 
   // ---- Gmail leaving its reader by itself ----
 
-  /** Gmail was told to archive the email in its reader, or to mark it unread: it will leave the reader by itself. */
+  /** Gmail was told to archive the email in its reader, to delete it or to mark it unread: it will leave the reader by itself. */
   part(id: ThreadId, told: Told): void {
     this.parting?.stop();
     const p = {

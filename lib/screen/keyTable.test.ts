@@ -16,9 +16,9 @@ const ALL = [...new Set([...KEYS.flatMap((e) => e.keys), ...OTHERS])];
 const NAMES: Record<string, string> = { ArrowDown: 'Down', ArrowUp: 'Up', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc', ' ': 'Space' };
 const nameOf = (key: string, shift: boolean): string => (shift ? 'Shift+' : '') + (NAMES[key] ?? (shift ? key.toUpperCase() : key));
 
-/** What a mode does with a key: what its entry says, or what becomes of a key without one. */
-function doing(mode: KeyMode, key: string, shift: boolean): string {
-  const e = entryOf(mode, key, shift);
+/** What a mode does with a key: what its entry says, or what becomes of a key without one. `off`: the options that turn keys off. */
+function doing(mode: KeyMode, key: string, shift: boolean, off: readonly string[] = []): string {
+  const e = entryOf(mode, key, shift, off);
   if (e) return `${e.what}${e.repeat ? ', on and on while held down' : ''}${e.off ? ` (${e.off})` : ''}`;
   return stops(mode, key) ? 'stops here' : "Gmail's";
 }
@@ -53,14 +53,18 @@ describe('the table of keys', () => {
       // Our list, no email.
       list: [
         'j Down: the next row, or the next email, on and on while held down',
-        'Shift+J Shift+K Shift+O u Esc Shift+E i Shift+X Shift+Z p r Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K Shift+O u Esc i Shift+S Shift+X Shift+L Shift+Z p r Shift+\\ a Backspace Delete: stops here',
         'k Up: the row above, or the email before, on and on while held down',
         "o Enter Right: opens the row's email, on and on while held down",
         'Shift+U: marks as unread',
         'Left: hands the keys to the panel, on and on while held down',
         'e: archives (archiveRow)',
+        'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
+        'd #: deletes (deleteRow)',
         'Shift+I: marks as read',
+        's: puts a star on, or takes it off',
         'x: ticks the row, or unticks it',
+        'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
         "Home End Space Tab ? / c F5: Gmail's",
         '\\: folds the panel, or unfolds it (collapse)',
@@ -68,10 +72,12 @@ describe('the table of keys', () => {
       // The keys are with the panel of bundles.
       panel: [
         'j Down: the next bundle, on and on while held down',
-        'Shift+J Shift+K o u Left e i Shift+X Shift+Z Shift+P Shift+R Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K o u Left e i s Shift+X Shift+L Shift+Z Shift+P Shift+R Shift+\\ a Backspace Delete: stops here',
         'k Up: the bundle above, on and on while held down',
         'Enter Right Esc: hands the keys back to the list, on and on while held down',
+        'd #: nothing yet: deleting a whole bundle comes later',
         'x: nothing: no row is in sight for it',
+        'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
         'Home: the first of the panel, on and on while held down',
         'End: the last of the panel, on and on while held down',
@@ -84,13 +90,17 @@ describe('the table of keys', () => {
       // An email was asked for, our list is still on show.
       coming: [
         'j Down: the next row, or the next email, on and on while held down',
-        'Shift+J Shift+K o Enter Right Shift+E i Shift+X Shift+Z p r Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K o Enter Right i Shift+S Shift+X Shift+L Shift+Z p r Shift+\\ a Backspace Delete: stops here',
         'k Up: the row above, or the email before, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
         'e: archives (archiveRow)',
+        'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
+        'd #: deletes (deleteRow)',
         'Shift+I: marks as read',
+        's: puts a star on, or takes it off',
         'x: ticks the row, or unticks it',
+        'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
         "Home End Space Tab ? / c F5: Gmail's",
         '\\: folds the panel, or unfolds it (collapse)',
@@ -98,13 +108,17 @@ describe('the table of keys', () => {
       // The same, the email before still up alone.
       changing: [
         'j: the next row, or the next email, on and on while held down',
-        'Shift+J Shift+K Down Up o Enter Right Shift+E i Shift+X Shift+Z p r Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K Down Up o Enter Right i Shift+S Shift+X Shift+L Shift+Z p r Shift+\\ a Backspace Delete: stops here',
         'k: the row above, or the email before, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
         'e: archives (archiveRow)',
+        'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
+        'd #: deletes (deleteRow)',
         'Shift+I: marks as read',
+        's: puts a star on, or takes it off',
         'x: nothing: no row is in sight for it',
+        'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
         "Home End Space Tab ? / c F5: Gmail's",
         '\\: folds the panel, or unfolds it (collapse)',
@@ -112,37 +126,45 @@ describe('the table of keys', () => {
       // An email is up alone.
       reading: [
         'j: the next row, or the next email, on and on while held down',
-        "Shift+J Shift+K Down Up o Enter Right Shift+E i Shift+X Shift+Z Home End p r Shift+\\ Space Tab ? a / c Backspace Delete F5: Gmail's",
+        "Shift+J Shift+K Down Up o Enter Right i Shift+S Shift+X Shift+L Shift+Z Home End p r Shift+\\ Space Tab ? a / c Backspace Delete F5: Gmail's",
         'k: the row above, or the email before, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
         'e: archives (archiveRow)',
+        'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
+        'd #: deletes (deleteRow)',
         'Shift+I: marks as read',
+        's: puts a star on, or takes it off',
         'x: nothing: no row is in sight for it',
+        'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // An email is up beside our list.
       'reading-split': [
         'j Down: the next row, or the next email, on and on while held down',
-        "Shift+J Shift+K o Enter Right Shift+E i Shift+X Shift+Z Home End p r Shift+\\ Space Tab ? a / c Backspace Delete F5: Gmail's",
+        "Shift+J Shift+K o Enter Right i Shift+S Shift+X Shift+L Shift+Z Home End p r Shift+\\ Space Tab ? a / c Backspace Delete F5: Gmail's",
         'k Up: the row above, or the email before, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
         'e: archives (archiveRow)',
+        'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
+        'd #: deletes (deleteRow)',
         'Shift+I: marks as read',
+        's: puts a star on, or takes it off',
         'x: ticks the row, or unticks it',
+        'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // A view of Gmail's own, our panel beside it.
       gmail: [
-        "j k Down Up o Enter Right u Esc Left e i x z Home End p r Shift+\\ Space Tab ? a / c Backspace Delete F5: Gmail's",
+        "j k Down Up o Enter Right u Esc Left e d # i s x l z Home End p r Shift+\\ Space Tab ? a / c Backspace Delete F5: Gmail's",
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // The menu at the foot of the panel is open.
       menu: [
-        'j k o Right u Left e i x z p r \\ ? a / c Backspace Delete: stops here',
+        'j k o Right u Left e d # i s x l z p r \\ ? a / c Backspace Delete: stops here',
         'Down: the next entry, after the last the first, on and on while held down',
         'Up: the entry above, before the first the last, on and on while held down',
         'Enter Space: does what the entry says',
@@ -153,11 +175,20 @@ describe('the table of keys', () => {
       ],
       // The sheet of keys is open.
       sheet: [
-        'j k Down Up o Enter Right u Left e i x z p r \\ Space a / c Backspace Delete: stops here',
+        'j k Down Up o Enter Right u Left e d # i s x l z p r \\ Space a / c Backspace Delete: stops here',
         'Esc ?: closes the sheet of keys',
         "Home End Tab F5: Gmail's",
       ],
     });
+  });
+
+  it("with the key for deleting turned off: d is Gmail's own again everywhere but in the panel (its new message in a tab of its own), # is with an email up only", () => {
+    const said = (key: string, shift: boolean) => Object.fromEntries((['list', 'coming', 'changing', 'reading', 'reading-split', 'panel'] as const).map((mode) => [mode, doing(mode, key, shift, ['deleteRow'])]));
+    const panel = 'nothing yet: deleting a whole bundle comes later';
+    expect(said('d', false)).toEqual({ list: "Gmail's", coming: "Gmail's", changing: "Gmail's", reading: "Gmail's", 'reading-split': "Gmail's", panel });
+    expect(said('#', true)).toEqual({ list: 'stops here', coming: 'stops here', changing: 'stops here', reading: "Gmail's", 'reading-split': "Gmail's", panel });
+    // Shift+D is nobody's all the same.
+    expect(new Set(Object.values(said('d', true)).map((what) => what.split(':')[0]))).toEqual(new Set(['nothing', 'nothing yet']));
   });
 
   it('turns keys off by the options of the options page, and an option that is not known turns nothing off', () => {

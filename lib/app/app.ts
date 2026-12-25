@@ -20,7 +20,7 @@
 import { Core } from '../core/core';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
-import { panelOf, refreshSpot, stageOf } from '../engine/column';
+import { middleOf, panelOf, refreshSpot, stageOf } from '../engine/column';
 import { accountOf, accountSlot } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import type { Env } from '../engine/env';
@@ -32,9 +32,11 @@ import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { List } from '../screen/list';
 import { MorePlace } from '../screen/more';
 import { Notice } from '../screen/notice';
+import { Picker } from '../screen/picker';
 import { Stage } from '../screen/stage';
 import type { Change } from './item';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
+import { Width } from './width';
 
 /** What the app needs to know of the world around Gmail's page. */
 export interface Outside {
@@ -54,12 +56,14 @@ export interface Setup {
   prefsKnown(): boolean;
   /** The user changed it on the screen itself: these fields of it. They count at once. */
   setPrefs(change: Partial<Prefs>): void;
+  /** The bundles are the user's own choice, not just the defaults for want of it. */
+  settingsKnown(): boolean;
   /** The user changed something about the bundles on the screen itself. It counts at once. */
   setSettings(change: Change<PanelSettings>): void;
 }
 
 /** The screen of someone who never set anything, and whose changes are kept nowhere. */
-export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true, setPrefs: () => {}, setSettings: () => {} };
+export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () => true, settingsKnown: () => true, setPrefs: () => {}, setSettings: () => {} };
 
 /** What the user asks for on the screen that is not the screen's own to do. */
 export interface Asks {
@@ -145,9 +149,20 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     off: () => setup.prefs().keysOff,
     changed: () => redraw(),
   });
+  const width = new Width(
+    env,
+    () => setup.prefs().width,
+    (to) => {
+      stage.drag(to);
+      update();
+    },
+    (to) => setup.setPrefs({ width: to }),
+  );
   const around = new Around(core, {
+    known: () => setup.settingsKnown(),
     goHome: () => engine.goHome(),
     fold: toggle,
+    drag: (by) => width.drag(by),
     compose: () => openCompose(env),
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
   }, more);
@@ -219,6 +234,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     if (engine.moving || engine.showing() !== core.view.open) return s === 'read' ? 'changing' : 'coming';
     return s === 'read' ? 'reading' : 'reading-split';
   };
+  // (Before the keys of the list: while it is open it is the first to hear each of them.)
+  const picker = new Picker(doc, core, engine.labels, { area: () => middleOf(doc), dark: () => stage.dark, beside: () => stage.sideBySide });
   /** What the keys do their work with. */
   const hands: Hands = {
     core,
@@ -230,6 +247,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     },
     refresh,
     pin: () => around.pin(core.view.key),
+    label: () => picker.open(),
     more,
   };
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
@@ -258,7 +276,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       on = false;
       engine.onLook = null;
       for (const s of stops.splice(0)) s();
+      picker.stop();
       list.stop();
+      width.stop();
       around.stop();
       stage.stop();
       notice.stop();

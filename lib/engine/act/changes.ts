@@ -9,21 +9,33 @@
  * one, named in its line. A kind with no line is refused.
  */
 import type { Op } from '../../core/types';
+import { labelReader, labelRows } from './label';
 import { byToolbar } from './reader';
 import { byRow } from './row';
 import { byTicks } from './several';
+import { putOn, takeOff } from './star';
 import type { Change } from './way';
 
-/** A kind of change as Gmail has it: read and unread are two, each with a button of its own. */
-type Kind = Op['type'] | 'unread';
-const kindOf = (op: Op): Kind => (op.type === 'read' && !op.on ? 'unread' : op.type);
+/** A kind of change as Gmail has it: read and unread are two, each with a button of its own, and so are a star put on and one taken off. */
+type Kind = Op['type'] | 'unread' | 'unstar';
+function kindOf(op: Op): Kind {
+  if (op.type === 'read' && !op.on) return 'unread';
+  if (op.type === 'star' && !op.on) return 'unstar';
+  return op.type;
+}
 
-// (Not here yet: Delete. Gmail leaves its reader by itself after that too.)
 const CHANGES: Partial<Record<Kind, Change>> = {
-  archive: { row: byRow('archive'), several: byTicks('archive'), reader: byToolbar('archive'), parts: true, leaves: true },
+  archive: { row: byRow('archive'), several: byTicks('archive'), reader: byToolbar('archive'), parts: true, leaves: true, gone: true },
+  // (To Gmail's Trash, where its Undo and its Trash view bring it back from. Nothing here deletes mail for good.)
+  trash: { row: byRow('trash'), several: byTicks('trash'), reader: byToolbar('trash'), parts: true, leaves: true, gone: true },
   // (An email that is up has no "Mark as read": Gmail marks it by itself.)
   read: { row: byRow('read'), several: byTicks('read'), reader: null, parts: false, leaves: false },
   unread: { row: byRow('unread'), several: byTicks('unread'), reader: byToolbar('unread'), parts: true, leaves: false },
+  // (Gmail gives no notice for a star. How the one in its reader works was not looked up yet: made in the row, once the list is back.)
+  star: { row: putOn, several: putOn, reader: null, parts: false, leaves: false, quiet: true },
+  unstar: { row: takeOff, several: takeOff, reader: null, parts: false, leaves: false, quiet: true },
+  // (By Gmail's label menu. A row has no button for it: one conversation is ticked like several.)
+  label: { row: labelRows, several: labelRows, reader: labelReader, parts: false, leaves: false },
 };
 
 /** What is known of this kind of change. None: nothing known here makes it. */

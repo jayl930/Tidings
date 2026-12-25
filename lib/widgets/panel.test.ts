@@ -8,6 +8,7 @@ import type { BundleInfo } from '../core/panel';
 import { INBOX, labelView, NO_LABEL } from '../core/types';
 import type { MoreState } from './more';
 import { countOf, KEY, Panel, tipOf, type PanelState } from './panel';
+import { TIP } from './railTip';
 
 function place(): HTMLElement {
   const win = new Window();
@@ -24,14 +25,14 @@ const label = (path: string, total: number, more: Partial<BundleInfo> = {}): Bun
 const none = (total: number, unread = 0): BundleInfo => ({ key: NO_LABEL, kind: 'nolabel', name: 'No label', total, unread, color: '', pinned: false, done: total === 0 });
 
 const SHUT: MoreState = { open: null, lit: null, on: null, rows: [] };
-const state = (bundles: BundleInfo[], more: Partial<PanelState> = {}): PanelState => ({ bundles, on: INBOX, focused: false, rail: false, dark: false, more: SHUT, ...more });
+const state = (bundles: BundleInfo[], more: Partial<PanelState> = {}): PanelState => ({ bundles, on: INBOX, focused: false, rail: false, dark: false, more: SHUT, known: true, read: true, ...more });
 
 /** A panel, the bundles that were clicked, and everything else that was asked of it. */
 function made(s: PanelState): { host: HTMLElement; panel: Panel; picked: string[]; asked: string[] } {
   const host = place();
   const picked: string[] = [];
   const asked: string[] = [];
-  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold'), compose: () => asked.push('compose'), pin: (key) => asked.push('pin ' + key), menu: () => asked.push('menu'), choose: (id) => asked.push('choose ' + id), close: () => asked.push('close') });
+  const panel = new Panel(host, { pick: (key) => picked.push(key), fold: () => asked.push('fold'), compose: () => asked.push('compose'), pin: (key) => asked.push('pin ' + key), drag: (by) => asked.push('drag ' + by), menu: (keyed) => asked.push(keyed ? 'menu by key' : 'menu'), choose: (id) => asked.push('choose ' + id), close: () => asked.push('close') });
   panel.render(s);
   return { host, panel, picked, asked };
 }
@@ -40,7 +41,7 @@ const aside = (host: HTMLElement): HTMLElement => root(host).querySelector('asid
 const rows = (host: HTMLElement): HTMLElement[] => [...root(host).querySelectorAll<HTMLElement>('.bun')];
 /** The list top to bottom: each row by its name and count, a line as '-'. */
 const listed = (host: HTMLElement): string =>
-  [...root(host).querySelector('.list')!.children].map((el) => (el.className === 'sep' ? '-' : `${el.querySelector('.name')?.textContent}:${el.querySelector('.c')?.textContent}`)).join(' ');
+  [...root(host).querySelectorAll('.list > :not(.words)')].map((el) => (el.className === 'sep' ? '-' : `${el.querySelector('.name')?.textContent}:${el.querySelector('.c')?.textContent}`)).join(' ');
 const row = (host: HTMLElement, key: string): HTMLElement => rows(host).find((r) => r.getAttribute(KEY) === key)!;
 
 const ALL = [inbox(9, 3), label('Work', 4, { pinned: true, unread: 2, color: 'rgb(66, 133, 244)' }), label('Projects/Alpha', 3, { unread: 1 }), label('News', 2), none(1)];
@@ -224,12 +225,125 @@ describe('the panel of bundles', () => {
     expect(pins()).toEqual([null, null, null, null, null]);
   });
 
+  it('says under the bundles when nothing is left in any of them, and when the inbox was not read yet', () => {
+    const { host, panel, picked } = made(state([inbox(0)], { read: false }));
+    const words = () => root(host).querySelector<HTMLElement>('.list > .words');
+    expect(words()!.textContent).toBe('Open your inbox once so bundles can be built from it.Go to Inbox');
+    words()!.querySelector('button')!.click();
+    expect(picked).toEqual([INBOX]);
+    // Some of it is known by now: there is nothing to say yet.
+    panel.render(state([inbox(3)], { read: false }));
+    expect(words()).toBeNull();
+    // The whole of it is: nothing in any bundle. (Mail that is in none does not count, as in the structure in use.)
+    panel.render(state([inbox(0), label('Work', 0, { pinned: true })]));
+    const zero = words()!;
+    expect(zero.textContent).toBe('✓Inbox zeroEvery bundle is clear.');
+    panel.render(state([inbox(3), label('Work', 0, { pinned: true })]));
+    // (The same element: it would come up with its motion again.)
+    expect(words()).toBe(zero);
+    // Not on the rail, and not once there is something again.
+    panel.render(state([inbox(0)], { rail: true }));
+    expect(words()).toBeNull();
+    panel.render(state([inbox(0)]));
+    expect(words()!.textContent).toBe('✓Inbox zeroEvery bundle is clear.');
+    panel.render(state([inbox(2), label('News', 2)]));
+    expect(words()).toBeNull();
+  });
+
+  it('folds and unfolds in one step: no colour fades on the way from one look to the other', () => {
+    const { host, panel } = made(state(ALL));
+    /** What the panel looked like each time the browser was made to work its look out. */
+    const looks: string[] = [];
+    Object.defineProperty(aside(host), 'offsetWidth', { get: () => (looks.push(`${aside(host).className}, ${rows(host).map((r) => (r.querySelector('.mark') ? 'mark' : 'row')).join(' ')}`), 64) });
+    panel.render(state(ALL, { rail: true }));
+    expect(looks).toEqual(['panel rail snap, row mark mark mark mark']);
+    expect(aside(host).className).toBe('panel rail');
+    // Drawn for anything else, colours fade as they do.
+    panel.render(state(ALL, { rail: true, focused: true }));
+    expect(looks.length).toBe(1);
+  });
+
+  it("shows a bundle's name and how much is in it beside its mark on the rail, for as long as the mouse is on it", () => {
+    const { host, panel } = made(state([inbox(9), label('Projects/Alpha', 3, { unread: 1 }), label('News', 0, { pinned: true })], { rail: true }));
+    const doc = host.ownerDocument;
+    const tip = () => doc.querySelector<HTMLElement>(`[${TIP}]`);
+    const mouse = (type: string, key: string) => row(host, key).dispatchEvent(new (doc.defaultView as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent(type));
+    row(host, labelView('Projects/Alpha')).getBoundingClientRect = () => ({ right: 64, top: 100, height: 34 }) as DOMRect;
+    // (The browser's own tooltip would say it a second time.)
+    expect([tip(), row(host, INBOX).hasAttribute('title')]).toEqual([null, false]);
+    mouse('pointerenter', labelView('Projects/Alpha'));
+    expect([tip()!.textContent, tip()!.style.left, tip()!.style.top]).toEqual(['Projects/Alpha · 3', '56px', '117px']);
+    // In the page, out of the way of the mouse.
+    expect([tip()!.parentElement, tip()!.style.pointerEvents]).toEqual([doc.body, 'none']);
+    mouse('pointerleave', labelView('Projects/Alpha'));
+    expect(tip()).toBeNull();
+    for (const [key, says] of [[INBOX, 'Inbox · 9'], [labelView('News'), 'News · 0']] as const) {
+      mouse('pointerenter', key);
+      expect(tip()!.textContent).toBe(says);
+    }
+    // One that comes when the mouse has gone on to the next already leaves that one alone.
+    mouse('pointerleave', INBOX);
+    expect(tip()!.textContent).toBe('News · 0');
+    row(host, labelView('News')).click();
+    expect(tip()).toBeNull();
+    // It goes with its bundle, with the rail, and with the panel.
+    const again = (s: PanelState) => {
+      panel.render(state(ALL, { rail: true }));
+      mouse('pointerenter', labelView('Work'));
+      expect(tip()!.textContent).toBe('Work · 4');
+      panel.render(s);
+      expect(tip()).toBeNull();
+    };
+    again(state(ALL.slice(2), { rail: true }));
+    again(state(ALL));
+    // Wide, the panel has the names in its rows.
+    mouse('pointerenter', labelView('Work'));
+    expect([tip(), row(host, labelView('Work')).title]).toEqual([null, 'Work: 4, 2 unread']);
+    panel.render(state(ALL, { rail: true }));
+    expect(row(host, labelView('Work')).hasAttribute('title')).toBe(false);
+    panel.render(state([inbox(0)], { rail: true }));
+    mouse('pointerenter', INBOX);
+    expect(tip()!.textContent).toBe('Inbox');
+    panel.stop();
+    expect(tip()).toBeNull();
+  });
+
+  it('says how far its edge is dragged, from the main button going down on it until it goes up', () => {
+    const { host, asked } = made(state(ALL));
+    const edge = root(host).querySelector<HTMLElement>('.resize')!;
+    const held: number[] = [];
+    edge.setPointerCapture = (id) => void held.push(id);
+    const win = host.ownerDocument.defaultView as unknown as { PointerEvent: typeof PointerEvent };
+    const does = (type: string, clientX: number, button = 0): boolean => edge.dispatchEvent(new win.PointerEvent(type, { bubbles: true, cancelable: true, clientX, button, pointerId: 7 }));
+    expect(edge.title).toBe('Drag to resize');
+    // The mouse on its way over it, and another button, drag nothing.
+    does('pointermove', 250);
+    does('pointerdown', 260, 2);
+    does('pointermove', 280);
+    expect([asked, held]).toEqual([[], []]);
+    // (No text gets marked on the way: the browser is told that the press is dealt with. The pointer is the edge's, wherever it goes.)
+    expect(does('pointerdown', 260)).toBe(false);
+    expect(held).toEqual([7]);
+    does('pointermove', 270);
+    does('pointermove', 251);
+    does('pointerup', 251);
+    does('pointermove', 300);
+    expect(asked).toEqual(['drag 10', 'drag -9', 'drag null']);
+    // The browser takes the pointer away: that ends it too.
+    does('pointerdown', 260);
+    does('pointercancel', 260);
+    does('pointermove', 300);
+    expect(asked.slice(3)).toEqual(['drag null']);
+  });
+
   it('has a menu behind the three dots at its foot, with the entry the keys are on and the view on show marked', () => {
     const { host, panel, asked } = made(state(ALL));
     const dots = root(host).querySelector<HTMLElement>('.foot > .dots')!;
     const items = () => [...root(host).querySelectorAll<HTMLElement>('.menu > *')].map((e) => (e.className === 'msep' ? '-' : `${e.textContent}${e.classList.contains('lit') ? '*' : ''}${e.classList.contains('on') ? ' (on)' : ''}`));
     expect([dots.title, dots.getAttribute('aria-expanded'), items()]).toEqual(['More', 'false', []]);
-    dots.click();
+    // (A click of the mouse counts its presses. One the browser makes of a key has none.)
+    const click = (detail: number) => dots.dispatchEvent(new (host.ownerDocument.defaultView as unknown as { MouseEvent: typeof MouseEvent }).MouseEvent('click', { bubbles: true, detail }));
+    click(1);
     panel.render(state(ALL, { more: { ...SHUT, open: 'menu', on: 'spam' } }));
     expect([dots.getAttribute('aria-expanded'), items()]).toEqual(['true', ['Sent', 'Drafts', 'Spam (on)', 'Trash', '-', 'Keyboard shortcuts', 'Settings']]);
     const menu = root(host).querySelector('.menu')!;
@@ -240,6 +354,8 @@ describe('the panel of bundles', () => {
     expect(asked).toEqual(['menu', 'choose trash']);
     panel.render(state(ALL));
     expect([items(), dots.getAttribute('aria-expanded')]).toEqual([[], 'false']);
+    click(0);
+    expect(asked.pop()).toBe('menu by key');
   });
 
   it('closes what is open at its foot when the mouse goes down anywhere else', () => {
@@ -288,7 +404,7 @@ describe('the panel of bundles', () => {
     panel.stop();
     expect(root(host).childNodes.length).toBe(0);
     // Made again in the same place: one panel, not two.
-    const again = new Panel(host, { pick: () => {}, fold: () => {}, compose: () => {}, pin: () => {}, menu: () => {}, choose: () => {}, close: () => {} });
+    const again = new Panel(host, { pick: () => {}, fold: () => {}, compose: () => {}, pin: () => {}, drag: () => {}, menu: () => {}, choose: () => {}, close: () => {} });
     again.render(state(ALL));
     expect(root(host).querySelectorAll('aside').length).toBe(1);
     expect(root(host).querySelectorAll('style').length).toBe(1);

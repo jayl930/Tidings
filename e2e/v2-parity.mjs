@@ -4,6 +4,8 @@
 // email, its label chips, the start of the email's text, the divider, our list and its header, the folded panel.
 // - For a subject of one line, one of several lines, a short one with more labels than fit beside the buttons,
 //   and one without any label. On a window as wide as the one measured live, and a wider one.
+// - Whether Gmail's own reader starts an email 46px from the column's edge or 72px, where the split layout's pane has
+//   it: both were seen live.
 // - Scrolled, the buttons go up with the email in both.
 // - A window that changes its width while an email is up leaves everything in its place.
 // - An email that comes after another is laid out as if it had come up first.
@@ -25,12 +27,15 @@ const kinds = {
 };
 const MAILS = Array.from({ length: 12 }, (_, i) => mail(12 - i, { unread: false, ...kinds[12 - i] }));
 
-/** The page in one structure ('0' the one in use, '1' the new one), its list up. */
-async function open(mode, split) {
+/** Gmail's reader as it was seen another time: it starts an email as far in as the split layout's pane does. */
+const AT_72 = 'div.fake-top, div.bh { padding-left: 72px; }';
+
+/** The page in one structure ('0' the one in use, '1' the new one), its list up. `css`: more rules of Gmail's. */
+async function open(mode, split, css = '') {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await switchTab(page, mode);
-  b.serve(await fakeGmail({ mails: MAILS, split, quirks: { bySelf: 0 } }));
+  b.serve(await fakeGmail({ mails: MAILS, split, quirks: { bySelf: 0 } }, css));
   await page.goto(GMAIL + '#inbox');
   if (mode === '1') await stageIs(page, 'list');
   else await until(page, () => document.body.classList.contains('gb-in-bundle') && !!document.querySelector('gmail-bundles-header')?.offsetWidth, null, 30_000);
@@ -82,11 +87,12 @@ const scroll = (y) => page.evaluate(async (y) => {
 const apart = (was, is) => Object.fromEntries(Object.keys({ ...was, ...is }).filter((k) => (was[k] || is[k]) && (!was[k] || !is[k] || was[k].some((v, i) => Math.abs(v - is[k][i]) > 1))).map((k) => [k, [was[k] ?? null, is[k] ?? null]]));
 const show = (what, was, is) => process.env.BOXES && console.log(what, JSON.stringify({ was, is }));
 
-for (const width of [1275, 1600]) {
+for (const [width, css] of [[1275, ''], [1600, ''], [1275, AT_72]]) {
   await page.setViewportSize({ width, height: 800 });
   const all = {};
+  const wide = `${width} wide${css && ', the reader starting at 72'}`;
   for (const mode of ['0', '1']) {
-    await open(mode, true);
+    await open(mode, true, css);
     // (One after the other on the same page: each next one is laid out as if it had come up first.)
     for (const n of [9, 12, 6, 3]) {
       await read(mode, n, true);
@@ -102,7 +108,7 @@ for (const width of [1275, 1600]) {
     }
   }
   for (const [n, at] of Object.entries(all)) {
-    const what = `${width} wide, "${kinds[n].subject.slice(0, 20)}"`;
+    const what = `${wide}, "${kinds[n].subject.slice(0, 20)}"`;
     show(what, at[0], at[1]);
     check(`${what}: the buttons are there`, Object.keys(at[1]).filter((k) => /Archive|Labels|More/.test(k)), ['Archive', 'Labels', 'More']);
     check(`${what}: everything stands where it stands in the structure in use`, apart(at[0], at[1]), {});
@@ -112,19 +118,19 @@ for (const width of [1275, 1600]) {
   await page.keyboard.press('j');
   await upNow('1', 2, true);
   const next = await boxesOf('1');
-  check(`${width} wide: the next email by the keys stands like the others`, [next.subject.slice(0, 2), next.Archive], [all[12][1].subject.slice(0, 2), all[12][1].Archive]);
+  check(`${wide}: the next email by the keys stands like the others`, [next.subject.slice(0, 2), next.Archive], [all[12][1].subject.slice(0, 2), all[12][1].Archive]);
   // The window gets another width while an email is up: the same as if it had been so from the start.
   await read('1', 9, true);
   await page.setViewportSize({ width: width - 100, height: 800 });
   await page.waitForTimeout(300);
   await page.setViewportSize({ width, height: 800 });
   await page.waitForTimeout(300);
-  check(`${width} wide: a window made narrower and wide again`, apart(all[9][0], await boxesOf('1')), {});
+  check(`${wide}: a window made narrower and wide again`, apart(all[9][0], await boxesOf('1')), {});
   // The email before it is archived while it is up.
   await read('1', 10, true);
   await page.keyboard.press('e');
   await upNow('1', 9, true);
-  check(`${width} wide: the next email after e on the one before it`, apart(all[9][0], await boxesOf('1')), {});
+  check(`${wide}: the next email after e on the one before it`, apart(all[9][0], await boxesOf('1')), {});
 }
 
 // The email alone on the screen: Gmail's reader is its own there.

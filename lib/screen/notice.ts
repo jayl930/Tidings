@@ -15,6 +15,7 @@
  * This is the one place that takes the failures out of the core. No clock
  * of its own: time is handed to it.
  */
+import { CATEGORIES } from '../core/ops';
 import type { Command } from '../core/types';
 
 /** How long the notice stays when nothing else happens: as long as Gmail's own, which was measured at 9975 to 9987 ms (live 2026-12-24). */
@@ -49,10 +50,23 @@ export function wordsFor(c: Pick<Command, 'op' | 'ids' | 'undoes'>): string {
   // (Whatever z was to take back: the change is the opposite one, which the user never asked for in so many words.)
   if (c.undoes !== undefined) return "Couldn't undo.";
   const n = c.ids.length;
-  if (c.op.type === 'archive') return n === 1 ? "Couldn't archive the conversation." : `Couldn't archive ${n} conversations.`;
+  if (c.op.type === 'archive' || c.op.type === 'trash') {
+    const verb = c.op.type === 'archive' ? 'archive' : 'delete';
+    return n === 1 ? `Couldn't ${verb} the conversation.` : `Couldn't ${verb} ${n} conversations.`;
+  }
   if (c.op.type === 'read') {
     const as = c.op.on ? 'read' : 'unread';
     return n === 1 ? `Couldn't mark as ${as}.` : `Couldn't mark ${n} conversations as ${as}.`;
+  }
+  if (c.op.type === 'star') {
+    const verb = c.op.on ? 'star' : 'unstar';
+    return n === 1 ? `Couldn't ${verb} the conversation.` : `Couldn't ${verb} ${n} conversations.`;
+  }
+  if (c.op.type === 'label') {
+    const { label, on } = c.op;
+    const them = n === 1 ? 'the conversation' : `${n} conversations`;
+    if (CATEGORIES.has(label)) return `Couldn't move ${them} to ${label}.`;
+    return on ? `Couldn't add the label ${label} to ${them}.` : `Couldn't take the label ${label} off ${them}.`;
   }
   return "Couldn't make the change.";
 }

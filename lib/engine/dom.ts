@@ -151,10 +151,10 @@ export const loadingNotice = (doc: Document): HTMLElement | null => doc.querySel
 /** A value of the notice's class with which it is on show. */
 export const showsLoading = (cls: string | null): boolean => cls !== null && !/(^|\s)nq(\s|$)/.test(cls);
 
-/** What one of Gmail's own buttons does to a conversation. */
-export type ButtonAct = 'archive' | 'read' | 'unread';
+/** What one of Gmail's own buttons does to a conversation. ('trash' is its Delete. Its "Delete forever", act 17, stands in its Trash view only and is known nowhere here: nothing ever presses it.) */
+export type ButtonAct = 'archive' | 'trash' | 'read' | 'unread';
 
-const ROW_BUTTON: Record<ButtonAct, string> = { archive: 'brq', read: 'brr', unread: 'SHFPQe' };
+const ROW_BUTTON: Record<ButtonAct, string> = { archive: 'brq', trash: 'bru', read: 'brr', unread: 'SHFPQe' };
 
 /**
  * A row's own button for `act`. Every row has its buttons always, on show
@@ -178,7 +178,38 @@ export const isTicked = (tr: HTMLElement): boolean => tr.classList.contains('x7'
 /** A row's tick box (td.oZ-x3 > div.oZ-jc.T-Jo). A plain click on it ticks the row, within the click, and unticks it (live 2026-12-24). */
 export const tickBox = (tr: HTMLElement): HTMLElement | null => tr.querySelector<HTMLElement>('.oZ-jc[role="checkbox"]');
 
-const LIST_ACT: Record<ButtonAct, string> = { archive: '7', read: '1', unread: '2' };
+/**
+ * A row's star, td.apU span.T-KT. What it is its class says at once: aXw is
+ * "not starred", T-KT-Jp the plain yellow star, anything else one of the
+ * other kinds. (Its label says so too, but up to 2.1s later: live
+ * 2026-12-23.)
+ */
+export const starOf = (tr: HTMLElement): HTMLElement | null => tr.querySelector<HTMLElement>('td.apU span.T-KT');
+
+/** Everything a row says in words: its text, and what its star is called (which follows the star itself late). */
+export const wordsOf = (tr: HTMLElement): string => `${tr.textContent ?? ''}\n${starOf(tr)?.getAttribute('aria-label') ?? ''}`;
+
+/** Which of a row's own buttons this stands in. None: beside them, or in one that nothing here is known for (Snooze). */
+export function buttonAt(el: Element): ButtonAct | null {
+  const li = el.closest('ul.bqY > li.bqX');
+  const acts = Object.keys(ROW_BUTTON) as ButtonAct[];
+  return (li && acts.find((act) => li.classList.contains(ROW_BUTTON[act]))) ?? null;
+}
+
+/** The plain yellow star: the one a click puts on, and the only kind there is unless the user has set Gmail to use more. */
+export const isYellow = (star: Element): boolean => star.classList.contains('T-KT-Jp');
+
+/**
+ * The row Gmail's own cursor is on (class btb): the one Gmail's keys act on
+ * while none is ticked. Gmail shows it only where its keys are turned on in
+ * its settings (live 2026-12-12). None when no row has it, or more than one.
+ */
+export function cursorRow(view: HTMLElement): HTMLElement | null {
+  const found = rowEls(view).filter((tr) => tr.classList.contains('btb'));
+  return found.length === 1 ? found[0]! : null;
+}
+
+const LIST_ACT: Record<ButtonAct, string> = { archive: '7', trash: '10', read: '1', unread: '2' };
 
 /**
  * The button for `act` in the toolbar over a list, which acts on every
@@ -199,7 +230,7 @@ export function listButton(view: HTMLElement, act: ButtonAct): HTMLElement | nul
 }
 
 /** The numbers Gmail gives the buttons of its reader's toolbar. */
-const READER_ACT: Partial<Record<ButtonAct, string>> = { archive: '7', unread: '2' };
+const READER_ACT: Partial<Record<ButtonAct, string>> = { archive: '7', trash: '10', unread: '2' };
 
 /**
  * The button for `act` in the toolbar of Gmail's reader. That toolbar is
@@ -218,6 +249,84 @@ export function readerButton(doc: Document, act: ButtonAct): HTMLElement | null 
   });
   return found.length === 1 ? found[0]! : null;
 }
+
+// ---- labels ----
+
+/** A button of a toolbar is there to be pressed: nothing it stands in is hidden, up to `top`. */
+const inSight = (b: HTMLElement, top: Element): boolean => {
+  for (let el: HTMLElement | null = b; el && el !== top; el = el.parentElement) if (el.style.display === 'none') return false;
+  return true;
+};
+
+/**
+ * Gmail's Labels button in a toolbar: div.T-I.mw with the icon div.asb in
+ * it, and no number. Its neighbour with the icon div.ase is Move to, which
+ * looks much the same and takes the mail out of the inbox: a button with
+ * that icon is never this one (live, 2026-12-24).
+ */
+const labelsIn = (bar: Element, top: Element): HTMLElement | null => {
+  const found = [...bar.querySelectorAll<HTMLElement>('div.T-I.mw')].filter((b) => b.querySelector('div.asb') && !b.querySelector('div.ase') && inSight(b, top));
+  return found.length === 1 ? found[0]! : null;
+};
+
+/** Gmail's Labels button over a list, for all its ticked rows at once. On show only while a row is ticked. */
+export function listLabels(view: HTMLElement): HTMLElement | null {
+  const bar = view.querySelector('div.G-atb');
+  return bar && labelsIn(bar, view);
+}
+
+/** Gmail's Labels button in the toolbar of its reader, for the email that is up. */
+export function readerLabels(doc: Document): HTMLElement | null {
+  const bar = doc.querySelector('div.aeH');
+  return bar && labelsIn(bar, bar);
+}
+
+/** The email Gmail's reader has up in this view, whatever the address says. */
+export const emailIn = (view: HTMLElement): ThreadId | null => view.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') || null;
+
+/** Gmail's menus with a filter box: the label menu, and Move to's. They come right under body, and are kept there. */
+export const LABEL_MENU = 'body > div.J-M[role="menu"]:has(input.bqf)';
+
+/**
+ * Gmail's label menu, while it is up. There is one for the list and one
+ * for the reader, each kept in the page once it was opened: Gmail closes
+ * them with an inline display:none (live). It is known by its Apply, which
+ * it has also while that is hidden: Move to has none.
+ */
+export function labelMenu(doc: Document): HTMLElement | null {
+  for (const m of doc.querySelectorAll<HTMLElement>('body > div.J-M[role="menu"]')) {
+    if (m.style.display !== 'none' && filterBox(m) && m.querySelector('div.J-LC[role="menuitemcheckbox"], div.J-JK[role="menuitem"]:not([act])')) return m;
+  }
+  return null;
+}
+
+/** The menu's filter box. */
+export const filterBox = (menu: HTMLElement): HTMLInputElement | null => menu.querySelector<HTMLInputElement>('input.bqf');
+
+/** The labels the menu shows, in Gmail's order. */
+export const labelItems = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('div.J-LC[role="menuitemcheckbox"][title]')];
+
+/** The whole path of the label an item is for. */
+export const itemLabel = (item: Element): string => item.getAttribute('title') ?? '';
+
+/** The one item for exactly this label. None when there is none, or more than one. */
+export function labelItem(menu: HTMLElement, label: string): HTMLElement | null {
+  const found = labelItems(menu).filter((e) => itemLabel(e) === label);
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** Whether the conversations the menu is for have the label: all, none, or some of them. */
+export function itemCheck(item: Element): 'on' | 'off' | 'some' {
+  const a = item.getAttribute('aria-checked');
+  return a === 'true' ? 'on' : a === 'mixed' ? 'some' : 'off';
+}
+
+/**
+ * What the menu has under its line that is on show and has no number:
+ * Apply, once it is needed. (Create new has 14, Manage labels 78. Apply is
+ * not told by its word, which is in the language of the page.)
+ */
+export const unnumbered = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('div.J-JK[role="menuitem"]:not([act])')].filter((e) => inSight(e, menu));
 
 /** The mark on our own notice (notice.ts), a copy that stands beside Gmail's: whoever reads Gmail's notice passes it over. */
 export const OUR_NOTICE = 'data-tidings-notice';
@@ -276,7 +385,7 @@ export function readRow(tr: HTMLElement, system: ReadonlySet<string>): Row | nul
   const legacy = ids?.getAttribute('data-legacy-thread-id');
   if (!id || !legacy) return null;
 
-  const star = tr.querySelector('td.apU span.T-KT');
+  const star = starOf(tr);
   const starred = !!star && !star.classList.contains('aXw');
   const said = star?.getAttribute('aria-label') ?? star?.getAttribute('data-tooltip') ?? '';
 

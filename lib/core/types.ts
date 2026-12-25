@@ -93,14 +93,24 @@ export interface Command {
   told: boolean;
   /** Gmail was told on any try: it may have made the change, or part of it. */
   heard: boolean;
-  /** The conversations Gmail was last told about: those of `ids` the change still had to change. */
+  /** The conversations Gmail was last told about: those of `ids` the change still had to change, or the part of them that went in one go. */
   asked: ThreadId[];
+  /** Those that still had to be changed and were left for later when `asked` went: Gmail was not told about them yet. */
+  later: ThreadId[];
   /** The command this one takes back. */
   undoes?: number;
   /** The command that takes this one back. Such a command is never tried again. */
   undoneBy?: number;
-  /** Conversations a read has shown to be as the command left them. */
+  /** Conversations Gmail has shown to be as the command left them: they are done with, whatever becomes of the rest. */
   proven: ThreadId[];
+  /** Those it was given up for, where it is done for the others: they are no longer among its `ids`. */
+  missed?: ThreadId[];
+  /**
+   * No key gave it: mail that was unread was opened behind our list, and is
+   * made unread again. The user sees nothing of it: z does not take it
+   * back, and no notice says when it could not be done.
+   */
+  mends?: true;
 }
 
 /** What a read of Gmail says about a command: this conversation is as the command left it, or not. */

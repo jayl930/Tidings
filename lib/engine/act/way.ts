@@ -5,9 +5,10 @@
  */
 import type { PortEvent } from '../../core/port';
 import type { Op, ThreadId } from '../../core/types';
-import type { Answers } from '../answers';
+import type { Answers, Shows } from '../answers';
 import type { Asked } from '../inbox';
 import type { Reader, Turn, Upkeep } from '../loop';
+import type { LabelMenu } from '../menu';
 import type { Ticks } from './ticks';
 
 /**
@@ -34,8 +35,8 @@ export interface Act {
  */
 export type Way = (job: Act, view: HTMLElement, change: Change, tools: Tools) => void;
 
-/** What is known of one kind of change (the table is in changes.ts). */
-export interface Change {
+/** What is known of one kind of change (the table is in changes.ts): its ways, what Gmail does of itself then, and how it shows that it was made (`Shows`). */
+export interface Change extends Shows {
   /** How it is made to one conversation, whose row is in the list on show. */
   row: Way | null;
   /** How it is made to several at once, all of them rows of the list on show. */
@@ -54,6 +55,7 @@ export interface Tools {
   inbox: Asked;
   ticks: Pick<Ticks, 'exactly' | 'owe' | 'standing' | 'stuck'>;
   answers: Pick<Answers, 'tell' | 'unheard' | 'offered' | 'part'>;
+  menu: Pick<LabelMenu, 'open' | 'again' | 'close' | 'up' | 'taken' | 'soon'>;
 }
 
 /** The answer that a change cannot be made: Gmail was not told. */

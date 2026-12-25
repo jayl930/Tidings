@@ -61,6 +61,12 @@ export interface Profile {
   extra?(stack: Stack, dice: () => number): string | undefined;
   /** The user clicks a bundle in the panel, where the stack has one on a page. Left out: the core is told directly. */
   pick?(stack: Stack, key: ViewKey): void;
+  /**
+   * The user labels with the stack's own label picker, key after key, with
+   * `pass` for the time from one to the next. Says what was pressed, for
+   * the trace. Left out: the core is told directly.
+   */
+  label?(stack: Stack, dice: () => number, pass: (ms: number) => void): string;
   /** More rules that hold whenever the user has done something or some time has passed. */
   check?(stack: Stack): void;
   /** Rules that hold at every single moment in between too: looked at each time the clock moves on. */
@@ -89,6 +95,9 @@ export interface Profile {
    */
   told?(stack: Stack): readonly number[];
 }
+
+/** How many times Gmail was asked for something by a conversation's id, in all runs so far: for a change of each kind, and for a look. */
+export const byId: Record<string, number> = {};
 
 type Entry =
   | { kind: 'cmd'; cmd: number }
@@ -129,6 +138,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const timeline: Entry[] = [];
   /** The commands the user was told could not be done. */
   const noticed = new Set<number>();
+  /** What the label picker was about, each time it was opened. */
+  const pickers: ThreadId[][] = [];
+  /** The conversations a label was picked for since time last began to pass: that uses their ticks up, as every change does. */
+  const usedUp = new Set<ThreadId>();
   /** The key being pressed right now: its change, and what was under it. */
   let pressed: { op: Op; ids: ThreadId[] } | undefined;
   /** What the user last set on a conversation: the screen has to keep showing it. */
@@ -142,6 +155,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const moot = new Set<number>();
   /** Commands Gmail was told since the whole inbox was last read. */
   const unread = new Set<number>();
+  /** Conversations opened behind our list that were unread as far as anyone could know. */
+  const unreadAsKnown = new Set<ThreadId>();
 
   const w = profile.make(mails, { seed, page, grouping, before: door });
   if (profile.moment) w.sched.onMoment = () => profile.moment!(w);
@@ -161,8 +176,20 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   };
   const settled = (id: ThreadId) => !core.commands.open().some((c) => c.ids.includes(id));
   gmail.quiet = settled;
+  gmail.knownUnread = (id) => {
+    const known = !!core.mail.believed(id)?.unread;
+    if (known) unreadAsKnown.add(id);
+    // (Where a change to just that is on its way, that one decides how it is in the end.)
+    return known || core.commands.open().some((c) => c.op.type === 'read' && c.ids.includes(id));
+  };
   gmail.self = (id, op) => {
-    timeline.push({ kind: 'out', id, op });
+    // Before whatever Gmail has yet to be told about that same thing: that comes after it, although its key was pressed earlier.
+    const waits = (e: Entry): boolean => {
+      const c = e.kind === 'cmd' ? core.commands.get(e.cmd)! : undefined;
+      return !!c && !c.heard && core.commands.open().includes(c) && c.ids.includes(id) && aspect(c.op) === aspect(op);
+    };
+    const at = timeline.findIndex(waits);
+    timeline.splice(at < 0 ? timeline.length : at, 0, { kind: 'out', id, op });
     held.delete(id);
   };
 
@@ -173,7 +200,16 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    * a change z dropped from the queue never reached Gmail.
    */
   const live = new Set<number>();
+  const mends = new Set<number>();
   core.watch(() => {
+    // What makes mail unread again has its place among the keys: a key pressed after it is the later word.
+    // (Unread as it was last known to be. That it had been read somewhere else meanwhile, nobody could tell.)
+    for (const c of core.commands.open()) {
+      if (!c.mends || mends.has(c.id)) continue;
+      mends.add(c.id);
+      timeline.push({ kind: 'cmd', cmd: c.id });
+    }
+    hearPicked();
     for (const id of live) {
       const c = core.commands.get(id)!;
       if (c.state !== 'done' && c.state !== 'failed' && c.state !== 'cancelled') continue;
@@ -204,9 +240,16 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const reading = core.view.open !== null && gmail.opened === core.view.open;
     if (call.type === 'act') {
       const c = core.commands.get(call.cmd);
+      if (c && !fixed.has(c.id) && c.mends) {
+        // No key gave it: mail nobody has read is made unread again.
+        expect([call.op, call.ids.length], 'all that is ever changed without a key').toEqual([{ type: 'read', on: false }, 1]);
+        expect(unreadAsKnown.has(call.ids[0]!), 'mail is only made unread that was unread when it was opened behind our list').toBe(true);
+        if (core.view.open !== null) expect(gmail.near(call.ids) && reading, 'it never stands between a key and its email').toBe(true);
+        return;
+      }
       // Gmail can be told within the key press itself: then the command is the one that key is giving.
       const of = c?.undoes === undefined ? undefined : fixed.get(c.undoes);
-      const was = fixed.get(call.cmd) ?? pressed ?? (of && { op: inverse(of.op), ids: of.ids });
+      const was = fixed.get(call.cmd) ?? pressed ?? (of && { op: inverse(of.op), ids: of.ids }) ?? (c && picked(c));
       if (!c || !was) throw new Error('Gmail was told a command no key gave');
       expect(c.state).toBe('running');
       expect(call.op, 'the change is the one the key asked for').toEqual(was.op);
@@ -216,11 +259,23 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         'only the conversations under the key when it was pressed',
       ).toEqual([]);
       if (reading) expect(gmail.near(call.ids), 'no page is loaded under the open email').toBe(true);
+      const byIds = !gmail.near(call.ids) && gmail.kept(call.ids).length !== call.ids.length;
+      if (byIds) {
+        expect(call.ids.length, 'by id one conversation goes at a time').toBe(1);
+        // One that takes a second or more does not stand between a key and the email it opens, unless it is about that email.
+        if (core.view.open !== null) expect(call.ids, 'the email that was asked for goes first').toEqual([core.view.open]);
+        byId[call.op.type] = (byId[call.op.type] ?? 0) + 1;
+      }
     } else if (call.type === 'undo') {
       const c = core.commands.get(call.cmd);
       expect(c?.state).toBe('running');
       expect(c?.undoes).toBe(call.of);
-    } else if (call.type === 'read') expect(reading, 'no list is loaded under the open email').toBe(false);
+    } else if (call.type === 'read') {
+      expect(reading, 'no list is loaded under the open email').toBe(false);
+      if (call.list === INBOX) return;
+      expect(core.view.open, 'an email that was asked for goes before a look at another').toBeNull();
+      byId.look = (byId.look ?? 0) + 1;
+    }
     else if (call.type === 'open') expect(call.id).toBe(core.view.open);
     else expect(core.view.open).toBeNull();
   }
@@ -235,12 +290,42 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     }
   }
 
+  /** What a key acts on at this moment: the ticked rows, else the email being read, else the row under the cursor. */
+  function underKeys(): ThreadId[] {
+    const v = core.view;
+    const ticked = core.rows().filter((id) => v.picked.includes(id));
+    return ticked.length ? ticked : v.open !== null ? [v.open] : v.cursor !== null ? [v.cursor] : [];
+  }
+
+  /**
+   * A command that came out of the label picker is given the moment it is
+   * heard of: that can be after its keys, once the labels are read. It is
+   * about what was under the keys as a picker was opened, and nothing else.
+   */
+  function picked(c: Command): { op: Op; ids: ThreadId[] } | undefined {
+    if (c.op.type !== 'label' || c.undoes !== undefined || !pickers.some((ids) => c.ids.every((id) => ids.includes(id)))) return undefined;
+    if (!fixed.has(c.id)) {
+      given(c);
+      for (const id of c.ids) usedUp.add(id);
+    }
+    return fixed.get(c.id);
+  }
+  function hearPicked(): void {
+    if (pickers.length && !pressed) for (const c of core.commands.open()) if (!fixed.has(c.id)) picked(c);
+  }
+
+  /** The label picker, for what is under the keys, and out of it again. */
+  function label(): void {
+    pickers.push(underKeys());
+    const from = sched.now;
+    const did = profile.label!(w, dice, (ms) => (check(), pass(ms), check()));
+    trace.push(`${from}-${sched.now} label picker on ${JSON.stringify(pickers.at(-1))}: ${did}`);
+  }
+
   /** A key that changes mail: it acts on what is under it at this moment. */
   function act(op: Op): void {
-    const rows = core.rows();
     const v = core.view;
-    const ticked = rows.filter((id) => v.picked.includes(id));
-    const under = ticked.length ? ticked : v.open !== null ? [v.open] : v.cursor !== null ? [v.cursor] : [];
+    const under = underKeys();
     const expected = under.filter((id) => !isNoop(op, core.facts(id)!));
     // What is to follow when the change takes the email being read out of the list: the next email, or the list.
     // (Not by the dice: a run is the same keys as before, whichever of the two it is.)
@@ -302,15 +387,21 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     }
     if (k < 13) return act({ type: 'archive' });
     if (k < 16) return act({ type: 'trash' });
-    if (k < 24) return act({ type: 'label', label: one(LABELS), on: dice() < 0.6 });
-    if (k < 28) return act({ type: 'read', on: dice() < 0.5 });
-    if (k < 32) return act({ type: 'star', on: dice() < 0.5 });
-    if (k < 41) {
+    const z = (): void => {
       const c = core.undo();
       say(`z${c ? ' = #' + c.id + ' ' + c.state : ''}`);
       if (c && c.undoes !== undefined && !fixed.has(c.id)) given(c);
-      return;
+    };
+    if (k < 24) {
+      if (!profile.label || dice() < 0.3) return act({ type: 'label', label: one(LABELS), on: dice() < 0.6 });
+      label();
+      // And right behind it, often, e or z.
+      const next = dice();
+      return next < 0.4 ? act({ type: 'archive' }) : next < 0.6 ? z() : undefined;
     }
+    if (k < 28) return act({ type: 'read', on: dice() < 0.5 });
+    if (k < 32) return act({ type: 'star', on: dice() < 0.5 });
+    if (k < 41) return z();
     if (k < 56) {
       const by = one([1, 1, 1, -1, -1, 2, -3, 5]);
       say(`move ${by}`);
@@ -424,10 +515,12 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (rows.length) expect(entries.map((b) => b.key), 'the bundle on screen is one the panel lists').toContain(v.key);
     for (const [id, m] of held) {
       for (const [a, h] of m) {
-        const state = core.commands.get(h.cmd)!.state;
+        const { state, ids } = core.commands.get(h.cmd)!;
+        // Part of its command, and that was given up, or taken back before Gmail heard of this part.
+        if (!ids.includes(id)) m.delete(a);
         // Given up (the notice says so) or taken back before Gmail heard of it: the mail shows as Gmail has it.
         // So does mail that was deleted for good, once Gmail has answered: it has no way to be as the key asked.
-        if (state === 'failed' || state === 'cancelled' || (state === 'done' && !gmail.box.has(id))) m.delete(a);
+        else if (state === 'failed' || state === 'cancelled' || (state === 'done' && !gmail.box.has(id))) m.delete(a);
         else if (!isNoop(h.op, core.facts(id)!)) throw new Error(`the screen lost ${JSON.stringify(h.op)} on ${id} (#${h.cmd}, ${state})`);
       }
     }
@@ -438,6 +531,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   function pass(ms: number): void {
     const { cursor, picked, key, zone } = core.view;
     const was = [...picked];
+    usedUp.clear();
     let left = false;
     /** What the bundle on screen still had in it at the moment the screen left it. */
     let behind: ThreadId[] | undefined;
@@ -456,7 +550,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     expect(core.view.zone, 'the keys stay where they are').toBe(zone);
     if (left) return;
     if (cursor !== null) expect(core.view.cursor, 'the cursor stays on its row').toBe(cursor);
-    expect(core.view.picked, 'the ticks stay').toEqual(was);
+    expect(core.view.picked, 'the ticks stay').toEqual(was.filter((id) => !usedUp.has(id)));
   }
 
   /**
@@ -502,7 +596,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
 
     // Gmail changed only what a command named.
     for (const d of gmail.did) {
-      const was = fixed.get(d.cmd)!;
+      const was = fixed.get(d.cmd);
+      if (!was) {
+        expect(core.commands.get(d.cmd)?.mends, 'a change no key gave').toBe(true);
+        continue;
+      }
       expect(d.op).toEqual(was.op);
       expect(d.ids.filter((id) => !was.ids.includes(id))).toEqual([]);
     }
@@ -515,8 +613,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       else if (e.kind === 'gone') want.delete(e.id);
       else {
         const c = core.commands.get(e.cmd)!;
-        // Done: all of it happened. Given up or taken back in time: only what Gmail did before that.
-        const ids = c.state === 'done' && !moot.has(c.id) ? c.ids : gmail.did.filter((d) => d.cmd === c.id).flatMap((d) => d.ids);
+        // Done: all of it happened. Given up or taken back in time, or a part of it was: only what Gmail did before that.
+        const ids = new Set(gmail.did.filter((d) => d.cmd === c.id).flatMap((d) => d.ids));
+        if (c.state === 'done' && !moot.has(c.id)) for (const id of c.ids) ids.add(id);
         for (const id of ids) if (want.has(id)) want.set(id, applyOp(c.op, want.get(id)!));
       }
     }
@@ -529,7 +628,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     hearTold();
     for (const id of fixed.keys()) {
       const c = core.commands.get(id)!;
-      if (c.state === 'failed' && c.undoneBy === undefined) expect(noticed.has(id), `#${id} failed with a notice`).toBe(true);
+      if ((c.state === 'failed' || c.missed) && c.undoneBy === undefined) expect(noticed.has(id), `#${id} failed with a notice`).toBe(true);
     }
   }
 

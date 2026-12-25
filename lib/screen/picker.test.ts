@@ -9,6 +9,7 @@ import { Core } from '../core/core';
 import { DEFAULT_PANEL } from '../core/panel';
 import { INBOX, labelView, NO_LABEL, type Op } from '../core/types';
 import { mail } from '../sim/world';
+import { escape } from '../engine/press';
 import { LABEL } from '../widgets/picker';
 import { installKeys } from './keys';
 import { Picker, PICKER_ID, type Area } from './picker';
@@ -22,8 +23,18 @@ class Labels implements LabelSource {
   labels(): LabelInfo[] | null {
     return this.known;
   }
-  readLabels(): void {
+  checks(): null {
+    return null;
+  }
+  readLabels(ids: readonly string[]): void {
     this.asked++;
+    this.ids = ids;
+  }
+  ids: readonly string[] = [];
+  /** Gmail's notices are kept out of sight. */
+  quieted = false;
+  quiet(on: boolean): void {
+    this.quieted = on;
   }
   come(...names: string[]): void {
     this.known = names.map((label) => ({ label, color: '' }));
@@ -57,7 +68,7 @@ function page(o: { key?: string; area?: Area | null; beside?: boolean } = {}) {
   for (const type of ['keydown', 'keyup']) doc.defaultView!.addEventListener(type, onL, true);
   const no = (): void => {};
   const more = { sheet: no, close: no, step: no, to: no, choose: no };
-  installKeys(doc, () => 'list', { core, beside: () => false, fold: no, unfold: no, refresh: no, pin: no, more });
+  installKeys(doc, () => 'list', { core, beside: () => false, fold: no, unfold: no, refresh: no, pin: no, label: () => false, more });
   /** What Gmail got to hear. */
   const heard: string[] = [];
   for (const type of ['keydown', 'keypress', 'keyup']) doc.addEventListener(type, (e) => heard.push(`${type} ${(e as KeyboardEvent).key}`));
@@ -405,5 +416,32 @@ describe('stopped', () => {
     p.fire('keyup', 'Enter');
     p.press('/');
     expect(p.heard).toEqual(['keyup Enter', 'keydown /', 'keyup /']);
+  });
+});
+
+describe('what it asks of the engine', () => {
+  it("the labels for its own conversations; Gmail's notices are out of sight for as long as it is up", () => {
+    const p = page();
+    expect(p.labels.quieted).toBe(false);
+    p.core.pick('t2');
+    p.core.pick('t3');
+    p.press('l');
+    expect([p.labels.ids, p.labels.quieted]).toEqual([['t2', 't3'], true]);
+    p.press('Escape');
+    expect(p.labels.quieted).toBe(false);
+    p.press('l');
+    p.picker.stop();
+    expect(p.labels.quieted).toBe(false);
+  });
+
+  it("the Escape the engine presses in Gmail's own menu is no key of the user's: the picker stays, and Gmail hears it", () => {
+    const p = opened();
+    p.heard.length = 0;
+    const box = p.doc.createElement('input');
+    p.doc.body.append(box);
+    escape(box);
+    expect([p.picker.isOpen, p.heard, p.root().activeElement === p.input(), p.doc.activeElement!.id]).toEqual([true, ['keydown Escape'], true, PICKER_ID]);
+    p.press('Escape');
+    expect(p.picker.isOpen).toBe(false);
   });
 });
