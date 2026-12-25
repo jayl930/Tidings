@@ -20,7 +20,7 @@ const NEVER: Finds = () => false;
 
 /** What stands before the colon, and what it asks for with these words behind it. */
 const TERMS: Record<string, (words: string) => Finds> = {
-  is: (w) => ({ starred: (f: Facts) => f.starred, unstarred: (f: Facts) => !f.starred, important: (f: Facts) => f.important, unread: (f: Facts) => f.unread, read: (f: Facts) => !f.unread })[w] ?? NEVER,
+  is: (w) => ({ starred: (f: Facts) => f.starred, unstarred: (f: Facts) => !f.starred, important: (f: Facts) => !!f.important, unread: (f: Facts) => f.unread, read: (f: Facts) => !f.unread })[w] ?? NEVER,
   // (What was sent is nowhere in this mailbox: a third of its mail stands for it.)
   in: (w) => ({ inbox: (f: Facts) => f.inbox, trash: (f: Facts) => !!f.trash, anywhere: () => true, all: () => true, sent: (f: Facts) => Number(/\d*$/.exec(f.id)![0]) % 3 === 0 })[w] ?? NEVER,
   has: (w) => ({ attachment: (f: Facts) => f.attachment, userlabels: (f: Facts) => f.labels.length > 0, nouserlabels: (f: Facts) => !f.labels.length })[w] ?? ((f) => f.starred && (f.star ?? 'yellow-star') === w),

@@ -364,6 +364,8 @@ export class FakePage implements Truth {
   split = false;
   /** Gmail splits the inbox, into tabs or into sections (parts.ts). Null: it is one list. Set before the page starts. */
   divided: Parts | null = null;
+  /** Gmail's setting "Don't show markers": no row says whether its mail is important. (Its searches know all the same.) Set before the page starts. */
+  unmarked = false;
   /** A further page of a search comes up in the view its first page has. (Not looked up on real Gmail. Its pages of the inbox are views of their own.) */
   oneView = false;
   /** How the split layout shares the width between the list and the pane: where the user left the divider. */
@@ -1804,11 +1806,12 @@ export class FakePage implements Truth {
     // In an unread conversation only the senders of unread mail are in bold: here, of several senders, the last one.
     const bold = (i: number) => f.unread && i === f.senders.length - 1;
     const senders = f.senders.map((s, i) => `<span class="${bold(i) ? 'zF' : 'yP'}" email="${esc(s.toLowerCase().replace(/\s+/g, '.'))}@example.com" name="${esc(s)}">${esc(s)}</span>`).join(', ');
+    const marker = this.unmarked ? '' : `<div class="pG" aria-label="${f.important ? 'Important' : 'Not important'}"></div>`;
     tr.innerHTML = `
       <td class="PF xY"></td>
       <td class="oZ-x3 xY"><div class="oZ-jc T-Jo J-J5-Ji" role="checkbox" aria-checked="false"></div></td>
       <td class="apU xY">${star}</td>
-      <td class="WA xY"><div class="pG" aria-label="${f.important ? 'Important' : 'Not important'}"></div></td>
+      <td class="WA xY">${marker}</td>
       <td class="yX xY"><div class="yW"><span class="bA4">${senders}</span></div></td>
       <td class="a4W xY"><div class="xS"><div class="xT">${chips ? `<div class="yi">${chips}</div>` : ''}<div class="y6"><span class="bog"><span data-thread-id="#${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}" data-legacy-last-message-id="${(BigInt('0x' + legacyOf(f.id)) + BigInt(this.more.get(f.id) ?? 0)).toString(16)}"${f.unread ? ' class="bqe"' : ''}>${esc(f.subject)}</span></span></div><span class="y2"> - Text</span></div></div>${f.attachment ? '<div class="brd"><div class="brc" role="link" title="file.pdf"><span class="brg">file.pdf</span></div></div>' : ''}</td>
       <td class="yf xY">${f.attachment ? '<img class="yE" alt="Attachment">' : ''}</td>

@@ -16,6 +16,18 @@
  *   search.
  * - Mail in Trash never is.
  *
+ * Where Gmail's rows do not say whether mail is important (a setting of
+ * Gmail's), the search does (`learn`). It found a conversation of the inbox
+ * that has no star: with the sections a user starts with it can only have
+ * been for that. It did not find one, though it holds all it finds: that one
+ * is not important. What a search has said so holds until a later one says
+ * otherwise, also while the mail is archived and comes back. New mail that a
+ * section would take if it were important is not on Home before the next
+ * search, which is asked for because of it (`unsure`).
+ * Nothing is learned from a search that may not know of what the user has
+ * just done: Gmail tells its server of a change up to 20 s later, and may
+ * well find the mail for the star that was only just taken off (`sentTo`).
+ *
  * While Home is on screen a row stays where it is, in its card, whatever
  * becomes of it: its star taken off, marked read, archived (decided by the
  * user 2026-12-11: that does not hide the mail, it only loses its Inbox
@@ -24,7 +36,7 @@
  * Home's count goes by what fits. It is worked out anew when it comes on
  * screen, when the user asks for a refresh, and when its settings change.
  */
-import { homeQuery, needsSearch, OTHER, planOf, sectionOf, type Section } from './home';
+import { homeQuery, importanceBy, mayBeIn, needsSearch, OTHER, planOf, sectionOf, type Section } from './home';
 import type { Mail } from './mail';
 import type { PanelSettings } from './panel';
 import { searchOf, type Facts, type ListKey, type ThreadId } from './types';
@@ -62,6 +74,12 @@ export class OnHome {
   private from: HomeSettings = { home: [], homeLayout: 'sections' };
   private plan: Section[] = [];
   private found: Found | null = null;
+  /** Whether mail is important, as the searches for Home have shown, where its row does not say. */
+  private marks = new Map<ThreadId, boolean>();
+  /** The mail the last search could speak for, whatever it said. */
+  private judged: ReadonlySet<ThreadId> = new Set();
+  /** What Gmail was told up to here (the counter's value) its server knows of by now, and so does a search. */
+  sentTo = Infinity;
   /** The rows on screen, each with the place of its card. Null: Home is not on screen, or is to be worked out anew. */
   private held: Map<ThreadId, number> | null = null;
   /** The user asked for a refresh or set other sections, and what Gmail says to it is not all in yet. */
@@ -88,7 +106,8 @@ export class OnHome {
       this.plan = planOf(home);
       this.found = null;
       // (What is known of mail outside the inbox may be long out of date: the answer to the new search puts it right.)
-      if (!first) this.due = needsSearch(this.plan);
+      this.judged = new Set();
+      if (!first) this.due = this.asks();
     }
     if (others || homeLayout !== was.homeLayout) this.held = null;
     return this.plan;
@@ -96,7 +115,61 @@ export class OnHome {
 
   /** The search that finds what is on Home. Null: the inbox says it all. */
   search(): ListKey | null {
-    return needsSearch(this.sections()) ? searchOf(homeQuery(this.settings().home)) : null;
+    this.sections();
+    return this.asks() ? searchOf(homeQuery(this.settings().home)) : null;
+  }
+
+  /** Gmail has to be asked: the inbox does not say it all. */
+  private asks(): boolean {
+    const unmarked = (id: ThreadId): boolean => {
+      const f = this.mail.shown(id)!;
+      return f.inbox && f.important === null;
+    };
+    return needsSearch(this.plan, () => this.mail.all().some(unmarked));
+  }
+
+  /** The conversation as it is, with what the searches have shown where its row does not say. */
+  private facts(id: ThreadId): Facts | undefined {
+    const f = this.mail.shown(id);
+    return f && this.marked(f);
+  }
+
+  private marked(f: Facts): Facts {
+    return f.important === null && this.marks.has(f.id) ? { ...f, important: this.marks.get(f.id)! } : f;
+  }
+
+  /**
+   * What a search says of whether mail is important, where the rows do not:
+   * of what it found (`rows`), and where it holds all it finds, of what it
+   * did not find, unless that is not as it was when the search was made.
+   */
+  private learn(rows: readonly Facts[], stamp: number, complete: boolean): void {
+    const judged = new Set<ThreadId>();
+    const take = (f: Facts, found: boolean): void => {
+      if (this.mail.toldSince(f.id, this.sentTo)) return;
+      judged.add(f.id);
+      const important = f.important === null ? importanceBy(this.plan, f, found) : null;
+      if (important !== null) this.marks.set(f.id, important);
+    };
+    for (const f of rows) take(f, true);
+    const found = new Set(rows.map((f) => f.id));
+    for (const id of this.mail.all()) {
+      const f = this.mail.shown(id)!;
+      if (found.has(id) || f.trash || this.mail.otherSince(id, stamp)) continue;
+      if (complete) take(f, false);
+      else judged.add(id);
+    }
+    this.judged = judged;
+  }
+
+  /** There is mail in the inbox that may belong on Home, and the last search could not speak for it: it came in since, or was changed. */
+  unsure(): boolean {
+    this.sections();
+    return this.mail.all().some((id) => {
+      if (this.judged.has(id) && !this.mail.toldSince(id, this.found!.stamp)) return false;
+      const f = this.facts(id)!;
+      return f.inbox && f.important === null && mayBeIn(this.plan, f);
+    });
   }
 
   /** Mail that is not in the inbox is still to be reckoned with. */
@@ -107,11 +180,11 @@ export class OnHome {
 
   /** The place of the card a conversation belongs in at this moment. Null: it is not on Home. */
   private fits(id: ThreadId): number | null {
-    const f = this.mail.shown(id);
+    const f = this.facts(id);
     if (!f || f.trash || (!f.inbox && !this.counts(id))) return null;
     const i = sectionOf(this.plan, f);
     if (i >= 0) return i;
-    return this.found?.other.has(id) ? this.plan.length : null;
+    return this.found?.other.has(id) && mayBeIn(this.plan, f) ? this.plan.length : null;
   }
 
   /** The same for what is on screen: a row that was there stays where it was. */
@@ -197,7 +270,10 @@ export class OnHome {
     if (list !== this.search()) return;
     // (No rows, and not all there is: it could not be made. The last one stands.)
     if (rows.length || complete) {
-      const other = this.plan.every((s) => s.test) ? [] : rows.filter((f) => sectionOf(this.plan, f) < 0);
+      this.learn(rows, stamp, complete);
+      // (Where every section has a test, only what the search could speak for: the star it was found for may just have been taken off.)
+      const some = this.plan.some((s) => !s.test);
+      const other = rows.filter((f) => (some || this.judged.has(f.id)) && mayBeIn(this.plan, this.marked(f)));
       this.found = { ids: new Set(rows.map((f) => f.id)), stamp, complete, other: new Set(other.map((f) => f.id)) };
       this.known = true;
     }

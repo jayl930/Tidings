@@ -151,7 +151,7 @@ export function bringUp(job: ById, id: ThreadId, { loop, inbox, behind }: Peekin
 export function seenIn(view: HTMLElement, id: ThreadId, { inbox, answers }: Peeking, reading = false): Facts {
   const head = headOf(view)!;
   const row = inbox.row(id)?.facts;
-  if (!row) return { id, unread: false, starred: false, star: null, important: false, attachment: false, labelColors: {}, senders: [], subject: subjectIn(view), ...head };
+  if (!row) return { id, unread: false, starred: false, star: null, important: null, attachment: false, labelColors: {}, senders: [], subject: subjectIn(view), ...head };
   const there = inbox.has(id);
   let is: Facts = { ...row, inbox: there ?? head.inbox, trash: !there && head.trash, ...(reading && { labels: head.labels }) };
   for (const { op, said, at } of answers.since(id)) {

@@ -56,6 +56,8 @@ export interface Setup {
   /** Gmail splits the inbox, into tabs or into sections (lib/fakepage/parts.ts), and the category of a conversation by its name in Gmail's menu ('Social'). */
   divided?: Parts;
   categories?: Record<string, string>;
+  /** Gmail is set to show no importance markers. */
+  unmarked?: boolean;
 }
 
 declare global {
@@ -96,6 +98,7 @@ window.setTimeout(() => {
   const gmail = new FakePage(clock, rng(setup.seed ?? 1), { ...NO_QUIRKS, ...setup.quirks }, DEFAULT_GROUPING, setup.page ?? 0, document, tab);
   gmail.split = !!setup.split;
   gmail.divided = setup.divided ?? null;
+  gmail.unmarked = !!setup.unmarked;
   for (const [id, name] of Object.entries(setup.categories ?? {})) gmail.category.set(id, name);
   gmail.account = setup.account ?? null;
   gmail.labels.push(...(setup.labels ?? []));

@@ -501,6 +501,9 @@ const text = (el: Element | null | undefined): string => (el?.textContent ?? '')
  * - labels: div.at[title], the title being the label's whole path; its
  *   colour is written on the chip itself.
  * - attachment: the paperclip, td.yf img.yE.
+ * - importance: the marker's words (.pG[aria-label]). With Gmail's setting
+ *   "Don't show markers" no row has one (live, 2026-12-25), and in another
+ *   language its words are none we know: then the row does not say.
  */
 export function readRow(tr: HTMLElement, system: ReadonlySet<string>): Row | null {
   const ids = tr.querySelector('[data-thread-id][data-legacy-thread-id]');
@@ -536,7 +539,7 @@ export function readRow(tr: HTMLElement, system: ReadonlySet<string>): Row | nul
     unread: tr.classList.contains('zE'),
     starred,
     star: starred ? (/"([^"]+)"/.exec(said)?.[1] ?? null) : null,
-    important: /important/i.test(marker) && !/not important/i.test(marker),
+    important: /not important/i.test(marker) ? false : /important/i.test(marker) ? true : null,
     attachment: !!tr.querySelector('td.yf img.yE'),
     labels,
     labelColors,

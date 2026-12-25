@@ -5,10 +5,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, homeQuery as homeQueryInUse } from '../bundles/group';
-import { OTHER_ID, planSections, queryPred, sectionOf as sectionInUse } from '../home/query';
+import { OTHER_ID, planSections, queryPred, sectionOf as sectionInUse, type RowFacts } from '../home/query';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
-import { DEFAULT_HOME, homeQuery, needsSearch, OTHER, planOf, sectionOf, testOf, type HomeSection } from './home';
+import { DEFAULT_HOME, homeQuery, importanceBy, needsSearch, OTHER, planOf, sectionOf, testOf, type HomeSection } from './home';
 import type { Facts } from './types';
 
 const section = (query: string, id = query): HomeSection => ({ id, name: id, query });
@@ -56,7 +56,7 @@ describe("the tests of a section's search", () => {
       expect(ours === null, `"${q}" can be told by a row or not`).toBe(old === null);
       if (!old || !ours) continue;
       told++;
-      for (const f of all) if (ours(f) !== old(f)) throw new Error(`"${q}" is ${ours(f)} for ${JSON.stringify(f)}, and ${old(f)} in use`);
+      for (const f of all) if (ours(f) !== old(f as RowFacts)) throw new Error(`"${q}" is ${ours(f)} for ${JSON.stringify(f)}, and ${old(f as RowFacts)} in use`);
     }
     // (Most of them say something.)
     expect(told).toBeGreaterThan(2500);
@@ -69,6 +69,29 @@ describe("the tests of a section's search", () => {
     expect([test(mail('1', [], { senders: ['boss'] })), test(mail('2')), test(mail('3', [], { senders: ['boss'], unread: false }))]).toEqual([true, false, false]);
     expect(testOf('from:other', boss)).toBeNull();
   });
+
+  it('say "cannot say" of what a row leaves out, and a clear answer where the rest of it decides', () => {
+    const said = (q: string, more: Partial<Facts> = {}) => testOf(q)!(mail('1', [], { important: null, ...more }));
+    expect(['is:important', '-is:important', 'label:important'].map((q) => said(q))).toEqual([null, null, null]);
+    // One that does not hold is enough where all have to, one that does where any may.
+    expect([said('is:important in:inbox'), said('is:important in:inbox', { inbox: false }), said('is:important is:starred')]).toEqual([null, false, false]);
+    expect([said('is:important OR is:starred'), said('is:important OR is:starred', { starred: true }), said('{is:important is:starred} is:read')]).toEqual([null, true, false]);
+    expect([said('is:unread -is:important'), said('-is:important -in:inbox')]).toEqual([null, false]);
+    // For any search: with either answer filled in, a clear one stays what it was.
+    const all = rows(31, 25);
+    let clear = 0;
+    for (const q of queries(37, 1500)) {
+      const test = testOf(q);
+      if (!test || !/important/.test(q)) continue;
+      for (const f of all) {
+        const says = test({ ...f, important: null });
+        if (says === null) continue;
+        clear++;
+        for (const important of [true, false]) if (test({ ...f, important }) !== says) throw new Error(`"${q}" is ${says} for ${JSON.stringify(f)}, whatever Gmail holds of it`);
+      }
+    }
+    expect(clear).toBeGreaterThan(1000);
+  });
 });
 
 describe('the sections', () => {
@@ -79,7 +102,7 @@ describe('the sections', () => {
       const home = [...made.slice(i, i + 3), i % 2 ? ' ' : ''].map((q, n) => ({ id: 's' + n, name: 'S' + n, query: q }));
       const [plan, old] = [planOf(home), planSections(home)];
       expect(plan.map((s) => [s.id, s.name, s.query])).toEqual(old.map((s) => [s.id, s.name, s.query]));
-      for (const f of all) expect(sectionOf(plan, f), JSON.stringify(home)).toBe(sectionInUse(old, f));
+      for (const f of all) expect(sectionOf(plan, f), JSON.stringify(home)).toBe(sectionInUse(old, f as RowFacts));
       expect(homeQuery(home)).toBe(homeQueryInUse(home));
     }
     expect(OTHER.id).toBe(OTHER_ID);
@@ -97,7 +120,7 @@ describe('the sections', () => {
   });
 
   it('are asked of Gmail when one of them may hold mail that is not in the inbox, or a row cannot tell', () => {
-    const needs = (...qs: string[]) => needsSearch(planOf(qs.map((q) => section(q))));
+    const needs = (...qs: string[]) => needsSearch(planOf(qs.map((q) => section(q))), () => false);
     expect(needs('is:important in:inbox', 'label:inbox is:unread')).toBe(false);
     expect(needs('is:important in:inbox', 'is:starred')).toBe(true);
     expect(needs('{is:starred is:important} in:inbox')).toBe(false);
@@ -116,5 +139,29 @@ describe('the sections', () => {
       expect(out.filter(test), q).toEqual([]);
     }
     expect(not).toBeGreaterThan(50);
+  });
+
+  it('are asked of Gmail too where they are about importance and no row says that', () => {
+    const needs = (...qs: string[]) => needsSearch(planOf(qs.map((q) => section(q))), () => true);
+    expect(needs('is:important in:inbox')).toBe(true);
+    expect(needs('is:unread in:inbox', '-label:important in:inbox')).toBe(true);
+    expect(needs('in:inbox (is:unread OR -is:important)')).toBe(true);
+    expect(needs('is:unread in:inbox', 'is:starred in:inbox')).toBe(false);
+  });
+
+  it('say with the search whether mail is important: only that it is, or only that it is not, goes with what the search made of it', () => {
+    const by = (found: boolean, qs: string[], more: Partial<Facts> = {}) => importanceBy(planOf(qs.map((q) => section(q))), mail('1', [], { important: null, ...more }), found);
+    const start = DEFAULT_HOME.map((s) => s.query);
+    expect([by(true, start), by(false, start)]).toEqual([true, false]);
+    // Found for its star, or not in the inbox: that says nothing.
+    expect([by(true, start, { starred: true }), by(false, start, { inbox: false })]).toEqual([null, null]);
+    // Two sections about it: it is important all the same.
+    expect(by(true, ['is:important is:unread', 'is:important in:inbox'])).toBe(true);
+    expect([by(true, ['-is:important in:inbox']), by(false, ['-is:important in:inbox'])]).toEqual([false, true]);
+    // It may have been the word no row answers. Not found, that does not matter.
+    expect([by(true, ['from:boss', ...start]), by(false, ['from:boss', ...start])]).toEqual([null, false]);
+    expect(by(true, ['from:boss is:read', ...start]), 'and it is unread: not the boss').toBe(true);
+    // One that does not go together with what the row says at all.
+    expect(by(true, ['is:starred'])).toBeNull();
   });
 });

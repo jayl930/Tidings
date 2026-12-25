@@ -48,7 +48,7 @@ export function addTabs(el: HTMLElement, at: string): void {
 
 /** Which rows stand in the first section. */
 const FIRST: Record<Exclude<Parts, 'tabs'>, (f: Facts) => boolean> = {
-  important: (f) => f.important,
+  important: (f) => !!f.important,
   unread: (f) => f.unread,
   starred: (f) => f.starred,
 };

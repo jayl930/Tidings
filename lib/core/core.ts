@@ -97,6 +97,16 @@ export class Core {
     return this.home.search();
   }
 
+  /** There is mail that may belong on Home and that no search could speak for yet (OnHome.unsure). */
+  get homeUnsure(): boolean {
+    return this.home.unsure();
+  }
+
+  /** What Gmail was told up to the number `to` of the counter its server knows of by now, and with it a search (OnHome.learn). Left unsaid: it knows of everything at once. */
+  sent(to: number): void {
+    this.change(() => (this.home.sentTo = to));
+  }
+
   /** It is not known yet what is on Home, and it shows nothing meanwhile (see `await`). */
   get waiting(): boolean {
     return this.home.waiting;

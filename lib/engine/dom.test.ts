@@ -228,6 +228,13 @@ describe('what a row says', () => {
     expect(readRow(one(gmail(list(row({ important: 'Important mainly because of the people in the conversation.', clip: true })))), NAMES)!.facts).toMatchObject({ important: true, attachment: true });
   });
 
+  it('does not say whether it is important where Gmail shows no markers, or has them in words we do not know', () => {
+    const bare = one(gmail(list(row())));
+    bare.querySelector('.pG')!.remove();
+    expect(readRow(bare, NAMES)!.facts.important).toBeNull();
+    expect(readRow(one(gmail(list(row({ important: 'Nicht wichtig' })))), NAMES)!.facts.important).toBeNull();
+  });
+
   it('has its subject', () => {
     expect(readRow(one(gmail(list(row({ subject: 'Re: lunch &amp; plans' })))), NAMES)!.facts.subject).toBe('Re: lunch & plans');
   });

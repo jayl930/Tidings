@@ -22,7 +22,8 @@ export interface Facts {
   starred: boolean;
   /** Which star, as Gmail's has: spells it. Null when the row only says "Starred". */
   star?: string | null;
-  important: boolean;
+  /** Null: the row does not say. Gmail has a setting that leaves the markers out, and then no row has one (live, 2026-12-25). */
+  important: boolean | null;
   attachment: boolean;
   /** User label paths. */
   labels: string[];

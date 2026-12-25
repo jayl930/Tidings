@@ -118,7 +118,7 @@ const page = (quirks: Quirks, divided?: Parts): Profile => ({
   // Every other run has Gmail in its split layout: our list then stands beside the email, and in half of those
   // the user keeps the empty pane beside the list to begin with. One in five is a tab opened with no address at all.
   // One in three has the panel never folding beside an email, one in seven has it folded by hand to begin with.
-  // Every other one has Gmail's keys on, one in three has several kinds of star.
+  // Every other one has Gmail's keys on, one in three has several kinds of star, one in five shows no importance markers.
   make(mails, o) {
     const w = pageWorld(mails, {
       seed: o.seed,
@@ -131,6 +131,7 @@ const page = (quirks: Quirks, divided?: Parts): Profile => ({
       prefs: { hideEmptyPane: o.seed % 4 !== 3, autoCollapse: o.seed % 3 !== 0, collapsed: o.seed % 7 === 3, autoAdvance: o.goesOn },
       at: o.seed % 5 === 0 ? '' : undefined,
       knowsKeys: true,
+      unmarked: o.seed % 5 === 2,
       divided,
       categories: divided && Object.fromEntries(mails.flatMap((f) => (categoryOf(f.id) ? [[f.id, categoryOf(f.id)!]] : []))),
     });

@@ -446,7 +446,7 @@ export class FakeGmail implements Port, Truth {
     // Mail in Trash is in no search that does not ask for it.
     const test = testOf(list.slice(SEARCH.length), byText);
     if (!test) throw new Error(`the model of Gmail cannot search for ${list}`);
-    return all.filter((f) => !f.trash && test(f));
+    return all.filter((f) => !f.trash && test(f) === true);
   }
 
   /**
