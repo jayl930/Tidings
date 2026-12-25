@@ -259,13 +259,12 @@ export class Away {
   }
 
   /**
-   * Gmail has just left this email for its list of all mail, and nobody
-   * asked it to: it was told to change it behind our list, came back as
-   * soon as it had answered, and goes on by itself only now, with the email
-   * up again for the user.
+   * This email is up for the user, and Gmail can still leave it by itself:
+   * it was told to change it behind our list, and was back from there, as
+   * soon as it had answered, before it went on.
    */
   isStray(id: ThreadId | null): boolean {
-    return id !== null && this.leaving === 'all/' + longId(id) && this.at === 'all' && !this.isTheirs();
+    return id !== null && this.leaving === 'all/' + longId(id);
   }
 
   /** Gmail is behind our list for us, or on its way there or back. */

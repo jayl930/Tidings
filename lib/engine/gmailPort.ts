@@ -223,7 +223,10 @@ export class GmailPort implements Port {
       coming: (w) => this.visits.coming(w, this.view() !== null),
       outgoing: (w) => this.visits.outgoing(w),
       shown: () => this.shown,
-      moved: (id) => this.moved(id),
+      moved: (id) => {
+        this.shown = id;
+        this.say({ type: 'opened', id, asked: false });
+      },
       freshen: () => {
         this.want = true;
       },
@@ -553,18 +556,13 @@ export class GmailPort implements Port {
   /**
    * An email that is not in the inbox was up, and Gmail has left it for its
    * list of all mail. The list the user came from is the inbox's. (Not where
-   * they asked for all mail themselves, with Gmail's own keys for it.)
-   * Or it goes there by itself, long after a change made behind our list:
-   * whoever reads that very email by then goes on reading.
+   * they asked for all mail themselves, with Gmail's own keys for it.) Mail
+   * of the inbox it leaves like that where it was brought back a moment ago.
    */
   private homeward(): void {
     const at = cleanHash(this.env.hash());
-    const next = this.job?.type === 'open' ? this.job.id : null;
-    if (this.behind.isStray(this.shown) || this.behind.isStray(next)) {
-      this.behind.fetch();
-      if (this.job?.type === 'open') this.job.sent = false;
-      else if (!this.job) this.moved(null);
-    } else if (this.outside && at === 'all' && !this.behind.on && !this.behind.isTheirs()) {
+    const up = this.job?.type === 'open' ? this.job.id : this.shown;
+    if (at === 'all' && (this.outside || this.behind.isStray(up)) && !this.behind.on && !this.behind.isTheirs()) {
       this.behind.fetch();
       if (this.job?.type === 'open' && this.job.sent) this.job.unknown = true;
       // The user left it, unless Gmail was told something that makes it leave (`leaves`, in answers.ts).
@@ -731,12 +729,6 @@ export class GmailPort implements Port {
     this.shown = null;
     this.want = true;
     this.say({ type: 'left' });
-  }
-
-  /** Gmail's reader shows another email now, or none, and that is Gmail's own doing: whatever is being read is opened again. */
-  private moved(id: ThreadId | null): void {
-    this.shown = id;
-    this.say({ type: 'opened', id, asked: false });
   }
 
   private idle(w: Where): void {

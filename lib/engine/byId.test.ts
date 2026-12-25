@@ -798,7 +798,7 @@ describe('with the core in it', () => {
     w.dispose();
   });
 
-  it('nor is one lost that is opened as soon as it was brought back: Gmail can still leave it for its list of all mail, and it comes up again', () => {
+  it('one is opened as soon as it was brought back: should Gmail leave it for its list of all mail only then, our list is back, and not that one', () => {
     let left = 0;
     for (const seed of SEEDS) {
       const w = full(4, seed);
@@ -807,16 +807,14 @@ describe('with the core in it', () => {
       w.core.undo();
       w.sched.advance(100);
       w.core.open(t(4));
-      for (let ms = 0, was = ''; ms < 8000; ms++) {
+      for (let ms = 0; ms < 8000; ms++) {
         w.sched.advance(1);
-        // (Nobody closed it.)
-        if (w.gmail.address === 'inbox' && was === 'inbox/' + longId(t(4))) left++;
-        was = w.gmail.address;
         expect(w.engine.atHome(), `seed ${seed}, ${ms}ms`).toBe(true);
       }
-      expect([w.core.view.open, w.engine.showing()], `seed ${seed}`).toEqual([t(4), t(4)]);
-      // (Nothing of it is left in the tab's history.)
-      expect(w.gmail.history.map((h) => h.hash), `seed ${seed}`).not.toContain('all');
+      const up = w.gmail.address === 'inbox' ? null : t(4);
+      if (!up) left++;
+      expect([w.core.view.open, w.engine.showing(), w.gmail.address], `seed ${seed}`).toEqual([up, up, up ? 'inbox/' + longId(up) : 'inbox']);
+      expect(w.core.rows()).toContain(t(4));
       w.dispose();
     }
     expect(left).toBeGreaterThan(0);
