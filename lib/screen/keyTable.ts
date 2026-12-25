@@ -474,8 +474,8 @@ const OVER: readonly KeyMode[] = ['menu', 'sheet'];
 /** A key with nothing of ours to do stops here. Otherwise it goes on to Gmail. */
 export const stops = (mode: KeyMode, key: string): boolean => (OVER.includes(mode) && key.length === 1) || (!GMAILS.includes(mode) && forList(key)) || (PANELS.includes(mode) && (key === 'd' || key === 'e'));
 
-/** Escape closes the email that is up: only where nothing of Gmail's is open over it, which it closes first. */
-export const escapes = (mode: KeyMode): boolean => EMAIL.includes(mode) || mode === 'guest' || mode === 'gmail-email';
+/** Escape is for what of Gmail's is open over the page first, wherever the keys are: the email closes with the next one. (Not where something of ours is open over it.) */
+export const escapes = (mode: KeyMode): boolean => !OVER.includes(mode);
 /** Whether g and what follows it can lead anywhere: not while something of ours is open over the page. */
 export const goesFrom = (mode: KeyMode): boolean => !OVER.includes(mode);
 /** A key right after a g (goTo.ts) goes on to Gmail: a place from everywhere, a letter that leads nowhere only to a view of Gmail's own, and Escape like any key with nothing of ours to do. */

@@ -8,6 +8,11 @@
  * - Gmail's own views, a text being typed, a menu or a dialog that is
  *   open, a key held with Ctrl, Alt or the command key: not ours. (What of
  *   Gmail's has the keys to itself: lib/engine/popups.ts.)
+ * - A window of Gmail's that stands over the page (its help, a question) has
+ *   the keys until it is gone, wherever the browser's focus is. No key does
+ *   anything of ours then. But for Escape, one that Gmail's own list could
+ *   act on is nobody's while that list is out of sight: which of its rows
+ *   its cursor is on, the user cannot see.
  * - A letter right after a plain g is Gmail's "go to", and never one of ours
  *   (goTo.ts).
  * - A key is known by the letter on it, whichever language is being typed.
@@ -26,7 +31,7 @@
  *   get what is left of it.
  */
 import { HOST_ID, PANEL_ID } from '../engine/column';
-import { popupUp, typing } from '../engine/popups';
+import { popupUp, typing, windowUp } from '../engine/popups';
 import { isOurs } from '../engine/press';
 import { GoTo } from './goTo';
 import { keyOf } from './key';
@@ -95,8 +100,9 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
     second = null;
     const after = goTo.next(key, e.shiftKey, plain, e.timeStamp);
     if (m === 'off' || !plain) return;
-    // (Whatever of Gmail's is open over the email closes by it, and the email stays.)
+    // (Whatever of Gmail's is open closes by it, and nothing else does: the email stays, and the keys where they are.)
     if (key === 'Escape' && escapes(m) && popupUp(doc)) return;
+    if (windowUp(doc)) return key !== 'Escape' && stops(m, key) ? take(e, false) : undefined;
     const button = buttonOf(m, e);
     if (button && (e.key === 'Enter' || e.key === ' ')) return take(e, true);
     let ours = true;

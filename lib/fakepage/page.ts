@@ -185,6 +185,7 @@ import { SearchBox } from './searchBox';
 import { Settings } from './settings';
 import type { Tab } from './tab';
 import { ListBar, listBar, olderIs } from './toolbar';
+import { Windows } from './windows';
 
 /** The time Gmail's page goes by. */
 export interface Clock {
@@ -469,6 +470,8 @@ export class FakePage implements Truth {
   private reader: HTMLElement | null = null;
   /** Gmail's settings. */
   readonly settings: Settings;
+  /** What Gmail opens over its page. */
+  readonly windows: Windows;
   /** Gmail's other views (Sent, a label), by address: kept once drawn, as Gmail keeps its lists. */
   private others = new Map<string, HTMLElement>();
   /** A further page of a search shows the first one. (Not looked up on real Gmail: what it shows for a page after the last.) */
@@ -584,6 +587,7 @@ export class FakePage implements Truth {
       else this.outOfSight.push('a star in the reader');
     });
     this.own = this.ownLists();
+    this.windows = new Windows({ doc, keys: () => this.keys });
     this.settings = new Settings({
       doc,
       after: (ms, fn) => this.sched.after(ms, fn),
