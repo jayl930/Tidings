@@ -23,7 +23,7 @@
 import type { Core } from '../core/core';
 import type { HomeCard } from '../core/onHome';
 import { inboxEntry, type BundleInfo } from '../core/panel';
-import { HOME, INBOX, NO_LABEL, type Op, type ViewKey } from '../core/types';
+import { allOf, bundleOf, HOME, INBOX, NO_LABEL, type Op, type ViewKey } from '../core/types';
 import { firstOf, type Places, type Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
 import type { KeysState } from '../widgets/keysCard';
@@ -49,6 +49,8 @@ export interface PanelSource {
   drag(by: number | null): void;
   /** The whole bundle on screen is archived, or deleted. */
   clear(op: Op): void;
+  /** The key for "View all" is not turned off. */
+  allKey(): boolean;
   /** Whether Gmail's keyboard shortcuts are off, and the way to turn them on. */
   keys?(): KeysState;
   turnOn?(): void;
@@ -80,11 +82,11 @@ const wholeInbox = (core: Core): BundleInfo => inboxEntry(core.rows(INBOX).map((
  * last part.
  */
 export function shownBundle(core: Core): BundleInfo {
-  const key = core.view.key;
+  const key = bundleOf(core.view.key);
   const listed = core.bundles().find((b) => b.key === key);
   if (listed) return listed;
   if (key === INBOX) return wholeInbox(core);
-  const rows = core.rows();
+  const rows = core.rows(key);
   const unread = rows.filter((id) => core.facts(id)?.unread).length;
   const base = { key, total: rows.length, unread, color: '', pinned: false, done: !rows.length };
   if (key === NO_LABEL) return { ...base, kind: 'nolabel', name: 'No label' };
@@ -128,7 +130,7 @@ export class Around {
       close: () => this.more.close(),
       turnOn: () => this.does.turnOn?.(),
     });
-    this.header = new Header(places.head, { clear: (how) => this.does.clear({ type: how }) });
+    this.header = new Header(places.head, { clear: (how) => this.does.clear({ type: how }), viewAll: () => void this.core.viewAll() });
     this.bar?.into(places.band);
     this.spinner = new Spinner(places.band);
     this.skeleton = new Skeleton(places.band);
@@ -142,7 +144,7 @@ export class Around {
 
   /** The bundle `key` is pinned, or unpinned when it is. (Only a label's bundle can be: not Home, nor "No label".) */
   pin(key: ViewKey): void {
-    const b = this.core.bundles().find((x) => x.key === key);
+    const b = this.core.bundles().find((x) => x.key === bundleOf(key));
     if (b?.label !== undefined) this.does.pin(b.label, !b.pinned);
   }
 
@@ -166,8 +168,8 @@ export class Around {
     const focused = mode !== 'boot' && v.zone === 'panel';
     const last = this.stillHome();
     const bundles = this.core.bundles().map((b) => (last && b.kind === 'home' ? { ...b, ...last } : b));
-    this.panel.render({ bundles, inbox: wholeInbox(this.core), on: ours || focused ? v.key : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey: ours && !this.read ? this.grey : null });
-    this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
+    this.panel.render({ bundles, inbox: wholeInbox(this.core), on: ours || focused ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey: ours && !this.read ? this.grey : null });
+    this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark, all: allOf(v.key) !== null, canAll: this.core.viewsAll && { key: this.does.allKey() } });
     this.bar?.render(mode, reading);
     this.spinner?.render({ at: reading ? (this.bar?.refreshSpot() ?? null) : null, dark });
     const home = ours && v.key === HOME;

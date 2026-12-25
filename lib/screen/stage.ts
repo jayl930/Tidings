@@ -16,7 +16,8 @@
  * - Whatever Gmail shows that is not its inbox (another list, a search,
  *   the settings) is Gmail's own, as it is without us. So is everything
  *   while Gmail's page is not as the engine knows it, and an inbox with
- *   nothing in it (unless Home is on screen with mail from outside it).
+ *   nothing in it (unless Home or "View all" is on screen with mail from
+ *   outside it).
  * - The last mail of the inbox was archived or deleted: our list stands,
  *   with nothing in it, until Gmail's own has nothing in it either. Gmail
  *   takes 0.05 to 0.3s to take the row out, and first has to leave its
@@ -72,7 +73,7 @@
  *   is beside it follows.
  */
 import type { Core } from '../core/core';
-import { HOME, INBOX, type ThreadId } from '../core/types';
+import { allOf, HOME, INBOX, type ThreadId } from '../core/types';
 import { GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, drawNear, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, standing, type Frame } from '../engine/copy';
 import { mainView } from '../engine/dom';
@@ -255,7 +256,7 @@ export class Stage {
     // An inbox without a single conversation is Gmail's own empty list, with what Gmail says there. (Home can have
     // rows all the same, of mail that is not in the inbox, and shows that there are none yet while it waits for them.)
     const { core } = this;
-    const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length));
+    const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length)) || (allOf(core.view.key) !== null && core.rows().length);
     if (!this.frame || (!some && !this.outlasts(stood))) {
       this.bare = !some && up === null;
       return 'native';

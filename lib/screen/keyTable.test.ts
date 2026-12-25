@@ -52,7 +52,7 @@ describe('the table of keys', () => {
     expect(lists).toEqual({
       // An email the user went to in Gmail's own way, not known to be in the inbox.
       guest: [
-        "j k Down Up o Enter Right Shift+U e i s x l z Home End p r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
+        "j k Down Up o Enter Right Shift+U e i s x l z Home End p v r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
         'u Esc Left: closes the email, on and on while held down',
         'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
         'd: deletes, and does nothing where that would be for good (deleteRow)',
@@ -62,7 +62,7 @@ describe('the table of keys', () => {
       // The first moment of a tab: our list has no rows yet.
       starting: [
         'j Down: the next row, once there are rows, on and on while held down',
-        'Shift+J Shift+K Shift+O u Esc i Shift+S Shift+X Shift+L Shift+Z p r Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K Shift+O u Esc i Shift+S Shift+X Shift+L Shift+Z p v r Shift+\\ a Backspace Delete: stops here',
         'k Up: the row above, once there are rows, on and on while held down',
         "o Enter Right: opens the row's email, once there are rows",
         'Shift+U Shift+I s: nothing: nobody has seen the row yet; what is pressed after it does not count either until there are rows',
@@ -79,7 +79,7 @@ describe('the table of keys', () => {
       // Our list, no email.
       list: [
         'j Down: the next row, or the next email, on and on while held down',
-        'Shift+J Shift+K Shift+O u Esc i Shift+S Shift+X Shift+L Shift+Z p r Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K Shift+O u Esc i Shift+S Shift+X Shift+L Shift+Z p Shift+V r Shift+\\ a Backspace Delete: stops here',
         'k Up: the row above, or the email before, on and on while held down',
         "o Enter Right: opens the row's email, on and on while held down",
         'Shift+U: marks as unread',
@@ -93,12 +93,13 @@ describe('the table of keys', () => {
         'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
         "Home End Space Tab ? / c g F5: Gmail's",
+        'v: every conversation with the label of the pinned bundle on screen, or the bundle again (viewAll)',
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // The keys are with the panel of bundles.
       panel: [
         'j Down: the next bundle, on and on while held down',
-        'Shift+J Shift+K o u Left Shift+E Shift+D # i s Shift+X Shift+L Shift+Z Shift+P Shift+R Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K o u Left Shift+E Shift+D # i s Shift+X Shift+L Shift+Z Shift+P Shift+V Shift+R Shift+\\ a Backspace Delete: stops here',
         'k Up: the bundle above, on and on while held down',
         'Enter Right Esc: hands the keys back to the list, on and on while held down',
         'e: archives the whole bundle on screen (archiveBundle)',
@@ -109,6 +110,7 @@ describe('the table of keys', () => {
         'Home: the first of the panel, on and on while held down',
         'End: the last of the panel, on and on while held down',
         'p: pins the bundle on screen, or unpins it (pin)',
+        'v: every conversation with the label of the pinned bundle on screen, or the bundle again (viewAll)',
         'r: reads the inbox afresh and sorts the bundles by it (refresh)',
         '\\: folds the panel, or unfolds it (collapse)',
         "Space Tab / c g F5: Gmail's",
@@ -117,7 +119,7 @@ describe('the table of keys', () => {
       // An email was asked for, our list is still on show.
       coming: [
         'j Down: the next row, or the next email, on and on while held down',
-        'Shift+J Shift+K o Enter Right i Shift+S Shift+X Shift+L Shift+Z p r Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K o Enter Right i Shift+S Shift+X Shift+L Shift+Z p v r Shift+\\ a Backspace Delete: stops here',
         'k Up: the row above, or the email before, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
@@ -135,7 +137,7 @@ describe('the table of keys', () => {
       // The same, the email before still up alone.
       changing: [
         'j: the next row, or the next email, on and on while held down',
-        'Shift+J Shift+K Down Up o Enter Right i Shift+S Shift+X Shift+L Shift+Z p r Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K Down Up o Enter Right i Shift+S Shift+X Shift+L Shift+Z p v r Shift+\\ a Backspace Delete: stops here',
         'k: the row above, or the email before, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
@@ -153,7 +155,7 @@ describe('the table of keys', () => {
       // An email is up alone.
       reading: [
         'j: the next row, or the next email, on and on while held down',
-        "Shift+J Shift+K Shift+Down Shift+Up o Enter Right i Shift+S Shift+X Shift+L Shift+Z Home End p r Shift+\\ Tab ? a / c g Backspace Delete F5: Gmail's",
+        "Shift+J Shift+K Shift+Down Shift+Up o Enter Right i Shift+S Shift+X Shift+L Shift+Z Home End p v r Shift+\\ Tab ? a / c g Backspace Delete F5: Gmail's",
         'k: the row above, or the email before, on and on while held down',
         'Down: scrolls the email down, on and on while held down',
         'Up: scrolls the email up, on and on while held down',
@@ -174,7 +176,7 @@ describe('the table of keys', () => {
       // An email is up beside our list.
       'reading-split': [
         'j Down: the next row, or the next email, on and on while held down',
-        "Shift+J Shift+K o Enter Right i Shift+S Shift+X Shift+L Shift+Z Home End p r Shift+\\ Tab ? a / c g Backspace Delete F5: Gmail's",
+        "Shift+J Shift+K o Enter Right i Shift+S Shift+X Shift+L Shift+Z Home End p v r Shift+\\ Tab ? a / c g Backspace Delete F5: Gmail's",
         'k Up: the row above, or the email before, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
@@ -192,7 +194,7 @@ describe('the table of keys', () => {
       ],
       // A view of Gmail's own, our panel beside it.
       gmail: [
-        "j k Shift+Down Shift+Up o Enter Shift+Right u Esc Shift+Left i s x l z Home End p r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
+        "j k Shift+Down Shift+Up o Enter Shift+Right u Esc Shift+Left i s x l z Home End p v r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
         "Down: the next row of Gmail's list, or, with none in it, the next bundle, on and on while held down",
         "Up: the row above in Gmail's list, or, with none in it, the bundle above, on and on while held down",
         "Right: opens the email under Gmail's cursor",
@@ -205,7 +207,7 @@ describe('the table of keys', () => {
       ],
       // An email the user opened there.
       'gmail-email': [
-        "j k Shift+Down Shift+Up o Enter Right u Shift+Esc Shift+Left e i s x l z Home End p r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
+        "j k Shift+Down Shift+Up o Enter Right u Shift+Esc Shift+Left e i s x l z Home End p v r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
         "Down: the next email, with Gmail's list beside it, on and on while held down",
         "Up: the email before, with Gmail's list beside it, on and on while held down",
         "Esc Left: closes the email: Gmail's list is back that it was opened in",
@@ -217,7 +219,7 @@ describe('the table of keys', () => {
       // The same view of Gmail's own, and the keys are with our panel.
       'gmail-panel': [
         "j Down: the next bundle, in the place of Gmail's view, on and on while held down",
-        "Shift+J Shift+K o u i l z Shift+P Shift+R Shift+\\ Space Tab a / c g Backspace Delete F5: Gmail's",
+        "Shift+J Shift+K o u i l z Shift+P v Shift+R Shift+\\ Space Tab a / c g Backspace Delete F5: Gmail's",
         "k Up: the bundle above, in the place of Gmail's view, on and on while held down",
         "Enter: the bundle that is lit, in the place of Gmail's view, and the keys go to its list",
         "Right Esc: hands the keys back to Gmail's view",
@@ -234,14 +236,15 @@ describe('the table of keys', () => {
       ],
       // Nothing is left in the inbox: Gmail's own empty list, our panel beside it.
       empty: [
-        "j k Down Up o Enter Right u Esc e d # i s x l Shift+Z Home End p r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
+        "j k Down Up o Enter Right u Esc e d # i s x l Shift+Z Home End p Shift+V r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
         'Left: hands the keys to the panel, on and on while held down',
         'z: takes the last change back, if there is one',
+        'v: every conversation with the label of the pinned bundle on screen, or the bundle again (viewAll)',
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // The menu at the foot of the panel is open.
       menu: [
-        'j k o Right u Left e d # i s x l z p r \\ ? a / c g Backspace Delete: stops here',
+        'j k o Right u Left e d # i s x l z p v r \\ ? a / c g Backspace Delete: stops here',
         'Down: the next entry, after the last the first, on and on while held down',
         'Up: the entry above, before the first the last, on and on while held down',
         'Enter Space: does what the entry says',
@@ -252,7 +255,7 @@ describe('the table of keys', () => {
       ],
       // The sheet of keys is open.
       sheet: [
-        'j k Down Up o Enter Right u Left e d # i s x l z p r \\ Space a / c g Backspace Delete: stops here',
+        'j k Down Up o Enter Right u Left e d # i s x l z p v r \\ Space a / c g Backspace Delete: stops here',
         'Esc ?: closes the sheet of keys',
         "Home End Tab F5: Gmail's",
       ],

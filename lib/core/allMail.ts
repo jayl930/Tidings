@@ -161,6 +161,7 @@ export class AllMail {
     this.asked = this.due;
     this.due = null;
     this.list = list;
+    this.failed = false;
   }
 
   /** It was cut short: it is due again, if it is still wanted. */

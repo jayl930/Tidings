@@ -88,6 +88,10 @@
  *   the right arrow, Enter and Esc hand the keys back to the list.
  * - p in the panel pins the bundle on screen, below the ones pinned before
  *   it, or unpins it: it goes back to its place among the others.
+ * - v shows every conversation with the pinned label whose bundle is on
+ *   screen, archived ones too, and then the bundle again: from the list and
+ *   from the panel, where the keys stay as they were. With rows ticked, on any
+ *   other screen and with an email up it is none of ours.
  * - r in the panel is ours: the inbox is read afresh and the bundles, which
  *   keep their order while mail comes and goes, are sorted by it. Anywhere
  *   else r is Gmail's key for a reply.
@@ -339,6 +343,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['e'], in: ['panel'], off: 'archiveBundle', what: 'archives the whole bundle on screen', does: (h) => void h.core.clear({ type: 'archive' }) },
   { keys: ['d'], in: ['panel'], off: 'trashBundle', what: 'deletes the whole bundle on screen', does: (h) => void h.core.clear({ type: 'trash' }) },
   { keys: ['p'], in: ['panel'], off: 'pin', what: 'pins the bundle on screen, or unpins it', does: (h) => h.pin() },
+  { keys: ['v'], in: ['list', 'panel', 'empty'], off: 'viewAll', what: 'every conversation with the label of the pinned bundle on screen, or the bundle again', does: (h) => !h.core.view.picked.length && h.core.viewAll() },
   { keys: ['r'], in: ['panel'], off: 'refresh', what: 'reads the inbox afresh and sorts the bundles by it', does: (h) => h.refresh() },
   { keys: ['\\'], in: ['starting', 'panel', ...MAIL, ...THEIRS, 'gmail-panel', 'empty'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
 

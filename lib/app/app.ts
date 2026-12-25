@@ -47,6 +47,7 @@ import { Around, countedIn } from '../screen/around';
 import { Beside } from '../screen/beside';
 import { heldKeys, soon } from '../screen/earlyKeys';
 import { Fold } from '../screen/fold';
+import { Further } from '../screen/further';
 import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { entryOf } from '../screen/keyTable';
 import { List } from '../screen/list';
@@ -228,6 +229,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
     // (The second click of a double click comes when the header names the next bundle already: nobody has seen that one yet.)
     clear: (op) => void (list.unseen || core.clear(op)),
+    allKey: () => !setup.prefs().keysOff.includes('viewAll'),
     keys: () => asks.shortcuts?.says ?? null,
     turnOn: () => engine.leaveFor(() => asks.shortcuts?.turnOn()),
   }, more, notes.home, bar);
@@ -242,6 +244,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   };
   /** What the panel and the header were last drawn for, apart from the core: what is on show, the rail, the theme. */
   let drawn = '';
+  /** There is more to read of all mail of a label. */
+  const further = new Further(env, core);
   /** Gmail's mail is on show, or another app of Gmail's. */
   const other = new OtherApp(env, () => update());
   const stage = new Stage(
@@ -264,6 +268,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     },
     (frame) => {
       list.into(frame);
+      further.into(frame);
       stale = true;
     },
     { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane, width: () => setup.prefs().width, fold: (beside) => fold.stand(beside) },
@@ -315,6 +320,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       for (const { key, shift } of heldKeys(doc)) entryOf('starting', key, shift, setup.prefs().keysOff)?.does(hands, false);
     }
     answer(mode);
+    further.look();
   };
   /** How our screen stands, for the first frame of the next tab (firstLook.ts). */
   const note = (mode: Mode | null): void => {
@@ -454,6 +460,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       picker.stop();
       steps.stop();
       list.stop();
+      further.stop();
       width.stop();
       around.stop();
       bar.stop();
@@ -585,6 +592,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     }
     engine.freshen();
     home.freshen();
+    core.freshen();
     cool = env.after(FRESHEN_GAP_MS, () => {
       cool = null;
       if (!wanted) return;

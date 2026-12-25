@@ -14,7 +14,7 @@ function place(): HTMLElement {
   return host as unknown as HTMLElement;
 }
 
-const NOTHING: HeaderAsks = { clear: () => {} };
+const NOTHING: HeaderAsks = { clear: () => {}, viewAll: () => {} };
 const kinds = (host: HTMLElement): string[] => [...host.shadowRoot!.querySelector('section')!.children].map((el) => el.getAttribute('class') ?? el.tagName.toLowerCase());
 
 const inbox = (total: number, unread = 0): BundleInfo => ({ key: INBOX, kind: 'inbox', name: 'Inbox', total, unread, color: '', pinned: false, done: false });
@@ -79,7 +79,7 @@ describe('the header of the bundle on screen', () => {
   it("has its two buttons at the right end for a label's bundle with something left in it, and for no other", () => {
     const host = place();
     const asked: string[] = [];
-    const header = new Header(host, { clear: (how) => asked.push(how) });
+    const header = new Header(host, { ...NOTHING, clear: (how) => void asked.push(how) });
     header.render({ bundle: work, dark: false });
     expect(kinds(host)).toEqual(['bh-dot', 'h1', 'bh-new', 'bh-fill', 'bh-acts']);
     const buttons = (): HTMLElement[] => [...host.shadowRoot!.querySelectorAll<HTMLElement>('.bh-acts > button')];
@@ -116,6 +116,37 @@ describe('the header of the bundle on screen', () => {
     const down = new win.MouseEvent('mousedown', { bubbles: true, cancelable: true });
     acts.querySelector('button')!.dispatchEvent(down);
     expect(down.defaultPrevented).toBe(true);
+  });
+
+  it('has "View all" at the very end for a pinned bundle, also with nothing left in it. On, it is lit and alone, stays the same element, and the header says "All mail"', () => {
+    const host = place();
+    let asked = 0;
+    const header = new Header(host, { ...NOTHING, viewAll: () => void asked++ });
+    const buttons = (): HTMLElement[] => [...host.shadowRoot!.querySelectorAll<HTMLElement>('.bh-acts > button')];
+    const said = () => [host.shadowRoot!.querySelector('.bh-new')?.textContent, buttons().map((b) => [b.className, b.getAttribute('aria-label'), b.getAttribute('data-tip'), b.getAttribute('aria-pressed')].join(', '))];
+    const [archive, trash] = ['bh-icon, Archive all, Archive all, ', 'bh-icon, Trash all, Trash all, '];
+    const canAll = { key: true };
+    header.render({ bundle: work, dark: false, canAll });
+    expect(said()).toEqual(['2 new', [archive, trash, 'bh-icon, View all, View all (v), false']]);
+    const button = buttons()[2]!;
+    let taken = 0;
+    button.remove = () => void taken++;
+    button.click();
+    expect(asked).toBe(1);
+    header.render({ bundle: work, dark: false, canAll, all: true });
+    expect(said()).toEqual(['All mail', ['bh-icon on, Inbox only, Back to inbox mail (v), true']]);
+    // With the key turned off nothing is said of it.
+    header.render({ bundle: work, dark: false, canAll: { key: false }, all: true });
+    expect(said()[1]).toEqual(['bh-icon on, Inbox only, Back to inbox mail, true']);
+    header.render({ bundle: work, dark: false, canAll });
+    expect(said()).toEqual(['2 new', [archive, trash, 'bh-icon, View all, View all (v), false']]);
+    header.render({ bundle: { ...work, total: 0, unread: 0, done: true }, dark: false, canAll });
+    expect(said()).toEqual(['All clear', ['bh-icon, View all, View all (v), false']]);
+    expect([buttons()[0] === button, taken]).toEqual([true, 0]);
+    // Its pin taken off with all of it on screen: there is no button any more, and what is there is still all mail.
+    delete (button as Partial<HTMLElement>).remove;
+    header.render({ bundle: { ...work, pinned: false }, dark: false, canAll: null, all: true });
+    expect(said()).toEqual(['All mail', []]);
   });
 
   it('takes its dark colours when Gmail is in a dark theme, and leaves nothing in its place when stopped', () => {
