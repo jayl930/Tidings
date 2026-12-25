@@ -34,6 +34,7 @@ import { openCompose } from '../engine/compose';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { onInboxClick } from '../engine/nav';
+import { hideInbox } from '../engine/headChip';
 import { installNotice } from '../engine/notice';
 import { OtherApp } from '../engine/otherApp';
 import { viewerUp } from '../engine/popups';
@@ -52,6 +53,7 @@ import { HomeSearch, isBareInbox } from './homeSearch';
 import type { Change } from './item';
 import { lastHome } from './lastHome';
 import { leave } from './leave';
+import { Owed } from './owed';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
 import { Width } from './width';
 
@@ -59,6 +61,8 @@ import { Width } from './width';
 export interface Outside {
   /** `fn` runs when the tab is looked at again, or the network is back. Returns the call that stops it. */
   onWake(fn: () => void): () => void;
+  /** `fn` runs when the tab goes out of sight, as it also does on its way to being closed, and when it is on show again. Returns the call that stops it. */
+  onSight(fn: (on: boolean) => void): () => void;
   /** The tab is on show. */
   visible(): boolean;
   /** Our options page opens, on this account. Null: Gmail's page did not say yet whose mail it is. */
@@ -254,6 +258,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // (The row the user is on stays where it stands when the rows change their shape.)
     const at = core.view.open ?? core.view.cursor;
     const mode = stage.update(at === null ? null : list.rowOf(at));
+    const { open } = core.view;
+    hideInbox(doc, open !== null && core.facts(open)?.inbox === false);
     // (Another app of Gmail's has the page: nothing of ours stands over that either.)
     if (mode === null) close();
     const places = stage.places;
@@ -367,6 +373,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       around.stop();
       beside.stop();
       stage.stop();
+      hideInbox(doc, false);
       notice.stop();
       removeNotice();
     },
@@ -416,6 +423,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
       if (!screen) return runner.handle(ev);
       screen.during(() => {
         runner.handle(ev);
+        if (ev.type === 'rows' && ev.list === INBOX && ev.complete) owed.known();
         screen!.update();
       });
     },
@@ -427,6 +435,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
     core.await(true);
   }
   const home = new HomeSearch(env, core, runner);
+  const owed = new Owed(core, runner, (id) => engine.lastMessage(id), () => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''));
 
   // ---- whose mail this is: the bundle settings are kept per account ----
   let account: string | null = null;
@@ -503,6 +512,8 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
 
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
   const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled)];
+  stops.push(outside.onSight((seen) => runner.seen(seen)));
+  stops.push(core.watch(() => owed.look()));
   engine.start();
   const refresh = (): void => {
     runner.refresh();

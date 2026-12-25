@@ -37,7 +37,7 @@ const kept = {
 };
 
 const begin = (): void => {
-  const app = startApp(browserEnv(window), { onWake: () => () => {}, visible: () => true, options: () => {} }, kept);
+  const app = startApp(browserEnv(window), { onWake: () => () => {}, onSight: () => () => {}, visible: () => true, options: () => {} }, kept);
   const { runner, engine, core } = app;
   const turn = runner as unknown as { busy: boolean };
   let waits: ((ev: Extract<PortEvent, { type: 'rows' }>) => void) | null = null;

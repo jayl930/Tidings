@@ -323,6 +323,8 @@ export class FakePage implements Truth {
   /** (A row that shows how it is ends that.) */
   readonly misled = { has: (id: ThreadId): boolean => this.lied.has(id) && this.behind.has(id) };
   private lied = new Set<ThreadId>();
+  /** How many more messages a conversation got since the start. */
+  private more = new Map<ThreadId, number>();
   /** The conversation Gmail's reader has up under '#all/<id>': opened behind the inbox, not to be read (`opened` is the one that is). */
   visited: ThreadId | null = null;
   /** The email the user asked for last: it is the one being read also where it comes up under '#all/<id>'. Whoever asks the engine for an email sets it. */
@@ -647,6 +649,7 @@ export class FakePage implements Truth {
     const f = this.box.get(id);
     if (!f) return;
     this.box.set(id, { ...f, unread: true, inbox: true, trash: false });
+    this.more.set(id, (this.more.get(id) ?? 0) + 1);
     this.quietly.delete(id);
     this.order.splice(this.order.indexOf(id), 1);
     this.order.unshift(id);
@@ -1611,7 +1614,7 @@ export class FakePage implements Truth {
       <td class="apU xY">${star}</td>
       <td class="WA xY"><div class="pG" aria-label="${f.important ? 'Important' : 'Not important'}"></div></td>
       <td class="yX xY"><div class="yW"><span class="bA4">${senders}</span></div></td>
-      <td class="a4W xY"><div class="xS"><div class="xT">${chips ? `<div class="yi">${chips}</div>` : ''}<div class="y6"><span class="bog"><span data-thread-id="#${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}"${f.unread ? ' class="bqe"' : ''}>${esc(f.subject)}</span></span></div><span class="y2"> - Text</span></div></div>${f.attachment ? '<div class="brd"><div class="brc" role="link" title="file.pdf"><span class="brg">file.pdf</span></div></div>' : ''}</td>
+      <td class="a4W xY"><div class="xS"><div class="xT">${chips ? `<div class="yi">${chips}</div>` : ''}<div class="y6"><span class="bog"><span data-thread-id="#${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}" data-legacy-last-message-id="${(BigInt('0x' + legacyOf(f.id)) + BigInt(this.more.get(f.id) ?? 0)).toString(16)}"${f.unread ? ' class="bqe"' : ''}>${esc(f.subject)}</span></span></div><span class="y2"> - Text</span></div></div>${f.attachment ? '<div class="brd"><div class="brc" role="link" title="file.pdf"><span class="brg">file.pdf</span></div></div>' : ''}</td>
       <td class="yf xY">${f.attachment ? '<img class="yE" alt="Attachment">' : ''}</td>
       <td class="xW xY"><span title="Wed, Dec 23"><span${f.unread ? ' class="bq3"' : ''}>Dec 23</span></span></td>
       <td class="bq4 xY"><ul class="bqY" role="toolbar"><li class="bqX brq" data-tooltip="Archive"></li><li class="bqX bru" data-tooltip="Delete"></li><li class="bqX ${f.unread ? 'brr' : 'SHFPQe'}" data-tooltip="${f.unread ? 'Mark as read' : 'Mark as unread'}"></li><li class="bqX brv" data-tooltip="Snooze"></li></ul></td>`;

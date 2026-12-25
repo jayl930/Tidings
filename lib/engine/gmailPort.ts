@@ -302,6 +302,11 @@ export class GmailPort implements Port {
     return this.inbox.rev(id);
   }
 
+  /** The last message of a conversation, as Gmail's row of it says. Null: no such row. */
+  lastMessage(id: ThreadId): string | null {
+    return this.row(id)?.querySelector('[data-legacy-last-message-id]')?.getAttribute('data-legacy-last-message-id') ?? null;
+  }
+
   /** The view of Gmail's that holds the first page of the inbox, for the frame of the screen's own list. None before it was seen. */
   homeView(): HTMLElement | null {
     return this.inbox.home?.view ?? null;

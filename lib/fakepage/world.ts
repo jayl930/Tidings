@@ -231,6 +231,8 @@ export interface AppWorld {
   wake(): void;
   /** Whether the tab is on show: the scene sets it. */
   shown: boolean;
+  /** The tab goes out of sight, or is on show again. */
+  sight(on: boolean): void;
   /** The accounts our options page was opened on. */
   options: (string | null)[];
   dispose(): void;
@@ -246,6 +248,8 @@ export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'scre
   settings?: Record<string, unknown>;
   /** How long the place the settings are kept in takes to answer a read, ms. */
   keptDelay?: number;
+  /** What the site's own storage in this browser has from before. */
+  stored?: Record<string, string>;
   /** The scene is about Home, where a tab starts. Left out: the whole inbox is shown at once instead, whose rows most scenes are about. */
   home?: boolean;
 }
@@ -269,6 +273,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
   });
   if (o.keptDelay !== undefined) kept.delay = o.keptDelay;
   const wakers = new Set<() => void>();
+  const watchers = new Set<(on: boolean) => void>();
   const w: AppWorld = {
     sched,
     gmail,
@@ -276,12 +281,18 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
     app: undefined as unknown as App,
     wake: () => wakers.forEach((fn) => fn()),
     shown: true,
+    sight(on) {
+      w.shown = on;
+      watchers.forEach((fn) => fn(on));
+      if (on) w.wake();
+    },
     options: [],
     dispose: () => {
       w.app.stop();
       gmail.dispose();
     },
   };
+  for (const [key, value] of Object.entries(o.stored ?? {})) gmail.doc.defaultView!.localStorage.setItem(key, value);
   gmail.start();
   w.app = startApp(
     gmail.env,
@@ -289,6 +300,10 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
       onWake: (fn) => {
         wakers.add(fn);
         return () => wakers.delete(fn);
+      },
+      onSight: (fn) => {
+        watchers.add(fn);
+        return () => watchers.delete(fn);
       },
       visible: () => w.shown,
       options: (account) => void w.options.push(account),

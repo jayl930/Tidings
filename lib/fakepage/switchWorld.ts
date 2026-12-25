@@ -94,6 +94,7 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
       wakers.add(fn);
       return () => wakers.delete(fn);
     },
+    onSight: () => () => {},
     visible: () => w.shown,
     options: () => {},
   };

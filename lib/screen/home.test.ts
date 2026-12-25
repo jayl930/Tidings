@@ -73,7 +73,7 @@ function key(w: AppWorld, k: string, held = 0): boolean {
   const hear = (): void => void (heard = true);
   const types = ['keydown', 'keypress', ...Array.from({ length: held }, () => ['keydown', 'keypress']).flat(), 'keyup'];
   for (const type of new Set(types)) doc.body.addEventListener(type, hear);
-  types.forEach((type, i) => doc.body.dispatchEvent(new win.KeyboardEvent(type, { key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, repeat: i > 1 && type !== 'keyup', bubbles: true, cancelable: true }) as unknown as Event));
+  types.forEach((type, i) => doc.body.dispatchEvent(new win.KeyboardEvent(type, { key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, shiftKey: /^[A-Z]$/.test(k), repeat: i > 1 && type !== 'keyup', bubbles: true, cancelable: true }) as unknown as Event));
   for (const type of new Set(types)) doc.body.removeEventListener(type, hear);
   return heard;
 }
@@ -193,24 +193,91 @@ describe('the keys that change mail, on a row of Home', () => {
     w.dispose();
   });
 
-  it('e on the email that is up beside the list: its row stays, and the email with it; d has the next one come up', () => {
-    const w = up({ split: true });
-    key(w, 'j');
-    key(w, 'Enter');
-    w.sched.advance(3000);
-    expect([stage(w), reads(w), w.gmail.opened, chips(w, 5)]).toEqual(['read-split', '5', t(5), 'Inbox News']);
-    expect(key(w, 'e')).toBe(false);
-    expect([reads(w), rows(w), chips(w, 5)]).toEqual(['5', '9 5* 4 6', 'News']);
-    // (Gmail leaves its reader by itself for that, and is sent back to the email at once. Until it is there the pane is
-    // empty; the list keeps its shape beside it, and no other email comes up.)
-    const seen = stages(w, 6000);
-    expect([seen.filter((s) => !/^(read|list)-split (5|none)$/.test(s)), seen.at(-1)]).toEqual([[], 'read-split 5']);
-    expect([did(w), reads(w), rows(w), chips(w, 5)]).toEqual(['archive 5', '5', '9 5* 4 6', 'News']);
-    key(w, 'd');
-    expect([reads(w), rows(w), cards(w)]).toEqual(['4', '9 4* 6', 'Starred 2, Important 1']);
-    expect(stages(w, 6000).at(-1)).toBe('read-split 4');
-    expect(did(w)).toBe('archive 5, trash 5');
-    w.dispose();
+  describe('e on the email that is up beside the list', () => {
+    /** Whether the email's own chip "Inbox" shows, beside its subject. */
+    const headChip = (w: AppWorld): boolean => {
+      const chip = [...w.gmail.doc.querySelectorAll('div[role="main"] h2.hP + * .ahR')].find((c) => c.querySelector('.hN[data-name="Inbox"]'));
+      return !!chip && w.gmail.doc.defaultView!.getComputedStyle(chip).display !== 'none';
+    };
+    /** 5 is up beside the cards, and was archived with e. */
+    const archived = (o: AppWorldOptions = {}): AppWorld => {
+      const w = up({ split: true, ...o });
+      key(w, 'j');
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect([stage(w), reads(w), w.gmail.opened, chips(w, 5), headChip(w)]).toEqual(['read-split', '5', t(5), 'Inbox News', true]);
+      expect(key(w, 'e')).toBe(false);
+      return w;
+    };
+
+    it('its row stays, and so does the email, at every moment: Gmail, which would leave it, is not told yet; z is no matter of Gmail\'s', () => {
+      const w = archived();
+      const view = w.gmail.doc.querySelector('div[role="main"] h2.hP');
+      const steps = w.gmail.history.length;
+      expect([reads(w), rows(w), chips(w, 5), headChip(w)]).toEqual(['5', '9 5* 4 6', 'News', false]);
+      expect(stages(w, 60_000)).toEqual(['read-split 5']);
+      expect([did(w), w.gmail.doc.querySelector('div[role="main"] h2.hP') === view, w.gmail.history.length]).toEqual(['', true, steps]);
+      key(w, 'z');
+      expect([reads(w), rows(w), chips(w, 5), headChip(w)]).toEqual(['5', '9 5* 4 6', 'Inbox News', true]);
+      expect(stages(w, 6000)).toEqual(['read-split 5']);
+      key(w, 'Escape');
+      w.sched.advance(6000);
+      expect([did(w), w.gmail.box.get(t(5))!.inbox]).toEqual(['', true]);
+      w.dispose();
+    });
+
+    it.each([
+      ['j', '4', 'archive 5', '9 5 4* 6'],
+      ['Escape', 'none', 'archive 5', '9 5* 4 6'],
+      ['d', '4', 'archive 5, trash 5', '9 4* 6'],
+      ['U', 'none', 'archive 5, read 5', '9 5* 4 6'],
+    ])('then %s: Gmail is told of both, one after the other, and then has the mail as our list has it', (k, open, made, list) => {
+      const w = archived();
+      w.sched.advance(3000);
+      key(w, k);
+      expect([reads(w), rows(w)]).toEqual([open, list]);
+      w.sched.advance(20_000);
+      expect([did(w), reads(w), stage(w), rows(w)]).toEqual([made, open, open === 'none' ? 'list' : 'read-split', list]);
+      const { inbox, trash, unread } = w.gmail.box.get(t(5))!;
+      expect([inbox, !!trash, unread]).toEqual([false, k === 'd', k === 'U']);
+      expect(w.app.runner.idle()).toBe(true);
+      w.dispose();
+    });
+
+    it('another change to it does not wait for that: Gmail has the label at once, and the email stays; closed in that very moment, both are made', () => {
+      for (const ms of [3000, 0]) {
+        const w = archived();
+        w.app.core.actOn([t(5)], { type: 'label', label: 'Club', on: true }, 'next');
+        expect(stages(w, ms)).toEqual(['read-split 5']);
+        if (ms) expect([did(w), chips(w, 5)]).toEqual(['label 5', 'Club News']);
+        key(w, 'Escape');
+        w.sched.advance(20_000);
+        expect([did(w).split(', ').sort(), w.app.runner.idle()]).toEqual([['archive 5', 'label 5'], true]);
+        expect([w.gmail.box.get(t(5))!.inbox, w.gmail.box.get(t(5))!.labels]).toEqual([false, ['News', 'Club']]);
+        w.dispose();
+      }
+    });
+
+    it('Gmail is told when nobody looks at the tab any more, and the email is there when they do again', () => {
+      const w = archived();
+      w.sched.advance(3000);
+      w.sight(false);
+      w.sched.advance(6000);
+      expect(did(w)).toBe('archive 5');
+      w.sight(true);
+      expect(stages(w, 6000)).toEqual(['read-split 5']);
+      expect([reads(w), rows(w), chips(w, 5), headChip(w)]).toEqual(['5', '9 5* 4 6', 'News', false]);
+      w.dispose();
+    });
+
+    it('and when bundles are switched off', () => {
+      const w = archived();
+      let gone = false;
+      w.app.leave(false, () => (gone = true));
+      w.sched.advance(6000);
+      expect([did(w), gone, w.gmail.doc.getElementById('tidings-head-chip')]).toEqual(['archive 5', true, null]);
+      w.dispose();
+    });
   });
 
   it('e on the email that has the screen to itself: the list is back, on that row, which stays', () => {
