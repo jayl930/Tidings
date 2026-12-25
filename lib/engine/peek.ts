@@ -138,7 +138,10 @@ export function bringUp(job: ById, id: ThreadId, { loop, inbox, behind }: Peekin
  * known: Gmail was told of a change to just that and never answered it, it
  * left the inbox and nothing says where to, or it never had a row here.
  * (What Gmail did not answer, the inbox has where all of it was read since:
- * mail that is not in it was archived as Gmail was told.)
+ * mail that is not in it was archived as Gmail was told. Or deleted, where
+ * its chips have it in the inbox still, and are behind. Where they name
+ * neither that nor Trash, it had left the inbox before, and that it is not
+ * there says nothing: Gmail did not take the press.)
  */
 export function seenIn(view: HTMLElement, id: ThreadId, { inbox, answers }: Peeking): Facts {
   const head = headOf(view)!;
@@ -149,7 +152,7 @@ export function seenIn(view: HTMLElement, id: ThreadId, { inbox, answers }: Peek
   for (const { op, said, at } of answers.since(id)) {
     const moves = op.type !== 'label' && op.type !== 'read' && op.type !== 'star';
     const read = there !== null && inbox.knownAt > at;
-    if (said || (moves && read && there === (op.type === 'inbox'))) is = applyOp(op, is);
+    if (said || (op.type === 'trash' && read && !there && head.inbox)) is = applyOp(op, is);
     // (Its row, read since, says it all.)
     else if (read && (there || moves)) continue;
     else if (op.type === 'label') is = applyOp({ ...op, on: head.labels.includes(op.label) }, is);

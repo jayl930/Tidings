@@ -329,6 +329,24 @@ describe('a look at one conversation by its id', () => {
     }
   });
 
+  it('but that it is not there says nothing of a deletion where it had left the inbox before', () => {
+    const s = scene();
+    s.act(1, ARCHIVE, 7);
+    s.pass(HEARD_MS + 1000);
+    expect(s.more()).toContain('acked 1 with Undo');
+    // Deleted from a section of Home then: Gmail does not take that press.
+    s.gmail.quirks = { ...s.gmail.quirks, dropped: 1 };
+    s.act(2, { type: 'trash' }, 7);
+    s.pass(HEARD_MS + 1000);
+    expect(s.more()).toContain('silent 2');
+    s.engine.read(INBOX, 90);
+    s.sched.drain();
+    expect(s.more().at(-1)).toBe('answer of inbox');
+    s.look(7);
+    s.hears('answer of 7');
+    expect([s.row()!.inbox, s.row()!.trash, !!s.gmail.box.get(t(7))!.trash]).toEqual([false, false, false]);
+  });
+
   it('that it is in the inbox still stands after a read that could not tell all of it, whatever its chips say', () => {
     const s = scene({ page: 3, quirks: { oldChips: 1 } });
     s.act(1, BACK, 2);
