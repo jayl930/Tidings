@@ -2,8 +2,8 @@
  * Many conversations changed in the list of a search, behind our list
  * (act/gather.ts), on the page made for tests: the whole of the new
  * structure, with a bundle that is scattered over the pages of the inbox.
- * What real Gmail does there was not looked up in every point: the page is
- * made to do it either way.
+ * The page does what was measured on real Gmail (live 2026-12-25, round 18),
+ * and where a scene says so something harder.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { labelView, type Facts, type ThreadId } from '../core/types';
@@ -91,6 +91,50 @@ describe('a bundle all over the pages of the inbox', () => {
     w.sched.drain();
     expect(inbox(w)).toEqual([t(2000), ...of(mails, 'News')]);
     expect([w.core.rows(WORK), w.core.failures(), w.gmail.ticks()]).toEqual([[t(2000)], [], []]);
+  });
+});
+
+describe('as real Gmail does it', () => {
+  it('the copies it has of the ticked rows, and the toolbars that are out of sight, are passed over: one press, for all of them', () => {
+    const mails = scattered(6);
+    const w = start(mails);
+    const from = w.calls.length;
+    w.core.clear({ type: 'archive' });
+    until(w, () => did(w) !== '');
+    const main = w.gmail.doc.querySelector('div[role="main"]')!;
+    expect([main.querySelectorAll('tr.zA.x7').length, main.querySelectorAll('[act="7"]').length]).toEqual([30, 2]);
+    atRest(w, mails, false);
+    expect([asked(w, from), did(w)]).toEqual(['[10]', 'archive 10']);
+  });
+
+  it('the rows are there all at once: they are ticked in the first look that has them, whenever the count comes', () => {
+    const mails = scattered(6);
+    const w = start(mails);
+    w.gmail.countMs = [3000, 3000];
+    w.core.clear({ type: 'archive' });
+    const came = until(w, () => w.gmail.address.startsWith('search') && !!w.gmail.doc.querySelector('.fake-hidden'));
+    expect(until(w, () => did(w) !== '')).toBeLessThanOrEqual(60);
+    expect(came).toBeLessThan(1200);
+    atRest(w, mails, false);
+  });
+
+  it('it is sent back only once its notice is up, which is known to outlast the way back, and at once then', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const mails = scattered(6);
+      const w = start(mails, {}, { seed });
+      w.core.clear({ type: 'archive' });
+      until(w, () => did(w) !== '');
+      const up = (): boolean => !!w.gmail.doc.querySelector('.b8.UC.bAp #link_undo');
+      const at = w.sched.now;
+      while (!up()) {
+        expect(w.gmail.address, `seed ${seed}`).toMatch(/^search/);
+        w.sched.advance(1);
+      }
+      expect(w.sched.now - at, `seed ${seed}`).toBeGreaterThanOrEqual(31);
+      expect(until(w, () => w.gmail.address === 'inbox'), `seed ${seed}`).toBeLessThanOrEqual(30);
+      expect(up(), `seed ${seed}`).toBe(true);
+      atRest(w, mails, false);
+    }
   });
 });
 
@@ -224,7 +268,7 @@ describe('the user does something else meanwhile', () => {
       const mails = scattered(6);
       const w = start(mails);
       w.core.clear({ type: 'archive' });
-      w.sched.advance(700);
+      w.sched.advance(400);
       w.gmail.visit(to);
       w.sched.advance(20_000);
       expect([did(w), w.gmail.address], to).toEqual(['', to]);

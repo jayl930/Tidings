@@ -131,6 +131,23 @@ export function where(view: HTMLElement | null, hash: string, first: string | un
 /** Gmail's own rows of a list, top to bottom. (An inbox in parts has a list for each, div.ae4: not of one that is not on show.) */
 export const rowEls = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('table.F.zt tr.zA')].filter((tr) => tr.closest<HTMLElement>('.ae4')?.style.display !== 'none');
 
+/**
+ * The part of the list of a search that has its rows on show. Gmail keeps
+ * copies of the rows that are ticked there in the page, out of sight and
+ * ticked (live 2026-12-25: two mails made six ticked rows). Where they stand
+ * in the page was not written down. In the view itself they would be taken
+ * for its rows: so the one table of it that is drawn is what counts. The
+ * whole view, where that cannot be told.
+ */
+export function rowsOnShow(view: HTMLElement): HTMLElement {
+  const tables = [...view.querySelectorAll<HTMLElement>('table.F.zt')];
+  const drawn = tables.length > 1 ? tables.filter((t) => isDrawn(t, view)) : tables;
+  return drawn.length === 1 ? drawn[0]! : view;
+}
+
+/** It takes room on the page, where the view it stands in does. (Gmail's column is out of sight as a whole behind our list, and that says nothing of what is in it.) */
+const isDrawn = (el: HTMLElement, view: HTMLElement): boolean => inSight(el, view) && !(view.checkVisibility?.() && !el.checkVisibility());
+
 /** A number as Gmail writes it: "1,234", "1 234". */
 const number = (text: string | null | undefined): number | null => {
   const digits = (text ?? '').replace(/\D/g, '');
@@ -245,7 +262,9 @@ export function cursorRow(view: HTMLElement): HTMLElement | null {
 /** Gmail's cursor shows on this list. */
 export const cursorShows = (view: HTMLElement): boolean => rowEls(view).some((tr) => tr.classList.contains('btb'));
 
-const LIST_ACT: Record<ButtonAct, string> = { archive: '7', trash: '10', read: '1', unread: '2' };
+/** What a button of the toolbar over a list does to its ticked rows. ('inbox' is its Move to Inbox: seen beside Archive over the list of a search, live 2026-12-25. Its number there is taken to be the reader's.) */
+export type ListAct = ButtonAct | 'inbox';
+const LIST_ACT: Record<ListAct, string> = { archive: '7', trash: '10', read: '1', unread: '2', inbox: '8' };
 
 /**
  * The button for `act` in the toolbar over a list, which acts on every
@@ -258,10 +277,13 @@ const LIST_ACT: Record<ButtonAct, string> = { archive: '7', trash: '10', read: '
  * is. They change places 47-60ms after the ticks did; until then the one
  * for the ticks of before is on show, or, at the first tick after the
  * page was loaded, both are for some 25ms (live 2026-12-24). None when it
- * is not there to be pressed, or when there is more than one.
+ * is not there to be pressed, or when there is more than one. (Toolbars with
+ * the same buttons that are out of sight are in the page too, live
+ * 2026-12-25: only one that is drawn in this very view counts.)
  */
-export function listButton(view: HTMLElement, act: ButtonAct): HTMLElement | null {
-  const found = [...view.querySelectorAll<HTMLElement>(`div.G-atb div.T-I[act="${LIST_ACT[act]}"]`)].filter((b) => b.style.display !== 'none' && b.closest<HTMLElement>('.G-Ni')?.style.display !== 'none');
+export function listButton(view: HTMLElement, act: ListAct): HTMLElement | null {
+  let found = [...view.querySelectorAll<HTMLElement>(`div.G-atb div.T-I[act="${LIST_ACT[act]}"]`)].filter((b) => inSight(b, view));
+  if (found.length > 1) found = found.filter((b) => isDrawn(b, view));
   return found.length === 1 ? found[0]! : null;
 }
 
