@@ -145,7 +145,7 @@ function dueOf(w: PageWorld): Due {
       // (Given up for a part of its conversations, it is that part the user hears of.)
       const rest = c.state === 'failed' ? c.ids : (c.missed ?? []);
       // (Nothing is said of what the user did with Gmail itself: they see that there. A z only Gmail's own Undo could carry out may name no mail.)
-      if ((rest.length || c.state === 'failed') && c.undoneBy === undefined && !c.perhaps && !c.mends && c.hand === undefined) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, fresh: true });
+      if ((rest.length || c.state === 'failed') && c.undoneBy === undefined && !c.takenBack && !c.mends && c.hand === undefined) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, fresh: true });
     }
   });
   // What the user asked Gmail itself for with a button or a key of ours, and Gmail did not do, is said there as well.

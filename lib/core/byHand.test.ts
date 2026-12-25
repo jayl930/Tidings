@@ -207,6 +207,36 @@ describe('a change of ours to the same mail that still waits as the user takes b
   });
 });
 
+describe('a change of ours that Gmail was told of and did not answer, and then the user changes the same thing of that mail with Gmail itself', () => {
+  /** The label goes on t2 and t3, and Gmail says nothing. Then the user takes it off t2 there. */
+  function later() {
+    const b = bench();
+    const c = b.core.actOn(['t2', 't3'], { type: 'label', label: 'B', on: true })!;
+    b.say({ type: 'told', cmd: c.id }, { type: 'silent', cmd: c.id });
+    const stamp = b.core.mail.tick();
+    b.byHand({ type: 'label', label: 'B', on: false }, ['t2']);
+    b.asked.length = 0;
+    return { ...b, c, stamp };
+  }
+
+  it('theirs is the later word: ours is told once more about the other mail alone', () => {
+    const b = later();
+    b.say({ type: 'rows', list: INBOX, stamp: b.stamp, rows: b.rows, complete: true, asked: true });
+    b.say({ type: 'acked', cmd: -1, undo: false });
+    expect(b.asked).toEqual([`act ${b.c.id} label t3`]);
+    expect(b.core.facts('t2')!.labels).toEqual(['A']);
+  });
+
+  it('one that Gmail never heard of comes after theirs, as it stands on screen', () => {
+    const b = bench();
+    b.core.actOn(['t4'], ARCHIVE);
+    const c = b.core.actOn(['t2'], { type: 'label', label: 'B', on: true })!;
+    b.byHand({ type: 'label', label: 'B', on: false }, ['t2']);
+    b.say({ type: 'acked', cmd: -1, undo: false }, { type: 'told', cmd: 1 });
+    expect([c.state, b.asked.at(-1)]).toEqual(['running', `act ${c.id} label t2`]);
+  });
+});
+
 describe('the email being read', () => {
   it("goes as it does for our own keys: the next one comes up beside our list, else the list is back", () => {
     for (const goes of ['next', 'list'] as const) {
@@ -392,14 +422,82 @@ describe("the user presses Gmail's own Undo", () => {
     expect(b.core.undo()!.ids).toEqual(['t1']);
   });
 
-  it('for one of two changes, and nobody can say which: where ours turns out not to stand, it is not made once more, and nothing is said', () => {
-    const b = bench();
-    const c = b.core.actOn(['t2'], { type: 'label', label: 'B', on: true })!;
-    b.say({ type: 'told', cmd: c.id }, { type: 'perhaps', cmds: [c.id, -1] });
-    b.asked.length = 0;
-    b.say({ type: 'silent', cmd: c.id }, { type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows: b.rows, complete: true, asked: true });
-    expect([b.asked, b.failed(), b.core.facts('t2')!.labels]).toEqual([[`read ${INBOX}`], [], ['A']]);
-    expect(b.core.commands.get(c.id)!.state).toBe('failed');
+  describe('for one of two changes, and nobody can say which, and Gmail turns out not to have the mail as our key asked', () => {
+    /** A label of ours is told, they archive other mail with Gmail itself, and press the Undo that comes. `made`: Gmail had shown by then that it did theirs. */
+    function either(o: { made?: boolean; theirs?: string[]; open?: true } = {}) {
+      const b = bench();
+      const c = b.core.actOn(['t2'], { type: 'label', label: 'B', on: true })!;
+      b.say({ type: 'told', cmd: c.id });
+      const t = o.open ? 0 : b.byHand(ARCHIVE, o.theirs ?? ['t3']);
+      if (o.made) b.say({ type: 'acked', cmd: t, undo: false });
+      b.say({ type: 'perhaps', cmds: o.open ? [c.id] : [c.id, t], ...(o.open ? { open: true } : {}) });
+      return {
+        ...b,
+        c,
+        /** Gmail said nothing, and its inbox has these: the label is on none of them. What it is told then, what the user is told, and what became of the change. */
+        look: (...ids: string[]) => {
+          b.asked.length = 0;
+          b.say({ type: 'silent', cmd: c.id });
+          b.say({ type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows: b.rows.filter((r) => ids.includes(r.id)), complete: true, asked: true });
+          return [b.asked.filter((a) => !a.startsWith('read')), b.failed().length, b.core.commands.get(c.id)!.state];
+        },
+      };
+    }
+
+    it('theirs stands: ours is what they took back. It is not made once more, and nothing is said', () => {
+      const b = either({ made: true });
+      expect(b.look('t1', 't2', 't4')).toEqual([[], 0, 'failed']);
+      expect(b.core.facts('t2')!.labels).toEqual(['A']);
+    });
+
+    it('theirs had been made, and is off: it was for that, so Gmail never made ours, and is told once more', () => {
+      const b = either({ made: true });
+      expect(b.look('t1', 't2', 't3', 't4')).toEqual([[`act ${b.c.id} label t2`], 0, 'running']);
+      expect(b.core.facts('t2')!.labels).toEqual(['A', 'B']);
+      // From then on it is a change like any other: given up in the end, and the user told so.
+      b.say({ type: 'told', cmd: b.c.id });
+      expect(b.look('t1', 't2', 't3', 't4')).toEqual([[], 1, 'failed']);
+    });
+
+    it('nothing had shown that Gmail made theirs: it may have been for either. It is not made once more, and the user is told', () => {
+      expect(either().look('t1', 't2', 't3', 't4')).toEqual([[], 1, 'failed']);
+      // (Of which mail theirs was is not known.)
+      expect(either({ made: true, theirs: [] }).look('t1', 't2', 't4')).toEqual([[], 1, 'failed']);
+    });
+
+    it('or for something they pressed of which nothing has shown yet: that may be all it was for, until it is known', () => {
+      expect(either({ open: true }).look('t1', 't2', 't3', 't4')).toEqual([[], 1, 'failed']);
+      // A row shows that ours is off before it is: that is waited for.
+      const soon = either({ open: true });
+      soon.say({ type: 'rows', list: INBOX, stamp: soon.core.mail.tick(), rows: soon.rows, complete: true, asked: false });
+      expect([soon.core.facts('t2')!.labels, soon.c.state, soon.failed()]).toEqual([['A'], 'sent', []]);
+      soon.say({ type: 'perhaps', cmds: [soon.c.id] });
+      expect([soon.c.state, soon.failed()]).toEqual(['failed', []]);
+      // Gmail did nothing of what they pressed: it was for ours.
+      const none = either({ open: true });
+      none.say({ type: 'perhaps', cmds: [none.c.id] });
+      expect(none.look('t1', 't2', 't3', 't4')).toEqual([[], 0, 'failed']);
+      // It did, and that is off again.
+      const some = either({ open: true });
+      const t = some.byHand(ARCHIVE, ['t3']);
+      some.say({ type: 'perhaps', cmds: [some.c.id, t] });
+      some.asked.length = 0;
+      expect(some.look('t1', 't2', 't3', 't4')).toEqual([[`act ${some.c.id} label t2`], 0, 'running']);
+    });
+
+    it('Gmail shows that it had made ours, after a look had shown that it is off: they took it back', () => {
+      const b = either({ open: true });
+      b.say({ type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows: b.rows, complete: true, asked: false });
+      b.say({ type: 'acked', cmd: b.c.id, undo: false });
+      expect([b.c.state, b.failed()]).toEqual(['failed', []]);
+    });
+
+    it('one that does stand is done, as ever', () => {
+      const b = either({ made: true });
+      b.say({ type: 'silent', cmd: b.c.id });
+      b.say({ type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows: b.rows.map((r) => (r.id === 't2' ? { ...r, labels: ['A', 'B'] } : r)), complete: true, asked: true });
+      expect([b.core.commands.get(b.c.id)!.state, b.failed()]).toEqual(['done', []]);
+    });
   });
 
   it('for one part of a command, with the next part on its way: back is what the Undo was for', () => {

@@ -151,7 +151,14 @@ export class Mail {
     if (!r) return false;
     const from = Math.max(this.shakenAt, r.refusedAt?.get(aspect(op)) ?? 0);
     if (r.changes.some((c) => stands(c) && c.at !== null && c.at > from && aspect(c.op) === aspect(op))) return true;
-    return (op.type === 'archive' ? r.placeAt : op.type === 'read' || op.type === 'star' ? r.rowAt : r.selfAt) > Math.max(since, from);
+    return this.lookedAt(id, op) > Math.max(since, from);
+  }
+
+  /** When a look last showed how the conversation is in what `op` changes (the counter's value). 0: none did. */
+  lookedAt(id: ThreadId, op: Op): number {
+    const r = this.recs.get(id);
+    if (!r) return 0;
+    return op.type === 'archive' ? r.placeAt : op.type === 'read' || op.type === 'star' ? r.rowAt : r.selfAt;
   }
 
   /** Gmail could not be told of this change to these conversations, just now: what was known of that thing up to here may be out of date. */

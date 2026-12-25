@@ -254,13 +254,7 @@ export class Runner {
     }
     if (ev.type === 'peeked') return this.core.update(() => cs.peeked(ev.id));
     if (ev.type === 'theirs') return this.core.theirs(ev);
-    if (ev.type === 'perhaps') {
-      for (const cmd of ev.cmds) {
-        const c = cs.get(cmd);
-        if (c) c.perhaps = true;
-      }
-      return;
-    }
+    if (ev.type === 'perhaps') return this.core.update(() => cs.mayBeUndone(ev.cmds, ev.open));
     const c = cs.get(ev.cmd);
     if (!c) return;
     switch (ev.type) {

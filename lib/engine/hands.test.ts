@@ -9,6 +9,7 @@ import { menuItem, readersButton } from '../fakepage/hands';
 import type { TestPage } from '../fakepage/testPage';
 import { pageStarted, type PageWorld, type PageWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
+import { Theirs } from './theirs';
 
 const ARCHIVE: Op = { type: 'archive' };
 const SEEDS = Array.from({ length: 12 }, (_, i) => i + 1);
@@ -370,6 +371,22 @@ describe('at the email itself', () => {
     }
   });
 
+  it("the x of a label, z right behind it, and Gmail's Back: the user left the email, which Gmail does not do for a label", () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      read(4);
+      byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+      w.core.undo();
+      w.sched.advance(200);
+      press('19');
+      w.sched.advance(500);
+      expect([w.gmail.opened, w.core.view.open], `seed ${seed}`).toEqual([null, null]);
+      w.sched.advance(8000);
+      expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([['A'], ['A'], '']);
+      w.dispose();
+    }
+  });
+
   it("a change of ours right behind the x of a label: Gmail is told once the x has its answer, and each z is about its own", () => {
     for (const seed of SEEDS) {
       world({ seed });
@@ -625,6 +642,42 @@ describe('a notice that comes late', () => {
 });
 
 describe("in a view of Gmail's own, beside our panel", () => {
+  it('a draft that is thrown away there is no mail that is deleted: our list stays as it is, and z is about the change before', () => {
+    world();
+    w.core.actOn([t(1)], ARCHIVE);
+    w.sched.advance(3000);
+    w.gmail.visit('drafts');
+    w.sched.advance(2000);
+    const row = [...w.gmail.doc.querySelectorAll('[role="main"] tr.zA')].find((tr) => tr.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') === '#' + t(5))!;
+    byMouse(w.gmail, row.querySelector('li.bru'));
+    w.sched.advance(1);
+    expect(ours()).toBe('5 4 3 2');
+    w.sched.advance(6000);
+    w.core.undo();
+    w.gmail.visit('inbox');
+    w.sched.advance(12000);
+    expect([ours(), gmails(), failed()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', '']);
+  });
+
+  it("a row's own button there that our key presses for the user is their doing too: the mail is out of our inbox at once, and z brings it back", () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.gmail.visit('label/A');
+      w.sched.advance(2000);
+      byKey(w.gmail, 'j');
+      w.sched.advance(200);
+      expect(new Theirs(w.gmail.env).row('archive'), `seed ${seed}`).toBe(true);
+      w.sched.advance(1);
+      expect(ours().split(' ').length, `seed ${seed}`).toBe(4);
+      until(() => !!undoUp());
+      w.sched.advance(200);
+      w.core.undo();
+      w.sched.advance(12000);
+      expect([ours(), gmails(), failed()], `seed ${seed}`).toEqual(['5 4 3 2 1', '5 4 3 2 1', '']);
+      w.dispose();
+    }
+  });
+
   it("a row's own button there: the mail is out of our inbox and its bundle at once, and z brings it back", () => {
     for (const seed of SEEDS) {
       world({ seed });
@@ -640,6 +693,27 @@ describe("in a view of Gmail's own, beside our panel", () => {
       w.core.undo();
       w.sched.advance(12000);
       expect([ours(), gmails(), failed()], `seed ${seed}`).toEqual(['5 4 3 2 1', '5 4 3 2 1', '']);
+      w.dispose();
+    }
+  });
+});
+
+describe("the place of Gmail's notice", () => {
+  it('comes into the page only with the notice itself: the Undo in it is on offer to z as soon as ever', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      // (The notice comes long after the rows have changed, and after its time was up: nothing else on the page leads to a look.)
+      w.gmail.noticeMs = [1500, 1500];
+      const place = w.gmail.doc.querySelector('div.b8.UC')!.parentElement!;
+      const home = place.parentElement!;
+      place.remove();
+      w.core.actOn([t(4)], ARCHIVE);
+      until(() => w.said.some((ev) => ev.type === 'told'));
+      w.sched.advance(1480);
+      home.append(place);
+      until(() => !!undoUp());
+      w.sched.advance(150);
+      expect(w.said.some((ev) => ev.type === 'acked' && ev.undo), `seed ${seed}`).toBe(true);
       w.dispose();
     }
   });

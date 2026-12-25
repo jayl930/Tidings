@@ -187,7 +187,7 @@ export class Commands {
     // Gmail's Undo is there for a moment, and for the last thing Gmail was told: nothing goes before it.
     const lone = this.open().find((c) => c.state === 'queued' && this.lone(c) && this.all.get(c.undoes!)!.state !== 'sent');
     if (lone) return [lone, lone.ids, []];
-    const held = new Set<string>(this.byHand().flatMap((c) => c.ids));
+    const held = new Set<string>();
     for (const c of this.inTurn()) {
       const same = c.ids.map((id) => `${id} ${aspect(c.op)}`);
       let part: ThreadId[] | null = [];
@@ -201,21 +201,18 @@ export class Commands {
     return undefined;
   }
 
-  /** The commands not over yet as they come before one another: what Gmail was told or is being told, also where that passed one that is kept back, and then those that wait. */
+  /**
+   * The commands not over yet as they come before one another: what Gmail was
+   * told or is being told, also where that passed one that is kept back, and
+   * then those that wait. (What the user did with Gmail itself was told the
+   * moment they did it, whatever still waited here: what is left to do for a
+   * command to the same mail is known only once Gmail has answered that,
+   * however long before it the command was given.)
+   */
   private inTurn(): Command[] {
     const all = this.open();
     const waits = (c: Command): boolean => c.state === 'queued';
     return [...all.filter((c) => !waits(c)), ...all.filter(waits)];
-  }
-
-  /**
-   * What the user did with Gmail itself, and Gmail has not answered yet.
-   * That was told the moment they did it, whatever still waited here: what
-   * is left to do for a command to the same mail is known only after it,
-   * however long before it the command was given.
-   */
-  private byHand(): Command[] {
-    return this.open().filter((c) => c.hand !== undefined);
   }
 
   /**
@@ -227,7 +224,6 @@ export class Commands {
   awaits(now: (c: Command, ids: ThreadId[]) => boolean, slow: (c: Command) => boolean): boolean {
     /** The conversations that are held, and whether Gmail's word is all that holds them. */
     const held = new Map<ThreadId, boolean>();
-    for (const c of this.byHand()) for (const id of c.ids) held.set(id, c.state === 'sent' && !slow(c) && (held.get(id) ?? true));
     for (const c of this.inTurn()) {
       if (c.state === 'queued' && c.ids.some((id) => held.has(id))) {
         const ids = this.targets(c);
@@ -355,6 +351,9 @@ export class Commands {
 
   /** Gmail showed it did it. */
   acked(c: Command): void {
+    // (And a look has shown since that it is not so any more: the Undo they pressed was for this one.)
+    if (c.perhaps?.off) c.perhaps = { ...c.perhaps, others: [], open: false };
+    if (c.perhaps?.off) return this.retry(c);
     if (c.state === 'sent' || c.state === 'checking') this.through(c);
   }
 
@@ -389,8 +388,13 @@ export class Commands {
    * said to have failed.
    */
   retry(c: Command): void {
+    // (What that Undo may have been for is known in a moment, and that it is not known at the latest when Gmail has said nothing for so long.)
+    if (c.perhaps?.open && !c.perhaps.off && c.state === 'sent') return void (c.perhaps.off = true);
     const rest = this.unmade(c);
     this.mail.drop(c.id, rest);
+    const taken = this.taken(c);
+    if (taken) c.takenBack = true;
+    if (taken === false) delete c.perhaps;
     // The mail is not as we took it that Gmail would have it. What Gmail did to it is not ours to say, and its Undo is still the way back.
     if (c.only) {
       c.ids = [...c.proven];
@@ -399,7 +403,7 @@ export class Commands {
       return;
     }
     // (What the user did by their own hand is not done over from here.)
-    if (c.tries < (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined && !c.perhaps && c.hand === undefined) {
+    if (c.tries < (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined && taken === false && c.hand === undefined) {
       c.told = false;
       c.later = [];
       c.state = 'queued';
@@ -407,7 +411,7 @@ export class Commands {
       return;
     }
     // Nothing to say of what the user took back, or never asked for, or made with Gmail itself and saw there.
-    const say = c.undoneBy === undefined && !c.perhaps && !c.mends && c.hand === undefined;
+    const say = c.undoneBy === undefined && !taken && !c.mends && c.hand === undefined;
     if (rest.length === c.ids.length) {
       c.state = 'failed';
       if (say) this.failures.push(c);
@@ -418,6 +422,80 @@ export class Commands {
     c.missed = rest;
     c.later = [];
     c.state = 'done';
+  }
+
+  /**
+   * The user changed this about these conversations with Gmail itself, just
+   * now: that is the later word. A change of ours to the same thing that
+   * Gmail had heard of before is over for them: no look can tell any more
+   * whether Gmail made it, and told once more it would undo what the user
+   * did since. (One that Gmail never heard of comes after it.)
+   */
+  overtaken(op: Op, ids: readonly ThreadId[]): void {
+    for (const c of this.open()) {
+      if (c.hand !== undefined || c.mends || !c.heard || c.state === 'running' || aspect(c.op) !== aspect(op)) continue;
+      for (const id of c.ids) if (ids.includes(id)) this.settle(c, id);
+    }
+  }
+
+  /** The command is over for this conversation, whatever Gmail made of it. (What Gmail was told stands on screen, below what came since. What it was still to be told goes.) */
+  private settle(c: Command, id: ThreadId): void {
+    if (c.proven.includes(id)) return;
+    if (!c.told || c.later.includes(id)) this.mail.drop(c.id, [id]);
+    c.proven.push(id);
+  }
+
+  // ---- an Undo of Gmail's that was for one of several ----
+
+  /**
+   * The user pressed an Undo of Gmail's, and it was for one of these: the
+   * engine cannot say for which (port.ts, 'perhaps'). Where Gmail turns out
+   * not to have the mail of one of ours as the key asked, that can be the
+   * Undo, or Gmail never made the change. Which of the two it was, the mail
+   * of the others tells (`taken`).
+   */
+  mayBeUndone(cmds: readonly number[], open = false): void {
+    const at = this.mail.tick();
+    const made = cmds.filter((n) => {
+      const c = this.all.get(n);
+      return !!c && (c.state === 'done' || !due(c).length);
+    });
+    for (const n of cmds) {
+      const c = this.all.get(n);
+      if (!c || over(c) || c.hand !== undefined) continue;
+      const was = c.perhaps?.open ? c.perhaps : undefined;
+      const others = cmds.filter((x) => x !== n);
+      // (One that is named only now was heard of because it showed that Gmail made it.)
+      const since = was ? others.filter((x) => !was.others.includes(x)) : [];
+      c.perhaps = { others, made: [...(was?.made ?? made.filter((x) => x !== n)), ...since], at, open };
+      if (was?.off) this.retry(c);
+    }
+  }
+
+  /**
+   * Gmail does not have the mail of this command as the key asked. True: the
+   * user took it back with that Undo. The others stand, so it was for none
+   * of them. False: they did not, and Gmail never made it. Another one
+   * that Gmail had made is off, so the Undo was for that one: this one is
+   * tried again like any other. Null: there is no telling. It is not made
+   * once more then, for the user may have taken it back, and they are told
+   * that it is not made, for they may not have.
+   */
+  private taken(c: Command): boolean | null {
+    const p = c.perhaps;
+    if (!p) return false;
+    if (p.open) return null;
+    const how = p.others.map((n) => this.stands(n, p.at));
+    if (how.every((s) => s === true)) return true;
+    return p.others.some((n, i) => how[i] === false && p.made.includes(n)) ? false : null;
+  }
+
+  /** This change is as it was made, going by a look at its mail since `at`. Null: there was none, or it was changed once more since. */
+  private stands(n: number, at: number): boolean | null {
+    const c = this.all.get(n);
+    if (!c?.ids.length) return null;
+    if (c.ids.some((id) => this.mail.lookedAt(id, c.op) <= at || this.mail.toldSince(id, at))) return null;
+    return c.ids.every((id) => isNoop(c.op, this.mail.believed(id)!));
   }
 
   /**
@@ -571,10 +649,7 @@ export class Commands {
     for (const c of this.open()) {
       if (c.op.type !== 'read' || c.op.on || !c.ids.includes(id)) continue;
       if (!c.mends) {
-        if (!c.heard || c.state === 'running' || c.proven.includes(id)) continue;
-        // (What Gmail was told stands, with the reading on top. What it was still to be told goes.)
-        if (!c.told || c.later.includes(id)) this.mail.drop(c.id, [id]);
-        c.proven.push(id);
+        if (c.heard && c.state !== 'running') this.settle(c, id);
         continue;
       }
       // (Gmail is being told this very moment: what comes of that comes, but it is not tried again.)
