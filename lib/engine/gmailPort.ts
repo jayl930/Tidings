@@ -339,6 +339,17 @@ export class GmailPort implements Port {
   }
 
   /**
+   * How many conversations stand on the first page of the inbox in Gmail's
+   * own list, while that is on show: every one of them was told already.
+   * (The page is read before anything new on it is painted.) Null:
+   * something else is on show, or Gmail is on its way.
+   */
+  listed(): number | null {
+    const w = this.whereIs(this.view());
+    return w.at === 'list' && w.page === 1 ? (this.inbox.home?.rows.length ?? null) : null;
+  }
+
+  /**
    * The user asked for our own screen while Gmail shows a view of its own
    * (a click on a bundle in the panel): Gmail goes to its inbox, as by a
    * click on "Inbox" in its menu. Nothing happens when Gmail is there

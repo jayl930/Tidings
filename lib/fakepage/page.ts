@@ -348,6 +348,8 @@ export class FakePage implements Truth {
   kinds = 1;
   /** Its notice for a change comes this long after the press (ms, from and to): often much later than on real Gmail, which has the one for a label in its reader up in 60 to 120 (live 2026-12-24). */
   noticeMs: [number, number] = [80, 1800];
+  /** Its rows show a change this long after the press (ms, from and to). */
+  rowsMs: [number, number] = [50, 300];
   /** Gmail's cursor stays on a row whose box is unticked again. (Taken to be so, not looked up yet: a scene has it the other way.) */
   cursorStays = true;
   /**
@@ -1901,7 +1903,7 @@ export class FakePage implements Truth {
   }
 
   /** The rows of these conversations show what Gmail did to them 0.05-0.3s later, where a list is on show then; the kept first page once it is on show again. */
-  private rowsFollow(ids: readonly ThreadId[], ms = this.between(50, 300)): void {
+  private rowsFollow(ids: readonly ThreadId[], ms = this.between(...this.rowsMs)): void {
     for (const id of ids) {
       this.acted.add(id);
       this.actedHome.add(id);

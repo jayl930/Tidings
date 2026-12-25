@@ -230,6 +230,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
         return engine.broken;
       },
       showing: () => engine.showing(),
+      listed: () => engine.listed(),
       spare: () => engine.spareFrame(),
       app: () => other.look(),
     },
