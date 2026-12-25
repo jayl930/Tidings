@@ -488,6 +488,44 @@ describe("the user's focus, and what is seen", () => {
     }
   });
 
+  it("Gmail's key for Move to, pressed a moment before our press on the Labels button or after it: that menu comes all the same, and the label after it", () => {
+    for (let ms = 0; ms <= 60; ms += 5) {
+      const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+      s.gmail.keys = true;
+      s.open(2);
+      s.own.blur();
+      const win = s.doc.defaultView!;
+      const v = () => {
+        for (const type of ['keydown', 'keypress', 'keyup']) s.doc.body.dispatchEvent(new win.KeyboardEvent(type, { key: 'v', keyCode: type === 'keypress' ? 118 : 86, bubbles: true }));
+      };
+      // (The label is asked for with the key, up to 60ms before it: anywhere in what is done for it.)
+      s.ask(label('A'), 2);
+      s.sched.advance(ms);
+      const told = s.said.some((e) => e.type === 'told');
+      v();
+      s.sched.advance(1_000);
+      expect([ms, moveMenu(s.doc)?.contains(s.doc.activeElement), s.said.some((e) => e.type === 'told')]).toEqual([ms, true, told]);
+      s.gmail.moveTo();
+      s.own.focus();
+      expect([ms, s.end(), s.labels()]).toEqual([ms, 'told', '2: A, 1: A']);
+      s.rest();
+      s.clean();
+      s.dispose();
+      // And the key first, the label right behind it.
+      const r = scene([mail(t(2)), mail(t(1), ['A'])]);
+      r.gmail.keys = true;
+      r.open(2);
+      r.own.blur();
+      const view = r.doc.defaultView!;
+      for (const type of ['keydown', 'keypress', 'keyup']) r.doc.body.dispatchEvent(new view.KeyboardEvent(type, { key: 'v', keyCode: type === 'keypress' ? 118 : 86, bubbles: true }));
+      r.sched.advance(ms / 4);
+      r.ask(label('A'), 2);
+      r.sched.advance(1_000);
+      expect([ms / 4, moveMenu(r.doc)?.contains(r.doc.activeElement), r.gmail.did]).toEqual([ms / 4, true, []]);
+      r.dispose();
+    }
+  }, 30_000);
+
   it('a label asked for while Move to is open waits until that is closed, and does not close it', () => {
     const s = scene([mail(t(2)), mail(t(1), ['A'])]);
     s.open(2);
@@ -500,6 +538,12 @@ describe("the user's focus, and what is seen", () => {
     s.gmail.moveTo();
     s.own.focus();
     expect([s.end(), s.labels()]).toEqual(['told', '2: A, 1: A']);
+    s.rest();
+    // Nobody is in it any more: a label does not wait for one that was left standing.
+    s.gmail.moveTo();
+    s.sched.advance(30);
+    s.own.focus();
+    expect([s.make(label('A', false), 2), moveMenu(s.doc)]).toEqual(['told', null]);
     s.rest();
     s.clean();
     s.dispose();

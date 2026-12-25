@@ -51,8 +51,9 @@
  * A menu the user opened with Gmail's own button is the user's: it is seen
  * as ever, and nothing is done with the menu until it is closed (`taken`).
  * So is Move to, whose menu looks much the same: it is never hidden here,
- * takes the focus as it always does, and is waited for too (a press on the
- * Labels button would close it).
+ * takes the focus as it always does, and is waited for too: a press on the
+ * Labels button would close it, also in the moment between the user's key and
+ * the menu (19ms on real Gmail).
  * The mouse going down anywhere ends the while in which one that comes up is
  * taken for ours: it may be on that button.
  */
@@ -75,6 +76,8 @@ export const ASTRAY_MS = 60;
 /** The button does not say: a press that brought no menu is made once more after this long. Sooner where Gmail may have counted the menu as open before it. */
 export const AGAIN_MS = 1_500;
 export const SOON_AGAIN_MS = 250;
+/** After the user's key for Move to, and after their mouse, a menu of Gmail's may be on its way for this long. */
+export const THEIRS_MS = 60;
 /** How often it is looked for while it is on its way. */
 export const PEEK_MS = 15;
 /** How long Gmail gets to close it by itself after a label was picked in it. */
@@ -122,6 +125,8 @@ export class LabelMenu {
   private until = 0;
   /** A syllable is being put together. */
   private composing = false;
+  /** When the user last did something that may bring a menu of Gmail's. */
+  private hand = -Infinity;
   private peek: (() => void) | null = null;
   private unlisten: (() => void) | null = null;
 
@@ -143,13 +148,20 @@ export class LabelMenu {
     const win = doc.defaultView;
     if (!win) return;
     const down = (): void => {
+      this.hand = this.env.now();
       if (this.use === 'over') this.lift();
+    };
+    const key = (e: KeyboardEvent): void => {
+      const typed = (e.composedPath()[0] as Element | undefined)?.matches?.('input, textarea, [contenteditable="true"]');
+      if (e.key === 'v' && !typed && !e.ctrlKey && !e.metaKey && !e.altKey) this.hand = this.env.now();
     };
     const syllable = (e: Event): void => void (this.composing = e.type === 'compositionstart');
     win.addEventListener('pointerdown', down, true);
+    win.addEventListener('keydown', key, true);
     for (const type of ['compositionstart', 'compositionend']) win.addEventListener(type, syllable, true);
     this.unlisten = () => {
       win.removeEventListener('pointerdown', down, true);
+      win.removeEventListener('keydown', key, true);
       for (const type of ['compositionstart', 'compositionend']) win.removeEventListener(type, syllable, true);
     };
   }
@@ -172,9 +184,14 @@ export class LabelMenu {
 
   // ---- for those who work with it ----
 
-  /** The user has it open, or Move to: that is waited for. */
+  /** The user has it open, or is in Move to: that is waited for. (With the focus elsewhere nobody is: one that Gmail were to leave in the page some other way would keep every label waiting.) */
   taken(): boolean {
-    return (!this.use && this.up() !== null) || moveMenu(this.env.doc) !== null;
+    const { doc } = this.env;
+    if (this.env.now() - this.hand < THEIRS_MS) {
+      this.soon();
+      return true;
+    }
+    return (!this.use && this.up() !== null) || !!moveMenu(doc)?.contains(doc.activeElement);
   }
 
   /** It is up. */
