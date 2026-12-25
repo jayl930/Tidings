@@ -80,9 +80,9 @@ export const plainWords = (words: string): string[] =>
     .map((p) => p.replace(/^subject:/i, '').replace(/"/g, ''))
     .filter(Boolean);
 
-/** The words of the search an address names, as Gmail writes them there: '#search/is%3Astarred+in%3Ainbox'. None: it is another address, or an email opened from a search. */
+/** The words of the search an address names, as Gmail writes them there: '#search/is%3Astarred+in%3Ainbox', on a further page with '/p2' after them. None: it is another address, or an email opened from a search. */
 export function searchWords(hash: string): string | null {
-  const m = /^search\/([^/]*)$/.exec(hash);
+  const m = /^search\/([^/]*)(?:\/p\d+)?$/.exec(hash);
   if (!m) return null;
   try {
     return decodeURIComponent(m[1]!.replace(/\+/g, ' '));
@@ -90,3 +90,6 @@ export function searchWords(hash: string): string | null {
     return null;
   }
 }
+
+/** The page (from 1) of what a search finds that its address names. */
+export const searchPage = (hash: string): number => Number(/\/p(\d+)$/.exec(hash)?.[1] ?? 1);

@@ -160,9 +160,10 @@ import type { Truth } from '../sim/truth';
 import { GmailsOwn } from './hands';
 import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
 import { MoveMenu } from './moveMenu';
+import { addTabs, categoryAt, cutBy, gather, spread, type Parts } from './parts';
 import { OwnLists } from './ownLists';
 import { ReplyBoxes } from './replyBox';
-import { finds, plainWords, searchWords } from './search';
+import { finds, plainWords, searchPage, searchWords } from './search';
 import { SearchBox } from './searchBox';
 import { Settings } from './settings';
 import type { Tab } from './tab';
@@ -349,6 +350,8 @@ export class FakePage implements Truth {
   presses = 0;
   /** Gmail is set to show its lists with the reading pane beside them. Set before the page starts. */
   split = false;
+  /** Gmail splits the inbox, into tabs or into sections (parts.ts). Null: it is one list. Set before the page starts. */
+  divided: Parts | null = null;
   /** How the split layout shares the width between the list and the pane: where the user left the divider. */
   share = { list: 39.4107, pane: 60.5893 };
   /** The tab's title goes with the view on show, as on the real thing. Off: it stays the inbox's, and a scene writes what it wants there (`retitle`). */
@@ -749,7 +752,9 @@ export class FakePage implements Truth {
   wholeRead(since: number): void {
     for (const id of [...this.behind.keys()]) {
       if ((this.outsideAt.get(id) ?? 0) >= since) continue;
-      if (this.box.has(id)) this.behind.set(id, true);
+      const f = this.box.get(id);
+      // (An inbox in parts is read by its search, which has a row of every conversation that is in it.)
+      if (f && !(this.divided && f.inbox)) this.behind.set(id, true);
       else this.behind.delete(id);
     }
   }
@@ -987,7 +992,7 @@ export class FakePage implements Truth {
       return this.sched.after(ms, () => {
         up();
         if (me !== this.nav) return;
-        this.found = this.results(words);
+        this.found = this.results(words, searchPage(h));
         this.show('other');
       });
     }
@@ -1125,7 +1130,7 @@ export class FakePage implements Truth {
     this.shown = what;
     this.touch(this.views);
     // (The inbox's says how much unread mail there is. A search's is given a number of its own here, to be hard on whoever reads it. An email's comes with it: `read`.)
-    const n = this.order.filter((id) => this.box.get(id)!.inbox && this.box.get(id)!.unread).length;
+    const n = this.order.filter((id) => this.listed(this.box.get(id)) && this.box.get(id)!.unread).length;
     if (what !== 'reader') this.entitle(what === 'home' ? `Inbox${n ? ` (${n})` : ''}` : searchWords(hash) !== null ? 'Search results (7)' : hash);
   }
 
@@ -1136,14 +1141,15 @@ export class FakePage implements Truth {
 
   /**
    * What a search finds, as Gmail shows it: a list like the inbox's, made
-   * anew each time, with the first page of its rows. Nothing in it says what
-   * was searched for.
+   * anew each time, with one page of its rows. Nothing in it says what was
+   * searched for.
    */
-  private results(words: string): HTMLElement {
+  private results(words: string, page: number): HTMLElement {
     const el = this.listEl();
     const is = finds(words);
     const all = this.order.map((id) => this.box.get(id)!).filter(is);
-    const rows = this.paged() ? all.slice(0, this.pageSize) : all;
+    const from = this.paged() ? (page - 1) * this.pageSize : 0;
+    const rows = this.paged() ? all.slice(from, from + this.pageSize) : page === 1 ? all : [];
     const says = (text: string): string => `<table class="cf TB"><tbody><tr class="TD"><td class="TC">${text}</td></tr></tbody></table>`;
     // Mail in Trash that matches is not found, and the list says that there is some (seen live, 2026-12-08).
     const binned = [...this.box.values()].some((f) => f.trash && !is(f) && is({ ...f, trash: false })) ? says('Some messages in Trash or Spam match your search. <span class="ahf">View messages</span>') : '';
@@ -1161,10 +1167,10 @@ export class FakePage implements Truth {
       if (plain.length) tr.querySelector('.bog > span')!.innerHTML = marked.map((x, i) => (i % 2 ? `<span class="il">${esc(x)}</span>` : esc(x))).join('');
       body.append(tr);
     }
-    const total = all.length > rows.length && this.chance(this.quirks.many) ? 'many' : all.length.toLocaleString('en-US');
-    olderIs(el, all.length > rows.length);
+    const total = all.length > from + rows.length && this.chance(this.quirks.many) ? 'many' : all.length.toLocaleString('en-US');
+    olderIs(el, all.length > from + rows.length);
     const count = (n: string): void => {
-      el.querySelector('span.Dj')!.innerHTML = `<span><span class="ts">1</span>–<span class="ts">${rows.length}</span></span> of <span class="ts">${n}</span>`;
+      el.querySelector('span.Dj')!.innerHTML = `<span><span class="ts">${from + 1}</span>–<span class="ts">${from + rows.length}</span></span> of <span class="ts">${n}</span>`;
       this.touch(el);
     };
     // The count is there with the rows or a moment later, and may be the one of before for a while: some mail more or less.
@@ -1198,8 +1204,10 @@ export class FakePage implements Truth {
     } else {
       el = this.listEl();
       const label = /^label\/(.+)$/.exec(hash)?.[1];
+      const category = categoryAt(hash);
+      if (category !== null && this.divided === 'tabs') addTabs(el, hash);
       const all = this.order.map((id) => this.box.get(id)!);
-      const some = label ? all.filter((f) => f.labels.includes(decodeURIComponent(label))) : all.filter((f, i) => !f.inbox || i % 3 === 0);
+      const some = category !== null ? all.filter((f) => this.category.get(f.id) === category) : label ? all.filter((f) => f.labels.includes(decodeURIComponent(label))) : all.filter((f, i) => !f.inbox || i % 3 === 0);
       const rows = some.slice(0, 5);
       if (rows.length) {
         el.querySelector('.rows')!.innerHTML = '<table class="F cf zt" role="grid"><tbody></tbody></table>';
@@ -1425,9 +1433,19 @@ export class FakePage implements Truth {
     return this.pageSize > 0;
   }
 
+  /** It has its place in Gmail's list of the inbox. (With tabs that is the first of them, Primary: mail in no category.) */
+  private listed(f: Facts | undefined): boolean {
+    return !!f?.inbox && (this.divided !== 'tabs' || !this.category.has(f.id));
+  }
+
   /** The conversations on one page (from 1) of the inbox, as the mailbox is now. */
   private pageOf(page: number): Facts[] {
-    const all = this.query(INBOX);
+    const all = this.query(INBOX).filter((f) => this.listed(f));
+    // (Each section has its first rows, and the inbox no further pages.)
+    if (this.divided && this.divided !== 'tabs') {
+      const shown = new Set(cutBy(this.divided, all).flatMap((some) => (this.paged() ? some.slice(0, this.pageSize) : some)));
+      return page === 1 ? all.filter((f) => shown.has(f)) : [];
+    }
     return this.paged() ? all.slice((page - 1) * this.pageSize, page * this.pageSize) : page === 1 ? all : [];
   }
 
@@ -1506,6 +1524,7 @@ export class FakePage implements Truth {
   /** A page of the inbox, built anew: its rows are as the mailbox is now. */
   private build(page: number): ListView {
     const el = this.listEl();
+    if (this.divided === 'tabs') addTabs(el, 'inbox');
     const v: ListView = { el, page, bar: this.listBar(el, () => v), order: [], trs: new Map(), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, said: new Map(), at: this.tops, total: 0 };
     // Gmail's buttons take the mouse going down and up on them; a click alone does nothing.
     const button = el.querySelector('[act="20"]')!;
@@ -1581,6 +1600,7 @@ export class FakePage implements Truth {
    * once the whole list is known to be fresh (`fresh`).
    */
   private draw(v: ListView): void {
+    if (this.divided && this.divided !== 'tabs') gather(v.el, v.order, v.trs);
     const want = this.pageOf(v.page);
     const here = new Set(want.map((f) => f.id));
     const moved = (id: ThreadId) => (this.topped.get(id) ?? 0) > v.at;
@@ -1588,11 +1608,12 @@ export class FakePage implements Truth {
     // A row taken off the page left the inbox, unless mail that came in above pushed it over the page's end: it was
     // not pushed when a row below it is still in its place, and with the whole inbox on the page none was.
     // That holds for the first page only: a row leaves a further page upwards too, when mail above it goes.
-    const whole = want.length === this.query(INBOX).length;
+    const whole = want.length === this.query(INBOX).filter((f) => this.listed(f)).length;
     const last = was.reduce((at, id, i) => (here.has(id) && !moved(id) ? i : at), -1);
     if (v.page === 1) for (const [i, id] of was.entries()) if (!here.has(id) && (whole || i < last)) {
       this.shows(id, true);
-      if (this.behind.has(id)) this.behind.set(id, true);
+      // (Of an inbox in parts it may only have gone to another of them.)
+      if (this.behind.has(id) && !this.divided) this.behind.set(id, true);
     }
 
     for (const id of was) {
@@ -1633,9 +1654,15 @@ export class FakePage implements Truth {
     }
     v.order = want.map((f) => f.id);
     v.at = this.tops;
+    this.sections(v);
     for (const id of v.ticked) this.mark(v, id);
     this.bars(v);
     this.touch(v.el);
+  }
+
+  /** The rows of an inbox with sections stand in those, each section with its count. */
+  private sections(v: ListView): void {
+    if (this.divided && this.divided !== 'tabs') spread(v.el, this.divided, v.order.map((id) => this.box.get(id)!), v.trs, cutBy(this.divided, this.query(INBOX)).map((some) => some.length));
   }
 
   /** A row shows whether it is ticked. */
@@ -1764,7 +1791,9 @@ export class FakePage implements Truth {
    * the true one. `rows`: how many rows the page has, when that is not what
    * the mailbox would give it now.
    */
-  private count(v: ListView, total = this.query(INBOX).length, rows = this.pageOf(v.page).length): void {
+  private count(v: ListView, total = this.query(INBOX).filter((f) => this.listed(f)).length, rows = this.pageOf(v.page).length): void {
+    // (With sections each has its own, and it is drawn with the rows.)
+    if (this.divided && this.divided !== 'tabs') return;
     const from = this.paged() ? (v.page - 1) * this.pageSize + 1 : 1;
     const to = from + rows - 1;
     const dj = v.el.querySelector('span.Dj')!;
@@ -2242,6 +2271,11 @@ export class FakePage implements Truth {
    * to know yet.
    */
   private patch(v: ListView, ids: readonly ThreadId[]): void {
+    // (Kinder than the real thing may be: a list with sections is brought up to date in all of it.)
+    if (this.divided && this.divided !== 'tabs') {
+      for (const id of ids) if (this.backTicked.delete(id)) v.ticked.add(id);
+      return this.draw(v);
+    }
     const at = (id: ThreadId) => this.order.indexOf(id);
     const body = () => v.el.querySelector('table.F tbody');
     const size = this.paged() ? this.pageSize : Infinity;
@@ -2250,7 +2284,7 @@ export class FakePage implements Truth {
     for (const id of ids) {
       const f = this.box.get(id);
       const tr = v.trs.get(id);
-      if (tr && !f?.inbox) {
+      if (tr && !this.listed(f)) {
         // (On a page of several the last row may as well have been pushed off its end, and a further page's rows move up.)
         if (v.page === 1 && (total === v.order.length || v.order[v.order.length - 1] !== id)) this.shows(id, true);
         tr.remove();
@@ -2258,13 +2292,13 @@ export class FakePage implements Truth {
         v.said.delete(id);
         v.order = v.order.filter((x) => x !== id);
         total--;
-        if (this.behind.has(id)) this.behind.set(id, true);
+        if (this.behind.has(id) && !this.divided) this.behind.set(id, true);
       } else if (tr && f && v.said.get(id) !== sig(f)) {
         this.paint(tr, f);
         v.said.set(id, sig(f));
         this.behind.delete(id);
         this.shows(id);
-      } else if (!tr && f?.inbox && !this.out.has(id)) {
+      } else if (!tr && f && this.listed(f) && !this.out.has(id)) {
         total++;
         // Where it belongs: before the first row that is older than it. After the last row only on a page with room left.
         const next = v.order.find((x) => at(x) > at(id));
@@ -2295,7 +2329,7 @@ export class FakePage implements Truth {
       for (const id of this.order.slice(end + 1)) {
         if (v.order.length >= size) break;
         const f = this.box.get(id)!;
-        if (!f.inbox || v.trs.has(id)) continue;
+        if (!this.listed(f) || v.trs.has(id)) continue;
         const row = this.doc.createElement('tr');
         this.paint(row, f);
         body()!.append(row);

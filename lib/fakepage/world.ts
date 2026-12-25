@@ -12,11 +12,12 @@ import { Core } from '../core/core';
 import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
 import type { Port, PortEvent } from '../core/port';
 import { Runner } from '../core/runner';
-import { INBOX, type Facts } from '../core/types';
+import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { GmailPort } from '../engine/gmailPort';
 import { rng, Sched } from '../sim/sched';
 import type { Call } from '../sim/world';
 import { NO_QUIRKS, type Quirks } from './page';
+import type { Parts } from './parts';
 import { TestPage } from './testPage';
 
 /**
@@ -121,6 +122,16 @@ export interface PageWorldOptions {
   split?: boolean;
   /** How the user laid the screen out, where it is not the default. */
   prefs?: Partial<Prefs>;
+  /** Gmail splits the inbox, into tabs or into sections (parts.ts). */
+  divided?: Parts;
+  /** The category Gmail has put a conversation in, by its name ('Social'): with tabs it is on that one. */
+  categories?: Record<ThreadId, string>;
+}
+
+/** The inbox of a page is split as the test wants it. */
+function divide(gmail: TestPage, o: Pick<PageWorldOptions, 'divided' | 'categories'>): void {
+  gmail.divided = o.divided ?? null;
+  for (const [id, name] of Object.entries(o.categories ?? {})) gmail.category.set(id, name);
 }
 
 /** `mails` newest first. Gmail is loading, and nothing has been asked of it yet: `runner.refresh()` starts the first read. */
@@ -129,6 +140,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   const grouping = o.grouping ?? DEFAULT_GROUPING;
   const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, grouping, o.page, o.at);
   gmail.split = !!o.split;
+  divide(gmail, o);
   for (const f of mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
@@ -272,6 +284,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
   const sched = new Sched();
   const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, DEFAULT_GROUPING, o.page, o.at);
   gmail.split = !!o.split;
+  divide(gmail, o);
   gmail.account = o.account === undefined ? ACCOUNT : o.account;
   for (const f of mails) {
     gmail.box.set(f.id, f);

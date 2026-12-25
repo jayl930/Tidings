@@ -13,6 +13,7 @@
 import { DEFAULT_GROUPING } from '../../lib/core/bundles';
 import type { Facts } from '../../lib/core/types';
 import { FakePage, NO_QUIRKS, type Quirks } from '../../lib/fakepage/page';
+import type { Parts } from '../../lib/fakepage/parts';
 import type { Filter } from '../../lib/fakepage/settings';
 import type { Tab } from '../../lib/fakepage/tab';
 import { rng } from '../../lib/sim/sched';
@@ -52,6 +53,9 @@ export interface Setup {
   /** Replies can be written (lib/fakepage/replyBox.ts), and the drafts that are there already, by the email they answer. */
   replies?: boolean;
   drafts?: Record<string, string>;
+  /** Gmail splits the inbox, into tabs or into sections (lib/fakepage/parts.ts), and the category of a conversation by its name in Gmail's menu ('Social'). */
+  divided?: Parts;
+  categories?: Record<string, string>;
 }
 
 declare global {
@@ -91,6 +95,8 @@ const setup = window.tidingsSetup;
 window.setTimeout(() => {
   const gmail = new FakePage(clock, rng(setup.seed ?? 1), { ...NO_QUIRKS, ...setup.quirks }, DEFAULT_GROUPING, setup.page ?? 0, document, tab);
   gmail.split = !!setup.split;
+  gmail.divided = setup.divided ?? null;
+  for (const [id, name] of Object.entries(setup.categories ?? {})) gmail.category.set(id, name);
   gmail.account = setup.account ?? null;
   gmail.labels.push(...(setup.labels ?? []));
   for (const label of setup.tucked ?? []) gmail.tucked.add(label);

@@ -11,7 +11,7 @@ import { queryPred } from '../home/query';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { NO_QUIRKS, type Quirks } from './page';
-import { finds, plainWords, searchWords } from './search';
+import { finds, plainWords, searchPage, searchWords } from './search';
 import { TestPage } from './testPage';
 
 const t = (n: number): string => 'thread-f:' + n;
@@ -97,6 +97,7 @@ describe('what the words of a search find', () => {
   it('is read from the address as Gmail writes it, and nothing is read from any other', () => {
     expect(searchWords(hashOf('(is:starred) OR (label:a+b/c)'))).toBe('(is:starred) OR (label:a+b/c)');
     expect(searchWords('search/is%3Astarred+in%3Ainbox')).toBe('is:starred in:inbox');
+    expect([searchWords('search/in%3Ainbox/p2'), searchPage('search/in%3Ainbox/p2'), searchPage('search/in%3Ainbox')]).toEqual(['in:inbox', 2, 1]);
     for (const h of ['inbox', 'search', 'label/Work', 'search/is%3Astarred/FMfcgzGwJRvf']) expect(searchWords(h), h).toBeNull();
   });
 
