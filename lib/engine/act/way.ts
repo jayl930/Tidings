@@ -56,7 +56,7 @@ export interface Change extends Shows {
 export interface Tools {
   loop: Turn & Reader & Pick<Upkeep, 'freshen'>;
   inbox: Asked & Pick<Inbox, 'row' | 'has'>;
-  ticks: Pick<Ticks, 'exactly' | 'owe' | 'standing' | 'stuck'>;
+  ticks: Pick<Ticks, 'exactly' | 'stand' | 'owe' | 'standing' | 'stuck'>;
   answers: Pick<Answers, 'tell' | 'unheard' | 'offered' | 'part' | 'took' | 'waits' | 'since'>;
   behind: Pick<Away, 'go' | 'back' | 'backAfter'>;
   menu: Pick<LabelMenu, 'open' | 'again' | 'close' | 'up' | 'taken' | 'soon'>;

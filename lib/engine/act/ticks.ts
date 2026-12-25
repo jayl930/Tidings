@@ -18,12 +18,16 @@ import { tap } from '../press';
 
 /** How many looks in a row a tick is taken off again, where Gmail does not take the click, before it is left until something else happens. */
 export const UNTICK_LOOKS = 20;
+/** How long Gmail gets to see to its toolbar after a row was ticked, before a button in it is pressed: a frame. */
+export const TOOLBAR_MS = 10;
 
 export class Ticks {
   /** Conversations whose row in Gmail's list may carry a tick of our making, now or once an Undo brings it back. */
   private owed = new Set<ThreadId>();
   /** Such a tick stands and is to go: how many looks in a row it was taken off without Gmail taking the click. 0: none does. */
   private unticks = 0;
+  /** When a row was last ticked or unticked for a change. */
+  private clicked = -Infinity;
 
   constructor(
     private env: Env,
@@ -46,6 +50,17 @@ export class Ticks {
   }
 
   /**
+   * Exactly these rows of the list on show are ticked, and Gmail has had a
+   * moment to see to its toolbar since. (A look comes right behind the tick
+   * itself, with the news that the row changed: that is too soon.)
+   */
+  stand(view: HTMLElement, rows: readonly Row[]): boolean {
+    if (this.env.now() - this.clicked < TOOLBAR_MS) return false;
+    const mine = new Set(rows.map((r) => r.el));
+    return rowEls(view).every((el) => isTicked(el) === mine.has(el));
+  }
+
+  /**
    * Exactly these rows of the list on show are to be ticked: the others are
    * unticked, and each of these is ticked. The answer: the rows as Gmail
    * has them now, once the ticks are right. None: they are not (yet).
@@ -53,12 +68,10 @@ export class Ticks {
   exactly(view: HTMLElement, rows: readonly Row[]): Row[] | null {
     const strays = (els: ReadonlySet<HTMLElement>): HTMLElement[] => rowEls(view).filter((el) => !els.has(el) && isTicked(el));
     const mine = new Set(rows.map((r) => r.el));
-    for (const el of strays(mine)) this.untick(el);
-    for (const r of rows) {
-      this.owed.add(r.id);
-      const box = isTicked(r.el) ? null : tickBox(r.el);
-      if (box) tap(box);
-    }
+    for (const r of rows) this.owed.add(r.id);
+    const wrong = [...strays(mine), ...rows.filter((r) => !isTicked(r.el)).map((r) => r.el)].map(tickBox).filter((box) => box !== null);
+    if (wrong.length) this.clicked = this.env.now();
+    tap(...wrong);
     // As Gmail has it now: its rows may be other ones by the time it has taken the clicks.
     const wanted = new Set(rows.map((r) => r.id));
     const now = readRows(view, systemNames(this.env.doc)).filter((r) => wanted.has(r.id));

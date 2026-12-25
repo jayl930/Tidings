@@ -332,20 +332,37 @@ export function headOf(view: HTMLElement): Pick<Facts, 'inbox' | 'trash' | 'labe
   return { inbox: has('Inbox'), trash: has('Trash'), labels: [...new Set(names)].filter((n) => n && !system.has(n) && !CATEGORIES.has(n)) };
 }
 
-/** Gmail's menus with a filter box: the label menu, and Move to's. They come right under body, and are kept there. */
-export const LABEL_MENU = 'body > div.J-M[role="menu"]:has(input.bqf)';
+/**
+ * Gmail's label menu, for a style sheet. It comes right under body, and is
+ * kept there. Move to's menu has a filter box too, and is the user's own: it
+ * is known by its class aX2, and by its items, which are of another make
+ * (div.J-N). So what is meant here is a menu with a filter box that is not
+ * Move to's: also one that has nothing in it yet.
+ */
+export const LABEL_MENU = 'body > div.J-M[role="menu"]:has(input.bqf):not(.aX2):not(:has(div.J-N))';
+
+/** Gmail's menus with a filter box that are up. Gmail closes them with an inline display:none (live). */
+const menusUp = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > div.J-M[role="menu"]')].filter((m) => m.style.display !== 'none' && filterBox(m));
 
 /**
  * Gmail's label menu, while it is up. There is one for the list and one
- * for the reader, each kept in the page once it was opened: Gmail closes
- * them with an inline display:none (live). It is known by its Apply, which
- * it has also while that is hidden: Move to has none.
+ * for the reader, each kept in the page once it was opened. It is known by
+ * its Apply, which it has also while that is hidden: Move to has none.
  */
-export function labelMenu(doc: Document): HTMLElement | null {
-  for (const m of doc.querySelectorAll<HTMLElement>('body > div.J-M[role="menu"]')) {
-    if (m.style.display !== 'none' && filterBox(m) && m.querySelector('div.J-LC[role="menuitemcheckbox"], div.J-JK[role="menuitem"]:not([act])')) return m;
-  }
-  return null;
+export const labelMenu = (doc: Document): HTMLElement | null => menusUp(doc).find((m) => m.querySelector('div.J-LC[role="menuitemcheckbox"], div.J-JK[role="menuitem"]:not([act])')) ?? null;
+
+/** Gmail's menu Move to, while the user has it open: with v, or with the mouse. Nothing here ever opens it. */
+export const moveMenu = (doc: Document): HTMLElement | null => menusUp(doc).find((m) => m.matches('.aX2') || !!m.querySelector('div.J-N')) ?? null;
+
+/**
+ * What the button of a menu says of it: whether Gmail counts it as open. That
+ * is the standard sign of the library Gmail's menus are made with, and the
+ * structure in use reads it on other buttons of the same toolbar. On the
+ * Labels button it was not looked up yet. Null: it says nothing.
+ */
+export function menuSays(button: Element): 'open' | 'closed' | null {
+  const says = button.getAttribute('aria-expanded');
+  return says === 'true' ? 'open' : says === 'false' ? 'closed' : null;
 }
 
 /** The menu's filter box. */

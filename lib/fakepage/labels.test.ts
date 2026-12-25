@@ -22,8 +22,14 @@ function gmail(mails: readonly Facts[], seed = 1, quirks: Partial<Quirks> = {}) 
   }
   page.start();
   sched.drain();
+  /** The mouse is somewhere else for each thing it is used on, as a hand's is. (Nothing has a place of its own in a document that is not drawn.) */
+  const spots = new Map<Element, number>();
   const fire = (el: Element, ...types: string[]): void => {
-    for (const type of types) el.dispatchEvent(new (el.ownerDocument.defaultView!.MouseEvent)(type, { bubbles: true }));
+    if (!spots.has(el)) spots.set(el, spots.size + 1);
+    fireAt(spots.get(el)!, el, ...types);
+  };
+  const fireAt = (x: number, el: Element, ...types: string[]): void => {
+    for (const type of types) el.dispatchEvent(new (el.ownerDocument.defaultView!.MouseEvent)(type, { bubbles: true, clientX: x, clientY: 7 }));
   };
   const menus = () => [...page.doc.querySelectorAll<HTMLElement>('body > div.J-M.agd.aYO.jQjAxd.aX1[role="menu"]')];
   const menu = () => menus().find((m) => m.style.display !== 'none');
@@ -44,6 +50,7 @@ function gmail(mails: readonly Facts[], seed = 1, quirks: Partial<Quirks> = {}) 
       fire(items().find((e) => e.getAttribute('title') === label)!, 'mousedown', 'mouseup', 'click');
     },
     fire,
+    fireAt,
     /** What the menu says, the categories left out. */
     says: () => items().map((e) => `${e.getAttribute('title')} ${e.getAttribute('aria-checked')}`).filter((l) => !/^(Social|Promotions|Updates|Forums) false/.test(l)).join(', '),
     find(text: string) {
@@ -178,6 +185,55 @@ describe("Gmail's label menu on the page made for tests", () => {
     expect(g.page.category.get(t(1))).toBe('Social');
   });
 
+  it('a press on an item at the very point at which the button was pressed does nothing; at any other it does', () => {
+    const g = gmail([mail(t(1)), mail(t(2), ['A'])]);
+    g.tick(1);
+    g.fireAt(50, g.button(), 'mousedown', 'mouseup');
+    g.sched.advance(50);
+    const item = () => g.menu()!.querySelector('.J-LC[title="A"]')!;
+    g.fireAt(50, item(), 'mousedown', 'mouseup', 'click');
+    expect([!!g.menu(), g.labels(1)]).toEqual([true, '']);
+    g.fireAt(51, item(), 'mousedown', 'mouseup', 'click');
+    expect([!!g.menu(), g.labels(1)]).toEqual([false, 'A']);
+  });
+
+  it('its button says whether it counts as open, from the press on, and takes the focus', () => {
+    const g = gmail([mail(t(1), ['A'])]);
+    g.tick(1);
+    const says = () => g.button().getAttribute('aria-expanded');
+    expect(says()).toBe('false');
+    g.press(g.button());
+    expect([says(), g.menu(), g.page.doc.activeElement === g.button()]).toEqual(['true', undefined, true]);
+    g.sched.advance(50);
+    g.pick('A');
+    expect(says()).toBe('false');
+    const mute = gmail([mail(t(1), ['A'])], 1, { muteButton: 1 });
+    mute.tick(1);
+    mute.press(mute.button());
+    expect(mute.button().hasAttribute('aria-expanded')).toBe(false);
+  });
+
+  it('Move to: with its key or its button, on a menu of its own, which its Escape closes', () => {
+    const g = gmail([mail(t(1), ['A'])]);
+    const move = () => g.page.doc.querySelector<HTMLElement>('body > div.J-M.aX2[role="menu"]');
+    g.page.moveTo();
+    g.sched.advance(50);
+    expect(move()).toBe(null);
+    g.tick(1);
+    g.press(g.button());
+    g.sched.advance(50);
+    g.page.moveTo();
+    g.sched.advance(30);
+    const box = move()!.querySelector('input.bqf')!;
+    expect([g.menu(), move()!.style.display, g.page.doc.activeElement === box, move()!.querySelectorAll('.J-LC, .J-JK').length]).toEqual([undefined, '', true, 0]);
+    g.escape(box);
+    expect(move()!.style.display).toBe('none');
+    g.page.moveTo();
+    g.sched.advance(30);
+    g.press(g.button());
+    expect(move()!.style.display).toBe('none');
+  });
+
   it('what nobody asked for is written down: Create new, Manage labels, Move to, a key in its filter box', () => {
     const g = gmail([mail(t(1), ['A'])]);
     g.tick(1);
@@ -209,6 +265,20 @@ describe("Gmail's label menu on the page made for tests", () => {
     old.press(old.button());
     old.sched.advance(1000);
     expect(old.page.ticks()).toEqual([]);
+
+    const slow = gmail([mail(t(1), ['A'])], 1, { slowFirst: 1, numbButton: 1 });
+    slow.tick(1);
+    slow.press(slow.button());
+    slow.sched.advance(250);
+    slow.press(slow.button());
+    slow.sched.advance(500);
+    expect(slow.menu()).toBe(undefined);
+    slow.sched.advance(1_350);
+    expect(!!slow.menu()).toBe(true);
+    slow.press(slow.button());
+    slow.press(slow.button());
+    slow.sched.advance(50);
+    expect(!!slow.menu()).toBe(true);
 
     const back = gmail([mail(t(1), ['A'])], 1, { menuBack: 1 });
     back.tick(1);

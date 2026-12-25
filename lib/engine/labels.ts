@@ -58,7 +58,7 @@ export class Labels {
   constructor(
     private env: Env,
     private menu: LabelMenu,
-    private ticks: Pick<Ticks, 'exactly' | 'leaving'>,
+    private ticks: Pick<Ticks, 'exactly' | 'stand' | 'leaving'>,
     private inbox: Pick<Asked, 'isBehind'>,
     private look: () => void,
   ) {}
@@ -126,6 +126,8 @@ export class Labels {
   turn(w: Where, free: boolean): boolean {
     const r = this.reading;
     if (!r?.ready || (!r.begun && (!free || this.menu.taken() || this.ticks.leaving()))) return false;
+    // (The user has opened Move to meanwhile: a press on the button would close that.)
+    if (r.begun && this.menu.taken()) return this.wait();
     // Nothing of the inbox is on show: there is nothing to open the menu for.
     if (w.at === 'away') return this.over(r);
     if (w.at === 'none' || w.at === 'behind') return r.begun;
@@ -141,7 +143,9 @@ export class Labels {
       if (!some.length) return this.over(r);
       r.ticking = true;
       mail = some.map((x) => x.id);
-      button = this.ticks.exactly(w.view, some) && listLabels(w.view);
+      // (Pressed only a moment after they were ticked: act/label.ts says why.)
+      const stand = this.ticks.stand(w.view, some);
+      button = this.ticks.exactly(w.view, some) && stand ? listLabels(w.view) : null;
     }
     r.begun = true;
     if (!button) return this.wait();
