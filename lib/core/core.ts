@@ -6,6 +6,7 @@
  * can lead back to.
  */
 import { inView } from './bundles';
+import { adopt, type Theirs } from './byHand';
 import { Commands } from './commands';
 import { Mail } from './mail';
 import { isSearch } from './home';
@@ -14,7 +15,7 @@ import { OnHome, type Card, type HomeCard } from './onHome';
 import { bundlesOf, homeEntry, keepOrder, nextOf, orderOf, type BundleInfo, type PanelSettings } from './panel';
 import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
-import { HOME, INBOX, labelOf, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
+import { HOME, INBOX, labelOf, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
 export class Core {
   readonly mail: Mail;
@@ -43,6 +44,8 @@ export class Core {
   private home: OnHome;
   /** Where the screen went by itself, and the way back. */
   private trail = new Trail();
+  /** The email being read, as long as the user may only be passing by it (see `move`). */
+  private by: ThreadId | null = null;
 
   /**
    * Both as they are at the moment of asking. `settings`: what the user set
@@ -119,6 +122,11 @@ export class Core {
     return this.commands.failures.splice(0);
   }
 
+  /** The changes of a label that were made since this was last asked, for the label log. */
+  labelled(): Labelled[] {
+    return this.commands.labelled.splice(0);
+  }
+
   /** `fn` runs after every change. Returns the call that stops it. */
   watch(fn: () => void): () => void {
     this.watchers.add(fn);
@@ -143,6 +151,8 @@ export class Core {
     }
     this.trail.did();
     settle(this.view, before, rows);
+    // (The user has gone on from the email they were passing by: it is one like any other from here on.)
+    if (this.by !== this.view.open) this.by = null;
     this.was = rows;
     this.order = this.bundles().map((b) => b.key);
     for (const w of this.watchers) w();
@@ -215,17 +225,48 @@ export class Core {
     });
   }
 
-  /** The cursor `by` rows down (up when negative). While an email is open, the one it lands on opens. */
-  move(by: number): void {
+  /**
+   * The cursor `by` rows down (up when negative). While an email is open,
+   * the one it lands on opens. `passing`: the user may be on the way to one
+   * further on (a key held down, or pressed again and again). It is the
+   * email being read all the same, and every key is about it. Only Gmail is
+   * not asked for it before `rest`: it marks as read whatever it shows.
+   */
+  move(by: number, passing = false): void {
     this.change(() => {
       const rows = this.rows();
       const v = this.view;
       v.zone = 'list';
       if (!rows.length) return;
-      const i = v.cursor === null ? -1 : rows.indexOf(v.cursor);
-      v.cursor = rows[Math.max(0, Math.min(rows.length - 1, i + by))]!;
+      v.cursor = rows[this.at(by)]!;
+      const was = v.open;
       if (v.open !== null) v.open = v.cursor;
+      // (At either end it is the same email as before: what was said of that one stays.)
+      if (v.open !== was || !passing) this.by = passing ? v.open : null;
     });
+  }
+
+  /** The place of the row that is `by` rows down from the cursor's, or of the last one that way. */
+  private at(by: number): number {
+    const rows = this.rows();
+    const i = this.view.cursor === null ? -1 : rows.indexOf(this.view.cursor);
+    return Math.max(0, Math.min(rows.length - 1, i + by));
+  }
+
+  /** The row the cursor would come to by `move`. Null: it is on the last one that way, or there is none. */
+  beyond(by: number): ThreadId | null {
+    const id = this.rows()[this.at(by)] ?? null;
+    return id === this.view.cursor ? null : id;
+  }
+
+  /** The user may only be passing by the email being read: Gmail is not to be asked for it yet. */
+  get passing(): boolean {
+    return this.by !== null;
+  }
+
+  /** The user stays with the email being read: Gmail is asked for it now. */
+  rest(): void {
+    if (this.passing) this.change(() => (this.by = null));
   }
 
   /** The cursor on a row (a click). While an email is open, that row's opens, and the ticks go as they do in `open`. */
@@ -235,6 +276,7 @@ export class Core {
       this.view.zone = 'list';
       this.view.cursor = id;
       if (this.view.open === null) return;
+      this.by = null;
       this.view.open = id;
       this.view.picked = [];
     });
@@ -256,6 +298,14 @@ export class Core {
     this.change(() => (this.view.picked = []));
   }
 
+  /** These rows are ticked, and no others: what the box over the list does, and its menu. */
+  pickOnly(ids: readonly ThreadId[]): void {
+    this.change(() => {
+      const here = new Set(this.rows());
+      Object.assign(this.view, { picked: ids.filter((id) => here.has(id)), zone: 'list' });
+    });
+  }
+
   /**
    * Read a row's email: the cursor's when none is named. The ticks go, as
    * they do in Gmail when a click on a row opens its email (live
@@ -271,6 +321,7 @@ export class Core {
       this.view.open = id;
       this.view.guest = null;
       this.view.picked = [];
+      this.by = null;
     });
   }
 
@@ -303,14 +354,18 @@ export class Core {
    * stands on. The reading and the cursor go as they do for `act`. The
    * ticks of these conversations are used up; a row ticked beside them
    * keeps its tick, the change was not about it. `whole`: see `clear`.
+   * `make`: what joins the commands for it.
    */
-  actOn(ids: readonly ThreadId[], op: Op, then: Then = 'next', whole = false): Command | null {
+  actOn(ids: readonly ThreadId[], op: Op, then: Then = 'next', whole = false, make = (): Command | null => this.commands.add(op, ids)): Command | null {
     return this.change(() => {
       const v = this.view;
-      const c = this.commands.add(op, ids);
+      const c = make();
       if (!c) return c;
       this.trail.does(c.id, whole);
-      v.picked = v.picked.filter((id) => !ids.includes(id));
+      // (What the user did with Gmail itself was about that mail, and not about their ticks here.)
+      if (c.hand === undefined) {
+        v.picked = v.picked.filter((id) => !ids.includes(id));
+      }
       if (v.open === null || !c.ids.includes(v.open)) return c;
       // Marked unread, the email being read closes, as it does in Gmail: left up, it would be read again at once.
       if (op.type === 'read' && !op.on) v.open = null;
@@ -318,6 +373,19 @@ export class Core {
       else if (then === 'list' && ((v.key === HOME && op.type === 'archive') || !this.rows().includes(v.open))) v.open = null;
       return c;
     });
+  }
+
+  /** Before z takes anything back: what the user has only just done with Gmail itself is told. Set by the runner. */
+  beforeUndo: () => void = () => {};
+
+  /** What becomes of the reading when the user takes the email out of the list with one of Gmail's own buttons: as with our own keys. Set by the screen. */
+  goes: () => Then = () => 'next';
+
+  /** The user changed mail with Gmail itself (byHand.ts): our screen follows as it does for our own keys. */
+  theirs(t: Theirs): void {
+    const c = (): Command => adopt(this.commands, this.mail, t);
+    if (t.takes === undefined) this.actOn(t.ids, t.op, this.goes(), false, c);
+    else this.undo(c);
   }
 
   /**
@@ -349,11 +417,13 @@ export class Core {
   /**
    * z. A row that comes back gets the cursor, unless an email is being read.
    * Where the change had emptied the bundle on screen, the screen goes back
-   * to that bundle (see `goBack`).
+   * to that bundle (see `goBack`). `take`: what joins the commands for it,
+   * where it is no z.
    */
-  undo(): Command | null {
+  undo(take?: () => Command | null): Command | null {
+    if (!take) this.beforeUndo();
     return this.change(() => {
-      const c = this.commands.undo();
+      const c = take ? take() : this.commands.undo();
       if (c && this.goBack(c)) return c;
       const back = c?.ids.find((id) => this.rows().includes(id));
       if (back !== undefined && this.view.open === null) this.view.cursor = back;

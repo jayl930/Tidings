@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mail, started, world, type Call, type World } from '../sim/world';
+import { LOOKS } from './runner';
 import { byId, HOME, INBOX, labelView, type Op } from './types';
 
 const ARCHIVE: Op = { type: 'archive' };
@@ -725,6 +726,25 @@ describe('reading', () => {
         expect(asked(w, from).filter((x) => x !== 'open' && x !== 'close'), `seed ${seed}`).toEqual(['mark as read']);
       }
     });
+
+    it('a change to other mail that waits for an email Gmail cannot leave yet is as new each time: it is told once that email is left', () => {
+      const w = reads(1);
+      const c = w.core.actOn(['t4'], STAR)!;
+      // What the user writes under the email is not saved: it stays up, whatever Gmail is to leave it for.
+      w.gmail.act = (cmd) => {
+        w.gmail.emit({ type: 'entered', id: 't1' });
+        w.gmail.emit({ type: 'refused', cmd, held: true });
+      };
+      for (let n = 1; n <= 5; n++) {
+        w.core.close();
+        w.sched.drain();
+        expect([w.core.view.open, asked(w, w.from), c.state, c.tries], `time ${n}`).toEqual(['t1', Array(n).fill('star'), 'queued', 0]);
+      }
+      delete (w.gmail as Partial<typeof w.gmail>).act;
+      w.core.close();
+      w.sched.drain();
+      expect([c.state, did(w).map((d) => d.ids), w.core.failures()]).toEqual(['done', [['t4']], []]);
+    });
   });
 
   it('no list is loaded under the email being read', () => {
@@ -1208,6 +1228,28 @@ describe('opened behind our list', () => {
       w.sched.drain();
       const looks = made(w, 'read').filter((c) => c.list === byId(['t1'])).length;
       if (w.gmail.did.length) expect(w.core.failures(), `seed ${seed}, ${looks} looks`).toEqual([]);
+    }
+  });
+
+  it('nor are two that do not come up in a row the end of it: a change that was made is not said to have failed', () => {
+    for (const [last, comesUp] of [[3, true], [LOOKS, false]] as const) {
+      const w = started(five(), { habits: { noNotice: 1 } });
+      const looks = () => made(w, 'read').filter((c) => c.list === byId(['t3'])).length;
+      // It is not in the inbox: only a look at the mail itself shows its labels.
+      w.core.actOn(['t3'], ARCHIVE);
+      w.sched.drain();
+      const c = w.core.actOn(['t3'], { type: 'label', label: 'B', on: true })!;
+      until(w, () => c.told);
+      // (By itself the model of Gmail never misses one twice in a row.)
+      w.gmail.habits.refused = 1;
+      until(w, () => {
+        (w.gmail as unknown as { missed: null }).missed = null;
+        return looks() === last;
+      });
+      if (comesUp) w.gmail.habits.refused = 0;
+      expect([c.tries, c.state]).toEqual([1, 'checking']);
+      until(w, () => c.state !== 'checking');
+      expect([looks(), c.state === 'done'], String(comesUp)).toEqual([last, comesUp]);
     }
   });
 });

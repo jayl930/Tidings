@@ -1,7 +1,7 @@
 /** Where our presses land on Gmail's page, and that the browser's focus stays where it is meanwhile (press.ts). */
 import { Window } from 'happy-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { escape, isLent, pick, press, pressFor, tap } from './press';
+import { escape, focusOn, isLent, keepFocus, pick, press, pressFor, tap } from './press';
 
 let doc: Document;
 /** What the page hears of the mouse, in order. */
@@ -124,6 +124,15 @@ describe("the browser's focus", () => {
     takes('button', 'other');
     pressFor(el('button'));
     expect([doc.activeElement?.id, heard.map((h) => h.type)]).toEqual(['other', ['mousedown', 'mouseup', 'click']]);
+  });
+
+  it('is not left with what it was lent to where the box it came from takes none any more: a menu of Gmail\'s that closed meanwhile', () => {
+    el('own').focus();
+    const back = keepFocus(doc);
+    focusOn(el('filter'));
+    el('own').focus = () => {};
+    back();
+    expect(doc.activeElement).toBe(doc.body);
   });
 
   it('a box hears Escape only while it can have the focus, and that is said', () => {

@@ -1,0 +1,593 @@
+/**
+ * The user works Gmail's own buttons, menus and keys next to ours: what our
+ * list shows then, and what z takes back. The page is lib/fakepage's, with
+ * the core and its runner, and no screen.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { INBOX, labelView, type Facts, type Op, type ThreadId } from '../core/types';
+import { menuItem, readersButton } from '../fakepage/hands';
+import type { TestPage } from '../fakepage/testPage';
+import { pageStarted, type PageWorld, type PageWorldOptions } from '../fakepage/world';
+import { mail } from '../sim/world';
+
+const ARCHIVE: Op = { type: 'archive' };
+const SEEDS = Array.from({ length: 12 }, (_, i) => i + 1);
+const t = (n: number): ThreadId => 'thread-f:' + n;
+const nums = (ids: readonly ThreadId[]): string => ids.map((id) => id.replace('thread-f:', '')).join(' ');
+const five = (): Facts[] => [5, 4, 3, 2, 1].map((n) => mail(t(n), ['A'], { unread: false }));
+
+/** The user presses this with the mouse: down, up, and the click that follows. */
+function byMouse(page: TestPage, el: Element | null | undefined): void {
+  if (!el) throw new Error('there is nothing to press');
+  const view = page.doc.defaultView as unknown as { MouseEvent: typeof MouseEvent };
+  page.byUser(() => {
+    for (const type of ['mousedown', 'mouseup', 'click']) if (el.isConnected) el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true }));
+  });
+}
+/** The user types this, where the focus is. */
+function byKey(page: TestPage, key: string): void {
+  const view = page.doc.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent };
+  const down = key === '!' ? 49 : key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 }[key]!;
+  page.byUser(() => {
+    for (const type of key.length === 1 ? ['keydown', 'keypress', 'keyup'] : ['keydown', 'keyup']) {
+      const n = type === 'keypress' ? key.charCodeAt(0) : down;
+      (page.doc.activeElement ?? page.doc.body).dispatchEvent(new view.KeyboardEvent(type, { key, keyCode: n, bubbles: true, cancelable: true, composed: true } as KeyboardEventInit));
+    }
+  });
+}
+
+let w: PageWorld;
+afterEach(() => w.dispose());
+
+function world(o: PageWorldOptions = {}, mails = five()): void {
+  w = pageStarted(mails, o);
+  w.gmail.keys = true;
+}
+/** Our list, and Gmail's inbox. */
+const ours = (): string => nums(w.core.rows(INBOX));
+const gmails = (): string => nums(w.gmail.query(INBOX).map((f) => f.id));
+const asked = (): string[] => w.calls.flatMap((c) => (c.type === 'act' ? [`act ${c.op.type} ${nums(c.ids)}`] : c.type === 'undo' ? [`undo ${c.of < 0 ? 'theirs' : 'ours'}`] : []));
+const failed = (): string => w.core.commands.failures.map((c) => nums(c.ids)).join();
+const until = (so: () => boolean, ms = 6000): void => {
+  for (let n = 0; !so(); n++) {
+    if (n > ms) throw new Error('that never came to be');
+    w.sched.advance(1);
+  }
+};
+const undoUp = (): HTMLElement | null => w.gmail.doc.querySelector<HTMLElement>('.b8.UC.bAp #link_undo');
+/** The user does this, and Gmail's notice for it comes, with its Undo: another one than was up before. */
+function noticed(does: () => void): void {
+  const was = undoUp();
+  does();
+  until(() => !!undoUp() && undoUp() !== was);
+  w.sched.advance(200);
+}
+/** The email comes up in Gmail's reader, and stays there for a while. */
+function read(n: number): void {
+  w.core.open(t(n));
+  until(() => w.gmail.opened === t(n));
+  w.sched.advance(4000);
+}
+const press = (act: string): void => byMouse(w.gmail, readersButton(w.gmail, act));
+/** An item of the menu that comes up. */
+function pick(words: string, how: 'mouse' | 'keys' = 'mouse'): void {
+  until(() => !!menuItem(w.gmail, words));
+  if (how === 'mouse') return byMouse(w.gmail, menuItem(w.gmail, words));
+  while (!menuItem(w.gmail, words)!.classList.contains('J-N-JT')) byKey(w.gmail, 'ArrowDown');
+  byKey(w.gmail, 'Enter');
+}
+
+const LONE: [string, () => void][] = [
+  ['Report spam', () => press('9')],
+  ['Report spam, with its key', () => byKey(w.gmail, '!')],
+  ['Mute, under More', () => (press('More'), pick('Mute'))],
+  ['Mute, with its key', () => byKey(w.gmail, 'm')],
+  ['Snooze', () => (press('290'), pick('Tomorrow'))],
+  ['Snooze, with keys alone', () => (byKey(w.gmail, 'b'), pick('Tomorrow', 'keys'))],
+  ['Move to', () => (press('Move to'), pick('A'))],
+  ['Move to, with its key', () => (byKey(w.gmail, 'v'), pick('Spam'))],
+];
+
+describe("a button of the reader's that is one of our keys too", () => {
+  it.each([
+    ['Archive', '7'],
+    ['Delete', '10'],
+  ])('%s: our list and the counts follow at the press, the next email is up, and z has Gmail take it back', (_name, act) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      read(4);
+      press(act);
+      w.sched.advance(1);
+      expect(ours(), `seed ${seed}`).toBe('5 3 2 1');
+      expect(w.core.rows(labelView('A'))).toHaveLength(4);
+      until(() => w.gmail.opened === t(3));
+      until(() => !!undoUp());
+      expect(asked()).toEqual([]);
+      w.core.undo();
+      expect(ours()).toBe('5 4 3 2 1');
+      w.sched.advance(8000);
+      expect([gmails(), ours(), failed()], `seed ${seed}`).toEqual(['5 4 3 2 1', '5 4 3 2 1', '']);
+      expect(asked()).toEqual(['undo theirs']);
+      w.dispose();
+    }
+  });
+
+  it('Mark as unread: the email closes, as with our own key, and is unread in our list', () => {
+    world();
+    read(4);
+    press('2');
+    w.sched.advance(1);
+    expect([w.core.facts(t(4))!.unread, w.core.view.open]).toEqual([true, null]);
+    w.sched.advance(8000);
+    expect([w.gmail.onShow, w.gmail.box.get(t(4))!.unread, w.core.facts(t(4))!.unread]).toEqual(['home', true, true]);
+    w.core.undo();
+    w.sched.advance(8000);
+    expect([w.gmail.box.get(t(4))!.unread, w.core.facts(t(4))!.unread]).toEqual([false, false]);
+  });
+
+  it('not taken by Gmail, it is off our list again, and nothing of ours does it over', () => {
+    world();
+    read(4);
+    w.gmail.quirks = { ...w.gmail.quirks, dropped: 1 };
+    w.core.goes = () => 'list';
+    press('7');
+    w.sched.advance(1);
+    expect(ours()).toBe('5 3 2 1');
+    w.gmail.quirks = { ...w.gmail.quirks, dropped: 0 };
+    w.sched.advance(20000);
+    expect([ours(), gmails(), failed()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', '']);
+    expect(asked()).toEqual([]);
+  });
+
+  it.each([
+    ['Archive', '7'],
+    ['Report spam', '9'],
+  ])('%s, pressed twice: it is one change, for our list and for z', (_name, act) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.core.actOn([t(1)], ARCHIVE);
+      w.sched.advance(3000);
+      read(4);
+      press(act);
+      w.sched.advance(60);
+      press(act);
+      w.sched.advance(3000);
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([ours(), gmails(), failed()], `seed ${seed}`).toEqual(['5 4 3 2', '5 4 3 2', '']);
+      w.dispose();
+    }
+  });
+
+  it('Archive over an email that is up for a label of ours: that Gmail leaves it says nothing of the label', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.gmail.labels = ['B'];
+      w.core.actOn([t(4)], ARCHIVE);
+      w.sched.advance(3000);
+      w.said.length = 0;
+      // (Gmail does not take the press of the label's menu, and does take the user's.)
+      const { quirks } = w.gmail;
+      w.gmail.quirks = { ...quirks, dropped: 1 };
+      w.core.actOn([t(4)], { type: 'label', label: 'B', on: true });
+      until(() => w.said.some((ev) => ev.type === 'told'));
+      w.gmail.quirks = quirks;
+      // (Its toolbar is there: press() finds the button.)
+      press('7');
+      w.sched.advance(20_000);
+      expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([['A', 'B'], ['A', 'B'], '']);
+      w.dispose();
+    }
+  });
+
+  it('is held by the mouse and let go of beside it: nothing is made of that', () => {
+    world();
+    read(4);
+    const view = w.gmail.doc.defaultView as unknown as { MouseEvent: typeof MouseEvent };
+    readersButton(w.gmail, '7')!.dispatchEvent(new view.MouseEvent('mousedown', { bubbles: true }));
+    readersButton(w.gmail, '10')!.dispatchEvent(new view.MouseEvent('mouseup', { bubbles: true }));
+    w.sched.advance(6000);
+    expect([ours(), w.gmail.opened]).toEqual(['5 4 3 2 1', t(4)]);
+  });
+});
+
+describe('what no key of ours does', () => {
+  it.each(LONE)("%s: the email leaves our list as Gmail leaves it, the next one is up, and z is Gmail's own Undo", (_name, does) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.core.actOn([t(1)], ARCHIVE);
+      w.sched.advance(3000);
+      read(4);
+      w.calls.length = 0;
+      const was = undoUp();
+      does();
+      until(() => ours() === '5 3 2', 2000);
+      until(() => w.gmail.opened === t(3));
+      until(() => !!undoUp() && undoUp() !== was);
+      w.core.undo();
+      expect(ours()).toBe('5 4 3 2');
+      w.sched.advance(8000);
+      expect([gmails(), ours(), failed(), w.gmail.outOfSight.join()], `seed ${seed}`).toEqual(['5 4 3 2', '5 4 3 2', '', '']);
+      expect(asked()).toEqual(['undo theirs']);
+      w.dispose();
+    }
+  });
+
+  it.each([
+    ['Mute, with its key', () => byKey(w.gmail, 'm')],
+    ['Snooze', () => (press('290'), pick('Tomorrow'))],
+    ['the x of a label', () => byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'))],
+  ] as [string, () => void][])('%s, and z before anything has shown of it: z is about that, and not about the change before it', (_name, does) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.core.actOn([t(1)], ARCHIVE);
+      w.sched.advance(3000);
+      read(4);
+      w.calls.length = 0;
+      does();
+      w.core.undo();
+      w.sched.advance(12000);
+      expect([gmails(), w.gmail.box.get(t(4))!.labels.join(), failed()], `seed ${seed}`).toEqual(['5 4 3 2', 'A', '']);
+      expect(asked()).toEqual(['undo theirs']);
+      w.core.close();
+      w.sched.advance(5000);
+      expect([ours(), w.core.facts(t(4))!.labels.join()], `seed ${seed}`).toEqual(['5 4 3 2', 'A']);
+      w.dispose();
+    }
+  });
+
+  it('a key of Gmail that did nothing, and z right behind it: nothing older is taken back, and it is said', () => {
+    world();
+    w.core.actOn([t(1)], ARCHIVE);
+    w.sched.advance(3000);
+    w.gmail.keys = false;
+    read(4);
+    byKey(w.gmail, 'm');
+    w.core.undo();
+    w.sched.advance(8000);
+    expect([ours(), gmails(), w.core.commands.failures.length]).toEqual(['5 4 3 2', '5 4 3 2', 1]);
+    w.core.undo();
+    expect(ours()).toBe('5 4 3 2 1');
+    // (It goes by its id, and nothing is loaded under the email that is being read.)
+    w.core.close();
+    w.sched.advance(8000);
+    expect([ours(), gmails()]).toEqual(['5 4 3 2 1', '5 4 3 2 1']);
+  });
+
+  it('Move to, to another tab of the inbox: the mail stays in our list, and z takes that back', () => {
+    world();
+    read(4);
+    noticed(() => (press('Move to'), pick('Promotions')));
+    expect([ours(), gmails(), w.core.view.open]).toEqual(['5 4 3 2 1', '5 4 3 2 1', t(4)]);
+    w.calls.length = 0;
+    w.core.undo();
+    w.sched.advance(6000);
+    expect([ours(), asked(), failed()]).toEqual(['5 4 3 2 1', ['undo theirs'], '']);
+  });
+
+  it('a key of Gmail does nothing where its keys are turned off, and neither does it here', () => {
+    world();
+    w.gmail.keys = false;
+    read(4);
+    for (const key of ['!', 'm', 'b']) byKey(w.gmail, key);
+    w.sched.advance(6000);
+    expect([ours(), w.gmail.opened, w.core.undo()]).toEqual(['5 4 3 2 1', t(4), null]);
+  });
+
+  it('a key of Gmail that did nothing, and then a change of ours: z is about ours', () => {
+    world();
+    w.gmail.keys = false;
+    read(4);
+    byKey(w.gmail, 'm');
+    w.core.act(ARCHIVE, 'list');
+    w.sched.advance(6000);
+    expect(gmails()).toBe('5 3 2 1');
+    w.core.undo();
+    w.sched.advance(8000);
+    expect([ours(), gmails(), failed(), w.core.undo()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', '', null]);
+  });
+
+  it('a menu that is closed with nothing picked changes nothing, also when the email is left soon after', () => {
+    world();
+    read(4);
+    byKey(w.gmail, 'b');
+    until(() => !!menuItem(w.gmail, 'Tomorrow'));
+    byKey(w.gmail, 'Escape');
+    press('19');
+    w.sched.advance(6000);
+    expect([ours(), gmails(), w.core.view.open, w.core.undo()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', null, null]);
+  });
+
+  it('a key of Gmail that did nothing, and then its Back button: the user left the email, and it stays in the list', () => {
+    world();
+    w.gmail.keys = false;
+    read(4);
+    byKey(w.gmail, 'm');
+    press('19');
+    w.sched.advance(6000);
+    expect([ours(), w.core.view.open]).toEqual(['5 4 3 2 1', null]);
+  });
+});
+
+describe('at the email itself', () => {
+  it.each<[string, () => void]>([
+    ["Gmail's Back button", () => press('19')],
+    ['g i, as the screen says it and as Gmail does it', () => (w.engine.goHome(true), w.gmail.visit('inbox'))],
+    ["the browser's Back, a second later", () => (w.sched.advance(1200), w.gmail.back())],
+  ])('an archive of ours that Gmail did not take, and then %s: that the email is left is no proof of it, and Gmail is told again', (_name, leave) => {
+    for (const seed of SEEDS) {
+      // (No row of the first page is to tell.)
+      world({ seed, page: 2 });
+      read(1);
+      w.gmail.quirks = { ...w.gmail.quirks, dropped: 1 };
+      const c = w.core.actOn([t(1)], { type: 'archive' })!;
+      until(() => c.told);
+      w.gmail.quirks = { ...w.gmail.quirks, dropped: 0 };
+      leave();
+      // The next one is read for a while. Gmail is told of nothing else meanwhile.
+      w.sched.advance(6000);
+      w.core.close();
+      w.sched.advance(20_000);
+      expect([c.state, gmails(), ours(), failed()], `seed ${seed}`).toEqual(['done', '5 4 3 2', '5 4 3 2', '']);
+      w.dispose();
+    }
+  });
+
+  it('the x of a label takes it off in our list and its bundle while the email stays up, and z puts it back', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      read(4);
+      byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+      until(() => w.core.rows(labelView('A')).length === 4, 1000);
+      expect([w.gmail.opened, w.core.view.open]).toEqual([t(4), t(4)]);
+      until(() => !!undoUp());
+      w.sched.advance(200);
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([['A'], ['A'], '']);
+      expect(asked()).toEqual(['undo theirs']);
+      w.dispose();
+    }
+  });
+
+  it("a change of ours right behind the x of a label: Gmail is told once the x has its answer, and each z is about its own", () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      read(4);
+      byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+      w.sched.advance(seed * 10);
+      w.core.act(ARCHIVE, 'list');
+      w.sched.advance(6000);
+      const mail4 = () => [w.gmail.box.get(t(4))!.inbox, w.gmail.box.get(t(4))!.labels.join()];
+      expect(mail4(), `seed ${seed}`).toEqual([false, '']);
+      w.core.undo();
+      w.sched.advance(8000);
+      expect(mail4(), `seed ${seed}`).toEqual([true, '']);
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([...mail4(), failed()], `seed ${seed}`).toEqual([true, 'A', '']);
+      w.dispose();
+    }
+  });
+
+  it('a click on the star there is a star in our list at once, and z takes it off', () => {
+    world();
+    read(4);
+    byMouse(w.gmail, w.gmail.doc.querySelector('.adn [data-star]'));
+    w.sched.advance(1);
+    expect(w.core.facts(t(4))!.starred).toBe(true);
+    w.sched.advance(500);
+    w.core.undo();
+    w.sched.advance(8000);
+    expect([w.gmail.box.get(t(4))!.starred, w.core.facts(t(4))!.starred]).toEqual([false, false]);
+    // (Gmail has no Undo for a star: it is asked for, as for one of ours, and there is none.)
+    expect(asked()).toEqual(['undo theirs', 'act star 4']);
+  });
+});
+
+describe("z, where Gmail's Undo is not there for the change", () => {
+  it('its notice is over: nothing is changed, it is said, and the next z takes back the one before', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.core.actOn([t(1)], ARCHIVE);
+      w.sched.advance(3000);
+      w.core.goes = () => 'list';
+      read(4);
+      noticed(() => press('9'));
+      until(() => !undoUp(), 12000);
+      w.sched.advance(200);
+      w.calls.length = 0;
+      expect(w.core.undo()).not.toBeNull();
+      expect([ours(), failed(), asked()], `seed ${seed}`).toEqual(['5 3 2', '4', []]);
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([ours(), gmails()], `seed ${seed}`).toEqual(['5 3 2 1', '5 3 2 1']);
+      w.dispose();
+    }
+  });
+
+  it("our list is not loaded afresh while Gmail's Undo for it is on offer, for that would take the Undo away", () => {
+    world();
+    w.core.goes = () => 'list';
+    read(4);
+    press('9');
+    until(() => !!undoUp());
+    const { presses } = w.gmail;
+    while (undoUp()) {
+      expect(w.gmail.presses).toBe(presses);
+      w.sched.advance(10);
+    }
+    w.sched.advance(3000);
+    expect(w.gmail.presses).toBeGreaterThan(presses);
+  });
+
+  it('ours, theirs, ours, and z z z: each takes back its own, and nothing else is changed', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      const start = gmails();
+      w.core.actOn([t(1)], ARCHIVE);
+      read(4);
+      press('7');
+      w.sched.advance(6000);
+      w.core.close();
+      w.sched.advance(3000);
+      w.core.actOn([t(2)], ARCHIVE);
+      w.sched.advance(3000);
+      expect(gmails(), `seed ${seed}`).toBe('5 3');
+      for (const back of ['5 3 2', '5 4 3 2', start]) {
+        w.core.undo();
+        expect(ours()).toBe(back);
+        w.sched.advance(12000);
+        expect([gmails(), ours(), failed()], `seed ${seed}`).toEqual([back, back, '']);
+      }
+      w.dispose();
+    }
+  });
+
+  it("made while the notice of ours is still on its way, neither's Undo is pressed for the other", () => {
+    let near = 0;
+    for (const seed of [...SEEDS, ...SEEDS.map((s) => s + 100)]) {
+      world({ seed });
+      w.gmail.labels = ['B'];
+      w.core.goes = () => 'list';
+      read(4);
+      w.core.act({ type: 'label', label: 'B', on: true });
+      until(() => w.said.some((ev) => ev.type === 'told'));
+      if (!undoUp()) near++;
+      press('9');
+      w.sched.advance(6000);
+      w.core.undo();
+      w.sched.advance(12000);
+      // Taken back, or said to be left as it is: never the label's in its place.
+      expect(w.gmail.box.get(t(4))!.labels, `seed ${seed}`).toEqual(['A', 'B']);
+      expect([gmails(), failed()], `seed ${seed}`).toEqual(failed() ? ['5 3 2 1', '4'] : ['5 4 3 2 1', '']);
+      expect(ours()).toBe(gmails());
+      w.dispose();
+    }
+    expect(near).toBeGreaterThan(5);
+  });
+});
+
+describe("the user takes it back with Gmail's own Undo", () => {
+  const click = (): void => byMouse(w.gmail, undoUp());
+  const key = (): void => byKey(w.gmail, 'z');
+  it('of two changes within a moment only one gets its notice, and nobody can say which: our list shows what Gmail does, and claims nothing', () => {
+    for (const seed of [...SEEDS, ...SEEDS.map((s) => s + 100)]) {
+      world({ seed });
+      w.gmail.labels = ['B'];
+      w.core.goes = () => 'list';
+      read(4);
+      w.core.act({ type: 'label', label: 'B', on: true });
+      until(() => w.said.some((ev) => ev.type === 'told'));
+      press('9');
+      w.sched.advance(2500);
+      click();
+      w.sched.advance(1);
+      expect(w.core.facts(t(4))!.labels, `seed ${seed}`).toEqual(['A', 'B']);
+      w.sched.advance(12000);
+      expect([ours(), gmails(), w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual(['5 4 3 2 1', '5 4 3 2 1', ['A', 'B'], '']);
+      w.dispose();
+    }
+  });
+  it.each([
+    ['a change of ours, with a click on it', () => void w.core.act(ARCHIVE, 'list'), click],
+    ['one of their own, with a click on it', () => press('9'), click],
+    ["one of their own, with Gmail's key", () => press('9'), key],
+  ] as [string, () => void, () => void][])('%s: it is back in our list at once, and z is about the change before it', (_name, does, back) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.core.goes = () => 'list';
+      w.core.actOn([t(1)], ARCHIVE);
+      w.sched.advance(3000);
+      read(4);
+      noticed(does);
+      expect(ours()).toBe('5 3 2');
+      back();
+      // (A key does nothing where Gmail's are turned off: its notice says that it did.)
+      w.sched.advance(back === key ? 500 : 1);
+      expect(ours(), `seed ${seed}`).toBe('5 4 3 2');
+      w.sched.advance(12000);
+      expect([ours(), gmails(), failed()]).toEqual(['5 4 3 2', '5 4 3 2', '']);
+      w.core.undo();
+      w.sched.advance(12000);
+      expect([ours(), gmails(), failed()], `seed ${seed}`).toEqual(['5 4 3 2 1', '5 4 3 2 1', '']);
+      w.dispose();
+    }
+  });
+  it('that still stands in the notice of the change before, as the next one has just been told: that one is back at once, and z is about the next', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      noticed(() => void w.core.actOn([t(4)], ARCHIVE));
+      const link = undoUp();
+      w.core.actOn([t(2)], ARCHIVE);
+      until(() => w.said.filter((ev) => ev.type === 'told').length === 2);
+      expect(undoUp(), `seed ${seed}`).toBe(link);
+      click();
+      w.sched.advance(1);
+      expect(ours(), `seed ${seed}`).toBe('5 4 3 1');
+      w.sched.advance(12000);
+      expect([ours(), gmails(), failed()], `seed ${seed}`).toEqual(['5 4 3 1', '5 4 3 1', '']);
+      w.core.undo();
+      w.sched.advance(12000);
+      expect([ours(), gmails(), failed()], `seed ${seed}`).toEqual(['5 4 3 2 1', '5 4 3 2 1', '']);
+      w.dispose();
+    }
+  });
+});
+
+describe('something with an Undo of which nobody here heard (a message was sent)', () => {
+  it("is the newest change: z is Gmail's Undo for it, and the next z is ours", () => {
+    world();
+    w.core.actOn([t(1)], ARCHIVE);
+    w.sched.advance(3000);
+    const page = w.gmail as unknown as { note(words: string, undo: { op: Op; ids: ThreadId[]; ticked: boolean }): void };
+    page.note('Message sent.', { op: ARCHIVE, ids: [], ticked: false });
+    w.sched.advance(100);
+    w.calls.length = 0;
+    w.core.undo();
+    w.sched.advance(3000);
+    expect([asked(), ours(), failed()]).toEqual([['undo theirs'], '5 4 3 2', '']);
+    w.core.undo();
+    w.sched.advance(8000);
+    expect([ours(), gmails()]).toEqual(['5 4 3 2 1', '5 4 3 2 1']);
+  });
+});
+
+describe('a notice that comes late', () => {
+  it('for a change of ours, when nobody waits for it any more: it is not taken for something the user did', () => {
+    world();
+    w.gmail.quirks = { ...w.gmail.quirks, noNotice: 1 };
+    w.core.actOn([t(1)], ARCHIVE);
+    w.sched.advance(4500);
+    const page = w.gmail as unknown as { note(words: string, undo: { op: Op; ids: ThreadId[]; ticked: boolean }): void };
+    page.note('Conversation archived.', { op: ARCHIVE, ids: [t(1)], ticked: false });
+    w.sched.advance(100);
+    w.calls.length = 0;
+    w.core.undo();
+    expect(ours()).toBe('5 4 3 2 1');
+    w.sched.advance(12000);
+    expect([ours(), gmails(), failed()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', '']);
+    expect(asked()).not.toContain('undo theirs');
+  });
+});
+
+describe("in a view of Gmail's own, beside our panel", () => {
+  it("a row's own button there: the mail is out of our inbox and its bundle at once, and z brings it back", () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.gmail.visit('label/A');
+      w.sched.advance(2000);
+      const rows = [...w.gmail.doc.querySelectorAll('[role="main"] tr.zA')];
+      const row = rows.find((tr) => tr.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') === '#' + t(4))!;
+      byMouse(w.gmail, row.querySelector('li.brq'));
+      w.sched.advance(1);
+      expect([ours(), w.core.rows(labelView('A')).length], `seed ${seed}`).toEqual(['5 3 2 1', 4]);
+      until(() => !!undoUp());
+      w.sched.advance(200);
+      w.core.undo();
+      w.sched.advance(12000);
+      expect([ours(), gmails(), failed()], `seed ${seed}`).toEqual(['5 4 3 2 1', '5 4 3 2 1', '']);
+      w.dispose();
+    }
+  });
+});

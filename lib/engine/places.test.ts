@@ -3,7 +3,7 @@
  * numbers of the structure in use (lib/home/view.ts), written out by hand.
  */
 import { describe, expect, it } from 'vitest';
-import { rowTops, sameCards, spotsOf, type Card } from './places';
+import { longIs, rowTops, sameCards, spotsOf, type Card } from './places';
 
 const card = (id: string, rows: number): Card => ({ id, name: id.toUpperCase(), rows });
 
@@ -18,6 +18,12 @@ describe('where the rows of our list stand', () => {
     expect(rowTops([card('a', 2), card('b', 1), card('c', 2)], 5, 40)).toEqual([44, 84, 192, 300, 340]);
     // Narrow rows are twice as high, the rest is as it was.
     expect(rowTops([card('a', 2), card('b', 1), card('c', 2)], 5, 80)).toEqual([44, 124, 272, 420, 500]);
+  });
+
+  it('ends with its last row, and with cards 24px under it', () => {
+    expect([longIs(null, 4, 40), longIs(null, 0, 40)]).toEqual([160, 0]);
+    // The last of the rows above stands at 340.
+    expect(longIs([card('a', 2), card('b', 1), card('c', 2)], 5, 40)).toBe(340 + 40 + 24);
   });
 });
 

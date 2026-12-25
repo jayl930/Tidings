@@ -56,6 +56,8 @@ export interface Turn extends Loop {
 /** What the core was last told that Gmail's reader shows, for the parts that make Gmail leave it. */
 export interface Reader {
   shown(): ThreadId | null;
+  /** Since when the email it has on show is up, as far as that was seen. */
+  upSince(): number;
   /** The reader shows this email now, or none: said as it is, not as the user's doing. */
   moved(id: ThreadId | null): void;
 }

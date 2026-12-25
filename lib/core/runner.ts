@@ -41,6 +41,12 @@
  * Gmail's is known to do it with the email staying up: one on the row
  * behind the reader does nothing, live 2026-12-24.)
  *
+ * An email the user may only be passing by (a key held down, Core.move) is
+ * not asked for before they rest on it: Gmail marks as read whatever comes
+ * up in its reader. What it shows stays there meanwhile, and nothing is
+ * loaded in its place. A change to the very email the cursor is on goes all
+ * the same.
+ *
  * An email the user opened by one of Gmail's own ways ('entered') counts as
  * one that is being read, whether or not it is in the inbox: nothing goes
  * that would take it off the screen, and it is never asked for again once
@@ -50,6 +56,9 @@ import type { Core } from './core';
 import { isSearch } from './home';
 import type { Port, PortEvent } from './port';
 import { byId, INBOX, type Command, type ListKey, type ThreadId } from './types';
+
+/** How often a conversation is looked at that does not come up, before that is left at that. A change Gmail was told of and never answered is given up then, and the user told so: that has to be right. */
+export const LOOKS = 4;
 
 export class Runner {
   /** A request is with Gmail. */
@@ -72,9 +81,9 @@ export class Runner {
   private look: ThreadId[] = [];
   /** The one being looked at. */
   private looking: ThreadId | null = null;
-  /** Those looked at since the inbox was last read, and those of them that did not come up at first. */
+  /** Those looked at since the inbox was last read, and how often the others did not come up. */
   private looked = new Set<ThreadId>();
-  private missed = new Set<ThreadId>();
+  private missed = new Map<ThreadId, number>();
   /** Commands Gmail's own Undo was refused for: they go by id. */
   private byId = new Set<number>();
   /** Commands Gmail's reader was tried for and could not do: they wait for the row in the list. */
@@ -93,6 +102,7 @@ export class Runner {
     private port: Port,
   ) {
     core.watch(() => this.pump());
+    core.beforeUndo = () => port.beforeUndo?.();
   }
 
   /** Read the whole inbox again (at the start, on Refresh, when Gmail's unread count moved, back on the tab). */
@@ -237,6 +247,7 @@ export class Runner {
       return failed ? this.core.close() : this.core.update(() => {});
     }
     if (ev.type === 'peeked') return this.core.update(() => cs.peeked(ev.id));
+    if (ev.type === 'theirs') return this.core.theirs(ev);
     const c = cs.get(ev.cmd);
     if (!c) return;
     switch (ev.type) {
@@ -250,10 +261,13 @@ export class Runner {
         if (c.state !== 'running') return;
         this.busy = false;
         if (this.viaUndo) {
-          // Gmail's Undo is not surely for that command any more: the opposite change goes by id.
+          // Gmail's Undo is not surely for that command any more: the opposite change goes by id. (Where there is no
+          // opposite, `tell` gives it up.)
           this.byId.add(c.id);
           return this.core.update(() => cs.unstart(c));
         }
+        // The email that is up could not be left for it: it waits for that as it did before, however often this happens.
+        if (ev.held) return this.core.update(() => cs.unstart(c));
         if (ev.row && !this.inRow.has(c.id)) {
           // Nothing is wrong with the mail: it is not read again for this, and the row in the list is tried next.
           this.inRow.add(c.id);
@@ -262,10 +276,15 @@ export class Runner {
         return this.core.update(() => {
           if (!cs.refused(c)) this.verify = true;
         });
+      case 'lapsed':
+        c.lapsed = true;
+        return;
       case 'slow':
         this.slow.add(c.id);
         return this.pump();
       case 'acked':
+        // (Gmail may give its Undo for a change of the user's a second time, where they pressed twice.)
+        if (ev.undo) delete c.lapsed;
         return this.core.update(() => cs.acked(c));
       case 'silent':
         if (c.state !== 'sent') return;
@@ -275,11 +294,12 @@ export class Runner {
     }
   }
 
-  /** A look at one conversation is over. Where it did not come up it is looked at once more, and then left at that. */
+  /** A look at one conversation is over. Where it did not come up it is looked at again, a few times, and then left at that. */
   private sawOne(id: ThreadId, up: boolean): void {
-    if (up || this.missed.has(id)) this.looked.add(id);
+    const missed = (this.missed.get(id) ?? 0) + 1;
+    if (up || missed >= LOOKS) this.looked.add(id);
     else {
-      this.missed.add(id);
+      this.missed.set(id, missed);
       this.look.push(id);
     }
   }
@@ -312,13 +332,15 @@ export class Runner {
     const reading = up !== null && this.shows === up;
     const opening = up !== null && !reading;
     const near = (c: Command, ids: ThreadId[]) => this.near(c, ids, up !== null);
-    const next = commands.next((c, ids) => (this.keeps(c) ? null : near(c, ids) || this.gmailUndo(c, ids) ? ids : []));
+    const unkept = (now: (c: Command, ids: ThreadId[]) => ThreadId[]) => (c: Command, ids: ThreadId[]) => (this.keeps(c) ? null : now(c, ids));
+    const next = commands.next(unkept((c, ids) => (near(c, ids) || this.gmailUndo(c, ids) ? ids : [])));
     if (next) return this.tell(...next);
     // Something more could be told right where Gmail is, but for its word on the change before.
     if (!reading && commands.awaits(near, (c) => this.slow.has(c.id))) return;
-    const other = reading ? undefined : commands.next((c, ids) => this.part(c, ids, opening));
+    const other = reading ? undefined : commands.next(unkept((c, ids) => this.part(c, ids, opening)));
     if (other) return this.tell(...other);
     if (this.last) return this.shows === up ? undefined : this.open(up);
+    if (opening && this.core.passing) return;
     // Between two emails Gmail is free: a change that has to be told again after a look at the inbox gets that before the next one opens.
     if (!reading && this.verify) return this.read(INBOX);
     if (this.shows !== up) return this.open(up);
@@ -353,8 +375,10 @@ export class Runner {
 
   /** The email that is up was archived and goes on being read: Gmail is not told of that yet (the reason is told at the top of this file). */
   keeps(c: Command): boolean {
-    const { up } = this;
-    return c.op.type === 'archive' && c.state === 'queued' && up !== null && this.shows === up && c.ids.includes(up) && !this.unseen && !this.last;
+    const { up, shows } = this;
+    // (Also as long as the user may only be passing by the next one: it is still up then.)
+    const still = up !== null && shows !== null && (shows === up || this.core.passing);
+    return c.op.type === 'archive' && c.state === 'queued' && still && c.ids.includes(shows!) && !this.unseen && !this.last;
   }
 
   /** Those of `ids`, not at hand, that Gmail can be told about now in one go, though it has to leave what it shows for them. None: the command has to wait. (The order is told at the top of this file.) */
@@ -369,13 +393,14 @@ export class Runner {
 
   private tell(c: Command, ids: ThreadId[], later: ThreadId[]): void {
     const { commands, mail } = this.core;
-    if (!ids.length) return this.core.update(() => commands.skip(c));
+    if (commands.lone(c) && !this.gmailUndo(c, ids)) return this.core.update(() => commands.fail(c));
+    if (!ids.length && !commands.lone(c)) return this.core.update(() => commands.skip(c));
     this.busy = true;
     this.viaUndo = this.gmailUndo(c, ids);
     // What a look showed before this says nothing of it: where Gmail does not answer, these are looked at again.
     for (const id of ids) this.looked.delete(id);
     this.core.update(() => commands.start(c, ids, later));
-    if (this.viaUndo) this.port.undo(c.id, c.undoes!);
+    if (this.viaUndo) this.port.undo(c.id, commands.get(c.undoes!)!.hand ?? c.undoes!);
     else this.port.act(c.id, c.op, ids, mail.tick());
   }
 

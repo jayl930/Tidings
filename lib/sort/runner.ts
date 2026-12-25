@@ -4,16 +4,35 @@
  * filter opens edit, presses Continue, ticks "Also apply filter to N
  * matching conversations" and presses Update filter. Gmail then sorts the
  * old mail on its own servers. Afterwards the tab goes back where it was.
+ *
+ * Both structures use it: it touches nothing of either, and knows of the tab
+ * only its address (`Way`).
  */
 import { storage } from 'wxt/utils/storage';
-import { quiet } from '../persist';
 import { countFromLabel, filterId, jobKey, listKey, reqKey, STALE_MS, type FilterInfo, type SortJob, type SortReq } from './protocol';
 import * as F from './filtersDom';
 
 const TAB = Math.random().toString(36).slice(2);
 const lockKey = (a: string) => `local:sortLock:${a}` as const;
 
-export function installSortRunner(account: string): () => void {
+/** The way to Gmail's filters: gets the tab ready for them, and gives the way back to where it was. */
+export interface Way {
+  out(): Promise<() => void>;
+}
+/** By the address alone. (Opening the filters goes there by itself.) */
+const BY_ADDRESS: Way = {
+  out: async () => {
+    const back = location.hash;
+    return () => {
+      if (location.hash !== back) location.hash = back;
+    };
+  },
+};
+
+/** (The storage cannot be written to any more once the extension was reloaded under this tab: nobody has to hear of it.) */
+const quiet = (p: Promise<unknown>): void => void p.catch(() => {});
+
+export function installSortRunner(account: string, way: Way = BY_ADDRESS): () => void {
   const started = Date.now();
   let busy = false;
   let stop = false;
@@ -41,14 +60,15 @@ export function installSortRunner(account: string): () => void {
     if (busy) return;
     if (!(await claim())) return;
     busy = true;
-    const back = location.hash;
+    let back: () => void = () => {};
     try {
+      back = await way.out();
       if (r.kind === 'list') await list();
       else await run(r.ids);
     } catch (e) {
       console.error('[gmail-bundles] sort', e);
     } finally {
-      if (location.hash !== back) location.hash = back;
+      back();
       busy = false;
       release();
     }

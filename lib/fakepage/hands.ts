@@ -1,0 +1,176 @@
+/**
+ * What Gmail's own buttons, menus and keys do that no command of ours stands
+ * for, on the page made for tests (page.ts has the rest of that page):
+ * Report spam, Snooze, Mute under "More", and Move to. Each takes the mail
+ * out of the inbox, with Gmail's notice and its Undo, and Gmail leaves the
+ * email it was done to by itself.
+ *
+ * Seen on real Gmail for the structure in use (lib/keys/controller.ts):
+ * Snooze's menu is div.brx, and its "Pick date & time" (icon .bsJ) opens a
+ * dialog; Mute has the icon .vObQUe under More. An item is taken as the
+ * mouse goes up on it, and a click seldom follows; Enter takes the one that
+ * is lit up (.J-N-JT). The button of Snooze has the number 290, that of
+ * Report spam 9, over the reader and over a split list with an email beside
+ * it (2026-12-16). Taken to be the same, and not looked up yet: that a list's
+ * toolbar has them with the same marks while rows are ticked, and that these
+ * menus are right under body like the others.
+ */
+import type { ThreadId } from '../core/types';
+
+/** What this needs of the page. */
+export interface HandsPage {
+  readonly doc: Document;
+  after(ms: number, fn: () => void): void;
+  between(lo: number, hi: number): number;
+  /** The mail a button or a key is about at this moment: the ticked rows, else the email that is up. */
+  mail(): ThreadId[];
+  /** Gmail takes these out of the inbox, and says so. */
+  leaves(words: string, ids: readonly ThreadId[]): void;
+  /** Gmail says that it did something that leaves the mail where it is. */
+  says(words: string): void;
+  /** Move to opens, or closes. */
+  moveTo(): void;
+}
+
+const ITEM = 'user-select: none;';
+/** The items of the two menus: their marks, their words, and what Gmail says once it is done. Null: nothing is done to mail. */
+const SNOOZE: [html: string, says: string | null][] = [
+  ['Later today', 'Conversation snoozed.'],
+  ['Tomorrow', 'Conversation snoozed.'],
+  ['<div class="bsJ"></div>Pick date &amp; time', null],
+];
+const MORE: [html: string, says: string | null][] = [
+  ['Mark as important', null],
+  ['<div class="vObQUe"></div>Mute', 'Conversation muted.'],
+  ['Print', null],
+];
+
+/** One of Gmail's menus without a box to type in. */
+class Popup {
+  private el: HTMLElement | null = null;
+  private turn = 0;
+  private for: ThreadId[] = [];
+
+  constructor(
+    private page: HandsPage,
+    private cls: string,
+    private items: [html: string, says: string | null][],
+  ) {
+    page.doc.addEventListener('mousedown', (e) => {
+      if (this.up && !this.el!.contains(e.target as Element | null)) this.shut();
+    });
+  }
+
+  get up(): boolean {
+    return !!this.el && this.el.style.display !== 'none';
+  }
+
+  press(): void {
+    if (this.up) return this.shut();
+    this.for = this.page.mail();
+    if (!this.for.length) return;
+    const me = ++this.turn;
+    this.page.after(this.page.between(15, 40), () => {
+      if (me !== this.turn) return;
+      const { doc } = this.page;
+      const el = (this.el ??= this.make());
+      if (el.parentNode !== doc.body) doc.body.append(el);
+      el.style.left = '380px';
+      el.style.top = '90px';
+      el.style.display = '';
+      this.light(0);
+      el.focus();
+    });
+  }
+
+  shut(): void {
+    this.turn++;
+    if (!this.el) return;
+    this.el.style.display = 'none';
+    if (this.el.contains(this.page.doc.activeElement)) (this.page.doc.activeElement as HTMLElement).blur();
+  }
+
+  private light(at: number): void {
+    [...this.el!.children].forEach((item, i) => item.classList.toggle('J-N-JT', i === at));
+  }
+
+  private pick(at: number): void {
+    const says = this.items[at]?.[1];
+    this.shut();
+    if (says) this.page.leaves(says, this.for);
+  }
+
+  private make(): HTMLElement {
+    const el = this.page.doc.createElement('div');
+    el.className = `J-M ${this.cls}`;
+    el.setAttribute('role', 'menu');
+    el.tabIndex = 0;
+    el.style.cssText = ITEM;
+    el.innerHTML = this.items.map(([html]) => `<div class="J-N" role="menuitem"><div class="J-N-Jz">${html}</div></div>`).join('');
+    const at = (e: Event): number => [...el.children].indexOf((e.target as Element).closest('.J-N')!);
+    let down = -1;
+    el.addEventListener('mousedown', (e) => (down = at(e)));
+    el.addEventListener('mouseup', (e) => down >= 0 && down === at(e) && this.pick(down));
+    el.addEventListener('keydown', (e) => {
+      const lit = [...el.children].findIndex((item) => item.classList.contains('J-N-JT'));
+      if (e.key === 'ArrowDown') this.light(Math.min(lit + 1, el.children.length - 1));
+      else if (e.key === 'ArrowUp') this.light(Math.max(lit - 1, 0));
+      else if (e.key === 'Enter') this.pick(lit);
+      else if (e.key === 'Escape') this.shut();
+    });
+    return el;
+  }
+}
+
+export class GmailsOwn {
+  readonly snooze: Popup;
+  readonly more: Popup;
+
+  constructor(private page: HandsPage) {
+    this.snooze = new Popup(page, 'brx', SNOOZE);
+    this.more = new Popup(page, 'fake-more', MORE);
+  }
+
+  /** The buttons of a toolbar do what they say. They take the mouse going down and up on them. `there`: the toolbar is on show, for some mail. */
+  attach(bar: Element, there: () => boolean): void {
+    for (const b of bar.querySelectorAll<HTMLElement>('[act="9"], [act="290"], [act="95"], .nf')) {
+      let down = false;
+      b.addEventListener('mousedown', () => (down = true));
+      b.addEventListener('mouseup', () => {
+        const pressed = down && there();
+        down = false;
+        if (!pressed) return;
+        const act = b.getAttribute('act');
+        if (act === '9') this.page.leaves('Conversation reported as spam.', this.page.mail());
+        else if (act === '290') this.snooze.press();
+        else if (act === '95') this.page.says('Added to Tasks.');
+        else this.more.press();
+      });
+    }
+  }
+
+  /** Gmail's own keys, by the numbers of their three events. False: none of these. */
+  typed(strokes: string): boolean {
+    const ids = this.page.mail();
+    if (!ids.length) return false;
+    if (strokes === '49 33 49') this.page.leaves('Conversation reported as spam.', ids);
+    else if (strokes === '77 109 77') this.page.leaves('Conversation muted.', ids);
+    else if (strokes === '66 98 66') this.snooze.press();
+    else return false;
+    return true;
+  }
+
+  /** Gmail goes somewhere else: its menus close. */
+  leave(): void {
+    if (this.snooze.up) this.snooze.shut();
+    if (this.more.up) this.more.shut();
+  }
+}
+
+// ---- where a scene finds them ----
+
+/** A button of the reader's toolbar, by Gmail's number for it or by its name. */
+export const readersButton = (page: { doc: Document }, act: string): HTMLElement | null => page.doc.querySelector<HTMLElement>(`div.aeH [act="${act}"], div.aeH [title="${act}"]`);
+/** An item of the menu that is up, by its words. */
+export const menuItem = (page: { doc: Document }, words: string): HTMLElement | null =>
+  [...page.doc.querySelectorAll<HTMLElement>('body > div[role="menu"] .J-N')].find((item) => (item.closest('[role="menu"]') as HTMLElement).style.display !== 'none' && item.textContent!.trim() === words) ?? null;

@@ -102,17 +102,29 @@ check("Gmail's row is as high as it is without us, and the page no higher than t
 check("Gmail's column takes no room", x.column[2], 0);
 
 // The keys scroll our own list, and nothing else.
+/** Our list has gone after the cursor: it does so in a glide of 0.2s. */
+const glided = () => page.waitForTimeout(400);
+/** How far down our list the cursor's row stands after so many steps from the top: a row that is not in sight as a whole comes to the middle, or as near to it as the list goes. */
+const wayDown = (steps, sight, end) => {
+  let scroll = 0;
+  for (let i = 1; i <= steps; i++) if (i * 40 + 40 > scroll + sight) scroll = Math.min(end, Math.round(i * 40 - (sight - 40) / 2));
+  return steps * 40 - scroll;
+};
+const endOf = () => page.evaluate(() => { const s = document.querySelector('#tidings-list .tf'); return s.scrollHeight - s.clientHeight; });
 for (let i = 0; i < 25; i++) await press('j');
+await glided();
 x = await boxes(page);
 check('after 25 j the cursor is on the 26th row', (await sight(page)).cursor, [idOf(N - 25)]);
-check("the cursor's row is in sight, at the bottom of our list", [cursorAt(x) >= 0, Math.round(x.cursorRow[1] + x.cursorRow[3]), Math.round(x.scroller[1] + x.scroller[3])], [true, H - 16, H - 16]);
+check("the cursor's row is in sight, where the list goes for it", [cursorAt(x), x.cursorRow[1] + x.cursorRow[3] <= x.scroller[1] + x.scroller[3]], [wayDown(25, x.scroller[3], await endOf()), true]);
 check('the page itself was not scrolled, and is no higher than the window', [x.scrolled, x.over, x.host, x.panel], [[0, 0], 0, listAt(PANEL), panelAt(PANEL)]);
 for (let i = 0; i < 25; i++) await press('k');
+await glided();
 x = await boxes(page);
 check('back up: the first row is where it was', x.firstRow, firstRowAt(PANEL));
 
 // An email: Gmail's column where it is without us.
 for (let i = 0; i < 20; i++) await press('j');
+await glided();
 const before = await boxes(page);
 await press('Enter');
 await emailIs(idOf(N - 20));

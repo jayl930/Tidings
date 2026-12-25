@@ -42,7 +42,11 @@ export const inTrashOrSpam = (hash: string): boolean => /^(trash|spam)(\/|$)|\bi
 const inDrafts = (hash: string): boolean => /^drafts(\/|$)|\bin:"?drafts?\b|\bis:drafts?\b|\bsubset=drafts?\b/.test(wordsIn(hash));
 
 export class Theirs {
-  constructor(private env: Env) {}
+  /** `leave`: what it is given takes Gmail from the email that is up. It runs once that can be left (gmailPort.ts). */
+  constructor(
+    private env: Env,
+    private leave: (go: () => void) => void = (go) => go(),
+  ) {}
 
   private view(): HTMLElement | null {
     return mainView(this.env.doc);
@@ -86,7 +90,7 @@ export class Theirs {
     if (emailIn(view) === null && !this.onPage(at) && !(button && button.getAttribute('aria-expanded') !== 'true')) return false;
     if (emailIn(view) !== null && !this.here()) return false;
     button?.blur();
-    pressKey(this.env.doc, by > 0 ? 'j' : 'k');
+    this.leave(() => pressKey(this.env.doc, by > 0 ? 'j' : 'k'));
     return true;
   }
 
@@ -103,8 +107,7 @@ export class Theirs {
     const { doc } = this.env;
     const view = this.view();
     const back = doc.querySelector('div.aeH div[gh="mtb"] div.T-I[act="19"]');
-    if (back && view && !isList(view)) press(back);
-    else pressKey(doc, 'u');
+    this.leave(() => (back && view && !isList(view) ? press(back) : pressKey(doc, 'u')));
   }
 
   /** Gmail's own key for deleting does it for good here. */
@@ -143,13 +146,13 @@ export class Theirs {
     if (!view || this.forGood() || inDrafts(this.env.hash())) return;
     if (!isList(view)) {
       const button = readerButton(doc, 'trash');
-      if (button && emailIn(view) !== null) press(button);
+      if (button && emailIn(view) !== null) this.leave(() => press(button));
       return;
     }
     const ticked = rowEls(view).filter(isTicked);
     if (ticked.length || emailIn(view) !== null) {
       const button = listButton(view, 'trash');
-      if (button && !ticked.some((tr) => this.gone(tr))) press(button);
+      if (button && !ticked.some((tr) => this.gone(tr))) this.leave(() => press(button));
       return;
     }
     this.row('trash');

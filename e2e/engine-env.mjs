@@ -113,6 +113,13 @@ check('and back to the list', await ours("(env.go('inbox'), { hash: env.hash(), 
 await theirs(() => { location.replace('#inbox/CCC?projector=1&messagePartId=0.1&compose=abc%2Cdef'); });
 await settle();
 check('an attachment on show does not go along, drafts do', await ours("(env.go('inbox'), env.hash())"), 'inbox?compose=abc%2Cdef');
+// (Our own step, and a draft that was opened on it: the step below knows nothing of that draft, and would close it.)
+await theirs(() => { location.replace('#inbox'); });
+await settle();
+await ours("env.go('all/FFF', true)");
+await theirs(() => { location.replace('#all/FFF?compose=new'); });
+await settle();
+check('past a step of ours is not gone back where a draft was opened since', [await ours('env.rewind()'), await ours('env.hash()')], [false, 'all/FFF?compose=new']);
 check("the page's own state object was never touched", await theirs(() => history.state), null);
 
 // ---- a change of address is told ----

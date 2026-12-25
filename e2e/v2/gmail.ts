@@ -13,6 +13,8 @@
 import { DEFAULT_GROUPING } from '../../lib/core/bundles';
 import type { Facts } from '../../lib/core/types';
 import { FakePage, NO_QUIRKS, type Quirks } from '../../lib/fakepage/page';
+import type { Parts } from '../../lib/fakepage/parts';
+import type { Filter } from '../../lib/fakepage/settings';
 import type { Tab } from '../../lib/fakepage/tab';
 import { rng } from '../../lib/sim/sched';
 
@@ -29,6 +31,14 @@ export interface Setup {
   seed?: number;
   /** Gmail builds its page this long after the document is there, as the real one does. */
   lateMs?: number;
+  /** The inbox's list comes this long after the page in a tab opened on it (null: never). 300 to 1500 ms when left out. */
+  listMs?: number | null;
+  /** Gmail's top bar is there with the page, as it is on the real one. With the first view when left out. */
+  bar?: boolean;
+  /** What the tab's title says once the first list is there: on the real page it has the address in it. */
+  title?: string;
+  /** What Gmail says in its empty search box this long after its page came, ms. "Search mail" for good when left out. */
+  hint?: [text: string, ms: number];
   /** The address the page is signed in with, as its account button says. The page never says when left out. */
   account?: string;
   /** Labels no conversation has, and those among all of them that Gmail's label menu only shows when they are searched for. */
@@ -36,6 +46,16 @@ export interface Setup {
   tucked?: string[];
   /** The colours of labels: of the chip, and of its text. */
   tints?: Record<string, readonly [back: string, text: string]>;
+  /** Gmail's keyboard shortcuts are turned on in its settings. They are when left out: the panel says so where they are not. */
+  keys?: boolean;
+  /** Gmail's filters, as its settings list them. */
+  filters?: Filter[];
+  /** Replies can be written (lib/fakepage/replyBox.ts), and the drafts that are there already, by the email they answer. */
+  replies?: boolean;
+  drafts?: Record<string, string>;
+  /** Gmail splits the inbox, into tabs or into sections (lib/fakepage/parts.ts), and the category of a conversation by its name in Gmail's menu ('Social'). */
+  divided?: Parts;
+  categories?: Record<string, string>;
 }
 
 declare global {
@@ -75,14 +95,26 @@ const setup = window.tidingsSetup;
 window.setTimeout(() => {
   const gmail = new FakePage(clock, rng(setup.seed ?? 1), { ...NO_QUIRKS, ...setup.quirks }, DEFAULT_GROUPING, setup.page ?? 0, document, tab);
   gmail.split = !!setup.split;
+  gmail.divided = setup.divided ?? null;
+  for (const [id, name] of Object.entries(setup.categories ?? {})) gmail.category.set(id, name);
   gmail.account = setup.account ?? null;
   gmail.labels.push(...(setup.labels ?? []));
   for (const label of setup.tucked ?? []) gmail.tucked.add(label);
   Object.assign(gmail.tints, setup.tints);
+  gmail.keys = setup.keys ?? true;
+  // (So no j of ours is needed to find that out: what a script says of the keys Gmail hears is about the user's.)
+  gmail.marksFirst = true;
+  gmail.settings.filters.push(...(setup.filters ?? []));
+  gmail.replies.on = !!setup.replies;
+  for (const [id, text] of Object.entries(setup.drafts ?? {})) gmail.replies.saved.set(id, text);
   for (const f of setup.mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
   }
+  gmail.firstList = setup.listMs;
+  if (setup.bar && gmail.account !== null) gmail.signIn(gmail.account);
   gmail.start();
+  if (setup.title && setup.listMs !== null) clock.after(setup.listMs ?? 1500, () => gmail.retitle(setup.title!));
+  if (setup.hint) clock.after(setup.hint[1], () => gmail.hint(setup.hint![0]));
   window.gmail = gmail;
 }, setup.lateMs ?? 0);

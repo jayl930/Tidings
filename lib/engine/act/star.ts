@@ -82,7 +82,7 @@ const taking = new WeakMap<Act, Taking>();
  * it comes to a star that does not come off, the change is refused, and
  * what has come off so far a read of the inbox tells.
  */
-export const takeOff: Way = (job, view, change, { loop, inbox, ticks, answers }) => {
+export const takeOff: Way = (job, view, change, { loop, inbox, ticks, answers, offInRow }) => {
   const now = loop.env.now();
   const refuse = (): void => loop.over(refused(job));
   const rows = rowsOf(job, view);
@@ -99,6 +99,7 @@ export const takeOff: Way = (job, view, change, { loop, inbox, ticks, answers })
   const did = (what: Taking['did'], ms: number, deaf: boolean): Taking => {
     at = { id: row.id, did: what, until: now + ms, deaf };
     taking.set(job, at);
+    if (what !== 'tick' && job.ids.length === 1) offInRow.add(job.cmd);
     return at;
   };
   const deaf = !!at?.deaf;
@@ -146,7 +147,7 @@ const trying = new WeakMap<Act, Trying>();
  * shows in time nothing more is tried here, and the row in the list is next.
  */
 export const inReader: Way = (job, view, change, tools) => {
-  const { loop, inbox, answers } = tools;
+  const { loop, inbox, answers, offInRow } = tools;
   const id = job.ids[0]!;
   const now = loop.env.now();
   const wanted = job.op.type === 'star' && job.op.on;
@@ -164,9 +165,9 @@ export const inReader: Way = (job, view, change, tools) => {
   };
   let t = trying.get(job);
   if (!t) {
-    // (Taken off by this very change a moment ago, in its row, which left the list before it could say so: it says so here.)
-    const inList = taking.get(job)?.did;
-    if (asked() && (wanted || inList === 'key' || inList === 'click')) return made();
+    // (Taken off by this very change a moment ago, in its row, which left the list before it could say so: it says so
+    // here. Also where Gmail was somewhere else by then, and the change is told anew.)
+    if (asked() && (wanted || offInRow.has(job.cmd))) return made();
     // The star is on a message that is not drawn. The key would put one more on.
     if (!wanted && !on().length) return notInReader(job, tools);
     t = { since: now, had: new Set(on()), row: inRow, clicked: null };

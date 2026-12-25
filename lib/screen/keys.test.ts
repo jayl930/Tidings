@@ -32,8 +32,9 @@ function page(): Page {
   host.attachShadow({ mode: 'open' }).append(button);
   doc.body.append(host);
   const did: string[] = [];
-  const core = { move: (by: number) => did.push('move ' + by), open: () => did.push('open'), act: (op: Op) => did.push(op.type), view: { open: null, cursor: null }, rows: () => ['a'] };
-  const hands = { core, beside: () => false, unseen: () => false } as unknown as Hands;
+  const core = { open: () => did.push('open'), act: (op: Op) => did.push(op.type), view: { open: null, cursor: null }, rows: () => ['a'] };
+  const reading = { step: (by: number) => void did.push('move ' + by), changed: () => {} };
+  const hands = { core, reading, beside: () => false, unseen: () => false } as unknown as Hands;
   const p: Page = {
     doc,
     button,

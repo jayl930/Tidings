@@ -1,0 +1,64 @@
+/**
+ * What the options page goes by of the inbox: which accounts there are, and
+ * which labels with their colours. The structure in use notes it down for
+ * it, and so does the new one, in the same words.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { bundlesOf } from '../core/panel';
+import { INBOX, type Facts } from '../core/types';
+import { groupRows, type RowData } from '../bundles/group';
+import { DEFAULT_SETTINGS } from '../bundles/group';
+import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { mail } from '../sim/world';
+import { NOTE_MS, noteKey } from './inboxNote';
+
+let world: AppWorld | null = null;
+afterEach(() => {
+  world?.dispose();
+  world = null;
+});
+
+const m = (n: number, labels: string[] = [], more: Partial<Facts> = {}): Facts => mail('thread-f:' + n, labels, more);
+
+function start(mails: readonly Facts[], o: AppWorldOptions = {}) {
+  const w = (world = appWorld(mails, { ...o, quirks: { bySelf: 0, ...o.quirks } }));
+  return {
+    w,
+    note: () => w.kept.get(noteKey(ACCOUNT)) as { at: number; rows: RowData[] } | null,
+    writes: () => w.kept.written.filter(([key]) => key === noteKey(ACCOUNT)).length,
+  };
+}
+
+describe('the note of the inbox', () => {
+  it('is what the options page and the panel of the structure in use go by', () => {
+    const { w, note } = start([m(3, ['Work'], { unread: true }), m(2, ['Home', 'Work'], { unread: false, important: true }), m(1, [], { unread: false })]);
+    expect(note()).toBeNull();
+    w.sched.advance(10_000);
+    expect(noteKey(ACCOUNT)).toBe('local:inbox:' + ACCOUNT);
+    expect(note()!.at).toBeGreaterThan(1_000_000_000_000);
+    expect(note()!.rows.map((r) => [r.id, r.labels, r.unread, r.important])).toEqual([['#thread-f:3', ['Work'], true, false], ['#thread-f:2', ['Home', 'Work'], false, true], ['#thread-f:1', [], false, false]]);
+    expect(Object.keys(note()!.rows[1]!.labelColors).sort()).toEqual(['Home', 'Work']);
+    // The panel of the structure in use counts the same from it.
+    const ours = bundlesOf(w.app.core.rows(INBOX).map((id) => w.app.core.facts(id)!), w.app.stored.settings());
+    expect(groupRows(note()!.rows, DEFAULT_SETTINGS).map((b) => [b.name, b.total, b.unread, b.color])).toEqual(ours.map((b) => [b.name, b.total, b.unread, b.color]));
+  });
+
+  it('is written again when the inbox is another, once for all that changed together, and not for a step of the cursor', () => {
+    const { w, note, writes } = start([m(3, ['Work']), m(2), m(1)]);
+    w.sched.advance(10_000);
+    const before = writes();
+    w.app.core.move(1);
+    w.sched.advance(NOTE_MS * 3);
+    expect(writes()).toBe(before);
+    w.app.core.act({ type: 'archive' });
+    w.app.core.act({ type: 'archive' });
+    w.sched.advance(NOTE_MS * 5);
+    expect([note()!.rows.map((r) => r.id), writes()]).toEqual([['#thread-f:3'], before + 1]);
+  });
+
+  it('stands as it was until the inbox was read: a tab opened on another view of Gmail\'s does not empty it', () => {
+    const { w, writes } = start([m(3, ['Work'])], { at: 'sent' });
+    w.sched.advance(30_000);
+    expect(writes()).toBe(0);
+  });
+});

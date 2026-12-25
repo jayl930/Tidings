@@ -266,7 +266,7 @@ describe('when Gmail comes up', () => {
     const b = bare(box(3));
     b.sched.advance(2000);
     // Gmail puts its Refresh away while rows of the list are ticked.
-    const group = b.gmail.doc.querySelector<HTMLElement>('[role="main"] .G-Ni')!;
+    const group = b.gmail.doc.querySelector('[role="main"] [act="20"]')!.closest<HTMLElement>('.G-Ni')!;
     group.style.display = 'none';
     b.read();
     b.sched.advance(1000);
@@ -576,7 +576,7 @@ describe("Gmail's Refresh", () => {
   it('that cannot be pressed when it is wanted (rows are ticked) is pressed once it can be', () => {
     const w = full(box(3));
     const presses = w.gmail.presses;
-    const group = w.gmail.doc.querySelector<HTMLElement>('[role="main"] .G-Ni')!;
+    const group = w.gmail.doc.querySelector('[role="main"] [act="20"]')!.closest<HTMLElement>('.G-Ni')!;
     group.style.display = 'none';
     w.gmail.arrive(m(4));
     w.engine.freshen();
@@ -1248,6 +1248,30 @@ describe('a change', () => {
     }
   });
 
+  it('to every row of the first page of several: that page stands empty for a moment, and that is not an empty inbox', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const b = bare(box(5), { page: 3, seed });
+      b.readAll();
+      b.more();
+      act(b, 7, ARCHIVE, 5, 4, 3);
+      b.sched.advance(HEARD_MS + DOUBT_MS + 500);
+      const said = b.more();
+      expect(said.filter((x) => /^gone:.* [12]\b|^page whole: $/.test(x)), `seed ${seed}`).toEqual([]);
+      b.readAll();
+      expect(b.more().at(-1), `seed ${seed}`).toBe('answer whole: 2 1');
+      b.end();
+    }
+    // Where the others were archived elsewhere it is empty, once the list is loaded afresh.
+    const b = bare(box(5), { page: 3 });
+    b.readAll();
+    for (const n of [2, 1]) b.gmail.elsewhere(t(n), ARCHIVE);
+    act(b, 7, ARCHIVE, 5, 4, 3);
+    b.sched.advance(HEARD_MS + DOUBT_MS + 500);
+    b.readAll();
+    expect(b.more().at(-1)).toBe('answer whole: ');
+    b.end();
+  });
+
   it('whose press Gmail did not take, to a row that mail coming in then pushes off the page: the row is not taken for archived', () => {
     const b = bare(box(8), { page: 3, quirks: { dropped: 1 } });
     b.readAll();
@@ -1366,6 +1390,27 @@ describe('a change', () => {
     expect(said).not.toContain('left');
     expect(said).not.toContain('silent 7');
     b.end();
+  });
+
+  it('also the moment it comes up: where it was unread that waits until Gmail takes it, and it is unread for good', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const b = bare([m(3), m(2), m(1, { unread: false })], { seed });
+      b.readAll();
+      for (const [n, wait] of [[2, 50], [1, 0]] as const) {
+        b.engine.open(t(n));
+        b.hears(`answer opened ${n}`);
+        const at = b.sched.now;
+        b.more();
+        act(b, 7 + n, { type: 'read', on: false }, n);
+        b.hears(`told ${7 + n}`);
+        const took = b.sched.now - at;
+        expect(took >= wait && took <= wait + 5, `seed ${seed}, ${n}: ${took}ms`).toBe(true);
+        b.sched.drain();
+        expect([b.gmail.box.get(t(n))!.unread, b.gmail.opened, b.gmail.ignored], `seed ${seed}, ${n}`).toEqual([true, null, []]);
+        expect(b.more().filter((x) => x.startsWith(`acked ${7 + n}`)), `seed ${seed}, ${n}`).not.toEqual([]);
+      }
+      b.end();
+    }
   });
 
   it('does not wait for ever for Gmail to leave its reader: the next request goes on when it does not', () => {
@@ -2657,6 +2702,26 @@ describe('a star', () => {
       b.sched.drain();
       expect(b.answers().filter((x) => / 7/.test(x)), `seed ${seed}`).toEqual(['told 7', 'acked 7']);
       expect([b.presses, b.did(), b.starred(), b.clean()], `seed ${seed}`).toEqual([[seed % 2 ? 'click 3' : 's'], '7 unstar 3', '6 5 4 2 1', true]);
+      b.end();
+    }
+  });
+
+  it('and also when the user has gone to an email by then: it could not be told, and told anew the email says so', () => {
+    for (const keys of [true, false]) {
+      const b = ready(box(6).map((f) => ({ ...f, ...ON })), { keys });
+      b.ask(7, UNSTAR, 3);
+      b.until(() => b.did() !== '');
+      b.gmail.elsewhere(t(3), { type: 'archive' });
+      b.gmail.catchUp();
+      b.gmail.visit('inbox/' + longId(t(5)));
+      b.hears('refused 7', 10_000);
+      b.sched.drain();
+      b.gmail.back();
+      b.sched.drain();
+      b.more();
+      b.ask(7, UNSTAR, 3);
+      b.sched.drain();
+      expect([b.answers().filter((x) => / 7/.test(x)), b.presses.length, b.did(), b.starred()], String(keys)).toEqual([['told 7', 'acked 7'], 1, '7 unstar 3', '6 5 4 2 1']);
       b.end();
     }
   });

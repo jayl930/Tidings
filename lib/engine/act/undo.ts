@@ -4,14 +4,15 @@
  * only while it is on show and nothing else was told Gmail since:
  * `hear`, at this very look, and `tell`, both in ../answers.ts.) Asked for
  * before Gmail's notice for that command is up, it is waited for, for as
- * long as that notice may still come.
+ * long as that notice may still come. A change the user made with Gmail
+ * itself is taken back the same way, by the number it has here.
  */
 import { inverse } from '../../core/ops';
 import type { Where } from '../dom';
 import { tap } from '../press';
 import { refused, type Tools } from './way';
 
-/** The command `of` is to be taken back, as the command `cmd`. */
+/** The command `of` is to be taken back, as the command `cmd`. (Below zero, `of` is a change the user made with Gmail itself.) */
 export interface Undo {
   type: 'undo';
   cmd: number;
@@ -25,7 +26,7 @@ export function undoing(job: Undo, w: Where, { loop, inbox, ticks, answers }: To
     // Gmail's notice for that change may still be on its way, and its Undo with it (z is often pressed before
     // the notice is up): it is waited for. Once the time for it is up the change is no longer among those
     // told, and that is looked at here again. Where the user takes Gmail meanwhile is told as ever.
-    if (answers.unheard()?.cmd === job.of) return loop.track(w);
+    if (answers.expects(job.of)) return loop.track(w);
     return loop.over(refused(job));
   }
   tap(o.link);

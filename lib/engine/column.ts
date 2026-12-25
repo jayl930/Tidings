@@ -33,9 +33,12 @@
  *
  * What is on show is one word on the page's root element (STAGE), and the
  * style sheet below goes by it, so the whole page changes in one step:
- * - boot: nothing of ours is there yet. Gmail's column is kept out of
- *   sight so that its list never shows, and comes into sight by itself if
- *   our code never gets going.
+ * - boot: our list is not there yet. Gmail's column is kept out of sight so
+ *   that its list never shows, and comes into sight by itself if our code
+ *   never gets going. How a tab looks meanwhile has a word of its own
+ *   (FIRST), where that is known from the last time: laid out as in `list` or
+ *   `list-split`, with grey shapes in our list's place, or, in a tab opened
+ *   on an email, Gmail's card with nothing in it yet.
  * - list: our list, across the whole width.
  * - list-split: our list at the split layout's share, an empty pane beside it.
  * - read: Gmail's column alone, with the email.
@@ -59,14 +62,22 @@
  *
  * Our list's element holds, from the top: the place of the header of the
  * bundle on screen, a band as high as Gmail's toolbar is in the structure
- * in use (38px: the rows start where they start there), and the rows.
+ * in use (38px: the rows start where they start there) with ours in it
+ * (bar.ts), and the rows.
  */
 
-import { mainView, refreshButton } from './dom';
+import { mainView } from './dom';
 
 /** The attribute on the page's root element that says what is on show. */
 export const STAGE = 'data-tidings-stage';
 export type Stage = 'boot' | 'list' | 'list-split' | 'read' | 'read-split' | 'native';
+
+/** The attribute on the page's root element that says how the tab looks in stage `boot`. Absent: nothing is known of it, and Gmail's column alone is out of sight. */
+export const FIRST = 'data-tidings-first';
+export type First = 'list' | 'list-split' | 'email';
+
+/** On each of our elements in Gmail's row that the first script of the tab put there (lib/app/boot.ts), until the one that starts everything takes it over (`mount`). */
+export const EARLY = 'data-tidings-early';
 
 /** The attribute on the page's root element that is there while what Gmail has on show is ours and not the user's: it was sent there behind our list (away.ts). */
 export const BEHIND = 'data-tidings-behind';
@@ -98,16 +109,22 @@ export const PANE_ID = 'tidings-pane';
 const STYLE_ID = 'tidings-stage';
 
 const COLUMN = 'div.nH.bkK';
+/** Gmail's menu, at the left of the row. */
+const MENU = '[role="navigation"]';
 
 /** Gmail's column: everything right of its menu. None while Gmail is not there yet. */
 export const gmailColumn = (doc: Document): HTMLElement | null => doc.querySelector<HTMLElement>(COLUMN);
 
-const each = (stages: Stage[], rest: string): string => stages.map((s) => `html[${STAGE}="${s}"] ${rest}`).join(', ');
+/** The root element at a stage: by its word, or, in the first moment of a tab, as the one that looks like it. */
+const at = (s: Stage): string[] => [`html[${STAGE}="${s}"]`, ...(s === 'list' || s === 'list-split' ? [`html[${STAGE}="boot"][${FIRST}="${s}"]`] : [])];
+const each = (stages: Stage[], rest: string): string => stages.flatMap(at).map((root) => `${root} ${rest}`).join(', ');
 
 /** The style sheet that lays the page out by the stage, and by how the panel stands. */
 export const stageCss = (): string => `
 @keyframes tidings-boot { to { visibility: visible; } }
 html[${STAGE}="boot"] ${COLUMN} { visibility: hidden; animation: tidings-boot 0s linear 6s forwards; }
+html[${STAGE}="boot"][${FIRST}="email"] ${COLUMN} { visibility: visible; animation: none; }
+html[${STAGE}="boot"][${FIRST}="email"] ${COLUMN} > div.nH > * { visibility: hidden; animation: tidings-boot 0s linear 6s forwards; }
 ${each(['boot', 'native', 'read'], COLUMN).replace(/html\[/g, `html:not([${PANEL}])[`)} { margin-left: 16px; }
 ${each(['list', 'list-split'], COLUMN)} { flex: 0 0 0px !important; width: 0 !important; min-width: 0 !important; max-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
 html[${BEHIND}][${STAGE}="native"] ${COLUMN} > div.nH > * { visibility: hidden !important; }
@@ -122,12 +139,12 @@ html[${PANEL}="rail"] #${PANEL_ID} { flex: 0 0 ${RAIL_W}px; width: ${RAIL_W}px; 
 html[${GLIDE}] #${PANEL_ID} { transition: flex-basis ${GLIDE_MS}ms cubic-bezier(.2,0,0,1), width ${GLIDE_MS}ms cubic-bezier(.2,0,0,1); }
 ${each(['list', 'list-split', 'read-split'], '#' + HOST_ID)} { display: flex; flex-direction: column; }
 html:not([${PANEL}]) #${HOST_ID} { margin-left: 16px; }
-html[${STAGE}="list"] #${HOST_ID} { flex: 1 1 auto; border-radius: 16px; }
+${each(['list'], '#' + HOST_ID)} { flex: 1 1 auto; border-radius: 16px; }
 ${each(['list-split', 'read-split'], '#' + HOST_ID)} { flex: var(--tidings-list-grow, 40) 0 0px; min-width: 360px; border-radius: 16px 0 0 16px; }
 #${DIVIDE_ID} { --tidings-divide: #e3e6ea; }
 html[${THEME}="dark"] #${DIVIDE_ID} { --tidings-divide: #ffffff1f; }
 ${each(['list-split', 'read-split'], '#' + DIVIDE_ID)} { display: block; flex: 0 0 3px; background: linear-gradient(var(--tidings-divide), var(--tidings-divide)) center / 1px 100% no-repeat var(--tidings-card, #fff); }
-html[${STAGE}="list-split"] #${PANE_ID} { display: block; flex: var(--tidings-pane-grow, 60) 0 0px; min-width: 344px; border-radius: 0 16px 16px 0; }
+${each(['list-split'], '#' + PANE_ID)} { display: block; flex: var(--tidings-pane-grow, 60) 0 0px; min-width: 344px; border-radius: 0 16px 16px 0; }
 #${HOST_ID} > .tidings-head { display: block; flex: 0 0 auto; min-height: 60px; }
 #${HOST_ID} > .tidings-band { position: relative; flex: 0 0 ${BAND_H}px; }
 `;
@@ -145,7 +162,18 @@ export function setStage(doc: Document, stage: Stage | null): void {
   const root = doc.documentElement;
   if (stage === null) root.removeAttribute(STAGE);
   else if (root.getAttribute(STAGE) !== stage) root.setAttribute(STAGE, stage);
+  // (Once anything else is on show the first moment is over.)
+  if (stage !== 'boot') setFirst(doc, null);
 }
+
+/** How the tab looks until our list is there. Null: nothing is known of that. */
+export function setFirst(doc: Document, first: First | null): void {
+  const root = doc.documentElement;
+  if (first === null) root.removeAttribute(FIRST);
+  else if (root.getAttribute(FIRST) !== first) root.setAttribute(FIRST, first);
+}
+
+export const firstOf = (doc: Document): First | null => doc.documentElement.getAttribute(FIRST) as First | null;
 
 export const stageOf = (doc: Document): Stage | null => doc.documentElement.getAttribute(STAGE) as Stage | null;
 
@@ -192,41 +220,91 @@ const made = new WeakMap<Document, Places>();
 /** Our elements as they stand in Gmail's row, first to last. */
 const inRow = (p: Places): HTMLElement[] => [p.panel, p.host, p.divide, p.pane];
 
+/** They stand there one after the other, right before Gmail's column. */
+const inPlace = (p: Places): boolean => {
+  const row = inRow(p);
+  return row.every((el, i) => (i + 1 < row.length ? el.nextElementSibling === row[i + 1] : !!el.nextElementSibling?.matches(COLUMN)));
+};
+
 /**
  * Our elements stand in Gmail's row, in front of its column: the panel,
  * the list's host, the divider, the empty pane. Made once and put back
  * when Gmail builds its row anew. None while Gmail's column is not there.
+ *
+ * Those the first script of the tab put there (`early`: this is that one)
+ * are taken over as they stand, with what is drawn in them, so that nothing
+ * of it leaves the page for a moment.
  */
-export function mount(doc: Document): Places | null {
+export function mount(doc: Document, early = false): Places | null {
   let places = made.get(doc) ?? null;
+  const claim = (el: HTMLElement): HTMLElement => (early || el.removeAttribute(EARLY), el);
   // Everything is where it was put: nothing to look for.
-  if (places) {
-    const row = inRow(places);
-    if (row.every((el, i) => (i + 1 < row.length ? el.nextElementSibling === row[i + 1] : !!el.nextElementSibling?.matches(COLUMN)))) return places;
+  if (places && inPlace(places)) {
+    inRow(places).forEach(claim);
+    return places;
   }
   const column = gmailColumn(doc);
   const row = column?.parentElement;
   if (!column || !row) return null;
+  // (Gmail builds its page piece by piece: the row is the one with its menu in it.)
+  if (early && ![...row.children].some((x) => x !== column && (x.matches(MENU) || x.querySelector(MENU)))) return null;
   if (!places) {
     const el = (id: string): HTMLElement => {
+      const there = doc.getElementById(id);
+      if (there?.hasAttribute(EARLY)) return claim(there);
       // (One left behind by an earlier run of this code, after the extension was reloaded under the tab, goes.)
-      doc.getElementById(id)?.remove();
+      there?.remove();
       const div = doc.createElement('div');
       div.id = id;
+      div.toggleAttribute(EARLY, early);
       return div;
     };
+    const host = el(HOST_ID);
     const part = (name: string): HTMLElement => {
+      const there = [...host.children].find((x) => x.className === name) as HTMLElement | undefined;
+      if (there) return there;
       const div = doc.createElement('div');
       div.className = name;
+      host.append(div);
       return div;
     };
-    places = { panel: el(PANEL_ID), host: el(HOST_ID), head: part('tidings-head'), band: part('tidings-band'), divide: el(DIVIDE_ID), pane: el(PANE_ID) };
-    places.host.append(places.head, places.band);
+    places = { panel: el(PANEL_ID), host, head: part('tidings-head'), band: part('tidings-band'), divide: el(DIVIDE_ID), pane: el(PANE_ID) };
     made.set(doc, places);
   }
-  for (const el of inRow(places)) row.insertBefore(el, column);
+  if (!inPlace(places)) for (const el of inRow(places)) row.insertBefore(el, column);
   return places;
 }
+
+/** The colour of Gmail's card, as our own has it (white, where Gmail's could not be told). */
+export const cardOf = (doc: Document): string => doc.documentElement.style.getPropertyValue('--tidings-card').trim() || '#fff';
+
+/** How the page was laid out the last time, as far as its style sheet goes by it. */
+export interface Laid {
+  /** The panel's width, px. Null: folded to its rail. */
+  width: number | null;
+  /** The colour of Gmail's card. */
+  card: string;
+  /** How our list and the pane beside it share the width. */
+  shares: { list: number; pane: number } | null;
+}
+
+/** The page is laid out as it was then, in the first moment of a tab: `first` says how it looks until our list is there, 'native' that Gmail's own view is on show. */
+export function layFirst(doc: Document, was: Laid, first: First | 'native', dark: boolean): void {
+  const { style } = doc.documentElement;
+  style.setProperty('--tidings-card', was.card);
+  if (was.width !== null) style.setProperty('--tidings-panel-w', `${was.width}px`);
+  if (was.shares) {
+    style.setProperty('--tidings-list-grow', String(was.shares.list));
+    style.setProperty('--tidings-pane-grow', String(was.shares.pane));
+  }
+  setDark(doc, dark);
+  setPanel(doc, was.width === null ? 'rail' : 'wide');
+  if (first === 'native') setStage(doc, 'native');
+  else setFirst(doc, first);
+}
+
+/** Nobody has taken over what the first script put in Gmail's row. */
+export const unclaimed = (doc: Document): boolean => !!doc.getElementById(PANEL_ID)?.hasAttribute(EARLY);
 
 /** Everything that stands right of the panel in Gmail's row, on show or not: our list, the divider, the empty pane, Gmail's column. None while ours are not there. */
 export function besidePanel(doc: Document): HTMLElement[] {
@@ -250,20 +328,11 @@ function asideOf(doc: Document): number {
 export function leaveRow(doc: Document): void {
   const places = made.get(doc);
   for (const el of places ? inRow(places) : []) el.remove();
-}
-
-/**
- * Where the middle of Gmail's Refresh button would stand in our band: as
- * far from the left as in Gmail's own toolbar, which starts where our band
- * does. Gmail's column has no width while our list is on show, and what
- * stands at the left of its toolbar keeps its place all the same. None when
- * the button is not there or has no box.
- */
-export function refreshSpot(view: HTMLElement): { x: number; y: number } | null {
-  const column = gmailColumn(view.ownerDocument);
-  const box = refreshButton(view)?.getBoundingClientRect();
-  if (!column || !box?.width) return null;
-  return { x: Math.round(box.left + box.width / 2 - column.getBoundingClientRect().left), y: BAND_H / 2 };
+  // (What the first script put there and nobody took over goes as well, for good.)
+  for (const id of [PANEL_ID, HOST_ID, DIVIDE_ID, PANE_ID]) {
+    const el = doc.getElementById(id);
+    if (el?.hasAttribute(EARLY)) el.remove();
+  }
 }
 
 /** Our elements and our style sheet are taken off the page: Gmail as it is without us. */
@@ -276,6 +345,9 @@ export function unmount(doc: Document): void {
   setGlide(doc, false);
   setDark(doc, false);
   setBehind(doc, false);
+  // (Whatever of ours was written on the page's root for its style sheets, by whichever part.)
+  const { style } = doc.documentElement;
+  for (let i = style.length - 1; i >= 0; i--) if (style[i]?.startsWith('--tidings-')) style.removeProperty(style[i]!);
 }
 
 /**

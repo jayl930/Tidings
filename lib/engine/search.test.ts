@@ -721,19 +721,20 @@ describe('an email that is not in the inbox', () => {
       s.until(() => s.gmail.address !== outOf(t(20)));
       // (The engine hears of a change of address in the next task, and the screen after it.)
       s.sched.advance(0);
-      // The reading is over from the moment Gmail's address says so, not when the list is in.
-      expect(s.said.filter((ev) => ev.type === 'left').length, `seed ${seed}`).toBe(1);
+      // The reading is over from the moment Gmail's address says so, not when the list is in. With Delete it is the
+      // core's to end, and it was told of that at the press.
+      expect(s.said.filter((ev) => ev.type === (seed % 2 ? 'left' : 'theirs')).length, `seed ${seed}`).toBe(1);
       for (let ms = 0; ms < 1500; ms++) {
         expect(s.engine.atHome(), `seed ${seed}, ${ms}ms`).toBe(true);
         s.sched.advance(1);
       }
       expect([s.gmail.onShow, s.gmail.address, s.engine.showing()], `seed ${seed}`).toEqual(['home', 'inbox', null]);
-      lines.add(s.more().filter((x) => x === 'left').join());
+      lines.add(`${seed % 2 ? 'Back' : 'Delete'}: ${s.more().filter((x) => x === 'left' || x === 'opened none').join()}`);
       // The browser's Back does not lead to it.
       expect(new Set(s.gmail.history.slice(0, s.gmail.step + 1).map((h) => h.hash)), `seed ${seed}`).toEqual(new Set(['inbox']));
       s.end();
     }
-    expect([...lines]).toEqual(['left']);
+    expect([...lines].sort()).toEqual(['Back: left', 'Delete: opened none']);
   });
 
   it('is deleted, or marked unread, by a key of ours like any other, and Gmail is on its inbox after it', () => {

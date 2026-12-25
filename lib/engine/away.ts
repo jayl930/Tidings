@@ -22,8 +22,13 @@
  * - Told to change the conversation that is up under '#all/<id>', Gmail
  *   leaves for '#all' by itself, and so it does at once for an id it does
  *   not know (`makes`). It can do so in the very moment in which it is told
- *   to come back: then it is told once more. Or later still, should the user
- *   have that very conversation up again by then (`isStray`; not looked up).
+ *   to come back: then it is told once more.
+ * - After such a change it leaves 0.07-0.13s after the press, or as late as
+ *   2.5s after the email came up. Told to come back in the step of the press,
+ *   or in the next, it mostly leaves for '#all' all the same, with our list
+ *   on show by then. Told so 50ms after the press or later, or once it has
+ *   left, it comes back and stays, also with that very email up again (19 of
+ *   19, 2026-12-25). So it is never sent anywhere sooner than that (HOLD_MS).
  * - Back at '#inbox' the list Gmail kept is on show 0.1-0.4s later: the same
  *   element, its rows in place, with no Refresh needed.
  * - The list of '#all' never came on show where Gmail was told to come back
@@ -75,7 +80,6 @@ import { setBehind } from './column';
 import { cleanHash, emailIn, isList, pageOf } from './dom';
 import { BACK_MS, OPEN_MS, type Loop, type Upkeep } from './loop';
 import { SearchBox } from './searchBox';
-import { longId } from './token';
 
 /** For this long after it is over, a list that is not the inbox's may still come on show under its address, and Gmail may still give the focus to what it had opened. */
 export const STRAY_MS = 2_000;
@@ -83,6 +87,8 @@ export const STRAY_MS = 2_000;
 export const PEEK_MS = 20;
 /** How long after Gmail's own keys for its list of all mail (g a) its address is taken to change by them. It does within the key. */
 const GO_MS = 1_000;
+/** After a change that makes Gmail leave an email by itself it is not told to go anywhere for so long, unless it has left by then. */
+export const HOLD_MS = 50;
 /** Where something else is to be asked of Gmail, such an answer is waited for there no longer than this (it takes 0.03-0.12s). It can still come later. */
 export const ANSWER_MS = 500;
 
@@ -108,6 +114,8 @@ interface Way extends Trip {
   over: boolean;
   /** Where Gmail was sent, and what it makes of that address by itself. */
   to: string;
+  /** Where it was on this trip before that. */
+  past: Set<string>;
   makes: RegExp | null;
   /** The request it is for. */
   whose: object;
@@ -130,8 +138,6 @@ export class Away {
   private peek: (() => void) | null = null;
   /** When the user last pressed Gmail's own keys for its list of all mail. */
   private toAll = -Infinity;
-  /** Where it was last sent, when it was told of a change there after which it goes on by itself, and was back before it had. */
-  private leaving: string | null = null;
   /** Gmail's search box: Gmail writes over what is in it on every such way. */
   readonly box: SearchBox;
 
@@ -146,7 +152,9 @@ export class Away {
   /** Gmail is not left behind our list, and nothing is waited for any more. */
   stop(): void {
     const way = this.way;
-    if (way && isOurs(way, this.at)) this.send(way);
+    // (As soon as Gmail heeds it.)
+    if (way && this.isHeld(way)) this.loop.env.after(HOLD_MS, () => isOurs(way, this.at) && this.send(way));
+    else if (way && isOurs(way, this.at)) this.send(way);
     if (way) this.end(way);
     this.calm();
     this.box.stop();
@@ -166,7 +174,7 @@ export class Away {
     const { env } = this.loop;
     this.calm();
     this.rest = null;
-    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, makes, whose, stay: null, told: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, told: null, stop: () => {} });
     this.limit(way, ms);
     this.letGo = holdCaret(env);
     this.box.hold();
@@ -174,6 +182,21 @@ export class Away {
     // (The step Gmail is on is ours already when an email was read before, or something was looked up like this.)
     env.go(to, !env.mine());
     return way;
+  }
+
+  /**
+   * It goes on from there for the same request, to the next page of the same
+   * list. Whether Gmail makes a view of its own for that is not known: the
+   * one of before counts as the page's too, and whoever asked looks at which
+   * page it has.
+   */
+  further(trip: Trip, to: string, ms = OPEN_MS): void {
+    const way = this.way;
+    if (!way || way !== trip || way.over) return;
+    way.past.add(way.to);
+    way.to = to;
+    this.limit(way, ms);
+    this.loop.env.go(to);
   }
 
   /** Gmail can come back now. */
@@ -194,7 +217,7 @@ export class Away {
   fetch(): void {
     if (this.way) return;
     this.calm();
-    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, makes: null, whose: this, stay: null, told: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, past: new Set(), makes: null, whose: this, stay: null, told: null, stop: () => {} });
     this.limit(way, BACK_MS);
     this.letGo = holdCaret(this.loop.env);
     this.box.hold();
@@ -258,15 +281,6 @@ export class Away {
     return this.at === 'all' && this.loop.env.now() - this.toAll <= GO_MS;
   }
 
-  /**
-   * This email is up for the user, and Gmail can still leave it by itself:
-   * it was told to change it behind our list, and was back from there, as
-   * soon as it had answered, before it went on.
-   */
-  isStray(id: ThreadId | null): boolean {
-    return id !== null && this.leaving === 'all/' + longId(id);
-  }
-
   /** Gmail is behind our list for us, or on its way there or back. */
   get on(): boolean {
     return this.way !== null;
@@ -316,7 +330,7 @@ export class Away {
     const ours = isOurs(way, at) && !this.isTheirs();
     if (at !== way.told) way.told = null;
     if (!way.over) {
-      way.view = ours && view && view !== this.home() && (!isList(view) || isOurs(way, first)) ? view : null;
+      way.view = ours && view && view !== this.home() && (!isList(view) || isOurs(way, first) || way.past.has(first ?? '')) ? view : null;
       way.left ||= ours && at !== way.to;
       if (ours) return true;
     } else if (pageOf(at) === 1) {
@@ -357,8 +371,14 @@ export class Away {
   // ---- inside ----
 
   /** Whoever sent Gmail there is done with it, or it is not to be kept there any longer. `waited`: something else is to be asked of it. */
-  private isDue({ stay, left, late }: Way, waited: boolean): boolean {
-    return !!stay && (!stay.while() || left || late || (waited && this.loop.env.now() - stay.since >= ANSWER_MS));
+  private isDue(way: Way, waited: boolean): boolean {
+    const { stay, left, late } = way;
+    return !!stay && !this.isHeld(way) && (!stay.while() || left || late || (waited && this.loop.env.now() - stay.since >= ANSWER_MS));
+  }
+
+  /** Gmail is about to leave there by itself, and may not heed it yet if it is told to go somewhere else. */
+  private isHeld({ stay, left }: Way): boolean {
+    return !!stay?.leaves && !left && this.loop.env.now() - stay.since < HOLD_MS;
   }
 
   /** Gmail's address, without the drafts it keeps in it. */
@@ -387,7 +407,6 @@ export class Away {
     way.over = true;
     way.view = null;
     this.way = null;
-    this.leaving = way.stay?.leaves && !way.left ? way.to : null;
     this.peek?.();
     this.peek = null;
     this.wary = this.loop.env.after(STRAY_MS, () => {
@@ -400,7 +419,6 @@ export class Away {
   private calm(own = false): void {
     this.wary?.();
     this.wary = null;
-    this.leaving = null;
     this.release(own);
   }
 

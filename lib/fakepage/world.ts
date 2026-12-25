@@ -4,17 +4,20 @@
  * page and a clock the test moves.
  */
 import { startApp, startScreen, type App, type Screen } from '../app/app';
+import type { Clock } from '../app/labelLog';
+import { browserClock } from '../app/outside';
 import { DEFAULT_PREFS, PREFS_KEY, settingsKey, type Kept, type Prefs } from '../app/stored';
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
 import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
 import type { Port, PortEvent } from '../core/port';
 import { Runner } from '../core/runner';
-import { INBOX, type Facts } from '../core/types';
+import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { GmailPort } from '../engine/gmailPort';
 import { rng, Sched } from '../sim/sched';
 import type { Call } from '../sim/world';
 import { NO_QUIRKS, type Quirks } from './page';
+import type { Parts } from './parts';
 import { TestPage } from './testPage';
 
 /**
@@ -119,6 +122,18 @@ export interface PageWorldOptions {
   split?: boolean;
   /** How the user laid the screen out, where it is not the default. */
   prefs?: Partial<Prefs>;
+  /** Our screen knows whether Gmail's own keys are turned on (lib/engine/shortcuts.ts has found it out). Left out: nothing is said of them. */
+  knowsKeys?: boolean;
+  /** Gmail splits the inbox, into tabs or into sections (parts.ts). */
+  divided?: Parts;
+  /** The category Gmail has put a conversation in, by its name ('Social'): with tabs it is on that one. */
+  categories?: Record<ThreadId, string>;
+}
+
+/** The inbox of a page is split as the test wants it. */
+function divide(gmail: TestPage, o: Pick<PageWorldOptions, 'divided' | 'categories'>): void {
+  gmail.divided = o.divided ?? null;
+  for (const [id, name] of Object.entries(o.categories ?? {})) gmail.category.set(id, name);
 }
 
 /** `mails` newest first. Gmail is loading, and nothing has been asked of it yet: `runner.refresh()` starts the first read. */
@@ -127,6 +142,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   const grouping = o.grouping ?? DEFAULT_GROUPING;
   const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, grouping, o.page, o.at);
   gmail.split = !!o.split;
+  divide(gmail, o);
   for (const f of mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
@@ -171,6 +187,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     // (What a press of Gmail's buttons does from here on goes down under this command.)
     act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), (gmail.cmd = cmd), (gmail.asked = [...ids]), engine.act(cmd, op, ids, stamp)),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), (gmail.cmd = cmd), engine.undo(cmd, of)),
+    beforeUndo: () => engine.beforeUndo(),
     read: (list, stamp) => {
       note({ type: 'read', list });
       if (list === INBOX) readAt = sched.now;
@@ -209,7 +226,13 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     settings = { ...settings, ...change(settings) };
     core.regroup();
   };
-  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), options: () => {} }, { prefs: () => w.prefs, prefsKnown: () => true, settingsKnown: () => true, setPrefs, setSettings });
+  const shortcuts = {
+    get says() {
+      return gmail.keys ? null : ('off' as const);
+    },
+    turnOn: () => {},
+  };
+  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), options: () => {}, ...(o.knowsKeys ? { shortcuts } : {}) }, { prefs: () => w.prefs, prefsKnown: () => true, settingsKnown: () => true, setPrefs, setSettings });
   return w;
 }
 
@@ -254,6 +277,13 @@ export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'scre
   home?: boolean;
 }
 
+/** What day it is when a test's clock begins. */
+const DAY = 1_790_000_000_000;
+/** The time of day of a world: that of its page, but for what time it is. */
+export function clockOf(sched: Sched, doc: Document): Clock {
+  return { ...browserClock(doc.defaultView as Window & typeof globalThis), now: () => DAY + sched.now };
+}
+
 /** The account of a world that names none. */
 export const ACCOUNT = 'someone@example.com';
 
@@ -262,6 +292,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
   const sched = new Sched();
   const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, DEFAULT_GROUPING, o.page, o.at);
   gmail.split = !!o.split;
+  divide(gmail, o);
   gmail.account = o.account === undefined ? ACCOUNT : o.account;
   for (const f of mails) {
     gmail.box.set(f.id, f);
@@ -307,6 +338,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
       },
       visible: () => w.shown,
       options: (account) => void w.options.push(account),
+      clock: clockOf(sched, gmail.env.doc),
     },
     kept,
   );

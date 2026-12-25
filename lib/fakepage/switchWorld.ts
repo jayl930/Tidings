@@ -15,7 +15,7 @@ import type { Facts } from '../core/types';
 import { rng, Sched } from '../sim/sched';
 import { NO_QUIRKS } from './page';
 import { TestPage } from './testPage';
-import { ACCOUNT, TestKept, type AppWorldOptions } from './world';
+import { ACCOUNT, clockOf, TestKept, type AppWorldOptions } from './world';
 
 export interface SwitchWorld {
   sched: Sched;
@@ -30,6 +30,8 @@ export interface SwitchWorld {
   wake(): void;
   /** Whether it is on show: the scene sets it. */
   shown: boolean;
+  /** The accounts our options page was opened on. */
+  options: (string | null)[];
   dispose(): void;
 }
 
@@ -40,6 +42,16 @@ export interface SwitchOptions extends Omit<AppWorldOptions, 'home' | 'keptDelay
   noted?: boolean | null;
   /** A tab of the same browser. */
   beside?: SwitchWorld;
+  /** When Gmail's list comes for the first time, ms. Null: never. */
+  firstList?: number | null;
+  /** Gmail's row is on the page this long after the first script has run, ms. Left out: it is there before that. */
+  row?: number;
+  /** What is kept in the storage of Gmail's own site. */
+  site?: Record<string, string>;
+  /** The second script never comes. */
+  alone?: boolean;
+  /** Gmail's page as it is before anything of ours runs. */
+  first?: (gmail: TestPage) => void;
 }
 
 /** How long after the first script the second one runs, ms. */
@@ -51,6 +63,7 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
   const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, bySelf: 0, ...o.quirks }, DEFAULT_GROUPING, o.page, o.at);
   gmail.split = !!o.split;
   gmail.account = ACCOUNT;
+  gmail.firstList = o.firstList;
   for (const f of mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
@@ -62,7 +75,7 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
       ...(o.prefs ? { [PREFS_KEY]: o.prefs } : {}),
       ...(o.settings ? { [settingsKey(ACCOUNT)]: o.settings } : {}),
     });
-  const site = o.beside?.site ?? new Map<string, string>();
+  const site = o.beside?.site ?? new Map(Object.entries(o.site ?? {}));
   const noted = o.noted === undefined ? o.off : o.noted;
   if (!o.beside && noted !== undefined && noted !== null) site.set(OFF_NOTE, noted ? '1' : '0');
   const notes = notesIn(() => ({ getItem: (key) => site.get(key) ?? null, setItem: (key, value) => void site.set(key, value) }));
@@ -81,13 +94,16 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
     },
     wake: () => wakers.forEach((fn) => fn()),
     shown: true,
+    options: [],
     dispose: () => {
       tab?.stop();
       gmail.dispose();
     },
   };
   const { env } = gmail;
-  bootTab({ doc: env.doc, hash: env.hash, after: env.after, grows: (fn) => env.watch(env.doc.documentElement, fn) }, notes);
+  o.first?.(gmail);
+  if (o.row !== undefined) gmail.rowIn(o.row);
+  bootTab({ doc: env.doc, hash: env.hash, after: env.after, attr: env.attr, grows: (fn) => env.watch(env.doc.documentElement, fn) }, notes);
   gmail.start();
   const outside = {
     onWake(fn: () => void) {
@@ -96,10 +112,12 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
     },
     onSight: () => () => {},
     visible: () => w.shown,
-    options: () => {},
+    options: (account: string | null) => void w.options.push(account),
+    clock: clockOf(sched, env.doc),
   };
-  sched.after(SECOND_MS, () => {
-    tab = startSwitched(env, outside, kept, notes);
-  });
+  if (!o.alone)
+    sched.after(SECOND_MS, () => {
+      tab = startSwitched(env, outside, kept, notes);
+    });
   return w;
 }

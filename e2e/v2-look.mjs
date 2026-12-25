@@ -234,6 +234,8 @@ for (let i = 0; i < 50; i++) {
   if (i % 10 === 9) seen.push(await rowsOf(OURS));
 }
 check('down the list with the keys, no row changes its height and the list stays as long', [uniq(seen.flatMap((s) => s.high)), seen.every((s) => grid(s, 40)), uniq(seen.map((s) => s.all))], [[40], true, [N * 40]]);
+// (Our list goes after the cursor in a glide of 0.2s.)
+await settled(page);
 let x = await boxes(page);
 check('after 50 j the cursor is on the 51st row, in sight', [(await sight(page)).cursor, inSight(x)], [[idOf(N - 50)], true]);
 // Somewhere else in Gmail and back: our list was off the page meanwhile.
@@ -258,6 +260,7 @@ for (let i = 0; i < 5; i++) {
   await press('j');
   await emailIs(idOf(N - 31 - i));
 }
+await settled(page);
 r = await rowsOf(OURS);
 x = await boxes(page);
 check('on to further emails: the rows stay as high, the row of the email in sight', [uniq(r.high), grid(r, 80), inSight(x)], [[80], true, true]);
@@ -269,6 +272,7 @@ check('closed: the rows are on one line again, each 40px', [await rowInner(), un
 await b.keep('prefs', { hideEmptyPane: false });
 await stageIs(page, 'list-split');
 for (let i = 0; i < 10; i++) await press('j');
+await settled(page);
 x = await boxes(page);
 const narrow = cursorAt(x);
 await toSent();

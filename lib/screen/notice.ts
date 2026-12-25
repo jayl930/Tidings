@@ -37,6 +37,8 @@ export interface NoticePlace {
   hideNotice(): void;
   /** Runs when a notice of Gmail's own comes on show. */
   onNotice: (() => void) | null;
+  /** Runs when something the user asked Gmail itself for could not be done (lib/engine/act/gmails.ts). */
+  onWords?: ((words: string) => void) | null;
 }
 
 /** A failure the user was told of, and in which words. */
@@ -84,6 +86,7 @@ export class Notice {
     private after: (ms: number, fn: () => void) => () => void,
   ) {
     place.onNotice = () => this.hide();
+    place.onWords = (words) => this.show(words);
   }
 
   /** Something changed in the core: what was given up is said, the newest where there are several. */
@@ -116,7 +119,7 @@ export class Notice {
 
   /** Nothing of ours stays in Gmail's notice area. */
   stop(): void {
-    this.place.onNotice = null;
+    this.place.onNotice = this.place.onWords = null;
     this.hide();
   }
 }

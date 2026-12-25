@@ -24,9 +24,11 @@
  *   core and asks the engine for what is Gmail's (its rows to copy, where
  *   our list stands): Gmail's markup stays in lib/engine. No timers of
  *   its own: the screen is one computation, made again after anything
- *   changed. Only two things go by time, which they are handed: the motion
- *   of the rows (motion.ts, through the engine's door) and the notice,
- *   which goes by itself (notice.ts). Nothing else waits for either.
+ *   changed. Only three things go by time, which they are handed: the
+ *   motion of the rows (motion.ts, through the engine's door), the steps
+ *   from one email to the next (reading.ts: Gmail is asked for the one the
+ *   keys rest on) and the notice, which goes by itself (notice.ts). Nothing
+ *   else waits for any of them.
  * - lib/app: the layers put together, and the switch that decides whether
  *   they run. Time and the page come to it through the engine's door too,
  *   and what it hears of the tab it is handed the tab's window for. What
@@ -35,6 +37,15 @@
  * - lib/fakepage: Gmail's page for tests, drawn the way Gmail draws its
  *   own. Its document, its tab and its clock are handed to it: the model's
  *   in a unit test (testPage.ts), the browser's own in a browser test.
+ *
+ * One folder is shared with the structure in use, as it is:
+ * - lib/sort, "Sort existing mail". It works in Gmail's own Filters settings,
+ *   where neither structure has anything on screen but its panel, and talks
+ *   with the options page alone, which is shared too. So it is not made
+ *   twice. It knows nothing of either structure: the script that starts
+ *   everything hands it to lib/app/sorting.ts, which has the way there and
+ *   back. (It has its own hands for Gmail's dialogs there. When the structure
+ *   in use goes, it becomes a folder like the others.)
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
@@ -56,7 +67,9 @@ const USER = 'lib/fakepage/onScreen.ts';
 /** The one thing we draw that is typed into: its own box has the browser's focus while it is up, and whoever had it before gets it back. */
 const BOX = 'lib/widgets/picker.ts';
 /** Gmail's own menus with a filter box take the focus when they open, and so do those on the page made for tests. */
-const MENUS = ['lib/fakepage/labelMenu.ts', 'lib/fakepage/moveMenu.ts'];
+const MENUS = ['lib/fakepage/labelMenu.ts', 'lib/fakepage/moveMenu.ts', 'lib/fakepage/hands.ts'];
+/** The box of a reply on the page made for tests: as on Gmail's, the caret goes into it by itself, and it tells of input that nobody typed. */
+const REPLY = 'lib/fakepage/replyBox.ts';
 
 /**
  * Each new folder: the folders it may import from, the packages it may
@@ -158,6 +171,13 @@ describe('the new structure', () => {
     expect(wrong).toEqual([]);
   });
 
+  it('shares with the structure in use only what knows nothing of either', () => {
+    for (const f of sources('lib/sort')) {
+      const { text } = strip(readFileSync(join(ROOT, f), 'utf8'));
+      for (const target of imports(f, text)) expect(target.startsWith('lib/sort/') || target === 'wxt/utils/storage', `${f} imports ${target}`).toBe(true);
+    }
+  });
+
   it('keeps the core free of the engine and of everything made for tests', () => {
     expect(LAYERS['lib/core']!.may).toEqual(['lib/core']);
     expect(LAYERS['lib/engine']!.may).toEqual(['lib/core', 'lib/engine']);
@@ -206,6 +226,7 @@ describe('the new structure', () => {
       const { code } = parsed.get(f)!;
       for (const name of ACTS) {
         if ((f === BOX || MENUS.includes(f)) && name === 'focus') continue;
+        if (f === REPLY && (name === 'focus' || name === 'dispatchEvent')) continue;
         // Sent, made or called: `x.dispatchEvent(`, `new MouseEvent(`, `row.click()`.
         const re = new RegExp(`(?<![\\w$])${name}\\s*\\(`);
         const line = code.split('\n').findIndex((l) => re.test(l));

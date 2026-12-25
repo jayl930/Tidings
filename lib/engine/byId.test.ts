@@ -12,10 +12,11 @@ import { TestPage } from '../fakepage/testPage';
 import { pageStarted, type PageWorld } from '../fakepage/world';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { BAR_MS, READ_MS, ROW_MS } from './act/byId';
+import { BAR_MS, ROW_MS } from './act/byId';
+import { FRESH_MS } from './act/reader';
 import { HEAD_MS } from './act/star';
 import { HEARD_MS } from './answers';
-import { ANSWER_MS } from './away';
+import { ANSWER_MS, HOLD_MS, PEEK_MS } from './away';
 import { mainView } from './dom';
 import { GmailPort, OPEN_MS, START_MS } from './gmailPort';
 import { longId } from './token';
@@ -481,7 +482,7 @@ describe('a change to one conversation by its id', () => {
     }
   });
 
-  it('Mark as read is done a moment after the conversation came up, with nothing to press, and taken back it is unread again', () => {
+  it('Mark as read is done as soon as the conversation is up, with nothing to press, and taken back it is unread again', () => {
     for (const seed of SEEDS) {
       const s = scene({ seed });
       // (No toolbar is waited for either.)
@@ -490,15 +491,12 @@ describe('a change to one conversation by its id', () => {
       page.toolbar = () => {};
       s.act(7, READ, 2);
       s.hears('peeked 2');
-      expect(s.more(), `seed ${seed}`).toEqual(['peeked 2', 'rows of 2']);
+      expect(s.more(), `seed ${seed}`).toEqual(['peeked 2', 'rows of 2', 'told 7', 'acked 7']);
       expect(s.row()).toMatchObject({ id: t(2), inbox: false });
-      // Gmail marks it by itself, and gets the time for that.
-      expect(s.hears('acked 7'), `seed ${seed}`).toBe(READ_MS);
-      expect(s.more(), `seed ${seed}`).toEqual(['told 7', 'acked 7']);
-      // It is on its way back in the same moment.
-      expect([s.gmail.address, s.gmail.did, s.gmail.box.get(t(2))!.unread], `seed ${seed}`).toEqual(['inbox', [], false]);
+      // It is on its way back in the same moment. Gmail has it as read all the same.
+      expect([s.gmail.address, s.gmail.did], `seed ${seed}`).toEqual(['inbox', []]);
       s.pass(1000);
-      expect([s.isHome(), s.calm()], `seed ${seed}`).toEqual([true, []]);
+      expect([s.isHome(), s.calm(), s.gmail.box.get(t(2))!.unread], `seed ${seed}`).toEqual([true, [], false]);
       page.toolbar = toolbar;
       // z: Gmail has no Undo for it, and that is said at once. So it is marked as unread by its id, in the very moment it comes up.
       s.engine.undo(8, 7);
@@ -509,6 +507,47 @@ describe('a change to one conversation by its id', () => {
       expect([s.gmail.did.map((d) => d.op), s.more()], `seed ${seed}`).toEqual([[UNREAD], ['peeked 2', 'rows of 2', 'told 9']]);
       s.pass(5000);
       expect([s.isHome(), s.gmail.box.get(t(2))!.unread, s.more()], `seed ${seed}`).toEqual([true, true, ['acked 9 with Undo']]);
+    }
+  });
+
+  it('Mark as unread waits a moment where the mail was unread, or nothing is known of it: before that Gmail takes no such press, and stays', () => {
+    const mails = [mail(t(3), [], { unread: false }), mail(t(2)), mail(t(1), [], { inbox: false })];
+    // Unread on a further page, archived with no row ever seen, and read before.
+    for (const [n, wait] of [[2, FRESH_MS], [1, FRESH_MS], [3, 0]] as const) {
+      for (const seed of SEEDS) {
+        const s = scene({ seed, page: 1, mails });
+        // (All of the inbox was read. The first page has only 3: for that one there is a row to press, so it is taken away.)
+        if (n === 3) s.gmail.elsewhere(t(3), ARCHIVE), s.gmail.catchUp(), s.pass(500);
+        s.more();
+        s.act(7, UNREAD, n);
+        s.hears(`peeked ${n}`);
+        expect(s.hears('told 7'), `seed ${seed}, ${n}`).toBe(wait);
+        s.pass(HEARD_MS);
+        expect(s.calm(), `seed ${seed}, ${n}`).toContain('acked 7 with Undo');
+        expect([s.isHome(), s.gmail.box.get(t(n))!.unread, s.gmail.ignored], `seed ${seed}, ${n}`).toEqual([true, true, []]);
+      }
+    }
+  });
+
+  it('Gmail is never told to come back within a moment of the press after which it leaves by itself: that would be lost on it', () => {
+    for (const seed of SEEDS) {
+      for (const op of [BACK, UNREAD]) {
+        for (const wait of [0, 20, 45]) {
+          const s = scene({ seed });
+          // Something else waits for Gmail, or everything is let go of.
+          s.act(7, op, 2);
+          s.hears('told 7');
+          const at = s.sched.now;
+          s.pass(wait);
+          if (seed % 3 === 0) s.engine.stop();
+          else if (seed % 3 === 1) s.engine.open(t(7));
+          while (s.gmail.address === 'all/' + longId(t(2))) s.sched.advance(1);
+          const took = s.sched.now - at;
+          expect(took >= HOLD_MS && took <= HOLD_MS + Math.max(PEEK_MS, wait), `seed ${seed}, ${op.type}, ${wait}ms: ${took}ms`).toBe(true);
+          s.sched.advance(4000);
+          expect(s.gmail.address, `seed ${seed}, ${op.type}, ${wait}ms`).toBe(seed % 3 === 1 ? 'inbox/' + longId(t(7)) : 'inbox');
+        }
+      }
     }
   });
 
@@ -814,25 +853,30 @@ describe('with the core in it', () => {
     w.dispose();
   });
 
-  it('one is opened as soon as it was brought back: should Gmail leave it for its list of all mail only then, our list is back, and not that one', () => {
-    let left = 0;
+  it('one is opened as soon as it was brought back: it stays up, though Gmail was about to leave it for its list of all mail', () => {
     for (const seed of SEEDS) {
-      const w = full(4, seed, { leavesAnew: 1 });
+      const w = full(4, seed);
+      // (Where that list was on show before it leaves sooner.)
+      if (seed % 2) {
+        w.gmail.visit('all');
+        w.sched.advance(1000);
+        w.gmail.visit('inbox');
+        w.sched.advance(1000);
+      }
       w.core.act(ARCHIVE);
       w.sched.advance(20_000);
       w.core.undo();
-      w.sched.advance(100);
+      const press = w.gmail as unknown as { departing: object | null };
+      while (!press.departing) w.sched.advance(1);
+      w.sched.advance(seed * 5);
       w.core.open(t(4));
       for (let ms = 0; ms < 8000; ms++) {
         w.sched.advance(1);
         expect(w.engine.atHome(), `seed ${seed}, ${ms}ms`).toBe(true);
       }
-      const up = w.gmail.address === 'inbox' ? null : t(4);
-      if (!up) left++;
-      expect([w.core.view.open, w.engine.showing(), w.gmail.address], `seed ${seed}`).toEqual([up, up, up ? 'inbox/' + longId(up) : 'inbox']);
+      expect([w.core.view.open, w.engine.showing(), w.gmail.address], `seed ${seed}`).toEqual([t(4), t(4), 'inbox/' + longId(t(4))]);
       expect(w.core.rows()).toContain(t(4));
       w.dispose();
     }
-    expect(left).toBeGreaterThan(0);
   });
 });

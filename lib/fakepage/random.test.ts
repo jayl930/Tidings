@@ -17,17 +17,21 @@
  * TIDINGS_FROM=301 the next ones. One run with its last steps:
  * TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm"
  * for a Gmail without habits). Several, each by itself:
- * TIDINGS_ONE="59 60,paged".
+ * TIDINGS_ONE="59 60,paged". With ",tabs" Gmail splits the inbox into tabs by
+ * category, with ",sections" into sections (parts.ts): only asked for by name.
  */
 import { describe, expect, it } from 'vitest';
 import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
 import { labelMenu, notice } from '../engine/dom';
 import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
-import { cleared, run, type Profile } from '../sim/randomRun';
+import { cleared, run, theirsTaken, type Profile } from '../sim/randomRun';
 import { KEY } from '../widgets/panel';
 import { onScreen, press } from './onScreen';
 import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
+import { readersButton } from './hands';
+import type { Parts } from './parts';
+import { byOwnHand, ownHand } from './randomHands';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
 import type { TestPage } from './testPage';
 import { pageWorld, type PageWorld } from './world';
@@ -47,6 +51,26 @@ let several = 0;
 let labelled = 0;
 let picks = 0;
 
+/** The user presses something of Gmail's: the mouse goes down and up on it, and the click follows. */
+function mouse(page: TestPage, el: Element): void {
+  const view = page.doc.defaultView as unknown as { MouseEvent: typeof MouseEvent };
+  page.byUser(() => {
+    for (const type of ['mousedown', 'mouseup', 'click']) if (el.isConnected) el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true }));
+  });
+}
+
+/** They type a key of Gmail's, with the numbers a browser gives its events. */
+function key(page: TestPage, name: string): void {
+  const view = page.doc.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent };
+  const down = name === '!' ? 49 : name === 'Escape' ? 27 : name.toUpperCase().charCodeAt(0);
+  page.byUser(() => {
+    for (const type of name.length === 1 ? ['keydown', 'keypress', 'keyup'] : ['keydown', 'keyup']) {
+      const init = { key: name, keyCode: type === 'keypress' ? name.charCodeAt(0) : down, bubbles: true, cancelable: true, composed: true };
+      (page.doc.activeElement ?? page.doc.body).dispatchEvent(new view.KeyboardEvent(type, init as KeyboardEventInit));
+    }
+  });
+}
+
 /** Gmail's label menu is not in sight, nor any notice of Gmail's while our picker is up. (The document here keeps what it worked out about an element until that itself changes: so it does.) */
 let looks = 0;
 function menuUnseen(doc: Document): void {
@@ -58,8 +82,13 @@ function menuUnseen(doc: Document): void {
   if (doc.getElementById(PICKER_ID) && seen(notice(doc))) throw new Error("Gmail's notice is in sight beside the label picker");
 }
 
+/** Two in five are in another tab than Primary: which, their number says. (With sections nothing goes by it.) */
+const categoryOf = (id: string): string | undefined => ({ 0: 'Social', 1: 'Promotions' })[Number(id.split(':')[1]) % 5];
+/** How Gmail splits the inbox in a run that was asked for by name. */
+const partsOf = (one: readonly string[]): Parts | undefined => (one.includes('tabs') ? 'tabs' : one.includes('sections') ? (['important', 'unread', 'starred'] as const)[Number(one[0]) % 3] : undefined);
+
 /** Gmail's page with these habits, the engine reading it. */
-const page = (quirks: Quirks): Profile => ({
+const page = (quirks: Quirks, divided?: Parts): Profile => ({
   // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
   acts: ['archive', 'trash', 'read', 'star', 'label'],
   ticksMany: true,
@@ -71,6 +100,16 @@ const page = (quirks: Quirks): Profile => ({
   readerUp(w) {
     const gmail = w.gmail as TestPage;
     return (w.core.view.open ?? w.core.view.guest) === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
+  },
+  // The button over the email, or the browser's Back where that leads to the list. (Where Gmail was told a moment ago of
+  // a change that makes it leave the email by itself, it is the button: that the browser's Back is not Gmail leaving
+  // nobody can tell, should Gmail not have taken the press.)
+  back(w) {
+    const gmail = w.gmail as TestPage;
+    const button = readersButton(gmail, '19');
+    const told = w.core.commands.open().some((c) => c.state === 'sent' && c.ids.includes(gmail.opened!));
+    if (button && (told || w.sched.now % 2)) mouse(gmail, button);
+    else gmail.back();
   },
   theirs: (w) => ((w as PageWorld).engine.atHome() ? null : (w.gmail as TestPage).address),
   finds: (w, list) => (w.gmail as TestPage).finds(list),
@@ -91,7 +130,18 @@ const page = (quirks: Quirks): Profile => ({
       split: o.seed % 4 >= 2,
       prefs: { hideEmptyPane: o.seed % 4 !== 3, autoCollapse: o.seed % 3 !== 0, collapsed: o.seed % 7 === 3, autoAdvance: o.goesOn },
       at: o.seed % 5 === 0 ? '' : undefined,
+      knowsKeys: true,
+      divided,
+      categories: divided && Object.fromEntries(mails.flatMap((f) => (categoryOf(f.id) ? [[f.id, categoryOf(f.id)!]] : []))),
     });
+    if (divided) {
+      const { gmail } = w;
+      const arrive = gmail.arrive.bind(gmail);
+      gmail.arrive = (f) => {
+        if (categoryOf(f.id)) gmail.category.set(f.id, categoryOf(f.id)!);
+        arrive(f);
+      };
+    }
     w.gmail.keys = o.seed % 2 === 1;
     w.gmail.kinds = o.seed % 3 === 2 ? 3 : 1;
     return w;
@@ -204,6 +254,10 @@ const page = (quirks: Quirks): Profile => ({
     gmail.visit(to);
     return `the user goes to ${to} in Gmail`;
   },
+  // The user's own hand on Gmail's buttons, menus and keys (randomHands.ts).
+  hand(w, dice, pass) {
+    return ownHand(w as PageWorld, this.readerUp!(w), dice, pass, { mouse, key });
+  },
   settle(w) {
     const gmail = w.gmail as TestPage;
     // What the user went to last may not be up yet, with what was there before still on show: an email, or a view of Gmail's
@@ -219,7 +273,7 @@ describe.runIf(ONE)('one run', () => {
   for (const one of ONE ?? []) {
     it(`seed ${one}`, { timeout: 60_000 }, async () => {
       await breathe();
-      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS), Number(one[0]), one.includes('paged'), STEPS);
+      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, partsOf(one)), Number(one[0]), one.includes('paged'), STEPS);
     });
   }
 });
@@ -257,6 +311,13 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
     if (many) expect(cleared.back).toBeGreaterThan(0);
     expect(labelled).toBeGreaterThan(many * 3);
     expect(picks).toBeGreaterThan(many * 3);
+  });
+
+  it("the user did things with Gmail's own buttons, menus and keys in these runs, took them back with Gmail's Undo, and with z", () => {
+    const times = Object.values(byOwnHand).reduce((a, b) => a + b, 0);
+    expect(times).toBeGreaterThan(SEEDS * 3);
+    expect(byOwnHand.Undo ?? 0).toBeGreaterThan(0);
+    expect(theirsTaken.back).toBeGreaterThan(0);
   });
 
   it('a run comes out the same from the same seed', () => {

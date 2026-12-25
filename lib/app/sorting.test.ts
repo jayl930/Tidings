@@ -1,0 +1,168 @@
+/**
+ * "Sort existing mail" in a tab of the new structure (sorting.ts): whose mail
+ * it is, and the way to Gmail's filters and back. What is done there is
+ * lib/sort's own, and is tried in a browser (e2e/v2-options.mjs).
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { INBOX, type Facts } from '../core/types';
+import type { TestPage } from '../fakepage/testPage';
+import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { mail } from '../sim/world';
+import type { App } from './app';
+import { FREE_MS, startSorting, type Way } from './sorting';
+
+const m = (n: number, more: Partial<Facts> = {}): Facts => mail('thread-f:' + n, [], { unread: false, ...more });
+const MAILS = [m(4), m(3), m(2), m(1)];
+const id = (n: number): string => 'thread-f:' + n;
+
+/** The way back, once there is one. */
+interface Trip {
+  back: (() => void) | null;
+}
+
+let world: AppWorld | null = null;
+let stop: (() => void) | null = null;
+afterEach(() => {
+  stop?.();
+  world?.dispose();
+  world = stop = null;
+});
+
+/** The app with the sorter beside it, as the tab starts them. `off`: bundles are off, and there is no app. */
+function start(o: AppWorldOptions & { off?: boolean } = {}) {
+  const w = (world = appWorld(MAILS, o));
+  if (o.off) w.app.stop();
+  const made: [account: string, at: number][] = [];
+  let way: Way | null = null;
+  let ended = 0;
+  stop = startSorting(w.gmail.env, (): App | null => (o.off ? null : w.app), (account, its) => {
+    made.push([account, w.sched.now]);
+    way = its;
+    return () => void ended++;
+  });
+  return {
+    w,
+    made,
+    ended: () => ended,
+    /** The options page asks: gives the way back once Gmail is there. */
+    out(): Trip {
+      const trip: Trip = { back: null };
+      void way!.out().then((back) => (trip.back = back));
+      return trip;
+    },
+    /** Time passes until Gmail is there. Says how long that was. */
+    async there(trip: Trip): Promise<number> {
+      const from = w.sched.now;
+      while (!trip.back && w.sched.now - from < 60_000) await this.pass(50);
+      return w.sched.now - from;
+    },
+    key(k: string) {
+      const { doc } = w.gmail;
+      doc.body.dispatchEvent(new (doc.defaultView!.KeyboardEvent)('keydown', { key: k, bubbles: true, cancelable: true }) as unknown as Event);
+    },
+    /** Time passes, and what waits for a word that was given goes on. */
+    async pass(ms: number) {
+      for (let i = 0; i < ms; i += 50) {
+        w.sched.advance(50);
+        await Promise.resolve();
+      }
+    },
+  };
+}
+const history = (gmail: TestPage): string[] => gmail.tab.history.map((h) => h.hash);
+
+describe('sorting existing mail', () => {
+  it("is asked for by the account Gmail's page names, or by its place where it names none", async () => {
+    const s = start();
+    await s.pass(3000);
+    expect(s.made.map(([account]) => account)).toEqual(['someone@example.com']);
+    stop!();
+    expect(s.ended()).toBe(1);
+    s.w.dispose();
+    const none = start({ account: null });
+    await none.pass(3000);
+    expect(none.made).toEqual([]);
+    await none.pass(5000);
+    expect(none.made.map(([account]) => account)).toEqual(['u0']);
+  });
+
+  it('has the tab where it was afterwards: the bundle, the row under the cursor, and a history as long as before', async () => {
+    const s = start();
+    await s.pass(20_000);
+    const { core } = s.w.app;
+    core.move(1);
+    core.move(1);
+    const before = { key: core.view.key, cursor: core.view.cursor, history: history(s.w.gmail) };
+    expect(before.cursor).toBe(id(2));
+    const trip = s.out();
+    expect(await s.there(trip)).toBeLessThan(FREE_MS);
+    await s.pass(500);
+    expect([s.w.gmail.address, s.w.gmail.doc.documentElement.getAttribute('data-tidings-stage')]).toEqual(['settings/filters', 'native']);
+    // It takes its time there, and the user's keys do nothing to our list, which nobody sees.
+    s.key('e');
+    await s.pass(20_000);
+    trip.back!();
+    await s.pass(3000);
+    expect({ key: core.view.key, cursor: core.view.cursor, history: history(s.w.gmail) }).toEqual(before);
+    expect([core.rows(INBOX).length, s.w.gmail.did]).toEqual([4, []]);
+  });
+
+  it('has the email that was up on show again', async () => {
+    const s = start();
+    await s.pass(20_000);
+    s.w.app.core.open(id(3));
+    await s.pass(2000);
+    const at = s.w.gmail.address;
+    expect([s.w.gmail.opened, at.startsWith('inbox/')]).toEqual([id(3), true]);
+    const trip = s.out();
+    expect(await s.there(trip)).toBeLessThan(FREE_MS);
+    await s.pass(1000);
+    expect([s.w.gmail.address, s.w.gmail.opened]).toEqual(['settings/filters', null]);
+    trip.back!();
+    await s.pass(2000);
+    expect([s.w.gmail.address, s.w.gmail.opened, s.w.app.core.view.open ?? s.w.app.core.view.guest]).toEqual([at, id(3), id(3)]);
+  });
+
+  it('waits until Gmail has been told what the user did a moment before, and not for ever', async () => {
+    const s = start();
+    await s.pass(20_000);
+    s.key('e');
+    const trip = s.out();
+    expect(s.w.gmail.box.get(id(4))!.inbox).toBe(true);
+    expect(await s.there(trip)).toBeLessThan(FREE_MS);
+    expect([s.w.gmail.box.get(id(4))!.inbox, s.w.gmail.address]).toEqual([false, 'settings/filters']);
+    trip.back!();
+    await s.pass(3000);
+    // (A Gmail that never gets there: what waits for it has waited long enough.)
+    Object.defineProperty(s.w.app.runner, 'done', { get: () => false });
+    const again = s.out();
+    await s.pass(FREE_MS - 100);
+    expect(again.back).toBeNull();
+    await s.pass(200);
+    expect(s.w.gmail.address).toBe('settings/filters');
+  });
+
+  it('leaves someone who went somewhere else where they are', async () => {
+    const s = start();
+    await s.pass(3000);
+    const trip = s.out();
+    await s.there(trip);
+    s.w.gmail.visit('sent');
+    await s.pass(500);
+    trip.back!();
+    await s.pass(1000);
+    expect(s.w.gmail.address).toBe('sent');
+  });
+
+  it('works with bundles off too', async () => {
+    const s = start({ off: true });
+    await s.pass(3000);
+    expect(s.made.length).toBe(1);
+    const trip = s.out();
+    await s.pass(200);
+    expect(s.w.gmail.address).toBe('settings/filters');
+    trip.back!();
+    await s.pass(500);
+    expect([s.w.gmail.address, history(s.w.gmail)]).toEqual(['inbox', ['inbox']]);
+  });
+});

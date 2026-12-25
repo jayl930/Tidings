@@ -192,7 +192,8 @@ for (const mode of ['0', '1']) {
   const open_ = (seen[mode].open = await sight(mode, 0));
 
   await halt();
-  if (mode === '1') await press('ArrowDown');
+  // (By a click: a step by the keys has a motion of its own, v2-read-next.mjs.)
+  if (mode === '1') await page.evaluate(() => document.querySelectorAll('#tidings-list [data-tidings-row]')[3].querySelector('.bog').click());
   else await openRow(mode, 3);
   await rest(1500);
   holds(`${name}: nothing of the page glides from email to email`, (await halted()) === 0);

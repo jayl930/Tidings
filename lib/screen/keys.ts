@@ -29,17 +29,10 @@ import { HOST_ID, PANEL_ID } from '../engine/column';
 import { popupUp, typing } from '../engine/popups';
 import { isOurs } from '../engine/press';
 import { GoTo } from './goTo';
+import { keyOf } from './key';
 import { entryOf, escapes, goesFrom, goesOn, stops, type Hands, type KeyEntry, type KeyMode } from './keyTable';
 
 export type { Hands, KeyMode } from './keyTable';
-
-/** A key by the letter on it, whichever language is being typed (the Korean ㅓ is j). */
-function keyOf(e: KeyboardEvent): string {
-  if (e.key.length !== 1) return e.key;
-  if (/[a-z]/i.test(e.key)) return e.key.toLowerCase();
-  const letter = /^Key([A-Z])$/.exec(e.code);
-  return letter && !/[!-~]/.test(e.key) ? letter[1]!.toLowerCase() : e.key;
-}
 
 /**
  * The button of our panel or our header that the browser's focus is on.
@@ -87,7 +80,7 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
   const act = (m: KeyMode, key: string, shift: boolean, again: boolean): boolean => {
     const entry = entryOf(m, key, shift, off());
     if (entry) {
-      if (!again || entry.repeat) did.set(entry, entry.does(hands) !== false);
+      if (!again || entry.repeat) did.set(entry, entry.does(hands, again) !== false);
       if (did.get(entry) ?? true) return true;
     }
     return stops(m, key);

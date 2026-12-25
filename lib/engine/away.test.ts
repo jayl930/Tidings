@@ -12,7 +12,7 @@ import { NO_QUIRKS, type Quirks } from '../fakepage/page';
 import { TestPage } from '../fakepage/testPage';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { STRAY_MS, type Away, type Trip } from './away';
+import { HOLD_MS, STRAY_MS, type Away, type Trip } from './away';
 import { BEHIND } from './column';
 import { emailIn, isList, mainView } from './dom';
 import { BACK_MS, GmailPort, OPEN_MS } from './gmailPort';
@@ -161,6 +161,7 @@ describe('Gmail sent behind our list', () => {
       const s = scene(seed);
       const trip = s.up(t(3));
       s.press(8);
+      s.sched.advance(HOLD_MS);
       // (Gmail puts its own address in the place of ours, as when its step was on the way already.)
       s.away.back(trip);
       s.gmail.tab.go('all', seed % 2 === 0, false);
@@ -191,8 +192,9 @@ describe('Gmail sent behind our list', () => {
       }
       if (late) seen++;
       expect(s.isHome(), `seed ${seed}`).toBe(true);
-      // (What is told of the inbox is told of its own list: the conversation is in it again.)
-      expect(s.said.filter((x) => !['page', 'news', 'rows', 'silent'].includes(x)), `seed ${seed}`).toEqual([]);
+      // (What is told of the inbox is told of its own list: the conversation is in it again. The button was pressed by
+      // the scene and not by the engine: its notice counts as one for something the user did.)
+      expect(s.said.filter((x) => !['page', 'news', 'rows', 'silent', 'theirs', 'acked'].includes(x)), `seed ${seed}`).toEqual([]);
       expect(s.engine.kept([t(4), t(3), t(2), t(1)]), `seed ${seed}`).toEqual([t(4), t(3), t(2), t(1)]);
     }
     expect(seen).toBeGreaterThan(5);

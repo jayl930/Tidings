@@ -10,15 +10,21 @@
  * page Gmail stands, and Gmail goes from there to what is asked next. It is
  * not made again from here then: whoever hurried it asks for it again.
  *
+ * An inbox that Gmail splits (parted.ts) has no pages that could be gone
+ * through like that: it is read through the search that has all of it, in
+ * one trip behind our list (sweep.ts). Its rows are as Gmail has them, so
+ * there is no Refresh before it. Gmail's own list gets one after it.
+ *
  * What it goes by (looked up on real Gmail, 2026-12-23):
  * - A further page ('inbox/p2') is loaded anew every time, 1-2s.
  */
 import { INBOX, type ThreadId } from '../core/types';
 import type { Ticks } from './act/ticks';
 import { cleanHash, pageHash, pagerOf, type Row, type Where } from './dom';
-import { diff, facts, ids, type Home, type Pages } from './inbox';
+import { diff, facts, ids, type Home, type Pages, type Parts } from './inbox';
 import { BACK_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { refresh, type Fresh } from './refresh';
+import type { Sweep, Sweeps } from './sweep';
 
 /** How long Gmail gets to load a further page of the inbox (1-2s). */
 export const PAGE_MS = 8_000;
@@ -33,7 +39,7 @@ export const MAX_RETRIES = 3;
 export interface Scan {
   type: 'read';
   stamp: number;
-  phase: 'home' | 'fresh' | 'page' | 'back' | 'last';
+  phase: 'home' | 'fresh' | 'page' | 'back' | 'last' | 'sweep';
   fresh: Fresh | null;
   /** The page being loaded (from 2). */
   n: number;
@@ -54,6 +60,8 @@ export interface Scan {
   expect: string | null;
   /** Something else is waited for: it ends as soon as it can. */
   hurried: boolean;
+  /** An inbox in parts, on its way through the search that has all of it. */
+  sweep: Sweep | null;
 }
 
 export class Scans {
@@ -65,14 +73,15 @@ export class Scans {
 
   constructor(
     private loop: Turn & Reader & Upkeep,
-    private inbox: Pages,
+    private inbox: Pages & Pick<Parts, 'parted'>,
     private ticks: Pick<Ticks, 'leaving'>,
+    private sweeps: Sweeps,
   ) {}
 
   /** A read is asked for: its rows are as of `stamp`. */
   begin(stamp: number): Scan {
     this.stop();
-    return { type: 'read', stamp, phase: 'home', fresh: null, n: 1, to: 0, first: [], total: null, more: [], holes: false, capped: false, rounds: 0, expect: null, hurried: false };
+    return { type: 'read', stamp, phase: 'home', fresh: null, n: 1, to: 0, first: [], total: null, more: [], holes: false, capped: false, rounds: 0, expect: null, hurried: false, sweep: null };
   }
 
   /** None is made again by itself any more. */
@@ -130,6 +139,8 @@ export class Scans {
         if (w.at === 'list' && w.page === 1) return this.press(job, w.view, 'last');
         if (this.loop.late()) this.cut(job, true);
         return;
+      case 'sweep':
+        return this.onSweep(job, job.sweep!);
     }
   }
 
@@ -160,7 +171,7 @@ export class Scans {
     if (w.at === 'list' && w.page === 1) {
       // Gmail's reader is left for the list: said as it is, not as the user's doing.
       if (this.loop.shown() !== null) this.loop.moved(null);
-      return this.press(job, w.view, 'fresh');
+      return this.inbox.parted ? this.sweep(job) : this.press(job, w.view, 'fresh');
     }
     if (this.loop.late()) {
       // Gmail's inbox did not come. When it does, it is read.
@@ -168,6 +179,26 @@ export class Scans {
       return this.cut(job, true);
     }
     if (this.loop.view()) this.loop.env.go('inbox');
+  }
+
+  /** An inbox in parts is gone through in the search that has all of it. */
+  private sweep(job: Scan): void {
+    if (this.sweeps.isKept()) return this.loop.late() ? this.cut(job, true) : undefined;
+    this.loop.unlimit();
+    job.phase = 'sweep';
+    job.sweep = this.sweeps.begin(job, job.stamp);
+  }
+
+  private onSweep(job: Scan, sweep: Sweep): void {
+    if (this.sweeps.isKept()) return this.cut(job, true);
+    const came = this.sweeps.step(sweep);
+    if (came === 'going') return;
+    if (came === 'left') return this.cut(job, true);
+    job.capped = came === 'capped';
+    if (came !== 'late') this.loop.sound();
+    this.finish(job, [...sweep.rows.keys()], came === 'whole');
+    // Gmail's own list, whose rows are changed in place, is loaded afresh once it is free.
+    this.loop.freshen();
   }
 
   private press(job: Scan, view: HTMLElement, phase: 'fresh' | 'last'): void {
@@ -305,7 +336,8 @@ export class Scans {
 
   /** Each conversation as it was last read, wherever that was. */
   private answer(job: Scan, all: readonly ThreadId[], complete: boolean): void {
-    const rows = this.inbox.facts(all);
+    if (job.sweep) this.sweeps.end(job.sweep);
+    const rows = job.sweep ? facts([...job.sweep.rows.values()]) : this.inbox.facts(all);
     this.loop.over({ type: 'rows', list: INBOX, stamp: job.stamp, rows, complete: complete && rows.length === all.length, asked: true });
   }
 }

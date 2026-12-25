@@ -79,11 +79,13 @@ describe('a kept value', () => {
 
   it('is the layout it holds, with a width the panel can have', () => {
     expect(asPrefs(undefined)).toEqual(DEFAULT_PREFS);
-    expect(asPrefs({ width: 300.4, collapsed: true, autoCollapse: false, autoAdvance: false, hideEmptyPane: false, keysOff: ['pin'] })).toEqual({ width: 300, collapsed: true, autoCollapse: false, autoAdvance: false, hideEmptyPane: false, keysOff: ['pin'] });
+    expect(asPrefs({ width: 300.4, collapsed: true, autoCollapse: false, autoAdvance: false, hideEmptyPane: false, keysOff: ['pin'], logOn: false, logMax: 500 })).toEqual({ width: 300, collapsed: true, autoCollapse: false, autoAdvance: false, hideEmptyPane: false, keysOff: ['pin'], logOn: false, logMax: 500 });
     expect(asPrefs({ width: 5 }).width).toBe(MIN_WIDTH);
     expect(asPrefs({ width: 5000 }).width).toBe(MAX_WIDTH);
     expect(asPrefs({ width: 'wide', collapsed: 1, autoAdvance: 'no', keysOff: 'pin' })).toEqual(DEFAULT_PREFS);
     expect(asPrefs({ width: Number.NaN }).width).toBe(DEFAULT_PREFS.width);
+    // (A log of no entries, or of half a one, is no log.)
+    for (const logMax of [0, -1, 1.5, '500', Number.NaN]) expect(asPrefs({ logOn: 1, logMax })).toEqual(DEFAULT_PREFS);
   });
 });
 

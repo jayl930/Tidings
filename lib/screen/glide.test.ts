@@ -215,12 +215,18 @@ describe('an email folds the panel', () => {
     expect(s.left().map((x) => x.split(':')[0])).toEqual(['box-shadow']);
   });
 
-  it('nothing moves from email to email, nor where the panel does not fold by itself', async () => {
+  it('from email to email the page stays where it is: a step by a key moves the emails and the cursor, a click on a row nothing', async () => {
     const s = start();
     s.go('Enter');
     await s.over();
     s.go('j');
-    expect([s.stage(), s.moves()]).toEqual(['read-split rail', []]);
+    // (Those: reading.test.ts. The email itself is what stands in the part that scrolls, and has no name here.)
+    expect([s.stage(), s.moves().filter((m) => !/^(buttons|something else): /.test(m))]).toEqual(['read-split rail', []]);
+    await s.over();
+    s.runs.length = 0;
+    s.doc.querySelectorAll<HTMLElement>(`[${ROW}]`)[3]!.click();
+    s.w.sched.advance(3000);
+    expect([s.stage(), s.w.gmail.opened, s.runs]).toEqual(['read-split rail', s.w.app.core.rows()[3], []]);
   });
 
   it.each([

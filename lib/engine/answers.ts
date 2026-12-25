@@ -23,6 +23,8 @@
  *   Going on to another email is no such sign: the user can have sent it
  *   there, and it may not have taken the press. (Where the user has set
  *   Gmail to go on to the next one by itself, its notice says the rest.)
+ *   Nor is the list, once the user has pressed something that leads there
+ *   (`led`): g i, or Gmail's Back button; nor long after the press.
  *
  * A change Gmail makes without a notice holds the next one back for all of
  * HEARD_MS, also where its row has shown long since that it was made. Why
@@ -33,7 +35,19 @@
  * back other mail than it says. Nothing in the notice tells the two apart
  * (its words are in the page's language), and how late a notice can come at
  * most was not measured, so no shorter time after the sign is safe either.
+ *
+ * What the user changes with Gmail itself (hands.ts) is told Gmail too, by
+ * their hand. It waits for its notice here like a change of ours, holds the
+ * next one of ours back as long, and the Undo that comes is known to be the
+ * user's own. Two differences:
+ * - Nobody holds the user back. Made while Gmail's notice for a change of ours
+ *   is still on its way, theirs may get the Undo that comes, or ours: it is
+ *   taken for nobody's, and the next one that comes is for the later change.
+ * - An Undo on offer that nothing told here waits for is for something the
+ *   user did that nobody heard (a menu, a message they sent). It is the
+ *   newest change there is, whatever mail it was.
  */
+import { AWAY } from '../core/byHand';
 import { aspect, verdict } from '../core/ops';
 import type { Op, ThreadId } from '../core/types';
 import { notice, undoLink, type Where } from './dom';
@@ -46,6 +60,8 @@ export const HEARD_MS = 4_000;
 export const SLOW_MS = 400;
 /** How long Gmail gets to leave its reader once it was told to archive the email in it, to delete it or to mark it unread (0.13s). */
 export const PART_MS = 2_000;
+/** Left later than this after it was told, it was the user for all anyone can tell (the browser's Back): that shows nothing of the change. */
+export const ITSELF_MS = 1_000;
 
 /** How a kind of change shows that Gmail made it, apart from its notice and a row that says so: columns of the table of changes (act/changes.ts). */
 export interface Shows {
@@ -57,6 +73,7 @@ export interface Shows {
 
 /** A change Gmail was told of, until Gmail has answered or its time for that is up. */
 export interface Told {
+  /** The command, or, for a change the user made with Gmail itself, a number of its own below zero. */
   cmd: number;
   op: Op;
   ids: ThreadId[];
@@ -76,7 +93,18 @@ export interface Told {
   shows: Shows;
   /** Gmail has shown that it made the change, and that was said. */
   said: boolean;
+  /** An Undo came that may have been for this one or for another: none is waited for any more. */
+  passed?: true;
   stop(): void;
+}
+
+/** What the user did with Gmail itself, as far as it was heard (hands.ts). `only`: no change of ours is the same (core/byHand.ts). */
+export interface Deed {
+  op: Op;
+  ids: readonly ThreadId[];
+  only?: true;
+  /** The moment of the press on the core's counter, where it is told later than that (core/port.ts). */
+  stamp?: number;
 }
 
 /** Gmail's Undo on offer, known to be for one command: the change it takes back. */
@@ -94,10 +122,22 @@ export class Answers {
   private link: HTMLElement | null = null;
   /** Gmail's Undo on show, when it is known whose it is. */
   private offer: Offer | null = null;
+  /** The one that was, for as long as its Undo stands there all the same: Gmail was told something else, and the notice for that is still to come. */
+  private standing: Offer | null = null;
   /** What Gmail was told about each conversation since a row last said how it is: the last change to where it is, to each of its labels, ... */
   private last = new Map<ThreadId, Map<string, Told>>();
   /** Gmail is leaving its reader by itself, because of what it was told about the email in it. */
-  private parting: { id: ThreadId; told: Told; late: boolean; stop(): void } | null = null;
+  private parting: { id: ThreadId; told: Told; late: boolean; led: boolean; stop(): void } | null = null;
+  /** How many changes the user made with Gmail itself. */
+  private theirs = 0;
+  /** A change got no notice in all the time there was for one. Until then the next one that comes may still be for that. */
+  private overdue = -Infinity;
+  /** An Undo came on offer that nothing told here waits for: what the user was heard to do that it can be for, told now. Null: nothing. Set by whoever hears them. */
+  whose: () => Told | null = () => null;
+  /** The user has just pressed something in Gmail that it may give an Undo for in a moment. Set by whoever hears them. */
+  begun: () => boolean = () => false;
+  /** Gmail was told something by the engine: what the user had pressed before and nothing showed of was nothing. Set there too. */
+  ended: () => void = () => {};
 
   constructor(private loop: Turn & Reader & Pick<Upkeep, 'freshen'>) {}
 
@@ -105,13 +145,33 @@ export class Answers {
     for (const t of this.told.splice(0)) t.stop();
     this.parting?.stop();
     this.parting = null;
-    this.offer = null;
+    this.offer = this.standing = null;
   }
 
   // ---- for those who tell Gmail something ----
 
   /** Gmail was told, at this very moment: said before anything that shows what the change did. `shows`: the change's own line of the table. */
   tell(cmd: number, op: Op, list: readonly ThreadId[], undone: boolean, shows: Shows = {}): Told {
+    this.ended();
+    const t = this.enter(cmd, op, list, undone, shows);
+    this.loop.over({ type: 'told', cmd });
+    return t;
+  }
+
+  /** The user told Gmail, at this very moment, with its own buttons, menus or keys. `takes`: it was Gmail's Undo they pressed, on offer for that change. */
+  byHand({ op, ids, only, stamp }: Deed, shows: Shows = {}, takes?: number): Told {
+    const t = this.enter(-++this.theirs, op, ids, takes !== undefined, shows);
+    this.loop.say({ type: 'theirs', cmd: t.cmd, op, ids: t.ids, ...(only ? { only } : {}), ...(takes === undefined ? {} : { takes }), ...(stamp === undefined ? {} : { stamp }) });
+    return t;
+  }
+
+  /** What the user did, whose Undo came on offer before it was known what it was. */
+  known({ cmd }: Pick<Offer, 'cmd'>, { op, ids, only }: Deed): void {
+    if (this.offer?.cmd === cmd) Object.assign(this.offer, { op, ids: [...ids] });
+    this.loop.say({ type: 'theirs', cmd, op, ids: [...ids], ...(only ? { only } : {}) });
+  }
+
+  private enter(cmd: number, op: Op, list: readonly ThreadId[], undone: boolean, shows: Shows): Told {
     const t: Told = { cmd, op, ids: [...list], at: this.loop.env.now(), seen: new Set(), undone, shows, said: false, stop: () => {} };
     const slow = this.loop.env.after(SLOW_MS, () => {
       if (t.said) return;
@@ -121,6 +181,7 @@ export class Answers {
     const silent = this.loop.env.after(HEARD_MS, () => {
       // Its time is up: nothing showed that Gmail made the change.
       this.told = this.told.filter((x) => x !== t);
+      if (!undone && !shows.quiet && !t.passed) this.lapse(cmd, HEARD_MS);
       if (!t.said) this.loop.say({ type: 'silent', cmd });
       this.loop.settle();
     });
@@ -134,19 +195,47 @@ export class Answers {
       this.last.get(id)!.set(aspect(op), t);
     }
     // Gmail's Undo is for the last thing it was told: the offer that was known is no longer one to press.
-    this.offer = null;
-    this.loop.over({ type: 'told', cmd });
+    this.gone();
     return t;
   }
 
-  /** The change whose notice, with Gmail's Undo for it, is still to come. There is one at most: the next is not told before (`acting`, in act/act.ts). */
-  unheard(): Told | undefined {
-    return this.told.find((t) => !t.undone && !t.shows.quiet);
+  /** The Undo that was known is not on offer any more. */
+  private gone(): void {
+    if (!this.offer) return;
+    this.lapse(this.offer.cmd);
+    this.standing = this.offer;
+    this.offer = null;
+  }
+
+  /** There is no Undo of Gmail's to be had for this change (any more). `late`: its notice may still come, for so long. */
+  private lapse(cmd: number, late = 0): void {
+    if (late) this.overdue = this.loop.env.now() + late;
+    if (cmd < 0) this.loop.say({ type: 'lapsed', cmd });
+  }
+
+  /** The changes whose notice, with Gmail's Undo for it, is still to come, oldest first. */
+  private waiting(): Told[] {
+    return this.told.filter((t) => !t.undone && !t.shows.quiet && !t.passed);
+  }
+
+  /** There is one, or there may be: the next change of ours is not told before that is known (`acting`, in act/act.ts), so of ours there is one at most. */
+  unheard(): boolean {
+    return this.waiting().length > 0 || this.begun();
+  }
+
+  /** The Undo for this change is still to come. */
+  expects(cmd: number): boolean {
+    return this.waiting().some((t) => t.cmd === cmd);
   }
 
   /** Gmail's Undo as it is on offer at this look. None when it is not known whose it is. */
   offered(): Offer | null {
     return this.offer;
+  }
+
+  /** The Undo that stands in Gmail's notice, for the user to press: the one on offer, or, until the next notice, that of the change before. No z of ours goes there. */
+  onShow(): Offer | null {
+    return this.offer ?? this.standing;
   }
 
   /** Gmail has yet to answer a change: one to this conversation, where one is named. */
@@ -181,21 +270,16 @@ export class Answers {
   /**
    * What Gmail answers to the changes it was told of: its notice, and what
    * its rows have shown since. An Undo that comes on offer is for the one
-   * change that waits for it. When none does, it is for nothing told here.
+   * change that waits for it (`came`).
    */
   hear(): void {
     const doc = this.loop.env.doc;
     const link = undoLink(doc);
-    if (this.offer && this.offer.link !== link) this.offer = null;
+    if (this.offer && this.offer.link !== link) this.gone();
     if (link !== this.link) {
       this.link = link;
-      const t = this.unheard();
-      if (link && t) {
-        this.offer = { cmd: t.cmd, op: t.op, ids: t.ids, link };
-        t.said = true;
-        this.forget(t);
-        this.loop.say({ type: 'acked', cmd: t.cmd, undo: true });
-      }
+      this.standing = null;
+      if (link) this.came(link);
     }
     // Gmail's notice with no Undo in it, after its Undo was pressed: "Action undone." It is for the last Undo that was
     // pressed: one pressed before that was answered before the change in between had its notice, or not at all.
@@ -208,6 +292,27 @@ export class Answers {
       // (Nothing more is to come for it.)
       if (t.shows.quiet) this.forget(t);
     }
+  }
+
+  /** Gmail may be about to say something that no change to mail is behind: an Undo that comes on offer within `ms` is for that, unless a change waits for one. */
+  aside(ms: number): void {
+    this.overdue = Math.max(this.overdue, this.loop.env.now() + ms);
+  }
+
+  /** Gmail's Undo has come on offer: whose it is. */
+  private came(link: HTMLElement): void {
+    const [first, ...more] = this.waiting();
+    if (first && more.length) {
+      first.passed = true;
+      return this.lapse(first.cmd);
+    }
+    // (It may be the notice nobody waits for any more, of a change whose time was up, or one that is about no mail.)
+    if (!first && this.loop.env.now() < this.overdue) return void (this.overdue = -Infinity);
+    const t = first ?? this.whose() ?? this.byHand({ op: AWAY, ids: [], only: true });
+    this.offer = { cmd: t.cmd, op: t.op, ids: t.ids, link };
+    t.said = true;
+    this.forget(t);
+    this.loop.say({ type: 'acked', cmd: t.cmd, undo: true });
   }
 
   /**
@@ -238,6 +343,7 @@ export class Answers {
       id,
       told,
       late: false,
+      led: false,
       stop: this.loop.env.after(PART_MS, () => {
         p.late = true;
         this.loop.settle();
@@ -249,6 +355,11 @@ export class Answers {
   /** Gmail is yet to leave it. */
   isParting(): boolean {
     return this.parting !== null;
+  }
+
+  /** The user has just pressed what takes Gmail to its list: that it leaves the email from here on shows nothing of what it was told. */
+  led(): void {
+    if (this.parting) this.parting.led = true;
   }
 
   /**
@@ -267,7 +378,7 @@ export class Answers {
     this.parting = null;
     if (!left) return false;
     // (Somewhere else altogether, or at another email: that was the user, for all anyone can tell.)
-    if (w.at === 'list') this.took(p.told);
+    if (w.at === 'list' && !p.led && this.loop.env.now() - p.told.at <= ITSELF_MS) this.took(p.told);
     if (this.loop.shown() !== p.id) return false;
     // Back on the list, sooner or later: its kept rows will be behind.
     this.loop.freshen();

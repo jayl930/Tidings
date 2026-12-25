@@ -128,8 +128,8 @@ export function where(view: HTMLElement | null, hash: string, first: string | un
   return { at: 'reader', id, view };
 }
 
-/** Gmail's own rows of a list, top to bottom. */
-export const rowEls = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('table.F.zt tr.zA')];
+/** Gmail's own rows of a list, top to bottom. (An inbox in parts has a list for each, div.ae4: not of one that is not on show.) */
+export const rowEls = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('table.F.zt tr.zA')].filter((tr) => tr.closest<HTMLElement>('.ae4')?.style.display !== 'none');
 
 /** A number as Gmail writes it: "1,234", "1 234". */
 const number = (text: string | null | undefined): number | null => {
@@ -137,12 +137,13 @@ const number = (text: string | null | undefined): number | null => {
   return digits ? Number(digits) : null;
 };
 
-/** Gmail's count over the list. None when it shows none (an empty list). */
+/** Gmail's count over the list. None when it shows none (an empty list). (With sections each has one, but for one with nothing in it: the first there is.) */
 export function pagerOf(view: HTMLElement): Pager | null {
-  const parts = [...(view.querySelector('span.Dj')?.querySelectorAll('.ts') ?? [])].map((e) => number(e.textContent));
-  const [from, to, total] = parts;
-  if (from == null || to == null) return null;
-  return { from, to, total: total ?? null };
+  for (const count of view.querySelectorAll('span.Dj')) {
+    const [from, to, total] = [...count.querySelectorAll('.ts')].map((e) => number(e.textContent));
+    if (from != null && to != null) return { from, to, total: total ?? null };
+  }
+  return null;
 }
 
 /** Gmail's Refresh button over the list, when it is there to be pressed (it is not while rows are ticked). */
@@ -234,6 +235,9 @@ export function cursorRow(view: HTMLElement): HTMLElement | null {
   const found = rowEls(view).filter((tr) => tr.classList.contains('btb'));
   return found.length === 1 ? found[0]! : null;
 }
+
+/** Gmail's cursor shows on this list. */
+export const cursorShows = (view: HTMLElement): boolean => rowEls(view).some((tr) => tr.classList.contains('btb'));
 
 const LIST_ACT: Record<ButtonAct, string> = { archive: '7', trash: '10', read: '1', unread: '2' };
 
@@ -412,6 +416,29 @@ export function itemCheck(item: Element): 'on' | 'off' | 'some' {
  */
 export const unnumbered = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('div.J-JK[role="menuitem"]:not([act])')].filter((e) => inSight(e, menu));
 
+/** What Gmail has a button for over its list that no command of ours stands for. */
+export type OwnAct = 'spam' | 'snooze' | 'tasks' | 'move' | 'more';
+/** Its marks: Gmail's number for it (Report spam 9, Snooze 290, Add to Tasks 95: live over an email, 2026-12-16), or, where it has none, its icon (Move to) or its class (More). */
+const OWN_ACT: Record<OwnAct, string> = { spam: '[act="9"]', snooze: '[act="290"]', tasks: '[act="95"]', move: ':has(div.ase)', more: '.nf' };
+
+/** That button over a list, for all its ticked rows at once. None where it is not on show, or where more than one looks like it. (That a list's toolbar has the marks of the reader's is taken to be so.) */
+export function gmailsButton(view: HTMLElement, act: OwnAct): HTMLElement | null {
+  const found = [...view.querySelectorAll<HTMLElement>(`div.G-atb div.T-I${OWN_ACT[act]}`)].filter((b) => inSight(b, view));
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** Gmail's menus that are up, of whatever kind: right under body, closed by an inline display:none. */
+export const menusOf = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > div[role="menu"]')].filter((m) => m.style.display !== 'none' && m.style.visibility !== 'hidden');
+
+/** Mute, in the menu under More: known by its icon (live 2026-12-18). */
+export function muteItem(menu: HTMLElement): HTMLElement | null {
+  const found = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((item) => item.querySelector('.vObQUe') && item.getAttribute('aria-disabled') !== 'true');
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** A dialog of Gmail's is up. */
+export const dialogUp = (doc: Document): boolean => [...doc.querySelectorAll<HTMLElement>('body > div[role="dialog"], body > div[role="alertdialog"]')].some((d) => d.style.display !== 'none');
+
 /** The mark on our own notice (notice.ts), a copy that stands beside Gmail's: whoever reads Gmail's notice passes it over. */
 export const OUR_NOTICE = 'data-tidings-notice';
 
@@ -518,6 +545,15 @@ export function readRow(tr: HTMLElement, system: ReadonlySet<string>): Row | nul
   };
   return { id, legacy, facts, el: tr };
 }
+
+/** Who the mail of a row is from: the first name it shows, with its address. Empty when no address is there. */
+export function senderIn(tr: Element): string {
+  const s = tr.querySelector('[email]');
+  return s ? `${s.getAttribute('name') ?? ''} <${s.getAttribute('email')}>`.trim() : '';
+}
+
+/** The short id a row carries: the one an address of Gmail's can be written with by hand. */
+export const shortIn = (tr: Element): string | null => tr.querySelector('[data-legacy-thread-id]')?.getAttribute('data-legacy-thread-id') || null;
 
 /** The rows of a list, read. A conversation is taken once, where it stands first. */
 export function readRows(view: HTMLElement, system: ReadonlySet<string>): Row[] {

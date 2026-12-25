@@ -8,7 +8,7 @@ import { DEFAULT_GROUPING } from '../core/bundles';
 import type { Facts } from '../core/types';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { gmailLongId, NO_QUIRKS, type Quirks } from './page';
+import { gmailLongId, HOLD_MS, NO_QUIRKS, type Quirks } from './page';
 import { TestPage } from './testPage';
 
 const t = (n: number): string => 'thread-f:' + n;
@@ -111,8 +111,9 @@ describe('a conversation opened by its id behind the inbox', () => {
       expect(notice >= 28 && notice < 64, `seed ${seed}: ${notice}ms`).toBe(true);
       expect(g.page.doc.querySelector('.bAq')!.textContent).toBe('Conversation moved to Inbox.');
       expect(g.chips(), 'the chip does not follow').toEqual([]);
+      // (Its list of all mail was never on show in this tab: that takes it a while.)
       const left = notice + g.until(() => g.page.address === 'all');
-      expect(left >= 63 && left < 1820, `seed ${seed}: ${left}ms`).toBe(true);
+      expect(left >= 2300 && left < 2500, `seed ${seed}: ${left}ms`).toBe(true);
       steps.add(g.page.history.length);
       if (!g.page.env.rewind()) g.page.env.go('inbox');
       g.sched.drain();
@@ -122,37 +123,85 @@ describe('a conversation opened by its id behind the inbox', () => {
     expect([...steps].sort(), 'Gmail writes over the step it is on, or adds one').toEqual([2, 3]);
   });
 
-  it('told to come back before it left by itself, Gmail does not leave the same conversation opened from the inbox since', () => {
+  /** One that was archived is up under '#all', with Gmail's list of all mail seen before in this tab, or not. */
+  const upThere = (seed: number, seen = true) => {
+    const g = gmail([mail(t(2), [], { inbox: false }), mail(t(1))], seed);
+    if (seen) {
+      g.page.visit('all');
+      g.sched.drain();
+    }
+    g.visit(t(2));
+    g.until(() => g.up() !== null);
+    return g;
+  };
+
+  it('once its list of all mail was on show, Gmail leaves for it a tenth of a second after the press, however long the email was up', () => {
     for (const seed of SEEDS) {
-      const g = gmail([mail(t(2), [], { inbox: false }), mail(t(1))], seed);
-      g.visit(t(2));
-      g.until(() => g.up() !== null);
+      const g = upThere(seed);
+      g.sched.advance(seed * 200);
       g.press(8);
-      if (!g.page.env.rewind()) g.page.env.go('inbox');
-      g.until(() => g.up() === null && g.rows().length > 0);
-      g.page.visit('inbox/' + gmailLongId(t(2)));
-      g.until(() => g.page.opened === t(2));
-      g.sched.advance(3000);
-      expect([g.page.address, g.page.opened, g.page.onShow], `seed ${seed}`).toEqual(['inbox/' + gmailLongId(t(2)), t(2), 'reader']);
+      const left = g.until(() => g.page.address === 'all');
+      expect(left >= 107 && left < 133, `seed ${seed}: ${left}ms`).toBe(true);
     }
   });
 
-  it('mail that was unread is read from then on, and Mark as unread makes it unread for good', () => {
-    let read = 0;
+  it('told to go to the same email in the inbox instead: in the step of the press that is mostly lost, 50ms later it holds, and so it does once Gmail has left', () => {
+    const at = 'inbox/' + gmailLongId(t(2));
+    const ends = (seed: number, wait: number | null, seen: boolean): string => {
+      const g = upThere(seed, seen);
+      g.press(8);
+      if (wait === null) g.until(() => g.page.address === 'all');
+      else g.sched.advance(wait);
+      g.page.env.go(at);
+      g.sched.advance(6000);
+      if (g.page.address === at) expect([g.page.opened, g.page.onShow], `seed ${seed}`).toEqual([t(2), 'reader']);
+      return g.page.address;
+    };
+    for (const seen of [true, false]) {
+      const soon = SEEDS.map((seed) => ends(seed, 0, seen)).filter((a) => a === 'all').length;
+      expect(soon).toBeGreaterThan(8);
+      expect(soon).toBeLessThan(20);
+      for (const wait of [HOLD_MS, null]) expect(new Set(SEEDS.map((seed) => ends(seed, wait, seen))), `${wait}`).toEqual(new Set([at]));
+    }
+  });
+
+  it('mail that was unread is read from then on, also where it is left in that very step, and its row says so a moment after the list is back', () => {
     for (const seed of SEEDS) {
-      const g = gmail([mail(t(2)), mail(t(1), [], { inbox: false })], seed);
+      const g = gmail([mail(t(2)), mail(t(1))], seed);
       g.visit(t(1));
       g.until(() => g.up() !== null);
-      g.sched.advance(50);
-      if (!g.page.box.get(t(1))!.unread) read++;
-      g.press(2);
-      expect(g.page.box.get(t(1))!.unread).toBe(true);
-      const left = g.until(() => g.page.address === 'all');
-      expect(left >= 150 && left < 191, `seed ${seed}: ${left}ms`).toBe(true);
-      g.sched.drain();
-      expect(g.page.box.get(t(1))!.unread, `seed ${seed}`).toBe(true);
+      if (seed % 2) g.sched.advance(seed * 3);
+      g.page.env.go('inbox');
+      g.until(() => g.page.onShow === 'home');
+      const unread = (): boolean => g.page.rowEl(t(1))!.classList.contains('zE');
+      expect([g.page.box.get(t(1))!.unread, unread()], `seed ${seed}`).toEqual([false, true]);
+      const took = g.until(() => !unread());
+      expect(took >= 52 && took < 66, `seed ${seed}: ${took}ms`).toBe(true);
     }
-    expect(read).toBeGreaterThan(10);
+  });
+
+  it('Mark as unread does nothing for mail that was unread, in the moment it comes up: Gmail stays, and it ends up read. 41ms later it works, and for mail that was read at once', () => {
+    let early = 0;
+    for (const seed of SEEDS) {
+      for (const [was, wait] of [[true, 0], [true, seed + 20], [true, 41], [false, 0]] as const) {
+        const g = gmail([mail(t(2)), mail(t(1), [], { inbox: false, unread: was })], seed);
+        g.visit(t(1));
+        g.until(() => g.up() !== null);
+        g.sched.advance(wait);
+        g.press(2);
+        const takes = !was || wait === 41;
+        const at = `seed ${seed}, ${was}, ${wait}ms`;
+        g.sched.advance(70);
+        expect(g.page.address, at).not.toBe('all');
+        g.sched.advance(20);
+        const left = g.page.address === 'all';
+        if (wait === seed + 20) early += Number(left);
+        else expect(left, at).toBe(takes);
+        g.sched.drain();
+        expect([g.page.box.get(t(1))!.unread, g.page.onShow === 'reader'], at).toEqual([left, !left]);
+      }
+    }
+    expect(early > 0 && early < SEEDS.length, `${early} in between`).toBe(true);
   });
 
   it('taken back while an email is up, a conversation may be missing from the kept list until that is loaded again, or for ten seconds more', () => {
