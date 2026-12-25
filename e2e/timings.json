@@ -320,6 +320,7 @@
   "v2-reply": 49,
   "v2-search": 39,
   "v2-start": 80,
+  "v2-start-paged": 60,
   "v2-switch": 8,
   "v2-toolbar": 86,
   "v2-view-all": 68,

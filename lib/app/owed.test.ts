@@ -3,12 +3,15 @@
  * loaded anew: the next tab tells Gmail.
  */
 import { describe, expect, it } from 'vitest';
-import type { Facts } from '../core/types';
+import { Core } from '../core/core';
+import { DEFAULT_PANEL } from '../core/panel';
+import type { Runner } from '../core/runner';
+import { byId, type Facts } from '../core/types';
 import { STAGE } from '../engine/column';
 import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
-import { OWED_KEY } from './owed';
+import { Owed, OWED_KEY } from './owed';
 
 const t = (n: number): string => 'thread-f:' + n;
 const MAILS: Facts[] = [mail(t(3), ['Work'], { starred: true }), mail(t(2), ['Work'], { starred: true }), mail(t(1))];
@@ -125,5 +128,24 @@ describe('mail that was archived while it is being read', () => {
       expect([w.gmail.box.get(t(2))!.inbox, left(w)]).toEqual([true, []]);
       w.dispose();
     });
+  });
+
+  it('is not forgotten while no list has shown it, nor when the inbox was read with it up', () => {
+    const items = new Map([[`${OWED_KEY}:u0`, JSON.stringify([{ id: t(2), last: 'm' }])]]);
+    const store = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) };
+    const core = new Core(() => DEFAULT_PANEL);
+    let last: string | null = null;
+    const owed = new Owed(core, { keeps: () => false } as unknown as Runner, () => last, () => store, 'u0');
+    core.watch(() => owed.look());
+    // Its own head has it in the inbox, and it is not the one being read yet: there is no row to tell its last message by.
+    core.loaded(byId([t(2)]), 1, [MAILS[1]!], false);
+    expect([core.commands.open(), items.size]).toEqual([[], 1]);
+    core.entered(t(2));
+    last = 'm';
+    core.loaded('inbox', core.mail.tick(), MAILS, true);
+    owed.known();
+    expect([core.commands.open(), items.size]).toEqual([[], 1]);
+    core.close();
+    expect(core.commands.open().map((c) => [c.op.type, c.ids])).toEqual([['archive', [t(2)]]]);
   });
 });
