@@ -539,7 +539,7 @@ describe("the user's focus, and what is seen", () => {
     }
   }, 30_000);
 
-  it('mail that stands just as the mail before did: with nothing to tell that Gmail drew the menu anew, it is taken soon for the same mail, and opened once more for any other', () => {
+  it('mail that stands just as the mail before did: nothing in the menu tells that Gmail drew it anew, but its button does. It is opened once, for whichever mail', () => {
     // (Gmail may well leave rows as they are that say the same. The page made for tests draws them all anew: here they are put back.)
     for (const other of [false, true]) {
       const s = scene([mail(t(2)), mail(t(1))], { labels: ['A', 'B'] });
@@ -551,7 +551,7 @@ describe("the user's focus, and what is seen", () => {
       let presses = 0;
       s.doc.addEventListener('mousedown', (e) => void ((e.target as Element).closest('.mw') && presses++));
       const at = s.sched.now;
-      expect([other, s.make(label('A'), other ? 1 : 2), s.sched.now - at <= (other ? 150 : 90), presses]).toEqual([other, 'told', true, other ? 2 : 1]);
+      expect([other, s.make(label('A'), other ? 1 : 2), s.sched.now - at <= 45, presses]).toEqual([other, 'told', true, 1]);
       expect([...list.children]).toEqual(rows);
       s.rest();
       expect(s.labels()).toBe(other ? '2: , 1: A' : '2: A, 1: ');
@@ -829,9 +829,9 @@ describe("Gmail's menu when it is slow or comes back, and its button when a pres
     expect([ms <= 150, presses]).toEqual([true, 2]);
   }, 30_000);
 
-  it('the menu is slow every time: it is waited for, and its button is not pressed a second time. Only one that stands there from the time before is closed first, once it is seen not to be drawn anew', () => {
+  it('the menu is slow every time: it is waited for, and its button is not pressed a second time', () => {
     const { ms, presses } = longest({ lateMenu: 1 });
-    expect([ms <= 1_650, presses]).toEqual([true, 2]);
+    expect([ms <= 1_650, presses]).toEqual([true, 1]);
     const s = scene([mail(t(2)), mail(t(1), ['A'])], { quirks: { lateMenu: 1 } });
     let once = 0;
     s.doc.addEventListener('mousedown', (e) => void ((e.target as Element).closest('.mw') && once++));

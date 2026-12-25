@@ -31,7 +31,9 @@
  *   page, in the reader once with every email). Its button goes on saying
  *   "closed", it says what it said before, nothing in it does anything, and
  *   neither Escape nor a click elsewhere takes it away. The next press on
- *   the button opens it like any other, 11 to 14ms later.
+ *   the button opens it like any other. What it says is right for the mail
+ *   at hand within that very press (live round 13): it says what it said
+ *   before it, and nothing old after it.
  * - Gmail counts that one as on show already. So it writes nothing over a
  *   display:none somebody else put on it: opened then, it is open and is
  *   not to be seen. (That was how a label came 1.8s late, with the third
@@ -43,9 +45,8 @@
  *
  * Harsher than what was seen: a press on a label goes by what the menu says
  * of it, and is for the conversations that are ticked at that moment,
- * whichever were when it opened. One that stood there already as it was
- * opened says what it said of the mail before until it is drawn anew. The
- * menus of emails that were left stay in the page as they were.
+ * whichever were when it opened. The menus of emails that were left stay in
+ * the page as they were.
  */
 import { CATEGORIES } from '../core/ops';
 import type { ThreadId } from '../core/types';
@@ -138,6 +139,8 @@ export class LabelMenu {
     this.spot = spot;
     this.counts(true);
     const me = ++this.turn;
+    // (On show already, it is drawn in this very step.)
+    if (this.stands) return this.up();
     page.after(page.chance(page.habits().lateMenu) ? page.between(200, 1500) : page.between(12, 36), () => me === this.turn && this.up());
   }
 
