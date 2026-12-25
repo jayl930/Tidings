@@ -53,6 +53,8 @@ interface Doing extends Deed {
   labels: readonly string[] | null;
   /** Pressed twice. */
   again: boolean;
+  /** Gmail's Undo for it came before the labels at the subject were other ones: it is told already, and which label it was comes later. */
+  told?: Told;
 }
 
 const ARCHIVE: Op = { type: 'archive' };
@@ -328,7 +330,7 @@ export class ByHand {
     }
     if (!d || d.at < from) return null;
     // (Which label it was is seen a moment later: `relabelled`.)
-    if (d.labels) return this.parts.answers.byHand({ op: AWAY, ids: [], only: true, stamp: d.stamp });
+    if (d.labels) return (d.told = this.parts.answers.byHand({ op: AWAY, ids: [], only: true, stamp: d.stamp }));
     this.doing = null;
     return this.tell(d);
   }
@@ -362,14 +364,16 @@ export class ByHand {
   /**
    * z is pressed right behind it, and nothing has shown of it yet: it is
    * told now, and z is about that. Not of which mail: it may be nothing,
-   * and Gmail's Undo knows. True: there was something.
+   * and Gmail's Undo knows. True: there was something. (Its Undo alone may
+   * have come: then it is told, and z is about that one. Told once more, that
+   * Undo was off, and z changed nothing with Gmail's Undo there to press.)
    */
   admit(): boolean {
     const { loop, answers } = this.parts;
     const d = this.doing;
     if (!d || !answers.begun()) return false;
     this.doing = null;
-    const told = answers.byHand({ op: AWAY, ids: [], only: true, stamp: d.stamp });
+    const told = d.told ?? answers.byHand({ op: AWAY, ids: [], only: true, stamp: d.stamp });
     answers.turnedOut(d, told.cmd);
     // (For another label it never leaves the email.)
     this.did = { told, ids: d.ids, at: loop.env.now(), again: d.again, ...(d.labels ? { stays: true } : {}) };
