@@ -243,8 +243,9 @@ await rest();
 /**
  * z in the middle of the row's way out, pressed from inside the page, with how the row shows right before it and right
  * after it, in the same step: [is it back in our list, its opacity, how far aside it is]. (By the clock and not by the
- * frames: a busy machine paints its next one when most of the way is over.) Then how it shows until it stands. Null: the
- * page was too busy to be there in time.
+ * frames: a busy machine paints its next one when most of the way is over.) Then how it shows until it stands. `spent`: how
+ * long ago the page's last frame was when the key had been seen to, ms: right before the key the row shows as it did in that
+ * frame, right after it as far on its way as it had come by then. Null: the page was too busy to be there in time.
  */
 const turnedRound = (id) =>
   page.evaluate(
@@ -258,14 +259,15 @@ const turnedRound = (id) =>
         };
         const wait = () => {
           const before = look();
+          if (!before[0] && before[1] < 0.4) return done(null);
           if (before[0] || before[1] > 0.9) return void setTimeout(wait, 3);
-          if (before[1] < 0.4) return done(null);
+          const frame = document.timeline.currentTime;
           document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', keyCode: 90, bubbles: true, cancelable: true }));
-          const [after, then] = [look(), []];
+          const [spent, after, then] = [performance.now() - frame, look(), []];
           const go = () => {
             then.push(look());
             if (then.at(-1)[1] < 1 && then.length < 600) return void requestAnimationFrame(go);
-            done({ before, after, then });
+            done({ before, after, then, spent });
           };
           requestAnimationFrame(go);
         };
@@ -273,20 +275,38 @@ const turnedRound = (id) =>
       }),
     id,
   );
+// (The quickest of a few goes tells the most: none is needed after one that took two frames.)
 let turn = null;
-for (let round = 0; round < 8 && !turn; round++) {
+for (let round = 0; round < 12 && !(turn?.spent <= 35); round++) {
   const turning = turnedRound(idOf(N - 3));
   await press('e');
-  turn = await turning;
+  const one = await turning;
+  if (one && !(turn?.spent <= one.spent)) turn = one;
   // (Too late: the row is taken back once it is gone.)
-  if (!turn) await press('z');
+  if (!one) await press('z');
   await rest();
 }
+/** How far something is that goes by the browser's curve "ease", cubic-bezier(.25, .1, .25, 1), at a part of its time; and the part of its time at which it is that far. */
+const at = (p1, p2, s) => 3 * p1 * s * (1 - s) ** 2 + 3 * p2 * s ** 2 * (1 - s) + s ** 3;
+const solve = (of, want) => {
+  let [low, high] = [0, 1];
+  for (let i = 0; i < 40; i++) [low, high] = of((low + high) / 2) < want ? [(low + high) / 2, high] : [low, (low + high) / 2];
+  return low;
+};
+const ease = (x) => at(0.1, 1, solve((s) => at(0.25, 0.25, s), Math.min(1, x)));
+const when = (y) => at(0.25, 0.25, solve((s) => at(0.1, 1, s), y));
+/**
+ * Right after the key it shows as far on its way out as it had come by then, and no further: it fades by that curve in
+ * 160 ms. (What a page says of a motion between two frames is as old as the last one, or as new as the next: a frame more
+ * at either end.) And it stands no further aside than 32px in 240 ms take it, at most 0.4px a millisecond.
+ */
+const FRAMES = 34;
+const goesOn = turn && turn.after[0] && turn.after[1] <= turn.before[1] + 0.05 && turn.after[1] >= 1 - ease(when(1 - turn.before[1]) + (turn.spent + FRAMES) / 160) - 0.03 && turn.after[2] - turn.before[2] <= 2 + (turn.spent + FRAMES) * 0.4;
 const falls = turn ? [turn.after, ...turn.then].filter((l, i, all) => i && l[1] < all[i - 1][1] - 0.01).length : null;
 check(
   'z while the row is still leaving: it turns round where it shows, only comes back from there, and ends in its place',
-  [turn && Math.abs(turn.after[1] - turn.before[1]) < 0.3, turn && turn.after[2] - turn.before[2] < 8, falls, turn?.then.at(-1)],
-  [true, true, 0, [true, 1, 0]],
+  goesOn && !falls && JSON.stringify(turn.then.at(-1)) === '[true,1,0]' ? 'it does' : { ...turn, then: turn?.then.filter((l, i, all) => i < 3 || i > all.length - 3) },
+  'it does',
 );
 if (process.env.BOXES) console.log(JSON.stringify(turn));
 
