@@ -45,6 +45,12 @@ export interface Truth {
    * is (in the inbox or not) is as Gmail let know, the rest is not.
    */
   readonly behind: Map<ThreadId, boolean>;
+  /**
+   * Conversations that said how they were before the last change to them
+   * when they were last opened by their ids: whoever looked was told
+   * wrong. Left out: the stand-in never does that.
+   */
+  readonly misled?: Pick<ReadonlySet<ThreadId>, 'has'>;
   /** These conversations are at hand in what Gmail shows right now, for this change where one is named: not every change has a way of its own in Gmail's reader. */
   near(ids: readonly ThreadId[], op?: Op): boolean;
   /** Those of these conversations that are rows of the first page of the inbox, as Gmail has it on show or keeps it. */

@@ -24,7 +24,7 @@ import { applyOp, aspect, CATEGORIES, inverse, isNoop } from '../core/ops';
 import type { PanelSettings } from '../core/panel';
 import type { Runner } from '../core/runner';
 import type { Then } from '../core/view';
-import { HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
+import { BY_ID, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
 import { mail, type Call } from './world';
@@ -181,6 +181,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    * and only what Gmail really did counts for it.
    */
   const moot = new Set<number>();
+  /** Commands called done because the mail they are for said so, and it is not that way (see Truth.misled). */
+  const lied = new Set<string>();
   /** Which of its emails it was, for a command about several. */
   const readAfter = new Set<string>();
   /** Changes Gmail is slow over, and changes its reader was tried for in vain: what waits for those may be left behind as Gmail is sent on. */
@@ -208,7 +210,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const hear = gmail.emit;
   gmail.emit = (ev) => {
     const rows = ev.type === 'rows' || ev.type === 'page' || ev.type === 'news';
-    trace.push(`    < ${rows ? `${ev.type} of ${ev.list}${ev.type === 'rows' && !ev.asked ? ' (not asked)' : ''}${ev.type === 'news' || ev.complete ? '' : ', not all'}: ${ev.rows.map((r) => r.id).join(' ')}` : JSON.stringify(ev)}`);
+    trace.push(`    < ${rows ? `${ev.type} of ${ev.list}${ev.type === 'rows' && !ev.asked ? ' (not asked)' : ''}${ev.type === 'news' || ev.complete ? '' : ', not all'}: ${ev.rows.map((r) => r.id + (ev.list.startsWith(BY_ID) ? ` ${JSON.stringify(whole(r))}` : '')).join(' ')}` : JSON.stringify(ev)}`);
     if (ev.type === 'told') slow.delete(ev.cmd);
     if (ev.type === 'slow') slow.add(ev.cmd);
     if (ev.type === 'silent') mute.add(ev.cmd);
@@ -268,13 +270,17 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       // It came to nothing: then the mail is read as Gmail opened it, and nobody could tell that it had not been.
       if (c.state !== 'done' || c.missed) for (const t of leftTo.get(id) ?? []) if (gmail.box.get(t)?.unread === false) gmail.self(t, { type: 'read', on: true });
       if (moot.has(id)) continue;
+      // The mail, looked at by itself, said how it was before the last change: nobody could know better.
+      const misled = (t: ThreadId) => !!gmail.misled?.has(t);
       if (c.state === 'done') {
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (f && !asAsked(c.op, f, gmail.category?.get(t))) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
+          if (!f || asAsked(c.op, f, gmail.category?.get(t))) continue;
+          if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
+          lied.add(`${id} ${t}`);
         }
-      } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.length)) {
+      } else if (c.undoneBy === undefined && gmail.did.some((d) => d.cmd === id && d.ids.some((t) => !misled(t)))) {
         // Whether mail is read, and its star, only a row of its own shows. Mail that is not in the inbox (the user got
         // to it on Home) has none there: where Gmail said nothing of the change, the inbox cannot either.
         if (mute.has(id) && (c.op.type === 'read' || c.op.type === 'star') && c.ids.some((t) => !gmail.box.get(t)?.inbox)) continue;
@@ -738,7 +744,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         if (!ids.includes(id)) m.delete(a);
         // Given up (the notice says so) or taken back before Gmail heard of it: the mail shows as Gmail has it.
         // So does mail that was deleted for good, once Gmail has answered: it has no way to be as the key asked.
-        else if (state === 'failed' || state === 'cancelled' || (state === 'done' && !gmail.box.has(id))) m.delete(a);
+        // (And so it does where the mail itself said something else for a while.)
+        else if (state === 'failed' || state === 'cancelled' || (state === 'done' && !gmail.box.has(id)) || lied.has(`${h.cmd} ${id}`)) m.delete(a);
         // (Which of Gmail's categories mail is in no row shows, and neither does the screen.)
         else if (!asAsked(h.op, core.facts(id)!)) throw new Error(`the screen lost ${JSON.stringify(h.op)} on ${id} (#${h.cmd}, ${state})`);
       }
@@ -884,7 +891,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         const c = core.commands.get(e.cmd)!;
         // Done: all of it happened. Given up or taken back in time, or a part of it was: only what Gmail did before that.
         const ids = new Set(gmail.did.filter((d) => d.cmd === c.id).flatMap((d) => d.ids));
-        if (c.state === 'done' && !moot.has(c.id)) for (const id of c.ids) ids.add(id);
+        if (c.state === 'done' && !moot.has(c.id)) for (const id of c.ids) if (!lied.has(`${c.id} ${id}`)) ids.add(id);
         // (Or Gmail had it read before it was told, as it had opened it behind our list: that is as the key said, too.)
         if (moot.has(c.id) && c.op.type === 'read' && c.op.on) for (const id of c.ids) if (gmail.box.get(id)?.unread === false) ids.add(id);
         for (const id of ids) if (want.has(id)) want.set(id, applyOp(c.op, want.get(id)!));

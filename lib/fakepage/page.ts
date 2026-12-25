@@ -312,6 +312,9 @@ export class FakePage implements Truth {
   quiet: (id: ThreadId) => boolean = () => true;
   knownUnread: (id: ThreadId) => boolean = () => true;
   readonly behind = new Map<ThreadId, boolean>();
+  /** (A row that shows how it is ends that.) */
+  readonly misled = { has: (id: ThreadId): boolean => this.lied.has(id) && this.behind.has(id) };
+  private lied = new Set<ThreadId>();
   /** The conversation Gmail's reader has up under '#all/<id>': opened behind the inbox, not to be read (`opened` is the one that is). */
   visited: ThreadId | null = null;
   /** The email the user asked for last: it is the one being read also where it comes up under '#all/<id>'. Whoever asks the engine for an email sets it. */
@@ -1017,7 +1020,9 @@ export class FakePage implements Truth {
     const behind = afar && this.wanted !== id;
     const el = (this.reader = this.doc.createElement('div'));
     el.className = 'nH';
-    el.innerHTML = this.emailHtml(f, behind && this.chance(this.quirks.oldChips) ? this.before.get(id) : f);
+    const old = behind && this.chance(this.quirks.oldChips) ? this.before.get(id) : undefined;
+    el.innerHTML = this.emailHtml(f, old ?? f);
+    this.said(f, old);
     this.show('reader');
     this.afar = afar;
     if (behind) this.visited = id;
@@ -1041,6 +1046,18 @@ export class FakePage implements Truth {
     const known = behind && this.knownUnread(id);
     if (this.chance(this.quirks.staysUnread)) return void (f.unread && this.unshown(id));
     this.sched.after(behind && this.chance(0.7) ? this.between(0, 40) : this.between(0, 3200), () => (behind ? this.markVisited(id, me, known) : this.markRead(id)));
+  }
+
+  /** What the head of an email says of it: how it is, or how it was before the last change (`old`). Once it has said how it is, it does not go back to that. */
+  private said(f: Facts, old: Facts | undefined): void {
+    if (!old || this.headChips(old) === this.headChips(f)) {
+      if (!old) this.before.delete(f.id);
+      this.lied.delete(f.id);
+      return;
+    }
+    this.lied.add(f.id);
+    if (old.inbox !== f.inbox) this.behind.set(f.id, false);
+    else this.unshown(f.id);
   }
 
   /** The conversation opened behind the inbox is read from now on, for all Gmail knows. `known`: it was known to be unread. */
