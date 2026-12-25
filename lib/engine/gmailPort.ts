@@ -144,8 +144,6 @@ export class GmailPort implements Port {
   private caret: DraftCaret;
   /** The email that is to be left once what is written under it is saved. */
   private waitsIn: ThreadId | null = null;
-  /** What `staying` was at the last look. */
-  private stayed = false;
   /** Somewhere else the user wants Gmail to go, by no request, and the email it is up to then. */
   private going: { go: () => void; from: ThreadId | null } | null = null;
 
@@ -519,11 +517,6 @@ export class GmailPort implements Port {
       do {
         this.again = false;
         this.step();
-        // (The email that was to be left is out of the way of the screen from the moment that what is written there is saved.)
-        if (this.stayed !== this.staying) {
-          this.stayed = !this.stayed;
-          this.looked = true;
-        }
         // What there is to say is said once the look is over: whatever it leads the core to ask comes in between two looks.
         while (this.on && this.out.length) this.emit(this.out.shift()!);
         if (this.looked && this.on) {
