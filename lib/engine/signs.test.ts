@@ -228,3 +228,26 @@ describe("Gmail's Undo of what is none of our changes", () => {
     }
   });
 });
+
+describe("the star in the head of the email that is up, which Gmail draws for a moment as it was, 2s after it changed", () => {
+  for (const on of [true, false])
+    it(`is not taken for what z asked for: a star put ${on ? 'on' : 'off'}, and back`, () => {
+      let pressed = 0;
+      for (let after = 1650; after < 2060; after += 10) {
+        w = pageStarted(five().map((f) => (on ? f : { ...f, starred: f.id === t(4) })), { seed: after, quirks: { bySelf: 0 } });
+        // (With its keys turned off Gmail does nothing at the key, and the look after that is what counts.)
+        w.gmail.keys = false;
+        read(4);
+        w.core.actOn([t(4)], { type: 'star', on });
+        until(() => w.gmail.box.get(t(4))!.starred === on);
+        w.sched.advance(after);
+        const back = w.core.undo();
+        if (!back) continue;
+        pressed++;
+        w.sched.advance(8000);
+        expect([after, back.state, w.gmail.box.get(t(4))!.starred, failed()]).toEqual([after, 'done', !on, '']);
+        w.dispose();
+      }
+      expect(pressed).toBeGreaterThan(30);
+    });
+});
