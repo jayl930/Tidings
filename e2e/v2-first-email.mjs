@@ -1,0 +1,55 @@
+// The first seconds of a tab in the new structure that does not start on Home, frame by frame, held against the structure
+// in use on the same stand-in (e2e/lib/v2.mjs, e2e/lib/first.mjs; Home is in e2e/v2-first-frame.mjs).
+// - A tab opened on an email: the panel from the first frame that has Gmail's row, Gmail's card with nothing in it, then
+//   the email.
+// - Bundles off: Gmail as it is without us, in every frame.
+import { b, known, load, PLAIN, print, short, sideBySide, since, there, times, uniq } from './lib/first.mjs';
+import { check, ELSEWHERE, report, switchTab, until } from './lib/v2.mjs';
+
+await b.keep('prefs', PLAIN);
+
+// ---- a tab opened on an email ----
+for (const [name, o] of [['An email', {}], ['An email in the split layout', { split: true }]]) {
+  for (const mode of ['0', '1']) {
+    const page = await known(mode, o);
+    const up = (p) => until(p, () => !!document.querySelector('div[role="main"] h2.hP')?.getBoundingClientRect().height, null, 30_000);
+    const frames = await load(page, o, up, { hash: '#inbox/' + short(20) });
+    times[`${name} ${mode}`] = { panel: since(frames, (f) => f.panel), title: since(frames, (f) => f.title), names: since(frames, (f) => (/ /.test(f.names) ? 1 : null)), email: since(frames, (f) => (f.theirs === 'email' ? 1 : null)) };
+    print(`${name} ${mode}`, frames);
+    if (mode === '1') {
+      const [first] = frames;
+      check(`${name}: the panel and its head are there in the first frame that has Gmail's row, and no header or card of ours`, [!!first.panel, !!first.title, first.header, first.cards.length], [true, true, null, 0]);
+      check(`${name}: the email comes up`, frames.at(-1).theirs, 'email');
+      check(`${name}: no frame shows Gmail's own list`, frames.filter((f) => f.theirs === 'list').length, 0);
+      // (The panel folds for an email: once, and to its rail.)
+      const widths = uniq(frames, (f) => f.panel?.[2]);
+      check(`${name}: the panel never leaves the page, and its width goes one way`, [frames.some((f) => !f.panel), widths.every((w, i) => !i || w < widths[i - 1])], [false, true]);
+    }
+    await page.close();
+  }
+}
+
+// ---- bundles off: Gmail as it is without us ----
+{
+  const page = await known('1');
+  await page.click('#tidings-onoff');
+  await page.waitForTimeout(500);
+  const ours = (f) => [f.stage, f.panel, f.header, f.cards.length, f.column, f.hint];
+  const frames = await load(page, {}, (p) => p.waitForTimeout(3_000));
+  const plain = await (async () => {
+    await page.goto(ELSEWHERE);
+    await switchTab(page, 'none');
+    return load(page, {}, (p) => p.waitForTimeout(3_000));
+  })();
+  check("bundles off: every frame is as in a tab without us", uniq(frames, ours), uniq(plain, ours));
+  check('bundles off: and nothing of ours is in any', uniq(frames, (f) => [f.stage, f.panel, f.header, f.cards.length]), [[null, null, null, 0]]);
+  await switchTab(page, '1');
+  await load(page, {}, (p) => p.waitForTimeout(1_000));
+  await page.click('#tidings-onoff');
+  await there(page, '1');
+  await page.close();
+}
+
+report(b.errs);
+sideBySide();
+await b.close();
