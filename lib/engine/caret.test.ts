@@ -7,7 +7,7 @@ import { Window } from 'happy-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { holdCaret } from './caret';
 import type { Env } from './env';
-import { press } from './press';
+import { escape, press } from './press';
 
 let win: Window;
 let doc: Document;
@@ -65,6 +65,16 @@ describe('the caret, while Gmail is behind our list', () => {
     // Left for nothing at all, and that was some time ago: nobody types there any more.
     el('search').blur();
     next();
+    el('email').focus();
+    expect(focus()).toBe('email');
+  });
+
+  it("a box of Gmail's that the engine lends the focus to for one step is not one the user types in", () => {
+    el('other').focus();
+    escape(el('search'));
+    next();
+    expect(focus()).toBe('other');
+    // (It went into the filter box of Gmail's label menu, and the next key with it.)
     el('email').focus();
     expect(focus()).toBe('email');
   });

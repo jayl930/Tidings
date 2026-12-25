@@ -15,10 +15,15 @@
  * A field that is left for nothing at all (Gmail takes the focus off it
  * before it gives it to something else) counts as left once that step is
  * over.
+ *
+ * For a step of its own the engine lends the focus to Gmail (an Escape in the
+ * filter box of its label menu, press.ts): that is no place anyone types in,
+ * and is not followed. (It was: Gmail opened something in that very moment,
+ * the focus went "back" into Gmail's hidden filter box, and the next l with it.)
  */
 import { gmailColumn } from './column';
 import type { Env } from './env';
-import { focused, isOurs, keepFocus } from './press';
+import { focused, isLent, isOurs, keepFocus } from './press';
 
 /** Someone types in it. */
 const isField = (el: HTMLElement | null): boolean => !!el && (el.matches('input, textarea') || el.isContentEditable);
@@ -46,7 +51,7 @@ export function holdCaret(env: Env): () => void {
     env.after(0, () => (byHand = false));
   };
   const into = (e: Event): void => {
-    if (putting) return;
+    if (putting || isLent()) return;
     if (byHand || !isField(at) || !at!.isConnected || !gmailColumn(doc)?.contains(e.target as Node)) return note();
     putting = true;
     back();
@@ -54,7 +59,7 @@ export function holdCaret(env: Env): () => void {
     note();
   };
   const out = (e: Event): void => {
-    if (!putting && !(e as FocusEvent).relatedTarget) env.after(0, () => focused(doc) !== at && note());
+    if (!putting && !isLent() && !(e as FocusEvent).relatedTarget) env.after(0, () => focused(doc) !== at && note());
   };
   // (What is selected in a text written in the page itself is gone with the focus: it is kept as it was last.)
   const text = (): void => {
