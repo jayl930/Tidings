@@ -352,6 +352,8 @@ export class FakePage implements Truth {
   split = false;
   /** Gmail splits the inbox, into tabs or into sections (parts.ts). Null: it is one list. Set before the page starts. */
   divided: Parts | null = null;
+  /** A further page of a search comes up in the view its first page has. (Not looked up on real Gmail. Its pages of the inbox are views of their own.) */
+  oneView = false;
   /** How the split layout shares the width between the list and the pane: where the user left the divider. */
   share = { list: 39.4107, pane: 60.5893 };
   /** The tab's title goes with the view on show, as on the real thing. Off: it stays the inbox's, and a scene writes what it wants there (`retitle`). */
@@ -992,7 +994,12 @@ export class FakePage implements Truth {
       return this.sched.after(ms, () => {
         up();
         if (me !== this.nav) return;
-        this.found = this.results(words, searchPage(h));
+        const el = this.results(words, searchPage(h));
+        if (this.oneView && this.shown === 'other' && this.found?.isConnected) {
+          this.found.replaceChildren(...el.childNodes);
+          return this.touch(this.found);
+        }
+        this.found = el;
         this.show('other');
       });
     }
