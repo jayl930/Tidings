@@ -58,6 +58,14 @@ export const listBar = (): string => `<div class="D E G-atb" gh="tm"><div class=
   <div class="Cr aqJ"><div class="ar5 J-J5-Ji"><span class="Di"><div class="amH J-J5-Ji"><span class="Dj"></span></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-IF L3 T-I-JE" role="button" aria-disabled="true" aria-label="Newer" data-tooltip="Newer"><div class="fake-newer T-I-J3 J-J5-Ji"></div></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-Gs L3" role="button" tabindex="0" aria-label="Older" data-tooltip="Older"><div class="fake-older T-I-J3 J-J5-Ji"></div></div></span></div>${one(['', 'fake-split L3', 'Toggle split pane mode', 'fake-panes '])}</div>
 </div></div>`;
 
+/** Where the list ends on this page, the arrow to older mail leads nowhere. */
+export function olderIs(el: HTMLElement, on: boolean): void {
+  const b = el.querySelector<HTMLElement>('.ar5 .T-I[aria-label="Older"]');
+  b?.classList.toggle('T-I-JE', !on);
+  if (on) b?.removeAttribute('aria-disabled');
+  else b?.setAttribute('aria-disabled', 'true');
+}
+
 /** The words of the menu at the arrow, each with the mark Gmail has on it. */
 const CHOICES: [what: string, name: string][] = [
   ['all', 'All'],
@@ -162,6 +170,32 @@ export class ListBar {
     this.pressed(el.querySelector<HTMLElement>('.fake-split')!, () => page.turn());
     // (Nothing on this page does what these do.)
     for (const act of ['9', '290', '95', '358']) this.pressed(el.querySelector<HTMLElement>(`[act="${act}"]`)!, () => page.wrong(`the toolbar's button ${act}`));
+    this.lit();
+  }
+
+  /** The classes Gmail's script puts on a button: under the mouse, held down, with the focus. */
+  private lit(): void {
+    const bar = this.el.querySelector<HTMLElement>('.G-atb')!;
+    let held: Element | null = null;
+    for (const b of bar.querySelectorAll<HTMLElement>('.T-I')) {
+      const says = (type: string, cls: string, on: boolean): void => b.addEventListener(type, () => void b.classList.toggle(cls, on && !b.classList.contains('T-I-JE')));
+      says('mouseenter', 'T-I-JW', true);
+      says('mouseleave', 'T-I-JW', false);
+      says('focusin', 'T-I-JO', true);
+      says('focusout', 'T-I-JO', false);
+      b.addEventListener('mousedown', () => {
+        if (b.classList.contains('T-I-JE')) return;
+        held = b;
+        b.classList.add('T-I-Zf-aw2');
+      });
+    }
+    const select = this.box.closest('.T-I')!;
+    select.addEventListener('mouseenter', () => this.box.classList.add('T-Jo-JW'));
+    select.addEventListener('mouseleave', () => this.box.classList.remove('T-Jo-JW'));
+    this.page.doc.addEventListener('mouseup', () => {
+      if (held?.getAttribute('aria-expanded') !== 'true') held?.classList.remove('T-I-Zf-aw2');
+      held = null;
+    });
   }
 
   /** A button takes the mouse going down and up on it. */

@@ -163,7 +163,7 @@ import { OwnLists } from './ownLists';
 import { finds, plainWords, searchWords } from './search';
 import { SearchBox } from './searchBox';
 import type { Tab } from './tab';
-import { ListBar, listBar } from './toolbar';
+import { ListBar, listBar, olderIs } from './toolbar';
 
 /** The time Gmail's page goes by. */
 export interface Clock {
@@ -1057,6 +1057,7 @@ export class FakePage implements Truth {
       body.append(tr);
     }
     const total = all.length > rows.length && this.chance(this.quirks.many) ? 'many' : all.length.toLocaleString('en-US');
+    olderIs(el, all.length > rows.length);
     const count = (n: string): void => {
       el.querySelector('span.Dj')!.innerHTML = `<span><span class="ts">1</span>–<span class="ts">${rows.length}</span></span> of <span class="ts">${n}</span>`;
       this.touch(el);
@@ -1663,6 +1664,7 @@ export class FakePage implements Truth {
     const dj = v.el.querySelector('span.Dj')!;
     dj.innerHTML = to < from ? '' : `<span><span class="ts">${from}</span>–<span class="ts">${to}</span></span> of <span class="ts">${total.toLocaleString('en-US')}</span>`;
     this.lastTotal = v.total = total;
+    olderIs(v.el, to < total);
     this.touch(v.el);
   }
 

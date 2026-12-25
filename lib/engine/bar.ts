@@ -119,7 +119,7 @@ ${L} > div { display: block !important; height: auto !important; min-height: 0 !
 ${L} .G-atb { box-sizing: border-box !important; width: auto !important; height: auto !important; min-height: 0 !important; padding: 2px 24px 16px !important; }
 ${L} [hidden] { display: none !important; }
 ${L}[data-tidings-tight] .G-atb { padding-right: 8px !important; }
-${L}[data-tidings-tight] .Cq .G-Ni { margin-left: calc(-1 * var(--tidings-bar-side)) !important; }
+${L}[data-tidings-tight] .Cq .G-Ni + .G-Ni { margin-left: calc(-1 * var(--tidings-bar-side)) !important; }
 ${L}[data-tidings-tight] .Cq .G-Ni.G-aE { margin-right: var(--tidings-bar-gap) !important; }
 ${L}[data-tidings-tight] .Cq .T-I { margin-right: var(--tidings-bar-side) !important; }
 ${L}[data-tidings-tight] .Cq .T-I:not([${PART}="select"]) { margin-left: var(--tidings-bar-side) !important; }
@@ -449,7 +449,7 @@ export class Bar {
       const floor = (n: number): number => Math.floor(Math.max(TIGHT, n) * 10) / 10;
       fit.side = floor(ROOM.side - much / sides);
       const rest = much - (ROOM.side - fit.side) * sides;
-      if (rest > 0 && gaps) fit.gap = floor(ROOM.gap - rest / gaps);
+      if (rest > 0.01 && gaps) fit.gap = floor(ROOM.gap - rest / gaps);
       this.stand(fit);
       if (over(fit, end - 8) <= 0.5) return fit;
     }
