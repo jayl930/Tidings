@@ -194,6 +194,18 @@ describe("Gmail's own menu", () => {
       append(...nodes);
     };
   };
+  /** The page made for tests has both menus under body. Real Gmail has the one at the arrow in its toolbar: it is put there as it comes. */
+  const inToolbar = (w: AppWorld): void => {
+    const body = w.gmail.doc.body;
+    const append = body.append.bind(body);
+    body.append = (...nodes: (Node | string)[]) => {
+      for (const n of nodes) {
+        const theirs = typeof n !== 'string' && (n as Element).matches?.('.jQjAxd') && !(n as Element).hasAttribute(OUR_MENU);
+        if (theirs) w.app.engine.homeView()!.querySelector('.G-tF')!.append(n);
+        else append(n);
+      }
+    };
+  };
   const item = (words: string, more = ''): string => `<div class="J-N" role="menuitem"${more}>${words}</div>`;
 
   it('is copied, in whatever language it is, where its choices are known by their marks or by their order', () => {
@@ -205,6 +217,35 @@ describe("Gmail's own menu", () => {
       w.sched.advance(600);
       expect(entries(w)).toBe('Wahl 1, Wahl 2, Wahl 3, Wahl 4, Wahl 5, Wahl 6');
     }
+  });
+
+  it("is found where Gmail has it, in its toolbar for the arrow and under body for More: ours is up as soon as Gmail's was, which nobody saw", () => {
+    for (const [part, home] of [['select', '.G-tF'], ['more', 'body']] as const) {
+      const w = up(() => {});
+      if (part === 'select') inToolbar(w);
+      const { doc } = w.gmail;
+      const theirs = (): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`${home} > div.J-M.jQjAxd:not([${OUR_MENU}])`)];
+      menuSays(w, ['all', 'none', 'read', 'unread', 'starred', 'unstarred'].slice(0, part === 'more' ? 1 : 6).map((c, i) => item(`Wahl ${i + 1}`, ` selector="${c}"`)).join(''));
+      click(w, part);
+      let seen = 0;
+      let ms = 0;
+      for (; ms < 400 && !entries(w); ms++) {
+        w.sched.advance(1);
+        for (const m of theirs()) if (m.style.display !== 'none' && doc.defaultView!.getComputedStyle(m).visibility !== 'hidden') seen++;
+      }
+      expect([entries(w).split(',')[0], ms < 60, seen, theirs().length, theirs()[0]?.style.display], part).toEqual(['Wahl 1', true, 0, 1, 'none']);
+    }
+  });
+
+  it('that stays in its toolbar is not taken into ours', () => {
+    const w = appWorld([], {});
+    stops.push(() => w.dispose());
+    const [view, band] = [w.gmail.doc.createElement('div'), w.gmail.doc.createElement('div')];
+    view.innerHTML = listBar();
+    view.querySelector('.G-tF')!.insertAdjacentHTML('beforeend', `<div class="J-M jQjAxd" role="menu">${item('Alle')}</div>`);
+    const bar = new Bar({ doc: w.gmail.doc, watch: () => () => {}, sizes: () => () => {} } as unknown as Env, band);
+    bar.after(view);
+    expect([band.querySelectorAll('.J-M').length, band.querySelectorAll(`[${PART}="select"]`).length, view.querySelectorAll('.J-M').length]).toEqual([0, 1, 1]);
   });
 
   it('is not copied where it is not the one we know: ours says it in English then, and Gmail is not asked again', () => {
