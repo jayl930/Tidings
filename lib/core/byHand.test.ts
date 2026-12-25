@@ -17,11 +17,13 @@ const A = labelView('A');
 function bench() {
   const core = new Core(() => ({ ...DEFAULT_PANEL, ...DEFAULT_GROUPING }));
   const asked: string[] = [];
+  let before = (): void => {};
   const port: Port = {
     near: () => true,
     kept: () => [],
     act: (cmd, op, ids) => void asked.push(`act ${cmd} ${op.type} ${ids}`),
     undo: (cmd, of) => void asked.push(`undo ${cmd} of ${of}`),
+    beforeUndo: () => before(),
     read: (list) => void asked.push(`read ${list}`),
     hurry: () => {},
     open: (id) => void asked.push(`open ${id}`),
@@ -37,8 +39,10 @@ function bench() {
     asked,
     say,
     rows,
+    /** This has happened by the time z is pressed, and is told only then. */
+    before: (fn: () => void) => void (before = fn),
     /** The user does this with Gmail itself. */
-    byHand: (op: Op, ids: string[], more: { only?: true; takes?: number } = {}) => {
+    byHand: (op: Op, ids: string[], more: { only?: true; takes?: number; stamp?: number } = {}) => {
       say({ type: 'theirs', cmd: --hands, op, ids, ...more });
       return hands;
     },
@@ -104,6 +108,39 @@ describe('a change the user makes with Gmail itself', () => {
     expect(b.asked).toEqual([`undo ${z1.id} of ${third.id}`, `act ${z2.id} inbox t2`, `act ${z3.id} inbox t1`]);
     expect(b.core.undo()).toBeNull();
     expect(b.failed()).toEqual([]);
+  });
+
+  it('seen a moment after it was made stands before what was given here since: z z', () => {
+    const b = bench();
+    b.ours('t1');
+    const stamp = b.core.mail.tick();
+    b.ours('t3');
+    b.byHand({ type: 'label', label: 'A', on: false }, ['t2'], { stamp });
+    expect(b.core.undo()!.ids).toEqual(['t3']);
+    expect(b.core.undo()!.op).toEqual({ type: 'label', label: 'A', on: true });
+    expect(b.core.undo()!.ids).toEqual(['t1']);
+  });
+
+  it('that nothing has shown yet as z is pressed is told first: z is about that, and waits for its Undo', () => {
+    const b = bench();
+    b.ours('t1');
+    b.asked.length = 0;
+    b.before(() => b.byHand(AWAY, ['t2'], { only: true }));
+    const z = b.core.undo()!;
+    expect(z.ids).toEqual(['t2']);
+    expect(b.inbox()).toEqual(['t2', 't3', 't4']);
+    b.say({ type: 'acked', cmd: -1, undo: true });
+    expect(b.asked).toEqual([`undo ${z.id} of -1`]);
+  });
+
+  it('leaves the ticks alone: they are for our own keys', () => {
+    const b = bench();
+    b.core.pick('t2');
+    b.core.pick('t3');
+    b.byHand({ type: 'star', on: true }, ['t2']);
+    expect(b.core.view.picked).toEqual(['t2', 't3']);
+    b.byHand(ARCHIVE, ['t3']);
+    expect(b.core.view.picked).toEqual(['t2']);
   });
 
   it('that a look shows Gmail never made is off our screen, is not told Gmail from here, and nothing is said of it', () => {
@@ -306,5 +343,14 @@ describe("the user presses Gmail's own Undo", () => {
     b.byHand(BACK, ['t2'], { takes: c.id });
     expect(b.inbox()).toEqual(['t2', 't3', 't4']);
     expect(b.core.undo()!.ids).toEqual(['t1']);
+  });
+
+  it('for one part of a command, with the next part on its way: back is what the Undo was for', () => {
+    const b = bench();
+    const c = b.core.actOn(['t1', 't2'], ARCHIVE)!;
+    b.say({ type: 'told', cmd: c.id }, { type: 'acked', cmd: c.id, undo: true });
+    c.asked = ['t1'];
+    b.byHand(BACK, ['t2'], { takes: c.id });
+    expect(b.inbox()).toEqual(['t2', 't3', 't4']);
   });
 });

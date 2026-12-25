@@ -312,7 +312,10 @@ export class Core {
       const c = make();
       if (!c) return c;
       this.trail.does(c.id, whole);
-      v.picked = v.picked.filter((id) => !ids.includes(id));
+      // (What the user did with Gmail itself was about that mail, and not about their ticks here.)
+      if (c.hand === undefined) {
+        v.picked = v.picked.filter((id) => !ids.includes(id));
+      }
       if (v.open === null || !c.ids.includes(v.open)) return c;
       // Marked unread, the email being read closes, as it does in Gmail: left up, it would be read again at once.
       if (op.type === 'read' && !op.on) v.open = null;
@@ -321,6 +324,9 @@ export class Core {
       return c;
     });
   }
+
+  /** Before z takes anything back: what the user has only just done with Gmail itself is told. Set by the runner. */
+  beforeUndo: () => void = () => {};
 
   /** What becomes of the reading when the user takes the email out of the list with one of Gmail's own buttons: as with our own keys. Set by the screen. */
   goes: () => Then = () => 'next';
@@ -361,11 +367,13 @@ export class Core {
   /**
    * z. A row that comes back gets the cursor, unless an email is being read.
    * Where the change had emptied the bundle on screen, the screen goes back
-   * to that bundle (see `goBack`). `take`: what joins the commands for it.
+   * to that bundle (see `goBack`). `take`: what joins the commands for it,
+   * where it is no z.
    */
-  undo(take = (): Command | null => this.commands.undo()): Command | null {
+  undo(take?: () => Command | null): Command | null {
+    if (!take) this.beforeUndo();
     return this.change(() => {
-      const c = take();
+      const c = take ? take() : this.commands.undo();
       if (c && this.goBack(c)) return c;
       const back = c?.ids.find((id) => this.rows().includes(id));
       if (back !== undefined && this.view.open === null) this.view.cursor = back;

@@ -139,6 +139,26 @@ describe("a button of the reader's that is one of our keys too", () => {
     expect(asked()).toEqual([]);
   });
 
+  it.each([
+    ['Archive', '7'],
+    ['Report spam', '9'],
+  ])('%s, pressed twice: it is one change, for our list and for z', (_name, act) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.core.actOn([t(1)], ARCHIVE);
+      w.sched.advance(3000);
+      read(4);
+      press(act);
+      w.sched.advance(60);
+      press(act);
+      w.sched.advance(3000);
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([ours(), gmails(), failed()], `seed ${seed}`).toEqual(['5 4 3 2', '5 4 3 2', '']);
+      w.dispose();
+    }
+  });
+
   it('is held by the mouse and let go of beside it: nothing is made of that', () => {
     world();
     read(4);
@@ -172,6 +192,58 @@ describe('what no key of ours does', () => {
     }
   });
 
+  it.each([
+    ['Mute, with its key', () => byKey(w.gmail, 'm')],
+    ['Snooze', () => (press('290'), pick('Tomorrow'))],
+    ['the x of a label', () => byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'))],
+  ] as [string, () => void][])('%s, and z before anything has shown of it: z is about that, and not about the change before it', (_name, does) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.core.actOn([t(1)], ARCHIVE);
+      w.sched.advance(3000);
+      read(4);
+      w.calls.length = 0;
+      does();
+      w.core.undo();
+      w.sched.advance(12000);
+      expect([gmails(), w.gmail.box.get(t(4))!.labels.join(), failed()], `seed ${seed}`).toEqual(['5 4 3 2', 'A', '']);
+      expect(asked()).toEqual(['undo theirs']);
+      w.core.close();
+      w.sched.advance(5000);
+      expect([ours(), w.core.facts(t(4))!.labels.join()], `seed ${seed}`).toEqual(['5 4 3 2', 'A']);
+      w.dispose();
+    }
+  });
+
+  it('a key of Gmail that did nothing, and z right behind it: nothing older is taken back, and it is said', () => {
+    world();
+    w.core.actOn([t(1)], ARCHIVE);
+    w.sched.advance(3000);
+    w.gmail.keys = false;
+    read(4);
+    byKey(w.gmail, 'm');
+    w.core.undo();
+    w.sched.advance(8000);
+    expect([ours(), gmails(), w.core.commands.failures.length]).toEqual(['5 4 3 2', '5 4 3 2', 1]);
+    w.core.undo();
+    expect(ours()).toBe('5 4 3 2 1');
+    // (It goes by its id, and nothing is loaded under the email that is being read.)
+    w.core.close();
+    w.sched.advance(8000);
+    expect([ours(), gmails()]).toEqual(['5 4 3 2 1', '5 4 3 2 1']);
+  });
+
+  it('Move to, to another tab of the inbox: the mail stays in our list, and z takes that back', () => {
+    world();
+    read(4);
+    noticed(() => (press('Move to'), pick('Promotions')));
+    expect([ours(), gmails(), w.core.view.open]).toEqual(['5 4 3 2 1', '5 4 3 2 1', t(4)]);
+    w.calls.length = 0;
+    w.core.undo();
+    w.sched.advance(6000);
+    expect([ours(), asked(), failed()]).toEqual(['5 4 3 2 1', ['undo theirs'], '']);
+  });
+
   it('a key of Gmail does nothing where its keys are turned off, and neither does it here', () => {
     world();
     w.gmail.keys = false;
@@ -179,6 +251,19 @@ describe('what no key of ours does', () => {
     for (const key of ['!', 'm', 'b']) byKey(w.gmail, key);
     w.sched.advance(6000);
     expect([ours(), w.gmail.opened, w.core.undo()]).toEqual(['5 4 3 2 1', t(4), null]);
+  });
+
+  it('a key of Gmail that did nothing, and then a change of ours: z is about ours', () => {
+    world();
+    w.gmail.keys = false;
+    read(4);
+    byKey(w.gmail, 'm');
+    w.core.act(ARCHIVE, 'list');
+    w.sched.advance(6000);
+    expect(gmails()).toBe('5 3 2 1');
+    w.core.undo();
+    w.sched.advance(8000);
+    expect([ours(), gmails(), failed()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', '']);
   });
 
   it('a menu that is closed with nothing picked changes nothing, also when the email is left soon after', () => {
@@ -217,6 +302,26 @@ describe('at the email itself', () => {
       w.sched.advance(8000);
       expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([['A'], ['A'], '']);
       expect(asked()).toEqual(['undo theirs']);
+      w.dispose();
+    }
+  });
+
+  it("a change of ours right behind the x of a label: Gmail is told once the x has its answer, and each z is about its own", () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      read(4);
+      byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+      w.sched.advance(seed * 10);
+      w.core.act(ARCHIVE, 'list');
+      w.sched.advance(6000);
+      const mail4 = () => [w.gmail.box.get(t(4))!.inbox, w.gmail.box.get(t(4))!.labels.join()];
+      expect(mail4(), `seed ${seed}`).toEqual([false, '']);
+      w.core.undo();
+      w.sched.advance(8000);
+      expect(mail4(), `seed ${seed}`).toEqual([true, '']);
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([...mail4(), failed()], `seed ${seed}`).toEqual([true, 'A', '']);
       w.dispose();
     }
   });

@@ -33,13 +33,14 @@ export interface Theirs {
   ids: readonly ThreadId[];
   only?: true;
   takes?: number;
+  stamp?: number;
 }
 
 /** What Gmail does with mail that no command of ours stands for, as our list shows it: the mail leaves the inbox. */
 export const AWAY: Op = { type: 'archive' };
 
 /** What this has of the queue. */
-type Queue = Pick<Commands, 'get' | 'enter' | 'forget' | 'lastTold'>;
+type Queue = Pick<Commands, 'get' | 'enter' | 'known' | 'forget' | 'lastTold'>;
 
 /**
  * It joins the commands, as told. Of its mail only that counts which it
@@ -55,19 +56,19 @@ export function adopt(cs: Queue, mail: Mail, t: Theirs): Command {
   // (Mail that is not known here, or is so already: no change of ours would put back what Gmail did to it.)
   const only = t.only || !ids.length;
   const was = cs.get(t.cmd);
-  if (!was) return cs.enter(t.op, ids, only ? { hand: t.cmd, only: true } : { hand: t.cmd });
+  if (!was) return cs.enter(t.op, ids, only ? { hand: t.cmd, only: true } : { hand: t.cmd }, t.stamp);
   // Its notice was there before it was known which mail it is about.
   if (was.ids.length || !ids.length) return was;
   was.op = t.op;
   was.ids = ids;
   if (!only) delete was.only;
-  return cs.enter(t.op, ids, {}, was);
+  return cs.known(was);
 }
 
 /** The user pressed Gmail's own Undo for this change: it is taken back as by z, and Gmail has been told. */
 function undone(cs: Queue, of: Command, t: Theirs): Command {
-  // (Of a command that goes in parts Gmail's Undo is for the last one. The others stay, and so does z for them.)
-  const ids = of.ids.filter((id) => of.asked.includes(id));
+  // (Of a command that goes in parts Gmail's Undo is for the last one it was told. The others stay, and so does z for them.)
+  const ids = of.ids.filter((id) => t.ids.includes(id));
   const whole = ids.length === of.ids.length;
   const back = cs.enter(inverse(of.op), ids, { hand: t.cmd, undoes: of.id });
   if (whole) {

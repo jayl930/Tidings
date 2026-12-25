@@ -94,6 +94,8 @@ export interface Deed {
   op: Op;
   ids: readonly ThreadId[];
   only?: true;
+  /** The moment of the press on the core's counter, where it is told later than that (core/port.ts). */
+  stamp?: number;
 }
 
 /** Gmail's Undo on offer, known to be for one command: the change it takes back. */
@@ -121,6 +123,10 @@ export class Answers {
   private overdue = -Infinity;
   /** An Undo came on offer that nothing told here waits for: what the user was heard to do that it can be for, told now. Null: nothing. Set by whoever hears them. */
   whose: () => Told | null = () => null;
+  /** The user has just pressed something in Gmail that it may give an Undo for in a moment. Set by whoever hears them. */
+  begun: () => boolean = () => false;
+  /** Gmail was told something by the engine: what the user had pressed before and nothing showed of was nothing. Set there too. */
+  ended: () => void = () => {};
 
   constructor(private loop: Turn & Reader & Pick<Upkeep, 'freshen'>) {}
 
@@ -135,15 +141,16 @@ export class Answers {
 
   /** Gmail was told, at this very moment: said before anything that shows what the change did. `shows`: the change's own line of the table. */
   tell(cmd: number, op: Op, list: readonly ThreadId[], undone: boolean, shows: Shows = {}): Told {
+    this.ended();
     const t = this.enter(cmd, op, list, undone, shows);
     this.loop.over({ type: 'told', cmd });
     return t;
   }
 
   /** The user told Gmail, at this very moment, with its own buttons, menus or keys. `takes`: it was Gmail's Undo they pressed, on offer for that change. */
-  byHand({ op, ids, only }: Deed, shows: Shows = {}, takes?: number): Told {
+  byHand({ op, ids, only, stamp }: Deed, shows: Shows = {}, takes?: number): Told {
     const t = this.enter(-++this.theirs, op, ids, takes !== undefined, shows);
-    this.loop.say({ type: 'theirs', cmd: t.cmd, op, ids: t.ids, ...(only ? { only } : {}), ...(takes === undefined ? {} : { takes }) });
+    this.loop.say({ type: 'theirs', cmd: t.cmd, op, ids: t.ids, ...(only ? { only } : {}), ...(takes === undefined ? {} : { takes }), ...(stamp === undefined ? {} : { stamp }) });
     return t;
   }
 
@@ -198,9 +205,9 @@ export class Answers {
     return this.told.filter((t) => !t.undone && !t.shows.quiet && !t.passed);
   }
 
-  /** The first of them. Of ours there is one at most: the next is not told before (`acting`, in act/act.ts). */
-  unheard(): Told | undefined {
-    return this.waiting()[0];
+  /** There is one, or there may be: the next change of ours is not told before that is known (`acting`, in act/act.ts), so of ours there is one at most. */
+  unheard(): boolean {
+    return this.waiting().length > 0 || this.begun();
   }
 
   /** The Undo for this change is still to come. */

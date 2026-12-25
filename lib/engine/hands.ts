@@ -32,7 +32,7 @@ import { AWAY } from '../core/byHand';
 import type { Op, ThreadId } from '../core/types';
 import { changeOf } from './act/changes';
 import type { Ticks } from './act/ticks';
-import type { Answers, Deed, Offer, Told } from './answers';
+import { SLOW_MS, type Answers, type Deed, type Offer, type Told } from './answers';
 import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked, notice, readRows, starOf, systemNames, undoLink } from './dom';
 import type { Asked } from './inbox';
 import type { Reader, Turn } from './loop';
@@ -50,6 +50,8 @@ interface Doing extends Deed {
   at: number;
   /** The labels at the subject as they were: what is another one after it is what they did. */
   labels: readonly string[] | null;
+  /** Pressed twice. */
+  again: boolean;
 }
 
 const ARCHIVE: Op = { type: 'archive' };
@@ -91,15 +93,17 @@ interface Parts {
   loop: Turn & Reader;
   inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starredUnseen'>;
   ticks: Pick<Ticks, 'owe'>;
-  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'part' | 'whose' | 'hear'>;
+  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'part' | 'isParting' | 'whose' | 'begun' | 'ended' | 'hear'>;
   /** The engine is at work with Gmail right now: a press that is made is one of its own. */
   working: () => boolean;
+  /** The next number of the core's counter. */
+  tick: () => number;
 }
 
 export class ByHand {
   private doing: Doing | null = null;
-  /** What was last seen to be done, and when: Gmail may leave the email for it only after that. */
-  private did: { ids: readonly ThreadId[]; at: number } | null = null;
+  /** What was last told, to which mail, and when: Gmail may leave the email for it only after that. `again`: it was pressed twice, and Gmail may give its Undo twice. */
+  private did: { told: Told; ids: readonly ThreadId[]; at: number; again: boolean } | null = null;
   /** The button or the item the mouse went down on: only there does it do something as it goes up. */
   private down: Element | null = null;
   /** The mail Gmail's open menu is for, where that is not what is up or ticked: opened from our list (act/gmails.ts), or from a row. */
@@ -129,7 +133,10 @@ export class ByHand {
     });
     hear<MouseEvent>('click', (e) => this.clicked(e.target as Element));
     hear<KeyboardEvent>('keydown', (e) => this.typed(e));
-    this.parts.answers.whose = () => this.heard();
+    const { answers, loop } = this.parts;
+    answers.whose = () => this.heard();
+    answers.begun = () => this.doing !== null && loop.env.now() - this.doing.at < SLOW_MS;
+    answers.ended = () => void (this.doing = null);
   }
 
   stop(): void {
@@ -164,6 +171,8 @@ export class ByHand {
   private pressed(at: Element): void {
     const menu = at.closest(MENU);
     if (menu) return this.picked(at, menu);
+    // (On an email Gmail is leaving for it already: that is no other change.)
+    if (this.parts.answers.isParting()) return void (this.did && (this.did.again = true));
     const view = this.parts.loop.view();
     const act = at.getAttribute('act') ?? '';
     const ids = at.closest('div.aeH, div.G-atb') ? this.mail() : [];
@@ -256,9 +265,11 @@ export class ByHand {
   }
 
   private begin(deed: Deed, labels: readonly string[] | null = null): void {
+    const { answers, loop, tick } = this.parts;
     // (What was on offer up to now is not for this.)
-    this.parts.answers.hear();
-    this.doing = { ...deed, labels, at: this.parts.loop.env.now() };
+    answers.hear();
+    const was = this.doing;
+    this.doing = { ...deed, labels, at: loop.env.now(), stamp: tick(), again: was?.op.type === deed.op.type && was.ids.join() === deed.ids.join() };
     this.soon();
   }
 
@@ -270,11 +281,11 @@ export class ByHand {
     this.soon();
   }
 
-  private tell(deed: Deed): Told {
+  private tell(deed: Deed & Partial<Doing>): Told {
     const { loop, inbox, answers } = this.parts;
     const change = changeOf(deed.op) ?? {};
     const t = answers.byHand(deed, change);
-    this.did = { ids: deed.ids, at: loop.env.now() };
+    this.did = { told: t, ids: deed.ids, at: loop.env.now(), again: !!deed.again };
     if ('leaves' in change && change.leaves) for (const id of deed.ids) inbox.takenOutUnseen(id);
     // Gmail leaves the email in its reader by itself for it.
     const view = loop.view();
@@ -285,8 +296,15 @@ export class ByHand {
 
   /** The Undo that has come on offer is for what was pressed last, if that was not long ago. */
   private heard(): Told | null {
-    const d = this.doing;
-    if (!d || d.labels || this.parts.loop.env.now() - d.at > DEED_MS) return null;
+    const { doing: d, did } = this;
+    const from = this.parts.loop.env.now() - DEED_MS;
+    if (!d && did?.again && did.at >= from) {
+      did.again = false;
+      return did.told;
+    }
+    if (!d || d.at < from) return null;
+    // (Which label it was is seen a moment later: `relabelled`.)
+    if (d.labels) return this.parts.answers.byHand({ op: AWAY, ids: [], only: true, stamp: d.stamp });
     this.doing = null;
     return this.tell(d);
   }
@@ -304,16 +322,32 @@ export class ByHand {
 
   /** A star was clicked: what it is after that is what the user did. (Not every click takes one off: act/star.ts.) */
   private starred(id: ThreadId, stars: readonly HTMLElement[]): void {
-    const { loop, inbox, answers } = this.parts;
+    const { loop, inbox, answers, tick } = this.parts;
     const was = stars.some(isOn);
+    const stamp = tick();
     const look = (last: boolean): void => {
       const on = stars.some(isOn);
       if (on === was) return last ? undefined : void loop.env.after(STAR_MS, () => look(true));
       inbox.starredUnseen(id, on);
-      answers.byHand({ op: { type: 'star', on }, ids: [id] }, { quiet: true }).seen.add(id);
+      answers.byHand({ op: { type: 'star', on }, ids: [id], stamp }, { quiet: true }).seen.add(id);
       loop.settle();
     };
     loop.env.after(0, () => look(false));
+  }
+
+  /**
+   * z is pressed right behind it, and nothing has shown of it yet: it is
+   * told now, and z is about that. Not of which mail: it may be nothing,
+   * and Gmail's Undo knows. True: there was something.
+   */
+  admit(): boolean {
+    const { loop, answers } = this.parts;
+    const d = this.doing;
+    if (!d || !answers.begun()) return false;
+    this.doing = null;
+    const told = answers.byHand({ op: AWAY, ids: [], only: true, stamp: d.stamp });
+    this.did = { told, ids: d.ids, at: loop.env.now(), again: d.again };
+    return true;
   }
 
   // ---- for the loop ----
@@ -348,7 +382,10 @@ export class ByHand {
     // (Its notice may have been there first. For several labels at once there is one Undo: that is for all of them, and z
     // is about one: they are taken back one by one.)
     if (ops.length === 1 && o && o.cmd < 0 && !o.ids.length) return answers.known(o, { op: ops[0]!, ids: d.ids });
-    for (const op of ops) answers.byHand({ op, ids: d.ids }, ops.length > 1 ? { quiet: true } : {});
+    for (const op of ops) {
+      const t = answers.byHand({ op, ids: d.ids, stamp: d.stamp }, ops.length > 1 ? { quiet: true } : {});
+      for (const id of d.ids) t.seen.add(id);
+    }
   }
 
   /** Gmail took these out of the inbox just now: what the user pressed is done, also where no notice comes for it. */

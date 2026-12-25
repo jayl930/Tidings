@@ -83,22 +83,24 @@ export class Commands {
 
   /**
    * A change the user made with Gmail itself (byHand.ts): on screen from now
-   * on, and told. `c`: it is among the commands already, and its mail has
-   * only now become known. It is the newest there is for z, unless it takes
-   * one back.
+   * on, and told. It is the newest there is for z, unless it takes one back,
+   * or was made before others that were given here since (`stamp`).
    */
-  enter(op: Op, ids: ThreadId[], more: Pick<Command, 'hand' | 'only' | 'undoes'>, c?: Command): Command {
-    if (c) {
-      this.mail.change(c.id, op, ids);
-      this.mail.told(c.id);
-      c.asked = [...ids];
-      return c;
-    }
-    c = this.join(op, ids, more);
+  enter(op: Op, ids: ThreadId[], more: Pick<Command, 'hand' | 'only' | 'undoes'>, stamp = Infinity): Command {
+    const c = this.join(op, ids, more);
     this.all.set(c.hand!, c);
-    if (c.undoes === undefined) this.undoable.push(c.id);
+    const since = this.undoable.findIndex((id) => this.all.get(id)!.given >= stamp);
+    if (c.undoes === undefined) this.undoable.splice(since < 0 ? this.undoable.length : since, 0, c.id);
     this.start(c, ids);
     this.told(c);
+    return c;
+  }
+
+  /** The mail of one of those has only now become known. */
+  known(c: Command): Command {
+    this.mail.change(c.id, c.op, c.ids);
+    this.mail.told(c.id);
+    c.asked = [...c.ids];
     return c;
   }
 
@@ -342,8 +344,8 @@ export class Commands {
       c.state = 'done';
       return;
     }
-    // (What the user did by their own hand is not done over from here, and neither is what only Gmail's Undo does.)
-    if (c.tries < (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined && c.hand === undefined && !this.lone(c)) {
+    // (What the user did by their own hand is not done over from here.)
+    if (c.tries < (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined && c.hand === undefined) {
       c.told = false;
       c.later = [];
       c.state = 'queued';

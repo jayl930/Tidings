@@ -78,6 +78,7 @@ export class Runner {
     private port: Port,
   ) {
     core.watch(() => this.pump());
+    core.beforeUndo = () => port.beforeUndo?.();
   }
 
   /** Read the whole inbox again (at the start, on Refresh, when Gmail's unread count moved, back on the tab). */
@@ -222,9 +223,9 @@ export class Runner {
       case 'refused':
         if (c.state !== 'running') return;
         this.busy = false;
-        if (this.viaUndo && cs.lone(c)) return this.core.update(() => cs.fail(c));
         if (this.viaUndo) {
-          // Gmail's Undo is not surely for that command any more: the opposite change goes by id.
+          // Gmail's Undo is not surely for that command any more: the opposite change goes by id. (Where there is no
+          // opposite, `tell` gives it up.)
           this.byId.add(c.id);
           return this.core.update(() => cs.unstart(c));
         }
@@ -243,6 +244,8 @@ export class Runner {
         this.slow.add(c.id);
         return this.pump();
       case 'acked':
+        // (Gmail may give its Undo for a change of the user's a second time, where they pressed twice.)
+        if (ev.undo) delete c.lapsed;
         return this.core.update(() => cs.acked(c));
       case 'silent':
         if (c.state !== 'sent') return;

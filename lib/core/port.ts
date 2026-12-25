@@ -75,6 +75,13 @@ export interface Port {
    */
   undo(cmd: number, of: number): void;
   /**
+   * z is pressed. What the user has pressed in Gmail itself within the last
+   * moment is told now ('theirs'), before this returns, though nothing has
+   * shown yet that Gmail did it: z is about that. Left out: there is no such
+   * thing.
+   */
+  beforeUndo?(): void;
+  /**
    * Load a list afresh and report all of it: answered by 'rows' with this
    * stamp and `asked`. The inbox (INBOX) is read through all its pages. A
    * conversation asked for by its id (byId, one at a time) is opened behind
@@ -181,9 +188,12 @@ export type PortEvent =
    * `op` is what our list shows of it (snoozed or muted, mail leaves the
    * inbox as it does archived). No `ids`: of which mail it is, is not known
    * (yet: said again with the same number, it is). `takes`: they pressed
-   * Gmail's own Undo for that change, a command's or one of their own.
+   * Gmail's own Undo for that change, a command's or one of their own (and
+   * then `ids` are those it was for). `stamp`: where it is told a moment
+   * after the press, that moment on the core's counter (Mail.tick): what was
+   * given here since is newer.
    */
-  | { type: 'theirs'; cmd: number; op: Op; ids: ThreadId[]; only?: true; takes?: number }
+  | { type: 'theirs'; cmd: number; op: Op; ids: ThreadId[]; only?: true; takes?: number; stamp?: number }
   /** Gmail's own Undo for a change the user made with Gmail itself is not on offer any more, or it is not known which offer is for it. */
   | { type: 'lapsed'; cmd: number }
   /**

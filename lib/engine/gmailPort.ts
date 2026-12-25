@@ -255,7 +255,7 @@ export class GmailPort implements Port {
     this.inbox = new Inbox(loop);
     this.answers = new Answers(loop);
     this.ticks = new Ticks(env, this.inbox, this.answers);
-    this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling });
+    this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick });
     this.menu = new LabelMenu(env, this.settle);
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
     this.gmails = new Gmails(env, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words), this.settle);
@@ -504,6 +504,10 @@ export class GmailPort implements Port {
 
   private say(ev: PortEvent): void {
     this.out.push(ev);
+  }
+
+  beforeUndo(): void {
+    if (this.on && !this.settling && this.byHand.admit()) this.settle();
   }
 
   private limit(ms: number): void {

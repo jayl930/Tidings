@@ -1740,11 +1740,12 @@ export class FakePage implements Truth {
     return ticked.length ? ticked : up === null ? [] : [up];
   }
 
-  /** Gmail takes these conversations out of the inbox for something no command of ours stands for. Whatever pressed the button: the user wanted it. */
-  private lone(words: string, ids: readonly ThreadId[]): void {
+  /** Gmail takes these conversations out of the inbox for something no command of ours stands for, or moves them to another of its tabs. Whatever pressed the button: the user wanted it. */
+  private lone(words: string, ids: readonly ThreadId[], op: Op = { type: 'archive' }): void {
     const up = this.shown === 'reader' ? this.opened : null;
     this.byUser(() => {
-      if (this.does({ type: 'archive' }, ids, up === null, undefined, words) && up !== null && ids.includes(up)) this.partsWith(up);
+      const takes = this.does(op, ids, up === null, undefined, words) && op.type !== 'label';
+      if (takes && up !== null && ids.includes(up)) this.partsWith(up);
     });
   }
 
@@ -2018,7 +2019,7 @@ export class FakePage implements Truth {
       },
       change: (label, on, ids) => void this.does({ type: 'label', label, on }, ids, ids.length > 1),
       wrong: (what) => void this.outOfSight.push(what),
-      move: (to) => this.lone(`Conversation moved to ${quoted(to)}.`, this.mailUp()),
+      move: (to) => this.lone(`Conversation moved to ${quoted(to)}.`, this.mailUp(), CATEGORIES.has(to) ? { type: 'label', label: to, on: true } : { type: to === 'Trash' ? 'trash' : 'archive' }),
     };
   }
 
