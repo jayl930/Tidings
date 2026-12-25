@@ -198,6 +198,8 @@ describe('an inbox that Gmail splits', () => {
     s.more();
     s.sched.advance(RETRY_MS * 20);
     expect(s.more()).toEqual([]);
+    // Only the last answer says that this was all.
+    expect(s.said.flatMap((ev) => (ev.type === 'rows' && ev.asked ? [!!ev.short] : []))).toEqual([false, false, false, true]);
   });
 
   it('gives way at once when something else is waited for, and Gmail is back on its list', () => {

@@ -115,6 +115,52 @@ const inInbox = (id: ThreadId): string => 'inbox/' + longId(id);
 /** The pages of a test are let go of only once the event loop has gone round. */
 afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
 
+describe('the first search of a tab, which Gmail leaves by itself for the inbox it has just loaded', () => {
+  /** Gmail goes to `where` a moment after each time it was sent to a search, `times` times. */
+  function leaves(times: number, where = 'inbox') {
+    const s = scene(box(3), { page: 5 });
+    s.until(() => s.said.length > 0);
+    let sent = 0;
+    s.search('is:starred');
+    const had = s.said.length;
+    s.until(() => {
+      if (s.gmail.address.startsWith('search') && sent < times) {
+        sent++;
+        s.sched.advance(200);
+        s.gmail.tab.go(where, false, false);
+      }
+      return s.said.slice(had).some((ev) => ev.type === 'rows' && ev.asked);
+    });
+    return { s, sent };
+  }
+
+  it('is made again, three times in all', () => {
+    for (const [times, came] of [[1, true], [2, true], [3, false], [9, false]] as const) {
+      const { s, sent } = leaves(times);
+      expect([sent, s.engine['searches'].came], String(times)).toEqual([Math.min(times, 3), came]);
+      s.end();
+    }
+  });
+
+  it('is not where it is gone to something else', () => {
+    const { s, sent } = leaves(9, 'inbox/p2');
+    expect([sent, s.gmail.address]).toEqual([1, 'inbox/p2']);
+    s.end();
+  });
+
+  it('and not once a search came through: that is the user leaving it', () => {
+    const { s } = leaves(0);
+    s.until(() => s.gmail.address === 'inbox');
+    s.search('is:unread');
+    s.until(() => s.gmail.address.startsWith('search'));
+    s.sched.advance(200);
+    s.gmail.tab.go('inbox', false, false);
+    s.answer();
+    expect([s.more().at(-1), s.gmail.address]).toEqual(['answer: ', 'inbox']);
+    s.end();
+  });
+});
+
 describe('a read of the inbox that is hurried', () => {
   /** What a user waits for an email they open, from the list at rest. */
   const plain = (seed: number): number => {

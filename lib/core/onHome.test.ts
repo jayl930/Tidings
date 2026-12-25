@@ -372,15 +372,15 @@ describe('Home at the start of a tab', () => {
       expect(c.homeShape()).toBeNull();
       page([m[0]!, m[1]!, s[1]!]);
       // (Below everything on screen, the important one joins. The starred one belongs above it.)
-      expect([cards(c), entry(c).total]).toEqual([['Starred: s1', 'Important: m1 m2'], 4]);
+      expect([cards(c), entry(c).total]).toEqual([['Starred: s1', 'Important: m1 m2'], 3]);
       page([s[2]!, m[2]!]);
       read();
-      expect([cards(c), entry(c).total, c.homeShape()?.map((x) => x.total)]).toEqual([['Starred: s1', 'Important: m1 m2 m3'], 6, [3, 3]]);
+      expect([cards(c), entry(c).total, c.homeShape()?.map((x) => x.total)]).toEqual([['Starred: s1', 'Important: m1 m2 m3'], 4, [3, 3]]);
       c.point('m1');
       c.update(() => {});
       expect(cards(c)).toEqual(['Starred: s1', 'Important: m1 m2 m3']);
       anew(c);
-      expect(cards(c)).toEqual(['Starred: s1 s2 s3', 'Important: m1 m2 m3']);
+      expect([cards(c), entry(c).total]).toEqual([['Starred: s1 s2 s3', 'Important: m1 m2 m3'], 6]);
     }
   });
 
@@ -394,6 +394,19 @@ describe('Home at the start of a tab', () => {
     expect(cards(c)).toEqual(['Starred: s1', 'Important: m1']);
   });
 
+  it('a refresh the user asked for ends with a read of a part of the inbox too, where there is nothing to search for', () => {
+    const c = new Core(() => ({ ...DEFAULT_PANEL, home: [{ id: 'a', name: 'New', query: 'is:unread in:inbox' }] }));
+    const news = [mail('n1', [], { unread: true }), mail('n2', [], { unread: true })];
+    c.loaded(INBOX, c.mail.tick(), news, true, true);
+    c.show(HOME);
+    c.resort();
+    c.loaded(INBOX, c.mail.tick(), news, false, true);
+    c.actOn(['n1'], { type: 'read', on: true });
+    // (Read again by itself: the row stays where it is.)
+    c.loaded(INBOX, c.mail.tick(), [{ ...news[0]!, unread: false }, news[1]!], true, true);
+    expect(cards(c)).toEqual(['New: n1 n2']);
+  });
+
   it('keeps no new mail back, neither while the inbox is read nor after that', () => {
     const { c, search, page } = start([s[1]!, m[0]!]);
     search([s[1]!, m[0]!], false);
@@ -404,7 +417,7 @@ describe('Home at the start of a tab', () => {
     page([s[2]!]);
     c.loaded(INBOX, c.mail.tick(), [starred('new'), s[1]!, m[0]!, s[2]!], true, true);
     comes(starred('newer'), [starred('new'), s[1]!, m[0]!]);
-    expect([cards(c)[0], entry(c).total]).toEqual(['Starred: newer new s2', 5]);
+    expect([cards(c)[0], entry(c).total]).toEqual(['Starred: newer new s2', 4]);
   });
 
   it('a search that comes to nothing before the inbox was read leaves it waiting, and after that it does not', () => {
@@ -450,6 +463,17 @@ describe('Home at the start of a tab', () => {
     c.news(INBOX, [plain('new')]);
     c.loaded(INBOX, c.mail.tick(), [...now, plain('c')], true, true);
     expect(c.homeUnsure).toBe(true);
+  });
+
+  it('that had to come on screen without a search has all that the first one through finds, where it belongs', () => {
+    const { c, search, page } = start([m[0]!]);
+    c.await(false);
+    page([s[0]!, m[1]!]);
+    expect(cards(c)).toEqual(['Important: m1 m2']);
+    search([m[0]!, s[0]!, m[1]!, s[1]!], false);
+    expect(cards(c)).toEqual(['Starred: s1 s2', 'Important: m1 m2']);
+    page([s[2]!]);
+    expect(cards(c)).toEqual(['Starred: s1 s2', 'Important: m1 m2']);
   });
 
   it('in one list takes all that stands below the rows there, whatever card it would be in', () => {

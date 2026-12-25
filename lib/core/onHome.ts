@@ -43,7 +43,9 @@
  * older mail of the inbox comes to be known as the further pages are read,
  * and some of it belongs on Home. It may not push rows down under the user's
  * eyes: what goes below everything on screen joins at once, and the rest is
- * kept back (`late`) until Home is worked out anew. Home's count has it.
+ * kept back (`late`) until Home is worked out anew. Its count leaves that out
+ * as long, so that it is never more than there are rows; what is written
+ * down for the next tab (`shape`) has it.
  */
 import { homeQuery, importanceBy, mayBeIn, needsSearch, OTHER, planOf, sectionOf, type Section } from './home';
 import type { Mail } from './mail';
@@ -231,8 +233,13 @@ export class OnHome {
     return at === undefined ? this.fits(id) : this.mail.shown(id)?.trash ? null : at;
   }
 
-  /** What belongs on Home at this moment, whatever else stays on screen. */
+  /** What belongs on Home at this moment, whatever else stays on screen, and without what is kept back from there. */
   now(): ThreadId[] {
+    return this.all().filter((id) => !this.late.has(id));
+  }
+
+  /** The same with what is kept back. */
+  private all(): ThreadId[] {
     this.sections();
     return this.waiting ? [] : this.mail.all().filter((id) => this.fits(id) !== null);
   }
@@ -251,7 +258,7 @@ export class OnHome {
   /** The cards with what belongs in them at this moment, whatever else stays on screen, those with nothing in them left out. */
   shape(): HomeCard[] {
     const cards: HomeCard[] = [...this.sections(), OTHER].map(({ name }) => ({ name, total: 0, unread: 0 }));
-    for (const id of this.now()) {
+    for (const id of this.all()) {
       const card = cards[this.fits(id)!]!;
       card.total++;
       if (this.mail.shown(id)!.unread) card.unread++;
@@ -340,6 +347,8 @@ export class OnHome {
     if (this.held && this.base) this.join();
     if (!this.read && this.found) this.judgeRest(this.found);
     if (this.due) this.anew();
+    // (No search is to come that would end that.)
+    if (!this.asks()) this.due = false;
     if (!all) return;
     this.read = true;
     this.base = null;

@@ -5,7 +5,7 @@
  * of the inbox 1 to 1.9 s (lib/fakepage/page.ts). The two scripts of a tab
  * run one after the other as they do in the browser.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { HOME, INBOX, NO_LABEL, type Facts } from '../core/types';
 import { gmailLongId } from '../fakepage/page';
 import { SECOND_MS, switchWorld, type SwitchOptions, type SwitchWorld } from '../fakepage/switchWorld';
@@ -14,6 +14,9 @@ import { ROW } from '../screen/list';
 import { mail } from '../sim/world';
 import { HELD_MS, HOME_WAIT_MS, RULES_MOST_MS, RULES_MS } from './homeSearch';
 import { settingsKey } from './stored';
+
+// (Three pages of fifty rows, drawn in full: a scene takes a second or two of the machine.)
+vi.setConfig({ testTimeout: 30_000 });
 
 const t = (n: number): string => 'thread-f:' + n;
 const num = (ids: readonly string[]): number[] => ids.map((id) => Number(id.slice('thread-f:'.length)));
@@ -119,8 +122,8 @@ describe('more of it than the search shows', () => {
       return !w.app.core.resorting;
     });
     const cards = (): number[] => w.app.core.groups(HOME)!.map((c) => c.ids.length);
-    // The number in the panel is that of all there are.
-    expect([cards(), count(w)]).toEqual([[25, 50], 100]);
+    // The number in the panel is that of its rows.
+    expect([cards(), count(w)]).toEqual([[25, 50], 75]);
     w.sched.advance(5_000);
     expect(cards()).toEqual([25, 50]);
     w.app.core.show(INBOX);
