@@ -252,6 +252,39 @@ describe('the pages of "View all"', () => {
     }
   });
 
+  it('and mail of the inbox that no page has shown yet: with the page that would have it, or with the last one', () => {
+    const w = up(many(120).map((f) => (f.id === 'm110' ? { ...f, inbox: true } : f)));
+    w.core.viewAll();
+    w.sched.drain();
+    w.gmail.arrive(mail('z', ['Work']));
+    w.sched.drain();
+    expect(w.core.rows()).toEqual(['z', ...ids(1, 50), 'm110']);
+    for (const id of ['z', 'm110']) w.gmail.elsewhere(id, { type: 'trash' });
+    w.runner.refresh();
+    w.sched.drain();
+    // (That they left the inbox is known, and not where to: the label they have still.)
+    expect(w.core.rows()).toEqual(['z', ...ids(1, 50), 'm110']);
+    w.core.freshen();
+    w.sched.drain();
+    expect(w.core.rows()).toEqual([...ids(1, 50), 'm110']);
+    for (const i of [49, 99]) w.core.down(i), w.sched.drain();
+    expect(w.core.rows()).toEqual([...ids(1, 109), ...ids(111, 120)]);
+  });
+
+  it('and nothing of the first page as gone, wherever the search for Home has put it among the mail since', () => {
+    // As Gmail has it o1 is below b. Nobody knows that before Home has shown both: from then on it stands below o3, the last of the first page.
+    const w = up([mail('a', ['Work']), mail('b', ['News'], { starred: true }), old('o1', ['Work'], { starred: true }), old('o2'), old('o3'), old('o4'), old('o5')], { ...pinned(), page: 4 });
+    w.core.viewAll();
+    w.sched.drain();
+    expect(w.core.rows()).toEqual(['a', 'o1', 'o2', 'o3']);
+    w.runner.search();
+    w.sched.drain();
+    w.core.down(3);
+    w.sched.drain();
+    expect([...w.core.rows()].sort()).toEqual(['a', 'o1', 'o2', 'o3', 'o4', 'o5']);
+    expect(w.core.allCount()).toEqual({ of: 6 });
+  });
+
   it('and below the last one also where Gmail does not say how many there are, and only a page with nothing on it is the end', () => {
     const w = up(many(101));
     const { emit } = w.gmail;

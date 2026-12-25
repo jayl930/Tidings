@@ -20,7 +20,11 @@
  *   its own part of the list. What stood between its rows and is not on it
  *   any more is gone, unless the user has changed it since: that the search
  *   could not show (`joins`). So is what stood between it and the page it
- *   comes right after, and what stood below the last page.
+ *   comes right after, and what stood below the last page. What stood
+ *   where goes by those pages themselves (`listed`). The order the mail has
+ *   (Mail.all) is a guess for what is outside the inbox, and each search
+ *   moves it: the one for Home put mail of the first page below the last row
+ *   of that, and the second page took it for gone while Gmail had it.
  * - When the user comes to the screen or presses Refresh, the pages after the
  *   first are read again too as they go down: mail can have got the label
  *   somewhere in the middle. While it only stands on screen (the tab looked
@@ -34,6 +38,7 @@
  *   the rows are counted.
  */
 import type { Mail } from './mail';
+import { mergeOrder } from './order';
 import { spelled } from './home';
 import type { PanelSettings } from './panel';
 import type { FoundPage } from './port';
@@ -57,6 +62,9 @@ const wordFor = (label: string): string => 'label:' + (spelled(label) || `"${lab
 /** The search for all mail of these labels. */
 export const queryFor = (labels: readonly string[]): string => (labels.length === 1 ? wordFor(labels[0]!) : `(${labels.map(wordFor).join(' OR ')})`);
 
+/** What stands above everything that a page can show. */
+const TOP = '';
+
 export class AllMail {
   /** The screen that all of this is about: the one that is up, or was last. */
   private key: ViewKey | null = null;
@@ -66,8 +74,9 @@ export class AllMail {
   private here = new Set<ThreadId>();
   /** Those among them that Gmail's pages have shown, and that its number speaks of. */
   private counted = new Set<ThreadId>();
-  /** The last row of the page that was read last, and which page that was. */
-  private last: ThreadId | null = null;
+  /** What Gmail's pages have shown, in the order it has there. (Also of an earlier reading, until the pages are there again.) */
+  private listed: ThreadId[] = [];
+  /** The page that was read last. */
   private page = 0;
   private total: Total | null = null;
   /** When the last answer was asked for: what Gmail was told after that, it does not show. */
@@ -97,7 +106,7 @@ export class AllMail {
     this.due = null;
     if (allOf(key) === null) return;
     if (key !== this.key) {
-      Object.assign(this, { key, list: null, last: null, page: 0, total: null, stamp: this.mail.now(), size: 0, least: 1, end: false, asked: null, failed: false });
+      Object.assign(this, { key, list: null, listed: [], page: 0, total: null, stamp: this.mail.now(), size: 0, least: 1, end: false, asked: null, failed: false });
       this.here.clear();
       this.counted.clear();
     }
@@ -209,7 +218,12 @@ export class AllMail {
 
   /** For whoever puts the rows of a page in order: the row they come after. */
   after(list: ListKey, page: FoundPage): ThreadId | null {
-    return list === this.list && page.n > 1 ? this.last : null;
+    return (list === this.list && page.n > 1 && this.listed[this.read() - 1]) || null;
+  }
+
+  /** How many places of `listed` the pages read so far take up: the next one goes on below them. */
+  private read(): number {
+    return this.listed.findLastIndex((id) => this.counted.has(id)) + 1;
   }
 
   /** The answer. The mail in it is known already (Mail.observe). */
@@ -229,7 +243,6 @@ export class AllMail {
     this.stamp = stamp;
     this.missing(found, page.n);
     for (const id of found) this.here.add(id), this.counted.add(id);
-    this.last = found.at(-1) ?? this.last;
     this.page = page.n;
     // (Gmail's number does not speak any more of what it was told to take away before this was asked for.)
     if (this.key === null) return;
@@ -237,19 +250,31 @@ export class AllMail {
     for (const id of this.counted) if (!on.has(id) && !this.mail.touched(id, stamp)) this.counted.delete(id);
   }
 
-  /** What stood where these rows of page `n` stand, and is not among them, is gone. */
+  /**
+   * What stood where these rows of page `n` stand, and is not among them, is
+   * gone. A further page says nothing against what the pages before it have
+   * shown: where some of that is gone, the first one tells the next time.
+   */
   private missing(found: readonly ThreadId[], n: number): void {
+    const above = n === 1 ? 0 : this.read();
+    const rows = n === 1 ? found : found.filter((id) => !this.counted.has(id));
+    const has = new Set(rows);
+    // (It goes on where the page before it ended. After another one it begins with its own first row.)
+    const on = n <= this.page + 1;
+    const last = this.listed[above - 1];
+    const below = mergeOrder([TOP, ...this.listed.slice(above)], [TOP, ...rows]).slice(1);
+    const from = on ? 0 : below.indexOf(rows[0]!);
+    const to = this.end ? Infinity : below.indexOf(rows.at(-1)!);
+    const gone = below.filter((id, i) => !has.has(id) && i >= from && i <= to);
+    // What no page has shown yet (mail of the inbox, archived here) stands where the mail's own order has it.
     const at = new Map(this.mail.all().map((id, i) => [id, i]));
-    // (It goes on where the page before it ended, or begins above that.)
-    const last = (n <= this.page + 1 ? at.get(this.last!) : undefined) ?? Infinity;
-    const from = n === 1 ? -1 : Math.min(at.get(found[0]!) ?? Infinity, last + 1);
-    const to = this.end ? Infinity : at.get(found.at(-1)!)!;
-    const has = new Set(found);
-    for (const id of [...this.here]) {
-      const i = at.get(id)!;
-      if (has.has(id) || i < from || i > to) continue;
-      this.here.delete(id);
-      this.counted.delete(id);
+    const first = n === 1 ? -1 : Math.min(at.get(rows[0]!) ?? Infinity, on && last !== undefined ? at.get(last)! + 1 : Infinity);
+    const known = new Set(this.listed);
+    for (const id of this.here) {
+      if (has.has(id) || known.has(id)) continue;
+      if (this.end || (at.get(id)! >= first && at.get(id)! <= at.get(rows.at(-1)!)!)) gone.push(id);
     }
+    for (const id of gone) this.here.delete(id), this.counted.delete(id);
+    this.listed = [...this.listed.slice(0, above).filter((id) => !has.has(id)), ...below.filter((id) => !gone.includes(id))];
   }
 }
