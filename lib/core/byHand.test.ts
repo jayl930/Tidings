@@ -400,6 +400,18 @@ describe("the user presses Gmail's own Undo", () => {
     expect(b.core.undo()!.ids).toEqual(['t1']);
   });
 
+  it('for a z of ours that brought back mail thought to be in Trash, which was not: it is archived again, and not in Trash', () => {
+    const b = bench();
+    const trash: Op = { type: 'trash' };
+    const c = b.core.actOn(['t2'], trash)!;
+    b.say({ type: 'told', cmd: c.id }, { type: 'acked', cmd: c.id, undo: false });
+    const z = b.core.undo()!;
+    b.say({ type: 'told', cmd: z.id }, { type: 'acked', cmd: z.id, undo: true });
+    b.byHand(ARCHIVE, ['t2'], { takes: z.id });
+    expect(b.inbox()).toEqual(['t1', 't3', 't4']);
+    expect(b.core.facts('t2')).toMatchObject({ inbox: false, trash: false });
+  });
+
   it('for one of their own', () => {
     const b = bench();
     b.ours('t1');

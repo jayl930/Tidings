@@ -214,9 +214,10 @@ export type PortEvent =
    * inbox as it does archived). No `ids`: of which mail it is, is not known
    * (yet: said again with the same number, it is). `takes`: they pressed
    * Gmail's own Undo for that change, a command's or one of their own (and
-   * then `ids` are those it was for). `stamp`: where it is told a moment
-   * after the press, that moment on the core's counter (Mail.tick): what was
-   * given here since is newer.
+   * then `ids` are those it was for, and `op` puts them where they were in
+   * Gmail before that change). `stamp`: where it is told a moment after the
+   * press, that moment on the core's counter (Mail.tick): what was given here
+   * since is newer.
    */
   | { type: 'theirs'; cmd: number; op: Op; ids: ThreadId[]; only?: true; takes?: number; stamp?: number }
   /** Gmail's own Undo for a change the user made with Gmail itself is not on offer any more, or it is not known which offer is for it. */

@@ -44,8 +44,8 @@ export const ROW_MS = 700;
 /** How long the toolbar over an email that came up gets to have its buttons. */
 export const BAR_MS = 1_000;
 
-/** Since when a change waits: for the row, then for the toolbar. */
-const since = new WeakMap<Act, { row?: number; up?: number }>();
+/** Since when a change waits: for the row, then for the toolbar. And whether the conversation was in Trash as it came up. */
+const since = new WeakMap<Act, { row?: number; up?: number; trash?: boolean }>();
 
 /** The change is taken one step further, as things stand at this look. */
 export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
@@ -68,7 +68,9 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
     at.up = now;
     // Gmail has it as read from here on, whatever comes of the change. What it shows of itself is from before that.
     loop.say({ type: 'peeked', id });
-    loop.say({ type: 'rows', list: idList([id]), stamp: job.stamp, rows: [seenIn(view, id, tools)], complete: false, asked: false });
+    const is = seenIn(view, id, tools);
+    at.trash = !!is.trash;
+    loop.say({ type: 'rows', list: idList([id]), stamp: job.stamp, rows: [is], complete: false, asked: false });
   }
   const trip = job.trip!;
   const back = (): void => {
@@ -88,7 +90,8 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
     },
     inRow: new Set(),
     answers: {
-      tell: (...what) => (made.told = answers.tell(...what)),
+      // (Its Undo takes the mail back to where it was, whatever the key that asked for this took it out of.)
+      tell: (cmd, op, ...more) => (made.told = answers.tell(cmd, op.type === 'inbox' ? { type: 'inbox', from: at.trash ? 'trash' : 'archive' } : op, ...more)),
       // (That Gmail goes on from here by itself is for the trip to see.)
       part: () => {},
       unheard: () => answers.unheard(),

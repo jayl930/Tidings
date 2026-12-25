@@ -459,6 +459,24 @@ describe('a change to one conversation by its id', () => {
     expect(s.more()).toContain('acked 7 with Undo');
   });
 
+  it.each([
+    ['to Trash', 1, { inbox: false, trash: true }],
+    ['out of the inbox and not to Trash, where it was in neither as it was brought back', 2, { inbox: false, trash: false }],
+  ])("the user takes that back with Gmail's own Undo: it goes %s, and is said to", (_name, n, is) => {
+    const s = scene();
+    // (A z for a delete: Gmail had not taken the one of 2, and nobody knew.)
+    s.act(7, { type: 'inbox', from: 'trash' }, n);
+    s.hears('acked 7 with Undo');
+    s.pass(1500);
+    const link = s.gmail.doc.querySelector<HTMLElement>('.b8.UC.bAp #link_undo')!;
+    s.gmail.byUser(() => link.click());
+    s.pass(1);
+    const theirs = s.events.find((ev) => ev.type === 'theirs')!;
+    expect(theirs).toMatchObject({ ids: [t(n)], takes: 7, op: { type: is.trash ? 'trash' : 'archive' } });
+    const { inbox, trash } = s.gmail.box.get(t(n))!;
+    expect({ inbox, trash: !!trash }).toEqual(is);
+  });
+
   it('Archive, Delete, Mark as unread and a label, on a page Gmail does not have on show', () => {
     const cases: [Op, Partial<Facts>][] = [
       [ARCHIVE, { inbox: false }],
