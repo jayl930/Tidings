@@ -159,6 +159,21 @@ describe('from one email to the next beside our list', () => {
     expect(s.moves().filter((m) => !m.startsWith('cursor'))).toEqual(IN(-18));
   });
 
+  it('after [ the one below comes up from below, after ] the one above from above', () => {
+    for (const [k, to, out, comes] of [['[', '4', -10, 18], [']', '6', 10, -18]] as const) {
+      const s = reading();
+      s.key('j');
+      s.w.sched.advance(4000);
+      s.runs.length = 0;
+      const email = (): string[] => s.moves().filter((m) => !m.startsWith('cursor'));
+      s.key(k);
+      expect(email(), k).toEqual(OUT(out));
+      s.w.sched.advance(4000);
+      expect([s.up(), email()], k).toEqual([to, IN(comes)]);
+      world!.dispose();
+    }
+  });
+
   it('past the first or the last row the email only gives a little, and Gmail is asked for nothing', () => {
     const s = reading();
     s.key('k');

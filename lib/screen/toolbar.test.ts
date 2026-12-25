@@ -436,6 +436,19 @@ describe('what a press on it does', () => {
       w.dispose();
     });
 
+    it("where Gmail's says something else by now in the place of what was picked, that is not picked", () => {
+      const w = up(box(3));
+      click(w, arrowAt(w, 0));
+      w.sched.advance(60);
+      const theirKinds = [...doc(w).querySelectorAll(`body > div.J-M:not([${OUR_MENU}]) [role="menuitemradio"]`)];
+      expect(theirKinds.map((e) => e.textContent)).toEqual(entries(w));
+      theirKinds[1]!.firstElementChild!.textContent = 'Horizontal split';
+      click(w, entry(w, 'Vertical split'));
+      w.sched.advance(3000);
+      expect([w.gmail.splitKind, menu(w), theirs(w).length]).toEqual(['No split', null, 0]);
+      w.dispose();
+    });
+
     it('of the input tools is that of the other arrow, and the button beside it is pressed by itself', () => {
       const w = up(box(3));
       click(w, arrowAt(w, 1));
