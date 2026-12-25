@@ -48,7 +48,7 @@ export interface Look extends ById {
 /** What it takes to have one up. */
 export interface Peeking {
   loop: Turn & Reader & Pick<Upkeep, 'freshen'>;
-  inbox: Pick<Inbox, 'row' | 'has'>;
+  inbox: Pick<Inbox, 'row' | 'has' | 'knownAt'>;
   answers: Pick<Answers, 'since'>;
   behind: Pick<Away, 'go' | 'back' | 'backAfter'>;
 }
@@ -137,6 +137,8 @@ export function bringUp(job: ById, id: ThreadId, { loop, inbox, behind }: Peekin
  * Where it is and which labels it has its chips say, wherever that is not
  * known: Gmail was told of a change to just that and never answered it, it
  * left the inbox and nothing says where to, or it never had a row here.
+ * (What Gmail did not answer, the inbox has where all of it was read since:
+ * mail that is not in it was archived as Gmail was told.)
  */
 export function seenIn(view: HTMLElement, id: ThreadId, { inbox, answers }: Peeking): Facts {
   const head = headOf(view)!;
@@ -144,10 +146,14 @@ export function seenIn(view: HTMLElement, id: ThreadId, { inbox, answers }: Peek
   if (!row) return { id, unread: false, starred: false, star: null, important: false, attachment: false, labelColors: {}, senders: [], subject: subjectIn(view), ...head };
   const there = inbox.has(id);
   let is: Facts = { ...row, inbox: there ?? head.inbox, trash: !there && head.trash };
-  for (const { op, said } of answers.since(id)) {
-    if (said) is = applyOp(op, is);
+  for (const { op, said, at } of answers.since(id)) {
+    const moves = op.type !== 'label' && op.type !== 'read' && op.type !== 'star';
+    const read = there !== null && inbox.knownAt > at;
+    if (said || (moves && read && there === (op.type === 'inbox'))) is = applyOp(op, is);
+    // (Its row, read since, says it all.)
+    else if (read && (there || moves)) continue;
     else if (op.type === 'label') is = applyOp({ ...op, on: head.labels.includes(op.label) }, is);
-    else if (op.type !== 'read' && op.type !== 'star') is = { ...is, inbox: head.inbox, trash: head.trash };
+    else if (moves) is = { ...is, inbox: head.inbox, trash: head.trash };
   }
   return is;
 }

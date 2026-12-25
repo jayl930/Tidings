@@ -306,6 +306,51 @@ describe('a look at one conversation by its id', () => {
     expect(s.row()).toMatchObject({ inbox: true, trash: false });
   });
 
+  it('what Gmail never answered the inbox says once all of it was read: archived mail is not back because its chips are behind', () => {
+    for (const op of [ARCHIVE, { type: 'trash' }] as const) {
+      const s = scene({ page: 3, quirks: { oldChips: 1, noNotice: 1 } });
+      s.act(1, op, 3);
+      s.hears('told 1');
+      // Something else is asked for: Gmail is fetched back before it has left the email by itself.
+      s.look(2);
+      s.pass(HEARD_MS + 1000);
+      expect(s.more()).toContain('silent 1');
+      s.look(3);
+      s.hears('answer of 3');
+      expect(s.row(), 'nothing else is known yet').toMatchObject({ inbox: true });
+      s.pass(1000);
+      s.engine.read(INBOX, 90);
+      s.sched.drain();
+      expect(s.events.at(-1)).toMatchObject({ type: 'rows', complete: true });
+      s.more();
+      s.look(3);
+      s.hears('answer of 3');
+      expect(s.row()).toMatchObject({ inbox: false, trash: op.type === 'trash' });
+    }
+  });
+
+  it('that it is in the inbox still stands after a read that could not tell all of it, whatever its chips say', () => {
+    const s = scene({ page: 3, quirks: { oldChips: 1 } });
+    s.act(1, BACK, 2);
+    s.pass(HEARD_MS);
+    s.engine.read(INBOX, 90);
+    s.sched.drain();
+    expect(s.events.at(-1)).toMatchObject({ type: 'rows', complete: true });
+    // Mail comes in for as long as the pages are gone through.
+    s.engine.read(INBOX, 91);
+    const from = s.events.length;
+    const over = (): boolean => s.events.slice(from).some((ev) => ev.type === 'rows' && ev.asked);
+    for (let n = 20; !over(); n++) {
+      s.gmail.arrive(mail(t(n)));
+      s.gmail.catchUp();
+      s.sched.advance(500);
+    }
+    expect(s.events.slice(from).filter((ev) => ev.type === 'rows' && ev.asked)).toMatchObject([{ complete: false }]);
+    s.look(2);
+    s.hears('answer of 2');
+    expect(s.row()).toMatchObject({ inbox: true, trash: false, labels: ['B'] });
+  });
+
   it('another conversation comes up there: nothing is taken from it, and nothing is changed', () => {
     const s = scene();
     const page = s.gmail as unknown as { read(id: ThreadId, ...rest: unknown[]): void };

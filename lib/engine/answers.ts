@@ -60,6 +60,8 @@ export interface Told {
   cmd: number;
   op: Op;
   ids: ThreadId[];
+  /** When it was told. */
+  at: number;
   /**
    * Those of its conversations Gmail has shown the change of since it was
    * told: a row it drew anew says so, or the list told that the
@@ -110,7 +112,7 @@ export class Answers {
 
   /** Gmail was told, at this very moment: said before anything that shows what the change did. `shows`: the change's own line of the table. */
   tell(cmd: number, op: Op, list: readonly ThreadId[], undone: boolean, shows: Shows = {}): Told {
-    const t: Told = { cmd, op, ids: [...list], seen: new Set(), undone, shows, said: false, stop: () => {} };
+    const t: Told = { cmd, op, ids: [...list], at: this.loop.env.now(), seen: new Set(), undone, shows, said: false, stop: () => {} };
     const slow = this.loop.env.after(SLOW_MS, () => {
       if (t.said) return;
       this.loop.say({ type: 'slow', cmd });

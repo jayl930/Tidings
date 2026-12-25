@@ -55,7 +55,7 @@ export interface Change extends Shows {
 /** What a change is made with: the parts of the engine, as far as that goes. */
 export interface Tools {
   loop: Turn & Reader & Pick<Upkeep, 'freshen'>;
-  inbox: Asked & Pick<Inbox, 'row' | 'has'>;
+  inbox: Asked & Pick<Inbox, 'row' | 'has' | 'knownAt'>;
   ticks: Pick<Ticks, 'exactly' | 'stand' | 'owe' | 'standing' | 'stuck'>;
   answers: Pick<Answers, 'tell' | 'unheard' | 'offered' | 'part' | 'took' | 'waits' | 'since'>;
   behind: Pick<Away, 'go' | 'back' | 'backAfter'>;

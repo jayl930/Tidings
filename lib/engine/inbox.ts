@@ -174,8 +174,12 @@ export class Inbox implements Pages, Found, Asked {
   private drawn = 0;
   /** The words of each row as they were last read: a row can say something else with nothing the core goes by changed (its preview, its date, what its star is called). */
   private words = new Map<ThreadId, string>();
-  /** The conversations of the inbox, going by the last full read and what Gmail drew since. Null: not known. */
+  /** The conversations of the inbox, going by the last full read and what Gmail drew since. Null: there was none yet. */
   private all: Set<ThreadId> | null = null;
+  /** These are all of them: no read since then came out with less than the whole inbox. */
+  private sure = false;
+  /** When the whole inbox was last read. */
+  knownAt = -1;
   /** Gmail's count differs from the conversations known: waiting to see whether it stays so. */
   private doubt: (() => void) | null = null;
   private doubted = false;
@@ -237,7 +241,7 @@ export class Inbox implements Pages, Found, Asked {
 
   /** The conversation is in the inbox, going by the rows read there and by what Gmail was told: not one that has left it since, nor one that never had a row there. */
   holds(id: ThreadId): boolean {
-    return this.store.has(id) && (this.returning.has(id) || (this.all?.has(id) ?? true));
+    return this.store.has(id) && (this.returning.has(id) || this.has(id) !== false);
   }
 
   /** What a search found of a conversation that is not in the inbox. (Of one that is, the inbox's own row counts: it has buttons the other has not.) */
@@ -251,12 +255,12 @@ export class Inbox implements Pages, Found, Asked {
 
   /** It is known which conversations are in the inbox. */
   isKnown(): boolean {
-    return this.all !== null;
+    return this.sure;
   }
 
-  /** This one is among them. Null: that is not known. */
+  /** This one is among them. (One that was still is after a read that could not tell all: nothing has shown it leaving.) Null: that is not known. */
   has(id: ThreadId): boolean | null {
-    return this.all && this.all.has(id);
+    return this.all?.has(id) || (this.sure ? false : null);
   }
 
   // ---- reading ----
@@ -395,7 +399,7 @@ export class Inbox implements Pages, Found, Asked {
    */
   private count(view: HTMLElement, scanning: boolean): void {
     const total = pagerOf(view)?.total ?? (view.querySelector('td.TC') ? 0 : null);
-    const differs = !!this.all && total !== null && total !== this.all.size;
+    const differs = this.sure && total !== null && total !== this.all!.size;
     // While the inbox is being read anyway, there is nothing to ask for.
     if (!differs || this.staleSaid || scanning) return this.undoubt();
     if (this.doubted) {
@@ -447,10 +451,12 @@ export class Inbox implements Pages, Found, Asked {
   }
 
   known(all: readonly ThreadId[] | null, reading: ThreadId | null): void {
-    this.all = all && new Set(all);
+    this.sure = !!all;
     this.staleSaid = false;
     this.undoubt();
-    if (!this.all) return;
+    if (!all) return;
+    this.all = new Set(all);
+    this.knownAt = this.loop.env.now();
     this.unsure.clear();
     // Rows of mail that is no longer in the inbox are kept for a while, the last ones that left: one that is
     // brought back (z) shows on our screen at once, as its row last was. The older ones are let go.
