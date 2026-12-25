@@ -53,7 +53,9 @@
  * measured live 2026-12-24: 264px wide, the rail 64px). With it there,
  * nothing after it has a left margin: our list and Gmail's column start
  * where the panel ends. Folded or given another width by the user, it glides
- * there (GLIDE: the time and the curve of the structure in use).
+ * there (GLIDE: the time and the curve of the structure in use). Folded by an
+ * email it has its width at once, and what stands beside it is shown gliding
+ * over (glide.ts).
  *
  * Our list's element holds, from the top: the place of the header of the
  * bundle on screen, a band as high as Gmail's toolbar is in the structure
@@ -226,6 +228,20 @@ export function mount(doc: Document): Places | null {
   return places;
 }
 
+/** Everything that stands right of the panel in Gmail's row, on show or not: our list, the divider, the empty pane, Gmail's column. None while ours are not there. */
+export function besidePanel(doc: Document): HTMLElement[] {
+  const places = made.get(doc);
+  const column = gmailColumn(doc);
+  return places && column ? [...inRow(places).slice(1), column] : [];
+}
+
+/** How far right of its place all of that shows at this moment, px, while it glides there (glide.ts). */
+function asideOf(doc: Document): number {
+  const column = gmailColumn(doc);
+  const at = column && /^matrix\((.*)\)$/.exec(doc.defaultView?.getComputedStyle(column).transform ?? '');
+  return at ? parseFloat(at[1]!.split(',')[4]!) || 0 : 0;
+}
+
 /**
  * Where the middle of Gmail's Refresh button would stand in our band: as
  * far from the left as in Gmail's own toolbar, which starts where our band
@@ -295,8 +311,8 @@ export function splitOf(view: HTMLElement): { list: number; pane: number } | nul
  * The middle of the page, for what is laid over it (the label picker): our
  * list with what stands beside it, from the top of its first row; with no
  * list of ours on show, what Gmail has there, from under its toolbar.
- * `left`, `top` and `width` in the window, px. None where nothing of that
- * has a box.
+ * `left`, `top` and `width` in the window, px: where it stands, not where it
+ * shows while it glides there. None where nothing of that has a box.
  */
 export function middleOf(doc: Document): { left: number; top: number; width: number } | null {
   const box = (el: Element | null | undefined): DOMRect | null => {
@@ -305,11 +321,12 @@ export function middleOf(doc: Document): { left: number; top: number; width: num
   };
   const stage = stageOf(doc);
   const places = made.get(doc);
+  const aside = asideOf(doc);
   if (stage !== 'list' && stage !== 'list-split' && stage !== 'read-split') {
     const r = box(mainView(doc)) ?? box(gmailColumn(doc));
-    return r && { left: r.left, top: r.top, width: r.width };
+    return r && { left: r.left - aside, top: r.top, width: r.width };
   }
   const list = box(places?.host);
   const last = stage === 'read-split' ? box(gmailColumn(doc)) : stage === 'list-split' ? box(places?.pane) : list;
-  return list && { left: list.left, top: box(places?.band)?.bottom ?? list.top, width: (last ?? list).right - list.left };
+  return list && { left: list.left - aside, top: box(places?.band)?.bottom ?? list.top, width: (last ?? list).right - list.left };
 }

@@ -118,6 +118,12 @@ export function lineUp(line: number, under: number, below: boolean): { drop: num
   return { drop: Math.max(0, Math.round(under - line)), push: below ? 0 : Math.max(0, line - under) };
 }
 
+/** What of Gmail's reader comes in when an email comes up beside our list (glide.ts): what scrolls the email, and the buttons over it. */
+export const emailParts = (doc: Document): HTMLElement[] => [SCROLLER, BAR].flatMap((part) => doc.querySelector<HTMLElement>(`${CARD} ${part}`) ?? []);
+
+/** How far right of its place the email shows at this moment, px, while it comes in: the buttons as far, the card they stand on not at all. */
+const comingBy = (scroller: HTMLElement): number => parseFloat(scroller.ownerDocument.defaultView!.getComputedStyle(scroller).translate) || 0;
+
 /** Keeps the reader's buttons and label chips in their places for as long as the reader stands beside our list. */
 export class ReaderFit {
   private on = false;
@@ -163,7 +169,8 @@ export class ReaderFit {
     const scroller = subject?.closest<HTMLElement>(SCROLLER);
     if (!card || !subject || !h2 || !scroller) return;
     // Where the email starts comes first: everything else stands by it. Read as it is without what we add.
-    const own = h2.getBoundingClientRect().left + scroller.scrollLeft - card.getBoundingClientRect().left - varOf(card, INSET_VAR);
+    const aside = comingBy(scroller);
+    const own = h2.getBoundingClientRect().left - aside + scroller.scrollLeft - card.getBoundingClientRect().left - varOf(card, INSET_VAR);
     setVar(card, INSET_VAR, Math.max(0, Math.round(START - own)));
     if (!bar) return;
     const chips = h2.nextElementSibling?.querySelector('.hN') ? (h2.nextElementSibling as HTMLElement) : null;
@@ -179,8 +186,8 @@ export class ReaderFit {
 
     // The last button ends where the last of Gmail's own icons does (not one past the edge, in an email too wide).
     const ends = [...scroller.querySelectorAll<HTMLElement>('div[role="main"] [aria-label]')]
-      .map((e) => [e.getBoundingClientRect(), (e.querySelector('svg, img') ?? e).getBoundingClientRect().right] as const)
-      .filter(([r]) => r.width > 0 && r.top + st < cr.top + 80 && r.right > cr.right - 120 && r.right <= cr.right + 1)
+      .map((e) => [e.getBoundingClientRect(), (e.querySelector('svg, img') ?? e).getBoundingClientRect().right - aside] as const)
+      .filter(([r]) => r.width > 0 && r.top + st < cr.top + 80 && r.right - aside > cr.right - 120 && r.right - aside <= cr.right + 1)
       .map(([, right]) => right);
     const end = ends.length ? Math.max(...ends) : cr.right - END;
     const tail = bar.getBoundingClientRect().right - buttons[buttons.length - 1]!.getBoundingClientRect().right;
@@ -197,7 +204,7 @@ export class ReaderFit {
     if (chips) {
       const at = chips.getBoundingClientRect();
       const room = ar.left - at.left - CHIPS_GAP;
-      const full = Math.max(CHIPS_MIN_W, cr.left + scroller.clientWidth - PAD - at.left);
+      const full = Math.max(CHIPS_MIN_W, cr.left + scroller.clientWidth - PAD - (at.left - aside));
       setVar(subject, '--tidings-chips-line', full);
       const kids = [...chips.children].filter(inSight);
       const wide = kids.reduce((w, c) => {

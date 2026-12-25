@@ -43,15 +43,18 @@
  *   show it stays, also where Gmail is still on its way to its inbox.
  * - The panel glides to another width when the user gave it that. When an
  *   email comes or goes beside our list it folds in one step with the rest
- *   of the page: a glide would wrap the email anew in every frame. While
- *   the user drags its edge it stands where the mouse is, with no glide
- *   behind it, and whatever is beside it follows.
+ *   of the page: a width that glides would wrap the email anew in every
+ *   frame. That what stands beside it glides over all the same is only shown
+ *   so, on top of the layout (lib/engine/glide.ts). While the user drags its
+ *   edge it stands where the mouse is, with no glide behind it, and whatever
+ *   is beside it follows.
  */
 import type { Core } from '../core/core';
 import { HOME, INBOX, type ThreadId } from '../core/types';
-import { cardColor, GLIDE_MS, installStage, isDark, mount, PANEL_W, setDark, setGlide, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
+import { cardColor, GLIDE_MS, installStage, isDark, mount, PANEL_W, panelOf, RAIL_W, setDark, setGlide, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, type Frame } from '../engine/copy';
 import type { Env } from '../engine/env';
+import { PageGlide } from '../engine/glide';
 import { installLook, removeLook } from '../engine/look';
 import { resized } from '../engine/press';
 import { installReader, ReaderFit, removeReader } from '../engine/reader';
@@ -109,6 +112,8 @@ export class Stage {
   private folded: Folded = { rail: false, auto: false };
   /** Takes back the word to Gmail that is due once the panel is done gliding. */
   private unsay: (() => void) | null = null;
+  /** The page as it is shown gliding over when an email folds the panel, or unfolds it. */
+  private over: PageGlide;
   /**
    * Our list stands in the place it keeps between two emails: an email is
    * being read, our list stood beside one, and Gmail's reader shows none
@@ -133,6 +138,7 @@ export class Stage {
     installLook(doc);
     installReader(doc);
     this.reader = new ReaderFit(env);
+    this.over = new PageGlide(doc);
   }
 
   /** The word for how things stand now. Our list's frame is put on the page as soon as there is something to make it after. */
@@ -216,6 +222,22 @@ export class Stage {
    * whenever our list comes on show.
    */
   update(keep?: HTMLElement | null): Mode {
+    const was = this.panel();
+    const mode = this.lay(keep);
+    const is = this.panel();
+    // An email folded the panel, or unfolded it. (Seen to after all of the page is laid out, and measured, as it stands now.)
+    if (was && is && was.auto !== is.auto) this.over.go(was.width, is.width, mode === 'read-split');
+    return mode;
+  }
+
+  /** The panel as it stands on the page: how wide it is, px, and whether an email folds it by itself. Null: it is not there. */
+  private panel(): { width: number; auto: boolean } | null {
+    const { rail, auto } = this.folded;
+    return panelOf(this.doc) && { width: rail ? RAIL_W : this.wide, auto };
+  }
+
+  /** The page is laid out for how things stand now. */
+  private lay(keep?: HTMLElement | null): Mode {
     const seen = ours(stageOf(this.doc));
     const mode = this.mode();
     this.side(mode);
@@ -311,6 +333,7 @@ export class Stage {
   /** Gmail as it is without us. */
   stop(): void {
     this.unsay?.();
+    this.over.stop();
     this.reader.stop();
     this.frame?.root.remove();
     this.frame = null;

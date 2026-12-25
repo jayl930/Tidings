@@ -3606,7 +3606,8 @@ describe('the motion of our list', () => {
       /** What a motion left behind on the page. */
       left(): string[] {
         const out: string[] = [];
-        if (runs.some((r) => r.on)) out.push('something moves');
+        // (The page itself glides over when an email folds the panel: glide.test.ts.)
+        if (runs.some((r) => r.on && r.el.parentElement?.closest(`#${HOST_ID}`))) out.push('something moves');
         if (host(w).querySelector(`[${GLIDES}]`)) out.push('a row is marked as gliding');
         if (host(w).querySelectorAll('table').length !== 1) out.push('a row that left is on the page');
         if (host(w).querySelector<HTMLElement>('.tf')!.style.getPropertyValue('overflow-anchor')) out.push('the browser may not hold the list in place');
