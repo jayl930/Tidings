@@ -61,10 +61,15 @@ describe('the search that has them together', () => {
 });
 
 describe('a bundle of 80 conversations all over five pages of the inbox', () => {
-  it('is not cleared that way before that was seen to work on real Gmail', () => {
-    expect(GATHERS).toBe(false);
-    const w = started(scattered(), { page: 50 });
-    expect(w.runner.gathers).toBe(false);
+  it('is cleared that way with nothing set: it was seen to work on real Gmail', () => {
+    expect(GATHERS).toBe(true);
+    const mails = scattered();
+    const w = started(mails, { page: 50 });
+    w.core.show(WORK, 'panel');
+    const from = w.calls.length;
+    w.core.clear({ type: 'archive' });
+    w.sched.drain();
+    expect(asked(w, from)).toBe('[80] [30]');
   });
 
   it('archived or deleted as a whole: gone at once, Gmail told of 50 and then of 30, and of no other mail', () => {

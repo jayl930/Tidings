@@ -17,20 +17,19 @@
  * - Nothing else. "No label", mail picked on Home, mail that shares no
  *   label: those go the way they went before.
  *
- * It is NOT IN USE yet (GATHERS). What it goes by was not seen on real Gmail:
- * - whether the rows of such a search are all there when its list comes;
- * - whether its ticks and its Archive work with Gmail's column out of sight;
- * - when the notice comes, and whether its Undo still works once Gmail is
- *   back on its inbox.
- * Where one of them is not so nothing is lost: the change then goes the old
- * way, or z does, some seconds later. That is what it would cost.
+ * What it goes by was looked up on real Gmail (live 2026-12-25, round 18):
+ * the rows of such a search are all there when its list comes, its ticks and
+ * its Archive work with Gmail's column out of sight, and the notice and its
+ * Undo outlast the way back to the inbox. Where one of them is not so one day
+ * nothing is lost: the change then goes the old way, or z does, some seconds
+ * later.
  */
 import { queryFor } from './allMail';
 import { CATEGORIES } from './ops';
 import { searchOf, type Facts, type ListKey, type Op, type ThreadId } from './types';
 
-/** The one switch: whether many conversations are changed by way of a search. The tests turn it on for themselves (`Runner.gathers`). */
-export const GATHERS = false;
+/** The one switch: whether many conversations are changed by way of a search. (The tests of the old way turn it off for themselves: `Runner.gathers`.) */
+export const GATHERS = true;
 /** So many of them have to be off Gmail's first page: for fewer, one by one is as fast. */
 export const FROM = 3;
 /** The search may find so many others in the inbox. (Gmail has 25 rows on a page at the least, and 50 where nobody set it.) */
