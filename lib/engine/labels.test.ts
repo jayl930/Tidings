@@ -753,9 +753,31 @@ describe("the user's focus, and what is seen", () => {
   });
 });
 
+/** What the test's own hand does to the page of a scene before anything is asked of it. */
+type Hand = (s: ReturnType<typeof scene>) => void;
+/** Gmail does not take the first press on the Labels button after each time it was left alone for two seconds. */
+const lost: Hand = (s) => {
+  let at = -Infinity;
+  s.doc.addEventListener(
+    'mousedown',
+    (e) => {
+      if (!(e.target as Element).closest('.mw')) return;
+      if (s.sched.now - at > 2_000) e.stopImmediatePropagation();
+      at = s.sched.now;
+    },
+    true,
+  );
+};
+/** The button says nothing of its menu. */
+const mute: Hand = (s) => {
+  for (const b of s.doc.querySelectorAll('.mw')) {
+    const set = b.setAttribute.bind(b);
+    b.removeAttribute('aria-expanded');
+    b.setAttribute = (name, value) => (name === 'aria-expanded' ? undefined : set(name, value));
+  }
+};
+
 describe("Gmail's menu when it is slow or comes back, and its button when a press is lost", () => {
-  /** What the test's own hand does to the page of a scene before anything is asked of it. */
-  type Hand = (s: ReturnType<typeof scene>) => void;
   /** The longest a label took, from being asked for to Gmail being told, on a row and in the reader, and how often the button was pressed for one label at the most. */
   const longest = (quirks: Partial<Quirks>, seeds = 24, hand: Hand = () => {}): { ms: number; presses: number } => {
     const most = { ms: 0, presses: 0 };
@@ -780,28 +802,6 @@ describe("Gmail's menu when it is slow or comes back, and its button when a pres
     }
     return most;
   };
-  /** Gmail does not take the first press on the Labels button after each time it was left alone for two seconds. */
-  const lost: Hand = (s) => {
-    let at = -Infinity;
-    s.doc.addEventListener(
-      'mousedown',
-      (e) => {
-        if (!(e.target as Element).closest('.mw')) return;
-        if (s.sched.now - at > 2_000) e.stopImmediatePropagation();
-        at = s.sched.now;
-      },
-      true,
-    );
-  };
-  /** The button says nothing of its menu. */
-  const mute: Hand = (s) => {
-    for (const b of s.doc.querySelectorAll('.mw')) {
-      const set = b.setAttribute.bind(b);
-      b.removeAttribute('aria-expanded');
-      b.setAttribute = (name, value) => (name === 'aria-expanded' ? undefined : set(name, value));
-    }
-  };
-
   it('its button is pressed a moment after the row was ticked, not in the same step: Gmail has its toolbar to see to first', () => {
     const s = scene([mail(t(2)), mail(t(1), ['A'])]);
     const [ticked, pressed]: number[][] = [[], []];
@@ -847,10 +847,13 @@ describe("Gmail's menu when it is slow or comes back, and its button when a pres
     expect(longest({}, 12, (s) => (mute(s), lost(s))).ms).toBeLessThan(1_700);
   }, 60_000);
 
-  it('a menu that stands there from the time before, while the press was lost, is not worked with: nothing in it does anything', () => {
+  it.each<[string, Hand]>([
+    ['the button says that it is closed', lost],
+    ['the button says nothing', (s) => (mute(s), lost(s))],
+  ])('a menu that stands there from the time before, while the press was lost, is not worked with: nothing in it does anything (%s)', (_what, hand) => {
     for (let seed = 1; seed <= 20; seed++) {
       const s = scene([mail(t(4)), mail(t(3)), mail(t(2)), mail(t(1))], { seed, labels: ['A'], quirks: { menuBack: 1 } });
-      lost(s);
+      hand(s);
       // (Said to be told, and Gmail was not: `scene` finds that out.)
       for (const n of [4, 3, 2, 1]) {
         expect([seed, n, s.make(label('A'), n)]).toEqual([seed, n, 'told']);
@@ -993,12 +996,14 @@ describe('the labels are read', () => {
     ];
     for (const [name, is, right] of ways) {
       const said = new Set<string | undefined>();
-      for (let seed = 1; seed <= 12; seed++) {
+      // (And where the button says nothing, and a press on it is lost: what stands there is as old as it was.)
+      for (let seed = 1; seed <= 24; seed++) {
         const s = scene([mail(t(2)), mail(t(1), ['Homework'])], { seed });
         expect([name, s.make(label(name), 2)]).toEqual([name, name === 'Work' ? 'refused' : 'told']);
         s.pass(200);
         expect(standing(s.doc).length).toBe(1);
         s.gmail.quirks.lateMenu = 1;
+        if (seed > 12) (mute(s), lost(s));
         reading(s, 2);
         s.pass(READ_MS);
         said.add(is(s));

@@ -10,15 +10,24 @@
  *   (div.oh.J-Z-I) in one part of it, and outside that part the line that
  *   says how far Gmail is with saving it (span.oG): it is there only from
  *   the first save on.
- * - What is typed is saved some 2s after the last key: "Draft saving…", then
- *   "Draft saved", gone again 2s later. Escape in the box takes the caret
- *   out of it.
+ * - What is typed is saved some 2.3s after the last key: "Draft saving...",
+ *   10 to 50ms later "Draft saved" (live round 14), gone again 2s later.
+ *   Escape in the box takes the caret out of it.
+ * - Sent elsewhere by its address while something in the box is not saved,
+ *   Gmail stays: the address is the new one, and the email and its box stay
+ *   on show, for good (4 of 4, for the inbox's list and for another email).
+ *   No other window comes of it. It saves the reply 38 to 55ms after that.
  * - As a new box opens Gmail tells of input that nobody typed, and it writes
  *   the forwarded email into the box of a forward. Such a box is never
  *   saved as long as nothing is typed in it.
  * - The caret goes into a saved draft by itself, some 150ms after its email
  *   is up. (Its box is drawn a moment after the email: here on purpose, so
  *   that nobody takes a look too early for the last word.)
+ * - The box has a second field one can write in (div.Pv5YRd), which is not
+ *   the reply's (live round 14).
+ * - Discarded, an empty box is gone after 31ms, without a word. One with
+ *   text in it gets a notice, "Draft discarded" with an Undo, 52 to 72ms
+ *   after the press (live round 14).
  * - Gmail's own way back from the email (its Back button, u), with something
  *   in the box that is not saved, or with a new box and nothing in it, opens
  *   an empty New Message window, and the email stays.
@@ -27,8 +36,6 @@
  * that is left by its address before its box is saved loses what was typed
  * (`lost`), and a new box with nothing in it that is left so opens an empty
  * window as well (`blank`). Discard takes all three of the mouse's events.
- * Whether Gmail then says so in a notice, with an Undo of its own, is not
- * known either (`says`).
  */
 import type { ThreadId } from '../core/types';
 
@@ -50,11 +57,13 @@ export interface Typed {
 }
 
 /** Gmail begins to save this long after the last key, and is done with it so much later. */
-export const SAVE_MS = 2000;
-export const SAVING_MS = 60;
+export const SAVE_MS = 2300;
+export const SAVING_MS = 25;
+/** Sent elsewhere before that, it saves at once, and is done with it so much later. */
+const HELD_MS = 45;
 /** A box the user asks for is there after this long, and one that was discarded gone. */
-export const BOX_MS = 120;
-export const GONE_MS = 80;
+export const BOX_MS = 100;
+export const GONE_MS = 31;
 /** A saved draft is drawn this long after its email is up. */
 const DRAWN_MS = 40;
 
@@ -71,6 +80,8 @@ interface Box {
   /** Counts what was typed: a save that was overtaken by more does not cover it. */
   edits: number;
   covered: number;
+  /** The last of it that a save was begun for. */
+  saving: number;
 }
 
 export class ReplyBoxes {
@@ -86,14 +97,16 @@ export class ReplyBoxes {
   takesFiles = true;
   /** The caret goes into a saved draft this long after its email is up. */
   caretMs = 150;
-  /** A box that was discarded gets a notice with an Undo, that much later (ms). Null: none. */
-  says: number | null = null;
+  /** A box that was discarded with text in it gets a notice with an Undo, that much after it went (ms). */
+  says = 22;
   /** What was typed in an email that was left before it was saved: gone. */
   readonly lost: Typed[] = [];
   /** The boxes that were discarded, with what the user had written in them. */
   readonly discarded: Typed[] = [];
   /** How many empty New Message windows came of it. */
   blank = 0;
+  /** How often Gmail was sent elsewhere by its address and stayed, as something was not saved. */
+  held = 0;
 
   private box: Box | null = null;
   /** The email that is up, and the view it is in. */
@@ -169,6 +182,18 @@ export class ReplyBoxes {
     return true;
   }
 
+  /**
+   * Gmail's address names something else: true, and the email stays with its
+   * box, as something in that is not saved. It is saved right away then.
+   */
+  holds(): boolean {
+    const { box } = this;
+    if (!box || !this.unsaved()) return false;
+    this.held++;
+    this.save(box, HELD_MS);
+    return true;
+  }
+
   /** The user wants to write a reply, or to forward the email. */
   private asked(forward: boolean): void {
     const { up } = this;
@@ -200,11 +225,11 @@ export class ReplyBoxes {
     const el = doc.createElement('div');
     el.className = 'M9';
     el.innerHTML =
-      '<div class="fake-reply-body"><input class="agP" aria-label="To recipients"><div role="textbox" contenteditable="true" aria-label="Message Body" class="Am Al editable"></div>' +
+      '<div class="fake-reply-body"><input class="agP" aria-label="To recipients"><div role="textbox" contenteditable="true" class="Pv5YRd TIYGAd UNQklc"></div><div role="textbox" contenteditable="true" g_editable="true" aria-label="Message Body" class="Am Al editable"></div>' +
       '<div role="button" class="ajR" tabindex="0" aria-label="Show trimmed content"></div><div class="oh J-Z-I" role="button" tabindex="1" aria-label="Discard draft"></div></div>';
-    const editor = el.querySelector<HTMLElement>('[contenteditable]')!;
+    const editor = el.querySelector<HTMLElement>('.Am')!;
     editor.textContent = text;
-    const box: Box = (this.box = { id, el, editor, kept: kept ? text : null, typed: false, edits: 0, covered: 0 });
+    const box: Box = (this.box = { id, el, editor, kept: kept ? text : null, typed: false, edits: 0, covered: 0, saving: 0 });
     el.addEventListener('input', () => !this.own && this.wrote(box));
     el.addEventListener('drop', (e) => this.takesFiles && !!(e as DragEvent).dataTransfer?.files.length && this.wrote(box));
     editor.addEventListener('keydown', (e) => {
@@ -228,7 +253,7 @@ export class ReplyBoxes {
     this.saved.delete(box.id);
     this.box = null;
     box.el.remove();
-    if (this.says !== null) this.page.after(this.says, () => this.page.note('Draft discarded'));
+    if (box.editor.textContent) this.page.after(this.says, () => this.page.note('Draft discarded'));
     this.page.touch(this.up!.view);
   }
 
@@ -237,17 +262,21 @@ export class ReplyBoxes {
     box.typed = true;
     const me = ++box.edits;
     this.say(box, '');
-    this.page.after(SAVE_MS, () => {
-      if (box.edits !== me || this.box !== box || !this.online) return;
-      this.say(box, 'Draft saving\u2026');
-      const text = box.editor.textContent ?? '';
-      this.page.after(this.savingMs, () => {
-        this.saved.set(box.id, (box.kept = text));
-        box.covered = me;
-        if (this.box !== box) return;
-        this.say(box, 'Draft saved');
-        this.page.after(2000, () => box.edits === me && this.say(box, ''));
-      });
+    this.page.after(SAVE_MS, () => box.edits === me && box.saving !== me && this.save(box, this.savingMs));
+  }
+
+  /** What is written there by now goes to Gmail's server. */
+  private save(box: Box, ms: number): void {
+    if (this.box !== box || !this.online) return;
+    const me = (box.saving = box.edits);
+    this.say(box, 'Draft saving\u2026');
+    const text = box.editor.textContent ?? '';
+    this.page.after(ms, () => {
+      this.saved.set(box.id, (box.kept = text));
+      box.covered = me;
+      if (this.box !== box) return;
+      this.say(box, 'Draft saved');
+      this.page.after(2000, () => box.edits === me && this.say(box, ''));
     });
   }
 

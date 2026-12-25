@@ -52,7 +52,11 @@ export const SLOW_SAVE_MS = 10_000;
 export const SURE_MS = 3_000;
 /** How long a box that was discarded gets to go. */
 export const GONE_MS = 1_000;
-/** If Gmail says in a notice that it discarded the box, that is up by then. */
+/**
+ * Gmail says in a notice that it discarded a box with text in it, 52 to 72ms
+ * after the press (live round 14): one that has only what Gmail wrote there,
+ * say. That is up by then. An empty box goes without a word, after 31ms.
+ */
 export const SAID_MS = 400;
 /** For so long a file that was put to a reply counts as not saved. */
 export const FILE_MS = 30_000;
@@ -65,7 +69,8 @@ export const EARLY_MS = 1_000;
 /** One key can lead to several requests, one after the other: whoever asks so soon after a no gets the same, unless the user has pressed something since. */
 const SAME_MS = 250;
 
-const EDITOR = '[contenteditable="true"]';
+/** What a reply is written in. (Its box has a second field one can write in, of another make: live round 14.) */
+const EDITOR = '[contenteditable="true"]:not(.Pv5YRd)';
 const DISCARD = '[aria-label^="Discard"], [data-tooltip^="Discard"], .oh.J-Z-I';
 /** Gmail's Reply and Forward: under the email, and the arrow in its head. */
 const ASKS = /^(reply|forward|답장|전달)/i;
@@ -136,8 +141,8 @@ export class Draft {
   private asked: { at: number; text: string } | null = null;
   private typedOn = false;
   private refused = -Infinity;
-  /** Discard was pressed. */
-  private dropped: { box: HTMLElement; at: number } | null = null;
+  /** Discard was pressed. `told`: Gmail gives a notice of it. */
+  private dropped: { box: HTMLElement; at: number; told: boolean } | null = null;
   private stops: (() => void)[] = [];
 
   /** `settle`: a look at Gmail, now. */
@@ -233,14 +238,15 @@ export class Draft {
       const box = boxesIn(view!)[0]!;
       const button = hasWords(box.querySelector(EDITOR)!) ? null : box.querySelector(DISCARD);
       if (button) {
-        this.dropped = { box, at: now };
+        const told = !isBlank(textOf(box));
+        this.dropped = { box, at: now, told };
         pick(button);
-        this.said(SAID_MS);
+        if (told) this.said(SAID_MS);
       }
     }
     // (A change gets a notice of Gmail's with an Undo in it. One that is about the box must not be taken for that: it
     // is up before Gmail is told of the change.)
-    if (this.dropped && now - this.dropped.at < (this.dropped.box.isConnected ? GONE_MS : why === 'change' ? SAID_MS : 0)) return 'soon';
+    if (this.dropped && now - this.dropped.at < (this.dropped.box.isConnected ? GONE_MS : why === 'change' && this.dropped.told ? SAID_MS : 0)) return 'soon';
     this.dropped = null;
     return 'yes';
   }

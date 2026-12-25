@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
 import { HOST_ID, PANEL_ID, STAGE } from '../engine/column';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { longId } from '../engine/token';
+import { GOES_MS } from '../engine/stays';
 import { mail } from '../sim/world';
 import { ROW } from './list';
 
@@ -307,7 +309,7 @@ describe.each(LAYOUTS)('an email with a reply that is not saved yet, %s', (_name
     box(w).savingMs = 400;
     open(w, 4);
     reply(w, 'thanks');
-    w.sched.advance(2000);
+    w.sched.advance(2300);
     // "Draft saving…" is up for what was typed until then.
     expect(doc(w).querySelector('.oG')!.textContent).toBe('Draft saving\u2026');
     type(w, '!');
@@ -366,6 +368,46 @@ describe.each(LAYOUTS)('an email with a reply that is not saved yet, %s', (_name
     w.sched.advance(6000);
     expect(at(w)).toBe('our list, none');
   });
+
+  it.each([
+    ['its list', 'inbox', ['the email, 4', 'our list, 4', 'our list, none']],
+    ['another email', 'inbox/' + longId(t(3)), ['the email, 4', 'the email, 3']],
+  ])("sent to %s by one of Gmail's own ways, Gmail stays with it, whatever its address says: so do we, and it goes there once it is saved", (_what, to, steps) => {
+    const w = up({ split });
+    open(w, 4);
+    const own = w.gmail.address;
+    reply(w, 'thanks');
+    w.gmail.visit(to);
+    expect(course(w, GOES_MS - 10)).toEqual(['the email, 4']);
+    expect([w.gmail.address, w.app.core.view.open, box(w).text]).toEqual([to, t(4), 'thanks']);
+    // (The address is the email's again before anything else is asked of Gmail.)
+    w.sched.advance(30);
+    expect(w.gmail.address).toBe(own);
+    expect(course(w, 6000)).toEqual(steps);
+    expect([w.gmail.address, saved(w, 4), box(w).lost, box(w).blank, did(w)]).toEqual([to, 'thanks', [], 0, []]);
+  });
+
+  it('the same where Gmail never saves it, or the user writes on: the email stays, its address is its own again, and keys work as ever', () => {
+    for (const how of ['offline', 'writes on']) {
+      const w = up({ split });
+      open(w, 4);
+      const own = w.gmail.address;
+      box(w).online = how !== 'offline';
+      reply(w, 'thanks');
+      w.gmail.visit('inbox');
+      if (how === 'offline') w.sched.advance(12_000);
+      else for (let i = 0; i < 12; i++) type(w, '!!');
+      expect([how, at(w), w.gmail.address, w.app.core.view.open, box(w).lost]).toEqual([how, 'the email, 4', own, t(4), []]);
+      expect(box(w).text).toBe(how === 'offline' ? 'thanks' : 'thanks' + '!'.repeat(24));
+      box(w).online = true;
+      into(w);
+      type(w, '.');
+      out(w);
+      key(w, 'e');
+      w.sched.advance(6000);
+      expect([did(w), at(w), box(w).lost]).toEqual([['archive 4'], split ? 'the email, 3' : 'our list, none', []]);
+    }
+  });
 });
 
 describe('a box that was just opened, with nothing typed in it', () => {
@@ -400,12 +442,27 @@ describe('a box that was just opened, with nothing typed in it', () => {
     }
   });
 
+  it('with nothing in it Gmail says nothing of it, and nothing is waited for: the change is made once it is gone', () => {
+    const w = up({ split: true });
+    open(w, 4);
+    reply(w, '');
+    out(w);
+    key(w, 'e');
+    w.sched.advance(120);
+    expect([did(w), box(w).discarded.length]).toEqual([['archive 4'], 1]);
+    w.sched.advance(1000);
+    key(w, 'z');
+    w.sched.advance(4000);
+    expect(did(w)).toEqual(['archive 4', 'inbox 4']);
+  });
+
   it("Gmail says that it discarded it, with an Undo: z after e is not that one's", () => {
     const w = up({ split: true });
     Object.assign(w.gmail.quirks, { noNotice: 1 });
     box(w).says = 250;
     open(w, 4);
-    reply(w, '');
+    // (One with nothing in it at all goes without a word: a forward has the email in it.)
+    reply(w, '', 'f');
     out(w);
     key(w, 'e');
     w.sched.advance(1500);

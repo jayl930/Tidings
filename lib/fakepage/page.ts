@@ -921,6 +921,9 @@ export class FakePage implements Truth {
   private route(first: boolean): void {
     const me = ++this.nav;
     const when = (ms: number, fn: () => void) => this.sched.after(ms, () => me === this.nav && fn());
+    // Something is written under the email that is not saved: the address is another one, and nothing else is. Gmail
+    // does not go there later either, once it is saved.
+    if (this.shown === 'reader' && this.replies.holds()) return;
     const h = cleanHash(this.address);
     const words = searchWords(h);
     const { far } = this;
