@@ -299,7 +299,9 @@ export class Stage {
    */
   update(keep?: HTMLElement | null): Mode | null {
     const from = this.byHand ? columnLeft(this.doc) : null;
-    const was = this.panel();
+    // (Null where an email is up without our list, as in a tab opened on one. The user is looking at it: it does not go
+    // for a moment and come in anew when our list comes beside it.)
+    const was = ours(stageOf(this.doc)) ? this.panel() : null;
     const mode = this.lay(keep);
     const is = this.panel();
     // An email folded the panel, or unfolded it. (Seen to after all of the page is laid out, and measured, as it stands now.)
