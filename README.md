@@ -147,6 +147,7 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
 - `lib/widgets/` — what the new structure draws itself: the panel of bundles
   (`panel.ts`) with what moves in it (`moves.ts`), the names beside its rail
   (`railTip.ts`) and the menu and the sheet of keys at its foot (`more.ts`),
+  what of all this stands there in the first frame of a tab (`early.ts`),
   the header of the bundle on screen (`header.ts`), the sign that the inbox is
   being read (`spinner.ts`) and the label picker (`picker.ts`). Plain DOM in a
   shadow root, drawn from the state they are handed; they know nothing of
@@ -164,7 +165,9 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   key: Gmail's side of it is still to come.
 - `lib/app/` — the new structure put together (`app.ts`: core, engine, screen,
   and when Gmail's list is brought up to date by itself; `boot.ts`: its first
-  moment in a tab; `outside.ts`: what it hears of the tab; `stored.ts`: what
+  moment in a tab, before anything can be asked: it goes by how the screen
+  stood last, `firstLook.ts`;
+  `outside.ts`: what it hears of the tab; `stored.ts`: what
   the user set, read and kept where the structure in use keeps it, `item.ts`:
   so that nothing else there is lost; `width.ts`: the panel's edge while it is
   dragged) and the switch
