@@ -743,9 +743,9 @@ export class GmailPort implements Port {
     if (w.at === 'behind' && !this.behind.isFor(job)) return;
     // The labels are read between two requests, never in the middle of one. (One that waits for Gmail's notice of the
     // change before has not begun.)
-    if (this.labels.turn(w, !job || job !== this.begun || !!this.answers.unheard())) return;
+    if (this.labels.turn(w, !job || job !== this.begun || !!this.answers.unheard())) return this.meanwhile(w);
     // (What the user has Gmail do itself has its turn there too, and waits for the notice of the change before like a change of ours.)
-    if (this.gmails.turn(w, (!job || job !== this.begun) && !this.answers.unheard())) return;
+    if (this.gmails.turn(w, (!job || job !== this.begun) && !this.answers.unheard())) return this.meanwhile(w);
     this.begun = job;
     if (this.held(job, w)) return;
     if (!job) {
@@ -947,6 +947,17 @@ export class GmailPort implements Port {
     // (Gmail left it by itself, for what the user did to it with one of Gmail's own keys: the reading is not over by that.)
     if (was !== null && this.byHand.left(was)) this.say({ type: 'opened', id: null, asked: false });
     else this.say({ type: 'left' });
+  }
+
+  /**
+   * This look was for the labels, or for something the user has Gmail do
+   * itself: those send Gmail nowhere, and a request that is there waits. The
+   * user can go somewhere all the same (Gmail's Back, right after the label
+   * picker came up), and that is told now, not once they are done. (Not
+   * where an email is asked for, or the list: that says itself where Gmail is.)
+   */
+  private meanwhile(w: Where): void {
+    if (this.job?.type !== 'open' && this.job?.type !== 'close') this.track(w);
   }
 
   private idle(w: Where): void {
