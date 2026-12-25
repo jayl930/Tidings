@@ -735,6 +735,20 @@ export class FakePage implements Truth {
     if (el) this.touch(el);
   }
 
+  /** Gmail's menu says how much unread mail the inbox has, beside its entry ('' where there is none). */
+  menuSays(count: string): void {
+    const link = this.doc.querySelector('.aeN a[href$="#inbox"]')!;
+    let line = link.closest('.TO');
+    if (!line) {
+      line = this.doc.createElement('div');
+      line.className = 'TO';
+      link.before(line);
+    }
+    line.replaceChildren(link);
+    if (count) line.insertAdjacentHTML('beforeend', `<div class="bsU">${count}</div>`);
+    this.touch(line);
+  }
+
   /**
    * Gmail writes another preview into a row of the list on show: the same
    * conversation, with nothing changed that anyone goes by.

@@ -38,6 +38,7 @@ import { installNotice } from '../engine/notice';
 import { OtherApp } from '../engine/otherApp';
 import { viewerUp } from '../engine/popups';
 import { onTheme } from '../engine/theme';
+import { Title, unreadIn } from '../engine/title';
 import { Theirs } from '../engine/theirs';
 import { shortId } from '../engine/token';
 import { Around } from '../screen/around';
@@ -145,19 +146,6 @@ export const FRESHEN_EVERY_MS = 120_000;
 export const ACCOUNT_WAIT_MS = 5000;
 /** How often it is asked meanwhile. */
 export const ACCOUNT_ASK_MS = 250;
-
-/**
- * The number of unread mail as Gmail writes it into the tab's title
- * ("Inbox (3) - …"), '' where it names none. Null: the title is not the
- * inbox's. While Gmail is behind our list on a search or on another
- * conversation it has that view's title, with another number or none, and
- * the inbox's again a moment after: neither is a sign that anything
- * happened. `inbox`: what the page calls it.
- */
-export function unreadIn(title: string, inbox: string): string | null {
-  const rest = title.startsWith(inbox) ? /^(?:\s*\(([\d.,\s]+)\))?(?:\s*-|$)/.exec(title.slice(inbox.length)) : null;
-  return rest && (rest[1]?.replace(/\D/g, '') ?? '');
-}
 
 /**
  * Our screen on Gmail's page: our own list, the panel of bundles and the
@@ -413,6 +401,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
     () => stored.prefs().autoAdvance,
   );
 
+  const title = new Title(env);
   const engine: GmailPort = new GmailPort(
     env,
     (ev) => {
@@ -422,6 +411,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
         runner.handle(ev);
         screen!.update();
       });
+      title.look();
     },
     () => core.mail.tick(),
   );
@@ -502,6 +492,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
   let unread = unreadIn(doc.title, inboxName(doc)) ?? '';
   const retitled = (): void => {
     who();
+    title.look();
     const now = unreadIn(doc.title, inboxName(doc));
     if (now === null || now === unread) return;
     unread = now;
@@ -523,7 +514,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
   };
 
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
-  const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled)];
+  const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
   engine.start();
   const refresh = (): void => {
     runner.refresh();

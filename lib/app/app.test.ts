@@ -4,7 +4,7 @@
  * one thing it reads on its own: how much unread mail Gmail's title names.
  */
 import { describe, expect, it } from 'vitest';
-import { unreadIn } from './app';
+import { unreadIn } from '../engine/title';
 
 describe("the number of unread mail in the tab's title", () => {
   it('is read as Gmail writes it', () => {
