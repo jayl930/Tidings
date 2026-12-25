@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mail, started, world, type Call, type World } from '../sim/world';
+import { LOOKS } from './runner';
 import { byId, HOME, INBOX, labelView, type Op } from './types';
 
 const ARCHIVE: Op = { type: 'archive' };
@@ -1227,6 +1228,28 @@ describe('opened behind our list', () => {
       w.sched.drain();
       const looks = made(w, 'read').filter((c) => c.list === byId(['t1'])).length;
       if (w.gmail.did.length) expect(w.core.failures(), `seed ${seed}, ${looks} looks`).toEqual([]);
+    }
+  });
+
+  it('nor are two that do not come up in a row the end of it: a change that was made is not said to have failed', () => {
+    for (const [last, comesUp] of [[3, true], [LOOKS, false]] as const) {
+      const w = started(five(), { habits: { noNotice: 1 } });
+      const looks = () => made(w, 'read').filter((c) => c.list === byId(['t3'])).length;
+      // It is not in the inbox: only a look at the mail itself shows its labels.
+      w.core.actOn(['t3'], ARCHIVE);
+      w.sched.drain();
+      const c = w.core.actOn(['t3'], { type: 'label', label: 'B', on: true })!;
+      until(w, () => c.told);
+      // (By itself the model of Gmail never misses one twice in a row.)
+      w.gmail.habits.refused = 1;
+      until(w, () => {
+        (w.gmail as unknown as { missed: null }).missed = null;
+        return looks() === last;
+      });
+      if (comesUp) w.gmail.habits.refused = 0;
+      expect([c.tries, c.state]).toEqual([1, 'checking']);
+      until(w, () => c.state !== 'checking');
+      expect([looks(), c.state === 'done'], String(comesUp)).toEqual([last, comesUp]);
     }
   });
 });

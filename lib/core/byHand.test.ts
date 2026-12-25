@@ -332,6 +332,19 @@ describe('a change of which it is not known yet to which mail it was', () => {
     expect(b.inbox()).toEqual(['t2', 't3', 't4']);
   });
 
+  it('taken back, it may be the very mail archived here right after z: Gmail is told of that, though it was seen leaving the inbox a moment before', () => {
+    const b = bench();
+    const t = b.byHand(AWAY, [], { only: true });
+    b.say({ type: 'acked', cmd: t, undo: true });
+    const z = b.core.undo()!;
+    const e = b.core.actOn(['t2'], ARCHIVE)!;
+    // It was t2 that was muted: its row goes only now, and is back with Gmail's Undo.
+    b.say({ type: 'gone', ids: ['t2'] });
+    expect(b.asked).toEqual([`undo ${z.id} of ${t}`]);
+    b.done();
+    expect(b.asked.slice(1)).toEqual([`act ${e.id} archive t2`]);
+  });
+
   it('is on our screen once that is known, and is still one change', () => {
     const b = bench();
     b.say({ type: 'theirs', cmd: -1, op: AWAY, ids: [], only: true }, { type: 'acked', cmd: -1, undo: true });
