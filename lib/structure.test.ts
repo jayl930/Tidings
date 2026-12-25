@@ -35,6 +35,15 @@
  * - lib/fakepage: Gmail's page for tests, drawn the way Gmail draws its
  *   own. Its document, its tab and its clock are handed to it: the model's
  *   in a unit test (testPage.ts), the browser's own in a browser test.
+ *
+ * One folder is shared with the structure in use, as it is:
+ * - lib/sort, "Sort existing mail". It works in Gmail's own Filters settings,
+ *   where neither structure has anything on screen but its panel, and talks
+ *   with the options page alone, which is shared too. So it is not made
+ *   twice. It knows nothing of either structure: the script that starts
+ *   everything hands it to lib/app/sorting.ts, which has the way there and
+ *   back. (It has its own hands for Gmail's dialogs there. When the structure
+ *   in use goes, it becomes a folder like the others.)
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
@@ -154,6 +163,13 @@ describe('the new structure', () => {
       }
     }
     expect(wrong).toEqual([]);
+  });
+
+  it('shares with the structure in use only what knows nothing of either', () => {
+    for (const f of sources('lib/sort')) {
+      const { text } = strip(readFileSync(join(ROOT, f), 'utf8'));
+      for (const target of imports(f, text)) expect(target.startsWith('lib/sort/') || target === 'wxt/utils/storage', `${f} imports ${target}`).toBe(true);
+    }
   });
 
   it('keeps the core free of the engine and of everything made for tests', () => {

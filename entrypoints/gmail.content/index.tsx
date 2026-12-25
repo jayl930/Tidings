@@ -40,6 +40,7 @@ import { isGmailApp } from '../../lib/gmail-dom/gmailApp';
 import { notesIn } from '../../lib/app/atHand';
 import { tabMode } from '../../lib/app/flag';
 import { startSwitched } from '../../lib/app/onOff';
+import { startSorting } from '../../lib/app/sorting';
 import type { Kept } from '../../lib/app/stored';
 import { browserOutside } from '../../lib/app/outside';
 import { browserEnv } from '../../lib/engine/browser';
@@ -81,8 +82,11 @@ export default defineContentScript({
     if (mode === 'none') return;
     // A tab switched to the new structure runs that alone: nothing below starts in it.
     if (mode === 'new') {
-      const tab = startSwitched(browserEnv(window), browserOutside(window, options), browserKept(), notesIn(() => localStorage));
+      const env = browserEnv(window);
+      const tab = startSwitched(env, browserOutside(window, options), browserKept(), notesIn(() => localStorage));
       ctx.onInvalidated(() => tab.stop());
+      // Sort existing mail runs here when the options page asks, bundles on or off.
+      ctx.onInvalidated(startSorting(env, () => tab.app, installSortRunner));
       return;
     }
     // First of all our key listeners: shortcut letters by key in any input language (ㅣ = l),
