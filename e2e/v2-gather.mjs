@@ -102,7 +102,7 @@ for (const [when, ready] of [
   await press('e');
   await until(page, ready, null, 30_000);
   from = await clock(page);
-  await page.locator(`#tidings-list [data-tidings-row="${idOf(NEWS[0])}"]`).click();
+  await page.locator(`#tidings-list [data-tidings-row="${idOf(NEWS[0])}"] .bog`).click();
   await until(page, (id) => window.gmail.opened === id && document.documentElement.getAttribute('data-tidings-stage') === 'read', idOf(NEWS[0]), 15_000);
   console.log(`     an email opened ${when}: up after ${Math.round((await clock(page)) - from)} ms`);
   await wait(400);
