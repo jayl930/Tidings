@@ -16,9 +16,14 @@
  *   they end up, and a motion only shows them from somewhere else for a
  *   moment. So the keys, the cursor and the scrolling go by the list as it
  *   is, and once a motion is over nothing of it has to be put right.
- * - Where a row stood and where it stands now is told by counting, the rows
- *   being as high as each other. Only the rows that are in sight before or
- *   after the change, and a few around them, take part.
+ * - Where each thing stood before a change and where it stands after it is
+ *   handed in (lib/engine/places.ts counts it). Only what is in sight before
+ *   or after the change, and a few rows around that, takes part.
+ * - What stands in our list are its rows and, where they stand in cards
+ *   (Home), the cards: a card's heading, and its lower edge. Those glide,
+ *   leave and come back as a row does. So the cards below close up with
+ *   their rows, a card is as high at any moment as its rows show, and the
+ *   last row of a card takes it along.
  * - A change in the middle of a motion: a row goes on from where it shows at
  *   that moment to its new place. A row the change does not touch goes on as
  *   it was, and so does one that is leaving. One that comes back while it is
@@ -29,6 +34,7 @@
  *   counted from the key would be half over when it first shows.
  */
 import type { ThreadId } from '../core/types';
+import type { Spot } from '../engine/places';
 
 /** A row that leaves has faded by then, going aside a little longer. */
 export const LEAVE_FADE = { ms: 160, delay: 0, curve: 'ease' };
@@ -69,7 +75,7 @@ export interface Mover {
   acts: Act[];
 }
 
-/** A row that is leaving: it is not in our list any more, and shows where it stood, `top` px down the list. */
+/** Something that is leaving: it is not in our list any more, and shows where it stood, `top` px down the list. */
 export interface Leaver extends Mover {
   top: number;
 }
@@ -83,11 +89,9 @@ export interface Clock {
 
 /** What a change did to our list. */
 export interface Change {
-  before: readonly ThreadId[];
-  after: readonly ThreadId[];
-  /** The rows that left, and the ones that came back. */
-  out: readonly ThreadId[];
-  back: readonly ThreadId[];
+  /** What stood in our list before the change, and what stands in it after it: each row by its conversation, and the parts of the cards. */
+  before: ReadonlyMap<string, Spot>;
+  after: ReadonlyMap<string, Spot>;
   /** How high a row is, and the part of our list in sight, px. */
   high: number;
   sight: number;
@@ -102,7 +106,7 @@ export interface Change {
  * else. `gone`: the rows that left our list some time before. A row that is
  * new in it and is none of those is new mail, which just stands there.
  */
-export function leftOrBack(before: readonly ThreadId[], after: readonly ThreadId[], gone: ReadonlySet<ThreadId>): Pick<Change, 'out' | 'back'> | null {
+export function leftOrBack(before: readonly ThreadId[], after: readonly ThreadId[], gone: ReadonlySet<ThreadId>): { out: ThreadId[]; back: ThreadId[] } | null {
   if (!before.length) return null;
   const had = new Set(before);
   const has = new Set(after);
@@ -143,10 +147,10 @@ const over = (a: Act, now: number): boolean => a.at !== null && now >= a.at + a.
 const act = (what: Act['what'], from: number, to: number, how: { ms: number; delay: number; curve: string }): Act => ({ what, from, to, ...how, at: null });
 
 export class Motion {
-  /** The rows of our list that are in motion. */
-  readonly rows = new Map<ThreadId, Mover>();
-  /** The rows that are leaving. */
-  readonly leaving = new Map<ThreadId, Leaver>();
+  /** What stands in our list and is in motion: rows, and parts of its cards. */
+  readonly rows = new Map<string, Mover>();
+  /** What is leaving it. */
+  readonly leaving = new Map<string, Leaver>();
   private waits: (() => void)[] = [];
 
   /**
@@ -158,29 +162,39 @@ export class Motion {
     private less: () => void,
   ) {}
 
-  /** Our list changed: its rows show from where they were a moment ago. */
+  /** Our list changed: what stands in it shows from where it was a moment ago. */
   change(c: Change): void {
+    const { before, after, high } = c;
     const now = this.clock.now();
     this.clear(now);
     /** Where a row met halfway is when its new way begins. (Where it is now it has left by then: it would step back, as seen in the structure in use.) */
     const met = (a: Act): number => shown(a, now + FRAME_MS);
-    const { high } = c;
-    const near = (y: number): boolean => y > -(AROUND + 1) * high && y < c.sight + AROUND * high;
-    const place = new Map(c.before.map((id, i) => [id, i * high - c.was]));
+    /** Something that shows `y` px down the part in sight is in it, or not far from it. */
+    const near = (y: number, s: Spot): boolean => y + s.high > -AROUND * high && y < c.sight + AROUND * high;
+    const how = [...after.keys()].some((id) => !before.has(id)) ? ROOM : CLOSE;
+    /** What sets off now for the same way is one act: a card whose heading and lower edge go as far as each other moves as one. */
+    const ways = new Map<string, Act>();
+    const down = (from: number, delay: number): Act => {
+      const key = `${from.toFixed(3)} ${delay}`;
+      const way = ways.get(key) ?? act('down', from, 0, { ...how, delay });
+      ways.set(key, way);
+      return way;
+    };
     // What stands in the list goes along when it is scrolled: a row that is leaving stays where it shows.
     for (const l of this.leaving.values()) l.top += c.scroll - c.was;
-    /** Rows that come back while they are still leaving. */
-    const turned = new Map<ThreadId, Leaver>();
-    for (const id of c.back) {
+    /** What comes back while it is still leaving. */
+    const turned = new Map<string, Leaver>();
+    for (const id of after.keys()) {
       const l = this.leaving.get(id);
       if (l) turned.set(id, l);
       this.leaving.delete(id);
     }
-    for (const id of c.out) {
-      const y = place.get(id)!;
+    for (const [id, s] of before) {
+      if (after.has(id)) continue;
+      const y = s.at - c.was;
       const acts = this.rows.get(id)?.acts ?? [];
       this.rows.delete(id);
-      if (!near(y)) continue;
+      if (!near(y, s)) continue;
       // It may be gliding still, or coming in: it leaves from where it is, as much of it as shows.
       const seen = acts.find((a) => a.what === 'seen');
       const aside = acts.find((a) => a.what === 'aside');
@@ -193,17 +207,17 @@ export class Motion {
         ],
       });
     }
-    const how = c.back.length ? ROOM : CLOSE;
-    c.after.forEach((id, i) => {
-      const y = i * high - c.scroll;
+    for (const [id, s] of after) {
+      const y = s.at - c.scroll;
       const l = turned.get(id);
-      const from = l ? l.top - c.scroll : place.get(id);
-      if (from === undefined) {
-        if (near(y)) this.rows.set(id, { acts: [act('seen', 0, 1, BACK), act('aside', ASIDE, 0, BACK)] });
-        return;
+      const stood = before.get(id);
+      if (!l && !stood) {
+        if (near(y, s)) this.rows.set(id, { acts: [act('seen', 0, 1, BACK), act('aside', ASIDE, 0, BACK)] });
+        continue;
       }
+      const from = l ? l.top - c.scroll : stood!.at - c.was;
       const by = from - y;
-      if (!l && Math.abs(by) < 0.5) return;
+      if (!l && Math.abs(by) < 0.5) continue;
       const acts = (l ?? this.rows.get(id))?.acts ?? [];
       const old = acts.find((a) => a.what === 'down');
       // On its way already, a row that turns round does not stop to wait. (One that never showed as leaving has nothing to turn.)
@@ -211,13 +225,13 @@ export class Motion {
         ? acts.filter((a) => a.what !== 'down')
         : acts.filter((a) => a.what !== 'down' && met(a) !== a.from).map((a) => act(a.what, met(a), a.what === 'seen' ? 1 : 0, { ...BACK, delay: 0 }));
       const start = by + (old ? met(old) : 0);
-      if (Math.abs(start) >= 0.5 && (near(from) || near(y))) {
+      if (Math.abs(start) >= 0.5 && (near(from, s) || near(y, s))) {
         // On its way already, it does not stop to wait. Set off in this very frame, it is one glide.
-        rest.push(act('down', start, 0, { ...how, delay: !old ? how.delay : old.at === null ? old.delay : 0 }));
+        rest.push(down(start, !old ? how.delay : old.at === null ? old.delay : 0));
       }
       if (rest.length) this.rows.set(id, { acts: rest });
       else this.rows.delete(id);
-    });
+    }
     this.wait();
   }
 

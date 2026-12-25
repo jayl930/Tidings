@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ThreadId } from '../core/types';
+import { spotsOf } from '../engine/places';
 import { Sched } from '../sim/sched';
 import { ASIDE, leftOrBack, MOST, Motion, NO_FRAME_MS, shown, type Act, type Clock } from './motion';
 
@@ -41,10 +42,9 @@ function list(rows: ThreadId[], o: { high?: number; sight?: number; scroll?: num
     to(next: ThreadId[]): void {
       const was = scroll;
       const before = rows;
-      const moves = leftOrBack(before, next, new Set(next.filter((id) => !before.includes(id))))!;
       scroll = Math.max(0, Math.min(scroll, next.length * high - sight));
       rows = next;
-      motion.change({ ...moves, before, after: next, high, sight, was, scroll });
+      motion.change({ before: spotsOf(before, null, high), after: spotsOf(next, null, high), high, sight, was, scroll });
     },
     /** How far down the part in sight a row of the list shows now. */
     at(n: number): number {

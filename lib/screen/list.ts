@@ -24,6 +24,7 @@ import type { Core } from '../core/core';
 import { labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
 import { hideChip } from '../engine/look';
+import { spotsOf } from '../engine/places';
 import { maySlide, Slides, type Moving } from '../engine/slides';
 import { leftOrBack, Motion, type Clock } from './motion';
 
@@ -227,7 +228,7 @@ export class List {
     // How high a row is, once there is one on show to tell: the rows out of sight are then counted, not drawn.
     if (!isSized(frame)) sizeRows(frame);
     // (A list that got shorter may not be scrolled as far any more: read before the cursor's row is seen to.)
-    if (moves && was) this.motion.change({ ...moves, before, after: ids, high: was.high, sight: was.sight, was: was.scroll, scroll: frame.scroller.scrollTop });
+    if (moves && was) this.motion.change({ before: spotsOf(before, null, was.high), after: spotsOf(ids, null, was.high), high: was.high, sight: was.sight, was: was.scroll, scroll: frame.scroller.scrollTop });
     // The cursor's row is brought into sight when the cursor moved.
     if (v.cursor !== this.cursor) {
       this.cursor = v.cursor;
