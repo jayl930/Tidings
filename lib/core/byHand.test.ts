@@ -173,6 +173,40 @@ describe('a change the user makes with Gmail itself', () => {
   });
 });
 
+describe('a change of ours to the same mail that still waits as the user takes back the one before it with Gmail itself', () => {
+  const label = (name: string, on: boolean): Op => ({ type: 'label', label: name, on });
+  /** The first is done, `second` waits only for Gmail to be free, and the user clicks Gmail's Undo for the first. */
+  function waiting(second: Op) {
+    const b = bench();
+    const first = b.core.actOn(['t2'], label('x', true))!;
+    b.say({ type: 'told', cmd: first.id });
+    const next = b.core.actOn(['t2'], second)!;
+    const other = b.core.actOn(['t3'], ARCHIVE)!;
+    b.say({ type: 'acked', cmd: first.id, undo: true });
+    b.byHand(label('x', false), ['t2'], { takes: first.id });
+    return { ...b, next, other };
+  }
+
+  it('is not called done on the word of that before Gmail has answered it', () => {
+    const b = waiting(label('x', false));
+    b.say({ type: 'told', cmd: b.other.id });
+    expect(b.next.state).toBe('queued');
+    b.say({ type: 'acked', cmd: -1, undo: false });
+    expect(b.next.state).toBe('done');
+  });
+
+  it('goes once Gmail has, and before the next email is opened', () => {
+    const b = waiting(label('y', true));
+    b.core.open('t4');
+    b.asked.length = 0;
+    b.say({ type: 'told', cmd: b.other.id });
+    expect(b.asked).toEqual([]);
+    b.say({ type: 'acked', cmd: -1, undo: false });
+    b.say({ type: 'told', cmd: b.next.id });
+    expect(b.asked).toEqual([`act ${b.next.id} label t2`, 'open t4']);
+  });
+});
+
 describe('the email being read', () => {
   it("goes as it does for our own keys: the next one comes up beside our list, else the list is back", () => {
     for (const goes of ['next', 'list'] as const) {

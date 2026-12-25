@@ -331,8 +331,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    */
   function nothingLeft(): void {
     const before = new Map<ThreadId, Command[]>();
+    // (What the user did with Gmail itself was told at once, before anything that still waits.)
+    const hands = core.commands.open().filter((c) => c.hand !== undefined);
     for (const c of core.commands.open()) {
-      const waitsFor = c.ids.flatMap((id) => before.get(id) ?? []);
+      const waitsFor = [...c.ids.flatMap((id) => before.get(id) ?? []), ...hands.filter((x) => x.ids.some((id) => c.ids.includes(id)))];
       for (const id of c.ids) before.set(id, [...(before.get(id) ?? []), c]);
       if (c.state !== 'queued' || c.mends) continue;
       const ids = core.commands.targets(c);
@@ -408,11 +410,16 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   function byGmailAlone(id: number): boolean {
     return !!byHand(core.commands.get(id)?.undoes ?? 0)?.only;
   }
+  /** Taken back so, the mail is as it was before the user's change. Where Gmail had not answered one of ours by then, nobody knows how that was. */
+  function restores(c: Command): boolean {
+    return byGmailAlone(c.id) && core.commands.open().some((x) => moot.has(x.id) && aspect(x.op) === aspect(c.op) && x.ids.some((id) => c.ids.includes(id)));
+  }
   /** One was told: done is to mean done for it too, and it is the newest change there is, unless it takes one back. */
   function hearHand(ev: Extract<PortEvent, { type: 'theirs' }>): void {
     const c = core.commands.get(ev.cmd);
     if (!c) throw new Error('the core knows nothing of what the user did with Gmail itself');
     if (!c.only) live.add(c.id);
+    if (restores(c)) moot.add(c.id);
     if (ev.takes === undefined) newest = c.id;
     else if (newest !== null && newest === core.commands.get(ev.takes)?.id) newest = null;
   }
@@ -490,6 +497,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     trace.push(`${sched.now} z${c ? ' = #' + c.id + ' ' + c.state : ''}`);
     if (due) expect(c?.undoes, `z takes back the newest change, whoever made it (#${due.id})`).toBe(due.id), theirsTaken.back++;
     if (c && c.undoes !== undefined && !fixed.has(c.id)) given(c);
+    if (c && restores(c)) moot.add(c.id);
     return c;
   }
 

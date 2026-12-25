@@ -181,7 +181,7 @@ export class Commands {
     // Gmail's Undo is there for a moment, and for the last thing Gmail was told: nothing goes before it.
     const lone = this.open().find((c) => c.state === 'queued' && this.lone(c) && this.all.get(c.undoes!)!.state !== 'sent');
     if (lone) return [lone, lone.ids, []];
-    const held = new Set<ThreadId>();
+    const held = new Set<ThreadId>(this.byHand().flatMap((c) => c.ids));
     for (const c of this.open()) {
       if (c.state === 'queued' && !this.lone(c) && !c.ids.some((id) => held.has(id))) {
         const ids = this.targets(c);
@@ -194,6 +194,16 @@ export class Commands {
   }
 
   /**
+   * What the user did with Gmail itself, and Gmail has not answered yet.
+   * That was told the moment they did it, whatever still waited here: what
+   * is left to do for a command to the same mail is known only after it,
+   * however long before it the command was given.
+   */
+  private byHand(): Command[] {
+    return this.open().filter((c) => c.hand !== undefined);
+  }
+
+  /**
    * A command could go this very moment (`now`: Gmail has its mail at hand
    * for it), but for the ones before it to the same mail, and all those
    * wait for is Gmail's word on what it was told. That comes in a moment.
@@ -202,6 +212,7 @@ export class Commands {
   awaits(now: (c: Command, ids: ThreadId[]) => boolean, slow: (c: Command) => boolean): boolean {
     /** The conversations that are held, and whether Gmail's word is all that holds them. */
     const held = new Map<ThreadId, boolean>();
+    for (const c of this.byHand()) for (const id of c.ids) held.set(id, c.state === 'sent' && !slow(c) && (held.get(id) ?? true));
     for (const c of this.open()) {
       if (c.state === 'queued' && c.ids.some((id) => held.has(id))) {
         const ids = this.targets(c);
