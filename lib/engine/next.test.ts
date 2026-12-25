@@ -381,6 +381,24 @@ describe("the user goes to an email by one of Gmail's own ways", () => {
     }
   });
 
+  it("while a change waits for Gmail's word on the one before: it stays on show, and the change waits, or is made there", () => {
+    for (const seed of SEEDS) {
+      for (const [n, answer] of [[2, 'refused 2'], [5, 'told 2']] as const) {
+        const s = scene(seed, { noNotice: 1 });
+        s.act(1, LABEL, 7);
+        s.hears('told 1');
+        s.act(2, LABEL, n);
+        s.sched.advance(100);
+        s.gmail.visit(inInbox(5));
+        s.hears(answer);
+        s.sched.advance(HEARD_MS + 5000);
+        expect(s.more().filter((x) => !/^(acked|silent)/.test(x)), `${n}, seed ${seed}`).toEqual(['told 1', 'entered 5', answer]);
+        expect([s.been(), s.seen()], `${n}, seed ${seed}`).toEqual([['inbox', inInbox(5)], ['our list', '5']]);
+        s.end();
+      }
+    }
+  });
+
   it('and the one that was up is still on its way out: a look waits for the one that is coming', () => {
     const go = (quirks: Partial<Quirks> = {}): Scene => {
       const s = scene(1);

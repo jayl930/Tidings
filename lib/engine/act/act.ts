@@ -34,8 +34,22 @@ export function acting(job: Act, w: Where, tools: Tools): void {
   const change = changeOf(job.op);
   // It is being made behind our list.
   if (job.trip && change) return byId(job, w, change, tools);
-  if (answers.unheard()) return loop.track(w);
   const refuse = (): void => loop.over(refused(job));
+  const [id] = job.ids;
+  // (Several are rows of the list, whichever email is up.)
+  const several = job.ids.length > 1;
+  const there = change && inTheReader(job.op) && !tools.inRow.has(job.cmd) ? change.reader : null;
+  // (An email of Gmail's reader that is not the one to change, or has no way there for it.)
+  const other = w.at === 'reader' && (several || w.id !== id || !there);
+  // (The user has sent Gmail on to another email, and the one that is up is on its way out. That other one is waited for.)
+  const out = w.at === 'reader' && loop.outgoing(w);
+  if (out && loop.coming(w) === 'yes') return loop.track(w);
+  // (One the user went to just now, by one of Gmail's own ways: it stays on show, and the change waits.)
+  if (other && w.id !== loop.shown() && !job.sent) {
+    loop.track(w);
+    return refuse();
+  }
+  if (answers.unheard()) return loop.track(w);
   if (w.at === 'away') {
     // Gmail shows something else, and is left there: it is told when the inbox is back.
     if (loop.late() || !loop.limited()) loop.limit(START_MS);
@@ -48,21 +62,9 @@ export function acting(job: Act, w: Where, tools: Tools): void {
     if (loop.late()) refuse();
     return;
   }
-  const [id] = job.ids;
   if (!change || id === undefined) return refuse();
-  // (Several are rows of the list, whichever email is up.)
-  const several = job.ids.length > 1;
-  const there = inTheReader(job.op) && !tools.inRow.has(job.cmd) ? change.reader : null;
   if (w.at === 'reader') {
-    // (The user has sent Gmail on to another email, and this one is on its way out. That other one is waited for.)
-    const out = loop.outgoing(w);
-    if (out && loop.coming(w) === 'yes') return loop.track(w);
-    if (several || w.id !== id || !there) {
-      // (One the user went to just now, by one of Gmail's own ways: it stays on show, and the change waits.)
-      if (w.id !== loop.shown() && !job.sent) {
-        loop.track(w);
-        return refuse();
-      }
+    if (other || !there) {
       // An email is still up in Gmail's reader that nobody is reading any more (or this would not be asked): the
       // row is in the list. (So it is where the change is to that very email, and has no way in the reader.)
       if (loop.late()) return refuse();
