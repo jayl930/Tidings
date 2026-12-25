@@ -550,8 +550,9 @@ export class Core {
       const c = make();
       if (!c) return c;
       this.trail.does(c.id, whole);
-      // (What the user did with Gmail itself was about that mail, and not about their ticks here.)
-      if (c.hand === undefined) {
+      // (What the user did with Gmail itself was about that mail, and not about their ticks here: but for where it is
+      // the same mail, as from Gmail's menu for the ticked rows.)
+      if (c.hand === undefined || v.picked.every((id) => ids.includes(id))) {
         v.picked = v.picked.filter((id) => !ids.includes(id));
       }
       if (v.open === null || !c.ids.includes(v.open)) return c;

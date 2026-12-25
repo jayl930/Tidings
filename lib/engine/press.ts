@@ -35,7 +35,23 @@ export function press(el: Element): void {
  * it goes back where it was.
  */
 export function pressToOpen(el: Element): void {
-  pressed(el, (at) => !!at?.closest('body > [role="menu"], body > [role="dialog"], body > [role="alertdialog"]'));
+  pressed(el, inPopup);
+}
+
+/** In a menu or a dialog of Gmail's. */
+const inPopup: (at: Element | null) => boolean = (at) => !!at?.closest('body > [role="menu"], body > [role="dialog"], body > [role="alertdialog"]');
+
+/**
+ * The right button of the mouse goes down and up on a row of Gmail's list, at
+ * the point where the user pressed it on ours: Gmail's menu for a row comes
+ * up at the pointer, and goes by what the event says of that. (The order is
+ * that of Windows, where the menu is asked for last. On a Mac the mouse goes
+ * up after it.) What the menu gives the focus to keeps it.
+ */
+export function rightClick(el: Element, at: Spot): void {
+  const doc = el.ownerDocument;
+  spots.set(doc, [...(spots.get(doc) ?? []), at].slice(-KEPT_SPOTS));
+  lend(doc, () => mouse(el, ['mousedown', 'mouseup', 'contextmenu'], at, 2), inPopup);
 }
 
 function pressed(el: Element, stays: (at: Element | null) => boolean): void {
@@ -75,7 +91,7 @@ export function pressFor(el: Element): void {
 }
 
 /** A point in the window. */
-interface Spot {
+export interface Spot {
   x: number;
   y: number;
 }
@@ -102,11 +118,11 @@ function spotOn(el: Element): Spot {
   return spot;
 }
 
-/** One press on this element: these events, all at one point. */
-function mouse(el: Element, types: readonly string[], { x, y } = spotOn(el)): void {
+/** One press on this element: these events, all at one point. `button`: which one of the mouse. */
+function mouse(el: Element, types: readonly string[], { x, y } = spotOn(el), button = 0): void {
   const view = el.ownerDocument.defaultView;
   if (!view) return;
-  const at = { clientX: x, clientY: y, screenX: x + (view.screenX || 0), screenY: y + (view.screenY || 0) + Math.max(0, view.outerHeight - view.innerHeight || 0) };
+  const at = { button, clientX: x, clientY: y, screenX: x + (view.screenX || 0), screenY: y + (view.screenY || 0) + Math.max(0, view.outerHeight - view.innerHeight || 0) };
   for (const type of types) send(el, new view.MouseEvent(type, { bubbles: true, cancelable: true, view, ...at }));
 }
 
