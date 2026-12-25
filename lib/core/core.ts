@@ -60,6 +60,8 @@ export class Core {
    * is where they want to be (see `onward`). `read`: the inbox was read since.
    */
   private onto: { key: ViewKey; from: ThreadId; by: number; read?: boolean } | null = null;
+  /** The email being read, archived already and with no row in the list, while it goes on being read (see `readsOn`). */
+  private apart: ThreadId | null = null;
 
   /**
    * Both as they are at the moment of asking. `settings`: what the user set
@@ -81,6 +83,21 @@ export class Core {
   /** The rows of a bundle or of all its label's mail, newest first, or of Home, card by card. The screen we are on when none is named. */
   rows(key: ViewKey = this.view.key): ThreadId[] {
     return key === HOME ? this.home.rows() : allOf(key) !== null ? this.all.rows(key) : this.mail.list(key);
+  }
+
+  /**
+   * The rows of the screen on show, and in its place among them the email
+   * being read that has no row (`apart`): what the steps to the next email
+   * and the cursor go by. (Deleted, it is left like any other.)
+   */
+  private line(): ThreadId[] {
+    const rows = this.rows();
+    const { apart } = this;
+    if (apart === null || rows.includes(apart) || (apart !== this.view.open && apart !== this.onto?.from) || this.facts(apart)?.trash) return rows;
+    const all = this.mail.all();
+    const below = all.slice(all.indexOf(apart) + 1).find((id) => rows.includes(id));
+    const at = below === undefined ? rows.length : rows.indexOf(below);
+    return [...rows.slice(0, at), apart, ...rows.slice(at)];
   }
 
   /**
@@ -202,7 +219,7 @@ export class Core {
     this.takeIn();
     this.home.look(this.view.key === HOME);
     this.all.look(this.view.key);
-    let rows = this.rows();
+    let rows = this.line();
     // The bundle on screen had something in it and has nothing left: the screen goes on to the next one (see
     // nextOf), with no email up. Where the user turned that off it stays. (Home stays, and so do the whole inbox and "View all".)
     if (key !== INBOX && key !== HOME && allOf(key) === null && this.view.key === key && before.length && !rows.length) {
@@ -221,6 +238,8 @@ export class Core {
     if (this.view.open !== null && this.mail.isAdrift(this.view.open)) this.lost = this.view.open;
     // (The user has gone on from the email they were passing by: it is one like any other from here on.)
     if (this.by !== this.view.open) this.by = null;
+    // (It is left, or has its row again.)
+    if (this.apart !== null && (!rows.includes(this.apart) || this.rows().includes(this.apart))) this.apart = null;
     this.was = rows;
     this.order = this.bundles().map((b) => b.key);
     for (const w of this.watchers) w();
@@ -320,7 +339,7 @@ export class Core {
    */
   move(by: number, passing = false): void {
     this.change(() => {
-      const rows = this.rows();
+      const rows = this.line();
       const v = this.view;
       if (this.onto && Math.abs(by) === 1) return void (this.onto.by += by);
       if (this.lost !== null) return;
@@ -336,7 +355,7 @@ export class Core {
 
   /** The place of the row that is `by` rows down from the cursor's, or of the last one that way. */
   private at(by: number): number {
-    const rows = this.rows();
+    const rows = this.line();
     const i = this.view.cursor === null ? -1 : rows.indexOf(this.view.cursor);
     return Math.max(0, Math.min(rows.length - 1, i + by));
   }
@@ -344,7 +363,7 @@ export class Core {
   /** The row the cursor would come to by `move`. Null: it is on the last one that way, or there is none, or nobody knows which. */
   beyond(by: number): ThreadId | null {
     if (this.lost !== null) return null;
-    const id = this.rows()[this.at(by)] ?? null;
+    const id = this.line()[this.at(by)] ?? null;
     return id === this.view.cursor ? null : id;
   }
 
@@ -393,7 +412,7 @@ export class Core {
 
   /** The same for one whose place in the inbox was not known: it is now, and with it the email they want, or the inbox was read and tells no more. */
   private found(onto: NonNullable<Core['onto']>, same: boolean): void {
-    const rows = this.rows();
+    const rows = this.line();
     const by = this.mail.isAdrift(onto.from) ? 0 : onto.by;
     const to = rows.indexOf(onto.from) + by;
     if (same && onto.by !== 0 && !onto.read && (by === 0 || rows[to] === undefined)) return;
@@ -488,7 +507,33 @@ export class Core {
    * as in Gmail where an email has the screen to itself.
    */
   act(op: Op, then: Then = 'next'): Command | null {
-    return this.actOn(targetsOf(this.view, this.rows()), op, then);
+    return this.actOn(this.targets(), op, then);
+  }
+
+  /** The mail under the keys right now. */
+  targets(): ThreadId[] {
+    return targetsOf(this.view, this.line());
+  }
+
+  /**
+   * The email being read was archived in the tab before this one, which was
+   * loaded anew before Gmail was told (lib/app/owed.ts). It goes on being
+   * read, as it did there: it has no row from now on and is not counted,
+   * and Gmail is told once it is left. z takes it back like any change.
+   */
+  readsOn(): Command | null {
+    const { open } = this.view;
+    if (open === null) return null;
+    return this.change(() => {
+      const c = this.commands.add({ type: 'archive' }, [open]);
+      if (c) this.apart = open;
+      return c;
+    });
+  }
+
+  /** A change that Gmail was not told of is not to be made after all: the mail shows as it was. */
+  withdraw(c: Command): void {
+    this.change(() => this.commands.withdraw(c));
   }
 
   /**
@@ -513,7 +558,7 @@ export class Core {
       // Marked unread, the email being read closes, as it does in Gmail: left up, it would be read again at once.
       if (op.type === 'read' && !op.on) v.open = null;
       // (On Home and in "View all" an archived row stays: the list is back with the cursor on it, as in the structure in use.)
-      else if (then === 'list' && (((v.key === HOME || allOf(v.key) !== null) && op.type === 'archive') || !this.rows().includes(v.open))) v.open = null;
+      else if (then === 'list' && (((v.key === HOME || allOf(v.key) !== null) && op.type === 'archive') || !this.line().includes(v.open))) v.open = null;
       return c;
     });
   }

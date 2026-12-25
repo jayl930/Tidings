@@ -169,7 +169,6 @@
  */
 import type { Core } from '../core/core';
 import { HOME, type Op, type ThreadId } from '../core/types';
-import { targetsOf } from '../core/view';
 import type { KnownAct } from '../engine/act/gmails';
 import type { AfterG } from './goTo';
 import { forList } from './key';
@@ -479,7 +478,7 @@ function tick(h: Hands): void {
 /** s: a star for all of the mail under the keys, or, where each of it has one already, for none of it. */
 function star(h: Hands): void {
   const { core } = h;
-  const on = targetsOf(core.view, core.rows()).some((id) => !core.facts(id)?.starred);
+  const on = core.targets().some((id) => !core.facts(id)?.starred);
   change(h, { type: 'star', on });
 }
 
