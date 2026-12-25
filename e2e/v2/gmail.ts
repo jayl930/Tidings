@@ -49,6 +49,9 @@ export interface Setup {
   keys?: boolean;
   /** Gmail's filters, as its settings list them. */
   filters?: Filter[];
+  /** Replies can be written (lib/fakepage/replyBox.ts), and the drafts that are there already, by the email they answer. */
+  replies?: boolean;
+  drafts?: Record<string, string>;
 }
 
 declare global {
@@ -96,6 +99,8 @@ window.setTimeout(() => {
   // (So no j of ours is needed to find that out: what a script says of the keys Gmail hears is about the user's.)
   gmail.marksFirst = true;
   gmail.settings.filters.push(...(setup.filters ?? []));
+  gmail.replies.on = !!setup.replies;
+  for (const [id, text] of Object.entries(setup.drafts ?? {})) gmail.replies.saved.set(id, text);
   for (const f of setup.mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);

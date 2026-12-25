@@ -68,6 +68,8 @@ const USER = 'lib/fakepage/onScreen.ts';
 const BOX = 'lib/widgets/picker.ts';
 /** Gmail's own menus with a filter box take the focus when they open, and so do those on the page made for tests. */
 const MENUS = ['lib/fakepage/labelMenu.ts', 'lib/fakepage/moveMenu.ts', 'lib/fakepage/hands.ts'];
+/** The box of a reply on the page made for tests: as on Gmail's, the caret goes into it by itself, and it tells of input that nobody typed. */
+const REPLY = 'lib/fakepage/replyBox.ts';
 
 /**
  * Each new folder: the folders it may import from, the packages it may
@@ -224,6 +226,7 @@ describe('the new structure', () => {
       const { code } = parsed.get(f)!;
       for (const name of ACTS) {
         if ((f === BOX || MENUS.includes(f)) && name === 'focus') continue;
+        if (f === REPLY && (name === 'focus' || name === 'dispatchEvent')) continue;
         // Sent, made or called: `x.dispatchEvent(`, `new MouseEvent(`, `row.click()`.
         const re = new RegExp(`(?<![\\w$])${name}\\s*\\(`);
         const line = code.split('\n').findIndex((l) => re.test(l));

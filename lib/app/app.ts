@@ -194,7 +194,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     update();
   };
   const more = new MorePlace({
-    visit: (view) => env.go(view, true, true),
+    visit: (view) => engine.leaveFor(() => env.go(view, true, true)),
     at: () => env.hash(),
     options: () => asks.options(),
     off: () => setup.prefs().keysOff,
@@ -229,7 +229,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // (The second click of a double click comes when the header names the next bundle already: nobody has seen that one yet.)
     clear: (op) => void (list.unseen || core.clear(op)),
     keys: () => asks.shortcuts?.says ?? null,
-    turnOn: () => asks.shortcuts?.turnOn(),
+    turnOn: () => engine.leaveFor(() => asks.shortcuts?.turnOn()),
   }, more, notes.home, bar);
   around.grey = notes.look.read()?.bundles ?? null;
   /** The user asked for the inbox to be read afresh, and it is not in yet. */
@@ -256,6 +256,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       showing: () => engine.showing(),
       listed: () => engine.listed(),
       leaves: () => list.leaves,
+      get staying() {
+        return engine.staying;
+      },
       spare: () => engine.spareFrame(),
       app: () => other.look(),
     },
@@ -276,7 +279,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   });
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
-  const theirs = new Theirs(env);
+  const theirs = new Theirs(env, (go) => engine.leaveFor(go));
   // (With nothing left in the inbox Gmail's own list has its turn once the last row has left ours.)
   list.onRest = () => update();
   const update = (): void => {

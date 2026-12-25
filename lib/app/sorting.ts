@@ -41,10 +41,10 @@ export function startSorting(env: Env, app: () => App | null, sorter: Sorter): (
   let end: () => void = () => {};
   let over = false;
 
-  /** Nothing is with Gmail, and nothing waits that it could be told where it is now. (What waits for the end of a reading waits for that all the same.) */
+  /** Nothing is with Gmail, nothing waits that it could be told where it is now, and no reply is still to be saved there. (What waits for the end of a reading waits for that all the same.) */
   const free = (): boolean => {
     const a = app();
-    return !a || (a.runner.done && !doc.documentElement.hasAttribute(BEHIND));
+    return !a || (a.runner.done && !a.engine.staying && !doc.documentElement.hasAttribute(BEHIND));
   };
   const way: Way = {
     out: () =>

@@ -280,6 +280,11 @@ export class Answers {
     }
   }
 
+  /** Gmail may be about to say something that no change to mail is behind: an Undo that comes on offer within `ms` is for that, unless a change waits for one. */
+  aside(ms: number): void {
+    this.overdue = Math.max(this.overdue, this.loop.env.now() + ms);
+  }
+
   /** Gmail's Undo has come on offer: whose it is. */
   private came(link: HTMLElement): void {
     const [first, ...more] = this.waiting();
@@ -287,7 +292,7 @@ export class Answers {
       first.passed = true;
       return this.lapse(first.cmd);
     }
-    // (It may be the notice nobody waits for any more, of a change whose time was up.)
+    // (It may be the notice nobody waits for any more, of a change whose time was up, or one that is about no mail.)
     if (!first && this.loop.env.now() < this.overdue) return void (this.overdue = -Infinity);
     const t = first ?? this.whose() ?? this.byHand({ op: AWAY, ids: [], only: true });
     this.offer = { cmd: t.cmd, op: t.op, ids: t.ids, link };

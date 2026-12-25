@@ -263,6 +263,8 @@ export class Runner {
           this.byId.add(c.id);
           return this.core.update(() => cs.unstart(c));
         }
+        // The email that is up could not be left for it: it waits for that as it did before, however often this happens.
+        if (ev.held) return this.core.update(() => cs.unstart(c));
         if (ev.row && !this.inRow.has(c.id)) {
           // Nothing is wrong with the mail: it is not read again for this, and the row in the list is tried next.
           this.inRow.add(c.id);

@@ -15,6 +15,10 @@
  * - Escape is for whatever of Gmail's is open over the page: it closes
  *   that, and the email stays. The box with the details of a sender
  *   (.ajA) has no role, and counts all the same (live 2026-12-22).
+ * - A new message in a window at the corner (a dialog, too) is not open over
+ *   anything: the user goes on reading beside it. Its keys are the ones that
+ *   are pressed in it, and Escape anywhere else closes the email. (In the
+ *   structure in use Escape did nothing then.)
  * - Gmail keeps a window it closed in the page, laid out and out of sight
  *   (live 2026-12-16): what cannot be seen is not open. The label menu that
  *   is opened out of sight for our own work (menu.ts) is not either.
@@ -42,5 +46,8 @@ const anyShown = (doc: Document, what: string): boolean => [...doc.querySelector
 /** Gmail's viewer for attachments is up. */
 export const viewerUp = (env: Env): boolean => /[?&]projector=1/.test(env.hash()) || anyShown(env.doc, '[role="dialog"].aLF-aPX');
 
+/** A window with a message being written in it: it stands beside what is read, and is in nobody's way. */
+const MESSAGE = '.M9, [contenteditable="true"]';
 /** Something of Gmail's is open over the page that Escape closes. */
-export const popupUp = (doc: Document): boolean => anyShown(doc, '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], div[role="main"] .ajA');
+export const popupUp = (doc: Document): boolean =>
+  anyShown(doc, '[role="menu"], [role="alertdialog"], [role="listbox"], div[role="main"] .ajA') || [...doc.querySelectorAll<HTMLElement>('[role="dialog"]')].some((el) => shown(el) && !el.querySelector(MESSAGE));

@@ -161,6 +161,7 @@ import { GmailsOwn } from './hands';
 import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
 import { MoveMenu } from './moveMenu';
 import { OwnLists } from './ownLists';
+import { ReplyBoxes } from './replyBox';
 import { finds, plainWords, searchWords } from './search';
 import { SearchBox } from './searchBox';
 import { Settings } from './settings';
@@ -454,6 +455,8 @@ export class FakePage implements Truth {
   private searched = false;
   /** Gmail's search box, and whether it is written once more when the view of Gmail's address is in. */
   readonly search: SearchBox;
+  /** The box of a reply under the email in the reader. */
+  readonly replies: ReplyBoxes;
   private rewrites = false;
   /** Gmail's address was a conversation's, by its id, or the list of all mail it goes to from there, until the last step. */
   private far = false;
@@ -537,6 +540,7 @@ export class FakePage implements Truth {
     this.views = doc.getElementById('views')!;
     this.views.removeAttribute('id');
     this.views.addEventListener('click', (e) => this.beside(e));
+    this.replies = new ReplyBoxes({ doc, after: (ms, fn) => this.sched.after(ms, fn), touch: (el) => this.touch(el), note: (words) => this.note(words, { op: { type: 'read', on: true }, ids: [], ticked: false }) });
     this.search = new SearchBox(doc, (words) => this.go('search/' + encodeURIComponent(words).replace(/%20/g, '+'), true, false));
     // Gmail's own menu: a click on an entry goes there, and nowhere when Gmail is there already.
     doc.querySelector('.aeN')!.addEventListener('click', (e) => {
@@ -1104,6 +1108,7 @@ export class FakePage implements Truth {
       // (Where another one was up, the one that was asked for is still to come.)
       if (what !== 'reader' && this.opened === this.wanted) this.wanted = null;
       this.opened = this.visited = this.from = null;
+      this.replies.left();
       // The reader's toolbar goes with it.
       this.bar.innerHTML = '';
     }
@@ -1236,6 +1241,7 @@ export class FakePage implements Truth {
     if (!behind && this.quietly.delete(id) && !f.unread) this.self(id, { type: 'read', on: true });
     this.loaded.add(id);
     this.toolbar(id);
+    this.replies.came(el, id);
     // Gmail writes its own id over the short one, as a new step in the tab's history.
     if (short) {
       this.sched.after(this.between(40, 80), () => {
@@ -1803,6 +1809,7 @@ export class FakePage implements Truth {
         down = false;
         if (!up()) return;
         // (From an email under '#all/<id>' Gmail's Back leads to all mail.)
+        if (act === '19' && this.replies.refuses()) return;
         if (act === '19') return behind ? this.go('all', true, false) : this.back();
         const to: Op = { type: 'inbox', from: this.box.get(id)?.trash ? 'trash' : 'archive' };
         const op: Op | null = act === '7' ? { type: 'archive' } : act === '10' ? { type: 'trash' } : act === '2' ? { type: 'read', on: false } : act === '8' ? to : null;

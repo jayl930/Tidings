@@ -119,8 +119,10 @@ export type PortEvent =
    * `row`: only the way in Gmail's reader was tried, and it came to
    * nothing. The conversation's row in the list has a way of its own, once
    * the reader is left: asked again, the change is made there.
+   * `held`: nothing was tried. The email that is up could not be left for
+   * it, as what the user writes there is not saved.
    */
-  | { type: 'refused'; cmd: number; row?: true }
+  | { type: 'refused'; cmd: number; row?: true; held?: true }
   /** `undo`: Gmail's notice for it is up and carries Gmail's own Undo. (Said for whoever follows what Gmail does: the core does not go by it.) */
   | { type: 'acked'; cmd: number; undo: boolean }
   | { type: 'silent'; cmd: number }
