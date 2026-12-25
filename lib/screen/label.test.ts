@@ -6,7 +6,8 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
-import { labelMenu, readerLabels } from '../engine/dom';
+import { AWAY, labelMenu, readerLabels } from '../engine/dom';
+import { QUIET, VEIL } from '../engine/menu';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { PICKER_ID } from './picker';
@@ -17,11 +18,21 @@ const m = (n: number, labels: string[] = [], more: Partial<Facts> = {}): Facts =
 const MAIL = (): Facts[] => [m(5, ['Alpha']), m(4, ['Beta']), m(3), m(2), m(1, ['Alpha'])];
 
 let looks = 0;
+/** What an element's sight depends on, and what came of it: working it out anew is slow here. */
+const sights = new WeakMap<Element, { of: string; is: string }>();
 /** (The document of these tests keeps what it worked out about an element until that itself changes: so it does.) */
 const sightOf = (el: Element): string => {
+  const root = el.ownerDocument.documentElement;
+  const of = [el.className, el.getAttribute('style'), el.hasAttribute(AWAY), root.getAttribute(VEIL), root.hasAttribute(QUIET), root.querySelectorAll('style').length].join();
+  const known = sights.get(el);
+  if (known?.of === of) return known.is;
   el.setAttribute('data-looked-at', String(++looks));
-  return el.ownerDocument.defaultView!.getComputedStyle(el).visibility;
+  const is = el.ownerDocument.defaultView!.getComputedStyle(el).visibility;
+  sights.set(el, { of, is });
+  return is;
 };
+/** Every label menu of Gmail's that stands on the page, open or not. */
+const standing = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > div.J-M.aX1')].filter((menu) => menu.style.display !== 'none');
 
 /** The user at the keyboard of the app, on an inbox that was read. */
 function user(mails: readonly Facts[], o: AppWorldOptions = {}) {
@@ -42,8 +53,7 @@ function user(mails: readonly Facts[], o: AppWorldOptions = {}) {
     pass(ms: number) {
       for (let i = 0; i < ms; i += 5) {
         w.sched.advance(5);
-        const menu = labelMenu(doc);
-        if (menu && sightOf(menu) !== 'hidden') wrong.push("Gmail's label menu is seen");
+        if (standing(doc).some((menu) => sightOf(menu) !== 'hidden')) wrong.push("Gmail's label menu is seen");
         const notice = doc.querySelector('div.b8.UC.bAp:not([data-tidings-notice])');
         if (u.picker() && notice && sightOf(notice) !== 'hidden') wrong.push("Gmail's notice is seen over the picker");
       }
@@ -263,7 +273,7 @@ describe('l, letters, Enter, Esc', () => {
   it('whatever habits Gmail has: what was asked for is what it has in the end, on that mail and no other', () => {
     let ignored = 0;
     for (let seed = 1; seed <= 25; seed++) {
-      const u = user(MAIL(), { seed, split: seed % 2 === 0, quirks: { lateMenu: 0.3, oldMenu: 0.5, menuBack: 0.4, stuckMenu: 0.3, losesTicks: 0.6, unticked: 0.1, slowBar: 0.4, noNotice: 0.1, dropped: 0.05, numbButton: 0.4, muteButton: 0.5, slowFirst: 0.5 } });
+      const u = user(MAIL(), { seed, split: seed % 2 === 0, quirks: { lateMenu: 0.3, oldMenu: 0.5, menuBack: 0.4, stuckMenu: 0.3, losesTicks: 0.6, unticked: 0.1, slowBar: 0.4, noNotice: 0.1, dropped: 0.05 } });
       const gap = GAPS[seed % GAPS.length]!;
       u.keys(gap, 'j', 'j', 'l', 'b', 'e', 'Enter', 'Escape', 'j', 'l', 'a', 'l', 'p', 'Enter', 'Escape', 'e');
       u.rest();

@@ -291,10 +291,20 @@ const inSight = (b: HTMLElement, top: Element): boolean => {
  * looks much the same and takes the mail out of the inbox: a button with
  * that icon is never this one (live, 2026-12-24).
  */
+const isLabels = (b: Element): boolean => b.matches('div.T-I.mw') && !!b.querySelector('div.asb') && !b.querySelector('div.ase');
 const labelsIn = (bar: Element, top: Element): HTMLElement | null => {
-  const found = [...bar.querySelectorAll<HTMLElement>('div.T-I.mw')].filter((b) => b.querySelector('div.asb') && !b.querySelector('div.ase') && inSight(b, top));
+  const found = [...bar.querySelectorAll<HTMLElement>('div.T-I.mw')].filter((b) => isLabels(b) && inSight(b, top));
   return found.length === 1 ? found[0]! : null;
 };
+
+/** Every Labels button on the page, in sight or not: each list has one in its toolbar, and the reader has one. */
+export const labelButtons = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('div.T-I.mw')].filter(isLabels);
+
+/** The Labels button this is part of. */
+export function labelButtonAt(el: Element | null): HTMLElement | null {
+  const b = el?.closest?.<HTMLElement>('div.T-I.mw');
+  return b && isLabels(b) ? b : null;
+}
 
 /** Gmail's Labels button over a list, for all its ticked rows at once. On show only while a row is ticked. */
 export function listLabels(view: HTMLElement): HTMLElement | null {
@@ -341,24 +351,33 @@ export function headOf(view: HTMLElement): Pick<Facts, 'inbox' | 'trash' | 'labe
  */
 export const LABEL_MENU = 'body > div.J-M[role="menu"]:has(input.bqf):not(.aX2):not(:has(div.J-N))';
 
-/** Gmail's menus with a filter box that are up. Gmail closes them with an inline display:none (live). */
-const menusUp = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > div.J-M[role="menu"]')].filter((m) => m.style.display !== 'none' && filterBox(m));
+/** Gmail's menus with a filter box, up or not. */
+const boxed = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > div.J-M[role="menu"]')].filter(filterBox);
+
+/** A menu of Gmail's stands on the page. Gmail takes them off with an inline display:none (live). One that stands need not be open: menu.ts. */
+export const stands = (menu: HTMLElement): boolean => menu.isConnected && menu.style.display !== 'none';
+
+/** The mark on a label menu that is put away (menu.ts): whether it stands or not, it is not in sight, and nobody has it open. */
+export const AWAY = 'data-tidings-away';
 
 /**
- * Gmail's label menu, while it is up. There is one for the list and one
- * for the reader, each kept in the page once it was opened. It is known by
- * its Apply, which it has also while that is hidden: Move to has none.
+ * Gmail's label menus, up or not. There is one for the list, and in the
+ * reader one for each email that was opened, all kept in the page once they
+ * were opened. They are known by their Apply, which they have also while
+ * that is hidden: Move to has none.
  */
-export const labelMenu = (doc: Document): HTMLElement | null => menusUp(doc).find((m) => m.querySelector('div.J-LC[role="menuitemcheckbox"], div.J-JK[role="menuitem"]:not([act])')) ?? null;
+export const labelMenus = (doc: Document): HTMLElement[] => boxed(doc).filter((m) => m.querySelector('div.J-LC[role="menuitemcheckbox"], div.J-JK[role="menuitem"]:not([act])'));
+
+/** The label menu that is up. None that is put away. */
+export const labelMenu = (doc: Document): HTMLElement | null => labelMenus(doc).find((m) => stands(m) && !m.hasAttribute(AWAY)) ?? null;
 
 /** Gmail's menu Move to, while the user has it open: with v, or with the mouse. Nothing here ever opens it. */
-export const moveMenu = (doc: Document): HTMLElement | null => menusUp(doc).find((m) => m.matches('.aX2') || !!m.querySelector('div.J-N')) ?? null;
+export const moveMenu = (doc: Document): HTMLElement | null => boxed(doc).find((m) => stands(m) && (m.matches('.aX2') || !!m.querySelector('div.J-N'))) ?? null;
 
 /**
- * What the button of a menu says of it: whether Gmail counts it as open. That
- * is the standard sign of the library Gmail's menus are made with, and the
- * structure in use reads it on other buttons of the same toolbar. On the
- * Labels button it was not looked up yet. Null: it says nothing.
+ * What the button of a menu says of it: whether Gmail counts it as open. It
+ * says so on the Labels button of the list and of the reader, and changes it
+ * within the press (live, 2026-12-25). Null: it says nothing.
  */
 export function menuSays(button: Element): 'open' | 'closed' | null {
   const says = button.getAttribute('aria-expanded');
