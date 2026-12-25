@@ -178,11 +178,11 @@ export class Answers {
 
   // ---- for those who tell Gmail something ----
 
-  /** Gmail was told, at this very moment: said before anything that shows what the change did. `shows`: the change's own line of the table. */
-  tell(cmd: number, op: Op, list: readonly ThreadId[], undone: boolean, shows: Shows = {}): Told {
+  /** Gmail was told, at this very moment: said before anything that shows what the change did. `shows`: the change's own line of the table. `part`: these are not all that was asked for. */
+  tell(cmd: number, op: Op, list: readonly ThreadId[], undone: boolean, shows: Shows = {}, part = false): Told {
     this.ended();
     const t = this.enter(cmd, op, list, undone, shows);
-    this.loop.over({ type: 'told', cmd });
+    this.loop.over({ type: 'told', cmd, ...(part ? { ids: [...list] } : {}) });
     return t;
   }
 

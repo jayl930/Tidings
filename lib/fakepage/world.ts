@@ -135,6 +135,8 @@ export interface PageWorldOptions {
   categories?: Record<ThreadId, string>;
   /** Gmail is set to show no importance markers. */
   unmarked?: boolean;
+  /** Many conversations are changed by way of a search that has them together (lib/core/gather.ts). */
+  gathers?: boolean;
 }
 
 /** Gmail is set as the test wants it: how its inbox is split, and whether its rows have markers. */
@@ -194,7 +196,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     near: (ids, op) => engine.near(ids, op),
     kept: (ids) => engine.kept(ids),
     // (What a press of Gmail's buttons does from here on goes down under this command.)
-    act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), (gmail.cmd = cmd), (gmail.asked = [...ids]), engine.act(cmd, op, ids, stamp)),
+    act: (cmd, op, ids, stamp, among) => (note({ type: 'act', cmd, op, ids: [...ids], ...(among === undefined ? {} : { among }) }), (gmail.cmd = cmd), (gmail.asked = [...ids]), engine.act(cmd, op, ids, stamp, among)),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), (gmail.cmd = cmd), engine.undo(cmd, of)),
     beforeUndo: () => engine.beforeUndo(),
     read: (list, stamp, page) => {
@@ -207,6 +209,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     close: () => (note({ type: 'close' }), engine.close()),
   };
   const runner = new Runner(core, port);
+  if (o.gathers !== undefined) runner.gathers = o.gathers;
   const store = gmail.doc.defaultView!.localStorage;
   const was = o.over?.gmail.doc.defaultView!.localStorage;
   for (let i = 0; i < (was?.length ?? 0); i++) store.setItem(was!.key(i)!, was!.getItem(was!.key(i)!)!);
@@ -362,6 +365,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
     kept,
     o.byHand,
   );
+  if (o.gathers !== undefined) w.app.runner.gathers = o.gathers;
   if (!o.home) w.app.core.show(INBOX);
   return w;
 }
