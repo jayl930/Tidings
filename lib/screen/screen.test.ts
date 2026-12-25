@@ -14,6 +14,7 @@ import { gmailLongId } from '../fakepage/page';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
+import { PICKER_ID } from './picker';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const m = (n: number, more: Partial<Facts> = {}): Facts => mail(t(n), [], more);
@@ -3910,19 +3911,31 @@ describe('the motion of our list', () => {
       s.w.dispose();
     });
 
-    it('beside an email its rows are narrow and leave by their own height; with the email on them closed by it nothing is left to leave', () => {
-      const s = moving(boxes(3), { split: true, settings: { pinned: ['Work'] } }, (w) => {
+    it('beside an empty pane the rows are narrow and leave by their own height', () => {
+      const s = on(3, 'panel', { split: true, prefs: { hideEmptyPane: false } });
+      expect([stage(s.w), narrow(s.w)]).toEqual(['list-split', true]);
+      key(s.w, 'e');
+      expect([stage(s.w), narrow(s.w), shown(s.w)]).toEqual(['list-split', true, '57 56 55']);
+      expect(s.leaving().map((r) => r.closest('table')!.style.top)).toEqual(['0px', '80px', '160px']);
+      expect([57, 56, 55].map(s.does)).toEqual([IN(296), IN(318), IN(340)]);
+      s.w.sched.advance(700);
+      expect(s.left()).toEqual([]);
+      s.w.dispose();
+    });
+
+    it('with an email of it up beside the list the rows get wide at that moment: nothing leaves, and all rows of the next one in sight come in at once', () => {
+      const mails = [mail(t(60), ['Work']), mail(t(59), ['Work']), ...Array.from({ length: 12 }, (_, i) => mail(t(40 - i), ['News']))];
+      const s = moving(mails, { split: true, settings: { pinned: ['Work'] } }, (w) => {
         click(w, bundleRow(w, 'label:Work'));
         key(w, 'Enter');
         w.sched.advance(3000);
       });
-      expect([stage(s.w), narrow(s.w)]).toEqual(['read-split', true]);
-      key(s.w, 'ArrowLeft');
-      s.w.sched.advance(100);
-      key(s.w, 'ArrowLeft');
-      key(s.w, 'e');
-      s.w.sched.advance(1500);
-      expect([shown(s.w), s.left()]).toEqual(['57 56 55', []]);
+      expect([stage(s.w), narrow(s.w), s.runs.length]).toEqual(['read-split', true, 0]);
+      click(s.w, host(s.w).querySelector('.tidings-head')!.shadowRoot!.querySelector('[aria-label="Archive all"]')!);
+      expect([stage(s.w), narrow(s.w), header(s.w), s.leaving()]).toEqual(['list', false, 'News, 12 new', []]);
+      expect(delays(Array.from({ length: 12 }, (_, i) => s.does(40 - i)))).toBe('0 22 44 66 88 110 132 154 176 198 - -');
+      s.w.sched.advance(700);
+      expect(s.left()).toEqual([]);
       s.w.dispose();
     });
 
@@ -4149,13 +4162,14 @@ describe('a bundle cleared with one key', () => {
         expect(key(w, k, more), k).toBe(false);
         w.sched.advance(60);
       }
-      expect([shown(w), panelRoot(w).querySelector('.pick')], k).toEqual(['3 2', null]);
+      expect([shown(w), doc(w).getElementById(PICKER_ID)], k).toEqual(['3 2', null]);
       w.sched.advance(3000);
       expect(did(w), k).toBe('archive 4');
       // Now the user has seen them.
       key(w, k, more);
       w.sched.advance(3000);
-      if (k !== 'l') expect(did(w).startsWith('archive 4, '), k).toBe(true);
+      if (k === 'l') expect(doc(w).getElementById(PICKER_ID), k).not.toBeNull();
+      else expect(did(w).startsWith('archive 4, '), k).toBe(true);
       w.dispose();
     }
     const w = up(MAILS);
@@ -4172,6 +4186,24 @@ describe('a bundle cleared with one key', () => {
     click(w, bundleRow(w, WORK));
     key(w, 'e');
     expect(shown(w)).toBe('7 6');
+    w.dispose();
+  });
+
+  it("a second click on the button of a bundle's last row is not about the row that comes up under the mouse", () => {
+    const w = up(MAILS);
+    click(w, bundleRow(w, 'label:Club'));
+    const press = (part: string): void => click(w, ours(w)[0]!.querySelector(part)!);
+    press('li.brq');
+    expect(shown(w)).toBe('3 2');
+    w.sched.advance(300);
+    press('li.brq');
+    press('.T-KT');
+    expect([shown(w), w.app.core.facts(t(3))!.starred]).toEqual(['3 2', false]);
+    w.sched.advance(500);
+    press('li.brq');
+    expect(shown(w)).toBe('2');
+    w.sched.advance(5000);
+    expect(did(w)).toBe('archive 4, archive 3');
     w.dispose();
   });
 

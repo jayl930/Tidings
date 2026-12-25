@@ -21,7 +21,7 @@ import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
 import { labelMenu, notice } from '../engine/dom';
 import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
-import { run, type Profile } from '../sim/randomRun';
+import { cleared, run, type Profile } from '../sim/randomRun';
 import { KEY } from '../widgets/panel';
 import { ALL_QUIRKS, NO_QUIRKS, type Quirks } from './page';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
@@ -234,9 +234,11 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
     }
   });
 
-  it('several conversations were changed at once in these runs, and labels put on and taken off, time and again', () => {
+  it('several conversations were changed at once in these runs, whole bundles cleared and brought back, and labels put on and taken off, time and again', () => {
     // (Seven a seed on the whole. A group of few seeds can have a good deal less.)
     expect(several).toBeGreaterThan(SEEDS);
+    expect(cleared.bundles).toBeGreaterThan(SEEDS);
+    expect(cleared.back).toBeGreaterThan(0);
     expect(labelled).toBeGreaterThan(SEEDS * 3);
     expect(picks).toBeGreaterThan(SEEDS * 3);
   });

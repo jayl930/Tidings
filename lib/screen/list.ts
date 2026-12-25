@@ -120,9 +120,13 @@ export class List {
     };
   }
 
-  /** A star or a button of a row was clicked: the change is made to that row alone. The keys are with the list from here on, as after any click in it. */
+  /**
+   * A star or a button of a row was clicked: the change is made to that row alone. The keys are with the list from here
+   * on, as after any click in it. (Not while the rows are still coming in: the second click of two on a bundle's last
+   * row is not about the row that comes up under it.)
+   */
   private change(id: ThreadId, op: Op | null): void {
-    if (!op || !this.frame) return;
+    if (!op || !this.frame || this.turns.unseen) return;
     if (this.core.view.zone !== 'list') this.core.zone('list');
     this.core.actOn([id], op, isSplit(this.frame.root) ? 'next' : 'list');
   }
