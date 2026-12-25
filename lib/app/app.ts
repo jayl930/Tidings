@@ -165,6 +165,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     drag: (by) => width.drag(by),
     compose: () => openCompose(env),
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
+    // (The second click of a double click comes when the header names the next bundle already: nobody has seen that one yet.)
+    clear: (op) => void (list.unseen || core.clear(op)),
   }, more);
   /** The user asked for the inbox to be read afresh, and it is not in yet: where the sign of it stands. */
   let reading: { x: number; y: number } | null = null;

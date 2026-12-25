@@ -12,14 +12,14 @@
  */
 import type { Core } from '../core/core';
 import type { BundleInfo } from '../core/panel';
-import { INBOX, NO_LABEL, type ViewKey } from '../core/types';
+import { INBOX, NO_LABEL, type Op, type ViewKey } from '../core/types';
 import type { Places, Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
 import { Panel } from '../widgets/panel';
 import { Spinner } from '../widgets/spinner';
 import type { MorePlace } from './more';
 
-/** What a click in the panel asks for that is not the core's to do. */
+/** What a click in the panel or the header asks for that is not the core's to do alone. */
 export interface PanelSource {
   /** The bundles are listed by the user's own settings: those were read. */
   known(): boolean;
@@ -33,6 +33,8 @@ export interface PanelSource {
   pin(label: string, on: boolean): void;
   /** The panel's edge is dragged: the mouse stands `by` px right of where it took hold of it. Null: it let go. */
   drag(by: number | null): void;
+  /** The whole bundle on screen is archived, or deleted. */
+  clear(op: Op): void;
 }
 
 /**
@@ -83,7 +85,7 @@ export class Around {
       choose: (id) => this.more.choose(id),
       close: () => this.more.close(),
     });
-    this.header = new Header(places.head);
+    this.header = new Header(places.head, { clear: (how) => this.does.clear({ type: how }) });
     this.spinner = new Spinner(places.band);
     return true;
   }

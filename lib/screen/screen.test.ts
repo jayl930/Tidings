@@ -4190,4 +4190,70 @@ describe('a bundle cleared with one key', () => {
       w.dispose();
     }
   });
+
+  describe("the header's buttons for it", () => {
+    const button = (w: AppWorld, name: string): HTMLButtonElement | null => host(w).querySelector('.tidings-head')!.shadowRoot!.querySelector(`[aria-label="${name}"]`);
+
+    it.each([
+      ['Archive all', 'archive'],
+      ['Trash all', 'trash'],
+    ])('%s does what the key in the panel does, and the keys stay where they were, with the panel or the list', (name, type) => {
+      for (const zone of ['panel', 'list'] as const) {
+        const w = inPanel();
+        if (zone === 'list') key(w, 'ArrowRight');
+        click(w, button(w, name)!);
+        expect([panel(w), header(w), shown(w), panelHasKeys(w), cursorAt(w)], zone).toEqual(['Inbox:5 [News:2] Club:1 None:2', 'News, 2 new', '8 5', zone === 'panel', zone === 'panel' ? '' : '8']);
+        w.sched.advance(5000);
+        expect(did(w), zone).toBe(`${type} 9 7 6`);
+        key(w, 'z');
+        expect([panel(w), panelHasKeys(w)], zone).toEqual(['Inbox:8 [Work:3] News:2 Club:1 None:2', zone === 'panel']);
+        w.dispose();
+      }
+    });
+
+    it('a second click clears nothing before the next bundle is in sight: a double click is about one bundle', () => {
+      const w = inPanel();
+      const first = button(w, 'Trash all')!;
+      click(w, first);
+      w.sched.advance(200);
+      click(w, first);
+      expect(header(w)).toBe('News, 2 new');
+      w.sched.advance(1000);
+      expect(button(w, 'Trash all')).toBe(first);
+      click(w, first);
+      expect(header(w)).toBe('Club, 1 new');
+      w.sched.advance(5000);
+      expect(did(w)).toBe('trash 9 7 6, trash 8 5');
+      w.dispose();
+    });
+
+    it('are there for the bundle of a label, not for the whole inbox nor for "No label", and not with nothing left in it', () => {
+      const w = up(MAILS, { prefs: { autoAdvance: false } });
+      const there = (): boolean => !!button(w, 'Archive all') && !!button(w, 'Trash all');
+      expect([header(w), there()]).toEqual(['Inbox, 8 new', false]);
+      click(w, bundleRow(w, 'nolabel'));
+      expect([header(w), there()]).toEqual(['No label, 2 new', false]);
+      click(w, bundleRow(w, WORK));
+      expect([header(w), there()]).toEqual(['Work, 3 new', true]);
+      click(w, button(w, 'Archive all')!);
+      expect([header(w), there()]).toEqual(['Work, All clear', false]);
+      w.dispose();
+    });
+
+    it('Enter and the space bar press the one the focus is on, and neither our list nor Gmail hears of it', () => {
+      for (const k of ['Enter', ' ']) {
+        const w = inPanel();
+        key(w, 'ArrowRight');
+        const b = button(w, 'Archive all')!;
+        b.focus();
+        // (What the browser does with the key by itself is let be: it presses the button.)
+        const win = doc(w).defaultView!;
+        const down = new win.KeyboardEvent('keydown', { key: k, code: k === ' ' ? 'Space' : k, bubbles: true, cancelable: true, composed: true });
+        b.dispatchEvent(down as unknown as Event);
+        w.sched.advance(100);
+        expect([down.defaultPrevented, w.app.core.view.open, shown(w)], k).toEqual([false, null, '9 7 6']);
+        w.dispose();
+      }
+    });
+  });
 });

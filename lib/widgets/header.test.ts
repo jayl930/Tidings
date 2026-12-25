@@ -5,6 +5,7 @@ import type { BundleInfo } from '../core/panel';
 import { INBOX, labelView, NO_LABEL } from '../core/types';
 import { arrange, plainChip } from './el';
 import { freshOf, Header } from './header';
+import type { HeaderAsks } from './headerActs';
 
 function place(): HTMLElement {
   const win = new Window();
@@ -13,6 +14,9 @@ function place(): HTMLElement {
   return host as unknown as HTMLElement;
 }
 
+const NOTHING: HeaderAsks = { clear: () => {} };
+const kinds = (host: HTMLElement): string[] => [...host.shadowRoot!.querySelector('section')!.children].map((el) => el.getAttribute('class') ?? el.tagName.toLowerCase());
+
 const inbox = (total: number, unread = 0): BundleInfo => ({ key: INBOX, kind: 'inbox', name: 'Inbox', total, unread, color: '', pinned: false, done: false });
 const work: BundleInfo = { key: labelView('Projects/Work'), kind: 'label', label: 'Projects/Work', name: 'Work', parent: 'Projects', total: 4, unread: 2, color: 'rgb(66, 133, 244)', pinned: true, done: false };
 const none: BundleInfo = { key: NO_LABEL, kind: 'nolabel', name: 'No label', total: 1, unread: 0, color: '', pinned: false, done: false };
@@ -20,11 +24,11 @@ const none: BundleInfo = { key: NO_LABEL, kind: 'nolabel', name: 'No label', tot
 describe('the header of the bundle on screen', () => {
   it("says the bundle's name with its colour as a dot, and how much of it is new", () => {
     const host = place();
-    new Header(host).render({ bundle: work, dark: false });
+    new Header(host, NOTHING).render({ bundle: work, dark: false });
     const section = host.shadowRoot!.querySelector('section')!;
     expect(section.className).toBe('bh');
     expect(section.getAttribute('aria-label')).toBe('Bundle Work');
-    expect([...section.children].map((el) => el.getAttribute('class') ?? el.tagName.toLowerCase())).toEqual(['bh-dot', 'h1', 'bh-new', 'bh-fill']);
+    expect([...section.children].map((el) => el.getAttribute('class') ?? el.tagName.toLowerCase())).toEqual(['bh-dot', 'h1', 'bh-new', 'bh-fill', 'bh-acts']);
     expect(section.querySelector<HTMLElement>('.bh-dot')!.style.getPropertyValue('--sw')).toBe('rgb(66, 133, 244)');
     expect(section.querySelector('h1')!.textContent).toBe('Work');
     // The whole path is there on hover.
@@ -34,7 +38,7 @@ describe('the header of the bundle on screen', () => {
 
   it('has the house for the whole inbox, a plain dot where there is no colour, and says nothing of new mail where there is none', () => {
     const host = place();
-    const header = new Header(host);
+    const header = new Header(host, NOTHING);
     header.render({ bundle: inbox(5), dark: false });
     const section = () => host.shadowRoot!.querySelector('section')!;
     expect([...section().children].map((el) => el.getAttribute('class') ?? el.tagName.toLowerCase())).toEqual(['bh-home', 'h1', 'bh-fill']);
@@ -53,14 +57,14 @@ describe('the header of the bundle on screen', () => {
 
   it('is drawn again only when it says something else, and is gone when no bundle is on screen', () => {
     const host = place();
-    const header = new Header(host);
+    const header = new Header(host, NOTHING);
     header.render({ bundle: work, dark: false });
-    const first = host.shadowRoot!.querySelector('section');
     // The count of the bundle moved, what the header says did not.
+    const name = host.shadowRoot!.querySelector('h1');
     header.render({ bundle: { ...work, total: 3 }, dark: false });
-    expect(host.shadowRoot!.querySelector('section')).toBe(first);
+    expect(host.shadowRoot!.querySelector('h1')).toBe(name);
     header.render({ bundle: { ...work, unread: 1 }, dark: false });
-    expect(host.shadowRoot!.querySelector('section')).not.toBe(first);
+    expect(host.shadowRoot!.querySelector('h1')).not.toBe(name);
     expect(host.shadowRoot!.querySelectorAll('section').length).toBe(1);
     expect(host.shadowRoot!.querySelector('.bh-new')!.textContent).toBe('1 new');
     header.render({ bundle: null, dark: false });
@@ -69,9 +73,51 @@ describe('the header of the bundle on screen', () => {
     expect(host.shadowRoot!.querySelector('h1')!.textContent).toBe('Work');
   });
 
+  it("has its two buttons at the right end for a label's bundle with something left in it, and for no other", () => {
+    const host = place();
+    const asked: string[] = [];
+    const header = new Header(host, { clear: (how) => asked.push(how) });
+    header.render({ bundle: work, dark: false });
+    expect(kinds(host)).toEqual(['bh-dot', 'h1', 'bh-new', 'bh-fill', 'bh-acts']);
+    const buttons = (): HTMLElement[] => [...host.shadowRoot!.querySelectorAll<HTMLElement>('.bh-acts > button')];
+    expect(buttons().map((b) => [b.className, b.getAttribute('aria-label'), b.getAttribute('data-tip')])).toEqual([
+      ['bh-icon', 'Archive all', 'Archive all'],
+      ['bh-icon', 'Trash all', 'Trash all'],
+    ]);
+    for (const b of buttons()) b.click();
+    expect(asked).toEqual(['archive', 'trash']);
+    for (const bundle of [inbox(5), none, { ...work, done: true }]) {
+      header.render({ bundle, dark: false });
+      expect(buttons(), bundle.name).toEqual([]);
+      header.render({ bundle: work, dark: false });
+      expect([kinds(host).pop(), buttons().length], bundle.name).toEqual(['bh-acts', 2]);
+    }
+  });
+
+  it('keeps the very same buttons on the page while it says one bundle after the other, and the focus stays where it was', () => {
+    const host = place();
+    const header = new Header(host, NOTHING);
+    header.render({ bundle: work, dark: false });
+    const acts = host.shadowRoot!.querySelector('.bh-acts')!;
+    let taken = 0;
+    acts.remove = () => void taken++;
+    for (const bundle of [{ ...work, unread: 0 }, { ...work, name: 'News', color: '', unread: 0 }]) {
+      header.render({ bundle, dark: false });
+      expect(host.shadowRoot!.querySelector('h1')!.textContent).toBe(bundle.name);
+      expect(host.shadowRoot!.querySelector('.bh-acts')).toBe(acts);
+      expect(kinds(host)).toEqual(['bh-dot', 'h1', 'bh-fill', 'bh-acts']);
+    }
+    expect(taken).toBe(0);
+    // The mouse going down on one gives it no focus.
+    const win = host.ownerDocument.defaultView!;
+    const down = new win.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    acts.querySelector('button')!.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+  });
+
   it('takes its dark colours when Gmail is in a dark theme, and leaves nothing in its place when stopped', () => {
     const host = place();
-    const header = new Header(host);
+    const header = new Header(host, NOTHING);
     header.render({ bundle: work, dark: true });
     expect(host.getAttribute('data-theme')).toBe('dark');
     header.render({ bundle: work, dark: false });
@@ -79,7 +125,7 @@ describe('the header of the bundle on screen', () => {
     header.stop();
     expect(host.shadowRoot!.childNodes.length).toBe(0);
     // Drawn again after that, in the same place.
-    const again = new Header(host);
+    const again = new Header(host, NOTHING);
     again.render({ bundle: work, dark: false });
     expect(host.shadowRoot!.querySelectorAll('section').length).toBe(1);
   });
