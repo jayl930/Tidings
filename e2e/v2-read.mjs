@@ -14,7 +14,7 @@
 //   and the arrows go on moving;
 // - an inbox Gmail shows in several pages is in our list whole, and reading its pages leaves the tab's
 //   history as long as it was.
-import { check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, stagesWith, switchTab, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, stagesWith, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -31,7 +31,7 @@ async function open(setup) {
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }));
   await page.goto(GMAIL + '#inbox');
   const steps = await page.evaluate(() => history.length);
-  await stageIs(page, 'list');
+  await toInbox(page);
   // The keys Gmail gets to hear: what reaches its page.
   await page.evaluate(() => {
     window.__heard = [];

@@ -12,7 +12,7 @@
  * not be made any more. Every other change by id, and every look by id,
  * takes a second or more and waits until the email is closed. Such a change
  * goes one conversation at a time, so a key that opens an email waits for
- * one of them at most.
+ * one of them at most. The search for what is on Home goes last of all.
  *
  * Two keys on one email within a moment (a label, then e) are two changes
  * one after the other: the second waits for Gmail's word on the first,
@@ -34,6 +34,7 @@
  * it is gone.
  */
 import type { Core } from './core';
+import { isSearch } from './home';
 import type { Port, PortEvent } from './port';
 import { byId, INBOX, type Command, type ListKey, type ThreadId } from './types';
 
@@ -52,6 +53,8 @@ export class Runner {
   private fresh = false;
   /** The read that is with Gmail: which email was wanted in its reader as it was asked for, and whether it was hurried since. */
   private reading: { wanted: ThreadId | null; hurried: boolean } | null = null;
+  /** Gmail is to be asked what is on Home, once it is free. */
+  private seek = false;
   /** Conversations the inbox could not speak for: they are to be looked at themselves. */
   private look: ThreadId[] = [];
   /** The one being looked at. */
@@ -82,6 +85,16 @@ export class Runner {
   }
 
   /**
+   * Ask Gmail what is on Home of the mail that is not in the inbox (see
+   * Core.homeSearch). That takes it a second or two, so everything the user
+   * did or asked for goes first, and a read of the inbox.
+   */
+  search(): void {
+    this.seek = true;
+    this.pump();
+  }
+
+  /**
    * The conversation Gmail's reader shows. The screen shows Gmail's reader
    * only while this is the email being read, never another one.
    */
@@ -92,7 +105,7 @@ export class Runner {
   /** Nothing is with Gmail and nothing waits to go. */
   idle(): boolean {
     const { commands } = this.core;
-    if (this.busy || commands.open().length || this.verify || this.fresh || this.look.length) return false;
+    if (this.busy || commands.open().length || this.verify || this.fresh || this.seek || this.look.length) return false;
     return this.shows === this.up;
   }
 
@@ -112,17 +125,24 @@ export class Runner {
       this.looking = null;
       // Cut short for an email the user asked for, it counts as not made: what waited for it is asked for again once
       // Gmail is free, and that is after the email. (What it has seen all the same is not lost.)
-      const cut = !!this.reading?.hurried && !(at === null ? ev.complete : ev.rows.length);
+      const some = ev.rows.length > 0;
+      const cut = !!this.reading?.hurried && !(isSearch(ev.list) ? some || ev.complete : at === null ? ev.complete : some);
       this.reading = null;
       if (cut) {
-        if (at === null) this.fresh = true;
+        if (isSearch(ev.list)) this.seek = true;
+        else if (at === null) this.fresh = true;
         else this.look.unshift(at);
         this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete);
         this.busy = false;
         return this.pump();
       }
-      if (at !== null) this.sawOne(at, ev.rows.length > 0);
+      if (at !== null) this.sawOne(at, some);
       this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true);
+      if (isSearch(ev.list)) {
+        // (No command waits for a search: when one goes, there is none.)
+        this.busy = false;
+        return this.pump();
+      }
       if (ev.list === INBOX) {
         // What the inbox cannot show (the labels of mail that is no longer in it) is looked at next, one conversation at a time.
         this.look = cs.unproven();
@@ -257,7 +277,11 @@ export class Runner {
       this.looking = this.look.shift()!;
       return this.read(byId([this.looking]));
     }
-    if (this.fresh) this.read(INBOX);
+    if (this.fresh) return this.read(INBOX);
+    if (!this.seek || commands.open().length) return;
+    this.seek = false;
+    const home = this.core.homeSearch();
+    if (home !== null) this.read(home);
   }
 
   /** The user has asked for another email since the read that is with Gmail was, or has closed the one they had: Gmail is wanted for that. */

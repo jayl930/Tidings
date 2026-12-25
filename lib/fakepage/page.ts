@@ -485,6 +485,12 @@ export class FakePage implements Truth {
     this.views.removeAttribute('id');
     this.views.addEventListener('click', (e) => this.beside(e));
     this.search = new SearchBox(doc, (words) => this.go('search/' + encodeURIComponent(words).replace(/%20/g, '+'), true, false));
+    // Gmail's own menu: a click on an entry goes there, and nowhere when Gmail is there already.
+    doc.querySelector('.aeN')!.addEventListener('click', (e) => {
+      const to = (e.target as Element).closest('a')?.getAttribute('href')?.split('#')[1];
+      e.preventDefault();
+      if (to !== undefined && to !== this.address) this.visit(to);
+    });
     this.notice = doc.querySelector<HTMLElement>('body > div.vY')!;
     this.bar = doc.querySelector<HTMLElement>('div.aeH')!;
     this.toast = doc.querySelector<HTMLElement>('div.b8.UC')!;

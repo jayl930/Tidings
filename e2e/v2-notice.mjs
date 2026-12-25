@@ -13,7 +13,7 @@
 //   cannot be made shows it again; under the pointer it has the round shade Gmail's has, also where no rule of
 //   Gmail's reaches it;
 // - left alone it goes by itself after its ten seconds (waited for: the page has no way to shorten them).
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -31,7 +31,7 @@ async function open(mode, setup = {}, css = '') {
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, css));
   await page.goto(GMAIL + '#inbox');
   if (mode === 'none') await until(page, (n) => document.querySelectorAll('div[role="main"] tr.zA').length === n, MAILS.length);
-  else await stageIs(page, 'list');
+  else await toInbox(page);
   // The first read of the inbox comes to its end.
   await page.waitForTimeout(2500);
 }

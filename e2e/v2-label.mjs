@@ -20,7 +20,7 @@
 //   keys come.
 // In all of it no frame shows the menu, nothing but the label asked for is pressed, no letter lands in Gmail's
 // filter box, and no row is left ticked in Gmail's own list.
-import { check, clock, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, listen, mail, report, sight, stageIs, switchTab, times, told, until } from './lib/v2.mjs';
+import { check, clock, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, listen, mail, report, sight, stageIs, switchTab, times, toInbox, told, until } from './lib/v2.mjs';
 import { record } from './lib/frames.mjs';
 
 const b = await launch(process.argv[2]);
@@ -56,7 +56,7 @@ async function open(setup) {
   await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, COLORS));
   await page.goto(GMAIL + '#inbox');
-  await stageIs(page, 'list');
+  await toInbox(page);
   await page.evaluate((log) => {
     new Function(log)();
     // The keys Gmail gets to hear, the user's keys that go to its filter box, and the menu on show at any frame.

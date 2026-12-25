@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mail } from '../sim/world';
 import { Core } from './core';
 import { DEFAULT_PANEL } from './panel';
-import { INBOX, labelView, NO_LABEL, type Op } from './types';
+import { HOME, INBOX, labelView, NO_LABEL, type Op } from './types';
 
 const ARCHIVE: Op = { type: 'archive' };
 
@@ -315,21 +315,23 @@ describe('the panel', () => {
     return c;
   };
 
-  it('lists the whole inbox first, then the bundles with their counts', () => {
+  it('lists Home first, then the bundles with their counts, and not the whole inbox', () => {
     const c = five();
+    c.act({ type: 'star', on: true });
     expect(c.bundles().map((b) => [b.key, b.kind, b.total, b.unread])).toEqual([
-      [INBOX, 'inbox', 7, 7],
+      [HOME, 'home', 1, 1],
       [labelView('C'), 'label', 3, 3],
       [labelView('A'), 'label', 2, 2],
       [labelView('B'), 'label', 1, 1],
       [NO_LABEL, 'nolabel', 1, 1],
     ]);
-    // With nothing read yet there is the inbox alone, with nothing in it.
-    expect(new Core(() => DEFAULT_PANEL).bundles().map((b) => [b.key, b.total, b.done])).toEqual([[INBOX, 0, false]]);
+    // With nothing read yet there is Home alone, with nothing on it.
+    expect(new Core(() => DEFAULT_PANEL).bundles().map((b) => [b.key, b.total, b.done])).toEqual([[HOME, 0, false]]);
   });
 
   it('a step shows the next entry down or up, the cursor on its first row, and stops at the ends', () => {
     const c = five();
+    c.show(HOME);
     c.step(1);
     expect([c.view.key, c.rows(), c.view.cursor]).toEqual([labelView('C'), ['c1', 'c2', 'c3'], 'c1']);
     c.step(2);
@@ -339,9 +341,18 @@ describe('the panel', () => {
     c.step(1);
     expect(c.view.key).toBe(NO_LABEL);
     c.step(-9);
-    expect(c.view.key).toBe(INBOX);
+    expect(c.view.key).toBe(HOME);
     c.step(-1);
-    expect(c.view.key).toBe(INBOX);
+    expect(c.view.key).toBe(HOME);
+  });
+
+  it('from the whole inbox, which has no entry, the first step lands on the first one', () => {
+    for (const [by, key] of [[1, HOME], [-1, HOME], [2, labelView('C')]] as const) {
+      const c = five();
+      expect([c.view.key, c.bundles().some((b) => b.key === INBOX)]).toEqual([INBOX, false]);
+      c.step(by);
+      expect(c.view.key).toBe(key);
+    }
   });
 
   it('a step from a screen the panel does not list counts from its first entry', () => {
@@ -351,11 +362,12 @@ describe('the panel', () => {
     expect(c.view.key).toBe(labelView('C'));
     c.show(labelView('Nothing'));
     c.step(-1);
-    expect(c.view.key).toBe(INBOX);
+    expect(c.view.key).toBe(HOME);
   });
 
   it('a step leaves the ticks and the email of the screen before behind', () => {
     const c = five();
+    c.show(HOME);
     c.step(1);
     c.pick('c2');
     c.open('c2');
@@ -399,7 +411,7 @@ describe('the panel', () => {
     c.act(ARCHIVE);
     expect([c.view.key, c.view.cursor]).toEqual([labelView('B'), 'b1']);
     // The emptied bundle is no longer listed.
-    expect(keys(c)).toEqual([INBOX, labelView('C'), labelView('B'), NO_LABEL]);
+    expect(keys(c)).toEqual([HOME, labelView('C'), labelView('B'), NO_LABEL]);
   });
 
   it('at the bottom of the panel it is the nearest one above, and the whole inbox when no bundle has anything left', () => {
@@ -417,7 +429,7 @@ describe('the panel', () => {
 
   it('a pinned bundle with nothing left stays listed, and is passed over on the way on', () => {
     const c = five({ pinned: ['B', 'A'] });
-    expect(keys(c)).toEqual([INBOX, labelView('B'), labelView('A'), labelView('C'), NO_LABEL]);
+    expect(keys(c)).toEqual([HOME, labelView('B'), labelView('A'), labelView('C'), NO_LABEL]);
     c.show(labelView('A'));
     c.act(ARCHIVE);
     c.act(ARCHIVE);
@@ -462,40 +474,40 @@ describe('the panel', () => {
 
   it('the bundles stay in the order they had when the inbox was read, whatever their counts do', () => {
     const c = five();
-    expect(keys(c)).toEqual([INBOX, labelView('C'), labelView('A'), labelView('B'), NO_LABEL]);
+    expect(keys(c)).toEqual([HOME, labelView('C'), labelView('A'), labelView('B'), NO_LABEL]);
     c.show(labelView('C'));
     c.act(ARCHIVE);
     c.act(ARCHIVE);
     // C has one left now, A two: by the counts A would stand first.
-    expect(keys(c)).toEqual([INBOX, labelView('C'), labelView('A'), labelView('B'), NO_LABEL]);
+    expect(keys(c)).toEqual([HOME, labelView('C'), labelView('A'), labelView('B'), NO_LABEL]);
     // Mail read later by itself (the tab was looked at again) does not sort them either.
     c.loaded(INBOX, c.mail.tick(), [mail('b2', ['B']), mail('b3', ['B']), mail('b4', ['B']), mail('a1', ['A']), mail('b1', ['B']), mail('c3', ['C']), mail('a2', ['A']), mail('n1')], true);
-    expect(keys(c)).toEqual([INBOX, labelView('C'), labelView('A'), labelView('B'), NO_LABEL]);
+    expect(keys(c)).toEqual([HOME, labelView('C'), labelView('A'), labelView('B'), NO_LABEL]);
     // A bundle that is new goes in after the one it follows by the counts.
     c.loaded(INBOX, c.mail.tick(), [mail('d1', ['D']), mail('d2', ['D']), mail('d3', ['D']), mail('b2', ['B']), mail('b3', ['B']), mail('b4', ['B']), mail('a1', ['A']), mail('b1', ['B']), mail('c3', ['C']), mail('a2', ['A']), mail('n1')], true);
-    expect(keys(c)).toEqual([INBOX, labelView('C'), labelView('A'), labelView('B'), labelView('D'), NO_LABEL]);
+    expect(keys(c)).toEqual([HOME, labelView('C'), labelView('A'), labelView('B'), labelView('D'), NO_LABEL]);
   });
 
   it('they are sorted by their counts until the inbox was first read for the asking, and again after the user asked for it', () => {
     const c = new Core(() => DEFAULT_PANEL);
     // Gmail's first page, as it stood when the tab opened: nothing was asked for yet.
     c.observed(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B'])], false);
-    expect(keys(c)).toEqual([INBOX, labelView('A'), labelView('B'), NO_LABEL].filter((k) => k !== NO_LABEL));
+    expect(keys(c)).toEqual([HOME, labelView('A'), labelView('B'), NO_LABEL].filter((k) => k !== NO_LABEL));
     c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], false);
-    expect(keys(c)).toEqual([INBOX, labelView('B'), labelView('A')]);
+    expect(keys(c)).toEqual([HOME, labelView('B'), labelView('A')]);
     // Another page Gmail loaded by itself: still by the counts, nothing is held yet.
     c.loaded(INBOX, c.mail.tick(), [mail('a3', ['A']), mail('a2', ['A']), mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], false);
-    expect(keys(c)).toEqual([INBOX, labelView('A'), labelView('B')]);
+    expect(keys(c)).toEqual([HOME, labelView('A'), labelView('B')]);
     c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], true);
-    expect(keys(c)).toEqual([INBOX, labelView('B'), labelView('A')]);
+    expect(keys(c)).toEqual([HOME, labelView('B'), labelView('A')]);
     // The read that was asked for: from here on the order holds.
     c.loaded(INBOX, c.mail.tick(), [mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], true, true);
     c.loaded(INBOX, c.mail.tick(), [mail('a3', ['A']), mail('a2', ['A']), mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], true, true);
-    expect(keys(c)).toEqual([INBOX, labelView('B'), labelView('A')]);
+    expect(keys(c)).toEqual([HOME, labelView('B'), labelView('A')]);
     c.resort();
-    expect(keys(c)).toEqual([INBOX, labelView('B'), labelView('A')]);
+    expect(keys(c)).toEqual([HOME, labelView('B'), labelView('A')]);
     c.loaded(INBOX, c.mail.tick(), [mail('a3', ['A']), mail('a2', ['A']), mail('a1', ['A']), mail('b1', ['B']), mail('b2', ['B'])], true, true);
-    expect(keys(c)).toEqual([INBOX, labelView('A'), labelView('B')]);
+    expect(keys(c)).toEqual([HOME, labelView('A'), labelView('B')]);
   });
 });
 

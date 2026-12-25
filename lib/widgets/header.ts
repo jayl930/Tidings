@@ -1,8 +1,8 @@
 /**
  * The header above our list: which bundle is on screen (its colour as a
- * dot, or the house for the whole inbox, and its name) and how much of it
- * is new. It looks as the header of the structure in use does
- * (ui/header/header.css): the name starts on the column of the rows'
+ * dot, or the house for Home and for the whole inbox, and its name) and
+ * how much of it is new. It looks as the header of the structure in use
+ * does (ui/header/header.css): the name starts on the column of the rows'
  * stars.
  */
 import type { BundleInfo } from '../core/panel';
@@ -59,7 +59,7 @@ export class Header {
     const old = this.root.querySelector('section');
     if (!b) return void old?.remove();
     const kids: (Node | string)[] = [];
-    if (b.kind === 'inbox') kids.push(icon(doc, 'bh-home', '0 0 16 16', 17, HOUSE));
+    if (b.kind === 'home' || b.kind === 'inbox') kids.push(icon(doc, 'bh-home', '0 0 16 16', 17, HOUSE));
     else {
       const dot = el(doc, 'span', 'bh-dot');
       dot.setAttribute('aria-hidden', 'true');

@@ -8,10 +8,12 @@
 import { inView } from './bundles';
 import { Commands } from './commands';
 import { Mail } from './mail';
+import { isSearch } from './home';
 import { applyOp } from './ops';
-import { bundlesOf, inboxEntry, keepOrder, nextOf, orderOf, type BundleInfo, type PanelSettings } from './panel';
+import { OnHome, type Card } from './onHome';
+import { bundlesOf, homeEntry, keepOrder, nextOf, orderOf, type BundleInfo, type PanelSettings } from './panel';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
-import { INBOX, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
+import { HOME, INBOX, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
 export class Core {
   readonly mail: Mail;
@@ -36,19 +38,30 @@ export class Core {
    * when it begins: a change of the settings has happened by then.)
    */
   private was: ThreadId[] = [];
-  private order: ViewKey[] = [INBOX];
+  private order: ViewKey[] = [HOME];
+  private home: OnHome;
 
   /** `settings`: what the user set about the bundles, as it is at the moment of asking. */
   constructor(private settings: () => PanelSettings) {
     this.mail = new Mail((view, f) => inView(view, f, settings()));
     this.commands = new Commands(this.mail);
+    this.home = new OnHome(this.mail, settings);
   }
 
   // ---- what the screen shows ----
 
-  /** The rows of a bundle, newest first. The bundle on screen when none is named. */
+  /** The rows of a bundle, newest first, or of Home, card by card. The screen we are on when none is named. */
   rows(key: ViewKey = this.view.key): ThreadId[] {
-    return this.mail.list(key);
+    return key === HOME ? this.home.rows() : this.mail.list(key);
+  }
+
+  /**
+   * The rows of the screen as cards, in the order they stand: `rows(key)`
+   * is these one after the other. Null: one plain list. (Only Home has
+   * cards.)
+   */
+  groups(key: ViewKey = this.view.key): Card[] | null {
+    return key === HOME && this.settings().homeLayout !== 'list' ? this.home.cards() : null;
   }
 
   facts(id: ThreadId): Facts | undefined {
@@ -56,15 +69,24 @@ export class Core {
   }
 
   /**
-   * The panel's entries: the whole inbox, then the bundles, in the order
-   * the panel keeps them in. Each one's key is the key of its screen.
+   * The panel's entries: Home, then the bundles, in the order the panel
+   * keeps them in. Each one's key is the key of its screen. (Home counts
+   * what belongs on it at this moment, not the rows that merely stay there.)
    */
   bundles(): readonly BundleInfo[] {
-    if (!this.listed) {
-      const rows = this.rows(INBOX).map((id) => this.facts(id)!);
-      this.listed = [inboxEntry(rows), ...keepOrder(this.held, bundlesOf(rows, this.settings()))];
-    }
+    const all = (ids: readonly ThreadId[]): Facts[] => ids.map((id) => this.facts(id)!);
+    this.listed ??= [homeEntry(all(this.home.now())), ...keepOrder(this.held, bundlesOf(all(this.rows(INBOX)), this.settings()))];
     return this.listed;
+  }
+
+  /** The search of Gmail's that finds what is on Home. Null: the inbox says it all. */
+  homeSearch(): ListKey | null {
+    return this.home.search();
+  }
+
+  /** It is not known yet what is on Home, and it shows nothing meanwhile (see `await`). */
+  get waiting(): boolean {
+    return this.home.waiting;
   }
 
   /** The commands that could not be done since this was last asked, for the notice. */
@@ -84,10 +106,11 @@ export class Core {
     const out = fn();
     this.listed = null;
     this.takeIn();
+    this.home.look(this.view.key === HOME);
     let rows = this.rows();
     // The bundle on screen had something in it and has nothing left: the screen goes on to the next one (see
-    // nextOf), with no email up.
-    if (key !== INBOX && this.view.key === key && before.length && !rows.length) {
+    // nextOf), with no email up. (Home stays, and so does the whole inbox.)
+    if (key !== INBOX && key !== HOME && this.view.key === key && before.length && !rows.length) {
       Object.assign(this.view, { key: nextOf(this.order, key, this.bundles()), cursor: null, picked: [], open: null });
       rows = this.rows();
     }
@@ -99,23 +122,24 @@ export class Core {
   }
 
   /**
-   * The email the user opened by one of Gmail's own ways is in the inbox, or
-   * is known to be from now on: it is the email being read, as if it had
-   * been opened here, on the screen that has its row, else in the whole
-   * inbox. Closed before there were any rows, it gives the cursor its row
-   * when they come.
+   * The email the user opened by one of Gmail's own ways has a row on the
+   * screen we are on, or is in the inbox, or is known to be from now on: it
+   * is the email being read, as if it had been opened here, on that screen,
+   * else in the whole inbox. Closed before there were any rows, it gives
+   * the cursor its row when they come.
    */
   private takeIn(): void {
     const v = this.view;
     if (v.guest === null && this.from === null) return;
     const inbox = this.rows(INBOX);
     const id = v.guest;
-    if (id !== null && inbox.includes(id)) {
-      Object.assign(v, { key: this.rows().includes(id) ? v.key : INBOX, cursor: id, picked: [], open: id, guest: null, zone: 'list' });
+    const here = id !== null && this.rows().includes(id);
+    if (id !== null && (here || inbox.includes(id))) {
+      Object.assign(v, { key: here ? v.key : INBOX, cursor: id, picked: [], open: id, guest: null, zone: 'list' });
       // (Gmail marks what it shows as read, by itself. The row that says whose mail it is may be from before that.)
       this.mail.byGmail(id, { type: 'read', on: true });
     }
-    if (this.from === null || !inbox.length) return;
+    if (this.from === null || !inbox.length || (v.key === HOME && this.waiting)) return;
     if (v.open === null && this.rows().includes(this.from)) v.cursor = this.from;
     this.from = null;
   }
@@ -124,20 +148,28 @@ export class Core {
 
   /** Another bundle on screen, the cursor on its first row. `zone`: where the keys are from now on (where they were, when left out). */
   show(key: ViewKey, zone: Zone = this.view.zone): void {
-    this.change(() => Object.assign(this.view, { key, cursor: null, picked: [], open: null, guest: null, zone }));
+    this.change(() => this.come(key, zone));
+  }
+
+  private come(key: ViewKey, zone: Zone = this.view.zone): void {
+    this.home.anew();
+    Object.assign(this.view, { key, cursor: null, picked: [], open: null, guest: null, zone });
   }
 
   /**
    * The panel's entry `by` places down from the one on screen comes on
-   * screen (up when negative), the first or the last one at the ends. From
-   * a screen the panel does not list, the count starts at its first entry.
+   * screen (up when negative), the first or the last one at the ends. With
+   * the whole inbox on screen no entry is marked, and the first step lands
+   * on the first one. From any other screen the panel does not list, the
+   * count starts at its first entry.
    */
   step(by: number): void {
     this.change(() => {
       const list = this.bundles();
-      const i = list.findIndex((b) => b.key === this.view.key);
-      const to = list[Math.max(0, Math.min(list.length - 1, Math.max(i, 0) + by))]!;
-      if (to.key !== this.view.key) Object.assign(this.view, { key: to.key, cursor: null, picked: [], open: null, guest: null });
+      const { key } = this.view;
+      const i = list.findIndex((b) => b.key === key);
+      const to = list[Math.max(0, Math.min(list.length - 1, (key === INBOX ? i : Math.max(i, 0)) + by))]!;
+      if (to.key !== key) this.come(to.key);
     });
   }
 
@@ -251,7 +283,8 @@ export class Core {
       if (v.open === null || !c.ids.includes(v.open)) return c;
       // Marked unread, the email being read closes, as it does in Gmail: left up, it would be read again at once.
       if (op.type === 'read' && !op.on) v.open = null;
-      else if (then === 'list' && !this.rows().includes(v.open)) v.open = null;
+      // (On Home an archived row stays: the list is back with the cursor on it, as in the structure in use.)
+      else if (then === 'list' && ((v.key === HOME && op.type === 'archive') || !this.rows().includes(v.open))) v.open = null;
       return c;
     });
   }
@@ -260,9 +293,11 @@ export class Core {
    * The change would take one of these conversations out of the list on
    * screen, by the same rule that makes the list. For whoever has to leave
    * the rows where they are for a while (the label picker while it is open).
+   * (From Home only what is deleted goes.)
    */
   takesOut(ids: readonly ThreadId[], op: Op): boolean {
-    const here = (f: Facts): boolean => inView(this.view.key, f, this.settings());
+    const { key } = this.view;
+    const here = (f: Facts): boolean => (key === HOME ? !f.trash : inView(key, f, this.settings()));
     return ids.some((id) => {
       const f = this.facts(id);
       return !!f && here(f) && !here(applyOp(op, f));
@@ -308,22 +343,43 @@ export class Core {
    * for. When that was the inbox, and it is due (the first time, and after
    * `resort`), the panel's order is set by the counts as they are now, and
    * kept from there: the counts change as the user reads and archives, and
-   * the bundles stay where they are.
+   * the bundles stay where they are. The answer to a search says what is
+   * on Home of the mail that is not in the inbox (onHome.ts).
    */
   loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, asked = false): void {
     this.change(() => {
       this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true));
-      // (A read that was cut short before it saw a single row, with an email up that the tab was opened on, tells no counts.)
-      if (list !== INBOX || !asked || !this.sortDue || (!complete && !rows.length)) return;
+      if (isSearch(list)) return this.home.answered(list, stamp, rows, complete);
+      // (A read that was cut short before it saw a single row, with an email up that the tab was opened on, tells nothing.)
+      if (list !== INBOX || !asked || (!complete && !rows.length)) return;
+      this.home.inboxRead();
+      if (!this.sortDue) return;
       this.sortDue = false;
       this.listed = null;
       this.held = orderOf(bundlesOf(this.rows(INBOX).map((id) => this.facts(id)!), this.settings()));
     });
   }
 
-  /** The panel's order is set by the counts again when the inbox is next read for the asking (the user asked for a refresh). */
+  /**
+   * The user asked for a refresh: the panel's order is set by the counts
+   * again when the inbox is next read for the asking, and Home is worked
+   * out anew, now and as what Gmail says to it comes in.
+   */
   resort(): void {
-    this.sortDue = true;
+    this.change(() => {
+      this.sortDue = true;
+      this.home.renew();
+    });
+  }
+
+  /**
+   * Home shows nothing until it is known what is on it (`on`): the inbox
+   * was read and its search was answered, or whoever has the clock says
+   * that it took long enough (`on` false). A tab starts with it: rows that
+   * come in a second later would push the cards down under the user's eyes.
+   */
+  await(on: boolean): void {
+    if (on !== this.home.waiting) this.change(() => (this.home.waiting = on));
   }
 
   /** That read is still to come. (So it is before the inbox was read for the first time.) */

@@ -96,6 +96,8 @@ export interface PageWorld {
   screen: Screen | null;
   /** How the screen is laid out. */
   prefs: Prefs;
+  /** The user sets something about the bundles or about Home. */
+  set(change: Partial<PanelSettings>): void;
   /** The page is let go of. */
   dispose(): void;
 }
@@ -180,6 +182,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     said,
     screen: null,
     prefs: { ...DEFAULT_PREFS, ...o.prefs },
+    set: (change) => setSettings(() => change),
     dispose: () => {
       engine.stop();
       w.screen?.stop();
@@ -233,6 +236,8 @@ export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'scre
   settings?: Record<string, unknown>;
   /** How long the place the settings are kept in takes to answer a read, ms. */
   keptDelay?: number;
+  /** The scene is about Home, where a tab starts. Left out: the whole inbox is shown at once instead, whose rows most scenes are about. */
+  home?: boolean;
 }
 
 /** The account of a world that names none. */
@@ -280,5 +285,6 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
     },
     kept,
   );
+  if (!o.home) w.app.core.show(INBOX);
   return w;
 }

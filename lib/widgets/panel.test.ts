@@ -5,7 +5,7 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import type { BundleInfo } from '../core/panel';
-import { INBOX, labelView, NO_LABEL } from '../core/types';
+import { HOME, INBOX, labelView, NO_LABEL } from '../core/types';
 import type { MoreState } from './more';
 import { countOf, KEY, Panel, tipOf, type PanelState } from './panel';
 import { TIP } from './railTip';
@@ -17,7 +17,7 @@ function place(): HTMLElement {
   return host as unknown as HTMLElement;
 }
 
-const inbox = (total: number, unread = 0): BundleInfo => ({ key: INBOX, kind: 'inbox', name: 'Inbox', total, unread, color: '', pinned: false, done: false });
+const home = (total: number, unread = 0): BundleInfo => ({ key: HOME, kind: 'home', name: 'Home', total, unread, color: '', pinned: true, done: false });
 const label = (path: string, total: number, more: Partial<BundleInfo> = {}): BundleInfo => {
   const cut = path.lastIndexOf('/');
   return { key: labelView(path), kind: 'label', label: path, name: path.slice(cut + 1), ...(cut < 0 ? {} : { parent: path.slice(0, cut) }), total, unread: 0, color: '', pinned: false, done: total === 0, ...more };
@@ -25,7 +25,7 @@ const label = (path: string, total: number, more: Partial<BundleInfo> = {}): Bun
 const none = (total: number, unread = 0): BundleInfo => ({ key: NO_LABEL, kind: 'nolabel', name: 'No label', total, unread, color: '', pinned: false, done: total === 0 });
 
 const SHUT: MoreState = { open: null, lit: null, on: null, rows: [] };
-const state = (bundles: BundleInfo[], more: Partial<PanelState> = {}): PanelState => ({ bundles, on: INBOX, focused: false, rail: false, dark: false, more: SHUT, known: true, read: true, ...more });
+const state = (bundles: BundleInfo[], more: Partial<PanelState> = {}): PanelState => ({ bundles, inbox: { total: 9, unread: 3 }, on: HOME, focused: false, rail: false, dark: false, more: SHUT, known: true, read: true, ...more });
 
 /** A panel, the bundles that were clicked, and everything else that was asked of it. */
 function made(s: PanelState): { host: HTMLElement; panel: Panel; picked: string[]; asked: string[] } {
@@ -44,20 +44,20 @@ const listed = (host: HTMLElement): string =>
   [...root(host).querySelectorAll('.list > :not(.words)')].map((el) => (el.className === 'sep' ? '-' : `${el.querySelector('.name')?.textContent}:${el.querySelector('.c')?.textContent}`)).join(' ');
 const row = (host: HTMLElement, key: string): HTMLElement => rows(host).find((r) => r.getAttribute(KEY) === key)!;
 
-const ALL = [inbox(9, 3), label('Work', 4, { pinned: true, unread: 2, color: 'rgb(66, 133, 244)' }), label('Projects/Alpha', 3, { unread: 1 }), label('News', 2), none(1)];
+const ALL = [home(9, 3), label('Work', 4, { pinned: true, unread: 2, color: 'rgb(66, 133, 244)' }), label('Projects/Alpha', 3, { unread: 1 }), label('News', 2), none(1)];
 
 describe('the panel of bundles', () => {
-  it('lists the whole inbox first, then the pinned bundles, then the others, with a line between each of the three', () => {
+  it('lists Home first, then the pinned bundles, then the others, with a line between each of the three', () => {
     const { host } = made(state(ALL));
-    expect(listed(host)).toBe('Inbox:9 - Work:4 - Alpha:3 News:2 No label:1');
+    expect(listed(host)).toBe('Home:9 - Work:4 - Alpha:3 News:2 No label:1');
     expect(root(host).querySelector('.title')!.textContent).toBe('Inbox');
     expect(aside(host).getAttribute('aria-label')).toBe('Bundles');
   });
 
-  it('has no line where nothing is pinned, and one after the pinned ones only when something follows them', () => {
-    expect(listed(made(state([inbox(5), label('News', 2), none(1)])).host)).toBe('Inbox:5 News:2 No label:1');
-    expect(listed(made(state([inbox(5), label('Work', 4, { pinned: true })])).host)).toBe('Inbox:5 - Work:4');
-    expect(listed(made(state([inbox(5), label('Work', 4, { pinned: true }), label('Pay', 1, { pinned: true }), none(1)])).host)).toBe('Inbox:5 - Work:4 Pay:1 - No label:1');
+  it('has a line below Home whether or not anything is pinned, and one after the pinned ones only when something follows them', () => {
+    expect(listed(made(state([home(5), label('News', 2), none(1)])).host)).toBe('Home:5 - News:2 No label:1');
+    expect(listed(made(state([home(5), label('Work', 4, { pinned: true })])).host)).toBe('Home:5 - Work:4');
+    expect(listed(made(state([home(5), label('Work', 4, { pinned: true }), label('Pay', 1, { pinned: true }), none(1)])).host)).toBe('Home:5 - Work:4 Pay:1 - No label:1');
     // The lines are separators, the rows options of one list.
     const { host } = made(state(ALL));
     expect([...root(host).querySelectorAll('.sep')].map((el) => el.getAttribute('role'))).toEqual(['separator', 'separator']);
@@ -65,14 +65,14 @@ describe('the panel of bundles', () => {
     expect(rows(host).every((r) => r.getAttribute('role') === 'option')).toBe(true);
   });
 
-  it('says of each bundle how much is in it: nothing for an empty inbox, a tick for a bundle with nothing left', () => {
-    expect(countOf(inbox(0))).toBe('');
-    expect(countOf(inbox(7))).toBe('7');
+  it('says of each bundle how much is in it: nothing for Home with nothing on it, a tick for a bundle with nothing left', () => {
+    expect(countOf(home(0))).toBe('');
+    expect(countOf(home(7))).toBe('7');
     expect(countOf(label('Work', 0, { pinned: true }))).toBe('✓');
     expect(countOf(label('Work', 3, { done: true }))).toBe('✓');
     expect(countOf(none(2))).toBe('2');
-    const { host } = made(state([inbox(0), label('Work', 0, { pinned: true })]));
-    expect(listed(host)).toBe('Inbox: - Work:✓');
+    const { host } = made(state([home(0), label('Work', 0, { pinned: true })]));
+    expect(listed(host)).toBe('Home: - Work:✓');
     expect(row(host, labelView('Work')).className).toBe('bun label done');
   });
 
@@ -91,16 +91,16 @@ describe('the panel of bundles', () => {
   });
 
   it('shows a dot for new mail on the rows that have some, and not on a bundle with nothing left', () => {
-    const { host } = made(state([inbox(4, 2), label('Work', 2, { unread: 2 }), label('Old', 2, { unread: 1, done: true }), label('News', 2)]));
+    const { host } = made(state([home(4, 2), label('Work', 2, { unread: 2 }), label('Old', 2, { unread: 1, done: true }), label('News', 2)]));
     const dots = rows(host).map((r) => r.querySelector('.new')?.getAttribute('aria-label') ?? '');
     expect(dots).toEqual(['2 unread', '2 unread', '', '']);
   });
 
-  it("gives each label's square its colour, the house to the inbox, and the panel's own grey to a label with no colour set", () => {
-    const { host } = made(state([inbox(4), label('Work', 2, { color: 'rgb(66, 133, 244)' }), label('Plain', 1, { color: 'rgb(231, 231, 231)' }), label('None', 1), none(1)]));
+  it("gives each label's square its colour, the house to Home, and the panel's own grey to a label with no colour set", () => {
+    const { host } = made(state([home(4), label('Work', 2, { color: 'rgb(66, 133, 244)' }), label('Plain', 1, { color: 'rgb(231, 231, 231)' }), label('None', 1), none(1)]));
     const sq = (key: string) => row(host, key).querySelector<HTMLElement>('.sq');
-    expect(row(host, INBOX).querySelector('svg.home-ic')).not.toBeNull();
-    expect(sq(INBOX)).toBeNull();
+    expect(row(host, HOME).querySelector('svg.home-ic')).not.toBeNull();
+    expect(sq(HOME)).toBeNull();
     expect(sq(labelView('Work'))!.style.getPropertyValue('--sw')).toBe('rgb(66, 133, 244)');
     expect(sq(labelView('Plain'))!.style.getPropertyValue('--sw')).toBe('');
     expect(sq(labelView('None'))!.style.getPropertyValue('--sw')).toBe('');
@@ -120,10 +120,8 @@ describe('the panel of bundles', () => {
     const { host, panel } = made(state(ALL));
     const sum = () => root(host).querySelector('.sum')!.textContent;
     expect(sum()).toBe('3 unread in 9');
-    panel.render(state([inbox(9, 0)]));
-    expect(sum()).toBe('9 in inbox');
-    panel.render(state([]));
-    expect(sum()).toBe('');
+    panel.render(state(ALL, { inbox: { total: 12, unread: 0 } }));
+    expect(sum()).toBe('12 in inbox');
   });
 
   it('says which bundle was clicked, wherever in its row, and nothing for a click between the rows', () => {
@@ -131,10 +129,10 @@ describe('the panel of bundles', () => {
     const win = host.ownerDocument.defaultView!;
     const click = (el: Element) => el.dispatchEvent(new win.MouseEvent('click', { bubbles: true }) as unknown as Event);
     click(row(host, labelView('Projects/Alpha')).querySelector('.name')!);
-    click(row(host, INBOX));
+    click(row(host, HOME));
     click(root(host).querySelector('.sep')!);
     click(root(host).querySelector('.list')!);
-    expect(picked).toEqual([labelView('Projects/Alpha'), INBOX]);
+    expect(picked).toEqual([labelView('Projects/Alpha'), HOME]);
   });
 
   it('folded to its rail is a mark per bundle: the house, a short line, and the colour only of the one on screen', () => {
@@ -155,7 +153,7 @@ describe('the panel of bundles', () => {
     expect(mark(labelView('News')).style.getPropertyValue('--sw')).toBe('');
     // Unfolded again: the rows are the wide ones.
     panel.render(state(ALL, { on: labelView('News') }));
-    expect(listed(host)).toBe('Inbox:9 - Work:4 - Alpha:3 News:2 No label:1');
+    expect(listed(host)).toBe('Home:9 - Work:4 - Alpha:3 News:2 No label:1');
     expect(row(host, labelView('News')).hasAttribute('aria-label')).toBe(false);
   });
 
@@ -165,8 +163,8 @@ describe('the panel of bundles', () => {
     before[2]!.setAttribute('data-mine', '1');
     const name = before[2]!.querySelector('.name');
     // One bundle's count moves, another leaves, a new one comes in between.
-    panel.render(state([inbox(8, 3), ALL[1]!, label('Fresh', 1), ALL[2]!, none(1)]));
-    expect(listed(host)).toBe('Inbox:8 - Work:4 - Fresh:1 Alpha:3 No label:1');
+    panel.render(state([home(8, 3), ALL[1]!, label('Fresh', 1), ALL[2]!, none(1)]));
+    expect(listed(host)).toBe('Home:8 - Work:4 - Fresh:1 Alpha:3 No label:1');
     const after = rows(host);
     expect(after[0]).toBe(before[0]);
     expect(after[1]).toBe(before[1]);
@@ -175,7 +173,7 @@ describe('the panel of bundles', () => {
     expect(root(host).querySelector(`[${KEY}="${labelView('News')}"]`)).toBeNull();
     // The one that left and comes back is drawn anew.
     panel.render(state(ALL));
-    expect(listed(host)).toBe('Inbox:9 - Work:4 - Alpha:3 News:2 No label:1');
+    expect(listed(host)).toBe('Home:9 - Work:4 - Alpha:3 News:2 No label:1');
   });
 
   it('takes its dark colours when Gmail is in a dark theme', () => {
@@ -226,27 +224,28 @@ describe('the panel of bundles', () => {
   });
 
   it('says under the bundles when nothing is left in any of them, and when the inbox was not read yet', () => {
-    const { host, panel, picked } = made(state([inbox(0)], { read: false }));
+    const empty = { total: 0, unread: 0 };
+    const { host, panel, picked } = made(state([home(0)], { read: false, inbox: empty }));
     const words = () => root(host).querySelector<HTMLElement>('.list > .words');
     expect(words()!.textContent).toBe('Open your inbox once so bundles can be built from it.Go to Inbox');
     words()!.querySelector('button')!.click();
     expect(picked).toEqual([INBOX]);
     // Some of it is known by now: there is nothing to say yet.
-    panel.render(state([inbox(3)], { read: false }));
+    panel.render(state([home(0)], { read: false }));
     expect(words()).toBeNull();
-    // The whole of it is: nothing in any bundle. (Mail that is in none does not count, as in the structure in use.)
-    panel.render(state([inbox(0), label('Work', 0, { pinned: true })]));
+    // The whole of it is: nothing in any bundle. (What is on Home does not count, nor mail that is in none, as in the structure in use.)
+    panel.render(state([home(0), label('Work', 0, { pinned: true })], { inbox: empty }));
     const zero = words()!;
     expect(zero.textContent).toBe('✓Inbox zeroEvery bundle is clear.');
-    panel.render(state([inbox(3), label('Work', 0, { pinned: true })]));
+    panel.render(state([home(3), label('Work', 0, { pinned: true })]));
     // (The same element: it would come up with its motion again.)
     expect(words()).toBe(zero);
     // Not on the rail, and not once there is something again.
-    panel.render(state([inbox(0)], { rail: true }));
+    panel.render(state([home(0)], { rail: true }));
     expect(words()).toBeNull();
-    panel.render(state([inbox(0)]));
+    panel.render(state([home(0)]));
     expect(words()!.textContent).toBe('✓Inbox zeroEvery bundle is clear.');
-    panel.render(state([inbox(2), label('News', 2)]));
+    panel.render(state([home(2), label('News', 2)]));
     expect(words()).toBeNull();
   });
 
@@ -264,25 +263,25 @@ describe('the panel of bundles', () => {
   });
 
   it("shows a bundle's name and how much is in it beside its mark on the rail, for as long as the mouse is on it", () => {
-    const { host, panel } = made(state([inbox(9), label('Projects/Alpha', 3, { unread: 1 }), label('News', 0, { pinned: true })], { rail: true }));
+    const { host, panel } = made(state([home(9), label('Projects/Alpha', 3, { unread: 1 }), label('News', 0, { pinned: true })], { rail: true }));
     const doc = host.ownerDocument;
     const tip = () => doc.querySelector<HTMLElement>(`[${TIP}]`);
     const mouse = (type: string, key: string) => row(host, key).dispatchEvent(new (doc.defaultView as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent(type));
     row(host, labelView('Projects/Alpha')).getBoundingClientRect = () => ({ right: 64, top: 100, height: 34 }) as DOMRect;
     // (The browser's own tooltip would say it a second time.)
-    expect([tip(), row(host, INBOX).hasAttribute('title')]).toEqual([null, false]);
+    expect([tip(), row(host, HOME).hasAttribute('title')]).toEqual([null, false]);
     mouse('pointerenter', labelView('Projects/Alpha'));
     expect([tip()!.textContent, tip()!.style.left, tip()!.style.top]).toEqual(['Projects/Alpha · 3', '56px', '117px']);
     // In the page, out of the way of the mouse.
     expect([tip()!.parentElement, tip()!.style.pointerEvents]).toEqual([doc.body, 'none']);
     mouse('pointerleave', labelView('Projects/Alpha'));
     expect(tip()).toBeNull();
-    for (const [key, says] of [[INBOX, 'Inbox · 9'], [labelView('News'), 'News · 0']] as const) {
+    for (const [key, says] of [[HOME, 'Home · 9'], [labelView('News'), 'News · 0']] as const) {
       mouse('pointerenter', key);
       expect(tip()!.textContent).toBe(says);
     }
     // One that comes when the mouse has gone on to the next already leaves that one alone.
-    mouse('pointerleave', INBOX);
+    mouse('pointerleave', HOME);
     expect(tip()!.textContent).toBe('News · 0');
     row(host, labelView('News')).click();
     expect(tip()).toBeNull();
@@ -301,9 +300,9 @@ describe('the panel of bundles', () => {
     expect([tip(), row(host, labelView('Work')).title]).toEqual([null, 'Work: 4, 2 unread']);
     panel.render(state(ALL, { rail: true }));
     expect(row(host, labelView('Work')).hasAttribute('title')).toBe(false);
-    panel.render(state([inbox(0)], { rail: true }));
-    mouse('pointerenter', INBOX);
-    expect(tip()!.textContent).toBe('Inbox');
+    panel.render(state([home(0)], { rail: true }));
+    mouse('pointerenter', HOME);
+    expect(tip()!.textContent).toBe('Home');
     panel.stop();
     expect(tip()).toBeNull();
   });

@@ -23,7 +23,7 @@
  *   just shows, and ends a motion that is under way.
  */
 import type { Core } from '../core/core';
-import { labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
+import { HOME, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
 import { hideChip } from '../engine/look';
 import { maySlide, Slides, type Moving } from '../engine/slides';
@@ -189,7 +189,7 @@ export class List {
     }
     hideChip(body.ownerDocument, labelOf(v.key));
     const ticked = new Set(v.picked);
-    const inbox = v.key === 'home';
+    const inbox = v.key === HOME;
     const rows: HTMLElement[] = [];
     for (const id of ids) {
       const f = this.core.facts(id)!;

@@ -57,15 +57,24 @@ describe('a kept value', () => {
   it('is the settings it holds, and the defaults for whatever it lacks or holds in another shape', () => {
     expect(asSettings(null)).toEqual(DEFAULT_PANEL);
     expect(asSettings('nonsense')).toEqual(DEFAULT_PANEL);
-    expect(asSettings({ pinned: ['A', 'B/c'], hidden: ['X'], nested: 'parent', countMode: 'unread', showNoLabel: false, hideDone: false, home: [{ id: 'starred' }] })).toEqual({
+    expect(asSettings({ pinned: ['A', 'B/c'], hidden: ['X'], nested: 'parent', countMode: 'unread', showNoLabel: false, hideDone: false, home: [{ id: 'todo', name: 'To do', query: 'label:todo', more: 1 }], homeLayout: 'list' })).toEqual({
       pinned: ['A', 'B/c'],
       hidden: ['X'],
       nested: 'parent',
       countMode: 'unread',
       showNoLabel: false,
       hideDone: false,
+      home: [{ id: 'todo', name: 'To do', query: 'label:todo' }],
+      homeLayout: 'list',
     });
     expect(asSettings({ pinned: ['A', 3], hidden: 'X', nested: 'tree', countMode: 1, showNoLabel: 'no' })).toEqual(DEFAULT_PANEL);
+  });
+
+  it("holds Home's sections: none is a choice too, and anything that is no list of them is the default", () => {
+    const home = (v: unknown) => asSettings({ home: v }).home;
+    expect(home([])).toEqual([]);
+    for (const odd of [null, 'is:starred', {}, [{ id: 'starred' }], [{ id: 'a', name: 'A', query: 'is:starred' }, 'is:unread'], [{ id: 'a', name: 'A', query: 3 }]]) expect(home(odd), JSON.stringify(odd)).toEqual(DEFAULT_PANEL.home);
+    expect(['sections', 'list', 'cards', undefined].map((homeLayout) => asSettings({ homeLayout }).homeLayout)).toEqual(['sections', 'list', 'sections', 'sections']);
   });
 
   it('is the layout it holds, with a width the panel can have', () => {
@@ -134,7 +143,7 @@ describe("the user's settings", () => {
     expect(told).toBe(2);
     // Written again as it is (something else in it changed, which is not ours): no word.
     s.set(PREFS_KEY, { collapsed: true, autoAdvance: false });
-    s.set(settingsKey('me@example.com'), { pinned: ['Work', 'News'], hidden: ['Ads'], home: [] });
+    s.set(settingsKey('me@example.com'), { pinned: ['Work', 'News'], hidden: ['Ads'], include: {} });
     expect(told).toBe(2);
   });
 

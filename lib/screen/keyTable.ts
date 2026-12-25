@@ -90,7 +90,7 @@
  *   key is Gmail's, for our list has no row that it could be about.
  */
 import type { Core } from '../core/core';
-import type { Op } from '../core/types';
+import { HOME, type Op } from '../core/types';
 import { targetsOf } from '../core/view';
 
 /** What the keys go by. */
@@ -237,9 +237,10 @@ function toPanel(h: Hands): void {
   h.core.zone('panel');
 }
 
-/** The arrows down and up in our list. In a bundle with nothing in it they go on in the panel, from that bundle. */
+/** The arrows down and up in our list. In a bundle with nothing in it they go on in the panel, from that bundle. (Not from Home while its rows are still to come.) */
 function arrow(h: Hands, by: 1 | -1): void {
   if (h.core.view.open !== null || h.core.rows().length) return h.core.move(by);
+  if (h.core.view.key === HOME && h.core.waiting) return;
   toPanel(h);
   h.core.step(by);
 }

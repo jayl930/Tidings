@@ -422,7 +422,7 @@ describe("Gmail's categories", () => {
     p.pick('Updates');
     expect([told(), listed(p)]).toEqual([['+Forums t3', '+Updates t3'], 'Social A B Projects/Atlas Promotions Updates+ Forums']);
     // It is no label of the conversation's: nothing on our screen changes for it.
-    expect([core.facts('t3')!.labels, core.bundles().map((b) => b.name)]).toEqual([[], ['Inbox', 'A', 'Atlas', 'B', 'No label']]);
+    expect([core.facts('t3')!.labels, core.bundles().map((b) => b.name)]).toEqual([[], ['Home', 'A', 'Atlas', 'B', 'No label']]);
   });
 
   it('one that Gmail did not take is as it was, and says so', () => {

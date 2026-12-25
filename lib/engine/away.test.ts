@@ -278,7 +278,7 @@ describe('Gmail sent behind our list', () => {
     s.gmail.tab.go('inbox/' + longId(t(2)), true, false);
     s.until(() => s.engine.showing() !== null, () => expect(s.engine.atHome()).toBe(true));
     s.sched.drain();
-    expect(s.said).toEqual([`opened ${t(2)}`]);
+    expect(s.said).toEqual([`entered ${t(2)}`]);
   });
 
   it("the browser's Back brings it to the inbox: it is over, and nothing was opened or left", () => {

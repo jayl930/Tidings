@@ -334,6 +334,20 @@ export const header = (page) =>
     };
   });
 
+/**
+ * The whole inbox in our list, by a click on "Inbox" in Gmail's own menu: it has no entry in our panel, and a
+ * tab starts on Home. For whatever is about the rows of the inbox. (The mouse goes out of the way again.)
+ */
+export async function toInbox(page) {
+  await until(page, () => /^list/.test(document.documentElement.getAttribute('data-tidings-stage') ?? ''), null, 30_000);
+  const at = await page.locator('div.aeN a[href$="#inbox"]').boundingBox();
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.move(0, 0);
+  // (Nor does the link keep the focus the click gave it.)
+  await page.evaluate(() => document.activeElement?.blur());
+  await until(page, () => document.querySelector('#tidings-list > .tidings-head')?.shadowRoot?.querySelector('h1')?.textContent === 'Inbox');
+}
+
 /** A click on the bundle `key` in the panel, with the mouse, in the middle of its row. */
 export async function clickBundle(page, key) {
   const at = await page.evaluate((k) => {

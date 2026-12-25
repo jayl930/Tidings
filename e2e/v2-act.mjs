@@ -27,7 +27,7 @@
 //   not its own keys are on, and the inbox is not read for it (how long it took from the s is printed);
 // - the row under the mouse shows its buttons, also the one that comes up under it: a second click in the same place
 //   archives the next conversation. None of them, nor the star, opens an email, and Snooze is not shown.
-import { boxes, check, clock, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, listen, mail, report, sight, stageIs, stages, switchTab, times, told, until } from './lib/v2.mjs';
+import { boxes, check, clock, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, listen, mail, report, sight, stageIs, stages, switchTab, times, toInbox, told, until } from './lib/v2.mjs';
 import { record } from './lib/frames.mjs';
 
 const ext = process.argv[2];
@@ -44,7 +44,7 @@ async function open(setup, css) {
   await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, css));
   await page.goto(GMAIL + '#inbox');
-  await stageIs(page, 'list');
+  await toInbox(page);
   await page.evaluate(() => {
     // The keys Gmail gets to hear, and every way the panel of bundles stood.
     window.__heard = [];

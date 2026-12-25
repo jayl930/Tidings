@@ -72,6 +72,8 @@ export const SEARCH = 'search:';
 export const searchOf = (query: string): ListKey => SEARCH + query;
 
 export const INBOX: ListKey = 'inbox';
+/** The screen a tab starts on: mail that needs doing, in the sections the user set (home.ts). No list of Gmail's. */
+export const HOME: ViewKey = 'home';
 export const NO_LABEL: ViewKey = 'nolabel';
 export const labelView = (label: string): ViewKey => 'label:' + label;
 /** The label a screen is the bundle of. None for a screen that is not one label's. */

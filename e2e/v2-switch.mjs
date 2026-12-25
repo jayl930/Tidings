@@ -8,7 +8,7 @@
 // - switched on for the browser, a new tab runs the new structure, and a tab switched off stays as it was;
 // - a tab switched to neither runs nothing of ours at all: Gmail as it is, to measure against.
 import fs from 'node:fs';
-import { check, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, until, V2_KEY } from './lib/v2.mjs';
+import { header, check, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, toInbox, until, V2_KEY } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const inUse = fs.readFileSync(process.argv[3], 'utf8');
@@ -47,6 +47,8 @@ await stageIs(page, 'list');
 check('the stage went from the first moment to our list, with nothing in between', (await stages(page)).filter((s) => s !== null), ['boot', 'list']);
 check('the tab runs the new structure alone', await marks(page), { panel: false, firstLoad: false, stage: 'list', list: true });
 check('nothing marks the page as the structure in use does', await page.evaluate(() => document.documentElement.hasAttribute('data-gb-ready')), false);
+check('it starts on Home', (await header(page)).name, 'Home');
+await toInbox(page);
 const s = await sight(page);
 check('our list has the inbox, newest first', s.rows, [5, 4, 3, 2, 1].map(idOf));
 check('the cursor is on the first row', s.cursor, [idOf(5)]);

@@ -25,6 +25,7 @@ const short = (ev: PortEvent): string => {
   if (ev.type === 'rows') return `${ev.asked ? 'answer' : 'rows'}${ev.complete ? ' whole' : ''}: ${nums(ev.rows)}`;
   if (ev.type === 'page' || ev.type === 'news') return `${ev.type}: ${nums(ev.rows)}`;
   if (ev.type === 'opened') return `${ev.asked ? 'answer ' : ''}opened ${ev.id === null ? 'none' : nums([{ id: ev.id }])}`;
+  if (ev.type === 'entered') return `entered ${nums([ev])}`;
   return ev.type;
 };
 
@@ -642,7 +643,7 @@ describe('an email that is not in the inbox', () => {
     s.more();
     s.gmail.wanted = t(20);
     s.gmail.browserForward();
-    s.hears('opened 20');
+    s.hears('entered 20');
     expect([s.engine.showing(), s.engine.atHome()]).toEqual([t(20), true]);
     s.end();
   });
@@ -687,7 +688,7 @@ describe('an email that is not in the inbox', () => {
     const s = scene(inbox());
     s.readAll();
     s.gmail.visit(inInbox(t(3)));
-    s.hears('opened 3');
+    s.hears('entered 3');
     s.open(20);
     s.hears('answer opened 20');
     // Over Gmail's step: that one is none of ours, and the email is known by its address.

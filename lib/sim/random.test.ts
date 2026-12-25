@@ -6,7 +6,7 @@
  * TIDINGS_FROM=501 the next 500.
  */
 import { describe, expect, it } from 'vitest';
-import { ALL_HABITS, NO_HABITS, type Habits } from './fakeGmail';
+import { ALL_HABITS, NO_HABITS, type FakeGmail, type Habits } from './fakeGmail';
 import { run, type Profile } from './randomRun';
 import { rng } from './sched';
 import { mail, world } from './world';
@@ -26,6 +26,7 @@ const share = (seed: number): number => [0, 0, 0.2, 0.5, 1][Math.floor(rng(seed 
 const model = (habits: Habits): Profile => ({
   acts: true,
   backMs: 0,
+  finds: (w, list) => (w.gmail as FakeGmail).finds(list),
   make: (mails, o) => world(mails, { seed: o.seed, page: o.page, habits: { ...habits, cutRead: habits.cutRead * share(o.seed) }, grouping: o.grouping, before: o.before }),
 });
 const CALM = model(NO_HABITS);

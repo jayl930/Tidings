@@ -6,7 +6,8 @@
  * the panel's count and the list it opens always agree.
  */
 import type { Grouping } from './bundles';
-import { INBOX, labelView, NO_LABEL, type Facts, type ViewKey } from './types';
+import { DEFAULT_HOME, type HomeSection } from './home';
+import { HOME, INBOX, labelView, NO_LABEL, type Facts, type ViewKey } from './types';
 
 /** The settings that decide what the panel lists. */
 export interface PanelSettings extends Grouping {
@@ -17,15 +18,19 @@ export interface PanelSettings extends Grouping {
   showNoLabel: boolean;
   /** Bundles with nothing left are not listed (pinned ones always are). */
   hideDone: boolean;
+  /** What is on Home (home.ts). */
+  home: readonly HomeSection[];
+  /** Home as a card for each of its sections, or as one list. */
+  homeLayout: 'sections' | 'list';
 }
 
-export const DEFAULT_PANEL: PanelSettings = { hidden: [], nested: 'leaf', pinned: [], countMode: 'all', showNoLabel: true, hideDone: true };
+export const DEFAULT_PANEL: PanelSettings = { hidden: [], nested: 'leaf', pinned: [], countMode: 'all', showNoLabel: true, hideDone: true, home: DEFAULT_HOME, homeLayout: 'sections' };
 
 export interface BundleInfo {
   /** The key of its screen. */
   key: ViewKey;
-  /** 'inbox': not a bundle, the whole inbox, which the panel lists first. */
-  kind: 'inbox' | 'label' | 'nolabel';
+  /** 'home': not a bundle, the panel's first entry. 'inbox': the whole inbox, a screen the panel does not list. */
+  kind: 'home' | 'inbox' | 'label' | 'nolabel';
   /** The full label path, for a label's bundle. */
   label?: string;
   /** What the panel calls it: the last part of the path. */
@@ -150,9 +155,18 @@ export function keepOrder(held: readonly ViewKey[] | null, live: readonly Bundle
 }
 
 /**
- * The whole inbox, as the panel's first entry: every conversation in it,
- * whatever its labels. It is never "done": with nothing in it, it shows no
- * count.
+ * Home, the panel's first entry. `rows`: what belongs on it at this moment.
+ * It is never "done": with nothing on it, it shows no count. It stands as
+ * the pinned bundles do, so there is a line below it whether or not any
+ * bundle is pinned.
+ */
+export function homeEntry(rows: readonly Facts[]): BundleInfo {
+  return { key: HOME, kind: 'home', name: 'Home', total: rows.length, unread: rows.filter((r) => r.unread).length, color: '', pinned: true, done: false };
+}
+
+/**
+ * The whole inbox: every conversation in it, whatever its labels. The panel
+ * does not list it, and it is never "done".
  */
 export function inboxEntry(rows: readonly Facts[]): BundleInfo {
   return { key: INBOX, kind: 'inbox', name: 'Inbox', total: rows.length, unread: rows.filter((r) => r.unread).length, color: '', pinned: false, done: false };
@@ -161,9 +175,9 @@ export function inboxEntry(rows: readonly Facts[]): BundleInfo {
 /**
  * Where the screen goes when the bundle `key` has nothing left: to the
  * first bundle below it that has something left, else to the nearest such
- * one above it, else to the whole inbox. `order`: the panel's keys as they
- * stood while the bundle was still among them; `live`: the bundles as they
- * are now. (The rule the structure in use has: at the bottom of the panel
+ * one above it, else to the whole inbox. Never to Home. `order`: the
+ * panel's keys as they stood while the bundle was still among them;
+ * `live`: the bundles as they are now. (The rule the structure in use has: at the bottom of the panel
  * the screen went to the top, and the bundle just above was wanted,
  * decided 2026-12-17.)
  */
@@ -173,7 +187,7 @@ export function nextOf(order: readonly ViewKey[], key: ViewKey, live: readonly B
   const now = new Map(live.map((b) => [b.key, b]));
   for (const k of onward) {
     const b = now.get(k);
-    if (b && b.kind !== 'inbox' && !b.done && b.total > 0) return k;
+    if (b && b.kind !== 'home' && !b.done && b.total > 0) return k;
   }
   return INBOX;
 }

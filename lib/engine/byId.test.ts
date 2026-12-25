@@ -311,7 +311,7 @@ describe('a change to one conversation by its id', () => {
         const s = scene({ seed, page: 3 });
         s.act(7, op, 4);
         s.pass(HEARD_MS + 4000);
-        expect(s.calm().filter((x) => x !== 'stale'), at).toEqual(['peeked 4', 'rows of 4', 'told 7', 'acked 7 with Undo']);
+        expect(s.calm().filter((x) => !/^(stale|slow)/.test(x)), at).toEqual(['peeked 4', 'rows of 4', 'told 7', 'acked 7 with Undo']);
         expect(s.gmail.box.get(t(4)), at).toMatchObject(become);
         expect(s.gmail.did.map((d) => [d.cmd, d.op]), at).toEqual([[7, op]]);
         expect(s.isHome(), at).toBe(true);
@@ -343,7 +343,7 @@ describe('a change to one conversation by its id', () => {
     s.act(7, BACK, 2);
     expect(s.hears('silent 7')).toBeGreaterThan(HEARD_MS);
     s.pass(1000);
-    expect([s.isHome(), s.more().slice(-2)]).toEqual([true, ['told 7', 'silent 7']]);
+    expect([s.isHome(), s.more().slice(-3)]).toEqual([true, ['told 7', 'slow', 'silent 7']]);
     // Something else waits for Gmail: that is not kept waiting for an answer that takes 0.1s where one comes.
     s.act(8, BACK, 2);
     s.hears('told 8');

@@ -2226,7 +2226,8 @@ describe('a star', () => {
     const mails = box(8).map((f) => (f.id === t(6) ? { ...f, ...ON } : f));
     const b = ready(mails, { page: 4 });
     // One has a star already (a further click would take it off, or bring the next kind); one is on another page.
-    for (const [cmd, op, ns] of [[7, STAR, [6]], [8, STAR, [7, 6]], [9, STAR, [2]], [10, STAR, [7, 2]], [11, UNSTAR, [7]], [12, UNSTAR, [6, 7]], [13, UNSTAR, [6, 2]]] as const) {
+    // (By itself that one is found by its id: byId.test.ts.)
+    for (const [cmd, op, ns] of [[7, STAR, [6]], [8, STAR, [7, 6]], [10, STAR, [7, 2]], [11, UNSTAR, [7]], [12, UNSTAR, [6, 7]], [13, UNSTAR, [6, 2]]] as const) {
       b.ask(cmd, op, ...ns);
       b.sched.advance(10);
       expect(b.more(), `${op.on} ${ns.join(' ')}`).toEqual([`refused ${cmd}`]);

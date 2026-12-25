@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { mail } from '../sim/world';
 import { Core } from './core';
+import { DEFAULT_PANEL } from './panel';
 import type { Port } from './port';
 import { Runner } from './runner';
 import { INBOX, labelView, type Facts } from './types';
@@ -23,7 +24,7 @@ function up(rows: readonly Facts[] = []) {
     open: (id) => void asked.push(`open ${id}`),
     close: () => void asked.push('close'),
   };
-  const core = new Core(() => ({ hidden: [], pinned: [], nested: 'leaf' }) as never);
+  const core = new Core(() => DEFAULT_PANEL);
   const runner = new Runner(core, port);
   const read = (complete = true, facts: readonly Facts[] = rows) => runner.handle({ type: 'rows', list: INBOX, stamp: core.mail.tick(), rows: [...facts], complete, asked: true });
   if (rows.length) {

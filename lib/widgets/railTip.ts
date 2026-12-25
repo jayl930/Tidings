@@ -23,7 +23,7 @@ const LOOK = [
 /** What it says: the whole name, and how much is in the bundle. */
 export function tipText(b: BundleInfo): string {
   const name = b.parent ? `${b.parent}/${b.name}` : b.name;
-  return b.kind === 'inbox' && !b.total ? name : `${name} · ${b.total}`;
+  return b.kind === 'home' && !b.total ? name : `${name} · ${b.total}`;
 }
 
 export class RailTip {

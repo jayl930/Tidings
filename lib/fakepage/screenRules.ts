@@ -41,7 +41,7 @@
  *   never shows when nothing was given up, stands right after Gmail's own
  *   and is never read as Gmail's (noticeRules).
  */
-import { INBOX, type Facts, type ThreadId } from '../core/types';
+import { HOME, INBOX, type Facts, type ThreadId } from '../core/types';
 import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { notice, OUR_NOTICE, undoLink } from '../engine/dom';
 import { LOOK_MS } from '../engine/gmailPort';
@@ -177,6 +177,9 @@ function noticeRules(w: PageWorld, fail: (text: string) => never): void {
   }
 }
 
+/** There is something for our list to show: mail in the inbox, or on Home, where that is on screen. */
+const something = ({ core }: PageWorld): boolean => core.rows(INBOX).length > 0 || (core.view.key === HOME && (core.waiting || core.rows().length > 0));
+
 /**
  * What is in sight, at every single moment: looked at each time the clock
  * of the run moves on, also in the middle of whatever is under way.
@@ -210,7 +213,7 @@ export function screenSight(w: PageWorld): void {
   if (v.guest !== null && rest && gmail.opened === v.guest && !/^inbox(\/p\d+)?$/.test(gmail.address) && stage !== 'native') fail(`the user went to ${v.guest}, and it is not in sight`);
   if (stage === 'native') {
     const list = gmail.onShow === 'home' || gmail.onShow === 'aside';
-    if (list && !engine.broken && core.rows(INBOX).length) fail("Gmail's own list of the inbox is in sight");
+    if (list && !engine.broken && something(w)) fail("Gmail's own list of the inbox is in sight");
   }
   // How it is laid out.
   const beside = stage === 'list-split' || stage === 'read-split';
@@ -235,7 +238,7 @@ export function screenSight(w: PageWorld): void {
 }
 
 /** The chips a row of ours should have, first to last, by their titles. */
-const chipsDue = (w: PageWorld, f: Facts): string[] => [...(w.core.view.key === 'home' && f.inbox ? ['Inbox'] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))];
+const chipsDue = (w: PageWorld, f: Facts): string[] => [...(w.core.view.key === HOME && f.inbox ? ['Inbox'] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))];
 const chipsOf = (row: HTMLElement): string[] => [...row.querySelectorAll('.at')].map((c) => c.getAttribute('title') ?? '?');
 
 /** What the panel and the header say, against the core. */
@@ -316,7 +319,7 @@ export function screenAtRest(w: PageWorld): void {
   const fail = (text: string): never => {
     throw new Error(`the screen at rest (${stage}): ${text}`);
   };
-  if (engine.broken || !core.rows(INBOX).length) {
+  if (engine.broken || !something(w)) {
     if (stage !== 'native') fail("Gmail's own column should be in sight");
     return;
   }
@@ -324,6 +327,8 @@ export function screenAtRest(w: PageWorld): void {
   for (const r of ourRows(w)) {
     const id = r.getAttribute(ROW)!;
     const f = gmail.box.get(id);
+    // (Home has mail that is not in the inbox too. How that is only a search tells, and the engine cannot make one yet.)
+    if (core.view.key === HOME && !f?.inbox) continue;
     if (!f) return fail(`${id} is in our list and not in Gmail's mailbox`);
     const subject = r.querySelector('.bog')?.textContent;
     if (subject !== f.subject) fail(`${id} says "${subject}", and Gmail "${f.subject}"`);

@@ -2,8 +2,10 @@
 // in a real browser with the extension loaded and the tab switched to it. Gmail's page is the stand-in of
 // the unit tests in a real tab (e2e/lib/v2.mjs).
 // - the panel stands and looks as the panel of the structure in use does, to the pixel (measured live): its
-//   title, the whole inbox first, a line, the pinned bundles, a line, the others, its footer; each bundle
+//   title, Home first, a line, the pinned bundles, a line, the others, its footer; each bundle
 //   with its colour, its name, a dot when something is unread, and how much is in it;
+// - the tab starts on Home, whose rows are the mail that is starred or important; the whole inbox has no entry:
+//   Gmail's own "Inbox" in its menu leads to it, no bundle is marked then, and the keys begin at the first one;
 // - a click on a bundle puts its mail in our list at once, under a header that names it, the keys with the
 //   list; Gmail stays where it is and hears nothing;
 // - the left arrow takes the keys to the panel: the arrows (and j, k, Home, End) go from bundle to bundle,
@@ -32,24 +34,26 @@
 // - Tab reaches the buttons of the panel, Enter and the space bar press them, and Gmail does not hear of it;
 // - the menu takes the keys while it is open and goes to Gmail's other views; the sheet names the keys that
 //   work here.
-import { ACCOUNT, boxes, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
+import { ACCOUNT, boxes, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, sight, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
 const page = await b.ctx.newPage();
 
 // Fourteen conversations: five under Work, two under Alpha, three under Newsletters, two under Receipts, two
-// with no label; four of them unread. Newsletters has Gmail's plain grey chip.
+// with no label; four of them unread. One has a star, that one and another are important. Newsletters has Gmail's
+// plain grey chip.
 const LABEL = { 14: 'Work', 13: 'Newsletters', 12: 'Work', 10: 'Receipts', 9: 'Alpha', 8: 'Work', 7: 'Newsletters', 6: 'Receipts', 5: 'Work', 3: 'Alpha', 2: 'Newsletters', 1: 'Work' };
 const COLOR = { Work: 'rgb(66, 133, 244)', Alpha: 'rgb(244, 180, 0)', Receipts: 'rgb(15, 157, 88)', Newsletters: 'rgb(221, 221, 221)' };
 const UNREAD = [14, 12, 9, 4];
 const NUMBERS = [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
-const MAILS = NUMBERS.map((n) => mail(n, { unread: UNREAD.includes(n), labels: LABEL[n] ? [LABEL[n]] : [], labelColors: LABEL[n] ? { [LABEL[n]]: COLOR[LABEL[n]] } : {} }));
+const MAILS = NUMBERS.map((n) => mail(n, { unread: UNREAD.includes(n), starred: n === 11, important: n === 4 || n === 11, labels: LABEL[n] ? [LABEL[n]] : [], labelColors: LABEL[n] ? { [LABEL[n]]: COLOR[LABEL[n]] } : {} }));
 const SETTINGS = 'settings:' + ACCOUNT;
 /** The mail of each screen, newest first, and what the panel and the header call it. */
 const idsOf = (label) => NUMBERS.filter((n) => (label === null ? !LABEL[n] : LABEL[n] === label)).map(idOf);
 const SCREENS = {
-  inbox: { name: 'Inbox', rows: NUMBERS.map(idOf) },
+  // (The one with the star first, then the important one: section by section.)
+  home: { name: 'Home', rows: [11, 4].map(idOf) },
   'label:Work': { name: 'Work', rows: idsOf('Work') },
   'label:Alpha': { name: 'Alpha', rows: idsOf('Alpha') },
   'label:Newsletters': { name: 'Newsletters', rows: idsOf('Newsletters') },
@@ -69,6 +73,7 @@ async function open(setup = {}, entries = ORDER) {
   await page.goto(GMAIL + '#inbox');
   await stageIs(page, 'list');
   await entriesAre(entries);
+  await screenIs('home');
   // The keys Gmail gets to hear: what reaches its page.
   await page.evaluate(() => {
     window.__heard = [];
@@ -102,16 +107,16 @@ const topsOf = (p) => p.rows.map((r) => r.box[1]);
 await b.keep(SETTINGS, { pinned: ['Work', 'Alpha'] });
 await open();
 let p = await panel(page);
-check('the panel has the whole inbox first, then the pinned bundles in the order they were pinned, then the others by how much is in them, then "No label"', keysOf(p), ORDER);
+check('the panel has Home first, then the pinned bundles in the order they were pinned, then the others by how much is in them, then "No label"', keysOf(p), ORDER);
 check('each says its name and how much is in it, with a dot where something is unread', p.rows.map((r) => [r.name, r.count, r.fresh]), [
-  ['Inbox', '14', true],
+  ['Home', '2', true],
   ['Work', '5', true],
   ['Alpha', '2', true],
   ['Newsletters', '3', false],
   ['Receipts', '2', false],
   ['No label', '2', true],
 ]);
-check('the inbox has the house, each bundle a square in the colour of its label (none for a plain grey label)', p.rows.map((r) => [r.mark, r.color]), [
+check('Home has the house, each bundle a square in the colour of its label (none for a plain grey label)', p.rows.map((r) => [r.mark, r.color]), [
   ['house', null],
   ['square', COLOR.Work],
   ['square', COLOR.Alpha],
@@ -119,11 +124,11 @@ check('the inbox has the house, each bundle a square in the colour of its label 
   ['square', COLOR.Receipts],
   ['square', p.rows[5].color],
 ]);
-check('the inbox is the one on screen, the keys are with the list', [p.word, onOf(p), curOf(p), p.focused], ['wide', ['inbox'], [], false]);
+check('Home is what is on screen, the keys are with the list', [p.word, onOf(p), curOf(p), p.focused], ['wide', ['home'], [], false]);
 // To the pixel, as the panel of the structure in use stands (measured live, 2026-12-24): the title 52 high,
 // the rows 244 x 34 from 10 in and 2 down, a line 17 high between the groups, the footer 40 high.
 check('the title, the list of bundles and the footer stand one under the other', [p.title, p.head, p.list, p.foot, p.sum], ['Inbox', [68, 64, 264, 52], [68, 116, 264, H - 80 - 52 - 40], [68, H - 16 - 40, 264, 40], '4 unread in 14']);
-check('the rows stand as in the structure in use, a line after the inbox and one after the pinned bundles', [p.rows.map((r) => r.box), p.lines], [
+check('the rows stand as in the structure in use, a line after Home and one after the pinned bundles', [p.rows.map((r) => r.box), p.lines], [
   [118, 169, 204, 255, 290, 325].map((y) => [78, y, 244, 34]),
   [
     [90, 160, 220, 1],
@@ -131,7 +136,21 @@ check('the rows stand as in the structure in use, a line after the inbox and one
   ],
 ]);
 let h = await header(page);
-check('the header of our list names the inbox, with the house and what is new', h, { box: [332, 64, W - 56 - 332, 60], name: 'Inbox', fresh: '4 new', home: true });
+check('the header of our list names Home, with the house and what is new', h, { box: [332, 64, W - 56 - 332, 60], name: 'Home', fresh: '1 new', home: true });
+
+// ---- the whole inbox, by Gmail's own menu ----
+await toInbox(page);
+p = await panel(page);
+h = await header(page);
+check("a click on Inbox in Gmail's own menu puts the whole inbox in our list, its first row marked", [(await sight(page)).rows, (await sight(page)).cursor], [NUMBERS.map(idOf), [idOf(14)]]);
+check('its header has the house too, and no entry of the panel is marked', [h, onOf(p), curOf(p), p.focused], [{ box: [332, 64, W - 56 - 332, 60], name: 'Inbox', fresh: '4 new', home: true }, [], [], false]);
+await press('ArrowLeft');
+await until(page, () => !!document.getElementById('tidings-panel')?.shadowRoot?.querySelector('aside.focused'));
+check('with the keys in the panel none is marked either', [onOf(await panel(page)), curOf(await panel(page))], [[], []]);
+await press('ArrowDown');
+await screenIs('home');
+check('and the first step lands on the first one', curOf(await panel(page)), ['home']);
+await press('ArrowRight');
 
 // ---- a click on a bundle ----
 await clickBundle(page, 'label:Work');
@@ -173,14 +192,14 @@ await press('ArrowDown');
 await page.waitForTimeout(150);
 check('at the last bundle down goes no further', onOf(await panel(page)), ['nolabel']);
 await press('Home');
-await screenIs('inbox');
+await screenIs('home');
 await press('ArrowUp');
 await page.waitForTimeout(150);
-check('at the first entry up goes no further', onOf(await panel(page)), ['inbox']);
+check('at the first entry up goes no further', onOf(await panel(page)), ['home']);
 // A key of the list does nothing while the keys are with the panel.
 await press('x');
 await page.waitForTimeout(100);
-check('a key of the list does nothing in the panel', [(await sight(page)).rows.length, await page.evaluate(() => document.querySelectorAll('#tidings-list [data-tidings-row].x7').length), (await panel(page)).focused], [14, 0, true]);
+check('a key of the list does nothing in the panel', [(await sight(page)).rows.length, await page.evaluate(() => document.querySelectorAll('#tidings-list [data-tidings-row].x7').length), (await panel(page)).focused], [2, 0, true]);
 await press('ArrowDown');
 await screenIs('label:Work');
 await press('ArrowRight');
@@ -220,7 +239,7 @@ await until(page, () => window.__ticks > 2);
 const MOVES = [
   ['click', 'label:Alpha'],
   ['click', 'nolabel'],
-  ['click', 'inbox'],
+  ['click', 'home'],
   ['click', 'label:Receipts'],
   ['click', 'label:Work'],
   ['ArrowLeft ArrowDown', 'label:Alpha'],
@@ -228,7 +247,7 @@ const MOVES = [
   ['ArrowDown', 'label:Receipts'],
   ['ArrowDown', 'nolabel'],
   ['ArrowUp', 'label:Receipts'],
-  ['Home', 'inbox'],
+  ['Home', 'home'],
   ['End', 'nolabel'],
   ['k', 'label:Receipts'],
   ['k', 'label:Newsletters'],
@@ -237,7 +256,7 @@ const MOVES = [
   ['ArrowLeft ArrowUp', 'label:Alpha'],
   ['j', 'label:Newsletters'],
   ['ArrowRight j ArrowLeft ArrowUp', 'label:Alpha'],
-  ['click', 'inbox'],
+  ['click', 'home'],
 ];
 for (const [how, key] of MOVES) {
   if (how === 'click') await clickBundle(page, key);
@@ -296,9 +315,9 @@ await page.evaluate((m) => {
 await screenIs('label:Receipts', [idOf(15), ...SCREENS['label:Receipts'].rows]);
 p = await panel(page);
 h = await header(page);
-check('new mail: its bundle and the inbox count it, the footer too, and the header of the bundle on screen', [p.rows.map((r) => [r.key, r.count, r.fresh]), p.sum, h.fresh], [
+check('new mail: its bundle counts it, the footer too, and the header of the bundle on screen', [p.rows.map((r) => [r.key, r.count, r.fresh]), p.sum, h.fresh], [
   [
-    ['inbox', '15', true],
+    ['home', '2', true],
     ['label:Work', '5', true],
     ['label:Alpha', '2', true],
     ['label:Newsletters', '3', false],
@@ -335,12 +354,12 @@ check('gone to by hand, the empty bundle stays on screen, and its header says al
 
 // ---- the bundle settings are followed while the tab is open ----
 await b.keep(SETTINGS, { pinned: ['Alpha'], hidden: ['Newsletters'], showNoLabel: true });
-await entriesAre(['inbox', 'label:Alpha', 'label:Work', 'nolabel']);
+await entriesAre(['home', 'label:Alpha', 'label:Work', 'nolabel']);
 await until(page, () => [...document.getElementById('tidings-panel').shadowRoot.querySelectorAll('[data-key] .c')].at(-1)?.textContent === '5');
 p = await panel(page);
 check('pinned and hidden labels are followed: one pinned bundle, the hidden label\'s mail under "No label"', [p.rows.map((r) => [r.key, r.count]), p.lines.length, onOf(p)], [
   [
-    ['inbox', '10'],
+    ['home', '2'],
     ['label:Alpha', '✓'],
     ['label:Work', '5'],
     ['nolabel', '5'],
@@ -377,7 +396,7 @@ check('the rail has a mark for every bundle, level with its row in the wide pane
   ],
   null,
 ]);
-check('on the rail the inbox has the house, the bundle on screen its square, the others a short line', [p.rows.map((r) => r.mark), onOf(p)], [['house', 'line', 'square', 'line', 'line', 'line'], ['label:Alpha']]);
+check('on the rail Home has the house, the bundle on screen its square, the others a short line', [p.rows.map((r) => r.mark), onOf(p)], [['house', 'line', 'square', 'line', 'line', 'line'], ['label:Alpha']]);
 await press('ArrowDown');
 await emailIs(idOf(3));
 check('split: the arrows go on through the bundle beside the email', [(await sight(page)).cursor, (await sight(page)).stage, (await panel(page)).word], [[idOf(3)], 'read-split', 'rail']);
@@ -445,13 +464,13 @@ const done = steps.find(([, w]) => w <= 64.2)?.[0] ?? null;
 check('the backslash folds the panel: it glides to its rail and stands there within the time it has', [moving.length >= 3, done !== null && done <= 200, steps.at(-1)[1]], [true, true, 64]);
 // (The browser gives the fields back in the order of their names.)
 check('it is kept, beside what else is in the settings', await b.kept('prefs'), { collapsed: true, hideEmptyPane: true, other: 'kept' });
-check('the keys are with the list, and Gmail heard nothing', [(await panel(page)).focused, (await sight(page)).cursor, await heard()], [false, [idOf(14)], []]);
+check('the keys are with the list, and Gmail heard nothing', [(await panel(page)).focused, (await sight(page)).cursor, await heard()], [false, [idOf(11)], []]);
 await page.mouse.click(...(await inPanel('.head > button:last-child')));
 await wordIs('wide');
 await widthIs(264);
 check('the button in its head unfolds it, and the keys stay with the list', [(await b.kept('prefs')).collapsed, (await panel(page)).focused, await page.evaluate(() => document.activeElement === document.body || document.activeElement?.id !== 'tidings-panel')], [false, false, true]);
 await press('j');
-check('the arrows of the list go on', (await sight(page)).cursor, [idOf(13)]);
+check('the arrows of the list go on', (await sight(page)).cursor, [idOf(4)]);
 await page.mouse.click(...(await inPanel('.head > button:last-child')));
 await wordIs('rail');
 await press('ArrowLeft');
@@ -464,7 +483,7 @@ await press('End');
 await press('ArrowUp');
 await screenIs('label:Receipts');
 await press('p');
-await entriesAre(['inbox', 'label:Work', 'label:Alpha', 'label:Receipts', 'label:Newsletters', 'nolabel']);
+await entriesAre(['home', 'label:Work', 'label:Alpha', 'label:Receipts', 'label:Newsletters', 'nolabel']);
 p = await panel(page);
 check('p pins the bundle on screen below the ones pinned before; it stays on screen, the keys with the panel', [onOf(p), p.focused, p.lines.length], [['label:Receipts'], true, 2]);
 check('it is kept, beside what else is in the settings', await b.kept(SETTINGS), { colors: { kept: 'as it is' }, pinned: ['Work', 'Alpha', 'Receipts'] });
@@ -475,10 +494,10 @@ check('under the mouse a row shows its pin in the place of the dot', await page.
   return ['.pin', '.new'].map((s) => getComputedStyle(row.querySelector(s)).opacity);
 }), ['1', '0']);
 await page.mouse.click(...(await inPanel('[data-key="label:Work"] .pin')));
-await entriesAre(['inbox', 'label:Alpha', 'label:Receipts', 'label:Work', 'label:Newsletters', 'nolabel']);
+await entriesAre(['home', 'label:Alpha', 'label:Receipts', 'label:Work', 'label:Newsletters', 'nolabel']);
 check('a click on the pin unpins that bundle, and leaves the screen as it is', [onOf(await panel(page)), (await b.kept(SETTINGS)).pinned], [['label:Receipts'], ['Alpha', 'Receipts']]);
 await press('p');
-await entriesAre(['inbox', 'label:Alpha', 'label:Work', 'label:Newsletters', 'label:Receipts', 'nolabel']);
+await entriesAre(['home', 'label:Alpha', 'label:Work', 'label:Newsletters', 'label:Receipts', 'nolabel']);
 
 // The mail of a bundle goes elsewhere: it keeps its place until the user asks for the inbox to be read afresh.
 // (The first time is for the places themselves: one unpinned since they were last set has none to keep.)
@@ -490,9 +509,9 @@ await page.evaluate((ids) => {
   window.gmail.retitle('Inbox (2) - someone@example.com - Gmail');
 }, SCREENS['label:Newsletters'].rows.slice(0, 2));
 await until(page, () => document.getElementById('tidings-panel').shadowRoot.querySelector('[data-key="label:Newsletters"] .c')?.textContent === '1');
-check('the bundles stay in their order as their mail goes', keysOf(await panel(page)), ['inbox', 'label:Alpha', 'label:Work', 'label:Newsletters', 'label:Receipts', 'nolabel']);
+check('the bundles stay in their order as their mail goes', keysOf(await panel(page)), ['home', 'label:Alpha', 'label:Work', 'label:Newsletters', 'label:Receipts', 'nolabel']);
 await press('r');
-await entriesAre(['inbox', 'label:Alpha', 'label:Work', 'label:Receipts', 'label:Newsletters', 'nolabel']);
+await entriesAre(['home', 'label:Alpha', 'label:Work', 'label:Receipts', 'label:Newsletters', 'nolabel']);
 await read();
 check('r sorts them by what is in them now; the bundle on screen stays, and the keys with the panel', [onOf(await panel(page)), (await panel(page)).focused], [['label:Receipts'], true]);
 check('Gmail heard none of those keys', await heard(), []);
@@ -515,6 +534,8 @@ const furniture = (tag) => page.evaluate((name) => {
   return {
     head: [...root.querySelectorAll('.head > button')].filter((el) => el.offsetWidth).map(look),
     title: box(root.querySelector('.head .title')),
+    // Home, where the panel begins, and the line under it. (What it counts goes by a search there, which this page has none of.)
+    first: ((el) => ({ word: el.querySelector('.name')?.textContent, box: box(el), house: box(el.querySelector('svg')), name: box(el.querySelector('.name')), draws: [...el.querySelectorAll('path')].map((d) => [d.getAttribute('d'), getComputedStyle(d).fill, getComputedStyle(d).stroke]), line: box(el.nextElementSibling), looks: ['font', 'color', 'backgroundColor', 'borderRadius'].map((k) => getComputedStyle(el)[k]) }))(root.querySelector('.bun.home')),
     pinned: look(row('label:Work')?.querySelector('.pin')),
     pin: look(row('label:Newsletters')?.querySelector('.pin')),
     count: box(row('label:Work')?.querySelector('.c')),
@@ -778,7 +799,7 @@ const alpha = SCREENS['label:Alpha'].rows.map((id, i) => mail([9, 3][i], { label
 for (const collapsed of [false, true]) {
   await b.keep(SETTINGS, {});
   await b.keep('prefs', { collapsed });
-  const all = ['inbox', 'label:Work', 'label:Alpha', 'label:Newsletters', 'label:Receipts', 'nolabel'];
+  const all = ['home', 'label:Work', 'label:Alpha', 'label:Newsletters', 'label:Receipts', 'nolabel'];
   await open({}, all);
   const before = await panel(page);
   const top = (key) => before.rows.find((r) => r.key === key).box[1];
@@ -799,13 +820,13 @@ for (const collapsed of [false, true]) {
     const way = Math.sign(to - from);
     return Math.abs(tops[0] - from) < 1 && tops.every((v, i) => !i || (v - tops[i - 1]) * way >= -0.1) && tops.every((v) => (v - from) * way >= -0.1 && (to - v) * way >= -0.1);
   };
-  check(`${where}no row jumps on the way, and what is above stands still`, [below.map((key) => smooth(left.seen, key, top(key), top(key) - 35)), left.seen.every((f) => ['inbox', 'label:Work', 'label:Alpha'].every((key) => { const at = f.find(([k]) => k === key); return !at || (at[1] === top(key) || collapsed); }))], [[true, true, true], true]);
+  check(`${where}no row jumps on the way, and what is above stands still`, [below.map((key) => smooth(left.seen, key, top(key), top(key) - 35)), left.seen.every((f) => ['home', 'label:Work', 'label:Alpha'].every((key) => { const at = f.find(([k]) => k === key); return !at || (at[1] === top(key) || collapsed); }))], [[true, true, true], true]);
   await entriesAre(all.filter((k) => k !== 'label:Alpha'));
   const came = await watched(() => page.evaluate((mails) => {
     for (const m of mails) window.gmail.arrive(m);
     window.gmail.retitle('Inbox (4) - someone@example.com - Gmail');
   }, alpha));
-  await entriesAre(['inbox', 'label:Work', 'label:Alpha', 'label:Newsletters', 'label:Receipts', 'nolabel']);
+  await entriesAre(['home', 'label:Work', 'label:Alpha', 'label:Newsletters', 'label:Receipts', 'nolabel']);
   check(`${where}one that comes in shows by the motion the structure in use has for it, once the others made room`, came.runs.sort((a, b) => a[1].localeCompare(b[1])), [
     ...below.map((key) => [key, 'glides', 220, 0, 'cubic-bezier(0.2, 0, 0, 1)', [null, null]]),
     ['label:Alpha', 'shows', ...how.arriving.slice(0, 4)],
@@ -857,7 +878,7 @@ await press('Escape');
 await until(page, () => !document.getElementById('tidings-panel').shadowRoot.querySelector('.menu'));
 await press('j');
 await press('Enter');
-await emailIs(idOf(13));
+await emailIs(idOf(4));
 check("the menu opened by Enter shows where the keys are; after the next key of the list Enter opens the cursor's email", [(await sight(page)).stage, await heard()], ['read', []]);
 
 // ---- the menu's own keys ----

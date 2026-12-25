@@ -11,7 +11,7 @@
  * inbox's place and nowhere else.
  */
 import type { Core } from '../core/core';
-import type { BundleInfo } from '../core/panel';
+import { inboxEntry, type BundleInfo } from '../core/panel';
 import { INBOX, NO_LABEL, type ViewKey } from '../core/types';
 import type { Places, Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
@@ -35,19 +35,23 @@ export interface PanelSource {
   drag(by: number | null): void;
 }
 
+/** The whole inbox, which has no entry in the panel. */
+const wholeInbox = (core: Core): BundleInfo => inboxEntry(core.rows(INBOX).map((id) => core.facts(id)!));
+
 /**
  * The bundle on screen as the header says it. One the panel does not list
- * (it was shown with nothing in it, and is no bundle any more) is still
- * named: by its label's last part.
+ * is still named: the whole inbox by its own name, and a label's bundle (it
+ * was shown with nothing in it, and is no bundle any more) by its label's
+ * last part.
  */
 export function shownBundle(core: Core): BundleInfo {
   const key = core.view.key;
   const listed = core.bundles().find((b) => b.key === key);
   if (listed) return listed;
+  if (key === INBOX) return wholeInbox(core);
   const rows = core.rows();
   const unread = rows.filter((id) => core.facts(id)?.unread).length;
   const base = { key, total: rows.length, unread, color: '', pinned: false, done: !rows.length };
-  if (key === INBOX) return { ...base, kind: 'inbox', name: 'Inbox', done: false };
   if (key === NO_LABEL) return { ...base, kind: 'nolabel', name: 'No label' };
   const label = key.slice(key.indexOf(':') + 1);
   const cut = label.lastIndexOf('/');
@@ -93,7 +97,7 @@ export class Around {
     this.core.show(key, 'list');
   }
 
-  /** The bundle `key` is pinned, or unpinned when it is. (Only a label's bundle can be: not the whole inbox, nor "No label".) */
+  /** The bundle `key` is pinned, or unpinned when it is. (Only a label's bundle can be: not Home, nor "No label".) */
   pin(key: ViewKey): void {
     const b = this.core.bundles().find((x) => x.key === key);
     if (b?.label !== undefined) this.does.pin(b.label, !b.pinned);
@@ -112,7 +116,7 @@ export class Around {
     // (A refresh the user asked for makes the order due again, not the reading.)
     this.read ||= !this.core.resorting || this.core.rows(INBOX).length > 0;
     const v = this.core.view;
-    this.panel.render({ bundles: this.core.bundles(), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
+    this.panel.render({ bundles: this.core.bundles(), inbox: wholeInbox(this.core), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
     this.spinner?.render({ at: reading, dark });
   }
