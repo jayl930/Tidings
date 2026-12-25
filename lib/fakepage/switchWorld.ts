@@ -42,6 +42,8 @@ export interface SwitchOptions extends Omit<AppWorldOptions, 'home' | 'keptDelay
   beside?: SwitchWorld;
   /** When Gmail's list comes for the first time, ms. Null: never. */
   firstList?: number | null;
+  /** Gmail's row is on the page this long after the first script has run, ms. Left out: it is there before that. */
+  row?: number;
   /** What is kept in the storage of Gmail's own site. */
   site?: Record<string, string>;
   /** The second script never comes. */
@@ -97,6 +99,7 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
   };
   const { env } = gmail;
   o.first?.(gmail);
+  if (o.row !== undefined) gmail.rowIn(o.row);
   bootTab({ doc: env.doc, hash: env.hash, after: env.after, attr: env.attr, grows: (fn) => env.watch(env.doc.documentElement, fn) }, notes);
   gmail.start();
   const outside = {

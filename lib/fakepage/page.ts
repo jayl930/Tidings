@@ -708,6 +708,17 @@ export class FakePage implements Truth {
     this.sched.after(ms, this.loading(0));
   }
 
+  /** Gmail's row, its menu and all that stands right of it, is not on the page before `ms` from now. */
+  rowIn(ms: number): void {
+    const row = this.doc.querySelector('div.aqk')!;
+    const place = row.parentElement!;
+    row.remove();
+    this.sched.after(ms, () => {
+      place.append(row);
+      this.touch(place);
+    });
+  }
+
   /** Gmail's top bar says whose mail this is: its account button is there (from now on). */
   signIn(address: string): void {
     this.account = address;

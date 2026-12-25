@@ -237,6 +237,50 @@ describe('from there on', () => {
     expect(traces(w)).toEqual([]);
     over(w, before);
   });
+
+  describe("where Gmail's row comes when our second script is there already", () => {
+    const ROW_MS = SECOND_MS + 300;
+
+    it('all of it stands there in the same frame, and the second one goes on with it at once', () => {
+      const { before, w } = next({}, { row: ROW_MS, firstList: 5_000 });
+      w.sched.advance(ROW_MS - 1);
+      expect(doc(w).getElementById(PANEL_ID)).toBeNull();
+      w.sched.advance(1);
+      const first = stands(w);
+      expect([words(w), head(w), grey(w), entries(w)]).toEqual(['boot list wide', 'Home', ['Starred2'], 'Home | . | . . .']);
+      expect(doc(w).querySelectorAll(`[${EARLY}]`).length).toBe(0);
+      while (!rows(w)) {
+        expect(stands(w)).toEqual(first);
+        w.sched.advance(10);
+      }
+      expect(words(w)).toBe('list - wide');
+      over(w, before);
+    });
+
+    it('it stays there as long as Gmail has no list', () => {
+      const { before, w } = next({}, { row: ROW_MS, firstList: null });
+      w.sched.advance(ROW_MS);
+      const panel = host(w, PANEL_ID);
+      for (let ms = ROW_MS; ms < SLOW_MS + 5_000; ms += 100) {
+        w.sched.advance(100);
+        expect([host(w, PANEL_ID) === panel && panel.isConnected, root(w).getAttribute(PANEL), doc(w).querySelectorAll('style#tidings-stage').length], `after ${ms} ms`).toEqual([true, 'wide', 1]);
+      }
+      expect(words(w)).toBe('native - wide');
+      over(w, before);
+    });
+
+    it('nothing of it comes when bundles have turned out to be off', () => {
+      const { before, w } = next({}, { row: ROW_MS });
+      before.kept.set(ON_KEY, false);
+      before.site.set('gb-off', '0');
+      w.sched.advance(ROW_MS - 50);
+      for (let ms = 0; ms < 2_000; ms += 10) {
+        expect(traces(w)).toEqual([]);
+        w.sched.advance(10);
+      }
+      over(w, before);
+    });
+  });
 });
 
 describe('a key pressed before there is a row', () => {
@@ -346,6 +390,15 @@ describe('a key pressed before there is a row', () => {
       for (const key of ['r', 'ArrowDown']) expect(press(w, key), key).toBe(ALL);
       over(w, before);
     });
+  });
+
+  it('is done once where our keys were here before our card was', () => {
+    const { before, w } = next({}, { row: SECOND_MS + 300, firstList: 1_000 });
+    w.sched.advance(SECOND_MS + 350);
+    expect([words(w), press(w, 'j')]).toEqual(['boot list wide', '']);
+    w.sched.advance(5_000);
+    expect([at(w), press(w, 'k'), at(w)]).toEqual([['home', t(3), null], '', ['home', t(6), null]]);
+    over(w, before);
   });
 
   it('held down while our keys come is ours to its end', () => {

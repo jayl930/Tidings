@@ -13,8 +13,9 @@
  *   on an email, Gmail's card with nothing in it, or, on another view of
  *   Gmail's own, that view as Gmail draws it. All of it goes by how it stood
  *   last (firstLook.ts). Where nothing was noted yet there is none of it.
- *   The script that starts everything goes on with the same elements. Should
- *   it not come they go by themselves, and Gmail is as it is without us.
+ *   The script that starts everything goes on with the same elements, also
+ *   where it is there before Gmail's row is (handOver.ts). Should it not come
+ *   they go by themselves, and Gmail is as it is without us.
  *   What is typed there meanwhile is not for Gmail's list behind it
  *   (lib/screen/earlyKeys.ts).
  * - Gmail's search box says from its first frame what Gmail settled on last
@@ -33,7 +34,7 @@
  * Kept apart from app.ts: the script that runs this is the first thing in
  * the tab and carries nothing it does not need.
  */
-import { installStage, layFirst, mount, setStage, unclaimed, unmount } from '../engine/column';
+import { installStage, layFirst, mount, setStage, stageOf, unclaimed, unmount } from '../engine/column';
 import { isHome, pageOf } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { isOtherApp } from '../engine/otherApp';
@@ -44,6 +45,7 @@ import { drawEarly } from '../widgets/early';
 import { drawOnOff, makeOnOff } from '../widgets/onOff';
 import type { Notes } from './atHand';
 import type { FirstLook } from './firstLook';
+import { handOver } from './handOver';
 import { isBareInbox } from './homeSearch';
 
 /** Gmail's top bar and its row are waited for this long, ms: after that they are the other script's to look for. */
@@ -66,6 +68,8 @@ export function bootStage(doc: Document): void {
 /** What stood on the page the last time stands there again, in Gmail's row. False: that is not there yet. */
 function standAsLast(door: Door, look: FirstLook, notes: Notes): boolean {
   const { doc } = door;
+  // (The other script was here first, and has found bundles to be off.)
+  if (stageOf(doc) === null) return true;
   const places = mount(doc, true);
   if (!places) return false;
   const address = door.hash();
@@ -85,7 +89,7 @@ function standAsLast(door: Door, look: FirstLook, notes: Notes): boolean {
     cards: on === 'home' && look.cards && home ? home.map((c) => ({ name: c.name, rows: c.total })) : null,
     narrow: first === 'list-split',
   });
-  if (on) holdKeys(doc);
+  if (!handOver(doc) && on) holdKeys(doc);
   door.after(ORPHAN_MS, () => unclaimed(doc) && unmount(doc));
   return true;
 }

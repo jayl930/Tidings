@@ -51,6 +51,7 @@ import { Notice } from '../screen/notice';
 import { Picker } from '../screen/picker';
 import { ours, Stage } from '../screen/stage';
 import { notesIn, type Notes } from './atHand';
+import { awaitFirst } from './handOver';
 import { HomeSearch, isBareInbox } from './homeSearch';
 import type { Change } from './item';
 import { leave } from './leave';
@@ -388,6 +389,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     }),
   );
   engine.onLook = redraw;
+  stops.push(awaitFirst(doc, redraw));
   update();
   return {
     update,
