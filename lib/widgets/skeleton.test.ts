@@ -49,6 +49,14 @@ describe('Home before it is known what is on it', () => {
     expect([own() === was, q('.cards').map((c) => c.className), own()!.getAttribute('data-theme')]).toEqual([true, ['cards narrow'], 'dark']);
   });
 
+  it('has the icons of the toolbar over the cards until the toolbar itself is there, each where it will stand', () => {
+    const { draw, q } = made();
+    draw({ cards: TWO, bar: true });
+    expect([q('.tool').map((x) => x.style.left), q('.card').length]).toEqual([['24px', '44px', '84px', '124px'], 2]);
+    draw({ cards: TWO, bar: false });
+    expect([q('.tool').length, q('.card').length]).toEqual([0, 2]);
+  });
+
   it('fades away over what comes in its place, and is gone then', () => {
     const { draw, own, runs } = made();
     draw({ cards: TWO });

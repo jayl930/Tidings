@@ -35,10 +35,11 @@
  *   ours is a press on Gmail's (`asGmail`). The count says how many rows our
  *   list has, all on one page. While an email is read beside the list all
  *   of that fades away, as in the structure in use (lib/gmail-dom/readTop.ts).
- * - In a narrow list what stands at the right gives way first. Then the
- *   buttons move closer, down to 4px on either side of an icon, and then the
- *   gaps between their groups. Then the ones used least go, in the order
- *   the structure in use has for it. More and Select always stay.
+ * - In a narrow list what stands at the right gives way first: the count
+ *   with its arrows, then the rest. Then the buttons move closer, down to
+ *   4px on either side of an icon, and then the gaps between their groups.
+ *   Then the ones used least go, in the order the structure in use has for
+ *   it. More and Select always stay.
  */
 import { bare } from './bare';
 import { BAND_H, HOST_ID, STAGE, THEME } from './column';
@@ -127,9 +128,10 @@ ${L} .Cr { opacity: 1; transition: opacity 200ms ease 60ms; }
 ${reading} .Cr { opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
 ${L} .T-I-JE { pointer-events: none; }
 ${L}[data-tidings-busy] [${PART}="refresh"] .T-I-J3 { background-image: none !important; }
-${L} .${OWN}, ${L} .${SOME} .T-Jo-auh { width: 20px; height: 20px; background: var(--tidings-bar-icon) !important; -webkit-mask: var(--tidings-bar-mask) center / 20px no-repeat; mask: var(--tidings-bar-mask) center / 20px no-repeat; }
-${L} .${SOME} { background: none !important; }
-${L} .${SOME} .T-Jo-auh { --tidings-bar-mask: ${ICON.some}; display: block; margin: 0; border: 0; opacity: 1; }
+${L} .${OWN}, ${L} .${SOME} { background: var(--tidings-bar-icon) !important; -webkit-mask: var(--tidings-bar-mask) center / 20px no-repeat; mask: var(--tidings-bar-mask) center / 20px no-repeat; }
+${L} .${OWN} { width: 20px; height: 20px; }
+${L} .${SOME} { --tidings-bar-mask: ${ICON.some}; }
+${L} .${SOME} > * { visibility: hidden; }
 `;
 
 /** Our style sheet for the toolbar is on the page (once). */
@@ -164,10 +166,10 @@ interface Fit {
   side: number;
   gap: number;
   out: BarPart[];
-  /** What stands at the right gives way. */
-  alone: boolean;
+  /** What stands at the right: all of it, the rest without the count, or nothing. */
+  right: 'all' | 'rest' | 'none';
 }
-const ROOMY: Fit = { side: ROOM.side, gap: ROOM.gap, out: [], alone: false };
+const ROOMY: Fit = { side: ROOM.side, gap: ROOM.gap, out: [], right: 'all' };
 
 export class Bar {
   /** What stands in the band. */
@@ -393,7 +395,7 @@ export class Bar {
   /** Where the middle of the icon of Refresh stands in the band, px. None: it is not on show. */
   refreshSpot(): { x: number; y: number } | null {
     const icon = this.buttons.get('refresh')?.[0];
-    if (!this.of || !icon || icon.hasAttribute('hidden')) return null;
+    if (!this.of || !icon) return null;
     const box = icon.getBoundingClientRect();
     const from = this.band.getBoundingClientRect();
     return box.width ? { x: Math.round(box.left + box.width / 2 - from.left), y: Math.round(box.top + box.height / 2 - from.top) } : null;
@@ -404,21 +406,20 @@ export class Bar {
   /** The buttons stand in the room there is. What was measured once for as much room and as many buttons is not measured again. */
   private fit(): void {
     if (!this.width || !this.of || !this.look) return;
-    const key = `${this.width}|${[...this.look.parts].join(' ')}`;
+    // (The count is as wide as what it says.)
+    const key = `${this.width}|${[...this.look.parts].join(' ')}|${this.el.querySelector('.Dj')?.textContent?.length}`;
     let fit = this.fits.get(key);
     if (!fit) this.fits.set(key, (fit = this.measure()));
     this.stand(fit);
   }
 
-  private stand({ side, gap, out, alone }: Fit): void {
-    const tight = side < ROOM.side || gap < ROOM.gap || alone;
-    this.el.toggleAttribute('data-tidings-tight', tight);
+  private stand({ side, gap, out, right }: Fit): void {
+    this.el.toggleAttribute('data-tidings-tight', right === 'none');
     this.el.style.setProperty('--tidings-bar-side', `${side}px`);
     this.el.style.setProperty('--tidings-bar-gap', `${gap}px`);
     for (const part of LEAST) for (const b of this.buttons.get(part) ?? []) hide(b, !this.look!.parts.has(part) || out.includes(part));
     this.groups();
-    const right = this.el.querySelector('.Cr');
-    if (right) hide(right, alone);
+    for (const [sel, off] of [['.ar5', right !== 'all'], ['.Cr', right === 'none']] as const) for (const e of this.el.querySelectorAll(sel)) hide(e, off);
   }
 
   private measure(): Fit {
@@ -429,16 +430,20 @@ export class Bar {
       const last = left.filter((b) => b.offsetWidth).at(-1);
       return last ? last.getBoundingClientRect().right + fit.side - to : 0;
     };
-    let fit: Fit = { ...ROOMY };
-    this.stand(fit);
-    const right = this.el.querySelector<HTMLElement>('.Cr')?.getBoundingClientRect();
-    if (over(fit, right?.width ? right.left : end - 24) <= 0) return fit;
+    let fit: Fit = ROOMY;
+    for (const right of ['all', 'rest'] as const) {
+      fit = { ...ROOMY, right };
+      this.stand(fit);
+      const at = this.el.querySelector('.Cr')?.getBoundingClientRect();
+      // (Where there is no room for it the buttons push it over the edge.)
+      if (at?.width ? over(fit, at.left) <= 0 && at.right <= end - 23.5 : over(fit, end - 24) <= 0) return fit;
+    }
     const out: BarPart[] = [];
     for (const part of [null, ...LEAST]) {
       if (part && !this.look!.parts.has(part)) continue;
       if (part) out.push(part);
       // As Gmail has them, then the space beside the icons goes, then the one between the groups. (Rounded down: never a fraction of a pixel too wide.)
-      fit = { ...ROOMY, out: [...out], alone: true };
+      fit = { ...ROOMY, out: [...out], right: 'none' };
       this.stand(fit);
       const much = over(fit, end - 8);
       if (much <= 0) return fit;

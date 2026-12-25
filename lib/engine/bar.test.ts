@@ -18,14 +18,14 @@ import type { Env } from './env';
 
 const ALL: BarPart[] = ['select', 'archive', 'spam', 'trash', 'read', 'snooze', 'tasks', 'move', 'labels', 'more', 'aside'];
 const LEFT = 100;
-/** How wide the count and what stands beside it are. */
-const RIGHT = 200;
+/** How wide the count with its arrows is, and the button for the split layout beside it. */
+const [COUNT, ASIDE] = [153, 44];
 
 const stops: (() => void)[] = [];
 afterEach(() => stops.splice(0).forEach((stop) => stop()));
 
-/** A toolbar in a band `width` px wide, with these buttons on show. */
-function narrow(width: number, parts: BarPart[]) {
+/** A toolbar in a band `width` px wide, with these buttons on show. `pushed`: what stands at the right is moved on by buttons that come too close, and does not lie over them. */
+function narrow(width: number, parts: BarPart[], pushed = true) {
   const w = appWorld([], {});
   stops.push(() => w.dispose());
   const doc = w.gmail.doc;
@@ -62,7 +62,12 @@ function narrow(width: number, parts: BarPart[]) {
   const proto = doc.defaultView!.HTMLElement.prototype;
   const box = (e: Element): [number, number] => {
     if (e === band) return [LEFT, LEFT + wide];
-    if (e.matches('.Cr')) return shown(e) ? [LEFT + wide - 24 - RIGHT, LEFT + wide - 24] : [0, 0];
+    if (e.matches('.Cr')) {
+      if (!shown(e)) return [0, 0];
+      const own = (shown(e.querySelector('.ar5')!) ? COUNT : 0) + (shown(e.querySelector(`[${PART}="aside"]`)!) ? ASIDE : 0);
+      const left = Math.max(LEFT + wide - 24 - own, pushed ? [...places().values()].at(-1)![1] + 20 : 0);
+      return [left, left + own];
+    }
     measured++;
     return places().get(e) ?? [0, 0];
   };
@@ -84,7 +89,8 @@ function narrow(width: number, parts: BarPart[]) {
     /** The left edge of each icon from the band's own, and how far the last one with the space beside it stands from the band's right edge. */
     lefts: () => [...places().values()].map(([left]) => left - LEFT),
     spare: () => LEFT + wide - [...places().values()].at(-1)![1],
-    right: () => shown(el.querySelector('.Cr')!),
+    /** What stands at the right. */
+    right: () => ['.ar5', `.Cr [${PART}="aside"]`].map((sel) => shown(el.querySelector(sel)!)).join(),
     tight: () => (el.hasAttribute('data-tidings-tight') ? ['side', 'gap'].map((n) => el.style.getPropertyValue(`--tidings-bar-${n}`)).join(' ') : null),
     measured: () => measured,
   };
@@ -95,17 +101,22 @@ describe('the toolbar in the room there is', () => {
 
   it('stands as Gmail has it where all of it fits, with what stands at the right', () => {
     const t = narrow(892, ALL);
-    expect([t.names(), t.right(), t.tight()]).toEqual(['select archive spam trash read snooze tasks move labels more', true, null]);
+    expect([t.names(), t.right(), t.tight()]).toEqual(['select archive spam trash read snooze tasks move labels more', 'true,true', null]);
     expect(t.lefts().slice(0, 3)).toEqual([24, 84, 128]);
     const n = narrow(400, NONE);
-    expect([n.names(), n.right(), n.tight(), n.lefts()]).toEqual(['select refresh more', true, null, [24, 84, 124]]);
+    expect([n.names(), n.right(), n.tight(), n.lefts()]).toEqual(['select refresh more', 'true,true', null, [24, 84, 124]]);
   });
 
-  it('gives up what stands at the right first, and moves nothing for it', () => {
-    const t = narrow(340, NONE);
-    expect([t.names(), t.right(), t.lefts()]).toEqual(['select refresh more', false, [24, 84, 124]]);
-    const w = narrow(620, ALL);
-    expect([w.names().split(' ').length, w.right(), w.lefts().slice(0, 3)]).toEqual([10, false, [24, 84, 128]]);
+  it('gives up what stands at the right first, the count before the button for the split layout, and moves nothing for it', () => {
+    for (const pushed of [true, false]) {
+      // (In a list as narrow as one gets beside an email.)
+      const t = narrow(pushed ? 360 : 330, NONE, pushed);
+      expect([t.names(), t.right(), t.lefts(), t.tight()]).toEqual(['select refresh more', 'false,true', [24, 84, 124], null]);
+      const one = narrow(360, ['select', 'archive', 'trash', 'read', 'labels', 'aside'], pushed);
+      expect([one.names(), one.right(), one.lefts()]).toEqual(['select archive trash read labels', 'false,true', [24, 84, 128, 188, 248]]);
+      const w = narrow(540, ALL, pushed);
+      expect([w.names().split(' ').length, w.right(), w.lefts().slice(0, 3)]).toEqual([10, 'false,false', [24, 84, 128]]);
+    }
   });
 
   it('then moves the buttons closer, then their groups, and only then leaves some out, those used least first', () => {
@@ -139,7 +150,7 @@ describe('the toolbar in the room there is', () => {
     // In a list of another width everything is there again.
     t.to(892);
     t.draw(ALL);
-    expect([t.names().split(' ').length, t.right(), t.tight()]).toEqual([10, true, null]);
+    expect([t.names().split(' ').length, t.right(), t.tight()]).toEqual([10, 'true,true', null]);
   });
 });
 

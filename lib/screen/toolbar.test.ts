@@ -78,9 +78,15 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     const w = up(box(3));
     expect(parts(w)).toBe('select refresh more aside');
     expect([says(w), count(w)]).toEqual(['false', '1–3 of 3']);
-    // Both arrows are off: our list is on one page.
-    expect([...band(w).querySelectorAll(`[${PART}="pager"]`)].map((b) => [b.getAttribute('aria-disabled'), b.classList.contains('T-I-JE')])).toEqual([['true', true], ['true', true]]);
     expect(barCss()).toContain('padding: 2px 24px 16px !important');
+    w.dispose();
+  });
+
+  it("has both arrows beside the count off, in Gmail's own way: our list is on one page, on however many Gmail's is", () => {
+    const w = up(box(5), { page: 2 });
+    const off = (bar: Element): [string | null, boolean][] => [...bar.querySelectorAll('.ar5 .T-I')].map((b) => [b.getAttribute('aria-disabled'), b.classList.contains('T-I-JE')]);
+    expect(off(w.app.engine.homeView()!)).toEqual([['true', true], [null, false]]);
+    expect([count(w), off(band(w))]).toEqual(['1–5 of 5', [['true', true], ['true', true]]]);
     w.dispose();
   });
 
@@ -174,6 +180,28 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     key(w, 'j');
     expect([words(), band(w).querySelector('.tidings-drawn')]).toEqual([['Archive', 'Delete', 'Mark as read', 'Labels'], null]);
     expect(parts(w)).toBe('select archive trash read labels aside');
+    w.dispose();
+  });
+
+  it('comes in the place of its grey icons, which stand over the grey cards of Home until Gmail has its own', () => {
+    const w = appWorld([m(3, { starred: true }), m(2, { important: true }), m(1)], { home: true, quirks: { bySelf: 0 } });
+    // Gmail has its list before the toolbar over it.
+    const page = w.gmail as unknown as { build(n: number): { el: HTMLElement } };
+    const build = page.build.bind(page);
+    let late: () => void = () => {};
+    page.build = (n) => {
+      const v = build(n);
+      const bar = v.el.querySelector('.G-atb')!;
+      bar.remove();
+      late = () => v.el.prepend(bar);
+      return v;
+    };
+    const grey = (sel: string): number => [...band(w).querySelectorAll('[aria-hidden]')].reduce((n, x) => n + (x.shadowRoot?.querySelectorAll(sel).length ?? 0), 0);
+    for (let i = 0; i < 1000 && !(doc(w).getElementById(HOST_ID) && grey('.card')); i++) w.sched.advance(10);
+    expect([grey('.card') > 0, grey('.tool'), parts(w)]).toEqual([true, 4, '']);
+    late();
+    w.app.core.regroup();
+    expect([grey('.card') > 0, grey('.tool'), parts(w)]).toEqual([true, 0, 'select refresh more aside']);
     w.dispose();
   });
 
@@ -296,7 +324,8 @@ describe('its menus', () => {
     expect([menu(w), root.hasAttribute('data-tidings-peek'), arrow(w).parentElement!.classList.contains('T-I-Zf-aw2')]).toEqual([null, true, true]);
     w.sched.advance(100);
     expect([entries(w), root.hasAttribute('data-tidings-peek'), gmailTicked(w)]).toEqual([['All', 'None', 'Read', 'Unread', 'Starred', 'Unstarred'], false, 0]);
-    // It is closed again, and only ours is up.
+    // It is closed again, as Gmail sees it too, and only ours is up.
+    expect(w.app.engine.homeView()!.querySelector('.T-Pm')!.getAttribute('aria-expanded')).toBe('false');
     expect([...doc(w).querySelectorAll<HTMLElement>('body > [role="menu"]')].filter((x) => x.style.display !== 'none')).toEqual([menu(w)]);
     for (const [name, rows] of [['Read', '3 1'], ['Unread', '4 2'], ['Starred', '2 1'], ['Unstarred', '4 3'], ['All', '4 3 2 1'], ['None', '']] as const) {
       if (!menu(w)) click(w, arrow(w));
@@ -313,7 +342,7 @@ describe('its menus', () => {
     click(w, w.app.engine.homeView()!.querySelector('tr.zA .oZ-jc')!);
     w.sched.advance(500);
     click(w, arrow(w));
-    expect([entries(w).join(' '), doc(w).documentElement.hasAttribute('data-tidings-peek')]).toEqual(['All None Read Unread Starred Unstarred', false]);
+    expect([entries(w).join(' '), doc(w).documentElement.hasAttribute('data-tidings-peek'), gmailTicked(w)]).toEqual(['All None Read Unread Starred Unstarred', false, 1]);
     w.dispose();
   });
 

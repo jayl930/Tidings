@@ -1,10 +1,10 @@
 /**
  * What stands around our list: the panel of bundles at its left, the header
  * of the bundle on screen above it, and Gmail's toolbar between that and the
- * rows (toolbar.ts). All are drawn from the core
- * alone, in one go, whenever something changed (lib/widgets has the
- * drawing): which bundles there are and how much is in each, which one is
- * on screen, whether the keys are with the panel.
+ * rows (toolbar.ts). All are drawn from the core alone, in one go, whenever
+ * something changed (lib/widgets has the drawing): which bundles there are
+ * and how much is in each, which one is on screen, whether the keys are with
+ * the panel.
  *
  * A click on a bundle brings it on screen with the keys in its list. When
  * Gmail shows a view of its own at that moment (Sent, a search, its
