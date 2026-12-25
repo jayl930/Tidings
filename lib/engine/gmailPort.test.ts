@@ -1368,6 +1368,27 @@ describe('a change', () => {
     b.end();
   });
 
+  it('also the moment it comes up: where it was unread that waits until Gmail takes it, and it is unread for good', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const b = bare([m(3), m(2), m(1, { unread: false })], { seed });
+      b.readAll();
+      for (const [n, wait] of [[2, 50], [1, 0]] as const) {
+        b.engine.open(t(n));
+        b.hears(`answer opened ${n}`);
+        const at = b.sched.now;
+        b.more();
+        act(b, 7 + n, { type: 'read', on: false }, n);
+        b.hears(`told ${7 + n}`);
+        const took = b.sched.now - at;
+        expect(took >= wait && took <= wait + 5, `seed ${seed}, ${n}: ${took}ms`).toBe(true);
+        b.sched.drain();
+        expect([b.gmail.box.get(t(n))!.unread, b.gmail.opened, b.gmail.ignored], `seed ${seed}, ${n}`).toEqual([true, null, []]);
+        expect(b.more().filter((x) => x.startsWith(`acked ${7 + n}`)), `seed ${seed}, ${n}`).not.toEqual([]);
+      }
+      b.end();
+    }
+  });
+
   it('does not wait for ever for Gmail to leave its reader: the next request goes on when it does not', () => {
     const b = bare([m(3), m(2), m(1)], { quirks: { dropped: 1 } });
     b.readAll();

@@ -175,6 +175,8 @@ export class GmailPort implements Port {
   /** The view Gmail had on show at the last look, and the email in it. */
   private front: HTMLElement | null = null;
   private sight: ThreadId | null = null;
+  /** Since when that email is up. */
+  private upAt = 0;
   /** Gmail has another view or another email on show, or its list on show was read anew, since the screen was last told. */
   private looked = false;
   /**
@@ -244,6 +246,7 @@ export class GmailPort implements Port {
       coming: (w) => this.visits.coming(w, this.view() !== null),
       outgoing: (w) => this.visits.outgoing(w),
       shown: () => this.shown,
+      upSince: () => this.upAt,
       moved: (id) => {
         this.shown = id;
         this.say({ type: 'opened', id, asked: false });
@@ -646,13 +649,11 @@ export class GmailPort implements Port {
   /**
    * An email that is not in the inbox was up, and Gmail has left it for its
    * list of all mail. The list the user came from is the inbox's. (Not where
-   * they asked for all mail themselves, with Gmail's own keys for it.) Mail
-   * of the inbox it leaves like that where it was brought back a moment ago.
+   * they asked for all mail themselves, with Gmail's own keys for it.)
    */
   private homeward(): void {
     const at = cleanHash(this.env.hash());
-    const up = this.job?.type === 'open' ? this.job.id : this.shown;
-    if (at === 'all' && (this.outside || this.behind.isStray(up)) && !this.behind.on && !this.behind.isTheirs()) {
+    if (at === 'all' && this.outside && !this.behind.on && !this.behind.isTheirs()) {
       this.behind.fetch();
       if (this.job?.type === 'open' && this.job.sent) this.job.unknown = true;
       // The user left it, unless Gmail was told something that makes it leave (`leaves`, in answers.ts).
@@ -673,6 +674,7 @@ export class GmailPort implements Port {
     if (view !== this.front || sight !== this.sight) {
       this.front = view;
       this.sight = sight;
+      this.upAt = this.env.now();
       this.looked = true;
     }
     return w;

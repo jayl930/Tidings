@@ -12,7 +12,7 @@ import { NO_QUIRKS, type Quirks } from '../fakepage/page';
 import { TestPage } from '../fakepage/testPage';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { STRAY_MS, type Away, type Trip } from './away';
+import { HOLD_MS, STRAY_MS, type Away, type Trip } from './away';
 import { BEHIND } from './column';
 import { emailIn, isList, mainView } from './dom';
 import { BACK_MS, GmailPort, OPEN_MS } from './gmailPort';
@@ -161,6 +161,7 @@ describe('Gmail sent behind our list', () => {
       const s = scene(seed);
       const trip = s.up(t(3));
       s.press(8);
+      s.sched.advance(HOLD_MS);
       // (Gmail puts its own address in the place of ours, as when its step was on the way already.)
       s.away.back(trip);
       s.gmail.tab.go('all', seed % 2 === 0, false);
