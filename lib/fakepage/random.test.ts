@@ -109,9 +109,10 @@ const page = (quirks: Quirks, divided?: Parts, reload = false): Profile => ({
   // The user can press Gmail's Back on an email our screen shows (Gmail's reader is on screen for that email
   // alone), and while Gmail is not on its way back to the list already: then the press changes nothing. Nor while it
   // is about to leave the email by itself, for a change to it: that it left is then taken for Gmail's own doing.
+  // (With no email up there is nothing of its reader in sight: behind our list Gmail may be on its way to one.)
   readerUp(w) {
     const gmail = w.gmail as TestPage;
-    return (w.core.view.open ?? w.core.view.guest) === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
+    return gmail.opened !== null && (w.core.view.open ?? w.core.view.guest) === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
   },
   // The button over the email, or the browser's Back where that leads to the list. (Where Gmail was told a moment ago of
   // a change that makes it leave the email by itself, it is the button: that the browser's Back is not Gmail leaving
