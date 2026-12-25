@@ -12,6 +12,11 @@
  * - A row that is leaving is not in our list any more. It shows in a layer
  *   of its own that takes no room, under the rows that glide over it, in a
  *   table like our list's, so that Gmail's style sheet draws it as before.
+ * - The rows of a whole bundle leave a list that is another one by then
+ *   (`hold`): they show in the part of it that is in sight and nowhere else,
+ *   as wide as they were. The next bundle may be a short one, and rows that
+ *   stuck out below it gave our list a scroll bar for as long as they were
+ *   there.
  * - While rows move, the browser does not scroll our list by itself to keep
  *   in place what it takes for the row being looked at: that would move
  *   every row once more, a frame late.
@@ -48,6 +53,8 @@ export function maySlide(doc: Document): boolean {
 export class Slides {
   private playing = new Map<HTMLElement, { acts: readonly Slide[]; runs: Animation[] }>();
   private layer: HTMLElement | null = null;
+  /** The part of our list the rows that leave are held in, px: how high and how wide it is, and how far down our list it stands. */
+  private box: { high: number; wide: number; top: number } | null = null;
   private tables = new Map<HTMLElement, HTMLElement>();
 
   constructor(private frame: Frame) {}
@@ -85,6 +92,13 @@ export class Slides {
   /** Nothing of a motion is left on the page. */
   stop(): void {
     this.show([]);
+    this.box = null;
+  }
+
+  /** The rows on the page leave all together, for another list: said before that one is there. */
+  hold(): void {
+    const { scroller } = this.frame;
+    this.box = { high: scroller.getBoundingClientRect().height, wide: scroller.clientWidth, top: 0 };
   }
 
   /**
@@ -110,7 +124,7 @@ export class Slides {
     this.tables.delete(el);
     if (this.tables.size) return;
     this.layer?.remove();
-    this.layer = null;
+    this.layer = this.box = null;
   }
 
   /** A row that is leaving stands in the layer, `top` px down our list. */
@@ -123,6 +137,11 @@ export class Slides {
         this.layer = doc.createElement('div');
         this.layer.setAttribute('aria-hidden', 'true');
         this.layer.style.cssText = 'position:relative;height:0;pointer-events:none;';
+        if (this.box) {
+          const { high, wide } = this.box;
+          this.box.top = this.frame.scroller.scrollTop;
+          Object.assign(this.layer.style, { top: `${this.box.top}px`, height: `${high}px`, marginBottom: `${-high}px`, width: `${wide}px`, overflow: 'hidden' });
+        }
         ours.before(this.layer);
       }
       table = ours.cloneNode(false) as HTMLElement;
@@ -139,6 +158,6 @@ export class Slides {
       this.layer.append(table);
       this.tables.set(el, table);
     }
-    table.style.top = `${top}px`;
+    table.style.top = `${top - (this.box?.top ?? 0)}px`;
   }
 }

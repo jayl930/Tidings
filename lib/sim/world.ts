@@ -54,6 +54,8 @@ export interface WorldOptions {
   page?: number;
   /** What is a bundle, and anything else the user set about the bundles. */
   grouping?: Grouping & Partial<PanelSettings>;
+  /** After a bundle is emptied the screen goes on to the next one. It does when left out. */
+  goesOn?: boolean;
   /** Runs before each request reaches Gmail: where a test checks the rules at the door. */
   before?: (call: Call, w: World) => void;
 }
@@ -69,7 +71,10 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
     gmail.order.push(f.id);
   }
   let settings: PanelSettings = { ...DEFAULT_PANEL, ...grouping };
-  const core = new Core(() => settings);
+  const core = new Core(
+    () => settings,
+    () => o.goesOn ?? true,
+  );
   const calls: Call[] = [];
   const note = (call: Call) => {
     o.before?.(call, w);

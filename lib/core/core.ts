@@ -12,8 +12,9 @@ import { isSearch } from './home';
 import { applyOp } from './ops';
 import { OnHome, type Card } from './onHome';
 import { bundlesOf, homeEntry, keepOrder, nextOf, orderOf, type BundleInfo, type PanelSettings } from './panel';
+import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
-import { HOME, INBOX, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
+import { HOME, INBOX, labelOf, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
 export class Core {
   readonly mail: Mail;
@@ -40,9 +41,18 @@ export class Core {
   private was: ThreadId[] = [];
   private order: ViewKey[] = [HOME];
   private home: OnHome;
+  /** Where the screen went by itself, and the way back. */
+  private trail = new Trail();
 
-  /** `settings`: what the user set about the bundles, as it is at the moment of asking. */
-  constructor(private settings: () => PanelSettings) {
+  /**
+   * Both as they are at the moment of asking. `settings`: what the user set
+   * about the bundles. `goesOn`: after a bundle is emptied the screen goes on
+   * to the next one, unless the user turned that off.
+   */
+  constructor(
+    private settings: () => PanelSettings,
+    private goesOn: () => boolean = () => true,
+  ) {
     this.mail = new Mail((view, f) => inView(view, f, settings()));
     this.commands = new Commands(this.mail);
     this.home = new OnHome(this.mail, settings);
@@ -89,6 +99,11 @@ export class Core {
     return this.home.waiting;
   }
 
+  /** The last time the screen went from one bundle to another by itself, or back: another object each time. */
+  get passage(): Passage | null {
+    return this.trail.last;
+  }
+
   /** The commands that could not be done since this was last asked, for the notice. */
   failures(): Command[] {
     return this.commands.failures.splice(0);
@@ -109,11 +124,14 @@ export class Core {
     this.home.look(this.view.key === HOME);
     let rows = this.rows();
     // The bundle on screen had something in it and has nothing left: the screen goes on to the next one (see
-    // nextOf), with no email up. (Home stays, and so does the whole inbox.)
+    // nextOf), with no email up. Where the user turned that off it stays. (Home stays, and so does the whole inbox.)
     if (key !== INBOX && key !== HOME && this.view.key === key && before.length && !rows.length) {
-      Object.assign(this.view, { key: nextOf(this.order, key, this.bundles()), cursor: null, picked: [], open: null });
+      const to = this.goesOn() ? nextOf(this.order, key, this.bundles()) : key;
+      Object.assign(this.view, { key: to, cursor: null, picked: [], open: null });
+      this.trail.went(key, to);
       rows = this.rows();
     }
+    this.trail.did();
     settle(this.view, before, rows);
     this.was = rows;
     this.order = this.bundles().map((b) => b.key);
@@ -151,7 +169,9 @@ export class Core {
     this.change(() => this.come(key, zone));
   }
 
+  /** The user goes to another screen: z does not lead back from there any more. */
   private come(key: ViewKey, zone: Zone = this.view.zone): void {
+    this.trail.forget();
     this.home.anew();
     Object.assign(this.view, { key, cursor: null, picked: [], open: null, guest: null, zone });
   }
@@ -272,13 +292,14 @@ export class Core {
    * those the label picker was opened for, a whole bundle, the row a button
    * stands on. The reading and the cursor go as they do for `act`. The
    * ticks of these conversations are used up; a row ticked beside them
-   * keeps its tick, the change was not about it.
+   * keeps its tick, the change was not about it. `whole`: see `clear`.
    */
-  actOn(ids: readonly ThreadId[], op: Op, then: Then = 'next'): Command | null {
+  actOn(ids: readonly ThreadId[], op: Op, then: Then = 'next', whole = false): Command | null {
     return this.change(() => {
       const v = this.view;
       const c = this.commands.add(op, ids);
       if (!c) return c;
+      this.trail.does(c.id, whole);
       v.picked = v.picked.filter((id) => !ids.includes(id));
       if (v.open === null || !c.ids.includes(v.open)) return c;
       // Marked unread, the email being read closes, as it does in Gmail: left up, it would be read again at once.
@@ -287,6 +308,17 @@ export class Core {
       else if (then === 'list' && ((v.key === HOME && op.type === 'archive') || !this.rows().includes(v.open))) v.open = null;
       return c;
     });
+  }
+
+  /**
+   * One change to every conversation of the bundle on screen: the whole of it
+   * is archived, or deleted. Only a label's bundle and "No label" can be
+   * cleared so, no other screen: never the whole inbox. The keys stay where
+   * they are, on the bundle the screen goes on to.
+   */
+  clear(op: Op): Command | null {
+    const { key } = this.view;
+    return labelOf(key) !== null || key === NO_LABEL ? this.actOn(this.rows(), op, 'list', true) : null;
   }
 
   /**
@@ -304,14 +336,36 @@ export class Core {
     });
   }
 
-  /** z. A row that comes back gets the cursor, unless an email is being read. */
+  /**
+   * z. A row that comes back gets the cursor, unless an email is being read.
+   * Where the change had emptied the bundle on screen, the screen goes back
+   * to that bundle (see `goBack`).
+   */
   undo(): Command | null {
     return this.change(() => {
       const c = this.commands.undo();
+      if (c && this.goBack(c)) return c;
       const back = c?.ids.find((id) => this.rows().includes(id));
       if (back !== undefined && this.view.open === null) this.view.cursor = back;
       return c;
     });
+  }
+
+  /**
+   * The change `c` takes back made the screen go on from a bundle: that
+   * bundle is on screen again, the cursor on its first row, or on the row
+   * that was its last. Not where the user has gone about something else
+   * since (trail.ts), nor from under an email that is up or rows that are
+   * ticked: then the screen stays.
+   */
+  private goBack(c: Command): boolean {
+    const v = this.view;
+    const way = this.trail.back(c.undoes ?? c.id, v.key);
+    const last = way && this.rows(way.from).find((id) => c.ids.includes(id));
+    if (!way || last === undefined || (v.open ?? v.guest) !== null || v.picked.length) return false;
+    Object.assign(v, { key: way.from, cursor: way.whole ? null : last });
+    this.trail.returned(way);
+    return true;
   }
 
   /**

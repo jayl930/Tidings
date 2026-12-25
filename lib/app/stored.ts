@@ -26,13 +26,15 @@ export interface Prefs {
   collapsed: boolean;
   /** The panel folds to its rail while an email is read beside the list. */
   autoCollapse: boolean;
+  /** After a bundle is emptied the screen goes on to the next one. */
+  autoAdvance: boolean;
   /** In Gmail's split layout: no empty pane while no email is being read, the list has the whole width. */
   hideEmptyPane: boolean;
   /** The options that turn keys off (the ids in lib/screen/keyTable.ts; one that is not known there turns nothing off). */
   keysOff: readonly string[];
 }
 
-export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse: true, hideEmptyPane: true, keysOff: [] };
+export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse: true, autoAdvance: true, hideEmptyPane: true, keysOff: [] };
 
 /** The panel is never narrower or wider than this, whatever was kept. */
 export const MIN_WIDTH = 208;
@@ -75,6 +77,7 @@ export function asPrefs(v: unknown): Prefs {
     width: Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, width)),
     collapsed: flag(o.collapsed, d.collapsed),
     autoCollapse: flag(o.autoCollapse, d.autoCollapse),
+    autoAdvance: flag(o.autoAdvance, d.autoAdvance),
     hideEmptyPane: flag(o.hideEmptyPane, d.hideEmptyPane),
     keysOff: strings(o.keysOff, d.keysOff),
   };

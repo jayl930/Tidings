@@ -13,6 +13,7 @@ import { chipCss, lookCss } from '../engine/look';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
+import { PICKER_ID } from './picker';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const m = (n: number, more: Partial<Facts> = {}): Facts => mail(t(n), [], more);
@@ -1473,7 +1474,7 @@ describe('the panel of bundles', () => {
       key(w, 'ArrowLeft');
       expect(key(w, '?', { shiftKey: true })).toBe(false);
       expect(open(w)).toBe('sheet');
-      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Open', 'Collapse panel', 'Archive the row under the cursor', 'Delete the row under the cursor', 'Labels', 'Refresh']);
+      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Open', 'Collapse panel', 'Archive bundle', 'Trash bundle', 'Archive the row under the cursor', 'Delete the row under the cursor', 'Labels', 'Refresh']);
       key(w, 'ArrowDown');
       expect(panel(w)).toBe('Home: - Work:3 News:2 None:1');
       key(w, '?', { shiftKey: true });
@@ -2474,13 +2475,13 @@ describe('the keys that change mail', () => {
     w.dispose();
   });
 
-  it('do nothing with the keys in the panel, where they are about bundles: only z takes a change back there', () => {
+  it('do nothing with the keys in the panel and the whole inbox on screen: only z takes a change back there', () => {
     const w = up(box(3));
     key(w, 'e');
     w.sched.advance(3000);
     key(w, 'ArrowLeft');
     expect(w.app.core.view.zone).toBe('panel');
-    expect(key(w, 'e')).toBe(false);
+    for (const k of ['e', 'd', '#', 's']) expect(key(w, k), k).toBe(false);
     expect(key(w, 'I', { shiftKey: true })).toBe(false);
     expect(key(w, 'U', { shiftKey: true })).toBe(false);
     w.sched.advance(3000);
@@ -2738,7 +2739,7 @@ describe('the keys that delete', () => {
     }
   });
 
-  it('do nothing with the keys in the panel, and Gmail does not get them either', () => {
+  it('do nothing with the keys in the panel and the whole inbox on screen, and Gmail does not get them either', () => {
     const w = up(box(3));
     key(w, 'ArrowLeft');
     for (const k of ['d', '#'] as const) expect(press(w, k), k).toBe(false);
@@ -3797,5 +3798,582 @@ describe('the motion of our list', () => {
     s.w.app.stop();
     expect(s.runs.filter((r) => r.on)).toEqual([]);
     s.w.dispose();
+  });
+
+  describe('of a bundle that is cleared', () => {
+    /** So many conversations of Work (60, 59 and on), then three of News and two with no label. */
+    const boxes = (work: number): Facts[] => Array.from({ length: work + 5 }, (_, i) => mail(t(60 - i), i < work ? ['Work'] : i < work + 3 ? ['News'] : []));
+    /** Work is on screen, the first of the panel, with the keys in the panel or in our list. News is the next one. */
+    const on = (work: number, zone: 'panel' | 'list' = 'panel', o: AppWorldOptions = {}): ReturnType<typeof moving> => {
+      const s = moving(boxes(work), { settings: { pinned: ['Work'] }, ...o });
+      click(s.w, bundleRow(s.w, 'label:Work'));
+      if (zone === 'panel') key(s.w, 'ArrowLeft');
+      expect([s.runs.length, header(s.w)]).toEqual([0, `Work, ${work} new`]);
+      return s;
+    };
+    const OUT = (after: number): string[] => [`1 > 0 in 160 after ${after}`, `0px 0 > 32px 0 in 240 after ${after}`];
+    const IN = (after: number): string[] => [`0 > 1 in 260 after ${after}`, `translateY(8px) > translateY(0px) in 260 after ${after}`];
+    const delays = (all: string[][]): string => all.map((acts) => acts[0]?.split(' after ')[1] ?? '-').join(' ');
+    const calm = (w: AppWorld): void => void ((doc(w).defaultView as unknown as { matchMedia: (q: string) => unknown }).matchMedia = (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' }));
+
+    it('its rows leave one after the other from the top, then the rows of the next one come in; panel, header and list are on the next one at once', () => {
+      for (const k of ['e', 'd']) {
+        const s = on(3);
+        const rows = [60, 59, 58].map(s.row);
+        key(s.w, k);
+        expect([panel(s.w), header(s.w), shown(s.w), panelHasKeys(s.w)], k).toEqual(['Inbox:5 - Work:✓ - [News:3] None:2', 'News, 3 new', '57 56 55', true]);
+        expect(s.leaving(), k).toEqual(rows);
+        expect(rows.map(s.of), k).toEqual([OUT(0), OUT(28), OUT(56)]);
+        expect(rows.map((r) => r.closest('table')!.style.top), k).toEqual(['0px', '40px', '80px']);
+        // The next bundle's: once the last of them has gone aside.
+        expect([57, 56, 55].map(s.does), k).toEqual([IN(296), IN(318), IN(340)]);
+        s.w.sched.advance(700);
+        expect(s.left(), k).toEqual([]);
+        s.w.dispose();
+      }
+    });
+
+    it('of a long one twelve rows go one after the other and those below them with the last; of the next one twelve come in so, and those below them with the first', () => {
+      const s = moving([...Array.from({ length: 14 }, (_, i) => mail(t(60 - i), ['Work'])), ...Array.from({ length: 30 }, (_, i) => mail(t(40 - i), ['News']))], { settings: { pinned: ['Work'] } });
+      // (A window a little higher than in the other scenes: 14 rows stand in it.)
+      const proto = doc(s.w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+      const box = proto.getBoundingClientRect;
+      proto.getBoundingClientRect = function (this: HTMLElement) {
+        const r = box.call(this);
+        return r.height === SIGHT ? ({ top: r.top, height: 560, bottom: r.top + 560 } as DOMRect) : r;
+      };
+      Object.defineProperty(proto, 'clientHeight', { configurable: true, value: 560 });
+      click(s.w, bundleRow(s.w, 'label:Work'));
+      key(s.w, 'ArrowLeft');
+      key(s.w, 'e');
+      expect(delays(s.leaving().map(s.of))).toBe('0 28 56 84 112 140 168 196 224 252 280 308 308 308');
+      // (What is not in sight has no part in it.)
+      expect(delays(Array.from({ length: 15 }, (_, i) => s.does(40 - i)))).toBe('548 570 592 614 636 658 680 702 724 746 768 790 548 548 -');
+      s.w.sched.advance(1200);
+      expect(s.left()).toEqual([]);
+      s.w.dispose();
+    });
+
+    it('from a list that was scrolled the rows in sight leave, from where they stood and held in the part that is in sight, and the next one shows from its top', () => {
+      const s = on(30);
+      doc(s.w).querySelector<HTMLElement>(`#${HOST_ID} .tf`)!.scrollTop = 420;
+      key(s.w, 'e');
+      // The row at the top was half out of sight, and so was the one at the foot.
+      expect(s.leaving().map((r) => r.closest('table')!.style.top)).toEqual(Array.from({ length: 11 }, (_, i) => `${i * 40 - 20}px`));
+      expect(delays(s.leaving().map(s.of))).toBe('0 28 56 84 112 140 168 196 224 252 280');
+      expect([s.g.scrolled(), s.g.at(30)]).toEqual([0, 0]);
+      const { height, marginBottom, overflow } = host(s.w).querySelector<HTMLElement>('[aria-hidden="true"]:has(table)')!.style;
+      expect([height, marginBottom, overflow]).toEqual(['400px', '-400px', 'hidden']);
+      s.w.sched.advance(1200);
+      expect(s.left()).toEqual([]);
+      s.w.dispose();
+    });
+
+    it('the same key again at any moment of it ends it there and begins the next one', () => {
+      for (let gap = 0; gap <= 640; gap += 40) {
+        const s = on(3);
+        key(s.w, 'e');
+        s.w.sched.advance(gap);
+        const rows = [57, 56, 55].map(s.row);
+        key(s.w, 'e');
+        expect([panel(s.w), shown(s.w)], `${gap}ms`).toEqual(['Inbox:2 - Work:✓ - [None:2]', '54 53']);
+        expect(s.leaving(), `${gap}ms`).toEqual(rows);
+        expect(rows.map(s.of), `${gap}ms`).toEqual([OUT(0), OUT(28), OUT(56)]);
+        expect([54, 53].map(s.does), `${gap}ms`).toEqual([IN(296), IN(318)]);
+        s.w.sched.advance(700);
+        expect(s.left(), `${gap}ms`).toEqual([]);
+        s.w.dispose();
+      }
+    });
+
+    it('z brings it back: its rows come in at once the same way, with the first one on top, and nothing leaves; also in the middle of it', () => {
+      for (const gap of [0, 60, 280, 3000]) {
+        const s = on(3);
+        key(s.w, 'e');
+        s.w.sched.advance(gap);
+        key(s.w, 'z');
+        expect([panel(s.w), shown(s.w), header(s.w)], `${gap}ms`).toEqual(['Inbox:8 - [Work:3] - News:3 None:2', '60 59 58', 'Work, 3 new']);
+        expect([s.leaving().length, [60, 59, 58].map(s.does)], `${gap}ms`).toEqual([0, [IN(0), IN(22), IN(44)]]);
+        s.w.sched.advance(500);
+        expect(s.left(), `${gap}ms`).toEqual([]);
+        s.w.dispose();
+      }
+    });
+
+    it('e on its last row in the list: the row leaves as any row does, and the rows of the next one come in once it has gone', () => {
+      const s = on(1, 'list');
+      const row = s.row(60);
+      key(s.w, 'e');
+      expect([panel(s.w), shown(s.w), cursorAt(s.w)]).toEqual(['Inbox:5 - Work:✓ - [News:3] None:2', '59 58 57', '59']);
+      expect([s.leaving(), s.of(row)]).toEqual([[row], OUT(0)]);
+      expect([59, 58, 57].map(s.does)).toEqual([IN(240), IN(262), IN(284)]);
+      s.w.sched.advance(700);
+      expect(s.left()).toEqual([]);
+      s.w.dispose();
+    });
+
+    it('z after its last row was archived: that row comes back as any row does, and turns round where it is while it is still leaving', () => {
+      const s = on(1, 'list');
+      key(s.w, 'e');
+      s.w.sched.advance(3000);
+      key(s.w, 'z');
+      expect([shown(s.w), cursorAt(s.w), s.leaving().length]).toEqual(['60', '60', 0]);
+      expect(s.does(60)).toEqual(['0 > 1 in 240 after 60', '32px 0 > 0px 0 in 240 after 60']);
+      s.w.sched.advance(400);
+      expect(s.left()).toEqual([]);
+      s.w.dispose();
+      const m = on(1, 'list');
+      key(m.w, 'e');
+      m.w.sched.advance(100);
+      key(m.w, 'z');
+      expect([shown(m.w), m.leaving().length, panel(m.w)]).toEqual(['60', 0, 'Inbox:6 - [Work:1] - News:3 None:2']);
+      const [seen, aside] = m.does(60).map((what) => ({ from: parseFloat(what), rest: what.split(' > ')[1] }));
+      expect([seen!.from > 0 && seen!.from < 1, aside!.from > 0 && aside!.from < 32]).toEqual([true, true]);
+      expect([seen!.rest, aside!.rest]).toEqual(['1 in 240 after 0', '0px 0 in 240 after 0']);
+      m.w.sched.advance(400);
+      expect(m.left()).toEqual([]);
+      m.w.dispose();
+    });
+
+    it('several ticked rows that were all of it leave together, as they do from any list; more than six just go', () => {
+      const s = on(3, 'list');
+      for (const n of [60, 59, 58]) s.w.app.core.pick(t(n), true);
+      key(s.w, 'e');
+      expect([shown(s.w), s.leaving().map(s.of)]).toEqual(['57 56 55', [OUT(0), OUT(0), OUT(0)]]);
+      expect([57, 56, 55].map(s.does)).toEqual([IN(240), IN(262), IN(284)]);
+      s.w.dispose();
+      const many = on(7, 'list');
+      for (let n = 60; n > 53; n--) many.w.app.core.pick(t(n), true);
+      key(many.w, 'e');
+      expect([shown(many.w), many.leaving().length, [53, 52, 51].map(many.does)]).toEqual(['53 52 51', 0, [IN(0), IN(22), IN(44)]]);
+      many.w.sched.advance(400);
+      expect(many.left()).toEqual([]);
+      many.w.dispose();
+    });
+
+    it('a conversation that is in the next one too leaves with the others and stands there as a row of its own', () => {
+      const s = moving([mail(t(9), ['Work']), mail(t(8), ['Work', 'News']), mail(t(7), ['News'])], { settings: { pinned: ['Work', 'News'] } });
+      click(s.w, bundleRow(s.w, 'label:Work'));
+      const rows = [9, 8].map(s.row);
+      // Taken off its label it leaves this bundle, and stays in the next one.
+      for (const n of [9, 8]) s.w.app.core.pick(t(n), true);
+      s.w.app.core.act({ type: 'label', label: 'Work', on: false });
+      expect([header(s.w), shown(s.w), s.leaving()]).toEqual(['News, 2 new', '8 7', rows]);
+      expect(ours(s.w).length).toBe(2);
+      expect([8, 7].map(s.does)).toEqual([IN(240), IN(262)]);
+      s.w.sched.advance(700);
+      expect(s.left()).toEqual([]);
+      s.w.dispose();
+    });
+
+    it('with going on turned off its rows leave the same way, and nothing comes in', () => {
+      const s = on(3, 'panel', { prefs: { autoAdvance: false } });
+      key(s.w, 'e');
+      expect([header(s.w), shown(s.w), s.leaving().map(s.of)]).toEqual(['Work, All clear', '', [OUT(0), OUT(28), OUT(56)]]);
+      s.w.sched.advance(700);
+      expect(s.left()).toEqual([]);
+      key(s.w, 'z');
+      expect([header(s.w), [60, 59, 58].map(s.does)]).toEqual(['Work, 3 new', [IN(0), IN(22), IN(44)]]);
+      s.w.dispose();
+    });
+
+    it('beside an empty pane the rows are narrow and leave by their own height', () => {
+      const s = on(3, 'panel', { split: true, prefs: { hideEmptyPane: false } });
+      expect([stage(s.w), narrow(s.w)]).toEqual(['list-split', true]);
+      key(s.w, 'e');
+      expect([stage(s.w), narrow(s.w), shown(s.w)]).toEqual(['list-split', true, '57 56 55']);
+      expect(s.leaving().map((r) => r.closest('table')!.style.top)).toEqual(['0px', '80px', '160px']);
+      expect([57, 56, 55].map(s.does)).toEqual([IN(296), IN(318), IN(340)]);
+      s.w.sched.advance(700);
+      expect(s.left()).toEqual([]);
+      s.w.dispose();
+    });
+
+    it('with an email of it up beside the list the rows get wide at that moment: nothing leaves, and all rows of the next one in sight come in at once', () => {
+      const mails = [mail(t(60), ['Work']), mail(t(59), ['Work']), ...Array.from({ length: 12 }, (_, i) => mail(t(40 - i), ['News']))];
+      const s = moving(mails, { split: true, settings: { pinned: ['Work'] } }, (w) => {
+        click(w, bundleRow(w, 'label:Work'));
+        key(w, 'Enter');
+        w.sched.advance(3000);
+      });
+      expect([stage(s.w), narrow(s.w), s.runs.length]).toEqual(['read-split', true, 0]);
+      click(s.w, host(s.w).querySelector('.tidings-head')!.shadowRoot!.querySelector('[aria-label="Archive all"]')!);
+      expect([stage(s.w), narrow(s.w), header(s.w), s.leaving()]).toEqual(['list', false, 'News, 12 new', []]);
+      expect(delays(Array.from({ length: 12 }, (_, i) => s.does(40 - i)))).toBe('0 22 44 66 88 110 132 154 176 198 - -');
+      s.w.sched.advance(700);
+      expect(s.left()).toEqual([]);
+      s.w.dispose();
+    });
+
+    it('nothing of it shows for a user who asked for less motion', () => {
+      const s = on(3);
+      calm(s.w);
+      key(s.w, 'e');
+      expect([panel(s.w), shown(s.w), s.runs.length, s.left()]).toEqual(['Inbox:5 - Work:✓ - [News:3] None:2', '57 56 55', 0, []]);
+      key(s.w, 'z');
+      expect([panel(s.w), shown(s.w), s.runs.length]).toEqual(['Inbox:8 - [Work:3] - News:3 None:2', '60 59 58', 0]);
+      s.w.dispose();
+    });
+
+    it('its own chip stays out of sight on the rows that leave, though the header is on the next one', () => {
+      const s = on(2);
+      const chips = (el: HTMLElement): string[] => [...el.querySelectorAll<HTMLElement>('div.ar.as')].map((c) => c.style.getPropertyValue('display') + ' ' + c.style.getPropertyPriority('display'));
+      const rows = [60, 59].map(s.row);
+      expect(rows.flatMap(chips)).toEqual([' ', ' ']);
+      key(s.w, 'e');
+      expect(rows.flatMap(chips)).toEqual(['none important', 'none important']);
+      s.w.dispose();
+    });
+
+    it('a click on a row that is still to come in is about nothing: the user sees no row there', () => {
+      const s = on(1, 'list');
+      key(s.w, 'e');
+      s.w.sched.advance(200);
+      click(s.w, s.row(59));
+      click(s.w, s.row(58).querySelector('.oZ-jc')!);
+      s.w.sched.advance(20);
+      expect([s.w.app.core.view.open, s.w.app.core.view.picked]).toEqual([null, []]);
+      s.w.sched.advance(600);
+      click(s.w, s.row(58).querySelector('.oZ-jc')!);
+      expect(s.w.app.core.view.picked).toEqual([t(58)]);
+      s.w.dispose();
+    });
+
+    it('nothing of it stays when the new structure is gone from the page', () => {
+      const s = on(3);
+      key(s.w, 'e');
+      s.w.app.stop();
+      expect(s.runs.filter((r) => r.on)).toEqual([]);
+      s.w.dispose();
+    });
+  });
+});
+
+describe('a bundle cleared with one key', () => {
+  /** Newest first. Work: 9, 7, 6. News: 8, 5. Club: 4. No label: 3, 2. */
+  const MAILS = [['Work'], ['News'], ['Work'], ['Work'], ['News'], ['Club'], [], []].map((labels, i) => mail(t(9 - i), labels));
+  const WORK = 'label:Work';
+  /** Work is on screen, with the keys in the panel. */
+  const inPanel = (o: AppWorldOptions = {}, mails: readonly Facts[] = MAILS): AppWorld => {
+    const w = up(mails, o);
+    key(w, 'ArrowLeft');
+    key(w, 'ArrowDown');
+    expect(panel(w)).toContain('[Work:3]');
+    return w;
+  };
+  const gone = (w: AppWorld): string => [...w.gmail.box.values()].filter((f) => f.trash).map((f) => num(f.id)).sort().join(' ');
+
+  it.each([
+    ['e', 'archive'],
+    ['d', 'trash'],
+  ])('%s with the keys in the panel: every conversation of the bundle on screen in one change, once however long it is held, and Gmail never hears it', (k, type) => {
+    const w = inPanel();
+    expect(key(w, k, { held: 8 })).toBe(false);
+    expect([panel(w), header(w), shown(w), cursorAt(w), panelHasKeys(w), keysOn(w)]).toEqual(['Inbox:5 [News:2] Club:1 None:2', 'News, 2 new', '8 5', '', true, ['label:News']]);
+    w.sched.advance(5000);
+    expect(did(w)).toBe(`${type} 9 7 6`);
+    expect(k === 'e' ? archived(w) : gone(w)).toBe('6 7 9');
+    expect(w.app.notice.told).toEqual([]);
+    w.dispose();
+  });
+
+  it('e e e clears one bundle after the other, each time the one that is lit, down to the mail with no label; the whole inbox is never cleared', () => {
+    const w = inPanel();
+    const seen: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      key(w, 'e');
+      seen.push(panel(w));
+    }
+    expect(seen).toEqual(['Inbox:5 [News:2] Club:1 None:2', 'Inbox:3 [Club:1] None:2', 'Inbox:2 [None:2]', 'Inbox:', 'Inbox:']);
+    w.sched.advance(8000);
+    expect(did(w)).toBe('archive 9 7 6, archive 8 5, archive 4, archive 3 2');
+    expect(archived(w)).toBe('2 3 4 5 6 7 8 9');
+    w.dispose();
+  });
+
+  it('with the whole inbox on screen e and d do nothing in the panel, whatever is in it', () => {
+    const w = up(MAILS);
+    key(w, 'ArrowLeft');
+    for (const k of ['e', 'd']) expect(key(w, k), k).toBe(false);
+    w.sched.advance(3000);
+    expect([did(w), panel(w)]).toEqual(['', '[Inbox:8] Work:3 News:2 Club:1 None:2']);
+    w.dispose();
+  });
+
+  it('#, Delete, Shift+E and Shift+D do nothing in the panel, and neither do the other keys that change mail', () => {
+    const w = inPanel();
+    expect(key(w, '#', { code: 'Digit3', shiftKey: true })).toBe(false);
+    for (const k of ['Delete', 'Backspace', 's', '!']) expect(key(w, k), k).toBe(false);
+    for (const k of ['e', 'E', 'd', 'D', 'I', 'U']) expect(key(w, k, { shiftKey: true }), k).toBe(false);
+    w.sched.advance(3000);
+    expect([did(w), panel(w)]).toEqual(['', 'Inbox:8 [Work:3] News:2 Club:1 None:2']);
+    // Caps Lock alone is no Shift.
+    expect(key(w, 'E')).toBe(false);
+    expect(panel(w)).toBe('Inbox:5 [News:2] Club:1 None:2');
+    w.dispose();
+  });
+
+  it('each of the two has an option of its own that turns it off: it does nothing then, Gmail does not get it, and the sheet of keys does not name it', () => {
+    for (const [off, dead, alive] of [['archiveBundle', 'e', 'd'], ['trashBundle', 'd', 'e']] as const) {
+      const w = inPanel({ prefs: { keysOff: [off] } });
+      expect(key(w, dead), off).toBe(false);
+      w.sched.advance(3000);
+      expect([did(w), shown(w)], off).toEqual(['', '9 7 6']);
+      key(w, '?', { shiftKey: true });
+      const named = [...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent);
+      expect([named.includes('Archive bundle'), named.includes('Trash bundle')], off).toEqual([off !== 'archiveBundle', off !== 'trashBundle']);
+      key(w, '?', { shiftKey: true });
+      expect(key(w, alive), off).toBe(false);
+      expect(shown(w), off).toBe('8 5');
+      // In our list the same letter is about a row, and has an option of its own.
+      key(w, 'ArrowRight');
+      w.sched.advance(1000);
+      key(w, dead);
+      expect(shown(w), off).toBe('5');
+      w.dispose();
+    }
+  });
+
+  it('is about the whole bundle, not about the rows that are ticked in it', () => {
+    const w = inPanel();
+    w.app.core.pick(t(7), true);
+    key(w, 'ArrowLeft');
+    key(w, 'e');
+    expect([shown(w), w.app.core.view.picked]).toEqual(['8 5', []]);
+    w.sched.advance(3000);
+    expect(did(w)).toBe('archive 9 7 6');
+    w.dispose();
+  });
+
+  it('z brings the whole bundle back to its place in the panel and on screen, with its first row under the cursor, and the keys stay in the panel', () => {
+    for (const ms of [0, 300, 2000, 6000]) {
+      const w = inPanel();
+      const { sched } = w;
+      key(w, 'e');
+      sched.advance(ms);
+      expect(key(w, 'z')).toBe(false);
+      expect([panel(w), header(w), shown(w), panelHasKeys(w), keysOn(w)], `${ms}ms`).toEqual(['Inbox:8 [Work:3] News:2 Club:1 None:2', 'Work, 3 new', '9 7 6', true, [WORK]]);
+      sched.advance(8000);
+      expect([archived(w), panel(w)], `${ms}ms`).toEqual(['', 'Inbox:8 [Work:3] News:2 Club:1 None:2']);
+      key(w, 'ArrowRight');
+      expect(cursorAt(w), `${ms}ms`).toBe('9');
+      w.dispose();
+    }
+  });
+
+  it('e e z z goes back the way it came; and z leaves the screen where it is once the user went on by themselves', () => {
+    const w = inPanel();
+    key(w, 'e');
+    key(w, 'e');
+    expect(panel(w)).toBe('Inbox:3 [Club:1] None:2');
+    key(w, 'z');
+    expect(panel(w)).toBe('Inbox:5 [News:2] Club:1 None:2');
+    key(w, 'z');
+    expect(panel(w)).toBe('Inbox:8 [Work:3] News:2 Club:1 None:2');
+    key(w, 'e');
+    key(w, 'ArrowDown');
+    expect(panel(w)).toBe('Inbox:5 News:2 [Club:1] None:2');
+    key(w, 'z');
+    expect(panel(w)).toBe('Inbox:8 Work:3 News:2 [Club:1] None:2');
+    w.sched.advance(8000);
+    expect(archived(w)).toBe('');
+    w.dispose();
+  });
+
+  it('z after the last row of a bundle was archived in the list: that bundle is on screen again, the cursor on the row that came back', () => {
+    const w = up(MAILS);
+    click(w, bundleRow(w, 'label:News'));
+    key(w, 'j');
+    key(w, 'e');
+    key(w, 'e');
+    expect([panel(w), cursorAt(w)]).toEqual(['Inbox:6 Work:3 [Club:1] None:2', '4']);
+    key(w, 'z');
+    expect([panel(w), shown(w), cursorAt(w), panelHasKeys(w)]).toEqual(['Inbox:7 Work:3 [News:1] Club:1 None:2', '8', '8', false]);
+    key(w, 'z');
+    expect([panel(w), shown(w), cursorAt(w)]).toEqual(['Inbox:8 Work:3 [News:2] Club:1 None:2', '8 5', '5']);
+    w.dispose();
+  });
+
+  it('with going on to the next bundle turned off the screen stays on the emptied one, whatever emptied it', () => {
+    const w = inPanel({ prefs: { autoAdvance: false } });
+    key(w, 'e');
+    expect([panel(w), header(w), shown(w), panelHasKeys(w)]).toEqual(['Inbox:5 News:2 Club:1 None:2', 'Work, All clear', '', true]);
+    // Nothing is in it for a second press.
+    key(w, 'e');
+    w.sched.advance(3000);
+    expect(did(w)).toBe('archive 9 7 6');
+    // The last row of one, from the list.
+    click(w, bundleRow(w, 'label:Club'));
+    key(w, 'e');
+    expect([panel(w), shown(w)]).toEqual(['Inbox:4 News:2 None:2', '']);
+    // In another tab, or on the phone.
+    click(w, bundleRow(w, 'label:News'));
+    for (const n of [8, 5]) w.gmail.elsewhere(t(n), { type: 'archive' });
+    w.gmail.catchUp();
+    w.sched.advance(3000);
+    expect([panel(w), shown(w)]).toEqual(['Inbox:2 None:2', '']);
+    w.dispose();
+  });
+
+  it('e e e at the end of a bundle changes no mail the user has not seen: until the next rows have come in no key does in the list, and j, z and a pick still work', () => {
+    const presses: [string, { shiftKey?: boolean; code?: string }?][] = [['e'], ['d'], ['#', { code: 'Digit3', shiftKey: true }], ['s'], ['I', { shiftKey: true }], ['U', { shiftKey: true }], ['l']];
+    for (const [k, more] of presses) {
+      // (Read already, for the key that marks unread.)
+      const w = up(MAILS.map((f) => ({ ...f, unread: k !== 'U' })));
+      click(w, bundleRow(w, 'label:Club'));
+      w.sched.advance(1000);
+      key(w, 'e');
+      expect(shown(w), k).toBe('3 2');
+      for (let ms = 0; ms < 480; ms += 60) {
+        expect(key(w, k, more), k).toBe(false);
+        w.sched.advance(60);
+      }
+      expect([shown(w), doc(w).getElementById(PICKER_ID)], k).toEqual(['3 2', null]);
+      w.sched.advance(3000);
+      expect(did(w), k).toBe('archive 4');
+      // Now the user has seen them.
+      key(w, k, more);
+      w.sched.advance(3000);
+      if (k === 'l') expect(doc(w).getElementById(PICKER_ID), k).not.toBeNull();
+      else expect(did(w).startsWith('archive 4, '), k).toBe(true);
+      w.dispose();
+    }
+    const w = up(MAILS);
+    click(w, bundleRow(w, 'label:Club'));
+    key(w, 'e');
+    key(w, 'j');
+    expect(cursorAt(w)).toBe('2');
+    key(w, 'z');
+    expect([shown(w), cursorAt(w)]).toEqual(['4', '4']);
+    // Back where the user was: this row they have seen.
+    key(w, 'e');
+    expect(shown(w)).toBe('3 2');
+    // Another bundle, picked by the user: they look at it.
+    click(w, bundleRow(w, WORK));
+    key(w, 'e');
+    expect(shown(w)).toBe('7 6');
+    w.dispose();
+  });
+
+  it("a second click on the button of a bundle's last row is not about the row that comes up under the mouse", () => {
+    const w = up(MAILS);
+    click(w, bundleRow(w, 'label:Club'));
+    const press = (part: string): void => click(w, ours(w)[0]!.querySelector(part)!);
+    press('li.brq');
+    expect(shown(w)).toBe('3 2');
+    w.sched.advance(300);
+    press('li.brq');
+    press('.T-KT');
+    expect([shown(w), w.app.core.facts(t(3))!.starred]).toEqual(['3 2', false]);
+    w.sched.advance(500);
+    press('li.brq');
+    expect(shown(w)).toBe('2');
+    w.sched.advance(5000);
+    expect(did(w)).toBe('archive 4, archive 3');
+    w.dispose();
+  });
+
+  it('after a long bundle that is longer: the last of its rows leaves later, and so the next ones come in later', () => {
+    const mails = [...Array.from({ length: 12 }, (_, i) => mail(t(30 - i), ['Work'])), mail(t(3), ['News']), mail(t(2), ['News'])];
+    const w = up(mails);
+    // (The rows have to stand somewhere for their motion to be told.)
+    layout(w);
+    (doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement).animate = (() => ({ startTime: null, cancel() {} })) as unknown as HTMLElement['animate'];
+    click(w, bundleRow(w, WORK));
+    key(w, 'j');
+    key(w, 'ArrowLeft');
+    key(w, 'e');
+    key(w, 'ArrowRight');
+    expect([header(w), shown(w), cursorAt(w)]).toEqual(['News, 2 new', '3 2', '3']);
+    // Ten rows were in sight: 240 + 9 x 28 for them to leave, and 260 for the next ones to come in.
+    w.sched.advance(700);
+    key(w, 'e');
+    expect(shown(w)).toBe('3 2');
+    w.sched.advance(120);
+    key(w, 'e');
+    expect(shown(w)).toBe('2');
+    w.dispose();
+  });
+
+  it('with an email of it up, alone or beside our list, the bundle goes and the email with it', () => {
+    for (const split of [false, true]) {
+      const w = up(MAILS, { split });
+      click(w, bundleRow(w, WORK));
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect(stage(w), String(split)).toBe(split ? 'read-split' : 'read');
+      w.app.core.zone('panel');
+      key(w, 'e');
+      expect([stage(w), shown(w), w.app.core.view.open, panelHasKeys(w)], String(split)).toEqual(['list', '8 5', null, true]);
+      w.sched.advance(5000);
+      expect(did(w), String(split)).toBe('archive 9 7 6');
+      w.dispose();
+    }
+  });
+
+  describe("the header's buttons for it", () => {
+    const button = (w: AppWorld, name: string): HTMLButtonElement | null => host(w).querySelector('.tidings-head')!.shadowRoot!.querySelector(`[aria-label="${name}"]`);
+
+    it.each([
+      ['Archive all', 'archive'],
+      ['Trash all', 'trash'],
+    ])('%s does what the key in the panel does, and the keys stay where they were, with the panel or the list', (name, type) => {
+      for (const zone of ['panel', 'list'] as const) {
+        const w = inPanel();
+        if (zone === 'list') key(w, 'ArrowRight');
+        click(w, button(w, name)!);
+        expect([panel(w), header(w), shown(w), panelHasKeys(w), cursorAt(w)], zone).toEqual(['Inbox:5 [News:2] Club:1 None:2', 'News, 2 new', '8 5', zone === 'panel', zone === 'panel' ? '' : '8']);
+        w.sched.advance(5000);
+        expect(did(w), zone).toBe(`${type} 9 7 6`);
+        key(w, 'z');
+        expect([panel(w), panelHasKeys(w)], zone).toEqual(['Inbox:8 [Work:3] News:2 Club:1 None:2', zone === 'panel']);
+        w.dispose();
+      }
+    });
+
+    it('a second click clears nothing before the next bundle is in sight: a double click is about one bundle', () => {
+      const w = inPanel();
+      const first = button(w, 'Trash all')!;
+      click(w, first);
+      w.sched.advance(200);
+      click(w, first);
+      expect(header(w)).toBe('News, 2 new');
+      w.sched.advance(1000);
+      expect(button(w, 'Trash all')).toBe(first);
+      click(w, first);
+      expect(header(w)).toBe('Club, 1 new');
+      w.sched.advance(5000);
+      expect(did(w)).toBe('trash 9 7 6, trash 8 5');
+      w.dispose();
+    });
+
+    it('are there for the bundle of a label, not for the whole inbox nor for "No label", and not with nothing left in it', () => {
+      const w = up(MAILS, { prefs: { autoAdvance: false } });
+      const there = (): boolean => !!button(w, 'Archive all') && !!button(w, 'Trash all');
+      expect([header(w), there()]).toEqual(['Inbox, 8 new', false]);
+      click(w, bundleRow(w, 'nolabel'));
+      expect([header(w), there()]).toEqual(['No label, 2 new', false]);
+      click(w, bundleRow(w, WORK));
+      expect([header(w), there()]).toEqual(['Work, 3 new', true]);
+      click(w, button(w, 'Archive all')!);
+      expect([header(w), there()]).toEqual(['Work, All clear', false]);
+      w.dispose();
+    });
+
+    it('Enter and the space bar press the one the focus is on, and neither our list nor Gmail hears of it', () => {
+      for (const k of ['Enter', ' ']) {
+        const w = inPanel();
+        key(w, 'ArrowRight');
+        const b = button(w, 'Archive all')!;
+        b.focus();
+        // (What the browser does with the key by itself is let be: it presses the button.)
+        const win = doc(w).defaultView!;
+        const down = new win.KeyboardEvent('keydown', { key: k, code: k === ' ' ? 'Space' : k, bubbles: true, cancelable: true, composed: true });
+        b.dispatchEvent(down as unknown as Event);
+        w.sched.advance(100);
+        expect([down.defaultPrevented, w.app.core.view.open, shown(w)], k).toEqual([false, null, '9 7 6']);
+        w.dispose();
+      }
+    });
   });
 });

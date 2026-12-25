@@ -12,17 +12,17 @@
  *   not done again, and the key stays whose it was when it went down.
  * - What was taken going down is taken going up too, with what it types:
  *   Gmail hears all of a key or nothing of it.
- * - Tab goes to the buttons of our panel as to any other of the page. Enter
- *   and the space bar press the one it is on: the browser does that by
- *   itself, and here is only seen to it that neither Gmail nor the table
- *   hears of it. It is pressed once, however long the key is held down. A
- *   key that does something else of ours takes the focus off the button:
- *   Enter is the list's again then.
+ * - Tab goes to the buttons of our panel and our header as to any other of
+ *   the page. Enter and the space bar press the one it is on: the browser
+ *   does that by itself, and here is only seen to it that neither Gmail nor
+ *   the table hears of it. It is pressed once, however long the key is held
+ *   down. A key that does something else of ours takes the focus off the
+ *   button: Enter is the list's again then.
  * - A key the engine presses for Gmail is not the user's: it passes.
  * - A key of ours that fails halfway is ours all the same: Gmail does not
  *   get what is left of it.
  */
-import { PANEL_ID } from '../engine/column';
+import { HOST_ID, PANEL_ID } from '../engine/column';
 import { isOurs } from '../engine/press';
 import { entryOf, stops, type Hands, type KeyEntry, type KeyMode } from './keyTable';
 
@@ -47,15 +47,15 @@ function elsewhere(doc: Document, e: KeyboardEvent): boolean {
 }
 
 /**
- * The button of our panel that the browser's focus is on. None while the
- * menu or the sheet of keys is open: Enter is about those then (the focus
- * stays on the three dots that opened them).
+ * The button of our panel or our header that the browser's focus is on.
+ * None while the menu or the sheet of keys is open: Enter is about those
+ * then (the focus stays on the three dots that opened them).
  */
 function buttonOf(m: KeyMode, e: KeyboardEvent): HTMLElement | null {
   if (m === 'menu' || m === 'sheet') return null;
   const at = e.composedPath()[0] as Element | undefined;
   const root = at?.getRootNode?.() as Partial<ShadowRoot> | undefined;
-  return root?.host?.id === PANEL_ID ? at!.closest('button') : null;
+  return root?.host?.closest(`#${PANEL_ID}, #${HOST_ID}`) ? at!.closest('button') : null;
 }
 
 /**

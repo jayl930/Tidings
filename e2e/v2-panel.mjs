@@ -712,7 +712,7 @@ check('the menu at the foot stands, looks and says what it does in the structure
 check('the sheet of keys stands and looks as there, and Esc closes it', [opens[1].sheet, opens[1].shut], [opens[0].sheet, opens[0].shut]);
 if (process.env.WORDS) console.log(JSON.stringify([opens[0].words, opens[1].words]));
 check('it says less than there, in the same words: the keys that work here', [opens[1].words.map(([w]) => w), opens[1].words.filter((w) => !opens[0].words.some((o) => JSON.stringify(o) === JSON.stringify(w)))], [
-  ['Keyboard', 'Bundles panel←', 'Next, previous↑↓', 'Open→', 'Collapse panel\\', 'Archive the row under the cursore', 'Delete the row under the cursord#', 'Labelsl', 'Pinp', 'Refreshr', 'Esc or ? closes'],
+  ['Keyboard', 'Bundles panel←', 'Next, previous↑↓', 'Open→', 'Collapse panel\\', 'Archive bundlee', 'Trash bundled', 'Archive the row under the cursore', 'Delete the row under the cursord#', 'Labelsl', 'Pinp', 'Refreshr', 'Esc or ? closes'],
   [],
 ]);
 check('the buttons in the head, the pins, the counts and the dots stand and look as in the structure in use', looks['1 wide'], looks['0 wide']);

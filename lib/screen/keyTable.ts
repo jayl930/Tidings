@@ -35,13 +35,23 @@
  *   either. With our list beside the email (Gmail's split layout) the next
  *   email comes up after the one being read is archived or deleted; where
  *   an email has the screen to itself the list is back, the cursor on the
- *   row below. With the keys in the panel they do nothing: there they are
- *   about bundles. They do it once, however long the key is held down.
+ *   row below. They do it once, however long the key is held down.
+ * - Mail the user has not seen is never changed by a key pressed in a row
+ *   of them: after the last row of a bundle the screen goes on to the next
+ *   one by itself, and until that one's rows have come in (clear.ts) the
+ *   keys that change mail do nothing in the list, l neither.
  * - d deletes too, as in the structure in use. In Gmail it opens a new
  *   message in a tab of its own, which has nothing to do with a list: that
  *   is what it does again once the user turns this key off. (# is then
- *   Gmail's with an email up, and stops at our list.) To the panel d will
- *   be the key that deletes a whole bundle: until then it stops there.
+ *   Gmail's with an email up, and stops at our list.)
+ * - With the keys in the panel e and d are about the bundle that is lit
+ *   there: e archives all of it, d deletes it, and the next bundle is lit
+ *   at once, so that e e e clears one after the other. Once a press,
+ *   however long it is held down. Turned off they do nothing there, and
+ *   Gmail does not get them: neither its e nor its d has anything to do
+ *   with a bundle. The panel has no # (as in the structure in use), and the
+ *   other keys that change mail do nothing in it: it shows no row they
+ *   could be about.
  * - Shift+E and Shift+D do nothing, and Gmail does not get them: with Caps
  *   Lock on they arrive as a small letter, and Gmail archived the email
  *   that was up (live 2026-12-14, in the structure in use).
@@ -136,6 +146,8 @@ export interface Hands {
   pin(): void;
   /** The label picker opens for the mail under the keys. False: there is none. */
   label(): boolean;
+  /** The screen went on to another bundle by itself, and its rows have not come in yet: the user has not seen what is under the keys. */
+  unseen(): boolean;
   /** The menu at the foot of the panel, and the sheet of keys (more.ts). */
   more: {
     /** The sheet opens, or closes. */
@@ -179,8 +191,8 @@ const EMAIL: readonly KeyMode[] = ['coming', 'changing', 'reading', 'reading-spl
 /** Our list is in sight and has the keys: there is a row that a key can be about. */
 const ROWS: readonly KeyMode[] = ['list', 'coming', 'reading-split'];
 
-/** The mail under the keys is changed. */
-const change = (h: Hands, op: Op): void => void h.core.act(op, h.beside() ? 'next' : 'list');
+/** The mail under the keys is changed, unless the user has not seen it yet. */
+const change = (h: Hands, op: Op): void => void (h.unseen() || h.core.act(op, h.beside() ? 'next' : 'list'));
 
 export const KEYS: readonly KeyEntry[] = [
   // ---- the cursor, and the email that goes with it ----
@@ -198,13 +210,12 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['d'], in: MAIL, off: 'deleteRow', what: 'deletes', does: (h) => change(h, { type: 'trash' }) },
   { keys: ['#'], in: MAIL, shift: 'any', off: 'deleteRow', what: 'deletes', does: (h) => change(h, { type: 'trash' }) },
   { keys: ['e', 'd'], in: MAIL, shift: 'with', what: 'nothing: with Caps Lock on, Gmail would take it for the key without Shift', does: () => {} },
-  { keys: ['d', '#'], in: ['panel'], shift: 'any', what: 'nothing yet: deleting a whole bundle comes later', does: () => {} },
   { keys: ['i'], in: MAIL, shift: 'with', what: 'marks as read', does: (h) => change(h, { type: 'read', on: true }) },
   { keys: ['u'], in: MAIL, shift: 'with', what: 'marks as unread', does: (h) => change(h, { type: 'read', on: false }) },
   { keys: ['s'], in: MAIL, what: 'puts a star on, or takes it off', does: (h) => star(h) },
   { keys: ['x'], in: ROWS, what: 'ticks the row, or unticks it', does: (h) => tick(h) },
   { keys: ['x'], in: ['panel', 'changing', 'reading'], what: 'nothing: no row is in sight for it', does: () => {} },
-  { keys: ['l'], in: ['panel', ...MAIL], off: 'label', what: 'opens the label picker', does: (h) => h.label() },
+  { keys: ['l'], in: ['panel', ...MAIL], off: 'label', what: 'opens the label picker', does: (h) => h.unseen() || h.label() },
   { keys: ['z'], in: ['panel', ...MAIL], what: 'takes the last change back, if there is one', does: (h) => h.core.undo() !== null },
 
   // ---- the panel of bundles ----
@@ -216,6 +227,8 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['Home'], in: ['panel'], shift: 'any', repeat: true, what: 'the first of the panel', does: (h) => h.core.step(-Infinity) },
   { keys: ['End'], in: ['panel'], shift: 'any', repeat: true, what: 'the last of the panel', does: (h) => h.core.step(Infinity) },
   { keys: ['ArrowRight', 'Enter', 'Escape'], in: ['panel'], shift: 'any', repeat: true, what: 'hands the keys back to the list', does: (h) => h.core.zone('list') },
+  { keys: ['e'], in: ['panel'], off: 'archiveBundle', what: 'archives the whole bundle on screen', does: (h) => void h.core.clear({ type: 'archive' }) },
+  { keys: ['d'], in: ['panel'], off: 'trashBundle', what: 'deletes the whole bundle on screen', does: (h) => void h.core.clear({ type: 'trash' }) },
   { keys: ['p'], in: ['panel'], off: 'pin', what: 'pins the bundle on screen, or unpins it', does: (h) => h.pin() },
   { keys: ['r'], in: ['panel'], off: 'refresh', what: 'reads the inbox afresh and sorts the bundles by it', does: (h) => h.refresh() },
   { keys: ['\\'], in: ['panel', ...MAIL, 'gmail', 'guest'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
@@ -274,5 +287,5 @@ export function entryOf(mode: KeyMode, key: string, shift: boolean, off: readonl
 const GMAILS: readonly KeyMode[] = ['reading', 'reading-split', 'gmail', 'guest'];
 /** Something of ours is open over the page: until it closes no key that types something is for what is behind it. */
 const OVER: readonly KeyMode[] = ['menu', 'sheet'];
-/** A key with nothing of ours to do stops here. Otherwise it goes on to Gmail. */
-export const stops = (mode: KeyMode, key: string): boolean => (OVER.includes(mode) && key.length === 1) || (!GMAILS.includes(mode) && forList(key));
+/** A key with nothing of ours to do stops here. Otherwise it goes on to Gmail. (d in the panel is about a bundle also when it is turned off.) */
+export const stops = (mode: KeyMode, key: string): boolean => (OVER.includes(mode) && key.length === 1) || (!GMAILS.includes(mode) && forList(key)) || (mode === 'panel' && key === 'd');

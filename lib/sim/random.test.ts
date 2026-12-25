@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ALL_HABITS, NO_HABITS, type FakeGmail, type Habits } from './fakeGmail';
-import { run, type Profile } from './randomRun';
+import { cleared, run, type Profile } from './randomRun';
 import { rng } from './sched';
 import { mail, world } from './world';
 
@@ -27,7 +27,7 @@ const model = (habits: Habits): Profile => ({
   acts: true,
   backMs: 0,
   finds: (w, list) => (w.gmail as FakeGmail).finds(list),
-  make: (mails, o) => world(mails, { seed: o.seed, page: o.page, habits: { ...habits, cutRead: habits.cutRead * share(o.seed) }, grouping: o.grouping, before: o.before }),
+  make: (mails, o) => world(mails, { seed: o.seed, page: o.page, habits: { ...habits, cutRead: habits.cutRead * share(o.seed) }, grouping: o.grouping, goesOn: o.goesOn, before: o.before }),
 });
 const CALM = model(NO_HABITS);
 const HABITS = model(ALL_HABITS);
@@ -53,6 +53,11 @@ describe.skipIf(ONE)('random keys against the model of Gmail', () => {
       run(HABITS, seed, true, 300);
       await breathe(seed);
     }
+  });
+
+  it('whole bundles were cleared in these runs, and brought back on screen, time and again', () => {
+    expect(cleared.bundles).toBeGreaterThan(SEEDS);
+    expect(cleared.back).toBeGreaterThan(SEEDS / 4);
   });
 
   it('a run comes out the same from the same seed', () => {

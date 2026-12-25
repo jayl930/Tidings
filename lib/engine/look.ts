@@ -102,6 +102,16 @@ export function hideChip(doc: Document, label: string | null): void {
   if (st.textContent !== css) st.textContent = css;
 }
 
+/**
+ * A row leaves a bundle that another one takes the place of: it keeps its
+ * chips as they show now, whatever `hideChip` is told next. (The chip of
+ * its own bundle came up on it otherwise, and the subject jumped aside.)
+ */
+export function keepChips(row: HTMLElement): void {
+  const view = row.ownerDocument.defaultView;
+  for (const chip of view ? row.querySelectorAll<HTMLElement>('div.ar.as') : []) chip.style.setProperty('display', view!.getComputedStyle(chip).display, 'important');
+}
+
 /** Our style sheets for the rows are taken off the page. */
 export function removeLook(doc: Document): void {
   doc.getElementById(STYLE_ID)?.remove();

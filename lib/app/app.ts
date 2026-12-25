@@ -172,6 +172,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     drag: (by) => width.drag(by),
     compose: () => openCompose(env),
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
+    // (The second click of a double click comes when the header names the next bundle already: nobody has seen that one yet.)
+    clear: (op) => void (list.unseen || core.clear(op)),
   }, more);
   /** The user asked for the inbox to be read afresh, and it is not in yet: where the sign of it stands. */
   let reading: { x: number; y: number } | null = null;
@@ -259,6 +261,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     refresh,
     pin: () => around.pin(core.view.key),
     label: () => picker.open(),
+    unseen: () => list.unseen,
     more,
   };
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
@@ -327,7 +330,10 @@ export function startApp(env: Env, outside: Outside, kept: Kept): App {
   };
   const stored = new Stored(kept, settled);
   rules = stored.settings();
-  const core = new Core(() => stored.settings());
+  const core = new Core(
+    () => stored.settings(),
+    () => stored.prefs().autoAdvance,
+  );
 
   const engine: GmailPort = new GmailPort(
     env,
