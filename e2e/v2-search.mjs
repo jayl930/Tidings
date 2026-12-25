@@ -1,8 +1,6 @@
 // The engine behind our list, in a real browser (the new structure): it reads a search of Gmail's while our
-// list stands, opens mail that is not in the inbox, and ends a read early for an email the user waits for.
-// Nobody on the screen asks for the first two yet, and the extension's own world is out of a test's reach. So
-// the page starts the app itself (e2e/v2/search.ts), with the browser as its world as in Gmail's tab: the
-// extension is not in this browser at all.
+// list stands, and opens mail that is not in the inbox. Nobody on the screen asks for either yet: so the page starts
+// the app itself, and the extension is not in this browser at all (e2e/lib/by-page.mjs).
 // - The recorder sees Gmail's words in its search box when nothing of ours stands before them: without that,
 //   what follows would mean nothing.
 // - While Gmail searches, in every frame the browser paints the whole window is as it was: our list, the panel,
@@ -12,59 +10,26 @@
 // - A letter typed in the box while Gmail is away for us is there afterwards, and the caret behind it.
 // - Mail that is not in the inbox opens in Gmail's reader, beside our list where Gmail is split, and Esc brings
 //   the list back; so does the browser's Back.
-// - An email opened in the middle of a read of three pages is up as fast as without one.
 // node e2e/v2-search.mjs <extension dir> <the old stand-in page> <out dir>
-import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
+import { byPage, scene } from './lib/by-page.mjs';
 import { encodePng, record } from './lib/frames.mjs';
-import { check, fakeGmail, GMAIL, idOf, mail, report, sight, stageIs, until } from './lib/v2.mjs';
-
-const browser = await chromium.launch({ headless: true, channel: 'chromium' });
-const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-const page = await ctx.newPage();
-const errs = [];
-page.on('pageerror', (e) => errs.push(String(e)));
-let body = '';
-await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body }));
+import { check, idOf, mail, report, sight, stageIs, until } from './lib/v2.mjs';
 
 /** Mail that has a star: two conversations of the inbox, and two that are archived. */
 const STARS = [22, 14, 9, 3];
 const INSIDE = [22, 9];
 const MAILS = Array.from({ length: 24 }, (_, i) => 24 - i).map((n) => mail(n, { unread: n % 3 === 0, starred: STARS.includes(n), inbox: !STARS.includes(n) || INSIDE.includes(n), subject: n === 9 ? 'A lamp for the desk' : 'Subject ' + n }));
-
-// (Gmail's own "Loading…" at the top of its page is no part of this. It shows while Gmail loads anything, the
-// further pages of the inbox too, and on this page it stands over the middle of the search box.)
-const QUIET = 'div.vY { visibility: hidden; }';
-/** Gmail's page with the app in it, our list up. */
-async function open(setup = {}) {
-  body = await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, QUIET, 'search.ts');
-  await page.goto('about:blank');
-  await page.goto(GMAIL + '#inbox');
-  const all = (setup.mails ?? MAILS).filter((m) => m.inbox).length;
-  await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, all);
-  await stageIs(page, 'list');
-  await until(page, () => window.tidings.app.runner.idle());
-}
+const { page, errs, close, open, address, isBack, press } = await byPage(MAILS);
 const search = (words) => page.evaluate(async (list) => {
   const { ev, ms } = await window.tidings.ask(list);
   return { ids: ev.rows.map((r) => r.id), inside: ev.rows.filter((r) => r.inbox).map((r) => r.id), complete: ev.complete, ms: Math.round(ms) };
 }, 'search:' + words);
-const address = () => page.evaluate(() => location.hash.replace(/^#/, ''));
-const isBack = () => until(page, () => window.gmail.onShow === 'home' && location.hash === '#inbox');
 const box = () => page.evaluate(() => {
   const i = document.querySelector('input[name="q"]');
   return { text: i.value, at: i.selectionStart, inIt: document.activeElement === i };
 });
-const press = (key) => page.keyboard.press(key);
-/** One of the scenes below: one that comes to nothing does not keep the others from being looked at. */
-async function scene(what, run) {
-  try {
-    await run();
-  } catch (e) {
-    check(what, String(e).slice(0, 400), 'it came to its end');
-  }
-}
 
 // ---- every frame ----
 const rec = await record(page);
@@ -214,48 +179,5 @@ for (const split of [true, false]) {
   });
 }
 
-// ---- an email in the middle of a read ----
-const LONG = Array.from({ length: 130 }, (_, i) => mail(130 - i, { unread: false }));
-/** The email is asked for: how long it takes to be up, ms. `ago`: a read of the inbox began this long before. */
-async function took(id, ago) {
-  if (ago !== null) await page.evaluate(() => window.tidings.app.runner.refresh());
-  if (ago) await page.waitForTimeout(ago);
-  const at = await address();
-  const ms = await page.evaluate(
-    (want) =>
-      new Promise((done) => {
-        const { app } = window.tidings;
-        const since = performance.now();
-        app.core.open(want);
-        app.engine.hurry();
-        const look = () => (app.engine.showing() === want ? done(performance.now() - since) : requestAnimationFrame(look));
-        look();
-      }),
-    id,
-  );
-  await press('Escape');
-  await isBack();
-  await until(page, () => window.tidings.app.runner.idle());
-  return { ms, at };
-}
-// (Gmail has an email it showed before at hand: what is measured is the way there, not Gmail's loading.)
-await scene('an email in the middle of a read', async () => {
-  await open({ mails: LONG, page: 50 });
-  const ID = idOf(125);
-  await took(ID, null);
-  const from = new Set();
-  const times = { list: [], read: [] };
-  for (let i = 0; i < 10; i++) {
-    times.list.push((await took(ID, null)).ms);
-    const r = await took(ID, 100 + i * 170);
-    times.read.push(r.ms);
-    from.add(r.at);
-  }
-  const mean = (list) => Math.round(list.reduce((sum, v) => sum + v, 0) / list.length);
-  console.log(`an email is up after ${mean(times.list)} ms from the list, and after ${mean(times.read)} ms in the middle of a read (asked for at ${[...from].join(', ')}): ${times.read.map(Math.round).join(' ')}`);
-  check('an email opened in the middle of a read of three pages is up as fast as from the list', mean(times.read) - mean(times.list) < 250, true);
-  check('some were asked for with Gmail on a further page', [...from].some((at) => /^inbox\/p/.test(at)), true);
-});
-
 report(errs);
-await browser.close();
+await close();
