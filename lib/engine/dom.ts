@@ -42,7 +42,7 @@ export type Where =
   | { at: 'none' }
   /** A page of the inbox (from 1) is on show. */
   | { at: 'list'; page: number; view: HTMLElement }
-  /** An email of the inbox is on show, in full view. */
+  /** An email is on show, in full view: one of the inbox, or one from elsewhere that was opened here. */
   | { at: 'reader'; id: ThreadId; view: HTMLElement }
   /** Something else of Gmail's: another list, a search, the settings. */
   | { at: 'away' }
@@ -59,6 +59,18 @@ export const cleanHash = (hash: string): string => hash.replace(/^#/, '').replac
 
 /** The address of a page of the inbox (from 1). */
 export const pageHash = (page: number): string => (page <= 1 ? 'inbox' : `inbox/p${page}`);
+
+/**
+ * Gmail's address is one that our screen stands at: the inbox, an email of
+ * it, or an email that is not in the inbox and was opened here, under
+ * '#all/<id>'. `mine`: the step of the tab's history Gmail is on is one of
+ * our own. At any other step that is an email the user reads in Gmail's own
+ * list of all mail.
+ */
+export function isHome(hash: string, mine: boolean): boolean {
+  const h = cleanHash(hash);
+  return h === 'inbox' || h.startsWith('inbox/') || (mine && h.startsWith('all/'));
+}
 
 /** The page of the inbox (from 1) an address names. None when it names something else. */
 export function pageOf(hash: string): number | null {
@@ -98,13 +110,12 @@ export const isList = (view: HTMLElement): boolean => view.classList.contains('b
  * in, and a list does not say which list it is. So a list counts as the
  * one the address names only when it came on show under that address:
  * `first` is the address under which the view was first seen on show.
- * Until then Gmail is on its way.
+ * Until then Gmail is on its way. (`mine`: see isHome.)
  */
-export function where(view: HTMLElement | null, hash: string, first: string | undefined): Where {
-  const h = cleanHash(hash);
-  if (h !== 'inbox' && !h.startsWith('inbox/')) return { at: 'away' };
+export function where(view: HTMLElement | null, hash: string, first: string | undefined, mine = false): Where {
+  if (!isHome(hash, mine)) return { at: 'away' };
   if (!view) return { at: 'none' };
-  const page = pageOf(h);
+  const page = pageOf(hash);
   if (isList(view)) {
     if (page === null || first === undefined || pageOf(first) !== page) return { at: 'none' };
     return { at: 'list', page, view };

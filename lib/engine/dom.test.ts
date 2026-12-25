@@ -102,6 +102,16 @@ describe('where Gmail is', () => {
     for (const hash of ['#sent', 'search/in%3Ainbox', 'label/Work', 'settings/general', 'all/FMfcgzGwJRvf']) expect(where(mainView(doc), hash, 'inbox').at, hash).toBe('away');
   });
 
+  it("is on an email that is not in the inbox where that was opened here, under all mail's address: not where the user reads it there", () => {
+    const view = mainView(gmail(reader()));
+    const email = { at: 'reader', id: 'thread-f:1786000000000000001', view };
+    expect(where(view, '#all/FMfcgzGwJRvf', 'all/FMfcgzGwJRvf', true)).toEqual(email);
+    expect(where(view, '#all/FMfcgzGwJRvf', 'all/FMfcgzGwJRvf', false)).toEqual({ at: 'away' });
+    // The list of all mail is Gmail's own at any step, and a list on show under an email's address is on its way out.
+    expect(where(mainView(gmail(list(row()))), '#all', 'all', true).at).toBe('away');
+    expect(where(mainView(gmail(list(row()))), '#all/FMfcgzGwJRvf', 'inbox', true).at).toBe('none');
+  });
+
   it('is not there yet while no view is on show', () => {
     expect(where(mainView(gmail('')), 'inbox', undefined).at).toBe('none');
     expect(where(mainView(gmail(list(row(), { main: false }))), 'inbox', undefined).at).toBe('none');

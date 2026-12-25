@@ -67,6 +67,10 @@ function scene(mails: readonly Facts[], o: Options = {}) {
     hear: (fn: ((ev: PortEvent) => void) | null) => void (heard = fn),
     /** What was said since this was last asked. */
     more: () => said.slice(from, (from = said.length)).map(short),
+    open(n: number) {
+      gmail.wanted = t(n);
+      engine.open(t(n));
+    },
     read: () => engine.read(INBOX, ++stamp),
     search(words: string) {
       const list = searchOf(words);
@@ -556,7 +560,7 @@ describe("Gmail's search box, as the engine searches", () => {
     s.gmail.search.input.focus();
     s.search(STARRED);
     s.sched.advance(0);
-    expect([s.more(), s.gmail.address]).toEqual([['answer: '], 'inbox']);
+    expect([s.more(), steps(s.gmail)]).toEqual([['answer: '], ['>inbox']]);
     s.end();
   });
 
@@ -586,5 +590,190 @@ describe("Gmail's search box, as the engine searches", () => {
     s.sched.advance(4000);
     expect([shows(s), s.engine.atHome(), s.more()]).toEqual(['lunch', false, ['answer: ']]);
     s.end();
+  });
+});
+
+describe('an email that is not in the inbox', () => {
+  const outOf = (id: ThreadId): string => 'all/' + longId(id);
+  const inbox = (): Facts[] => [...box(3), old(20), old(21, { trash: true, starred: false })];
+
+  it('opens for the user under the address of all mail: our screen stands, and Esc brings the list back', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = scene(inbox(), { seed });
+      s.readAll();
+      s.open(20);
+      while (!s.said.some((ev) => short(ev) === 'answer opened 20')) {
+        s.sched.advance(1);
+        expect(s.engine.atHome(), `seed ${seed}`).toBe(true);
+      }
+      expect([s.engine.showing(), s.engine.atHome(), s.gmail.opened, s.gmail.address]).toEqual([t(20), true, t(20), outOf(t(20))]);
+      // One step more, however it is read on: to another one, to one of the inbox, and back.
+      expect(steps(s.gmail)).toEqual(['inbox', `>${outOf(t(20))}*`]);
+      for (const n of [21, 2, 20]) {
+        s.open(n);
+        s.hears(`answer opened ${n}`);
+      }
+      s.sched.drain();
+      expect(steps(s.gmail)).toEqual(['inbox', `>${outOf(t(20))}*`]);
+      s.more();
+      s.engine.close();
+      const ms = s.hears('answer opened none');
+      expect(ms).toBeLessThan(400);
+      expect([s.gmail.onShow, s.engine.showing(), steps(s.gmail)]).toEqual(['home', null, ['inbox', '>inbox*']]);
+      s.sched.drain();
+      // (The one of the inbox that was read on the way may turn read in the list.)
+      expect(s.more().filter((x) => !/^(page|news)/.test(x)), `seed ${seed}`).toEqual(['answer opened none', 'rows whole: 3 2 1']);
+      s.end();
+    }
+  });
+
+  it("is left with the browser's Back, which leads to the list, and is there again with Forward", () => {
+    const s = scene(inbox());
+    s.readAll();
+    s.open(20);
+    s.hears('answer opened 20');
+    s.sched.drain();
+    s.more();
+    s.gmail.browserBack();
+    s.sched.advance(1);
+    expect(s.more()).toEqual(['left']);
+    s.sched.advance(1000);
+    expect([s.gmail.onShow, s.engine.atHome()]).toEqual(['home', true]);
+    s.more();
+    s.gmail.wanted = t(20);
+    s.gmail.browserForward();
+    s.hears('opened 20');
+    expect([s.engine.showing(), s.engine.atHome()]).toEqual([t(20), true]);
+    s.end();
+  });
+
+  it('is what the engine never had a row of, or knows to have left the inbox. One Gmail brings back into the inbox opens there', () => {
+    const s = scene(inbox());
+    s.readAll();
+    // Archived here: the row of the inbox's is still known.
+    s.engine.act(1, { type: 'archive' }, [t(2)], 9);
+    s.sched.drain();
+    expect(s.engine.row(t(2))).toBeDefined();
+    s.open(2);
+    s.hears('answer opened 2');
+    expect(s.gmail.address).toBe(outOf(t(2)));
+    s.engine.close();
+    s.hears('answer opened none');
+    s.engine.act(2, { type: 'archive' }, [t(3)], 9);
+    s.hears('acked');
+    s.engine.undo(3, 2);
+    s.hears('told');
+    s.open(3);
+    s.hears('answer opened 3');
+    expect(s.gmail.address).toBe(inInbox(t(3)));
+    s.end();
+  });
+
+  it("is not taken for one the user reads in Gmail's own list of all mail", () => {
+    const s = scene(inbox());
+    s.readAll();
+    s.gmail.visit('all');
+    s.sched.advance(1000);
+    s.gmail.visit(outOf(t(20)));
+    s.sched.advance(2000);
+    expect([s.engine.atHome(), s.engine.showing(), s.more()]).toEqual([false, null, []]);
+    s.gmail.visit('all');
+    s.sched.advance(3000);
+    expect([s.gmail.address, s.engine.atHome()]).toEqual(['all', false]);
+    s.end();
+  });
+
+  it("comes up over an email the user had opened in Gmail itself, and is not mistaken for one of Gmail's own list later on", () => {
+    const s = scene(inbox());
+    s.readAll();
+    s.gmail.visit(inInbox(t(3)));
+    s.hears('opened 3');
+    s.open(20);
+    s.hears('answer opened 20');
+    // Over Gmail's step: that one is none of ours, and the email is known by its address.
+    expect(steps(s.gmail)).toEqual(['inbox', `>${outOf(t(20))}`]);
+    expect([s.engine.atHome(), s.engine.showing()]).toEqual([true, t(20)]);
+    s.engine.close();
+    s.hears('answer opened none');
+    s.gmail.visit('all');
+    s.sched.advance(1000);
+    s.gmail.visit(outOf(t(20)));
+    s.sched.advance(2000);
+    expect([s.engine.atHome(), s.engine.showing(), s.gmail.address]).toEqual([false, null, outOf(t(20))]);
+    s.end();
+  });
+
+  it('is left for the list the user came from, where Gmail goes to all mail by itself: from its Back button, and after a change to it', () => {
+    const lines = new Set<string>();
+    for (let seed = 1; seed <= 16; seed++) {
+      const s = scene(inbox(), { seed });
+      s.readAll();
+      s.open(20);
+      s.hears('answer opened 20');
+      s.sched.advance(4000);
+      s.more();
+      const press = (act: string): void => {
+        const b = s.doc.querySelector(`div.aeH [act="${act}"]`)!;
+        for (const type of ['mousedown', 'mouseup']) b.dispatchEvent(new (s.doc.defaultView! as unknown as { MouseEvent: typeof MouseEvent }).MouseEvent(type, { bubbles: true }));
+      };
+      // Gmail's own Back, and its own Delete.
+      press(seed % 2 ? '19' : '10');
+      s.until(() => s.gmail.address !== outOf(t(20)));
+      // (The engine hears of a change of address in the next task, and the screen after it.)
+      s.sched.advance(0);
+      // The reading is over from the moment Gmail's address says so, not when the list is in.
+      expect(s.said.filter((ev) => ev.type === 'left').length, `seed ${seed}`).toBe(1);
+      for (let ms = 0; ms < 1500; ms++) {
+        expect(s.engine.atHome(), `seed ${seed}, ${ms}ms`).toBe(true);
+        s.sched.advance(1);
+      }
+      expect([s.gmail.onShow, s.gmail.address, s.engine.showing()], `seed ${seed}`).toEqual(['home', 'inbox', null]);
+      lines.add(s.more().filter((x) => x === 'left').join());
+      // The browser's Back does not lead to it.
+      expect(new Set(s.gmail.history.slice(0, s.gmail.step + 1).map((h) => h.hash)), `seed ${seed}`).toEqual(new Set(['inbox']));
+      s.end();
+    }
+    expect([...lines]).toEqual(['left']);
+  });
+
+  it('is deleted, or marked unread, by a key of ours like any other, and Gmail is on its inbox after it', () => {
+    for (let seed = 1; seed <= 16; seed++) {
+      const s = scene(inbox(), { seed });
+      s.readAll();
+      s.open(20);
+      s.hears('answer opened 20');
+      s.sched.advance(4000);
+      s.more();
+      const op = seed % 2 ? ({ type: 'trash' } as const) : ({ type: 'read', on: false } as const);
+      s.gmail.cmd = 1;
+      s.engine.act(1, op, [t(20)], 9);
+      s.sched.advance(6000);
+      expect(s.more(), `seed ${seed}`).toEqual(expect.arrayContaining(['told', 'acked', 'opened none']));
+      expect(s.said.filter((ev) => ev.type === 'left')).toEqual([]);
+      expect([s.gmail.onShow, s.gmail.address, s.engine.atHome()], `seed ${seed}`).toEqual(['home', 'inbox', true]);
+      expect(s.gmail.box.get(t(20))).toMatchObject(op.type === 'trash' ? { trash: true } : { unread: true });
+      s.end();
+    }
+  });
+
+  it('that Gmail does not know, or does not show, is answered with none, and Gmail is on its inbox', () => {
+    const s = scene(inbox(), { quirks: { refused: 1 } });
+    s.readAll();
+    s.open(20);
+    s.hears('answer opened none');
+    s.sched.advance(1000);
+    expect([s.gmail.onShow, s.gmail.address, s.engine.atHome()]).toEqual(['home', 'inbox', true]);
+    s.end();
+    // For an id it does not know at all Gmail goes to its list of all mail.
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = scene(inbox(), { seed });
+      s.readAll();
+      s.open(424242);
+      expect(s.hears('answer opened none'), `seed ${seed}`).toBeLessThan(800);
+      // (That is nobody's leaving: another email may be wanted by now.)
+      expect(s.more()).toEqual(['answer opened none']);
+      expect([s.gmail.onShow, s.gmail.address, s.engine.atHome()]).toEqual(['home', 'inbox', true]);
+      s.end();
+    }
   });
 });

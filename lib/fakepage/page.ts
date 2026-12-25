@@ -299,6 +299,10 @@ export class FakePage implements Truth {
   readonly behind = new Map<ThreadId, boolean>();
   /** The conversation Gmail's reader has up under '#all/<id>': opened behind the inbox, not to be read (`opened` is the one that is). */
   visited: ThreadId | null = null;
+  /** The email the user asked for last: it is the one being read also where it comes up under '#all/<id>'. Whoever asks the engine for an email sets it. */
+  wanted: ThreadId | null = null;
+  /** What the reader has up came up under '#all/<id>'. */
+  private afar = false;
 
   /** What the engine runs in, where the page is not in a browser: there the engine has the browser itself. */
   readonly env: Env;
@@ -783,7 +787,9 @@ export class FakePage implements Truth {
     const any = /^all\/(.+)$/.exec(h);
     if (any) {
       const id = [...this.box.keys()].find((t) => gmailLongId(t) === any[1]);
-      if (id === undefined || this.chance(this.quirks.refused)) return;
+      // (For an id it does not know Gmail goes to its list of all mail, as it does from there after a change.)
+      if (id === undefined) return when(this.between(20, 200), () => this.go('all', this.chance(0.7), false));
+      if (this.chance(this.quirks.refused)) return;
       return when(this.between(97, 1070), () => this.read(id, false, true));
     }
     // Something else of Gmail's: another list, the settings.
@@ -827,6 +833,7 @@ export class FakePage implements Truth {
     }
     if (this.shown === 'reader') {
       this.opened = this.visited = null;
+      if (what !== 'reader') this.wanted = null;
       // The reader's toolbar goes with it.
       this.bar.innerHTML = '';
     }
@@ -918,14 +925,17 @@ export class FakePage implements Truth {
     return el;
   }
 
-  /** Gmail shows an email, in full view. `behind`: under '#all/<id>', behind the inbox. */
-  private read(id: ThreadId, short: boolean, behind = false): void {
+  /** Gmail shows an email, in full view. `afar`: under '#all/<id>', mostly behind the inbox. */
+  private read(id: ThreadId, short: boolean, afar = false): void {
     const f = this.box.get(id);
     if (!f) return;
+    // (An email that is not in the inbox is read under '#all/<id>' too: only who asked for it tells the two apart.)
+    const behind = afar && this.wanted !== id;
     const el = (this.reader = this.doc.createElement('div'));
     el.className = 'nH';
     el.innerHTML = this.emailHtml(f);
     this.show('reader');
+    this.afar = afar;
     if (behind) this.visited = id;
     else this.opened = id;
     // Opened behind the inbox before, it is read already: from here on by the user.
@@ -1376,12 +1386,13 @@ export class FakePage implements Truth {
    * The reader's toolbar, for the email that is up: Back, then the buttons
    * Gmail has for an email. Only Back, Archive, Delete, Mark as unread and
    * Move to Inbox do anything here. The last one is there only for a
-   * conversation opened behind the inbox.
+   * conversation opened under '#all/<id>'.
    */
   private toolbar(id: ThreadId): void {
-    const behind = this.visited === id;
+    const behind = this.afar;
+    const up = (): boolean => this.shown === 'reader' && (this.visited ?? this.opened) === id;
     this.bar.innerHTML = `<div class="G-atb D E"><div class="iH bzn" gh="mtb"><div class="G-tF">${group([['19', 'lS', 'Back to Inbox']])}${ACTIONS}${behind ? group([['8', 'fake-inbox', 'Move to Inbox']]) : ''}${MORE}</div></div></div>`;
-    this.menuButton(this.bar, this.readerMenu, () => this.shown === 'reader' && (behind ? this.visited : this.opened) === id);
+    this.menuButton(this.bar, this.readerMenu, up);
     // These take the mouse going down and up on them; a click alone does nothing.
     for (const b of this.bar.querySelectorAll('[act]')) {
       let down = false;
@@ -1389,8 +1400,9 @@ export class FakePage implements Truth {
       b.addEventListener('mouseup', () => {
         const act = down ? b.getAttribute('act') : null;
         down = false;
-        if (this.shown !== 'reader' || (behind ? this.visited : this.opened) !== id) return;
-        if (act === '19') return this.back();
+        if (!up()) return;
+        // (From an email under '#all/<id>' Gmail's Back leads to all mail.)
+        if (act === '19') return behind ? this.go('all', true, false) : this.back();
         const to: Op = { type: 'inbox', from: this.box.get(id)?.trash ? 'trash' : 'archive' };
         const op: Op | null = act === '7' ? { type: 'archive' } : act === '10' ? { type: 'trash' } : act === '2' ? { type: 'read', on: false } : act === '8' ? to : null;
         if (!op || !this.does(op, [id], false, behind ? [28, 63] : undefined)) return;
@@ -1419,7 +1431,7 @@ export class FakePage implements Truth {
     if (op.type === 'read') this.marks++;
     const cmd = this.cmd;
     this.sched.after(op.type === 'read' ? this.between(150, 190) : this.between(63, 1819), () => {
-      if (this.visited !== id) return;
+      if ((this.visited ?? this.opened) !== id) return;
       this.signs.add(cmd);
       this.go('all', this.chance(0.7), false);
     });

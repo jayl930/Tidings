@@ -214,9 +214,9 @@ export class Inbox implements Pages, Found, Asked {
     return this.outside(id)?.rev ?? this.revs.get(id) ?? 0;
   }
 
-  /** The conversation is in the inbox, going by the rows read there: not one that has left it since, nor one that never had a row there. */
+  /** The conversation is in the inbox, going by the rows read there and by what Gmail was told: not one that has left it since, nor one that never had a row there. */
   holds(id: ThreadId): boolean {
-    return this.store.has(id) && (this.all?.has(id) ?? true);
+    return this.store.has(id) && (this.returning.has(id) || (this.all?.has(id) ?? true));
   }
 
   /** What a search found of a conversation that is not in the inbox. (Of one that is, the inbox's own row counts: it has buttons the other has not.) */
