@@ -235,6 +235,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       },
       showing: () => engine.showing(),
       listed: () => engine.listed(),
+      leaves: () => list.leaves,
       spare: () => engine.spareFrame(),
       app: () => other.look(),
     },
@@ -248,6 +249,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
   const theirs = new Theirs(env);
+  // (With nothing left in the inbox Gmail's own list has its turn once the last row has left ours.)
+  list.onRest = () => update();
   const update = (): void => {
     if (!on) return;
     if (held) {

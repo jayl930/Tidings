@@ -20,7 +20,8 @@
  *   with nothing in it, until Gmail's own has nothing in it either. Gmail
  *   takes 0.05 to 0.3s to take the row out, and first has to leave its
  *   reader where the email was open: the mail would be in sight again for
- *   that long, as if the key had not been heard. What Gmail does not take
+ *   that long, as if the key had not been heard. The row is seen leaving
+ *   to its end, also where Gmail is quicker. What Gmail does not take
  *   out the core brings back, and mail that comes in is in our list at once.
  * - An email the user opened by one of Gmail's own ways (its address, the
  *   browser's Forward) is on show from the moment Gmail shows it. Known to
@@ -88,6 +89,8 @@ export interface StageSource {
   readonly broken: boolean;
   /** The email Gmail's reader has on show at this very moment. None once Gmail was told to leave it. */
   showing(): ThreadId | null;
+  /** Rows are still seen leaving our list. */
+  leaves(): boolean;
   /** How many conversations stand on the first page of Gmail's own list of the inbox, all of them known to the core. Null: that is not on show. */
   listed(): number | null;
   /** A frame for our list where the inbox has had nothing in it to make one after. None before there was anything. */
@@ -253,13 +256,14 @@ export class Stage {
    * Nothing is left for our list to show, and it is not Gmail's turn yet:
    * all that Gmail's own list still has was taken out of the inbox, going
    * by the core, or Gmail has yet to be told of some of it (it leaves its
-   * list for mail that has no row there). Or it is not back on that list,
-   * and up to now ours was in sight, or an email that was opened from it.
+   * list for mail that has no row there), or a row is still seen leaving
+   * ours. Or Gmail is not back on that list, and up to now ours was in
+   * sight, or an email that was opened from it.
    */
   private outlasts(stood: Mode | null): boolean {
     const left = this.gmail.listed();
     if (left === null) return ours(stood) || stood === 'read';
-    return left > 0 || this.core.commands.open().some((c) => c.state !== 'sent' || c.later.length);
+    return left > 0 || this.gmail.leaves() || this.core.commands.open().some((c) => c.state !== 'sent' || c.later.length);
   }
 
   /** Nothing of ours is on the page, and our list comes back where it was. */
