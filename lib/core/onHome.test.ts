@@ -335,3 +335,151 @@ describe('Home on screen', () => {
     expect(d.view.key).toBe(INBOX);
   });
 });
+
+describe('Home at the start of a tab', () => {
+  /** Gmail's first page is on show and Home waits. Then its search is answered (`found`), and the further pages come one after the other, each said as Gmail draws it. */
+  function start(first: Facts[], more: Partial<PanelSettings> = {}, whole = false) {
+    const settings = { ...DEFAULT_PANEL, ...more };
+    const c = new Core(() => settings);
+    c.show(HOME);
+    c.await(true);
+    c.observed(INBOX, 0, first, whole);
+    const all = [...first];
+    return {
+      c,
+      search: (found: Facts[], complete: boolean) => c.loaded(c.homeSearch()!, c.mail.tick(), found, complete, true),
+      page: (rows: Facts[]) => (all.push(...rows), c.news(INBOX, rows)),
+      read: () => c.loaded(INBOX, c.mail.tick(), all, true, true),
+    };
+  }
+  const s = [1, 2, 3, 4].map((n) => starred('s' + n));
+  const m = [1, 2, 3, 4].map((n) => marked('m' + n));
+
+  it('is what the search found, before the inbox was read, and all there is where it found no more than it shows', () => {
+    const { c, search, page, read } = start([mail('x1'), s[0]!]);
+    expect([c.rows(HOME), c.waiting]).toEqual([[], true]);
+    search([s[0]!, m[0]!, out(starred('o1'))], true);
+    expect([cards(c), c.waiting, entry(c).total, c.homeShape()?.length]).toEqual([['Starred: s1 o1', 'Important: m1'], false, 3, 2]);
+    page([m[0]!, mail('x2')]);
+    read();
+    expect(cards(c)).toEqual(['Starred: s1 o1', 'Important: m1']);
+  });
+
+  it('keeps back what the further pages bring where it would push rows down, until Home is worked out anew', () => {
+    for (const anew of [(c: Core) => (c.show(INBOX), c.show(HOME)), (c: Core) => c.resort()]) {
+      const { c, search, page, read } = start([s[0]!]);
+      search([s[0]!, m[0]!], false);
+      expect(c.homeShape()).toBeNull();
+      page([m[0]!, m[1]!, s[1]!]);
+      // (Below everything on screen, the important one joins. The starred one belongs above it.)
+      expect([cards(c), entry(c).total]).toEqual([['Starred: s1', 'Important: m1 m2'], 3]);
+      page([s[2]!, m[2]!]);
+      read();
+      expect([cards(c), entry(c).total, c.homeShape()?.map((x) => x.total)]).toEqual([['Starred: s1', 'Important: m1 m2 m3'], 4, [3, 3]]);
+      c.point('m1');
+      c.update(() => {});
+      expect(cards(c)).toEqual(['Starred: s1', 'Important: m1 m2 m3']);
+      anew(c);
+      expect([cards(c), entry(c).total]).toEqual([['Starred: s1 s2 s3', 'Important: m1 m2 m3'], 6]);
+    }
+  });
+
+  it('a read that is made again in a while, because a page of it did not come, is not the end of that', () => {
+    const { c, search, page } = start([s[0]!, m[0]!]);
+    search([s[0]!, m[0]!], false);
+    page([s[1]!]);
+    c.loaded(INBOX, c.mail.tick(), [s[0]!, m[0]!, s[1]!], false, true);
+    expect([cards(c), c.homeShape()]).toEqual([['Starred: s1', 'Important: m1'], null]);
+    page([s[2]!]);
+    expect(cards(c)).toEqual(['Starred: s1', 'Important: m1']);
+  });
+
+  it('a refresh the user asked for ends with a read of a part of the inbox too, where there is nothing to search for', () => {
+    const c = new Core(() => ({ ...DEFAULT_PANEL, home: [{ id: 'a', name: 'New', query: 'is:unread in:inbox' }] }));
+    const news = [mail('n1', [], { unread: true }), mail('n2', [], { unread: true })];
+    c.loaded(INBOX, c.mail.tick(), news, true, true);
+    c.show(HOME);
+    c.resort();
+    c.loaded(INBOX, c.mail.tick(), news, false, true);
+    c.actOn(['n1'], { type: 'read', on: true });
+    // (Read again by itself: the row stays where it is.)
+    c.loaded(INBOX, c.mail.tick(), [{ ...news[0]!, unread: false }, news[1]!], true, true);
+    expect(cards(c)).toEqual(['New: n1 n2']);
+  });
+
+  it('keeps no new mail back, neither while the inbox is read nor after that', () => {
+    const { c, search, page } = start([s[1]!, m[0]!]);
+    search([s[1]!, m[0]!], false);
+    /** Gmail draws it on top of its list. */
+    const comes = (f: Facts, above: Facts[]) => (c.observed(INBOX, 0, [f, ...above], false), c.news(INBOX, [f]));
+    comes(starred('new'), [s[1]!, m[0]!]);
+    expect(cards(c)).toEqual(['Starred: new s2', 'Important: m1']);
+    page([s[2]!]);
+    c.loaded(INBOX, c.mail.tick(), [starred('new'), s[1]!, m[0]!, s[2]!], true, true);
+    comes(starred('newer'), [starred('new'), s[1]!, m[0]!]);
+    expect([cards(c)[0], entry(c).total]).toEqual(['Starred: newer new s2', 4]);
+  });
+
+  it('a search that comes to nothing before the inbox was read leaves it waiting, and after that it does not', () => {
+    const { c, search, read } = start([s[0]!]);
+    search([], false);
+    expect([c.waiting, c.rows(HOME)]).toEqual([true, []]);
+    read();
+    expect(c.waiting).toBe(true);
+    search([], false);
+    expect([c.waiting, c.rows(HOME)]).toEqual([false, ['s1']]);
+  });
+
+  it('is asked for also where the inbox would say it all, unless all of that stands on one page', () => {
+    const home = [section('Mine', 'is:important in:inbox')];
+    const { c, search } = start([m[0]!], { home });
+    expect(c.homeSearch()).toBe(searchOf('is:important in:inbox'));
+    search([m[0]!, m[1]!], true);
+    expect([c.rows(HOME), c.homeSearch()]).toEqual([['m1', 'm2'], null]);
+    const one = start([m[0]!], { home }, true);
+    expect([one.c.waiting, one.c.rows(HOME), one.c.homeSearch()]).toEqual([false, ['m1'], null]);
+  });
+
+  it('a search made before the inbox was read speaks for its further pages too, not for mail that came in since', () => {
+    const plain = (id: string) => mail(id, [], { important: null });
+    for (const complete of [true, false]) {
+      const { c, search, page, read } = start([plain('a'), plain('b')]);
+      search([plain('b')], complete);
+      page([plain('c')]);
+      expect(c.homeUnsure).toBe(true);
+      read();
+      expect([c.homeUnsure, c.rows(HOME)], String(complete)).toEqual([false, ['b']]);
+      c.news(INBOX, [plain('new')]);
+      expect(c.homeUnsure).toBe(true);
+    }
+  });
+
+  it('nor for mail that came in while the inbox was still being read', () => {
+    const plain = (id: string) => mail(id, [], { important: null });
+    const { c, search } = start([plain('a'), plain('b')]);
+    search([plain('b')], true);
+    const now = [plain('new'), plain('a'), plain('b')];
+    c.observed(INBOX, 0, now, false);
+    c.news(INBOX, [plain('new')]);
+    c.loaded(INBOX, c.mail.tick(), [...now, plain('c')], true, true);
+    expect(c.homeUnsure).toBe(true);
+  });
+
+  it('that had to come on screen without a search has all that the first one through finds, where it belongs', () => {
+    const { c, search, page } = start([m[0]!]);
+    c.await(false);
+    page([s[0]!, m[1]!]);
+    expect(cards(c)).toEqual(['Important: m1 m2']);
+    search([m[0]!, s[0]!, m[1]!, s[1]!], false);
+    expect(cards(c)).toEqual(['Starred: s1 s2', 'Important: m1 m2']);
+    page([s[2]!]);
+    expect(cards(c)).toEqual(['Starred: s1 s2', 'Important: m1 m2']);
+  });
+
+  it('in one list takes all that stands below the rows there, whatever card it would be in', () => {
+    const { c, search, page } = start([s[0]!], { homeLayout: 'list' });
+    search([s[0]!, m[0]!], false);
+    page([m[0]!, s[1]!]);
+    expect(c.rows(HOME)).toEqual(['s1', 'm1', 's2']);
+  });
+});

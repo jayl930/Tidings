@@ -17,6 +17,7 @@
  */
 import type { BundleInfo } from '../core/panel';
 import { INBOX, type ViewKey } from '../core/types';
+import { Coverage, COVERAGE_CSS, type CoverageState } from './coverage';
 import { arrange, el, HOUSE, icon, line, pin, plainChip, rootOf, setTheme } from './el';
 import { KeysCard, KEYS_CSS, type KeysState } from './keysCard';
 import { dotsOf, More, MORE_CSS, type MoreAsks, type MoreState } from './more';
@@ -47,6 +48,8 @@ export interface PanelState {
   keys?: KeysState;
   /** It is not known yet which bundles there are: rows in grey stand for them. Null: it is. */
   grey?: Grey | null;
+  /** What is counted is a part of the inbox. Null, or left out: it is all of it. */
+  short?: CoverageState | null;
 }
 
 /** So many bundles there were the last time: pinned ones, and others. */
@@ -196,7 +199,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .resize:hover::after, .resize:active::after { opacity: 1; }
 .rail .resize { display: none; }
-${KEYS_CSS}${MORE_CSS}`;
+${COVERAGE_CSS}${KEYS_CSS}${MORE_CSS}`;
 
 /** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
 const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done, b.pinned]);
@@ -353,6 +356,7 @@ export class Panel {
   private folder: HTMLButtonElement;
   private more: More;
   private card: KeysCard;
+  private coverage: Coverage;
   /** How the button that folds is drawn. */
   private folded: boolean | null = null;
   private rows = new Map<ViewKey, Row>();
@@ -388,6 +392,7 @@ export class Panel {
     this.moves = new Moves(this.list);
     this.aside = parts.aside;
     this.more = new More(this.aside, asks, parts.dots);
+    this.coverage = new Coverage(this.list);
     this.card = new KeysCard(this.sum.parentElement!, () => asks.turnOn?.());
     this.aside.append(edge(doc, (by) => asks.drag(by)));
     this.root.append(this.aside);
@@ -479,6 +484,7 @@ export class Panel {
     const sum = grey ? '' : fresh ? `${fresh} unread in ${total}` : `${total} in inbox`;
     if (this.sum.textContent !== sum) this.sum.textContent = sum;
     this.more.render(s.more);
+    this.coverage.render(s.short ?? null);
     this.card.render(s.keys ?? null);
     // The bundle that came on screen is brought into sight, by scrolling the panel's own list alone.
     if (s.on !== this.on) {

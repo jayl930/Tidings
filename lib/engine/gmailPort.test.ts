@@ -474,7 +474,7 @@ describe('an inbox of several pages', () => {
     const b = bare(box(MAX_PAGES + 2), { page: 1 });
     b.readAll();
     const answer = b.said.find((ev) => ev.type === 'rows' && ev.asked)!;
-    expect(answer).toMatchObject({ complete: false });
+    expect(answer).toMatchObject({ complete: false, short: { total: MAX_PAGES + 2, size: 1 } });
     expect((answer as Extract<PortEvent, { type: 'rows' }>).rows.length).toBe(MAX_PAGES);
     // Gone through once: a second time would tell no more.
     expect(b.gmail.presses).toBe(2);

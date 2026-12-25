@@ -132,3 +132,60 @@ describe('the search for what is on Home', () => {
     expect(w.core.rows(HOME)).toEqual(['s1']);
   });
 });
+
+describe('that search while Home has nothing to show', () => {
+  /** A tab that starts on Home: its search and the inbox are both due. */
+  const start = (more: Parameters<typeof world>[1] = {}): World => {
+    const w = world(some(), more);
+    w.core.show(HOME);
+    w.core.await(true);
+    w.runner.hold(true);
+    w.runner.refresh();
+    w.runner.search();
+    return w;
+  };
+
+  it('goes before the inbox, once it is known what there is to ask', () => {
+    const w = start();
+    w.sched.advance(5_000);
+    expect([asked(w), w.core.waiting, w.runner.idle()]).toEqual([[], true, false]);
+    w.runner.hold(false);
+    w.sched.drain();
+    expect([asked(w), w.core.waiting, w.core.rows(), w.runner.idle()]).toEqual([['the search', 'the inbox'], false, ['s1', 'o1'], true]);
+  });
+
+  it('goes after the inbox where the user has gone to a bundle meanwhile', () => {
+    const w = start();
+    w.core.show(INBOX);
+    w.runner.hold(false);
+    w.sched.drain();
+    expect(asked(w)).toEqual(['the inbox', 'the search']);
+  });
+
+  it('is made once more after the inbox where nothing came of it, and not a third time', () => {
+    const w = start({ habits: { refused: 1 } });
+    w.runner.hold(false);
+    w.sched.drain();
+    expect(asked(w).slice(0, 3)).toEqual(['the search', 'the inbox', 'the search']);
+    expect([asked(w).filter((x) => x === 'the search').length, w.core.waiting]).toEqual([2, false]);
+  });
+
+  it('cut short for an email it goes first again, and nothing the user does waits for what is not known yet', () => {
+    const w = start();
+    w.runner.hold(false);
+    w.sched.advance(20);
+    w.core.loaded(INBOX, w.core.mail.tick(), some().filter((f) => f.inbox), false);
+    w.core.show(INBOX);
+    w.core.open('t1');
+    w.sched.advance(5_000);
+    expect(asked(w)).toEqual(['the search', 'open']);
+    w.runner.hold(true);
+    w.core.show(HOME);
+    w.sched.advance(5_000);
+    expect(asked(w)).toEqual(['the search', 'open', 'close']);
+    w.runner.hold(false);
+    w.sched.drain();
+    expect(asked(w)).toEqual(['the search', 'open', 'close', 'the search', 'the inbox']);
+    expect(w.core.rows()).toEqual(['s1', 'o1']);
+  });
+});

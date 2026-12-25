@@ -14,7 +14,7 @@ import { isSearch } from './home';
 import { applyOp } from './ops';
 import { OnHome, type Card, type HomeCard } from './onHome';
 import { bundlesOf, homeEntry, keepOrder, nextOf, orderOf, type BundleInfo, type PanelSettings } from './panel';
-import type { FoundPage } from './port';
+import type { FoundPage, Short } from './port';
 import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
 import { allOf, allView, bundleOf, HOME, INBOX, labelOf, labelView, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
@@ -32,6 +32,8 @@ export class Core {
   private held: ViewKey[] | null = null;
   /** The panel's order is set by the counts again when the inbox is next read for the asking. */
   private sortDue = true;
+  /** The inbox was not read in full: how many of it are not known (null: Gmail does not say), and how many Gmail has on a page. */
+  private lacks: { rest: number | null; size: number } | null = null;
   /** An email that was up before the inbox was ever read, and was closed: the cursor goes on its row when the rows come. */
   private from: ThreadId | null = null;
   /** The panel's entries as they stand, until the next change. */
@@ -97,6 +99,20 @@ export class Core {
     return this.listed;
   }
 
+  /** All of the inbox is known. */
+  private whole(): void {
+    this.lacks = null;
+    this.home.inboxWhole();
+  }
+
+  /** The inbox is known in part only: so many of its conversations, of so many (null: Gmail does not count them), and Gmail has `size` on a page. Null: nothing says so. */
+  inboxShort(): { seen: number; total: number | null; size: number } | null {
+    if (!this.lacks || (this.lacks.rest !== null && this.lacks.rest <= 0)) return null;
+    const { rest, size } = this.lacks;
+    const seen = this.rows(INBOX).length;
+    return { seen, total: rest === null ? null : seen + rest, size };
+  }
+
   /** The search of Gmail's that finds what is on Home. Null: the inbox says it all. */
   homeSearch(): ListKey | null {
     return this.home.search();
@@ -117,7 +133,7 @@ export class Core {
     return this.home.waiting;
   }
 
-  /** Home's cards by how much belongs in each. Null: Gmail has not said yet what is on Home. */
+  /** Home's cards by how much belongs in each. Null: Gmail has not said yet all that is on Home. */
   homeShape(): HomeCard[] | null {
     return this.home.known ? this.home.shape() : null;
   }
@@ -536,15 +552,19 @@ export class Core {
    * the bundles stay where they are. The answer to a search says what is
    * on Home of the mail that is not in the inbox (onHome.ts), and that to a
    * search of which a `page` was asked for what is in "View all" (allMail.ts).
+   * `short`: that is all that is read of the inbox, though it is not all of it.
    */
-  loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, asked = false, page?: FoundPage): void {
+  loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, asked = false, page?: FoundPage, short?: Short): void {
     this.change(() => {
       this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true, page && this.all.after(list, page)));
+      if (list === INBOX && complete) this.whole();
       if (page) return this.all.answered(list, stamp, rows, complete, page);
       if (isSearch(list)) return this.home.answered(list, stamp, rows, complete);
       // (A read that was cut short before it saw a single row, with an email up that the tab was opened on, tells nothing.)
       if (list !== INBOX || !asked || (!complete && !rows.length)) return;
-      this.home.inboxRead();
+      // (What of it is not known stays as it is while the user archives and mail comes in.)
+      if (short) this.lacks = { size: short.size, rest: short.total === null ? null : short.total - this.rows(INBOX).length };
+      this.home.inboxRead(complete || !!short);
       if (!this.sortDue) return;
       this.sortDue = false;
       this.listed = null;
@@ -585,10 +605,11 @@ export class Core {
   }
 
   /**
-   * Home shows nothing until it is known what is on it (`on`): the inbox
-   * was read and its search was answered, or whoever has the clock says
-   * that it took long enough (`on` false). A tab starts with it: rows that
-   * come in a second later would push the cards down under the user's eyes.
+   * Home shows nothing until it is known what is on it (`on`): its search
+   * was answered, or, where the inbox says it all, that was read, or whoever
+   * has the clock says that it took long enough (`on` false). A tab starts
+   * with it: rows that come in a second later would push the cards down
+   * under the user's eyes.
    */
   await(on: boolean): void {
     if (on !== this.home.waiting) this.change(() => (this.home.waiting = on));
@@ -601,7 +622,10 @@ export class Core {
 
   /** The list Gmail has on show as it stands, loaded with `stamp` a while ago (see Mail.observe). */
   observed(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean): void {
-    this.change(() => this.commands.evidence(this.mail.observe(list, stamp, rows, complete)));
+    this.change(() => {
+      this.commands.evidence(this.mail.observe(list, stamp, rows, complete));
+      if (list === INBOX && complete) this.whole();
+    });
   }
 
   /** Rows Gmail drew just now by itself: they are as of this moment. */

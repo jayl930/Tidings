@@ -13,6 +13,10 @@
  * takes a second or more and waits until the email is closed. Such a change
  * goes one conversation at a time, so a key that opens an email waits for
  * one of them at most. The search for what is on Home goes last of all.
+ * Only while Home is on screen with nothing on it, at the start of a tab, it
+ * goes before the inbox is read: that takes a second or two for each of its
+ * pages, and all of them were waited for. Comes nothing of it, the inbox has
+ * its turn, and it is made once more after that.
  * That for "View all" (allMail.ts) is one the user waits for: it goes as
  * soon as all they did is with Gmail and no email is up, before any look or
  * read that nobody asked for, and has one of those cut short.
@@ -59,7 +63,7 @@ import type { Asking } from './allMail';
 import type { Core } from './core';
 import { isSearch } from './home';
 import type { Port, PortEvent } from './port';
-import { byId, INBOX, type Command, type ListKey, type ThreadId } from './types';
+import { byId, HOME, INBOX, type Command, type ListKey, type ThreadId } from './types';
 
 /** How often a conversation is looked at that does not come up, before that is left at that. A change Gmail was told of and never answered is given up then, and the user told so: that has to be right. */
 export const LOOKS = 4;
@@ -81,6 +85,10 @@ export class Runner {
   private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; all?: Asking } | null = null;
   /** Gmail is to be asked what is on Home, once it is free. */
   private seek = false;
+  /** That was tried while Home had nothing to show, and came to nothing: the inbox goes first from now on. */
+  private vain = false;
+  /** It is not known yet what there is to ask: see `hold`. */
+  private held = false;
   /** Conversations the inbox could not speak for: they are to be looked at themselves. */
   private look: ThreadId[] = [];
   /** The one being looked at. */
@@ -122,6 +130,17 @@ export class Runner {
    */
   search(): void {
     this.seek = true;
+    this.pump();
+  }
+
+  /**
+   * Nothing is read or searched for of all that nobody waits for (`on`):
+   * what the user set is not known yet, and with it what is to be on Home.
+   * What the user does goes to Gmail all the same.
+   */
+  hold(on: boolean): void {
+    if (on === this.held) return;
+    this.held = on;
     this.pump();
   }
 
@@ -196,8 +215,10 @@ export class Runner {
         return this.pump();
       }
       if (at !== null) this.sawOne(at, some);
-      this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true, all && (ev.page ?? { n: all.page, to: 0, total: null, says: '' }));
+      this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true, all && (ev.page ?? { n: all.page, to: 0, total: null, says: '' }), ev.short);
       if (isSearch(ev.list)) {
+        // Home still has nothing to show: the search is made again, after the inbox.
+        if (!all && this.core.waiting && !some && !ev.complete) this.seek = this.vain = true;
         // (No command waits for a search: when one goes, there is none.)
         this.busy = false;
         return this.pump();
@@ -354,12 +375,21 @@ export class Runner {
     if (reading) return commands.labelsOwed(up).length ? this.lookAt(up, true) : undefined;
     const all = commands.open().length ? null : this.core.allDue();
     if (all) return this.readAll(all);
+    if (this.held) return;
+    if (this.core.waiting && this.core.view.key === HOME && !this.vain && this.seekHome()) return;
     if (this.look.length) return this.lookAt(this.look.shift()!);
     if (this.fresh) return this.read(INBOX);
-    if (!this.seek || commands.open().length) return;
+    this.seekHome();
+  }
+
+  /** Gmail is asked what is on Home, where that is due and nothing the user did waits for it. False: it is not asked. */
+  private seekHome(): boolean {
+    if (!this.seek || this.core.commands.open().length) return false;
     this.seek = false;
     const home = this.core.homeSearch();
-    if (home !== null) this.read(home);
+    if (home === null) return false;
+    this.read(home);
+    return true;
   }
 
   /** The user has asked for another email since the read that is with Gmail was, or has closed the one they had, or has gone to "View all": Gmail is wanted for that. */

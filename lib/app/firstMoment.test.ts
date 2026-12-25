@@ -205,6 +205,12 @@ describe('the first frame of a tab', () => {
     expect([words(w), grey(w), root(w).style.getPropertyValue('--tidings-card')]).toEqual(['boot list rail', ['Starred3'], 'rgb(250, 250, 250)']);
     over(w);
   });
+
+  it('has no grey cards where nothing was on Home: which there are the first script does not know', () => {
+    const w = switchWorld(MAILS, { site: { [SLOT_NOTE]: '{"w":64,"bg":"rgb(250, 250, 250)","mb":"16px"}', [SHAPE_KEY]: '[]' } });
+    expect(doc(w).querySelector('[data-grey]')).toBeNull();
+    over(w);
+  });
 });
 
 describe('from there on', () => {
