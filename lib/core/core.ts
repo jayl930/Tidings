@@ -11,9 +11,10 @@ import { adopt, type Theirs } from './byHand';
 import { Commands } from './commands';
 import { Mail } from './mail';
 import { isSearch } from './home';
+import { LastInbox, type Noted } from './lastInbox';
 import { applyOp } from './ops';
 import { OnHome, type Card, type HomeCard } from './onHome';
-import { bundlesOf, homeEntry, keepOrder, nextOf, orderOf, type BundleInfo, type PanelSettings } from './panel';
+import { bundlesOf, homeEntry, inboxEntry, keepOrder, nextOf, orderOf, type BundleInfo, type Counted, type PanelSettings } from './panel';
 import type { FoundPage, Short } from './port';
 import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
@@ -32,6 +33,12 @@ export class Core {
   private held: ViewKey[] | null = null;
   /** The panel's order is set by the counts again when the inbox is next read for the asking. */
   private sortDue = true;
+  /** What the panel counts for as long as the inbox was not read in this tab: how it was the last time. Null: it was read, or nobody noted it. */
+  private last: LastInbox | null = null;
+  /** The panel's order is that of the last time, and stays when the inbox is read, unless the user asks for a refresh. */
+  private lastOrder = false;
+  /** All of the inbox was read once, or as much as is ever read of it. */
+  private through = false;
   /** The inbox was not read in full: how many of it are not known (null: Gmail does not say), and how many Gmail has on a page. */
   private lacks: { rest: number | null; size: number } | null = null;
   /** An email that was up before the inbox was ever read, and was closed: the cursor goes on its row when the rows come. */
@@ -120,14 +127,52 @@ export class Core {
    */
   bundles(): readonly BundleInfo[] {
     const all = (ids: readonly ThreadId[]): Facts[] => ids.map((id) => this.facts(id)!);
-    this.listed ??= [homeEntry(all(this.home.now())), ...keepOrder(this.held, bundlesOf(all(this.rows(INBOX)), this.settings()))];
+    this.listed ??= [homeEntry(all(this.home.now())), ...keepOrder(this.held, bundlesOf(this.counted(), this.settings()))];
     return this.listed;
+  }
+
+  /** The whole inbox, which the panel does not list. */
+  inbox(): BundleInfo {
+    return inboxEntry(this.counted());
+  }
+
+  /** What the panel's counts are made from. */
+  private counted(): readonly Counted[] {
+    return this.last?.counted((id) => this.facts(id)) ?? this.rows(INBOX).map((id) => this.facts(id)!);
+  }
+
+  /**
+   * The inbox as it was the last time (lastInbox.ts): the panel starts with
+   * that, its bundles in the order their counts had then. That order stays
+   * once the inbox is read, as in the structure in use: a bundle that is new
+   * goes in where it belongs, and none of the others changes its place under
+   * the user's hands.
+   */
+  remember(rows: readonly Noted[]): void {
+    if (!this.sortDue || this.last || !rows.length) return;
+    this.change(() => {
+      this.last = new LastInbox(rows);
+      this.lastOrder = true;
+      this.held = orderOf(bundlesOf(rows, this.settings()));
+    });
+  }
+
+  /** What is known of the inbox is all of it, or as much as is ever read of it. (A read that was cut short, for an email that was opened, is neither.) */
+  get readThrough(): boolean {
+    return this.through;
+  }
+
+  /** The panel shows the inbox as it was the last time. */
+  get remembers(): boolean {
+    return this.last !== null;
   }
 
   /** All of the inbox is known. */
   private whole(): void {
     this.lacks = null;
     this.home.inboxWhole();
+    this.last = null;
+    this.through = true;
   }
 
   /** The inbox is known in part only: so many of its conversations, of so many (null: Gmail does not count them), and Gmail has `size` on a page. Null: nothing says so. */
@@ -214,6 +259,7 @@ export class Core {
     const lost = this.lost ?? this.onto?.from ?? null;
     const out = fn();
     this.listed = null;
+    this.last?.settle([...this.commands.open().flatMap((c) => c.ids), ...(this.view.open === null ? [] : [this.view.open])]);
     const left = lost !== null && ![this.view.open, this.view.guest, this.onto?.from].includes(lost) && this.mail.isAdrift(lost);
     if (left) this.mail.letGo(lost);
     this.takeIn();
@@ -227,6 +273,11 @@ export class Core {
       Object.assign(this.view, { key: to, cursor: null, picked: [], open: null });
       this.trail.went(key, to);
       rows = this.rows();
+    }
+    // (Rows of a bundle the panel lists no more, or never did the last time, are on screen: it is listed with them.)
+    if (this.last && rows.length && !this.bundles().some((b) => b.key === bundleOf(this.view.key)) && this.view.key !== INBOX) {
+      this.last.settle(this.rows());
+      this.listed = null;
     }
     this.trail.did();
     // (What stands next to an email whose place nobody knows is not known either: once it is left, or gone, the cursor
@@ -685,12 +736,15 @@ export class Core {
       // (A read that was cut short before it saw a single row, with an email up that the tab was opened on, tells nothing.)
       if (list !== INBOX || !asked || (!complete && !rows.length)) return;
       // (What of it is not known stays as it is while the user archives and mail comes in.)
+      if (short) this.last = null;
+      this.through ||= !!short;
       if (short) this.lacks = { size: short.size, rest: short.total === null ? null : short.total - this.rows(INBOX).length };
       this.home.inboxRead(complete || !!short);
       if (!this.sortDue) return;
       this.sortDue = false;
       this.listed = null;
-      this.held = orderOf(bundlesOf(this.rows(INBOX).map((id) => this.facts(id)!), this.settings()));
+      if (!this.lastOrder) this.held = orderOf(bundlesOf(this.counted(), this.settings()));
+      this.lastOrder = false;
     });
   }
 
@@ -703,6 +757,7 @@ export class Core {
   resort(): void {
     this.change(() => {
       this.sortDue = true;
+      this.lastOrder = false;
       this.home.renew();
       if (allOf(this.view.key) !== null) this.all.renew(true);
     });
@@ -739,7 +794,7 @@ export class Core {
 
   /** That read is still to come. (So it is before the inbox was read for the first time.) */
   get resorting(): boolean {
-    return this.sortDue;
+    return this.sortDue || this.last !== null;
   }
 
   /** The list Gmail has on show as it stands, loaded with `stamp` a while ago (see Mail.observe). */

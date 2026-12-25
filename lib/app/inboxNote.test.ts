@@ -61,4 +61,15 @@ describe('the note of the inbox', () => {
     w.sched.advance(30_000);
     expect(writes()).toBe(0);
   });
+
+  it('is not written of a part of the inbox: an email that is opened while the pages are read ends the reading', () => {
+    const { w, writes } = start([m(6, ['Work']), m(5), m(4), m(3), m(2), m(1)], { page: 2 });
+    while (w.app.core.rows(INBOX).length < 4) w.sched.advance(10);
+    w.app.core.open('thread-f:6');
+    w.sched.advance(20_000);
+    expect([w.app.core.rows(INBOX).length < 6, writes()]).toEqual([true, 0]);
+    w.app.core.close();
+    w.sched.advance(30_000);
+    expect([w.app.core.rows(INBOX).length, writes()]).toEqual([6, 1]);
+  });
 });

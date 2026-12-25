@@ -46,6 +46,9 @@ export interface BundleInfo {
   done: boolean;
 }
 
+/** What the panel goes by of a conversation in the inbox. */
+export type Counted = Pick<Facts, 'unread' | 'labels' | 'labelColors'>;
+
 const splitPath = (label: string): { name: string; parent?: string } => {
   const i = label.lastIndexOf('/');
   return i < 0 ? { name: label } : { name: label.slice(i + 1), parent: label.slice(0, i) };
@@ -57,13 +60,13 @@ const splitPath = (label: string): { name: string; parent?: string } => {
  * mail, then name, then "No label". A conversation with two labels counts
  * in both. A bundle with nothing left is not listed unless it is pinned.
  */
-export function bundlesOf(rows: readonly Facts[], s: PanelSettings): BundleInfo[] {
+export function bundlesOf(rows: readonly Counted[], s: PanelSettings): BundleInfo[] {
   const parentMode = s.nested === 'parent';
   /** The bundle a label falls in: its own, or its top-level label's. */
   const keyOf = (l: string): string => (parentMode ? l.split('/')[0]! : l);
-  const byLabel = new Map<string, Facts[]>();
+  const byLabel = new Map<string, Counted[]>();
   const colors = new Map<string, string>();
-  const noLabel: Facts[] = [];
+  const noLabel: Counted[] = [];
   for (const r of rows) {
     const labels = r.labels.filter((l) => !s.hidden.includes(l) && !s.hidden.includes(keyOf(l)));
     if (!labels.length) noLabel.push(r);
@@ -84,7 +87,7 @@ export function bundlesOf(rows: readonly Facts[], s: PanelSettings): BundleInfo[
   const pinnedKeys = [...new Set(s.pinned.map(keyOf))];
   for (const p of pinnedKeys) if (!byLabel.has(p) && !s.hidden.includes(p)) byLabel.set(p, []);
 
-  const count = (list: readonly Facts[]): Pick<BundleInfo, 'total' | 'unread' | 'done'> => {
+  const count = (list: readonly Counted[]): Pick<BundleInfo, 'total' | 'unread' | 'done'> => {
     const unread = list.filter((r) => r.unread).length;
     return { total: list.length, unread, done: (s.countMode === 'unread' ? unread : list.length) === 0 };
   };
@@ -168,7 +171,7 @@ export function homeEntry(rows: readonly Facts[]): BundleInfo {
  * The whole inbox: every conversation in it, whatever its labels. The panel
  * does not list it, and it is never "done".
  */
-export function inboxEntry(rows: readonly Facts[]): BundleInfo {
+export function inboxEntry(rows: readonly Counted[]): BundleInfo {
   return { key: INBOX, kind: 'inbox', name: 'Inbox', total: rows.length, unread: rows.filter((r) => r.unread).length, color: '', pinned: false, done: false };
 }
 
