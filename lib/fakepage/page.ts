@@ -103,6 +103,18 @@
  *   ticked rows), and takes one of any kind off. The cursor, which shows
  *   only then, comes to a row a moment after its box was clicked.
  *
+ * And of a search (2026-12-23, 2026-12-24; search.ts has what the words find):
+ * - '#search/<words>' brings a list like the inbox's, 1.21-1.32s after the
+ *   address is set, 1.4-2.3s the first time (now and then sooner or later:
+ *   `oddSearch`): a new one each time, thrown away once it is left. Its rows
+ *   are as the mailbox is at that moment, and each says in a chip of Gmail's
+ *   own whether its mail is in the inbox ("Inbox") or in Trash; archived
+ *   mail has neither. Plain words of the search are marked in them.
+ * - Only the first page of what it finds is there. Its count says how many
+ *   there are, or "many" (`many`), and is there with the rows or a moment
+ *   after them. A search that finds nothing says so.
+ * - The search box in the top bar shows the words meanwhile (searchBox.ts).
+ *
  * And of labels (labelMenu.ts has the menu): the button stands in the
  * list's toolbar while a row is ticked, beside Move to, and in the reader's.
  * The chip is on the row 0.1-1.2s after the change, and 0.9s after it Gmail
@@ -129,6 +141,8 @@ import { BY_ID, INBOX, type Facts, type ListKey, type Op, type ThreadId } from '
 import type { Env } from '../engine/env';
 import type { Truth } from '../sim/truth';
 import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
+import { finds, plainWords, searchWords } from './search';
+import { SearchBox } from './searchBox';
 import type { Tab } from './tab';
 
 /** The time Gmail's page goes by. */
@@ -151,7 +165,7 @@ export interface Quirks extends MenuHabits {
   redraw: number;
   /** "Loading…" is still up for a moment after a page has come. */
   lingers: number;
-  /** A further page of the inbox does not come. */
+  /** A further page of the inbox, or a search, does not come. */
   stalls: number;
   /** A press of Refresh is not taken: nothing loads, and "Loading…" never shows. */
   deaf: number;
@@ -177,13 +191,17 @@ export interface Quirks extends MenuHabits {
   lateAll: number;
   /** When Gmail draws its list anew after a change to labels, the ticks in it are gone. */
   losesTicks: number;
+  /** A search comes sooner or later than usual: 0.5-3s after its address is set. */
+  oddSearch: number;
+  /** The count over a search says "many" where it finds more than one page. */
+  many: number;
 }
 
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, oddSearch: 0, many: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, oddSearch: 0.1, many: 0.5, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
 
 /** A list as the page holds it: one page of the inbox. */
 interface ListView {
@@ -354,8 +372,15 @@ export class FakePage implements Truth {
   private home: ListView | null = null;
   private aside: ListView | null = null;
   private reader: HTMLElement | null = null;
-  /** Gmail's other views (Sent, a label, a search, the settings), by address: kept once drawn, as Gmail keeps its lists. */
+  /** Gmail's other views (Sent, a label, the settings), by address: kept once drawn, as Gmail keeps its lists. */
   private others = new Map<string, HTMLElement>();
+  /** The list of the search that is on show, or was last. */
+  private found: HTMLElement | null = null;
+  /** A search was made before in this tab: the next one is quicker. */
+  private searched = false;
+  /** Gmail's search box, and whether it is written once more when the view of Gmail's address is in. */
+  readonly search: SearchBox;
+  private rewrites = false;
   private shown: Shown = null;
   /** Each navigation gets a number: one that was overtaken by the next does nothing more. */
   private nav = 0;
@@ -425,6 +450,7 @@ export class FakePage implements Truth {
     this.views = doc.getElementById('views')!;
     this.views.removeAttribute('id');
     this.views.addEventListener('click', (e) => this.beside(e));
+    this.search = new SearchBox(doc, (words) => this.go('search/' + encodeURIComponent(words).replace(/%20/g, '+'), true, false));
     this.notice = doc.querySelector<HTMLElement>('body > div.vY')!;
     this.bar = doc.querySelector<HTMLElement>('div.aeH')!;
     this.toast = doc.querySelector<HTMLElement>('div.b8.UC')!;
@@ -603,13 +629,19 @@ export class FakePage implements Truth {
   /** Gmail's top bar says whose mail this is: its account button is there (from now on). */
   signIn(address: string): void {
     this.account = address;
-    let bar = this.doc.querySelector('header');
-    if (!bar) {
-      bar = this.doc.createElement('header');
-      this.doc.body.prepend(bar);
-    }
-    bar.innerHTML = `<a class="gb_C" aria-label="Google Account: Some One  \n(${esc(address)})" href="https://accounts.google.com/SignOutOptions"></a>`;
+    const bar = this.topBar();
+    bar.querySelector('a.gb_C')?.remove();
+    bar.insertAdjacentHTML('beforeend', `<a class="gb_C" aria-label="Google Account: Some One  \n(${esc(address)})" href="https://accounts.google.com/SignOutOptions"></a>`);
     this.touch(bar);
+  }
+
+  /** Gmail's top bar, with its search box. */
+  private topBar(): HTMLElement {
+    const bar = this.search.form.parentElement ?? this.doc.createElement('header');
+    if (bar.isConnected) return bar;
+    bar.append(this.search.form);
+    this.doc.body.prepend(bar);
+    return bar;
   }
 
   /** Gmail writes something else into the tab's title (how much unread mail there is). */
@@ -682,6 +714,12 @@ export class FakePage implements Truth {
     const me = ++this.nav;
     const when = (ms: number, fn: () => void) => this.sched.after(ms, () => me === this.nav && fn());
     const h = cleanHash(this.address);
+    const words = searchWords(h);
+    if (this.search.says !== (words ?? '')) {
+      const says = (this.search.says = words ?? '');
+      this.rewrites = true;
+      when(this.between(0, 60), () => this.search.write(says));
+    }
     if (h === 'inbox') {
       if (this.shown === 'home') return;
       const from = this.shown;
@@ -729,6 +767,18 @@ export class FakePage implements Truth {
       const short = mail[1] === legacyOf(id) && mail[1] !== gmailLongId(id);
       return when(this.loaded.has(id) ? this.between(130, 200) : this.between(300, 1600), () => this.read(id, short));
     }
+    if (words !== null) {
+      if (this.chance(this.quirks.stalls)) return;
+      const up = this.loading(this.between(100, 400));
+      const ms = this.chance(this.quirks.oddSearch) ? this.between(500, 3000) : this.searched ? this.between(1212, 1400) : this.between(1400, 2300);
+      this.searched = true;
+      return this.sched.after(ms, () => {
+        up();
+        if (me !== this.nav) return;
+        this.found = this.results(words);
+        this.show('other');
+      });
+    }
     const any = /^all\/(.+)$/.exec(h);
     if (any) {
       const id = [...this.box.keys()].find((t) => gmailLongId(t) === any[1]);
@@ -757,7 +807,12 @@ export class FakePage implements Truth {
   private show(what: Exclude<Shown, null>, hash = cleanHash(this.address)): void {
     // The tab has no title while Gmail loads: Gmail writes it once it has something to show (seen live, 2026-12-24).
     if (!this.doc.querySelector('title')) this.retitle('Inbox - Gmail');
-    if (this.account !== null && !this.doc.querySelector('header')) this.signIn(this.account);
+    if (!this.search.form.isConnected) this.topBar();
+    if (this.account !== null && !this.doc.querySelector('header a')) this.signIn(this.account);
+    if (this.rewrites) {
+      this.rewrites = false;
+      this.search.write(this.search.says);
+    }
     this.listMenu.leave();
     this.readerMenu.leave();
     // What was on show goes: the first page is kept, hidden; the rest is thrown away.
@@ -778,7 +833,7 @@ export class FakePage implements Truth {
     if (what === 'home') el = this.home!.el;
     else if (what === 'aside') el = this.aside!.el;
     else if (what === 'reader') el = this.reader!;
-    else el = this.otherView(hash);
+    else el = (searchWords(hash) !== null && this.found) || this.otherView(hash);
     el.style.display = '';
     el.setAttribute('role', 'main');
     if (el.parentNode !== this.views) this.views.append(el);
@@ -787,10 +842,48 @@ export class FakePage implements Truth {
   }
 
   /**
-   * Another view of Gmail's. The settings are no list. Sent, a label and a
-   * search are lists that look just like the inbox's: the same markup, a
-   * count from 1, rows of conversations, some of them the inbox's own.
-   * Nothing in such a list says which list it is.
+   * What a search finds, as Gmail shows it: a list like the inbox's, made
+   * anew each time, with the first page of its rows. Nothing in it says what
+   * was searched for.
+   */
+  private results(words: string): HTMLElement {
+    const el = this.listEl();
+    const is = finds(words);
+    const all = this.order.map((id) => this.box.get(id)!).filter(is);
+    const rows = this.paged() ? all.slice(0, this.pageSize) : all;
+    if (!rows.length) {
+      el.querySelector('.rows')!.innerHTML = '<table class="cf TB"><tbody><tr class="TD"><td class="TC">No messages matched your search. Try using search options such as sender, date, size and more.</td></tr></tbody></table>';
+      return el;
+    }
+    el.querySelector('.rows')!.innerHTML = '<table class="F cf zt" role="grid"><tbody></tbody></table>';
+    const body = el.querySelector('tbody')!;
+    const plain = plainWords(words).map((w) => w.replace(/[^\p{L}\p{N}\s]/gu, '\\$&'));
+    for (const f of rows) {
+      const tr = this.doc.createElement('tr');
+      this.paint(tr, f, f.trash ? 'Trash' : f.inbox ? 'Inbox' : undefined);
+      const marked = f.subject.split(new RegExp(`(${plain.join('|')})`, 'iu'));
+      if (plain.length) tr.querySelector('.bog > span')!.innerHTML = marked.map((x, i) => (i % 2 ? `<span class="il">${esc(x)}</span>` : esc(x))).join('');
+      body.append(tr);
+    }
+    const total = all.length > rows.length && this.chance(this.quirks.many) ? 'many' : all.length.toLocaleString('en-US');
+    const count = (n: string): void => {
+      el.querySelector('span.Dj')!.innerHTML = `<span><span class="ts">1</span>–<span class="ts">${rows.length}</span></span> of <span class="ts">${n}</span>`;
+      this.touch(el);
+    };
+    // The count is there with the rows or a moment later, and may be the one of before for a while: some mail more or less.
+    if (this.chance(this.quirks.oldCount)) {
+      count(String(all.length + 1));
+      this.sched.after(this.between(500, 1500), () => count(total));
+    } else if (this.chance(0.5)) count(total);
+    else this.sched.after(this.between(1, 60), () => count(total));
+    return el;
+  }
+
+  /**
+   * Another view of Gmail's. The settings are no list. Sent and a label are
+   * lists that look just like the inbox's: the same markup, a count from 1,
+   * rows of conversations, some of them the inbox's own. Nothing in such a
+   * list says which list it is.
    */
   private otherView(hash: string): HTMLElement {
     const kept = this.others.get(hash);
@@ -1219,13 +1312,14 @@ export class FakePage implements Truth {
    * One row, as Gmail writes it. A conversation with an attachment has it
    * listed as a chip under the subject (.brd), which makes its row twice as
    * high as the others where the rows are on one line (seen live,
-   * 2026-12-24).
+   * 2026-12-24). `where`: the folder a search's row says its conversation is
+   * in, in a chip like a label's, before those.
    */
-  private paint(tr: HTMLElement, f: Facts): void {
+  private paint(tr: HTMLElement, f: Facts, where?: string): void {
     tr.className = `zA ${f.unread ? 'zE' : 'yO'}`;
     tr.setAttribute('role', 'row');
     const star = `<span class="${f.starred ? (f.star ? 'T-KT xg' : 'T-KT T-KT-Jp') : 'aXw T-KT'}" aria-label="${esc(this.starCalled.get(f.id) ?? starName(f))}" role="button"></span>`;
-    const chips = f.labels
+    const chips = [...(where ? [where] : []), ...f.labels]
       .map((l) => {
         const c = f.labelColors[l] ?? '#ddd';
         return `<div class="ar as"><div class="at" title="${esc(l)}" style="background-color: ${c}; border-color: ${c}"><div class="au" style="border-color:${c}"><div class="av" style="color: #666">${esc(l.split('/').pop()!)}</div></div></div></div>`;

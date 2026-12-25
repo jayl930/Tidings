@@ -2990,7 +2990,8 @@ describe('a list that is not the inbox', () => {
         for (const ev of w.said) expect(JSON.stringify(ev), `${away}, ${when}`).not.toMatch(/thread-f:[789]/);
       };
       w.gmail.visit(away);
-      for (let ms = 0; ms < 600; ms++) {
+      // (A search takes its time.)
+      for (let ms = 0; ms < (away.startsWith('search') ? 2400 : 600); ms++) {
         w.sched.advance(1);
         check('going');
       }
