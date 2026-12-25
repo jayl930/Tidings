@@ -30,8 +30,11 @@ export function offHidden(env: Env): () => void {
     const row = el?.closest?.<HTMLElement>('div[role="main"] tr.zA');
     const stage = stageOf(doc);
     if (letting || tab || !row || isLent() || (stage !== 'list' && stage !== 'list-split')) return;
+    // (Whoever heard of it before us may have put it back where the user is typing by now: caret.ts.)
+    const has = doc.activeElement as HTMLElement | null;
+    if (!has || !row.contains(has)) return;
     letting = true;
-    (doc.activeElement as HTMLElement | null)?.blur();
+    has.blur();
     letting = false;
   };
   const into = (e: Event): void => look(e.target as Element | null);

@@ -62,6 +62,21 @@ describe('the focus, with our list on show', () => {
     w.dispose();
   });
 
+  it("stays in Gmail's search box, where it was put back in the very event Gmail took it away with (caret.ts)", () => {
+    const w = up();
+    const win = doc(w).defaultView!;
+    const field = doc(w).createElement('input');
+    field.id = 'field';
+    doc(w).body.append(field);
+    field.focus();
+    const back = (e: unknown): void => void ((e as FocusEvent).target !== field && field.focus());
+    win.addEventListener('focusin', back as never, true);
+    row(w, 2).focus();
+    expect(at(w)).toBe('field');
+    win.removeEventListener('focusin', back as never, true);
+    w.dispose();
+  });
+
   it("stays on a row of Gmail's where the user went to it with Tab, and where Gmail's own list is on show", () => {
     const w = up();
     key(w, 'Tab');
