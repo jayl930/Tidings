@@ -210,7 +210,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   const store = gmail.doc.defaultView!.localStorage;
   const was = o.over?.gmail.doc.defaultView!.localStorage;
   for (let i = 0; i < (was?.length ?? 0); i++) store.setItem(was!.key(i)!, was!.getItem(was!.key(i)!)!);
-  const owed = o.owes ? new Owed(core, runner, (id) => engine.lastMessage(id), () => store, 'u0') : null;
+  const owed = o.owes ? new Owed(core, runner, (id) => engine.lastMessage(id), () => store, 'u0', () => engine.arrivesOn) : null;
   if (owed) core.watch(() => owed.look());
   gmail.emit = (ev) => {
     runner.handle(ev);

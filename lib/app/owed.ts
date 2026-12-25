@@ -9,9 +9,15 @@
  * since is in the inbox for that. And only what the first full read of the
  * inbox shows there: whatever comes back to it later has nothing to do with
  * this.
+ *
+ * The next tab may be opened on that very email (F5 while it is read): it
+ * goes on being read there, in the inbox as Gmail has it, and is archived
+ * once it is left, as it would have been. Archived at once it would be mail
+ * from outside the inbox, and Gmail would take it off the screen.
  */
 import type { Core } from '../core/core';
 import type { Runner } from '../core/runner';
+import { aspect } from '../core/ops';
 import type { ThreadId } from '../core/types';
 import { fields } from './item';
 
@@ -44,6 +50,8 @@ export class Owed {
     private last: (id: ThreadId) => string | null,
     private store: () => Store | null | undefined,
     slot: string,
+    /** The email the tab was opened on, on its way to its place. */
+    private due: () => ThreadId | null = () => null,
   ) {
     this.key = `${OWED_KEY}:${slot}`;
     this.left = this.read();
@@ -59,12 +67,20 @@ export class Owed {
     }
   }
 
+  /** It is up, or about to be: whatever is due to it waits until it is left. */
+  private isRead = ({ id }: Owing): boolean => id === this.core.view.open || id === this.core.view.guest || id === this.due();
+
   /** To be called whenever anything changed. */
   look(): void {
     const { commands } = this.core;
-    for (const o of this.left.filter(({ id }) => this.core.facts(id)?.inbox)) {
+    // (Moved by the user meanwhile, or brought back by them: that is the later word.)
+    this.left = this.left.filter(({ id }) => !commands.open().some((c) => c.ids.includes(id) && aspect(c.op) === 'place'));
+    for (const o of this.left.filter((o) => this.core.facts(o.id)?.inbox && !this.isRead(o))) {
+      const last = this.last(o.id);
+      // (Known by its own head only: no list has shown it yet.)
+      if (last === null) continue;
       this.left.splice(this.left.indexOf(o), 1);
-      if (this.last(o.id) !== o.last) continue;
+      if (last !== o.last) continue;
       // (Written down until Gmail has done it, as in the tab before: this one may be loaded anew as well.)
       const c = this.core.actOn([o.id], { type: 'archive' }, 'list');
       if (c) this.mine.set(c.id, [o]);
@@ -79,7 +95,7 @@ export class Owed {
   /** The inbox was read from end to end: what an earlier tab left and is not in it is done, or somewhere else by now. */
   known(): void {
     this.look();
-    this.left = [];
+    this.left = this.left.filter(this.isRead);
     this.write();
   }
 

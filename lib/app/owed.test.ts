@@ -3,10 +3,15 @@
  * loaded anew: the next tab tells Gmail.
  */
 import { describe, expect, it } from 'vitest';
-import type { Facts } from '../core/types';
+import { Core } from '../core/core';
+import { DEFAULT_PANEL } from '../core/panel';
+import type { Runner } from '../core/runner';
+import { byId, type Facts } from '../core/types';
+import { STAGE } from '../engine/column';
+import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
-import { OWED_KEY } from './owed';
+import { Owed, OWED_KEY } from './owed';
 
 const t = (n: number): string => 'thread-f:' + n;
 const MAILS: Facts[] = [mail(t(3), ['Work'], { starred: true }), mail(t(2), ['Work'], { starred: true }), mail(t(1))];
@@ -88,5 +93,59 @@ describe('mail that was archived while it is being read', () => {
     w.sched.advance(20_000);
     expect([did(w), w.app.core.rows('inbox')]).toEqual(['', [t(2), t(3), t(1)]]);
     w.dispose();
+  });
+
+  describe.each([
+    ["on the first page of Gmail's list", 0],
+    ['on a further page', 1],
+  ])('and the next tab is opened on it, %s', (_, page) => {
+    const again = (): AppWorld => {
+      const w = tab({ stored: closed(), home: false, page, at: 'inbox/' + gmailLongId(t(2)) });
+      w.sched.advance(10_000);
+      return w;
+    };
+    const stage = (w: AppWorld): string | null => w.gmail.doc.documentElement.getAttribute(STAGE);
+
+    it('it goes on being read beside our list, and is archived once it is left', () => {
+      const w = again();
+      expect([w.app.core.view.open, stage(w), w.gmail.onShow, did(w), left(w)]).toEqual([t(2), 'read-split', 'reader', '', [t(2)]]);
+      w.sched.advance(60_000);
+      expect([did(w), left(w), stage(w)]).toEqual(['', [t(2)], 'read-split']);
+      key(w, 'Escape');
+      w.sched.advance(20_000);
+      expect([did(w), left(w), w.app.core.rows('inbox'), w.app.core.view.open]).toEqual([`archive ${t(2)}`, [], [t(3), t(1)], null]);
+      w.dispose();
+    });
+
+    it('what the user does with it there is the later word: archived and brought back, it stays', () => {
+      const w = again();
+      key(w, 'e');
+      w.sched.advance(3000);
+      key(w, 'z');
+      w.sched.advance(10_000);
+      key(w, 'Escape');
+      w.sched.advance(20_000);
+      expect([w.gmail.box.get(t(2))!.inbox, left(w)]).toEqual([true, []]);
+      w.dispose();
+    });
+  });
+
+  it('is not forgotten while no list has shown it, nor when the inbox was read with it up', () => {
+    const items = new Map([[`${OWED_KEY}:u0`, JSON.stringify([{ id: t(2), last: 'm' }])]]);
+    const store = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) };
+    const core = new Core(() => DEFAULT_PANEL);
+    let last: string | null = null;
+    const owed = new Owed(core, { keeps: () => false } as unknown as Runner, () => last, () => store, 'u0');
+    core.watch(() => owed.look());
+    // Its own head has it in the inbox, and it is not the one being read yet: there is no row to tell its last message by.
+    core.loaded(byId([t(2)]), 1, [MAILS[1]!], false);
+    expect([core.commands.open(), items.size]).toEqual([[], 1]);
+    core.entered(t(2));
+    last = 'm';
+    core.loaded('inbox', core.mail.tick(), MAILS, true);
+    owed.known();
+    expect([core.commands.open(), items.size]).toEqual([[], 1]);
+    core.close();
+    expect(core.commands.open().map((c) => [c.op.type, c.ids])).toEqual([['archive', [t(2)]]]);
   });
 });
