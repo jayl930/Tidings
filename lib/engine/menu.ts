@@ -309,6 +309,11 @@ export class LabelMenu {
     this.until = this.env.now() + LATE_MS;
   }
 
+  /** What the user did last was asked of us, and no menu of Gmail's comes of it: nothing is waited for. (Our own v waited 60ms for the menu of Gmail's v.) */
+  notTheirs(): void {
+    this.hand = -Infinity;
+  }
+
   /** Look again very soon, not only when the time for that has come. */
   soon(ms = PEEK_MS): void {
     const at = this.env.now() + ms;

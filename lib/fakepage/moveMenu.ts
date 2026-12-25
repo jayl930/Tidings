@@ -9,6 +9,13 @@
  * takes the focus when it comes. Gmail's own key v brings it, after 19ms. It
  * has the class aX2 where the label menu has aX1, its folders are
  * div.J-N[act="76"], and it has no Apply. Escape in its filter box closes it.
+ *
+ * By its button it is up within the press, and its filter box has the focus
+ * then (round 17: put back in that same step, the focus was gone from it for
+ * good, and Escape did nothing). And Gmail writes the menu's own place on it
+ * once more a moment later: one that was put elsewhere stood wrong for 60ms.
+ * (When Gmail does that is a guess.) Letters leave the folders that have them
+ * in their name, and Enter takes the first.
  */
 import type { MenuPage } from './labelMenu';
 
@@ -23,11 +30,12 @@ export class MoveMenu {
     });
   }
 
-  /** The user asked for it. */
-  press(): void {
+  /** The user asked for it. `button`: with the mouse on its button, and not by its key. */
+  press(button = false): void {
     if (this.open) return this.shut();
     this.open = true;
     const me = ++this.turn;
+    if (button) return this.up();
     this.page.after(this.page.between(15, 25), () => me === this.turn && this.up());
   }
 
@@ -42,18 +50,41 @@ export class MoveMenu {
     if (el.parentNode !== doc.body) doc.body.append(el);
     el.style.display = '';
     el.style.visibility = 'visible';
+    this.stand();
+    const me = this.turn;
+    this.page.after(this.page.between(5, 60), () => me === this.turn && this.stand());
     const box = el.querySelector<HTMLInputElement>('input.bqf')!;
     box.value = '';
+    this.filter();
     // (A browser does not focus what is hidden: labelMenu.ts says why it is worked out anew here.)
     box.setAttribute('data-turn', String(this.turn));
     if (doc.defaultView!.getComputedStyle(box).visibility !== 'hidden') box.focus();
+  }
+
+  /** Where Gmail has it: at its own button. */
+  private stand(): void {
+    const el = this.el!;
+    const was = el.getAttribute('style');
+    el.style.left = '380px';
+    el.style.top = '90px';
+    this.page.restyled(el, was);
+  }
+
+  /** The folders that go with what stands in its box. */
+  private filter(): HTMLElement[] {
+    const words = this.el!.querySelector<HTMLInputElement>('input.bqf')!.value.toLowerCase();
+    const items = [...this.el!.querySelectorAll<HTMLElement>('.J-N')];
+    for (const it of items) it.style.display = it.textContent!.toLowerCase().includes(words) ? '' : 'none';
+    return items.filter((it) => it.style.display !== 'none');
   }
 
   private shut(): void {
     this.open = false;
     this.turn++;
     if (!this.el) return;
+    const was = this.el.getAttribute('style');
     this.el.style.display = 'none';
+    this.page.restyled(this.el, was);
     if (this.el.contains(this.page.doc.activeElement)) (this.page.doc.activeElement as HTMLElement).blur();
   }
 
@@ -73,8 +104,14 @@ export class MoveMenu {
       item.firstElementChild!.textContent = label;
     });
     el.addEventListener('keydown', (e) => {
-      if (e.keyCode === 27 && this.open && doc.activeElement === e.target) this.shut();
+      if (!this.open || doc.activeElement !== e.target) return;
+      if (e.keyCode === 27) this.shut();
+      const first = e.keyCode === 13 && this.filter()[0];
+      if (!first) return;
+      this.shut();
+      this.page.move(first.textContent!.trim());
     });
+    el.addEventListener('input', () => this.filter());
     // An item is taken as the mouse goes up on it. (By a user: a click with nothing before it is nobody's.)
     let down: Element | null = null;
     const at = (e: Event): Element | null => (e.target as Element | null)?.closest('.J-N') ?? null;
