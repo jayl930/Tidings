@@ -316,6 +316,8 @@ export function screenAtRest(w: PageWorld): void {
   for (const r of ourRows(w)) {
     const id = r.getAttribute(ROW)!;
     const f = gmail.box.get(id);
+    // (Home has mail that is not in the inbox too. How that is only a search tells, and the engine cannot make one yet.)
+    if (core.view.key === HOME && !f?.inbox) continue;
     if (!f) return fail(`${id} is in our list and not in Gmail's mailbox`);
     const subject = r.querySelector('.bog')?.textContent;
     if (subject !== f.subject) fail(`${id} says "${subject}", and Gmail "${f.subject}"`);

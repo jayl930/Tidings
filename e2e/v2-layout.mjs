@@ -15,7 +15,7 @@
 //   shares follow Gmail's divider;
 // - a tab opened with no address at all starts on our list like any other.
 // What is in the panel and the header, and what the keys and clicks do there: e2e/v2-panel.mjs.
-import { boxes, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, until } from './lib/v2.mjs';
+import { boxes, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -34,7 +34,10 @@ async function open(mode, setup = {}, address = '#inbox') {
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }));
   await page.goto(GMAIL + address);
   if (mode === 'none') await until(page, (n) => document.querySelectorAll('div[role="main"] tr.zA').length === n, N);
-  else await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, N);
+  else if (address) {
+    if (address === '#inbox') await toInbox(page);
+    await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, N);
+  }
   // (Gmail's script marks its split list as a narrow one a moment after it drew it.)
   if (setup.split && mode === 'none') await until(page, () => !!document.querySelector('div[role="main"] .ae4.Zs'));
 }
@@ -229,11 +232,13 @@ await b.keep('prefs', { hideEmptyPane: true });
 await stageIs(page, 'list');
 
 // ---- a tab opened with no address at all ----
-await open('1', {}, '');
+// (It starts on Home, which has the newest conversation, the one with a star.)
+await open('1', { mails: MAILS.map((f, i) => ({ ...f, starred: !i })) }, '');
+await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length === 1);
 await stageIs(page, 'list');
 x = await boxes(page);
 const s = await sight(page);
-check('no address: the tab starts on our list, with nothing of Gmail\'s own on show on the way', [(await stages(page)).filter((v) => v !== null), s.rows.length, s.address, x.host, x.panel], [['boot', 'list'], N, '', listAt(PANEL), panelAt(PANEL)]);
+check('no address: the tab starts on our list, with nothing of Gmail\'s own on show on the way', [(await stages(page)).filter((v) => v !== null), s.rows.length, s.address, x.host, x.panel], [['boot', 'list'], 1, '', listAt(PANEL), panelAt(PANEL)]);
 await press('Enter');
 await emailIs(idOf(N));
 await stageIs(page, 'read');

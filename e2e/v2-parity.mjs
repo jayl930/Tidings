@@ -13,7 +13,7 @@
 //   looks at the frames of that).
 // - An email that has the screen to itself stands as Gmail has it, the same in both.
 // With BOXES=1 every box is printed.
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -37,7 +37,7 @@ async function open(mode, split, css = '') {
   await switchTab(page, mode);
   b.serve(await fakeGmail({ mails: MAILS, split, quirks: { bySelf: 0 } }, css));
   await page.goto(GMAIL + '#inbox');
-  if (mode === '1') await stageIs(page, 'list');
+  if (mode === '1') await toInbox(page);
   else await until(page, () => document.body.classList.contains('gb-in-bundle') && !!document.querySelector('gmail-bundles-header')?.offsetWidth, null, 30_000);
 }
 /** The email `n` up, and everything at rest. */

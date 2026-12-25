@@ -22,7 +22,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { decodePng, encodePng, record } from './lib/frames.mjs';
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const out = process.argv[4] ?? '.';
@@ -60,6 +60,7 @@ async function open(setup = {}, css = CSS) {
   await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, css));
   await page.goto(GMAIL + '#inbox');
+  await toInbox(page);
   await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, N);
   await rest();
 }

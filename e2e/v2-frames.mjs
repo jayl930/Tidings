@@ -10,7 +10,7 @@
 //   the rows turn narrow, and closed again.
 // node e2e/v2-frames.mjs <extension dir> <the old stand-in page> <out dir>
 import { decodePng, linesIn, record } from './lib/frames.mjs';
-import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
+import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -29,6 +29,7 @@ async function open(setup = {}) {
   await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }));
   await page.goto(GMAIL + '#inbox');
+  await toInbox(page);
   await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, N);
   await stageIs(page, 'list');
 }
@@ -103,7 +104,7 @@ await painted('on to a bundle whose rows stood far down the inbox: no frame with
   await rowsAre(30);
 });
 await painted('back to the whole inbox: no frame without its rows', async () => {
-  await clickBundle(page, 'inbox');
+  await toInbox(page);
   await rowsAre(N);
 });
 await painted('forty steps down the list: no frame with a row missing', async () => {
@@ -113,7 +114,7 @@ await painted('forty steps down the list: no frame with a row missing', async ()
 await painted('from far down the inbox on to the bundle and back, one right after the other: no frame without rows', async () => {
   await clickBundle(page, 'label:Old');
   await rowsAre(30);
-  await clickBundle(page, 'inbox');
+  await toInbox(page);
   await rowsAre(N);
 });
 
