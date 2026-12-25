@@ -19,7 +19,11 @@ const { press, wait, load, open, did, made, out, on, entries } = clearing(b, pag
 const eyes = await insight(page);
 const ids = (...ns) => ns.map(idOf);
 
-/** Every way our screen stood from now on, frame by frame: what is on show, the panel's lit entry (with the keys' mark), the header, the rows. */
+/**
+ * Every way our screen stood from now on, frame by frame: what is on show, the panel's lit entry (with the keys' mark), the
+ * header, the rows. How it stands at the call is the first of them: a key pressed right after it can be done with before
+ * the next frame is.
+ */
 const watch = () =>
   page.evaluate(() => {
     const seen = (window.__ways = []);
@@ -35,7 +39,7 @@ const watch = () =>
       if (JSON.stringify(seen.at(-1)) !== JSON.stringify(now)) seen.push(now);
       requestAnimationFrame(tick);
     };
-    requestAnimationFrame(tick);
+    tick();
   });
 const ways = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.__ways)))));
 
