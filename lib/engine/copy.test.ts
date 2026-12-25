@@ -269,9 +269,16 @@ describe("the frame of our list, after Gmail's", () => {
     }
   });
 
-  it('is not made after a view without a list (an empty inbox)', () => {
-    const doc = page('<div class="bGI nH" role="main"><div class="Nr UI vy S2"><div class="Nu tf aZ6"><div class="ae4"><div class="Cp"><div><table class="cf TB"><tbody><tr class="TD"><td class="TC">No new mail!</td></tr></tbody></table></div></div></div></div></div></div>');
-    expect(copyFrame(view(doc))).toBeNull();
+  it('is the same after an empty inbox, where Gmail has a table of another kind in its place, and none before there is either', () => {
+    const says = '<table class="cf TB"><tbody><tr class="TD"><td class="TC">No new mail!</td></tr></tbody></table>';
+    const empty = list(ROW).replace(/<table[^]*<\/table>/, says);
+    const chain = (html: string): string[] => {
+      const { root } = copyFrame(view(page(html)))!;
+      return [root, ...root.querySelectorAll('*')].filter((e) => !e.matches('colgroup, col')).map((e) => `${e.tagName} ${e.className} ${(e as HTMLElement).style.cssText}`);
+    };
+    expect(chain(empty)).toEqual(chain(list(ROW)));
+    expect(chain(empty).filter((e) => /^(TABLE|T)/.test(e))).toEqual(['TABLE F cf zt ', 'TBODY  ']);
+    expect(copyFrame(view(page(list(ROW).replace(/<table[^]*<\/table>/, ''))))).toBeNull();
   });
 });
 

@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { isSearch } from '../core/home';
 import { HOME, INBOX, type Facts, type ListKey } from '../core/types';
+import { stageOf } from '../engine/column';
 import { settingsKey } from './stored';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
@@ -17,9 +18,9 @@ const MAILS = [mail(t(5), ['Work']), starred(4), mail(t(3)), starred(2)];
 /** Starred, and archived long ago. */
 const OLD = starred(1, { inbox: false, trash: false });
 
-/** A tab on Gmail whose searches are answered `slow` ms after they are asked (null: they come to nothing, at once). */
-function tab(slow: number | null, o: AppWorldOptions = {}): { w: AppWorld; asked: ListKey[] } {
-  const w = appWorld(MAILS, { home: true, quirks: { bySelf: 0 }, ...o });
+/** A tab on Gmail whose searches are answered `slow` ms after they are asked (null: they come to nothing, at once). What is in the inbox, and what else there is. */
+function tab(slow: number | null, o: AppWorldOptions = {}, mails: Facts[] = MAILS, others: Facts[] = [OLD]): { w: AppWorld; asked: ListKey[] } {
+  const w = appWorld(mails, { home: true, quirks: { bySelf: 0 }, ...o });
   const { engine, runner } = w.app;
   const read = engine.read.bind(engine);
   const asked: ListKey[] = [];
@@ -27,7 +28,7 @@ function tab(slow: number | null, o: AppWorldOptions = {}): { w: AppWorld; asked
     if (!isSearch(list)) return read(list, stamp);
     asked.push(list);
     if (slow === null) return void w.sched.after(0, () => runner.handle({ type: 'rows', list, stamp, rows: [], complete: false, asked: true }));
-    const rows = [...w.gmail.box.values(), OLD].filter((f) => f.starred);
+    const rows = [...w.gmail.box.values(), ...others].filter((f) => f.starred);
     w.sched.after(slow, () => runner.handle({ type: 'rows', list, stamp, rows, complete: true, asked: true }));
   };
   return { w, asked };
@@ -106,6 +107,19 @@ describe('where a tab starts', () => {
     down();
     expect([w.app.core.view.key, w.app.core.view.zone]).toEqual(['label:Work', 'panel']);
     w.dispose();
+  });
+
+  it('Home is there with an empty inbox too: with what is on it from outside the inbox, and when that is nothing Gmail says that there is no new mail', () => {
+    for (const [others, stages, rows] of [[[OLD], ['boot', 'list'], '1'], [[], ['boot', 'list', 'native'], '']] as const) {
+      const { w } = tab(1500, {}, [], [...others]);
+      const seen = new Set<string | null>();
+      until(w, () => (seen.add(stageOf(w.gmail.doc)), !w.app.core.waiting));
+      expect(w.app.core.waiting).toBe(false);
+      w.sched.advance(10_000);
+      seen.add(stageOf(w.gmail.doc));
+      expect([[...seen], num(w)]).toEqual([stages, rows]);
+      w.dispose();
+    }
   });
 
   it('a bundle picked meanwhile shows at once', () => {
