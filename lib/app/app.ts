@@ -31,6 +31,7 @@ import { HOME, INBOX, type ThreadId, type ViewKey } from '../core/types';
 import { cardOf, middleOf, panelOf, stageOf, type Stage as Mode } from '../engine/column';
 import { accountOf, accountSlot, inboxName, senderIn, shortIn } from '../engine/dom';
 import { openCompose } from '../engine/compose';
+import { onSearchCleared } from '../engine/cross';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { hideInbox } from '../engine/headChip';
@@ -425,6 +426,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   stops.push(core.watch(() => notice.take()));
   // The whole inbox has no entry in our panel: Gmail's own is the way to it.
   stops.push(onInboxClick(doc, () => core.show(INBOX, 'list')));
+  // The search is emptied with its results on show: back to the bundle and the row it was started from, one step on in the history.
+  stops.push(onSearchCleared(env, () => engine.goHome(true)));
   stops.push(onTheme(env, recolor), () => other.stop());
   stops.push(
     env.after(SLOW_MS, () => {

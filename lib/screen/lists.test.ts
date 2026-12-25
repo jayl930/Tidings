@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { labelView, type Facts, type ThreadId } from '../core/types';
 import { PANEL_ID, STAGE } from '../engine/column';
+import { cleanHash } from '../engine/dom';
 import { inTrashOrSpam } from '../engine/theirs';
 import { longId } from '../engine/token';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
@@ -644,5 +645,107 @@ describe("while something of Gmail's has the keys", () => {
         w.dispose();
       }
     }
+  });
+});
+
+describe("the button that empties Gmail's search box", () => {
+  const cross = (w: AppWorld): HTMLElement => doc(w).querySelector<HTMLElement>('[aria-label="Clear search"]')!;
+  const input = (w: AppWorld): HTMLInputElement => doc(w).querySelector<HTMLInputElement>('input[name="q"]')!;
+  /** Bundle, cursor, the rows of our list. */
+  const ours = (w: AppWorld): unknown[] => [stage(w), w.app.core.view.key, w.app.core.view.cursor, shown(w)];
+  /** Work is on show with the cursor on its second row, and the user searches from there. */
+  function searched(o: AppWorldOptions = {}): { w: AppWorld; was: unknown[] } {
+    const w = up(o);
+    w.app.core.show(WORK, 'list');
+    w.app.core.point(t(5));
+    w.sched.advance(2000);
+    const was = ours(w);
+    goTo(w, 'search/lunch');
+    expect(input(w).value).toBe('lunch');
+    return { w, was };
+  }
+
+  it.each([[false], [true]])('with its results on show brings our list back, as it was before the search (split layout: %s): the bundle, the cursor, one step on in the history, and nothing stays open below the box', (split) => {
+    const { w, was } = searched({ split });
+    expect(was).toEqual(['list', WORK, t(5), '6 5 1']);
+    const { step } = w.gmail;
+    cross(w).click();
+    // The searches made lately are open by now, and gone before anyone saw them.
+    w.sched.advance(20);
+    expect([w.gmail.search.suggests, doc(w).activeElement === input(w)]).toEqual([false, false]);
+    w.sched.advance(2000);
+    expect([ours(w), input(w).value, w.gmail.search.suggests]).toEqual([was, '', false]);
+    expect([cleanHash(w.gmail.address), w.gmail.step - step]).toEqual(['inbox', 1]);
+    // The keys are the list's again, and the browser's Back leads to the results.
+    key(w, 'k');
+    expect(w.app.core.view.cursor).toBe(t(6));
+    w.gmail.browserBack();
+    w.sched.advance(3000);
+    expect([stage(w), cleanHash(w.gmail.address)]).toEqual(['native', 'search/lunch']);
+    w.dispose();
+  });
+
+  it('does so too where Gmail empties the box a moment after the click, and puts the caret there once more later on', () => {
+    const { w, was } = searched();
+    const late = (ms: number, fn: () => void): unknown => w.sched.after(ms, fn);
+    // (Gmail's own hand on the button is kept from it: it does the same, later.)
+    cross(w).addEventListener('click', (e) => e.stopImmediatePropagation(), true);
+    late(120, () => w.gmail.search.write(''));
+    late(350, () => input(w).focus());
+    cross(w).click();
+    w.sched.advance(100);
+    expect(stage(w)).toBe('native');
+    w.sched.advance(260);
+    expect([w.gmail.search.suggests, doc(w).activeElement === input(w)]).toEqual([false, false]);
+    w.sched.advance(2000);
+    expect(ours(w)).toEqual(was);
+    // Whoever goes to the box after that by themselves is left in it.
+    const win = doc(w).defaultView!;
+    input(w).dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+    input(w).focus();
+    w.sched.advance(2000);
+    expect(doc(w).activeElement === input(w)).toBe(true);
+    w.dispose();
+  });
+
+  it('the user who goes back into the box right after it stays there', () => {
+    const { w } = searched();
+    cross(w).click();
+    w.sched.advance(60);
+    const win = doc(w).defaultView!;
+    input(w).dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+    input(w).focus();
+    w.sched.advance(400);
+    expect(doc(w).activeElement === input(w)).toBe(true);
+    w.dispose();
+  });
+
+  it('only empties the box where nothing was searched for, and another button of the box, or one that finds it empty, does nothing', () => {
+    const w = up();
+    goTo(w, 'sent');
+    w.gmail.search.write('lun');
+    cross(w).click();
+    w.sched.advance(2000);
+    expect([cleanHash(w.gmail.address), stage(w), input(w).value, doc(w).activeElement === input(w)]).toEqual(['sent', 'native', '', true]);
+    goTo(w, 'search/lunch');
+    doc(w).querySelector<HTMLElement>('[aria-label="Advanced search options"]')!.click();
+    w.sched.advance(2000);
+    expect(stage(w)).toBe('native');
+    // The user takes the words out by hand, letter by letter: they are about to write others.
+    w.gmail.search.write('');
+    doc(w).querySelector<HTMLElement>('[aria-label="Advanced search options"]')!.click();
+    w.sched.advance(2000);
+    expect([stage(w), cleanHash(w.gmail.address)]).toEqual(['native', 'search/lunch']);
+    w.dispose();
+  });
+
+  it('on our own list does no more than empty it', () => {
+    const w = up();
+    w.gmail.search.write('lun');
+    const was = [ours(w), w.gmail.step];
+    cross(w).click();
+    w.sched.advance(2000);
+    expect([[ours(w), w.gmail.step], input(w).value]).toEqual([was, '']);
+    w.dispose();
   });
 });
