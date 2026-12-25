@@ -36,6 +36,9 @@ export interface Setup {
   tucked?: string[];
   /** The colours of labels: of the chip, and of its text. */
   tints?: Record<string, readonly [back: string, text: string]>;
+  /** Replies can be written (lib/fakepage/replyBox.ts), and the drafts that are there already, by the email they answer. */
+  replies?: boolean;
+  drafts?: Record<string, string>;
 }
 
 declare global {
@@ -79,6 +82,8 @@ window.setTimeout(() => {
   gmail.labels.push(...(setup.labels ?? []));
   for (const label of setup.tucked ?? []) gmail.tucked.add(label);
   Object.assign(gmail.tints, setup.tints);
+  gmail.replies.on = !!setup.replies;
+  for (const [id, text] of Object.entries(setup.drafts ?? {})) gmail.replies.saved.set(id, text);
   for (const f of setup.mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
