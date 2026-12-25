@@ -118,7 +118,7 @@ describe('what is kept of Home', () => {
 
   it('is nothing where it cannot be kept, or is no such thing', () => {
     const held = (value: string | null) => lastHome(() => ({ getItem: () => value, setItem: () => {} })).read();
-    expect([held(null), held('no'), held('[]'), held('{}'), held('[{"n":"A"}]'), held('[{"n":"A","c":1},7]')]).toEqual([null, null, null, null, null, null]);
+    expect([held(null), held('no'), held('{}'), held('[{"n":"A"}]'), held('[{"n":"A","c":1},7]')]).toEqual([null, null, null, null, null]);
     expect(held('[{"n":"A","c":3}]')).toEqual([{ name: 'A', total: 3, unread: 0 }]);
     const blocked = lastHome(() => {
       throw new Error('blocked');
@@ -127,14 +127,37 @@ describe('what is kept of Home', () => {
     expect(() => blocked.keep([{ name: 'A', total: 1, unread: 0 }])).not.toThrow();
   });
 
-  it('is written when it is another than before, and the last cards stay when nothing is on Home', () => {
+  it('is written where it is another than what stands there, whoever wrote that, and also when nothing is on Home', () => {
     const wrote: string[] = [];
-    const last = lastHome(() => ({ getItem: () => null, setItem: (_key, value) => void wrote.push(value) }));
+    let there: string | null = null;
+    const last = lastHome(() => ({ getItem: () => there, setItem: (_key, value) => void wrote.push((there = value)) }));
     const cards = [{ name: 'A', total: 1, unread: 0 }];
     last.keep(cards);
     last.keep([...cards]);
+    expect(wrote).toEqual(['[{"n":"A","c":1,"u":0}]']);
+    // Another tab, or the structure in use, has counted more.
+    there = '[{"n":"A","c":3}]';
+    last.keep(cards);
     last.keep([]);
-    last.keep([{ name: 'A', total: 2, unread: 0 }]);
-    expect(wrote.map((x) => JSON.parse(x)[0].c)).toEqual([1, 2]);
+    expect([wrote.slice(1), last.read()]).toEqual([['[{"n":"A","c":1,"u":0}]', '[]'], []]);
+  });
+
+  it('is not the word of a tab nobody looks at, and the one that is looked at puts it right', () => {
+    const w = tab([{ n: 'Starred', c: 8 }]);
+    let sight = 'hidden';
+    Object.defineProperty(w.gmail.doc, 'visibilityState', { configurable: true, get: () => sight });
+    until(w, () => rows(w) > 0);
+    expect(kept(w)).toEqual([{ n: 'Starred', c: 8 }]);
+    sight = 'visible';
+    w.app.core.show(INBOX);
+    expect(kept(w)).toEqual([{ n: 'Starred', c: 3, u: 1 }, { n: 'Important', c: 1, u: 0 }]);
+    w.dispose();
+  });
+
+  it('says that nothing was on Home: the next tab has no number for it, and its cards say 0', () => {
+    const w = tab([]);
+    up(w);
+    expect([grey(w), count(w)]).toEqual([['Starred 0/1', 'Important 0/1'], ['', false]]);
+    w.dispose();
   });
 });
