@@ -19,7 +19,7 @@ const MAILS = [8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(n, { unread: false, label
 const CSS = `
 div.a3s { min-height: 200px; }
 div.M9 { margin: 16px 46px; border: 1px solid #ccc; }
-div.M9 div[contenteditable] { min-height: 80px; }
+div.M9 div.Am { min-height: 80px; }
 div.M9 div.oh { width: 20px; height: 20px; }
 div.AD { position: fixed; right: 80px; bottom: 0; z-index: 20; width: 480px; height: 320px; background: #fff; border: 1px solid #888; }
 div.AD div[contenteditable] { height: 200px; }`;
@@ -57,7 +57,7 @@ async function read(n) {
 /** Gmail's key for a new box, and its caret in it. */
 async function reply() {
   await press('r');
-  await until(page, () => !!document.activeElement?.closest('.M9 [contenteditable="true"]'));
+  await until(page, () => !!document.activeElement?.closest('.M9 .Am'));
 }
 
 // ---- Gmail's usual layout ----
@@ -127,7 +127,7 @@ await page.evaluate(() => void setTimeout(() => location.reload(), 0));
 await rest(1000);
 check('loaded again with something unsaved: the browser asks once, and it is all still there', [asked, (await boxes()).text], [['beforeunload'], 'offline']);
 await page.evaluate(() => void (window.gmail.replies.online = true));
-await page.click('.M9 [contenteditable]');
+await page.click('.M9 .Am');
 await press('End');
 await type(' no more');
 await press('Escape');
@@ -152,7 +152,7 @@ check('j goes to the next email, and is no letter in the draft', [await saved(3)
 await press('k');
 await emailIs(idOf(3));
 await until(page, () => window.gmail.replies.text === 'A draft');
-await page.click('.M9 [contenteditable]');
+await page.click('.M9 .Am');
 await press('End');
 await type(' j');
 await rest(200);
