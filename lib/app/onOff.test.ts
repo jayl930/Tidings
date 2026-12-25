@@ -411,8 +411,10 @@ describe('what the user is in the middle of', () => {
       u.sched.advance(at);
       u.kept.set(ON_KEY, false);
       u.sched.advance(2000);
-      const menus = [...doc(u).querySelectorAll<HTMLElement>('div.J-M')].filter((menu) => menu.style.display !== 'none').length;
-      expect([on(u), traces(u), u.gmail.ticks(), menus], `after ${at} ms`).toEqual([false, [], [], 0]);
+      // (Gmail puts its menu back on the page by itself, once. It is not to be seen there, and its button says "closed".)
+      const menus = [...doc(u).querySelectorAll<HTMLElement>('div.J-M')].filter((menu) => menu.style.display !== 'none' && menu.style.visibility !== 'hidden').length;
+      const open = doc(u).querySelectorAll('.mw[aria-expanded="true"]').length;
+      expect([on(u), traces(u), u.gmail.ticks(), menus, open], `after ${at} ms`).toEqual([false, [], [], 0, 0]);
       u.dispose();
     }
     const v = up(box(5));
