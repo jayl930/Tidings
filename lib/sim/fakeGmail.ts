@@ -605,10 +605,12 @@ export class FakeGmail implements Port, Truth {
     // Now and then no notice comes at all: then there is no Undo to press either.
     const quiet = this.chance(this.habits.noNotice);
     const notice = undo ? this.between(60, 1800) : this.between(20, 200);
-    // Gmail leaves an email it has just archived, deleted or marked unread. (That it does, one that is being read or one
-    // it opened by its id, shows that it took the press.)
-    const leaves = (op.type === 'archive' || op.type === 'trash' || (op.type === 'read' && !op.on)) && this.opened !== null && ids.includes(this.opened);
-    const silent = quiet && !byId && !leaves;
+    // Gmail leaves an email it has just archived, deleted or marked unread, one that is being read as well as one it
+    // opened by its id: that shows that it took the press. (Of a star that shows by itself there. Of a label, and of
+    // mail that is moved to the inbox, only a notice tells.)
+    const goes = op.type === 'archive' || op.type === 'trash' || (op.type === 'read' && !op.on);
+    const leaves = goes && this.opened !== null && ids.includes(this.opened);
+    const silent = quiet && !leaves && !(byId && (goes || op.type === 'star'));
     this.heard = this.sched.now + (silent ? PATIENCE : notice);
     // Undo sends the opposite change for the conversations the action named, whether or not it changed them.
     this.last = undo && !quiet ? { cmd, op, ids: [...ids], at: this.sched.now, from: this.sched.now + notice } : null;

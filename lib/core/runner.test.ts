@@ -1082,6 +1082,32 @@ describe('opened behind our list', () => {
     expect(acts()).toEqual([[{ type: 'read', on: false }, ['t2']]]);
   });
 
+  it('a look from before Gmail was told a second time does not count against it: that is looked at once more, and not given up', () => {
+    const LABEL: Op = { type: 'label', label: 'B', on: true };
+    for (let seed = 1; seed <= 10; seed++) {
+      const w = started(five(), { seed, habits: { noNotice: 1 } });
+      // Two that are not in the inbox: only a look at the mail itself shows its labels.
+      w.core.actOn(['t3'], ARCHIVE);
+      w.core.actOn(['t5'], ARCHIVE);
+      w.sched.drain();
+      // Gmail drops the first change without a word, and both have to be looked at once the inbox was read.
+      w.gmail.habits.lost = 1;
+      const one = w.core.actOn(['t3'], LABEL)!;
+      until(w, () => one.told);
+      w.gmail.habits.lost = 0;
+      const two = w.core.actOn(['t5'], LABEL)!;
+      // The first one is told again, and before the other is looked at the user reads an email.
+      until(w, () => one.tries === 2 && one.told);
+      w.core.open('t1');
+      w.sched.advance(10_000);
+      expect([one.state, two.state], `seed ${seed}`).toEqual(['checking', 'checking']);
+      w.core.close();
+      w.sched.drain();
+      expect([one.state, one.tries, two.state, w.core.failures()], `seed ${seed}`).toEqual(['done', 2, 'done', []]);
+      expect(['t3', 't5'].map((id) => w.gmail.box.get(id)!.labels.includes('B')), `seed ${seed}`).toEqual([true, true]);
+    }
+  });
+
   it('a look that does not come up is made once more before a change is taken for not made', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const w = started(five(), { seed, habits: { noNotice: 1, keptRow: 1, refused: 0.3 } });

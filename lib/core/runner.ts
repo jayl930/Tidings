@@ -341,6 +341,8 @@ export class Runner {
     if (!ids.length) return this.core.update(() => commands.skip(c));
     this.busy = true;
     this.viaUndo = this.gmailUndo(c, ids);
+    // What a look showed before this says nothing of it: where Gmail does not answer, these are looked at again.
+    for (const id of ids) this.looked.delete(id);
     this.core.update(() => commands.start(c, ids, later));
     if (this.viaUndo) this.port.undo(c.id, c.undoes!);
     else this.port.act(c.id, c.op, ids, mail.tick());
