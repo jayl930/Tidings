@@ -72,6 +72,18 @@ describe('archive', () => {
     expect(w.runner.idle()).toBe(true);
   });
 
+  it("mail on another page is marked as read by its id: Gmail has it read by showing it, so nothing makes it unread again, and z does", () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const w = started(five(), { seed, page: 2, habits: { staysUnread: 1 } });
+      const c = w.core.actOn(['t5'], { type: 'read', on: true }, 'next')!;
+      w.sched.drain();
+      expect([c.state, c.tries, w.gmail.box.get('t5')!.unread, made(w, 'act').length], `seed ${seed}`).toEqual(['done', 1, false, 1]);
+      w.core.undo();
+      w.sched.drain();
+      expect([w.gmail.box.get('t5')!.unread, w.core.facts('t5')!.unread, w.core.commands.open()], `seed ${seed}`).toEqual([true, true, []]);
+    }
+  });
+
   it('three quick ones go to Gmail one at a time, each for its own conversation', () => {
     const w = started(five());
     w.core.act(ARCHIVE);
