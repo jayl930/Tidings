@@ -70,7 +70,7 @@ function page(o: { key?: string; area?: Area | null; beside?: boolean } = {}) {
   const more = { sheet: no, close: no, step: no, to: no, choose: no };
   const never = (): boolean => false;
   const theirs = { here: never, empty: never, move: never, open: never, close: no, remove: no, row: never, forGood: never };
-  installKeys(doc, () => 'list', { core, beside: () => false, fold: no, unfold: no, refresh: no, pin: no, label: () => false, unseen: () => false, inbox: no, allMail: no, home: no, theirs, more });
+  installKeys(doc, () => 'list', { core, beside: () => false, fold: no, unfold: no, refresh: no, pin: no, label: () => false, unseen: () => false, reading: { step: (by) => core.move(by), page: () => false, arrow: () => false, changed: no }, inbox: no, allMail: no, home: no, theirs, more });
   /** What Gmail got to hear. */
   const heard: string[] = [];
   for (const type of ['keydown', 'keypress', 'keyup']) doc.addEventListener(type, (e) => heard.push(`${type} ${(e as KeyboardEvent).key}`));

@@ -24,9 +24,11 @@
  *   core and asks the engine for what is Gmail's (its rows to copy, where
  *   our list stands): Gmail's markup stays in lib/engine. No timers of
  *   its own: the screen is one computation, made again after anything
- *   changed. Only two things go by time, which they are handed: the motion
- *   of the rows (motion.ts, through the engine's door) and the notice,
- *   which goes by itself (notice.ts). Nothing else waits for either.
+ *   changed. Only three things go by time, which they are handed: the
+ *   motion of the rows (motion.ts, through the engine's door), the steps
+ *   from one email to the next (reading.ts: Gmail is asked for the one the
+ *   keys rest on) and the notice, which goes by itself (notice.ts). Nothing
+ *   else waits for any of them.
  * - lib/app: the layers put together, and the switch that decides whether
  *   they run. Time and the page come to it through the engine's door too,
  *   and what it hears of the tab it is handed the tab's window for. What

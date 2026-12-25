@@ -136,8 +136,10 @@ describe('the table of keys', () => {
       // An email is up alone.
       reading: [
         'j: the next row, or the next email, on and on while held down',
-        "Shift+J Shift+K Down Up o Enter Right i Shift+S Shift+X Shift+L Shift+Z Home End p r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
+        "Shift+J Shift+K Shift+Down Shift+Up o Enter Right i Shift+S Shift+X Shift+L Shift+Z Home End p r Shift+\\ Tab ? a / c g Backspace Delete F5: Gmail's",
         'k: the row above, or the email before, on and on while held down',
+        'Down: scrolls the email down, on and on while held down',
+        'Up: scrolls the email up, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
         'e: archives (archiveRow)',
@@ -149,11 +151,13 @@ describe('the table of keys', () => {
         'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
         '\\: folds the panel, or unfolds it (collapse)',
+        'Space: a page down in the email, on and on while held down',
+        'Shift+Space: a page up in the email, on and on while held down',
       ],
       // An email is up beside our list.
       'reading-split': [
         'j Down: the next row, or the next email, on and on while held down',
-        "Shift+J Shift+K o Enter Right i Shift+S Shift+X Shift+L Shift+Z Home End p r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
+        "Shift+J Shift+K o Enter Right i Shift+S Shift+X Shift+L Shift+Z Home End p r Shift+\\ Tab ? a / c g Backspace Delete F5: Gmail's",
         'k Up: the row above, or the email before, on and on while held down',
         'u Esc Left: closes the email, on and on while held down',
         'Shift+U: marks as unread',
@@ -166,6 +170,8 @@ describe('the table of keys', () => {
         'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
         '\\: folds the panel, or unfolds it (collapse)',
+        'Space: a page down in the email, on and on while held down',
+        'Shift+Space: a page up in the email, on and on while held down',
       ],
       // A view of Gmail's own, our panel beside it.
       gmail: [

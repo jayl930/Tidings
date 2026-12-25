@@ -28,9 +28,10 @@
  *
  * What is different where the rows stand in cards (Home) is in cards.ts.
  */
-import { cardsCss } from './cards';
+import { CARDED, cardsCss } from './cards';
 import { HOST_ID, THEME } from './column';
 import { GROWS, NEAR, ROW_INNER, SIZED } from './copy';
+import { cursorGlideCss } from './cursorGlide';
 
 const STYLE_ID = 'tidings-look';
 const CHIP_ID = 'tidings-look-chip';
@@ -80,7 +81,7 @@ ${L} tr.zA:has(.brd) .bog::after {
   content: ""; display: inline-block; width: 13px; height: 13px; margin-left: 6px; vertical-align: -2px;
   background: currentColor; opacity: 0.55; -webkit-mask: ${CLIP} center / contain no-repeat; mask: ${CLIP} center / contain no-repeat;
 }
-${cardsCss()}`;
+${cursorGlideCss(L, CARDED)}${cardsCss()}`;
 
 /** Our style sheet for the rows is on the page (once). */
 export function installLook(doc: Document): void {

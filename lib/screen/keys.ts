@@ -87,7 +87,7 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
   const act = (m: KeyMode, key: string, shift: boolean, again: boolean): boolean => {
     const entry = entryOf(m, key, shift, off());
     if (entry) {
-      if (!again || entry.repeat) did.set(entry, entry.does(hands) !== false);
+      if (!again || entry.repeat) did.set(entry, entry.does(hands, again) !== false);
       if (did.get(entry) ?? true) return true;
     }
     return stops(m, key);

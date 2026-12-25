@@ -19,11 +19,12 @@ const CARD = { left: 500, top: 64, right: 1200 };
  * Gmail's column with an email of `lines` lines of subject and chips as
  * wide as given; `icons`: where Gmail's own icons end; `own`: how far in
  * from the column's edge Gmail's reader itself starts the email; `coming`:
- * how far right of its place it shows, with its buttons, while it comes in.
+ * how far right of its place it shows, with its buttons, while it comes in;
+ * `rising`: how far below it, while it takes the place of another email.
  */
-function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?: number; buttons?: boolean; own?: number; coming?: number } = {}) {
+function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?: number; buttons?: boolean; own?: number; coming?: number; rising?: number } = {}) {
   const doc = new Window().document as unknown as Document;
-  const { lines = 1, chips = [60], icons = [1130, 1168], scrolled = 0, buttons = true, own = 46, coming = 0 } = o;
+  const { lines = 1, chips = [60], icons = [1130, 1168], scrolled = 0, buttons = true, own = 46, coming = 0, rising = 0 } = o;
   const email = (n: number) => `<div class="ha"><h2 class="hP">Subject ${n}</h2>${chips.length ? `<div>${chips.map(() => '<div class="ahR"><span><i class="hN">Label</i></span></div>').join('')}</div>` : ''}</div>${icons.map(() => '<b aria-label="Icon"></b>').join('')}`;
   doc.body.innerHTML = `<div class="nH bkK"><div class="nH"><div class="aeH"><div class="G-atb"><div gh="mtb"><div class="G-tF"><div class="G-Ni"><div class="T-I" act="19"></div></div><div class="G-Ni acts"><div class="T-I" act="7"></div></div></div></div></div></div><div class="Tm"><div role="main">${email(1)}</div></div></div></div>`;
   const q = (s: string): HTMLElement => doc.querySelector<HTMLElement>(s)!;
@@ -31,11 +32,12 @@ function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?
   const state = { buttons, lines, own, told: null as (() => void) | null };
   const boxOf = (left: number, top: number, width: number, height: number): DOMRect => ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
   if (coming) q('.Tm').style.setProperty('translate', `${coming}px 0`);
+  if (rising) q('.Tm > div').style.setProperty('translate', `0 ${rising}px`);
   const proto = doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
   proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
     const bar = q('.aeH');
     /** (All but the card itself shows with the glide in it.) */
-    const rect = (left: number, top: number, width: number, height: number): DOMRect => boxOf(left + coming, top, width, height);
+    const rect = (left: number, top: number, width: number, height: number): DOMRect => boxOf(left + coming, top + rising, width, height);
     // The buttons: 300 wide, the last one's box ending 20 short of the toolbar's end.
     const right = CARD.right - px(bar, '--tidings-acts-right', 12);
     const top = CARD.top + px(bar, '--tidings-acts-top', 62);
@@ -213,6 +215,15 @@ describe('the places', () => {
       return p.left();
     };
     for (const o of [{}, { lines: 3 }, { chips: [300, 300] }, { icons: [] }, { own: 72 }, { icons: [1130, 1195] }]) expect(laid({ ...o, coming: 16 }), JSON.stringify(o)).toEqual(laid(o));
+  });
+
+  it('so is one that rises in where another email was, from a little below or above', () => {
+    const laid = (o: Parameters<typeof page>[0]): string[] => {
+      const p = page(o);
+      p.fit.update(true);
+      return p.left();
+    };
+    for (const o of [{}, { lines: 3 }, { chips: [300, 300] }, { chips: [], lines: 3 }, { scrolled: 30 }]) for (const rising of [18, -18]) expect(laid({ ...o, rising }), JSON.stringify([o, rising])).toEqual(laid(o));
   });
 
   it('nothing is left on it once it does not stand beside our list, and nothing is put on it elsewhere', () => {

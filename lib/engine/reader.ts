@@ -121,8 +121,24 @@ export function lineUp(line: number, under: number, below: boolean): { drop: num
 /** What of Gmail's reader comes in when an email comes up beside our list (glide.ts): what scrolls the email, and the buttons over it. */
 export const emailParts = (doc: Document): HTMLElement[] => [SCROLLER, BAR].flatMap((part) => doc.querySelector<HTMLElement>(`${CARD} ${part}`) ?? []);
 
-/** How far right of its place the email shows at this moment, px, while it comes in: the buttons as far, the card they stand on not at all. */
-const comingBy = (scroller: HTMLElement): number => parseFloat(scroller.ownerDocument.defaultView!.getComputedStyle(scroller).getPropertyValue('translate')) || 0;
+/** What of it moves when one email takes the place of another (emailMotion.ts): what stands in the part that scrolls, and the buttons over it. */
+export const turningParts = (doc: Document): HTMLElement[] =>
+  [doc.querySelector<HTMLElement>(`${CARD} ${SCROLLER}`)?.firstElementChild as HTMLElement | null | undefined, doc.querySelector<HTMLElement>(`${CARD} ${BAR}`)].filter((el) => !!el);
+
+/** What scrolls the email Gmail's reader shows. None: it shows none. */
+export const scrollerOf = (doc: Document): HTMLElement | null => subjectOf(doc)?.closest<HTMLElement>(SCROLLER) ?? null;
+
+/**
+ * How far from its place the email shows at this moment, px: to the right
+ * while it comes in with the page (glide.ts), and down or up while it takes
+ * the place of another one (emailMotion.ts). The buttons as far, the card
+ * they stand on not at all.
+ */
+function shownOff(scroller: HTMLElement): { aside: number; down: number } {
+  const view = scroller.ownerDocument.defaultView!;
+  const by = (el: Element | null, part: number): number => (el && parseFloat(view.getComputedStyle(el).getPropertyValue('translate').split(' ')[part]!)) || 0;
+  return { aside: by(scroller, 0), down: by(scroller.firstElementChild, 1) };
+}
 
 /** Keeps the reader's buttons and label chips in their places for as long as the reader stands beside our list. */
 export class ReaderFit {
@@ -168,11 +184,11 @@ export class ReaderFit {
     const h2 = subject?.querySelector<HTMLElement>(':scope > h2.hP');
     const scroller = subject?.closest<HTMLElement>(SCROLLER);
     if (!card || !subject || !h2 || !scroller) return;
-    const aside = comingBy(scroller);
+    const { aside, down } = shownOff(scroller);
     /** Where something of the email, or one of its buttons, stands: not where it shows while the email comes in. */
-    const stands = (el: Element): Pick<DOMRect, 'left' | 'right' | 'top' | 'width' | 'height'> => {
-      const { left, right, top, width, height } = el.getBoundingClientRect();
-      return { left: left - aside, right: right - aside, top, width, height };
+    const stands = (el: Element): Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'width' | 'height'> => {
+      const { left, right, top, bottom, width, height } = el.getBoundingClientRect();
+      return { left: left - aside, right: right - aside, top: top - down, bottom: bottom - down, width, height };
     };
     // Where the email starts comes first: everything else stands by it. Read as it is without what we add.
     const own = stands(h2).left + scroller.scrollLeft - card.getBoundingClientRect().left - varOf(card, INSET_VAR);
@@ -200,10 +216,10 @@ export class ReaderFit {
 
     // Read again: they stand where they end now.
     const ar = stands(lead);
-    const br = bar.getBoundingClientRect();
+    const br = stands(bar);
     const half = ar.height / 2;
     const line = cr.top + LINE;
-    const bottom = h2.getBoundingClientRect().bottom + st;
+    const bottom = stands(h2).bottom + st;
     let under = bottom + NO_CHIPS_GAP + half;
     let below = false;
     if (chips) {
@@ -218,7 +234,7 @@ export class ReaderFit {
       }, 0);
       below = wide > room;
       setVar(subject, '--tidings-chips-w', below ? full : Math.max(CHIPS_MIN_W, room));
-      const first = (kids[0] ?? chips).getBoundingClientRect();
+      const first = stands(kids[0] ?? chips);
       if (!below) under = first.top + st - varOf(subject, '--tidings-chips-dy') + first.height / 2;
     }
     const { drop, push } = lineUp(line, under, below);
@@ -230,7 +246,7 @@ export class ReaderFit {
       // may fall short.
       const want = line + drop - half + br.bottom - ar.top + CHIPS_BELOW_GAP;
       for (let i = 0; i < 2; i++) {
-        const off = want - (chips.getBoundingClientRect().top + st);
+        const off = want - (stands(chips).top + st);
         if (Math.abs(off) < 0.5) break;
         setVar(subject, '--tidings-chips-dy', Math.max(0, varOf(subject, '--tidings-chips-dy') + off));
       }

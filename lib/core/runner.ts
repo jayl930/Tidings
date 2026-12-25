@@ -41,6 +41,12 @@
  * Gmail's is known to do it with the email staying up: one on the row
  * behind the reader does nothing, live 2026-12-24.)
  *
+ * An email the user may only be passing by (a key held down, Core.move) is
+ * not asked for before they rest on it: Gmail marks as read whatever comes
+ * up in its reader. What it shows stays there meanwhile, and nothing is
+ * loaded in its place. A change to the very email the cursor is on goes all
+ * the same.
+ *
  * An email the user opened by one of Gmail's own ways ('entered') counts as
  * one that is being read, whether or not it is in the inbox: nothing goes
  * that would take it off the screen, and it is never asked for again once
@@ -312,13 +318,15 @@ export class Runner {
     const reading = up !== null && this.shows === up;
     const opening = up !== null && !reading;
     const near = (c: Command, ids: ThreadId[]) => this.near(c, ids, up !== null);
-    const next = commands.next((c, ids) => (this.keeps(c) ? null : near(c, ids) || this.gmailUndo(c, ids) ? ids : []));
+    const unkept = (now: (c: Command, ids: ThreadId[]) => ThreadId[]) => (c: Command, ids: ThreadId[]) => (this.keeps(c) ? null : now(c, ids));
+    const next = commands.next(unkept((c, ids) => (near(c, ids) || this.gmailUndo(c, ids) ? ids : [])));
     if (next) return this.tell(...next);
     // Something more could be told right where Gmail is, but for its word on the change before.
     if (!reading && commands.awaits(near, (c) => this.slow.has(c.id))) return;
-    const other = reading ? undefined : commands.next((c, ids) => this.part(c, ids, opening));
+    const other = reading ? undefined : commands.next(unkept((c, ids) => this.part(c, ids, opening)));
     if (other) return this.tell(...other);
     if (this.last) return this.shows === up ? undefined : this.open(up);
+    if (opening && this.core.passing) return;
     // Between two emails Gmail is free: a change that has to be told again after a look at the inbox gets that before the next one opens.
     if (!reading && this.verify) return this.read(INBOX);
     if (this.shows !== up) return this.open(up);
@@ -353,8 +361,10 @@ export class Runner {
 
   /** The email that is up was archived and goes on being read: Gmail is not told of that yet (the reason is told at the top of this file). */
   keeps(c: Command): boolean {
-    const { up } = this;
-    return c.op.type === 'archive' && c.state === 'queued' && up !== null && this.shows === up && c.ids.includes(up) && !this.unseen && !this.last;
+    const { up, shows } = this;
+    // (Also as long as the user may only be passing by the next one: it is still up then.)
+    const still = up !== null && shows !== null && (shows === up || this.core.passing);
+    return c.op.type === 'archive' && c.state === 'queued' && still && c.ids.includes(shows!) && !this.unseen && !this.last;
   }
 
   /** Those of `ids`, not at hand, that Gmail can be told about now in one go, though it has to leave what it shows for them. None: the command has to wait. (The order is told at the top of this file.) */

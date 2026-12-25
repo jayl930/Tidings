@@ -432,6 +432,9 @@ describe('what is on show', () => {
       w.sched.advance(3000);
       expect(stage(w)).toBe(read);
       key(w, 'j');
+      // (Not within a moment: Gmail is not asked for an email the user only passes by, see reading.test.ts.)
+      w.sched.advance(200);
+      expect([stage(w), num(w.gmail.opened)]).toEqual([read, '4']);
       key(w, 'j');
       expect(w.app.core.view.open).toBe(t(2));
       const seen = new Set<string>();
@@ -774,8 +777,9 @@ describe('what is on show', () => {
     const done = quietly(w);
     for (let i = 0; i < 14; i++) key(w, 'j');
     expect(cursorAt(w)).toBe('16');
-    // Brought into sight by the keys: at the bottom of the part in sight, on one line.
-    expect(g.at(16)).toBe(SIGHT - 40);
+    // The list has gone after the cursor (listScroll.test.ts): a row out of sight came to the middle, and this one stands below it.
+    w.sched.advance(300);
+    expect(g.at(16)).toBe(SIGHT - 60);
     key(w, 'Enter');
     w.sched.advance(3000);
     expect(stage(w)).toBe('read-split');
@@ -788,6 +792,21 @@ describe('what is on show', () => {
     expect(stage(w)).toBe('list');
     expect(g.at(16)).toBe(SIGHT - 80);
     expect(g.scrolled()).toBe(14 * 40 - (SIGHT - 80));
+    w.dispose();
+    done();
+  });
+
+  it('goes no further than it takes, and at once, for a row the cursor comes to without a step: z brings back one that is out of sight', () => {
+    const w = up(box(30));
+    const g = layout(w);
+    const done = quietly(w);
+    for (let i = 0; i < 5; i++) key(w, 'j');
+    key(w, 'e');
+    for (let i = 0; i < 15; i++) key(w, 'j');
+    w.sched.advance(300);
+    expect([cursorAt(w), g.scrolled() > 5 * 40]).toEqual(['9', true]);
+    key(w, 'z');
+    expect([cursorAt(w), g.at(25), g.scrolled()]).toEqual(['25', 0, 5 * 40]);
     w.dispose();
     done();
   });
@@ -807,8 +826,9 @@ describe('what is on show', () => {
     // Ten rows stand in sight, from the top: they are drawn, and three below them.
     expect(near(w)).toBe('40 to 28');
     for (let i = 0; i < 13; i++) key(w, 'j');
-    expect([cursorAt(w), g.scrolled()]).toEqual(['26', 200]);
-    expect(near(w)).toBe('38 to 23');
+    w.sched.advance(300);
+    expect([cursorAt(w), g.scrolled()]).toEqual(['26', 220]);
+    expect(near(w)).toBe('38 to 22');
     // The height of a row is read once, not at every key: a read lays out the whole list.
     expect(asked).toBe(1);
     w.dispose();
@@ -833,15 +853,16 @@ describe('what is on show', () => {
     const w = up(box(40));
     const g = layout(w);
     for (let i = 0; i < 26; i++) key(w, 'j');
-    expect([cursorAt(w), g.scrolled()]).toEqual(['14', 27 * 40 - SIGHT]);
-    expect(near(w)).toBe('26 to 11');
+    w.sched.advance(300);
+    expect([cursorAt(w), g.scrolled()]).toEqual(['14', 820]);
+    expect(near(w)).toBe('23 to 7');
     // Twelve conversations at the top are archived in another tab.
     for (let n = 40; n > 28; n--) w.gmail.elsewhere(t(n), { type: 'archive' });
     w.gmail.catchUp();
     w.sched.advance(2000);
     expect([ours(w).length, cursorAt(w)]).toEqual([28, '14']);
-    // (The page of these scenes leaves the list scrolled where it was: other rows stand in sight now.)
-    expect(near(w)).toBe('14 to 1');
+    // (The page of these scenes leaves the list scrolled as far as it still goes: other rows stand in sight now.)
+    expect(near(w)).toBe('13 to 1');
     w.dispose();
   });
 
@@ -850,7 +871,8 @@ describe('what is on show', () => {
     const g = layout(w);
     const done = quietly(w);
     for (let i = 0; i < 14; i++) key(w, 'j');
-    expect([counted(w), near(w)]).toEqual(['40px', '28 to 13']);
+    w.sched.advance(300);
+    expect([counted(w), near(w)]).toEqual(['40px', '28 to 12']);
     key(w, 'Enter');
     w.sched.advance(3000);
     expect([stage(w), g.scrolled()]).toEqual(['read-split', 800]);
@@ -892,7 +914,8 @@ describe('what is on show', () => {
     const w = up(box(30), { split: true, prefs: { hideEmptyPane: false } });
     const g = layout(w);
     for (let i = 0; i < 8; i++) key(w, 'j');
-    expect(g.at(22)).toBe(SIGHT - 80);
+    w.sched.advance(300);
+    expect(g.at(22)).toBe((SIGHT - 80) / 2);
     const scrolled = g.scrolled();
     w.gmail.visit('sent');
     w.sched.advance(5000);
@@ -902,7 +925,7 @@ describe('what is on show', () => {
     w.sched.advance(5000);
     expect(stage(w)).toBe('list-split');
     expect(g.scrolled()).toBe(scrolled);
-    expect(g.at(22)).toBe(SIGHT - 80);
+    expect(g.at(22)).toBe((SIGHT - 80) / 2);
     w.dispose();
   });
 
@@ -2078,8 +2101,9 @@ describe('the keys', () => {
     expect(key(w, '!')).toBe(true);
     expect(key(w, 'r')).toBe(true);
     expect(key(w, 'R', { shiftKey: true })).toBe(true);
-    // The arrows scroll the email.
-    expect(key(w, 'ArrowDown')).toBe(true);
+    // The arrows scroll the email (reading.test.ts).
+    expect(key(w, 'ArrowDown')).toBe(false);
+    expect(w.app.core.view.open).toBe(t(3));
     expect(key(w, 'j')).toBe(false);
     expect(w.app.core.view.open).toBe(t(2));
     w.sched.advance(3000);
@@ -2112,7 +2136,6 @@ describe('the keys, on the way from one email to the next', () => {
     w.sched.advance(5000);
     expect(w.gmail.opened).toBe(t(3));
     expect(key(w, '!')).toBe(true);
-    expect(key(w, 'ArrowDown')).toBe(true);
     w.dispose();
   });
 
@@ -4089,7 +4112,8 @@ describe('the motion of our list', () => {
         key(w, 'Enter');
         w.sched.advance(3000);
       });
-      expect([stage(s.w), narrow(s.w), s.runs.length]).toEqual(['read-split', true, 0]);
+      // (Down and up again, as in every scene here, has the email itself in motion: reading.test.ts.)
+      expect([stage(s.w), narrow(s.w), s.going()]).toEqual(['read-split', true, '']);
       click(s.w, host(s.w).querySelector('.tidings-head')!.shadowRoot!.querySelector('[aria-label="Archive all"]')!);
       expect([stage(s.w), narrow(s.w), header(s.w), s.leaving()]).toEqual(['list', false, 'News, 12 new', []]);
       expect(delays(Array.from({ length: 12 }, (_, i) => s.does(40 - i)))).toBe('0 22 44 66 88 110 132 154 176 198 - -');
@@ -4632,13 +4656,15 @@ describe('our list in cards', () => {
     const g = layout(w);
     key(w, 'j');
     expect(counted(w)).toBe('40px');
-    // Down: each row that is not in sight comes to the bottom, no further.
+    // Down: each row that is not in sight comes to the middle (listScroll.ts), and the others leave the list as it is.
     let was = g.scrolled();
     for (let i = 0; i < 58; i++) {
       key(w, 'j');
+      w.sched.advance(300);
       const n = Number(cursorAt(w));
       const at = g.at(n)!;
-      expect([at >= 0, at <= SIGHT - 40, g.scrolled() >= was, g.scrolled() - was <= 108], String(n)).toEqual([true, true, true, true]);
+      const end = g.at(1)! <= SIGHT - 40;
+      expect([at >= 0, at <= SIGHT - 40, g.scrolled() === was || at === (SIGHT - 40) / 2 || end], String(n)).toEqual([true, true, true]);
       was = g.scrolled();
       // Every row in sight is drawn.
       const drawn = ours(w).filter((r) => r.hasAttribute(NEAR)).map((r) => Number(num(r.getAttribute(ROW))));
@@ -4650,12 +4676,14 @@ describe('our list in cards', () => {
     // And up: the first row of a card has its heading in sight above it.
     for (let i = 0; i < 59; i++) {
       key(w, 'k');
+      w.sched.advance(300);
       const n = Number(cursorAt(w));
       expect([g.at(n)! >= ([40, 20, 60].includes(n) ? 44 : 0), g.at(n)! <= SIGHT - 40], String(n)).toEqual([true, true]);
     }
     expect(g.scrolled()).toBe(0);
     // Also when that row was in sight already, right at the top, and only its heading was not.
     for (let i = 0; i < 21; i++) key(w, 'j');
+    w.sched.advance(300);
     host(w).querySelector<HTMLElement>('.tf')!.scrollTop = 20 * 40 + 112;
     expect([cursorAt(w), g.at(40)]).toEqual(['39', 0]);
     key(w, 'k');
@@ -4671,6 +4699,7 @@ describe('our list in cards', () => {
     // (No empty pane beside the list while no email is up: the rows are on one line until then.)
     for (let i = 0; i < 40; i++) key(w, 'j');
     for (let i = 0; i < 4; i++) key(w, 'k');
+    w.sched.advance(300);
     const at = g.at(24);
     expect([cursorAt(w), narrow(w), high(), at! > 100]).toEqual(['24', false, '40px', true]);
     key(w, 'Enter');

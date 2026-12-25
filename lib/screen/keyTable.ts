@@ -95,7 +95,10 @@
  *   is not there to move in), and for as long as Gmail is on its way.
  * - Gmail's reader shows the email being read: Esc, u and the left arrow
  *   close it, j / k (and the arrows, with our list beside it) go to the
- *   next email. With an email up alone the arrows are Gmail's: they scroll it.
+ *   next email (reading.ts says how, and what a key held down does). With an
+ *   email up alone the arrows scroll it. Space goes a page down in the email,
+ *   Shift+Space a page up, in both layouts; at its end they do nothing more.
+ *   On a button or a link of the email Space is that one's.
  * - An email the user opened by one of Gmail's own ways, not known to be in
  *   the inbox: the same three close it, and our list is there. Every other
  *   key but d is Gmail's, for our list has no row that it could be about.
@@ -137,7 +140,7 @@
  * (lib/engine/popups.ts). Esc closes that first, and the email with the next.
  */
 import type { Core } from '../core/core';
-import { HOME, type Op } from '../core/types';
+import { HOME, type Op, type ThreadId } from '../core/types';
 import { targetsOf } from '../core/view';
 import type { AfterG } from './goTo';
 
@@ -192,6 +195,17 @@ export interface Hands {
   label(): boolean;
   /** The screen went on to another bundle by itself, and its rows have not come in yet: the user has not seen what is under the keys. */
   unseen(): boolean;
+  /** From row to row and from email to email, and through the email that is up (reading.ts). `again`: the key is held down, and this is one more of it. */
+  reading: {
+    /** The next row (1) or the one above, and its email while one is being read. */
+    step(way: 1 | -1, again: boolean): void;
+    /** A page on in the email (1), or back. False: the key is for the button or the link it is pressed on. */
+    page(way: 1 | -1): boolean;
+    /** An arrow in an email that is up alone. False: none is. */
+    arrow(way: 1 | -1, again: boolean): boolean;
+    /** The mail under the keys was changed. `was`: the email that was being read before. */
+    changed(was: ThreadId | null): void;
+  };
   /** The whole inbox comes on screen, whatever Gmail shows. */
   inbox(): void;
   /** Gmail's own keys for its list of all mail were pressed (g a): that is where the user wants to be. */
@@ -249,8 +263,8 @@ export interface KeyEntry {
   readonly off?: KeyOption;
   /** What it does, for whoever reads the list in keyTable.test.ts. */
   readonly what: string;
-  /** Does it. False: there was nothing for it to do, and the key is like one that has no entry. */
-  does(h: Hands): boolean | void;
+  /** Does it. `again`: the key is held down, and this is one more of it. False: there was nothing for it to do, and the key is like one that has no entry. */
+  does(h: Hands, again: boolean): boolean | void;
 }
 
 /** The keys are about mail: every mode but the panel's, and none of Gmail's own views. */
@@ -264,14 +278,21 @@ const ROWS: readonly KeyMode[] = ['list', 'coming', 'reading-split'];
 const THEIRS: readonly KeyMode[] = ['gmail', 'gmail-email', 'guest'];
 
 /** The mail under the keys is changed, unless the user has not seen it yet. */
-const change = (h: Hands, op: Op): void => void (h.unseen() || h.core.act(op, h.beside() ? 'next' : 'list'));
+function change(h: Hands, op: Op): void {
+  if (h.unseen()) return;
+  const was = h.core.view.open;
+  h.core.act(op, h.beside() ? 'next' : 'list');
+  h.reading.changed(was);
+}
 
 export const KEYS: readonly KeyEntry[] = [
   // ---- the cursor, and the email that goes with it ----
-  { keys: ['j'], in: MAIL, repeat: true, what: 'the next row, or the next email', does: (h) => h.core.move(1) },
-  { keys: ['k'], in: MAIL, repeat: true, what: 'the row above, or the email before', does: (h) => h.core.move(-1) },
-  { keys: ['ArrowDown'], in: ROWS, shift: 'any', repeat: true, what: 'the next row, or the next email', does: (h) => arrow(h, 1) },
-  { keys: ['ArrowUp'], in: ROWS, shift: 'any', repeat: true, what: 'the row above, or the email before', does: (h) => arrow(h, -1) },
+  { keys: ['j'], in: MAIL, repeat: true, what: 'the next row, or the next email', does: (h, again) => h.reading.step(1, again) },
+  { keys: ['k'], in: MAIL, repeat: true, what: 'the row above, or the email before', does: (h, again) => h.reading.step(-1, again) },
+  { keys: ['ArrowDown'], in: ROWS, shift: 'any', repeat: true, what: 'the next row, or the next email', does: (h, again) => arrow(h, 1, again) },
+  { keys: ['ArrowUp'], in: ROWS, shift: 'any', repeat: true, what: 'the row above, or the email before', does: (h, again) => arrow(h, -1, again) },
+  { keys: ['ArrowDown'], in: ['reading'], repeat: true, what: 'scrolls the email down', does: (h, again) => h.reading.arrow(1, again) },
+  { keys: ['ArrowUp'], in: ['reading'], repeat: true, what: 'scrolls the email up', does: (h, again) => h.reading.arrow(-1, again) },
   { keys: ['o'], in: ['list'], repeat: true, what: "opens the row's email", does: (h) => h.core.open() },
   { keys: ['Enter', 'ArrowRight'], in: ['list'], shift: 'any', repeat: true, what: "opens the row's email", does: (h) => h.core.open() },
   { keys: ['u'], in: [...EMAIL, 'guest'], repeat: true, what: 'closes the email', does: (h) => h.core.close() },
@@ -315,6 +336,10 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['?'], in: ['panel'], shift: 'any', what: 'opens the sheet of keys', does: (h) => h.more.sheet() },
   { keys: ['?', 'Escape'], in: ['sheet'], shift: 'any', what: 'closes the sheet of keys', does: (h) => h.more.close() },
 
+  // ---- through the email that is up ----
+  { keys: [' '], in: ['reading', 'reading-split'], repeat: true, what: 'a page down in the email', does: (h) => h.reading.page(1) },
+  { keys: [' '], in: ['reading', 'reading-split'], shift: 'with', repeat: true, what: 'a page up in the email', does: (h) => h.reading.page(-1) },
+
   // ---- beside a view of Gmail's own (Sent, a label, a search, Trash): what is there is done by Gmail's own buttons ----
   { keys: ['ArrowLeft'], in: ['gmail'], repeat: true, what: 'hands the keys to the panel', does: (h) => h.theirs.here() && toPanel(h) },
   { keys: ['ArrowDown'], in: ['gmail'], repeat: true, what: "the next row of Gmail's list, or, with none in it, the next bundle", does: (h) => below(h, 1) },
@@ -352,8 +377,8 @@ function toPanel(h: Hands): void {
 }
 
 /** The arrows down and up in our list. In a bundle with nothing in it they go on in the panel, from that bundle. (Not from Home while its rows are still to come.) */
-function arrow(h: Hands, by: 1 | -1): void {
-  if (h.core.view.open !== null || h.core.rows().length) return h.core.move(by);
+function arrow(h: Hands, by: 1 | -1, again: boolean): void {
+  if (h.core.view.open !== null || h.core.rows().length) return h.reading.step(by, again);
   if (h.core.view.key === HOME && h.core.waiting) return;
   toPanel(h);
   h.core.step(by);
