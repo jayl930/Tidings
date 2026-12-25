@@ -2025,6 +2025,8 @@ describe('the keys, on the way from one email to the next', () => {
 const archived = (w: AppWorld): string => [...w.gmail.box.values()].filter((f) => !f.inbox).map((f) => num(f.id)).sort().join(' ');
 /** The changes Gmail made, in order: what, and to which conversations. */
 const did = (w: AppWorld): string => w.gmail.did.map((d) => `${d.op.type}${'on' in d.op ? (d.op.on ? ' on' : ' off') : ''} ${d.ids.map(num).join(' ')}`).join(', ');
+/** The same, without what makes mail unread again that Gmail had open behind our list. */
+const told = (w: AppWorld): string => did(w).split(', ').filter((d) => !d.startsWith('read off')).join(', ');
 
 /** The commands the user was told could not be done, in order. (The screen takes them out of the core: nobody else can ask it.) */
 const gaveUp = (w: AppWorld): Command[] => {
@@ -2092,8 +2094,8 @@ describe('the keys that change mail', () => {
     w.dispose();
   });
 
-  it('a change Gmail makes without a sign, to mail that left the inbox by another hand at that moment, cannot be looked at yet: it is given up, and the user is told', () => {
-    // (Until the engine can look at a conversation by itself: then it is found done.)
+  it('mail marked as read without a sign, that left the inbox by another hand at that moment: a look at it says nothing of that, so it is given up, and the user is told', () => {
+    // (Gmail has an email it opens as read, whatever it was, and no button there that marks it.)
     const w = up(box(4), { quirks: { noNotice: 1 } });
     key(w, 'j');
     // Archived somewhere else: Gmail's list in this tab still has the row.
@@ -2107,16 +2109,16 @@ describe('the keys that change mail', () => {
     w.dispose();
   });
 
-  it('a change Gmail makes without a sign, to the last row of a page of several, with a Refresh Gmail does not take after it: there is no way yet to find out, so it is given up and the user is told, and the row stays gone once the inbox is read', () => {
+  it('a change Gmail makes without a sign, to the last row of a page of several, with a Refresh Gmail does not take after it: the mail is looked at by its id, so it is found done, and is unread as it was', () => {
     const w = up(box(6), { page: 3, quirks: { noNotice: 1 } });
     for (const k of ['j', 'j', 'e']) key(w, k);
     w.gmail.quirks = { ...w.gmail.quirks, deaf: 1 };
     w.sched.advance(25_000);
-    expect(did(w)).toBe('archive 4');
-    expect(gaveUp(w).map((c) => c.op)).toEqual([{ type: 'archive' }]);
+    expect(told(w)).toBe('archive 4');
+    expect(gaveUp(w)).toEqual([]);
     w.gmail.quirks = { ...w.gmail.quirks, deaf: 0 };
     w.sched.advance(130_000);
-    expect([shown(w), did(w)]).toEqual(['6 5 3 2 1', 'archive 4']);
+    expect([shown(w), told(w), w.gmail.box.get(t(4))!.unread]).toEqual(['6 5 3 2 1', 'archive 4', true]);
     w.dispose();
   });
 
@@ -2128,11 +2130,11 @@ describe('the keys that change mail', () => {
     // Gmail has said nothing, and the row is gone from its list.
     w.sched.advance(4500);
     expect(shown(w)).toBe('4 2 1');
-    expect(key(w, 'z')).toBe(false);
+    expect([key(w, 'z'), w.gmail.box.get(t(3))!.unread]).toEqual([false, false]);
     w.sched.advance(30_000);
-    // Gmail did mark it read, and cannot be told to take that back for mail that is not on its page (yet): the user is told.
-    expect(w.gmail.box.get(t(3))!.unread).toBe(false);
-    expect(gaveUp(w).map((c) => c.op)).toEqual([{ type: 'read', on: false }]);
+    // Gmail did mark it read, and is told to take that back by its id: it is on no page of the inbox any more.
+    expect(w.gmail.box.get(t(3))!.unread).toBe(true);
+    expect(gaveUp(w)).toEqual([]);
     expect(w.app.runner.idle()).toBe(true);
     w.dispose();
   });
@@ -2275,10 +2277,10 @@ describe('the keys that change mail', () => {
     expect(undone).toBeGreaterThan(3);
   });
 
-  // For now a change is taken back with Gmail's own Undo only, and that is for the last thing Gmail was told: the way
-  // by id is not built. (Where the first z found its own e still in the queue, the third is the last Gmail was told.)
-  it.each([0, 150, 400])('a second z right after such a z (the four e %sms apart) touches no other mail: where Gmail was told all four it cannot be done yet and the user is told, else the third is back too', (gap) => {
-    const ended = { told: 0, back: 0 };
+  // Gmail's own Undo is for the last thing it was told: the change before that goes by the mail's id. (Where the first z
+  // found its own e still in the queue, the third is the last Gmail was told.)
+  it.each([0, 150, 400])('a second z right after such a z (the four e %sms apart) brings the third mail back too, and touches no other: both stay, unread as they were', (gap) => {
+    const ended = { byId: 0, byUndo: 0 };
     for (const wait of [0, 1000, 3000, 8000]) {
       for (let seed = 1; seed <= 4; seed++) {
         const at = `four e ${gap}ms apart, ${wait}ms, z twice, seed ${seed}`;
@@ -2286,23 +2288,20 @@ describe('the keys that change mail', () => {
         expect([key(w, 'z'), key(w, 'z')], at).toEqual([false, false]);
         expect([shown(w), cursorAt(w)], at).toEqual(['5 4 3 2 1', '5']);
         w.sched.advance(40_000);
-        const failures = gaveUp(w).map((c) => [c.op, c.ids.map(num)]);
         if (did(w).includes('archive 4')) {
-          ended.told++;
-          expect(did(w), at).toBe('archive 7, archive 6, archive 5, archive 4, inbox 4');
-          expect(failures, at).toEqual([[{ type: 'inbox', from: 'archive' }, ['5']]]);
-          expect([archived(w), shown(w)], at).toEqual(['5 6 7', '4 3 2 1']);
-        } else {
-          ended.back++;
-          expect(failures, at).toEqual([]);
-          expect([archived(w), shown(w)], at).toEqual(['6 7', '5 4 3 2 1']);
-        }
+          ended.byId++;
+          // (The other way round where the fourth e was still under way: the first z waits for that one, and the second does not.)
+          expect(['inbox 4, inbox 5', 'inbox 5, inbox 4'].map((z) => `archive 7, archive 6, archive 5, archive 4, ${z}`), at).toContain(told(w));
+        } else ended.byUndo++;
+        expect(gaveUp(w), at).toEqual([]);
+        expect([archived(w), shown(w)], at).toEqual(['6 7', '5 4 3 2 1']);
+        expect([4, 5].map((n) => w.gmail.box.get(t(n))!.unread), at).toEqual([true, true]);
         expect(w.app.runner.idle(), at).toBe(true);
         w.dispose();
       }
     }
-    expect(ended.told).toBeGreaterThan(3);
-    expect(ended.back).toBeGreaterThan(2);
+    expect(ended.byId).toBeGreaterThan(3);
+    expect(ended.byUndo).toBeGreaterThan(2);
   });
 
   it.each([0, 100, 300, 700, 1500, 3000])('e on the email that is up beside our list, and e again %sms later: one email each, and the one after them comes up', (gap) => {
