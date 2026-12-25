@@ -28,7 +28,7 @@ import { Core } from '../core/core';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
 import { HOME, INBOX, type ThreadId, type ViewKey } from '../core/types';
-import { cardOf, middleOf, panelOf, refreshSpot, stageOf, type Stage as Mode } from '../engine/column';
+import { cardOf, middleOf, panelOf, stageOf, type Stage as Mode } from '../engine/column';
 import { accountOf, accountSlot, inboxName, senderIn, shortIn } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import type { Env } from '../engine/env';
@@ -47,6 +47,7 @@ import { Around, countedIn } from '../screen/around';
 import { Beside } from '../screen/beside';
 import { heldKeys, soon } from '../screen/earlyKeys';
 import { Fold } from '../screen/fold';
+import type { HasGmails } from '../screen/gmailsOwn';
 import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { entryOf } from '../screen/keyTable';
 import { List } from '../screen/list';
@@ -55,6 +56,7 @@ import { Notice } from '../screen/notice';
 import { Picker } from '../screen/picker';
 import { Reading } from '../screen/reading';
 import { ours, Stage } from '../screen/stage';
+import { Toolbar } from '../screen/toolbar';
 import { notesIn, type Notes } from './atHand';
 import { awaitFirst } from './handOver';
 import { HomeSearch, isBareInbox } from './homeSearch';
@@ -208,6 +210,16 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     },
     (to) => setup.setPrefs({ width: to }),
   );
+  // (Before the keys of the list: one pressed on a button of it, or with its menu open, is the toolbar's.)
+  const bar = new Toolbar(env, core, {
+    gmails: () => engine.homeView(),
+    drawn: (id) => engine.row(id) !== undefined,
+    refresh: () => refresh(),
+    label: () => void picker.open(),
+    unseen: () => list.unseen,
+    beside: () => stage.sideBySide,
+    own: () => (engine as object as HasGmails).gmails ?? null,
+  });
   const around = new Around(core, {
     known: () => setup.settingsKnown(),
     goHome: () => engine.goHome(),
@@ -219,13 +231,12 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     clear: (op) => void (list.unseen || core.clear(op)),
     keys: () => asks.shortcuts?.says ?? null,
     turnOn: () => asks.shortcuts?.turnOn(),
-  }, more, notes.home);
+  }, more, notes.home, bar);
   around.grey = notes.look.read()?.bundles ?? null;
-  /** The user asked for the inbox to be read afresh, and it is not in yet: where the sign of it stands. */
-  let reading: { x: number; y: number } | null = null;
+  /** The user asked for the inbox to be read afresh, and it is not in yet. */
+  let reading = false;
   const refresh = (): void => {
-    const home = engine.homeView();
-    reading ??= home && refreshSpot(home);
+    reading = true;
     core.resort();
     asks.refresh();
     redraw();
@@ -290,7 +301,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}|${asks.shortcuts?.says}`;
     if (stale || fresh || look !== drawn) {
       drawn = look;
-      if (!core.resorting) reading = null;
+      if (!core.resorting) reading = false;
       around.render(mode ?? 'native', stage.rail, stage.dark, reading, stage.empty);
     }
     if (stale) {
@@ -317,6 +328,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const close = (): void => {
     picker.close();
     if (more.open) more.close();
+    bar.close();
     notice.close();
   };
   /** Gmail may have other colours than before. */
@@ -437,6 +449,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       list.stop();
       width.stop();
       around.stop();
+      bar.stop();
       beside.stop();
       stage.stop();
       hideInbox(doc, false);

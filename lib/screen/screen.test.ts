@@ -322,7 +322,7 @@ describe('our own list', () => {
     for (let el: HTMLElement | null = body.parentElement; el && el !== host(w); el = el.parentElement) chain.unshift(el.className);
     expect(chain).toEqual(['bGI nH oy8Mbf S4 T1fcme', 'Nr UI vy S2', 'Nu tf aZ6', 'ae4', 'Cp', 'rows', 'F cf zt']);
     expect(host(w).querySelector('[act]')).toBeNull();
-    expect(host(w).querySelector('.Dj')).toBeNull();
+    expect(host(w).lastElementChild!.querySelector('.Dj, .G-atb')).toBeNull();
     w.dispose();
   });
 
@@ -614,7 +614,7 @@ describe('what is on show', () => {
   it('is Gmail\'s own while Gmail\'s page is not as the engine knows it', () => {
     const w = up(box(3));
     // Gmail puts its Refresh away (rows of its own list are ticked): nothing fresh can be had.
-    const group = column(w).querySelector<HTMLElement>('.G-Ni')!;
+    const group = column(w).querySelector('[act="20"]')!.closest<HTMLElement>('.G-Ni')!;
     group.style.display = 'none';
     w.app.runner.refresh();
     w.sched.advance(2000);
@@ -763,7 +763,7 @@ describe('what is on show', () => {
     home.querySelector('.Nr')!.append(pane);
     w.wake();
     expect(stage(w)).toBe('list-split');
-    expect(host(w).querySelectorAll('.bGI').length).toBe(1);
+    expect(host(w).querySelectorAll(':scope > .bGI').length).toBe(1);
     expect(host(w).querySelector('.Nr.Nm table.F.zt')).not.toBeNull();
     expect(shares(w)).toBe('45 : 55');
     // The same rows of ours, in the new frame.
@@ -1441,11 +1441,11 @@ describe('the panel of bundles', () => {
 
   it('r with the keys in the panel reads the inbox afresh and sorts the bundles by it, with a sign until it is in', () => {
     const w = up(MAILS);
-    const sign = (): Element | null => host(w).querySelector('.tidings-band > *');
-    // Gmail's Refresh button has its place in Gmail's toolbar, 62px from the left of Gmail's column.
-    const button = w.app.engine.homeView()!.querySelector<HTMLElement>('[act="20"]')!;
-    button.getBoundingClientRect = () => ({ left: 122, width: 20 }) as DOMRect;
-    column(w).getBoundingClientRect = () => ({ left: 70 }) as DOMRect;
+    const sign = (): Element | null => host(w).querySelector('.tidings-band > :not(.tidings-bar)');
+    // The Refresh of our toolbar has its place in it, 84px from the left of our list.
+    const button = host(w).querySelector<HTMLElement>('[data-tidings-bar="refresh"]')!;
+    button.getBoundingClientRect = () => ({ left: 154, top: 162, width: 20, height: 20 }) as DOMRect;
+    host(w).querySelector<HTMLElement>('.tidings-band')!.getBoundingClientRect = () => ({ left: 70, top: 160 }) as DOMRect;
     click(w, bundleRow(w, WORK));
     key(w, 'e');
     key(w, 'e');
@@ -1459,7 +1459,7 @@ describe('the panel of bundles', () => {
     key(w, 'ArrowLeft');
     expect(key(w, 'r')).toBe(false);
     const spinner = sign() as HTMLElement;
-    expect([spinner.style.left, spinner.style.top, !!spinner.shadowRoot!.querySelector('.spin')]).toEqual(['62px', '19px', true]);
+    expect([spinner.style.left, spinner.style.top, !!spinner.shadowRoot!.querySelector('.spin')]).toEqual(['94px', '12px', true]);
     expect(panel(w)).toBe('Home: - [Work:1] News:2 None:1');
     // Again while it is being read: it is the same sign, which goes on turning.
     key(w, 'r');
@@ -1749,7 +1749,7 @@ describe('the panel of bundles', () => {
 
   it("is not there while Gmail's page is not as the engine knows it", () => {
     const w = up(MAILS);
-    const group = column(w).querySelector<HTMLElement>('.G-Ni')!;
+    const group = column(w).querySelector('[act="20"]')!.closest<HTMLElement>('.G-Ni')!;
     group.style.display = 'none';
     w.app.runner.refresh();
     w.sched.advance(2000);

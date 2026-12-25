@@ -1,0 +1,375 @@
+// The toolbar over our own list in the new structure (lib/engine/bar.ts, lib/screen/toolbar.ts), held against Gmail's
+// own in a real browser. Gmail's page is the stand-in of the unit tests with a toolbar as Gmail's (e2e/lib/bar.mjs).
+// - In a bundle it stands to the pixel where the structure in use has Gmail's own, and looks the same.
+// - So it does, light and dark, under the mouse, held down, with the focus of the keyboard, with one row ticked and with all of them, and
+//   so do its menus: each next to the picture of Gmail's own in the same state, put into it by the same mouse.
+// - The buttons for ticked rows are painted in one frame, and never after the row has begun to change, both ways.
+// - Every button is clicked: what it does is done to the ticked rows of ours in Gmail's mailbox, and to no other.
+//   (Not the ones that are Gmail's own to do: Report spam, Snooze, Add to Tasks, Move to, More with rows ticked. They are
+//   not shown while nobody is there for it. lib/screen/toolbar.test.ts has them with a stand-in of that one.)
+// - In the narrow list of the split layout nothing runs out of the list or into something else, ticked or not; what does
+//   not fit goes; and while an email is read beside it the box and Refresh are there alone, where they stood.
+// - A click leaves the focus where it was, and the rows below never move.
+// node e2e/v2-toolbar.mjs <extension dir> <not used> <out dir>
+import { barLook } from './lib/bar.mjs';
+import { decodePng, record } from './lib/frames.mjs';
+import { DARK } from './lib/home.mjs';
+import { apart, cutOut, keeper } from './lib/pictures.mjs';
+import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, inUse, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+
+const b = await launch(process.argv[2]);
+const page = await b.ctx.newPage();
+const keep = keeper(process.argv[4]);
+const N = 12;
+/** (Every third one unread, two starred.) */
+const MAILS = Array.from({ length: N }, (_, i) => mail(N - i, { unread: (N - i) % 3 === 0, starred: (N - i) % 5 === 0, labels: ['Work'] }));
+
+/** The room the structure in use gives Gmail's toolbar in a bundle (lib/gmail-dom/skin.ts), for Gmail's whole inbox, which it leaves alone. */
+const ROOM = 'div[role="main"] div.G-atb { height: auto !important; padding: 2px 24px 16px !important; }';
+
+/** The page in one structure ('0' the one in use, '1' the new one). `bundle`: in the bundle Work, or on the whole inbox. */
+async function open(mode, dark, bundle, setup = {}) {
+  b.serve('<!doctype html><title>Gmail</title>');
+  await page.goto(ELSEWHERE);
+  await switchTab(page, mode);
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, (dark ? DARK : '') + barLook(dark) + (mode === '0' && !bundle ? ROOM : '')));
+  await page.goto(GMAIL + '#inbox');
+  if (mode === '0') await inUse(page, 'Work');
+  if (mode === '0' && !bundle) {
+    const at = await page.locator('div.aeN a[href$="#inbox"]').boundingBox();
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await until(page, () => location.hash === '#inbox' && !document.body.classList.contains('gb-in-bundle') && [...document.querySelectorAll('div[role="main"] tr.zA')].some((r) => r.offsetWidth));
+  } else if (mode === '1') {
+    await begun(page);
+    if (bundle) await clickBundle(page, 'label:Work');
+    else await toInbox(page);
+  }
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => document.activeElement?.blur());
+  // (Gmail marks a split list narrow a moment after it drew it, and the count comes a moment after the rows.)
+  await page.waitForTimeout(bundle ? 300 : 700);
+}
+
+const OURS = '#tidings-list .tidings-bar';
+const ROOT = { 0: 'div[role="main"] div.G-atb', 1: `${OURS} div.G-atb` };
+/** Where things stand in the toolbar on show, px in the window: the band, and each button by its name. */
+const places = (mode) =>
+  page.evaluate((root) => {
+    const bar = [...document.querySelectorAll(root)].find((e) => e.offsetWidth);
+    const box = (e) => {
+      const r = e.getBoundingClientRect();
+      return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10);
+    };
+    const all = {};
+    for (const e of bar.querySelectorAll('.T-I')) if (e.offsetWidth && getComputedStyle(e).visibility === 'visible') all[e.getAttribute('aria-label')] = box(e);
+    const [left, top, width] = box(bar);
+    return { band: [left, top, width, 38], ...all };
+  }, ROOT[mode]);
+const mid = ([left, top, width, height]) => [left + width / 2, top + height / 2];
+/** What is painted there now. */
+async function cut([left, top, width, height]) {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return cutOut(decodePng(await page.screenshot()), ...[left, top, width, height].map(Math.round));
+}
+const band = async (mode) => cut((await places(mode)).band);
+const over = async (mode, name) => page.mouse.move(...mid((await places(mode))[name]));
+/** The box is the left half of its button, the arrow the right one. */
+const boxOf = async (mode) => {
+  const [left, top] = (await places(mode)).Select;
+  return { box: [left + 10, top + 10], arrow: [left + 30, top + 10] };
+};
+/** A click on the tick box of a row, in our list or in Gmail's own (it has no size on this page). */
+const tick = (mode, n) =>
+  page.evaluate(
+    ([of, id]) => {
+      const row = [...document.querySelectorAll(of)].find((r) => r.offsetWidth && (r.getAttribute('data-tidings-row') === id || r.querySelector(`[data-thread-id="#${id}"]`)));
+      row.querySelector('.oZ-jc').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    },
+    [mode === '1' ? '#tidings-list [data-tidings-row]' : 'div[role="main"] tr.zA', idOf(n)],
+  );
+/** (Gmail needs 10 to 60 ms to change its toolbar after a tick.) */
+const rest = () => page.waitForTimeout(110);
+/** A button is on show, or is not, in the toolbar on show. */
+const onShow = (mode, name, on = true) =>
+  until(page, ([root, name, on]) => [...document.querySelectorAll(root)].some((bar) => bar.offsetWidth && [...bar.querySelectorAll('.T-I')].some((e) => e.offsetWidth && e.getAttribute('aria-label') === name) === on), [ROOT[mode], name, on]);
+
+/** A picture of Gmail's own toolbar without the buttons that ours has not got in the same state: what nobody here does the work of. (A group with nothing left in it takes no room.) */
+async function without(names, picture) {
+  const back = await page.evaluateHandle(
+    ([root, names]) => {
+      const bar = [...document.querySelectorAll(root)].find((e) => e.offsetWidth);
+      const was = [];
+      const hide = (e) => (was.push([e, e.style.display]), (e.style.display = 'none'));
+      for (const b of bar.querySelectorAll('.Cq .T-I')) if (b.offsetWidth && !names.includes(b.getAttribute('aria-label'))) hide(b);
+      for (const g of bar.querySelectorAll('.Cq .G-Ni')) if (g.offsetWidth && ![...g.children].some((b) => b.offsetWidth)) hide(g);
+      return was;
+    },
+    [ROOT[0], names],
+  );
+  const seen = await picture();
+  await back.evaluate((was) => was.forEach(([e, display]) => (e.style.display = display)));
+  return seen;
+}
+
+/** Every state of the toolbar, each put on by the mouse, and a picture of it. `ours`: what ours had to show in each, for Gmail's own to be held against. */
+async function states(mode, ours) {
+  const seen = {};
+  const names = {};
+  const see = async (name, picture = () => band(mode)) => {
+    await rest();
+    if (mode === '1') {
+      names[name] = Object.keys(await places(mode));
+      seen[name] = await picture();
+      return;
+    }
+    // (Gmail's button takes the focus as the mouse goes down on it. Ours leaves it with the list.)
+    if (!/focus/.test(name)) await page.evaluate(() => document.activeElement?.blur());
+    seen[name] = await without(ours[name], picture);
+  };
+  const away = () => page.mouse.move(0, 0);
+  await see('nothing ticked');
+  for (const name of ['Select', 'Refresh', 'More', 'Toggle split pane mode']) {
+    await over(mode, name);
+    await see(`the mouse over ${name}`);
+  }
+  // (Let go of somewhere else: nothing is pressed.)
+  const held = async (name) => {
+    await over(mode, name);
+    await page.mouse.down();
+    await see(`${name} held down`);
+    await away();
+    await page.mouse.up();
+  };
+  await held('Refresh');
+  await page.evaluate((root) => [...document.querySelectorAll(root)].find((e) => e.offsetWidth).querySelector('[aria-label="Refresh"]').focus(), ROOT[mode]);
+  await see('Refresh with the focus');
+  await page.evaluate(() => document.activeElement?.blur());
+  // Its menus, each as it comes up, with the mouse on an entry.
+  for (const what of ['the arrow', 'More']) {
+    const spot = what === 'More' ? mid((await places(mode)).More) : (await boxOf(mode)).arrow;
+    await page.mouse.click(...spot);
+    await away();
+    await until(page, () => [...document.querySelectorAll('body > div.J-M[role="menu"]')].some((m) => m.offsetWidth && getComputedStyle(m).visibility === 'visible'));
+    await rest();
+    const menu = await page.evaluate(() => {
+      const el = [...document.querySelectorAll('body > div.J-M[role="menu"]')].filter((m) => m.offsetWidth && getComputedStyle(m).visibility === 'visible');
+      const r = el[0]?.getBoundingClientRect();
+      return el.length === 1 ? [r.left, r.top, r.width, r.height] : null;
+    });
+    if (!menu) throw new Error(`no menu, or more than one, at ${what} (${mode})`);
+    const from = (await places(mode)).band;
+    seen[`the menu at ${what}: its place`] = menu.map((v, i) => Math.round(v - (from[i] ?? 0) * (i < 2)));
+    await see(`the menu at ${what}`, () => cut(menu));
+    await see(`the button of the menu at ${what}`);
+    await page.mouse.move(menu[0] + 40, menu[1] + 22);
+    await see(`the menu at ${what} with the mouse on it`, () => cut(menu));
+    await page.mouse.click(...spot);
+    await away();
+  }
+  await tick(mode, 11);
+  await away();
+  await onShow(mode, 'Archive');
+  await see('one ticked');
+  await over(mode, 'Archive');
+  await see('the mouse over Archive');
+  await held('Delete');
+  // The box takes the tick off, and the next click on it ticks all.
+  await page.mouse.click(...(await boxOf(mode)).box);
+  await away();
+  await onShow(mode, 'Archive', false);
+  await see('none ticked again');
+  await page.mouse.click(...(await boxOf(mode)).box);
+  await away();
+  await onShow(mode, 'Archive');
+  await see('all ticked');
+  await page.mouse.click(...(await boxOf(mode)).box);
+  await away();
+  return { seen, names };
+}
+
+/** The edges of what is drawn in the place of the box: left, top, right, bottom. */
+function inkOfBox({ width, data }) {
+  const at = (x, y) => data.subarray((y * width + x) * 3, (y * width + x) * 3 + 3);
+  const bare = at(21, 24);
+  let [l, t, r, b] = [Infinity, Infinity, -1, -1];
+  for (let y = 0; y < 26; y++) for (let x = 21; x < 46; x++) if (at(x, y).some((v, i) => Math.abs(v - bare[i]) > 60)) [l, t, r, b] = [Math.min(l, x), Math.min(t, y), Math.max(r, x), Math.max(b, y)];
+  return [l, t, r, b];
+}
+
+for (const dark of [false, true]) {
+  const theme = dark ? 'dark' : 'light';
+  if (!dark) {
+    // In a bundle, where the structure in use has its own rules for it: the same place in the window, the same picture.
+    const at = {};
+    for (const mode of ['0', '1']) {
+      await open(mode, dark, true);
+      at[mode] = { places: await places(mode), look: await band(mode) };
+    }
+    check('in a bundle: every button is where the structure in use has it', at[1].places, at[0].places);
+    check('in a bundle: it looks the same', apart(at[0].look, at[1].look), '');
+    keep('bundle-in-use', at[0].look);
+    keep('bundle', at[1].look);
+  }
+  // On the whole inbox, where Gmail's own does everything a list's toolbar does.
+  await open('1', dark, false);
+  // (What Gmail's box is called with some rows ticked ours learns when it sees it: until then it has a drawing of its own.)
+  await tick('1', 11);
+  await page.mouse.move(0, 0);
+  const drawn = await band('1');
+  keep(`${theme}-one-ticked-before-gmails-was-seen`, drawn);
+  await tick('0', 11);
+  await rest();
+  await tick('1', 11);
+  await tick('0', 11);
+  await rest();
+  const { seen: ours, names } = await states('1');
+  await open('0', dark, false);
+  const { seen: gmails } = await states('0', names);
+  const [mine, theirs] = [drawn, gmails['one ticked']].map(inkOfBox);
+  check(`${theme}: our own drawing of the box with some rows ticked stands where Gmail's box does, and is as large`, mine.every((v, i) => Math.abs(v - theirs[i]) <= 1) || [mine, theirs], true);
+  for (const [name, was] of Object.entries(gmails)) {
+    const is = ours[name];
+    // (Not the corners. A menu lies over the rows: what shows round its own is theirs. And Gmail's card begins with its toolbar there, with round corners.)
+    const [w, h, r] = [was.width, was.height, /^the menu/.test(name) ? 4 : 16];
+    const corners = [[0, 0, r, r], [w - r, 0, w, r], [0, h - 4, 4, h], [w - 4, h - 4, w, h]];
+    check(`${theme}: ${name}`, was.width ? apart(was, is, corners) : is, was.width ? '' : was);
+    if (!was.width) continue;
+    keep(`${theme}-${name}-gmails`, was);
+    keep(`${theme}-${name}`, is);
+  }
+}
+
+// The frames of a tick, both ways: the toolbar is not a frame later than the row.
+await open('1', false, false);
+{
+  const { band: at } = await places('1');
+  const row = await page.locator(`#tidings-list [data-tidings-row="${idOf(11)}"]`).boundingBox();
+  const rows = () => page.evaluate(() => [...document.querySelectorAll('#tidings-list [data-tidings-row]')].map((r) => r.getBoundingClientRect().top));
+  const were = await rows();
+  await page.keyboard.press('j');
+  await page.waitForTimeout(300);
+  const film = await record(page);
+  await film.now();
+  const looks = (png) => [cutOut(png, ...at.map(Math.round)), [...png.data.subarray((Math.round(row.y + 20) * png.width + Math.round(row.x + 160)) * png.channels).subarray(0, 3)].join()];
+  let [bar, colour] = looks(film.cut().at(-1));
+  // Ticked by x, and unticked by x again. (The row turns to its colour in 100 ms: what is seen of that first comes a frame or two after the tick.)
+  for (const what of ['a tick', 'the tick taken off']) {
+    await page.keyboard.press('x');
+    await page.waitForTimeout(300);
+    await film.now();
+    const frames = film.cut().map(looks);
+    const other = frames.findIndex(([is]) => apart(bar, is) !== '');
+    const turning = frames.findIndex(([, is]) => is !== colour);
+    const [last] = frames.at(-1);
+    console.log(`     ${what}: ${frames.length} frames, the toolbar changes with the ${other + 1}. and the row with the ${turning + 1}.`);
+    check(`${what}: the toolbar is another one in one step, no later than the row begins to turn`, [other >= 0 && other <= turning, frames.slice(other).filter(([is]) => apart(last, is) !== '').length], [true, 0]);
+    [bar, colour] = frames.at(-1);
+  }
+  check('and the rows stay where they are', await rows(), were);
+}
+
+// ---- every button is clicked ----
+const inbox = () => page.evaluate(() => [...window.gmail.box.values()].map((f) => ({ n: +f.id.split(':')[1] - 1000, inbox: f.inbox, trash: f.trash, unread: f.unread })));
+const which = async (is) => (await inbox()).filter(is).map((f) => f.n).sort((p, q) => q - p);
+const tickedNow = () => page.evaluate(() => [...document.querySelectorAll('#tidings-list [data-tidings-row].x7')].map((r) => +r.getAttribute('data-tidings-row').split(':')[1] - 1000));
+const press = async (name) => page.mouse.click(...mid((await places('1'))[name]));
+/** Which conversations are so in Gmail's mailbox, once they are the ones wanted (or 8 s are over). */
+async function comes(is, want) {
+  for (let i = 0; ; i++) {
+    const now = await which(is);
+    if (JSON.stringify(now) === JSON.stringify(want) || i === 80) return now;
+    await page.waitForTimeout(100);
+  }
+}
+/** The keys are with the page itself, as they are over the list. */
+const free = () => page.evaluate(() => document.activeElement === document.body);
+{
+  const names = async () => Object.keys(await places('1')).filter((k) => k !== 'band');
+  check('nothing ticked: what stands there', await names(), ['Select', 'Refresh', 'More', 'Newer', 'Older', 'Toggle split pane mode']);
+  const { box, arrow } = await boxOf('1');
+  for (const [word, want] of [['Unread', [12, 9, 6, 3]], ['Starred', [10, 5]], ['Read', [11, 10, 8, 7, 5, 4, 2, 1]], ['Unstarred', [12, 11, 9, 8, 7, 6, 4, 3, 2, 1]], ['None', []], ['All', MAILS.map((_, i) => N - i)]]) {
+    await page.mouse.click(...arrow);
+    await page.locator('body > div.J-M:visible div.J-N', { hasText: new RegExp(`^${word}$`) }).click();
+    check(`the menu at the arrow: ${word}`, await tickedNow(), want);
+  }
+  await page.mouse.click(...box);
+  check('the box, with all ticked: none is', await tickedNow(), []);
+  // Archive, for two.
+  for (const n of [11, 8]) await tick('1', n);
+  check('two ticked, both read: what stands there', await names(), ['Select', 'Archive', 'Delete', 'Mark as unread', 'Labels', 'Newer', 'Older', 'Toggle split pane mode']);
+  await press('Archive');
+  check('Archive: those two are out of the inbox, nothing is ticked, and the focus is where it was', [await comes((f) => !f.inbox, [11, 8]), await tickedNow(), await free()], [[11, 8], [], true]);
+  for (const n of [10, 7]) await tick('1', n);
+  await press('Delete');
+  check('Delete', await comes((f) => f.trash, [10, 7]), [10, 7]);
+  for (const n of [4, 5]) await tick('1', n);
+  await press('Mark as unread');
+  check('Mark as unread', await comes((f) => f.unread, [12, 9, 6, 5, 4, 3]), [12, 9, 6, 5, 4, 3]);
+  for (const n of [12, 4]) await tick('1', n);
+  await press('Mark as read');
+  check('Mark as read', await comes((f) => f.unread, [9, 6, 5, 3]), [9, 6, 5, 3]);
+  await tick('1', 9);
+  await press('Labels');
+  await until(page, () => document.getElementById('tidings-picker'));
+  check('Labels: our picker is up', await page.evaluate(() => !!document.getElementById('tidings-picker')), true);
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...(await boxOf('1')).box);
+  // Refresh shows what came in behind Gmail's back.
+  const presses = await page.evaluate(() => {
+    const bar = document.querySelector('#tidings-list .tidings-bar');
+    window.wasBusy = false;
+    new MutationObserver(() => (window.wasBusy ||= bar.hasAttribute('data-tidings-busy'))).observe(bar, { attributes: true });
+    return window.gmail.presses;
+  });
+  await press('Refresh');
+  await until(page, (n) => window.gmail.presses > n && !document.querySelector('#tidings-list [data-tidings-busy]'), presses);
+  check('Refresh: Gmail reads its inbox afresh, with the sign of it in the place of the icon until it is in', await page.evaluate(() => window.wasBusy), true);
+  await press('More');
+  await page.locator('body > div.J-M:visible div.J-N', { hasText: 'Mark all as read' }).click();
+  check('More, Mark all as read: no row of the list is unread, and nothing but that was changed', [await comes((f) => f.unread, []), await which((f) => !f.inbox || f.trash)], [[], [11, 10, 8, 7]]);
+  check('nothing of Gmail was pressed while it was out of sight and could not have been', await page.evaluate(() => window.gmail.outOfSight), []);
+  await press('Toggle split pane mode');
+  await until(page, () => window.gmail.split);
+  await until(page, () => /split/.test(document.documentElement.getAttribute('data-tidings-stage') ?? '') || [...document.querySelectorAll('div.Nu.S3')].some((e) => e.offsetWidth));
+}
+
+// ---- the narrow list of the split layout ----
+// (With the pane there although it is empty: else the list has all the room.)
+await b.keep('prefs', { hideEmptyPane: false });
+for (const width of [1280, 1100]) {
+  await page.setViewportSize({ width, height: 800 });
+  await open('1', false, false, { split: true });
+  const wide = `the split layout in a window ${width} wide`;
+  const list = await page.evaluate(() => {
+    const r = document.getElementById('tidings-list').getBoundingClientRect();
+    return [r.left, r.right];
+  });
+  /** What stands there, whether something lies on something else or runs out of the list, and where the rows begin. */
+  const stands = async () => {
+    const { band: at, ...all } = await places('1');
+    const by = Object.entries(all).sort(([, p], [, q]) => p[0] - q[0]);
+    const wrong = by.filter(([, [left, , w]], i) => left < list[0] || left + w > list[1] || (i && left < by[i - 1][1][0] + by[i - 1][1][2])).map(([name]) => name);
+    return { names: by.map(([name]) => name), wrong, first: by[0][1][0] - at[0], rows: await page.evaluate(() => document.querySelector('#tidings-list [data-tidings-row]').getBoundingClientRect().top) };
+  };
+  const none = await stands();
+  console.log(`     ${wide}: the list ${Math.round(list[1] - list[0])}px, ${none.names.join(', ')}`);
+  check(`${wide}: nothing ticked`, [none.names.slice(0, 3), none.wrong, none.first], [['Select', 'Refresh', 'More'], [], 24]);
+  await tick('1', 11);
+  await rest();
+  const one = await stands();
+  keep(`split-${width}-one-ticked`, await band('1'));
+  console.log(`     ${wide}, one ticked: ${one.names.join(', ')}`);
+  check(`${wide}: one ticked`, [one.names.slice(0, 5), one.wrong, one.first, one.rows], [['Select', 'Archive', 'Delete', 'Mark as unread', 'Labels'], [], 24, none.rows]);
+  await tick('1', 11);
+  await page.locator(`#tidings-list [data-tidings-row="${idOf(9)}"] .bog`).click();
+  await stageIs(page, 'read-split');
+  await page.waitForTimeout(700);
+  const reading = await page.evaluate((root) => {
+    const bar = document.querySelector(root);
+    return [...bar.querySelectorAll('.T-I')].filter((e) => e.offsetWidth && +getComputedStyle(e.closest('.Cr') ?? e).opacity > 0).map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().left - bar.getBoundingClientRect().left)]);
+  }, ROOT[1]);
+  check(`${wide}: an email is read beside the list`, reading, [['Select', 24], ['Refresh', 84]]);
+}
+
+report(b.errs);
+await b.close();

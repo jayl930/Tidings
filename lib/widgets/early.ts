@@ -49,5 +49,5 @@ export function drawEarly({ panel, head, band }: { panel: HTMLElement; head: HTM
   list.append(home, ...greyRows(doc, s.grey ?? [0, 0], s.rail));
   root.append(aside);
   new Header(head, { clear: () => {} }).render({ bundle: s.on === 'home' ? { ...HOME_ENTRY, total: 0, unread: 0 } : s.on && INBOX_ENTRY, dark: s.dark });
-  new Skeleton(band).render({ cards: s.cards, fades: false, narrow: s.narrow, dark: s.dark });
+  new Skeleton(band).render({ cards: s.cards, bar: true, fades: false, narrow: s.narrow, dark: s.dark });
 }

@@ -297,6 +297,14 @@ export class Core {
     this.change(() => (this.view.picked = []));
   }
 
+  /** These rows are ticked, and no others: what the box over the list does, and its menu. */
+  pickOnly(ids: readonly ThreadId[]): void {
+    this.change(() => {
+      const here = new Set(this.rows());
+      Object.assign(this.view, { picked: ids.filter((id) => here.has(id)), zone: 'list' });
+    });
+  }
+
   /**
    * Read a row's email: the cursor's when none is named. The ticks go, as
    * they do in Gmail when a click on a row opens its email (live
