@@ -15,6 +15,9 @@
  *   what stands there then is no Home.
  * - The narrow rows of a split layout are twice as high. There the subject
  *   has a line of its own, as in Gmail's.
+ * - In the first frame of a tab another script has put it there (early.ts):
+ *   whoever comes after it goes on with the element it finds, which stays on
+ *   the page.
  * - The structure in use draws the buttons of Gmail's toolbar above the
  *   cards as well, for that is what comes there. Over our list nothing
  *   does, so none are drawn.
@@ -72,15 +75,25 @@ const CSS = `
 /** How wide the subjects are, one row after the other. */
 const SUBJECTS = ['46%', '38%', '52%', '34%', '44%', '40%'];
 
+/** On its element: by it the one that was put there before is found. */
+const OWN = 'data-grey';
+
 export class Skeleton {
-  private own: HTMLElement | null = null;
+  private own: HTMLElement | null;
   /** What it was last drawn with. */
   private said = '';
   /** It is on its way out. */
   private fading: Animation | null = null;
 
   /** `place`: the element it begins right under. */
-  constructor(private place: HTMLElement) {}
+  constructor(private place: HTMLElement) {
+    this.own = ([...place.children] as HTMLElement[]).find((x) => x.hasAttribute(OWN)) ?? null;
+  }
+
+  /** It stands on the page. */
+  get there(): boolean {
+    return !!this.own;
+  }
 
   render(s: SkeletonState): void {
     if (!s.cards) return s.fades ? this.fade() : this.stop();
@@ -89,6 +102,7 @@ export class Skeleton {
     if (!this.own) {
       this.own = el(doc, 'div');
       this.own.setAttribute('aria-hidden', 'true');
+      this.own.setAttribute(OWN, '');
       this.place.append(this.own);
       this.said = '';
     }
@@ -110,7 +124,8 @@ export class Skeleton {
     const { own } = this;
     if (!own || this.fading) return;
     const win = own.ownerDocument.defaultView;
-    if (typeof own.animate !== 'function' || win?.matchMedia('(prefers-reduced-motion: reduce)').matches) return this.stop();
+    // (No frame is drawn of a tab that is not on show: there it would only go once the user is back.)
+    if (own.ownerDocument.hidden || typeof own.animate !== 'function' || win?.matchMedia('(prefers-reduced-motion: reduce)').matches) return this.stop();
     this.fading = own.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-out', fill: 'forwards' });
     this.fading.onfinish = () => this.stop();
   }

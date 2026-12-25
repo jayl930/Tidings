@@ -14,15 +14,19 @@
  * Until then Home shows its cards as they were when that was last known,
  * with grey shapes for their rows (lib/widgets/skeleton.ts), and the panel
  * says Home's last count, as the structure in use does both.
+ *
+ * In the first moment of a tab (stage "boot") what will be on screen counts
+ * as being there. Until it is known which bundles there are, rows in grey
+ * stand for as many as there were the last time.
  */
 import type { Core } from '../core/core';
 import type { HomeCard } from '../core/onHome';
 import { inboxEntry, type BundleInfo } from '../core/panel';
 import { HOME, INBOX, NO_LABEL, type Op, type ViewKey } from '../core/types';
-import type { Places, Stage as Mode } from '../engine/column';
+import { firstOf, type Places, type Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
 import type { KeysState } from '../widgets/keysCard';
-import { Panel } from '../widgets/panel';
+import { Panel, type Grey } from '../widgets/panel';
 import { Skeleton } from '../widgets/skeleton';
 import { Spinner } from '../widgets/spinner';
 import type { MorePlace } from './more';
@@ -55,6 +59,12 @@ export interface LastHome {
   keep(cards: readonly HomeCard[]): void;
 }
 const NEVER: LastHome = { read: () => null, keep: () => {} };
+/** The bundles as they were counted for the panel. */
+export const countedIn = (bundles: readonly BundleInfo[]): Grey => {
+  const listed = bundles.filter((b) => b.kind !== 'home');
+  const pinned = listed.filter((b) => b.pinned).length;
+  return [pinned, listed.length - pinned];
+};
 /** So many rows are drawn for a card nobody knows the number of. */
 const SOME = 2;
 
@@ -89,6 +99,8 @@ export class Around {
   private places: Places | null = null;
   /** The inbox was read once. */
   private read = false;
+  /** How many bundles there were the last time, for as long as there are none to list. Null: nobody knows. */
+  grey: Grey | null = null;
 
   constructor(
     private core: Core,
@@ -131,10 +143,9 @@ export class Around {
   }
 
   /**
-   * `mode`: what is on show. While it is a view of Gmail's own, or nothing
-   * of ours yet, no bundle is marked as the one on screen: beside a view of
-   * Gmail's own only while the keys are with the panel, and then it is the
-   * one they are on. `rail`: the
+   * `mode`: what is on show. While it is a view of Gmail's own no bundle is
+   * marked as the one on screen, but while the keys are with the panel: then
+   * it is the one they are on. `rail`: the
    * panel stands folded. `dark`: Gmail is in a dark theme. `reading`: where
    * the sign stands that the inbox is read because the user asked for it.
    * Null: it is not. `empty`: Gmail's own empty list stands where ours has
@@ -142,19 +153,30 @@ export class Around {
    */
   render(mode: Mode, rail: boolean, dark: boolean, reading: { x: number; y: number } | null = null, empty = false): void {
     if (!this.panel || !this.header) return;
-    const ours = empty || (mode !== 'native' && mode !== 'boot');
+    // (How the page looks in the first moment is how it will, as far as that is known.)
+    const as = mode === 'boot' ? firstOf(this.places!.host.ownerDocument) : mode;
+    const ours = empty || (as !== null && as !== 'native' && as !== 'email');
     // (A refresh the user asked for makes the order due again, not the reading.)
     this.read ||= !this.core.resorting || this.core.rows(INBOX).length > 0;
     const v = this.core.view;
     const focused = mode !== 'boot' && v.zone === 'panel';
     const last = this.stillHome();
     const bundles = this.core.bundles().map((b) => (last && b.kind === 'home' ? { ...b, ...last } : b));
-    this.panel.render({ bundles, inbox: wholeInbox(this.core), on: ours || focused ? v.key : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null });
+    this.panel.render({ bundles, inbox: wholeInbox(this.core), on: ours || focused ? v.key : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey: ours && !this.read ? this.grey : null });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
     this.spinner?.render({ at: reading, dark });
     const home = ours && v.key === HOME;
-    const cards = this.does.known() && this.core.waiting && this.core.groups() ? (this.last.read()?.map((c) => ({ name: c.name, rows: c.total })) ?? this.core.homeNames().map((name) => ({ name, rows: SOME }))) : null;
-    this.skeleton?.render({ cards, fades: home, narrow: mode !== 'list', dark });
+    this.skeleton?.render({ cards: this.cards(), fades: home, narrow: as !== 'list', dark });
+  }
+
+  /** Home's cards for as long as it is not known what is on it. Null: it is, or something else is on screen, or Home is one list. */
+  private cards(): { name: string; rows: number }[] | null {
+    const { core } = this;
+    if (!core.waiting || core.view.key !== HOME) return null;
+    const last = this.last.read()?.map((c) => ({ name: c.name, rows: c.total })) ?? null;
+    // (Not known yet how the user has Home: what the first script drew stays.)
+    if (!this.does.known()) return this.skeleton?.there ? last : null;
+    return core.groups() ? (last ?? core.homeNames().map((name) => ({ name, rows: SOME }))) : null;
   }
 
   /**

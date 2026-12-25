@@ -48,6 +48,12 @@
  *   folds it: fold.ts). Not while Gmail's page is not as the engine knows
  *   it. Before our list first shows it is not there either; once it was on
  *   show it stays, also where Gmail is still on its way to its inbox.
+ * - A tab whose first script knew how our screen stood last has all of it on
+ *   the page already as this one begins (lib/app/boot.ts). It is taken over
+ *   as it stands, and stays so (stage "boot") until our list is there: the
+ *   panel takes the width the user has set now as soon as that is known. When
+ *   Gmail's list is not there after a while (`slow`: a slow line, or none)
+ *   Gmail's own page comes on show beside the panel, with what Gmail says.
  * - Another app of Gmail's (Meet, Chat) has the page to itself: nothing of
  *   ours is there while one is on show (lib/engine/otherApp.ts). Our list
  *   comes back as it was left.
@@ -66,7 +72,7 @@
  */
 import type { Core } from '../core/core';
 import { HOME, INBOX, type ThreadId } from '../core/types';
-import { GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, unmount, type Places, type Stage as Mode } from '../engine/column';
+import { GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, drawNear, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, standing, type Frame } from '../engine/copy';
 import { mainView } from '../engine/dom';
 import type { Env } from '../engine/env';
@@ -121,7 +127,7 @@ export interface Stood {
 }
 
 /** Our list is in sight. */
-const ours = (mode: Mode | null): boolean => mode === 'list' || mode === 'list-split' || mode === 'read-split';
+export const ours = (mode: Mode | null): boolean => mode === 'list' || mode === 'list-split' || mode === 'read-split';
 
 export class Stage {
   private doc: Document;
@@ -135,6 +141,10 @@ export class Stage {
   private where: Places | null = null;
   /** The panel was on show: from then on it is not taken away while Gmail is on its way to its inbox. */
   private paneled = false;
+  /** The panel stands as the first script put it there, by how it stood last: until it is known how the user has it now. */
+  private noted = false;
+  /** Gmail's list has had its time to come: whoever keeps the time says so. */
+  slow = false;
   /** The width the user gave the panel, as it was last written to the page. */
   private wide = 0;
   /** The width it has while the user drags its edge. Null: nobody does. */
@@ -208,6 +218,7 @@ export class Stage {
     if (app === 'leaving' && stood) return stood;
     this.early = false;
     if (app === 'other') return this.away();
+    if (unclaimed(this.doc)) this.takeOver();
     const places = mount(this.doc);
     this.where = places ?? this.where;
     const home = g.homeView();
@@ -235,7 +246,7 @@ export class Stage {
     // Gmail is not there yet, or how the user laid the screen out is not known yet: nothing of ours is on show.
     if (!places || !home || !this.look.known()) {
       this.early = true;
-      return this.byHand ? 'native' : 'boot';
+      return this.byHand || this.slow ? 'native' : 'boot';
     }
     // An inbox without a single conversation is Gmail's own empty list, with what Gmail says there. (Home can have
     // rows all the same, of mail that is not in the inbox, and shows that there are none yet while it waits for them.)
@@ -264,6 +275,16 @@ export class Stage {
     const left = this.gmail.listed();
     if (left === null) return ours(stood) || stood === 'read';
     return left > 0 || this.gmail.leaves() || this.core.commands.open().some((c) => c.state !== 'sent' || c.later.length);
+  }
+
+  /** What the first script put on the page is ours from here on: the panel is there, as wide as it says, all of it in the colours it says. */
+  private takeOver(): void {
+    const word = panelOf(this.doc);
+    if (!word) return;
+    this.noted = this.paneled = true;
+    this.night = this.doc.documentElement.getAttribute(THEME) === 'dark';
+    this.folded = { rail: word === 'rail', auto: false };
+    this.wide = parseFloat(this.doc.documentElement.style.getPropertyValue('--tidings-panel-w')) || 0;
   }
 
   /** Nothing of ours is on the page, and our list comes back where it was. */
@@ -392,6 +413,9 @@ export class Stage {
 
   /** How the panel of bundles stands with `mode` on show: said on the page in the same step as the stage. */
   private side(mode: Mode | null): void {
+    const { noted } = this;
+    if (noted && mode !== null && !this.gmail.broken && !this.look.known()) return;
+    this.noted = false;
     const there = mode !== null && !this.gmail.broken && this.look.known() && (!this.early || this.paneled);
     const was = this.folded;
     const now = (this.folded = this.look.fold(mode === 'read-split' || this.between));
@@ -399,7 +423,8 @@ export class Stage {
     if (there) {
       const width = this.dragged ?? this.look.width();
       if (now.rail !== was.rail || (!now.rail && width !== this.wide)) {
-        this.glide(this.paneled && now.auto === was.auto, mode);
+        // (Another width than the one it had last is put right in one step: nobody folded it here.)
+        this.glide(this.paneled && !noted && now.auto === was.auto, mode);
         drawn = this.dragged !== null && !ours(mode);
       }
       this.paneled = true;
@@ -445,6 +470,12 @@ export class Stage {
     return this.split;
   }
 
+  /** How our list and the pane beside it share the width. Null: Gmail is not in its split layout. */
+  get shared(): { list: number; pane: number } | null {
+    const [list, pane] = this.shares.split(':').map(Number);
+    return this.split && list && pane ? { list, pane } : null;
+  }
+
   /** Our rows took another shape in the last `update`, and glide to their new places: how our list stood before. Null: nothing of that. */
   get reshaped(): Stood | null {
     return this.before;
@@ -469,11 +500,8 @@ export class Stage {
     this.frame?.root.remove();
     this.frame = null;
     this.where = null;
-    unmount(this.doc);
     removeLook(this.doc);
     removeReader(this.doc);
-    // (Whatever of ours was written on the page's root for its style sheets, by whichever part.)
-    const { style } = this.doc.documentElement;
-    for (let i = style.length - 1; i >= 0; i--) if (style[i]?.startsWith('--tidings-')) style.removeProperty(style[i]!);
+    unmount(this.doc);
   }
 }

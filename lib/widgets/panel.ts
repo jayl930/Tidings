@@ -10,12 +10,16 @@
  * clicked (PanelAsks). It never takes the browser's focus: whether the
  * keys are with it is part of the state (the keys are taken in
  * lib/screen/keys.ts), and a click on it leaves the keys where they are.
+ *
+ * Until it is known what the bundles are there is a row in grey for each
+ * there was the last time, in the place of its row. The first frame of a
+ * tab is drawn with the same parts (early.ts).
  */
 import type { BundleInfo } from '../core/panel';
 import { INBOX, type ViewKey } from '../core/types';
 import { arrange, el, HOUSE, icon, line, pin, plainChip, rootOf, setTheme } from './el';
 import { KeysCard, KEYS_CSS, type KeysState } from './keysCard';
-import { More, MORE_CSS, type MoreAsks, type MoreState } from './more';
+import { dotsOf, More, MORE_CSS, type MoreAsks, type MoreState } from './more';
 import { Moves } from './moves';
 import { RailTip } from './railTip';
 import { TOKENS } from './tokens';
@@ -41,7 +45,12 @@ export interface PanelState {
   read: boolean;
   /** Gmail's keyboard shortcuts are off: the card at the foot. Left out: nothing is said of them. */
   keys?: KeysState;
+  /** It is not known yet which bundles there are: rows in grey stand for them. Null: it is. */
+  grey?: Grey | null;
 }
+
+/** So many bundles there were the last time: pinned ones, and others. */
+export type Grey = readonly [pinned: number, others: number];
 
 /** A bundle's row: its element, what that was drawn from as one word, and the bundle as it was then. */
 interface Row {
@@ -69,7 +78,7 @@ export interface PanelAsks extends MoreAsks {
 /** The attribute that names the bundle of a row. */
 export const KEY = 'data-key';
 
-const CSS = `${TOKENS}
+export const PANEL_CSS = `${TOKENS}
 .panel {
   position: relative; height: 100%;
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
@@ -138,6 +147,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pin.is { color: var(--ink-2); }
 .c { font: 400 12.5px/1 var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-2); flex: none; }
 
+/* A bundle that is not known yet: bars where its name and its count go, in the grey of Home's own (skeleton.ts). */
+.bun.grey { --grey: #e1e5ea; --sw: var(--grey); pointer-events: none; }
+:host([data-theme="dark"]) .bun.grey { --grey: #ffffff1f; }
+.bar { height: 10px; width: 14px; border-radius: 5px; background: var(--grey); flex: none; }
+
 /* Under the bundles: there is nothing left in any of them, or the inbox was not read yet. */
 .words { margin: 24px 12px; color: var(--ink-2); font-size: 13px; }
 .words p { margin: 0 0 10px; }
@@ -200,7 +214,8 @@ export const countOf = (b: BundleInfo): string => (b.kind === 'home' && !b.total
 /** A bundle's whole name with what is in it, for the tooltip. */
 export const tipOf = (b: BundleInfo): string => `${b.parent ? `${b.parent}/${b.name}` : b.name}${b.total ? `: ${b.total}${b.unread ? `, ${b.unread} unread` : ''}` : ''}`;
 
-function draw(row: HTMLElement, b: BundleInfo, on: boolean, cur: boolean, rail: boolean): void {
+/** The row of a bundle as it stands in the panel. `on`: the bundle is on screen. `cur`: the keys are on it. */
+export function drawBundle(row: HTMLElement, b: BundleInfo, on: boolean, cur: boolean, rail: boolean): void {
   const doc = row.ownerDocument;
   const first = b.kind === 'home';
   row.className = ['bun', b.kind, on && 'on', cur && 'cur', b.done && 'done', b.unread > 0 && 'unread'].filter(Boolean).join(' ');
@@ -282,6 +297,54 @@ function unread(doc: Document, go: () => void): HTMLElement {
   return el(doc, 'div', 'words', el(doc, 'p', '', 'Open your inbox once so bundles can be built from it.'), button);
 }
 
+/** A thin line between two groups of bundles. */
+function sep(doc: Document): HTMLElement {
+  const at = el(doc, 'div', 'sep');
+  at.setAttribute('role', 'separator');
+  return at;
+}
+
+/** How long the names are of bundles that are not known yet, one after the other. */
+const NAMES = ['46%', '38%', '52%', '34%', '44%', '40%'];
+
+/** What stands under Home while it is not known which bundles there are. On the rail that is what stands there anyway: a mark for each. */
+export function greyRows(doc: Document, grey: Grey, rail: boolean): HTMLElement[] {
+  let n = 0;
+  const row = (): HTMLElement => {
+    const name = el(doc, 'span', 'bar');
+    name.style.width = NAMES[n++ % NAMES.length]!;
+    const at = rail ? el(doc, 'div', 'bun', el(doc, 'span', 'mark dash')) : el(doc, 'div', 'bun grey', el(doc, 'span', 'sq'), name, el(doc, 'span', 'fill'), el(doc, 'span', 'bar'));
+    at.setAttribute('aria-hidden', 'true');
+    return at;
+  };
+  return grey.flatMap((many) => (many > 0 ? [sep(doc), ...Array.from({ length: many }, row)] : []));
+}
+
+/** The parts of the panel that stand there whatever it lists: its head with the title and two buttons, the place of its bundles, its foot with what is to be said there and the three dots. */
+export function panelParts(doc: Document) {
+  const sum = el(doc, 'span', 'sum');
+  const folder = el(doc, 'button', 'icon');
+  const compose = el(doc, 'button', 'icon compose', icon(doc, '', '0 -960 960 960', 18, PENCIL));
+  compose.title = 'Compose (c)';
+  compose.setAttribute('aria-label', 'Compose');
+  const list = el(doc, 'div', 'list');
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', 'Bundles');
+  const dots = dotsOf(doc);
+  const foot = el(doc, 'footer', 'foot', sum, dots);
+  const aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox'), compose, folder), list, foot);
+  aside.setAttribute('aria-label', 'Bundles');
+  return { aside, folder, compose, list, sum, dots };
+}
+
+/** The button that folds the panel says what it does now. */
+export function foldAs(folder: HTMLElement, rail: boolean): void {
+  const says = rail ? 'Expand panel' : 'Collapse panel';
+  folder.title = `${says} (\\)`;
+  folder.setAttribute('aria-label', says);
+  folder.replaceChildren(line(folder.ownerDocument, '0 0 20 20', 18, rail ? UNFOLD : FOLD, 1.8));
+}
+
 export class Panel {
   private root: ShadowRoot;
   private aside: HTMLElement;
@@ -301,6 +364,8 @@ export class Panel {
   /** The name of the bundle the mouse rests on, beside the rail. */
   private tip: RailTip;
   private seps: HTMLElement[] = [];
+  /** The rows in grey, and what they were drawn from. */
+  private grey: { said: string; rows: HTMLElement[] } | null = null;
   /** What stands under the bundles in words: that nothing is left, or that the inbox was not read yet. It stays the same element while it says the same (it comes up with a motion). */
   private words: { el: HTMLElement; says: 'zero' | 'unread' } | null = null;
   /** The bundle that was on screen when the panel was last drawn. */
@@ -312,25 +377,18 @@ export class Panel {
     private asks: PanelAsks,
   ) {
     const doc = host.ownerDocument;
-    this.root = rootOf(host, CSS);
+    this.root = rootOf(host, PANEL_CSS);
     this.tip = new RailTip(doc);
-    this.sum = el(doc, 'span', 'sum');
-    this.folder = el(doc, 'button', 'icon');
+    const parts = panelParts(doc);
+    this.sum = parts.sum;
+    this.folder = parts.folder;
     this.folder.addEventListener('click', () => asks.fold());
-    const compose = el(doc, 'button', 'icon compose', icon(doc, '', '0 -960 960 960', 18, PENCIL));
-    compose.title = 'Compose (c)';
-    compose.setAttribute('aria-label', 'Compose');
-    compose.addEventListener('click', () => asks.compose());
-    this.list = el(doc, 'div', 'list');
+    parts.compose.addEventListener('click', () => asks.compose());
+    this.list = parts.list;
     this.moves = new Moves(this.list);
-    this.list.setAttribute('role', 'listbox');
-    this.list.setAttribute('aria-label', 'Bundles');
-    const foot = el(doc, 'footer', 'foot', this.sum);
-    this.aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox'), compose, this.folder), this.list, foot);
-    this.more = new More(this.aside, asks);
-    this.card = new KeysCard(foot, () => asks.turnOn?.());
-    foot.append(this.more.dots);
-    this.aside.setAttribute('aria-label', 'Bundles');
+    this.aside = parts.aside;
+    this.more = new More(this.aside, asks, parts.dots);
+    this.card = new KeysCard(this.sum.parentElement!, () => asks.turnOn?.());
     this.aside.append(edge(doc, (by) => asks.drag(by)));
     this.root.append(this.aside);
     this.list.addEventListener('click', (e) => {
@@ -364,15 +422,14 @@ export class Panel {
       this.folded = s.rail;
       this.tip.hide();
       this.moves.stop();
-      const says = s.rail ? 'Expand panel' : 'Collapse panel';
-      this.folder.title = `${says} (\\)`;
-      this.folder.setAttribute('aria-label', says);
-      this.folder.replaceChildren(line(doc, '0 0 20 20', 18, s.rail ? UNFOLD : FOLD, 1.8));
+      foldAs(this.folder, s.rail);
     }
     // Things move for other bundles, or another order of them, alone: not when they are first drawn, and not when the
     // panel folds.
-    const some = s.known && s.bundles.some((b) => b.total || b.kind !== 'home');
-    const order = some ? s.bundles.map((b) => `${b.pinned ? '*' : ' '}${b.key}`).join('\n') : this.order === null ? null : '';
+    const grey = s.grey ?? null;
+    const bundles = grey ? s.bundles.filter((b) => b.kind === 'home') : s.bundles;
+    const some = s.known && !grey && bundles.some((b) => b.total || b.kind !== 'home');
+    const order = some ? bundles.map((b) => `${b.pinned ? '*' : ' '}${b.key}`).join('\n') : this.order === null ? null : '';
     const was = !turned && this.order !== null && order !== this.order ? this.moves.stand() : null;
     this.order = order;
     if (!this.moves.leaving.length) this.gone.clear();
@@ -380,14 +437,10 @@ export class Panel {
     const listed = new Set<ViewKey>();
     let lines = 0;
     let prev: BundleInfo | undefined;
-    for (const b of s.bundles) {
+    for (const b of bundles) {
       // A thin line between Home, the pinned bundles and the rest.
       if (prev && ((b.kind === 'label' && b.pinned && prev.kind === 'home') || (!b.pinned && b.kind !== 'home' && prev.pinned))) {
-        if (!this.seps[lines]) {
-          this.seps[lines] = el(doc, 'div', 'sep');
-          this.seps[lines]!.setAttribute('role', 'separator');
-        }
-        wanted.push(this.seps[lines++]!);
+        wanted.push((this.seps[lines++] ??= sep(doc)));
       }
       prev = b;
       listed.add(b.key);
@@ -397,7 +450,7 @@ export class Panel {
       const cur = on && s.focused;
       const say = says(b, on, cur, s.rail);
       if (row.said !== say) {
-        draw(row.el, b, on, cur, s.rail);
+        drawBundle(row.el, b, on, cur, s.rail);
         row.said = say;
       }
       wanted.push(row.el);
@@ -408,18 +461,22 @@ export class Panel {
       this.tip.hide(row.el);
       if (!was) continue;
       // It leaves as one with nothing left in it: its name struck through.
-      draw(row.el, { ...row.b, done: true }, false, false, s.rail);
+      drawBundle(row.el, { ...row.b, done: true }, false, false, s.rail);
       row.el.classList.add('leaving');
       this.gone.set(key, row);
       this.moves.leave(row.el, was, s.rail);
     }
-    const left = s.bundles.some((b) => b.kind !== 'home' && !b.done);
+    const said = JSON.stringify([grey, s.rail]);
+    if (!grey) this.grey = null;
+    else if (this.grey?.said !== said) this.grey = { said, rows: greyRows(doc, grey, s.rail) };
+    if (this.grey) wanted.push(...this.grey.rows);
+    const left = !!grey || bundles.some((b) => b.kind !== 'home' && !b.done);
     const say = s.rail || left ? null : s.read ? 'zero' : s.inbox.total ? null : 'unread';
     if (say !== (this.words?.says ?? null)) this.words = say && { el: say === 'zero' ? zero(doc) : unread(doc, () => this.asks.pick(INBOX)), says: say };
     arrange(this.list, [...this.moves.leaving, ...wanted, ...(this.words ? [this.words.el] : [])]);
     if (was) this.moves.run(was, s.rail);
     const { total, unread: fresh } = s.inbox;
-    const sum = fresh ? `${fresh} unread in ${total}` : `${total} in inbox`;
+    const sum = grey ? '' : fresh ? `${fresh} unread in ${total}` : `${total} in inbox`;
     if (this.sum.textContent !== sum) this.sum.textContent = sum;
     this.more.render(s.more);
     this.card.render(s.keys ?? null);

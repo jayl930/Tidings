@@ -30,6 +30,14 @@ export interface Setup {
   seed?: number;
   /** Gmail builds its page this long after the document is there, as the real one does. */
   lateMs?: number;
+  /** The inbox's list comes this long after the page in a tab opened on it (null: never). 300 to 1500 ms when left out. */
+  listMs?: number | null;
+  /** Gmail's top bar is there with the page, as it is on the real one. With the first view when left out. */
+  bar?: boolean;
+  /** What the tab's title says once the first list is there: on the real page it has the address in it. */
+  title?: string;
+  /** What Gmail says in its empty search box this long after its page came, ms. "Search mail" for good when left out. */
+  hint?: [text: string, ms: number];
   /** The address the page is signed in with, as its account button says. The page never says when left out. */
   account?: string;
   /** Labels no conversation has, and those among all of them that Gmail's label menu only shows when they are searched for. */
@@ -92,6 +100,10 @@ window.setTimeout(() => {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
   }
+  gmail.firstList = setup.listMs;
+  if (setup.bar && gmail.account !== null) gmail.signIn(gmail.account);
   gmail.start();
+  if (setup.title && setup.listMs !== null) clock.after(setup.listMs ?? 1500, () => gmail.retitle(setup.title!));
+  if (setup.hint) clock.after(setup.hint[1], () => gmail.hint(setup.hint![0]));
   window.gmail = gmail;
 }, setup.lateMs ?? 0);

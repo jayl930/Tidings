@@ -52,8 +52,8 @@ for (const [what, how] of STARTS) {
   await scene(what, async () => {
     const one = async (mode) => {
       await open(mode, how);
-      // (The structure in use draws them in the colours of the theme it saw last.)
-      if (how.css && mode === '0') {
+      // (They are drawn in the colours of the theme that was seen last, and ours also in the layout that was seen last: one list, or a narrow one beside a pane.)
+      if (how.css || how.split) {
         await isIn();
         await calm();
         await open(mode, how);
