@@ -77,7 +77,6 @@ export class Runner {
     if (ev.type === 'news') return this.core.news(ev.list, ev.rows);
     if (ev.type === 'rows') {
       if (!ev.asked) return this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete);
-      this.busy = false;
       const at = this.looking;
       this.looking = null;
       if (at !== null) this.sawOne(at, ev.rows.length > 0);
@@ -88,6 +87,8 @@ export class Runner {
         this.looked.clear();
         this.missed.clear();
       }
+      // Gmail counts as busy up to here: nothing more is asked of it before what the read proves was worked out in full.
+      this.busy = false;
       return this.core.update(() => {
         // A fresh read was what the commands Gmail could not be told were waiting for.
         cs.recheck([...this.looked]);

@@ -520,6 +520,24 @@ describe('reading', () => {
     expect(inboxOf(w)).toEqual(['t4', 't5']);
   });
 
+  it('a change Gmail could not be told of goes again the moment the inbox was read for it: before the next email is asked for, not after it', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const w = started(five(), { seed });
+      w.core.open('t1');
+      w.sched.drain();
+      w.gmail.habits.refused = 1;
+      const c = w.core.act(ARCHIVE)!;
+      until(w, () => c.state === 'checking');
+      w.gmail.habits.refused = 0;
+      // The inbox is being read. What that proves is worked out in full before anything more is asked of Gmail.
+      const from = w.calls.length;
+      w.sched.drain();
+      expect(w.calls.slice(from).map((x) => x.type), `seed ${seed}`).toEqual(['act', 'open']);
+      expect(c).toMatchObject({ state: 'done', tries: 2 });
+      expect(w.runner.showing()).toBe('t2');
+    }
+  });
+
   it('no list is loaded under the email being read', () => {
     const w = started(five(), {
       habits: { noNotice: 1 },
