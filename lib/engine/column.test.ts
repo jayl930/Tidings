@@ -347,18 +347,18 @@ describe('the middle of the page, for what is laid over it', () => {
   const HOST = '#' + HOST_ID;
   const BAND = `${HOST} > .tidings-band`;
 
-  it('is our list, from the top of its first row', () => {
+  it('is our list, from the top of the toolbar over it', () => {
     const doc = laid({ [HOST]: [320, 64, 900, 800], [BAND]: [320, 124, 900, 38], 'div.bkK': [1220, 64, 0, 800] });
     setStage(doc, 'list');
-    expect(middleOf(doc)).toEqual({ left: 320, top: 162, width: 900 });
+    expect(middleOf(doc)).toEqual({ left: 320, top: 64, width: 900 });
   });
 
   it('is our list with the empty pane beside it, or with the email beside it', () => {
     const doc = laid({ [HOST]: [320, 64, 400, 800], [BAND]: [320, 124, 400, 38], ['#' + PANE_ID]: [723, 64, 600, 800], 'div.bkK': [723, 64, 597, 800] });
     setStage(doc, 'list-split');
-    expect(middleOf(doc)).toEqual({ left: 320, top: 162, width: 1003 });
+    expect(middleOf(doc)).toEqual({ left: 320, top: 64, width: 1003 });
     setStage(doc, 'read-split');
-    expect(middleOf(doc)).toEqual({ left: 320, top: 162, width: 1000 });
+    expect(middleOf(doc)).toEqual({ left: 320, top: 64, width: 1000 });
   });
 
   it("is what Gmail shows while none of our list is on show: the email, or a place of Gmail's own", () => {

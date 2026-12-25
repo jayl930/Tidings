@@ -22,6 +22,14 @@
  *   that closed the picker is not for the list, and the l that opened it
  *   goes up where it went down.
  *
+ * The browser's focus is in the box for as long as it is open. Gmail moves it
+ * by itself now and then (to a row, as it draws its list anew): a frame later
+ * it is back in the box. And however the picker goes, the focus is where it was
+ * before it came, wherever Gmail has put it meanwhile: an email in Gmail's
+ * reader is scrolled by the keys only while the focus is in it. Nobody else
+ * can have moved it: a press with the mouse anywhere else closes the picker
+ * before the browser moves the focus for it.
+ *
  * To be made before the keys of our list are installed (screen/keys.ts):
  * both listen at the window, and the first to listen is the first to hear.
  *
@@ -37,7 +45,7 @@
  */
 import type { Core } from '../core/core';
 import { targetsOf } from '../core/view';
-import { isOurs } from '../engine/press';
+import { isOurs, keepFocus } from '../engine/press';
 import { PICKER_W, PickerBox } from '../widgets/picker';
 import { Picking, type LabelSource } from './picking';
 
@@ -52,9 +60,9 @@ export interface Area {
 export interface PickerScreen {
   /**
    * What it stands over: from the left of our list to the right of what
-   * stands beside it, from the top of the first row. Where an email has the
-   * screen to itself, Gmail's main part, from under its toolbar. Null: not
-   * known.
+   * stands beside it, from the top of the toolbar over the list. Where an
+   * email has the screen to itself, Gmail's main part, from under its toolbar.
+   * Null: not known.
    */
   area(): Area | null;
   /** Gmail is in a dark theme. */
@@ -71,6 +79,8 @@ interface Up {
   picking: Picking;
   box: PickerBox;
   host: HTMLElement;
+  /** The browser's focus goes back where it was. */
+  back: () => void;
   left: number;
   top: number;
   stops: (() => void)[];
@@ -126,6 +136,7 @@ export class Picker {
     if (!ids.length) return false;
     const picking = new Picking(core, this.gmail, ids, () => (screen.beside() ? 'next' : 'list'));
     doc.getElementById(PICKER_ID)?.remove();
+    const back = keepFocus(doc);
     const host = doc.createElement('div');
     host.id = PICKER_ID;
     // (Whoever else listens for keys sees that they are a dialog's.)
@@ -146,17 +157,30 @@ export class Picker {
       this.place();
       this.draw();
     };
+    // The focus went somewhere else by itself. (Lent to Gmail for a step of the engine's, it is back long before the frame.)
+    let frame = 0;
+    const win = doc.defaultView;
+    const strayed = () => {
+      if (frame || !win) return;
+      frame = win.requestAnimationFrame(() => {
+        frame = 0;
+        if (this.up?.box === box && !box.hasFocus) box.takeFocus();
+      });
+    };
+    doc.addEventListener('focusin', strayed, true);
     doc.addEventListener('pointerdown', press, true);
     doc.defaultView?.addEventListener('resize', resize);
     this.up = {
       picking,
       box,
       host,
+      back,
       left: 0,
       top: 0,
       stops: [
         core.watch(() => (picking.over ? this.close() : this.draw())),
         () => doc.removeEventListener('pointerdown', press, true),
+        () => doc.removeEventListener('focusin', strayed, true),
         () => doc.defaultView?.removeEventListener('resize', resize),
       ],
     };
@@ -189,13 +213,14 @@ export class Picker {
     for (const s of o.stops) s();
     o.box.stop();
     o.host.remove();
+    o.back();
     this.gmail.quiet(false);
     return o.picking;
   }
 
   // ---- what it shows ----
 
-  /** Over the list, near its top, in the middle of its width. */
+  /** Over the list, near its top, in the middle of its width: where the picker of the structure in use stands. */
   private place(): void {
     const area = this.screen.area();
     const width = area?.width ?? this.doc.defaultView?.innerWidth ?? 0;

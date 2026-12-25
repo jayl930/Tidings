@@ -293,8 +293,9 @@ export function splitOf(view: HTMLElement): { list: number; pane: number } | nul
 
 /**
  * The middle of the page, for what is laid over it (the label picker): our
- * list with what stands beside it, from the top of its first row; with no
- * list of ours on show, what Gmail has there, from under its toolbar.
+ * list with what stands beside it, from the top of our toolbar over it, which
+ * is where Gmail's own part begins too; with no list of ours on show, what
+ * Gmail has there, from under its toolbar.
  * `left`, `top` and `width` in the window, px. None where nothing of that
  * has a box.
  */
@@ -311,5 +312,5 @@ export function middleOf(doc: Document): { left: number; top: number; width: num
   }
   const list = box(places?.host);
   const last = stage === 'read-split' ? box(gmailColumn(doc)) : stage === 'list-split' ? box(places?.pane) : list;
-  return list && { left: list.left, top: box(places?.band)?.bottom ?? list.top, width: (last ?? list).right - list.left };
+  return list && { left: list.left, top: list.top, width: (last ?? list).right - list.left };
 }
