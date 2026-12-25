@@ -137,6 +137,19 @@ export class Away {
     this.send(way);
   }
 
+  /**
+   * Gmail went somewhere by itself from what the user had up, and that is
+   * no place of theirs: it is brought back to the inbox's list as from
+   * anywhere behind ours. Nobody waits for what it has on show there.
+   */
+  fetch(): void {
+    if (this.way) return;
+    this.calm();
+    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, makes: null, whose: this, stay: null, told: null, stop: () => {} });
+    this.limit(way, BACK_MS);
+    this.send(way);
+  }
+
   /** Gmail stays there while `holds` does, and comes back then, or as soon as it has gone on from there by itself. */
   backAfter(trip: Trip, holds: () => boolean): void {
     if (this.way === trip) this.way.stay = { while: holds, since: this.loop.env.now() };

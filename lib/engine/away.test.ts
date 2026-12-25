@@ -355,6 +355,25 @@ describe('Gmail sent behind our list', () => {
     expect(taken()).toBe(true);
   });
 
+  it('is brought back also from where it went by itself: our screen stands from that moment, and nobody was anywhere', () => {
+    for (const seed of SEEDS) {
+      const s = scene(seed);
+      s.gmail.visit('all');
+      s.away.fetch();
+      expect(s.engine.atHome(), `seed ${seed}`).toBe(true);
+      expect(s.until(s.isHome, () => expect(s.engine.atHome(), `seed ${seed}`).toBe(true)), `seed ${seed}`).toBeLessThan(1000);
+      s.sched.advance(STRAY_MS + 200);
+      // (Over the step Gmail made: the browser's Back does not lead there.)
+      expect([s.isHome(), s.said, s.steps()], `seed ${seed}`).toEqual([true, [], ['inbox', '>inbox']]);
+      // Asked for while Gmail is behind our list already: that trip is its own way home.
+      const trip = s.up(t(3));
+      s.away.fetch();
+      expect([trip.over, s.away.on]).toEqual([false, true]);
+      s.away.back(trip);
+      s.until(s.isHome);
+    }
+  });
+
   it('the engine is stopped: Gmail is not left behind', () => {
     const s = scene();
     s.up(t(3));
