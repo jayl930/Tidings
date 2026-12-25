@@ -7,7 +7,8 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
-import { changeAt, copyFrame, copyRow, drawNear, GLIDES, holdPlace, isNarrow, isSized, isSplit, narrowFrame, NEAR, partOf, patchRow, placeOf, reveal, ROW_INNER, showButtons, SIZED, sizeRows } from './copy';
+import { changeAt, copyFrame, copyRow, drawNear, GLIDES, holdPlace, isNarrow, isSized, isSplit, narrowFrame, NEAR, partOf, patchRow, placeOf, reveal, ROW_HIGH, ROW_INNER, showButtons, SIZED, sizeRows } from './copy';
+import { FIRST } from './places';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -312,6 +313,33 @@ describe('where a row of our list stands', () => {
     expect(tall.scrolled()).toBe(250);
   });
 
+  it('is brought into sight with the heading over it when it is the first row of a card', () => {
+    const first = (top: number) => {
+      const s = scene(top);
+      s.row.setAttribute(FIRST, 'next');
+      return s;
+    };
+    // Above the part in sight: the heading, 44px of it, comes to the top.
+    const above = first(40);
+    reveal(above.frame, above.row);
+    expect(above.scrolled()).toBe(-104);
+    // Below it, the row comes to the bottom, and the heading is in sight above it.
+    const below = first(450);
+    reveal(below.frame, below.row);
+    expect(below.scrolled()).toBe(90);
+    // In sight, with the heading cut off: the heading comes too when the user went to that row, and not else.
+    const cut = first(120);
+    reveal(cut.frame, cut.row);
+    holdPlace(cut.frame, cut.row, 20);
+    expect(cut.scrolled()).toBe(0);
+    reveal(cut.frame, cut.row, true);
+    expect(cut.scrolled()).toBe(-24);
+    // Any other row has none.
+    const other = scene(120);
+    reveal(other.frame, other.row, true);
+    expect(other.scrolled()).toBe(0);
+  });
+
   it('is kept when the rows above it change their height', () => {
     const s = scene(180);
     const at = placeOf(s.frame, s.row);
@@ -349,6 +377,7 @@ describe('which rows of our list are drawn', () => {
     let scrolled = 0;
     let high = 40;
     let onShow = true;
+    let tops: number[] | null = null;
     /** Whether every row was drawn, and told no height, each time the height of a row was read. */
     const reads: boolean[] = [];
     Object.defineProperty(frame.scroller, 'scrollTop', { get: () => scrolled, set: (v: number) => (scrolled = v) });
@@ -360,7 +389,7 @@ describe('which rows of our list are drawn', () => {
       row.style.setProperty('padding-bottom', '10px');
       row.getBoundingClientRect = () => {
         reads.push(!frame.root.classList.contains(SIZED));
-        const top = 100 + i * high - scrolled;
+        const top = 100 + (tops ? tops[i]! : i * high) - scrolled;
         return (onShow ? { top, bottom: top + high, height: high } : { top: 0, bottom: 0, height: 0 }) as DOMRect;
       };
       frame.body.append(row);
@@ -379,6 +408,8 @@ describe('which rows of our list are drawn', () => {
       scroll: (v: number) => (scrolled = v),
       scrolled: () => scrolled,
       narrow: (on: boolean) => (high = on ? 80 : 40),
+      /** The rows stand so far down the list from now on, and not each right under the one above. */
+      stand: (at: number[]) => (tops = at),
       show: (on: boolean) => (onShow = on),
       counted: () => (isSized(frame) ? frame.root.style.getPropertyValue(ROW_INNER) : 'every row drawn'),
     };
@@ -455,6 +486,30 @@ describe('which rows of our list are drawn', () => {
     expect(s.near()).toBe('7-20');
     // Other rows than before: the ones that were in sight are far above now, and drawn by the browser or not.
     expect(was.filter((r) => r.isConnected && r.hasAttribute(NEAR)).length).toBe(0);
+  });
+
+  it('knows of the headings and gaps between the rows of a list in cards', () => {
+    const s = scene(60);
+    const card = (id: string, rows: number) => ({ id, name: id, rows });
+    s.frame.cards = [card('a', 20), card('b', 3), card('c', 37)];
+    // Each card's first row has the heading above it, and the end of the card before it: worked out by hand.
+    s.stand(s.rows.map((_, i) => i * 40 + (i < 20 ? 44 : i < 23 ? 112 : 180)));
+    sizeRows(s.frame);
+    expect(s.frame.root.style.getPropertyValue(ROW_HIGH)).toBe('40px');
+    // At the top: 44 to 300 has rows 0 to 6.
+    drawNear(s.frame);
+    expect(s.near()).toBe('0-9');
+    // Row 22 is the last of the second card and ends at 1032, row 23 the first of the last one and begins at 1100.
+    s.scroll(1035);
+    drawNear(s.frame);
+    expect(s.near()).toBe('20-31');
+    s.scroll(1010);
+    drawNear(s.frame);
+    expect(s.near()).toBe('19-31');
+    // At the end of the list, 24px under the last row.
+    s.scroll(59 * 40 + 180 + 40 + 24 - 300);
+    drawNear(s.frame);
+    expect(s.near()).toBe('50-59');
   });
 
   it('says nothing while the height of a row is not known, or while our list is not on show', () => {

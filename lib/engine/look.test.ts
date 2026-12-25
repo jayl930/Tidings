@@ -7,6 +7,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
+import { cardsCss } from './cards';
 import { HOST_ID, THEME } from './column';
 import { NEAR, ROW_INNER, SIZED } from './copy';
 import { chipCss, hideChip, installLook, lookCss, removeLook } from './look';
@@ -31,6 +32,10 @@ describe('the look of our rows', () => {
   it('is for the rows in our own list and for nothing else on the page', () => {
     expect(RULES.length).toBeGreaterThan(10);
     for (const r of RULES) for (const s of r.selectors) expect(s.startsWith(L + ' ') || s === L || s.startsWith(DARK), s).toBe(true);
+  });
+
+  it('has the rules for a list in cards with it, after those of a plain one (cards.ts)', () => {
+    expect(lookCss().trimEnd().endsWith(cardsCss().trimEnd())).toBe(true);
   });
 
   it('draws every row and tells it no height, whatever the frame they stand in says, until the height of a row is known', () => {

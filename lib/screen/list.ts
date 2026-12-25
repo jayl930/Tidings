@@ -19,12 +19,15 @@
  *   rows are where they belong as soon as they are drawn, and a row that
  *   left is not in our list any more. Anything else that changes our list
  *   just shows, and ends a motion that is under way.
+ * - In Home the rows stand in cards, as the core cuts them. The cards are
+ *   drawn behind the rows (lib/engine/cards.ts) and move with them.
  */
 import type { Core } from '../core/core';
 import { labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
+import { CardLayer } from '../engine/cards';
 import { hideChip } from '../engine/look';
-import { spotsOf } from '../engine/places';
+import { sameCards, spotsOf, type Cards } from '../engine/places';
 import { maySlide, Slides, type Moving } from '../engine/slides';
 import { leftOrBack, Motion, type Clock } from './motion';
 
@@ -55,14 +58,16 @@ export class List {
   /** The row the mouse is on. */
   private under: ThreadId | null = null;
   private unhook: (() => void) | null = null;
-  /** The rows our list was last drawn with, of which bundle, and in which shape. */
+  /** The rows our list was last drawn with, in which cards, of which bundle, and in which shape. */
   private ids: ThreadId[] = [];
+  private cut: Cards = null;
   private key: ViewKey | null = null;
   private narrow = false;
   /** Rows that left a list while it was on screen: one of them in it again is a row that came back, not new mail. */
   private gone = new Set<ThreadId>();
   private motion: Motion;
   private slides: Slides | null = null;
+  private cards: CardLayer | null = null;
   /** The rows that are leaving: ours no more, on the page for as long as they show. */
   private leaving = new Map<ThreadId, HTMLElement>();
 
@@ -84,8 +89,10 @@ export class List {
     if (body === this.body) return;
     this.unhook?.();
     this.still();
+    this.cards?.stop();
     this.ids = [];
     this.slides = new Slides(frame);
+    this.cards = new CardLayer(frame);
     this.frame = frame;
     this.body = body;
     const rowAt = (e: Event): ThreadId | null => (e.target as Element | null)?.closest?.(`[${ROW}]`)?.getAttribute(ROW) ?? null;
@@ -145,6 +152,7 @@ export class List {
       if (m) all.push({ el, acts: m.acts, top: m.top });
       else this.leaving.delete(id);
     }
+    if (this.cards) all.push(...this.cards.moving(this.motion.rows, this.motion.leaving));
     this.slides?.show(all);
   }
 
@@ -152,7 +160,14 @@ export class List {
   private still(): void {
     this.motion.stop();
     this.leaving.clear();
+    this.cards?.still();
     this.slides?.stop();
+  }
+
+  /** The cards the rows that are drawn stand in, as the core cuts them. */
+  private cutOf(drawn: ReadonlySet<ThreadId>): Cards {
+    const cards = this.core.groups()?.map(({ id, name, ids }) => ({ id, name, rows: ids.filter((x) => drawn.has(x)).length }));
+    return cards?.filter((c) => c.rows) ?? null;
   }
 
   /** The rows on the page are those of the bundle on screen, in its order, each saying what the core says. */
@@ -163,17 +178,20 @@ export class List {
     const v = this.core.view;
     const ids = this.core.rows().filter((id) => this.source.row(id) && this.core.facts(id));
     const wanted = new Set(ids);
+    const cut = this.cutOf(wanted);
     // What this change is: rows leaving the list on screen or coming back to it, which moves, or anything else.
-    const same = ids.length === this.ids.length && ids.every((id, i) => id === this.ids[i]);
+    const inPlace = sameCards(this.ids, this.cut, ids, cut);
+    const same = inPlace && ids.length === this.ids.length && ids.every((id, i) => id === this.ids[i]);
     const there = this.key === v.key && this.narrow === isNarrow(frame);
-    const moves = !same && there && maySlide(body.ownerDocument) ? leftOrBack(this.ids, ids, this.gone) : null;
+    const moves = !same && inPlace && there && maySlide(body.ownerDocument) ? leftOrBack(this.ids, ids, this.gone) : null;
     const was = moves && standing(frame);
     if (moves && was) this.slides?.rest();
     else if (!same || !there) this.still();
     if (this.key === v.key) for (const id of this.ids) if (!wanted.has(id)) this.gone.add(id);
     for (const id of ids) this.gone.delete(id);
-    const before = this.ids;
+    const before = was && spotsOf(this.ids, this.cut, was.high);
     this.ids = ids;
+    this.cut = cut;
     this.key = v.key;
     this.narrow = isNarrow(frame);
     // Rows whose conversations left the bundle go first, so that the rest only moves where it has to.
@@ -225,15 +243,16 @@ export class List {
     }
     // Whatever else stands in the list is not a row of ours.
     for (const el of here.slice(at)) el.remove();
+    this.cards?.draw(cut, !!before);
     // How high a row is, once there is one on show to tell: the rows out of sight are then counted, not drawn.
     if (!isSized(frame)) sizeRows(frame);
     // (A list that got shorter may not be scrolled as far any more: read before the cursor's row is seen to.)
-    if (moves && was) this.motion.change({ before: spotsOf(before, null, was.high), after: spotsOf(ids, null, was.high), high: was.high, sight: was.sight, was: was.scroll, scroll: frame.scroller.scrollTop });
+    if (was && before) this.motion.change({ before, after: spotsOf(ids, cut, was.high), high: was.high, sight: was.sight, was: was.scroll, scroll: frame.scroller.scrollTop });
     // The cursor's row is brought into sight when the cursor moved.
     if (v.cursor !== this.cursor) {
       this.cursor = v.cursor;
       const row = v.cursor === null ? undefined : this.entries.get(v.cursor)?.el;
-      if (row) reveal(frame, row);
+      if (row) reveal(frame, row, true);
     }
     // (Also when nothing left or came back: a row in motion may have been drawn anew.)
     this.slide();
@@ -246,6 +265,8 @@ export class List {
     this.unhook?.();
     this.unhook = null;
     this.still();
+    this.cards?.stop();
+    this.cards = null;
     this.slides = null;
     for (const e of this.entries.values()) e.el.remove();
     this.entries.clear();

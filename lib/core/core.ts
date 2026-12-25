@@ -49,6 +49,16 @@ export class Core {
     return this.mail.list(key);
   }
 
+  /**
+   * The rows of the screen as cards, in the order they stand: `rows(key)` is
+   * these one after the other. Null: one plain list. (Only Home has cards.)
+   */
+  groups(key: ViewKey = this.view.key): { id: string; name: string; ids: ThreadId[] }[] | null {
+    // (A stub: Home is being built in the core on a branch of its own.)
+    void key;
+    return null;
+  }
+
   facts(id: ThreadId): Facts | undefined {
     return this.mail.shown(id);
   }

@@ -12,7 +12,7 @@
  */
 import type { Facts, Op } from '../core/types';
 import { buttonAt, starOf, type ButtonAct } from './dom';
-import { rowTops, type Cards } from './places';
+import { FIRST, HEAD, rowTops, type Cards } from './places';
 
 /** What our screen marks on a row, apart from what the conversation is. */
 export interface Marks {
@@ -231,13 +231,19 @@ export function placeOf(frame: Frame, row: HTMLElement): number {
  * scrollIntoView: that scrolls whatever can be scrolled around the row,
  * Gmail's page included, seen live 2026-12-24.) The rows that stand in
  * sight then are drawn at once.
+ *
+ * The first row of a card comes with the heading above it: when the user
+ * goes to it (`heading`), and when it has to be brought into sight anyway.
+ * (A row that is in sight and only has to stay where it stands does not
+ * move for its heading.)
  */
-export function reveal(frame: Frame, row: HTMLElement): void {
+export function reveal(frame: Frame, row: HTMLElement, heading = false): void {
   const box = frame.scroller.getBoundingClientRect();
   const now = row.getBoundingClientRect();
   const glide = glideOf(row);
   const at = { top: now.top - glide, bottom: now.bottom - glide };
   const bottom = box.top + frame.scroller.clientHeight;
+  if (row.hasAttribute(FIRST) && (heading || at.top < box.top || at.bottom > bottom)) at.top -= HEAD;
   if (at.top < box.top) frame.scroller.scrollTop -= box.top - at.top;
   else if (at.bottom > bottom) frame.scroller.scrollTop += Math.min(at.bottom - bottom, at.top - box.top);
   drawNear(frame);
