@@ -316,6 +316,29 @@ describe('the further pages of a big label', () => {
     v.dispose();
   });
 
+  it('are not asked for again and again while the user is in Gmail\'s search box, where each search is refused at once: that went on for ever, and the page stood still', () => {
+    const w = up(many(130), { page: 50 });
+    key(w, 'v');
+    w.sched.advance(4000);
+    const { core } = w.app;
+    const goes = core.allGoes.bind(core);
+    let asked = 0;
+    core.allGoes = (...a) => {
+      if (++asked > 20) throw new Error('asked for ever');
+      goes(...a);
+    };
+    const box = doc(w).querySelector<HTMLInputElement>('input[name="q"]')!;
+    box.focus();
+    core.point(t(85));
+    w.sched.advance(1000);
+    expect([asked, ours(w).length]).toEqual([1, 50]);
+    // Out of the box again: the page comes in with the next of the later tries.
+    box.blur();
+    w.sched.advance(12_000);
+    expect(ours(w)).toHaveLength(100);
+    w.dispose();
+  });
+
   it('and at the end of the list j stays with its last email', () => {
     const w = up(many(8), { page: 50 });
     key(w, 'v');
