@@ -475,7 +475,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       expect(c?.state).toBe('running');
       expect(c?.undoes).toBe(core.commands.get(call.of)?.id);
     } else if (call.type === 'read') {
-      if (reading && call.list === BY_ID + core.view.open) return; // (That very email, looked at right where it is up.)
+      // (That very email, looked at right where it is up: whether the user opened it in our list or went to its address. Gmail stays where it is.)
+      if (reading && call.list === BY_ID + up) return;
       expect(reading, 'no list is loaded under the open email').toBe(false);
       if (call.list === INBOX) {
         const refused = core.commands.open().some((c) => c.state === 'checking' && !c.told);
