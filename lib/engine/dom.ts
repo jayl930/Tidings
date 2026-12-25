@@ -186,6 +186,17 @@ export const tickBox = (tr: HTMLElement): HTMLElement | null => tr.querySelector
  */
 export const starOf = (tr: HTMLElement): HTMLElement | null => tr.querySelector<HTMLElement>('td.apU span.T-KT');
 
+/**
+ * The stars in Gmail's reader, one in the head of each message that is
+ * drawn there, first to last. Not looked up in detail yet: a star of the
+ * same make as a row's is expected (2026-12-25). Whatever it turns out to
+ * be is put right here, and in `isOn`.
+ */
+export const headStars = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('span.T-KT')];
+
+/** There is a star, of whatever kind. (One that carries no mark at all, neither of "not starred" nor of a kind, is taken for none.) */
+export const isOn = (star: Element): boolean => !star.classList.contains('aXw') && [...star.classList].some((c) => c !== 'T-KT');
+
 /** Everything a row says in words: its text, and what its star is called (which follows the star itself late). */
 export const wordsOf = (tr: HTMLElement): string => `${tr.textContent ?? ''}\n${starOf(tr)?.getAttribute('aria-label') ?? ''}`;
 

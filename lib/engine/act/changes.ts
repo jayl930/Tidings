@@ -13,7 +13,7 @@ import { labelReader, labelRows } from './label';
 import { byToolbar } from './reader';
 import { byRow } from './row';
 import { byTicks } from './several';
-import { putOn, takeOff } from './star';
+import { inReader, putOn, takeOff } from './star';
 import type { Change } from './way';
 
 /** A kind of change as Gmail has it: read and unread are two, each with a button of its own, and so are a star put on and one taken off. */
@@ -31,9 +31,9 @@ const CHANGES: Partial<Record<Kind, Change>> = {
   // (An email that is up has no "Mark as read": Gmail marks it by itself.)
   read: { row: byRow('read'), several: byTicks('read'), reader: null, parts: false, leaves: false },
   unread: { row: byRow('unread'), several: byTicks('unread'), reader: byToolbar('unread'), parts: true, leaves: false },
-  // (Gmail gives no notice for a star. How the one in its reader works was not looked up yet: made in the row, once the list is back.)
-  star: { row: putOn, several: putOn, reader: null, parts: false, leaves: false, quiet: true },
-  unstar: { row: takeOff, several: takeOff, reader: null, parts: false, leaves: false, quiet: true },
+  // (Gmail gives no notice for a star.)
+  star: { row: putOn, several: putOn, reader: inReader, parts: false, leaves: false, quiet: true },
+  unstar: { row: takeOff, several: takeOff, reader: inReader, parts: false, leaves: false, quiet: true },
   // (By Gmail's label menu. A row has no button for it: one conversation is ticked like several.)
   label: { row: labelRows, several: labelRows, reader: labelReader, parts: false, leaves: false },
 };

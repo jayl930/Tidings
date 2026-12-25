@@ -48,6 +48,8 @@ export class Runner {
   private missed = new Set<ThreadId>();
   /** Commands Gmail's own Undo was refused for: they go by id. */
   private byId = new Set<number>();
+  /** Commands Gmail's reader was tried for and could not do: they wait for the row in the list. */
+  private inRow = new Set<number>();
   /** Commands Gmail was told and is taking its time over: nothing waits for its word on these any more. */
   private slow = new Set<number>();
   private pumping = false;
@@ -145,6 +147,11 @@ export class Runner {
           this.byId.add(c.id);
           return this.core.update(() => cs.unstart(c));
         }
+        if (ev.row && !this.inRow.has(c.id)) {
+          // Nothing is wrong with the mail: it is not read again for this, and the row in the list is tried next.
+          this.inRow.add(c.id);
+          return this.core.update(() => cs.unstart(c));
+        }
         return this.core.update(() => {
           if (!cs.refused(c)) this.verify = true;
         });
@@ -214,7 +221,8 @@ export class Runner {
 
   /** All of `ids` are at hand for this change in what Gmail shows. (What only puts right what was done behind our list never stands between a key and its email: `opening`.) */
   private near(c: Command, ids: ThreadId[], opening: boolean): boolean {
-    return !(c.mends && opening) && this.port.near(ids, c.op);
+    if ((c.mends && opening) || (this.shows !== null && this.inRow.has(c.id))) return false;
+    return this.port.near(ids, c.op);
   }
 
   /** Those of `ids`, not at hand, that Gmail can be told about now in one go, though it has to leave what it shows for them. None: the command has to wait. (The order is told at the top of this file.) */

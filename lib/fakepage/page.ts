@@ -102,6 +102,12 @@
  *   them on, s puts a star on the row Gmail's cursor is on (or on the
  *   ticked rows), and takes one of any kind off. The cursor, which shows
  *   only then, comes to a row a moment after its box was clicked.
+ * - With an email up in the reader, s is about that one: the star in the
+ *   head of the message changes at once, the conversation's row, out of
+ *   sight, 0.18s later. No notice there either. Of several messages
+ *   (`messages`, which a scene sets) it is about the last one here
+ *   (`current`), and a click on a star in a head does what it does on a
+ *   row: neither was looked up yet.
  *
  * And of labels (labelMenu.ts has the menu): the button stands in the
  * list's toolbar while a row is ticked, beside Move to, and in the reader's.
@@ -258,6 +264,7 @@ const MORE = group([['', 'nf', 'More']]);
 /** The kinds of star a user can set Gmail to use, in the order a click goes through them. Null: the plain yellow one. */
 const STARS = [null, 'blue-star', 'red-bang', 'green-check'] as const;
 /** What Gmail calls the star of a conversation. */
+const starClass = (on: boolean, f: Facts): string => (on ? (f.star ? 'T-KT xg' : 'T-KT T-KT-Jp') : 'aXw T-KT');
 const starName = (f: Facts): string => (f.starred ? (f.star ? `Starred with "${f.star}"` : 'Starred') : 'Not starred');
 
 const sig = (f: Facts): string => JSON.stringify([f.unread, f.starred, f.star ?? null, f.important, f.attachment, f.labels, f.labelColors, f.senders, f.subject]);
@@ -317,6 +324,12 @@ export class FakePage implements Truth {
   private starTaken: boolean | null = null;
   /** What the star of a conversation is still called, a moment after it changed. */
   private starCalled = new Map<ThreadId, string>();
+  /** Conversations of several messages: which of them have a star. All others are one message. */
+  readonly messages = new Map<ThreadId, boolean[]>();
+  /** Which message of several Gmail's keys are about in the reader. */
+  current = -1;
+  /** The stars in the reader are of a make nobody has looked up. */
+  strangeHeads = false;
   /** The numbers of the events of the key that is being pressed. */
   private strokes = '';
 
@@ -429,6 +442,13 @@ export class FakePage implements Truth {
     this.bar = doc.querySelector<HTMLElement>('div.aeH')!;
     this.toast = doc.querySelector<HTMLElement>('div.b8.UC')!;
     for (const type of ['keydown', 'keypress', 'keyup'] as const) doc.addEventListener(type, (e) => this.typed(e));
+    doc.addEventListener('click', (e) => {
+      const star = (e.target as Element | null)?.closest?.('.adn [data-star]');
+      if (!star) return;
+      const all = this.heads();
+      if (all.includes(star)) this.headStar(all.indexOf(star), true);
+      else this.outOfSight.push('a star in the reader');
+    });
     const menus = this.menuPage();
     this.listMenu = new LabelMenu(menus, () => this.tickedRows());
     this.readerMenu = new LabelMenu(menus, () => {
@@ -500,8 +520,8 @@ export class FakePage implements Truth {
 
   // ---- the world outside (as the model of Gmail has it) ----
 
-  near(ids: readonly ThreadId[]): boolean {
-    if (this.opened !== null) return ids.every((id) => id === this.opened);
+  near(ids: readonly ThreadId[], op?: Op): boolean {
+    if (this.opened !== null) return ids.every((id) => id === this.opened) && !(op?.type === 'read' && op.on);
     const v = this.list();
     return !!v && ids.every((id) => v.trs.has(id));
   }
@@ -640,6 +660,11 @@ export class FakePage implements Truth {
   /** Gmail's own row of a conversation in the list on show. */
   rowEl(id: ThreadId): HTMLElement | undefined {
     return this.list()?.trs.get(id);
+  }
+
+  /** Its row in the first page of the inbox, also while that is kept out of sight. */
+  homeRow(id: ThreadId): HTMLElement | undefined {
+    return this.home?.trs.get(id);
   }
 
   /** The conversations whose rows are ticked, in whichever list of Gmail's is in the page. */
@@ -867,7 +892,7 @@ export class FakePage implements Truth {
    */
   private emailHtml(f: Facts): string {
     const chips = this.headChips(f);
-    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7"><div class="adn" data-message-id="m"><div class="a3s">Text</div></div></div></div></div></div></div>`;
+    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7">${this.starsOf(f).map((on) => `<div class="adn" data-message-id="m"><span data-star class="${this.headClass(on, f)}" role="button"></span><div class="a3s">Text</div></div>`).join('')}</div></div></div></div></div>`;
   }
 
   private headChips(f: Facts): string {
@@ -1224,7 +1249,7 @@ export class FakePage implements Truth {
   private paint(tr: HTMLElement, f: Facts): void {
     tr.className = `zA ${f.unread ? 'zE' : 'yO'}`;
     tr.setAttribute('role', 'row');
-    const star = `<span class="${f.starred ? (f.star ? 'T-KT xg' : 'T-KT T-KT-Jp') : 'aXw T-KT'}" aria-label="${esc(this.starCalled.get(f.id) ?? starName(f))}" role="button"></span>`;
+    const star = `<span class="${starClass(f.starred, f)}" aria-label="${esc(this.starCalled.get(f.id) ?? starName(f))}" role="button"></span>`;
     const chips = f.labels
       .map((l) => {
         const c = f.labelColors[l] ?? '#ddd';
@@ -1396,6 +1421,55 @@ export class FakePage implements Truth {
     return (this.starTaken ??= !this.chance(dropped));
   }
 
+  /** Which messages of a conversation have a star, first to last. (It has one as long as any of them has. Put on in its row, it goes to the last.) */
+  private starsOf(f: Facts): boolean[] {
+    const all = this.messages.get(f.id) ?? [f.starred];
+    return all.some(Boolean) === f.starred ? all : all.map((_, i) => f.starred && i === all.length - 1);
+  }
+
+  /** The stars in the heads of the email in the reader that is on show. */
+  private heads(): Element[] {
+    return this.shown === 'reader' ? [...this.reader!.querySelectorAll('.adn [data-star]')] : [];
+  }
+  private headClass(on: boolean, f: Facts): string {
+    return this.strangeHeads ? (on ? 'strange lit' : 'strange') : starClass(on, f);
+  }
+
+  /**
+   * The star of one message in the reader changes, by Gmail's key or by a
+   * `click`. What it was goes by what is on show there: the head of an
+   * email that is up does not follow what is changed elsewhere.
+   */
+  private headStar(at: number, click: boolean): void {
+    const id = this.visited ?? this.opened;
+    const f = id === null ? undefined : this.box.get(id);
+    if (!f || !this.takesStars()) return;
+    const all = this.heads();
+    const one = all.at(at)!;
+    const lit = (star: Element): boolean => star.className !== this.headClass(false, f);
+    const was = lit(one);
+    const next = click && was && this.kinds > 1;
+    const on = all.map((star) => (star === one ? next || !was : lit(star)));
+    const op: Op = { type: 'star', on: on.some(Boolean) };
+    this.called(f);
+    this.box.set(f.id, next ? { ...f, starred: true, star: STARS[(STARS.indexOf((f.star ?? null) as null) + 1) % this.kinds]! } : applyOp(op, f));
+    if (on.length > 1) this.messages.set(f.id, on);
+    if (f.starred !== op.on) this.did.push({ cmd: this.cmd, op, ids: [f.id] });
+    this.signs.add(this.cmd);
+    one.className = this.headClass(next || !was, this.box.get(f.id)!);
+    this.touch(this.reader!);
+    // The row in the list that is kept: also when that is on show again by then.
+    this.acted.add(f.id);
+    this.actedHome.add(f.id);
+    this.sched.after(this.between(150, 210), () => {
+      const now = this.box.get(f.id);
+      const star = this.home?.trs.get(f.id)?.querySelector('.T-KT');
+      if (!now || !star) return;
+      star.className = starClass(now.starred, now);
+      this.touch(this.home!.el);
+    });
+  }
+
   /** The star a row shows is clicked. */
   private starClicked(id: ThreadId): void {
     const f = this.box.get(id);
@@ -1418,6 +1492,7 @@ export class FakePage implements Truth {
     if (e.type !== 'keyup' || this.strokes !== '83 115 83' || !this.keys) return;
     if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
     const v = this.list();
+    if (!v && this.heads().length) return this.headStar(this.current, false);
     if (!v) return void this.outOfSight.push('the key s');
     const ids = v.ticked.size ? v.order.filter((id) => v.ticked.has(id)) : v.order.filter((id) => id === v.cursor);
     if (ids.length) this.stars(ids.some((id) => !!v.trs.get(id)!.querySelector('.T-KT.aXw')), ids);
@@ -1444,7 +1519,7 @@ export class FakePage implements Truth {
     this.starCalled.set(f.id, was);
     this.sched.after(this.between(300, 2100), () => {
       if (!this.starCalled.delete(f.id)) return;
-      const v = this.list();
+      const v = this.list() ?? this.home;
       const star = v?.trs.get(f.id)?.querySelector('.T-KT');
       const now = this.box.get(f.id);
       if (!v || !star || !now) return;

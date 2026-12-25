@@ -217,7 +217,7 @@ export class GmailPort implements Port {
     this.ticks = new Ticks(env, this.inbox, this.answers);
     this.menu = new LabelMenu(env, this.settle);
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
-    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, menu: this.menu };
+    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, menu: this.menu, inRow: new Set() };
     this.scans = new Scans(loop, this.inbox, this.ticks);
   }
 

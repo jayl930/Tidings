@@ -73,6 +73,8 @@ export interface Pages {
 
 /** What it is told of the changes Gmail was asked for (act/). */
 export interface Asked {
+  /** The row of a conversation as it was last read, also while its list is out of sight. */
+  row(id: ThreadId): Row | undefined;
   /** Gmail was told to take these rows of the list on show out of the inbox. */
   takenOut(rows: readonly Row[]): void;
   /** Gmail was told to take this conversation out of the inbox, with its list out of sight. */

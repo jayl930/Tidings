@@ -637,6 +637,23 @@ describe('reading', () => {
       expect(quick).toBeGreaterThan(0);
     });
 
+    it("a star Gmail's reader does not take waits for its row in the list: nothing is read for it, and nothing asked of Gmail while the email is read on", () => {
+      for (let seed = 1; seed <= 20; seed++) {
+        const w = reads(seed);
+        w.gmail.habits.refused = 1;
+        const c = w.core.act(STAR)!;
+        until(w, () => c.state === 'queued' && w.calls.length > w.from);
+        w.gmail.habits.refused = 0;
+        w.sched.advance(10_000);
+        expect(asked(w, w.from), `seed ${seed}`).toEqual(['star']);
+        w.core.move(1);
+        until(w, () => w.runner.showing() === 't2');
+        expect(asked(w, w.from), `seed ${seed}`).toEqual(['star', 'star', 'open']);
+        w.sched.drain();
+        expect(c, `seed ${seed}`).toMatchObject({ state: 'done', tries: 1 });
+      }
+    });
+
     it('a change the reader has no way for waits for the row in the list, and is not refused there', () => {
       for (let seed = 1; seed <= 10; seed++) {
         // Gmail left the email unread: to mark it as read there is a button on its row only.

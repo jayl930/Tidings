@@ -140,6 +140,8 @@ export class FakeGmail implements Port, Truth {
   private retry = 0;
   /** The wait is over: the core is told as soon as Gmail's list is on show and no request is with Gmail. */
   private redo = false;
+  /** Changes that could not be made in the reader: the row in the list is next (the engine's habit). */
+  private inRow = new Set<number>();
   /** A read is with Gmail: this ends it before it is done. */
   private cutShort: (() => void) | null = null;
 
@@ -168,13 +170,14 @@ export class FakeGmail implements Port, Truth {
 
   act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number): void {
     this.begin();
-    const byRow = this.near(ids, op) || this.kept(ids).length === ids.length;
+    const near = () => this.near(ids, op) && !(this.opened !== null && this.inRow.has(cmd));
+    const byRow = near() || this.kept(ids).length === ids.length;
     if (!byRow && ids.length > 1) throw new Error('several conversations were to be found by their ids at once');
-    const way = this.near(ids, op) ? 0 : byRow ? this.between(100, 400) : this.between(500, 1300);
+    const way = near() ? 0 : byRow ? this.between(100, 400) : this.between(500, 1300);
     this.sched.after(Math.max(0, this.heard - this.sched.now) + this.between(60, 250) + way, () => {
       this.free();
       if (!byRow && !inReader(op)) return this.emit({ type: 'refused', cmd });
-      if (!this.near(ids, op)) {
+      if (!near()) {
         // An email nobody is reading any more is left for it. (Also the very email it is about, where only its row has a way.)
         if (this.opened !== null) this.leave(false);
         if (this.kept(ids).length !== ids.length) this.peek(ids[0]!, stamp, false);
@@ -204,7 +207,12 @@ export class FakeGmail implements Port, Truth {
   private tell(cmd: number, op: Op, ids: readonly ThreadId[], byId: boolean): void {
     // Deleted for good it is not found any more. A row whose conversation left the inbox somewhere else does not always take a press.
     const missing = ids.some((id) => !this.box.has(id) || (!byId && op.type !== 'inbox' && !this.box.get(id)!.inbox && this.chance(0.5)));
-    if (missing || this.chance(this.habits.refused)) return this.emit({ type: 'refused', cmd });
+    if (missing || this.chance(this.habits.refused)) {
+      // A star in the reader is a matter of a key and a click that may do nothing: its row in the list has a way of its own.
+      if (missing || byId || op.type !== 'star' || this.opened === null) return this.emit({ type: 'refused', cmd });
+      this.inRow.add(cmd);
+      return this.emit({ type: 'refused', cmd, row: true });
+    }
     if (ids.some((id) => isNoop(op, this.box.get(id)!)) && this.chance(this.habits.noButton)) return this.emit({ type: 'refused', cmd });
     if (this.chance(this.habits.lost)) {
       this.emit({ type: 'told', cmd });
