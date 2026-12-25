@@ -48,11 +48,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Its own time limit, so that random use gets its turn whatever happens here.
+      # Its own time limit, so that random use gets its turn whatever happens here. The run ends itself before
+      # that (--minutes), and names what it did not get to: green is that everything was run.
       - name: Breakages
         id: breakages
         timeout-minutes: 60
-        run: node lib/sim/parallel.mjs all --part="$PART/10" 2 --wrong=wrong-breakages.txt
+        run: node lib/sim/parallel.mjs all --part="$PART/10" 2 --minutes=57 --wrong=wrong-breakages.txt
       - name: Random use
         id: random
         if: ${{ !cancelled() }}
@@ -62,7 +63,7 @@ jobs:
           COUNT: ${{ inputs.count || 20 }}
         run: |
           case "$FROM$COUNT" in *[!0-9]*) echo "Not numbers: $FROM, $COUNT"; exit 2 ;; esac
-          npm run random -- "$((FROM + (PART - 1) * COUNT))" "$COUNT" 2 --wrong=wrong-seeds.txt
+          npm run random -- "$((FROM + (PART - 1) * COUNT))" "$COUNT" 2 --minutes=26 --wrong=wrong-seeds.txt
       # The end of the log and the page of the run say the same: how both went, the
       # breakages no test noticed and the seeds that failed.
       - name: What went wrong
