@@ -1248,6 +1248,26 @@ describe('a change', () => {
     }
   });
 
+  it('to every row of the first page of several: that page stands empty for a moment, and that is not an empty inbox', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const b = bare(box(5), { page: 3, seed });
+      b.readAll();
+      b.more();
+      act(b, 7, ARCHIVE, 5, 4, 3);
+      b.sched.advance(HEARD_MS + DOUBT_MS + 500);
+      const said = b.more();
+      expect(said.filter((x) => /^gone:.* [12]\b|^page whole: $/.test(x)), `seed ${seed}`).toEqual([]);
+      b.readAll();
+      expect(b.more().at(-1), `seed ${seed}`).toBe('answer whole: 2 1');
+      // The rest goes too, and the list is loaded afresh: now it is empty.
+      act(b, 8, ARCHIVE, 2, 1);
+      b.sched.advance(HEARD_MS + DOUBT_MS + 500);
+      b.readAll();
+      expect(b.more().at(-1), `seed ${seed}`).toBe('answer whole: ');
+      b.end();
+    }
+  });
+
   it('whose press Gmail did not take, to a row that mail coming in then pushes off the page: the row is not taken for archived', () => {
     const b = bare(box(8), { page: 3, quirks: { dropped: 1 } });
     b.readAll();
@@ -2657,6 +2677,26 @@ describe('a star', () => {
       b.sched.drain();
       expect(b.answers().filter((x) => / 7/.test(x)), `seed ${seed}`).toEqual(['told 7', 'acked 7']);
       expect([b.presses, b.did(), b.starred(), b.clean()], `seed ${seed}`).toEqual([[seed % 2 ? 'click 3' : 's'], '7 unstar 3', '6 5 4 2 1', true]);
+      b.end();
+    }
+  });
+
+  it('and also when the user has gone to an email by then: it could not be told, and told anew the email says so', () => {
+    for (const keys of [true, false]) {
+      const b = ready(box(6).map((f) => ({ ...f, ...ON })), { keys });
+      b.ask(7, UNSTAR, 3);
+      b.until(() => b.did() !== '');
+      b.gmail.elsewhere(t(3), { type: 'archive' });
+      b.gmail.catchUp();
+      b.gmail.visit('inbox/' + longId(t(5)));
+      b.hears('refused 7', 10_000);
+      b.sched.drain();
+      b.gmail.back();
+      b.sched.drain();
+      b.more();
+      b.ask(7, UNSTAR, 3);
+      b.sched.drain();
+      expect([b.answers().filter((x) => / 7/.test(x)), b.presses.length, b.did(), b.starred()], String(keys)).toEqual([['told 7', 'acked 7'], 1, '7 unstar 3', '6 5 4 2 1']);
       b.end();
     }
   });

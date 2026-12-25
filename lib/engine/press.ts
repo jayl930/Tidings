@@ -208,6 +208,8 @@ export function keepFocus(doc: Document): () => void {
     if (now === was) return;
     if (!was || was === doc.body || !was.isConnected) return now?.blur();
     focusOn(was);
+    // (A menu of Gmail's that closed meanwhile takes none, and what was lent the focus must not keep it: the user's next key would go there.)
+    if (focused(doc) !== was) return focused(doc)?.blur();
     if (at) sel!.setBaseAndExtent(...at);
   };
 }

@@ -22,6 +22,10 @@
  *   still missing 5s later, and there 163ms after the reader was closed
  *   (live 2026-12-24). That it is missing until then is no news
  *   (`returning`).
+ *
+ * Not looked up: what stands on the first page of several for a moment once
+ * all of its rows have left it in one go. An empty page there is not taken
+ * for an empty inbox before it was loaded afresh (`emptied`).
  */
 import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { Blinks } from './blink';
@@ -155,6 +159,8 @@ export function stands(row: Row, was: readonly Row[], now: readonly Row[]): bool
 export class Inbox implements Pages, Found, Asked {
   home: Home | null = null;
   aside: Page | null = null;
+  /** The first page was not the whole inbox, and lost all of its rows: the mail that comes next may only not be there yet. Until rows are, or the list was loaded afresh. */
+  private emptied = false;
   /** Conversations that left the first page, pushed off its end or taken out of the inbox: which, the count will tell. */
   private unsure = new Set<ThreadId>();
   /** The count under which the page looked like the whole inbox while some had left it so, and whether it has stood long enough since. */
@@ -302,7 +308,8 @@ export class Inbox implements Pages, Found, Asked {
 
   /** The first page as it stands. The very first time: as Gmail has it, on our screen before anything is asked of Gmail. */
   private firstPage(view: HTMLElement, rows: Row[], scanning: boolean): Drawn {
-    const whole = this.whole(view, rows);
+    this.emptied = !rows.length && (this.emptied || (!!this.home?.rows.length && !this.home.whole));
+    const whole = !this.emptied && this.whole(view, rows);
     this.pageAt = this.loop.env.now();
     const home = this.home;
     if (!home) {
@@ -463,6 +470,8 @@ export class Inbox implements Pages, Found, Asked {
 
   loaded(stamp: number): void {
     if (this.home) this.home.stamp = stamp;
+    if (this.home && this.emptied) this.home.whole = this.whole(this.home.view, this.home.rows);
+    this.emptied = false;
     this.behind.clear();
     this.returning.clear();
     this.starring.clear();

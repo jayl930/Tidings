@@ -23,6 +23,8 @@
  *   Going on to another email is no such sign: the user can have sent it
  *   there, and it may not have taken the press. (Where the user has set
  *   Gmail to go on to the next one by itself, its notice says the rest.)
+ *   Nor is the list, once the user has pressed something that leads there
+ *   (`led`): g i, or Gmail's Back button; nor long after the press.
  *
  * A change Gmail makes without a notice holds the next one back for all of
  * HEARD_MS, also where its row has shown long since that it was made. Why
@@ -58,6 +60,8 @@ export const HEARD_MS = 4_000;
 export const SLOW_MS = 400;
 /** How long Gmail gets to leave its reader once it was told to archive the email in it, to delete it or to mark it unread (0.13s). */
 export const PART_MS = 2_000;
+/** Left later than this after it was told, it was the user for all anyone can tell (the browser's Back): that shows nothing of the change. */
+export const ITSELF_MS = 1_000;
 
 /** How a kind of change shows that Gmail made it, apart from its notice and a row that says so: columns of the table of changes (act/changes.ts). */
 export interface Shows {
@@ -121,7 +125,7 @@ export class Answers {
   /** What Gmail was told about each conversation since a row last said how it is: the last change to where it is, to each of its labels, ... */
   private last = new Map<ThreadId, Map<string, Told>>();
   /** Gmail is leaving its reader by itself, because of what it was told about the email in it. */
-  private parting: { id: ThreadId; told: Told; late: boolean; stop(): void } | null = null;
+  private parting: { id: ThreadId; told: Told; late: boolean; led: boolean; stop(): void } | null = null;
   /** How many changes the user made with Gmail itself. */
   private theirs = 0;
   /** A change got no notice in all the time there was for one. Until then the next one that comes may still be for that. */
@@ -329,6 +333,7 @@ export class Answers {
       id,
       told,
       late: false,
+      led: false,
       stop: this.loop.env.after(PART_MS, () => {
         p.late = true;
         this.loop.settle();
@@ -340,6 +345,11 @@ export class Answers {
   /** Gmail is yet to leave it. */
   isParting(): boolean {
     return this.parting !== null;
+  }
+
+  /** The user has just pressed what takes Gmail to its list: that it leaves the email from here on shows nothing of what it was told. */
+  led(): void {
+    if (this.parting) this.parting.led = true;
   }
 
   /**
@@ -358,7 +368,7 @@ export class Answers {
     this.parting = null;
     if (!left) return false;
     // (Somewhere else altogether, or at another email: that was the user, for all anyone can tell.)
-    if (w.at === 'list') this.took(p.told);
+    if (w.at === 'list' && !p.led && this.loop.env.now() - p.told.at <= ITSELF_MS) this.took(p.told);
     if (this.loop.shown() !== p.id) return false;
     // Back on the list, sooner or later: its kept rows will be behind.
     this.loop.freshen();
