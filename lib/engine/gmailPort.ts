@@ -56,7 +56,7 @@ import { acting } from './act/act';
 import { changeOf, inTheReader } from './act/changes';
 import { Ticks } from './act/ticks';
 import { undoing, type Undo } from './act/undo';
-import { notInReader, refused, type Act, type Tools } from './act/way';
+import { refused, type Act, type Tools } from './act/way';
 import { Answers } from './answers';
 import { Away } from './away';
 import type { Frame } from './copy';
@@ -750,7 +750,7 @@ export class GmailPort implements Port {
         if (this.isAbout(job, w.id)) return this.over(refused(job));
         // One to other mail waits until this email is left after all.
         this.say({ type: 'entered', id: w.id });
-        return notInReader(job, this.tools);
+        return this.over({ type: 'refused', cmd: job.cmd, held: true });
       case 'undo':
         // (The opposite is done by the mail's id then, and waits like any other change.)
         return this.over(refused(job));

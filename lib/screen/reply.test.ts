@@ -338,9 +338,11 @@ describe.each(LAYOUTS)('an email with a reply that is not saved yet, %s', (_name
     out(w);
     w.app.core.actOn([t(2)], { type: 'star', on: true });
     w.sched.advance(1000);
-    key(w, 'Escape');
-    w.sched.advance(8000);
-    expect([did(w), at(w), box(w).lost, w.app.notice.told.length]).toEqual([[], 'the email, 4', [], 0]);
+    for (let i = 0; i < 3; i++) {
+      key(w, 'Escape');
+      w.sched.advance(8000);
+      expect([did(w), at(w), box(w).lost, w.app.notice.told.length]).toEqual([[], 'the email, 4', [], 0]);
+    }
     box(w).online = true;
     into(w);
     type(w, '!');

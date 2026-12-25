@@ -693,6 +693,25 @@ describe('reading', () => {
         expect(asked(w, from).filter((x) => x !== 'open' && x !== 'close'), `seed ${seed}`).toEqual(['mark as read']);
       }
     });
+
+    it('a change to other mail that waits for an email Gmail cannot leave yet is as new each time: it is told once that email is left', () => {
+      const w = reads(1);
+      const c = w.core.actOn(['t4'], STAR)!;
+      // What the user writes under the email is not saved: it stays up, whatever Gmail is to leave it for.
+      w.gmail.act = (cmd) => {
+        w.gmail.emit({ type: 'entered', id: 't1' });
+        w.gmail.emit({ type: 'refused', cmd, held: true });
+      };
+      for (let n = 1; n <= 5; n++) {
+        w.core.close();
+        w.sched.drain();
+        expect([w.core.view.open, asked(w, w.from), c.state, c.tries], `time ${n}`).toEqual(['t1', Array(n).fill('star'), 'queued', 0]);
+      }
+      delete (w.gmail as Partial<typeof w.gmail>).act;
+      w.core.close();
+      w.sched.drain();
+      expect([c.state, did(w).map((d) => d.ids), w.core.failures()]).toEqual(['done', [['t4']], []]);
+    });
   });
 
   it('no list is loaded under the email being read', () => {
