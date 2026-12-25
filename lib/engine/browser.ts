@@ -24,7 +24,8 @@
  * Gmail keeps the drafts being written in its address ('?compose=…' after
  * whatever view it is on) and takes that part along wherever it goes
  * itself. It is taken along from here too, so that sending Gmail somewhere
- * never closes a draft.
+ * never closes a draft, and a step of the history without it is not gone
+ * back to.
  */
 import type { Env } from './env';
 
@@ -81,6 +82,8 @@ export function browserEnv(win: Tab): Env {
         if (!ours.has(steps[i]?.key ?? '')) continue;
         const below = steps[i - 1];
         if (!below?.sameDocument || !below.url || !/^[^#]*(#(inbox)?(\?.*)?)?$/.test(below.url)) return false;
+        // (A draft that was opened since would close: that step knows nothing of it.)
+        if (carried(below.url) !== carried(written())) return false;
         win.history.go(i - 1 - at);
         return true;
       }
