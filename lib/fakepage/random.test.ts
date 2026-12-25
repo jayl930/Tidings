@@ -17,8 +17,10 @@
  * TIDINGS_FROM=301 the next ones. One run with its last steps:
  * TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm"
  * for a Gmail without habits). Several, each by itself:
- * TIDINGS_ONE="59 60,paged". With ",tabs" Gmail splits the inbox into tabs by
- * category, with ",sections" into sections (parts.ts): only asked for by name.
+ * TIDINGS_ONE="59 60,paged". With ",reload" the run ends with the tab loaded
+ * anew in the middle of things (reload.ts). With ",tabs" Gmail splits the
+ * inbox into tabs by category, with ",sections" into sections (parts.ts):
+ * only asked for by name.
  */
 import { describe, expect, it } from 'vitest';
 import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
@@ -27,12 +29,14 @@ import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
 import { cleared, run, theirsTaken, type Profile } from '../sim/randomRun';
 import { KEY } from '../widgets/panel';
+import { keptBy } from './changed';
 import { onScreen, press } from './onScreen';
 import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
 import { readersButton } from './hands';
 import type { Parts } from './parts';
 import { byOwnHand, ownHand } from './randomHands';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
+import { reloaded, reloads } from './reload';
 import type { TestPage } from './testPage';
 import { pageWorld, type PageWorld } from './world';
 
@@ -41,8 +45,10 @@ const SEEDS = Number(process.env.TIDINGS_PAGE_SEEDS ?? 24);
 const FROM = Number(process.env.TIDINGS_FROM ?? 1);
 const ONE = process.env.TIDINGS_ONE?.split(' ').map((s) => s.split(','));
 const STEPS = 200;
-// (A run takes 5s on a quiet machine and 8s on GitHub's, and with every habit there are two of them for each seed.)
-const TIMEOUT = 60_000 + SEEDS * 24_000;
+// (A run takes 5s on a quiet machine, and more than half a minute on GitHub's where two of these go at once: five of them
+// did not come through in three minutes there. With every habit there are two runs for each seed. This is no more than a
+// limit for the whole of it: a run that would never end is stopped by its own clock, see `drain` in lib/sim/sched.ts.)
+const TIMEOUT = 120_000 + SEEDS * 120_000;
 
 const AWAY = ['sent', 'search/in%3Asent', 'settings/general', 'label/A'];
 /** How often Gmail made a change to several conversations at once, in all the runs so far (counted at each rest). */
@@ -71,15 +77,20 @@ function key(page: TestPage, name: string): void {
   });
 }
 
-/** Gmail's label menu is not in sight, nor any notice of Gmail's while our picker is up. (The document here keeps what it worked out about an element until that itself changes: so it does.) */
+/** Gmail's label menu is in sight, or a notice of Gmail's while our picker is up: which. (The document here keeps what it worked out about an element until that itself changes: so it does.) */
 let looks = 0;
-function menuUnseen(doc: Document): void {
+const seenOf = keptBy((doc) => {
   const seen = (el: Element | null): boolean => {
     el?.setAttribute('data-looked-at', String(++looks));
     return !!el && doc.defaultView!.getComputedStyle(el).visibility !== 'hidden';
   };
-  if (seen(labelMenu(doc))) throw new Error("Gmail's label menu is in sight");
-  if (doc.getElementById(PICKER_ID) && seen(notice(doc))) throw new Error("Gmail's notice is in sight beside the label picker");
+  if (seen(labelMenu(doc))) return "Gmail's label menu is in sight";
+  return doc.getElementById(PICKER_ID) && seen(notice(doc)) ? "Gmail's notice is in sight beside the label picker" : null;
+});
+/** Neither is. */
+function menuUnseen(doc: Document): void {
+  const wrong = seenOf(doc);
+  if (wrong) throw new Error(wrong);
 }
 
 /** Two in five are in another tab than Primary: which, their number says. (With sections nothing goes by it.) */
@@ -88,7 +99,8 @@ const categoryOf = (id: string): string | undefined => ({ 0: 'Social', 1: 'Promo
 const partsOf = (one: readonly string[]): Parts | undefined => (one.includes('tabs') ? 'tabs' : one.includes('sections') ? (['important', 'unread', 'starred'] as const)[Number(one[0]) % 3] : undefined);
 
 /** Gmail's page with these habits, the engine reading it. */
-const page = (quirks: Quirks, divided?: Parts): Profile => ({
+const page = (quirks: Quirks, divided?: Parts, reload = false): Profile => ({
+  ...(reload ? { leaves: reloads(quirks) } : {}),
   // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
   acts: ['archive', 'trash', 'read', 'star', 'label'],
   ticksMany: true,
@@ -121,6 +133,7 @@ const page = (quirks: Quirks, divided?: Parts): Profile => ({
   // Every other one has Gmail's keys on, one in three has several kinds of star, one in five shows no importance markers.
   make(mails, o) {
     const w = pageWorld(mails, {
+      ...(reload ? { owes: true } : {}),
       seed: o.seed,
       page: o.page,
       quirks,
@@ -279,7 +292,7 @@ describe.runIf(ONE)('one run', () => {
   for (const one of ONE ?? []) {
     it(`seed ${one}`, { timeout: 60_000 }, async () => {
       await breathe();
-      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, partsOf(one)), Number(one[0]), one.includes('paged'), STEPS);
+      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, partsOf(one), one.includes('reload')), Number(one[0]), one.includes('paged'), STEPS);
     });
   }
 });
@@ -302,9 +315,20 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
   it(`Gmail with every habit it has, ${SEEDS} runs with the inbox on one page and ${SEEDS} with it on several`, { timeout: TIMEOUT }, async () => {
     for (let seed = FROM; seed < FROM + SEEDS; seed++) {
       run(page(ALL_QUIRKS), seed, false, STEPS);
+      // (In between as well: two in one go were more than the minute the test runner waits for a word of its worker.)
+      await breathe();
       run(page(ALL_QUIRKS), seed, true, STEPS);
       await breathe();
     }
+  });
+
+  it(`the tab loaded anew in the middle of it, ${SEEDS} runs`, { timeout: TIMEOUT }, async () => {
+    for (let seed = FROM; seed < FROM + SEEDS; seed++) {
+      run(page(ALL_QUIRKS, undefined, true), seed, seed % 2 === 0, STEPS);
+      await breathe();
+    }
+    expect(reloaded.tabs).toBeGreaterThan(SEEDS - 1);
+    if (SEEDS >= 20) expect(reloaded.archives).toBeGreaterThan(SEEDS / 4);
   });
 
   // (Seven a seed on the whole, but one can have none at all: how many is asked where there are enough of them, as in the

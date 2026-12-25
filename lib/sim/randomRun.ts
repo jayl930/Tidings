@@ -128,6 +128,8 @@ export interface Profile {
    * are taken out of the core here.
    */
   told?(stack: Stack): readonly number[];
+  /** The run is broken off in the middle of things: the tab is loaded anew. Asked after every step (`last`: there is no other). True: it was, and what came of it was seen to. */
+  leaves?(stack: Stack, dice: () => number, say: (what: string) => void, last: boolean): boolean;
 }
 
 /** How many times Gmail was asked for something by a conversation's id, in all runs so far: for a change of each kind, and for a look. */
@@ -171,6 +173,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const handDice = rng(seed * 15_485_863 + 11);
   // And so has "View all" of a bundle.
   const allDice = rng(seed * 32_452_843 + 13);
+  // And so has the moment the tab is loaded anew.
+  const leaveDice = rng(seed * 49_979_687 + 17);
   // How many rows of the inbox Gmail shows at a time: a few, so that most runs have mail on several pages.
   const page = paged ? 3 + int(8) : 0;
 
@@ -234,6 +238,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   let since = false;
   /** What the user took back with Gmail's own Undo: the command, and the conversation. */
   const undoneByHand = new Set<string>();
+  /** What the user changed with Gmail itself after one of our commands had: the command, and the conversation. Of one that goes in parts the rest may still be to come, and it is done once that is, however this one stands by then. */
+  const overtaken = new Set<string>();
   /** Commands Gmail was told and never said a word about. */
   const mute = new Set<number>();
   /** Conversations opened behind our list that were unread as far as anyone could know. */
@@ -262,6 +268,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       for (const id of ev.ids) held.delete(id);
       // And whether Gmail had made a change of ours that it has not answered, nobody can tell any more.
       for (const c of core.commands.open()) if (c.told && aspect(c.op) === aspect(ev.op) && c.ids.some((id) => ev.ids.includes(id))) moot.add(c.id);
+      for (const c of core.commands.open()) if (aspect(c.op) === aspect(ev.op)) for (const id of ev.ids) if (didTo(c.id, id)) overtaken.add(`${c.id} ${id}`);
     }
     // (Taken back with Gmail's own Undo is taken back as by z: the screen goes to the mail that is back.)
     if (ev.type === 'theirs' && ev.takes !== undefined) {
@@ -294,11 +301,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (!known) for (const c of by) leftTo.set(c.id, (leftTo.get(c.id) ?? new Set()).add(id));
     return known || by.length > 0;
   };
+  /** Gmail made this change to this conversation. */
+  const didTo = (cmd: number, id: ThreadId): boolean => gmail.did.some((d) => d.cmd === cmd && d.ids.includes(id));
   /** Something comes to pass in Gmail now: before whatever Gmail has yet to be told about that same thing. That comes after it, although its key was pressed earlier. */
   function now(entry: Entry, ids: readonly ThreadId[], op: Op): void {
     const waits = (e: Entry): boolean => {
       const c = e.kind === 'cmd' ? core.commands.get(e.cmd)! : undefined;
-      return !!c && !c.heard && core.commands.open().includes(c) && c.ids.some((id) => ids.includes(id)) && aspect(c.op) === aspect(op);
+      return !!c && !c.heard && core.commands.open().includes(c) && c.ids.some((id) => ids.includes(id) && !didTo(c.id, id)) && aspect(c.op) === aspect(op);
     };
     const at = timeline.findIndex(waits);
     timeline.splice(at < 0 ? timeline.length : at, 0, entry);
@@ -350,7 +359,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (!f || asAsked(c.op, f, gmail.category?.get(t))) continue;
+          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`)) continue;
           if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
           lied.add(`${id} ${t}`);
         }
@@ -1158,6 +1167,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const speed = dice();
       pass(speed < 0.55 ? int(300) : speed < 0.85 ? 300 + int(1500) : 1500 + int(5000));
       check();
+      if (profile.leaves?.(w, leaveDice, (what) => trace.push(what), i === steps)) return;
       if (i % 120 === 0) rest();
     }
     rest();

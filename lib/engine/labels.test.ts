@@ -970,6 +970,26 @@ describe('the labels are read', () => {
     s.dispose();
   });
 
+  it("the user leaves the email with Gmail's own Back while they are read: the reading is over from that moment on, not once the menu is done with, also with a change waiting for it", () => {
+    for (const waits of [false, true]) {
+      const s = scene([mail(t(2)), mail(t(1))], { labels: ['A'], quirks: { lateMenu: 1 } });
+      s.open(2);
+      const from = s.said.length;
+      const r = reading(s, 2);
+      if (waits) s.ask(label('A'), 2);
+      s.pass(30);
+      s.gmail.back();
+      s.pass(5);
+      expect([s.said.slice(from).map((e) => e.type), r.answers()], `with a change: ${waits}`).toEqual([['left'], 0]);
+      if (waits) expect(s.end()).toBe('told');
+      s.rest();
+      expect(s.said.slice(from).filter((e) => e.type === 'opened' || e.type === 'left')).toHaveLength(1);
+      expect([r.answers(), s.labels()]).toEqual([1, `2: ${waits ? 'A' : ''}, 1: `]);
+      s.clean();
+      s.dispose();
+    }
+  });
+
   it('asked for in the middle of a change, it leaves that alone: no row but those of the change is ticked until Gmail was told', () => {
     const s = scene([mail(t(3)), mail(t(2)), mail(t(1), ['A'])], { quirks: { lateMenu: 1 } });
     const change = s.ask(label('A'), 3, 2);

@@ -358,8 +358,8 @@ export function headOf(view: HTMLElement): Pick<Facts, 'inbox' | 'trash' | 'labe
  */
 export const LABEL_MENU = 'body > div.J-M[role="menu"]:has(input.bqf):not(.aX2):not(:has(div.J-N))';
 
-/** Gmail's menus with a filter box, up or not. */
-const boxed = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > div.J-M[role="menu"]')].filter(filterBox);
+/** Gmail's menus with a filter box, up or not. (Looked for among the few things right under body, and not in the whole page: this is asked at every look.) */
+const boxed = (doc: Document): HTMLElement[] => [...(doc.body?.children ?? [])].filter((m): m is HTMLElement => m.matches('div.J-M[role="menu"]') && !!filterBox(m as HTMLElement));
 
 /** A menu of Gmail's stands on the page. Gmail takes them off with an inline display:none (live). One that stands need not be open: menu.ts. */
 export const stands = (menu: HTMLElement): boolean => menu.isConnected && menu.style.display !== 'none';

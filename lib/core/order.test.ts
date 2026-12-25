@@ -11,9 +11,42 @@ describe('mergeOrder', () => {
     expect(mergeOrder(['a', 'b', 'c'], ['a', 'c'])).toEqual(['a', 'b', 'c']);
   });
 
-  it('a conversation that moved up in a bundle moves up among that bundle only', () => {
+  it('a conversation that moved up in a bundle goes above the one that follows it there, and nothing else moves', () => {
     // b and d are one bundle; d got a reply and is above b now.
-    expect(mergeOrder(['a', 'b', 'c', 'd'], ['d', 'b'])).toEqual(['a', 'd', 'c', 'b']);
+    expect(mergeOrder(['a', 'b', 'c', 'd'], ['d', 'b'])).toEqual(['a', 'd', 'b', 'c']);
+  });
+
+  it('mail of a later page that got a reply goes to the top, and no other row leaves its place', () => {
+    const merge = (known: string, seen: string) => mergeOrder([...known], [...seen]).join('');
+    // Three rows to a page: the first page is read, and c, its last row until now, stays above d.
+    expect(merge('abcdef', 'eab')).toBe('eabcdf');
+    // Two of them that keep their order among each other: they are more than the one row that stayed, and have moved all the same.
+    expect(merge('abcdef', 'dea')).toBe('deabcf');
+    // Two of them, one after the other, and new mail in between.
+    expect(merge('abcdefgh', 'gNea')).toBe('gNeabcdfh');
+    // One of the first page itself.
+    expect(merge('abcdef', 'cab')).toBe('cabdef');
+    // Of two that changed places the one that is above now is the one that moved.
+    expect(merge('abxc', 'bac')).toBe('baxc');
+    expect(merge('axb', 'ba')).toBe('bax');
+  });
+
+  it('for any mail that gets a reply: a page read again says what Gmail has, and everything below it stands as it stood', () => {
+    const rand = rng(9);
+    for (let round = 0; round < 2000; round++) {
+      let gmail = [...'abcdefghijkl'];
+      let known = gmail;
+      const page = 2 + Math.floor(rand() * 6);
+      for (let n = 0; n < 4; n++) {
+        // (No more than fit on the page: what came in and went down again unseen nobody can know of.)
+        for (let up = Math.floor(rand() * page); up > 0; up--) {
+          const id = rand() < 0.3 ? `n${round}-${n}-${up}` : gmail[Math.floor(rand() * gmail.length)]!;
+          gmail = [id, ...gmail.filter((x) => x !== id)];
+        }
+        known = mergeOrder(known, gmail.slice(0, page));
+        expect(known).toEqual(gmail);
+      }
+    }
   });
 
   it('new mail goes just above the conversation that follows it in the list', () => {
@@ -30,8 +63,8 @@ describe('mergeOrder', () => {
   });
 
   it('the whole inbox read again gives the inbox its exact order, archived mail staying in place', () => {
-    // b is archived; the inbox is now n, c, a.
-    expect(mergeOrder(['a', 'b', 'c'], ['n', 'c', 'a'])).toEqual(['n', 'c', 'b', 'a']);
+    // b is archived; the inbox is now n, c, a: c got a reply, and b stands under a as it did.
+    expect(mergeOrder(['a', 'b', 'c'], ['n', 'c', 'a'])).toEqual(['n', 'c', 'a', 'b']);
   });
 
   it('counts a conversation once when a list names it twice', () => {
