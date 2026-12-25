@@ -16,9 +16,9 @@ const [ext, , out = '/tmp'] = process.argv.slice(2);
 const b = await launch(ext);
 const MAILS = [mail(9, { labels: ['Work'], starred: true }), mail(8, { labels: ['News'], unread: false }), mail(7, { labels: ['Work'], unread: false }), mail(6, { unread: false }), mail(5, { labels: ['News'], unread: false }), mail(4, { labels: ['Pay'], unread: false })];
 const FILTERS = [
-  { match: 'from:(news@weekly-digest.example)', does: 'Skip Inbox, Apply label "Newsletters"', mails: 1284 },
-  { match: 'from:(*@acme.example)', does: 'Apply label "Customers/Acme"', mails: 342 },
-  { match: 'from:(deals@shop.example)', does: 'Delete it', mails: 2031 },
+  { match: 'from:(someone@example.com)', does: 'Skip Inbox, Apply label "Newsletters"', mails: 1284 },
+  { match: 'subject:(Acme)', does: 'Apply label "Customers/Acme"', mails: 342 },
+  { match: 'subject:(sale)', does: 'Delete it', mails: 2031 },
 ];
 const page = await b.ctx.newPage();
 /** The tab is loaded afresh. `to`: '1' the new structure, '0' the one in use. */
