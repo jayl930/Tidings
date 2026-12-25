@@ -84,6 +84,12 @@ const itself = (c: Change) => place(c) || c.op.type === 'label';
 export class Mail {
   private recs = new Map<ThreadId, Rec>();
   private order: ThreadId[] = [];
+  /**
+   * Conversations known by nothing but a look at themselves: no list has shown
+   * one yet, so where it stands among the others nobody knows. They are at the
+   * end of the order until the inbox shows them, or was read in full.
+   */
+  private adrift = new Set<ThreadId>();
   private clock = 0;
   /** What was seen up to here may not be so any more, of any mail (`shaken`). */
   private shakenAt = 0;
@@ -173,6 +179,20 @@ export class Mail {
   /** Gmail's own Undo has taken back something, just now, and what it was only Gmail knows: mail seen to leave the inbox a moment ago may be back in it. */
   shaken(): void {
     this.shakenAt = this.tick();
+  }
+
+  /** Where it stands among the others is not known: no list has shown it yet. */
+  isAdrift(id: ThreadId): boolean {
+    return this.adrift.has(id);
+  }
+
+  /** Such a one is not looked at any more. Never changed here, it is as unknown again as it was before. */
+  letGo(id: ThreadId): void {
+    const r = this.recs.get(id);
+    if (!r || !this.adrift.has(id) || r.changes.some((c) => c.cmd) || r.toldAt) return;
+    this.adrift.delete(id);
+    this.recs.delete(id);
+    this.order = this.order.filter((x) => x !== id);
   }
 
   /** Every conversation we know of, wherever it is, newest first. */
@@ -296,6 +316,12 @@ export class Mail {
     const out: Evidence[] = [];
     const present = new Set<ThreadId>();
     const asOf = loaded ? this.tick() : stamp;
+    const known = this.adrift.size ? this.order.filter((id) => !this.adrift.has(id)) : this.order;
+    if (list === INBOX && complete) this.adrift.clear();
+    for (const { id } of rows) {
+      if (list === INBOX) this.adrift.delete(id);
+      else if (list.startsWith(BY_ID) && !this.recs.has(id)) this.adrift.add(id);
+    }
     for (const f of rows) {
       present.add(f.id);
       const r = list.startsWith(BY_ID) ? this.recs.get(f.id) : undefined;
@@ -304,9 +330,10 @@ export class Mail {
     }
     // The inbox, read in full, speaks for every conversation: it is in it or it is not.
     if (list === INBOX && complete) for (const [id, r] of this.recs) if (!present.has(id)) this.gone(r, stamp, asOf, out);
-    const seen = rows.map((f) => f.id);
+    const seen = rows.map((f) => f.id).filter((id) => !this.adrift.has(id));
     if (after !== null && !present.has(after)) seen.unshift(after);
-    this.order = isSearch(list) ? fitOrder(this.order, seen, (id) => !!this.recs.get(id)?.seen.inbox) : mergeOrder(this.order, seen);
+    this.order = isSearch(list) ? fitOrder(known, seen, (id) => !!this.recs.get(id)?.seen.inbox) : mergeOrder(known, seen);
+    this.order.push(...this.adrift);
     return out;
   }
 

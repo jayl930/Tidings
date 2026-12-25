@@ -376,7 +376,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     if (viewerUp(env)) return 'off';
     if (more.open && panelOf(doc) === 'wide') return more.open;
     const s = stageOf(doc);
-    if (s === 'list' || s === 'list-split' || soon(doc)) return core.view.open !== null ? 'coming' : core.view.zone === 'panel' ? 'panel' : starting() ? 'starting' : 'list';
+    if (s === 'list' || s === 'list-split' || soon(doc)) return core.view.open !== null || core.goesOnward ? 'coming' : core.view.zone === 'panel' ? 'panel' : starting() ? 'starting' : 'list';
     // (Behind Gmail's empty card its list comes and goes: no key is for that.)
     if (engine.arriving === 'now') return 'changing';
     // (While Gmail's page is not as the engine knows it nothing of ours is there, the panel neither.)
