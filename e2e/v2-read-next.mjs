@@ -202,6 +202,8 @@ check('what was passed by is unread in Gmail, and so it is on our list', [(await
 // A key held down: the first press goes at once, and comes up before the keyboard begins to repeat it.
 await page.keyboard.down('j');
 await upNow(N - 8);
+// (Left before Gmail has marked it, that one stays unread in this stand-in, and is not what is asked about here.)
+await marked(N - 8);
 await met();
 await frames();
 rec.cut();
