@@ -13,6 +13,7 @@ import { pageStarted, type PageWorld } from '../fakepage/world';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { BAR_MS, ROW_MS } from './act/byId';
+import { HEAD_MS } from './act/star';
 import { HEARD_MS } from './answers';
 import { ANSWER_MS } from './away';
 import { mainView } from './dom';
@@ -23,7 +24,10 @@ const t = (n: number): string => 'thread-f:' + n;
 const SEEDS = Array.from({ length: 12 }, (_, i) => i + 1);
 const ARCHIVE: Op = { type: 'archive' };
 const BACK: Op = { type: 'inbox', from: 'archive' };
+const READ: Op = { type: 'read', on: true };
 const UNREAD: Op = { type: 'read', on: false };
+const STAR = { type: 'star', on: true } as const;
+const UNSTAR = { type: 'star', on: false } as const;
 /** Five of the inbox (the last two stand on its second page where that is of three), one archived, one in Trash. */
 const MAILS = [mail(t(7)), mail(t(6), ['A']), mail(t(5)), mail(t(4), ['A', 'C/x']), mail(t(3)), mail(t(2), ['B'], { inbox: false }), mail(t(1), [], { inbox: false, trash: true })];
 
@@ -205,6 +209,58 @@ describe('a look at one conversation by its id', () => {
     expect(s.isHome()).toBe(true);
   });
 
+  describe('once something else is waited for', () => {
+    it('is not begun any more: it ends at once, with nothing told of the conversation', () => {
+      const s = scene({ page: 3 });
+      // Gmail is on its way to a further page of its list: it is not sent out from there.
+      s.gmail.visit('inbox/p2');
+      s.sched.advance(1);
+      s.look(2);
+      s.sched.advance(100);
+      expect([s.gmail.address, s.more()]).toEqual(['inbox/p2', []]);
+      s.engine.hurry();
+      s.sched.advance(1);
+      expect([s.gmail.address, s.more()]).toEqual(['inbox/p2', ['answer of nothing']]);
+      s.sched.advance(5000);
+      expect([s.isHome(), s.gmail.history.filter((h) => h.hash.startsWith('all/')), s.gmail.box.get(t(2))!.unread]).toEqual([true, [], true]);
+    });
+
+    it('goes back at once from its way there, and nothing is told of the conversation', () => {
+      for (const seed of SEEDS) {
+        const s = scene({ seed });
+        s.look(2);
+        s.pass(1 + seed * 5);
+        expect([s.gmail.address, s.more()], `seed ${seed}`).toEqual(['all/' + longId(t(2)), []]);
+        s.engine.hurry();
+        s.pass(1);
+        expect([s.gmail.address, s.more()], `seed ${seed}`).toEqual(['inbox', ['answer of nothing']]);
+        // What is asked for next goes to Gmail as soon as its list is back.
+        s.engine.open(t(7));
+        const from = s.sched.now;
+        while (!s.gmail.address.startsWith('inbox/')) s.sched.advance(1);
+        expect(s.sched.now - from, `seed ${seed}`).toBeLessThan(450);
+        while (s.engine.showing() !== t(7)) s.sched.advance(1);
+      }
+    });
+
+    it('is answered where the conversation has come up by then', () => {
+      for (const seed of SEEDS) {
+        const s = scene({ seed });
+        const page = s.gmail as unknown as { toolbar(id: ThreadId): void };
+        const { toolbar } = page;
+        page.toolbar = (id) => {
+          toolbar.call(page, id);
+          s.engine.hurry();
+        };
+        s.look(2);
+        s.hears('answer of 2');
+        expect([s.gmail.address, s.more()], `seed ${seed}`).toEqual(['inbox', ['peeked 2', 'answer of 2']]);
+        s.pass(1000);
+        expect(s.isHome()).toBe(true);
+      }
+    });
+  });
+
   it('its chips are behind: they decide only what nothing else tells', () => {
     const s = scene({ quirks: { oldChips: 1 } });
     // Archived, and Gmail said so: it is not back in the inbox because a chip says it is.
@@ -320,6 +376,90 @@ describe('a change to one conversation by its id', () => {
     }
   });
 
+  it('Mark as read is done once the conversation is up, with nothing to press, and taken back it is unread again', () => {
+    let marked = 0;
+    for (const seed of SEEDS) {
+      const s = scene({ seed });
+      // (No toolbar is waited for either.)
+      const page = s.gmail as unknown as { toolbar(id: ThreadId): void };
+      const { toolbar } = page;
+      page.toolbar = () => {};
+      s.act(7, READ, 2);
+      s.hears('peeked 2');
+      expect(s.more(), `seed ${seed}`).toEqual(['peeked 2', 'rows of 2', 'told 7', 'acked 7']);
+      expect(s.row()).toMatchObject({ id: t(2), inbox: false });
+      // Gmail is on its way back in the same moment.
+      expect([s.gmail.address, s.gmail.did], `seed ${seed}`).toEqual(['inbox', []]);
+      s.pass(1000);
+      expect([s.isHome(), s.calm()], `seed ${seed}`).toEqual([true, []]);
+      if (!s.gmail.box.get(t(2))!.unread) marked++;
+      page.toolbar = toolbar;
+      // z: Gmail has no Undo for it, and that is said at once. So it is marked as unread by its id, in the very moment it comes up.
+      s.engine.undo(8, 7);
+      s.pass(1);
+      expect(s.more(), `seed ${seed}`).toEqual(['refused 8']);
+      s.act(9, UNREAD, 2);
+      while (s.gmail.visited !== t(2)) s.pass(1);
+      expect([s.gmail.did.map((d) => d.op), s.more()], `seed ${seed}`).toEqual([[UNREAD], ['peeked 2', 'rows of 2', 'told 9']]);
+      s.pass(5000);
+      expect([s.isHome(), s.gmail.box.get(t(2))!.unread, s.more()], `seed ${seed}`).toEqual([true, true, ['acked 9 with Undo']]);
+    }
+    expect(marked).toBeGreaterThan(SEEDS.length / 2);
+  });
+
+  it('a star is put on and taken off, for mail on another page and for mail that is not in the inbox: made, answered, and taken back the same way', () => {
+    for (const seed of SEEDS) {
+      for (const [n, page] of [[2, undefined], [3, 3]] as const) {
+        const s = scene({ seed, page });
+        // (By Gmail's key, and by a click on the star where the keys are turned off.)
+        s.gmail.keys = seed % 2 === 0;
+        const starred = (): boolean => s.gmail.box.get(t(n))!.starred;
+        // (On a further page nothing shows it: the inbox is to be read again some time.)
+        const said = (): string[] => s.calm().filter((x) => x !== 'stale');
+        const at = `seed ${seed}, ${n}`;
+        s.act(7, STAR, n);
+        s.hears('acked 7');
+        expect([said(), starred()], at).toEqual([[`peeked ${n}`, `rows of ${n}`, 'told 7', 'acked 7'], true]);
+        s.pass(3000);
+        expect([s.isHome(), said(), starred()], at).toEqual([true, [], true]);
+        // z: there is no Undo of Gmail's for a star, so it goes the same way back.
+        s.engine.undo(8, 7);
+        s.pass(1);
+        expect(said(), at).toEqual(['refused 8']);
+        s.act(9, UNSTAR, n);
+        s.hears('acked 9');
+        expect([said(), starred()], at).toEqual([[`peeked ${n}`, `rows of ${n}`, 'told 9', 'acked 9'], false]);
+        s.pass(3000);
+        expect([s.isHome(), said(), starred()], at).toEqual([true, [], false]);
+      }
+    }
+  });
+
+  it('a star that Gmail does not take there is refused, and that is all: there is no row to try it in', () => {
+    for (const op of [STAR, UNSTAR]) {
+      const mails = MAILS.map((f) => (f.id === t(2) ? { ...f, starred: !op.on } : f));
+      const s = scene({ quirks: { dropped: 1 }, mails });
+      s.act(7, op, 2);
+      s.hears('peeked 2');
+      expect(s.hears('refused 7')).toBeLessThan(HEAD_MS + 100);
+      expect(s.events.filter((ev) => ev.type === 'refused')).toEqual([{ type: 'refused', cmd: 7 }]);
+      expect(s.gmail.address).toBe('inbox');
+      s.pass(1000);
+      expect([s.isHome(), s.gmail.did, s.gmail.box.get(t(2))!.starred]).toEqual([true, [], !op.on]);
+      // Asked for once more, with the email being read by now, it is made there: nobody is sent back to the list for a row.
+      s.gmail.quirks = { ...s.gmail.quirks, dropped: 0 };
+      s.gmail.wanted = t(2);
+      s.engine.open(t(2));
+      while (s.engine.showing() !== t(2)) s.sched.advance(1);
+      s.act(7, op, 2);
+      for (let ms = 0; ms < 2000; ms++) {
+        s.sched.advance(1);
+        expect(s.engine.showing()).toBe(t(2));
+      }
+      expect([s.more().slice(-2), s.gmail.box.get(t(2))!.starred]).toEqual([['told 7', 'acked 7'], op.on]);
+    }
+  });
+
   it('Gmail gives no notice: that it goes on by itself shows that the change was made, and is waited for', () => {
     for (const seed of SEEDS) {
       const s = scene({ seed, quirks: { noNotice: 1 } });
@@ -353,6 +493,16 @@ describe('a change to one conversation by its id', () => {
     expect(ms).toBeLessThan(ANSWER_MS + 150);
     s.sched.advance(2000);
     expect(s.engine.showing()).toBe(t(7));
+  });
+
+  it('nor is a press that Gmail did not take said to be answered as Gmail comes back early, for something else that waits', () => {
+    const s = scene({ page: 3, quirks: { dropped: 1 } });
+    s.act(9, ARCHIVE, 4);
+    s.hears('told 9');
+    s.engine.open(t(7));
+    s.sched.advance(10_000);
+    expect([s.engine.showing(), s.gmail.box.get(t(4))!.inbox]).toEqual([t(7), true]);
+    expect(s.more().filter((x) => x.endsWith(' 9'))).toEqual(['told 9', 'silent 9']);
   });
 
   it('a row that is on its way back into the list is waited for: the next change is made in it', () => {
@@ -408,11 +558,6 @@ describe('a change to one conversation by its id', () => {
     expect(s.hears('refused 7')).toBeLessThan(BAR_MS + 200);
     s.pass(1000);
     expect([s.isHome(), s.gmail.did]).toEqual([true, []]);
-    // Nothing known here marks an email as read that is up: Gmail is not even sent there.
-    s.act(8, { type: 'read', on: true }, 2);
-    s.pass(1000);
-    expect(s.more()).toContain('refused 8');
-    expect(s.been.filter((a) => a.startsWith('all/'))).toHaveLength(1);
   });
 
   it('nor can it with that one button missing: Gmail is not left there either', () => {
@@ -491,6 +636,27 @@ describe('with the core in it', () => {
       pass(w, 15_000, [t(4), t(3), t(2), t(1)]);
       expect(w.core.failures()).toEqual([]);
       for (const id of [t(4), t(3)]) expect(w.gmail.box.get(id), `seed ${seed}`).toMatchObject({ inbox: true, unread: true });
+      w.dispose();
+    }
+  });
+
+  it('mail that is not in the inbox any more is marked as read, and is unread again with z, however soon', () => {
+    for (const seed of SEEDS.slice(0, 6)) {
+      const w = full(4, seed);
+      w.core.act(ARCHIVE);
+      w.sched.advance(20_000);
+      const unread = (): boolean => w.core.facts(t(4))!.unread;
+      w.core.actOn([t(4)], READ);
+      expect(unread()).toBe(false);
+      // Before Gmail was told, and long after it.
+      w.sched.advance(seed % 2 ? seed * 100 : 8000);
+      expect(unread(), `seed ${seed}`).toBe(false);
+      w.core.undo();
+      for (let ms = 0; ms < 15_000; ms += 5) {
+        w.sched.advance(5);
+        expect(unread(), `seed ${seed}, ${ms}ms`).toBe(true);
+      }
+      expect([w.core.failures(), w.gmail.box.get(t(4))], `seed ${seed}`).toEqual([[], expect.objectContaining({ inbox: false, unread: true })]);
       w.dispose();
     }
   });

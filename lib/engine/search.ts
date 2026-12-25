@@ -16,7 +16,7 @@
  *   can come a moment later, and be behind.
  * - That it found nothing it says in a cell of its own (td.TC). Under rows the
  *   same cell says that Trash or Spam has more that matches (2026-12-08).
- * - Gmail writes the words into its search box: searchBox.ts sees to that.
+ * - Gmail writes the words into its search box: the trip sees to that.
  */
 import { SEARCH, type ListKey } from '../core/types';
 import type { Ticks } from './act/ticks';
@@ -24,7 +24,6 @@ import type { Away, Trip } from './away';
 import { isList, pagerOf, readFound, type Row, type Where } from './dom';
 import { facts, type Found } from './inbox';
 import type { Turn, Upkeep } from './loop';
-import { SearchBox } from './searchBox';
 
 /** How long the list of a search gets to come before the search counts as one that could not be made. */
 export const SEARCH_MS = 8_000;
@@ -44,36 +43,22 @@ export interface Search {
 export const searchHash = (words: string): string => 'search/' + encodeURIComponent(words).replace(/%20/g, '+');
 
 export class Searches {
-  private box: SearchBox;
-
   constructor(
     private loop: Turn & Pick<Upkeep, 'freshening'>,
     private inbox: Found,
     private ticks: Pick<Ticks, 'leaving'>,
     private behind: Away,
-  ) {
-    this.box = new SearchBox(loop.env, () => loop.settle());
-  }
-
-  stop(): void {
-    this.box.stop();
-  }
+  ) {}
 
   begin(list: ListKey, stamp: number): Search {
     return { type: 'search', list, stamp, trip: null, hurried: false };
-  }
-
-  /** Gmail's search box is held from the moment Gmail is sent to a search until it is back, or the user has it somewhere else. */
-  tend(w: Where): void {
-    if (w.at === 'away') this.box.drop();
-    else if (w.at !== 'behind') this.box.release();
   }
 
   /** The search is taken one step further, as things stand at this look. */
   step(job: Search, w: Where): void {
     const { trip } = job;
     // (Whoever comes into Gmail's own search box is about to search: ours is out of the way before they have typed much.)
-    if (job.hurried || this.box.isBusy()) return this.answer(job, [], false);
+    if (job.hurried || this.behind.box.isBusy()) return this.answer(job, [], false);
     if (!trip) return this.set(job, w);
     // Nothing came, or the user has taken Gmail somewhere else.
     if (trip.late || trip.left || trip.over) return this.answer(job, [], false);
@@ -94,7 +79,6 @@ export class Searches {
     if (w.at !== 'list' || this.loop.freshening() || this.ticks.leaving()) return;
     if (w.page !== 1) return this.loop.env.go('inbox');
     this.loop.unlimit();
-    this.box.hold();
     job.trip = this.behind.go(searchHash(job.list.slice(SEARCH.length)), job, { ms: SEARCH_MS });
   }
 

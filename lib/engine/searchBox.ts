@@ -1,11 +1,13 @@
 /**
- * Gmail's search box while Gmail is at a search of ours, behind our list
- * (search.ts): it shows what it showed before.
+ * Gmail's search box while Gmail is somewhere behind our list (away.ts): it
+ * shows what it showed before, and has the letters the user left in it.
  *
  * Gmail writes the words of a search into its box also when it was only
  * sent there by its address, and empties the box when it goes on to a list
- * that is none (live 2026-12-23). The user searched for nothing, so none of
- * that is to be seen:
+ * that is none (live 2026-12-23). Sent to a conversation by its id and back
+ * it empties it too: three letters that were typed there and not sent were
+ * gone (live 2026-12-25). The user did none of that, so nothing of it is to
+ * be seen:
  * - The words Gmail wrote are transparent, and what was there before is
  *   drawn over the input: Gmail's own hint, or the words the user had left
  *   in the box. It hangs on the element the input stands in, which has no
@@ -18,16 +20,23 @@
  *   where Gmail writes over it, it is put back in the same frame, or before
  *   the next key, with the caret where it was. (That Gmail writes while
  *   someone types there was not seen. It was not looked for either.)
+ * - Gmail takes the box for what it wrote there itself until it hears that
+ *   something was typed, and opens its suggestions as it hears that. So
+ *   what is put back is not told at once. Gmail hears of it from the user's
+ *   next letter, or just before they ask it for something there (they come
+ *   into the box, press Enter or an arrow, or one of the buttons beside
+ *   it), however much later that is.
  *
  * Gmail may write a moment after its address changed, and again when the
  * list is in. So the box is seen to for a while longer once Gmail is back.
  * Where the user takes Gmail somewhere else meanwhile, what Gmail writes is
  * right, and it is let go at once.
  */
+import type { Where } from './dom';
 import type { Env } from './env';
 import { write } from './press';
 
-/** Gmail is back from the search: for this long its box is still seen to. */
+/** Gmail is back on its inbox: for this long its box is still seen to. */
 export const BOX_MS = 1_000;
 
 /** On the page's root element while the box is held: whether it is to show words, or Gmail's hint. */
@@ -48,8 +57,20 @@ ${BY_ITSELF} div:has(> ${BOX})::after {
 html[${HELD}="empty"] ${FORM} > button:nth-last-of-type(2) { visibility: hidden !important; }
 `;
 
+/** The keys by which the user asks Gmail for something about the words in the box. (A letter tells it of them by itself.) */
+const ASKS = new Set(['Enter', 'ArrowDown', 'ArrowUp']);
+
 /** A text as CSS takes it between quotes. */
 const quoted = (text: string): string => `"${text.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
+
+type Direction = 'forward' | 'backward' | 'none';
+
+/** What is selected in it. */
+const selected = (input: HTMLInputElement): { from: number; to: number; way: Direction } => ({
+  from: input.selectionStart ?? 0,
+  to: input.selectionEnd ?? 0,
+  way: input.selectionDirection ?? 'none',
+});
 
 /** The box as it is held. */
 interface Held {
@@ -58,6 +79,7 @@ interface Held {
   text: string;
   from: number;
   to: number;
+  way: Direction;
   /** Gmail is back: what it still has in its box of ours goes. */
   back: boolean;
   /** Takes back the call that lets go of it. */
@@ -67,10 +89,12 @@ interface Held {
 
 export class SearchBox {
   private held: Held | null = null;
-  /** What the style of the page's root element was told for the drawing: it goes when the box is let go of. */
-  private told = new Set<string>();
-  /** It is being put right just now: what is heard of it is not the user. */
-  private mending = false;
+  /** The words that were put back in it, for as long as Gmail does not know of them. */
+  private untold: { input: HTMLInputElement; text: string } | null = null;
+  /** Takes back what listens to the user in the box. */
+  private deaf: (() => void) | null = null;
+  /** What the style of the page's root element was told of what is drawn over the input, by name: it goes when the box is let go of. */
+  private drawn = new Set<string>();
 
   /** `entered`: the user came into the box while it is held. */
   constructor(
@@ -83,7 +107,7 @@ export class SearchBox {
     return !!this.env.doc.activeElement?.closest('form')?.querySelector(BOX);
   }
 
-  /** Gmail is about to be sent to a search: from now on the box shows what it shows now. */
+  /** Gmail is about to be sent somewhere behind our list: from now on the box shows what it shows now. */
   hold(): void {
     const { env } = this;
     if (this.held) {
@@ -95,24 +119,20 @@ export class SearchBox {
     const all = [...env.doc.querySelectorAll<HTMLInputElement>(BOX)];
     const input = all.find((i) => i.offsetParent) ?? all[0];
     if (!input) return;
-    const h: Held = (this.held = { input, text: input.value, from: input.selectionStart ?? 0, to: input.selectionEnd ?? 0, back: false, end: null, stops: [] });
+    const h: Held = (this.held = { input, text: input.value, ...selected(input), back: false, end: null, stops: [] });
     this.sheet();
     this.colour(h);
     this.draw(h);
-    const heard: [type: string, fn: (e: Event) => void][] = [
-      ['focusin', () => (this.mend(h), this.entered())],
-      ['keydown', () => this.mend(h)],
-      ['beforeinput', () => this.mend(h)],
-      ['input', () => this.typed(h)],
-    ];
-    for (const [type, fn] of heard) {
-      const on = (e: Event): void => void (e.target === input && !this.mending && fn(e));
-      env.doc.addEventListener(type, on, true);
-      h.stops.push(() => env.doc.removeEventListener(type, on, true));
-    }
+    this.listen();
     // (Gmail makes its box smaller and words its hint another way some seconds after it has loaded, live 2026-12-16.)
     h.stops.push(env.sizes([input], () => this.draw(h)), env.attr(input, 'placeholder', () => this.draw(h)));
     this.follow(h);
+  }
+
+  /** Where Gmail is, at every look: the box is held until it is back on its inbox, or until the user has it somewhere else. */
+  tend(w: Where): void {
+    if (w.at === 'away') this.drop();
+    else if (w.at !== 'behind') this.release();
   }
 
   /** Gmail is back on its inbox. */
@@ -135,13 +155,19 @@ export class SearchBox {
     for (const stop of h.stops) stop();
     const root = this.env.doc.documentElement;
     root.removeAttribute(HELD);
-    for (const name of this.told) root.style.removeProperty(name);
-    this.told.clear();
+    for (const name of this.drawn) root.style.removeProperty(name);
+    this.drawn.clear();
+    if (!this.untold) this.unlisten();
   }
 
   stop(): void {
     this.drop();
-    this.env.doc.getElementById(STYLE_ID)?.remove();
+    this.untold = null;
+    this.unlisten();
+    const { doc } = this.env;
+    doc.getElementById(STYLE_ID)?.remove();
+    const root = doc.documentElement;
+    if (!root.style.length) root.removeAttribute('style');
   }
 
   // ---- inside ----
@@ -161,23 +187,82 @@ export class SearchBox {
 
   /** The box holds what is the user's, whatever Gmail has written there. */
   private mend(h: Held): void {
-    const { input } = h;
-    const inside = this.env.doc.activeElement === input;
-    if (input.value === h.text) {
-      if (inside) [h.from, h.to] = [input.selectionStart ?? 0, input.selectionEnd ?? 0];
+    const { input, text } = h;
+    if (input.value === text) {
+      if (this.env.doc.activeElement === input) Object.assign(h, selected(input));
       return;
     }
-    this.mending = true;
-    // (Gmail goes by the event that says that something was typed: with the user in the box it hears of it.)
-    if (inside) write(input, h.text);
-    else input.value = h.text;
-    if (inside) input.setSelectionRange(h.from, h.to);
-    this.mending = false;
+    input.value = text;
+    input.setSelectionRange(h.from, h.to, h.way);
+    this.untold = { input, text };
+  }
+
+  /** Gmail hears what is in its box, where it does not know of it: it goes by the event that says that something was typed. */
+  private tell(): void {
+    const { untold } = this;
+    this.untold = null;
+    if (untold && untold.input.value === untold.text) write(untold.input, untold.text);
+    if (!this.held) this.unlisten();
+  }
+
+  /** What the user does in the box is heard here before Gmail hears it. */
+  private listen(): void {
+    if (this.deaf) return;
+    const { doc } = this.env;
+    const mend = (): void => {
+      if (this.held) this.mend(this.held);
+    };
+    const heard: Record<string, (e: Event) => void> = {
+      focusin: () => {
+        mend();
+        this.tell();
+        if (this.held) this.entered();
+      },
+      keydown: (e) => {
+        mend();
+        if (ASKS.has((e as KeyboardEvent).key)) this.tell();
+      },
+      beforeinput: mend,
+      input: () => {
+        this.untold = null;
+        if (this.held) this.typed(this.held);
+        else this.unlisten();
+      },
+    };
+    const input = (): HTMLInputElement | undefined => (this.held ?? this.untold)?.input;
+    const stops = Object.entries(heard).map(([type, fn]) => {
+      const on = (e: Event): void => void (e.target === input() && fn(e));
+      doc.addEventListener(type, on, true);
+      return () => doc.removeEventListener(type, on, true);
+    });
+    // One of the buttons beside it is pressed.
+    const beside = (e: Event): void => {
+      const box = input();
+      if (!box || e.target === box || !box.form?.contains(e.target as Node)) return;
+      mend();
+      this.tell();
+    };
+    // What came of that is what the user wants in it: one of them empties it.
+    const pressed = (e: Event): void => {
+      const h = this.held;
+      if (h && e.target !== h.input && h.input.form?.contains(e.target as Node)) this.env.after(0, () => this.held === h && this.typed(h));
+    };
+    doc.addEventListener('pointerdown', beside, true);
+    doc.addEventListener('click', pressed, true);
+    this.deaf = () => {
+      for (const stop of stops) stop();
+      doc.removeEventListener('pointerdown', beside, true);
+      doc.removeEventListener('click', pressed, true);
+    };
+  }
+
+  private unlisten(): void {
+    this.deaf?.();
+    this.deaf = null;
   }
 
   private typed(h: Held): void {
-    const { input } = h;
-    Object.assign(h, { text: input.value, from: input.selectionStart ?? 0, to: input.selectionEnd ?? 0 });
+    Object.assign(h, { text: h.input.value, ...selected(h.input) });
     this.draw(h);
   }
 
@@ -192,7 +277,7 @@ export class SearchBox {
 
   private set(name: string, value: string): void {
     const { style } = this.env.doc.documentElement;
-    this.told.add(name);
+    this.drawn.add(name);
     if (style.getPropertyValue(name) !== value) style.setProperty(name, value);
   }
 

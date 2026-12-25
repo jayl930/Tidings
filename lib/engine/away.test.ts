@@ -402,6 +402,183 @@ describe('Gmail sent behind our list', () => {
     expect(taken()).toBe(true);
   });
 
+  describe("Gmail's search box", () => {
+    /** Someone types there, letter by letter, as the browser does it. */
+    function type(s: ReturnType<typeof scene>, letters: string): void {
+      const { input } = s.gmail.search;
+      const view = s.gmail.doc.defaultView!;
+      for (const key of letters) {
+        input.dispatchEvent(new view.KeyboardEvent('keydown', { key, bubbles: true }));
+        const [from, to, text] = [input.selectionStart!, input.selectionEnd!, input.value];
+        input.value = text.slice(0, from) + key + text.slice(to);
+        input.setSelectionRange(from + 1, from + 1);
+        input.dispatchEvent(new view.Event('input', { bubbles: true }));
+      }
+    }
+    /** What the box shows whoever looks at it, in every frame that is painted from now on: each thing once, as long as it stays. */
+    function watch(s: ReturnType<typeof scene>): string[] {
+      const { input } = s.gmail.search;
+      const root = s.gmail.doc.documentElement;
+      const seen: string[] = [];
+      const painted = (): void => {
+        const drawn = root.hasAttribute('data-tidings-search') && s.gmail.doc.activeElement !== input;
+        const now = drawn ? JSON.parse(root.style.getPropertyValue('--tidings-search')) : input.value || input.placeholder;
+        if (seen.at(-1) !== now) seen.push(now);
+      };
+      // (A frame is painted once everyone who waited for it has had their turn. On this page it is counted from the moment
+      // it was asked for: this is to begin in the same moment as what it watches.)
+      const look = (): void => {
+        s.sched.after(0, painted);
+        s.gmail.env.frame(look);
+      };
+      s.gmail.env.frame(look);
+      return seen;
+    }
+    const enter = (s: ReturnType<typeof scene>): void => {
+      const { input, form } = s.gmail.search;
+      const view = s.gmail.doc.defaultView!;
+      input.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      form.dispatchEvent(new view.Event('submit', { bubbles: true, cancelable: true }));
+    };
+    const caret = (s: ReturnType<typeof scene>): unknown[] => {
+      const { input } = s.gmail.search;
+      return [s.gmail.doc.activeElement === input, input.value, input.selectionStart, input.selectionEnd, input.selectionDirection];
+    };
+
+    it('has the letters typed there and not sent, what is selected of them and the caret, all the way there and back, and its suggestions do not open', () => {
+      for (const seed of SEEDS) {
+        const s = scene(seed);
+        const { search } = s.gmail;
+        search.input.focus();
+        type(s, 'lunch');
+        search.input.setSelectionRange(1, 3, 'backward');
+        const { opened } = search;
+        const trip = s.out(t(3));
+        const seen = watch(s);
+        const still = (): void => expect(s.gmail.doc.activeElement === search.input, `seed ${seed}`).toBe(true);
+        s.until(() => !!trip.view && emailIn(trip.view) === t(3), still);
+        for (let ms = 0; ms < seed * 10; ms++) {
+          s.sched.advance(1);
+          still();
+        }
+        s.away.back(trip);
+        s.until(s.isHome, still);
+        for (let ms = 0; ms < 3000; ms++) {
+          s.sched.advance(1);
+          still();
+        }
+        expect(seen, `seed ${seed}`).toEqual(['lunch']);
+        expect([caret(s), search.opened - opened], `seed ${seed}`).toEqual([[true, 'lunch', 1, 3, 'backward'], 0]);
+        // (Gmail takes it for empty. It hears of the letters when they are to be searched for.)
+        expect(search.knows).toBe('');
+        enter(s);
+        expect(s.gmail.address, `seed ${seed}`).toBe('search/lunch');
+      }
+    });
+
+    it('loses nothing of what is typed while Gmail is away, at whatever moment', () => {
+      for (const seed of SEEDS) {
+        const s = scene(seed);
+        const { search } = s.gmail;
+        search.input.focus();
+        type(s, 'ab');
+        const trip = s.out(t(3));
+        let typed = 'ab';
+        /** A letter every 7 ms: before Gmail writes there, right after it, in the frames between. */
+        const letters = (): void => {
+          if (s.sched.now % 7) return;
+          const key = String.fromCharCode(97 + (typed.length % 26));
+          type(s, key);
+          typed += key;
+          expect(caret(s), `seed ${seed}`).toEqual([true, typed, typed.length, typed.length, 'none']);
+        };
+        s.until(() => !!trip.view && emailIn(trip.view) === t(3), letters);
+        s.away.back(trip);
+        s.until(s.isHome, letters);
+        s.sched.advance(3000);
+        expect([search.input.value, search.knows === typed || search.knows === ''], `seed ${seed}`).toEqual([typed, true]);
+        enter(s);
+        expect(s.gmail.address, `seed ${seed}`).toBe('search/' + typed);
+      }
+    });
+
+    it('shows the letters that were left in it, and searches for them whichever way it is asked to', () => {
+      for (const seed of SEEDS) {
+        const s = scene(seed);
+        const { search } = s.gmail;
+        search.input.focus();
+        type(s, 'lunch');
+        search.input.setSelectionRange(2, 4);
+        search.input.blur();
+        const trip = s.out(t(3));
+        const seen = watch(s);
+        s.until(() => !!trip.view);
+        s.away.back(trip);
+        s.sched.advance(4000);
+        expect([s.isHome(), seen], `seed ${seed}`).toEqual([true, ['lunch']]);
+        // By now nothing of it is held any more.
+        expect(s.gmail.doc.documentElement.hasAttribute('data-tidings-search')).toBe(false);
+        expect(caret(s), `seed ${seed}`).toEqual([false, 'lunch', 2, 4, 'none']);
+        const view = s.gmail.doc.defaultView!;
+        if (seed % 3 === 0) {
+          // Its button is pressed.
+          const button = search.form.querySelector('[type="submit"]')!;
+          button.dispatchEvent(new view.MouseEvent('pointerdown', { bubbles: true }));
+          search.form.dispatchEvent(new view.Event('submit', { bubbles: true, cancelable: true }));
+        } else {
+          // The user comes into it: Gmail knows the letters from then on.
+          search.input.focus();
+          expect([search.knows, caret(s)]).toEqual(['lunch', [true, 'lunch', 2, 4, 'none']]);
+          enter(s);
+        }
+        expect(s.gmail.address, `seed ${seed}`).toBe('search/lunch');
+      }
+    });
+
+    it('has the letters and the caret also where Gmail left an email for all mail by itself, and is brought back from there', () => {
+      for (const seed of SEEDS) {
+        const s = scene(seed);
+        const { search } = s.gmail;
+        s.gmail.wanted = t(3);
+        s.engine.open(t(3));
+        s.until(() => s.engine.showing() === t(3));
+        s.sched.advance(4000);
+        search.input.focus();
+        type(s, 'lunch');
+        search.input.setSelectionRange(2, 2);
+        const { opened } = search;
+        // Gmail's own Delete is pressed. It writes nothing there before its address has changed.
+        s.press(10);
+        s.until(() => s.away.on);
+        const seen = watch(s);
+        s.until(s.isHome);
+        s.sched.advance(3000);
+        expect([seen, caret(s), search.opened - opened], `seed ${seed}`).toEqual([['lunch'], [true, 'lunch', 2, 2, 'none'], 0]);
+      }
+    });
+
+    it("is Gmail's alone where nothing was put back in it", () => {
+      const s = scene();
+      const { search } = s.gmail;
+      s.away.back(s.up(t(3)));
+      s.sched.drain();
+      let heard = 0;
+      search.input.addEventListener('input', () => heard++);
+      search.input.focus();
+      enter(s);
+      expect([heard, search.knows, s.gmail.address]).toEqual([0, '', 'inbox']);
+      // And after the letters that were put back went the way of the user's own, nothing is said of them again.
+      type(s, 'abc');
+      s.away.back(s.up(t(3)));
+      s.sched.drain();
+      search.write('of its own');
+      heard = 0;
+      search.input.blur();
+      search.input.focus();
+      expect([heard, search.input.value]).toEqual([0, 'of its own']);
+    });
+  });
+
   it('is brought back also from where it went by itself: our screen stands from that moment, and nobody was anywhere', () => {
     for (const seed of SEEDS) {
       const s = scene(seed);

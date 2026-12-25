@@ -181,6 +181,8 @@ describe('a search on the page made for tests', () => {
   it('is made from the box: Gmail goes to it by a step of its own', () => {
     const g = gmail(MAILS);
     g.box.value = 'is:starred';
+    // (It goes by the event that says that something was typed.)
+    g.box.dispatchEvent(new (g.page.doc.defaultView!.Event)('input', { bubbles: true }));
     const steps = g.page.history.length;
     g.page.search.form.dispatchEvent(new (g.page.doc.defaultView!.Event)('submit', { bubbles: true, cancelable: true }));
     g.sched.advance(3000);

@@ -199,6 +199,38 @@ describe("Gmail's search box behind a search of ours", () => {
     }
   });
 
+  it('is emptied by its own button also while it is held, and stays empty', () => {
+    const s = scene();
+    s.input.focus();
+    s.type('lunch');
+    s.box.hold();
+    s.gmail.env.go(WORDS, true);
+    s.sched.advance(300);
+    const button = s.gmail.search.form.querySelector<HTMLElement>('[aria-label="Clear search"]')!;
+    button.dispatchEvent(new (s.doc.defaultView!.MouseEvent)('pointerdown', { bubbles: true }));
+    s.sched.advance(100);
+    button.click();
+    s.sched.advance(1);
+    const seen = s.watch();
+    s.gmail.env.go('inbox');
+    s.box.release();
+    s.sched.advance(BOX_MS + 500);
+    expect([seen, s.input.value, s.held()]).toEqual([[HINT], '', null]);
+    s.end();
+  });
+
+  it('leaves nothing on the page once it is stopped', () => {
+    const s = scene();
+    const before = s.doc.head.innerHTML;
+    s.box.hold();
+    s.sched.advance(100);
+    const root = s.doc.documentElement;
+    expect(root.getAttribute('style')).toContain('--tidings-search');
+    s.box.stop();
+    expect([root.getAttribute('style'), s.held(), s.doc.head.innerHTML]).toEqual([null, null, before]);
+    s.end();
+  });
+
   it('is known to be busy while the caret is in it, or in what belongs to it', () => {
     const s = scene();
     expect(s.box.isBusy()).toBe(false);

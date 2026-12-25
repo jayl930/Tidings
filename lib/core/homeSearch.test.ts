@@ -75,6 +75,24 @@ describe('the search for what is on Home', () => {
     expect(asked(w, from)).toEqual(['the search', 'the search']);
   });
 
+  it('that was cut short for an email is made again once that is closed and nothing else waits', () => {
+    const w = started(some());
+    w.sched.drain();
+    const from = w.calls.length;
+    w.runner.search();
+    w.sched.advance(20);
+    w.core.open('t1');
+    w.sched.advance(10_000);
+    expect(asked(w, from)).toEqual(['the search', 'open']);
+    expect([w.runner.idle(), w.core.rows(HOME)]).toEqual([false, ['s1']]);
+    // What the user does goes first.
+    w.core.close();
+    w.core.act({ type: 'star', on: true });
+    w.sched.drain();
+    expect(asked(w, from)).toEqual(['the search', 'open', 'close', 'act', 'the search']);
+    expect([w.runner.idle(), w.core.rows(HOME)]).toEqual([true, ['t1', 's1', 'o1']]);
+  });
+
   it('is not made at all when no section can hold mail that is outside the inbox', () => {
     const w = started(some());
     w.set({ home: [{ id: 'a', name: 'Starred', query: 'is:starred in:inbox' }] });

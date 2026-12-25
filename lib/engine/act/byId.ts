@@ -17,6 +17,10 @@
  * - A second change can be made there only in the same step as the first:
  *   0.03s later Gmail does not take it any more. So each has a way out of
  *   its own, or is made in the row once that is back.
+ * - "Mark as read" is not there, and need not be: Gmail marks what it has
+ *   up as read by itself. Once the conversation is up, it is done, and
+ *   Gmail comes back. Taken back (z) it is "Mark as unread" by the id,
+ *   pressed in the step in which the conversation comes up.
  *
  * Gmail stays there until it has answered the change, or the time for that
  * is up: its notice, or that it went on by itself, or whatever else shows
@@ -30,6 +34,7 @@ import { byId as idList } from '../../core/types';
 import type { Told } from '../answers';
 import { readerButton, type Where } from '../dom';
 import { atList, bringUp, seenIn } from '../peek';
+import { byItself } from './reader';
 import { refused, type Act, type Change, type Tools } from './way';
 
 /** How long a row that is on its way back into Gmail's list is waited for (0.2s), before its conversation is looked for by its id. */
@@ -68,8 +73,8 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
     behind.back(trip);
     refuse();
   };
-  // (Move to Inbox is there for every conversation: the toolbar is as it is going to be.)
-  if (!readerButton(loop.env.doc, 'inbox')) return now - at.up < BAR_MS ? undefined : back();
+  // (Move to Inbox is there for every conversation: the toolbar is as it is going to be. Where nothing is pressed none is waited for.)
+  if (change.reader !== byItself && !readerButton(loop.env.doc, 'inbox')) return now - at.up < BAR_MS ? undefined : back();
   const made: { told?: Told } = {};
   change.reader(job, view, change, {
     ...tools,
