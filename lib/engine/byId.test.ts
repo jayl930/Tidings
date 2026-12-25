@@ -369,6 +369,32 @@ describe('a look at one conversation by its id', () => {
     expect(s.row()).toMatchObject({ inbox: true, trash: false, labels: ['B'] });
   });
 
+  it('but not once all of the inbox stands on one page, and it is not there', () => {
+    const s = scene({ page: 3, quirks: { oldChips: 1, noNotice: 1 } });
+    s.engine.read(INBOX, 90);
+    const from = s.events.length;
+    for (let n = 20; !s.events.slice(from).some((ev) => ev.type === 'rows' && ev.asked); n++) {
+      s.gmail.arrive(mail(t(n)));
+      s.gmail.catchUp();
+      s.sched.advance(500);
+    }
+    expect(s.events.filter((ev) => ev.type === 'rows' && ev.asked).at(-1)).toMatchObject({ complete: false });
+    // Archived by its id, without a word of Gmail's: it is fetched back before it has left the email by itself.
+    s.act(1, ARCHIVE, 3);
+    s.hears('told 1');
+    s.look(2);
+    s.pass(HEARD_MS + 1000);
+    expect(s.more()).toContain('silent 1');
+    // Most of the rest goes on another device: what is left stands on the first page.
+    for (const f of [...s.gmail.box.values()]) if (f.inbox && f.id !== t(7) && f.id !== t(6)) s.gmail.elsewhere(f.id, ARCHIVE);
+    s.gmail.catchUp();
+    s.pass(2000);
+    expect(s.events.filter((ev) => ev.type === 'page').at(-1)).toMatchObject({ complete: true });
+    s.look(3);
+    s.hears('answer of 3');
+    expect(s.row()).toMatchObject({ inbox: false, trash: false });
+  });
+
   it('another conversation comes up there: nothing is taken from it, and nothing is changed', () => {
     const s = scene();
     const page = s.gmail as unknown as { read(id: ThreadId, ...rest: unknown[]): void };

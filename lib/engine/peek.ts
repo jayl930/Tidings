@@ -48,7 +48,7 @@ export interface Look extends ById {
 /** What it takes to have one up. */
 export interface Peeking {
   loop: Turn & Reader & Pick<Upkeep, 'freshen'>;
-  inbox: Pick<Inbox, 'row' | 'has' | 'knownAt'>;
+  inbox: Pick<Inbox, 'row' | 'has' | 'knownSince'>;
   answers: Pick<Answers, 'since'>;
   behind: Pick<Away, 'go' | 'back' | 'backAfter'>;
 }
@@ -151,7 +151,7 @@ export function seenIn(view: HTMLElement, id: ThreadId, { inbox, answers }: Peek
   let is: Facts = { ...row, inbox: there ?? head.inbox, trash: !there && head.trash };
   for (const { op, said, at } of answers.since(id)) {
     const moves = op.type !== 'label' && op.type !== 'read' && op.type !== 'star';
-    const read = there !== null && inbox.knownAt > at;
+    const read = there !== null && inbox.knownSince(id) > at;
     if (said || (op.type === 'trash' && read && !there && head.inbox)) is = applyOp(op, is);
     // (Its row, read since, says it all.)
     else if (read && (there || moves)) continue;

@@ -179,7 +179,9 @@ export class Inbox implements Pages, Found, Asked {
   /** These are all of them: no read since then came out with less than the whole inbox. */
   private sure = false;
   /** When the whole inbox was last read. */
-  knownAt = -1;
+  private knownAt = -1;
+  /** When the first page was last looked at. */
+  private pageAt = -1;
   /** Gmail's count differs from the conversations known: waiting to see whether it stays so. */
   private doubt: (() => void) | null = null;
   private doubted = false;
@@ -258,9 +260,24 @@ export class Inbox implements Pages, Found, Asked {
     return this.sure;
   }
 
-  /** This one is among them. (One that was still is after a read that could not tell all: nothing has shown it leaving.) Null: that is not known. */
+  /**
+   * This one is among them. (One that was still is after a read that could
+   * not tell all: nothing has shown it leaving. Unless the first page holds
+   * the whole inbox by now, and has not got it.) Null: that is not known.
+   */
   has(id: ThreadId): boolean | null {
+    if (this.isMissing(id)) return false;
     return this.all?.has(id) || (this.sure ? false : null);
+  }
+
+  /** As of when that is known. */
+  knownSince(id: ThreadId): number {
+    return this.isMissing(id) ? this.pageAt : this.knownAt;
+  }
+
+  /** The first page holds the whole inbox, and this one is not there. (Not while rows left that page with no telling why, nor one that is being brought back: its row may be late.) */
+  private isMissing(id: ThreadId): boolean {
+    return !!this.home?.whole && !this.unsure.size && !this.returning.has(id) && !this.home.rows.some((r) => r.id === id);
   }
 
   // ---- reading ----
@@ -286,6 +303,7 @@ export class Inbox implements Pages, Found, Asked {
   /** The first page as it stands. The very first time: as Gmail has it, on our screen before anything is asked of Gmail. */
   private firstPage(view: HTMLElement, rows: Row[], scanning: boolean): Drawn {
     const whole = this.whole(view, rows);
+    this.pageAt = this.loop.env.now();
     const home = this.home;
     if (!home) {
       this.home = { view, rows, stamp: 0, whole };
