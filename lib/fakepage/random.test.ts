@@ -34,7 +34,7 @@ import { onScreen, press } from './onScreen';
 import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
 import { readersButton } from './hands';
 import type { Parts } from './parts';
-import { byOwnHand, ownHand } from './randomHands';
+import { byOwnHand, inMenu, noMenu, ownHand } from './randomHands';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
 import { reloaded, reloads } from './reload';
 import type { TestPage } from './testPage';
@@ -277,6 +277,7 @@ const page = (quirks: Quirks, divided?: Parts, reload = false): Profile => ({
   hand(w, dice, pass) {
     return ownHand(w as PageWorld, this.readerUp!(w), dice, pass, { mouse, key });
   },
+  inFront: (w, dice) => inMenu(w as PageWorld, dice, { mouse, key }),
   settle(w) {
     const gmail = w.gmail as TestPage;
     // What the user went to last may not be up yet, with what was there before still on show: an email, or a view of Gmail's
@@ -285,6 +286,7 @@ const page = (quirks: Quirks, divided?: Parts, reload = false): Profile => ({
     const email = /^inbox\/[^p]/.test(gmail.address) && (up === null || gmail.address !== 'inbox/' + gmailLongId(up));
     const view = !gmail.history[gmail.step]!.ours && !/^(inbox|$)/.test(gmail.address);
     if (!(w as PageWorld).engine.atHome() || email || view) gmail.visit('inbox');
+    noMenu(w as PageWorld, { mouse, key });
   },
 });
 

@@ -90,6 +90,11 @@ export interface Profile {
    * is for the time in between. Says what they did, for the trace; nothing when there was nothing to press.
    */
   hand?(stack: Stack, dice: () => number, pass: (ms: number) => void): string | undefined;
+  /**
+   * Something of Gmail's stands in front of the user and has the keys (a menu they asked for a while ago): they are
+   * done with it before they do anything else. Says what they did; nothing when there is none.
+   */
+  inFront?(stack: Stack, dice: () => number): string | undefined;
   /** The user clicks a bundle in the panel, where the stack has one on a page. Left out: the core is told directly. */
   pick?(stack: Stack, key: ViewKey): void;
   /**
@@ -773,6 +778,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   }
 
   function intent(): void {
+    const first = profile.inFront?.(w, handDice);
+    if (first !== undefined) {
+      handAt = sched.now;
+      since = false;
+      trace.push(`${sched.now} ${first}`);
+      check();
+    }
     if (homeDice() < 0.12) return atHome();
     if (allDice() < (allOf(core.view.key) === null ? 0.05 : 0.15)) return viewAll();
     if (profile.onScreen && screenDice() < 0.08) {
