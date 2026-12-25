@@ -152,6 +152,39 @@ describe('stars on the page made for tests', () => {
     }
   });
 
+  it('a star taken off in the reader and put back on in the list, as soon as that is there, is on in the row too', () => {
+    // (In some of the runs before the row was drawn anew for the first of the two, in some after it.)
+    for (let seed = 1; seed <= 10; seed++) {
+      const g = gmail(seed, { keys: true });
+      g.page.visit('inbox/' + gmailLongId(t(3)));
+      g.sched.drain();
+      g.s();
+      g.sched.advance(300);
+      g.page.visit('inbox');
+      for (let ms = 0; g.page.onShow !== 'home'; ms += 5) g.sched.advance(5);
+      expect([g.star(3).split(',')[0], g.starred()], `seed ${seed}`).toEqual(['aXw T-KT', '']);
+      g.click(3);
+      g.sched.advance(600);
+      expect([g.star(3).split(',')[0], g.starred()], `seed ${seed}`).toEqual(['T-KT T-KT-Jp', '3']);
+      g.page.dispose();
+    }
+  });
+
+  it('a star taken off in the reader while it goes off and on again by itself in the row stays off there', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const g = gmail(seed, { keys: true });
+      g.click(2);
+      g.page.visit('inbox/' + gmailLongId(t(2)));
+      g.sched.advance(2_110);
+      const row = (): string => g.page.homeRow(t(2))!.querySelector('.T-KT')!.className;
+      expect([g.page.opened, row(), g.starred()], `seed ${seed}`).toEqual([t(2), 'aXw T-KT', '3 2']);
+      g.s();
+      g.sched.drain();
+      expect([row(), g.starred()], `seed ${seed}`).toEqual(['aXw T-KT', '3']);
+      g.page.dispose();
+    }
+  });
+
   it('in the reader a click on the star does what it does on a row, and the key nothing where the keys are turned off', () => {
     const g = gmail(1, { kinds: 3 });
     g.page.visit('inbox/' + gmailLongId(t(2)));

@@ -2566,6 +2566,21 @@ describe('a star', () => {
     b.end();
   });
 
+  it('comes off in a row that leaves the list before it can say so: the email says so, looked up by its id, and nothing is pressed again', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const b = ready(box(6).map((f) => ({ ...f, ...ON })), { seed, keys: seed % 2 === 0 });
+      b.ask(7, UNSTAR, 3);
+      b.until(() => b.did() !== '');
+      b.gmail.elsewhere(t(3), { type: 'archive' });
+      b.gmail.catchUp();
+      b.hears('acked 7', 10_000);
+      b.sched.drain();
+      expect(b.answers().filter((x) => / 7/.test(x)), `seed ${seed}`).toEqual(['told 7', 'acked 7']);
+      expect([b.presses, b.did(), b.starred(), b.clean()], `seed ${seed}`).toEqual([[seed % 2 ? 'click 3' : 's'], '7 unstar 3', '6 5 4 2 1', true]);
+      b.end();
+    }
+  });
+
   it('that does not come off by one click, as there are several kinds and no keys, is left at that: could not, and the other kind it has now is clicked no more', () => {
     const b = ready(box(6).map((f) => ({ ...f, ...ON })), { kinds: 3 });
     b.ask(7, UNSTAR, 3);

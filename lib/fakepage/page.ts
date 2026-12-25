@@ -1824,6 +1824,10 @@ export class FakePage implements Truth {
       const star = this.home?.trs.get(f.id)?.querySelector('.T-KT');
       if (!now || !star) return;
       star.className = starClass(now.starred, now);
+      // (That is what the row says from here on: a star that is back on later is drawn again.)
+      const said = JSON.parse(this.home!.said.get(f.id)!) as unknown[];
+      [said[1], said[2]] = [now.starred, now.star ?? null];
+      this.home!.said.set(f.id, JSON.stringify(said));
       this.touch(this.home!.el);
     });
   }
@@ -1879,13 +1883,15 @@ export class FakePage implements Truth {
   /** The star that a row shows goes off for a moment, by itself: in the list on show, or in the one that is kept while an email is up. */
   private blink(id: ThreadId): void {
     const v = this.list();
-    const star = (v ?? this.home)?.trs.get(id)?.querySelector('.T-KT:not(.aXw)');
-    if (!star) return;
+    const l = v ?? this.home;
+    const star = l?.trs.get(id)?.querySelector('.T-KT:not(.aXw)');
+    if (!l || !star) return;
     const was = star.className;
     star.className = 'aXw T-KT';
     if (v) this.touch(v.el);
     this.sched.after(v ? 70 : 280, () => {
-      star.className = was;
+      // (Taken off within that moment, it does not come back.)
+      if ((JSON.parse(l.said.get(id) ?? '[]') as unknown[])[1]) star.className = was;
       const now = this.list();
       if (now) this.touch(now.el);
     });

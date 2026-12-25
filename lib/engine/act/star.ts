@@ -164,7 +164,9 @@ export const inReader: Way = (job, view, change, tools) => {
   };
   let t = trying.get(job);
   if (!t) {
-    if (wanted && asked()) return made();
+    // (Taken off by this very change a moment ago, in its row, which left the list before it could say so: it says so here.)
+    const inList = taking.get(job)?.did;
+    if (asked() && (wanted || inList === 'key' || inList === 'click')) return made();
     // The star is on a message that is not drawn. The key would put one more on.
     if (!wanted && !on().length) return notInReader(job, tools);
     t = { since: now, had: new Set(on()), row: inRow, clicked: null };
