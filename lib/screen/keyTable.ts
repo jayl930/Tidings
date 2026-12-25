@@ -98,6 +98,9 @@
  * - An email the user opened by one of Gmail's own ways, not known to be in
  *   the inbox: the same three close it, and our list is there. Every other
  *   key is Gmail's, for our list has no row that it could be about.
+ * - Nothing is left in the inbox: Gmail's own empty list is on show, and the
+ *   keys are Gmail's but the few that need no row. z brings the last mail
+ *   back, the left arrow hands the keys to the panel, \ folds it.
  */
 import type { Core } from '../core/core';
 import { HOME, type Op } from '../core/types';
@@ -123,6 +126,8 @@ export type KeyMode =
   | 'gmail'
   /** Gmail's reader shows an email the user opened by one of Gmail's own ways, which is not known to be in the inbox, with our panel beside it. */
   | 'guest'
+  /** Our list has nothing to show, and Gmail's own empty list stands in its place, with our panel beside it. */
+  | 'empty'
   /** The menu at the foot of the panel is open, whatever else is on show. */
   | 'menu'
   /** The sheet of keys is. */
@@ -216,10 +221,10 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['x'], in: ROWS, what: 'ticks the row, or unticks it', does: (h) => tick(h) },
   { keys: ['x'], in: ['panel', 'changing', 'reading'], what: 'nothing: no row is in sight for it', does: () => {} },
   { keys: ['l'], in: ['panel', ...MAIL], off: 'label', what: 'opens the label picker', does: (h) => h.unseen() || h.label() },
-  { keys: ['z'], in: ['panel', ...MAIL], what: 'takes the last change back, if there is one', does: (h) => h.core.undo() !== null },
+  { keys: ['z'], in: ['panel', ...MAIL, 'empty'], what: 'takes the last change back, if there is one', does: (h) => h.core.undo() !== null },
 
   // ---- the panel of bundles ----
-  { keys: ['ArrowLeft'], in: ['list'], shift: 'any', repeat: true, what: 'hands the keys to the panel', does: (h) => toPanel(h) },
+  { keys: ['ArrowLeft'], in: ['list', 'empty'], shift: 'any', repeat: true, what: 'hands the keys to the panel', does: (h) => toPanel(h) },
   { keys: ['j'], in: ['panel'], repeat: true, what: 'the next bundle', does: (h) => h.core.step(1) },
   { keys: ['k'], in: ['panel'], repeat: true, what: 'the bundle above', does: (h) => h.core.step(-1) },
   { keys: ['ArrowDown'], in: ['panel'], shift: 'any', repeat: true, what: 'the next bundle', does: (h) => h.core.step(1) },
@@ -231,7 +236,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['d'], in: ['panel'], off: 'trashBundle', what: 'deletes the whole bundle on screen', does: (h) => void h.core.clear({ type: 'trash' }) },
   { keys: ['p'], in: ['panel'], off: 'pin', what: 'pins the bundle on screen, or unpins it', does: (h) => h.pin() },
   { keys: ['r'], in: ['panel'], off: 'refresh', what: 'reads the inbox afresh and sorts the bundles by it', does: (h) => h.refresh() },
-  { keys: ['\\'], in: ['panel', ...MAIL, 'gmail', 'guest'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
+  { keys: ['\\'], in: ['panel', ...MAIL, 'gmail', 'guest', 'empty'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
 
   // ---- the menu at the foot of the panel, and the sheet of keys ----
   { keys: ['ArrowDown'], in: ['menu'], shift: 'any', repeat: true, what: 'the next entry, after the last the first', does: (h) => h.more.step(1) },
@@ -284,7 +289,7 @@ export function entryOf(mode: KeyMode, key: string, shift: boolean, off: readonl
 }
 
 /** Something of Gmail's own is in sight: a key with nothing of ours to do is about that. */
-const GMAILS: readonly KeyMode[] = ['reading', 'reading-split', 'gmail', 'guest'];
+const GMAILS: readonly KeyMode[] = ['reading', 'reading-split', 'gmail', 'guest', 'empty'];
 /** Something of ours is open over the page: until it closes no key that types something is for what is behind it. */
 const OVER: readonly KeyMode[] = ['menu', 'sheet'];
 /** A key with nothing of ours to do stops here. Otherwise it goes on to Gmail. (d in the panel is about a bundle also when it is turned off.) */

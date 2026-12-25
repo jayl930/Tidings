@@ -70,6 +70,8 @@ export interface StageSource {
   readonly broken: boolean;
   /** The email Gmail's reader has on show at this very moment. None once Gmail was told to leave it. */
   showing(): ThreadId | null;
+  /** A frame for our list where the inbox has had nothing in it to make one after. None before there was anything. */
+  spare(): Frame | null;
 }
 
 /** How the user set the screen up, as far as what is on show goes by it. */
@@ -122,6 +124,8 @@ export class Stage {
   private between = false;
   /** An email the user opened in Gmail's own way was on show, and there was no list yet to make ours after. */
   private first = false;
+  /** Nothing is there for our list to show, and Gmail's own empty list stands in its place. */
+  private bare = false;
   /** Gmail's reader laid out as the pane of its split layout, while it stands beside our list. */
   private reader: ReaderFit;
 
@@ -157,7 +161,7 @@ export class Stage {
     // Our list stood beside an email at the last look, or in the place it keeps between two.
     const stood = stageOf(this.doc);
     const was = stood === 'read-split' || (stood === 'list-split' && this.between);
-    this.between = false;
+    this.between = this.bare = false;
     if (g.broken || !g.atHome()) return 'native';
     const up = g.showing();
     if (home) this.first = false;
@@ -175,6 +179,7 @@ export class Stage {
     // rows all the same, of mail that is not in the inbox, and shows that there are none yet while it waits for them.)
     const { core } = this;
     const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length));
+    this.bare = !some && up === null;
     if (!this.frame || !some) return 'native';
     const reading = up !== null && this.trail.has(up);
     if (!this.split) return reading ? 'read' : 'list';
@@ -186,11 +191,12 @@ export class Stage {
   private build(host: HTMLElement, home: HTMLElement): void {
     // (When Gmail builds its row anew, our places go back in as they are, the frame still in its host.)
     if (this.frame && this.split === isSplit(home)) return;
-    const frame = copyFrame(home);
+    // (An inbox with nothing in it has no list to make ours after. Home can have rows all the same: one like theirs does.)
+    const frame = copyFrame(home) ?? (this.frame ? null : this.gmail.spare());
     if (!frame) return;
     this.frame?.root.remove();
     this.frame = frame;
-    this.split = isSplit(home);
+    this.split = isSplit(frame.root);
     host.append(frame.root);
     const style = this.doc.documentElement.style;
     const color = cardColor(home);
@@ -323,6 +329,11 @@ export class Stage {
   /** Gmail is in its split layout: our list stands beside the email being read. */
   get sideBySide(): boolean {
     return this.split;
+  }
+
+  /** Our list has nothing to show, and Gmail's own empty list is on show in its place, with what Gmail says there: the screen is ours all the same. */
+  get empty(): boolean {
+    return this.bare;
   }
 
   /** Gmail is in a dark theme, going by the card its lists stand on. */

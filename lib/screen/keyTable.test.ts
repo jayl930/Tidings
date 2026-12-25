@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { KEYS as CATALOG } from '../keys/catalog';
 import { entryOf, KEYS, stops, type KeyMode } from './keyTable';
 
-const MODES: readonly KeyMode[] = ['list', 'panel', 'coming', 'changing', 'reading', 'reading-split', 'gmail', 'guest', 'menu', 'sheet'];
+const MODES: readonly KeyMode[] = ['list', 'panel', 'coming', 'changing', 'reading', 'reading-split', 'gmail', 'guest', 'empty', 'menu', 'sheet'];
 /** Keys nobody has an entry for: a letter, those that go on to Gmail from everywhere, those that are nobody's. */
 const OTHERS = ['a', '/', 'c', '?', ' ', 'Backspace', 'Delete', 'Tab', 'F5'];
 const ALL = [...new Set([...KEYS.flatMap((e) => e.keys), ...OTHERS])];
@@ -167,6 +167,13 @@ describe('the table of keys', () => {
       // A view of Gmail's own, our panel beside it.
       gmail: [
         "j k Down Up o Enter Right u Esc Left e d # i s x l z Home End p r Shift+\\ Space Tab ? a / c Backspace Delete F5: Gmail's",
+        '\\: folds the panel, or unfolds it (collapse)',
+      ],
+      // Nothing is left in the inbox: Gmail's own empty list, our panel beside it.
+      empty: [
+        "j k Down Up o Enter Right u Esc e d # i s x l Shift+Z Home End p r Shift+\\ Space Tab ? a / c Backspace Delete F5: Gmail's",
+        'Left: hands the keys to the panel, on and on while held down',
+        'z: takes the last change back, if there is one',
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // The menu at the foot of the panel is open.

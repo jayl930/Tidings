@@ -55,6 +55,7 @@ import { undoing, type Undo } from './act/undo';
 import type { Act, Tools } from './act/way';
 import { Answers } from './answers';
 import { Away } from './away';
+import type { Frame } from './copy';
 import { cleanHash, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
 import type { Env } from './env';
 import { facts, ids, Inbox } from './inbox';
@@ -305,6 +306,11 @@ export class GmailPort implements Port {
   /** The view of Gmail's that holds the first page of the inbox, for the frame of the screen's own list. None before it was seen. */
   homeView(): HTMLElement | null {
     return this.inbox.home?.view ?? null;
+  }
+
+  /** A frame for that list where the inbox has not had a row to make it after since the tab was opened. None before a search found something. */
+  spareFrame(): Frame | null {
+    return this.searches.frame;
   }
 
   /**

@@ -110,15 +110,17 @@ export class Around {
    * of ours yet, no bundle is marked as the one on screen. `rail`: the
    * panel stands folded. `dark`: Gmail is in a dark theme. `reading`: where
    * the sign stands that the inbox is read because the user asked for it.
-   * Null: it is not.
+   * Null: it is not. `empty`: Gmail's own empty list stands where ours has
+   * nothing to show, and the bundle on screen is marked all the same.
    */
-  render(mode: Mode, rail: boolean, dark: boolean, reading: { x: number; y: number } | null = null): void {
+  render(mode: Mode, rail: boolean, dark: boolean, reading: { x: number; y: number } | null = null, empty = false): void {
     if (!this.panel || !this.header) return;
     const ours = mode !== 'native' && mode !== 'boot';
+    const here = ours || empty;
     // (A refresh the user asked for makes the order due again, not the reading.)
     this.read ||= !this.core.resorting || this.core.rows(INBOX).length > 0;
     const v = this.core.view;
-    this.panel.render({ bundles: this.core.bundles(), inbox: wholeInbox(this.core), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
+    this.panel.render({ bundles: this.core.bundles(), inbox: wholeInbox(this.core), on: here ? v.key : null, focused: here && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
     this.spinner?.render({ at: reading, dark });
   }

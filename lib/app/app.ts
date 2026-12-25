@@ -206,6 +206,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
         return engine.broken;
       },
       showing: () => engine.showing(),
+      spare: () => engine.spareFrame(),
     },
     (frame) => {
       list.into(frame);
@@ -224,11 +225,11 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     const mode = stage.update(at === null ? null : list.rowOf(at));
     const places = stage.places;
     const fresh = !!places && around.into(places);
-    const look = `${mode}|${stage.rail}|${stage.dark}`;
+    const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}`;
     if (stale || fresh || look !== drawn) {
       drawn = look;
       if (!core.resorting) reading = null;
-      around.render(mode, stage.rail, stage.dark, reading);
+      around.render(mode, stage.rail, stage.dark, reading, stage.empty);
     }
     if (!stale) return;
     stale = false;
@@ -249,7 +250,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     if (s === 'native' && panelOf(doc)) {
       if (core.view.guest !== null) return 'guest';
       // (An email the tab was opened on was closed, and stays on show until Gmail's list is there.)
-      return engine.moving ? 'changing' : 'gmail';
+      if (engine.moving) return 'changing';
+      return !stage.empty ? 'gmail' : core.view.zone === 'panel' ? 'panel' : 'empty';
     }
     if (s !== 'read' && s !== 'read-split') return 'off';
     // Gmail's own keys are about the email in its reader: they get through only while that is the email being

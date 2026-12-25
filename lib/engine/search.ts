@@ -21,6 +21,7 @@
 import { SEARCH, type ListKey } from '../core/types';
 import type { Ticks } from './act/ticks';
 import type { Away, Trip } from './away';
+import { copyFrame, type Frame } from './copy';
 import { isList, pagerOf, readFound, type Row, type Where } from './dom';
 import { facts, type Found } from './inbox';
 import type { Turn, Upkeep } from './loop';
@@ -45,6 +46,8 @@ export const searchHash = (words: string): string => 'search/' + encodeURICompon
 
 export class Searches {
   private box: SearchBox;
+  /** The frame of a list of our own, made after the first list a search found something for: an inbox with nothing in it has none to go by. */
+  frame: Frame | null = null;
 
   constructor(
     private loop: Turn & Pick<Upkeep, 'freshening'>,
@@ -84,6 +87,7 @@ export class Searches {
     const nothing = !rows.length && [...view.querySelectorAll('td.TC')].some((td) => !!td.textContent?.trim());
     if (!nothing && (!rows.length || !count)) return;
     this.inbox.found(rows);
+    this.frame ??= copyFrame(view);
     this.answer(job, rows, nothing || (count!.from === 1 && count!.to === count!.total && rows.length === count!.total));
   }
 
