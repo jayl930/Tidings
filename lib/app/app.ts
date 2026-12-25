@@ -32,7 +32,10 @@ import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { onInboxClick } from '../engine/nav';
 import { installNotice } from '../engine/notice';
+import { viewerUp } from '../engine/popups';
+import { Theirs } from '../engine/theirs';
 import { Around } from '../screen/around';
+import { Beside } from '../screen/beside';
 import { Fold } from '../screen/fold';
 import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { List } from '../screen/list';
@@ -203,12 +206,16 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     },
     { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane, width: () => setup.prefs().width, fold: (beside) => fold.stand(beside) },
   );
+  /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
+  const beside = new Beside(env, core, () => engine.atHome());
+  const theirs = new Theirs(env);
   const update = (): void => {
     if (!on) return;
     if (held) {
       owed = true;
       return;
     }
+    beside.look();
     // (The row the user is on stays where it stands when the rows change their shape.)
     const at = core.view.open ?? core.view.cursor;
     const mode = stage.update(at === null ? null : list.rowOf(at));
@@ -232,6 +239,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   /** What the keys go by, as things stand at the moment of the key. */
   const keyMode = (): KeyMode => {
     update();
+    if (viewerUp(env)) return 'off';
     if (more.open && panelOf(doc) === 'wide') return more.open;
     const s = stageOf(doc);
     if (s === 'list' || s === 'list-split') return core.view.open !== null ? 'coming' : core.view.zone === 'panel' ? 'panel' : 'list';
@@ -239,7 +247,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     if (s === 'native' && panelOf(doc)) {
       if (core.view.guest !== null) return 'guest';
       // (An email the tab was opened on was closed, and stays on show until Gmail's list is there.)
-      return engine.moving ? 'changing' : 'gmail';
+      if (engine.moving) return 'changing';
+      return core.view.zone === 'panel' ? 'gmail-panel' : theirs.email() ? 'gmail-email' : 'gmail';
     }
     if (s !== 'read' && s !== 'read-split') return 'off';
     // Gmail's own keys are about the email in its reader: they get through only while that is the email being
@@ -262,6 +271,13 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     pin: () => around.pin(core.view.key),
     label: () => picker.open(),
     unseen: () => list.unseen,
+    // (Gmail goes there too, by the key itself, where its keys are turned on. It is a step of the tab's history all the same.)
+    inbox: () => {
+      if (!engine.atHome()) env.go('inbox', true);
+      core.show(INBOX, 'list');
+    },
+    home: () => engine.goHome(),
+    theirs,
     more,
   };
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
@@ -296,6 +312,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       list.stop();
       width.stop();
       around.stop();
+      beside.stop();
       stage.stop();
       notice.stop();
       removeNotice();

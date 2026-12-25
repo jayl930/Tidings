@@ -1,0 +1,524 @@
+/**
+ * Beside Gmail's own lists (Sent, a label, a search, Trash): the way from
+ * them into our panel and back, what our few keys do there, and Gmail's g
+ * and a letter from everywhere. On the page made for tests, with Gmail's
+ * own keys turned on in its settings (lib/fakepage/ownLists.ts has them).
+ */
+import { describe, expect, it } from 'vitest';
+import type { Facts, ThreadId } from '../core/types';
+import { PANEL_ID, STAGE } from '../engine/column';
+import { inTrashOrSpam } from '../engine/theirs';
+import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { mail } from '../sim/world';
+import { ROW } from './list';
+
+const t = (n: number): ThreadId => 'thread-f:' + n;
+const WORK = 'label:Work';
+const NEWS = 'label:News';
+const m = (n: number, more: Partial<Facts> = {}, ...labels: string[]): Facts => mail(t(n), labels, more);
+/** Six in the inbox, three under Work, two under News, and three that are not in it (what Sent has first). */
+const MAILS = [m(9, { inbox: false }), m(8, { inbox: false }), m(7, { inbox: false }), m(6, {}, 'Work'), m(5, {}, 'Work'), m(4), m(3, {}, 'News'), m(2, {}, 'News'), m(1, {}, 'Work')];
+
+/** The app with Gmail's keys turned on, its inbox read. */
+function up(o: AppWorldOptions & { off?: boolean } = {}, mails: readonly Facts[] = MAILS): AppWorld {
+  const w = appWorld(mails, { ...o, quirks: { bySelf: 0, ...o.quirks } });
+  w.gmail.keys = !o.off;
+  w.sched.advance(10_000);
+  return w;
+}
+const doc = (w: AppWorld): Document => w.gmail.doc;
+const stage = (w: AppWorld): string | null => doc(w).documentElement.getAttribute(STAGE);
+const shown = (w: AppWorld): string => [...doc(w).querySelectorAll(`#tidings-list [${ROW}]`)].map((r) => r.getAttribute(ROW)!.replace('thread-f:', '')).join(' ');
+const root = (w: AppWorld): ShadowRoot => doc(w).getElementById(PANEL_ID)!.shadowRoot!;
+const hasKeys = (w: AppWorld): boolean => root(w).querySelector('aside')!.classList.contains('focused');
+/** The bundle that is lit in the panel, and has the keys. */
+const lit = (w: AppWorld): string => [...root(w).querySelectorAll('.bun.on, .bun.cur')].map((r) => r.getAttribute('data-key') + (r.classList.contains('cur') ? '' : ' (no keys)')).join(', ');
+const view = (w: AppWorld): HTMLElement => doc(w).querySelector<HTMLElement>('div[role="main"]')!;
+/** Gmail's own list on show: its rows, the one under its cursor in brackets, a ticked one with a star. */
+const theirs = (w: AppWorld): string => w.gmail.own.says(view(w));
+/** What was done to mail in Gmail, by its own keys or ours. */
+const asked = (w: AppWorld): string[] => w.gmail.did.map((d) => `${d.op.type} ${d.ids.map((id) => id.replace('thread-f:', '')).join(' ')}`);
+
+/**
+ * The user presses a key and lets go of it, with the numbers the browser
+ * gives it, by the clock of the test. Returns whether Gmail heard of it:
+ * all of a key, or none.
+ */
+function key(w: AppWorld, k: string, o: { shift?: boolean; on?: Element; held?: number; code?: string } = {}): boolean {
+  const win = doc(w).defaultView!;
+  const letter = /^[a-z]$/i.test(k);
+  const n = letter ? k.toUpperCase().charCodeAt(0) : k === '#' ? 51 : 0;
+  const types = ['keydown', 'keypress', ...Array.from({ length: o.held ?? 0 }, () => ['keydown', 'keypress']).flat(), 'keyup'];
+  let heard = 0;
+  // (What our side presses for Gmail is not the user's: another key, always.)
+  const hear = (e: Event): void => void ((e as KeyboardEvent).key === k && heard++);
+  for (const type of new Set(types)) doc(w).addEventListener(type, hear);
+  types.forEach((type, i) => {
+    const num = type === 'keypress' ? k.charCodeAt(0) : n;
+    const e = new win.KeyboardEvent(type, { key: k, code: o.code ?? (letter ? 'Key' + k.toUpperCase() : k), keyCode: num, shiftKey: !!o.shift, repeat: i > 1 && type !== 'keyup', bubbles: true, cancelable: true, composed: true });
+    Object.defineProperty(e, 'timeStamp', { value: w.sched.now });
+    (o.on ?? doc(w).body).dispatchEvent(e as unknown as Event);
+  });
+  for (const type of new Set(types)) doc(w).removeEventListener(type, hear);
+  expect([0, types.length], `${k}: Gmail heard ${heard} of it`).toContain(heard);
+  return heard > 0;
+}
+const keys = (w: AppWorld, ...all: string[]): boolean[] => all.map((k) => key(w, k));
+/** Gmail goes to a view of its own and has it on show. */
+function goTo(w: AppWorld, hash: string): void {
+  w.gmail.visit(hash);
+  w.sched.advance(3000);
+  expect(stage(w)).toBe('native');
+}
+function mouse(w: AppWorld, at: Element, type: string): void {
+  const win = doc(w).defaultView!;
+  at.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true }) as unknown as Event);
+}
+/** Something of Gmail's that can be seen: the page has no layout here. */
+function put(w: AppWorld, html: string, into: Element = doc(w).body): HTMLElement {
+  into.insertAdjacentHTML('beforeend', html);
+  const el = into.lastElementChild as HTMLElement;
+  el.getBoundingClientRect = () => ({ height: 100, width: 100 }) as DOMRect;
+  el.style.visibility = 'visible';
+  return el;
+}
+
+describe('g and a letter', () => {
+  it.each([
+    ['our list', false],
+    ['the panel', false],
+    ['an email', false],
+    ['our list', true],
+    ['the panel', true],
+    ['an email', true],
+  ])('goes where Gmail goes by them, from %s (split layout: %s)', (from, split) => {
+    for (const [letter, to] of [['t', 'sent'], ['d', 'drafts'], ['s', 'starred'], ['a', 'all']] as const) {
+      const w = up({ split });
+      if (from === 'the panel') key(w, 'ArrowLeft');
+      if (from === 'an email') keys(w, 'j', 'Enter');
+      w.sched.advance(3000);
+      expect(keys(w, 'g', letter)).toEqual([true, true]);
+      w.sched.advance(3000);
+      expect([w.gmail.address, stage(w)], `g ${letter}`).toEqual([to, 'native']);
+      // Nothing was deleted, starred or ticked on the way, and the keys are with what Gmail shows now.
+      expect([asked(w), w.app.core.view.picked, hasKeys(w)], `g ${letter}`).toEqual([[], [], false]);
+      w.dispose();
+    }
+  });
+
+  it('i is the whole inbox, from our list, from an email and from a view of its own, and also with its keys turned off', () => {
+    for (const off of [false, true])
+      for (const from of ['bundle', 'email', 'sent']) {
+        const w = up({ off });
+        w.app.core.show(NEWS, 'list');
+        if (from === 'email') key(w, 'Enter');
+        if (from === 'sent') goTo(w, 'sent');
+        w.sched.advance(3000);
+        const steps = w.gmail.history.length;
+        expect(keys(w, 'g', 'i')).toEqual([true, true]);
+        w.sched.advance(3000);
+        expect([w.gmail.address, stage(w), shown(w)], `${from}, ${off ? 'keys off' : 'keys on'}`).toEqual(['inbox', 'list', '6 5 4 3 2 1']);
+        // The browser's Back leads to where the user was.
+        if (from === 'sent') expect([w.gmail.history.length, w.gmail.history[w.gmail.step - 1]!.hash]).toEqual([steps + 1, 'sent']);
+        w.dispose();
+      }
+  });
+
+  it('is never one of our keys: a letter that leads nowhere does nothing at all, and l does not open our label picker', () => {
+    for (const from of ['list', 'panel', 'email']) {
+      const w = up();
+      w.app.core.show(WORK, 'list');
+      if (from === 'panel') key(w, 'ArrowLeft');
+      if (from === 'email') key(w, 'Enter');
+      w.sched.advance(3000);
+      const was = [stage(w), shown(w), w.app.core.view.open, w.app.core.view.cursor, hasKeys(w)];
+      for (const letter of ['e', '#', 'x', 'j', 'u', 'z', 'r', 'p']) expect(keys(w, 'g', letter), `${from}, g ${letter}`).toEqual([true, false]);
+      expect(keys(w, 'g', 'l')).toEqual([true, true]);
+      w.sched.advance(3000);
+      expect([stage(w), shown(w), w.app.core.view.open, w.app.core.view.cursor, hasKeys(w)], from).toEqual(was);
+      expect([asked(w), w.gmail.own.heard], from).toEqual([[], ['g l']]);
+      expect(doc(w).getElementById('tidings-picker')).toBeNull();
+      w.dispose();
+    }
+  });
+
+  it('counts for a second: after that, after another key, or typed with Shift, the letter is ours again', () => {
+    const w = up();
+    key(w, 'g');
+    w.sched.advance(990);
+    expect(key(w, 'x')).toBe(false);
+    expect(w.app.core.view.picked).toEqual([]);
+    key(w, 'g');
+    w.sched.advance(1010);
+    expect(key(w, 'x')).toBe(false);
+    expect(w.app.core.view.picked).toEqual([t(6)]);
+    // An arrow ends it, and moves as ever.
+    keys(w, 'g', 'ArrowDown', 'x');
+    expect([w.app.core.view.cursor, w.app.core.view.picked]).toEqual([t(5), [t(6), t(5)]]);
+    // (Shift+G is no g.)
+    key(w, 'G', { shift: true });
+    key(w, 'x');
+    expect(w.app.core.view.picked).toEqual([t(6)]);
+    w.dispose();
+  });
+
+  it('is taken back by Escape, which does nothing else then: the email stays, the keys stay with the panel', () => {
+    const w = up();
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    keys(w, 'g', 'Escape');
+    w.sched.advance(1000);
+    expect([stage(w), w.app.core.view.open]).toEqual(['read', t(6)]);
+    // The next one closes it.
+    key(w, 'Escape');
+    expect(stage(w)).toBe('list');
+    keys(w, 'ArrowLeft', 'g', 'Escape');
+    expect(hasKeys(w)).toBe(true);
+    key(w, 'Escape');
+    expect(hasKeys(w)).toBe(false);
+    w.dispose();
+  });
+
+  it('stays what it was when it went down for as long as it is held', () => {
+    const w = up();
+    key(w, 'j');
+    // k is Gmail's Tasks after a g, and our cursor does not move by it, however often it comes.
+    key(w, 'g');
+    expect(key(w, 'k', { held: 3 })).toBe(true);
+    expect(w.app.core.view.cursor).toBe(t(5));
+    // j leads nowhere.
+    key(w, 'g');
+    expect(key(w, 'j', { held: 3 })).toBe(false);
+    expect(w.app.core.view.cursor).toBe(t(5));
+    w.dispose();
+  });
+
+  it('is typed as any letters are where something is typed', () => {
+    const w = up();
+    const box = doc(w).querySelector('input')!;
+    expect([key(w, 'g', { on: box }), key(w, 'x', { on: box })]).toEqual([true, true]);
+    // (And a g typed there is none for the list.)
+    expect(key(w, 'x')).toBe(false);
+    expect(w.app.core.view.picked).toEqual([t(6)]);
+    w.dispose();
+  });
+});
+
+describe("from Gmail's own list into our panel, and back", () => {
+  it('the left arrow gives our panel the keys, with the bundle that was on screen last lit, and the right arrow and Escape give them back', () => {
+    const w = up();
+    w.app.core.show(NEWS, 'list');
+    goTo(w, 'sent');
+    expect([lit(w), hasKeys(w), theirs(w)]).toEqual(['', false, '[9] 8 7 6 3']);
+    for (const back of ['ArrowRight', 'Escape']) {
+      expect(key(w, 'ArrowLeft')).toBe(false);
+      expect([lit(w), hasKeys(w), stage(w), w.gmail.address]).toEqual([NEWS, true, 'native', 'sent']);
+      expect(key(w, back)).toBe(false);
+      expect([lit(w), hasKeys(w), stage(w), w.gmail.address]).toEqual(['', false, 'native', 'sent']);
+      // Its own keys are its own again.
+      expect(key(w, 'j')).toBe(true);
+    }
+    expect(theirs(w)).toBe('9 8 [7] 6 3');
+    w.dispose();
+  });
+
+  it('the arrows there bring the bundles on screen in the place of its list, at once', () => {
+    for (const [k, on, rows] of [['ArrowDown', 'nolabel', '4'], ['j', 'nolabel', '4'], ['ArrowUp', WORK, '6 5 1'], ['k', WORK, '6 5 1'], ['End', 'nolabel', '4'], ['Home', 'home', '']] as const) {
+      const w = up();
+      w.app.core.show(NEWS, 'list');
+      goTo(w, 'sent');
+      key(w, 'ArrowLeft');
+      expect(key(w, k), k).toBe(false);
+      expect([lit(w), hasKeys(w), w.gmail.address], k).toEqual([on, true, 'inbox']);
+      if (rows) expect([stage(w), shown(w)], k).toEqual(['list', rows]);
+      w.dispose();
+    }
+  });
+
+  it('Enter there brings the lit one on screen, with the keys in its list', () => {
+    const w = up();
+    w.app.core.show(NEWS, 'list');
+    goTo(w, 'sent');
+    keys(w, 'ArrowLeft', 'Enter');
+    expect([stage(w), shown(w), hasKeys(w), w.gmail.address]).toEqual(['list', '3 2', false, 'inbox']);
+    key(w, 'j');
+    expect(w.app.core.view.cursor).toBe(t(2));
+    w.dispose();
+  });
+
+  it('unfolds a panel that is folded, and takes no key that is about a row', () => {
+    const w = up({ prefs: { collapsed: true } });
+    goTo(w, 'sent');
+    key(w, 'ArrowLeft');
+    expect(doc(w).documentElement.getAttribute('data-tidings-panel')).toBe('wide');
+    for (const k of ['x', 's', '#']) expect(key(w, k), k).toBe(false);
+    for (const k of ['E', 'D']) expect(key(w, k, { shift: true }), k).toBe(false);
+    w.sched.advance(2000);
+    expect([theirs(w), asked(w), w.gmail.own.heard]).toEqual(['[9] 8 7 6 3', [], []]);
+    w.dispose();
+  });
+
+  it('e and d there are about the whole bundle that is lit, on screen in the place of its list', () => {
+    for (const [k, op] of [['e', 'archive'], ['d', 'trash']] as const) {
+      const w = up();
+      w.app.core.show(NEWS, 'list');
+      goTo(w, 'sent');
+      keys(w, 'ArrowLeft', k);
+      expect([stage(w), lit(w)], k).toEqual(['list', 'nolabel']);
+      w.sched.advance(10_000);
+      expect(asked(w), k).toEqual([`${op} 3 2`]);
+      w.dispose();
+    }
+    // Turned off, they do nothing, and Gmail's list does not hear of them either.
+    const w = up({ prefs: { keysOff: ['archiveBundle', 'trashBundle'] } });
+    goTo(w, 'sent');
+    expect(keys(w, 'ArrowLeft', 'e', 'd')).toEqual([false, false, false]);
+    w.sched.advance(3000);
+    expect([stage(w), asked(w)]).toEqual(['native', []]);
+    w.dispose();
+  });
+
+  it('the keys are Gmail\'s again when it shows another view, and when the mouse goes down in it', () => {
+    const w = up();
+    goTo(w, 'sent');
+    key(w, 'ArrowLeft');
+    mouse(w, bundleOf(w, WORK), 'mousedown');
+    expect(hasKeys(w)).toBe(true);
+    mouse(w, view(w), 'mousedown');
+    expect(hasKeys(w)).toBe(false);
+    key(w, 'ArrowLeft');
+    goTo(w, 'starred');
+    expect(hasKeys(w)).toBe(false);
+    // From the panel in our own list too.
+    w.gmail.visit('inbox');
+    w.sched.advance(3000);
+    key(w, 'ArrowLeft');
+    expect(hasKeys(w)).toBe(true);
+    goTo(w, 'sent');
+    expect([hasKeys(w), lit(w)]).toEqual([false, '']);
+    w.dispose();
+  });
+
+  it('a list of Gmail\'s with nothing in it: the arrows down and up go on in the panel', () => {
+    const w = up();
+    w.app.core.show(NEWS, 'list');
+    goTo(w, 'label/Nothing');
+    expect(key(w, 'ArrowDown')).toBe(false);
+    expect([lit(w), hasKeys(w), stage(w), shown(w)]).toEqual(['nolabel', true, 'list', '4']);
+    w.dispose();
+  });
+
+  it('is not taken from Gmail\'s own menu at the left', () => {
+    const w = up();
+    goTo(w, 'sent');
+    const link = doc(w).querySelector<HTMLElement>('.aeN a')!;
+    link.focus();
+    for (const k of ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight']) expect(key(w, k, { on: link }), k).toBe(true);
+    expect(hasKeys(w)).toBe(false);
+    w.dispose();
+  });
+});
+
+const bundleOf = (w: AppWorld, k: string): Element => root(w).querySelector(`.bun[data-key="${k}"]`)!;
+
+describe("what is in Gmail's own lists", () => {
+  it('the arrows down and up move its cursor from the page itself, the right arrow opens its email, and the left arrow and Escape close that for the list it came from', () => {
+    for (const back of ['ArrowLeft', 'Escape']) {
+      const w = up();
+      goTo(w, 'sent');
+      expect(keys(w, 'ArrowDown', 'ArrowDown', 'ArrowUp')).toEqual([false, false, false]);
+      expect(theirs(w)).toBe('9 [8] 7 6 3');
+      expect(key(w, 'ArrowRight')).toBe(false);
+      w.sched.advance(3000);
+      expect([stage(w), w.gmail.address.replace(/\/.*/, ''), w.gmail.opened]).toEqual(['native', 'sent', t(8)]);
+      expect(key(w, back)).toBe(false);
+      w.sched.advance(3000);
+      expect([stage(w), w.gmail.address, theirs(w)], back).toEqual(['native', 'sent', '9 [8] 7 6 3']);
+      // From the list the left arrow goes on into the panel.
+      key(w, 'ArrowLeft');
+      expect(hasKeys(w)).toBe(true);
+      w.dispose();
+    }
+  });
+
+  it('closes an email also with Gmail\'s keys turned off', () => {
+    const w = up({ off: true });
+    goTo(w, 'sent');
+    mouse(w, view(w).querySelector('tr.zA .bog')!, 'click');
+    w.sched.advance(3000);
+    expect(w.gmail.opened).toBe(t(9));
+    key(w, 'Escape');
+    w.sched.advance(3000);
+    expect([stage(w), w.gmail.address, w.gmail.opened]).toEqual(['native', 'sent', null]);
+    w.dispose();
+  });
+
+  it('in the split layout: down and up bring the next email into the pane, the left arrow empties it', () => {
+    const w = up({ split: true });
+    goTo(w, 'sent');
+    const inPane = (): string | null => view(w).querySelector('h2.hP')?.getAttribute('data-thread-perm-id') ?? null;
+    key(w, 'ArrowRight');
+    w.sched.advance(500);
+    expect(inPane()).toBe(t(9));
+    expect(keys(w, 'ArrowDown', 'ArrowDown', 'ArrowUp')).toEqual([false, false, false]);
+    w.sched.advance(500);
+    expect([inPane(), theirs(w)]).toEqual([t(8), '9 [8] 7 6 3']);
+    key(w, 'ArrowLeft');
+    w.sched.advance(500);
+    expect([inPane(), hasKeys(w), stage(w)]).toEqual([null, false, 'native']);
+    key(w, 'ArrowLeft');
+    expect(hasKeys(w)).toBe(true);
+    w.dispose();
+  });
+
+  it("e, #, x, s, l and z are Gmail's own there", () => {
+    const w = up();
+    goTo(w, 'label/Work');
+    expect(keys(w, 'x', 'j', 'x', 'e')).toEqual([true, true, true, true]);
+    expect(asked(w)).toEqual(['archive 6 5']);
+    expect(keys(w, 's', 'l', 'z', 'j', '#')).toEqual([true, true, true, true, true]);
+    w.sched.advance(500);
+    expect([asked(w), theirs(w)]).toEqual([['archive 6 5', 'trash 1'], '6 [5]']);
+    // (Nothing of it went through the core: it is Gmail's own doing.)
+    expect(w.gmail.own.heard).toEqual(['x', 'j', 'x', 'e', 'j', '#']);
+    w.dispose();
+  });
+
+  it('d deletes what Gmail\'s own keys are about: the row under its cursor, the ticked rows, the email that is up', () => {
+    const w = up();
+    goTo(w, 'sent');
+    expect(key(w, 'd')).toBe(false);
+    w.sched.advance(500);
+    expect([asked(w), theirs(w)]).toEqual([['trash 9'], '[8] 7 6 3']);
+    keys(w, 'x', 'j', 'x');
+    expect(theirs(w)).toBe('8* [7*] 6 3');
+    // Held down it does it once.
+    key(w, 'd', { held: 3 });
+    w.sched.advance(500);
+    expect([asked(w), theirs(w)]).toEqual([['trash 9', 'trash 8 7'], '[6] 3']);
+    key(w, 'ArrowRight');
+    w.sched.advance(3000);
+    key(w, 'd');
+    w.sched.advance(3000);
+    expect([asked(w), w.gmail.address, theirs(w)]).toEqual([['trash 9', 'trash 8 7', 'trash 6'], 'sent', '[3]']);
+    expect(w.gmail.own.forever).toEqual([]);
+    w.dispose();
+  });
+
+  it('d deletes in a label\'s list, and is Gmail\'s own again once the user turned it off', () => {
+    const w = up();
+    goTo(w, 'label/Work');
+    expect(theirs(w)).toBe('[6] 5 1');
+    key(w, 'd');
+    w.sched.advance(500);
+    expect([asked(w), theirs(w)]).toEqual([['trash 6'], '[5] 1']);
+    w.dispose();
+    const off = up({ prefs: { keysOff: ['deleteRow'] } });
+    goTo(off, 'label/Work');
+    expect(key(off, 'd')).toBe(true);
+    off.sched.advance(500);
+    expect(asked(off)).toEqual([]);
+    off.dispose();
+  });
+
+  it('deletes nothing for good: neither d nor # does anything in Trash and Spam and in a search of them, and d discards no draft', () => {
+    for (const hash of ['trash', 'spam', 'search/in%3Atrash+report', 'search/in:spam']) {
+      const w = up({}, [...MAILS, m(20, { inbox: false, trash: true }), m(21, { inbox: false, trash: true })]);
+      goTo(w, hash);
+      for (const tick of [false, true]) {
+        if (tick) key(w, 'x');
+        expect([key(w, 'd'), key(w, '#', { shift: true })], hash).toEqual([false, false]);
+      }
+      key(w, 'ArrowRight');
+      w.sched.advance(3000);
+      expect([key(w, 'd'), key(w, '#')], hash).toEqual([false, false]);
+      w.sched.advance(3000);
+      expect([w.gmail.own.forever, asked(w)], hash).toEqual([[], []]);
+      w.dispose();
+    }
+    const w = up();
+    goTo(w, 'drafts');
+    key(w, 'd');
+    w.sched.advance(1000);
+    expect([w.gmail.own.forever, asked(w)]).toEqual([[], []]);
+    w.dispose();
+  });
+
+  it('presses no Delete for mail that says it is in Trash, wherever it is shown', () => {
+    const w = up();
+    goTo(w, 'label/Work');
+    view(w).querySelector('tr.zA .xT')!.insertAdjacentHTML('afterbegin', '<div class="at" title="Trash"></div>');
+    key(w, 'd');
+    key(w, 'x');
+    key(w, 'd');
+    w.sched.advance(1000);
+    expect(asked(w)).toEqual([]);
+    w.dispose();
+  });
+
+  it('knows a search of Trash or Spam however it is written', () => {
+    for (const hash of ['trash', '#trash/p2', '#trash/FMfcgzGwJRvfKLMnopQRstuv', 'spam', '#search/in%3Atrash', '#search/from%3Ame+in%3Aspam', '#search/in:trash+x/p2', '#search/in%3A%22trash%22', '#advanced-search/subset=trash&within=1d', '#search/%E0%A4%A+in:trash']) expect(inTrashOrSpam(hash), hash).toBe(true);
+    for (const hash of ['', 'inbox', '#label/Trash', '#label/trash+stuff', '#search/trash', '#search/in%3Aanywhere', '#search/begin:trashy', '#sent']) expect(inTrashOrSpam(hash), hash).toBe(false);
+  });
+});
+
+describe("while something of Gmail's has the keys", () => {
+  const FIELDS = ['<input>', '<div role="combobox" tabindex="0"></div>', '<div role="searchbox" tabindex="0"></div>', '<div role="menu"><div role="menuitem" tabindex="0"></div></div>', '<div role="alertdialog"><button></button></div>', '<div role="slider" tabindex="0"></div>', '<div role="spinbutton" tabindex="0"></div>', '<div class="M9"><div role="button" tabindex="0"></div></div>'];
+
+  it('no key of ours does anything, in our list, in the panel, with an email up and beside a list of its own', () => {
+    for (const from of ['list', 'panel', 'email', 'sent', 'sent panel']) {
+      const w = up();
+      if (from.startsWith('sent')) goTo(w, 'sent');
+      if (from.endsWith('panel')) key(w, 'ArrowLeft');
+      if (from === 'email') key(w, 'Enter');
+      w.sched.advance(3000);
+      const was = JSON.stringify([w.app.core.view, stage(w), w.gmail.address]);
+      for (const html of FIELDS) {
+        const el = put(w, html);
+        const at = el.querySelector<HTMLElement>('[tabindex], button') ?? el;
+        for (const k of ['e', 'd', '#', 'j', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', 'l', 'x', '\\', 'Home']) expect(key(w, k, { on: at }), `${from}, ${html}, ${k}`).toBe(true);
+        el.remove();
+      }
+      w.sched.advance(3000);
+      expect(JSON.stringify([w.app.core.view, stage(w), w.gmail.address]), from).toBe(was);
+      // (Beside a list of its own it is Gmail that got them, and here it does something for some.)
+      if (!from.startsWith('sent')) expect(asked(w), from).toEqual([]);
+      w.dispose();
+    }
+  });
+
+  it('every key is the attachment viewer\'s while it is up, whatever has the focus', () => {
+    const w = up();
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    const viewer = put(w, '<div role="dialog" class="aLF-aPX"></div>');
+    for (const k of ['e', 'd', 'j', 'ArrowDown', 'Escape', 'ArrowLeft', 'l', 'x']) expect(key(w, k), k).toBe(true);
+    expect([stage(w), asked(w)]).toEqual(['read', []]);
+    // Gmail keeps it in the page once it is closed, out of sight.
+    viewer.style.visibility = 'hidden';
+    expect(key(w, 'Escape')).toBe(false);
+    expect(stage(w)).toBe('list');
+    w.dispose();
+  });
+
+  it('Escape closes what is open over the email, and the email with the next one', () => {
+    for (const from of ['ours', 'sent']) {
+      for (const [html, into] of [['<div role="menu"></div>', 'body'], ['<div role="dialog"></div>', 'body'], ['<div class="ajA"></div>', 'div[role="main"]']] as const) {
+        const w = up();
+        if (from === 'sent') goTo(w, 'sent');
+        key(w, from === 'sent' ? 'ArrowRight' : 'Enter');
+        w.sched.advance(3000);
+        const el = put(w, html, doc(w).querySelector(into)!);
+        const was = w.gmail.address;
+        expect(key(w, 'Escape'), html).toBe(true);
+        w.sched.advance(3000);
+        expect(w.gmail.address, html).toBe(was);
+        el.style.visibility = 'hidden';
+        expect(key(w, 'Escape'), html).toBe(false);
+        w.sched.advance(3000);
+        expect(w.gmail.address, html).toBe(from === 'sent' ? 'sent' : 'inbox');
+        w.dispose();
+      }
+    }
+  });
+});

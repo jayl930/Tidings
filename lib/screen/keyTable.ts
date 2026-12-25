@@ -20,7 +20,8 @@
  * does nothing in our list and in the panel, and with an email up Gmail does
  * its own with it, as in the structure in use.) The few keys that have
  * nothing to do with a list go on to Gmail from everywhere (KEEP). Beside a
- * view of Gmail's own every key is Gmail's but the few about the panel.
+ * view of Gmail's own its list is on show: every key that has no entry there
+ * is Gmail's, and does what it does without us.
  *
  * Why the keys are as they are:
  * - Our list on show: the arrows and j / k move the cursor, Enter, o and
@@ -97,11 +98,43 @@
  *   next email. With an email up alone the arrows are Gmail's: they scroll it.
  * - An email the user opened by one of Gmail's own ways, not known to be in
  *   the inbox: the same three close it, and our list is there. Every other
- *   key is Gmail's, for our list has no row that it could be about.
+ *   key but d is Gmail's, for our list has no row that it could be about.
+ * - A letter within a second of a plain g is Gmail's "go to", from wherever
+ *   it is pressed, and never the key it is by itself (goTo.ts). g i brings
+ *   our whole inbox, as the link in Gmail's menu does, also where Gmail's
+ *   keys are turned off in its settings.
+ *
+ * Beside a view of Gmail's own (Sent, Drafts, a label, a search, Trash) the
+ * keys are as in the structure in use:
+ * - They are Gmail's when such a view comes on show, wherever they were
+ *   before (beside.ts). The left arrow hands them to our panel, which lights
+ *   the bundle that was on screen last; the right arrow and Esc hand them
+ *   back, and Gmail's list stays as it was. The arrows, j, k, Home, End and
+ *   Enter there bring a bundle on screen, in the place of Gmail's view; so
+ *   do e, d and r, which are about our bundles, as they do what they do.
+ *   A key that is about a row does nothing there.
+ * - The mail in such a list is none of the core's. What changes it are
+ *   Gmail's own keys (e, #, x, s, l, z), and Gmail's own Undo. d deletes
+ *   there too, by Gmail's own button (lib/engine/theirs.ts).
+ * - Nothing is deleted for good by any key of ours: in Trash and Spam, and
+ *   in a search of them, d does nothing, and # does not reach Gmail, whose
+ *   Delete is for good there. (In the structure in use # does.) d discards
+ *   no draft either.
+ * - Down and up move Gmail's cursor, also from where Gmail would take them
+ *   for its menu at the left; from a list with nothing in it they go on in
+ *   our panel. The right arrow opens the email under the cursor.
+ * - An email opened there goes back to that list by Esc and the left arrow,
+ *   as by Gmail's own u. In the pane of the split layout down and up bring
+ *   up the next one.
+ *
+ * What of Gmail's is open over the page has the keys to itself: a field, a
+ * menu, a dialog, the box of a reply, the viewer for attachments
+ * (lib/engine/popups.ts). Esc closes that first, and the email with the next.
  */
 import type { Core } from '../core/core';
 import { HOME, type Op } from '../core/types';
 import { targetsOf } from '../core/view';
+import type { AfterG } from './goTo';
 
 /** What the keys go by. */
 export type KeyMode =
@@ -121,6 +154,10 @@ export type KeyMode =
   | 'reading-split'
   /** Gmail shows a view of its own (Sent, a search, its settings), with our panel beside it. */
   | 'gmail'
+  /** The same, and the user opened an email there: in Gmail's reader, or in the pane beside that list. */
+  | 'gmail-email'
+  /** The same, and the keys are with our panel. */
+  | 'gmail-panel'
   /** Gmail's reader shows an email the user opened by one of Gmail's own ways, which is not known to be in the inbox, with our panel beside it. */
   | 'guest'
   /** The menu at the foot of the panel is open, whatever else is on show. */
@@ -148,6 +185,27 @@ export interface Hands {
   label(): boolean;
   /** The screen went on to another bundle by itself, and its rows have not come in yet: the user has not seen what is under the keys. */
   unseen(): boolean;
+  /** The whole inbox comes on screen, whatever Gmail shows. */
+  inbox(): void;
+  /** Gmail goes back to its inbox from a view of its own: our list stands there and nowhere else. */
+  home(): void;
+  /** What Gmail shows in a view of its own (lib/engine/theirs.ts). */
+  theirs: {
+    /** The key is about that view, not about Gmail's menu at the left. */
+    here(): boolean;
+    /** It is a list with nothing in it. */
+    empty(): boolean;
+    /** Gmail's cursor goes a row on, or the next email comes up beside the list. False: Gmail does that by itself. */
+    move(by: 1 | -1): boolean;
+    /** The email under Gmail's cursor opens. False: there is none. */
+    open(): boolean;
+    /** The email that is up closes, for the list it was opened from. */
+    close(): void;
+    /** What Gmail's keys are about goes to Trash, unless it would be deleted for good. */
+    remove(): void;
+    /** Gmail's own key for deleting deletes for good here. */
+    forGood(): boolean;
+  };
   /** The menu at the foot of the panel, and the sheet of keys (more.ts). */
   more: {
     /** The sheet opens, or closes. */
@@ -191,6 +249,9 @@ const EMAIL: readonly KeyMode[] = ['coming', 'changing', 'reading', 'reading-spl
 /** Our list is in sight and has the keys: there is a row that a key can be about. */
 const ROWS: readonly KeyMode[] = ['list', 'coming', 'reading-split'];
 
+/** A view of Gmail's own has the keys. */
+const THEIRS: readonly KeyMode[] = ['gmail', 'gmail-email', 'guest'];
+
 /** The mail under the keys is changed, unless the user has not seen it yet. */
 const change = (h: Hands, op: Op): void => void (h.unseen() || h.core.act(op, h.beside() ? 'next' : 'list'));
 
@@ -231,7 +292,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['d'], in: ['panel'], off: 'trashBundle', what: 'deletes the whole bundle on screen', does: (h) => void h.core.clear({ type: 'trash' }) },
   { keys: ['p'], in: ['panel'], off: 'pin', what: 'pins the bundle on screen, or unpins it', does: (h) => h.pin() },
   { keys: ['r'], in: ['panel'], off: 'refresh', what: 'reads the inbox afresh and sorts the bundles by it', does: (h) => h.refresh() },
-  { keys: ['\\'], in: ['panel', ...MAIL, 'gmail', 'guest'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
+  { keys: ['\\'], in: ['panel', ...MAIL, ...THEIRS, 'gmail-panel'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
 
   // ---- the menu at the foot of the panel, and the sheet of keys ----
   { keys: ['ArrowDown'], in: ['menu'], shift: 'any', repeat: true, what: 'the next entry, after the last the first', does: (h) => h.more.step(1) },
@@ -242,6 +303,33 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['Escape', 'Tab'], in: ['menu'], shift: 'any', what: 'closes the menu', does: (h) => h.more.close() },
   { keys: ['?'], in: ['panel'], shift: 'any', what: 'opens the sheet of keys', does: (h) => h.more.sheet() },
   { keys: ['?', 'Escape'], in: ['sheet'], shift: 'any', what: 'closes the sheet of keys', does: (h) => h.more.close() },
+
+  // ---- beside a view of Gmail's own (Sent, a label, a search, Trash): what is there is done by Gmail's own buttons ----
+  { keys: ['ArrowLeft'], in: ['gmail'], repeat: true, what: 'hands the keys to the panel', does: (h) => h.theirs.here() && toPanel(h) },
+  { keys: ['ArrowDown'], in: ['gmail'], repeat: true, what: "the next row of Gmail's list, or, with none in it, the next bundle", does: (h) => below(h, 1) },
+  { keys: ['ArrowUp'], in: ['gmail'], repeat: true, what: "the row above in Gmail's list, or, with none in it, the bundle above", does: (h) => below(h, -1) },
+  { keys: ['ArrowRight'], in: ['gmail'], what: "opens the email under Gmail's cursor", does: (h) => h.theirs.open() },
+  { keys: ['ArrowDown'], in: ['gmail-email'], repeat: true, what: "the next email, with Gmail's list beside it", does: (h) => h.theirs.move(1) },
+  { keys: ['ArrowUp'], in: ['gmail-email'], repeat: true, what: "the email before, with Gmail's list beside it", does: (h) => h.theirs.move(-1) },
+  { keys: ['ArrowLeft', 'Escape'], in: ['gmail-email'], what: "closes the email: Gmail's list is back that it was opened in", does: (h) => h.theirs.close() },
+  { keys: ['d'], in: THEIRS, off: 'deleteRow', what: 'deletes, and does nothing where that would be for good', does: (h) => h.theirs.remove() },
+  { keys: ['#'], in: THEIRS, shift: 'any', what: "nothing in Trash and Spam, and Gmail's own elsewhere", does: (h) => h.theirs.forGood() },
+  { keys: ['e', 'd'], in: THEIRS, shift: 'with', what: 'nothing: with Caps Lock on, Gmail would take it for the key without Shift', does: () => {} },
+  { keys: ['j'], in: ['gmail-panel'], repeat: true, what: "the next bundle, in the place of Gmail's view", does: (h) => bundle(h, 1) },
+  { keys: ['k'], in: ['gmail-panel'], repeat: true, what: "the bundle above, in the place of Gmail's view", does: (h) => bundle(h, -1) },
+  { keys: ['ArrowDown'], in: ['gmail-panel'], shift: 'any', repeat: true, what: "the next bundle, in the place of Gmail's view", does: (h) => bundle(h, 1) },
+  { keys: ['ArrowUp'], in: ['gmail-panel'], shift: 'any', repeat: true, what: "the bundle above, in the place of Gmail's view", does: (h) => bundle(h, -1) },
+  { keys: ['Home'], in: ['gmail-panel'], shift: 'any', repeat: true, what: "the first of the panel, in the place of Gmail's view", does: (h) => bundle(h, -Infinity) },
+  { keys: ['End'], in: ['gmail-panel'], shift: 'any', repeat: true, what: "the last of the panel, in the place of Gmail's view", does: (h) => bundle(h, Infinity) },
+  { keys: ['Enter'], in: ['gmail-panel'], shift: 'any', what: "the bundle that is lit, in the place of Gmail's view, and the keys go to its list", does: (h) => lit(h, () => h.core.zone('list')) },
+  { keys: ['ArrowRight', 'Escape'], in: ['gmail-panel'], shift: 'any', what: "hands the keys back to Gmail's view", does: (h) => h.core.zone('list') },
+  { keys: ['e'], in: ['gmail-panel'], off: 'archiveBundle', what: 'archives the whole bundle that is lit', does: (h) => lit(h, () => h.core.clear({ type: 'archive' })) },
+  { keys: ['d'], in: ['gmail-panel'], off: 'trashBundle', what: 'deletes the whole bundle that is lit', does: (h) => lit(h, () => h.core.clear({ type: 'trash' })) },
+  { keys: ['p'], in: ['gmail-panel'], off: 'pin', what: 'pins the bundle that is lit, or unpins it', does: (h) => h.pin() },
+  { keys: ['r'], in: ['gmail-panel'], off: 'refresh', what: "reads the inbox afresh, in the place of Gmail's view", does: (h) => lit(h, () => h.refresh()) },
+  { keys: ['?'], in: ['gmail-panel'], shift: 'any', what: 'opens the sheet of keys', does: (h) => h.more.sheet() },
+  { keys: ['ArrowLeft', 's', 'x', '#'], in: ['gmail-panel'], shift: 'any', what: 'nothing: the keys are with the panel', does: () => {} },
+  { keys: ['e', 'd'], in: ['gmail-panel'], shift: 'with', what: 'nothing: with Caps Lock on, Gmail would take it for the key without Shift', does: () => {} },
 ];
 
 /** The keys go to the panel. Folded to its rail it unfolds: there would be no names to go by. */
@@ -258,6 +346,24 @@ function arrow(h: Hands, by: 1 | -1): void {
   h.core.step(by);
 }
 
+/** The arrows down and up beside a view of Gmail's own: its cursor goes on, or, from a list with nothing in it, the panel does. */
+function below(h: Hands, by: 1 | -1): boolean {
+  if (!h.theirs.here()) return false;
+  if (!h.theirs.empty()) return h.theirs.move(by);
+  toPanel(h);
+  bundle(h, by);
+  return true;
+}
+
+/** With the keys in the panel beside a view of Gmail's own: the bundle that is lit there comes on screen in its place, and then `fn`. */
+function lit(h: Hands, fn: () => void): void {
+  h.home();
+  fn();
+}
+
+/** The same for the bundle `by` entries on. (At either end that is the one that was lit.) */
+const bundle = (h: Hands, by: number): void => lit(h, () => h.core.step(by));
+
 /** x: the tick of the cursor's row, on or off. */
 function tick(h: Hands): void {
   const id = h.core.view.cursor;
@@ -271,8 +377,8 @@ function star(h: Hands): void {
   change(h, { type: 'star', on });
 }
 
-/** Keys that type something and still go on to Gmail from our list: search, compose, compose in a tab of its own (once our d is turned off), Gmail's help, a page down. */
-const KEEP = new Set(['/', 'c', 'd', '?', ' ']);
+/** Keys that type something and still go on to Gmail from our list: search, compose, compose in a tab of its own (once our d is turned off), Gmail's help, a page down, and the g of its "go to" keys. */
+const KEEP = new Set(['/', 'c', 'd', '?', ' ', 'g']);
 /** Keys that type nothing and that Gmail's list acts on. The others (F5, Tab, Shift by itself) are never taken. */
 const NAMED = new Set(['Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', 'Backspace', 'Delete']);
 /** A key Gmail's list could act on. */
@@ -284,8 +390,17 @@ export function entryOf(mode: KeyMode, key: string, shift: boolean, off: readonl
 }
 
 /** Something of Gmail's own is in sight: a key with nothing of ours to do is about that. */
-const GMAILS: readonly KeyMode[] = ['reading', 'reading-split', 'gmail', 'guest'];
+const GMAILS: readonly KeyMode[] = ['reading', 'reading-split', ...THEIRS, 'gmail-panel'];
+/** The keys are with the panel: e and d are about a whole bundle there, also where they are turned off. */
+const PANELS: readonly KeyMode[] = ['panel', 'gmail-panel'];
 /** Something of ours is open over the page: until it closes no key that types something is for what is behind it. */
 const OVER: readonly KeyMode[] = ['menu', 'sheet'];
-/** A key with nothing of ours to do stops here. Otherwise it goes on to Gmail. (d in the panel is about a bundle also when it is turned off.) */
-export const stops = (mode: KeyMode, key: string): boolean => (OVER.includes(mode) && key.length === 1) || (!GMAILS.includes(mode) && forList(key)) || (mode === 'panel' && key === 'd');
+/** A key with nothing of ours to do stops here. Otherwise it goes on to Gmail. */
+export const stops = (mode: KeyMode, key: string): boolean => (OVER.includes(mode) && key.length === 1) || (!GMAILS.includes(mode) && forList(key)) || (PANELS.includes(mode) && (key === 'd' || key === 'e'));
+
+/** Escape closes the email that is up: only where nothing of Gmail's is open over it, which it closes first. */
+export const escapes = (mode: KeyMode): boolean => EMAIL.includes(mode) || mode === 'guest' || mode === 'gmail-email';
+/** Whether g and what follows it can lead anywhere: not while something of ours is open over the page. */
+export const goesFrom = (mode: KeyMode): boolean => !OVER.includes(mode);
+/** A key right after a g (goTo.ts) goes on to Gmail: a place from everywhere, a letter that leads nowhere only to a view of Gmail's own, and Escape like any key with nothing of ours to do. */
+export const goesOn = (mode: KeyMode, after: AfterG, key: string): boolean => (after === 'over' ? !stops(mode, key) : after !== 'nowhere' || THEIRS.includes(mode));

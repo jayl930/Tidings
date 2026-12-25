@@ -13,6 +13,7 @@ import { bootViewerKeys } from '../lib/keys/viewerKeys';
 import { isGmailApp } from '../lib/gmail-dom/gmailApp';
 import { bootStage } from '../lib/app/boot';
 import { tabMode } from '../lib/app/flag';
+import { keepInViewer } from '../lib/engine/viewerKeys';
 
 const READY_ATTR = 'data-gb-ready';
 
@@ -25,7 +26,10 @@ export default defineContentScript({
     // A tab set to run nothing of ours (lib/app/flag) is Gmail as it is without us.
     if (mode === 'none') return;
     // A tab switched to the new structure has its own first moment, and nothing of what follows.
-    if (mode === 'new') return bootStage(document);
+    if (mode === 'new') {
+      keepInViewer(window); // j, k and the arrows in Gmail's attachment viewer: not for its list behind it
+      return bootStage(document);
+    }
     const st = document.createElement('style');
     st.id = 'gmail-bundles-first-load';
     st.textContent = `
