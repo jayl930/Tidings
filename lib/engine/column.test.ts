@@ -5,8 +5,8 @@
  * list, divider and pane in it.
  */
 import { Window } from 'happy-dom';
-import { describe, expect, it } from 'vitest';
-import { BEHIND, FIRST, cardColor, DIVIDE_ID, gmailColumn, HOST_ID, installStage, isDark, middleOf, mount, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setBehind, setDark, setGlide, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unmount } from './column';
+import { describe, expect, it, vi } from 'vitest';
+import { BEHIND, FIRST, cardColor, DIVIDE_ID, gmailColumn, HOST_ID, installStage, isDark, middleOf, mount, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setBehind, setDark, setGlide, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unclaimed, unmount } from './column';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -212,6 +212,20 @@ describe('what is on show', () => {
     const email = `html[${STAGE}="boot"][${FIRST}="email"] div.nH.bkK`;
     expect(rules(`${email} > div.nH > *`)).toMatch(/^visibility: hidden; animation: tidings-boot 0s linear \d+s forwards;$/);
     expect(stageCss()).toContain(`${email} { visibility: visible; animation: none; }`);
+  });
+
+  it("are put there by the first script once Gmail's menu is in its row, and gone on with by the next one, which shares nothing with it but the page", async () => {
+    expect(mount(page(GMAIL), true)).toBeNull();
+    const doc = page(GMAIL.replace('sidebar', '<div role="navigation"></div>'));
+    const first = mount(doc, true)!;
+    first.head.textContent = 'Home';
+    vi.resetModules();
+    const next = await import('./column');
+    expect(next.mount).not.toBe(mount);
+    expect(next.unclaimed(doc)).toBe(true);
+    const then = next.mount(doc)!;
+    for (const name of ['panel', 'host', 'head', 'band', 'divide', 'pane'] as const) expect(then[name] === first[name], name).toBe(true);
+    expect([next.unclaimed(doc), unclaimed(doc), then.head.textContent, ids(doc)]).toEqual([false, false, 'Home', ['aeN', ...OURS, 'nH bkK']]);
   });
 
   it("shares the width beside our list as Gmail's split layout does: by the ratio, with its least widths", () => {

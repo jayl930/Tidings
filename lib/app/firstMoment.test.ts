@@ -15,6 +15,7 @@ import { ROW } from '../screen/list';
 import { mail } from '../sim/world';
 import { ONOFF_ID } from '../widgets/onOff';
 import { SLOW_MS } from './app';
+import { HINT_KEY } from './atHand';
 import { ORPHAN_MS } from './boot';
 import { FIRST_NOTE, firstLooks, SLOT_NOTE } from './firstLook';
 import { SHAPE_KEY } from './lastHome';
@@ -125,9 +126,10 @@ describe('the first frame of a tab', () => {
     expect(traces(w)).toEqual([]);
     before.kept.set(ON_KEY, false);
     before.sched.advance(1_000);
+    w.site.set(HINT_KEY, 'Ask Gmail');
     const off = switchWorld(MAILS, { beside: before });
     for (let ms = 0; ms < 3_000; ms += 10) {
-      expect(traces(off), `after ${ms} ms`).toEqual([]);
+      expect([traces(off), off.gmail.search.input.placeholder], `after ${ms} ms`).toEqual([[], 'Search mail']);
       off.sched.advance(10);
     }
     over(off, w, before);
@@ -140,6 +142,22 @@ describe('the first frame of a tab', () => {
     expect([root(w).getAttribute(THEME), root(w).style.getPropertyValue('--tidings-card')]).toEqual(['dark', 'rgb(32, 33, 36)']);
     expect([PANEL_ID, HOST_ID].map((id) => (id === PANEL_ID ? host(w, id) : doc(w).querySelector('.tidings-head'))!.getAttribute('data-theme'))).toEqual(['dark', 'dark']);
     over(w, before);
+  });
+
+  it("has the words in Gmail's search box that Gmail settled on last time, and leaves what Gmail says from then on", () => {
+    const { before, w } = next();
+    before.gmail.hint('Ask Gmail');
+    before.sched.advance(100);
+    const tab = switchWorld(MAILS, { beside: before });
+    const says = (): string => tab.gmail.search.input.placeholder;
+    // (The box comes with Gmail's top bar.)
+    while (!tab.gmail.search.input.isConnected) tab.sched.advance(1);
+    tab.sched.advance(1);
+    expect(says()).toBe(before.site.get(HINT_KEY));
+    tab.gmail.hint('Another word');
+    tab.sched.advance(100);
+    expect([says(), before.site.get(HINT_KEY)]).toEqual(['Another word', 'Another word']);
+    over(tab, w, before);
   });
 
   it('is as before where nothing is known of a time before: nothing of ours until it is', () => {
