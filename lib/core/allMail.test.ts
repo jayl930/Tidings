@@ -73,7 +73,9 @@ describe('"View all" of a bundle', () => {
     w.core.viewAll();
     expect([w.core.rows(), w.core.allCount()]).toEqual([['d'], null]);
     w.sched.drain();
-    expect(w.core.rows()).toEqual(['d', 'n']);
+    expect([w.core.rows(), w.core.allCount()]).toEqual([['d', 'n'], { of: 2 }]);
+    // Each time the user came, Gmail was asked anew.
+    expect(asked(w)).toEqual(['label:work 1', 'label:work 1', 'label:news 1']);
   });
 
   it('is one and the same mail as in the inbox: archived it stays, unlabelled or deleted it goes, and z brings it back', () => {
@@ -242,6 +244,45 @@ describe('the pages of "View all"', () => {
     w.core.down(40);
     w.sched.drain();
     expect(w.core.rows()).toEqual(ids(1, 100));
+  });
+});
+
+describe('mail far down on "View all"', () => {
+  /** 160 of them, the first two and the 150th in the inbox. */
+  const far = (): World => {
+    const w = up(many(160).map((f) => (f.id === 'm150' ? { ...f, inbox: true } : f)));
+    w.core.viewAll();
+    w.sched.drain();
+    return w;
+  };
+
+  it('has the further pages above it that belong there', () => {
+    const w = far();
+    expect(w.core.rows()).toEqual([...ids(1, 50), 'm150']);
+    w.core.down(40);
+    w.sched.drain();
+    expect(w.core.rows()).toEqual([...ids(1, 100), 'm150']);
+  });
+
+  it('stays when it is archived, also once the first page is read again, which does not reach it', () => {
+    const w = far();
+    w.core.actOn(['m150'], { type: 'archive' });
+    w.sched.drain();
+    w.sched.advance(60_000);
+    w.core.freshen();
+    w.sched.drain();
+    expect([w.gmail.box.get('m150')?.inbox, w.core.rows().at(-1), w.core.allCount()]).toEqual([false, 'm150', { of: 160 }]);
+  });
+
+  it('is counted once where it was deleted as Gmail was asked, and brought back before the answer', () => {
+    const w = far();
+    w.core.actOn(['m3'], { type: 'trash' });
+    w.sched.drain();
+    w.core.freshen();
+    w.core.undo();
+    expect(w.core.rows()).toContain('m3');
+    w.sched.drain();
+    expect([w.core.rows().slice(0, 4), w.core.allCount()]).toEqual([ids(1, 4), { of: 160 }]);
   });
 });
 

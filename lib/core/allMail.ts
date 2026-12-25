@@ -19,7 +19,7 @@
  * - A page that is read again (a refresh, the tab looked at again) speaks for
  *   its own part of the list. What stood between its rows and is not on it
  *   any more is gone, unless the user has changed it since: that the search
- *   could not show.
+ *   could not show (`joins`).
  * - Which page comes next goes by how many conversations Gmail still has of
  *   those we have seen, not by how many pages were read: with three of the
  *   first page deleted, Gmail's second page begins three further down.
@@ -213,7 +213,7 @@ export class AllMail {
     const has = new Set(found);
     for (const id of [...this.here]) {
       const i = at.get(id)!;
-      if (has.has(id) || i < from || i > to || this.mail.touched(id, this.stamp)) continue;
+      if (has.has(id) || i < from || i > to) continue;
       this.here.delete(id);
       this.counted.delete(id);
     }

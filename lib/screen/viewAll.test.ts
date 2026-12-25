@@ -328,7 +328,9 @@ describe('while all mail of a bundle is on screen', () => {
     expect([w.app.core.allFailed, seen.length, rows(w), header(w)]).toEqual([true, 1, '9* 5', ALL]);
     w.sched.advance(AGAIN_MS + 500);
     expect(seen).toHaveLength(2);
-    w.sched.advance(70_000);
+    // (The inbox is not looked at every two minutes meanwhile, and nothing is asked for with it.)
+    w.shown = false;
+    w.sched.advance(600_000);
     expect(seen).toHaveLength(4);
     w.gmail.quirks.stalls = 0;
     // Gone to anew, it is asked for anew.
