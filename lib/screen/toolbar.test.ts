@@ -346,6 +346,19 @@ describe('what a press on it does', () => {
     w.dispose();
   });
 
+  it('v with the key for "View all" turned off is Move to still: with none ticked nothing opens, and Gmail does not get it', () => {
+    const w = up(box(3), { prefs: { keysOff: ['viewAll'] } });
+    const asked = helper(w);
+    let heard = 0;
+    doc(w).addEventListener('keydown', () => heard++);
+    key(w, 'v');
+    expect([asked, heard]).toEqual([[], 0]);
+    key(w, 'x');
+    key(w, 'v');
+    expect([asked, heard]).toEqual([[['move', '3', 'move']], 0]);
+    w.dispose();
+  });
+
   it("v and a label picked in Gmail's menu: Gmail moves the ticked rows there, and they leave our list", () => {
     const w = up([4, 3, 2, 1].map((n) => mail(t(n), ['A'])));
     w.gmail.moves = true;

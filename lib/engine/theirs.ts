@@ -39,7 +39,7 @@ function wordsIn(hash: string): string {
 /** Trash or Spam, or a search in one of them: Gmail deletes for good there. */
 export const inTrashOrSpam = (hash: string): boolean => /^(trash|spam)(\/|$)|\bin:"?(trash|spam)\b|\bsubset=(trash|spam)\b/.test(wordsIn(hash));
 /** The drafts, or a search for them: they are discarded for good. */
-const inDrafts = (hash: string): boolean => /^drafts(\/|$)|\bin:"?drafts?\b|\bis:drafts?\b|\bsubset=drafts?\b/.test(wordsIn(hash));
+export const inDrafts = (hash: string): boolean => /^drafts(\/|$)|\bin:"?drafts?\b|\bis:drafts?\b|\bsubset=drafts?\b/.test(wordsIn(hash));
 
 export class Theirs {
   /** `leave`: what it is given takes Gmail from the email that is up. It runs once that can be left (gmailPort.ts). */

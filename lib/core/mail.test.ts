@@ -310,6 +310,16 @@ describe("Gmail's own changes", () => {
     expect(m.unsure('t2', { type: 'read', on: true })).toBe(false);
   });
 
+  it('it shows as read also where Gmail may have marked it read before, for a key that was given up since', () => {
+    const { m } = inbox();
+    m.change(1, { type: 'read', on: true }, ['t1']);
+    m.told(1);
+    m.drop(1);
+    expect([m.shown('t1')!.unread, m.doubted('t1', { type: 'read', on: true })]).toEqual([true, true]);
+    m.byGmail('t1', { type: 'read', on: true });
+    expect([m.shown('t1')!.unread, m.doubted('t1', { type: 'read', on: true })]).toEqual([false, false]);
+  });
+
   it('a row drawn before Gmail opened the email is old news: the email stays read on screen', () => {
     const { m, rows, stamp } = inbox();
     m.byGmail('t1', { type: 'read', on: true });

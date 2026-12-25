@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS, groupRows, type Bundle, type RowData } from '../bundl
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
 import { inView } from './bundles';
-import { bundlesOf, DEFAULT_PANEL, keepOrder, orderOf, type BundleInfo, type PanelSettings } from './panel';
+import { bundlesOf, DEFAULT_PANEL, homeEntry, inboxEntry, keepOrder, orderOf, type BundleInfo, type PanelSettings } from './panel';
 import { labelView, NO_LABEL } from './types';
 
 /** What the panel in use shows of a bundle, in the new one's words. */
@@ -103,6 +103,17 @@ describe('the bundles of the panel', () => {
       // And each one's list is the mail counted for it.
       for (const b of ours) expect(rows.filter((r) => inView(b.key, r, s)).length, b.key).toBe(b.total);
     }
+  });
+});
+
+describe('the two screens that are no bundles', () => {
+  it('say how much is on them, read or not, and how much of that is unread', () => {
+    const rows = [mail('t1', ['A']), mail('t2', [], { unread: false }), mail('t3', [], { unread: false })];
+    for (const entry of [inboxEntry(rows), homeEntry(rows)]) expect(entry).toMatchObject({ total: 3, unread: 1, done: false });
+  });
+
+  it('are never done, with nothing on them', () => {
+    for (const entry of [inboxEntry([]), homeEntry([])]) expect(entry).toMatchObject({ total: 0, unread: 0, done: false });
   });
 });
 

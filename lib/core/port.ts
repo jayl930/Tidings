@@ -217,10 +217,13 @@ export type PortEvent =
   /**
    * The user pressed Gmail's own Undo, and it was for one of these changes:
    * nobody can say for which (two were told within a moment, and one notice
-   * came). None of them is told Gmail again: how the mail is when it is
-   * looked at next is how they want it.
+   * came). How the mail of all of them is when it is looked at next tells
+   * most of the time. `open`: or it was for something else the user had
+   * pressed, of which nothing has shown yet. Said again without it once that
+   * is known: with the number of that among them, or, where Gmail did
+   * nothing of it, with the same ones.
    */
-  | { type: 'perhaps'; cmds: number[] }
+  | { type: 'perhaps'; cmds: number[]; open?: true }
   /**
    * The inbox changed in a way the rows on show cannot tell (Gmail's count
    * of it moved, a row left its page for no reason we know): it has to be
