@@ -5,7 +5,7 @@
  * own keys turned on in its settings (lib/fakepage/ownLists.ts has them).
  */
 import { describe, expect, it } from 'vitest';
-import type { Facts, ThreadId } from '../core/types';
+import { labelView, type Facts, type ThreadId } from '../core/types';
 import { PANEL_ID, STAGE } from '../engine/column';
 import { inTrashOrSpam } from '../engine/theirs';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
@@ -403,6 +403,23 @@ describe("what is in Gmail's own lists", () => {
     off.sched.advance(500);
     expect(asked(off)).toEqual([]);
     off.dispose();
+  });
+
+  it('what e did there is a change like any other for us: the mail is gone from our list and its bundle at once, and z brings it back', () => {
+    const w = up();
+    goTo(w, 'label/Work');
+    key(w, 'e');
+    w.sched.advance(1);
+    // (Its bundle in the panel beside it counts one less at once.)
+    expect(w.app.core.rows(labelView('Work'))).toEqual([t(5), t(1)]);
+    w.sched.advance(500);
+    w.gmail.visit('inbox');
+    w.sched.advance(3000);
+    expect([asked(w), shown(w)]).toEqual([['archive 6'], '5 4 3 2 1']);
+    expect(key(w, 'z')).toBe(false);
+    w.sched.advance(8000);
+    expect([shown(w), w.gmail.box.get(t(6))!.inbox]).toEqual(['6 5 4 3 2 1', true]);
+    w.dispose();
   });
 
   it('d deletes what Gmail\'s own keys are about: the row under its cursor, the ticked rows, the email that is up', () => {

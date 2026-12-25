@@ -124,9 +124,9 @@ describe('Gmail does it to exactly the chosen conversations', () => {
 
   it("the user's own ticks in Gmail's list are not among them", () => {
     world();
-    byMouse(w.gmail, w.gmail.rowEl(t(5))!.querySelector('.oZ-jc'));
+    for (const n of [5, 3]) byMouse(w.gmail, w.gmail.rowEl(t(n))!.querySelector('.oZ-jc'));
     w.sched.advance(100);
-    expect(w.gmail.ticks()).toEqual([t(5)]);
+    expect(w.gmail.ticks()).toEqual([t(5), t(3)]);
     run('spam', 3);
     w.sched.advance(6000);
     expect(gmails()).toBe('5 4 2 1');
@@ -136,12 +136,14 @@ describe('Gmail does it to exactly the chosen conversations', () => {
     for (const seed of SEEDS) {
       world({ seed });
       w.core.actOn([t(1)], ARCHIVE);
+      until(() => w.said.some((ev) => ev.type === 'told'));
       run('spam', 4);
-      w.sched.advance(12000);
+      until(() => ours() === '5 3 2');
+      w.sched.advance(2500);
       expect(gmails(), `seed ${seed}`).toBe('5 3 2');
       w.core.undo();
       w.sched.advance(12000);
-      expect(gmails(), `seed ${seed}`).toMatch(/^5 (4 )?3 2$/);
+      expect([gmails(), w.core.commands.failures.length], `seed ${seed}`).toEqual(['5 4 3 2', 0]);
       w.core.undo();
       w.sched.advance(12000);
       expect(w.gmail.box.get(t(1))!.inbox, `seed ${seed}`).toBe(true);
@@ -192,6 +194,21 @@ describe("Gmail's own menu for it", () => {
     byKey(w.gmail, 'Escape');
     w.sched.advance(1000);
     expect([gmails(), ours(), ...clean(), said, w.core.undo()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', [], [], false, [], null]);
+  });
+
+  it('a change of ours to several, right behind it, waits for its turn: the menu is about the chosen ones alone', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      run('more', 4, 3);
+      w.core.actOn([t(5), t(2)], ARCHIVE);
+      until(() => !!menuUp());
+      w.sched.advance(300);
+      expect([w.gmail.ticks(), gmails()], `seed ${seed}`).toEqual([[t(4), t(3)], '5 4 3 2 1']);
+      byKey(w.gmail, 'Escape');
+      w.sched.advance(6000);
+      expect([ours(), gmails(), ...clean()], `seed ${seed}`).toEqual(['4 3 1', '4 3 1', [], [], false]);
+      w.dispose();
+    }
   });
 
   it('what is told Gmail meanwhile waits until it is closed: its rows are not among the ticked ones', () => {

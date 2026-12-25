@@ -159,6 +159,27 @@ describe("a button of the reader's that is one of our keys too", () => {
     }
   });
 
+  it('Archive over an email that is up for a label of ours: that Gmail leaves it says nothing of the label', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.gmail.labels = ['B'];
+      w.core.actOn([t(4)], ARCHIVE);
+      w.sched.advance(3000);
+      w.said.length = 0;
+      // (Gmail does not take the press of the label's menu, and does take the user's.)
+      const { quirks } = w.gmail;
+      w.gmail.quirks = { ...quirks, dropped: 1 };
+      w.core.actOn([t(4)], { type: 'label', label: 'B', on: true });
+      until(() => w.said.some((ev) => ev.type === 'told'));
+      w.gmail.quirks = quirks;
+      // (Its toolbar is there: press() finds the button.)
+      press('7');
+      w.sched.advance(20_000);
+      expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([['A', 'B'], ['A', 'B'], '']);
+      w.dispose();
+    }
+  });
+
   it('is held by the mouse and let go of beside it: nothing is made of that', () => {
     world();
     read(4);
@@ -263,7 +284,7 @@ describe('what no key of ours does', () => {
     expect(gmails()).toBe('5 3 2 1');
     w.core.undo();
     w.sched.advance(8000);
-    expect([ours(), gmails(), failed()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', '']);
+    expect([ours(), gmails(), failed(), w.core.undo()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', '', null]);
   });
 
   it('a menu that is closed with nothing picked changes nothing, also when the email is left soon after', () => {
@@ -427,6 +448,24 @@ describe("z, where Gmail's Undo is not there for the change", () => {
 describe("the user takes it back with Gmail's own Undo", () => {
   const click = (): void => byMouse(w.gmail, undoUp());
   const key = (): void => byKey(w.gmail, 'z');
+  it('of two changes within a moment only one gets its notice, and nobody can say which: our list shows what Gmail does, and claims nothing', () => {
+    for (const seed of [...SEEDS, ...SEEDS.map((s) => s + 100)]) {
+      world({ seed });
+      w.gmail.labels = ['B'];
+      w.core.goes = () => 'list';
+      read(4);
+      w.core.act({ type: 'label', label: 'B', on: true });
+      until(() => w.said.some((ev) => ev.type === 'told'));
+      press('9');
+      w.sched.advance(2500);
+      click();
+      w.sched.advance(1);
+      expect(w.core.facts(t(4))!.labels, `seed ${seed}`).toEqual(['A', 'B']);
+      w.sched.advance(12000);
+      expect([ours(), gmails(), w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual(['5 4 3 2 1', '5 4 3 2 1', ['A', 'B'], '']);
+      w.dispose();
+    }
+  });
   it.each([
     ['a change of ours, with a click on it', () => void w.core.act(ARCHIVE, 'list'), click],
     ['one of their own, with a click on it', () => press('9'), click],

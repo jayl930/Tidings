@@ -1800,6 +1800,9 @@ export class FakePage implements Truth {
     this.rowsFollow(ids, op.type === 'label' ? this.between(100, 1200) : undefined);
     if (this.chance(this.quirks.noNotice)) return true;
     const mine = ++this.changes;
+    // Undo gives back the labels each had: one that had it before keeps it, and mail that was not in the inbox as it was
+    // muted or reported does not come to it. (Pressed twice on the email Gmail is leaving, it is as pressed once.)
+    const back = op.type === 'label' || (says && !this.leaving) ? changed : [...ids];
     const several = ids.length > 1;
     const words =
       op.type === 'archive'
@@ -1816,8 +1819,7 @@ export class FakePage implements Truth {
     this.sched.after(this.noteAt - this.sched.now, () => {
       // Of two changes made within a moment, only the second may get its notice.
       if (mine !== this.changes && this.chance(0.5)) return;
-      // (Undo gives back the labels each had: one that had it before keeps it.)
-      this.note(says ?? words, { op, ids: op.type === 'label' ? changed : [...ids], ticked });
+      this.note(says ?? words, { op, ids: back, ticked });
       this.signs.add(cmd);
     });
     return true;
