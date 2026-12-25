@@ -20,7 +20,8 @@
  *
  * Gmail stays there until it has answered the change, or the time for that
  * is up: its notice, or that it went on by itself, or whatever else shows
- * it (a change may have no notice). Then it comes back.
+ * it (a change may have no notice). Then it comes back. (Unless the user
+ * has asked for an email by then: ../away.ts says what comes of that.)
  *
  * Not looked up: whether Move to Inbox takes a conversation out of Trash
  * there. The button is there, and it is taken to.
@@ -92,8 +93,9 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
   const { told } = made;
   if (!told) return;
   if (job.op.type === 'inbox') inbox.comingBack(job.ids);
-  behind.backAfter(trip, () => {
+  const waits = (): boolean => {
     if (trip.left) answers.took(told);
     return answers.waits(told);
-  });
+  };
+  behind.backAfter(trip, waits, change.parts);
 }

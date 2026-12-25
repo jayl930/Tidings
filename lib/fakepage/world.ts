@@ -140,7 +140,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   const said: PortEvent[] = [];
   /** When the read in flight was asked for. */
   let readAt = 0;
-  const engine = new GmailPort(
+  const engine: GmailPort = new GmailPort(
     gmail.env,
     (ev) => {
       said.push(ev);
@@ -148,6 +148,11 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
       if (ev.type === 'opened' && ev.asked) gmail.wanted = ev.id;
       // The whole inbox, read: it says where every conversation is that did not change after the read was asked for.
       if (ev.type === 'rows' && ev.asked && ev.complete && ev.list === INBOX) gmail.wholeRead(readAt);
+      // The one that was asked for was up behind the inbox already, and is on show from this look on.
+      const up = engine.showing();
+      if (up !== null && up === gmail.wanted) gmail.stays(up);
+      // (It did not come up: nobody waits for it any more.)
+      if (ev.type === 'opened' && ev.asked && ev.id !== gmail.wanted) gmail.wanted = null;
       if (!w.screen) return gmail.emit(ev);
       w.screen.during(() => {
         gmail.emit(ev);
