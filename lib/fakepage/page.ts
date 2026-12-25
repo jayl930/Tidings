@@ -2250,12 +2250,12 @@ export class FakePage implements Truth {
 
   // ---- labels ----
 
-  /** The user opens Gmail's menu Move to, with v or with its button, or closes it that way: for the email that is up, or the ticked rows. */
-  moveTo(): void {
+  /** The user opens Gmail's menu Move to, with v or with its button (`button`), or closes it that way: for the email that is up, or the ticked rows. */
+  moveTo(button = false): void {
     if (this.shown !== 'reader' && !this.tickedRows().length) return;
     this.listMenu.leave();
     this.readerMenu.leave();
-    this.moveMenu.press();
+    this.moveMenu.press(button);
   }
 
   /** What Gmail's label menu needs of this page. */
@@ -2283,6 +2283,7 @@ export class FakePage implements Truth {
       },
       change: (label, on, ids) => void this.does({ type: 'label', label, on }, ids, ids.length > 1),
       wrong: (what) => void this.outOfSight.push(what),
+      restyled: (el, was) => this.tell(el, 'style', was),
       move: (to) => this.lone(`Conversation moved to ${quoted(to)}.`, this.mailUp(), CATEGORIES.has(to) ? { type: 'label', label: to, on: true } : { type: to === 'Trash' ? 'trash' : 'archive' }),
     };
   }
@@ -2304,7 +2305,7 @@ export class FakePage implements Truth {
         down = false;
         if (!there()) this.outOfSight.push(`the toolbar's button ${b.getAttribute('title')}`);
         else if (b.classList.contains('ns') && !this.users && !this.moves) this.outOfSight.push('Move to');
-        else if (b.classList.contains('ns')) this.moveTo();
+        else if (b.classList.contains('ns')) this.moveTo(true);
         else if (pressed) menu.press(b, { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
       });
     }

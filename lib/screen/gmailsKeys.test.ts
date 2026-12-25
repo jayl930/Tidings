@@ -165,6 +165,57 @@ describe('v, once it is turned off for all mail of a bundle', () => {
   });
 });
 
+describe("v on ticked rows: Gmail's menu Move to", () => {
+  const moving = (w: AppWorld): HTMLElement | null => {
+    const el = doc(w).querySelector<HTMLElement>('body > .aX2');
+    return el && el.style.display !== 'none' ? el : null;
+  };
+  /** A key the menu knows by its number. */
+  const inMenu = (w: AppWorld, k: 'Escape' | 'Enter'): void =>
+    w.gmail.byUser(() => void doc(w).activeElement!.dispatchEvent(new (doc(w).defaultView!.KeyboardEvent)('keydown', { key: k, code: k, keyCode: k === 'Enter' ? 13 : 27, bubbles: true, cancelable: true }) as unknown as Event));
+  /** Rows 4 and 2 are ticked, the cursor is on 2, and v was pressed. */
+  function opened(seed: number): AppWorld {
+    const w = up([m(4), mail(t(3), ['Work']), m(2), mail(t(1), ['Play'])], { seed });
+    w.gmail.moves = true;
+    for (const k of ['x', 'j', 'j', 'x']) key(w, k);
+    w.sched.advance(1000);
+    expect(key(w, 'v')).toBe(false);
+    return w;
+  }
+
+  it('is up a moment after the key, with the keys in its filter box; Escape closes it, and the keys, the ticks and the cursor are as before', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const w = opened(seed);
+      w.sched.advance(45);
+      const menu = moving(w)!;
+      expect(menu?.contains(doc(w).activeElement), `seed ${seed}`).toBe(true);
+      inMenu(w, 'Escape');
+      expect([moving(w), menu.contains(doc(w).activeElement), ticked(w), num(w.app.core.view.cursor), w.app.core.view.zone]).toEqual([null, false, '4 2', '2', 'list']);
+      expect(key(w, 'j')).toBe(false);
+      expect(num(w.app.core.view.cursor)).toBe('1');
+      w.sched.advance(3000);
+      expect([shown(w), ticked(w), w.gmail.ticks(), w.gmail.outOfSight]).toEqual(['4 3 2 1', '4 2', [], []]);
+      w.dispose();
+    }
+  });
+
+  it('letters are for its box, and Enter moves the ticked mail to the label that is left', () => {
+    const w = opened(1);
+    w.sched.advance(100);
+    const box = doc(w).activeElement as HTMLInputElement;
+    for (const k of 'wo') expect(key(w, k), k).toBe(true);
+    w.gmail.byUser(() => {
+      box.value = 'wo';
+      box.dispatchEvent(new (doc(w).defaultView!.Event)('input', { bubbles: true }) as unknown as Event);
+    });
+    expect([...moving(w)!.querySelectorAll<HTMLElement>('.J-N')].filter((it) => it.style.display !== 'none').map((it) => it.textContent)).toEqual(['Work']);
+    inMenu(w, 'Enter');
+    w.sched.advance(5000);
+    expect([shown(w), w.gmail.outOfSight]).toEqual(['3 1', []]);
+    w.dispose();
+  });
+});
+
 describe('* and a letter', () => {
   const MIXED = [m(5), m(4, { starred: true, unread: false }), m(3, { unread: false }), m(2, { starred: true }), m(1, { unread: false })];
   it.each([

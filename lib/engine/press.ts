@@ -23,6 +23,22 @@
  * same, it is back in the same step, with what was selected there.
  */
 export function press(el: Element): void {
+  pressed(el, () => false);
+}
+
+/**
+ * The same on a button of Gmail's whose menu the user asked for. Gmail can
+ * give that menu the focus within the press itself: the filter box of Move
+ * to had it for that long, lost it again as the focus was put back, and
+ * Escape and letters did nothing in the menu (live 2026-12-25, round 17). So
+ * what is in a menu or a dialog of Gmail's by then keeps it. Anywhere else
+ * it goes back where it was.
+ */
+export function pressToOpen(el: Element): void {
+  pressed(el, (at) => !!at?.closest('body > [role="menu"], body > [role="dialog"], body > [role="alertdialog"]'));
+}
+
+function pressed(el: Element, stays: (at: Element | null) => boolean): void {
   // (While its toolbar is inert nothing in it can take the focus at all: given back, it would have left the user's
   // box for a moment, and a syllable being put together there, in Korean, would be broken off.)
   const bar = el.closest('[gh="mtb"], [gh="tm"]') ?? el;
@@ -31,7 +47,7 @@ export function press(el: Element): void {
     bar.setAttribute('inert', '');
     mouse(el, ['mousedown', 'mouseup']);
     if (!was) bar.removeAttribute('inert');
-  });
+  }, stays);
 }
 
 /**
@@ -170,14 +186,14 @@ let lent = 0;
 /** The browser's focus is lent to something of Gmail's for the length of this step: where it is right now is nobody's doing, and whoever follows it looks away. */
 export const isLent = (): boolean => lent > 0;
 
-/** `fn` runs, and the browser's focus is where it was before it, whatever that made of it. */
-function lend<T>(doc: Document, fn: () => T): T {
+/** `fn` runs, and the browser's focus is where it was before it, whatever that made of it. `stays`: but for where it may be left. */
+function lend<T>(doc: Document, fn: () => T, stays: (at: Element | null) => boolean = () => false): T {
   const back = keepFocus(doc);
   lent++;
   try {
     return fn();
   } finally {
-    back();
+    if (!stays(doc.activeElement)) back();
     lent--;
   }
 }
