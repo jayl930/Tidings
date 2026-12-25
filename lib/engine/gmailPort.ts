@@ -18,6 +18,7 @@
  * file:
  * - inbox.ts: what Gmail's lists of the inbox say;
  * - refresh.ts: one press of Gmail's Refresh;
+ * - away.ts: Gmail sent somewhere behind our list, and back;
  * - scan.ts: a read of the whole inbox, through its pages;
  * - answers.ts: what Gmail was told, and what it answers;
  * - act/: how a change to mail is made. The kinds of change are one table
@@ -44,11 +45,12 @@ import { Ticks } from './act/ticks';
 import { undoing, type Undo } from './act/undo';
 import type { Act, Tools } from './act/way';
 import { Answers } from './answers';
+import { Away } from './away';
 import { cleanHash, isList, loadingNotice, mainView, pageOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
 import type { Env } from './env';
 import { facts, ids, Inbox } from './inbox';
 import { Labels } from './labels';
-import { BACK_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
+import { BACK_MS, OPEN_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { LabelMenu } from './menu';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { refresh, type Fresh } from './refresh';
@@ -63,12 +65,11 @@ export { DOUBT_MS, KEPT_LEFT, SETTLE_MS } from './inbox';
 export { LABEL_MS } from './act/label';
 export { READ_MS } from './labels';
 export { LATE_MS } from './menu';
-export { BACK_MS, START_MS } from './loop';
+export { STRAY_MS } from './away';
+export { BACK_MS, OPEN_MS, START_MS } from './loop';
 export { REFRESH_MS } from './refresh';
 export { MAX_PAGES, MAX_RETRIES, PAGE_MS, RETRY_MS } from './scan';
 
-/** How long Gmail gets to show an email asked for by its id (0.15-0.2s, 1.5s the first time) before it counts as not shown. */
-export const OPEN_MS = 10_000;
 /** While a request is with Gmail, it is looked at this often whatever else is noticed. */
 export const LOOK_MS = 100;
 
@@ -109,6 +110,8 @@ export class GmailPort implements Port {
   private begun: Job | null = null;
   /** The reads of the whole inbox. */
   private scans: Scans;
+  /** Gmail behind our list, for what is not at hand. */
+  private behind: Away;
 
   /** The request Gmail is busy with. */
   private job: Job | null = null;
@@ -143,6 +146,7 @@ export class GmailPort implements Port {
   private want = false;
   /** The inbox is to be read again: a read was cut short, or Gmail was somewhere else for a while. */
   private redo = false;
+  /** The user has Gmail at something else than its inbox. */
   private away = false;
   /**
    * Gmail's page is not as this code knows it: its inbox did not come, or
@@ -218,6 +222,7 @@ export class GmailPort implements Port {
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, menu: this.menu };
     this.scans = new Scans(loop, this.inbox, this.ticks);
+    this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
   }
 
   /** Begin to look at Gmail. */
@@ -250,6 +255,7 @@ export class GmailPort implements Port {
     this.inbox.stop();
     this.scans.leave();
     this.answers.stop();
+    this.behind.stop();
     this.hideNotice();
   }
 
@@ -273,12 +279,14 @@ export class GmailPort implements Port {
   /**
    * Gmail is on its inbox or an email of it, or on its way somewhere else
    * with the inbox's list still on show (it keeps the view it had until the
-   * next one is in): our screen can stand in Gmail's place.
+   * next one is in), or somewhere behind our list for us (away.ts): our
+   * screen can stand in Gmail's place.
    */
   atHome(): boolean {
     const h = cleanHash(this.env.hash());
     if (h === 'inbox' || h.startsWith('inbox/')) return true;
     const view = this.view();
+    if (this.whereIs(view).at === 'behind' || this.behind.isRest(view)) return true;
     return !!view && isList(view) && pageOf(this.born.get(view) ?? '') !== null;
   }
 
@@ -286,12 +294,12 @@ export class GmailPort implements Port {
    * The email Gmail's reader has on show, as the page stands at this very
    * moment (not as it was last told: while Gmail is on its way somewhere,
    * what it has on show is nobody's word). None once Gmail was told to go
-   * back to its list: the email still there is on its way out.
+   * back to its list: the email still there is on its way out. Nor is
+   * one that was opened behind our list on show to anyone.
    */
   showing(): ThreadId | null {
     if (this.job?.type === 'close') return null;
-    const view = this.view();
-    const w = where(view, this.env.hash(), view ? this.born.get(view) : undefined);
+    const w = this.whereIs(this.view());
     return w.at === 'reader' ? w.id : null;
   }
 
@@ -429,7 +437,7 @@ export class GmailPort implements Port {
       // when whoever listens failed on something said: the rest is still said, and Gmail is still looked at.)
       // (Gmail's notice is not among its views: nothing tells when it comes or goes. And a Refresh held back for an
       // Undo on offer is pressed once that is gone.)
-      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.answers.pending() || this.answers.isParting() || (this.want && this.answers.offered()) || this.ticks.going() || this.menu.busy || this.labels.busy;
+      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.answers.pending() || this.answers.isParting() || (this.want && this.answers.offered()) || this.ticks.going() || this.menu.busy || this.labels.busy || this.behind.on;
       if (this.on && !this.poll && (waits || this.ownNotice)) {
         this.poll = this.env.after(LOOK_MS, () => {
           this.poll = null;
@@ -471,12 +479,21 @@ export class GmailPort implements Port {
     return mainView(this.env.doc);
   }
 
-  /** Where Gmail is. The view on show is taken note of the first time it is seen. */
+  /** Where Gmail is, with `view` on show. (An email that is still up from what was done behind our list is on its way out, whatever the address says.) */
+  private whereIs(view: HTMLElement | null): Where {
+    const first = view ? this.born.get(view) : undefined;
+    if (this.behind.look(view, first)) return { at: 'behind' };
+    const w = where(view, this.env.hash(), first);
+    return w.at === 'reader' && this.behind.isRest(view) ? { at: 'none' } : w;
+  }
+
+  /** The same. The view on show is taken note of the first time it is seen. */
   private where(): Where {
     const view = this.view();
-    const hash = this.env.hash();
-    if (view && !this.born.has(view)) this.born.set(view, cleanHash(hash));
-    const w = where(view, hash, view ? this.born.get(view) : undefined);
+    if (view) this.born.set(view, this.behind.nameOf(view, this.born.get(view)));
+    const w = this.whereIs(view);
+    // (Our screen shows nothing of what is there: it has not to be told of it.)
+    if (w.at === 'behind') return w;
     const sight = w.at === 'reader' ? w.id : null;
     if (view !== this.front || sight !== this.sight) {
       this.front = view;
@@ -494,11 +511,14 @@ export class GmailPort implements Port {
     if (this.load?.fresh.done) this.landed();
     this.heed();
     this.answers.hear();
+    this.behind.tend(!!this.job && !this.behind.isFor(this.job));
     this.menu.tend();
     this.ticks.tidy(w, this.view(), this.labels.holds ?? (this.job?.type === 'act' ? this.job : null));
     // Gmail is on its way out of its reader by itself: until it is, nothing else is asked of it.
     if (this.answers.leaves(w)) return;
     const job = this.job;
+    // Behind our list it is there for one request, and until it is back nothing else is asked of it.
+    if (w.at === 'behind' && !this.behind.isFor(job)) return;
     // The labels are read between two requests, never in the middle of one. (One that waits for Gmail's notice of the
     // change before has not begun.)
     if (this.labels.turn(w, !job || job !== this.begun || !!this.answers.unheard())) return;
@@ -634,6 +654,8 @@ export class GmailPort implements Port {
     const { stamp, fresh } = this.load!;
     this.load = null;
     const { home } = this.inbox;
+    // (The list was left for something behind it: Refresh is pressed again when that is on show.)
+    if (this.behind.on) this.want = true;
     // Gmail did not come back, or has another view on show by now (an email that was opened meanwhile): nothing to go by.
     if (fresh.late || !home || this.view() !== home.view) return;
     this.broken = this.blocked = false;

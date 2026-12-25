@@ -45,7 +45,9 @@ export type Where =
   /** An email of the inbox is on show, in full view. */
   | { at: 'reader'; id: ThreadId; view: HTMLElement }
   /** Something else of Gmail's: another list, a search, the settings. */
-  | { at: 'away' };
+  | { at: 'away' }
+  /** Somewhere this code sent it, behind our list, or on its way there or back (away.ts says which): nothing of it is the user's doing. */
+  | { at: 'behind' };
 
 /**
  * Gmail's address without the state it adds after a '?' (an attachment on

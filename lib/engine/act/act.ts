@@ -42,7 +42,7 @@ export function acting(job: Act, w: Where, tools: Tools): void {
     loop.sleep();
     return;
   }
-  if (w.at === 'none') {
+  if (w.at === 'none' || w.at === 'behind') {
     // (On the way out of an email that this did not send Gmail out of: the user went back.)
     if (!job.sent) loop.track(w);
     if (loop.late()) refuse();
