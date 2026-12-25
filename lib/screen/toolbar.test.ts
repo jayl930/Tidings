@@ -229,6 +229,18 @@ describe('what a press on it does', () => {
     w.dispose();
   });
 
+  it('with the keys in the panel: they are with the list from then on, as after any click in it', () => {
+    const w = up(box(3));
+    const { core } = w.app;
+    core.zone('panel');
+    click(w, check(w));
+    expect([ticked(w), core.view.zone]).toEqual(['3 2 1', 'list']);
+    core.zone('panel');
+    click(w, button(w, 'read'));
+    expect([ticked(w), core.view.zone]).toEqual(['', 'list']);
+    w.dispose();
+  });
+
   it('on Archive, Delete, Mark as read and as unread: the change is made to the ticked rows alone, and z takes it back', () => {
     for (const [part, is] of [
       ['archive', { inbox: false }],
