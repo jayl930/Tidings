@@ -9,13 +9,20 @@
  * Gmail shows a view of its own at that moment (Sent, a search, its
  * settings), Gmail is sent to its inbox first: our list stands in the
  * inbox's place and nowhere else.
+ *
+ * It takes Gmail some seconds after a tab starts to say what is on Home.
+ * Until then Home shows its cards as they were when that was last known,
+ * with grey shapes for their rows (lib/widgets/skeleton.ts), and the panel
+ * says Home's last count, as the structure in use does both.
  */
 import type { Core } from '../core/core';
+import type { HomeCard } from '../core/onHome';
 import { inboxEntry, type BundleInfo } from '../core/panel';
-import { INBOX, NO_LABEL, type Op, type ViewKey } from '../core/types';
+import { HOME, INBOX, NO_LABEL, type Op, type ViewKey } from '../core/types';
 import type { Places, Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
 import { Panel } from '../widgets/panel';
+import { Skeleton } from '../widgets/skeleton';
 import { Spinner } from '../widgets/spinner';
 import type { MorePlace } from './more';
 
@@ -36,6 +43,16 @@ export interface PanelSource {
   /** The whole bundle on screen is archived, or deleted. */
   clear(op: Op): void;
 }
+
+/** Home as it was when it was last known what is on it, in whatever tab that was (lib/app/lastHome.ts). */
+export interface LastHome {
+  /** Its cards. Null: it never was, as far as this browser knows. */
+  read(): readonly HomeCard[] | null;
+  keep(cards: readonly HomeCard[]): void;
+}
+const NEVER: LastHome = { read: () => null, keep: () => {} };
+/** So many rows are drawn for a card nobody knows the number of. */
+const SOME = 2;
 
 /** The whole inbox, which has no entry in the panel. */
 const wholeInbox = (core: Core): BundleInfo => inboxEntry(core.rows(INBOX).map((id) => core.facts(id)!));
@@ -64,6 +81,7 @@ export class Around {
   private panel: Panel | null = null;
   private header: Header | null = null;
   private spinner: Spinner | null = null;
+  private skeleton: Skeleton | null = null;
   private places: Places | null = null;
   /** The inbox was read once. */
   private read = false;
@@ -72,6 +90,7 @@ export class Around {
     private core: Core,
     private does: PanelSource,
     private more: MorePlace,
+    private last: LastHome = NEVER,
   ) {}
 
   /** Our elements are on the page: the panel and the header are drawn in them from now on. True when they were not before. */
@@ -91,6 +110,7 @@ export class Around {
     });
     this.header = new Header(places.head, { clear: (how) => this.does.clear({ type: how }) });
     this.spinner = new Spinner(places.band);
+    this.skeleton = new Skeleton(places.band);
     return true;
   }
 
@@ -118,9 +138,26 @@ export class Around {
     // (A refresh the user asked for makes the order due again, not the reading.)
     this.read ||= !this.core.resorting || this.core.rows(INBOX).length > 0;
     const v = this.core.view;
-    this.panel.render({ bundles: this.core.bundles(), inbox: wholeInbox(this.core), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
+    const last = this.stillHome();
+    this.panel.render({ bundles: last ? this.core.bundles().map((b) => (b.kind === 'home' ? { ...b, ...last } : b)) : this.core.bundles(), inbox: wholeInbox(this.core), on: ours ? v.key : null, focused: ours && v.zone === 'panel', rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark });
     this.spinner?.render({ at: reading, dark });
+    const home = ours && v.key === HOME;
+    const cards = this.does.known() && this.core.waiting && this.core.groups() ? (this.last.read()?.map((c) => ({ name: c.name, rows: c.total })) ?? this.core.homeNames().map((name) => ({ name, rows: SOME }))) : null;
+    this.skeleton?.render({ cards, fades: home, narrow: mode !== 'list', dark });
+  }
+
+  /**
+   * How much was on Home when that was last known, for as long as it is not
+   * known in this tab. Null: it is, or what is known of it is on screen, or
+   * nobody ever knew.
+   */
+  private stillHome(): { total: number; unread: number } | null {
+    const now = this.core.homeShape();
+    if (now) this.last.keep(now);
+    const was = now || (this.core.view.key === HOME && !this.core.waiting) ? null : this.last.read();
+    const sum = (of: 'total' | 'unread'): number => was!.reduce((n, c) => n + c[of], 0);
+    return was && { total: sum('total'), unread: sum('unread') };
   }
 
   /** Nothing of ours stays in the places. */
@@ -128,7 +165,8 @@ export class Around {
     this.panel?.stop();
     this.header?.stop();
     this.spinner?.stop();
-    this.panel = this.header = this.spinner = null;
+    this.skeleton?.stop();
+    this.panel = this.header = this.spinner = this.skeleton = null;
     this.places = null;
   }
 }

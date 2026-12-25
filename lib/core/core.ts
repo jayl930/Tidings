@@ -10,7 +10,7 @@ import { Commands } from './commands';
 import { Mail } from './mail';
 import { isSearch } from './home';
 import { applyOp } from './ops';
-import { OnHome, type Card } from './onHome';
+import { OnHome, type Card, type HomeCard } from './onHome';
 import { bundlesOf, homeEntry, keepOrder, nextOf, orderOf, type BundleInfo, type PanelSettings } from './panel';
 import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
@@ -97,6 +97,16 @@ export class Core {
   /** It is not known yet what is on Home, and it shows nothing meanwhile (see `await`). */
   get waiting(): boolean {
     return this.home.waiting;
+  }
+
+  /** Home's cards by how much belongs in each. Null: Gmail has not said yet what is on Home. */
+  homeShape(): HomeCard[] | null {
+    return this.home.known ? this.home.shape() : null;
+  }
+
+  /** The names of Home's cards, whether or not anything is in them. */
+  homeNames(): string[] {
+    return this.home.names();
   }
 
   /** The last time the screen went from one bundle to another by itself, or back: another object each time. */

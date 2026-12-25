@@ -9,7 +9,7 @@ import { HOME, INBOX, type Facts, type ListKey } from '../core/types';
 import { settingsKey } from './stored';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
-import { HOME_OLD_MS, HOME_WAIT_MS } from './homeSearch';
+import { HOME_OLD_MS } from './homeSearch';
 
 const t = (n: number): string => 'thread-f:' + n;
 const starred = (n: number, more: Partial<Facts> = {}): Facts => mail(t(n), [], { starred: true, ...more });
@@ -66,11 +66,12 @@ describe('where a tab starts', () => {
     w.dispose();
   });
 
-  it('Home waits 3 s after the inbox at most: then it shows what the inbox has of it', () => {
+  it('Home waits 10 s after the inbox at most: then it shows what the inbox has of it', () => {
     const { w } = tab(20_000);
     const { core } = w.app;
     until(w, () => !core.resorting);
-    expect(until(w, () => !core.waiting)).toBe(HOME_WAIT_MS);
+    // (As long as the structure in use does: lib/gmail-dom/startHome.ts.)
+    expect(until(w, () => !core.waiting)).toBe(10_000);
     expect(num(w)).toBe('4 2');
     // What it finds in the end joins the rows that are there.
     w.sched.advance(20_000);

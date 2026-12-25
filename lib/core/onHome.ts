@@ -36,6 +36,13 @@ export interface Card {
   ids: ThreadId[];
 }
 
+/** One of its cards by what is in it alone: how many conversations belong there, and how many of them are unread. */
+export interface HomeCard {
+  name: string;
+  total: number;
+  unread: number;
+}
+
 /** Gmail's last search for Home that came through. */
 interface Found {
   /** What it held. */
@@ -61,6 +68,8 @@ export class OnHome {
   private due = false;
   /** Home has nothing to show until it is known what is on it (at the start of a tab). */
   waiting = false;
+  /** Gmail has said once what is on Home, of the mail outside the inbox too: until then the inbox tells no more than a part of it. */
+  known = false;
 
   constructor(
     private mail: Mail,
@@ -128,6 +137,22 @@ export class OnHome {
     return cards.filter((c) => c.ids.length);
   }
 
+  /** The cards with what belongs in them at this moment, whatever else stays on screen, those with nothing in them left out. */
+  shape(): HomeCard[] {
+    const cards: HomeCard[] = [...this.sections(), OTHER].map(({ name }) => ({ name, total: 0, unread: 0 }));
+    for (const id of this.now()) {
+      const card = cards[this.fits(id)!]!;
+      card.total++;
+      if (this.mail.shown(id)!.unread) card.unread++;
+    }
+    return cards.filter((c) => c.total);
+  }
+
+  /** The names of the cards, whether or not anything is in them. ("Other" is there only when it is needed.) */
+  names(): string[] {
+    return this.sections().map((s) => s.name);
+  }
+
   /** The rows as they stand on screen: card by card, or in one list, newest first. */
   rows(): ThreadId[] {
     if (this.settings().homeLayout !== 'list') return this.cards().flatMap((c) => c.ids);
@@ -162,7 +187,9 @@ export class OnHome {
   inboxRead(): void {
     if (this.due) this.anew();
     // (With nothing to search for, that was all there is to know.)
-    if (this.search() === null) this.due = this.waiting = false;
+    if (this.search() !== null) return;
+    this.due = this.waiting = false;
+    this.known = true;
   }
 
   /** The answer to a search. One for other sections than there are by now says nothing of these. */
@@ -172,6 +199,7 @@ export class OnHome {
     if (rows.length || complete) {
       const other = this.plan.every((s) => s.test) ? [] : rows.filter((f) => sectionOf(this.plan, f) < 0);
       this.found = { ids: new Set(rows.map((f) => f.id)), stamp, complete, other: new Set(other.map((f) => f.id)) };
+      this.known = true;
     }
     if (this.due) this.anew();
     this.due = this.waiting = false;

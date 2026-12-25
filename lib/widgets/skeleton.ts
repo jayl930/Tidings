@@ -1,0 +1,125 @@
+/**
+ * Home before it is known what is on it: its cards with their names, and
+ * grey shapes where the rows will stand, so that nothing moves when they
+ * come in. It is the one the structure in use shows there, to the number
+ * (lib/gmail-dom/skeleton.ts): each row has the box and the star Gmail's
+ * rows have, and a bar where its senders, its subject and its date go.
+ * Nothing pulses.
+ *
+ * - It lies over the rows of our list and begins right under the place it
+ *   is handed (the band above them). It has no ground of its own.
+ * - When the rows are in, they show under it at once, and it fades away
+ *   over them. Its cards cover what is behind them, as those of the rows do
+ *   (lib/engine/cards.ts): in the dark theme the two do not add up. Where
+ *   the user goes somewhere else meanwhile it is gone in the same step:
+ *   what stands there then is no Home.
+ * - The narrow rows of a split layout are twice as high. There the subject
+ *   has a line of its own, as in Gmail's.
+ * - The structure in use draws the buttons of Gmail's toolbar above the
+ *   cards as well, for that is what comes there. Over our list nothing
+ *   does, so none are drawn.
+ */
+import { el, rootOf, setTheme } from './el';
+
+/** How long it takes to fade. */
+export const FADE_MS = 200;
+/** More rows than this are not drawn in a card. */
+export const MOST_ROWS = 6;
+
+export interface SkeletonCard {
+  name: string;
+  rows: number;
+}
+
+export interface SkeletonState {
+  /** The cards, from the top. Null: there is nothing to wait for. */
+  cards: readonly SkeletonCard[] | null;
+  /** Without cards: what was waited for is there now, and it fades away over that. */
+  fades: boolean;
+  /** The rows that will come are narrow ones. */
+  narrow: boolean;
+  /** Gmail is in a dark theme. */
+  dark: boolean;
+}
+
+/** Drawings of the Material icons (Apache 2.0), as masks: the theme picks their colour. */
+const mask = (d: string): string => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='${d}'/%3E%3C/svg%3E")`;
+const BOX = mask('M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z');
+const STAR = mask('M22 9.24l-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z');
+
+/** (Measured on real Gmail by the structure in use, from the edge of a card: the box 24px, the star 54px, the senders 98px, the subject 298px, and the date ends 24px before the other edge.) */
+const CSS = `
+:host { --tint: #f6f8fc; --ink: #1f1f1f; --faint: #444746; --part: #c4c7c5; --bar: #e1e5ea; position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+:host([data-theme="dark"]) { --tint: color-mix(in srgb, #fff 5.88%, var(--tidings-card, #1f1f1f)); --ink: #e3e3e3; --faint: #c4c7c5; --part: #ffffff3d; --bar: #ffffff1f; }
+.cards { position: absolute; left: 16px; right: 16px; top: 100%; display: flex; flex-direction: column; gap: 16px; }
+.card { padding-bottom: 8px; border-radius: 16px; background: var(--tint); }
+.name { height: 44px; padding: 0 11px; overflow: hidden; white-space: nowrap; color: var(--ink); font: 500 16px/44px 'Google Sans', Roboto, Arial, sans-serif; letter-spacing: 0.1px; -webkit-font-smoothing: antialiased; }
+.name > span { margin-left: 8px; font-size: 14px; font-weight: 400; letter-spacing: normal; color: var(--faint); }
+.row { position: relative; height: 40px; }
+.narrow .row { height: 80px; }
+.row > * { position: absolute; top: 20px; }
+.box, .star { width: 20px; height: 20px; margin-top: -10px; background: var(--part); }
+.box { left: 24px; -webkit-mask: ${BOX} center / 20px no-repeat; mask: ${BOX} center / 20px no-repeat; }
+.star { left: 54px; -webkit-mask: ${STAR} center / 20px no-repeat; mask: ${STAR} center / 20px no-repeat; }
+.who, .about, .date { height: 10px; margin-top: -5px; border-radius: 5px; background: var(--bar); }
+.who { left: 98px; width: 120px; }
+/* (However narrow the list is, the date stands clear of it.) */
+.about { left: 298px; width: min(var(--w), 100% - 382px); }
+.narrow .about { left: 98px; top: 40px; width: min(var(--w), 100% - 122px); }
+.date { right: 24px; width: 36px; }
+`;
+
+/** How wide the subjects are, one row after the other. */
+const SUBJECTS = ['46%', '38%', '52%', '34%', '44%', '40%'];
+
+export class Skeleton {
+  private own: HTMLElement | null = null;
+  /** What it was last drawn with. */
+  private said = '';
+  /** It is on its way out. */
+  private fading: Animation | null = null;
+
+  /** `place`: the element it begins right under. */
+  constructor(private place: HTMLElement) {}
+
+  render(s: SkeletonState): void {
+    if (!s.cards) return s.fades ? this.fade() : this.stop();
+    if (this.fading) this.stop();
+    const doc = this.place.ownerDocument;
+    if (!this.own) {
+      this.own = el(doc, 'div');
+      this.own.setAttribute('aria-hidden', 'true');
+      this.place.append(this.own);
+      this.said = '';
+    }
+    setTheme(this.own, s.dark);
+    const say = JSON.stringify([s.cards.map((c) => [c.name, c.rows]), s.narrow]);
+    if (say === this.said) return;
+    this.said = say;
+    let n = 0;
+    const row = (): HTMLElement => {
+      const about = el(doc, 'div', 'about');
+      about.style.setProperty('--w', SUBJECTS[n++ % SUBJECTS.length]!);
+      return el(doc, 'div', 'row', el(doc, 'div', 'box'), el(doc, 'div', 'star'), el(doc, 'div', 'who'), about, el(doc, 'div', 'date'));
+    };
+    const cards = s.cards.map((c) => el(doc, 'div', 'card', el(doc, 'div', 'name', c.name, el(doc, 'span', '', String(c.rows))), ...Array.from({ length: Math.max(1, Math.min(MOST_ROWS, c.rows)) }, row)));
+    rootOf(this.own, CSS).append(el(doc, 'div', s.narrow ? 'cards narrow' : 'cards', ...cards));
+  }
+
+  private fade(): void {
+    const { own } = this;
+    if (!own || this.fading) return;
+    const win = own.ownerDocument.defaultView;
+    if (typeof own.animate !== 'function' || win?.matchMedia('(prefers-reduced-motion: reduce)').matches) return this.stop();
+    this.fading = own.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-out', fill: 'forwards' });
+    this.fading.onfinish = () => this.stop();
+  }
+
+  /** Nothing of it is on the page. */
+  stop(): void {
+    if (this.fading) this.fading.onfinish = null;
+    this.fading = null;
+    this.own?.remove();
+    this.own = null;
+  }
+}

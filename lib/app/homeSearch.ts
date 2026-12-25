@@ -8,9 +8,11 @@
  * - when the user set other sections.
  * The runner finds the moment for it, after everything else.
  *
- * A tab that starts on Home shows nothing there until it is known what is
+ * A tab that starts on Home shows no rows there until it is known what is
  * on it: rows that come in a second later would push the cards down under
- * the user's eyes. But not for longer than 3 s after the inbox was read.
+ * the user's eyes. Its cards stand there meanwhile, with grey shapes for
+ * their rows (lib/screen/around.ts). But not for longer than 10 s after the
+ * inbox was read, which is as long as the structure in use waits.
  */
 import type { Core } from '../core/core';
 import type { Runner } from '../core/runner';
@@ -20,7 +22,7 @@ import type { Env } from '../engine/env';
 /** Home that comes on screen is asked for again when the last search is older than this. */
 export const HOME_OLD_MS = 60_000;
 /** How long Home waits for its search at the start of a tab, once the inbox was read. */
-export const HOME_WAIT_MS = 3_000;
+export const HOME_WAIT_MS = 10_000;
 
 /** Gmail's bare inbox: no address at all, or just that. A tab opened on it starts on Home. */
 export const isBareInbox = (address: string): boolean => address === '' || address === 'inbox';
