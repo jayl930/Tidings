@@ -21,6 +21,8 @@ const ICONS = {
   'fake-newer': 'M15 5v14l-8-7z',
   'fake-older': 'M9 5v14l8-7z',
   'fake-panes': 'M3 5h8v14H3zM13 5h8v14h-8z',
+  'fake-arrow': 'M7 10l5 5 5-5z',
+  'fake-input': 'M3 6h18v12H3zM6 9h2v2H6zM11 9h2v2h-2zM16 9h2v2h-2zM7 14h10v2H7z',
 };
 const svg = (d, colour) => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='${colour.replace('#', '%23')}'%3E%3Cpath d='${d}'/%3E%3C/svg%3E")`;
 

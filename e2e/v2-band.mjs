@@ -21,6 +21,8 @@ const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
 const keep = keeper(process.argv[4]);
 const wait = (ms) => page.waitForTimeout(ms);
+// (So wide that there is room for every button with rows ticked: Gmail's own toolbar runs over where there is not, and ours leaves some out.)
+await page.setViewportSize({ width: 1500, height: 800 });
 const N = 9;
 /** Work has all of it, the last two of them out of the inbox. Every second one is important. */
 const MAILS = Array.from({ length: N }, (_, i) => mail(N - i, { unread: (N - i) % 3 === 0, important: (N - i) % 2 === 1, inbox: i < N - 2, labels: ['Work'], trash: false }));
@@ -111,7 +113,7 @@ async function picture({ band: [left, top, width] }) {
 
 /** Only what stands at the left: what is about ticked rows. */
 const leftOf = (what) => ({ ...what, count: null, band: null, buttons: what.buttons.filter((b) => !RIGHT.test(b)), tab: what.tab.filter((b) => !RIGHT.test(b)) });
-const RIGHT = /^(Newer|Older|Toggle split pane mode)/;
+const RIGHT = /^(Newer|Older|Toggle split pane mode|:|Input tools|Select input tool|$)/;
 const seen = {};
 const see = async (mode, name) => {
   const what = await stands(mode);
@@ -150,15 +152,14 @@ for (const dark of [false, true]) {
   const w = seen['1home'].look.width;
   for (const to of SCREENS) {
     const arrows = (what) => ({ ...what, buttons: what.buttons.filter((b) => !/^(Newer|Older)/.test(b)), tab: what.tab.filter((b) => b !== 'Older') });
-    if (to === 'bare') same(to, seen['0bare'], seen['1bare'], arrows, [[w - 160, 0, w - 60, 38]]);
+    if (to === 'bare') same(to, seen['0bare'], seen['1bare'], arrows, [[w - 292, 0, w - 192, 38]]);
     else same(to, seen['0' + to], seen['1' + to]);
     // (The band of Gmail's whole inbox begins higher up, at the card's edge: with a round corner.)
-    if (to !== 'bare') for (const [, says] of TICKS) same(`${to}, ${says}`, seen['0' + says], seen[`1${to}, ${says}`], leftOf, [[0, 0, 16, 16], [w - 220, 0, w, 38]]);
+    if (to !== 'bare') for (const [, says] of TICKS) same(`${to}, ${says}`, seen['0' + says], seen[`1${to}, ${says}`], leftOf, [[0, 0, 16, 16], [w - 364, 0, w, 38]]);
   }
 }
 
 // ---- with an email up beside the list ----
-await page.setViewportSize({ width: 1500, height: 800 });
 /** What stands at the right of the band and can be seen. */
 const right = async (mode) => {
   const { count, buttons } = await stands(mode);

@@ -77,7 +77,7 @@ const boxesOf = (mode) => page.evaluate((mode) => {
     header: one(old ? '.gmail-bundles-header-slot' : '#tidings-list > .tidings-head'),
   };
   seen('div[role="main"] .ahR').forEach((e, i) => (out['chip ' + i] = box(e)));
-  for (const e of seen(old ? 'div[role="main"] .G-atb .T-I, div.aeH .T-I' : 'div.aeH .T-I')) if (!['', 'Select', 'Refresh', 'Back to Inbox', 'Toggle split pane mode'].includes(e.title)) out[e.title] = box(e);
+  for (const e of seen(old ? 'div[role="main"] .G-atb .T-I, div.aeH .T-I' : 'div.aeH .T-I')) if (!['', 'Select', 'Refresh', 'Back to Inbox', 'Toggle split pane mode', 'Input tools', 'Select input tool'].includes(e.title)) out[e.title] = box(e);
   return out;
 }, mode);
 const scroll = (y) => page.evaluate(async (y) => {

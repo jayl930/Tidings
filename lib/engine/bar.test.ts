@@ -18,8 +18,8 @@ import type { Env } from './env';
 
 const ALL: BarPart[] = ['select', 'archive', 'spam', 'trash', 'read', 'snooze', 'tasks', 'move', 'labels', 'more', 'aside'];
 const LEFT = 100;
-/** How wide the count with its arrows is, and the button for the split layout beside it. */
-const [COUNT, ASIDE] = [153, 44];
+/** How wide the count with its arrows is, and the two buttons beside it, each with its arrow. */
+const [COUNT, ASIDE] = [153, 4 * 44];
 
 const stops: (() => void)[] = [];
 afterEach(() => stops.splice(0).forEach((stop) => stop()));
@@ -103,19 +103,20 @@ describe('the toolbar in the room there is', () => {
     const t = narrow(892, ALL);
     expect([t.names(), t.right(), t.tight()]).toEqual(['select archive spam trash read snooze tasks move labels more', 'true,true', null]);
     expect(t.lefts().slice(0, 3)).toEqual([24, 84, 128]);
-    const n = narrow(400, NONE);
+    const n = narrow(520, NONE);
     expect([n.names(), n.right(), n.tight(), n.lefts()]).toEqual(['select refresh more', 'true,true', null, [24, 84, 124]]);
   });
 
-  it('gives up what stands at the right first, the count before the button for the split layout, and moves nothing for it', () => {
+  it('gives up what stands at the right first, the count before the buttons beside it, and moves nothing for it', () => {
     for (const pushed of [true, false]) {
-      // (In a list as narrow as one gets beside an email.)
-      const t = narrow(pushed ? 360 : 330, NONE, pushed);
+      const t = narrow(pushed ? 370 : 360, NONE, pushed);
       expect([t.names(), t.right(), t.lefts(), t.tight()]).toEqual(['select refresh more', 'false,true', [24, 84, 124], null]);
-      const one = narrow(360, ['select', 'archive', 'trash', 'read', 'labels', 'aside'], pushed);
+      const one = narrow(490, ['select', 'archive', 'trash', 'read', 'labels', 'aside'], pushed);
       expect([one.names(), one.right(), one.lefts()]).toEqual(['select archive trash read labels', 'false,true', [24, 84, 128, 188, 248]]);
       const w = narrow(540, ALL, pushed);
       expect([w.names().split(' ').length, w.right(), w.lefts().slice(0, 3)]).toEqual([10, 'false,false', [24, 84, 128]]);
+      // (In a list as narrow as one gets beside an email there is no room for the two buttons with their arrows: all four go.)
+      expect(narrow(344, NONE, pushed).right()).toBe('false,false');
     }
   });
 

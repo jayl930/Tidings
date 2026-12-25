@@ -22,6 +22,8 @@
  * unread Shift+I and Shift+U, Labels l, Refresh r in the panel. The box
  * ticks all rows, or takes off what is ticked, and its menu ticks those of
  * one kind. More, with nothing ticked, marks all of the list as read.
+ * What stands at the right (the split layout, the input tools) is Gmail's own
+ * to do, and so is what is in the menus at the arrows there (`aside`).
  * Report spam, Snooze, Add to Tasks, Move to, what we know nothing of and
  * what is in More for ticked rows are Gmail's own doing
  * (lib/engine/act/gmails.ts), by Gmail's own keys for them too. Snooze is
@@ -188,6 +190,7 @@ export class Toolbar {
     const again = this.at === at || (this.shut === at && !keyed);
     this.shut = null;
     this.close();
+    this.menus.forget();
     if (again) return;
     const ids = this.ticked();
     switch (part) {
@@ -205,7 +208,7 @@ export class Toolbar {
       case 'labels':
         return this.does.unseen() ? undefined : this.does.label();
       case 'aside':
-        return this.bar?.asGmail(at);
+        return this.aside(at, keyed);
       case 'more':
         if (!ids.length) return this.drop('more', at, keyed);
     }
@@ -213,6 +216,24 @@ export class Toolbar {
     if (!act || !ids.length || this.does.unseen()) return;
     this.does.own().run(act, ids, at);
     this.asked = at;
+  }
+
+  /**
+   * What stands at the right is about Gmail itself, and is done by Gmail's own button there: over its list, as it is the
+   * list's. So an email that is up closes first. One with a menu brings a copy of that.
+   */
+  private aside(at: HTMLElement, keyed: boolean): void {
+    const { core, menus } = this;
+    const i = this.bar!.asideAt(at);
+    if (core.view.open !== null) core.close();
+    menus.onceListed(() => {
+      const { bar } = this;
+      const now = bar?.aside(i);
+      if (!bar || !now || !this.stands(now)) return;
+      if (now.getAttribute('aria-haspopup') !== 'true') return bar.asGmail(now);
+      const button = bar.gmailsFor(now);
+      if (button) this.hang(now, keyed, (up) => menus.openTheirs(button, now, up));
+    }, () => core.view.open !== null);
   }
 
   /**
@@ -280,9 +301,15 @@ export class Toolbar {
   // ---- the menus ----
 
   private drop(kind: BarMenuOf, at: HTMLElement, keyed: boolean): void {
+    this.hang(at, keyed, (up) => this.menus.open(kind, at, up));
+  }
+
+  /** A menu hangs on this button from here on, once `open` has it. */
+  private hang(at: HTMLElement, keyed: boolean, open: (up: (menu: OurMenu | null) => void) => void): void {
     this.at = at;
     this.bar?.opened(at, true);
-    this.menus.open(kind, at, (menu) => {
+    open((menu) => {
+      if (!menu) return this.close();
       this.menu = menu;
       this.light(keyed ? 0 : -1);
       menu.el.addEventListener('mouseover', (e) => this.light(this.menus.at(e.target)));
@@ -306,6 +333,7 @@ export class Toolbar {
     const what = this.menu?.choices[i];
     if (!what) return;
     this.close();
+    if (typeof what === 'object') return this.menus.pick(what);
     if (what !== 'readAll') return this.tickThose(what);
     // (The rows stay where they are, and so does the email that is up: Gmail marks that one by itself.)
     this.change(this.rows().filter((id) => this.core.facts(id)!.unread), { type: 'read', on: true });
