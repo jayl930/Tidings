@@ -2,8 +2,8 @@
 // with the extension loaded and the tab switched to it, on the stand-in of the unit tests in a real tab
 // (e2e/lib/v2.mjs). In both layouts, and looked at frame by frame as the browser painted them:
 // - a reload while an email is read (which is a tab opened on that email's address): once the email is there it is in
-//   every frame, with no list of Gmail's and no empty page in any of them; our panel stands beside it, and in the
-//   split layout our list as soon as Gmail has loaded its own;
+//   every frame, with no list of Gmail's and no empty page in any of them; it is the email being read, with our panel
+//   beside it, and in the split layout our list, which may be there a moment before the email is;
 // - closed with Esc, our list is there with the cursor on the email's row, and until then the email: no frame is empty;
 // - the browser's Forward after its Back, with the tab's own history: the email is the one being read, and j goes on;
 // - mail that is not in the inbox: Gmail's own view of it stays, with our panel beside it, until Esc.
@@ -76,10 +76,10 @@ for (const split of [false, true]) {
   const upAfter = Date.now() - t0;
   await settled();
   const start = await painted();
-  const from = start.indexOf('email');
-  check(`${where}, a reload while reading: the email is there, and in every frame from then on`, start.slice(from), split ? ['email', beside] : ['email']);
-  check(`${where}, a reload while reading: nothing but an empty page before it`, start.slice(0, from).filter((s) => s !== 'nothing' && s !== beside), []);
-  check(`${where}, a reload while reading: how it stands`, await how(), { stage: split ? 'read-split' : 'native', panel: true, up: idOf(6), cursor: split ? idOf(6) : null });
+  const from = start.indexOf(beside);
+  check(`${where}, a reload while reading: the email is there, and in every frame from then on`, start.slice(from), [beside]);
+  check(`${where}, a reload while reading: nothing but an empty page${split ? ' or our list' : ''} before it`, start.slice(0, from).filter((s) => s !== 'nothing' && !(split && s === 'our rows')), []);
+  check(`${where}, a reload while reading: it is the email being read`, await how(), { stage: reading, panel: true, up: idOf(6), cursor: idOf(6) });
   check(`${where}, a reload while reading: the address is as it was`, await page.evaluate(() => location.hash), address);
 
   await page.keyboard.press('Escape');

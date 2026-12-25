@@ -35,7 +35,10 @@ for (const key of ['e', 'm', '!', 'toolbar']) {
     const probe = document.createElement('div');
     probe.style.cssText = 'position:fixed;left:-9px;top:0;width:1px;height:1px';
     document.documentElement.append(probe);
-    window.__s = []; const t0 = performance.now(); let f = 0;
+    // (Timed from the key as the page gets it, not from here: on a busy machine a quarter of a second can lie between the two.)
+    window.__s = []; let t0 = performance.now(), f = 0;
+    const began = () => { t0 = performance.now(); window.__s.length = 0; };
+    for (const type of ['keydown', 'mousedown']) addEventListener(type, began, { capture: true, once: true });
     const find = (name) => [...document.querySelectorAll('div[role=main]:not(#gb-snap) tr.zA')].find(r => r.querySelector('[name]')?.getAttribute('name') === name);
     const shown = (r) => !!r && !!r.offsetParent && getComputedStyle(r).display !== 'none' && +getComputedStyle(r).opacity > 0.5;
     new ResizeObserver(() => {
@@ -50,7 +53,14 @@ for (const key of ['e', 'm', '!', 'toolbar']) {
   const s = await page.evaluate(() => window.__s);
   const shownLate = s.filter(([t, v]) => t > 300 && t < 800 && v).length;
   const looked = s.filter(([t]) => t > 300 && t < 800).length;
-  let step = 0; for (let i = 1; i < s.length; i++) if (s[i][2] != null && s[i - 1][2] != null) step = Math.max(step, Math.abs(s[i][2] - s[i - 1][2]));
+  // (The largest step from one frame to the next, and whether one was too large for the time between them: a machine that leaves frames out shows a glide in larger steps, about 1 px a millisecond.)
+  let step = 0, jumped = false;
+  for (let i = 1; i < s.length; i++) {
+    if (s[i][2] == null || s[i - 1][2] == null) continue;
+    const by = Math.abs(s[i][2] - s[i - 1][2]);
+    step = Math.max(step, by);
+    if (by > 40 && by > 2 * (s[i][0] - s[i - 1][0])) jumped = true;
+  }
   const after = await rows();
   await page.keyboard.press('z');
   await page.waitForTimeout(2500);
@@ -59,7 +69,7 @@ for (const key of ['e', 'm', '!', 'toolbar']) {
   if (looked < 5) console.log(key + ': FAIL sampler saw too few frames');
   if (shownLate) console.log(`FAIL ${key}: the archived rows stayed on screen`);
   if (after.length !== before.length - 2 || picked.some((p) => after.includes(p))) console.log(key + ': FAIL the two rows should be gone');
-  if (step > 40) console.log(key + ': FAIL the row below jumped instead of gliding up');
+  if (jumped) console.log(key + ': FAIL the row below jumped instead of gliding up');
   if (picked.some((p) => !back.includes(p))) console.log(key + ': FAIL Undo did not bring the rows back');
 }
 console.log('errors', errs);
