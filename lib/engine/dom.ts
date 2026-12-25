@@ -19,6 +19,7 @@
  * finding them is reading too.
  */
 import type { Facts, ThreadId } from '../core/types';
+import { learnChip } from './chips';
 
 /** A conversation's row in a list of Gmail's, as it was read. */
 export interface Row {
@@ -360,10 +361,21 @@ const FOLDERS: Record<string, string> = { Inbox: 'inbox', Starred: 'starred', Im
 export function systemNames(doc: Document): Set<string> {
   const out = new Set(Object.keys(FOLDERS));
   for (const h of Object.values(FOLDERS)) {
-    const name = doc.querySelector(`a.J-Ke[href$="#${h}"]`)?.textContent?.trim();
+    const name = folderName(doc, h);
     if (name) out.add(name);
   }
   return out;
+}
+
+const folderName = (doc: Document, address: string): string => doc.querySelector(`a.J-Ke[href$="#${address}"]`)?.textContent?.trim() ?? '';
+
+const inboxNames = new WeakMap<Document, string>();
+
+/** What the page calls the inbox, in its own language. (It stays the same while the page stands: looked up until it is found.) */
+export function inboxName(doc: Document): string {
+  const name = inboxNames.get(doc) ?? folderName(doc, 'inbox');
+  if (name) inboxNames.set(doc, name);
+  return name || 'Inbox';
 }
 
 const text = (el: Element | null | undefined): string => (el?.textContent ?? '').trim();
@@ -393,6 +405,7 @@ export function readRow(tr: HTMLElement, system: ReadonlySet<string>): Row | nul
   const labelColors: Record<string, string> = {};
   for (const chip of tr.querySelectorAll('.at[title]')) {
     const name = (chip.getAttribute('title') ?? '').trim();
+    if (name) learnChip(chip, name, !system.has(name));
     if (!name || system.has(name) || labels.includes(name)) continue;
     labels.push(name);
     labelColors[name] = /background-color:\s*([^;]+)/.exec(chip.getAttribute('style') ?? '')?.[1]?.trim() ?? '';

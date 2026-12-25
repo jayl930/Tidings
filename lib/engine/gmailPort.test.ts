@@ -168,7 +168,7 @@ describe('when Gmail comes up', () => {
   });
 
   it('tells every fact of a row', () => {
-    const f = m(2, { unread: false, starred: true, star: 'red-bang', important: true, attachment: true, labels: ['Work', 'Projects/Alpha'], labelColors: { Work: '#16a765', 'Projects/Alpha': '#ddd' }, senders: ['Ann Lee', 'Bo'], subject: 'Lunch & plans' });
+    const f = m(2, { unread: false, starred: true, star: 'red-bang', important: true, attachment: true, labels: ['Projects/Alpha', 'Work'], labelColors: { Work: '#16a765', 'Projects/Alpha': '#ddd' }, senders: ['Ann Lee', 'Bo'], subject: 'Lunch & plans' });
     const b = bare([m(3), f, m(1)]);
     b.readAll();
     const answer = b.said.find((ev) => ev.type === 'rows' && ev.asked);

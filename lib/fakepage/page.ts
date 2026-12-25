@@ -383,6 +383,8 @@ export class FakePage implements Truth {
 
   /** The labels Gmail has besides those on the mail, and the ones its menu shows only when they are searched for. */
   labels: string[] = [];
+  /** The colours of a label, of the chip and of its text, on whichever mail it is. (A label without any: grey, or what the mail says of it.) */
+  tints: Record<string, readonly [back: string, text: string]> = {};
   tucked = new Set<string>();
   /** The category of a conversation that is in one. */
   readonly category = new Map<ThreadId, string>();
@@ -1226,9 +1228,11 @@ export class FakePage implements Truth {
     tr.setAttribute('role', 'row');
     const star = `<span class="${f.starred ? (f.star ? 'T-KT xg' : 'T-KT T-KT-Jp') : 'aXw T-KT'}" aria-label="${esc(this.starCalled.get(f.id) ?? starName(f))}" role="button"></span>`;
     const chips = f.labels
+      .slice()
+      .sort((a, b) => a.localeCompare(b))
       .map((l) => {
-        const c = f.labelColors[l] ?? '#ddd';
-        return `<div class="ar as"><div class="at" title="${esc(l)}" style="background-color: ${c}; border-color: ${c}"><div class="au" style="border-color:${c}"><div class="av" style="color: #666">${esc(l.split('/').pop()!)}</div></div></div></div>`;
+        const [back, text] = this.tints[l] ?? [f.labelColors[l] ?? '#ddd', '#666'];
+        return `<div class="ar as"><div class="at" title="${esc(l)}" style="background-color: ${back}; border-color: ${back};"><div class="au" style="border-color: ${back};"><div class="av" style="color: ${text};">${esc(l.split('/').pop()!)}</div></div></div></div>`;
       })
       .join('');
     // In an unread conversation only the senders of unread mail are in bold: here, of several senders, the last one.

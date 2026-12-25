@@ -20,7 +20,8 @@
  *   never with the whole width for the moment the next email takes.
  * - Our list has the rows of the bundle on screen, all of them, in order,
  *   each a row of ours, saying what the core says: read or unread, its
- *   star, the cursor (while the keys are with the list: with the keys in the panel
+ *   star, its labels in Gmail's order (and on Home "Inbox" before them, for
+ *   mail that is in the inbox), the cursor (while the keys are with the list: with the keys in the panel
  *   no row shows it), the ticks.
  * - At rest every row says what Gmail's mailbox says of its conversation.
  * - The panel of bundles stands beside whatever is on show, and is never
@@ -39,7 +40,7 @@
  *   never shows when nothing was given up, stands right after Gmail's own
  *   and is never read as Gmail's (noticeRules).
  */
-import { INBOX, type ThreadId } from '../core/types';
+import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { notice, OUR_NOTICE, undoLink } from '../engine/dom';
 import { LOOK_MS } from '../engine/gmailPort';
@@ -229,6 +230,10 @@ export function screenSight(w: PageWorld): void {
   }
 }
 
+/** The chips a row of ours should have, first to last, by their titles. */
+const chipsDue = (w: PageWorld, f: Facts): string[] => [...(w.core.view.key === 'home' && f.inbox ? ['Inbox'] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))];
+const chipsOf = (row: HTMLElement): string[] => [...row.querySelectorAll('.at')].map((c) => c.getAttribute('title') ?? '?');
+
 /** What the panel and the header say, against the core. */
 function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   const { core, gmail } = w;
@@ -289,6 +294,8 @@ export function screenRules(w: PageWorld): void {
     if (!f) return fail(`${id} is in our list and the core knows nothing of it`);
     if (r.classList.contains('zE') !== f.unread || r.classList.contains('yO') === f.unread) fail(`${id} does not show as ${f.unread ? 'unread' : 'read'}`);
     if (!!r.querySelector('.T-KT.aXw') === f.starred) fail(`${id} is ${f.starred ? '' : 'not '}starred and shows otherwise`);
+    const [chips, due] = [chipsOf(r), chipsDue(w, f)].map((x) => x.join(', '));
+    if (chips !== due) fail(`${id} shows the chips [${chips}], and should show [${due}]`);
     const marked = v.zone === 'list' && id === v.cursor;
     if (r.classList.contains('btb') !== marked) fail(`the cursor is on ${v.cursor} with the keys in the ${v.zone}, and ${id} shows ${marked ? 'none' : 'one'}`);
     if (r.classList.contains('x7') !== v.picked.includes(id)) fail(`${id} is ${v.picked.includes(id) ? '' : 'not '}ticked and shows otherwise`);
@@ -316,8 +323,8 @@ export function screenAtRest(w: PageWorld): void {
     if (!f) return fail(`${id} is in our list and not in Gmail's mailbox`);
     const subject = r.querySelector('.bog')?.textContent;
     if (subject !== f.subject) fail(`${id} says "${subject}", and Gmail "${f.subject}"`);
-    const chips = [...r.querySelectorAll('.at')].map((c) => c.getAttribute('title')).sort();
-    if (chips.join('|') !== [...f.labels].sort().join('|')) fail(`${id} shows the labels [${chips.join(', ')}], and Gmail has [${[...f.labels].sort().join(', ')}]`);
+    const [chips, due] = [chipsOf(r), chipsDue(w, f)].map((x) => x.join(', '));
+    if (chips !== due) fail(`${id} shows the chips [${chips}], and going by Gmail's mailbox they should be [${due}]`);
     const starred = !r.querySelector('.T-KT.aXw');
     if (starred !== f.starred) fail(`${id} shows ${starred ? 'a' : 'no'} star, and Gmail has it ${f.starred ? 'starred' : 'not starred'}`);
     if (r.classList.contains('zE') !== f.unread) fail(`${id} shows as ${f.unread ? 'read' : 'unread'}, and in Gmail it is not`);
