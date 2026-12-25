@@ -128,7 +128,7 @@ export class Labels {
     if (!r?.ready || (!r.begun && (!free || this.menu.taken() || this.ticks.leaving()))) return false;
     // Nothing of the inbox is on show: there is nothing to open the menu for.
     if (w.at === 'away') return this.over(r);
-    if (w.at === 'none') return r.begun;
+    if (w.at === 'none' || w.at === 'behind') return r.begun;
     let button: HTMLElement | null;
     let mail: ThreadId[];
     if (w.at === 'reader') {
