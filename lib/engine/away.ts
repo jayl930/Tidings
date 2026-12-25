@@ -9,7 +9,9 @@
  * The user sees nothing of it, and none of it is told as the user's doing:
  * from the call that sends Gmail there until the inbox's list is on show
  * again, where Gmail is counts as 'behind' (`Where`, in dom.ts). Our screen
- * stands in front all that time.
+ * stands in front all that time. An empty inbox is Gmail's own list, with
+ * nothing of ours in front of it: there the page is told not to show what is
+ * not the user's (`setBehind`, in column.ts).
  *
  * What it goes by, looked up on real Gmail (2026-12-23, 2026-12-24):
  * - Gmail goes where its address says, and keeps the view it had on show
@@ -39,6 +41,7 @@
  * view is in: until then what we had opened is still on show, see `isRest`.)
  */
 import { holdCaret } from './caret';
+import { setBehind } from './column';
 import { cleanHash, emailIn, isList, pageOf } from './dom';
 import { BACK_MS, OPEN_MS, type Loop, type Upkeep } from './loop';
 
@@ -105,6 +108,7 @@ export class Away {
     if (way) this.end(way);
     this.calm();
     this.rest = null;
+    setBehind(this.loop.env.doc, false);
   }
 
   // ---- for whoever needs something there ----
@@ -122,6 +126,7 @@ export class Away {
     const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, makes, whose, stay: null, told: null, stop: () => {} });
     this.limit(way, ms);
     this.letGo = holdCaret(env);
+    setBehind(env.doc, true);
     // (The step Gmail is on is ours already when an email was read before, or something was looked up like this.)
     env.go(to, !env.mine());
     return way;
@@ -176,6 +181,12 @@ export class Away {
 
   /** Where it stands, going by Gmail's address and the view on show, which goes by `first`. True: Gmail is behind our list for us. */
   look(view: HTMLElement | null, first: string | undefined): boolean {
+    const is = this.place(view, first);
+    setBehind(this.loop.env.doc, is || this.isRest(view) || (!!view && first === STRANGE));
+    return is;
+  }
+
+  private place(view: HTMLElement | null, first: string | undefined): boolean {
     if (this.rest && !this.isRest(view)) this.rest = null;
     const at = this.at;
     const way = this.way;

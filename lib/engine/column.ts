@@ -41,7 +41,10 @@
  * - read: Gmail's column alone, with the email.
  * - read-split: our list at the split layout's share, Gmail's column beside it
  *   (how the email is laid out in it then: reader.ts).
- * - native: Gmail's column alone, whatever it shows.
+ * - native: Gmail's column alone, whatever it shows. An empty inbox is
+ *   Gmail's own list like that, with nothing of ours in front of it. So
+ *   Gmail's card stands empty for as long as what is in it was opened by us
+ *   (BEHIND, away.ts) and not by the user.
  *
  * The panel of bundles has a word of its own on the root element (PANEL):
  * wide, or folded to its rail. It stands at the left of whatever the stage
@@ -62,6 +65,9 @@ import { mainView, refreshButton } from './dom';
 /** The attribute on the page's root element that says what is on show. */
 export const STAGE = 'data-tidings-stage';
 export type Stage = 'boot' | 'list' | 'list-split' | 'read' | 'read-split' | 'native';
+
+/** The attribute on the page's root element that is there while what Gmail has on show is ours and not the user's: it was sent there behind our list (away.ts). */
+export const BEHIND = 'data-tidings-behind';
 
 /** The attribute on the page's root element that says Gmail is in a dark theme ("dark"). Absent: a light one. */
 export const THEME = 'data-tidings-theme';
@@ -102,6 +108,7 @@ export const stageCss = (): string => `
 html[${STAGE}="boot"] ${COLUMN} { visibility: hidden; animation: tidings-boot 0s linear 6s forwards; }
 ${each(['boot', 'native', 'read'], COLUMN).replace(/html\[/g, `html:not([${PANEL}])[`)} { margin-left: 16px; }
 ${each(['list', 'list-split'], COLUMN)} { flex: 0 0 0px !important; width: 0 !important; min-width: 0 !important; max-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
+html[${BEHIND}][${STAGE}="native"] ${COLUMN} > div.nH > * { visibility: hidden !important; }
 html[${STAGE}="read-split"] ${COLUMN} { flex: var(--tidings-pane-grow, 60) 0 0px !important; min-width: 344px !important; margin-left: 0 !important; }
 html[${STAGE}="read-split"] ${COLUMN} > div.nH { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
 #${PANEL_ID}, #${HOST_ID}, #${DIVIDE_ID}, #${PANE_ID} { display: none; box-sizing: border-box; min-width: 0; align-self: stretch; contain: size; margin: 0 0 16px 0; overflow: hidden; }
@@ -151,6 +158,9 @@ export function setPanel(doc: Document, mode: PanelMode | null): void {
 export const setGlide = (doc: Document, on: boolean): void => void doc.documentElement.toggleAttribute(GLIDE, on);
 
 export const panelOf = (doc: Document): PanelMode | null => doc.documentElement.getAttribute(PANEL) as PanelMode | null;
+
+/** What Gmail has on show is ours, or it is the user's (again). */
+export const setBehind = (doc: Document, on: boolean): void => void doc.documentElement.toggleAttribute(BEHIND, on);
 
 /** Gmail is in a dark theme, or in a light one: what we draw on its page takes its colours for it. */
 export function setDark(doc: Document, dark: boolean): void {
@@ -240,6 +250,7 @@ export function unmount(doc: Document): void {
   setPanel(doc, null);
   setGlide(doc, false);
   setDark(doc, false);
+  setBehind(doc, false);
 }
 
 /**

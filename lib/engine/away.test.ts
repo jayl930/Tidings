@@ -13,6 +13,7 @@ import { TestPage } from '../fakepage/testPage';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { STRAY_MS, type Away, type Trip } from './away';
+import { BEHIND } from './column';
 import { emailIn, isList, mainView } from './dom';
 import { BACK_MS, GmailPort, OPEN_MS } from './gmailPort';
 import { longId } from './token';
@@ -194,6 +195,46 @@ describe('Gmail sent behind our list', () => {
       expect(s.engine.kept([t(4), t(3), t(2), t(1)]), `seed ${seed}`).toEqual([t(4), t(3), t(2), t(1)]);
     }
     expect(seen).toBeGreaterThan(5);
+  });
+
+  it("the page is told for as long as what Gmail has on show is not the user's: an empty inbox has nothing of ours in front of it", () => {
+    let seen = 0;
+    for (const seed of SEEDS) {
+      const s = scene(seed, { lateAll: 0.5 });
+      const told = (): boolean => s.gmail.doc.documentElement.hasAttribute(BEHIND);
+      expect(told()).toBe(false);
+      const trip = s.out(t(3));
+      // From the call on: Gmail may show what it is sent to in the next moment.
+      expect(told()).toBe(true);
+      s.until(() => !!trip.view, () => expect(told()).toBe(true));
+      s.press(8);
+      s.until(() => trip.left);
+      s.away.back(trip);
+      let [there, late] = [true, false];
+      for (let ms = 0; ms < 3000; ms++) {
+        s.sched.advance(1);
+        const strange = s.view() !== null && s.view() !== s.home;
+        if (!there && strange) late = true;
+        if (!strange && s.gmail.address === 'inbox') there = false;
+        expect(told(), `seed ${seed}, ${ms} ms on`).toBe(there || strange);
+      }
+      if (late) seen++;
+      expect(told()).toBe(false);
+    }
+    // (The list of all mail came up late, with Gmail back at its inbox already.)
+    expect(seen).toBeGreaterThan(3);
+    // The user takes Gmail somewhere else: until that is in, what is on show is still ours.
+    const s = scene();
+    const told = (): boolean => s.gmail.doc.documentElement.hasAttribute(BEHIND);
+    s.up(t(3));
+    s.gmail.tab.go('sent', true, false);
+    s.until(() => emailIn(s.view()!) === null, () => expect(told()).toBe(emailIn(s.view()!) !== null));
+    expect(told()).toBe(false);
+    // The engine is stopped in the middle of it.
+    const { away, gmail, engine } = scene();
+    away.go('sent', gmail);
+    engine.stop();
+    expect(gmail.doc.documentElement.hasAttribute(BEHIND)).toBe(false);
   });
 
   it('a new list of the inbox is taken for it all the same, once it has stood for longer than one that was only late', () => {
