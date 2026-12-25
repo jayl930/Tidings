@@ -345,6 +345,8 @@ export class FakePage implements Truth {
   account: string | null = null;
   /** Gmail's own keys are turned on in its settings. */
   keys = false;
+  /** With them on, Gmail's cursor is on the first row of the inbox from the moment that is there. Else a j has to bring it. (The structure in use reckons with both on the real thing.) */
+  marksFirst = false;
   /** How many kinds of star the user has set Gmail to use. */
   kinds = 1;
   /** Its notice for a change comes this long after the press (ms, from and to): often much later than on real Gmail, which has the one for a label in its reader up in 60 to 120 (live 2026-12-24). */
@@ -1039,6 +1041,7 @@ export class FakePage implements Truth {
     el.setAttribute('role', 'main');
     if (el.parentNode !== this.views) this.views.append(el);
     this.own.came(el, this.keys);
+    if (what === 'home' && this.keys && this.marksFirst && this.home!.cursor === null) this.nextRow(this.home!);
     this.shown = what;
     this.touch(this.views);
     // (The inbox's says how much unread mail there is. A search's is given a number of its own here, to be hard on whoever reads it. An email's comes with it: `read`.)

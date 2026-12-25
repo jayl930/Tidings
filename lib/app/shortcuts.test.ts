@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
-import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { appWorld, type AppWorld } from '../fakepage/world';
 import { mail } from '../sim/world';
 
 const m = (n: number, more: Partial<Facts> = {}): Facts => mail('thread-f:' + n, [], { unread: false, ...more });
@@ -19,11 +19,12 @@ afterEach(() => {
   world = null;
 });
 
-/** `keys`: they are turned on in Gmail's settings. */
-function start(keys: boolean, o: AppWorldOptions = {}) {
-  const w = (world = appWorld(MAILS, o));
+/** `keys`: they are turned on in Gmail's settings. `bySelf`: Gmail's cursor is on a row then with nobody asking for it. */
+function start(keys: boolean, bySelf = false) {
+  const w = (world = appWorld(MAILS));
   const { doc } = w.gmail;
   w.gmail.keys = keys;
+  w.gmail.marksFirst = bySelf;
   // Every j the page hears.
   const js: string[] = [];
   doc.addEventListener('keydown', (e) => e.key === 'j' && js.push(w.gmail.address));
@@ -63,9 +64,7 @@ describe('the card that says that the keyboard shortcuts are off', () => {
   });
 
   it.each([true, false])('is not there with the shortcuts on (the cursor shows by itself: %s)', (bySelf) => {
-    const s = start(true);
-    s.settled();
-    if (bySelf) s.w.app.engine.resting()!.querySelector('tr.zA')!.classList.add('btb');
+    const s = start(true, bySelf);
     s.w.sched.advance(20_000);
     expect([s.card(), s.js.length]).toEqual([null, bySelf ? 0 : 1]);
     expect(s.w.app.engine.resting()!.querySelectorAll('tr.btb').length).toBe(1);
