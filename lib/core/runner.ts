@@ -4,14 +4,29 @@
  * email being read. It never waits: it looks at how things stand, makes at
  * most one request, and looks again when something comes back.
  *
- * Who goes first. What is at hand in what Gmail shows costs nothing, and
- * goes at any time. While an email is being read nothing else goes. While
+ * Who goes first. What is at hand in what Gmail shows costs nothing: it
+ * goes at any time, and before anything that takes Gmail somewhere else.
+ * While an email is being read nothing else goes. While
  * one is being opened, rows Gmail kept still go before it (0.1-0.4s), and
  * so does a change by id to that very email: up in Gmail's reader, it could
  * not be made any more. Every other change by id, and every look by id,
  * takes a second or more and waits until the email is closed. Such a change
  * goes one conversation at a time, so a key that opens an email waits for
  * one of them at most.
+ *
+ * Two keys on one email within a moment (a label, then e) are two changes
+ * one after the other: the second waits for Gmail's word on the first,
+ * which takes 0.1s. The email is then no longer the one being read, and
+ * were Gmail sent on at once, the second would have to wait until the next
+ * one is left. So Gmail stays where it is as long as something could be
+ * told there but for that word. Not for ever: 0.4s after Gmail was told,
+ * the port says that it is 'slow', and Gmail is sent on.
+ *
+ * A read of the inbox goes through all its pages, for seconds. An email the
+ * user asks for meanwhile does not wait for that: the read is hurried, and
+ * made again once Gmail is free. Only a change Gmail could not be told of
+ * has the inbox read before the next email opens: it goes right after that,
+ * and not minutes later.
  */
 import type { Core } from './core';
 import type { Port, PortEvent } from './port';
@@ -26,10 +41,12 @@ export class Runner {
   private shows: ThreadId | null = null;
   /** The conversation the reader was last asked to show. */
   private opening: ThreadId | null = null;
-  /** The inbox has to be read to settle a command. */
+  /** The inbox has to be read before a command can go that Gmail could not be told. */
   private verify = false;
   /** The inbox is to be read again when Gmail is free. */
   private fresh = false;
+  /** The read that is with Gmail: which email was wanted in its reader as it was asked for, and whether it was hurried since. */
+  private reading: { wanted: ThreadId | null; hurried: boolean } | null = null;
   /** Conversations the inbox could not speak for: they are to be looked at themselves. */
   private look: ThreadId[] = [];
   /** The one being looked at. */
@@ -39,6 +56,10 @@ export class Runner {
   private missed = new Set<ThreadId>();
   /** Commands Gmail's own Undo was refused for: they go by id. */
   private byId = new Set<number>();
+  /** Commands Gmail's reader was tried for and could not do: they wait for the row in the list. */
+  private inRow = new Set<number>();
+  /** Commands Gmail was told and is taking its time over: nothing waits for its word on these any more. */
+  private slow = new Set<number>();
   private pumping = false;
   private again = false;
 
@@ -77,9 +98,19 @@ export class Runner {
     if (ev.type === 'news') return this.core.news(ev.list, ev.rows);
     if (ev.type === 'rows') {
       if (!ev.asked) return this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete);
-      this.busy = false;
       const at = this.looking;
       this.looking = null;
+      // Cut short for an email the user asked for, it counts as not made: what waited for it is asked for again once
+      // Gmail is free, and that is after the email. (What it has seen all the same is not lost.)
+      const cut = !!this.reading?.hurried && !(at === null ? ev.complete : ev.rows.length);
+      this.reading = null;
+      if (cut) {
+        if (at === null) this.fresh = true;
+        else this.look.unshift(at);
+        this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete);
+        this.busy = false;
+        return this.pump();
+      }
       if (at !== null) this.sawOne(at, ev.rows.length > 0);
       this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true);
       if (ev.list === INBOX) {
@@ -88,6 +119,8 @@ export class Runner {
         this.looked.clear();
         this.missed.clear();
       }
+      // Gmail counts as busy up to here: nothing more is asked of it before what the read proves was worked out in full.
+      this.busy = false;
       return this.core.update(() => {
         // A fresh read was what the commands Gmail could not be told were waiting for.
         cs.recheck([...this.looked]);
@@ -124,6 +157,8 @@ export class Runner {
       case 'told':
         if (c.state !== 'running') return;
         this.busy = false;
+        // (That it was slow over it the time before says nothing of this time.)
+        this.slow.delete(c.id);
         return this.core.update(() => cs.told(c));
       case 'refused':
         if (c.state !== 'running') return;
@@ -133,14 +168,23 @@ export class Runner {
           this.byId.add(c.id);
           return this.core.update(() => cs.unstart(c));
         }
+        if (ev.row && !this.inRow.has(c.id)) {
+          // Nothing is wrong with the mail: it is not read again for this, and the row in the list is tried next.
+          this.inRow.add(c.id);
+          return this.core.update(() => cs.unstart(c));
+        }
         return this.core.update(() => {
           if (!cs.refused(c)) this.verify = true;
         });
+      case 'slow':
+        this.slow.add(c.id);
+        return this.pump();
       case 'acked':
         return this.core.update(() => cs.acked(c));
       case 'silent':
         if (c.state !== 'sent') return;
-        this.verify = true;
+        // (Gmail was told, only the proof is owed: no email waits for that.)
+        this.fresh = true;
         return this.core.update(() => cs.check(c));
     }
   }
@@ -173,14 +217,21 @@ export class Runner {
   /** At most one request to Gmail. */
   private step(): void {
     const { commands, view } = this.core;
+    this.hasten();
     // (Also in the middle of a request: until this is in the queue the mail shows as read.)
     if (commands.owes()) return this.core.update(() => commands.mend());
     if (this.busy) return;
     // Gmail shows the email being read: nothing may load another page under it.
     const reading = view.open !== null && this.shows === view.open;
-    const next = commands.next((c, ids) => this.part(c, ids, reading));
+    const opening = view.open !== null && !reading;
+    const near = (c: Command, ids: ThreadId[]) => this.near(c, ids, opening);
+    const next = commands.next((c, ids) => (near(c, ids) || this.gmailUndo(c, ids) ? ids : []));
     if (next) return this.tell(...next);
-    // Between two emails Gmail is free: what waits for a look at the inbox gets it before the next one opens.
+    // Something more could be told right where Gmail is, but for its word on the change before.
+    if (!reading && commands.awaits(near, (c) => this.slow.has(c.id))) return;
+    const other = reading ? undefined : commands.next((c, ids) => this.part(c, ids, opening));
+    if (other) return this.tell(...other);
+    // Between two emails Gmail is free: a change that has to be told again after a look at the inbox gets that before the next one opens.
     if (!reading && this.verify) return this.read(INBOX);
     if (this.shows !== view.open) return this.open(view.open);
     if (reading) return;
@@ -191,17 +242,28 @@ export class Runner {
     if (this.fresh) this.read(INBOX);
   }
 
-  /** Those of `ids` Gmail can be told about right now, in one go. None: the command has to wait. (The order is told at the top of this file.) */
-  private part(c: Command, ids: ThreadId[], reading: boolean): ThreadId[] {
+  /** The user has asked for another email since the read that is with Gmail was, or has closed the one they had: Gmail is wanted for that. */
+  private hasten(): void {
+    const r = this.reading;
     const { open } = this.core.view;
-    const opening = open !== null && !reading;
-    // What only puts right what was done behind our list never stands between a key and its email.
+    if (!r || r.hurried || open === r.wanted || open === this.shows) return;
+    r.hurried = true;
+    this.port.hurry();
+  }
+
+  /** All of `ids` are at hand for this change in what Gmail shows. (What only puts right what was done behind our list never stands between a key and its email: `opening`.) */
+  private near(c: Command, ids: ThreadId[], opening: boolean): boolean {
+    if ((c.mends && opening) || (this.shows !== null && this.inRow.has(c.id))) return false;
+    return this.port.near(ids, c.op);
+  }
+
+  /** Those of `ids`, not at hand, that Gmail can be told about now in one go, though it has to leave what it shows for them. None: the command has to wait. (The order is told at the top of this file.) */
+  private part(c: Command, ids: ThreadId[], opening: boolean): ThreadId[] {
     if (c.mends && opening) return [];
-    if (this.gmailUndo(c, ids) || this.port.near(ids)) return ids;
-    if (reading) return [];
     const kept = this.port.kept(ids);
     if (kept.length) return kept;
     if (!opening) return ids.slice(0, 1);
+    const open = this.core.view.open!;
     return ids.includes(open) ? [open] : [];
   }
 
@@ -238,6 +300,7 @@ export class Runner {
 
   private read(list: ListKey): void {
     this.busy = true;
+    this.reading = { wanted: this.core.view.open, hurried: false };
     if (list === INBOX) this.verify = this.fresh = false;
     this.port.read(list, this.core.mail.tick());
   }

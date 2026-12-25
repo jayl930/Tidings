@@ -35,10 +35,12 @@ import type { Facts, ListKey, Op, ThreadId } from './types';
 export interface Port {
   /**
    * These conversations are at hand in what Gmail shows right now (rows of
-   * the page of its list that is loaded, or the email it has open): `act`
-   * on them loads nothing. While Gmail's reader is up only its email is.
+   * the page of its list that is loaded, or the email it has open), for
+   * this very change: `act` on them loads nothing. While Gmail's reader is
+   * up only its email is, and only for a change the reader has a way for:
+   * any other waits for the row in the list.
    */
-  near(ids: readonly ThreadId[]): boolean;
+  near(ids: readonly ThreadId[], op: Op): boolean;
   /**
    * Those of these conversations that are rows of the first page of the
    * inbox, which Gmail keeps while its reader is up: Gmail can be told
@@ -102,10 +104,21 @@ export interface Port {
 
 export type PortEvent =
   | { type: 'told'; cmd: number }
-  | { type: 'refused'; cmd: number }
+  /**
+   * `row`: only the way in Gmail's reader was tried, and it came to
+   * nothing. The conversation's row in the list has a way of its own, once
+   * the reader is left: asked again, the change is made there.
+   */
+  | { type: 'refused'; cmd: number; row?: true }
   /** `undo`: Gmail's notice for it is up and carries Gmail's own Undo. (Said for whoever follows what Gmail does: the core does not go by it.) */
   | { type: 'acked'; cmd: number; undo: boolean }
   | { type: 'silent'; cmd: number }
+  /**
+   * Some time (0.4s) has gone by since Gmail was told, and nothing has shown
+   * yet that it made the change: whoever waits for that to go on waits no
+   * longer. 'acked' or 'silent' still comes.
+   */
+  | { type: 'slow'; cmd: number }
   /**
    * The rows of a list Gmail has just loaded for the request made with
    * `stamp`: nothing newer is known of those conversations. `complete`:

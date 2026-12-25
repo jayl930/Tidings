@@ -23,9 +23,11 @@
 //   same times, every row between its places in every painted frame, and the same picture at the end;
 // - s puts a star on and takes it off, shown on our row at once, and so does a click on the star; where Gmail has
 //   several kinds of star it comes off by Gmail's own key, which the engine presses in the tab;
+// - s on the email being read, and j right behind it: Gmail has the star before the next email comes up, whether or
+//   not its own keys are on, and the inbox is not read for it (how long it took from the s is printed);
 // - the row under the mouse shows its buttons, also the one that comes up under it: a second click in the same place
 //   archives the next conversation. None of them, nor the star, opens an email, and Snooze is not shown.
-import { boxes, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, until } from './lib/v2.mjs';
+import { boxes, check, clock, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, listen, mail, report, sight, stageIs, stages, switchTab, times, told, until } from './lib/v2.mjs';
 import { record } from './lib/frames.mjs';
 
 const ext = process.argv[2];
@@ -417,6 +419,31 @@ check('a star that is to come off is off at once', (await star(4))[0], NONE);
 await starred(4, false);
 await calm();
 check("it came off by Gmail's own key, which the engine pressed: all of a key and nothing else, and no row is left ticked", [await star(4), await heard(), await ticks()], [[NONE, false], ['s'], [[], []]]);
+
+// On the email being read, and on to the next one at once.
+for (const keys of [true, false]) {
+  const how = `s, j on an email beside our list, Gmail's own keys ${keys ? 'on' : 'off'}`;
+  await open({ split: true }, BUTTONS);
+  await wasRead();
+  await page.evaluate((on) => void (window.gmail.keys = on), keys);
+  await press('Enter');
+  await emailIs(idOf(8));
+  await stageIs(page, 'read-split');
+  await listen(page);
+  const reads = await page.evaluate(() => window.gmail.presses);
+  const at = await clock(page);
+  await press('s');
+  await press('j');
+  check(`${how}: the row shows its star at once, and the cursor is on the next`, [(await star(8))[0], (await sight(page)).cursor], [YELLOW, [idOf(7)]]);
+  await emailIs(idOf(7));
+  const up = await clock(page);
+  const soon = await told(page);
+  check(`${how}: Gmail had the star while that email was still up, before the next one`, soon.map(([kind, , was]) => [kind, was]), [['star', idOf(8)]]);
+  times(`${how}, from the s`, at, [...soon, ['the next email', up]]);
+  await calm();
+  check(`${how}: it stays so, the inbox was not read for it, and Gmail heard no s but the engine's`, [await star(8), await page.evaluate(() => window.gmail.presses), await heard()], [[YELLOW, true], reads, ['s']]);
+  check(`${how}: the next email stays up`, [(await sight(page)).stage, await page.evaluate(() => window.gmail.opened)], ['read-split', idOf(7)]);
+}
 
 // ---- the buttons of the row under the mouse ----
 /** The rows of ours that show their buttons, and those that show their date. */

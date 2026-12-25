@@ -16,7 +16,7 @@
 import { readRows, systemNames, type Where } from '../dom';
 import { BACK_MS, START_MS } from '../loop';
 import { byId } from './byId';
-import { changeOf } from './changes';
+import { changeOf, inTheReader } from './changes';
 import { refused, type Act, type Tools } from './way';
 
 /**
@@ -52,18 +52,18 @@ export function acting(job: Act, w: Where, tools: Tools): void {
   if (!change || id === undefined) return refuse();
   // (Several are rows of the list, whichever email is up.)
   const several = job.ids.length > 1;
+  const there = inTheReader(job.op) && !tools.inRow.has(job.cmd) ? change.reader : null;
   if (w.at === 'reader') {
-    // (Nor can what brings a conversation back to the inbox be done in the reader the inbox's emails are read in.)
-    if (several || w.id !== id || job.op.type === 'inbox') {
+    if (several || w.id !== id || !there) {
       // An email is still up in Gmail's reader that nobody is reading any more (or this would not be asked): the
-      // row is in the list.
+      // row is in the list. (So it is where the change is to that very email, and has no way in the reader.)
       if (loop.late()) return refuse();
       if (job.sent) return;
       job.sent = true;
       loop.limit(BACK_MS);
       return loop.env.go('inbox');
     }
-    return change.reader ? change.reader(job, w.view, change, tools) : refuse();
+    return there(job, w.view, change, tools);
   }
   if (loop.shown() !== null) {
     // Gmail's reader was left for the list. Sent there for this change: said as it is, not as the user's doing.

@@ -1,8 +1,9 @@
 /**
  * What Gmail was told, and what it answers: its notice and the Undo in it,
  * its rows, and its leaving the reader by itself. From these it says that a
- * change was made ("acked"), or that nothing showed in time ("silent"), and
- * it knows which change the Undo on offer is for.
+ * change was made ("acked"), or that nothing showed in time ("silent"; and
+ * "slow" long before that, for whoever waits), and it knows which change
+ * the Undo on offer is for.
  *
  * What it goes by, looked up on real Gmail:
  * - After a press of one of its buttons the row leaves or changes in
@@ -28,6 +29,8 @@ import type { Reader, Turn, Upkeep } from './loop';
 
 /** How long Gmail gets to show that it made a change it was told of: the row itself (0.05-0.3s), its notice (0.13-0.4s). */
 export const HEARD_MS = 4_000;
+/** How long whoever waits for that, to go on, waits for it: it is there by then, or Gmail is slow. */
+export const SLOW_MS = 400;
 /** How long Gmail gets to leave its reader once it was told to archive the email in it, to delete it or to mark it unread (0.13s). */
 export const PART_MS = 2_000;
 
@@ -95,12 +98,21 @@ export class Answers {
   /** Gmail was told, at this very moment: said before anything that shows what the change did. `shows`: the change's own line of the table. */
   tell(cmd: number, op: Op, list: readonly ThreadId[], undone: boolean, shows: Shows = {}): Told {
     const t: Told = { cmd, op, ids: [...list], seen: new Set(), undone, shows, said: false, stop: () => {} };
-    t.stop = this.loop.env.after(HEARD_MS, () => {
+    const slow = this.loop.env.after(SLOW_MS, () => {
+      if (t.said) return;
+      this.loop.say({ type: 'slow', cmd });
+      this.loop.settle();
+    });
+    const silent = this.loop.env.after(HEARD_MS, () => {
       // Its time is up: nothing showed that Gmail made the change.
       this.told = this.told.filter((x) => x !== t);
       if (!t.said) this.loop.say({ type: 'silent', cmd });
       this.loop.settle();
     });
+    t.stop = () => {
+      slow();
+      silent();
+    };
     this.told.push(t);
     for (const id of t.ids) {
       if (!this.last.has(id)) this.last.set(id, new Map());

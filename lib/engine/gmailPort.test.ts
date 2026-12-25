@@ -19,9 +19,10 @@ import { TestPage } from '../fakepage/testPage';
 import { pageStarted, pageWorld, type PageWorld, type PageWorldOptions } from '../fakepage/world';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { CURSOR_MS, OFF_MS } from './act/star';
+import { CURSOR_MS, HEAD_MS, KEY_MS, OFF_MS } from './act/star';
 import { OUR_NOTICE, showsLoading } from './dom';
-import { DOUBT_MS, GmailPort, HEARD_MS, KEPT_LEFT, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, PART_MS, REFRESH_MS, RETRY_MS, START_MS, TICK_MS } from './gmailPort';
+import { DOUBT_MS, GmailPort, HEARD_MS, KEPT_LEFT, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, PART_MS, REFRESH_MS, RETRY_MS, SLOW_MS, START_MS, TICK_MS } from './gmailPort';
+import { pressKey } from './press';
 import { longId } from './token';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -49,6 +50,8 @@ const short = (ev: PortEvent): string => {
       return ev.type;
     case 'acked':
       return `acked ${ev.cmd}${ev.undo ? ' with Undo' : ''}`;
+    case 'refused':
+      return `refused ${ev.cmd}${ev.row ? ' there' : ''}`;
     default:
       return `${ev.type} ${ev.cmd}`;
   }
@@ -1125,12 +1128,35 @@ describe('a change', () => {
     b.readAll();
     b.more();
     act(b, 7, ARCHIVE, 2);
-    b.sched.advance(HEARD_MS - 10);
+    // Whoever waits for its answer hears long before that not to.
+    b.sched.advance(SLOW_MS - 10);
     expect(b.more()).toEqual(['told 7']);
+    b.sched.advance(20);
+    expect(b.more()).toEqual(['slow 7']);
+    b.sched.advance(HEARD_MS - SLOW_MS - 20);
+    expect(b.more()).toEqual([]);
     b.sched.advance(20);
     expect(b.more()).toEqual(['silent 7']);
     expect(b.gmail.box.get(t(2))?.inbox).toBe(true);
     b.end();
+  });
+
+  it('that Gmail answers in time is never said to be slow', () => {
+    let inTime = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const b = bare(box(3), { seed });
+      b.readAll();
+      act(b, 7, ARCHIVE, 2);
+      b.hears('told 7');
+      const at = b.sched.now;
+      b.until(() => b.log().some((x) => x.startsWith('acked 7')));
+      const late = b.sched.now - at > SLOW_MS;
+      if (!late) inTime++;
+      b.sched.drain();
+      expect(b.log().filter((x) => x === 'slow 7').length, `seed ${seed}`).toBe(late ? 1 : 0);
+      b.end();
+    }
+    expect(inTime).toBeGreaterThan(10);
   });
 
   it("for which no notice comes is made all the same, as the row shows, and Gmail's Undo is not for it", () => {
@@ -1298,7 +1324,7 @@ describe('a change', () => {
     b.sched.advance(1);
     b.engine.open(t(1));
     b.sched.advance(PART_MS - 50);
-    expect(b.more()).toEqual(['told 7']);
+    expect(b.more()).toEqual(['told 7', 'slow 7']);
     b.hears('answer opened 1');
     expect(b.gmail.opened).toBe(t(1));
     // Gmail going to another email because it was asked to is no sign of anything.
@@ -1513,7 +1539,7 @@ describe('a change', () => {
       b.gmail.cmd = 8;
       b.engine.undo(8, 7);
       b.sched.advance(HEARD_MS + 10);
-      expect(b.more(), `seed ${seed}`).toEqual(['told 8', 'silent 8']);
+      expect(b.more(), `seed ${seed}`).toEqual(['told 8', 'slow 8', 'silent 8']);
       expect(b.gmail.box.get(t(2))?.inbox, `seed ${seed}`).toBe(false);
       b.end();
     }
@@ -2113,6 +2139,8 @@ describe('a star', () => {
     b.gmail.doc.addEventListener('click', (e) => {
       const star = (e.target as Element).closest('td.apU');
       if (star) press('click ' + star.closest('tr')!.querySelector('[data-thread-id]')!.getAttribute('data-thread-id')!.replace('#thread-f:', ''));
+      const message = (e.target as Element).closest('[data-star]')?.closest('.adn');
+      if (message) press('click message ' + ([...message.parentElement!.children].indexOf(message) + 1));
     });
     b.gmail.doc.addEventListener('keydown', (e) => press(e.key));
     return Object.assign(b, {
@@ -2218,17 +2246,170 @@ describe('a star', () => {
     expect(waited).toBeGreaterThan(0);
   });
 
-  it("of the email in Gmail's reader is not made there: how the star of the reader works is not known", () => {
-    for (const op of [STAR, UNSTAR]) {
-      const b = ready(box(4).map((f) => ({ ...f, starred: !op.on })), { keys: true });
+  describe("of the email in Gmail's reader", () => {
+    type O = Options & { keys?: boolean; kinds?: number; messages?: boolean[]; strange?: boolean };
+    /** The email 3 is up, and has a star where one is to come off. `messages`: it has several, and which of them have one. */
+    function up(op: typeof STAR | typeof UNSTAR, { messages, strange, ...o }: O = {}) {
+      const b = ready(box(4).map((f) => ({ ...f, starred: !op.on })), { keys: true, ...o });
+      if (messages) b.gmail.messages.set(t(3), messages);
+      b.gmail.strangeHeads = !!strange;
       b.engine.open(t(3));
       b.sched.drain();
       b.more();
-      b.ask(7, op, 3);
-      b.sched.advance(10);
-      expect([b.more(), b.gmail.opened, b.presses, b.gmail.did]).toEqual([['refused 7'], t(3), [], []]);
-      b.end();
+      return b;
     }
+    const made = (op: typeof STAR | typeof UNSTAR): string => `7 ${op.on ? '' : 'un'}star 3`;
+
+    it("is put on, or taken off, by Gmail's own key, there and then: the star in its head is the proof, and the email stays up", () => {
+      for (const op of [STAR, UNSTAR]) {
+        for (let seed = 1; seed <= 8; seed++) {
+          const b = up(op, { seed, kinds: 1 + (seed % 3) });
+          b.ask(7, op, 3);
+          b.sched.advance(1);
+          expect([b.more(), b.presses, b.did()], `seed ${seed}`).toEqual([['told 7', 'acked 7'], ['s'], made(op)]);
+          b.sched.drain();
+          expect([b.more(), b.gmail.opened, b.presses, b.clean()], `seed ${seed}`).toEqual([[], t(3), ['s'], true]);
+          b.engine.close();
+          b.sched.drain();
+          expect(b.gmail.homeRow(t(3))!.querySelector('.T-KT')!.classList.contains('aXw'), `seed ${seed}`).toBe(!op.on);
+          b.end();
+        }
+      }
+    });
+
+    it("is made by one click on the star in its head where Gmail's keys are turned off", () => {
+      for (const op of [STAR, UNSTAR]) {
+        for (let seed = 1; seed <= 8; seed++) {
+          const b = up(op, { seed, keys: false });
+          b.ask(7, op, 3);
+          b.sched.advance(KEY_MS - 1);
+          expect([b.more(), b.presses], `seed ${seed}`).toEqual([[], ['s']]);
+          b.sched.advance(LOOK_MS + 2);
+          expect([b.more(), b.presses, b.did()], `seed ${seed}`).toEqual([['told 7', 'acked 7'], ['s', 'click message 1'], made(op)]);
+          b.sched.drain();
+          expect([b.more(), b.gmail.opened, b.presses.length, b.clean()], `seed ${seed}`).toEqual([[], t(3), 2, true]);
+          b.end();
+        }
+      }
+    });
+
+    it('that Gmail does not take there is given up within a second, and asked for again it is made in the row, once Gmail was sent back to its list for it', () => {
+      for (const op of [STAR, UNSTAR]) {
+        const b = up(op, { quirks: { dropped: 1 } });
+        b.ask(7, op, 3);
+        b.sched.advance(HEAD_MS - 1);
+        expect([b.more(), b.presses]).toEqual([[], ['s', 'click message 1']]);
+        b.sched.advance(LOOK_MS + 2);
+        expect([b.more(), b.gmail.opened, b.did()]).toEqual([['refused 7 there'], t(3), '']);
+        b.gmail.quirks = { ...b.gmail.quirks, dropped: 0 };
+        b.ask(7, op, 3);
+        b.hears('acked 7');
+        expect([b.answers(), b.gmail.opened, b.presses.slice(2), b.did(), b.gmail.outOfSight]).toEqual([['opened none', 'told 7', 'acked 7'], null, [op.on ? 'click 3' : 's'], made(op), []]);
+        b.end();
+      }
+    });
+
+    it('with several messages: whichever of them changes is the proof, and none of them keeps one that is to come off', () => {
+      for (const [op, messages, current, presses] of [
+        [STAR, [false, false, false], -1, ['s']],
+        [STAR, [false, false, false], 0, ['s']],
+        [UNSTAR, [false, false, true], -1, ['s']],
+        // The key is about a message that has none: it gets one, and loses it again.
+        [UNSTAR, [true, false, false], -1, ['s', 's', 'click message 1']],
+        [UNSTAR, [true, false, true], -1, ['s', 'click message 1']],
+        [UNSTAR, [true, true, false], -1, ['s', 's', 'click message 1', 'click message 2']],
+      ] as const) {
+        const b = up(op, { messages: [...messages] });
+        b.gmail.current = current;
+        b.ask(7, op, 3);
+        b.sched.advance(1);
+        const at = `${op.on} ${messages}, the key about ${current}`;
+        expect([b.more(), b.presses], at).toEqual([['told 7', 'acked 7'], presses]);
+        expect([b.gmail.box.get(t(3))!.starred, b.gmail.messages.get(t(3))!.filter(Boolean).length], at).toEqual([op.on, op.on ? 1 : 0]);
+        b.end();
+      }
+    });
+
+    it('of a make that is not known there: the row out of sight says that the key did it, and where the key does nothing the row is next', () => {
+      const b = up(STAR, { strange: true });
+      b.ask(7, STAR, 3);
+      b.sched.advance(140);
+      expect([b.more(), b.presses]).toEqual([[], ['s']]);
+      b.sched.advance(LOOK_MS);
+      expect([b.more(), b.presses, b.did()]).toEqual([['told 7', 'acked 7'], ['s'], '7 star 3']);
+      b.end();
+      const deaf = up(STAR, { strange: true, keys: false });
+      deaf.ask(7, STAR, 3);
+      deaf.sched.advance(KEY_MS + LOOK_MS + 1);
+      expect([deaf.more(), deaf.presses, deaf.did()]).toEqual([['refused 7 there'], ['s'], '']);
+      deaf.end();
+      // Whether there is a star to take off does not show: the key could put one more on.
+      const off = up(UNSTAR, { strange: true });
+      off.ask(7, UNSTAR, 3);
+      off.sched.advance(1);
+      expect([off.more(), off.presses]).toEqual([['refused 7 there'], []]);
+      off.end();
+    });
+
+    it('that is there already is not put on once more; one of another kind than the yellow one is not clicked on again', () => {
+      const b = up(STAR);
+      // The user put it on in Gmail's reader.
+      pressKey(b.gmail.doc, 's');
+      b.presses.length = 0;
+      b.ask(7, STAR, 3);
+      b.sched.advance(1);
+      expect([b.more(), b.presses, b.starred()]).toEqual([['told 7', 'acked 7'], [], '3']);
+      b.end();
+      const kinds = up(UNSTAR, { keys: false, kinds: 3 });
+      kinds.ask(7, UNSTAR, 3);
+      kinds.sched.advance(HEAD_MS);
+      expect([kinds.more(), kinds.presses, kinds.kind(3)]).toEqual([['refused 7 there'], ['s', 'click message 1'], 'blue-star']);
+      kinds.end();
+    });
+
+    it('says nothing of the rest of its row, which is behind in that when the list is back: mail that was unread and is read now does not show unread once more', () => {
+      for (const op of [STAR, UNSTAR]) {
+        for (let seed = 1; seed <= 8; seed++) {
+          const w = full(box(4).map((f) => ({ ...f, starred: !op.on })), { seed });
+          w.gmail.keys = true;
+          w.core.open(t(3));
+          w.sched.drain();
+          expect([w.gmail.box.get(t(3))!.unread, w.core.facts(t(3))!.unread]).toEqual([false, false]);
+          w.core.act(op);
+          w.sched.advance(300);
+          // Gmail has the star on the row by now, and shows it as unread for a moment more.
+          expect(w.gmail.homeRow(t(3))!.className).toContain('zE');
+          const seen = new Set<string>();
+          w.core.watch(() => seen.add(`${w.core.facts(t(3))!.unread} ${w.core.facts(t(3))!.starred}`));
+          w.core.close();
+          w.sched.drain();
+          expect([...seen], `${op.on}, seed ${seed}`).toEqual([`false ${op.on}`]);
+          expect(w.gmail.homeRow(t(3))!.className).toContain('yO');
+          w.dispose();
+        }
+      }
+    });
+
+    it('with the core in it: s and then the next email, that one opens at once, without a read of the inbox, and Gmail has the star', () => {
+      for (const keys of [true, false]) {
+        for (let seed = 1; seed <= 6; seed++) {
+          const w = full(box(4), { seed });
+          w.gmail.keys = keys;
+          w.core.open(t(3));
+          w.sched.drain();
+          const from = w.calls.length;
+          const at = w.sched.now;
+          const c = w.core.act(STAR)!;
+          w.core.move(1);
+          while (w.calls.length < from + 2) w.sched.advance(1);
+          expect(w.sched.now - at, `keys ${keys}, seed ${seed}`).toBeLessThan(keys ? 5 : KEY_MS + LOOK_MS + 5);
+          w.sched.drain();
+          expect(w.calls.slice(from).map((x) => x.type), `keys ${keys}, seed ${seed}`).toEqual(['act', 'open']);
+          expect([c.state, c.tries, w.gmail.box.get(t(3))!.starred, w.gmail.opened]).toEqual(['done', 1, true, t(2)]);
+          w.dispose();
+        }
+      }
+    });
   });
 
   it('of another email than the one that is up there is made in the list, once that is back', () => {
@@ -2721,7 +2902,7 @@ describe('a change to several conversations at once', () => {
     const b = ready(box(4), { quirks: { dropped: 1 } });
     act(b, 7, ARCHIVE, 4, 2);
     b.sched.advance(HEARD_MS + LOOK_MS);
-    expect(b.more()).toEqual(['told 7', 'silent 7']);
+    expect(b.more()).toEqual(['told 7', 'slow 7', 'silent 7']);
     expect(inInbox(b)).toBe('4 3 2 1');
     expect(b.gmail.ticks()).toEqual([]);
     b.readAll();
@@ -3041,6 +3222,9 @@ describe('the engine', () => {
     b.engine.open(t(7));
     b.sched.drain();
     expect(b.engine.near([t(7)])).toBe(true);
+    // For a change the reader has a way for: any other waits for the row in the list.
+    expect(b.engine.near([t(7)], { type: 'archive' })).toBe(true);
+    expect(b.engine.near([t(7)], { type: 'read', on: true })).toBe(false);
     expect(b.engine.near([t(8)])).toBe(false);
     expect(b.engine.near([t(7), t(8)])).toBe(false);
     b.end();

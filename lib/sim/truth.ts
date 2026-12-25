@@ -45,8 +45,8 @@ export interface Truth {
    * is (in the inbox or not) is as Gmail let know, the rest is not.
    */
   readonly behind: Map<ThreadId, boolean>;
-  /** These conversations are at hand in what Gmail shows right now. */
-  near(ids: readonly ThreadId[]): boolean;
+  /** These conversations are at hand in what Gmail shows right now, for this change where one is named: not every change has a way of its own in Gmail's reader. */
+  near(ids: readonly ThreadId[], op?: Op): boolean;
   /** Those of these conversations that are rows of the first page of the inbox, as Gmail has it on show or keeps it. */
   kept(ids: readonly ThreadId[]): ThreadId[];
   /** The user leaves the reader with Gmail's own Back button. */

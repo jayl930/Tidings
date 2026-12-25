@@ -81,10 +81,14 @@ export interface Found {
 
 /** What it is told of the changes Gmail was asked for (act/). */
 export interface Asked {
+  /** The row of a conversation as it was last read, also while its list is out of sight. */
+  row(id: ThreadId): Row | undefined;
   /** Gmail was told to take these rows of the list on show out of the inbox. */
   takenOut(rows: readonly Row[]): void;
   /** Gmail was told to take this conversation out of the inbox, with its list out of sight. */
   takenOutUnseen(id: ThreadId): void;
+  /** Gmail gave this conversation a star (`on`), or took it off, with its list out of sight. */
+  starredUnseen(id: ThreadId, on: boolean): void;
   /** Gmail was told to bring these conversations back into the inbox. */
   comingBack(list: readonly ThreadId[]): void;
   /** The row is not to be gone by: Gmail was told to take this conversation out, and it still stands there, or to bring it back, and it was not seen to since. */
@@ -190,6 +194,13 @@ export class Inbox implements Pages, Found, Asked {
    * tells nothing until Gmail has drawn it anew or loaded the list afresh.
    */
   private returning = new Set<ThreadId>();
+  /**
+   * Rows of conversations that got a star, or lost it, in Gmail's reader,
+   * until they say so. Such a row changes 0.18s later, also out of sight,
+   * and may be behind in everything else it says for a while more (that it
+   * was read, or marked unread): its star changing is no news of the rest.
+   */
+  private starring = new Map<ThreadId, { el: HTMLElement; on: boolean }>();
 
   constructor(private loop: Loop) {}
 
@@ -198,6 +209,7 @@ export class Inbox implements Pages, Found, Asked {
     this.undoubt();
     this.behind.clear();
     this.returning.clear();
+    this.starring.clear();
     this.stood?.stop();
     this.stood = null;
   }
@@ -269,6 +281,7 @@ export class Inbox implements Pages, Found, Asked {
     }
     // (Which of the rows that left the page's end were taken out is for `left` to say.)
     const d = diff(home.rows, rows);
+    d.news = d.news.filter((r) => !this.onlyStarred(r, home.rows));
     const missed = (id: ThreadId): boolean => !this.returning.has(id);
     const gone = this.left(view, rows, whole, { gone: d.gone.filter(missed), lost: d.lost.filter(missed) });
     // A row that still stands as it stood when Gmail was told to take its conversation out is not news, whatever it says.
@@ -280,6 +293,10 @@ export class Inbox implements Pages, Found, Asked {
       else this.behind.delete(id);
     }
     const news = d.news.filter((r) => !this.behind.has(r.id));
+    for (const [id, { el, on }] of this.starring) {
+      const now = rows.find((r) => r.id === id);
+      if (now?.el !== el || now.facts.starred === on) this.starring.delete(id);
+    }
     for (const r of news) this.returning.delete(r.id);
     if (d.changed || (whole && !home.whole)) {
       this.loop.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(rows), complete: whole });
@@ -293,6 +310,12 @@ export class Inbox implements Pages, Found, Asked {
     }
     this.count(view, scanning);
     return { news, gone };
+  }
+
+  /** All that is new in this row is a star that was made in Gmail's reader. */
+  private onlyStarred(row: Row, was: readonly Row[]): boolean {
+    const old = was.find((r) => r.id === row.id);
+    return !!old && this.starring.get(row.id)?.el === row.el && same({ ...old.facts, starred: row.facts.starred }, row.facts);
   }
 
   /** A further page: the rows Gmail drew since it was last read. On a page that has just come, all of them. */
@@ -411,6 +434,7 @@ export class Inbox implements Pages, Found, Asked {
     if (this.home) this.home.stamp = stamp;
     this.behind.clear();
     this.returning.clear();
+    this.starring.clear();
   }
 
   known(all: readonly ThreadId[] | null, reading: ThreadId | null): void {
@@ -445,6 +469,11 @@ export class Inbox implements Pages, Found, Asked {
   takenOutUnseen(id: ThreadId): void {
     const row = this.home?.rows.find((r) => r.id === id);
     if (row) this.behind.set(id, row.el);
+  }
+
+  starredUnseen(id: ThreadId, on: boolean): void {
+    const row = this.home?.rows.find((r) => r.id === id);
+    if (row) this.starring.set(id, { el: row.el, on });
   }
 
   /** They are no longer ones that left with no telling why, and their rows may be missing from a list that is behind for a moment more. */

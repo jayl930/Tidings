@@ -74,12 +74,10 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
     ...tools,
     loop: {
       ...loop,
-      // It cannot be made there either.
-      over: (ev) => {
-        behind.back(trip);
-        loop.over(ev);
-      },
+      // It cannot be made there either. (No row is left to try for it: that is all there is to say.)
+      over: () => back(),
     },
+    inRow: new Set(),
     answers: {
       tell: (...what) => (made.told = answers.tell(...what)),
       // (That Gmail goes on from here by itself is for the trip to see.)

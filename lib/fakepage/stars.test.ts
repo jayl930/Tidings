@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GROUPING } from '../core/bundles';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { NO_QUIRKS } from './page';
+import { gmailLongId, NO_QUIRKS } from './page';
 import { TestPage } from './testPage';
 
 const t = (n: number): string => 'thread-f:' + n;
@@ -129,5 +129,60 @@ describe('stars on the page made for tests', () => {
       expect(g.starred(), String(numbers)).toBe('3');
       g.page.dispose();
     }
+  });
+
+  it("with an email up in the reader s is about that one: its head shows it at once, its row in the list out of sight 0.15-0.21s later, and there is no notice", () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const g = gmail(seed, { keys: true });
+      g.page.visit('inbox/' + gmailLongId(t(2)));
+      g.sched.drain();
+      const head = (): string => g.page.doc.querySelector('[role="main"] .adn .T-KT')!.className;
+      const row = (): string => g.page.homeRow(t(2))!.querySelector('.T-KT')!.className;
+      expect([g.page.opened, head(), row()], `seed ${seed}`).toEqual([t(2), 'aXw T-KT', 'aXw T-KT']);
+      g.s();
+      expect([head(), row(), g.starred()], `seed ${seed}`).toEqual(['T-KT T-KT-Jp', 'aXw T-KT', '3 2']);
+      g.sched.advance(149);
+      expect(row(), `seed ${seed}`).toBe('aXw T-KT');
+      g.sched.advance(61);
+      expect(row(), `seed ${seed}`).toBe('T-KT T-KT-Jp');
+      g.s();
+      g.sched.drain();
+      expect([head(), row(), g.starred(), g.notice(), g.page.opened], `seed ${seed}`).toEqual(['aXw T-KT', 'aXw T-KT', '3', false, t(2)]);
+      g.page.dispose();
+    }
+  });
+
+  it('in the reader a click on the star does what it does on a row, and the key nothing where the keys are turned off', () => {
+    const g = gmail(1, { kinds: 3 });
+    g.page.visit('inbox/' + gmailLongId(t(2)));
+    g.sched.drain();
+    const star = g.page.doc.querySelector('[role="main"] .adn .T-KT')!;
+    g.s();
+    expect(g.starred()).toBe('3');
+    const seen = [1, 2, 3, 4].map(() => {
+      star.dispatchEvent(new (g.page.doc.defaultView!.MouseEvent)('click', { bubbles: true }));
+      return star.className;
+    });
+    expect(seen).toEqual(['T-KT T-KT-Jp', 'T-KT xg', 'T-KT xg', 'T-KT T-KT-Jp']);
+    g.page.kinds = 1;
+    star.dispatchEvent(new (g.page.doc.defaultView!.MouseEvent)('click', { bubbles: true }));
+    expect([star.className, g.starred(), g.page.outOfSight]).toEqual(['aXw T-KT', '3', []]);
+    g.page.dispose();
+  });
+
+  it('a conversation of several messages has a star as long as any of them has one', () => {
+    const g = gmail(1, { keys: true });
+    g.page.messages.set(t(3), [true, false, false]);
+    g.page.visit('inbox/' + gmailLongId(t(3)));
+    g.sched.drain();
+    const heads = (): string => [...g.page.doc.querySelectorAll('[role="main"] .adn .T-KT')].map((x) => (x.classList.contains('aXw') ? '-' : '*')).join('');
+    expect(heads()).toBe('*--');
+    g.s();
+    expect([heads(), g.starred()]).toEqual(['*-*', '3']);
+    g.page.doc.querySelector('[role="main"] .adn .T-KT')!.dispatchEvent(new (g.page.doc.defaultView!.MouseEvent)('click', { bubbles: true }));
+    expect([heads(), g.starred()]).toEqual(['--*', '3']);
+    g.s();
+    expect([heads(), g.starred()]).toEqual(['---', '']);
+    g.page.dispose();
   });
 });

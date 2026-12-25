@@ -1,6 +1,7 @@
 /**
- * The star of a conversation, put on and taken off in its row of the list
- * on show. How a star comes off is known here and nowhere else (`takeOff`).
+ * The star of a conversation, put on and taken off: in its row of the list
+ * on show, or in Gmail's reader while the email is up there. How a star
+ * comes off is known here and nowhere else (`takeOff`, `inReader`).
  *
  * What it goes by, looked up on real Gmail (2026-12-23, 2026-12-24):
  * - One click on the star of a row puts the yellow star on, and the row
@@ -22,18 +23,26 @@
  * next. (That other kind is then left behind on the mail: with Gmail's keys
  * turned off nothing known here takes it off.)
  *
- * Not known yet: the star in Gmail's reader. An email that is up there is
- * starred in its row, once the list is back.
+ * In Gmail's reader (2026-12-24): s puts a star on the email that is up, or
+ * takes it off. The star in the head of the message changes at once, the
+ * conversation's row, out of sight, 0.18s later. Each message has a star of
+ * its own there, and the conversation has one as long as any of them has.
+ * Not known yet: which message of several s is about, and what a click on a
+ * star in a head does (taken to be the same as on a row's).
  */
 import type { ThreadId } from '../../core/types';
-import { cursorRow, isYellow, readRows, starOf, systemNames, type Row } from '../dom';
+import { cursorRow, headStars, isOn, isYellow, readRows, starOf, systemNames, type Row } from '../dom';
 import { pressKey, tap } from '../press';
-import { refused, type Act, type Way } from './way';
+import { notInReader, refused, type Act, type Way } from './way';
 
 /** How long Gmail gets to bring its cursor to a row that was ticked (0.05s), before its keys are taken to be turned off. */
 export const CURSOR_MS = 300;
 /** How long Gmail gets to show that a star came off, after its key and after a click (0.05-0.3s). */
 export const OFF_MS = 1_000;
+/** How long Gmail's key gets to show in the head of the email that is up (it does at once), before Gmail's keys are taken to be turned off. */
+export const KEY_MS = 300;
+/** How long a star gets in Gmail's reader in all, before it is left to the row in the list. */
+export const HEAD_MS = 1_000;
 
 /** The rows of a change in the list on show. None when one of them is not there. */
 function rowsOf(job: Act, view: HTMLElement): Row[] | null {
@@ -112,4 +121,67 @@ export const takeOff: Way = (job, view, change, { loop, ticks, answers }) => {
   if (!isYellow(star)) return refuse();
   tap(star);
   did('click', OFF_MS, t.deaf);
+};
+
+/** What was done about the star of the email in Gmail's reader. */
+interface Trying {
+  since: number;
+  /** The messages that had a star before. */
+  had: Set<HTMLElement>;
+  /** The conversation's row, out of sight, had one before. Null: it has no row there. */
+  row: boolean | null;
+  /** Stars were clicked: Gmail's key did nothing, or not all there was to do. */
+  clicked: HTMLElement[] | null;
+}
+const trying = new WeakMap<Act, Trying>();
+
+/**
+ * The email that is up gets a star, or loses it, by Gmail's own key, and by
+ * a click where the key does nothing. Which of its messages the key was
+ * about shows in the one that changes. Gmail is said to have been told once
+ * the stars there say what was asked for (else the row out of sight, for a
+ * head this does not know its way in): that is the proof. Where none of it
+ * shows in time nothing more is tried here, and the row in the list is next.
+ */
+export const inReader: Way = (job, view, change, tools) => {
+  const { loop, inbox, answers } = tools;
+  const id = job.ids[0]!;
+  const now = loop.env.now();
+  const wanted = job.op.type === 'star' && job.op.on;
+  const kept = inbox.row(id)?.el;
+  const rowStar = kept ? starOf(kept) : null;
+  const inRow = rowStar && isOn(rowStar);
+  /** The messages with a star, as they are at this moment. */
+  const on = (): HTMLElement[] => headStars(view).filter(isOn);
+  const asked = (): boolean => (wanted ? on().length > 0 : headStars(view).length > 0 && !on().length);
+  const made = (): void => {
+    inbox.starredUnseen(id, wanted);
+    answers.tell(job.cmd, job.op, job.ids, false, change).seen.add(id);
+  };
+  let t = trying.get(job);
+  if (!t) {
+    if (wanted && asked()) return made();
+    // The star is on a message that is not drawn. The key would put one more on.
+    if (!wanted && !on().length) return notInReader(job, tools);
+    t = { since: now, had: new Set(on()), row: inRow, clicked: null };
+    trying.set(job, t);
+    pressKey(view.ownerDocument, 's');
+  }
+  const { had, clicked } = t;
+  if (asked() || (t.row !== null && t.row !== wanted && inRow === wanted)) return made();
+  const late = now >= t.since + HEAD_MS;
+  if (clicked) {
+    // (One that is of another kind now is not clicked on: that would bring the next.)
+    if (late || clicked.some((star) => !wanted && isOn(star) && !isYellow(star))) notInReader(job, tools);
+    return;
+  }
+  // The key was about a message that had none: that one goes again.
+  const wrong = !wanted && on().some((star) => !had.has(star));
+  if (wrong) pressKey(view.ownerDocument, 's');
+  if (!wrong && on().length === had.size && now < t.since + KEY_MS) return;
+  const next = wanted ? headStars(view).slice(-1) : on();
+  if (!next.length || (!wanted && !next.every(isYellow))) return notInReader(job, tools);
+  t.clicked = next;
+  for (const star of next) tap(star);
+  if (asked()) made();
 };

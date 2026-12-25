@@ -82,11 +82,13 @@ interface Drawn {
   at: number;
 }
 
-/** The changes Gmail's reader has a button for, so the only ones that can be made to a conversation found by its id. (A star, and "Mark as read", are on its row alone.) */
-const inReader = (op: Op) => op.type !== 'star' && !(op.type === 'read' && op.on);
+/** The changes Gmail's reader has a way for, so the only ones that can be made to a conversation found by its id. ("Mark as read" is on its row alone.) */
+const inReader = (op: Op) => !(op.type === 'read' && op.on);
 
 /** How long the port waits for Gmail's notice before it reports 'silent'. */
 const PATIENCE = 2500;
+/** And before it says that Gmail is slow over it. */
+const SLOW = 400;
 /** How long Gmail offers Undo for its last action. */
 const UNDO_FOR = 5000;
 /** How long the engine waits before it makes a read that came out incomplete again: twice as long each further time in a row. */
@@ -138,6 +140,10 @@ export class FakeGmail implements Port, Truth {
   private retry = 0;
   /** The wait is over: the core is told as soon as Gmail's list is on show and no request is with Gmail. */
   private redo = false;
+  /** Changes that could not be made in the reader: the row in the list is next (the engine's habit). */
+  private inRow = new Set<number>();
+  /** A read is with Gmail: this ends it before it is done. */
+  private cutShort: (() => void) | null = null;
 
   /**
    * `pageSize`: how many rows of the inbox Gmail shows at a time (100 at
@@ -153,9 +159,9 @@ export class FakeGmail implements Port, Truth {
 
   // ---- the port ----
 
-  near(ids: readonly ThreadId[]): boolean {
-    // The reader takes the list's place: while it is up, only its own email is at hand.
-    return ids.every((id) => (this.opened === null ? this.drawn(id) : id === this.opened));
+  near(ids: readonly ThreadId[], op?: Op): boolean {
+    // The reader takes the list's place: while it is up, only its own email is at hand, for what can be done there.
+    return ids.every((id) => (this.opened === null ? this.drawn(id) : id === this.opened && (!op || inReader(op))));
   }
 
   kept(ids: readonly ThreadId[]): ThreadId[] {
@@ -164,14 +170,15 @@ export class FakeGmail implements Port, Truth {
 
   act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number): void {
     this.begin();
-    const byRow = this.near(ids) || this.kept(ids).length === ids.length;
+    const near = () => this.near(ids, op) && !(this.opened !== null && this.inRow.has(cmd));
+    const byRow = near() || this.kept(ids).length === ids.length;
     if (!byRow && ids.length > 1) throw new Error('several conversations were to be found by their ids at once');
-    const way = this.near(ids) ? 0 : byRow ? this.between(100, 400) : this.between(500, 1300);
+    const way = near() ? 0 : byRow ? this.between(100, 400) : this.between(500, 1300);
     this.sched.after(Math.max(0, this.heard - this.sched.now) + this.between(60, 250) + way, () => {
       this.free();
       if (!byRow && !inReader(op)) return this.emit({ type: 'refused', cmd });
-      if (!this.near(ids)) {
-        // An email nobody is reading any more is left for it.
+      if (!near()) {
+        // An email nobody is reading any more is left for it. (Also the very email it is about, where only its row has a way.)
         if (this.opened !== null) this.leave(false);
         if (this.kept(ids).length !== ids.length) this.peek(ids[0]!, stamp, false);
       }
@@ -200,15 +207,25 @@ export class FakeGmail implements Port, Truth {
   private tell(cmd: number, op: Op, ids: readonly ThreadId[], byId: boolean): void {
     // Deleted for good it is not found any more. A row whose conversation left the inbox somewhere else does not always take a press.
     const missing = ids.some((id) => !this.box.has(id) || (!byId && op.type !== 'inbox' && !this.box.get(id)!.inbox && this.chance(0.5)));
-    if (missing || this.chance(this.habits.refused)) return this.emit({ type: 'refused', cmd });
+    if (missing || this.chance(this.habits.refused)) {
+      // A star in the reader is a matter of a key and a click that may do nothing: its row in the list has a way of its own.
+      if (missing || byId || op.type !== 'star' || this.opened === null) return this.emit({ type: 'refused', cmd });
+      this.inRow.add(cmd);
+      return this.emit({ type: 'refused', cmd, row: true });
+    }
     if (ids.some((id) => isNoop(op, this.box.get(id)!)) && this.chance(this.habits.noButton)) return this.emit({ type: 'refused', cmd });
     if (this.chance(this.habits.lost)) {
       this.emit({ type: 'told', cmd });
       this.heard = this.sched.now + PATIENCE;
-      this.sched.after(PATIENCE, () => this.emit({ type: 'silent', cmd }));
-      return;
+      return this.answer(PATIENCE, { type: 'silent', cmd });
     }
     this.change(cmd, op, ids, byId);
+  }
+
+  /** What comes of a change Gmail was just told of is heard in `ms`. Where that takes long, whoever waits for it hears that first. */
+  private answer(ms: number, ev: Extract<PortEvent, { type: 'acked' | 'silent' }>): void {
+    if (ms > SLOW) this.sched.after(SLOW, () => this.emit({ type: 'slow', cmd: ev.cmd }));
+    this.sched.after(ms, () => this.emit(ev));
   }
 
   undo(cmd: number, of: number): void {
@@ -231,33 +248,62 @@ export class FakeGmail implements Port, Truth {
     this.retry++;
     // The inbox is gone through page by page.
     const further = this.pages() - 1;
-    this.sched.after(this.between(300, 1300) + (further > 0 ? further * this.between(100, 900) : 0), () => {
-      this.free();
+    const from = this.sched.now;
+    const first = this.between(300, 1300);
+    const each = further > 0 ? this.between(100, 900) : 0;
+    const whole = (): void => {
       // Whatever was to be read again, this read does.
       this.redo = false;
       if (this.cuts < MAX_CUTS && this.chance(this.habits.cutRead)) return this.cut(stamp);
       this.cuts = 0;
       this.load(stamp);
+    };
+    this.reading(first + further * each, whole, () => {
+      const since = this.sched.now - from - first;
+      if (since >= 0) return this.load(stamp, 1 + (each ? Math.floor(since / each) : 0));
+      // Its first page is not in yet. Gmail may be back on its list by now, or not.
+      if (this.opened !== null && this.rand() < 0.5) this.leave(false);
+      this.emit({ type: 'rows', list: INBOX, stamp, rows: [], complete: false, asked: true });
     });
   }
 
-  /** (Every read runs to its end here, whoever waits: slower than the engine, and nothing else.) */
-  hurry(): void {}
+  /** A read is with Gmail, and done in `ms`. Hurried, it is over in a moment, and `part` says what there is by then. */
+  private reading(ms: number, whole: () => void, part: () => void): void {
+    let over = false;
+    const end = (say: () => void) => (): void => {
+      if (over) return;
+      over = true;
+      this.cutShort = null;
+      this.free();
+      say();
+    };
+    this.sched.after(ms, end(whole));
+    this.cutShort = () => {
+      this.cutShort = null;
+      this.sched.after(this.between(0, 120), end(part));
+    };
+  }
+
+  /** The user waits for something else: the read that is with Gmail, where there is one, ends with what it has. (It is not made again by itself: whoever asked for it knows that it was cut.) */
+  hurry(): void {
+    this.cutShort?.();
+  }
 
   /** A conversation is looked at by its id: where it is and which labels it has. Now and then it does not come up (never twice in a row, so that every run comes to an end that can be told). */
   private lookAt(list: ListKey, stamp: number): void {
     const ids = list.slice(BY_ID.length).split(',');
     if (ids.length > 1) throw new Error('several conversations were to be looked at at once');
-    this.sched.after(this.between(500, 1300), () => {
-      this.free();
+    const nothing = (): void => this.emit({ type: 'rows', list, stamp, rows: [], complete: false, asked: true });
+    const whole = (): void => {
       if (this.opened !== null) this.leave(false);
       if (this.missed !== list && this.chance(this.habits.refused)) {
         this.missed = list;
-        return this.emit({ type: 'rows', list, stamp, rows: [], complete: false, asked: true });
+        return nothing();
       }
       this.missed = null;
       this.peek(ids[0]!, stamp, true);
-    });
+    };
+    this.reading(this.between(500, 1300), whole, nothing);
   }
 
   open(id: ThreadId): void {
@@ -517,8 +563,8 @@ export class FakeGmail implements Port, Truth {
     const leaves = op.type === 'archive' || op.type === 'trash' || (op.type === 'read' && !op.on);
     if (leaves && this.opened !== null && ids.includes(this.opened)) this.leave(false);
     // (Opened by its id, Gmail leaves the conversation by itself once it took the press: that shows it too.)
-    if (quiet && !byId) this.sched.after(PATIENCE, () => this.emit({ type: 'silent', cmd }));
-    else this.sched.after(notice, () => this.emit({ type: 'acked', cmd, undo: undo && !quiet }));
+    if (quiet && !byId) this.answer(PATIENCE, { type: 'silent', cmd });
+    else this.answer(notice, { type: 'acked', cmd, undo: undo && !quiet });
     this.sched.after(this.between(50, 1100), () => this.redraw());
   }
 

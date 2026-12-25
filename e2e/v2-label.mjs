@@ -12,12 +12,15 @@
 //   put together in the picker's box while Gmail's labels are being read;
 // - on the email being read, alone and beside our list: Gmail does not hear the l, the email stays up, and e
 //   behind it archives that email;
+// - e right behind a label on the email being read: Gmail has both before it is sent on to the next one. Where it
+//   is slow over the label the next email does not wait, and the e reaches it once that one is left. (How long each
+//   took from the e is printed.)
 // - the menu the user opens in Gmail's own toolbar is seen as ever, and closed by the user;
 // - with every habit Gmail's menu has (late, behind, back for a moment, left up): row after row, as fast as the
 //   keys come.
 // In all of it no frame shows the menu, nothing but the label asked for is pressed, no letter lands in Gmail's
 // filter box, and no row is left ticked in Gmail's own list.
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
+import { check, clock, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, listen, mail, report, sight, stageIs, switchTab, times, told, until } from './lib/v2.mjs';
 import { record } from './lib/frames.mjs';
 
 const b = await launch(process.argv[2]);
@@ -197,7 +200,7 @@ for (const split of [false, true]) {
   s = await sight(page);
   check(`${how}: be off, al on, Esc, e: our list no longer has it, the cursor on the row below`, [s.rows, s.cursor, split || s.stage], [but(7), [idOf(6)], split || 'list']);
   if (split) {
-    // The next email comes up beside our list. What Gmail has not been told of the one before waits until that one is left.
+    // The next email comes up beside our list. (The notices here are late ones: what Gmail has not been told of the one before by then waits until this one is left.)
     await emailIs(idOf(6));
     await page.waitForTimeout(500);
     await press('Escape');
@@ -206,7 +209,38 @@ for (const split of [false, true]) {
   check(`${how}: that and nothing else`, await didSince(from), [['label', 'Beta', false, 7], ['label', 'Alpha', true, 7], ['archive', 7]]);
 }
 
+// ---- e right behind a label on the email being read, the next one coming up ----
+for (const [how, noticeMs] of [
+  ['l, al, Enter, Esc, e on an email, Gmail as quick as it is', [60, 120]],
+  ['l, al, Enter, Esc, e on an email, a slow Gmail', [1500, 1600]],
+]) {
+  const slow = noticeMs[0] > 400;
+  await open({ split: true });
+  await page.evaluate((ms) => void (window.gmail.noticeMs = ms), noticeMs);
+  await press('j', 'Enter');
+  await emailIs(idOf(7));
+  await stageIs(page, 'read-split');
+  await listen(page);
+  await press('l', 'a', 'l', 'Enter', 'Escape');
+  const at = await clock(page);
+  await press('e');
+  await emailIs(idOf(6));
+  const up = await clock(page);
+  const soon = await told(page);
+  check(`${how}: ${slow ? 'the next email does not wait for it' : 'Gmail had both while that email was still up, before the next one'}`, soon.map(([kind, , was]) => [kind, was]), slow ? [['label', idOf(7)]] : [['label', idOf(7)], ['archive', idOf(7)]]);
+  times(`${how}, from the e`, at, [...soon, ['the next email', up]]);
+  await page.waitForTimeout(2500);
+  check(`${how}: nothing more is told while that one is read`, (await told(page)).length, soon.length);
+  const left = await clock(page);
+  await press('Escape');
+  await comesTo(how, box({ 7: '(7 Alpha)' }));
+  const late = (await told(page)).slice(soon.length);
+  if (late.length) times(`${how}, from the Esc after it`, left, late);
+}
+
 // ---- the menu the user opens in Gmail's own toolbar ----
+await open({ split: true });
+await press('j', 'j');
 await press('Enter');
 await emailIs(idOf(6));
 await stageIs(page, 'read-split');
@@ -228,7 +262,7 @@ await page.evaluate(() => (window.__log.heard.splice(0), window.__log.filter.spl
 await film.now();
 check('closed by the user, it is gone', withColor(film.cut().slice(-1), magenta), 0);
 await press('l', 'a', 'l', 'Enter', 'Escape');
-await comesTo('and l works as before', box({ 7: '(7 Alpha)', 6: '6 Beta+Alpha' }));
+await comesTo('and l works as before', box({ 6: '6 Beta+Alpha' }));
 
 // ---- a Gmail with every habit its menu has ----
 await open({ quirks: { bySelf: 0, lateMenu: 0.3, oldMenu: 0.5, menuBack: 0.5, stuckMenu: 0.5, losesTicks: 0.5 }, seed: 7 });

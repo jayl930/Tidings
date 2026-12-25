@@ -60,7 +60,15 @@ export interface Tools {
   answers: Pick<Answers, 'tell' | 'unheard' | 'offered' | 'part' | 'took' | 'waits' | 'since'>;
   behind: Pick<Away, 'go' | 'back' | 'backAfter'>;
   menu: Pick<LabelMenu, 'open' | 'again' | 'close' | 'up' | 'taken' | 'soon'>;
+  /** The changes (their commands) that could not be made in Gmail's reader: from then on their way is the row in the list. */
+  inRow: Set<number>;
 }
 
 /** The answer that a change cannot be made: Gmail was not told. */
 export const refused = (job: { cmd: number }): PortEvent => ({ type: 'refused', cmd: job.cmd });
+
+/** The change cannot be made in Gmail's reader, and nothing came of trying: its row in the list has a way of its own. */
+export function notInReader(job: Act, { loop, inRow }: Tools): void {
+  inRow.add(job.cmd);
+  loop.over({ type: 'refused', cmd: job.cmd, row: true });
+}

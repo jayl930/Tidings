@@ -41,6 +41,8 @@ export interface World {
   runner: Runner;
   /** Every request made of Gmail, in order. */
   calls: Call[];
+  /** How often a read that was with Gmail was hurried. */
+  hurried: number;
 }
 
 export interface WorldOptions {
@@ -72,18 +74,21 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
     calls.push(call);
   };
   const port: Port = {
-    near: (ids) => gmail.near(ids),
+    near: (ids, op) => gmail.near(ids, op),
     kept: (ids) => gmail.kept(ids),
     act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), gmail.act(cmd, op, ids, stamp)),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), gmail.undo(cmd, of)),
     read: (list, stamp) => (note({ type: 'read', list }), gmail.read(list, stamp)),
-    hurry: () => gmail.hurry(),
+    hurry: () => {
+      w.hurried++;
+      gmail.hurry();
+    },
     open: (id) => (note({ type: 'open', id }), gmail.open(id)),
     close: () => (note({ type: 'close' }), gmail.close()),
   };
   const runner = new Runner(core, port);
   gmail.emit = (ev) => runner.handle(ev);
-  const w: World = { sched, gmail, core, runner, calls };
+  const w: World = { sched, gmail, core, runner, calls, hurried: 0 };
   return w;
 }
 

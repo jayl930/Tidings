@@ -48,6 +48,7 @@
 import type { Port, PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type ListKey, type Op, type ThreadId } from '../core/types';
 import { acting } from './act/act';
+import { inTheReader } from './act/changes';
 import { Ticks } from './act/ticks';
 import { undoing, type Undo } from './act/undo';
 import type { Act, Tools } from './act/way';
@@ -69,7 +70,7 @@ import { longId } from './token';
 // (The times and numbers the parts go by, for the tests: each is said where it is used.)
 export { TICK_MS } from './act/several';
 export { UNTICK_LOOKS } from './act/ticks';
-export { HEARD_MS, PART_MS } from './answers';
+export { HEARD_MS, PART_MS, SLOW_MS } from './answers';
 export { DOUBT_MS, KEPT_FOUND, KEPT_LEFT, SETTLE_MS } from './inbox';
 export { LABEL_MS } from './act/label';
 export { READ_MS } from './labels';
@@ -240,7 +241,7 @@ export class GmailPort implements Port {
     this.menu = new LabelMenu(env, this.settle);
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
-    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu };
+    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set() };
     this.scans = new Scans(loop, this.inbox, this.ticks);
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
   }
@@ -367,9 +368,10 @@ export class GmailPort implements Port {
 
   // ---- the port ----
 
-  near(list: readonly ThreadId[]): boolean {
+  near(list: readonly ThreadId[], op?: Op): boolean {
     const w = this.where();
-    if (w.at === 'reader') return list.every((id) => id === w.id);
+    // (What has no way of its own in the reader waits for the row in the list. It is not tried there and refused.)
+    if (w.at === 'reader') return list.every((id) => id === w.id) && (!op || inTheReader(op));
     if (w.at !== 'list') return false;
     const here = new Set(ids(readRows(w.view, systemNames(this.env.doc))));
     return list.every((id) => here.has(id));

@@ -154,7 +154,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     calls.push(call);
   };
   const port: Port = {
-    near: (ids) => engine.near(ids),
+    near: (ids, op) => engine.near(ids, op),
     kept: (ids) => engine.kept(ids),
     // (What a press of Gmail's buttons does from here on goes down under this command.)
     act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), (gmail.cmd = cmd), (gmail.asked = [...ids]), engine.act(cmd, op, ids, stamp)),
