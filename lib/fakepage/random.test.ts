@@ -254,8 +254,9 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
     }
   });
 
-  it('several conversations were changed at once in these runs, whole bundles cleared and brought back, and labels put on and taken off, time and again', () => {
-    // (Seven a seed on the whole. A group of few seeds can have a good deal less.)
+  // (Seven a seed on the whole, but one can have none at all: it is asked where there are enough of them, as in the ordinary
+  // run. The long checks go seed by seed in groups of five, and what is left of a group once one of them has failed.)
+  it.skipIf(SEEDS < 20)('several conversations were changed at once in these runs, whole bundles cleared and brought back, and labels put on and taken off, time and again', () => {
     expect(several).toBeGreaterThan(SEEDS);
     expect(cleared.bundles).toBeGreaterThan(SEEDS);
     expect(cleared.back).toBeGreaterThan(0);

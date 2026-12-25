@@ -63,6 +63,7 @@ import { Labels } from './labels';
 import { BACK_MS, OPEN_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { LabelMenu } from './menu';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
+import { isOtherApp } from './otherApp';
 import { looking, type Look } from './peek';
 import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
@@ -343,10 +344,13 @@ export class GmailPort implements Port {
    * The user asked for our own screen while Gmail shows a view of its own
    * (a click on a bundle in the panel): Gmail goes to its inbox, as by a
    * click on "Inbox" in its menu. Nothing happens when Gmail is there
-   * already.
+   * already. That goes by its address: on its way to something else it has
+   * the inbox's list on show for a while, and may never get there.
    */
   goHome(): void {
-    if (this.on && !this.atHome()) this.env.go('inbox');
+    const view = this.view();
+    if (!this.on || isHome(this.env.hash(), this.opened()) || this.whereIs(view).at === 'behind' || this.behind.isRest(view)) return;
+    this.env.go('inbox');
   }
 
   /** Gmail is being sent to an email or back to its list: what its reader shows is about to change, and a key of Gmail's would act on one email or the other. */
@@ -586,6 +590,9 @@ export class GmailPort implements Port {
     this.ticks.tidy(w, this.view(), this.labels.holds ?? (this.job?.type === 'act' ? this.job : null));
     // Gmail is on its way out of its reader by itself: until it is, nothing else is asked of it.
     if (this.answers.leaves(w)) return;
+    // Sent somewhere else by the user it does not get there, and our list stands: it is taken back. (Never from Chat or
+    // Meet: those may be on show with the list still in the page, and our screen has given way to them.)
+    if (this.visits.stranded(w.at === 'away' && this.atHome() && !isOtherApp(this.env.hash()))) return this.env.go('inbox');
     const job = this.job;
     // Behind our list it is there for one request, and until it is back nothing else is asked of it.
     if (w.at === 'behind' && !this.behind.isFor(job)) return;

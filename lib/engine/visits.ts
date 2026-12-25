@@ -37,6 +37,9 @@ export const COME_MS = 10_000;
 /** The same for a tab in which Gmail has nothing on show yet: it is still starting. */
 export const FIRST_MS = 30_000;
 
+/** How long Gmail gets to show anything else its address names (a search takes 1.2-3s), before it is taken not to get there. */
+export const LOST_MS = 30_000;
+
 /** An address of Gmail's that can be an email's. */
 const EMAIL = /^(inbox|all)\/./;
 
@@ -48,6 +51,8 @@ export class Visits {
   private last: ThreadId | null = null;
   /** The address of an email that is not up, and the time it gets. */
   private due: { what: string; late: boolean; stop(): void } | null = null;
+  /** The same for an address of something else, with the inbox's list still on show. */
+  private lost: { what: string; late: boolean; stop(): void } | null = null;
 
   constructor(
     private env: Env,
@@ -58,6 +63,8 @@ export class Visits {
   stop(): void {
     this.due?.stop();
     this.due = null;
+    this.lost?.stop();
+    this.lost = null;
   }
 
   /** At the beginning of each look: where Gmail is, and the email the core was last told of. */
@@ -96,19 +103,40 @@ export class Visits {
   coming(w: Where, view: boolean): Coming {
     const h = cleanHash(this.env.hash());
     if (!EMAIL.test(h) || pageOf(h) !== null || (w.at !== 'none' && !this.passing(w))) {
-      this.stop();
+      this.due?.stop();
+      this.due = null;
       return 'no';
     }
-    const what = `${view} ${h}`;
-    if (this.due?.what !== what) {
-      this.stop();
-      const due = { what, late: false, stop: () => {} };
-      this.due = due;
-      due.stop = this.env.after(view ? COME_MS : FIRST_MS, () => {
-        due.late = true;
-        this.settle();
-      });
+    this.due = this.timed(this.due, `${view} ${h}`, view ? COME_MS : FIRST_MS);
+    return this.due.late ? 'never' : 'yes';
+  }
+
+  /**
+   * The user has sent Gmail to something else of its own (a search, Sent),
+   * and it does not get there: for as long as that is so (`still`) its list
+   * of the inbox is on show, and ours in front of it. The user may well be
+   * back at work there, and nothing they do can be told while Gmail's address
+   * is elsewhere. True: it has had its time. (Chat and Meet are no such
+   * thing: with them on show the list may well be left in the page.)
+   */
+  stranded(still: boolean): boolean {
+    if (still) this.lost = this.timed(this.lost, cleanHash(this.env.hash()), LOST_MS);
+    else {
+      this.lost?.stop();
+      this.lost = null;
     }
-    return this.due!.late ? 'never' : 'yes';
+    return !!this.lost?.late;
+  }
+
+  /** The time that `what` gets: what is left of it, or all of it where something else was waited for before. */
+  private timed(was: Visits['due'], what: string, ms: number): NonNullable<Visits['due']> {
+    if (was?.what === what) return was;
+    was?.stop();
+    const now = { what, late: false, stop: () => {} };
+    now.stop = this.env.after(ms, () => {
+      now.late = true;
+      this.settle();
+    });
+    return now;
   }
 }

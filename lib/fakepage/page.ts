@@ -584,12 +584,15 @@ export class FakePage implements Truth {
 
   /**
    * While an email is on show at a step the engine wrote, the browser's
-   * Back leads to the list: the step below is the inbox.
+   * Back leads to the list: the step below is the inbox. (Or a further page
+   * of it: a read of the inbox stood there as the browser's Forward took
+   * Gmail off it. Our list stands in front of that one too, and the engine
+   * has Gmail back on the first page.)
    */
   backLeadsToList(): boolean {
     if (this.shown !== 'reader' || !this.tab.mine()) return true;
     const below = this.tab.below();
-    return below !== null && cleanHash(below) === 'inbox';
+    return below !== null && /^inbox(\/p\d+)?$/.test(cleanHash(below));
   }
 
   /** The tab is opened on its address: Gmail loads. */
@@ -704,9 +707,11 @@ export class FakePage implements Truth {
     this.tab.back();
   }
 
-  /** The browser's Forward. */
+  /** The browser's Forward. (It can lead to a step at which a conversation was opened behind the inbox: the email comes up as any other, and is the user's.) */
   browserForward(): void {
     this.tab.forward();
+    const at = cleanHash(this.address);
+    this.wanted = [...this.box.keys()].find((id) => at === 'all/' + gmailLongId(id)) ?? this.wanted;
   }
 
   /** Gmail loads something of its own for `ms`: its "Loading…" is up meanwhile. */

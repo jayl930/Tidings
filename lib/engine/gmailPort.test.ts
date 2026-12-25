@@ -24,6 +24,7 @@ import { OUR_NOTICE, showsLoading } from './dom';
 import { COME_MS, DOUBT_MS, GmailPort, HEARD_MS, KEPT_LEFT, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, PART_MS, REFRESH_MS, RETRY_MS, SLOW_MS, START_MS, TICK_MS } from './gmailPort';
 import { pressKey } from './press';
 import { longId } from './token';
+import { LOST_MS } from './visits';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const m = (n: number, more: Partial<Facts> = {}): Facts => mail(t(n), [], more);
@@ -996,6 +997,49 @@ describe('an email', () => {
     b.gmail.browserForward();
     b.sched.drain();
     expect(b.more()).toEqual(['entered 2']);
+    b.end();
+  });
+
+  it("that a change was made to behind our list, and the browser's Forward leads to, is the user's from then on", () => {
+    const were = new Set<string>();
+    // With no notice Gmail stays until it leaves by itself, for its list of all mail, now and then at a step of its own: the way back goes past both, and they are still there.
+    const both = `>inbox all/${longId(t(1))}* all`;
+    for (let seed = 1; seed <= 8; seed++) {
+      const b = bare([...box(5).slice(0, 4), m(1, { unread: false })], { seed, page: 3, quirks: { noNotice: 1 } });
+      b.readAll();
+      b.gmail.cmd = 7;
+      b.engine.act(7, { type: 'read', on: false }, [t(1)], 50);
+      b.sched.drain();
+      const history = steps(b.gmail).join(' ');
+      were.add(history);
+      if (history.endsWith(both)) {
+        b.gmail.browserForward();
+        b.sched.drain();
+        expect([b.more().includes('entered 1'), b.gmail.opened, b.gmail.backLeadsToList()], `seed ${seed}`).toEqual([true, t(1), true]);
+      }
+      b.end();
+    }
+    expect([...were].filter((x) => x.endsWith(both)), [...were].join(', ')).not.toEqual([]);
+  });
+
+  it("that the browser's Forward leads to from a further page, in the middle of a read of the inbox: Back leads to our list, and Gmail to its first page", () => {
+    const b = bare(box(8), { page: 3 });
+    b.readAll();
+    b.engine.open(t(2));
+    b.sched.drain();
+    b.gmail.browserBack();
+    b.sched.drain();
+    b.read();
+    b.until(() => b.gmail.address === 'inbox/p2');
+    b.gmail.browserForward();
+    b.sched.drain();
+    expect([b.gmail.opened, steps(b.gmail)]).toEqual([t(2), ['inbox/p2', '>' + addressOf(t(2)) + '*']]);
+    expect(b.gmail.backLeadsToList()).toBe(true);
+    b.gmail.browserBack();
+    b.sched.advance(1);
+    expect(b.engine.atHome()).toBe(true);
+    b.sched.drain();
+    expect([b.gmail.address, b.gmail.onShow, b.log().includes('left')]).toEqual(['inbox', 'home', true]);
     b.end();
   });
 
@@ -3621,6 +3665,64 @@ describe('for the screen', () => {
     b.sched.advance(2000);
     expect(b.engine.homeView()).toBe(home);
     b.end();
+  });
+
+  it('has Gmail at its inbox when the user asks for our list: also where that is still on show, and Gmail on its way to something else', () => {
+    const b = bare(box(3), { quirks: { stalls: 1 } });
+    b.readAll();
+    b.engine.goHome();
+    expect(b.gmail.address).toBe('inbox');
+    // Gmail does not get there.
+    b.gmail.visit('search/in%3Asent');
+    b.sched.advance(5000);
+    expect([b.gmail.onShow, b.engine.atHome()]).toEqual(['home', true]);
+    b.engine.goHome();
+    expect(b.gmail.address).toBe('inbox');
+    // Nor is it taken off an email of ours, or from where it is for us.
+    b.engine.open(t(2));
+    b.sched.drain();
+    b.engine.goHome();
+    expect(b.gmail.address).toBe(addressOf(t(2)));
+    b.engine.close();
+    b.sched.drain();
+    b.engine.read('search:is:starred', 60);
+    b.until(() => b.gmail.address !== 'inbox');
+    const there = b.gmail.address;
+    b.engine.goHome();
+    expect(b.gmail.address).toBe(there);
+    b.end();
+  });
+
+  it('takes Gmail back from an address it does not get to: what the user did on our list meanwhile is told then', () => {
+    const b = bare(box(3), { quirks: { stalls: 1 } });
+    b.readAll();
+    b.gmail.visit('search/in%3Asent');
+    b.sched.advance(1000);
+    b.gmail.cmd = 7;
+    b.engine.act(7, { type: 'archive' }, [t(2)], 9);
+    b.sched.advance(LOST_MS - 1100);
+    expect([b.gmail.address, b.gmail.did]).toEqual(['search/in%3Asent', []]);
+    b.sched.advance(200);
+    expect([b.gmail.address, b.gmail.did.length]).toEqual(['inbox', 1]);
+    b.sched.drain();
+    // One it does get to is the user's for as long as they like.
+    b.gmail.quirks = { ...b.gmail.quirks, stalls: 0 };
+    b.gmail.visit('search/in%3Asent');
+    b.sched.advance(3 * LOST_MS);
+    expect([b.gmail.address, b.gmail.onShow]).toEqual(['search/in%3Asent', 'other']);
+    b.end();
+  });
+
+  it('never takes the user out of Chat or Meet, also where nothing in the page tells that they are on show', () => {
+    for (const app of ['chat/home', 'calls']) {
+      const b = bare(box(3));
+      b.readAll();
+      b.gmail.appAfter = 20 * LOST_MS;
+      b.gmail.visit(app);
+      b.sched.advance(3 * LOST_MS);
+      expect([b.gmail.address, b.gmail.onShow], app).toEqual([app, 'home']);
+      b.end();
+    }
   });
 
   it('says our screen can stand while Gmail is on its inbox or an email of it, and until its next view is in when it goes elsewhere', () => {

@@ -641,7 +641,6 @@ describe('an email that is not in the inbox', () => {
     s.sched.advance(1000);
     expect([s.gmail.onShow, s.engine.atHome()]).toEqual(['home', true]);
     s.more();
-    s.gmail.wanted = t(20);
     s.gmail.browserForward();
     s.hears('entered 20');
     expect([s.engine.showing(), s.engine.atHome()]).toEqual([t(20), true]);
