@@ -312,11 +312,14 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    * before it, as long as Gmail is not slow over one of them. So each change
    * that does wait while other mail is read has one of the other reasons:
    * its mail is not at hand, Gmail's reader has no way for it or was tried
-   * in vain, Gmail is slow, or one before it has such a reason.
+   * in vain, Gmail is slow, or one before it has such a reason. (The archive
+   * of an email that goes on being read is kept back until here. What passed
+   * it meanwhile and is with Gmail comes before it.)
    */
   function nothingLeft(): void {
     const before = new Map<ThreadId, Command[]>();
-    for (const c of core.commands.open()) {
+    const all = core.commands.open();
+    for (const c of [...all.filter((x) => x.state !== 'queued'), ...all.filter((x) => x.state === 'queued')]) {
       const waitsFor = c.ids.flatMap((id) => before.get(id) ?? []);
       for (const id of c.ids) before.set(id, [...(before.get(id) ?? []), c]);
       if (c.state !== 'queued' || c.mends) continue;

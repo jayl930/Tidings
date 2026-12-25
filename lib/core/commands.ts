@@ -16,7 +16,7 @@
  * not be done.
  */
 import type { Mail } from './mail';
-import { inverse, isNoop } from './ops';
+import { aspect, inverse, isNoop } from './ops';
 import type { Command, Evidence, Op, ThreadId } from './types';
 
 /** How many times Gmail is told before a command is given up. */
@@ -128,19 +128,30 @@ export class Commands {
    * about (none: it is done without Gmail), and those that are left for
    * later. `now` says which of those that are still to be changed Gmail can
    * be told about right now, in one go; a command that cannot go keeps the
-   * later ones for its conversations waiting, the others pass it.
+   * later ones for its conversations waiting, the others pass it. (Null: it
+   * could go, and is kept back. Then only a change to the same thing waits
+   * for it.)
    */
-  next(now: (c: Command, ids: ThreadId[]) => ThreadId[]): [Command, ThreadId[], ThreadId[]] | undefined {
-    const held = new Set<ThreadId>();
-    for (const c of this.open()) {
-      if (c.state === 'queued' && !c.ids.some((id) => held.has(id))) {
+  next(now: (c: Command, ids: ThreadId[]) => ThreadId[] | null): [Command, ThreadId[], ThreadId[]] | undefined {
+    const held = new Set<string>();
+    for (const c of this.inTurn()) {
+      const same = c.ids.map((id) => `${id} ${aspect(c.op)}`);
+      let part: ThreadId[] | null = [];
+      if (c.state === 'queued' && ![...c.ids, ...same].some((x) => held.has(x))) {
         const ids = this.targets(c);
-        const part = ids.length ? now(c, ids) : ids;
-        if (!ids.length || part.length) return [c, part, ids.filter((id) => !part.includes(id))];
+        part = ids.length ? now(c, ids) : ids;
+        if (!ids.length || part?.length) return [c, part ?? [], ids.filter((id) => !part?.includes(id))];
       }
-      for (const id of c.ids) held.add(id);
+      for (const x of part ? c.ids : same) held.add(x);
     }
     return undefined;
+  }
+
+  /** The commands not over yet as they come before one another: what Gmail was told or is being told, also where that passed one that is kept back, and then those that wait. */
+  private inTurn(): Command[] {
+    const all = this.open();
+    const waits = (c: Command): boolean => c.state === 'queued';
+    return [...all.filter((c) => !waits(c)), ...all.filter(waits)];
   }
 
   /**
@@ -152,7 +163,7 @@ export class Commands {
   awaits(now: (c: Command, ids: ThreadId[]) => boolean, slow: (c: Command) => boolean): boolean {
     /** The conversations that are held, and whether Gmail's word is all that holds them. */
     const held = new Map<ThreadId, boolean>();
-    for (const c of this.open()) {
+    for (const c of this.inTurn()) {
       if (c.state === 'queued' && c.ids.some((id) => held.has(id))) {
         const ids = this.targets(c);
         // (Nothing is left to do for it: it is over once its turn comes, and holds nothing up.)

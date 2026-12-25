@@ -16,6 +16,13 @@
  *   the settings) is Gmail's own, as it is without us. So is everything
  *   while Gmail's page is not as the engine knows it, and an inbox with
  *   nothing in it (unless Home is on screen with mail from outside it).
+ * - The last mail of the inbox was archived or deleted: our list stands,
+ *   with nothing in it, until Gmail's own has nothing in it either. Gmail
+ *   takes 0.05 to 0.3s to take the row out, and first has to leave its
+ *   reader where the email was open: the mail would be in sight again for
+ *   that long, as if the key had not been heard. The row is seen leaving
+ *   to its end, also where Gmail is quicker. What Gmail does not take
+ *   out the core brings back, and mail that comes in is in our list at once.
  * - An email the user opened by one of Gmail's own ways (its address, the
  *   browser's Forward) is on show from the moment Gmail shows it. Known to
  *   be in the inbox, it is the email being read. Until then it is a view of
@@ -82,6 +89,10 @@ export interface StageSource {
   readonly broken: boolean;
   /** The email Gmail's reader has on show at this very moment. None once Gmail was told to leave it. */
   showing(): ThreadId | null;
+  /** Rows are still seen leaving our list. */
+  leaves(): boolean;
+  /** How many conversations stand on the first page of Gmail's own list of the inbox, all of them known to the core. Null: that is not on show. */
+  listed(): number | null;
   /** A frame for our list where the inbox has had nothing in it to make one after. None before there was anything. */
   spare(): Frame | null;
   /** Gmail's mail is on show, or another app of Gmail's in its place. */
@@ -230,13 +241,29 @@ export class Stage {
     // rows all the same, of mail that is not in the inbox, and shows that there are none yet while it waits for them.)
     const { core } = this;
     const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length));
-    this.bare = !some && up === null;
-    if (!this.frame || !some) return 'native';
+    if (!this.frame || (!some && !this.outlasts(stood))) {
+      this.bare = !some && up === null;
+      return 'native';
+    }
     const reading = up !== null && this.trail.has(up);
     if (!this.split) return reading ? 'read' : 'list';
     if (reading) return 'read-split';
     this.between = open !== null && was;
     return this.between || !this.look.hidePane() ? 'list-split' : 'list';
+  }
+
+  /**
+   * Nothing is left for our list to show, and it is not Gmail's turn yet:
+   * all that Gmail's own list still has was taken out of the inbox, going
+   * by the core, or Gmail has yet to be told of some of it (it leaves its
+   * list for mail that has no row there), or a row is still seen leaving
+   * ours. Or Gmail is not back on that list, and up to now ours was in
+   * sight, or an email that was opened from it.
+   */
+  private outlasts(stood: Mode | null): boolean {
+    const left = this.gmail.listed();
+    if (left === null) return ours(stood) || stood === 'read';
+    return left > 0 || this.gmail.leaves() || this.core.commands.open().some((c) => c.state !== 'sent' || c.later.length);
   }
 
   /** Nothing of ours is on the page, and our list comes back where it was. */

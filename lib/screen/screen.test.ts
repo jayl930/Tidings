@@ -3716,6 +3716,19 @@ describe('the motion of our list', () => {
     l.w.dispose();
   });
 
+  it('the last mail of the inbox is seen leaving to its end, also where Gmail is quicker to say that nothing is left', () => {
+    const s = moving(box(1));
+    s.w.gmail.rowsMs = s.w.gmail.noticeMs = [150, 150];
+    const el = s.row(1);
+    key(s.w, 'e');
+    s.w.sched.advance(200);
+    expect([doc(s.w).querySelectorAll('div[role="main"] tr.zA').length, stage(s.w), s.leaving(), s.of(el).length]).toEqual([0, 'list', [el], 2]);
+    // (Its own list has its turn as soon as the motion is over, and not only as the engine looks at that once more, 0.3s after its row has gone.)
+    s.w.sched.advance(150);
+    expect([stage(s.w), s.left()]).toEqual(['native', []]);
+    s.w.dispose();
+  });
+
   it('z after e on several ticked rows brings all of them back with the motion, and with more than six neither moves', () => {
     const s = moving(box(12));
     for (const k of ['j', 'x', 'j', 'j', 'x', 'j', 'x', 'e']) key(s.w, k);

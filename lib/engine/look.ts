@@ -92,7 +92,7 @@ export function installLook(doc: Document): void {
 }
 
 /** A text as CSS takes it between quotes. */
-const quoted = (text: string): string => `"${text.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
+export const quoted = (text: string): string => `"${text.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
 
 /** The rule that takes the chip of `label` off every row of ours. */
 export const chipCss = (label: string | null): string => (label === null ? '' : `${L} tr.zA div.ar.as:has(> .at[title=${quoted(label)}]) { display: none !important; }`);

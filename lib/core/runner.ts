@@ -32,6 +32,15 @@
  * has the inbox read before the next email opens: it goes right after that,
  * and not minutes later.
  *
+ * An email that is archived and goes on being read (e on Home, with it up
+ * beside the list): told that, Gmail leaves its reader by itself 0.13s
+ * later. The email would be gone for a moment, and come back at its top. So
+ * that change stays with the core until the reading is over, or nobody looks
+ * at the tab, or bundles are switched off. A z meanwhile is no matter of
+ * Gmail's at all, and other changes to the email pass it. (No button of
+ * Gmail's is known to do it with the email staying up: one on the row
+ * behind the reader does nothing, live 2026-12-24.)
+ *
  * An email the user opened by one of Gmail's own ways ('entered') counts as
  * one that is being read, whether or not it is in the inbox: nothing goes
  * that would take it off the screen, and it is never asked for again once
@@ -74,6 +83,8 @@ export class Runner {
   private slow = new Set<number>();
   /** Bundles are being switched off: see `finish`. */
   private last = false;
+  /** Nobody looks at the tab. */
+  private unseen = false;
   private pumping = false;
   private again = false;
 
@@ -119,6 +130,12 @@ export class Runner {
       this.reading.hurried = true;
       this.port.hurry();
     }
+    this.pump();
+  }
+
+  /** The tab is looked at, or it is out of sight (it may be closed there). */
+  seen(on: boolean): void {
+    this.unseen = !on;
     this.pump();
   }
 
@@ -295,7 +312,7 @@ export class Runner {
     const reading = up !== null && this.shows === up;
     const opening = up !== null && !reading;
     const near = (c: Command, ids: ThreadId[]) => this.near(c, ids, up !== null);
-    const next = commands.next((c, ids) => (near(c, ids) || this.gmailUndo(c, ids) ? ids : []));
+    const next = commands.next((c, ids) => (this.keeps(c) ? null : near(c, ids) || this.gmailUndo(c, ids) ? ids : []));
     if (next) return this.tell(...next);
     // Something more could be told right where Gmail is, but for its word on the change before.
     if (!reading && commands.awaits(near, (c) => this.slow.has(c.id))) return;
@@ -332,6 +349,12 @@ export class Runner {
   private near(c: Command, ids: ThreadId[], wanted: boolean): boolean {
     if ((c.mends && wanted) || (this.shows !== null && this.inRow.has(c.id))) return false;
     return this.port.near(ids, c.op);
+  }
+
+  /** The email that is up was archived and goes on being read: Gmail is not told of that yet (the reason is told at the top of this file). */
+  keeps(c: Command): boolean {
+    const { up } = this;
+    return c.op.type === 'archive' && c.state === 'queued' && up !== null && this.shows === up && c.ids.includes(up) && !this.unseen && !this.last;
   }
 
   /** Those of `ids`, not at hand, that Gmail can be told about now in one go, though it has to leave what it shows for them. None: the command has to wait. (The order is told at the top of this file.) */

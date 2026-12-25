@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mail, started, world, type Call, type World } from '../sim/world';
-import { byId, INBOX, labelView, type Op } from './types';
+import { byId, HOME, INBOX, labelView, type Op } from './types';
 
 const ARCHIVE: Op = { type: 'archive' };
 const BACK: Op = { type: 'inbox', from: 'archive' };
@@ -269,6 +269,26 @@ describe('one conversation, one change at a time', () => {
     w.sched.drain();
     // When Gmail is told to archive, the label is no longer among the commands still open.
     expect(order).toEqual(['label while label:running', 'archive while archive:running']);
+    expect(w.gmail.box.get('t1')).toMatchObject({ inbox: false, labels: ['A', 'B'] });
+  });
+
+  it('archived on Home, an email goes on being read: Gmail is not told, and a label passes that; closed right after, the archive goes when the label is done', () => {
+    const order: string[] = [];
+    const w = started([mail('t1', ['A'], { starred: true }), ...five().slice(1)], {
+      before: (call, world) => {
+        if (call.type === 'act') order.push(call.op.type + ' while ' + world.core.commands.open().map((c) => c.op.type + ':' + c.state).join(' '));
+      },
+    });
+    w.core.show(HOME);
+    w.core.open('t1');
+    w.sched.drain();
+    w.core.act(ARCHIVE, 'next');
+    w.sched.advance(60_000);
+    expect([w.core.view.open, w.core.facts('t1')!.inbox, order]).toEqual(['t1', false, []]);
+    w.core.act({ type: 'label', label: 'B', on: true }, 'next');
+    w.core.close();
+    w.sched.drain();
+    expect(order).toEqual(['label while archive:queued label:running', 'archive while archive:running']);
     expect(w.gmail.box.get('t1')).toMatchObject({ inbox: false, labels: ['A', 'B'] });
   });
 });

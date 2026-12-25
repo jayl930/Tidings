@@ -1,0 +1,81 @@
+/**
+ * Mail that was archived and is still being read when the tab is closed or
+ * loaded anew: the next tab tells Gmail.
+ */
+import { describe, expect, it } from 'vitest';
+import type { Facts } from '../core/types';
+import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { mail } from '../sim/world';
+import { OWED_KEY } from './owed';
+
+const t = (n: number): string => 'thread-f:' + n;
+const MAILS: Facts[] = [mail(t(3), ['Work'], { starred: true }), mail(t(2), ['Work'], { starred: true }), mail(t(1))];
+
+const tab = (o: AppWorldOptions = {}, mails = MAILS): AppWorld => appWorld(mails, { home: true, split: true, quirks: { bySelf: 0 }, ...o });
+const store = (w: AppWorld): Storage => w.gmail.doc.defaultView!.localStorage;
+const left = (w: AppWorld): string[] => (JSON.parse(store(w).getItem(`${OWED_KEY}:u0`) ?? '[]') as { id: string }[]).map(({ id }) => id);
+const did = (w: AppWorld): string => w.gmail.did.map((d) => `${d.op.type} ${d.ids.join(' ')}`).join(', ');
+function key(w: AppWorld, k: string): void {
+  const { doc } = w.gmail;
+  for (const type of ['keydown', 'keyup']) doc.body.dispatchEvent(new (doc.defaultView!.KeyboardEvent)(type, { key: k, code: k, bubbles: true, cancelable: true }) as unknown as Event);
+}
+/** 2 is up beside Home, and was archived with e: what the browser holds then. */
+function archived(): AppWorld {
+  const w = tab();
+  w.sched.advance(10_000);
+  w.app.core.open(t(2));
+  w.sched.advance(3000);
+  key(w, 'e');
+  w.sched.advance(3000);
+  expect([w.app.core.view.open, did(w), left(w)]).toEqual([t(2), '', [t(2)]]);
+  return w;
+}
+/** The tab is gone without a word, and this is what the browser still has. */
+function closed(): Record<string, string> {
+  const w = archived();
+  const kept = { [`${OWED_KEY}:u0`]: store(w).getItem(`${OWED_KEY}:u0`)! };
+  w.dispose();
+  return kept;
+}
+
+describe('mail that was archived while it is being read', () => {
+  it('is nothing to be kept once Gmail has done it, or once it was taken back', () => {
+    for (const [k, made] of [['Escape', `archive ${t(2)}`], ['z', '']] as const) {
+      const w = archived();
+      key(w, k);
+      w.sched.advance(6000);
+      expect([left(w), did(w)]).toEqual([[], made]);
+      w.dispose();
+    }
+  });
+
+  it('is archived by the next tab, once', () => {
+    const w = tab({ stored: closed() });
+    w.sched.advance(10_000);
+    expect([did(w), left(w), w.app.core.rows('inbox')]).toEqual([`archive ${t(2)}`, [], [t(3), t(1)]]);
+    w.gmail.arrive(MAILS[1]!);
+    w.wake();
+    w.sched.advance(20_000);
+    expect([did(w), w.app.core.rows('inbox')]).toEqual([`archive ${t(2)}`, [t(2), t(3), t(1)]]);
+    w.dispose();
+  });
+
+  it('stays in the inbox when another message has come into it since', () => {
+    const w = tab({ stored: closed() });
+    w.gmail.bump(t(2));
+    w.sched.advance(10_000);
+    expect([did(w), left(w), w.app.core.rows('inbox')]).toEqual(['', [], [t(2), t(3), t(1)]]);
+    w.dispose();
+  });
+
+  it('archived elsewhere meanwhile, is left alone also when it is in the inbox again later', () => {
+    const w = tab({ stored: closed() }, [MAILS[0]!, MAILS[2]!]);
+    w.sched.advance(10_000);
+    expect([did(w), left(w)]).toEqual(['', []]);
+    w.gmail.arrive(MAILS[1]!);
+    w.wake();
+    w.sched.advance(20_000);
+    expect([did(w), w.app.core.rows('inbox')]).toEqual(['', [t(2), t(3), t(1)]]);
+    w.dispose();
+  });
+});

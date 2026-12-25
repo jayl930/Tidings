@@ -304,6 +304,11 @@ export class GmailPort implements Port {
     return this.inbox.rev(id);
   }
 
+  /** The last message of a conversation, as Gmail's row of it says. Null: no such row. */
+  lastMessage(id: ThreadId): string | null {
+    return this.row(id)?.querySelector('[data-legacy-last-message-id]')?.getAttribute('data-legacy-last-message-id') ?? null;
+  }
+
   /** The view of Gmail's that holds the first page of the inbox, for the frame of the screen's own list. None before it was seen. */
   homeView(): HTMLElement | null {
     return this.inbox.home?.view ?? null;
@@ -338,6 +343,17 @@ export class GmailPort implements Port {
     if (this.job?.type === 'close') return null;
     const w = this.whereIs(this.view());
     return w.at === 'reader' ? w.id : null;
+  }
+
+  /**
+   * How many conversations stand on the first page of the inbox in Gmail's
+   * own list, while that is on show: every one of them was told already.
+   * (The page is read before anything new on it is painted.) Null:
+   * something else is on show, or Gmail is on its way.
+   */
+  listed(): number | null {
+    const w = this.whereIs(this.view());
+    return w.at === 'list' && w.page === 1 ? (this.inbox.home?.rows.length ?? null) : null;
   }
 
   /**

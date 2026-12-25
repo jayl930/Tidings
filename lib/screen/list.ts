@@ -82,6 +82,8 @@ export class List {
   /** The rows that are leaving: ours no more, on the page for as long as they show. `card`: the one the row leaves. */
   private leaving = new Map<ThreadId, { el: HTMLElement; card?: string }>();
   private turns: Turns;
+  /** Everything that moved in our list has come to rest. */
+  onRest: (() => void) | null = null;
 
   constructor(
     private core: Core,
@@ -93,6 +95,7 @@ export class List {
       this.slide();
       // The rows that glided out of sight are left undrawn again.
       if (this.frame && this.motion.idle) drawNear(this.frame);
+      if (this.motion.idle) this.onRest?.();
     });
   }
 
@@ -152,6 +155,11 @@ export class List {
     if (was) showButtons(was, false);
     if (is) showButtons(is, true);
     this.under = id;
+  }
+
+  /** Rows that are not in our list any more are still seen leaving it. */
+  get leaves(): boolean {
+    return this.motion.leaving.size > 0;
   }
 
   /** The screen went on to another bundle by itself, and its rows have not come in yet. */
