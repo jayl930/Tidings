@@ -10,6 +10,13 @@
  * time; back before that, nothing was. The same for a star that was taken
  * off and shows once more. (Until the row has shown it, it is merely behind,
  * and is read as it is: it is the proof that Gmail did what it was told.)
+ *
+ * And while a row says the opposite, nobody goes by its star: a star the
+ * user takes off just then waits until it is known which of the two it is
+ * (`stand`, act/star.ts). Taken for "it is off", the change was over with
+ * nothing pressed, and the star came back by itself. Taken for news, it
+ * brought along the rest of the row, which Gmail had not drawn anew: a label
+ * put on a moment ago was gone from our screen.
  */
 import type { ThreadId } from '../core/types';
 import type { Row } from './dom';
@@ -41,16 +48,11 @@ export class Blinks {
     this.stars.clear();
   }
 
-  /**
-   * Gmail was told, just now, to put a star on these conversations, or to
-   * take it off. Null: it is about to be told something else of them. (Their
-   * rows may show that before it counts as told: it is no blink then.)
-   */
-  told(ids: readonly ThreadId[], on: boolean | null): void {
+  /** Gmail was told, just now, to put a star on these conversations, or to take it off. */
+  told(ids: readonly ThreadId[], on: boolean): void {
     for (const id of ids) {
       this.stars.get(id)?.other?.stop();
-      this.stars.delete(id);
-      if (on !== null) this.stars.set(id, { on, at: this.loop.env.now(), shown: null, other: null });
+      this.stars.set(id, { on, at: this.loop.env.now(), shown: null, other: null });
     }
   }
 
@@ -59,6 +61,12 @@ export class Blinks {
     return this.stars.size ? rows.map((r) => this.look(r)) : rows;
   }
 
+  /** What these rows, just read, say of their stars is to be gone by: none of them says the opposite of what Gmail was told, or it has done so for long enough. */
+  stand(rows: readonly Row[]): boolean {
+    return rows.every((r) => this.look(r) === r);
+  }
+
+  /** The row itself, or, while its star may be in a blink, the same with the star it had. */
   private look(r: Row): Row {
     const s = this.stars.get(r.id);
     if (!s) return r;

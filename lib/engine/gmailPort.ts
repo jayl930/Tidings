@@ -363,7 +363,6 @@ export class GmailPort implements Port {
   }
 
   act(cmd: number, op: Op, list: readonly ThreadId[], _stamp: number): void {
-    if (op.type === 'star') this.inbox.starred(list, null);
     this.take({ type: 'act', cmd, op, ids: [...list], sent: false, ticking: false });
     this.limit(START_MS);
   }

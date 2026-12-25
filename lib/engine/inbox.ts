@@ -80,8 +80,10 @@ export interface Asked {
   takenOutUnseen(id: ThreadId): void;
   /** Gmail was told to bring these conversations back into the inbox. */
   comingBack(list: readonly ThreadId[]): void;
-  /** Gmail was told to put a star on these conversations, or to take it off (null: it is about to be): for a while after that their rows may blink (blink.ts). */
-  starred(list: readonly ThreadId[], on: boolean | null): void;
+  /** Gmail was told to put a star on these conversations, or to take it off: for a while after that their rows may blink (blink.ts). */
+  starred(list: readonly ThreadId[], on: boolean): void;
+  /** What these rows, just read, say of their stars is to be gone by. Not so: it is known in a moment, and the list is looked at again then (blink.ts). */
+  starsStand(rows: readonly Row[]): boolean;
   /** The row is not to be gone by: Gmail was told to take this conversation out, and it still stands there, or to bring it back, and it was not seen to since. */
   isBehind(id: ThreadId): boolean;
 }
@@ -417,8 +419,12 @@ export class Inbox implements Pages, Asked {
     }
   }
 
-  starred(list: readonly ThreadId[], on: boolean | null): void {
+  starred(list: readonly ThreadId[], on: boolean): void {
     this.blinks.told(list, on);
+  }
+
+  starsStand(rows: readonly Row[]): boolean {
+    return this.blinks.stand(rows);
   }
 
   isBehind(id: ThreadId): boolean {

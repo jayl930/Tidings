@@ -73,10 +73,12 @@ const taking = new WeakMap<Act, Taking>();
  * it comes to a star that does not come off, the change is refused, and
  * what has come off so far a read of the inbox tells.
  */
-export const takeOff: Way = (job, view, change, { loop, ticks, answers }) => {
+export const takeOff: Way = (job, view, change, { loop, inbox, ticks, answers }) => {
   const now = loop.env.now();
   const refuse = (): void => loop.over(refused(job));
   const rows = rowsOf(job, view);
+  // (A star put on a moment ago goes off and on again by itself: a row that has none just then proves nothing.)
+  if (rows && !inbox.starsStand(rows)) return;
   let at = taking.get(job);
   if (!rows || (!at && rows.some((r) => !r.facts.starred))) return refuse();
   const row = rows.find((r) => r.facts.starred);

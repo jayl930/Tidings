@@ -14,8 +14,8 @@ const m = (n: number, more: Partial<Facts> = {}): Facts => mail(t(n), [], { unre
 
 afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
 
-function scene(mails: readonly Facts[]) {
-  const w = pageStarted(mails, { quirks: { bySelf: 0 } });
+function scene(mails: readonly Facts[], seed = 1) {
+  const w = pageStarted(mails, { seed, quirks: { bySelf: 0 } });
   /** What the core said of the star of 2, each time it was another thing than before: with the ms since the scene began. */
   const core: string[] = [];
   /** What Gmail's own row said of it. */
@@ -109,6 +109,31 @@ describe("Gmail's blink of a star that was put on", () => {
     s.pass(3_000);
     expect(s.words(s.core)).toBe('on');
     s.w.dispose();
+  });
+
+  it('is no proof that the star came off, for a user who takes it off just then: it does come off, and a label put on a moment before stays', () => {
+    const took: string[] = [];
+    // (In these Gmail has its notice for the label up before the label is on its row: the star is up next, in a row that is behind.)
+    for (const seed of [4, 8]) {
+      for (let gap = 1_100; gap <= 1_900; gap += 50) {
+        const s = scene([mail(t(3), ['Work'], { unread: false }), m(2), m(1)], seed);
+        s.star(true);
+        s.pass(gap);
+        s.w.core.actOn([t(2)], { type: 'label', label: 'Work', on: true });
+        s.star(false);
+        s.w.sched.onMoment = () => {
+          const { starred, labels } = s.w.core.facts(t(2))!;
+          const now = `${seed}, ${gap}ms:${starred ? ' the star is back' : ''}${labels.includes('Work') ? '' : ' the label is gone'}`;
+          if (!now.endsWith(':') && took.at(-1) !== now) took.push(now);
+        };
+        s.w.sched.advance(8_000);
+        const { starred, labels } = s.w.gmail.box.get(t(2))!;
+        expect([seed, gap, s.w.runner.idle(), starred, labels]).toEqual([seed, gap, true, false, ['Work']]);
+        s.w.sched.onMoment = null;
+        s.w.dispose();
+      }
+    }
+    expect(took).toEqual([]);
   });
 
   it('is only looked for as long as Gmail does it: later a star that goes is gone at once', () => {
