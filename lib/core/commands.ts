@@ -115,6 +115,11 @@ export class Commands {
     return c;
   }
 
+  /** The next z is about this one: it is the newest change there is. */
+  isNext(c: Command): boolean {
+    return this.undoable.at(-1) === c.id;
+  }
+
   /** z does not come to this one any more. */
   forget(c: Command): void {
     this.undoable = this.undoable.filter((id) => id !== c.id);

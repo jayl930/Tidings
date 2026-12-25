@@ -173,6 +173,22 @@ describe('a change the user makes with Gmail itself', () => {
   });
 });
 
+describe('what the user did with Gmail itself before a key of ours, told only after it', () => {
+  it('does not stand in the way back: z for a bundle that was cleared has that bundle on screen again', () => {
+    const b = bench();
+    const x = mail('t5', ['B'], { unread: false });
+    b.say({ type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows: [...b.rows, x], complete: true, asked: true });
+    b.core.show(A);
+    const stamp = b.core.mail.tick();
+    const c = b.core.clear(ARCHIVE)!;
+    expect(b.core.view.key).toBe(labelView('B'));
+    // (They clicked the x of a label just before: Gmail's Undo is the first to tell.)
+    b.byHand(AWAY, [], { only: true, stamp });
+    expect(b.core.undo()!.undoes).toBe(c.id);
+    expect([b.core.view.key, b.core.rows(A).length]).toEqual([A, 4]);
+  });
+});
+
 describe('a change of ours to the same mail that still waits as the user takes back the one before it with Gmail itself', () => {
   const label = (name: string, on: boolean): Op => ({ type: 'label', label: name, on });
   /** The first is done, `second` waits only for Gmail to be free, and the user clicks Gmail's Undo for the first. */

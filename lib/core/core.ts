@@ -549,7 +549,8 @@ export class Core {
       const v = this.view;
       const c = make();
       if (!c) return c;
-      this.trail.does(c.id, whole);
+      // (What they did with Gmail itself before the last key here may be told only now: z is about that key first, and leads back from what it did.)
+      if (this.commands.isNext(c)) this.trail.does(c.id, whole);
       // (What the user did with Gmail itself was about that mail, and not about their ticks here.)
       if (c.hand === undefined) {
         v.picked = v.picked.filter((id) => !ids.includes(id));
