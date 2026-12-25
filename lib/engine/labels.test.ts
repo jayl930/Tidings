@@ -643,6 +643,18 @@ describe("Gmail's menu when it is slow, or its button when it takes no press", (
     }
   }, 60_000);
 
+  it('a menu that comes back for a moment while the button takes no press is not worked with: nothing in it does anything', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = scene([mail(t(4)), mail(t(3)), mail(t(2)), mail(t(1))], { seed, labels: ['A'], quirks: { numbButton: 1, menuBack: 1 } });
+      // (Said to be told, and Gmail was not: `scene` finds that out.)
+      for (const n of [4, 3, 2, 1]) expect([seed, n, s.make(label('A'), n)]).toEqual([seed, n, 'told']);
+      s.rest();
+      expect([seed, s.labels()]).toEqual([seed, '4: A, 3: A, 2: A, 1: A']);
+      s.clean();
+      s.dispose();
+    }
+  }, 30_000);
+
   it('a menu that Gmail let go of, or that comes back for a moment, is not taken for the one that was asked for', () => {
     const { ms } = longest({ stuckMenu: 1, menuBack: 1, oldMenu: 0.5 });
     expect(ms).toBeLessThan(1_500);

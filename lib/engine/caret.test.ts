@@ -70,13 +70,15 @@ describe('the caret, while Gmail is behind our list', () => {
   });
 
   it("a box of Gmail's that the engine lends the focus to for one step is not one the user types in", () => {
+    escape(el('search'));
+    // In the same moment Gmail gives the focus to what it opens. (It went "back" into the filter box of Gmail's label
+    // menu, and the user's next key with it.)
+    el('email').focus();
+    expect(focus()).toBe('email');
     el('other').focus();
     escape(el('search'));
     next();
     expect(focus()).toBe('other');
-    // (It went into the filter box of Gmail's label menu, and the next key with it.)
-    el('email').focus();
-    expect(focus()).toBe('email');
   });
 
   it('a message being written is a box too', () => {
