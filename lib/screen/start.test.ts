@@ -101,7 +101,7 @@ describe.each([
     w.sched.advance(10_000);
     expect(since(seen)).toEqual(['our list']);
     expect([rows(w), view(w)]).toEqual(['5 4 3 2* 1', 'reads none, guest none, cursor 2']);
-    expect([entries(w), w.gmail.address, w.app.runner.idle(), w.app.engine.broken]).toEqual(['inbox label:Work nolabel', 'inbox', true, false]);
+    expect([entries(w), w.gmail.address, w.app.runner.idle(), w.app.engine.broken]).toEqual(['home label:Work nolabel', 'inbox', true, false]);
     // Gmail marked it read, as any email it shows. It does not come up again.
     expect([w.app.core.facts(t(2))!.unread, w.app.core.facts(t(3))!.unread]).toEqual([false, true]);
     w.sched.advance(200_000);
@@ -256,6 +256,30 @@ describe.each([['alone on show', false], ['in the split layout', true]])('with o
     w.sched.advance(10_000);
     expect([since(seen), view(w), w.gmail.address]).toEqual([['our list'], 'reads none, guest none, cursor 3', 'inbox']);
     w.dispose();
+  });
+
+  it('a bundle cleared as such an email comes up: the email stays, and once it is left Gmail has made the change, and z has that bundle on screen again', () => {
+    for (const ms of [0, 60, 150, 400]) {
+      const { w, seen } = up();
+      w.app.core.show('label:Work', 'panel');
+      expect([key(w, 'e'), w.app.core.view.key]).toEqual([false, 'nolabel']);
+      w.sched.advance(ms);
+      w.gmail.visit(at(9));
+      w.sched.advance(60_000);
+      expect([since(seen).at(-1), w.app.core.view.guest, w.app.core.view.key], `${ms}ms`).toEqual(['email 9', t(9), 'nolabel']);
+      // (Every key but a few is Gmail's there: this one too.)
+      expect([key(w, 'z'), w.app.core.view.key], `${ms}ms`).toEqual([true, 'nolabel']);
+      key(w, 'Escape');
+      w.sched.advance(10_000);
+      // (The keys are with the panel still: no row is marked.)
+      expect([since(seen), rows(w)], `${ms}ms`).toEqual([['our list'], '5 3 1']);
+      expect([4, 2].map((n) => w.gmail.box.get(t(n))!.inbox), `${ms}ms`).toEqual([false, false]);
+      key(w, 'z');
+      expect([w.app.core.view.key, rows(w)], `${ms}ms`).toEqual(['label:Work', '4 2']);
+      w.sched.advance(20_000);
+      expect([4, 2].map((n) => w.gmail.box.get(t(n))!.inbox), `${ms}ms`).toEqual([true, true]);
+      w.dispose();
+    }
   });
 
   it('an id Gmail does not know: our list stays, and works on as before once the address is put right', () => {

@@ -21,6 +21,9 @@ const m = (n: number, more: Partial<Facts> = {}): Facts => mail(t(n), [], more);
 const box = (n: number): Facts[] => Array.from({ length: n }, (_, i) => m(n - i));
 const num = (id: string | null): string => (id ?? '').replace('thread-f:', '');
 
+/** A Home the inbox says all of: Gmail is never sent to a search for it. */
+const NO_SEARCH = [{ id: 'important', name: 'Important', query: 'is:important in:inbox' }];
+
 /** The app on a page whose inbox has been read, at rest, with nothing reaching Gmail's list by itself. */
 function up(mails: readonly Facts[], o: AppWorldOptions = {}): AppWorld {
   const w = appWorld(mails, { ...o, quirks: { bySelf: 0, ...o.quirks } });
@@ -708,23 +711,27 @@ describe('what is on show', () => {
     w.dispose();
   });
 
-  it('starts on the inbox in a tab opened with no address at all, as Gmail does, with nothing of Gmail\'s own on show on the way', () => {
-    const w = appWorld(box(3), { at: '', quirks: { bySelf: 0 } });
-    expect(stages(w, 10_000)).toEqual(['boot', 'list']);
-    expect(shown(w)).toBe('3 2 1');
-    // Gmail writes no address by itself, and nothing here writes one for it.
-    expect(w.gmail.address).toBe('');
-    key(w, 'Enter');
-    w.sched.advance(3000);
-    expect(stage(w)).toBe('read');
-    expect(w.gmail.opened).toBe(t(3));
-    // The browser's Back from the email comes back to the list.
-    expect(w.gmail.backLeadsToList()).toBe(true);
-    key(w, 'u');
-    w.sched.advance(3000);
-    expect(stage(w)).toBe('list');
-    expect(w.gmail.history.map((h) => h.hash)).toEqual(['', 'inbox']);
-    w.dispose();
+  it('is our list in a tab opened with no address at all, where Gmail shows its inbox, with nothing of Gmail\'s own on show on the way', () => {
+    for (const home of [NO_SEARCH, undefined]) {
+      const w = appWorld(box(3), { at: '', quirks: { bySelf: 0 }, ...(home && { settings: { home } }) });
+      expect(stages(w, 10_000)).toEqual(['boot', 'list']);
+      expect(shown(w)).toBe('3 2 1');
+      // Gmail writes no address by itself, and nothing here writes one for it. (What is on Home may take a search of
+      // Gmail's: it was sent there behind our list, in a step of ours, and its way back is written over that step. So its
+      // address is the inbox's from then on, and the browser's Back leads to the address the tab was opened on.)
+      expect([w.gmail.address, w.gmail.history.map((h) => h.hash)]).toEqual(home ? ['', ['']] : ['inbox', ['', 'inbox']]);
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect(stage(w)).toBe('read');
+      expect(w.gmail.opened).toBe(t(3));
+      // The browser's Back from the email comes back to the list.
+      expect(w.gmail.backLeadsToList()).toBe(true);
+      key(w, 'u');
+      w.sched.advance(3000);
+      expect(stage(w)).toBe('list');
+      expect(w.gmail.history.map((h) => h.hash)).toEqual(['', 'inbox']);
+      w.dispose();
+    }
   });
 
   it("follows Gmail when its layout is changed to the split one while the tab is open", () => {
@@ -925,6 +932,8 @@ describe('what is on show', () => {
 
   it('leaves nothing of ours on the page when it is stopped', () => {
     const w = up(box(3));
+    // (At rest: Gmail is back from its search for what is on Home.)
+    expect([...w.gmail.history].pop()).toEqual({ hash: 'inbox', ours: true });
     w.app.stop();
     expect(stage(w)).toBeNull();
     expect(doc(w).getElementById(HOST_ID)).toBeNull();
@@ -951,6 +960,25 @@ describe('what is on show', () => {
     expect(w.gmail.address).toBe('inbox');
     expect(stage(w)).toBeNull();
     w.gmail.dispose();
+  });
+
+  it('leaves nothing of ours there either when it is stopped while Gmail is at a search for Home behind our list, at whatever moment of it', () => {
+    const at = { search: 0, back: 0 };
+    for (let ms = 0; ms <= 6000; ms += 200) {
+      const w = appWorld(box(3), { quirks: { bySelf: 0 } });
+      w.sched.advance(ms);
+      if (w.gmail.address.startsWith('search/')) at.search++;
+      // (Its search box is seen to for a while longer.)
+      else if (doc(w).documentElement.outerHTML.includes('--tidings-search')) at.back++;
+      w.app.stop();
+      expect(/.{0,40}tidings.{0,40}/.exec(doc(w).documentElement.outerHTML)?.[0], `${ms}ms`).toBeUndefined();
+      // Gmail is not left there.
+      w.sched.advance(5000);
+      expect([w.gmail.address, w.gmail.onShow, w.gmail.search.input.value], `${ms}ms`).toEqual(['inbox', 'home', '']);
+      expect(/.{0,40}tidings.{0,40}/.exec(doc(w).documentElement.outerHTML)?.[0], `${ms}ms`).toBeUndefined();
+      w.gmail.dispose();
+    }
+    expect([at.search > 2, at.back > 2]).toEqual([true, true]);
   });
 });
 
@@ -1101,22 +1129,25 @@ describe('the panel of bundles', () => {
   });
 
   it('closes the email that is up when a bundle is clicked, as the keys would: the tab gets no step more for it', () => {
-    const w = up(MAILS);
-    const [at, steps] = [w.gmail.step, w.gmail.history.length];
-    key(w, 'Enter');
-    w.sched.advance(3000);
-    expect([stage(w), w.gmail.step, w.gmail.history.length]).toEqual(['read', at + 1, steps + 1]);
-    click(w, bundleRow(w, NEWS));
-    // Our list is back at once, with that bundle.
-    expect(stage(w)).toBe('list');
-    expect(panel(w)).toBe('Home: - Work:3 [News:2] None:1');
-    expect(shown(w)).toBe('5 2');
-    w.sched.advance(5000);
-    // Gmail was taken back to its list the way it is when an email is closed: the email's step is the list's now.
-    expect([w.gmail.opened, w.gmail.address, w.gmail.step, w.gmail.history.map((h) => h.hash)]).toEqual([null, 'inbox', at + 1, ['inbox', 'inbox']]);
-    expect(stage(w)).toBe('list');
-    expect(shown(w)).toBe('5 2');
-    w.dispose();
+    // (Where Gmail was at a search for Home before, the step of ours is there already, and the email goes over it.)
+    for (const home of [NO_SEARCH, undefined]) {
+      const w = up(MAILS, home && { settings: { home } });
+      expect([w.gmail.step, w.gmail.history.map((h) => h.hash)]).toEqual(home ? [0, ['inbox']] : [1, ['inbox', 'inbox']]);
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect([stage(w), w.gmail.step, w.gmail.history.length]).toEqual(['read', 1, 2]);
+      click(w, bundleRow(w, NEWS));
+      // Our list is back at once, with that bundle.
+      expect(stage(w)).toBe('list');
+      expect(panel(w)).toBe('Home: - Work:3 [News:2] None:1');
+      expect(shown(w)).toBe('5 2');
+      w.sched.advance(5000);
+      // Gmail was taken back to its list the way it is when an email is closed: the email's step is the list's now.
+      expect([w.gmail.opened, w.gmail.address, w.gmail.step, w.gmail.history.map((h) => h.hash)]).toEqual([null, 'inbox', 1, ['inbox', 'inbox']]);
+      expect(stage(w)).toBe('list');
+      expect(shown(w)).toBe('5 2');
+      w.dispose();
+    }
   });
 
   it('with an email up the left arrow closes it first, and only then goes to the panel', () => {
@@ -3851,7 +3882,7 @@ describe('the motion of our list', () => {
         const s = on(3);
         const rows = [60, 59, 58].map(s.row);
         key(s.w, k);
-        expect([panel(s.w), header(s.w), shown(s.w), panelHasKeys(s.w)], k).toEqual(['Inbox:5 - Work:✓ - [News:3] None:2', 'News, 3 new', '57 56 55', true]);
+        expect([panel(s.w), header(s.w), shown(s.w), panelHasKeys(s.w)], k).toEqual(['Home: - Work:✓ - [News:3] None:2', 'News, 3 new', '57 56 55', true]);
         expect(s.leaving(), k).toEqual(rows);
         expect(rows.map(s.of), k).toEqual([OUT(0), OUT(28), OUT(56)]);
         expect(rows.map((r) => r.closest('table')!.style.top), k).toEqual(['0px', '40px', '80px']);
@@ -3906,7 +3937,7 @@ describe('the motion of our list', () => {
         s.w.sched.advance(gap);
         const rows = [57, 56, 55].map(s.row);
         key(s.w, 'e');
-        expect([panel(s.w), shown(s.w)], `${gap}ms`).toEqual(['Inbox:2 - Work:✓ - [None:2]', '54 53']);
+        expect([panel(s.w), shown(s.w)], `${gap}ms`).toEqual(['Home: - Work:✓ - [None:2]', '54 53']);
         expect(s.leaving(), `${gap}ms`).toEqual(rows);
         expect(rows.map(s.of), `${gap}ms`).toEqual([OUT(0), OUT(28), OUT(56)]);
         expect([54, 53].map(s.does), `${gap}ms`).toEqual([IN(296), IN(318)]);
@@ -3922,7 +3953,7 @@ describe('the motion of our list', () => {
         key(s.w, 'e');
         s.w.sched.advance(gap);
         key(s.w, 'z');
-        expect([panel(s.w), shown(s.w), header(s.w)], `${gap}ms`).toEqual(['Inbox:8 - [Work:3] - News:3 None:2', '60 59 58', 'Work, 3 new']);
+        expect([panel(s.w), shown(s.w), header(s.w)], `${gap}ms`).toEqual(['Home: - [Work:3] - News:3 None:2', '60 59 58', 'Work, 3 new']);
         expect([s.leaving().length, [60, 59, 58].map(s.does)], `${gap}ms`).toEqual([0, [IN(0), IN(22), IN(44)]]);
         s.w.sched.advance(500);
         expect(s.left(), `${gap}ms`).toEqual([]);
@@ -3934,7 +3965,7 @@ describe('the motion of our list', () => {
       const s = on(1, 'list');
       const row = s.row(60);
       key(s.w, 'e');
-      expect([panel(s.w), shown(s.w), cursorAt(s.w)]).toEqual(['Inbox:5 - Work:✓ - [News:3] None:2', '59 58 57', '59']);
+      expect([panel(s.w), shown(s.w), cursorAt(s.w)]).toEqual(['Home: - Work:✓ - [News:3] None:2', '59 58 57', '59']);
       expect([s.leaving(), s.of(row)]).toEqual([[row], OUT(0)]);
       expect([59, 58, 57].map(s.does)).toEqual([IN(240), IN(262), IN(284)]);
       s.w.sched.advance(700);
@@ -3956,7 +3987,7 @@ describe('the motion of our list', () => {
       key(m.w, 'e');
       m.w.sched.advance(100);
       key(m.w, 'z');
-      expect([shown(m.w), m.leaving().length, panel(m.w)]).toEqual(['60', 0, 'Inbox:6 - [Work:1] - News:3 None:2']);
+      expect([shown(m.w), m.leaving().length, panel(m.w)]).toEqual(['60', 0, 'Home: - [Work:1] - News:3 None:2']);
       const [seen, aside] = m.does(60).map((what) => ({ from: parseFloat(what), rest: what.split(' > ')[1] }));
       expect([seen!.from > 0 && seen!.from < 1, aside!.from > 0 && aside!.from < 32]).toEqual([true, true]);
       expect([seen!.rest, aside!.rest]).toEqual(['1 in 240 after 0', '0px 0 in 240 after 0']);
@@ -4039,9 +4070,9 @@ describe('the motion of our list', () => {
       const s = on(3);
       calm(s.w);
       key(s.w, 'e');
-      expect([panel(s.w), shown(s.w), s.runs.length, s.left()]).toEqual(['Inbox:5 - Work:✓ - [News:3] None:2', '57 56 55', 0, []]);
+      expect([panel(s.w), shown(s.w), s.runs.length, s.left()]).toEqual(['Home: - Work:✓ - [News:3] None:2', '57 56 55', 0, []]);
       key(s.w, 'z');
-      expect([panel(s.w), shown(s.w), s.runs.length]).toEqual(['Inbox:8 - [Work:3] - News:3 None:2', '60 59 58', 0]);
+      expect([panel(s.w), shown(s.w), s.runs.length]).toEqual(['Home: - [Work:3] - News:3 None:2', '60 59 58', 0]);
       s.w.dispose();
     });
 
@@ -4187,6 +4218,8 @@ describe('a bundle cleared with one key', () => {
   const inPanel = (o: AppWorldOptions = {}, mails: readonly Facts[] = MAILS): AppWorld => {
     const w = up(mails, o);
     key(w, 'ArrowLeft');
+    // (From the whole inbox, which has no entry, the first step lands on Home.)
+    key(w, 'ArrowDown');
     key(w, 'ArrowDown');
     expect(panel(w)).toContain('[Work:3]');
     return w;
@@ -4199,7 +4232,7 @@ describe('a bundle cleared with one key', () => {
   ])('%s with the keys in the panel: every conversation of the bundle on screen in one change, once however long it is held, and Gmail never hears it', (k, type) => {
     const w = inPanel();
     expect(key(w, k, { held: 8 })).toBe(false);
-    expect([panel(w), header(w), shown(w), cursorAt(w), panelHasKeys(w), keysOn(w)]).toEqual(['Inbox:5 [News:2] Club:1 None:2', 'News, 2 new', '8 5', '', true, ['label:News']]);
+    expect([panel(w), header(w), shown(w), cursorAt(w), panelHasKeys(w), keysOn(w)]).toEqual(['Home: - [News:2] Club:1 None:2', 'News, 2 new', '8 5', '', true, ['label:News']]);
     w.sched.advance(5000);
     expect(did(w)).toBe(`${type} 9 7 6`);
     expect(k === 'e' ? archived(w) : gone(w)).toBe('6 7 9');
@@ -4214,7 +4247,7 @@ describe('a bundle cleared with one key', () => {
       key(w, 'e');
       seen.push(panel(w));
     }
-    expect(seen).toEqual(['Inbox:5 [News:2] Club:1 None:2', 'Inbox:3 [Club:1] None:2', 'Inbox:2 [None:2]', 'Inbox:', 'Inbox:']);
+    expect(seen).toEqual(['Home: - [News:2] Club:1 None:2', 'Home: - [Club:1] None:2', 'Home: - [None:2]', 'Home:', 'Home:']);
     w.sched.advance(8000);
     expect(did(w)).toBe('archive 9 7 6, archive 8 5, archive 4, archive 3 2');
     expect(archived(w)).toBe('2 3 4 5 6 7 8 9');
@@ -4226,7 +4259,7 @@ describe('a bundle cleared with one key', () => {
     key(w, 'ArrowLeft');
     for (const k of ['e', 'd']) expect(key(w, k), k).toBe(false);
     w.sched.advance(3000);
-    expect([did(w), panel(w)]).toEqual(['', '[Inbox:8] Work:3 News:2 Club:1 None:2']);
+    expect([did(w), panel(w)]).toEqual(['', 'Home: - Work:3 News:2 Club:1 None:2']);
     w.dispose();
   });
 
@@ -4236,10 +4269,10 @@ describe('a bundle cleared with one key', () => {
     for (const k of ['Delete', 'Backspace', 's', '!']) expect(key(w, k), k).toBe(false);
     for (const k of ['e', 'E', 'd', 'D', 'I', 'U']) expect(key(w, k, { shiftKey: true }), k).toBe(false);
     w.sched.advance(3000);
-    expect([did(w), panel(w)]).toEqual(['', 'Inbox:8 [Work:3] News:2 Club:1 None:2']);
+    expect([did(w), panel(w)]).toEqual(['', 'Home: - [Work:3] News:2 Club:1 None:2']);
     // Caps Lock alone is no Shift.
     expect(key(w, 'E')).toBe(false);
-    expect(panel(w)).toBe('Inbox:5 [News:2] Club:1 None:2');
+    expect(panel(w)).toBe('Home: - [News:2] Club:1 None:2');
     w.dispose();
   });
 
@@ -4282,9 +4315,9 @@ describe('a bundle cleared with one key', () => {
       key(w, 'e');
       sched.advance(ms);
       expect(key(w, 'z')).toBe(false);
-      expect([panel(w), header(w), shown(w), panelHasKeys(w), keysOn(w)], `${ms}ms`).toEqual(['Inbox:8 [Work:3] News:2 Club:1 None:2', 'Work, 3 new', '9 7 6', true, [WORK]]);
+      expect([panel(w), header(w), shown(w), panelHasKeys(w), keysOn(w)], `${ms}ms`).toEqual(['Home: - [Work:3] News:2 Club:1 None:2', 'Work, 3 new', '9 7 6', true, [WORK]]);
       sched.advance(8000);
-      expect([archived(w), panel(w)], `${ms}ms`).toEqual(['', 'Inbox:8 [Work:3] News:2 Club:1 None:2']);
+      expect([archived(w), panel(w)], `${ms}ms`).toEqual(['', 'Home: - [Work:3] News:2 Club:1 None:2']);
       key(w, 'ArrowRight');
       expect(cursorAt(w), `${ms}ms`).toBe('9');
       w.dispose();
@@ -4295,16 +4328,16 @@ describe('a bundle cleared with one key', () => {
     const w = inPanel();
     key(w, 'e');
     key(w, 'e');
-    expect(panel(w)).toBe('Inbox:3 [Club:1] None:2');
+    expect(panel(w)).toBe('Home: - [Club:1] None:2');
     key(w, 'z');
-    expect(panel(w)).toBe('Inbox:5 [News:2] Club:1 None:2');
+    expect(panel(w)).toBe('Home: - [News:2] Club:1 None:2');
     key(w, 'z');
-    expect(panel(w)).toBe('Inbox:8 [Work:3] News:2 Club:1 None:2');
+    expect(panel(w)).toBe('Home: - [Work:3] News:2 Club:1 None:2');
     key(w, 'e');
     key(w, 'ArrowDown');
-    expect(panel(w)).toBe('Inbox:5 News:2 [Club:1] None:2');
+    expect(panel(w)).toBe('Home: - News:2 [Club:1] None:2');
     key(w, 'z');
-    expect(panel(w)).toBe('Inbox:8 Work:3 News:2 [Club:1] None:2');
+    expect(panel(w)).toBe('Home: - Work:3 News:2 [Club:1] None:2');
     w.sched.advance(8000);
     expect(archived(w)).toBe('');
     w.dispose();
@@ -4316,18 +4349,18 @@ describe('a bundle cleared with one key', () => {
     key(w, 'j');
     key(w, 'e');
     key(w, 'e');
-    expect([panel(w), cursorAt(w)]).toEqual(['Inbox:6 Work:3 [Club:1] None:2', '4']);
+    expect([panel(w), cursorAt(w)]).toEqual(['Home: - Work:3 [Club:1] None:2', '4']);
     key(w, 'z');
-    expect([panel(w), shown(w), cursorAt(w), panelHasKeys(w)]).toEqual(['Inbox:7 Work:3 [News:1] Club:1 None:2', '8', '8', false]);
+    expect([panel(w), shown(w), cursorAt(w), panelHasKeys(w)]).toEqual(['Home: - Work:3 [News:1] Club:1 None:2', '8', '8', false]);
     key(w, 'z');
-    expect([panel(w), shown(w), cursorAt(w)]).toEqual(['Inbox:8 Work:3 [News:2] Club:1 None:2', '8 5', '5']);
+    expect([panel(w), shown(w), cursorAt(w)]).toEqual(['Home: - Work:3 [News:2] Club:1 None:2', '8 5', '5']);
     w.dispose();
   });
 
   it('with going on to the next bundle turned off the screen stays on the emptied one, whatever emptied it', () => {
     const w = inPanel({ prefs: { autoAdvance: false } });
     key(w, 'e');
-    expect([panel(w), header(w), shown(w), panelHasKeys(w)]).toEqual(['Inbox:5 News:2 Club:1 None:2', 'Work, All clear', '', true]);
+    expect([panel(w), header(w), shown(w), panelHasKeys(w)]).toEqual(['Home: - News:2 Club:1 None:2', 'Work, All clear', '', true]);
     // Nothing is in it for a second press.
     key(w, 'e');
     w.sched.advance(3000);
@@ -4335,13 +4368,13 @@ describe('a bundle cleared with one key', () => {
     // The last row of one, from the list.
     click(w, bundleRow(w, 'label:Club'));
     key(w, 'e');
-    expect([panel(w), shown(w)]).toEqual(['Inbox:4 News:2 None:2', '']);
+    expect([panel(w), shown(w)]).toEqual(['Home: - News:2 None:2', '']);
     // In another tab, or on the phone.
     click(w, bundleRow(w, 'label:News'));
     for (const n of [8, 5]) w.gmail.elsewhere(t(n), { type: 'archive' });
     w.gmail.catchUp();
     w.sched.advance(3000);
-    expect([panel(w), shown(w)]).toEqual(['Inbox:2 None:2', '']);
+    expect([panel(w), shown(w)]).toEqual(['Home: - None:2', '']);
     w.dispose();
   });
 
@@ -4452,11 +4485,11 @@ describe('a bundle cleared with one key', () => {
         const w = inPanel();
         if (zone === 'list') key(w, 'ArrowRight');
         click(w, button(w, name)!);
-        expect([panel(w), header(w), shown(w), panelHasKeys(w), cursorAt(w)], zone).toEqual(['Inbox:5 [News:2] Club:1 None:2', 'News, 2 new', '8 5', zone === 'panel', zone === 'panel' ? '' : '8']);
+        expect([panel(w), header(w), shown(w), panelHasKeys(w), cursorAt(w)], zone).toEqual(['Home: - [News:2] Club:1 None:2', 'News, 2 new', '8 5', zone === 'panel', zone === 'panel' ? '' : '8']);
         w.sched.advance(5000);
         expect(did(w), zone).toBe(`${type} 9 7 6`);
         key(w, 'z');
-        expect([panel(w), panelHasKeys(w)], zone).toEqual(['Inbox:8 [Work:3] News:2 Club:1 None:2', zone === 'panel']);
+        expect([panel(w), panelHasKeys(w)], zone).toEqual(['Home: - [Work:3] News:2 Club:1 None:2', zone === 'panel']);
         w.dispose();
       }
     });
