@@ -7,8 +7,16 @@
  * notice. What has to be true then is with the other rules of a run
  * (lib/sim/randomRun.ts): z is about the newest change, whoever made it, and
  * at rest our list is Gmail's mailbox.
+ *
+ * A menu of Gmail's that is up has the keys and the mouse to itself: the user
+ * is done with it before they do anything else (`inMenu`). It can come up long
+ * after it was asked for: b in our list waits for as long as Gmail is busy
+ * (lib/engine/act/gmails.ts). And it stands there until somebody closes it,
+ * with the engine looking after it all the while: nobody leaves one open and
+ * walks away (`noMenu`).
  */
-import { isList, mainView, readRows, systemNames } from '../engine/dom';
+import { isList, mainView, menusOf, readRows, systemNames } from '../engine/dom';
+import { PLACING } from '../engine/menu';
 import { menuItem, readersButton } from './hands';
 import type { TestPage } from './testPage';
 import type { PageWorld } from './world';
@@ -45,6 +53,43 @@ const did = (name: string, more = ''): string => {
   byOwnHand[name] = (byOwnHand[name] ?? 0) + 1;
   return `the user, with Gmail's own: ${name}${more}`;
 };
+
+/** The menu of Gmail's in front of the user. (Its label menu, .aX1, is only opened out of sight here, for work of ours, and one on its way to its place is not seen yet.) */
+function menuInFront({ doc }: TestPage): HTMLElement | null {
+  if (doc.documentElement.hasAttribute(PLACING)) return null;
+  return menusOf(doc).find((m) => !m.matches('.aX1')) ?? null;
+}
+
+/**
+ * The user has a menu of Gmail's in front of them: they close it, with Escape or with the mouse beside it, or pick
+ * something in it. Escape is the menu's alone: nothing of ours moves for it. Says what they did; nothing when none is up.
+ */
+export function inMenu(w: PageWorld, dice: Dice, { mouse, key }: Fingers): string | undefined {
+  const page = w.gmail as TestPage;
+  const menu = menuInFront(page);
+  if (!menu) return undefined;
+  const items = [...menu.querySelectorAll<HTMLElement>('.J-N')];
+  const roll = dice();
+  const item = roll < 0.4 && items.length ? one(items, dice) : null;
+  const words = item?.textContent!.trim();
+  if (item) mouse(page, item);
+  else if (roll < 0.7) mouse(page, page.doc.body);
+  else {
+    const was = JSON.stringify(w.core.view);
+    key(page, 'Escape');
+    if (JSON.stringify(w.core.view) !== was) throw new Error(`Escape was for Gmail's menu, and our screen went from ${was} to ${JSON.stringify(w.core.view)}`);
+  }
+  if (menuInFront(page)) throw new Error("Gmail's menu stays open, whatever the user does");
+  return item ? did('a menu that was still up', ` ${words}`) : did('a menu that was still up, closed');
+}
+
+/** The user waits for whatever menu they asked Gmail for with a key of ours, and closes it. */
+export function noMenu(w: PageWorld, fingers: Fingers): void {
+  for (let i = 0; i < 300 && (w.engine.gmails.busy || menuInFront(w.gmail as TestPage)); i++) {
+    if (menuInFront(w.gmail as TestPage)) fingers.key(w.gmail as TestPage, 'Escape');
+    w.sched.advance(100);
+  }
+}
 
 /** The user's own hand on Gmail, once. `up`: Gmail's reader is on screen for them, with the email our screen is on. Says what they did. */
 export function ownHand(w: PageWorld, up: boolean, dice: Dice, pass: (ms: number) => void, { mouse, key }: Fingers): string | undefined {

@@ -90,6 +90,11 @@ export interface Profile {
    * is for the time in between. Says what they did, for the trace; nothing when there was nothing to press.
    */
   hand?(stack: Stack, dice: () => number, pass: (ms: number) => void): string | undefined;
+  /**
+   * Something of Gmail's stands in front of the user and has the keys (a menu they asked for a while ago): they are
+   * done with it before they do anything else. Says what they did; nothing when there is none.
+   */
+  inFront?(stack: Stack, dice: () => number): string | undefined;
   /** The user clicks a bundle in the panel, where the stack has one on a page. Left out: the core is told directly. */
   pick?(stack: Stack, key: ViewKey): void;
   /**
@@ -240,6 +245,12 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const undoneByHand = new Set<string>();
   /** What the user changed with Gmail itself after one of our commands had: the command, and the conversation. Of one that goes in parts the rest may still be to come, and it is done once that is, however this one stands by then. */
   const overtaken = new Set<string>();
+  /**
+   * What still waited for Gmail as the user did something with Gmail itself to the same mail, by the number of their
+   * change and the conversation. Gmail does it after theirs, although its key was pressed before (see `now`): once it
+   * has, that is how the mail stands, and theirs is done all the same.
+   */
+  const waited = new Map<string, number[]>();
   /** Commands Gmail was told and never said a word about. */
   const mute = new Set<number>();
   /** Conversations opened behind our list that were unread as far as anyone could know. */
@@ -359,7 +370,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`)) continue;
+          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t))) continue;
           if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
           lied.add(`${id} ${t}`);
         }
@@ -484,6 +495,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const c = core.commands.get(ev.cmd);
     if (!c) throw new Error('the core knows nothing of what the user did with Gmail itself');
     if (!c.only) live.add(c.id);
+    for (const id of c.ids) waited.set(`${c.id} ${id}`, core.commands.open().filter((x) => x !== c && x.ids.includes(id) && aspect(x.op) === aspect(c.op) && !didTo(x.id, id)).map((x) => x.id));
     if (restores(c)) moot.add(c.id);
     // (Told only now, it is as old as their press: a key pressed after that is the newer change.)
     if (ev.takes === undefined) newest = ev.stamp !== undefined && since ? null : c.id;
@@ -773,6 +785,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   }
 
   function intent(): void {
+    const first = profile.inFront?.(w, handDice);
+    if (first !== undefined) {
+      handAt = sched.now;
+      since = false;
+      trace.push(`${sched.now} ${first}`);
+      check();
+    }
     if (homeDice() < 0.12) return atHome();
     if (allDice() < (allOf(core.view.key) === null ? 0.05 : 0.15)) return viewAll();
     if (profile.onScreen && screenDice() < 0.08) {
