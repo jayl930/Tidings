@@ -14,7 +14,7 @@ import { OnHome, type Card, type HomeCard } from './onHome';
 import { bundlesOf, homeEntry, keepOrder, nextOf, orderOf, type BundleInfo, type PanelSettings } from './panel';
 import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
-import { HOME, INBOX, labelOf, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
+import { HOME, INBOX, labelOf, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
 export class Core {
   readonly mail: Mail;
@@ -117,6 +117,11 @@ export class Core {
   /** The commands that could not be done since this was last asked, for the notice. */
   failures(): Command[] {
     return this.commands.failures.splice(0);
+  }
+
+  /** The changes of a label that were made since this was last asked, for the label log. */
+  labelled(): Labelled[] {
+    return this.commands.labelled.splice(0);
   }
 
   /** `fn` runs after every change. Returns the call that stops it. */

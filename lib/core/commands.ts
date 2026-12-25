@@ -16,8 +16,8 @@
  * not be done.
  */
 import type { Mail } from './mail';
-import { inverse, isNoop } from './ops';
-import type { Command, Evidence, Op, ThreadId } from './types';
+import { applyOp, inverse, isNoop } from './ops';
+import type { Command, Evidence, Labelled, Op, ThreadId } from './types';
 
 /** How many times Gmail is told before a command is given up. */
 export const MAX_TRIES = 2;
@@ -44,6 +44,8 @@ export class Commands {
   lastTold: number | null = null;
   /** Commands that could not be done, for the notice. Whoever shows them takes them out. */
   failures: Command[] = [];
+  /** Changes of a label that were made, for the label log. Whoever writes them down takes them out. */
+  labelled: Labelled[] = [];
   /**
    * Mail that was unread and was opened behind our list: it is to be unread
    * again. Where a change of the user's to that same thing still waits in
@@ -238,7 +240,28 @@ export class Commands {
    */
   skip(c: Command): void {
     c.state = this.vain(c) ? 'cancelled' : 'done';
+    // (It is that way because Gmail was told of this very change before, or it was so without us.)
+    if (c.heard) this.made(c, this.unmade(c));
     this.mail.drop(c.id, this.unmade(c));
+  }
+
+  /** Gmail is known to have made this change to these conversations. */
+  private made(c: Command, ids: readonly ThreadId[]): void {
+    for (const id of ids) this.relabelled(id, c.op, c.undoes !== undefined);
+  }
+
+  /**
+   * The user has put a label on this conversation, or taken one off, and
+   * Gmail is known to have made it: the mail is known that way by now. Also
+   * for whoever hears of a change the user made by Gmail's own means.
+   * `undo`: it takes an earlier one back. (Any other change is no news here,
+   * and neither is a category, which is no label.)
+   */
+  relabelled(id: ThreadId, op: Op, undo = false): void {
+    const now = op.type === 'label' ? this.mail.believed(id) : undefined;
+    if (!now || op.type !== 'label') return;
+    const was = applyOp(inverse(op), now);
+    if (applyOp(op, was) !== was) this.labelled.push({ id, label: op.label, on: op.on, before: [...was.labels], undo });
   }
 
   /** Gmail was told, exactly for the conversations it was started with. */
@@ -257,6 +280,7 @@ export class Commands {
 
   /** Gmail has made what it was told: the command is done, or back in the queue for what was left for later. That is no further try. */
   private through(c: Command): void {
+    this.made(c, due(c));
     c.proven.push(...due(c));
     if (!c.later.length) {
       c.state = 'done';
@@ -320,7 +344,10 @@ export class Commands {
       const c = this.all.get(e.cmd);
       if (!c || over(c) || c.proven.includes(e.id)) continue;
       if (!e.ok) wrong.add(c.id);
-      else c.proven.push(e.id);
+      else {
+        this.made(c, [e.id]);
+        c.proven.push(e.id);
+      }
     }
     for (const c of this.open()) {
       if (c.state !== 'sent' && c.state !== 'checking') continue;

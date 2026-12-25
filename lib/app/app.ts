@@ -27,9 +27,9 @@
 import { Core } from '../core/core';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
-import { HOME, INBOX } from '../core/types';
+import { HOME, INBOX, type ThreadId } from '../core/types';
 import { middleOf, panelOf, refreshSpot, stageOf } from '../engine/column';
-import { accountOf, accountSlot, inboxName } from '../engine/dom';
+import { accountOf, accountSlot, inboxName, senderIn, shortIn } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
@@ -39,6 +39,7 @@ import { OtherApp } from '../engine/otherApp';
 import { viewerUp } from '../engine/popups';
 import { onTheme } from '../engine/theme';
 import { Theirs } from '../engine/theirs';
+import { shortId } from '../engine/token';
 import { Around } from '../screen/around';
 import { Beside } from '../screen/beside';
 import { Fold } from '../screen/fold';
@@ -49,7 +50,9 @@ import { Notice } from '../screen/notice';
 import { Picker } from '../screen/picker';
 import { Stage } from '../screen/stage';
 import { HomeSearch, isBareInbox } from './homeSearch';
+import { InboxNote } from './inboxNote';
 import type { Change } from './item';
+import { LabelLog, type About, type Clock } from './labelLog';
 import { lastHome } from './lastHome';
 import { leave } from './leave';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
@@ -63,6 +66,8 @@ export interface Outside {
   visible(): boolean;
   /** Our options page opens, on this account. Null: Gmail's page did not say yet whose mail it is. */
   options(account: string | null): void;
+  /** The time of day, for what is written down with it. */
+  clock: Clock;
 }
 
 /** What the user set, as far as the screen goes by it. */
@@ -427,6 +432,21 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
   }
   const home = new HomeSearch(env, core, runner);
 
+  // ---- what is written down for the options page ----
+  const log = new LabelLog(kept, outside.clock, () => stored.prefs());
+  const note = new InboxNote(env, core, kept, () => outside.clock.now());
+  core.watch(() => {
+    for (const c of core.labelled()) log.add(c, about(c.id));
+  });
+  /** What the label log says of a conversation besides its labels. */
+  const about = (id: ThreadId): About => {
+    const row = engine.row(id);
+    const f = core.facts(id);
+    const short = (row && shortIn(row)) ?? shortId(id);
+    const slot = accountSlot(doc.location?.pathname ?? '').slice(1);
+    return { subject: f?.subject ?? '', from: (row && senderIn(row)) || (f?.senders.join(', ') ?? ''), link: short ? `https://mail.google.com/mail/u/${slot}/#all/${short}` : '' };
+  };
+
   // ---- whose mail this is: the bundle settings are kept per account ----
   let account: string | null = null;
   let waiting: (() => void) | null = null;
@@ -435,6 +455,8 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
     waiting?.();
     waiting = null;
     stored.use(name);
+    log.use(name);
+    note.use(name);
   };
   /** Gmail's page is asked whose it is, until it says. */
   const who = (): void => {
@@ -520,6 +542,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false)
     tick?.();
     waiting?.();
     home.stop();
+    note.stop();
     stored.stop();
     engine.stop();
     screen?.stop();

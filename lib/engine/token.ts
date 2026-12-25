@@ -19,6 +19,12 @@ import type { ThreadId } from '../core/types';
 
 const CONSONANTS = 'BCDFGHJKLMNPQRSTVWXZbcdfghjklmnpqrstvwxz';
 
+/** The short id, where the conversation's id is a number: 'thread-f:' and that number. None for one of another make: only its row says it. */
+export function shortId(id: ThreadId): string | null {
+  const m = /^thread-f:(\d+)$/.exec(id);
+  return m && BigInt(m[1]!).toString(16);
+}
+
 /** The long id for a conversation's id ('thread-f:1786…'). None for an id of another make. */
 export function longId(id: ThreadId): string | null {
   const m = /^thread-([a-z]:[\x21-\x7e]+)$/.exec(id);

@@ -32,9 +32,13 @@ export interface Prefs {
   hideEmptyPane: boolean;
   /** The options that turn keys off (the ids in lib/screen/keyTable.ts; one that is not known there turns nothing off). */
   keysOff: readonly string[];
+  /** Changes of a label are written down in the label log (labelLog.ts). */
+  logOn: boolean;
+  /** How many of them are kept, the newest. */
+  logMax: number;
 }
 
-export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse: true, autoAdvance: true, hideEmptyPane: true, keysOff: [] };
+export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse: true, autoAdvance: true, hideEmptyPane: true, keysOff: [], logOn: true, logMax: 3000 };
 
 /** The panel is never narrower or wider than this, whatever was kept. */
 export const MIN_WIDTH = 208;
@@ -80,6 +84,8 @@ export function asPrefs(v: unknown): Prefs {
     autoAdvance: flag(o.autoAdvance, d.autoAdvance),
     hideEmptyPane: flag(o.hideEmptyPane, d.hideEmptyPane),
     keysOff: strings(o.keysOff, d.keysOff),
+    logOn: flag(o.logOn, d.logOn),
+    logMax: typeof o.logMax === 'number' && Number.isInteger(o.logMax) && o.logMax > 0 ? o.logMax : d.logMax,
   };
 }
 
