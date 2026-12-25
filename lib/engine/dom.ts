@@ -219,7 +219,10 @@ export const isOn = (star: Element): boolean => !star.classList.contains('aXw') 
 /** Everything a row says in words: its text, and what its star is called (which follows the star itself late). */
 export const wordsOf = (tr: HTMLElement): string => `${tr.textContent ?? ''}\n${starOf(tr)?.getAttribute('aria-label') ?? ''}`;
 
-/** Which of a row's own buttons this stands in. None: beside them, or in one that nothing here is known for (Snooze). */
+/** The Snooze button of a row that this stands in: it opens a menu of Gmail's. */
+export const snoozeAt = (el: Element): HTMLElement | null => el.closest<HTMLElement>('ul.bqY > li.bqX.brv');
+
+/** Which of a row's own buttons this stands in. None: beside them, or in Snooze (`snoozeAt`), which is no change by itself. */
 export function buttonAt(el: Element): ButtonAct | null {
   const li = el.closest('ul.bqY > li.bqX');
   const acts = Object.keys(ROW_BUTTON) as ButtonAct[];

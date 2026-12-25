@@ -14,7 +14,8 @@
  *   act on is nobody's while that list is out of sight: which of its rows
  *   its cursor is on, the user cannot see.
  * - A letter right after a plain g is Gmail's "go to", and never one of ours
- *   (goTo.ts).
+ *   (goTo.ts). A letter right after a * says which rows are ticked
+ *   (select.ts).
  * - A key is known by the letter on it, whichever language is being typed.
  * - A key held down goes down again and again. What does its work once is
  *   not done again, and the key stays whose it was when it went down.
@@ -35,7 +36,8 @@ import { popupUp, typing, windowUp } from '../engine/popups';
 import { isOurs } from '../engine/press';
 import { GoTo } from './goTo';
 import { keyOf } from './key';
-import { entryOf, escapes, goesFrom, goesOn, stops, type Hands, type KeyEntry, type KeyMode } from './keyTable';
+import { entryOf, escapes, goesFrom, goesOn, stops, ticksRows, type Hands, type KeyEntry, type KeyMode } from './keyTable';
+import { Select } from './select';
 
 export type { Hands, KeyMode } from './keyTable';
 
@@ -74,6 +76,7 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
   /** Whether each entry had something to do when its key last went down. */
   const did = new Map<KeyEntry, boolean>();
   const goTo = new GoTo();
+  const select = new Select();
   /** The key that came right after a g, while it is held down, and whether it was kept from Gmail. */
   let second: { code: string; ours: boolean } | null = null;
 
@@ -99,6 +102,7 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
     if (e.repeat && second?.code === e.code) return second.ours ? take(e, false) : undefined;
     second = null;
     const after = goTo.next(key, e.shiftKey, plain, e.timeStamp);
+    const rows = select.next(key, e.shiftKey, plain, e.timeStamp);
     if (m === 'off' || !plain) return;
     // (Whatever of Gmail's is open closes by it, and nothing else does: the email stays, and the keys where they are.)
     if (key === 'Escape' && escapes(m) && popupUp(doc)) return;
@@ -112,7 +116,8 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
         second = { code: e.code, ours };
         if (after === 'inbox') hands.inbox();
         if (after === 'place' && key === 'a') hands.allMail();
-      } else ours = act(m, key, e.shiftKey, e.repeat);
+      } else if (rows && ticksRows(m)) hands.tick(rows);
+      else ours = act(m, key, e.shiftKey, e.repeat);
     } finally {
       // (Also when something of ours failed over it: on its own Gmail would do with it whatever it does to the row we do not show.)
       if (ours) {

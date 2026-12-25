@@ -108,6 +108,21 @@ describe('a question of Gmail\'s', () => {
   });
 });
 
+describe("a menu of Gmail's that is open, with the focus elsewhere", () => {
+  it.each(PLACES)('from %s: Escape is for it alone', (_from, o, go) => {
+    const w = up(o);
+    go(w);
+    w.sched.advance(3000);
+    const was = stands(w);
+    doc(w).body.insertAdjacentHTML('beforeend', '<div class="J-M" role="menu" id="menu">x</div>');
+    doc(w).getElementById('menu')!.getBoundingClientRect = () => ({ left: 0, right: 100, top: 0, bottom: 100, width: 100, height: 100 }) as DOMRect;
+    expect([key(w, 'Escape'), stands(w)]).toEqual([true, was]);
+    doc(w).getElementById('menu')!.remove();
+    expect(key(w, 'Escape')).toBe(false);
+    w.dispose();
+  });
+});
+
 describe('what is no window over the page', () => {
   /** Something of Gmail's that can be seen, with a place on the page. */
   function put(w: AppWorld, html: string, box: Partial<DOMRect>): HTMLElement {

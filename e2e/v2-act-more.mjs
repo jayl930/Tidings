@@ -9,7 +9,7 @@
 // - s on the email being read, and j right behind it: Gmail has the star before the next email comes up, whether or
 //   not its own keys are on, and the inbox is not read for it (how long it took from the s is printed);
 // - the row under the mouse shows its buttons, also the one that comes up under it: a second click in the same place
-//   archives the next conversation. None of them, nor the star, opens an email, and Snooze is not shown.
+//   archives the next conversation. None of them, nor the star, opens an email. Snooze is among them, as in Gmail.
 import { ALL, archivedAre, b, but, calm, emailIs, heard, noEmail, open, page, press, says, ticks } from './lib/acting.mjs';
 import { filmed } from './lib/failing.mjs';
 import { record } from './lib/frames.mjs';
@@ -223,7 +223,7 @@ await open({}, BUTTONS);
 await begun(page);
 await hover(5, 'brq');
 let seen = await showing();
-check('the row under the mouse shows its buttons in the place of its date, no other does, and Snooze is not among them', [seen.buttons, seen.dates, seen.snooze], [[idOf(5)], but(5), []]);
+check('the row under the mouse shows its buttons in the place of its date, no other does, and Snooze is among them', [seen.buttons, seen.dates, seen.snooze], [[idOf(5)], but(5), [idOf(5)]]);
 // The same spot of the window, clicked twice with the mouse at rest: the next row stands there by then.
 const at = await button(5, 'brq').boundingBox();
 let from = await change(async () => {

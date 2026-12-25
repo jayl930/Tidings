@@ -45,6 +45,7 @@ import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchR
 import { CardLayer } from '../engine/cards';
 import { CursorGlide } from '../engine/cursorGlide';
 import type { Env } from '../engine/env';
+import { snoozeAt } from '../engine/dom';
 import { FOLD } from '../engine/glide';
 import { ListScroll } from '../engine/listScroll';
 import { hideChip, keepChips } from '../engine/look';
@@ -96,6 +97,8 @@ export class List {
   private turns: Turns;
   /** Everything that moved in our list has come to rest. */
   onRest: (() => void) | null = null;
+  /** The Snooze button of a row was clicked: `at`. */
+  onSnooze: ((id: ThreadId, at: HTMLElement) => void) | null = null;
   /** The keys are taking the cursor to another row right now (see `step`), and it is shown gliding there. */
   private stepping: { glides: boolean } | null = null;
   private scroll: ListScroll | null = null;
@@ -141,7 +144,11 @@ export class List {
       const part = partOf(at);
       if (part === 'tick') this.core.pick(id);
       else if (part === 'star') this.change(id, { type: 'star', on: !this.core.facts(id)?.starred });
-      else if (part === 'action') this.change(id, changeAt(at));
+      else if (part === 'action') {
+        const snooze = snoozeAt(at);
+        if (snooze) this.onSnooze?.(id, snooze);
+        else this.change(id, changeAt(at));
+      }
       else this.core.open(id);
     };
     const onOver = (e: Event) => this.point(rowAt(e));

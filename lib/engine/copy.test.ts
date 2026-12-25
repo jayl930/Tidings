@@ -182,7 +182,7 @@ describe("a copy of one of Gmail's rows", () => {
     expect(copy.classList.contains('aqw')).toBe(false);
   });
 
-  it('tells what the button a click landed on does, and that there is none for Snooze, between the buttons, or anywhere else on the row', () => {
+  it('tells what the button a click landed on does, and that it is no change for Snooze, between the buttons, or anywhere else on the row', () => {
     const copy = copyRow(page(list(withButtons(READ))).querySelector<HTMLElement>('tr.zA')!);
     const at = (sel: string) => changeAt(copy.querySelector(sel)!);
     expect([at('li.brq'), at('li.bru'), at('li.brr')]).toEqual([{ type: 'archive' }, { type: 'trash' }, { type: 'read', on: true }]);

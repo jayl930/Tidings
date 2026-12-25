@@ -25,13 +25,16 @@ export interface MoreSource {
 /**
  * What the sheet says: the keys that are ours, in the words of the sheet of
  * the structure in use (lib/keys/catalog.ts). A key goes in when it works
- * here (more.test.ts holds this list against the table of keys).
+ * here (more.test.ts holds this list against the table of keys; Shift+\ is
+ * the switch's own: lib/app/onOff.ts).
  */
 export const SHEET: readonly (SheetRow & { off?: KeyOption })[] = [
   { keys: ['←'], what: 'Bundles panel' },
   { keys: ['↑', '↓'], what: 'Next, previous' },
+  { keys: ['Space', '⇧Space'], what: 'Scroll the open email' },
   { keys: ['→'], what: 'Open' },
   { off: 'collapse', keys: ['\\'], what: 'Collapse panel' },
+  { keys: ['⇧\\'], what: 'Bundles on/off' },
   { off: 'archiveBundle', keys: ['e'], what: 'Archive bundle' },
   { off: 'trashBundle', keys: ['d'], what: 'Trash bundle' },
   { off: 'viewAll', keys: ['v'], what: 'View all' },
