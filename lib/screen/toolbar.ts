@@ -26,7 +26,10 @@
  * what is in More for ticked rows are Gmail's own doing
  * (lib/engine/act/gmails.ts), by Gmail's own keys for them too. Snooze is
  * there for one row as well: by b on the row under the cursor with nothing
- * ticked, and by the button of a row.
+ * ticked, and by the button of a row. So is the menu Gmail has for a right
+ * click on a row (`rowMenu`): that ticks the row, as in Gmail, and is about
+ * all the ticked ones where the row was one of them. Closed with nothing
+ * picked, the tick stays, as there.
  *
  * The keys: a press with the mouse leaves the focus where it is. Tab comes
  * to the buttons as it does to Gmail's own. Enter and the space bar press
@@ -244,6 +247,16 @@ export class Toolbar {
     this.asked = at ?? null;
     this.does.own().run('snooze', [id], at ?? row);
     return true;
+  }
+
+  /** A row was right-clicked: Gmail's own menu for it comes up at the pointer. */
+  rowMenu(id: ThreadId, at: { x: number; y: number }): void {
+    this.asked = this.shut = null;
+    this.close();
+    if (this.does.unseen()) return;
+    if (!this.ticked().includes(id)) this.core.pickOnly([id]);
+    const ids = this.ticked();
+    if (ids.includes(id)) this.does.own().rowMenu(id, ids, at);
   }
 
   private change(ids: readonly ThreadId[], op: Op): void {

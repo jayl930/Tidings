@@ -180,6 +180,7 @@ import { MoveMenu } from './moveMenu';
 import { addTabs, categoryAt, cutBy, gather, spread, type Parts } from './parts';
 import { OwnLists } from './ownLists';
 import { ReplyBoxes } from './replyBox';
+import { RowMenu } from './rowMenu';
 import { finds, plainWords, searchPage, searchWords } from './search';
 import { SearchBox } from './searchBox';
 import { Settings } from './settings';
@@ -531,6 +532,8 @@ export class FakePage implements Truth {
   private moveMenu: MoveMenu;
   /** What Gmail's own buttons and keys do that no command of ours stands for. */
   readonly gmails: GmailsOwn;
+  /** Its menu for a right click on a row. */
+  readonly rowMenu: RowMenu;
   /** What is pressed right now is pressed by the user's own hand (`byUser`). */
   private users = false;
   /** The scene has our screen open Gmail's menu Move to for the user. Else nothing of ours presses that button. */
@@ -615,6 +618,20 @@ export class FakePage implements Truth {
       leaves: (words, ids) => this.lone(words, ids),
       says: (words) => this.note(words, null),
       moveTo: () => this.moveTo(),
+    });
+    this.rowMenu = new RowMenu({
+      doc,
+      after: menus.after,
+      between: menus.between,
+      ticked: () => this.tickedRows().map((id) => ({ id, unread: this.box.get(id)!.unread })),
+      labels: menus.labels,
+      has: (id, label) => menus.has(id, label, false),
+      does: (op) => this.byUser(() => void this.does(op, this.tickedRows(), true)),
+      mutes: () => this.lone('Conversation muted.', this.tickedRows()),
+      move: menus.move,
+      tasks: () => this.note('Added to Tasks.', null),
+      restyled: menus.restyled,
+      snooze: () => this.gmails.snooze.press(),
     });
     // The x of a label at the subject takes it off.
     doc.addEventListener('click', (e) => {
@@ -1165,6 +1182,7 @@ export class FakePage implements Truth {
     this.moveMenu.leave();
     this.home?.bar.leave();
     this.gmails.leave();
+    this.rowMenu.leave();
     this.meet?.remove();
     // What was on show goes: the first page is kept, hidden; the rest is thrown away.
     for (const old of [...this.views.children] as HTMLElement[]) {
@@ -1640,6 +1658,21 @@ export class FakePage implements Truth {
       this.bars(v, true);
       this.touch(v.el);
       this.point(v, id);
+    });
+    // The right button of the mouse on a row ticks it, and brings the menu for the ticked ones.
+    el.addEventListener('contextmenu', (e) => {
+      const tr = (e.target as Element | null)?.closest?.('tr.zA');
+      const id = tr ? [...v.trs].find(([, row]) => row === tr)?.[0] : undefined;
+      if (id === undefined) return;
+      e.preventDefault();
+      if (this.list() !== v) return void this.outOfSight.push(`a right click on the row of ${id}`);
+      if (!v.ticked.has(id)) {
+        v.ticked.add(id);
+        this.mark(v, id);
+        this.bars(v, true);
+        this.touch(v.el);
+      }
+      this.rowMenu.press((e as MouseEvent).clientX, (e as MouseEvent).clientY);
     });
     // A click on a row's star.
     el.addEventListener('click', (e) => {

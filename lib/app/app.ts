@@ -224,6 +224,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     own: () => engine.gmails,
   });
   list.onSnooze = (id, at) => void bar.snooze(id, at);
+  list.onMenu = (id, at) => bar.rowMenu(id, at);
   const around = new Around(core, {
     known: () => setup.settingsKnown(),
     goHome: () => engine.goHome(),

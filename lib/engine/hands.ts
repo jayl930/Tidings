@@ -75,13 +75,17 @@ const ITEM = '[role="menuitem"], [role="menuitemcheckbox"]';
  * its "Pick date & time" (icon .bsJ) opens a dialog first; Move to's items
  * are div.J-N[act="76"] with the label's path as title, and 9 Spam, 10
  * Trash; Mute has the icon .vObQUe under More, .aDE.s1 in the right-click
- * menu. 'labels': it is seen at the subject what it did. Null: nothing
+ * menu, where Archive has .aDD and Delete .aDF. (Mark as read or unread there
+ * has no mark that says which of the two it is: the row itself shows it a
+ * moment later.) 'labels': it is seen at the subject what it did. Null: nothing
  * known here.
  */
 function meaning(item: Element, menu: Element): Op | 'away' | 'labels' | null {
   if (item.getAttribute('aria-disabled') === 'true') return null;
   if (menu.matches('.brx')) return 'away';
   if (item.querySelector('.vObQUe, .aDE.s1')) return 'away';
+  if (item.querySelector('.aDD')) return ARCHIVE;
+  if (item.querySelector('.aDF')) return TRASH;
   if (item.matches('.J-N[act]')) {
     const act = item.getAttribute('act');
     // (To one of the inbox's tabs it stays in the inbox.)
@@ -204,6 +208,8 @@ export class ByHand {
     const ids = this.menuFor ?? this.mail();
     if (!does || !ids.length) return;
     if (does === 'labels') return this.begin({ op: AWAY, ids, only: true }, this.labels());
+    // (Archive and Delete in the menu of a row do it at once, as the buttons of the toolbar do.)
+    if ((does === ARCHIVE || does === TRASH) && !item.hasAttribute('act')) return this.made(does, ids);
     // (Snooze's own dialog comes first: what is picked there is heard by its Undo alone, with the mail that is known now.)
     this.begin(does === 'away' ? { op: AWAY, ids, only: true } : { op: does, ids });
   }

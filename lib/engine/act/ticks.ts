@@ -60,6 +60,12 @@ export class Ticks {
     return rowEls(view).every((el) => isTicked(el) === mine.has(el));
   }
 
+  /** These conversations are the ticked ones of the list on show, and no other is. */
+  only(view: HTMLElement, ids: readonly ThreadId[]): boolean {
+    const ticked = readRows(view, systemNames(this.env.doc)).filter((r) => isTicked(r.el));
+    return ticked.length === ids.length && ticked.every((r) => ids.includes(r.id));
+  }
+
   /**
    * Exactly these rows of the list on show are to be ticked: the others are
    * unticked, and each of these is ticked. The answer: the rows as Gmail
