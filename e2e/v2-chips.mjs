@@ -6,7 +6,7 @@
 // - every row stays as high as it was and stands where it stood, with wide rows and with the narrow ones beside an
 //   email.
 // It says how long both take, from the key. (What the picker and Gmail's menu do meanwhile is v2-label.mjs's.)
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 await b.ctx.addInitScript(() => window.addEventListener('keydown', (e) => window.__enter?.(e), true));
@@ -26,8 +26,8 @@ async function open(setup) {
   await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, tints: TINTS, labels: ['Projects/Atlas'], ...setup }));
   await page.goto(GMAIL + '#inbox');
-  await stageIs(page, 'list');
-  await settled();
+  await toInbox(page);
+  await begun(page);
 }
 const press = async (...keys) => {
   for (const k of keys) await page.keyboard.press(k);

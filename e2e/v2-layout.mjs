@@ -15,7 +15,7 @@
 //   shares follow Gmail's divider;
 // - a tab opened with no address at all starts on our list like any other.
 // What is in the panel and the header, and what the keys and clicks do there: e2e/v2-panel.mjs.
-import { boxes, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, boxes, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -232,13 +232,15 @@ await b.keep('prefs', { hideEmptyPane: true });
 await stageIs(page, 'list');
 
 // ---- a tab opened with no address at all ----
-// (It starts on Home, which has the newest conversation, the one with a star.)
+// (It starts on Home, which has the newest conversation, the one with a star. Gmail is asked for Home's mail once, and
+// goes back to its inbox from there: from then on the address says so.)
 await open('1', { mails: MAILS.map((f, i) => ({ ...f, starred: !i })) }, '');
 await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length === 1);
 await stageIs(page, 'list');
+await begun(page);
 x = await boxes(page);
 const s = await sight(page);
-check('no address: the tab starts on our list, with nothing of Gmail\'s own on show on the way', [(await stages(page)).filter((v) => v !== null), s.rows.length, s.address, x.host, x.panel], [['boot', 'list'], 1, '', listAt(PANEL), panelAt(PANEL)]);
+check('no address: the tab starts on our list, with nothing of Gmail\'s own on show on the way', [(await stages(page)).filter((v) => v !== null), s.rows.length, s.address, x.host, x.panel], [['boot', 'list'], 1, 'inbox', listAt(PANEL), panelAt(PANEL)]);
 await press('Enter');
 await emailIs(idOf(N));
 await stageIs(page, 'read');
