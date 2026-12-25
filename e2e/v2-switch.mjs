@@ -8,7 +8,7 @@
 // - switched on for the browser, a new tab runs the new structure, and a tab switched off stays as it was;
 // - a tab switched to neither runs nothing of ours at all: Gmail as it is, to measure against.
 import fs from 'node:fs';
-import { header, check, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, toInbox, until, V2_KEY } from './lib/v2.mjs';
+import { header, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, toInbox, until, V2_KEY } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const inUse = fs.readFileSync(process.argv[3], 'utf8');
@@ -26,6 +26,11 @@ const marks = (p) =>
   }));
 const panelUp = (p) => until(p, () => !!document.querySelector('gmail-bundles-panel'));
 const OLD = { panel: true, firstLoad: true, stage: null, list: false };
+/** The tab is loaded anew, on Gmail's inbox. (Loaded again where it is, it would start on a search: the structure in use has its Home there.) */
+const anew = async (p) => {
+  await p.goto(ELSEWHERE);
+  await p.goto(GMAIL + '#inbox');
+};
 
 // ---- nothing switched ----
 b.serve(inUse);
@@ -69,7 +74,7 @@ check('another tab is not switched by it', await marks(other), OLD);
 // ---- switched on for the browser ----
 await other.evaluate((key) => localStorage.setItem(key, '1'), V2_KEY);
 b.serve(fresh);
-await other.reload();
+await anew(other);
 await stageIs(other, 'list');
 check('switched on for the browser, a tab runs the new structure', await marks(other), { panel: false, firstLoad: false, stage: 'list', list: true });
 // A tab switched off stays with the structure in use.
@@ -83,7 +88,7 @@ await other.evaluate((key) => localStorage.removeItem(key), V2_KEY);
 // ---- neither, for one tab ----
 await switchTab(page, 'none');
 b.serve(fresh);
-await page.reload();
+await anew(page);
 await until(page, () => document.querySelectorAll('div[role="main"] tr.zA').length === 5);
 check('a tab switched to neither runs nothing of ours', await marks(page), { panel: false, firstLoad: false, stage: null, list: false });
 check('nothing was ever said about what is on show there', await stages(page), [null]);

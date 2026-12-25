@@ -15,7 +15,7 @@
 // - what is typed in Gmail's search box meanwhile goes there, letter for letter;
 // - an inbox with nothing in it is Gmail's own list, with nothing of ours in front of it: what Gmail opens for us
 //   does not show there either.
-import { boxes, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, until } from './lib/v2.mjs';
+import { begun, boxes, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
 import { linesIn, record } from './lib/frames.mjs';
 
 const ext = process.argv[2];
@@ -26,16 +26,16 @@ const MAILS = [8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(n, n % 2 ? { unread: fals
 const ALL = MAILS.map((m) => m.id);
 const but = (...ns) => ALL.filter((id) => !ns.map(idOf).includes(id));
 
-/** A tab on Gmail's page, switched to the new structure, our list up and the inbox read once: before that nothing is told Gmail. */
+/** A tab on Gmail's page, switched to the new structure, the whole inbox in our list, and what the tab asks of Gmail at its start over: until then nothing is told Gmail. How long the tab's history was before that. */
 async function open(setup = {}, css) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, css));
   await page.goto(GMAIL + '#inbox');
-  await stageIs(page, 'list');
-  await until(page, () => window.gmail.presses > 0 && !window.gmail.refreshing);
-  await page.waitForTimeout(300);
+  const first = await steps();
+  await toInbox(page);
+  await begun(page);
   await page.evaluate(() => {
     // Every address Gmail was at from here on, and how our list stood in each frame.
     window.__went = [];
@@ -61,6 +61,7 @@ async function open(setup = {}, css) {
     };
     requestAnimationFrame(look);
   });
+  return first;
 }
 const press = (key) => page.keyboard.press(key);
 /** Where Gmail was sent since the last call. */
@@ -99,14 +100,13 @@ const red = (png) => marked(png).red;
 const NO_NOTICE = 'div.b8 { opacity: 0 !important; }';
 
 // ---- z long after ----
-await open({}, NO_NOTICE);
+const first = await open({}, NO_NOTICE);
 await press('j');
 await press('e');
 await archivedAre(7);
 await notice(true);
 await notice(false);
 // (By itself, some ten seconds later.)
-const long = await steps();
 await forget(page);
 const at = await boxes(page);
 const film = await record(page);
@@ -150,7 +150,7 @@ await home();
 s = await sight(page);
 check('z long after: the mail stays, in our list and in the inbox of Gmail', [s.rows, s.cursor, s.stage, await did()], [ALL, [idOf(7)], 'list', ['archive 7', 'inbox 7']]);
 check('nothing else came on show meanwhile', await stages(page), ['list']);
-check("the address is the inbox's, and the tab's history one step longer, as after an email was opened", [s.address, s.steps], ['inbox', long + 1]);
+check("the address is the inbox's, and the tab's history one step longer than when the tab was opened, as after an email was opened", [s.address, s.steps], ['inbox', first + 1]);
 await went();
 await page.evaluate(() => history.back());
 await page.waitForTimeout(1000);
@@ -217,18 +217,11 @@ for (const [what, keys, n] of [['another email', ['j', 'Enter'], 7], ['the very 
 }
 
 // ---- typing in Gmail's search box meanwhile ----
-// (The stand-in has no search box. It stands where Gmail's does, outside its views.)
-await page.evaluate(() => {
-  const box = document.createElement('input');
-  box.id = 'fake-search';
-  box.style.cssText = 'position: absolute; left: 300px; top: 12px; width: 400px; height: 40px;';
-  document.querySelector('header').append(box);
-});
 await press('e');
 await archivedAre(8);
 await dismiss();
 await press('z');
-await page.click('#fake-search');
+await page.click('input[name="q"]');
 const typed = 'jokes and zebras, every one';
 for (const letter of typed) {
   await page.keyboard.type(letter);
@@ -237,7 +230,7 @@ for (const letter of typed) {
 await archivedAre();
 await home();
 s = await sight(page);
-check("what is typed in Gmail's search box while Gmail is behind our list is there, and the caret still is", await page.evaluate(() => [document.querySelector('#fake-search').value, document.activeElement?.id]), [typed, 'fake-search']);
+check("what is typed in Gmail's search box while Gmail is behind our list is there, and the caret still is", await page.evaluate(() => [document.querySelector('input[name="q"]').value, document.activeElement?.getAttribute('name')]), [typed, 'q']);
 check('and none of it was a key for our list', [s.rows, s.cursor, s.stage], [ALL, [idOf(8)], 'list']);
 
 // ---- an inbox that is empty in the middle of it ----

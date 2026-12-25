@@ -353,6 +353,30 @@ export async function toInbox(page) {
   await until(page, () => document.querySelector('#tidings-list > .tidings-head')?.shadowRoot?.querySelector('h1')?.textContent === 'Inbox');
 }
 
+/** What a tab asks of Gmail at its start is over: the inbox was read, the search for Home was made, and Gmail is back on its inbox. For whatever goes by where Gmail is, or by the length of the tab's history. */
+export async function begun(page) {
+  const done = () => window.gmail?.presses > 0 && !window.gmail.refreshing && window.gmail.searched && window.gmail.onShow === 'home' && location.hash === '#inbox';
+  await until(page, done, null, 30_000);
+  await page.waitForTimeout(300);
+  await until(page, done);
+}
+
+/** The same for the structure in use, to hold ours against it: the bundle of the label `name` is on screen there, with its header and the buttons in it, and at rest. (It starts on Home as well, which is a search of Gmail's there.) */
+export async function inUse(page, name) {
+  await until(page, () => document.body.classList.contains('gb-in-bundle') && !!document.querySelector('gmail-bundles-header')?.offsetWidth, null, 30_000);
+  await page.locator(`gmail-bundles-panel .bun[data-key="label:${name}"]`).click();
+  await until(
+    page,
+    (want) => {
+      const root = document.querySelector('gmail-bundles-header')?.shadowRoot;
+      return root?.querySelector('h1')?.textContent === want && root.querySelectorAll('.bh-acts > button').length === 2;
+    },
+    name,
+    30_000,
+  );
+  await page.waitForTimeout(1500);
+}
+
 /** A click on the bundle `key` in the panel, with the mouse, in the middle of its row. */
 export async function clickBundle(page, key) {
   const at = await page.evaluate((k) => {
@@ -378,10 +402,12 @@ export const stageIs = async (page, stage, ms) => {
 };
 
 const checks = [];
-/** One thing that has to hold. A line starting with FAIL fails the script (e2e/run-all.mjs). */
+const began = Date.now();
+/** One thing that has to hold. A line starting with FAIL fails the script (e2e/run-all.mjs). With CLOCK=1 each says when it was looked at: for whoever has to make a script shorter. */
 export function check(what, got, want) {
   const ok = JSON.stringify(got) === JSON.stringify(want);
   checks.push(ok);
+  if (process.env.CLOCK) console.log(`${((Date.now() - began) / 1000).toFixed(1)} s: ${what}`);
   if (!ok) console.log(`FAIL ${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
 }
 /** The time on the page's own clock. */

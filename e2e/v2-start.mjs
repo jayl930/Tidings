@@ -7,7 +7,7 @@
 // - closed with Esc, our list is there with the cursor on the email's row, and until then the email: no frame is empty;
 // - the browser's Forward after its Back, with the tab's own history: the email is the one being read, and j goes on;
 // - mail that is not in the inbox: Gmail's own view of it stays, with our panel beside it, until Esc.
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 import { record } from './lib/frames.mjs';
 
 const b = await launch(process.argv[2]);
@@ -59,8 +59,8 @@ for (const split of [false, true]) {
   await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split }, COLORS));
   await page.goto(GMAIL + '#inbox');
-  await stageIs(page, split ? 'list-split' : 'list').catch(() => stageIs(page, 'list'));
-  await settled();
+  await toInbox(page);
+  await begun(page);
   film = await record(page);
 
   // The third email is read, and the tab is loaded again.
