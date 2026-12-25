@@ -163,6 +163,9 @@
  *   the search is left, with its Undo (`noteGoes`); its boxes do not take a
  *   click (`deafFound`); some of the mail of the inbox that has the label is
  *   not among its rows (`missed`).
+ * - Not looked up, and so either way: a search made soon after a change has
+ *   the mailbox as it is, or as it was before that (`oldFound`: what Gmail
+ *   was told it holds back for up to 20s). And its further pages.
  *
  * And of labels (labelMenu.ts has the menu): the button stands in the
  * list's toolbar while a row is ticked, beside Move to, and in the reader's.
@@ -264,13 +267,15 @@ export interface Quirks extends MenuHabits {
   deafFound: number;
   /** A search for the mail of the inbox with a label does not have a conversation that is that way. */
   missed: number;
+  /** A search for a label finds what it would have found before the changes of the last 20s to where mail is. */
+  oldFound: number;
 }
 
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, foundStays: 0, noteGoes: 0, deafFound: 0, missed: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, foundStays: 0.5, noteGoes: 0.3, deafFound: 0.03, missed: 0.03, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, foundStays: 0, noteGoes: 0, deafFound: 0, missed: 0, oldFound: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, foundStays: 0.5, noteGoes: 0.3, deafFound: 0.03, missed: 0.03, oldFound: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
 
 /** So soon after a press that makes Gmail leave an email for its list of all mail, being told to go somewhere else may be lost on it. */
 export const HOLD_MS = 50;
@@ -1198,6 +1203,8 @@ export class FakePage implements Truth {
   /** The list of the search that was made last, where it found something, and whether anything was archived or deleted there. */
   private sought: ListView | null = null;
   private soughtFor = false;
+  /** Where mail was before its last change to that, and when that was. */
+  private lately = new Map<ThreadId, { inbox: boolean; trash: boolean | undefined; at: number }>();
   /** The count over a search comes so long after its rows (from, to), where a scene says so. */
   countMs: [number, number] | null = null;
   /** What it finds. */
@@ -1274,7 +1281,12 @@ export class FakePage implements Truth {
     el.querySelector('[act="10"]')!.insertAdjacentHTML('afterend', INBOX_BUTTON);
     const is = finds(words);
     const some = forLabel(words);
-    const all = this.order.map((id) => this.box.get(id)!).filter((f) => is(f) && !(some && this.chance(this.quirks.missed)));
+    const old = /\blabel:/.test(words) && this.chance(this.quirks.oldFound);
+    const was = (f: Facts): Facts => {
+      const before = old ? this.lately.get(f.id) : undefined;
+      return before && this.sched.now - before.at < 20_000 ? { ...f, inbox: before.inbox, trash: before.trash } : f;
+    };
+    const all = this.order.map((id) => this.box.get(id)!).filter((f) => is(was(f)) && !(some && this.chance(this.quirks.missed)));
     this.sought = null;
     this.foundBy = is;
     const from = this.paged() ? (page - 1) * this.pageSize : 0;
@@ -2117,6 +2129,7 @@ export class FakePage implements Truth {
   private change(id: ThreadId, op: Op): void {
     const f = this.box.get(id)!;
     if (op.type !== 'read' && op.type !== 'star') this.before.set(id, f);
+    if (takesOut(op) || op.type === 'inbox') this.lately.set(id, { inbox: f.inbox, trash: f.trash, at: this.sched.now });
     this.box.set(id, applyOp(op, f));
   }
 

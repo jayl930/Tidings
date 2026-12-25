@@ -14,9 +14,17 @@
  *   ticked, no other one in that list, and the button there. Where it does
  *   not come to that in time, nothing is pressed: the list is thrown away as
  *   it is left, with the ticks in it.
- * - As many as stand on the first page are changed, and it is said which
- *   ('told' with `ids`). The core asks again for the others: by then these
- *   have left the inbox, and the next ones stand on that page.
+ * - As many as stand on one page are changed, and it is said which ('told'
+ *   with `ids`). The core asks again for the others, and the search is made
+ *   anew for them.
+ *
+ * What Gmail shows then was not looked up (a label with more than a page of
+ * mail). The next ones may have moved up to the first page. Or the rows
+ * archived a moment ago stand there still: Gmail holds back for up to 20s what
+ * it was told, so its search may not know of it yet. So a page that has none
+ * of those that are asked for is gone past, to the next one, for as long as
+ * there is one (PAGES). There the rest of them stand. What no page has goes
+ * the old way.
  *
  * Gmail stays there until its notice is up, or the time for one: that is
  * what shows that it made the change. A row that goes, or stands there still,
@@ -44,8 +52,8 @@
  *   do toolbars with an Archive button: `rowsOnShow` and `listButton`, in
  *   ../dom.ts, pass them over.
  */
-import { SEARCH } from '../../core/types';
-import { isList, listButton, pageOf, readRows, rowsOnShow, systemNames, type ButtonAct, type Where } from '../dom';
+import { SEARCH, type ThreadId } from '../../core/types';
+import { isList, listButton, pageOf, pagerOf, readRows, rowsOnShow, systemNames, type ButtonAct, type Where } from '../dom';
 import { atList } from '../peek';
 import { press } from '../press';
 import { searchHash } from '../search';
@@ -55,8 +63,16 @@ import type { Act, Change, Tools } from './way';
 /** How long the list of the search gets to come (1.2-2.3s). Less than for a search that has no other way. */
 export const GATHER_MS = 5_000;
 
-/** Those whose rows are being ticked: the time for it runs. */
-const ticking = new WeakSet<Act>();
+/** So many pages of the search are gone through at the most. */
+export const PAGES = 6;
+
+/** How far a change is: the page of the search it is at, what stood on those before, and whether its rows are being ticked (the time for that runs). */
+interface Walk {
+  page: number;
+  seen: Set<ThreadId>;
+  ticking: boolean;
+}
+const walks = new WeakMap<Act, Walk>();
 
 /** The change is taken one step further, as things stand at this look. */
 export function gather(job: Act, w: Where, change: Change, tools: Tools): void {
@@ -92,9 +108,20 @@ export function gather(job: Act, w: Where, change: Change, tools: Tools): void {
   if (!all.length) return;
   const wanted = new Set(job.ids);
   const rows = all.filter((r) => wanted.has(r.id));
-  if (!rows.length) return giveUp();
-  if (!ticking.has(job)) {
-    ticking.add(job);
+  const walk = walks.get(job) ?? { page: 1, seen: new Set(), ticking: false };
+  walks.set(job, walk);
+  if (!rows.length) {
+    // (The page before is on show until the next one is in.)
+    if (all.every((r) => walk.seen.has(r.id))) return;
+    // Whether there is a next one its count says, which may come a moment after the rows.
+    const count = pagerOf(view);
+    if (!count) return;
+    if (count.to === count.total || walk.page === PAGES) return giveUp();
+    for (const r of all) walk.seen.add(r.id);
+    return behind.further(trip, `${searchHash(job.among!.slice(SEARCH.length))}/p${++walk.page}`, GATHER_MS);
+  }
+  if (!walk.ticking) {
+    walk.ticking = true;
     loop.limit(TICK_MS);
   }
   const now = ticks.exactly(list, rows);

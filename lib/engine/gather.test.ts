@@ -138,6 +138,60 @@ describe('as real Gmail does it', () => {
   });
 });
 
+describe('more than one page of the search, which nobody has seen on real Gmail', () => {
+  /** 40 of 120 in pages of ten, each page of the search but the last one full. How long it took, what was asked and which pages Gmail was sent to. */
+  const clear = (quirks: Partial<Quirks>, more: (w: PageWorld) => void = () => {}, after: (w: PageWorld) => void = () => {}) => {
+    const mails = scattered(3, 120);
+    const w = start(mails, quirks);
+    more(w);
+    const went: string[] = [];
+    const from = w.calls.length;
+    const at = w.sched.now;
+    w.core.clear({ type: 'archive' });
+    while (w.core.commands.open().length) {
+      w.sched.advance(10);
+      const page = /^search\/[^/]*(\/p\d+)?$/.exec(w.gmail.address);
+      const now = page ? (page[1] ?? '/p1').slice(1) : '';
+      if ((went.at(-1) ?? '') !== now) went.push(now);
+      if (w.sched.now - at > 200_000) throw new Error('it never came to that');
+    }
+    const took = w.sched.now - at;
+    after(w);
+    atRest(w, mails, false);
+    return { took, asked: asked(w, from), did: did(w), went: went.filter(Boolean).join(' ') };
+  };
+
+  it('the next ones move up: each time they are on its first page', () => {
+    const { took, ...rest } = clear({});
+    expect(rest).toEqual({ asked: '[40] [30] [20] [10]', did: Array(4).fill('archive 10').join(', '), went: 'p1 p1 p1 p1' });
+    expect(took).toBeLessThan(6_000);
+  });
+
+  it('those archived a moment ago stand there still: the pages after that have the others', () => {
+    const { took, ...rest } = clear({ oldFound: 1 });
+    expect(rest).toEqual({ asked: '[40] [30] [20] [10]', did: Array(4).fill('archive 10').join(', '), went: 'p1 p1 p2 p1 p2 p3 p1 p2 p3 p4' });
+    expect(took).toBeLessThan(14_000);
+  });
+
+  it('its count is late, or says "many": the same', () => {
+    for (const quirks of [{ oldFound: 1 }, { oldFound: 1, many: 1 }, { many: 1 }]) {
+      const { did: made } = clear(quirks, (w) => (w.gmail.countMs = [400, 900]));
+      expect(made).toBe(Array(4).fill('archive 10').join(', '));
+    }
+  });
+
+  it('no page has the rest: they go one by one, and all of it is done', () => {
+    // (Eleven have lost their label somewhere else, until all of it is done: no search finds them.)
+    const relabel = (from: string, to: string) => ({ gmail: { box } }: PageWorld): void => {
+      for (const f of [...box.values()].filter((f) => f.labels[0] === from).slice(-11)) box.set(f.id, { ...f, labels: [to] });
+    };
+    const { asked: calls, did: made } = clear({ oldFound: 1, many: 1 }, relabel('Work', 'Club'), relabel('Club', 'Work'));
+    // (Beside those Gmail is told to make mail unread again that was unread, and was opened behind our list for it.)
+    expect(calls.startsWith('[40] [30] [20] [11] 1 1')).toBe(true);
+    expect(made.split(', ').filter((d) => d === 'archive 1')).toHaveLength(11);
+  });
+});
+
 describe('z', () => {
   it("at once, in the middle of it, or right after it: 10 on one page are brought back by Gmail's own Undo, in one go", () => {
     for (const ms of [0, 100, 1000, 1500, 2500, 5000]) {
