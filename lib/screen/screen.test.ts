@@ -777,7 +777,7 @@ describe('what is on show', () => {
     const done = quietly(w);
     for (let i = 0; i < 14; i++) key(w, 'j');
     expect(cursorAt(w)).toBe('16');
-    // The list has scrolled after the cursor (list.test.ts): its row is the last whole one in sight, on one line.
+    // The list has gone after the cursor (listScroll.test.ts): a row out of sight came to the middle, and this one stands below it.
     w.sched.advance(300);
     expect(g.at(16)).toBe(SIGHT - 60);
     key(w, 'Enter');
@@ -792,6 +792,21 @@ describe('what is on show', () => {
     expect(stage(w)).toBe('list');
     expect(g.at(16)).toBe(SIGHT - 80);
     expect(g.scrolled()).toBe(14 * 40 - (SIGHT - 80));
+    w.dispose();
+    done();
+  });
+
+  it('goes no further than it takes, and at once, for a row the cursor comes to without a step: z brings back one that is out of sight', () => {
+    const w = up(box(30));
+    const g = layout(w);
+    const done = quietly(w);
+    for (let i = 0; i < 5; i++) key(w, 'j');
+    key(w, 'e');
+    for (let i = 0; i < 15; i++) key(w, 'j');
+    w.sched.advance(300);
+    expect([cursorAt(w), g.scrolled() > 5 * 40]).toEqual(['9', true]);
+    key(w, 'z');
+    expect([cursorAt(w), g.at(25), g.scrolled()]).toEqual(['25', 0, 5 * 40]);
     w.dispose();
     done();
   });

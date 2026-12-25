@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { STAGE } from '../engine/column';
+import { EmailScroll } from '../engine/emailScroll';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail, started, type World } from '../sim/world';
 import type { Env } from '../engine/env';
@@ -479,12 +480,31 @@ describe('through the email that is up', () => {
     s.key('Enter');
     s.w.sched.advance(4000);
     expect([s.up(), el.scrollTop]).toEqual(['5', 0]);
-    // Gmail goes to the first unread message of the next one by itself.
+    // Gmail goes to the first unread message of the next one by itself, a moment later.
     to(300);
     s.key('j');
     while (s.up() === '5') s.w.sched.advance(1);
     el.scrollTop = 200;
     s.w.sched.advance(4000);
     expect([s.up(), el.scrollTop]).toEqual(['4', 200]);
+  });
+
+  it('a place Gmail itself went to before anybody looked stays too, one left over from the email before does not, also where this one is shorter', () => {
+    const s = reading();
+    s.laidOut();
+    const el = s.doc.querySelector<HTMLElement>('div.Tm')!;
+    const scroll = new EmailScroll({ doc: s.doc, now: () => s.w.sched.now });
+    /** The email before was read as far down as 300, and the next one is there with the part that scrolls at `top`. */
+    const next = (top: number): number => {
+      el.scrollTop = 300;
+      el.dispatchEvent(new (s.doc.defaultView!.Event)('scroll') as unknown as Event);
+      el.scrollTop = top;
+      scroll.anew();
+      return el.scrollTop;
+    };
+    expect([next(200), next(700), next(300)]).toEqual([200, 700, 0]);
+    Object.defineProperty(proto!, 'scrollHeight', { configurable: true, get: () => 700 });
+    expect(next(100)).toBe(0);
+    scroll.stop();
   });
 });
