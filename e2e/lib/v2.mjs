@@ -14,10 +14,12 @@ export const GMAIL = 'https://mail.google.com/mail/u/0/';
 export const ELSEWHERE = 'https://mail.google.com/elsewhere';
 export const V2_KEY = 'tidings-v2';
 
-let bundled;
-/** Gmail's page as one script for the tab. */
-const script = async () =>
-  (bundled ??= (await build({ entryPoints: [path.join(here, '../v2/gmail.ts')], bundle: true, format: 'iife', platform: 'browser', target: 'es2022', write: false, logLevel: 'warning' })).outputFiles[0].text);
+const bundled = new Map();
+/** Gmail's page as one script for the tab: a file of e2e/v2. */
+async function script(file) {
+  if (!bundled.has(file)) bundled.set(file, (await build({ entryPoints: [path.join(here, '../v2', file)], bundle: true, format: 'iife', platform: 'browser', target: 'es2022', write: false, logLevel: 'warning' })).outputFiles[0].text);
+  return bundled.get(file);
+}
 
 // Gmail's page laid out as Gmail lays it out (measured live, 2026-12-24, with the menu folded). Its top bar,
 // then a row that is as high as its tallest part: the menu, which Gmail's script gives the height the window
@@ -34,9 +36,22 @@ const script = async () =>
 // window by a style of its own and its box is empty: that the box itself has no look then is taken for granted.)
 // Gmail's label menu lies over the page (z-index 7) where Gmail puts it; its look here is made up, but one that is seen.
 // (All of the rest as measured live; what the chips add to a row of the narrow list was not, here nothing.)
+// Gmail's search box: a form in its top bar, 48px high, with the input absolute in a positioned element that has no
+// height of its own, and buttons that go by their place (live 2026-12-16). Made up: its colours and its place, and
+// where the buttons stand in it: Search at the left end, the one that empties the box between the words and the options.
+// The words of a search are marked in the rows of its list (span.il, yellow).
 const LAYOUT = `
 html, body { margin: 0; height: 100%; overflow: hidden; font: 14px sans-serif; background: #f6f8fc; }
 header { position: fixed; top: 0; left: 0; right: 0; height: 64px; }
+header form { position: absolute; top: 8px; left: 240px; display: flex; align-items: center; width: 720px; height: 48px; margin: 0; background: #e9eef6; border-radius: 24px; }
+header form > button { flex: 0 0 40px; height: 40px; padding: 0; border: 0; border-radius: 20px; background: #b8c4d6; margin: 0 4px; }
+header form > button[type="submit"] { order: -1; }
+header form > button:nth-last-of-type(3) { order: 1; }
+header form > div { flex: 1 1 auto; height: 20px; }
+header form > div > div { position: relative; height: 0; }
+header form input { position: absolute; top: 0; left: 0; width: 100%; height: 20px; padding: 0; border: 0; outline: none; background: transparent; color: #1f1f1f; font: 16px sans-serif; }
+header form input::placeholder { color: #5e5e5e; opacity: 1; }
+span.il { background: #ffe082; font-weight: 700; }
 div.vY { position: fixed; top: 0; left: 50%; z-index: 9; }
 div.b8 div.UD, div.b8 div.UB { display: none; }
 div.b8.bAp div.vh { position: fixed; left: 0; bottom: 0; margin: 24px 24px 24px 92px; display: flex; align-items: center; box-sizing: border-box; height: 52px; padding: 8px 52px 8px 24px; background: rgb(32, 33, 36); color: #fff; font: 400 14px/16px "Google Sans", Roboto, RobotoDraft, Helvetica, Arial, sans-serif; border-radius: 4px; max-width: 640px; min-width: 0; box-shadow: rgba(60, 64, 67, 0.3) 0 1px 3px 0, rgba(60, 64, 67, 0.15) 0 4px 8px 3px; z-index: 990; }
@@ -126,10 +141,11 @@ export const idOf = (n) => 'thread-f:' + (1000 + n);
 /**
  * Gmail's page as the tab is given it: without a title, as Gmail's own is until it has something to show.
  * `setup`: see e2e/v2/gmail.ts. `css`: more rules for the page, after its own (a theme of Gmail's, say).
+ * `file`: the page's script, one of e2e/v2 that has gmail.ts in it.
  */
-export async function fakeGmail(setup, css = '') {
+export async function fakeGmail(setup, css = '', file = 'gmail.ts') {
   const data = JSON.stringify({ account: ACCOUNT, ...setup }).replace(/</g, '\\u003c');
-  return `<!doctype html><html><head><meta charset="utf-8"><style>${LAYOUT}${css}</style></head><body><script>window.tidingsSetup = ${data};</script><script>${await script()}</script></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${LAYOUT}${css}</style></head><body><script>window.tidingsSetup = ${data};</script><script>${await script(file)}</script></body></html>`;
 }
 
 /**

@@ -41,6 +41,8 @@ export interface Look extends ById {
   id: ThreadId;
   list: ListKey;
   stamp: number;
+  /** Something else is waited for: it ends as soon as it can. */
+  hurried: boolean;
 }
 
 /** What it takes to have one up. */
@@ -58,9 +60,11 @@ const ALL = /^all(\/|$)/;
 export function looking(job: Look, w: Where, tools: Peeking): void {
   const { loop, behind } = tools;
   const over = (rows: Facts[]): void => loop.over({ type: 'rows', list: job.list, stamp: job.stamp, rows, complete: false, asked: true });
-  if (!job.trip && !atList(job, w, loop)) return loop.late() ? over([]) : undefined;
+  // (Hurried, it is not begun any more. With Gmail on its way there it is over, unless the conversation has come up.)
+  if (!job.trip && (job.hurried || !atList(job, w, loop))) return job.hurried || loop.late() ? over([]) : undefined;
   const view = bringUp(job, job.id, tools);
-  if (!view) return view === false ? over([]) : undefined;
+  if (view === null && job.hurried) behind.back(job.trip!);
+  if (!view) return view === false || job.hurried ? over([]) : undefined;
   loop.say({ type: 'peeked', id: job.id });
   over([seenIn(view, job.id, tools)]);
   behind.back(job.trip!);

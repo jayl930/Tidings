@@ -61,6 +61,8 @@ ${L} tr.zE td.yX::before {
 }
 ${L} tr.zA .y2 { color: var(--tidings-row-faint) !important; }
 ${L} tr.zA .brd { display: none !important; }
+/* Gmail marks the words of a search in the rows it finds: nobody here has searched. */
+${L} tr.zA span.il { background: none !important; color: inherit !important; font-weight: inherit !important; }
 /* The buttons of the row under the mouse, but for Snooze: it opens a menu of Gmail's, and nothing here works that yet. */
 ${L} tr.zA li.bqX.brv { display: none !important; }
 ${L} tr.zA:has(.brd) .bog::after {

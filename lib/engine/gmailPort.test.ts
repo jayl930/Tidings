@@ -882,11 +882,12 @@ describe('an email', () => {
     b.end();
   });
 
-  it('whose row was never read is not asked of Gmail', () => {
+  it('is not asked of Gmail where its row was never read and its id is of no make of Gmail\'s', () => {
+    // (With an id of Gmail's own that is all it takes: search.test.ts.)
     const b = bare(box(3));
     b.readAll();
     b.more();
-    b.engine.open(t(424242));
+    b.engine.open('msg-1');
     b.sched.advance(100);
     expect(b.more()).toEqual(['answer opened none']);
     expect(steps(b.gmail)).toEqual(['>inbox']);
@@ -2992,7 +2993,8 @@ describe('a list that is not the inbox', () => {
         for (const ev of w.said) expect(JSON.stringify(ev), `${away}, ${when}`).not.toMatch(/thread-f:[789]/);
       };
       w.gmail.visit(away);
-      for (let ms = 0; ms < 600; ms++) {
+      // (A search takes its time.)
+      for (let ms = 0; ms < (away.startsWith('search') ? 2400 : 600); ms++) {
         w.sched.advance(1);
         check('going');
       }
