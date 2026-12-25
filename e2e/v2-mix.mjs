@@ -161,6 +161,8 @@ for (const split of [false, true]) {
     await emailIs(6, split);
     await page.waitForTimeout(LATER);
     check('the email comes up and stays, and nothing else was in sight before it', [await eyes.seen(), (await sight(page)).email], [['our rows', email], idOf(6)]);
+    // (Gmail marks it as read while it is up, now and then only after a few seconds. Left before that it stays unread, and our list hears of it when the inbox is read next.)
+    await until(page, (id) => !window.gmail.box.get(id).unread, idOf(6));
     await press('Escape');
     check('closed again, our list is there at once, with both', [(await sight(page)).stage, (await sight(page)).rows.slice(0, 2)], ['list', [idOf(8), idOf(6)]]);
     await made(2);
