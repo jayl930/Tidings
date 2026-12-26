@@ -234,8 +234,9 @@ export function eyes() {
     const width = panel ? Math.round(panel.getBoundingClientRect().width) : 0;
     // (Folded by its key it changes its width by its own style sheet, a little in every frame.)
     const folds = panel && document.getAnimations().some((a) => a.effect?.target === panel && a.playState === 'running');
-    // (By 1px: the last bit of such a motion.)
-    if (was && was.width && Math.abs(width - was.width) > 2 && !folds && !moves.some((a) => a.effect?.target?.matches?.('#tidings-list, div.nH.bkK, [data-tidings-glides]'))) wrong('the panel jumps in width', `${was.width} to ${width}, ${was.stage} to ${stage}`, t0);
+    // (By 1px: the last bit of such a motion. By more, where a busy machine painted nothing until it was over.)
+    const ended = was?.folds && t0 - was.t > 40;
+    if (was && was.width && Math.abs(width - was.width) > 2 && !folds && !ended && !moves.some((a) => a.effect?.target?.matches?.('#tidings-list, div.nH.bkK, [data-tidings-glides]'))) wrong('the panel jumps in width', `${was.width} to ${width}, ${was.stage} to ${stage}`, t0);
     if (!width && !theirs) wrong('no panel', stage, t0);
 
     // A menu of Gmail's stands at a place that is its own.
@@ -253,7 +254,7 @@ export function eyes() {
       for (const o of open) if (o.k.took === null && is !== o.sign) o.k.took = Math.round(t0 - o.at);
       open = open.filter((o) => o.k.took === null && t0 - o.at < 1000);
     }
-    was = { t: t0, stage, ours, title: title(), first: idOf(rows[0]), rows: rows.length, parts: parts(host), scroll: scroller?.scrollTop ?? 0, width, top: look.top };
+    was = { t: t0, stage, ours, title: title(), first: idOf(rows[0]), rows: rows.length, parts: parts(host), scroll: scroller?.scrollTop ?? 0, width, folds, top: look.top };
     for (const [what, f] of lasting) if (f.on !== log.frames) lasting.delete(what);
     log.cost += performance.now() - t0;
   };
