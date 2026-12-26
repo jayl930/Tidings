@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { mail, started, type World } from '../sim/world';
+import type { Port } from './port';
 import { HOME, INBOX, type Op } from './types';
 
 const ARCHIVE: Op = { type: 'archive' };
@@ -161,6 +162,56 @@ describe('an email the user may only be passing by', () => {
     w.core.move(99);
     expect([w.core.beyond(1), w.core.beyond(-1)]).toEqual([null, 't5']);
     expect(started([]).core.beyond(1)).toBeNull();
+  });
+});
+
+describe('gone on from an email that is still on its way', () => {
+  /** Which emails Gmail was to be sent on to, each once. This Gmail does not do it: each request is answered as ever. (`says`: that it does.) */
+  const sentOn = (w: World, says = false): Set<string> => {
+    const ids = new Set<string>();
+    (w.runner as unknown as { port: Port }).port.instead = (id) => (ids.add(id), says);
+    return ids;
+  };
+
+  it('Gmail is sent on to the one the user rests on, and to none they may only be passing by', () => {
+    const w = reading();
+    const on = sentOn(w);
+    w.core.open('t2');
+    w.core.move(1, true);
+    expect([...on]).toEqual([]);
+    w.core.rest();
+    expect([...on]).toEqual(['t3']);
+    w.sched.drain();
+    expect([w.core.view.open, w.runner.showing(), w.runner.idle()]).toEqual(['t3', 't3', true]);
+  });
+
+  it('sent on, it has that one to show: where another one comes up all the same the reading is over, as ever', () => {
+    const w = reading();
+    const on = sentOn(w, true);
+    w.core.open('t2');
+    w.core.open('t3');
+    w.sched.drain();
+    expect([...on, w.core.view.open, w.runner.showing(), w.runner.idle()]).toEqual(['t3', null, null, true]);
+  });
+
+  it('not back to the one that is still up', () => {
+    const w = reading();
+    const on = sentOn(w);
+    w.core.open('t2');
+    w.core.open('t1');
+    w.sched.drain();
+    expect([...on, w.runner.showing()]).toEqual(['t1']);
+  });
+
+  it('not while a change waits, which may be told at the one on its way', () => {
+    const w = reading();
+    const on = sentOn(w);
+    w.core.open('t2');
+    w.core.act({ type: 'star', on: true });
+    w.core.open('t3');
+    expect([...on]).toEqual([]);
+    w.sched.drain();
+    expect([w.runner.showing(), w.gmail.box.get('t2')!.starred]).toEqual(['t3', true]);
   });
 });
 

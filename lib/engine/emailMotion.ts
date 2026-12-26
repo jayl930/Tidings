@@ -10,6 +10,9 @@
  *   that part itself: its scroll bar stays put. Gmail's buttons over the email
  *   go along, so that the two are one. (By `translate`: they are tied to the
  *   scrolling by `transform`, see reader.ts.)
+ * - One that left the list (archived, deleted) goes the same way, but stays to
+ *   be seen, pale, in the place of the next one until that is there. What is
+ *   seen of it is a picture (emailStill.ts): Gmail leaves the email itself.
  * - An email that faded out stays out of sight until the next one comes, or
  *   until it is asked back. The browser runs all of it by itself, whatever the
  *   page is busy with.
@@ -17,6 +20,7 @@
  * When any of this happens is told in lib/screen/reading.ts.
  */
 import { turningParts } from './reader';
+import { maySlide } from './slides';
 
 /** How long each takes, how far it goes, px, and its curve. */
 export const OUT = { ms: 110, by: 10, curve: 'ease-in' };
@@ -24,6 +28,8 @@ export const IN = { ms: 220, by: 18, curve: 'cubic-bezier(.2,0,0,1)' };
 export const NUDGE = { ms: 260, by: 10, curve: 'ease-out' };
 /** No other email came: the one that faded out is there again. */
 export const BACK = { ms: 150, by: 0, curve: 'ease-out' };
+/** So much is seen of an email that left the list, until the next one is there. */
+export const PALE = 0.4;
 
 /** To the email below, or to the one above. */
 export type Way = 1 | -1;
@@ -45,6 +51,14 @@ export class EmailMotion {
   leave(way: Way): void {
     if (this.out) return;
     this.play([{ seen: 1, down: 0 }, { seen: 0, down: -way * OUT.by }], OUT, true);
+  }
+
+  /** This picture of an email that left the list goes pale, on its way to the next one that way. (`parts`: what of it moves. Without a motion it is pale at once.) */
+  pale(way: Way, parts: HTMLElement[]): void {
+    for (const part of parts) part.style.opacity = String(PALE);
+    if (maySlide(this.doc)) this.play([{ seen: 1, down: 0 }, { seen: PALE, down: -way * OUT.by }], OUT, true, parts);
+    else this.still();
+    this.out = true;
   }
 
   /** The next one, which is up now, comes in. `parts`: what of it moves, where it is a picture of an email (emailStill.ts). */

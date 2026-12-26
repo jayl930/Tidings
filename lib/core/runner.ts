@@ -79,6 +79,11 @@
  * loaded in its place. A change to the very email the cursor is on goes all
  * the same.
  *
+ * Gone on from an email that is still on its way (0.2-0.5s), the user does
+ * not wait for it: Gmail is sent on to the one they are on by now, in the
+ * middle of the request (`overtake`). Not where a change waits: that may be
+ * about the one on its way, and is told there.
+ *
  * An email the user opened by one of Gmail's own ways ('entered') counts as
  * one that is being read, whether or not it is in the inbox: nothing goes
  * that would take it off the screen, and it is never asked for again once
@@ -450,7 +455,7 @@ export class Runner {
     this.hasten();
     // (Also in the middle of a request: until this is in the queue the mail shows as read.)
     if (commands.owes()) return this.core.update(() => commands.mend());
-    if (this.busy) return;
+    if (this.busy) return this.overtake(up);
     // Gmail shows the email being read: nothing may load another page under it.
     const reading = up !== null && this.shows === up;
     const opening = up !== null && !reading;
@@ -640,6 +645,13 @@ export class Runner {
     const of = c.undoes === undefined ? undefined : this.core.commands.get(c.undoes);
     const part = ids.filter((id) => of?.last?.includes(id));
     return part.length && this.gmailUndo(c, part) ? part : [];
+  }
+
+  /** The email on its way to Gmail's reader is not the one the user is on any more: Gmail is sent on. (Not back to the one that is still up: Gmail would do nothing at that address, and has left it a moment later.) */
+  private overtake(up: ThreadId | null): void {
+    const { opening, core } = this;
+    if (opening === null || up === null || up === opening || up === this.shows || core.passing || core.commands.open().length) return;
+    if (this.port.instead?.(up)) this.opening = up;
   }
 
   private open(id: ThreadId | null): void {

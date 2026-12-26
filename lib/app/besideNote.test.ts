@@ -184,7 +184,7 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
     seen.splice(0);
     key(w, 'e');
     w.sched.advance(3_000);
-    expect([reads(w), w.gmail.box.get(t(4))!.inbox, seen.filter((s) => !s.startsWith('list-split'))]).toEqual(['reads 3, cursor 3', false, ['read-split: 4', 'read-split: 3']]);
+    expect([reads(w), w.gmail.box.get(t(4))!.inbox, seen]).toEqual(['reads 3, cursor 3', false, ['read-split: 4', 'read-split: no email', 'read-split: 3']]);
     key(w, 'e');
     w.sched.advance(3_000);
     expect([reads(w), w.gmail.box.get(t(3))!.inbox]).toEqual(['reads 2, cursor 2', false]);

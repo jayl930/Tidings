@@ -293,6 +293,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       get arriving() {
         return engine.arriving;
       },
+      get pictured() {
+        return steps.pictured || stay.on;
+      },
       again: () => update(),
     },
     (frame) => {

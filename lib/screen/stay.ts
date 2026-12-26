@@ -49,6 +49,11 @@ export class Stay {
     this.picture = new EmailStill(env.doc);
   }
 
+  /** The picture stands there: Gmail's column stays on show for it, whatever Gmail has in it (stage.ts). */
+  get on(): boolean {
+    return this.picture.on;
+  }
+
   /** Gmail is about to leave the email that is up. */
   begin(): void {
     this.stop();

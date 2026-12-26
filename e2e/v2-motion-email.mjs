@@ -1,9 +1,10 @@
 // The email beside our list while the rows move, as it is painted (the new structure, on Gmail's page as it was seen
 // live: e2e/lib/v2.mjs). When it is archived, the rows glide and Gmail's reader goes on to the next one, which may come
-// up in the middle of the motion: in every frame the reader shows the email that was up, nothing, or the next one, each
-// laid out as it is at rest (lib/engine/reader.ts). So too when the first one is opened, and whether Gmail's reader
-// starts an email 46px in or 72px. No part of an email is ever seen moving to its place by itself. What is where is read
-// from the frames (e2e/lib/frames.mjs): each part of the reader has a colour of its own, put there by the test.
+// up in the middle of the motion: in every frame the reader shows the email that was up (a picture of it, on its way to
+// pale: lib/engine/emailStill.ts), nothing, or the next one, each laid out as it is at rest (lib/engine/reader.ts). So
+// too when the first one is opened, and whether Gmail's reader starts an email 46px in or 72px. No part of an email is
+// ever seen moving to its place by itself. What is where is read from the frames (e2e/lib/frames.mjs): each part of the
+// reader has a colour of its own, put there by the test.
 // (The rows themselves: v2-motion.mjs.)
 // Nothing here goes by how long a motion takes: a busy machine paints fewer frames of it, and hands on fewer still.
 // node e2e/v2-motion-email.mjs <extension dir>
@@ -32,7 +33,8 @@ async function open(css) {
 
 /** What of Gmail's reader is looked for in a frame, each in a colour of its own, and where it shows: [left, top, right, bottom] in the picture's px. */
 const PARTS = { subject: [250, 0, 250], archive: [0, 250, 250], more: [0, 0, 250], chips: [250, 250, 0], text: [250, 120, 0] };
-const PARTS_CSS = `h2.hP { background: rgb(${PARTS.subject}); } div.aeH [act="7"] { background: rgb(${PARTS.archive}); } div.aeH .nf { background: rgb(${PARTS.more}); } div.hN { background: rgb(${PARTS.chips}); } div.a3s { background: rgb(${PARTS.text}); }`;
+// (The button by its class: the still picture of an email that left the list has no numbers on its buttons.)
+const PARTS_CSS = `h2.hP { background: rgb(${PARTS.subject}); } div.aeH .T-I.lR { background: rgb(${PARTS.archive}); } div.aeH .nf { background: rgb(${PARTS.more}); } div.hN { background: rgb(${PARTS.chips}); } div.a3s { background: rgb(${PARTS.text}); }`;
 function reader(png) {
   const out = {};
   for (let y = 0; y < png.height; y++) {
@@ -109,17 +111,16 @@ for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 7
   rec.cut();
   await page.evaluate(() => {
     window.__met = null;
-    let left = false;
+    const up = () => document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id');
+    const was = up();
     const seen = new MutationObserver(() => {
-      const at = document.documentElement.getAttribute('data-tidings-stage');
-      if (at !== 'read-split') left = true;
-      else if (left) {
-        seen.disconnect();
-        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', keyCode: 90, bubbles: true, cancelable: true }));
-        window.__met = document.querySelectorAll('#tidings-list [data-tidings-glides]').length > 0;
-      }
+      const is = up();
+      if (!is || is === was) return;
+      seen.disconnect();
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', keyCode: 90, bubbles: true, cancelable: true }));
+      window.__met = document.querySelectorAll('#tidings-list [data-tidings-glides]').length > 0;
     });
-    seen.observe(document.documentElement, { attributes: true, attributeFilter: ['data-tidings-stage'] });
+    seen.observe(document.body, { childList: true, subtree: true });
   });
   await press('e');
   const onZ = await upNow(N - 1);

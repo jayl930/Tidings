@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { STAGE } from '../engine/column';
 import { EmailScroll } from '../engine/emailScroll';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { labelView, type Facts } from '../core/types';
+import { longId } from '../engine/token';
 import { mail, started, type World } from '../sim/world';
 import type { Env } from '../engine/env';
 import { Reading } from './reading';
@@ -37,8 +39,8 @@ const say = (k: Keyframe): string => ['transform', 'translate', 'opacity'].filte
  * Six emails, the first of them up, at rest. `less`: the user asked the browser for less motion. What the browser is asked
  * to move is kept, and so is how far the email was told to scroll.
  */
-function reading(o: AppWorldOptions = {}, less = false) {
-  const w = (world = appWorld(Array.from({ length: 6 }, (_, i) => mail(t(6 - i))), { split: true, ...o, quirks: { bySelf: 0, ...o.quirks } }));
+function reading(o: AppWorldOptions = {}, less = false, labels: string[] = [], more: Partial<Facts> = {}) {
+  const w = (world = appWorld(Array.from({ length: 6 }, (_, i) => mail(t(6 - i), labels, more)), { split: true, ...o, quirks: { bySelf: 0, ...o.quirks } }));
   const { doc } = w.gmail;
   const win = doc.defaultView! as unknown as { HTMLElement: { prototype: Record<string, unknown> }; matchMedia: (q: string) => { matches: boolean }; KeyboardEvent: typeof KeyboardEvent };
   win.matchMedia = (q) => ({ matches: less && q === '(prefers-reduced-motion: reduce)' });
@@ -62,6 +64,7 @@ function reading(o: AppWorldOptions = {}, less = false) {
   };
   const of = (el: HTMLElement): string => (el.matches('div.aeF') ? 'email' : el.matches('div.aeH') ? 'buttons' : el.closest('.tidings-cursor-layer') ? 'cursor' : 'something else');
   w.sched.advance(10_000);
+  if (labels.length) w.app.core.show(labelView(labels[0]!));
   key('Enter');
   w.sched.advance(4000);
   runs.length = 0;
@@ -74,6 +77,10 @@ function reading(o: AppWorldOptions = {}, less = false) {
     /** What is on its way of the email, its buttons and the cursor. */
     moves: (): string[] => runs.filter((r) => r.on && of(r.el) !== 'something else').map((r) => `${of(r.el)}: ${r.says}`),
     up: (): string => num(w.gmail.opened),
+    /** The email Gmail's address names: the one it was asked for last. */
+    asked: (): string => ['1', '2', '3', '4', '5', '6'].find((n) => w.gmail.address.endsWith('inbox/' + longId(t(Number(n))))) ?? '-',
+    /** The key that was held down is let go. */
+    letGo: (k: string): void => void doc.body.dispatchEvent(new win.KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true })),
     stage: (): string | null => doc.documentElement.getAttribute(STAGE),
     /** The emails that come up in Gmail's reader in the next `ms`, each once, the one that is up first. */
     ups(ms: number): string {
@@ -116,9 +123,17 @@ function clock(w: World, doc: Document): Env {
   return env as unknown as Env;
 }
 
+/** A press of the mouse on one of Gmail's own buttons. */
+function press(el: Element): void {
+  const { MouseEvent: Mouse } = el.ownerDocument.defaultView as unknown as { MouseEvent: typeof MouseEvent };
+  for (const type of ['mousedown', 'mouseup']) el.dispatchEvent(new Mouse(type, { bubbles: true, cancelable: true }));
+}
+
 const both = (says: string): string[] => ['email', 'buttons'].map((x) => `${x}: ${says}`);
 const OUT = (by: number): string[] => both(`0 0px 1 > 0 ${by}px 0, 110 ease-in forwards`);
 const IN = (by: number): string[] => both(`0 ${by}px 0 > 0 0px 1, 220 cubic-bezier(.2,0,0,1) none`);
+/** One that has left the list goes no further than pale. */
+const PALE = (by: number): string[] => both(`0 0px 1 > 0 ${by}px 0.4, 110 ease-in forwards`);
 const NUDGE = (by: number): string[] => both(`0 0px > 0 ${by}px > 0 0px, 260 ease-out none`);
 const CURSOR = 'cursor: translateY(0px) > none, 150 cubic-bezier(.2,0,0,1) none';
 
@@ -148,7 +163,7 @@ describe('from one email to the next beside our list', () => {
   });
 
   it('gone on from it once more, or closed, the picture is gone', () => {
-    for (const k of ['j', 'Escape', 'e']) {
+    for (const k of ['j', 'Escape']) {
       const s = reading();
       s.key('j');
       s.w.sched.advance(200);
@@ -206,7 +221,7 @@ describe('from one email to the next beside our list', () => {
       s.runs.length = 0;
       const email = (): string[] => s.moves().filter((m) => !m.startsWith('cursor'));
       s.key(k);
-      expect(email(), k).toEqual(OUT(out));
+      expect(email(), k).toEqual(PALE(out));
       s.w.sched.advance(4000);
       expect([s.up(), email()], k).toEqual([to, IN(comes)]);
       world!.dispose();
@@ -310,11 +325,107 @@ describe('from one email to the next beside our list', () => {
     for (const k of ['e', 'd']) {
       const s = reading();
       s.key(k);
-      expect([num(s.core.view.open), s.moves()]).toEqual(['5', OUT(-10)]);
+      expect([num(s.core.view.open), s.moves()]).toEqual(['5', PALE(-10)]);
       expect(s.ups(4000)).toBe('6 - 5');
       expect(s.moves()).toEqual(IN(18));
       world!.dispose();
     }
+  });
+
+  describe('an email that has left the list', () => {
+    const still = (s: ReturnType<typeof reading>): HTMLElement | null => s.doc.getElementById('tidings-email-still');
+    const subject = (s: ReturnType<typeof reading>): string | null => still(s)?.querySelector('h2.hP')?.textContent ?? null;
+    /** What stands in the email's place in the next `ms`, each once: the picture, the email that is up, or nothing. */
+    const seen = (s: ReturnType<typeof reading>, ms: number): string => {
+      const all: string[] = [];
+      for (let i = 0; i < ms; i++) {
+        const is = s.stage() !== 'read-split' ? `nothing, ${s.stage()}` : still(s) ? 'pale' : s.up();
+        if (is !== all.at(-1)) all.push(is);
+        s.w.sched.advance(1);
+      }
+      return all.join(' ');
+    };
+
+    it('stays there, pale, until the very moment the next one is up, with the page as it was', () => {
+      for (const less of [false, true]) {
+        const s = reading({}, less);
+        const was = s.doc.querySelector('div[role="main"] h2.hP')!.textContent;
+        s.key('e');
+        expect([subject(s), [...still(s)!.querySelectorAll<HTMLElement>('*')].filter((el) => el.style.opacity === '0.4').length]).toEqual([was, 2]);
+        expect(seen(s, 4000)).toBe('pale 5');
+        expect(s.moves()).toEqual(less ? [] : IN(18));
+        world!.dispose();
+      }
+    });
+
+    it('so it does by a label, and by a button of Gmail\'s', () => {
+      for (const by of ['label', 'button'] as const) {
+        const s = reading({}, false, ['Work']);
+        if (by === 'label') s.core.actOn([s.core.view.open!], { type: 'label', label: 'Work', on: false });
+        else s.w.gmail.byUser(() => press(s.doc.querySelector('div.aeH .T-I[act="7"]')!));
+        expect(seen(s, 6000), by).toMatch(by === 'label' ? /^pale 5$/ : /^6 pale 5$/);
+        world!.dispose();
+      }
+    });
+
+    it('as far down as it was read, and the next one starts at its top', () => {
+      const s = reading();
+      s.laidOut();
+      // (Each part of the page that scrolls has a place of its own here.)
+      const at = new WeakMap<object, number>();
+      Object.defineProperty(proto!, 'scrollTop', { configurable: true, get(this: object) { return at.get(this) ?? 0; }, set(this: object, v: number) { at.set(this, v); } });
+      const el = s.doc.querySelector<HTMLElement>('div.Tm')!;
+      el.scrollTop = 700;
+      el.dispatchEvent(new (s.doc.defaultView!.Event)('scroll') as unknown as Event);
+      s.key('e');
+      expect(still(s)!.querySelector<HTMLElement>('div.Tm')!.scrollTop).toBe(700);
+      s.w.sched.advance(4000);
+      expect([s.up(), s.doc.querySelector<HTMLElement>('div.Tm')!.scrollTop]).toEqual(['5', 0]);
+    });
+
+    it('a run of steps after it: it stays until the one the keys rest on is up, which just shows', () => {
+      const s = reading();
+      s.key('e');
+      s.w.sched.advance(30);
+      s.key('j');
+      s.w.sched.advance(60);
+      s.key('j');
+      expect(num(s.core.view.open)).toBe('3');
+      expect(seen(s, 6000)).toBe('pale 3');
+      expect(s.moves().filter((m) => !m.startsWith('cursor'))).toEqual([]);
+    });
+
+    it('it goes at once where the list ends, and where the email is closed', () => {
+      const s = reading();
+      s.key('e');
+      s.w.sched.advance(200);
+      s.key('Escape');
+      expect([still(s), s.stage()]).toEqual([null, 'list']);
+      world!.dispose();
+      const t = reading();
+      t.core.move(5);
+      t.w.sched.advance(4000);
+      for (let i = 0; i < 6; i++) {
+        t.key('e');
+        t.w.sched.advance(i < 5 ? 4000 : 0);
+      }
+      expect([t.core.view.open, still(t)]).toEqual([null, null]);
+    });
+
+    it('no other email comes, and Gmail has it up still: it is there as it was after 1.2s', () => {
+      const s = reading();
+      const w = started([mail('a'), mail('b'), mail('c')]);
+      const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => 'a', moving: () => true, beside: () => true, mayLeave: () => true });
+      w.core.open('a');
+      r.look();
+      w.core.act({ type: 'archive' }, 'next');
+      r.changed('a');
+      w.sched.advance(1190);
+      expect(r.pictured).toBe(true);
+      w.sched.advance(20);
+      expect([r.pictured, s.moves()]).toEqual([false, []]);
+      r.stop();
+    });
   });
 
   it('a key that leaves the email where it is moves nothing, and neither does a click on another row', () => {
@@ -379,6 +490,47 @@ describe('quick steps', () => {
     expect(s.unread()).toEqual(['2 3 4', '2 3 4']);
   });
 
+  it('onto emails that are read already each asks Gmail at once: it is sent on from the one before, and only the last one comes up', () => {
+    const s = reading({}, false, [], { unread: false });
+    for (const n of ['5', '4', '3', '2']) {
+      s.key('j');
+      s.w.sched.advance(30);
+      expect([s.asked(), s.up(), s.core.passing]).toEqual([n, '6', false]);
+      s.w.sched.advance(70);
+    }
+    expect(s.ups(4000)).toBe('6 2');
+    expect([num(s.core.view.open), s.stage()]).toEqual(['2', 'read-split']);
+  });
+
+  it('there and back while Gmail is on its way: the email that is still up is the one that is read in the end', () => {
+    const s = reading({}, false, [], { unread: false });
+    s.key('j');
+    s.w.sched.advance(100);
+    s.key('k');
+    s.w.sched.advance(4000);
+    expect([num(s.core.view.open), s.up(), s.asked()]).toEqual(['6', '6', '6']);
+  });
+
+  it('a key held down asks for nothing before it is let go: then at once for an email that is read, and once the keys rest for one that is not', () => {
+    for (const unread of [false, true]) {
+      const s = reading({}, false, [], { unread });
+      s.key('j');
+      s.w.sched.advance(2000);
+      expect(s.up()).toBe('5');
+      for (let i = 0; i < 3; i++) {
+        s.key('j', { repeat: true });
+        s.w.sched.advance(30);
+        expect(s.asked()).toBe('5');
+      }
+      s.letGo('j');
+      s.w.sched.advance(20);
+      expect(s.asked()).toBe(unread ? '5' : '2');
+      s.w.sched.advance(4000);
+      expect(s.up()).toBe('2');
+      world!.dispose();
+    }
+  });
+
   it('have no motion: the email that was fading out is there again, and the one the keys rest on just shows', () => {
     const s = reading();
     s.key('j');
@@ -421,12 +573,13 @@ describe('quick steps', () => {
     expect([[...s.w.gmail.box.values()].filter((f) => !f.inbox).map((f) => num(f.id)), s.core.failures()]).toEqual([['3'], []]);
   });
 
-  it('with an email up alone the same emails are opened, and nothing moves', () => {
+  it('with an email up alone it goes by the same rule, and nothing moves', () => {
     const s = reading({ split: false });
     expect(s.stage()).toBe('read');
     const seen = run(s, 'j', 100) + ' ' + s.ups(6000);
-    expect([...new Set(seen.split(' '))].join(' ')).toBe('6 5 2');
-    expect([s.runs, s.unread()]).toEqual([[], ['1 3 4', '1 3 4']]);
+    // (The first one was still on its way as the keys came to rest: Gmail was sent on, and it stays unread as well.)
+    expect([...new Set(seen.split(' '))].join(' ')).toBe('6 2');
+    expect([s.runs, s.unread()]).toEqual([[], ['1 3 4 5', '1 3 4 5']]);
   });
 
   it('who asked for less motion gets none, and the emails go by the same rule', () => {

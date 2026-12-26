@@ -660,6 +660,29 @@ export class GmailPort implements Port {
     this.take({ type: 'open', id, sent: false, noted });
   }
 
+  /**
+   * From one email of the inbox to another, by the address alone. (Live round
+   * 13: an address written 30ms after another one is gone to at once, and an
+   * email that was not loaded yet never shows on the way.) Not once the first
+   * is up, for that is answered in a moment, nor where the user has sent
+   * Gmail somewhere else meanwhile.
+   */
+  instead(id: ThreadId): boolean {
+    const { job } = this;
+    if (job?.type !== 'open' || !job.sent || job.unknown || this.late || this.behind.on || this.outside || this.sentTo !== null) return false;
+    const [from, to] = [longId(job.id), longId(id)];
+    if (!from || !to || !this.inbox.holds(id) || cleanHash(this.env.hash()) !== 'inbox/' + from) return false;
+    const w = this.where();
+    if (w.at === 'away' || (w.at === 'reader' && (w.id === job.id || w.id === id))) return false;
+    // (That one's row is known, whatever was so of the one before.)
+    Object.assign(job, { id, noted: false });
+    this.caret.opens();
+    this.limit(OPEN_MS);
+    this.env.go('inbox/' + to);
+    this.soon();
+    return true;
+  }
+
   close(): void {
     this.take({ type: 'close', sent: false });
   }

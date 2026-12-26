@@ -443,8 +443,8 @@ describe('what is on show', () => {
         seen.add(num(w.gmail.opened));
         w.sched.advance(10);
       }
-      // Gmail went by the one in between, and so did the user.
-      expect([...seen].join(' ')).toBe('4 3 2');
+      // Gmail was sent on from the one in between, which was still on its way: it never came up, and is not read by that.
+      expect([[...seen].join(' '), w.gmail.box.get(t(3))!.unread]).toEqual(['4 2', true]);
       w.dispose();
     }
   });
@@ -2695,14 +2695,14 @@ describe('the keys that change mail', () => {
       expect(shown(w), say).toBe('4 2 1');
       expect(cursorAt(w), say).toBe('2');
       expect(w.app.core.view.open, say).toBe(t(2));
-      // Gmail leaves its reader by itself when the email in it is archived, and the next one takes a moment: the
-      // archived one stays up beside our list for as long as Gmail has it up, then an empty pane, then the next.
+      // Gmail leaves its reader by itself when the email in it is archived, and the next one takes a moment. A picture
+      // of the archived one stands beside our list until then (reading.test.ts): nothing gives way in between.
       const seen: string[] = [];
       for (let ms = 0; ms <= 4000; ms += 10) {
         if (seen[seen.length - 1] !== sight()) seen.push(sight());
         w.sched.advance(10);
       }
-      expect(seen, say).toEqual(['read-split narrow rail', 'list-split narrow rail', 'read-split narrow rail']);
+      expect(seen, say).toEqual(['read-split narrow rail']);
       expect(w.gmail.opened, say).toBe(t(2));
       expect(archived(w), say).toBe('3');
       expect(w.app.runner.idle(), say).toBe(true);
@@ -2723,9 +2723,9 @@ describe('the keys that change mail', () => {
     key(w, 'Enter');
     w.sched.advance(3000);
     key(w, 'e');
-    // Gmail has left its reader, and the next email is not up yet.
-    for (let ms = 0; ms < 4000 && stage(w) !== 'list-split'; ms += 10) w.sched.advance(10);
-    expect([stage(w), side(w), w.gmail.opened === w.app.core.view.open]).toEqual(['list-split', 'rail', false]);
+    // Gmail has left its reader, and the next email is not up yet: a picture of the one before stands there.
+    for (let ms = 0; ms < 4000 && w.gmail.opened !== null; ms += 10) w.sched.advance(10);
+    expect([stage(w), side(w), w.gmail.opened]).toEqual(['read-split', 'rail', null]);
     w.gmail.visit('sent');
     w.sched.advance(3000);
     expect([stage(w), side(w)]).toEqual(['native', 'wide']);
@@ -2873,7 +2873,7 @@ describe('the keys that delete', () => {
       expect(stage(w), at).toBe(split ? 'read-split' : 'read');
       expect(press(w, k), at).toBe(false);
       expect([shown(w), cursorAt(w), num(w.app.core.view.open)], at).toEqual(['4 2 1', '2', split ? '2' : '']);
-      expect(stages(w, 5000), at).toEqual(split ? ['read-split', 'list-split', 'read-split'] : ['list']);
+      expect(stages(w, 5000), at).toEqual([split ? 'read-split' : 'list']);
       expect([did(w), deleted(w), num(w.gmail.opened)], at).toEqual(['trash 3', '3', split ? '2' : '']);
       expect(w.app.runner.idle(), at).toBe(true);
       w.dispose();
