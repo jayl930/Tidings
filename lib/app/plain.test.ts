@@ -132,6 +132,23 @@ describe("rows that Gmail draws in another way than it did", () => {
     w.dispose();
   });
 
+  it('are not taken for an inbox that was emptied either, where they come with a Refresh later on', () => {
+    const w = switchWorld(box(3));
+    w.sched.advance(10_000);
+    const stands = () => [root(w).getAttribute(STAGE), root(w).getAttribute(PANEL)];
+    expect(stands()).toEqual(['list', 'wide']);
+    other(w.gmail);
+    for (const tr of doc(w).querySelectorAll('div[role="main"] tr.zA')) tr.classList.replace('zA', 'zQ');
+    w.sched.advance(400_000);
+    w.wake();
+    w.sched.advance(5_000);
+    for (let i = 0; i < 100; i++) {
+      expect(stands()).toEqual(['native', null]);
+      w.sched.advance(100);
+    }
+    w.dispose();
+  });
+
   it('while an inbox with nothing in it is just that: the panel stands beside what Gmail says there', () => {
     const w = switchWorld([], { first: other });
     w.sched.advance(10_000);
