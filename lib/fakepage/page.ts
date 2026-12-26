@@ -2212,7 +2212,7 @@ export class FakePage implements Truth {
     const ms = lo + ((turn * 7) % (hi - lo));
     v.settles = this.sched.now + ms;
     if (this.greys === 'none') return;
-    const buttons = [...v.el.querySelectorAll<HTMLElement>(`[gh="tm"] :is(${this.chance(this.quirks.allGrey) ? GREYED.all : GREYED[this.greys]})`)];
+    const buttons = [...v.el.querySelectorAll<HTMLElement>(`[gh="tm"] :is(${(turn * 3) % 10 < this.quirks.allGrey * 10 ? GREYED.all : GREYED[this.greys]})`)];
     const say = (off: boolean) => (): void => {
       if (v.greyed !== me) return;
       for (const b of off ? buttons : v.el.querySelectorAll<HTMLElement>(`[gh="tm"] :is(${GREYED.all})[aria-disabled="true"]`)) {
