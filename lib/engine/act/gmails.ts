@@ -202,7 +202,7 @@ export class Gmails implements GmailsOwn {
 
   constructor(
     private env: Env,
-    private ticks: Pick<Ticks, 'exactly' | 'only' | 'stand' | 'leaving'>,
+    private ticks: Pick<Ticks, 'exactly' | 'only' | 'stand' | 'keep' | 'leaving'>,
     private hands: Pick<ByHand, 'about' | 'leaving' | 'busy'>,
     private menu: Pick<LabelMenu, 'taken' | 'notTheirs'>,
     /** The user is told something, in the place of Gmail's notice. */
@@ -465,6 +465,7 @@ export class Gmails implements GmailsOwn {
       }
       if (!d.seenBy) this.came(d, d.menu);
       this.put(d, d.menu);
+      if (!this.ticks.keep(view, d.ids)) this.soon();
     } else {
       // It is closed: something was picked in it, or nothing.
       d.free();
