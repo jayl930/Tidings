@@ -49,6 +49,9 @@ await comesTo('two ticked rows, z: off both, and what the one had stays', box())
 const tickedNow = () => page.evaluate(() => [...document.querySelectorAll('#tidings-list [data-tidings-row].x7')].map((r) => r.getAttribute('data-tidings-row')));
 check('two ticked rows, z: they are ticked again, and the cursor is where it was', [await tickedNow(), (await sight(page)).cursor], [[idOf(7), idOf(6)], [idOf(5)]]);
 await press('k', 'x', 'k', 'x');
+// (Up to here the notice of the undo is on show, as it should be.)
+await page.waitForTimeout(150);
+film.cut();
 
 // ---- the picker stays open: Gmail's notice is not seen beside it ----
 await press('l', 'a', 't', 'l', 'Enter');

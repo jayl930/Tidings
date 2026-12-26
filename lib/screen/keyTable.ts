@@ -402,7 +402,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['d'], in: ['panel'], off: 'trashBundle', what: 'deletes the whole bundle on screen', does: (h) => void h.core.clear({ type: 'trash' }) },
   { keys: ['p'], in: ['panel'], off: 'pin', what: 'pins the bundle on screen, or unpins it', does: (h) => h.pin() },
   { keys: ['v'], in: ['list', 'panel', 'empty'], off: 'viewAll', what: "moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again", does: (h) => (h.core.view.picked.length ? h.gmails('move') : h.core.viewAll()) },
-  { keys: ['Escape'], in: ['list', 'empty'], shift: 'any', what: 'leads from "View all" back to the bundle, with no row ticked', does: (h) => h.core.leaveAll() },
+  { keys: ['Escape'], in: ['list', 'empty'], shift: 'any', what: 'in "View all" leads back to the bundle, with no row ticked', does: (h) => h.core.leaveAll() },
   // (Turned off, the key still is Gmail's own for the ticked rows.)
   { keys: ['v'], in: ['list'], what: "moves the ticked rows, by Gmail's own menu", does: (h) => h.gmails('move') },
   { keys: ['b'], in: ['list'], what: "snoozes the ticked rows, or the cursor's, by Gmail's own menu", does: (h) => h.gmails('snooze') },

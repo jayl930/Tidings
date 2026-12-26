@@ -84,7 +84,7 @@ describe('the table of keys', () => {
         "o Enter Right: opens the row's email, on and on while held down",
         'u: reads the inbox afresh, as the button Refresh does',
         'Shift+U: marks as unread',
-        'Esc: leads from "View all" back to the bundle, with no row ticked',
+        'Esc: in "View all" leads back to the bundle, with no row ticked',
         'Left: hands the keys to the panel, on and on while held down',
         'e: archives (archiveRow)',
         'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
@@ -263,7 +263,7 @@ describe('the table of keys', () => {
       // Nothing is left in the inbox: Gmail's own empty list, our panel beside it.
       empty: [
         "j k Down Up o Enter Right u e d # y [ ] i s x * l Shift+Z Home End p Shift+V b ! m t . + = - _ , r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
-        'Esc: leads from "View all" back to the bundle, with no row ticked',
+        'Esc: in "View all" leads back to the bundle, with no row ticked',
         'Left: hands the keys to the panel, on and on while held down',
         'z: takes the last change back, if there is one',
         "v: moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again (viewAll)",
