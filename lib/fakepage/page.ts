@@ -389,6 +389,8 @@ export class FakePage implements Truth {
   private lied = new Set<ThreadId>();
   /** How many more messages a conversation got since the start. */
   private more = new Map<ThreadId, number>();
+  /** The numbers of messages count up with the time (`numbered`). */
+  private inTime = false;
   /** The conversation Gmail's reader has up under '#all/<id>': opened behind the inbox, not to be read (`opened` is the one that is). */
   visited: ThreadId | null = null;
   /** The email the user asked for last: it is the one being read also where it comes up under '#all/<id>'. Whoever asks the engine for an email sets it. */
@@ -754,6 +756,24 @@ export class FakePage implements Truth {
     for (const [id, all] of was.messages) this.messages.set(id, all);
     for (const [id, name] of was.category) this.category.set(id, name);
     [this.keys, this.kinds] = [was.keys, was.kinds];
+    this.inTime = was.inTime;
+  }
+
+  /**
+   * The newest mail has the highest number, as on real Gmail, where the
+   * numbers of messages count up with the time: the mail there is by now, and
+   * whatever comes in. (Left out, mail has the number a test names it by, in
+   * whatever order that is.)
+   */
+  numbered(): void {
+    this.inTime = true;
+    for (const id of [...this.order].reverse()) this.newest(id);
+  }
+
+  /** The last message of this one is the newest there is. */
+  private newest(id: ThreadId): void {
+    const number = (x: ThreadId): number => Number('0x' + this.lastOf(x));
+    this.more.set(id, Math.max(...this.order.map(number)) + 1 - Number('0x' + legacyOf(id)));
   }
 
   /** The last message of a conversation, as a row of Gmail's says it. */
@@ -796,6 +816,7 @@ export class FakePage implements Truth {
   arrive(f: Facts): void {
     this.box.set(f.id, f);
     this.order.unshift(f.id);
+    if (this.inTime) this.newest(f.id);
     this.topped.set(f.id, ++this.tops);
     this.later(0.7, f.id);
   }
@@ -813,8 +834,7 @@ export class FakePage implements Truth {
     if (!f) return;
     this.box.set(id, { ...f, unread: true, inbox: true, trash: false });
     // (The number of a message counts up with the time: the new one's is higher than that of any mail there is.)
-    const number = (x: ThreadId): number => Number('0x' + this.lastOf(x));
-    this.more.set(id, Math.max(...this.order.map(number)) + 1 - Number('0x' + legacyOf(id)));
+    this.newest(id);
     this.quietly.delete(id);
     this.order.splice(this.order.indexOf(id), 1);
     this.order.unshift(id);

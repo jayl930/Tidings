@@ -18,7 +18,8 @@
  * TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm"
  * for a Gmail without habits). Several, each by itself:
  * TIDINGS_ONE="59 60,paged". With ",reload" the run ends with the tab loaded
- * anew in the middle of things (reload.ts). With ",tabs" Gmail splits the
+ * anew in the middle of things (reload.ts), and the panel started from the note
+ * of the tab before (reloadNote.ts). With ",tabs" Gmail splits the
  * inbox into tabs by category, with ",sections" into sections (parts.ts):
  * only asked for by name. So is ",clicks": the user right-clicks rows of our
  * list as well, and picks something in Gmail's menu for them (randomClicks.ts).
@@ -41,6 +42,7 @@ import { byRowMenu, rightClick } from './randomClicks';
 import { byOwnHand, inMenu, noMenu, ownHand } from './randomHands';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
 import { reloaded, reloads } from './reload';
+import { notes } from './reloadNote';
 import type { TestPage } from './testPage';
 import { pageWorld, type PageWorld } from './world';
 
@@ -138,7 +140,7 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false): 
   // Every other one has Gmail's keys on, one in three has several kinds of star, one in five shows no importance markers.
   make(mails, o) {
     const w = pageWorld(mails, {
-      ...(reload ? { owes: true } : {}),
+      ...(reload ? { owes: true, notes: {} } : {}),
       // (Many conversations go by way of a search, lib/core/gather.ts. In one run of four they go the old way: that is what is left where nothing comes of the search.)
       gathers: process.env.TIDINGS_GATHERS ? process.env.TIDINGS_GATHERS !== '0' : o.seed % 4 !== 1,
       seed: o.seed,
@@ -163,6 +165,7 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false): 
         arrive(f);
       };
     }
+    if (reload) w.gmail.numbered();
     w.gmail.keys = o.seed % 2 === 1;
     w.gmail.kinds = o.seed % 3 === 2 ? 3 : 1;
     return w;
@@ -341,7 +344,12 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
       await breathe();
     }
     expect(reloaded.tabs).toBeGreaterThan(SEEDS - 1);
-    if (SEEDS >= 20) expect(reloaded.archives).toBeGreaterThan(SEEDS / 4);
+    if (SEEDS < 20) return;
+    const what = `of ${JSON.stringify(reloaded)}, ${JSON.stringify(notes)}`;
+    expect(reloaded.archives, what).toBeGreaterThan(SEEDS / 4);
+    // (Every kind of note was there, and bundles were cleared with only some of their mail known.)
+    for (const kind of ['as it was', 'an older one', 'of another account', 'of other bundles', 'none']) expect(notes[kind] ?? 0, `${kind}, ${what}`).toBeGreaterThan(0);
+    expect(notes['cleared with some of it unknown'] ?? 0, what).toBeGreaterThan(0);
   });
 
   // (A few of them, and none where only a part of the seeds is asked for: more are run by name, ",clicks".)
