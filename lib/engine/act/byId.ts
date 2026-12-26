@@ -72,8 +72,10 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
     const comes = w.at === 'list' && !isFurther(w.view, tools.last(id));
     if (change.row && inbox.isBehind(id) && comes && now - (at.row ??= now) < ROW_MS) return;
   }
+  // (A star may have been pressed there by then.)
+  const left = !!job.trip?.left && !job.trip.late && !job.pressed;
   const view = bringUp(job, id, tools);
-  if (!view) return view === false ? refuse() : undefined;
+  if (!view) return view === false ? loop.over({ type: 'refused', cmd: job.cmd, ...(left && { left }) }) : undefined;
   if (at.up === undefined) {
     at.up = now;
     // Gmail has it as read from here on, whatever comes of the change. What it shows of itself is from before that.

@@ -857,4 +857,39 @@ describe('mail opened behind our list', () => {
     expect(c.state).toBe('failed');
     expect(cs.failures).toEqual([]);
   });
+
+  it('goes once more at once where Gmail went off before it could be told, each other time; refused by Gmail a read has to tell', () => {
+    const { cs } = setup();
+    cs.peeked('t1');
+    cs.mend();
+    const c = last(cs)!;
+    const states = [];
+    for (let n = 1; n <= 4; n++) {
+      cs.start(c, ['t1']);
+      states.push([cs.refused(c, true), c.state, c.tries]);
+      if (c.state === 'checking') cs.retry(c);
+    }
+    expect(states).toEqual([[true, 'queued', 1], [false, 'checking', 2], [true, 'queued', 3], [false, 'checking', 4]]);
+    cs.start(c, ['t1']);
+    expect([cs.refused(c), c.state]).toEqual([false, 'checking']);
+  });
+});
+
+describe('a change Gmail went off before it could be told', () => {
+  it('goes once more at once, and that is no try of it; the second time a read has to tell', () => {
+    const { cs } = setup();
+    const c = cs.add(ARCHIVE, ['t1'])!;
+    cs.start(c, ['t1']);
+    expect([cs.refused(c, true), c.state, c.tries, c.balked]).toEqual([true, 'queued', 0, undefined]);
+    cs.start(c, ['t1']);
+    expect([cs.refused(c, true), c.state, c.tries]).toEqual([false, 'checking', 1]);
+  });
+
+  it('is off where the user took it back meanwhile: Gmail never hears of it', () => {
+    const { cs } = setup();
+    const c = cs.add(ARCHIVE, ['t1'])!;
+    cs.start(c, ['t1']);
+    cs.undo();
+    expect([cs.refused(c, true), c.state, cs.open()]).toEqual([true, 'cancelled', []]);
+  });
 });

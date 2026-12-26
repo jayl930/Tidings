@@ -99,6 +99,7 @@ import { Searches, type Search } from './search';
 import { Strays } from './strays';
 import { Sweeps } from './sweep';
 import { longId } from './token';
+import { UpBehind } from './upBehind';
 import { Visits } from './visits';
 import { Whole } from './whole';
 
@@ -175,6 +176,7 @@ export class GmailPort implements Port {
   private behind: Away;
   /** What comes up of what Gmail was sent on from. */
   private strays: Strays;
+  private upBehind = new UpBehind();
   /** The searches made there. */
   private searches: Searches;
   /** What is new in an inbox that Gmail splits. */
@@ -788,6 +790,7 @@ export class GmailPort implements Port {
 
   private say(ev: PortEvent): void {
     if (ev.type === 'peeked') {
+      if (!this.upBehind.says(this.view(), ev.id)) return;
       const last = lastIn(this.view());
       if (last) this.lasts.set(ev.id, last);
     }
@@ -906,6 +909,8 @@ export class GmailPort implements Port {
     this.homeward();
     const was = this.behind.on;
     let w = this.where();
+    const came = this.upBehind.look(this.view(), w.at === 'behind');
+    if (came !== null) this.say({ type: 'peeked', id: came });
     this.draft.tend(this.view());
     this.mark.tend(this.view());
     this.caret.tend();

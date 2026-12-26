@@ -128,6 +128,8 @@ export interface Command {
   begun?: number;
   /** And when that was which Gmail last could not be told: a look at the conversation since then has Gmail's refusal beside it (Mail.vouched). */
   balked?: number;
+  /** It went once more at once, as Gmail had gone off by itself before it was told: that is no try. */
+  again?: true;
   /** Gmail was told on the last try. */
   told: boolean;
   /** Gmail was told on any try: it may have made the change, or part of it. */

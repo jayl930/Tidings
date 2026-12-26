@@ -28,7 +28,9 @@
  * The email Gmail is sent on to once more was asked for twice by then, for the
  * browser tells Gmail of both changes of the address. So it can come up twice
  * too, the second time long after it was up and left (`twice`): it counts as
- * given up from the moment it is left.
+ * given up from the moment it is left. So is one we ask for again that had been
+ * given up a moment before: mail that is to be unread again, where Gmail went
+ * off before it could be told.
  *
  * The user can go to that very email by themselves a moment later, and then it
  * is theirs. Two things tell: a hand of theirs on something of Gmail's that
@@ -302,6 +304,8 @@ export class Strays {
     this.awaits(this.due);
     this.leaves(name);
     this.first = null;
+    // (Asked for once more, one that was given up can come up twice.)
+    if (name !== null && this.isGone(name)) this.twice = name;
     if (name !== null) this.gone.delete(name);
     this.let = null;
     this.meant = to;
