@@ -23,7 +23,8 @@
  * - Back at the email they went on from while Gmail still has it (j, and k
  *   behind it), the user sees it come in at once, as a still picture
  *   (lib/engine/emailStill.ts): Gmail is on its way to the other one by then,
- *   and takes 0.4 to 0.7s to go there and come back.
+ *   and takes 0.4 to 0.7s to go there and come back. How the picture gives way
+ *   to the email then: lib/engine/giveWay.ts.
  *
  * What Gmail is asked for, and when. Gmail marks as read whatever comes up in
  * its reader, so an email the user only passes by is not to come up:
@@ -115,7 +116,7 @@ export class Reading {
   ) {
     this.motion = new EmailMotion(env.doc);
     this.scroll = new EmailScroll(env);
-    this.picture = new EmailStill(env.doc);
+    this.picture = new EmailStill(env, () => this.look());
     // (Before the keys' own listener, which keeps the event from everyone after it.)
     env.doc.defaultView?.addEventListener('keyup', this.letGo, true);
   }
@@ -247,13 +248,18 @@ export class Reading {
     // (Whatever took it out: a key, a label, a button of Gmail's.)
     if (was !== null && open !== was && had && !this.left && !this.has(was)) this.changed(was);
     if (up === null) return;
-    if (other) this.scroll.anew();
+    if (other) {
+      this.scroll.anew();
+      this.picture.waits();
+    }
     // (One the user has gone on from by now stays out of sight as well: the next one is on its way.)
     if (!this.left || up !== open) return;
     const { way } = this.left;
-    if (other) {
-      const back = this.picture.on && this.gone === null;
-      const comes = !back && !this.settled && maySlide(this.env.doc);
+    // (The user is back at it, and sees the picture of it. That goes once the email stands there just so.)
+    if (this.picture.on && this.gone === null) {
+      if ((other || this.picture.giving || !this.at.moving()) && this.picture.gives()) this.still();
+    } else if (other) {
+      const comes = !this.settled && maySlide(this.env.doc);
       this.still();
       if (comes) this.motion.come(way);
     } else if (!this.at.moving()) this.back();

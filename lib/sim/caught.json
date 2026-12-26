@@ -2168,6 +2168,12 @@
     "the picture of an email stays when the user goes on from it once more": "lib/screen/reading.test.ts 14 > gone on from it once more, or closed, the picture is gone",
     "the picture of an email stays over the email itself": "lib/screen/reading.test.ts 9 one: it is there at once, and stays until Gmail has it again",
     "a press on the picture of an email reaches the other one behind it": "lib/screen/reading.test.ts 113 one: it is there at once, and stays until Gmail has it again",
-    "Gmail's buttons and the conversation are found on the picture of an email too": "lib/screen/reading.test.ts 180 one: it is there at once, and stays until Gmail has it again"
+    "Gmail's buttons and the conversation are found on the picture of an email too": "lib/screen/reading.test.ts 180 one: it is there at once, and stays until Gmail has it again",
+    "the picture of an email goes before the text of the email stands where the picture has it": "lib/engine/giveWay.test.ts 5 xt is where the picture has it: until then the picture stays",
+    "the user waits for an email whose text comes to another place as long as that takes": "lib/engine/giveWay.test.ts 5 but the user does not wait for it for long",
+    "the picture of an email goes while the wheel still turns on it": "lib/engine/giveWay.test.ts 5 picture: where it was read, and where the user scrolled that",
+    "the picture of the email a tab was opened on goes the moment the email is back, as it stands": "lib/app/firstEmail.test.ts 5 Gmail has the text too high at first (lib/engine/giveWay.ts)",
+    "the chips of an email that was scrolled before they came go up and down for good": "lib/engine/reader.test.ts 5 that was scrolled before its chips came, and they stay there",
+    "the email the user went back to is there before it stands as in its picture": "lib/screen/reading.test.ts 5 Gmail has the text too high at first (lib/engine/giveWay.ts)"
   }
 }

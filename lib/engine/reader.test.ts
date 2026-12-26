@@ -20,15 +20,18 @@ const CARD = { left: 500, top: 64, right: 1200 };
  * wide as given; `icons`: where Gmail's own icons end; `own`: how far in
  * from the column's edge Gmail's reader itself starts the email; `coming`:
  * how far right of its place it shows, with its buttons, while it comes in;
- * `rising`: how far below it, while it takes the place of another email.
+ * `rising`: how far below it, while it takes the place of another email;
+ * `held`: the browser holds the text of the scrolled email in place, and
+ * scrolls by as much as the chips above it go down.
  */
-function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?: number; buttons?: boolean; own?: number; coming?: number; rising?: number } = {}) {
+function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?: number; buttons?: boolean; own?: number; coming?: number; rising?: number; held?: boolean } = {}) {
   const doc = new Window().document as unknown as Document;
-  const { lines = 1, chips = [60], icons = [1130, 1168], scrolled = 0, buttons = true, own = 46, coming = 0, rising = 0 } = o;
+  const { lines = 1, chips = [60], icons = [1130, 1168], buttons = true, own = 46, coming = 0, rising = 0 } = o;
   const email = (n: number) => `<div class="ha"><h2 class="hP">Subject ${n}</h2>${chips.length ? `<div>${chips.map(() => '<div class="ahR"><span><i class="hN">Label</i></span></div>').join('')}</div>` : ''}</div>${icons.map(() => '<b aria-label="Icon"></b>').join('')}`;
   doc.body.innerHTML = `<div class="nH bkK"><div class="nH"><div class="aeH"><div class="G-atb"><div gh="mtb"><div class="G-tF"><div class="G-Ni"><div class="T-I" act="19"></div></div><div class="G-Ni acts"><div class="T-I" act="7"></div></div></div></div></div></div><div class="Tm"><div role="main">${email(1)}</div></div></div></div>`;
   const q = (s: string): HTMLElement => doc.querySelector<HTMLElement>(s)!;
   const px = (el: HTMLElement, name: string, or: number): number => parseFloat(el.style.getPropertyValue(name) || String(or));
+  const down = (): number => (o.scrolled ?? 0) + (o.held ? px(q('.ha'), '--tidings-chips-dy', 0) : 0);
   const state = { buttons, lines, own, told: null as (() => void) | null };
   const boxOf = (left: number, top: number, width: number, height: number): DOMRect => ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
   if (coming) q('.Tm').style.setProperty('translate', `${coming}px 0`);
@@ -45,18 +48,18 @@ function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?
     if (this === bar) return rect(right - 300, top, state.buttons ? 300 : 0, 20);
     if (this.matches('.acts')) return rect(right - 300, top, state.buttons ? 300 : 0, 20);
     if (this.matches('[act="7"]')) return rect(right - 40, top, state.buttons ? 20 : 0, 20);
-    const under = CARD.top + 20 + 28 * state.lines - scrolled;
+    const under = CARD.top + 20 + 28 * state.lines - down();
     const left = CARD.left + state.own + px(q('.nH.bkK > .nH'), '--tidings-inset', 0);
-    if (this.matches('h2')) return rect(left, CARD.top + 20 - scrolled, 200, 28 * state.lines);
+    if (this.matches('h2')) return rect(left, CARD.top + 20 - down(), 200, 28 * state.lines);
     const dy = this.closest('.ha') ? px(this.closest<HTMLElement>('.ha')!, '--tidings-chips-dy', 0) : 0;
     if (this.matches('h2 + div')) return rect(left, under + dy, 400, 20);
     const chip = this.matches('.ahR') ? [...this.parentElement!.children].indexOf(this) : -1;
     if (chip >= 0) return rect(left + chips.slice(0, chip).reduce((a, b) => a + b, 0), under + dy, chips[chip]!, 20);
     const icon = this.matches('[aria-label]') ? [...this.parentElement!.querySelectorAll('[aria-label]')].indexOf(this) : -1;
-    if (icon >= 0) return rect(icons[icon]! - 20, CARD.top + 20 - scrolled, 20, 20);
+    if (icon >= 0) return rect(icons[icon]! - 20, CARD.top + 20 - down(), 20, 20);
     return rect(0, 0, 0, 0);
   };
-  Object.defineProperty(q('.Tm'), 'scrollTop', { value: scrolled });
+  Object.defineProperty(q('.Tm'), 'scrollTop', { get: down });
   Object.defineProperty(q('.Tm'), 'clientWidth', { value: CARD.right - CARD.left });
   const fit = new ReaderFit({
     doc,
@@ -73,7 +76,7 @@ function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?
     /** The middle of the buttons, from the card's top, and where the last one ends. */
     acts: () => [q('.acts').getBoundingClientRect().top + 10 - CARD.top, q('[act="7"]').getBoundingClientRect().right],
     /** The middle of the first line of chips, from the card's top as if nothing were scrolled, and the width they are given. */
-    chips: () => [q('.ahR').getBoundingClientRect().top + 10 - CARD.top + scrolled, q('.ha').style.getPropertyValue('--tidings-chips-w')],
+    chips: () => [q('.ahR').getBoundingClientRect().top + 10 - CARD.top + down(), q('.ha').style.getPropertyValue('--tidings-chips-w')],
     left: () => [q('.aeH'), q('.ha'), q('.nH.bkK > .nH')].map((el) => el.style.cssText),
     /** How far in from the column's edge the subject starts. */
     start: () => q('h2').getBoundingClientRect().left - CARD.left,
@@ -179,6 +182,14 @@ describe('the places', () => {
     p.fit.update(true);
     expect(p.acts()[0]).toBe(72);
     expect(p.chips()).toEqual([72 + 10 + 4 + 10, '604px']);
+  });
+
+  it('so too in an email that was scrolled before its chips came, and they stay there', () => {
+    const p = page({ chips: [160, 160], scrolled: 240, held: true });
+    p.fit.update(true);
+    const were = p.left();
+    for (let i = 0; i < 3; i++) p.state.told!();
+    expect([p.chips(), p.left()]).toEqual([[72 + 10 + 4 + 10, '604px'], were]);
   });
 
   it('without a chip the buttons stand right under a long subject', () => {

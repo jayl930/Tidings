@@ -14,8 +14,10 @@
  * - Where it is not known how the tab looks, there is none: nobody could say in
  *   which place it belongs.
  */
+import type { ThreadId } from '../core/types';
 import { firstOf, STAGE } from './column';
 import { EmailStill, STILL_ID } from './emailStill';
+import type { Env } from './env';
 import { readerCss, type ReaderFit } from './reader';
 
 const STYLE_ID = 'tidings-first-email';
@@ -24,12 +26,16 @@ const CSS = `${AT}, ${AT} > * { visibility: visible !important; animation: none 
 
 export class FirstEmail {
   private still: EmailStill;
+  private doc: Document;
+  private id: ThreadId | null = null;
 
   constructor(
-    private doc: Document,
+    env: Pick<Env, 'doc' | 'now' | 'after'>,
     private reader: ReaderFit,
+    again: () => void,
   ) {
-    this.still = new EmailStill(doc);
+    this.doc = env.doc;
+    this.still = new EmailStill(env, again);
   }
 
   /** The picture is on show. */
@@ -37,11 +43,12 @@ export class FirstEmail {
     return this.still.on;
   }
 
-  /** Gmail's reader has the email up, and is about to leave it. Once: the picture is not made anew. */
-  show(): void {
+  /** Gmail's reader has the email up, `id`, and is about to leave it. Once: the picture is not made anew. */
+  show(id: ThreadId | null): void {
     const { doc, still } = this;
     const first = firstOf(doc);
     if (still.on || !first) return;
+    this.id = id;
     const st = doc.createElement('style');
     st.id = STYLE_ID;
     st.textContent = CSS + (first === 'email' ? '' : readerCss().replaceAll(`[${STAGE}="read-split"]`, `[${STAGE}="boot"]`));
@@ -56,7 +63,11 @@ export class FirstEmail {
     root.setAttribute(STAGE, was);
   }
 
-  /** The email itself is there again, or something else is wanted. */
+  /** The page was laid out with this email on show, or with none: the picture goes, but only once the email itself, where it is that one, stands there just so (giveWay.ts). */
+  over(up: ThreadId | null): void {
+    if (this.still.on && (up === null || up !== this.id || this.still.gives())) this.drop();
+  }
+
   drop(): void {
     if (!this.still.on) return;
     this.still.drop();

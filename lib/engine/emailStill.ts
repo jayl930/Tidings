@@ -21,10 +21,14 @@
  *   the look (what is hidden, how far in the email starts) is written on it.
  * - It shows the email from its top, where Gmail opens it again, or as far
  *   down as it is read (`asRead`): where it is on its way out, or comes back
- *   to that place (`showHere`).
+ *   to that place.
+ * - Once the email is there again it gives way to it, and nothing moves
+ *   (giveWay.ts). It scrolls like the email until then.
  * - It is no email: a press on it does nothing, and does not reach what lies
  *   behind it, which is another email at that moment, or Gmail's list.
  */
+import type { Env } from './env';
+import { GiveWay } from './giveWay';
 import { BAR, CARD, STILL_ID, scrollsIn, turningIn } from './reader';
 
 export { STILL_ID };
@@ -52,8 +56,14 @@ function bare(el: HTMLElement): Node {
 
 export class EmailStill {
   private el: HTMLElement | null = null;
+  private doc: Document;
+  private way: GiveWay;
 
-  constructor(private doc: Document) {}
+  /** `again`: the email is up again, and it is to be asked once more whether the picture can go (`gives`). */
+  constructor(env: Pick<Env, 'doc' | 'now' | 'after'>, again: () => void) {
+    this.doc = env.doc;
+    this.way = new GiveWay(env, again);
+  }
 
   /** It is on show. */
   get on(): boolean {
@@ -88,10 +98,19 @@ export class EmailStill {
     return turningIn(copy);
   }
 
-  /** The same, as far down in the email as it is being read (lib/screen/stay.ts). Returns what scrolls it. */
-  showHere(): HTMLElement | null {
-    this.show({ asRead: true });
-    return this.el && scrollsIn(this.el);
+  /** Gmail has this very email up, behind the picture. True: that can go, for the email stands there just as it does. */
+  gives(): boolean {
+    return !this.el || this.way.gives(this.el);
+  }
+
+  /** The email came up once behind the picture, which is about to go. */
+  get giving(): boolean {
+    return this.way.begun;
+  }
+
+  /** Gmail left it again. */
+  waits(): void {
+    this.way.stop();
   }
 
   /** Gmail keeps its other views in the same card, out of sight: they are left out (`within`: this is the email, or the bar with its buttons, copied as it is). */
@@ -118,6 +137,7 @@ export class EmailStill {
 
   /** The email itself is there again, or something else is wanted. */
   drop(): void {
+    this.way.stop();
     this.el?.remove();
     this.el = null;
   }

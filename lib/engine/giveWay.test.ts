@@ -1,0 +1,125 @@
+/**
+ * How a picture of an email gives way to the email itself. The page has no
+ * layout here: where the texts stand is said by the test. In a real browser:
+ * e2e/v2-give-way.mjs.
+ */
+import { Window } from 'happy-dom';
+import { describe, expect, it } from 'vitest';
+import { Sched } from '../sim/sched';
+import { EmailStill, STILL_ID } from './emailStill';
+import { GIVE_MS } from './giveWay';
+
+/** An email with two messages is up, as far down as `down`, and a picture of it is over it. The texts stand 100 and 900px down in what scrolls, those of the email `off` further. */
+function page({ down = 0, asRead = true } = {}) {
+  const sched = new Sched();
+  const doc = new Window().document as unknown as Document;
+  doc.body.innerHTML = '<div class="nH bkK"><div class="nH"><div class="Tm"><div class="aeF"><div role="main"><h2 class="hP">Subject</h2><div class="a3s">One</div><div class="a3s">Two</div></div></div></div></div></div>';
+  const state = { off: 0, rise: 0, asked: 0, longest: 10_000 };
+  const tops = new WeakMap<Element, number>();
+  const proto = doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+  Object.defineProperty(proto, 'scrollTop', { configurable: true, get: function (this: Element) { return tops.get(this) ?? 0; }, set: function (this: Element, v: number) { tops.set(this, Math.min(v, this.closest('#' + STILL_ID) ? v : state.longest)); } });
+  proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+    const box = (top: number, height: number): DOMRect => ({ top, bottom: top + height, left: 0, right: 500, width: 500, height }) as DOMRect;
+    if (!this.matches('.a3s')) return box(64, 800);
+    const still = this.closest('#' + STILL_ID);
+    const at = [...this.parentElement!.querySelectorAll('.a3s')].indexOf(this);
+    return box(64 + (at ? 900 : 100) + (still ? state.rise : state.off) - this.closest('.Tm')!.scrollTop, 780);
+  };
+  const env = {
+    doc,
+    now: () => sched.now,
+    after: (ms: number, fn: () => void) => {
+      let on = true;
+      sched.after(ms, () => on && fn());
+      return () => void (on = false);
+    },
+  };
+  const still: EmailStill = new EmailStill(env, () => void (state.asked++, still.gives() && still.drop()));
+  const email = doc.querySelector<HTMLElement>('.Tm')!;
+  email.scrollTop = down;
+  still.show({ asRead });
+  const picture = doc.querySelector<HTMLElement>(`#${STILL_ID} .Tm`)!;
+  // (Gmail opens an email at its top.)
+  email.scrollTop = 0;
+  return { sched, state, still, email, picture };
+}
+
+describe('the picture of an email gives way to it', () => {
+  it('at once where it stands just so', () => {
+    const p = page();
+    expect([p.still.gives(), p.state.asked]).toEqual([true, 0]);
+  });
+
+  it('once its text is where the picture has it: until then the picture stays', () => {
+    const p = page();
+    p.state.off = -88;
+    expect(p.still.gives()).toBe(false);
+    p.sched.advance(100);
+    expect(p.still.on).toBe(true);
+    p.state.off = 0;
+    p.sched.advance(20);
+    expect(p.still.on).toBe(false);
+  });
+
+  it('and once the picture has come to its own place', () => {
+    const p = page();
+    p.state.rise = 12;
+    expect(p.still.gives()).toBe(false);
+    p.state.rise = 0.5;
+    p.sched.advance(20);
+    expect(p.still.on).toBe(false);
+  });
+
+  it('but the user does not wait for it for long', () => {
+    const p = page();
+    p.state.off = 40;
+    expect(p.still.gives()).toBe(false);
+    p.sched.advance(GIVE_MS - 30);
+    expect(p.still.on).toBe(true);
+    p.sched.advance(50);
+    expect(p.still.on).toBe(false);
+    // The time counts anew when Gmail left the email once more.
+    const q = page();
+    q.state.off = 40;
+    q.still.gives();
+    q.sched.advance(200);
+    q.still.waits();
+    q.sched.advance(1000);
+    expect([q.still.on, q.still.gives()]).toEqual([true, false]);
+  });
+
+  it('it is as far down as the picture: where it was read, and where the user scrolled that', () => {
+    const p = page({ down: 300 });
+    expect([p.still.gives(), p.email.scrollTop]).toEqual([true, 300]);
+    const q = page({ down: 300, asRead: false });
+    expect(q.picture.scrollTop).toBe(0);
+    q.state.off = -88;
+    q.still.gives();
+    // The wheel turns: as long as it does the picture stays.
+    for (const top of [80, 160, 240]) {
+      q.picture.scrollTop = top;
+      q.state.off = 0;
+      q.sched.advance(15);
+      expect([q.still.on, q.email.scrollTop]).toEqual([true, top]);
+    }
+    q.sched.advance(15);
+    expect([q.still.on, q.email.scrollTop]).toEqual([false, 240]);
+  });
+
+  it('an email that is not all there yet does not go as far down: the picture stays for that too', () => {
+    const p = page({ down: 1200 });
+    p.state.longest = 500;
+    expect(p.still.gives()).toBe(false);
+    p.state.longest = 5000;
+    p.sched.advance(20);
+    expect([p.still.on, p.email.scrollTop]).toEqual([false, 1200]);
+  });
+
+  it('what counts is the text the user sees, not one further up', () => {
+    const p = page({ down: 890 });
+    // (The first message ends above: its place is nothing to anybody.)
+    const [one] = p.email.querySelectorAll<HTMLElement>('.a3s');
+    one!.getBoundingClientRect = () => ({ top: -500, bottom: -100 }) as DOMRect;
+    expect(p.still.gives()).toBe(true);
+  });
+});

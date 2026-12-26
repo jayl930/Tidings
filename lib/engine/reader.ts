@@ -215,13 +215,15 @@ export class ReaderFit {
       return;
     }
     const cr = card.getBoundingClientRect();
-    // Places in the email are taken as if it were not scrolled.
-    const st = scroller.scrollTop;
+    // Places in the email are taken as if it were not scrolled. Asked anew each time: where what stands above the part
+    // in sight gets higher the browser scrolls by as much, in the middle of this too. (With the first answer kept, the
+    // chips of an email that was scrolled before they came went up and down in every frame, for good.)
+    const st = (): number => scroller.scrollTop;
 
     // The last button ends where the last of Gmail's own icons does (not one past the edge, in an email too wide).
     const ends = [...scroller.querySelectorAll<HTMLElement>('div[role="main"] [aria-label]')]
       .map((e) => [stands(e), stands(e.querySelector('svg, img') ?? e).right] as const)
-      .filter(([r]) => r.width > 0 && r.top + st < cr.top + 80 && r.right > cr.right - 120 && r.right <= cr.right + 1)
+      .filter(([r]) => r.width > 0 && r.top + st() < cr.top + 80 && r.right > cr.right - 120 && r.right <= cr.right + 1)
       .map(([, right]) => right);
     const end = ends.length ? Math.max(...ends) : cr.right - END;
     const tail = bar.getBoundingClientRect().right - buttons[buttons.length - 1]!.getBoundingClientRect().right;
@@ -232,7 +234,7 @@ export class ReaderFit {
     const br = stands(bar);
     const half = ar.height / 2;
     const line = cr.top + LINE;
-    const bottom = stands(h2).bottom + st;
+    const bottom = stands(h2).bottom + st();
     let under = bottom + NO_CHIPS_GAP + half;
     let below = false;
     if (chips) {
@@ -248,7 +250,7 @@ export class ReaderFit {
       below = wide > room;
       setVar(subject, '--tidings-chips-w', below ? full : Math.max(CHIPS_MIN_W, room));
       const first = stands(kids[0] ?? chips);
-      if (!below) under = first.top + st - varOf(subject, '--tidings-chips-dy') + first.height / 2;
+      if (!below) under = first.top + st() - varOf(subject, '--tidings-chips-dy') + first.height / 2;
     }
     const { drop, push } = lineUp(line, under, below);
     setVar(bar, ACTS_VARS[0]!, LINE + drop - half - (ar.top - br.top));
@@ -259,7 +261,7 @@ export class ReaderFit {
       // may fall short.
       const want = line + drop - half + br.bottom - ar.top + CHIPS_BELOW_GAP;
       for (let i = 0; i < 2; i++) {
-        const off = want - (stands(chips).top + st);
+        const off = want - (stands(chips).top + st());
         if (Math.abs(off) < 0.5) break;
         setVar(subject, '--tidings-chips-dy', Math.max(0, varOf(subject, '--tidings-chips-dy') + off));
       }

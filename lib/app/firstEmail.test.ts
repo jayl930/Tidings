@@ -80,6 +80,28 @@ describe.each([
     expect(rules()).toBeUndefined();
   });
 
+  it('gives way to it only once that stands there just so: Gmail has the text too high at first (lib/engine/giveWay.ts)', () => {
+    tab(3, split);
+    pictured();
+    const proto = w.gmail.doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    const own = proto.getBoundingClientRect;
+    let off = -88;
+    proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+      const top = 200 + (this.closest('#' + STILL_ID) ? 0 : off);
+      return this.matches('div.a3s') ? ({ top, bottom: top + 800 } as DOMRect) : own.call(this);
+    };
+    try {
+      while (w.app.core.view.open === null || w.gmail.onShow !== 'reader') w.sched.advance(1);
+      w.sched.advance(100);
+      expect([sight(), w.gmail.doc.documentElement.getAttribute(STAGE)]).toEqual([title(3), split ? 'read-split' : 'read']);
+      off = 0;
+      w.sched.advance(20);
+      expect(sight()).toBe('email 3');
+    } finally {
+      proto.getBoundingClientRect = own;
+    }
+  });
+
   it('e pressed on the picture archives that email, and no other', () => {
     tab(3, split);
     pictured();

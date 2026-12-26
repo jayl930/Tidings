@@ -239,7 +239,7 @@ export class Stage {
     installLook(doc);
     installReader(doc);
     this.reader = new ReaderFit(env);
-    this.still = new FirstEmail(doc, this.reader);
+    this.still = new FirstEmail(env, this.reader, () => this.gmail.again());
     this.over = new PageGlide(doc);
   }
 
@@ -486,7 +486,7 @@ export class Stage {
   private show(mode: Mode | null): void {
     setStage(this.doc, mode);
     this.reader.update(mode === 'read-split');
-    if (this.gmail.arriving !== 'now' || mode !== 'boot') this.still.drop();
+    if (this.gmail.arriving !== 'now' || mode !== 'boot') this.still.over(mode === 'read' || mode === 'read-split' ? this.gmail.showing() : null);
   }
 
   /** What is seen of that email is the picture of it. */
@@ -496,7 +496,7 @@ export class Stage {
 
   /** The email the tab was opened on is up, and Gmail is about to go to its list for it: it goes on being seen meanwhile. */
   picture(): void {
-    if (stageOf(this.doc) === 'boot') this.still.show();
+    if (stageOf(this.doc) === 'boot') this.still.show(this.gmail.showing());
   }
 
   /** How the panel of bundles stands with `mode` on show: said on the page in the same step as the stage. */
