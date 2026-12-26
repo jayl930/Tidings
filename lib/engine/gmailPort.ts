@@ -966,6 +966,13 @@ export class GmailPort implements Port {
   private over(ev: PortEvent): void {
     const { job } = this;
     if (ev.type === 'told' && job?.type === 'act' && job.op.type === 'star') this.inbox.starred(ev.ids ?? job.ids, job.op.on);
+    // Gmail was sent out of its reader for a change that is given up on the way, for the email the user has asked for by
+    // now. Said as it is: told as the user's own way back to the list, it closed that email before it was ever up.
+    if (ev.type === 'refused' && ev.held && job?.type === 'act' && job.sent && !job.trip && this.shown !== null && pageOf(this.env.hash()) !== null) {
+      this.want = true;
+      this.shown = null;
+      this.say({ type: 'opened', id: null, asked: false });
+    }
     this.job = null;
     this.unlimit();
     this.say(ev);
