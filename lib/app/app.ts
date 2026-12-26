@@ -72,7 +72,9 @@ import type { Change } from './item';
 import { LabelLog, type About, type Clock } from './labelLog';
 import { leave } from './leave';
 import { Owed } from './owed';
+import { OwedNotes } from './owedNotes';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
+import type { Tabs } from './tabs';
 import { Width } from './width';
 
 /** What the app needs to know of the world around Gmail's page. */
@@ -87,6 +89,8 @@ export interface Outside {
   options(account: string | null): void;
   /** The time of day, for what is written down with it. */
   clock: Clock;
+  /** This page is one of the browser's tabs on this site from now on, until it says that it is not. */
+  joins(): Tabs;
 }
 
 /** What the user set, as far as the screen goes by it. */
@@ -617,7 +621,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
       if (!screen) return runner.handle(ev);
       screen.during(() => {
         runner.handle(ev);
-        if (ev.type === 'rows' && ev.list === INBOX && ev.complete) owed.known();
+        if (ev.type === 'rows' && ev.list === INBOX) owed.read(ev.stamp, ev.complete);
         screen!.update();
       });
       title.look();
@@ -634,7 +638,9 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     core.await(true);
   }
   const home = new HomeSearch(env, core, runner, () => stored.settingsKnown());
-  const owed = new Owed(core, runner, (id) => engine.lastMessage(id), () => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''), () => engine.arrivesOn);
+  const { now } = outside.clock;
+  const owing = new OwedNotes(() => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''), outside.joins(), now);
+  const owed = new Owed(core, runner, (id) => engine.lastMessage(id), owing, { now, after: env.after }, () => engine.arrivesOn);
 
   // ---- what is written down for the options page ----
   const log = new LabelLog(kept, outside.clock, () => stored.prefs());
@@ -766,6 +772,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     stored.stop();
     engine.stop();
     screen?.stop();
+    owed.stop();
   };
   whole(() => {
     engine.start(!byHand);

@@ -7,11 +7,14 @@ import { Core } from '../core/core';
 import { DEFAULT_PANEL } from '../core/panel';
 import type { Facts, ThreadId } from '../core/types';
 import { gmailLongId } from '../fakepage/page';
+import { ALONE, owedIn, owedNotesIn, storeOf } from '../fakepage/neighbours';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
-import { Owed, OWED_KEY } from './owed';
+import { Owed } from './owed';
+import { OWED_KEY, OwedNotes, readNote } from './owedNotes';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
+/** The note of an older version, which had one for all tabs. */
 const KEY = `${OWED_KEY}:u0`;
 const MAILS: Facts[] = [6, 5, 4, 3, 2, 1].map((n) => mail(t(n), n % 2 ? ['Work'] : []));
 
@@ -23,8 +26,7 @@ function tab(mails: readonly Facts[] = MAILS, o: AppWorldOptions = {}): AppWorld
   return w;
 }
 const store = (w: AppWorld): Storage => w.gmail.doc.defaultView!.localStorage;
-const note = (w: AppWorld): { id: ThreadId; op?: { type: string } }[] => JSON.parse(store(w).getItem(KEY) ?? '[]') as [];
-const noted = (w: AppWorld): string[] => note(w).map(({ id, op }) => `${op ? op.type : 'archive'} ${id.slice(9)}`);
+const noted = (w: AppWorld): string[] => owedIn(store(w)).map(({ id, op }) => `${op.type} ${id.slice(9)}`);
 function key(w: AppWorld, ...keys: string[]): void {
   const { doc } = w.gmail;
   for (const k of keys) for (const type of ['keydown', 'keyup']) doc.body.dispatchEvent(new (doc.defaultView!.KeyboardEvent)(type, { key: k, code: k, bubbles: true, cancelable: true }) as unknown as Event);
@@ -46,7 +48,7 @@ function reads(o: AppWorldOptions = {}): AppWorld {
 /** That tab is gone without a word, and the next one is opened: on Gmail's mailbox as it is by then, and what the browser holds. */
 function next(w: AppWorld, meanwhile: (box: Map<ThreadId, Facts>) => void = () => {}, o: AppWorldOptions = {}): AppWorld {
   const mails = w.gmail.order.map((id) => ({ ...w.gmail.box.get(id)! }));
-  const stored = { [KEY]: store(w).getItem(KEY) ?? '[]' };
+  const stored = owedNotesIn(store(w));
   const byId = new Map(mails.map((f) => [f.id, f]));
   meanwhile(byId);
   return tab(mails.map((f) => byId.get(f.id)!), { stored, ...o });
@@ -182,7 +184,7 @@ describe('what Gmail was not told of when the tab went', () => {
     core.actOn([t(3)], { type: 'archive' });
     core.undo();
     core.actOn([t(2)], { type: 'archive' });
-    expect(note(w).map(({ id, op }) => [id, op])).toEqual([[t(4), { type: 'star', on: false }], [t(2), undefined]]);
+    expect(owedIn(store(w)).map(({ id, op }) => [id, op])).toEqual([[t(4), { type: 'star', on: false }], [t(2), { type: 'archive' }]]);
   });
 
   it('z in the next tab is about what the user did there', () => {
@@ -238,11 +240,11 @@ describe('what Gmail was not told of when the tab went', () => {
     const many = Array.from({ length: 700 }, (_, i) => mail(t(1000 - i)));
     const kept = new Map<string, string>();
     const core = new Core(() => DEFAULT_PANEL);
-    const owed = new Owed(core, { unsure: () => false, lookFor: () => {} }, () => 'm', () => ({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) }), 'u0');
+    const owed = new Owed(core, { unsure: () => false, lookFor: () => {}, refresh: () => {} }, () => 'm', new OwedNotes(() => storeOf(kept), 'u0', ALONE, () => 1), { now: () => 1, after: () => () => {} });
     core.watch(() => owed.look());
     core.loaded('inbox', core.mail.tick(), many, true);
     core.actOn(many.map((f) => f.id), { type: 'star', on: true });
-    const all = JSON.parse(kept.get(KEY)!) as { id: ThreadId }[];
+    const all = readNote(kept.get(`${OWED_KEY}:u0:${ALONE.name}`)!);
     expect([all.length, all.at(-1)!.id]).toEqual([500, many.at(-1)!.id]);
   });
 });
