@@ -1040,7 +1040,9 @@ export class FakePage implements Truth {
     this.sched.after(50 + throws[1]! * 2950, () => {
       const to = throws[2]! < 0.8 ? 'all' : throws[2]! < 0.9 ? 'inbox' : 'sent';
       // (Soon after a hand of the user's on its page nobody can tell whose doing it is: strays.ts, LIST_MS.)
-      if (from !== undefined && this.shown === 'reader' && (this.visited ?? this.opened) === from && !this.pressedHere) return;
+      // (Nor one that came up behind our list since, for a change to the one before: 1179.)
+      const up = this.shown === 'reader' ? (this.visited ?? this.opened) : null;
+      if (up !== null && (up === from || up === this.visited) && !this.pressedHere) return;
       if (this.sched.now - this.went <= 5000 || this.shown === 'other' || this.meet?.isConnected || cleanHash(this.address) === to || this.replies.unsaved()) return;
       this.go(to, throws[1]! < 0.5, false);
     });

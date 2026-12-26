@@ -4,10 +4,12 @@
  * that it still sees what it is there for.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { INBOX, type ThreadId } from '../core/types';
-import { HOST_ID } from '../engine/column';
+import { DEFAULT_PANEL } from '../core/panel';
+import { HOME, INBOX, labelView, type ThreadId } from '../core/types';
+import { HOST_ID, PANEL_ID } from '../engine/column';
 import { ROW } from '../screen/list';
 import { mail } from '../sim/world';
+import { KEY } from '../widgets/panel';
 import { gmailLongId } from './page';
 import { screenAtRest, screenRules } from './screenRules';
 import { pageStarted, pageWorld, type PageWorld } from './world';
@@ -84,5 +86,19 @@ describe('the rows of our list', () => {
     expect(() => screenAtRest(w)).not.toThrow();
     w.gmail.doc.querySelector(`#${HOST_ID} [${ROW}="${t(3)}"]`)!.remove();
     expect(() => screenRules(w)).toThrow('our list has');
+  });
+});
+
+describe('the panel, in the first moments of a tab', () => {
+  it('lists Home alone until a row of the inbox is there, though a pinned label is a bundle with nothing in it. From then on every bundle has to be there', () => {
+    w = pageWorld([mail(t(2), ['A']), mail(t(1))], { screen: true, grouping: { ...DEFAULT_PANEL, pinned: ['B'] } });
+    const listed = (): (string | null)[] => [...(w.gmail.doc.getElementById(PANEL_ID)?.shadowRoot?.querySelectorAll(`[${KEY}]`) ?? [])].map((r) => r.getAttribute(KEY));
+    while (!listed().length) w.sched.advance(1);
+    expect([listed(), w.core.bundles().map((b) => b.key)]).toEqual([[HOME], [HOME, labelView('B')]]);
+    expect(() => screenRules(w)).not.toThrow();
+    while (listed().length < 2) w.sched.advance(5);
+    expect(() => screenRules(w)).not.toThrow();
+    for (const r of [...w.gmail.doc.getElementById(PANEL_ID)!.shadowRoot!.querySelectorAll(`[${KEY}]`)].slice(1)) r.remove();
+    expect(() => screenRules(w)).toThrow(`the panel has [${HOME}], and the core's entries are [`);
   });
 });

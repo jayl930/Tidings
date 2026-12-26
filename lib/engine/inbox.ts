@@ -428,9 +428,9 @@ export class Inbox implements Pages, Parts, Found, Asked {
     this.emptied = !rows.length && (this.emptied || (!!this.home?.rows.length && !this.home.whole));
     // (Should it turn out to have more parts later, when mail comes into another: the screen has had it from here on.)
     this.begun = true;
-    const whole = !this.emptied && this.whole(view, rows);
-    this.pageAt = this.loop.env.now();
     const home = this.home;
+    const whole = !this.emptied && this.whole(view, rows) && (!!home?.whole || !this.stays(rows));
+    this.pageAt = this.loop.env.now();
     const of = this.countSaid ? null : countOver(view);
     this.countSaid ||= !!of;
     if (!home) {
@@ -566,6 +566,17 @@ export class Inbox implements Pages, Parts, Found, Asked {
   }
 
   /**
+   * A row stands there still that Gmail was told to take out. Its count may be
+   * without that one already: the full page of an inbox with one more on the
+   * next looks like the whole inbox then, a moment before the last row moves up.
+   * (Taken for that, the inbox was read through, and of a bundle that was
+   * cleared before, that row stayed: random use, 1026.)
+   */
+  private stays(rows: readonly Row[]): boolean {
+    return rows.some((r) => this.behind.get(r.id) === r.el);
+  }
+
+  /**
    * The conversations Gmail took out of the inbox, going by a new reading
    * of the first page. Those that left the page with no telling why are
    * kept in mind (also a row Gmail was just told to take out: the press
@@ -692,7 +703,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
     if (this.home) this.home.stamp = stamp;
     // (Also where it stands as it stood: `asLeft`.)
     if (!this.parted) for (const r of this.home?.rows ?? []) this.keep(r, wordsOf(r.el));
-    if (this.home && this.emptied) this.home.whole = this.whole(this.home.view, this.home.rows);
+    // (No row on it is behind any more, and it did not only just lose them all.)
+    if (this.home && !this.parted) this.home.whole ||= this.whole(this.home.view, this.home.rows);
     this.emptied = false;
     this.behind.clear();
     for (const [id, at] of this.returning) if (at < since) this.returning.delete(id);
