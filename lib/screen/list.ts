@@ -11,8 +11,8 @@
  * - In a label's bundle the rows do not show that label's own chip: every
  *   row there has it. On Home and in "View all", where mail that is in the
  *   inbox stands beside mail that is not, a row carries Gmail's own chip
- *   "Inbox", as on the rows of a search, but does not show it
- *   (lib/engine/look.ts).
+ *   "Inbox", as on the rows of a search. "View all" shows it, and it goes as
+ *   the mail is archived; Home does not show it (lib/engine/look.ts).
  * - The row under the mouse shows its buttons in the place of its date, as
  *   Gmail's own rows do. A click on one does what the key for it does, to
  *   that row alone, and so does a click on a star: neither opens the
@@ -58,7 +58,7 @@ import { maySlide, Slides, type Moving } from '../engine/slides';
 import { inSight, reckon, Turns, type Going } from './clear';
 import { leftOrBack, Motion, shown } from './motion';
 import { NoRows, SAYS } from '../engine/noRows';
-import { heldBy } from './still';
+import { asBefore, heldBy, type Drawn } from './still';
 import type { Stood } from './stage';
 
 /** Where Gmail's own rows come from: the engine. */
@@ -120,6 +120,8 @@ export class List {
   /** The keys are taking the cursor to another row right now (see `step`), and it is shown gliding there. */
   private stepping: { glides: boolean } | null = null;
   private scroll: ListScroll | null = null;
+  /** How our list stood before the email being read, and with which bundle. */
+  private then: (Drawn & { key: ViewKey | null }) | null = null;
   private glide: CursorGlide | null = null;
 
   constructor(
@@ -148,6 +150,7 @@ export class List {
     this.scroll?.stop();
     this.glide?.stop();
     this.ids = [];
+    this.then = null;
     this.slides = new Slides(frame);
     this.cards = new CardLayer(frame);
     this.scroll = new ListScroll(frame, this.clock);
@@ -297,6 +300,19 @@ export class List {
     return this.turns.unseen;
   }
 
+  /** An email is about to take the place of our list, or part of its width: how the list stands now is noted. */
+  note(): void {
+    const now = this.frame && !isNarrow(this.frame) ? standing(this.frame) : null;
+    if (now) this.then = { ...now, scroll: this.scroll?.goal ?? now.scroll, ids: this.ids, cut: this.cut, key: this.key };
+  }
+
+  /** No email is up any more: so far our list was scrolled before one was, px (still.ts). Null: that says nothing about how it is to stand now. */
+  before(): number | null {
+    const { then } = this;
+    this.then = null;
+    return then && then.key === this.core.view.key ? asBefore(then, this.ids, this.cut, this.core.view.cursor) : null;
+  }
+
   /** The row of ours for a conversation, when it is on the page. */
   rowOf(id: ThreadId): HTMLElement | undefined {
     return this.entries.get(id)?.el;
@@ -391,7 +407,7 @@ export class List {
       this.leaving.set(id, { el: e.el, card: stoodIn.get(id) });
     }
     const all = allOf(v.key);
-    hideChip(body.ownerDocument, all ?? labelOf(v.key));
+    hideChip(body.ownerDocument, all ?? labelOf(v.key), all !== null);
     const ticked = new Set(v.picked);
     const inbox = v.key === HOME || all !== null;
     const rows: HTMLElement[] = [];

@@ -19,6 +19,16 @@
  *   Gmail and in the structure in use: the rows below it make room.
  * - Where rows only leave, and none is seen leaving (motion.ts), the topmost
  *   row in sight stays, as the browser has it.
+ *
+ * An email that was read and closed is no reason either for the list to stand
+ * somewhere else than before it (`asBefore`). Beside an email the rows are
+ * twice as high, and the list goes its own ways after the cursor there: a row
+ * brought to the middle by j was in the middle after Escape too, 340px off
+ * (live round 19, after j and k back to the same row). So how our list stood
+ * is noted as an email changes its shape or takes its place, and it stands
+ * so again, with what came in or left meanwhile counted in. Only where the
+ * user has gone on to a row that is not in sight there does that row stay
+ * where it is.
  */
 import { stayed } from '../core/order';
 import type { ThreadId } from '../core/types';
@@ -52,4 +62,11 @@ export function heldBy(was: Drawn, ids: readonly ThreadId[], cut: Cards, cursor:
   const after = rowTops(cut, ids.length, was.high);
   // (A list at its top stays there where the first row gets a heading over it, or loses it.)
   return after[now]! - before[place.get(row!)!]! - (atTop ? after[0]! - before[0]! : 0);
+}
+
+/** How far our list has to be scrolled to stand as it did before an email was read, px. Null: the row under the cursor would not be in sight there. */
+export function asBefore(was: Drawn, ids: readonly ThreadId[], cut: Cards, cursor: ThreadId | null): number | null {
+  const scroll = Math.max(0, was.scroll + heldBy(was, ids, cut, cursor));
+  const at = cursor === null ? undefined : rowTops(cut, ids.length, was.high)[ids.indexOf(cursor)];
+  return at === undefined || (at >= scroll && at + was.high <= scroll + was.sight) ? scroll : null;
 }

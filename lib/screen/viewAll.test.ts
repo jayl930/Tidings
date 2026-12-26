@@ -121,13 +121,66 @@ describe('v with a pinned bundle on screen', () => {
     w.dispose();
   });
 
-  it('shows neither the chip "Inbox" on the mail that is in the inbox nor the chip of the label itself, which every row has', () => {
+  it('shows Gmail\'s chip "Inbox" on the mail that is in the inbox, as Gmail does in a search, and not that of the label itself, which every row has. The bundle has neither', () => {
+    const w = up();
+    key(w, 'v');
+    // (What is known of the bundle already says so at once.)
+    expect([9, 5].map((n) => chips(w, n))).toEqual(['Inbox', 'Inbox']);
+    w.sched.advance(3000);
+    expect([9, 8, 6].map((n) => chips(w, n))).toEqual(['Inbox', '', 'Plans']);
+    key(w, 'v');
+    expect(chips(w, 9)).toBe('');
+    w.dispose();
+  });
+
+  it('Escape leads back to the bundle, and to the row it was left from. So does v', () => {
+    const w = up();
+    for (const back of ['Escape', 'v']) {
+      w.app.core.show('label:Work', 'list');
+      key(w, 'j');
+      expect(rows(w)).toBe('9 5*');
+      key(w, 'v');
+      w.sched.advance(3000);
+      for (const k of ['k', 'k', 'k']) key(w, k);
+      expect(rows(w)).toBe('9* 8 6 5 2');
+      expect(key(w, back)).toBe(false);
+      expect([rows(w), header(w), lit(w)]).toEqual(['9 5*', BUNDLE, 'label:Work:2']);
+      w.sched.advance(3000);
+    }
+    // In the bundle itself it does nothing.
+    expect([key(w, 'Escape'), rows(w), header(w)]).toEqual([false, '9 5*', BUNDLE]);
+    w.dispose();
+  });
+
+  it('Escape leaves "View all" where it is while rows are ticked in it, and closes an email first', () => {
     const w = up();
     key(w, 'v');
     w.sched.advance(3000);
-    expect([9, 8, 6].map((n) => chips(w, n))).toEqual(['', '', 'Plans']);
+    key(w, 'x');
+    expect(key(w, 'Escape')).toBe(false);
+    expect([header(w), w.app.core.view.picked.map(num)]).toEqual([ALL, ['9']]);
+    key(w, 'x');
+    key(w, 'Enter');
+    w.sched.advance(3000);
+    key(w, 'Escape');
+    expect([reads(w), header(w), rows(w)]).toEqual(['none', ALL, '9* 8 6 5 2']);
+    w.sched.advance(3000);
+    key(w, 'Escape');
+    // (The email that was read is not new any more.)
+    expect([header(w), rows(w)]).toEqual([BUNDLE.replace('2 new', '1 new'), '9* 5']);
+    w.dispose();
+  });
+
+  it('a row that left the bundle meanwhile gives the cursor to the next one', () => {
+    const w = up();
+    key(w, 'j');
     key(w, 'v');
-    expect(chips(w, 9)).toBe('');
+    w.sched.advance(3000);
+    for (const k of ['j', 'j', 'j']) key(w, k);
+    expect(rows(w)).toBe('9 8 6 5* 2');
+    key(w, 'e');
+    key(w, 'Escape');
+    expect(rows(w)).toBe('9*');
     w.dispose();
   });
 
@@ -418,12 +471,16 @@ describe('while all mail of a bundle is on screen', () => {
     const w = up();
     key(w, 'v');
     w.sched.advance(3000);
+    // The row itself says that something was done: its chip goes with the key, and z has it back.
+    expect(chips(w, 9)).toBe('Inbox');
     key(w, 'e');
+    expect(chips(w, 9)).toBe('');
     w.sched.advance(5000);
     expect([did(w), rows(w).replace('*', ''), chips(w, 9), lit(w), count(w)]).toEqual(['archive 9', '9 8 6 5 2', '', 'label:Work:1', '1–5 of 5']);
     key(w, 'z');
+    expect(chips(w, 9)).toBe('Inbox');
     w.sched.advance(5000);
-    expect([chips(w, 9), lit(w), w.gmail.box.get(t(9))!.inbox]).toEqual(['', 'label:Work:2', true]);
+    expect([chips(w, 9), lit(w), w.gmail.box.get(t(9))!.inbox]).toEqual(['Inbox', 'label:Work:2', true]);
     click(w, row(w, 8).querySelector('[role="checkbox"]')!);
     key(w, 'd');
     w.sched.advance(5000);
