@@ -106,6 +106,9 @@ describe.each([
     pictured();
     press('j', 'e');
     w.sched.advance(15_000);
+    // (Beside our list the next email is up by now, and Gmail may be told once that is left.)
+    press('Escape');
+    w.sched.advance(10_000);
     expect([1, 2, 3, 4, 5].filter((n) => !inbox(n))).toEqual([3]);
   });
 

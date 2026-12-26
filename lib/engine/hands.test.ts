@@ -385,7 +385,11 @@ describe('on Home, where the reading goes on', () => {
         between++;
         expect(at, `seed ${seed}`).toEqual([[t(4), true]]);
       }
-      expect([failed(), w.core.view.open, w.gmail.opened, w.gmail.box.get(t(1))!.labels], `seed ${seed}`).toEqual(['', t(4), t(4), ['A', 'B']]);
+      expect([failed(), w.core.view.open, w.gmail.opened], `seed ${seed}`).toEqual(['', t(4), t(4)]);
+      // (Given up for the email, it is told once that is left.)
+      w.core.close();
+      w.sched.advance(12000);
+      expect([failed(), w.gmail.box.get(t(1))!.labels], `seed ${seed}`).toEqual(['', ['A', 'B']]);
       w.dispose();
     }
     expect(between).toBeGreaterThan(0);

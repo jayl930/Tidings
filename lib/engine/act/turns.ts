@@ -24,7 +24,6 @@
  *   to ('rested').
  */
 import type { ThreadId } from '../../core/types';
-import type { Act, Tools } from './way';
 
 /** There are no more kinds of star than this in Gmail: after so many presses without coming to none the change is given up. */
 export const KINDS = 12;
@@ -83,14 +82,4 @@ export class Rests {
   end(id: ThreadId): void {
     this.all.delete(id);
   }
-}
-
-/** The change goes back to the core until the first of these stars has had its rest. Nothing is wrong with it. */
-export function rest(job: Act, ids: readonly ThreadId[], { loop, rests }: Tools): void {
-  const { cmd } = job;
-  loop.env.after(Math.min(...ids.map((id) => rests.left(id, loop.env.now()))), () => {
-    loop.say({ type: 'rested', cmd });
-    loop.settle();
-  });
-  loop.over({ type: 'refused', cmd, held: true, rests: true });
 }

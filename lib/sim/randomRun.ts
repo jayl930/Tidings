@@ -915,6 +915,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (k < 63) {
       // The keys in the panel: the next bundle, or the one before, comes on screen.
       const by = one([1, 1, 1, -1, -1, 2, -3]);
+      // (With no bundle listed yet a step is kept, and made once they are: lib/core has tests of its own for that.)
+      if (!core.lists) return;
       const list = core.bundles().map((b) => b.key);
       // (From the whole inbox, which has no entry, the first step lands on the first one.)
       const at = core.view.key === INBOX ? -1 : Math.max(list.indexOf(bundleOf(core.view.key)), 0);

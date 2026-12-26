@@ -37,8 +37,8 @@
 import type { ThreadId } from '../../core/types';
 import { cursorRow, headStars, isOn, isYellow, readRows, starOf, systemNames, type Row } from '../dom';
 import { pressKey, tap } from '../press';
-import { faceOf, rest, Turns } from './turns';
-import { later, notInReader, refused, type Act, type Way } from './way';
+import { faceOf, Turns } from './turns';
+import { later, notInReader, refused, type Act, type Tools, type Way } from './way';
 
 /** How long Gmail gets to bring its cursor to a row that was ticked (0.05s), before its keys are taken to be turned off. */
 export const CURSOR_MS = 300;
@@ -89,6 +89,16 @@ interface Taking {
   turns: Turns;
 }
 const taking = new WeakMap<Act, Taking>();
+
+/** The change goes back to the core until the first of these stars has had its rest. Nothing is wrong with it. */
+function rest(job: Act, ids: readonly ThreadId[], { loop, rests }: Tools): void {
+  const { cmd } = job;
+  loop.env.after(Math.min(...ids.map((id) => rests.left(id, loop.env.now()))), () => {
+    loop.say({ type: 'rested', cmd });
+    loop.settle();
+  });
+  loop.over({ type: 'refused', cmd, held: true, rests: true });
+}
 
 /**
  * Stars are taken off, one row after the other, each looked at again until
