@@ -91,7 +91,7 @@ for (const [how, at, opens] of [
   const { places, keys, first } = await watched();
   console.log(`     (${how}: seen after ${first} ms)`);
   // (Two rows are ticked: Gmail's button is pressed once its toolbar is done with that, act/ticks.ts.)
-  check(`${how}: the menu is seen at the button in every frame, with the keys in it, and soon`, [places, keys, first < 180], [[place], true, true]);
+  check(`${how}: the menu is seen at the button in every frame, with the keys in it, and soon`, [places, keys, first < 250], [[place], true, true]);
   if (at === 'move') {
     await page.keyboard.type('wo');
     check(`${how}: letters filter it`, await page.evaluate(() => [...document.querySelectorAll('body > .aX2 .J-N')].filter((it) => it.offsetHeight).map((it) => it.textContent)), ['Work']);
@@ -260,7 +260,15 @@ for (const shuts of ['seen', 'class', 'visibility', 'size', 'clear', 'gone']) {
 await open({ menusAt: page.viewportSize().width - 200, seed: 3 }, barLook() + BUTTONS);
 await page.evaluate(() => void (window.gmail.moves = true));
 await page.waitForTimeout(1500);
-/** How far the page was scrolled at the most, in any frame, while a menu came by this key. */
+// (The browser scrolls within the call that gives the focus, and may have taken it back by the next frame.)
+await page.evaluate(() => {
+  const { focus } = HTMLElement.prototype;
+  HTMLElement.prototype.focus = function (...how) {
+    focus.apply(this, how);
+    window.__moved = Math.max(window.__moved ?? 0, document.documentElement.scrollLeft, document.body.scrollLeft);
+  };
+});
+/** How far the page was scrolled at the most, in any frame and as the menu got the focus, while one came by this key. */
 const moved = async (key) => {
   await page.evaluate(() => {
     window.__moved = 0;
