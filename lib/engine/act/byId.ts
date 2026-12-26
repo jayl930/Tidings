@@ -39,6 +39,7 @@ import { byId as idList } from '../../core/types';
 import type { Told } from '../answers';
 import { readerButton, type Where } from '../dom';
 import { atList, bringUp, seenIn } from '../peek';
+import { isFurther } from './further';
 import { byItself } from './reader';
 import { putOff, refused, type Act, type Change, type Tools } from './way';
 
@@ -67,8 +68,9 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
   since.set(job, at);
   if (!job.trip) {
     if (!atList(job, w, loop)) return loop.late() ? refuse() : undefined;
-    // (Move to Inbox has no row to wait for: it is what brings one back.)
-    if (change.row && inbox.isBehind(id) && now - (at.row ??= now) < ROW_MS) return;
+    // (Move to Inbox has no row to wait for: it is what brings one back. And none comes that stands on a further page.)
+    const comes = w.at === 'list' && !isFurther(w.view, tools.last(id));
+    if (change.row && inbox.isBehind(id) && comes && now - (at.row ??= now) < ROW_MS) return;
   }
   const view = bringUp(job, id, tools);
   if (!view) return view === false ? refuse() : undefined;

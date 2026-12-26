@@ -1029,7 +1029,8 @@
     "an email Gmail built anew counts as changed by the user": "lib/engine/unfolded.test.ts 3 n the next email, nor in the same one that Gmail opened anew",
     "what is unfolded counts only until the next press": "lib/engine/unfolded.test.ts 3 d is open, until it is folded again; and the other way round",
     "the buttons in the box of a reply count as something unfolded": "lib/engine/unfolded.test.ts 3 nor what stands in the box of a reply",
-    "a menu that was opened over a message counts as something unfolded": "lib/engine/unfolded.test.ts 3 ss that unfolds nothing: a star, a menu, a click in the text"
+    "a menu that was opened over a message counts as something unfolded": "lib/engine/unfolded.test.ts 3 ss that unfolds nothing: a star, a menu, a click in the text",
+    "a row that stands on a further page is waited for on the first one": "lib/engine/byId.test.ts 8 a further page: mail brought back that is to be unread again"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 12 ch it comes up there, and left as Gmail has it anywhere else",

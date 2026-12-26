@@ -360,7 +360,7 @@ export class GmailPort implements Port {
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
     this.gmails = new Gmails(loop, this.inbox, this.behind, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words));
-    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set(), rests: new Rests() };
+    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set(), rests: new Rests(), last: (id) => this.lastMessage(id) };
     this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null, (id) => this.noted(id));
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
     this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came, () => this.rowless());
