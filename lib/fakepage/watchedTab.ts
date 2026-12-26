@@ -19,12 +19,13 @@ import { appWorld, type AppWorld, type AppWorldOptions } from './world';
 export const t = (n: number): ThreadId => 'thread-f:' + n;
 export const num = (id: ThreadId | null): string => id?.slice(9) ?? '-';
 const worlds: AppWorld[] = [];
-/** After each test. */
-export const letGo = (): void => worlds.splice(0).forEach((w) => w.dispose());
+const over = (): void => worlds.splice(0).forEach((w) => w.dispose());
+/** After each test. (The test runner hears of its own worker only between two turns of the event loop, and gives it a minute: these files take longer than that on GitHub's machines.) */
+export const letGo = (): Promise<void> => (over(), new Promise((done) => setImmediate(done)));
 
 /** Nine unread emails, four on a page, at rest on our list. Whatever Gmail is sent on from comes up all the same (`late`: how often). */
 export function watchedTab(seed: number, late = 1, o: AppWorldOptions = {}) {
-  letGo();
+  over();
   const w = appWorld([9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(t(n))), { split: true, page: 4, seed, ...o, quirks: { bySelf: 0, comesLate: late, ...o.quirks } });
   worlds.push(w);
   const { gmail, app } = w;
