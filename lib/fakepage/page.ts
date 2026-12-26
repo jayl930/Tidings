@@ -126,7 +126,9 @@
  *   after the email was up, which stood beside our list again by then). Not
  *   seen: when exactly, from where, and whether to '#all' alone. Here it can at
  *   any time up to 3s after such a press, or after an email came up under '#all',
- *   and now and then it is another list (`wanders`). Not soon after a hand of
+ *   and now and then it is another list (`wanders`). Not from the very email
+ *   that has come up, where it took no press there: it was never seen to leave
+ *   one it was told nothing of. And not soon after a hand of
  *   the user's on its page: whose doing it is nobody could tell then.
  * - Taken back with Undo while an email was up, a conversation once was
  *   missing from the kept list for more than 9s after the reader closed
@@ -997,14 +999,19 @@ export class FakePage implements Truth {
 
   /** When the user last did something with Gmail itself, or with the browser's own Back or Forward. */
   private went = -Infinity;
+  /** Gmail took a press that makes it leave the email that is up under '#all'. */
+  private pressedHere = false;
   /** How often it was thrown whether Gmail goes off by itself. */
   private thrown = 0;
 
   /**
    * Gmail may go to a list of its own by itself before long. (Thrown with
    * numbers of its own: a seed goes its way as before in all the rest.)
+   * `from`: the email that has just come up, and that it was told nothing of
+   * yet. It leaves that one only for a press it took there: seen each time
+   * Gmail left by itself, and what the engine goes by.
    */
-  private mayWander(): void {
+  private mayWander(from?: ThreadId): void {
     const { wanders } = this.quirks;
     if (!wanders) return;
     const throws = [1, 2, 3].map((n) => {
@@ -1018,6 +1025,7 @@ export class FakePage implements Truth {
     this.sched.after(50 + throws[1]! * 2950, () => {
       const to = throws[2]! < 0.8 ? 'all' : throws[2]! < 0.9 ? 'inbox' : 'sent';
       // (Soon after a hand of the user's on its page nobody can tell whose doing it is: strays.ts, LIST_MS.)
+      if (from !== undefined && this.shown === 'reader' && (this.visited ?? this.opened) === from && !this.pressedHere) return;
       if (this.sched.now - this.went <= 5000 || this.shown === 'other' || this.meet?.isConnected || cleanHash(this.address) === to || this.replies.unsaved()) return;
       this.go(to, throws[1]! < 0.5, false);
     });
@@ -1648,7 +1656,8 @@ export class FakePage implements Truth {
       el.tabIndex = -1;
       el.focus();
     }
-    if (afar) this.mayWander();
+    this.pressedHere = false;
+    if (afar) this.mayWander(id);
     // Opened behind the inbox before, it is read already: from here on by the user.
     if (!behind && this.quietly.delete(id) && !f.unread) this.self(id, { type: 'read', on: true });
     if (this.loaded.has(id)) this.rebuilds.after('again');
@@ -2403,6 +2412,7 @@ export class FakePage implements Truth {
   private departs(id: ThreadId, op: Op): void {
     const cmd = this.cmd;
     const me = (this.departing = { from: this.reader, since: this.sched.now, held: false });
+    this.pressedHere = true;
     this.mayWander();
     // (Its list of all mail takes a while the first time, and is waited for with the email on show.)
     const first = this.others.has('all') ? 0 : this.came.at + this.between(2300, 2500) - this.sched.now;

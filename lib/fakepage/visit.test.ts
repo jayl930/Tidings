@@ -135,6 +135,23 @@ describe('a conversation opened by its id behind the inbox', () => {
     expect([g.page.opened, g.page.visited, known, g.page.box.get(t(1))!.unread]).toEqual([null, t(1), [t(1)], false]);
   });
 
+  it('and Gmail leaves it by itself only once it was told something there', () => {
+    for (const told of [false, true]) {
+      let left = 0;
+      for (const seed of SEEDS) {
+        // (Long after the user did anything there: a hand of theirs keeps it from that.)
+        const g = gmail([mail(t(2), [], { inbox: false, unread: false }), mail(t(1))], seed, { wanders: 1 });
+        g.sched.advance(6000);
+        g.visit(t(2));
+        g.until(() => g.up() !== null);
+        if (told) g.press(8);
+        g.sched.advance(4000);
+        if (g.page.address !== 'all/' + gmailLongId(t(2))) left++;
+      }
+      expect(left > 0, told ? 'told' : 'told nothing').toBe(told);
+    }
+  });
+
   it('Move to Inbox: the notice comes at once, Gmail leaves for all mail by itself, and back at the inbox the row is at its old place', () => {
     const steps = new Set<number>();
     for (const seed of SEEDS) {
