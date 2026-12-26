@@ -133,11 +133,11 @@ export class Reading {
     };
   }
 
-  /** The mail under the keys was changed. `was`: the email being read before that. Where it is another one now, that one takes its place. */
-  changed(was: ThreadId | null): void {
+  /** The mail under the keys was changed. `was`: the email being read before that. Where it is another one now, that one takes its place, from below or (-1) from above. */
+  changed(was: ThreadId | null, way: Way = 1): void {
     const { open } = this.core.view;
     if (was === null || open === null || open === was || !this.at.beside() || !maySlide(this.env.doc)) return;
-    this.leave(1, WAIT_MS.change);
+    this.leave(way, WAIT_MS.change);
   }
 
   private leave(way: Way, ms: number): void {

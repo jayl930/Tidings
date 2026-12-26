@@ -33,7 +33,7 @@ const host = (w: AppWorld): HTMLElement => doc(w).getElementById(HOST_ID)!;
 const rowOf = (w: AppWorld, n: number): HTMLElement => host(w).querySelector<HTMLElement>(`[${ROW}="${t(n)}"]`)!;
 const shown = (w: AppWorld): string => [...host(w).querySelectorAll(`[${ROW}]`)].map((r) => num(r.getAttribute(ROW))).join(' ');
 const ticked = (w: AppWorld): string => w.app.core.rows().filter((id) => w.app.core.view.picked.includes(id)).map(num).join(' ');
-const NUMBERS: Record<string, number> = { '!': 49, '*': 56, '.': 190 };
+const NUMBERS: Record<string, number> = { '!': 49, '*': 56, '.': 190, '+': 187, '=': 187, '-': 189, _: 189, ',': 188, '[': 219, ']': 221 };
 /** The user presses a key. Returns whether Gmail heard anything of it. */
 function key(w: AppWorld, k: string, o: { shift?: boolean } = {}): boolean {
   const win = doc(w).defaultView!;
@@ -297,6 +297,193 @@ describe('the mouse on a row', () => {
     for (let i = 0; i < 2; i++) for (const type of ['mousedown', 'mouseup', 'click']) send(type, 100 + i, 50);
     w.sched.advance(3000);
     expect([w.app.core.view.open, w.gmail.opened]).toEqual([t(2), t(2)]);
+    w.dispose();
+  });
+});
+
+describe('y, [ and ]', () => {
+  const left = (w: AppWorld): string => w.gmail.query('inbox').map((f) => num(f.id)).join(' ');
+  const stage = (w: AppWorld): string | null => doc(w).documentElement.getAttribute('data-tidings-stage');
+
+  it('y archives the ticked rows, and those alone; with just the cursor on a row it does nothing, as in Gmail. z brings them back', () => {
+    const w = up(box(5));
+    expect(key(w, 'y')).toBe(false);
+    w.sched.advance(1000);
+    expect(shown(w)).toBe('5 4 3 2 1');
+    key(w, 'x');
+    key(w, 'j');
+    key(w, 'j');
+    key(w, 'x');
+    key(w, 'j');
+    expect(key(w, 'y')).toBe(false);
+    expect([shown(w), ticked(w), num(w.app.core.view.cursor)]).toEqual(['4 2 1', '', '2']);
+    w.sched.advance(5000);
+    expect([left(w), w.gmail.outOfSight]).toEqual(['4 2 1', []]);
+    key(w, 'z');
+    w.sched.advance(5000);
+    expect([shown(w), left(w)]).toEqual(['5 4 3 2 1', '5 4 3 2 1']);
+    w.dispose();
+  });
+
+  it('with an email up y goes on as e does, beside the list and alone on show', () => {
+    for (const split of [true, false]) {
+      const w = up(box(4), { split });
+      key(w, 'j');
+      key(w, 'Enter');
+      w.sched.advance(5000);
+      expect([key(w, 'y'), num(w.app.core.view.open)]).toEqual([false, split ? '2' : '']);
+      w.sched.advance(5000);
+      expect([left(w), shown(w), num(w.app.core.view.cursor), w.gmail.outOfSight]).toEqual(['4 2 1', '4 2 1', '2', []]);
+      w.dispose();
+    }
+  });
+
+  it('[ archives the email and brings up the one below, ] the one above, in the order of the bundle, also with the email alone on show', () => {
+    for (const split of [true, false]) {
+      // (Gmail's own list has other mail in between: it would go there.)
+      const w = up([7, 6, 5, 4, 3, 2, 1].map((n) => mail(t(n), n % 2 ? ['Work'] : ['Play'])), { split, settings: { mode: 'all' } });
+      w.app.core.show('label:Work');
+      w.sched.advance(3000);
+      key(w, 'j');
+      key(w, 'j');
+      key(w, 'Enter');
+      w.sched.advance(5000);
+      expect(num(w.app.core.view.open)).toBe('3');
+      const says = (): unknown[] => [stage(w), shown(w), num(w.app.core.view.open), num(w.app.core.view.cursor), num(w.app.engine.showing())];
+      const on = split ? 'read-split' : 'read';
+      expect(key(w, ']')).toBe(false);
+      expect(num(w.app.core.view.open)).toBe('5');
+      w.sched.advance(5000);
+      expect([left(w), ...says()], `${split}, ]`).toEqual(['7 6 5 4 2 1', on, '7 5 1', '5', '5', '5']);
+      expect(key(w, '[')).toBe(false);
+      w.sched.advance(5000);
+      expect([left(w), ...says()], `${split}, [`).toEqual(['7 6 4 2 1', on, '7 1', '1', '1', '1']);
+      // None below: it goes as after e.
+      key(w, '[');
+      w.sched.advance(5000);
+      expect([left(w), shown(w), num(w.app.core.view.open), w.gmail.outOfSight], `${split}, the last`).toEqual(['7 6 4 2', '7', split ? '7' : '', []]);
+      w.dispose();
+    }
+  });
+
+  it('[ on Home, where an archived row stays, goes on all the same', () => {
+    const w = up([4, 3, 2, 1].map((n) => m(n, { important: true, unread: false })), { split: true, home: true });
+    w.app.core.show('home');
+    w.sched.advance(3000);
+    key(w, 'j');
+    key(w, 'Enter');
+    w.sched.advance(5000);
+    const from = num(w.app.core.view.open);
+    const order = w.app.core.rows().map(num);
+    for (const [k, by] of [['[', 1], [']', -1]] as const) {
+      const at = order.indexOf(num(w.app.core.view.open));
+      key(w, k);
+      w.sched.advance(5000);
+      expect(num(w.app.core.view.open), `${k} from ${from}`).toBe(order[at + by]);
+    }
+    w.dispose();
+  });
+
+  it('[ and ] do nothing in the list, and Gmail does not get them', () => {
+    const w = up(box(3));
+    key(w, 'x');
+    expect([key(w, '['), key(w, ']')]).toEqual([false, false]);
+    w.sched.advance(1000);
+    expect([shown(w), ticked(w)]).toEqual(['3 2 1', '3']);
+    w.dispose();
+  });
+});
+
+describe('+, = and -', () => {
+  const important = (w: AppWorld): string => [...w.gmail.box.values()].filter((f) => f.important).map((f) => num(f.id)).sort().join(' ');
+
+  it("mark the ticked rows as important, or not, by Gmail's own key: exactly those, and z takes back that and nothing before it", () => {
+    for (const [k, was, then] of [['+', false, '2 4'], ['=', false, '2 4'], ['-', true, '1 3 5']] as const) {
+      const w = up([5, 4, 3, 2, 1].map((n) => m(n, { important: was })));
+      key(w, 'e');
+      w.sched.advance(3000);
+      w.gmail.byUser(() => key(w, 'z'));
+      w.sched.advance(3000);
+      key(w, 'k');
+      key(w, 's');
+      w.sched.advance(3000);
+      expect(num(w.app.core.view.cursor)).toBe('5');
+      for (let i = 0; i < 2; i++) (key(w, 'j'), key(w, 'x'), key(w, 'j'));
+      expect(ticked(w)).toBe('4 2');
+      expect(key(w, k)).toBe(false);
+      w.sched.advance(5000);
+      const before = was ? '1 2 3 4 5' : '';
+      // (Our ticks stay, as they do after Add to Tasks: the rows are all still there.)
+      expect([important(w), ticked(w), w.gmail.ticks(), w.gmail.outOfSight], k).toEqual([then, '4 2', [], []]);
+      expect(w.app.core.facts(t(4))!.important, k).toBe(!was);
+      w.gmail.byUser(() => key(w, 'z'));
+      w.sched.advance(5000);
+      expect([important(w), w.gmail.box.get(t(5))!.starred, shown(w)], k).toEqual([before, true, '5 4 3 2 1']);
+      w.dispose();
+    }
+  });
+
+  it('z right behind it is about it, and not about the change before', () => {
+    const w = up([3, 2, 1].map((n) => m(n, { important: false })));
+    key(w, 's');
+    w.sched.advance(3000);
+    key(w, 'x');
+    key(w, '=');
+    w.sched.advance(60);
+    w.gmail.byUser(() => key(w, 'z'));
+    w.sched.advance(8000);
+    expect([important(w), w.gmail.box.get(t(3))!.starred]).toEqual(['', true]);
+    w.dispose();
+  });
+
+  it('do nothing with no row ticked, and _ goes to Gmail for the ticked rows', () => {
+    const w = up([3, 2, 1].map((n) => m(n, { important: false })));
+    const all = asked(w);
+    for (const k of ['+', '-', '_']) expect(key(w, k)).toBe(false);
+    expect(all).toEqual([]);
+    key(w, 'x');
+    for (const k of ['+', '=', '-', '_']) key(w, k);
+    expect(all.map(([act, ids]) => [act, ids])).toEqual([['key:=', '3'], ['key:=', '3'], ['key:-', '3'], ['key:_', '3']]);
+    w.dispose();
+  });
+
+  it('with an email up are for Gmail, and about that email', () => {
+    const w = up([3, 2, 1].map((n) => m(n, { important: false })));
+    const all = asked(w);
+    key(w, 'Enter');
+    w.sched.advance(5000);
+    expect(key(w, '=')).toBe(true);
+    w.sched.advance(1000);
+    expect([important(w), all]).toEqual(['3', []]);
+    w.dispose();
+  });
+});
+
+describe('the comma and u', () => {
+  it('the comma puts the keyboard on the first button over the list; Enter presses it, and any other key is the list\'s again', () => {
+    const w = up(box(3));
+    expect(key(w, ',')).toBe(false);
+    const at = doc(w).activeElement as HTMLElement;
+    expect([at.getAttribute(PART), at.classList.contains('T-I-JO'), at.closest(`#${HOST_ID}`) !== null]).toEqual(['select', true, true]);
+    key(w, 'j');
+    expect([doc(w).activeElement === at, num(w.app.core.view.cursor)]).toEqual([false, '2']);
+    key(w, ',');
+    key(w, ' ');
+    expect(ticked(w)).toBe('3 2 1');
+    w.dispose();
+  });
+
+  it('u with no email up reads the inbox afresh, as Refresh does; with one up it closes it', () => {
+    const w = up(box(3));
+    w.gmail.arrive(m(4));
+    const { presses } = w.gmail;
+    expect(key(w, 'u')).toBe(false);
+    w.sched.advance(5000);
+    expect([w.gmail.presses > presses, shown(w)]).toEqual([true, '4 3 2 1']);
+    key(w, 'Enter');
+    w.sched.advance(5000);
+    key(w, 'u');
+    expect(w.app.core.view.open).toBeNull();
     w.dispose();
   });
 });

@@ -193,7 +193,7 @@ import { finds, plainWords, searchPage, searchWords } from './search';
 import { SearchBox } from './searchBox';
 import { Settings } from './settings';
 import type { Tab } from './tab';
-import { ListBar, listBar, olderIs } from './toolbar';
+import { ListBar, listBar, olderIs, type SplitKind } from './toolbar';
 import { Windows } from './windows';
 
 /** The time Gmail's page goes by. */
@@ -633,6 +633,7 @@ export class FakePage implements Truth {
       mail: () => this.mailUp(),
       leaves: (words, ids) => this.lone(words, ids),
       says: (words) => this.note(words, null),
+      marks: (important, ids) => this.importance(important, ids),
       moveTo: () => this.moveTo(),
     });
     this.rowMenu = new RowMenu({
@@ -1611,7 +1612,9 @@ export class FakePage implements Truth {
         },
         there: () => this.list() === list(),
         readAll: () => void this.does({ type: 'read', on: true }, list().order.filter((id) => this.box.get(id)!.unread)),
-        turn: () => this.turnSplit(),
+        turn: (kind) => this.turnSplit(kind),
+        split: () => this.splitKind,
+        tool: (name) => void this.toolsUsed.push(name),
         automate: () => {
           const v = list();
           if (!v.ticked.size) return void this.outOfSight.push('Automate, with no row ticked');
@@ -1628,9 +1631,18 @@ export class FakePage implements Truth {
   readonly automated: ThreadId[][] = [];
   onAutomate: (button: HTMLElement) => void = () => {};
 
-  /** The user turns the split layout on, or off: Gmail builds its list anew. */
-  turnSplit(): void {
-    this.split = !this.split;
+  /** Which input tools were turned on, and which kind of split was picked last (toolbar.ts). */
+  readonly toolsUsed: string[] = [];
+  private horizontal = false;
+  get splitKind(): SplitKind {
+    return this.split ? 'Vertical split' : this.horizontal ? 'Horizontal split' : 'No split';
+  }
+
+  /** The user turns the split layout on, or off, or picks a kind of it: Gmail builds its list anew. */
+  turnSplit(kind: SplitKind = this.split ? 'No split' : 'Vertical split'): void {
+    if (kind === this.splitKind) return;
+    this.split = kind === 'Vertical split';
+    this.horizontal = kind === 'Horizontal split';
     this.home?.el.remove();
     this.home = this.build(1);
     if (this.shown === 'home') this.show('home');
@@ -2044,6 +2056,17 @@ export class FakePage implements Truth {
       const takes = this.does(op, ids, up === null, undefined, words) && op.type !== 'label';
       if (takes && up !== null && ids.includes(up)) this.partsWith(up);
     });
+  }
+
+  /** Gmail marks these as important, or not: the rows show it a moment later, and its notice has an Undo for that. */
+  private importance(important: boolean, ids: readonly ThreadId[]): void {
+    const were = ids.map((id) => [id, this.box.get(id)!.important] as const);
+    const set = (now: readonly (readonly [ThreadId, boolean | null])[]): void => {
+      for (const [id, is] of now) if (this.box.has(id)) this.box.set(id, { ...this.box.get(id)!, important: is });
+      this.rowsFollow(ids);
+    };
+    set(ids.map((id) => [id, important]));
+    this.sched.after(this.between(130, 400), () => this.note(`Conversation marked as ${important ? '' : 'not '}important.`, { op: { type: 'archive' }, ids: [], ticked: false, undone: () => set(were) }));
   }
 
   /** Written down as the command's, or as the user's own doing. */

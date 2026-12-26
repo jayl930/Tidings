@@ -33,9 +33,9 @@ const ours = (w: AppWorld): HTMLElement[] => [...host(w).querySelectorAll<HTMLEl
 const shown = (w: AppWorld): string => ours(w).map((r) => num(r.getAttribute(ROW))).join(' ');
 const ticked = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('x7')).map((r) => num(r.getAttribute(ROW))).join(' ');
 const cursor = (w: AppWorld): string => ours(w).filter((r) => r.classList.contains('btb')).map((r) => num(r.getAttribute(ROW))).join(' ');
-/** The buttons of ours that are on show, left to right. */
+/** The buttons of ours that are on show, left to right. (At the right stand two, each with an arrow beside it that opens a menu.) */
 const parts = (w: AppWorld): string =>
-  [...band(w).querySelectorAll(`[${PART}]`)].filter((b) => !b.closest('[hidden]') && b.getAttribute(PART) !== 'pager').map((b) => b.getAttribute(PART)).join(' ');
+  [...band(w).querySelectorAll(`[${PART}]`)].filter((b) => !b.closest('[hidden]') && b.getAttribute(PART) !== 'pager').map((b) => (b.matches(`[${PART}="aside"][aria-haspopup]`) ? 'arrow' : b.getAttribute(PART))).join(' ');
 const button = (w: AppWorld, part: string): HTMLElement => band(w).querySelector<HTMLElement>(`[${PART}="${part}"]`)!;
 const check = (w: AppWorld): HTMLElement => button(w, 'select').querySelector<HTMLElement>('[role="checkbox"]')!;
 const arrow = (w: AppWorld): HTMLElement => button(w, 'select').lastElementChild as HTMLElement;
@@ -66,8 +66,8 @@ function changed(w: AppWorld, at: Element): void {
   w.sched.advance(0);
 }
 const menu = (w: AppWorld): HTMLElement | null => doc(w).querySelector<HTMLElement>(`[${OUR_MENU}]`);
-const entries = (w: AppWorld): string[] => [...(menu(w)?.querySelectorAll('[role="menuitem"]') ?? [])].map((e) => e.textContent!);
-const entry = (w: AppWorld, name: string): Element => [...menu(w)!.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent === name)!;
+const entries = (w: AppWorld): string[] => [...(menu(w)?.querySelectorAll('[role^="menuitem"]') ?? [])].map((e) => e.textContent!);
+const entry = (w: AppWorld, name: string): Element => [...menu(w)!.querySelectorAll('[role^="menuitem"]')].find((e) => e.textContent === name)!;
 /** Gmail's own list, with a row of it ticked. */
 const gmailTicked = (w: AppWorld): number => w.app.engine.homeView()!.querySelectorAll('tr.zA.x7').length;
 /** What is asked of whoever does Gmail's own things, written down instead of done. */
@@ -80,7 +80,7 @@ function helper(w: AppWorld): [GmailsAct, string, string | null][] {
 describe("the toolbar over our list, a copy of Gmail's", () => {
   it('has the box, Refresh and More with nothing ticked, the count and the button for the split layout at the right', () => {
     const w = up(box(3));
-    expect(parts(w)).toBe('select refresh more aside');
+    expect(parts(w)).toBe('select refresh more aside arrow aside arrow');
     expect([says(w), count(w)]).toEqual(['false', '1–3 of 3']);
     expect(barCss()).toContain('padding: 2px 24px 16px !important');
     w.dispose();
@@ -112,16 +112,16 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
   it('shows the buttons for ticked rows in the very step in which a row is ticked, and never asks Gmail for them', () => {
     const w = up([m(3, { unread: false }), m(2), m(1)]);
     key(w, 'x');
-    expect([parts(w), says(w), ticked(w)]).toEqual(['select archive spam trash unread snooze tasks move labels other more aside', 'mixed', '3']);
+    expect([parts(w), says(w), ticked(w)]).toEqual(['select archive spam trash unread snooze tasks move labels other more aside arrow aside arrow', 'mixed', '3']);
     key(w, 'j');
     key(w, 'x');
     // One of them is unread: read is what can be made of them.
-    expect([parts(w), says(w)]).toEqual(['select archive spam trash read snooze tasks move labels other more aside', 'mixed']);
+    expect([parts(w), says(w)]).toEqual(['select archive spam trash read snooze tasks move labels other more aside arrow aside arrow', 'mixed']);
     key(w, 'j');
     key(w, 'x');
     expect([says(w), ticked(w), gmailTicked(w)]).toEqual(['true', '3 2 1', 0]);
     for (let i = 0; i < 3; i++) (key(w, 'x'), key(w, 'k'));
-    expect([parts(w), says(w), ticked(w)]).toEqual(['select refresh more aside', 'false', '']);
+    expect([parts(w), says(w), ticked(w)]).toEqual(['select refresh more aside arrow aside arrow', 'false', '']);
     w.dispose();
   });
 
@@ -181,10 +181,10 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     const w = up(box(2));
     const gmails = w.app.engine.homeView()!;
     key(w, 'x');
-    expect([parts(w), button(w, 'other').getAttribute('data-tooltip')]).toEqual(['select archive spam trash unread snooze tasks move labels other more aside'.replace('unread', 'read'), 'Automate']);
+    expect([parts(w), button(w, 'other').getAttribute('data-tooltip')]).toEqual(['select archive spam trash unread snooze tasks move labels other more aside arrow aside arrow'.replace('unread', 'read'), 'Automate']);
     for (const act of ['358', '95']) gmails.querySelector<HTMLElement>(`[act="${act}"]`)!.style.display = 'none';
     changed(w, gmails.querySelector('.G-atb')!);
-    expect(parts(w)).toBe('select archive spam trash read snooze move labels more aside');
+    expect(parts(w)).toBe('select archive spam trash read snooze move labels more aside arrow aside arrow');
     w.dispose();
   });
 
@@ -199,7 +199,7 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
       return v;
     };
     for (let i = 0; i < 1000 && !(doc(w).getElementById(HOST_ID) && parts(w)); i++) w.sched.advance(10);
-    expect([parts(w), count(w)]).toEqual(['select refresh more aside', null]);
+    expect([parts(w), count(w)]).toEqual(['select refresh more aside arrow aside arrow', null]);
     w.sched.advance(10_000);
     expect([w.app.engine.homeView()!.querySelector('span.Dj')!.textContent, count(w)]).toEqual(['1–3 of 3', '1–3 of 3']);
     w.dispose();
@@ -211,7 +211,7 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     expect(count(w)).toBe('1–2 of 2');
     w.app.core.show('home');
     w.sched.advance(5000);
-    expect([count(w), parts(w)]).toEqual([null, 'select refresh more aside']);
+    expect([count(w), parts(w)]).toEqual([null, 'select refresh more aside arrow aside arrow']);
     w.dispose();
   });
 
@@ -227,14 +227,14 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     };
     w.sched.advance(10_000);
     key(w, 'x');
-    expect(parts(w)).toBe('select archive spam trash read snooze move labels more aside');
+    expect(parts(w)).toBe('select archive spam trash read snooze move labels more aside arrow aside arrow');
     w.dispose();
   });
 
   it('over the whole inbox keeps the count and the button for the split layout while an email is read beside it. In a bundle and on Home nothing is seen there', () => {
     const w = up([mail(t(3), ['Work'], { important: true }), mail(t(2), ['Work']), m(1)], { split: true, home: true, settings: { mode: 'all' } });
     const quiet = (): boolean => band(w).querySelector('.tidings-bar')!.hasAttribute('data-tidings-quiet');
-    for (const [key1, is, at, says] of [['inbox', false, 'select refresh aside', '1–3 of 3'], ['label:Work', true, 'select refresh', '1–2 of 2'], ['home', true, 'select refresh', null]] as const) {
+    for (const [key1, is, at, says] of [['inbox', false, 'select refresh aside arrow aside arrow', '1–3 of 3'], ['label:Work', true, 'select refresh', '1–2 of 2'], ['home', true, 'select refresh', null]] as const) {
       w.app.core.show(key1);
       w.sched.advance(3000);
       expect(quiet(), key1).toBe(false);
@@ -243,7 +243,7 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
       expect([doc(w).documentElement.getAttribute('data-tidings-stage'), quiet(), parts(w), count(w)], key1).toEqual(['read-split', is, at, says]);
       key(w, 'Escape');
       w.sched.advance(3000);
-      expect([quiet(), parts(w)], key1).toEqual([false, 'select refresh more aside']);
+      expect([quiet(), parts(w)], key1).toEqual([false, 'select refresh more aside arrow aside arrow']);
     }
     w.dispose();
   });
@@ -254,12 +254,12 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     w.sched.advance(3000);
     expect(doc(w).documentElement.getAttribute('data-tidings-stage')).toBe('read-split');
     // (This is the whole inbox: the button for the split layout stays there, as in the structure in use.)
-    expect(parts(w)).toBe('select refresh aside');
+    expect(parts(w)).toBe('select refresh aside arrow aside arrow');
     key(w, 'x');
-    expect(parts(w)).toBe('select archive spam trash unread snooze tasks move labels other more aside');
+    expect(parts(w)).toBe('select archive spam trash unread snooze tasks move labels other more aside arrow aside arrow');
     // The next email comes up beside the list once the ticked one is archived.
     click(w, button(w, 'archive'));
-    expect([shown(w), parts(w), num(w.app.core.view.open)]).toEqual(['2 1', 'select refresh aside', '2']);
+    expect([shown(w), parts(w), num(w.app.core.view.open)]).toEqual(['2 1', 'select refresh aside arrow aside arrow', '2']);
     w.dispose();
   });
 
@@ -276,7 +276,7 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     };
     w.sched.advance(10_000);
     key(w, 'x');
-    expect(parts(w)).toBe('select archive trash read labels more aside');
+    expect(parts(w)).toBe('select archive trash read labels more aside arrow aside arrow');
     const words = (): (string | null)[] => ['archive', 'trash', 'read', 'labels'].map((p) => button(w, p).getAttribute('data-tooltip'));
     expect([words(), !!button(w, 'archive').querySelector('.tidings-drawn')]).toEqual([['Archive', 'Delete', 'Mark as read', null], true]);
     const last = w.app.engine.homeView()!.querySelector('[act="20"]')!.closest('.G-Ni')!;
@@ -286,7 +286,7 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     // The ones that were copies stay the ones they are: a menu may hang on one.
     expect(['select', 'refresh', 'more', 'aside'].map((p, i) => button(w, p) === were[i])).toEqual([true, true, true, true]);
     expect([words(), band(w).querySelector('.tidings-drawn')]).toEqual([['Archive', 'Delete', 'Mark as read', 'Labels'], null]);
-    expect(parts(w)).toBe('select archive spam trash read snooze tasks move labels other more aside');
+    expect(parts(w)).toBe('select archive spam trash read snooze tasks move labels other more aside arrow aside arrow');
     w.dispose();
   });
 
@@ -308,7 +308,7 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     expect([grey('.card') > 0, grey('.tool'), parts(w)]).toEqual([true, 4, '']);
     late();
     w.app.core.regroup();
-    expect([grey('.card') > 0, grey('.tool'), parts(w)]).toEqual([true, 0, 'select refresh more aside']);
+    expect([grey('.card') > 0, grey('.tool'), parts(w)]).toEqual([true, 0, 'select refresh more aside arrow aside arrow']);
     w.dispose();
   });
 
@@ -360,7 +360,7 @@ describe('what a press on it does', () => {
       key(w, 'j');
       key(w, 'x');
       click(w, button(w, part));
-      expect([ticked(w), parts(w), says(w)], part).toEqual(['', 'select refresh more aside', 'false']);
+      expect([ticked(w), parts(w), says(w)], part).toEqual(['', 'select refresh more aside arrow aside arrow', 'false']);
       expect(shown(w), part).toBe(part === 'read' ? '4 3 2 1' : '4 1');
       w.sched.advance(30_000);
       for (const n of [3, 2]) expect(w.gmail.box.get(t(n)), `${part} ${n}`).toMatchObject(is);
@@ -397,11 +397,168 @@ describe('what a press on it does', () => {
     click(w, button(w, 'aside'));
     w.sched.advance(3000);
     expect([w.gmail.split, stage()]).toEqual([true, 'list-split']);
-    expect(parts(w)).toBe('select refresh more aside');
+    expect(parts(w)).toBe('select refresh more aside arrow aside arrow');
     click(w, button(w, 'aside'));
     w.sched.advance(3000);
     expect([w.gmail.split, stage()]).toEqual([false, 'list']);
     w.dispose();
+  });
+
+  describe("on an arrow at the right: a copy of Gmail's own menu", () => {
+    const arrowAt = (w: AppWorld, i: number): HTMLElement => band(w).querySelectorAll<HTMLElement>(`[${PART}="aside"][aria-haspopup]`)[i]!;
+    const marked = (w: AppWorld): string[] => [...menu(w)!.querySelectorAll('[aria-checked="true"]')].map((e) => e.textContent!);
+    /** Gmail's own menus that are up, and those of them that can be seen. */
+    const theirs = (w: AppWorld): HTMLElement[] => [...doc(w).querySelectorAll<HTMLElement>(`div.J-M[role="menu"]:not([${OUR_MENU}])`)].filter((m) => m.style.display !== 'none');
+    const inSight = (w: AppWorld): number => theirs(w).filter((m) => doc(w).defaultView!.getComputedStyle(m).visibility !== 'hidden').length;
+    /** So long passes, and Gmail's menu is not seen in any of it. */
+    const unseen = (w: AppWorld, ms: number): void => {
+      for (let i = 0; i < ms; i++) {
+        w.sched.advance(1);
+        expect(inSight(w)).toBe(0);
+      }
+    };
+    const stage = (w: AppWorld): string | null => doc(w).documentElement.getAttribute('data-tidings-stage');
+
+    it('has the kinds of split with the one in use marked, and what is picked in ours is picked in it. Nobody sees it, the ticks stay, and nothing stays open', () => {
+      const w = up(box(3), { prefs: { hideEmptyPane: false } });
+      key(w, 'x');
+      for (const [kind, before, at] of [['Vertical split', 'No split', 'list-split'], ['Horizontal split', 'Vertical split', 'list'], ['No split', 'Horizontal split', 'list']] as const) {
+        click(w, arrowAt(w, 0));
+        unseen(w, 60);
+        expect([entries(w), marked(w), arrowAt(w, 0).getAttribute('aria-expanded'), theirs(w).length], kind).toEqual([['No split', 'Vertical split', 'Horizontal split'], [before], 'true', 0]);
+        click(w, entry(w, kind));
+        expect([menu(w), arrowAt(w, 0).getAttribute('aria-expanded')], kind).toEqual([null, 'false']);
+        unseen(w, 60);
+        w.sched.advance(3000);
+        expect([w.gmail.splitKind, stage(w), theirs(w).length, ticked(w), w.gmail.outOfSight], kind).toEqual([kind, at, 0, '3', []]);
+      }
+      expect(w.gmail.toolsUsed).toEqual([]);
+      w.dispose();
+    });
+
+    it("where Gmail's says something else by now in the place of what was picked, that is not picked", () => {
+      const w = up(box(3));
+      click(w, arrowAt(w, 0));
+      w.sched.advance(60);
+      const theirKinds = [...doc(w).querySelectorAll(`body > div.J-M:not([${OUR_MENU}]) [role="menuitemradio"]`)];
+      expect(theirKinds.map((e) => e.textContent)).toEqual(entries(w));
+      theirKinds[1]!.firstElementChild!.textContent = 'Horizontal split';
+      click(w, entry(w, 'Vertical split'));
+      w.sched.advance(3000);
+      expect([w.gmail.splitKind, menu(w), theirs(w).length]).toEqual(['No split', null, 0]);
+      w.dispose();
+    });
+
+    it('of the input tools is that of the other arrow, and the button beside it is pressed by itself', () => {
+      const w = up(box(3));
+      click(w, arrowAt(w, 1));
+      w.sched.advance(60);
+      expect([entries(w), marked(w)]).toEqual([['English', 'Korean'], []]);
+      click(w, entry(w, 'Korean'));
+      w.sched.advance(60);
+      expect(w.gmail.toolsUsed).toEqual(['Korean']);
+      click(w, band(w).querySelectorAll(`[${PART}="aside"]:not([aria-haspopup])`)[1]!);
+      expect([w.gmail.toolsUsed, w.gmail.splitKind, menu(w)]).toEqual([['Korean', 'English'], 'No split', null]);
+      w.dispose();
+    });
+
+    it('closes by Esc, by a second press and by a press anywhere else, with nothing picked', () => {
+      const w = up(box(3));
+      for (const shut of [() => key(w, 'Escape'), () => click(w, arrowAt(w, 0)), () => click(w, band(w))]) {
+        click(w, arrowAt(w, 0));
+        w.sched.advance(60);
+        expect(entries(w).length).toBe(3);
+        shut();
+        w.sched.advance(600);
+        expect([menu(w), theirs(w).length, w.gmail.splitKind, arrowAt(w, 0).getAttribute('aria-expanded')]).toEqual([null, 0, 'No split', 'false']);
+      }
+      // Pressed again before it is there: it does not come.
+      click(w, arrowAt(w, 0));
+      click(w, arrowAt(w, 0));
+      w.sched.advance(600);
+      expect([menu(w), theirs(w).length, inSight(w)]).toEqual([null, 0, 0]);
+      w.dispose();
+    });
+
+    it('goes by the keys: Enter opens it with its first entry lit, the arrows go on, and Enter picks', () => {
+      const w = up(box(3), { prefs: { hideEmptyPane: false } });
+      key(w, 'Enter', arrowAt(w, 0));
+      w.sched.advance(60);
+      expect(menu(w)!.querySelector('.J-N-JT')!.textContent).toBe('No split');
+      expect(key(w, 'ArrowDown')).toBe(false);
+      expect(key(w, 'Enter')).toBe(false);
+      w.sched.advance(3000);
+      expect([w.gmail.splitKind, num(w.app.core.view.open), cursor(w)]).toEqual(['Vertical split', '', '3']);
+      w.dispose();
+    });
+
+    it('is found in the toolbar too, where Gmail has the one at the box', () => {
+      const w = up(box(3), { prefs: { hideEmptyPane: false } });
+      const { body } = doc(w);
+      const append = body.append.bind(body);
+      body.append = (...nodes: (Node | string)[]) => {
+        for (const n of nodes) {
+          if (typeof n !== 'string' && (n as Element).matches?.('.J-M:not(.brx)') && !(n as Element).hasAttribute(OUR_MENU)) w.app.engine.homeView()!.querySelector('.aqJ')!.append(n);
+          else append(n);
+        }
+      };
+      for (const kind of ['Vertical split', 'No split']) {
+        click(w, arrowAt(w, 0));
+        unseen(w, 60);
+        click(w, entry(w, kind));
+        w.sched.advance(3000);
+        expect([w.gmail.splitKind, theirs(w).length]).toEqual([kind, 0]);
+      }
+      // (It stays in Gmail's toolbar, and is not taken into ours.)
+      expect(band(w).querySelector('.J-M')).toBeNull();
+      w.dispose();
+    });
+
+    it('that is another one by the time something is picked: nothing is pressed', () => {
+      const w = up(box(3));
+      click(w, arrowAt(w, 0));
+      w.sched.advance(60);
+      for (const it of doc(w).querySelectorAll(`body > div.J-M:not([${OUR_MENU}]) .J-N-Jz`)) if (it.textContent === 'Vertical split') it.textContent = 'Something new';
+      click(w, entry(w, 'Vertical split'));
+      w.sched.advance(600);
+      expect([w.gmail.splitKind, theirs(w).length, doc(w).documentElement.hasAttribute('data-tidings-peek')]).toEqual(['No split', 0, false]);
+      w.dispose();
+    });
+
+    it('that does not come, or says nothing that can be read: none of ours does, and the button is as it was', () => {
+      for (const comes of [false, true]) {
+        const w = up(box(3));
+        const { body } = doc(w);
+        const append = body.append.bind(body);
+        body.append = (...nodes: (Node | string)[]) => {
+          for (const n of nodes) if (typeof n !== 'string') (n as Element).querySelectorAll('.J-N').forEach((it) => it.removeAttribute('role'));
+          if (comes) append(...nodes);
+        };
+        click(w, arrowAt(w, 0));
+        w.sched.advance(700);
+        expect([arrowAt(w, 0).getAttribute('aria-expanded'), menu(w), theirs(w).length, doc(w).documentElement.hasAttribute('data-tidings-peek')]).toEqual(['false', null, 0, false]);
+        w.dispose();
+      }
+    });
+
+    it('with an email up beside the list: that closes first, for these are the buttons of the list. So it does for the button itself', () => {
+      const w = up(box(3), { split: true });
+      const read = (): void => {
+        key(w, 'Enter');
+        w.sched.advance(3000);
+        expect([stage(w), w.app.core.view.open]).toEqual(['read-split', t(3)]);
+      };
+      read();
+      click(w, arrowAt(w, 0));
+      w.sched.advance(1500);
+      expect([w.app.core.view.open, entries(w), marked(w), w.gmail.outOfSight]).toEqual([null, ['No split', 'Vertical split', 'Horizontal split'], ['Vertical split'], []]);
+      key(w, 'Escape');
+      read();
+      click(w, button(w, 'aside'));
+      w.sched.advance(3000);
+      expect([w.app.core.view.open, w.gmail.splitKind, stage(w), w.gmail.outOfSight]).toEqual([null, 'No split', 'list', []]);
+      w.dispose();
+    });
   });
 
   it("on what is Gmail's own to do: who does that is told the act, the mail and the button", () => {
@@ -496,7 +653,7 @@ describe('what a press on it does', () => {
         w.gmail.byUser(() => click(w, menuItem(w.gmail, item)!));
       }
       w.sched.advance(5000);
-      expect([shown(w), ticked(w), parts(w), [4, 3, 2].map((n) => w.gmail.box.get(t(n))!.inbox)], says).toEqual(['2 1', '', 'select refresh more aside', [false, false, true]]);
+      expect([shown(w), ticked(w), parts(w), [4, 3, 2].map((n) => w.gmail.box.get(t(n))!.inbox)], says).toEqual(['2 1', '', 'select refresh more aside arrow aside arrow', [false, false, true]]);
       expect([w.gmail.outOfSight, gmailTicked(w)], says).toEqual([[], 0]);
       key(w, 'z');
       w.sched.advance(15_000);

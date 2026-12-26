@@ -1,7 +1,8 @@
 /**
- * The two menus of the toolbar over our list (bar.ts): the one at the arrow
- * beside the box, which says which rows to tick, and More with nothing
- * ticked. Both are copies of Gmail's own, so that they look like Gmail's and
+ * The menus of the toolbar over our list (bar.ts): the one at the arrow
+ * beside the box, which says which rows to tick, More with nothing ticked,
+ * and those at the right, which are about Gmail itself (the kinds of split,
+ * the input tools). All are copies of Gmail's own, so that they look like Gmail's and
  * speak its language. Everything known about Gmail's markup for that is
  * here. What an entry does is the screen's to say (lib/screen/toolbar.ts).
  *
@@ -25,19 +26,39 @@
  *   copied.
  * - Where Gmail's cannot be had, ours says the same in English.
  *
+ * A menu at the right is Gmail's to work, whatever is in it (`openTheirs`):
+ * - It is copied anew each time, for it says how Gmail stands at the moment.
+ * - What is chosen in ours is pressed in Gmail's (`pick`): that is opened
+ *   out of sight once more, and the entry at the same place with the same
+ *   words is pressed. If there is none nothing is pressed.
+ * - Ours stays inside the window, as Gmail's do: these buttons are at the
+ *   end of the band. (Gmail's own place for it says nothing: its toolbar
+ *   behind ours can be of another width.)
+ * - Both want Gmail's list on show behind ours. With an email up it is not:
+ *   whoever asks has the email closed first, and waits (`onceListed`).
+ * - Where no menu comes that can be read, none of ours does. Of real Gmail
+ *   only the buttons were seen (live 2026-12-25), not their menus: they are
+ *   looked for in both places, and an entry is whatever has the role of one.
+ *
  * Ours carries a mark of its own (OUR_MENU), so that nobody takes it for
  * one of Gmail's.
  */
 import { bare } from './bare';
 import { THEME } from './column';
-import { isTicked, mainView, rowEls } from './dom';
+import { isTicked, listToolbar, mainView, rowEls } from './dom';
 import type { Env } from './env';
-import { keepFocus, press } from './press';
+import { keepFocus, pick, press } from './press';
 
 export type BarMenuOf = 'select' | 'more';
 export const CHOICES = ['all', 'none', 'read', 'unread', 'starred', 'unstarred'] as const;
 /** What an entry is for: which rows are ticked, or (in More) all of the list is marked as read. */
 export type BarChoice = (typeof CHOICES)[number] | 'readAll';
+/** An entry of a menu that is Gmail's alone to work: Gmail's button it is under, its place among those that can be chosen, and its words. */
+export interface TheirChoice {
+  button: HTMLElement;
+  i: number;
+  words: string;
+}
 
 /** The mark on a menu of ours. */
 export const OUR_MENU = 'data-tidings-menu-own';
@@ -52,6 +73,8 @@ const LIT = 'J-N-JT';
 /** So long Gmail gets to bring its menu, ms, and so often it is looked for. */
 export const MENU_MS = 400;
 const LOOK_MS = 10;
+/** So long Gmail gets to be back at its list after an email was closed. */
+export const LISTED_MS = 3_000;
 
 const ENGLISH: Record<BarMenuOf, readonly (readonly [BarChoice | null, string])[]> = {
   select: [['all', 'All'], ['none', 'None'], ['read', 'Read'], ['unread', 'Unread'], ['starred', 'Starred'], ['unstarred', 'Unstarred']],
@@ -60,7 +83,7 @@ const ENGLISH: Record<BarMenuOf, readonly (readonly [BarChoice | null, string])[
 
 /** (The colours of the card are for a menu that Gmail's style sheet does not reach: it has them itself.) */
 export const barMenuCss = (): string => `
-html[${PEEK}] > body > div.J-M[role="menu"]:not([${OUR_MENU}]), html[${PEEK}] div.G-atb div.J-M[role="menu"] { visibility: hidden !important; pointer-events: none !important; }
+html[${PEEK}] > body > div[role="menu"]:not([${OUR_MENU}]), html[${PEEK}] div.G-atb div[role="menu"] { visibility: hidden !important; pointer-events: none !important; }
 body > div.J-M[${OUR_MENU}] { display: block !important; visibility: visible !important; color-scheme: light; }
 html[${THEME}="dark"] > body > div.J-M[${OUR_MENU}] { color-scheme: dark; }
 `;
@@ -69,6 +92,12 @@ const ofMenu = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<H
 const off = (item: HTMLElement): boolean => item.getAttribute('aria-disabled') === 'true' || item.classList.contains('J-N-JE');
 /** Gmail's own menus that are up. */
 export const gmailsMenus = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div.J-M[role="menu"]:not([${OUR_MENU}]), div.G-atb div.J-M[role="menu"]`)].filter((m) => m.style.display !== 'none');
+/** The same, of whatever make. */
+const anyMenus = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div[role="menu"]:not([${OUR_MENU}]), div.G-atb div[role="menu"]`)].filter((m) => m.style.display !== 'none');
+/** The entries of a menu that is Gmail's alone to work: one that is of several has a role of its own (menuitemradio). And those that can be chosen. */
+const allEntries = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+const theirEntries = (menu: HTMLElement): HTMLElement[] => allEntries(menu).filter((it) => !off(it) && it.style.display !== 'none');
+const words = (it: Element): string => (it.textContent ?? '').trim();
 /** But for one with a box to type in: that is about labels. */
 const menusUp = (doc: Document): HTMLElement[] => gmailsMenus(doc).filter((m) => !m.querySelector('input'));
 
@@ -116,7 +145,7 @@ function inEnglish(doc: Document, kind: BarMenuOf): HTMLElement {
 export interface OurMenu {
   readonly el: HTMLElement;
   /** What its entries are for, top to bottom: those that can be chosen. */
-  readonly choices: readonly BarChoice[];
+  readonly choices: readonly (BarChoice | TheirChoice)[];
 }
 
 export class BarMenus {
@@ -125,8 +154,13 @@ export class BarMenus {
   /** Gmail's menu does not come as expected: it is left alone. */
   private strange = new Set<BarMenuOf>();
   private up: OurMenu | null = null;
-  /** Ends the wait for Gmail's. */
+  /** What was asked for is not wanted any more: Gmail's menu is on its way. */
   private waits: (() => void) | null = null;
+  /** Gmail's menu is on its way, or is being read: the end of that. And what was asked for meanwhile. */
+  private peeking: (() => void) | null = null;
+  private next: (() => void) | null = null;
+  /** Ends the wait for Gmail's list. */
+  private listed: (() => void) | null = null;
 
   /** `view`: Gmail's view with the toolbar the menus belong to. */
   constructor(
@@ -144,6 +178,8 @@ export class BarMenus {
 
   stop(): void {
     this.close();
+    this.peeking?.();
+    this.forget();
     this.env.doc.getElementById(STYLE_ID)?.remove();
   }
 
@@ -157,74 +193,160 @@ export class BarMenus {
     const button = view && mainView(doc) === view ? this.gmails(kind, view) : null;
     // (Not now: there may be a better moment for it later.)
     if (!view || !button || rowEls(view).some(isTicked)) return show();
-    this.peek(kind, view, button, show);
+    this.copied(kind, view, button, show);
+  }
+
+  /** The menu at a button at the right, copied from the one Gmail has at its own (`button`). `then` gets none where that cannot be read. */
+  openTheirs(button: HTMLElement, at: HTMLElement, then: (menu: OurMenu | null) => void): void {
+    this.close();
+    let copy: HTMLElement | null = null;
+    let choices: TheirChoice[] = [];
+    const read = (menu: HTMLElement): void => {
+      const can = theirEntries(menu);
+      if (!can.length) return;
+      choices = can.map((it, i) => ({ button, i, words: words(it) }));
+      copy = bare(menu);
+      const theirs = allEntries(menu);
+      allEntries(copy).forEach((it, i) => {
+        it.classList.remove(LIT);
+        if (can.includes(theirs[i]!)) it.setAttribute(CHOICE, '');
+        else it.setAttribute('aria-disabled', 'true');
+      });
+    };
+    this.peek(button, anyMenus, read, () => then(copy && this.stand(copy, at, choices)));
+  }
+
+  /** What was chosen in such a menu is pressed in Gmail's, whatever closes or opens here meanwhile. */
+  pick({ button, i, words: said }: TheirChoice): void {
+    this.close();
+    const read = (menu: HTMLElement): void => {
+      const it = theirEntries(menu)[i];
+      if (it && words(it) === said) pick(it);
+    };
+    this.peek(button, anyMenus, read, () => {});
+    this.waits = null;
+  }
+
+  /** `then` runs once Gmail's list is on show, at once where it is. Not at all where that takes too long, or `off` says so. */
+  onceListed(then: () => void, off: () => boolean): void {
+    this.forget();
+    const till = this.env.now() + LISTED_MS;
+    const look = (): void => {
+      this.listed = null;
+      const view = this.view();
+      if (view && mainView(this.env.doc) === view) return then();
+      if (off() || this.env.now() >= till) return;
+      this.listed = this.env.after(LOOK_MS, look);
+    };
+    look();
+  }
+
+  /** What waits for Gmail's list does not any more. (It is no menu yet: that one closes, as an email that goes changes the width of the list, is nothing to it.) */
+  forget(): void {
+    this.listed?.();
+    this.listed = null;
   }
 
   /** Where Gmail opens it: its own arrow, or its own More. */
   private gmails(kind: BarMenuOf, view: HTMLElement): HTMLElement | null {
-    const bar = view.querySelector('div.G-atb');
+    const bar = listToolbar(view);
     if (kind === 'more') return bar?.querySelector<HTMLElement>('div.T-I.nf') ?? null;
     const box = bar?.querySelector('div.T-I [role="checkbox"]');
     const rest = [...(box?.closest('div.T-I')?.querySelectorAll<HTMLElement>('*') ?? [])].filter((e) => !box!.contains(e) && !e.contains(box!));
     return rest.at(-1) ?? null;
   }
 
-  /** Gmail's menu is opened out of sight, copied, and closed again. */
-  private peek(kind: BarMenuOf, view: HTMLElement, button: HTMLElement, then: () => void): void {
+  /** Gmail's menu for our choices is opened out of sight, copied, and closed again. */
+  private copied(kind: BarMenuOf, view: HTMLElement, button: HTMLElement, then: () => void): void {
+    const read = (menu: HTMLElement): void => {
+      const copy = copyOf(kind, menu);
+      if (copy) this.known.set(kind, copy);
+      else this.strange.add(kind);
+    };
+    const wrong = (): boolean => {
+      if (!rowEls(view).some(isTicked)) return false;
+      const box = listToolbar(view)?.querySelector('div.T-I [role="checkbox"]');
+      if (box) press(box);
+      this.strange.add(kind);
+      return true;
+    };
+    this.peek(button, (doc) => menusUp(doc).filter((m) => ofMenu(m).length), read, then, wrong);
+  }
+
+  /**
+   * The menu at this button of Gmail's is opened out of sight, `read`, and closed again. `then` runs after that, also
+   * where none came. `wrong`: the press did something else, which is put right already. That is asked in the same step.
+   * Ours closed before Gmail's came (`waits`): that is waited for all the same, for it would come up in sight otherwise.
+   * What closed ours may have closed it too, as any press of the mouse does: so it is only pressed shut while it is up.
+   */
+  private peek(button: HTMLElement, menus: (doc: Document) => HTMLElement[], read: (menu: HTMLElement) => void, then: () => void, wrong: () => boolean = () => false): void {
     const { doc } = this.env;
+    if (this.peeking) {
+      this.next = () => this.peek(button, menus, read, then, wrong);
+      return;
+    }
     const root = doc.documentElement;
     const back = keepFocus(doc);
-    const were = new Set(menusUp(doc));
+    const were = new Set(menus(doc));
     const from = this.env.now();
-    let next: (() => void) | null = null;
+    let look: (() => void) | null = null;
     let menu: HTMLElement | undefined;
-    const end = (): void => {
-      next?.();
-      this.waits = null;
-      // (Its button closes it as it opened it.)
-      press(button);
-      if (menu) menu.style.display = 'none';
+    let wanted = true;
+    const seen = (): void => {
       root.removeAttribute(PEEK);
       back();
+    };
+    const end = (): void => {
+      look?.();
+      this.peeking = this.waits = null;
+      // (Its button closes it as it opened it. One in which something was picked is closed already.)
+      if (menu ? menus(doc).includes(menu) : wanted) press(button);
+      if (menu) menu.style.display = 'none';
+      seen();
     };
     root.setAttribute(PEEK, '');
     press(button);
-    if (rowEls(view).some(isTicked)) {
-      const box = view.querySelector('div.G-atb div.T-I [role="checkbox"]');
-      if (box) press(box);
-      root.removeAttribute(PEEK);
-      back();
-      this.strange.add(kind);
+    if (wrong()) {
+      seen();
       return then();
     }
-    this.waits = end;
-    const look = (): void => {
-      menu = menusUp(doc).find((m) => !were.has(m) && ofMenu(m).length);
+    this.peeking = end;
+    this.waits = () => (wanted = false);
+    const see = (): void => {
+      menu = menus(doc).find((m) => !were.has(m));
       if (!menu && this.env.now() - from < MENU_MS) {
-        next = this.env.after(LOOK_MS, look);
+        look = this.env.after(LOOK_MS, see);
         return;
       }
-      const copy = menu && copyOf(kind, menu);
-      if (copy) this.known.set(kind, copy);
-      else if (menu) this.strange.add(kind);
+      if (menu && wanted) read(menu);
       end();
-      then();
+      const { next } = this;
+      this.next = null;
+      if (wanted) then();
+      next?.();
     };
-    next = this.env.after(LOOK_MS, look);
+    look = this.env.after(LOOK_MS, see);
   }
 
   private show(kind: BarMenuOf, at: HTMLElement): OurMenu {
+    const el = (this.known.get(kind)?.cloneNode(true) as HTMLElement | undefined) ?? inEnglish(this.env.doc, kind);
+    return this.stand(el, at, [...el.querySelectorAll(`[${CHOICE}]`)].map((it) => it.getAttribute(CHOICE) as BarChoice));
+  }
+
+  /** It is up under the button `at`. */
+  private stand(el: HTMLElement, at: HTMLElement, choices: OurMenu['choices']): OurMenu {
     const { doc } = this.env;
-    const el = (this.known.get(kind)?.cloneNode(true) as HTMLElement | undefined) ?? inEnglish(doc, kind);
     el.setAttribute(OUR_MENU, '');
     const box = at.getBoundingClientRect();
     el.style.display = '';
     el.style.left = `${box.left}px`;
     el.style.top = `${box.bottom}px`;
     doc.body.append(el);
+    const over = el.getBoundingClientRect().right - (doc.defaultView?.innerWidth ?? Infinity);
+    if (over > 0) el.style.left = `${box.left - over}px`;
     // (The mouse takes no focus here either.)
     el.addEventListener('mousedown', (e) => e.preventDefault());
-    this.up = { el, choices: [...el.querySelectorAll(`[${CHOICE}]`)].map((it) => it.getAttribute(CHOICE) as BarChoice) };
+    this.up = { el, choices };
     return this.up;
   }
 
@@ -241,6 +363,7 @@ export class BarMenus {
 
   close(): void {
     this.waits?.();
+    this.waits = this.next = null;
     this.up?.el.remove();
     this.up = null;
   }
