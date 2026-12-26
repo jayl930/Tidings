@@ -15,14 +15,19 @@
 //   slow: Gmail takes three times as long for everything. late: an email it was sent on from comes up all the same, half
 //   the time (lib/engine/strays.ts). away: another tab is in front for a while, now and then.
 //   widths: the window is made narrower and wider. resplit: the split layout is turned on and off, as in Gmail's own menu.
+//   trips: most of it is mail archived and brought back with an email up, and the next key right behind it or in the
+//   middle of what Gmail is sent to do then (e2e/lib/trips.mjs), with the times real Gmail takes. The mailbox has to be
+//   exactly what the keys said. reload: F5 is among those keys.
 //   HAMMER_SAY=1 also says every step.
 import { barLook } from './lib/bar.mjs';
 import { eyes } from './lib/eyes.mjs';
+import { asReal } from './lib/pane.mjs';
+import { BEAR, round, Said, tripEyes } from './lib/trips.mjs';
 import { check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const RUNS = (process.env.HAMMER ?? '3,140,split,paged').split(' ').map((one) => {
   const [seed, keys, ...how] = one.split(',');
-  return { seed: Number(seed), keys: Number(keys), split: how.includes('split'), paged: how.includes('paged'), menus: !how.includes('nomenus'), also: ['slow', 'late', 'away', 'widths', 'resplit'].filter((w) => how.includes(w)) };
+  return { seed: Number(seed), keys: Number(keys), split: how.includes('split'), paged: how.includes('paged'), menus: !how.includes('nomenus'), also: ['slow', 'late', 'away', 'widths', 'resplit', 'trips', 'reload'].filter((w) => how.includes(w)) };
 });
 const SAY = !!process.env.HAMMER_SAY;
 /** So many keys from one look at the whole to the next. */
@@ -61,6 +66,14 @@ const BROKEN = [
   ['a menu at a place that is not its own', "const m = document.createElement('div'); m.className = 'J-M'; m.style.cssText = 'position: fixed; left: 4px; top: 4px; width: 200px; height: 60px'; document.body.append(m); soon(() => m.remove())"],
 ];
 
+/** The same for what e2e/lib/trips.mjs looks at, with an email up. `T` is its text. */
+const BROKEN_READING = [
+  ['our list in another order', "const r = L.querySelectorAll('[data-tidings-row]'); r[2].after(r[1]); soon(() => r[0].after(r[1]))"],
+  // (Told so for one frame. Put on the page itself, our code takes it off again before a frame shows it.)
+  ['an email nobody asked for', "const E = window.__eyes; const each = E.each; E.each = (t, f) => { E.each = each; each(t, { ...f, email: 'thread-f:9' }); }"],
+  ['an empty place where the email was', "T.style.opacity = '0'; setTimeout(() => (T.style.opacity = ''), 300)"],
+];
+
 const b = await launch(process.argv[2]);
 
 async function run({ seed, keys, split, paged, menus, also }) {
@@ -72,15 +85,24 @@ async function run({ seed, keys, split, paged, menus, also }) {
   const loud = [];
   page.on('console', (m) => void (m.type() === 'error' && !/ERR_|Failed to load resource/.test(m.text()) && loud.push(m.text())));
   await page.addInitScript(eyes);
+  const trips = also.includes('trips');
+  const times = also.includes('slow') ? 3 : 1;
+  if (trips) await page.addInitScript(tripEyes, Object.fromEntries(Object.entries(BEAR).map(([k, ms]) => [k, ms * times])));
   const MAILS = mailsOf(paged ? 95 : 42);
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await switchTab(page, '1');
-  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0, comesLate: also.includes('late') ? 0.5 : 0, wanders: also.includes('late') ? 0.3 : 0 }, split, page: paged ? 25 : 0, seed, labels: LABELS }, barLook()));
+  const gmail = (mails) => fakeGmail({ mails, quirks: { bySelf: 0, comesLate: also.includes('late') ? 0.5 : 0, wanders: also.includes('late') ? 0.3 : 0 }, split, page: paged ? 25 : 0, seed, labels: LABELS, replies: trips }, barLook());
+  /** The list is there, and Gmail takes its times from here on. */
+  const comes = async () => {
+    await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length > 0, null, 30_000);
+    await page.evaluate(() => void Object.assign(window.gmail, { noticeMs: [60, 400], moves: true }));
+    if (trips) await asReal(page, { noticeMs: [60, 400] });
+    if (times > 1) await page.evaluate((n) => window.gmail.slower(n), times);
+  };
+  b.serve(await gmail(MAILS));
   await page.goto(GMAIL + '#inbox');
-  await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length > 0, null, 30_000);
-  await page.evaluate(() => void Object.assign(window.gmail, { noticeMs: [60, 400], moves: true }));
-  if (also.includes('slow')) await page.evaluate(() => window.gmail.slower(3));
+  await comes();
   const other = also.includes('away') ? await b.ctx.newPage() : null;
   if (other) await page.bringToFront();
   await page.waitForTimeout(1500);
@@ -105,6 +127,20 @@ async function run({ seed, keys, split, paged, menus, also }) {
     await page.keyboard.up(key);
   };
   const now = () => page.evaluate(() => window.__eyes.now());
+  /** What the eyes saw in the pages before this one, and which emails were on show: with F5 they begin anew. */
+  const past = [];
+  const seenSoFar = () => page.evaluate(() => ({ ...window.__eyes.log, opened: window.__eyes.opened ?? [] }));
+  /** F5: Gmail comes again, with the mail as it is by now, and the user goes on as soon as there is something to see. */
+  const reload = async () => {
+    await listen();
+    past.push(await seenSoFar());
+    const mails = await page.evaluate(() => window.gmail.order.map((id) => { const f = window.gmail.box.get(id); return { ...f, labels: [...f.labels] }; }));
+    b.serve(await gmail(mails), { same: true });
+    await page.reload();
+    read = 0;
+    said.anew();
+    await comes();
+  };
   const clicks = async (selector) => {
     const all = await page.locator(selector).all();
     const boxes = [];
@@ -127,7 +163,23 @@ async function run({ seed, keys, split, paged, menus, also }) {
   };
 
   /** What the user does, each with how often. Where the page is not as it takes, the user does something else. */
-  const DOES = [
+  const USER = {
+    some, between, press, wait, now, say, roll, clicks, did: [], reload: also.includes('reload') ? reload : null,
+    inbox: () => toInbox(page),
+    text: () => clicks('div.nH.bkK div[role="main"] h2.hP, #tidings-email-still h2.hP'),
+    label: async () => {
+      await press('l', between(60, 400));
+      if (!(await now()).picker) return;
+      for (const c of some(['work', 'al', 'ne', 'rec'])) await press(c, between(40, 160));
+      await press('Enter');
+    },
+  };
+  const DOES = trips ? [
+    [10, 'mail brought back', () => round(USER)],
+    [3, 'steps', async () => { const k = some(['j', 'k']); for (let i = between(1, 5); i > 0; i--) await press(k); }],
+    [1, 'e and z', async () => { await press('e', between(40, 900)); await press('z'); }],
+    [1, 'a pause', () => wait(between(400, 2500))],
+  ] : [
     [10, 'steps', async () => { const k = some(['j', 'j', 'j', 'k', 'ArrowDown', 'ArrowUp']); for (let i = between(2, 12); i > 0; i--) await press(k); }],
     [2, 'a key held down', () => hold(some(['j', 'k', 'ArrowDown']), between(6, 28))],
     [1, 'a burst', async () => { const k = some(['j', 'k']); for (let i = 0; i < 30; i++) await press(k, 40); }],
@@ -181,6 +233,9 @@ async function run({ seed, keys, split, paged, menus, also }) {
   const all = DOES.reduce((sum, [n]) => sum + n, 0);
 
   // ---- what the keys asked for ----
+  const said = new Said(Object.fromEntries(MAILS.map((f) => [f.id, f])));
+  /** The emails Enter or a click asked for: Gmail may have had one up and marked it before anybody saw it. */
+  const wanted = new Set();
   let read = 0;
   const asked = new Map();
   const ask = (ids, kind) => ids.forEach((id) => id && asked.set(id, (asked.get(id) ?? new Set()).add(kind)));
@@ -191,7 +246,10 @@ async function run({ seed, keys, split, paged, menus, also }) {
     // (Pressed on a bundle in the panel, e is about all of it, also about what our list had not read yet: lib/core/clearing.ts.)
     const box = await mailbox();
     const all = (lit) => Object.keys(box).filter((id) => (lit === 'nolabel' ? !box[id].labels.length : box[id].labels.includes(lit?.replace(/^label:/, ''))));
-    for (const { key, was } of log) {
+    for (const k of log) {
+      const { key, was } = k;
+      said.key(k);
+      if (key === 'Enter' && !was.picker) wanted.add(was.cursor);
       const about = was.picked.length ? was.picked : [was.email, was.cursor];
       if (/^[ed#y[\]]$/.test(key)) ask(was.panel ? [...was.rows, ...all(was.lit)] : about, 'inbox');
       if (key === 's') ask(about, 'star');
@@ -250,8 +308,9 @@ async function run({ seed, keys, split, paged, menus, also }) {
     }
     // (Gmail marks an email as read some time after it is up, or not when it was left before that: our list takes it for
     // read and hears otherwise when the inbox is read again. So it is with mail that came in while Gmail was elsewhere
-    // behind our list: that may be 10s later, for the inbox is not read more often by itself.)
-    const later = (w) => (/shows as read, and is not$/.test(w) && asked.get(w.split(' ')[0])?.has('open')) || (news && /^our list /.test(w));
+    // behind our list: that may be 10s later, for the inbox is not read more often by itself. The next one that e brings
+    // up is one no key was pressed on.)
+    const later = (w) => (/shows as read, and is not$/.test(w) && (trips || asked.get(w.split(' ')[0])?.has('open'))) || (news && /^our list /.test(w));
     if (!again && wrong.length && wrong.every(later)) {
       await page.keyboard.press('u');
       await rest();
@@ -263,6 +322,11 @@ async function run({ seed, keys, split, paged, menus, also }) {
       if ((f.inbox !== was.inbox || f.trash !== was.trash) && !by.has('inbox')) wrong.push(`${id} left the inbox, and no key said so`);
       if (f.starred !== was.starred && !by.has('star')) wrong.push(`${id} has another star, and no key said so`);
       if (f.labels.join() !== was.labels.join() && !by.has('label')) wrong.push(`${id} has other labels, and no key said so`);
+    }
+    if (trips) {
+      wrong.push(...said.wrong(box));
+      const opened = new Set([...wanted, ...past.flatMap((p) => p.opened), ...(await seenSoFar()).opened]);
+      for (const f of MAILS) if (f.unread && !box[f.id].unread && !opened.has(f.id)) wrong.push(`${f.id} is read, and nobody saw it`);
     }
     return wrong.slice(0, 8);
   };
@@ -306,10 +370,14 @@ async function run({ seed, keys, split, paged, menus, also }) {
     await rest();
   }
   const box = await mailbox();
-  check(`${name}: after z until nothing is left every conversation is as it was`, Object.entries(first).filter(([id, was]) => ['inbox', 'trash', 'starred'].some((k) => box[id][k] !== was[k]) || box[id].labels.join() !== was.labels.join()).map(([id, was]) => `${id}: ${JSON.stringify(box[id])}, was ${JSON.stringify(was)}`).slice(0, 6), []);
+  // (What was done before F5 stays done.)
+  if (trips) (await listen(), said.undone());
+  if (trips) check(`${name}: after z until nothing is left every conversation is as the keys left it`, said.wrong(box), []);
+  else check(`${name}: after z until nothing is left every conversation is as it was`, Object.entries(first).filter(([id, was]) => ['inbox', 'trash', 'starred'].some((k) => box[id][k] !== was[k]) || box[id].labels.join() !== was.labels.join()).map(([id, was]) => `${id}: ${JSON.stringify(box[id])}, was ${JSON.stringify(was)}`).slice(0, 6), []);
 
   // ---- what was seen ----
-  const log = await page.evaluate(() => window.__eyes.log);
+  const last = await seenSoFar();
+  const log = { ...last, faults: [...past, last].flatMap((p) => p.faults), keys: [...past, last].flatMap((p) => p.keys), panes: [...past, last].flatMap((p) => p.panes), gaps: [...past, last].flatMap((p) => p.gaps), frames: [...past, last].reduce((n, p) => n + p.frames, 0), cost: [...past, last].reduce((n, p) => n + p.cost, 0) };
   const line = (f) => `${f.what}${f.detail ? ` (${f.detail})` : ''}, for ${f.frames} frame${f.frames > 1 ? 's' : ''} (${Math.round(f.to - f.from)} ms), ${f.since} ms after key ${f.after} (${f.keys})`;
   check(`${name}: in every frame there is what should be there`, log.faults.map(line), []);
   check(`${name}: no error in the console`, loud, []);
@@ -352,6 +420,18 @@ for (const one of RUNS) {
       if (await page.evaluate(([n, w]) => window.__eyes.log.faults.slice(n).some((f) => f.what === w), [from, what])) noticed.push(what);
     }
     check('the eyes see what is broken on purpose for a moment', noticed, BROKEN.map(([what]) => what));
+    if (one.also.includes('trips') && one.split) {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(2500);
+      const seen = [];
+      for (const [what, js] of BROKEN_READING) {
+        const from = await page.evaluate(() => window.__eyes.log.faults.length);
+        await page.evaluate(`{ const L = document.getElementById('tidings-list'); const T = document.querySelector('div.nH.bkK div.Tm > div.aeF'); const soon = (fn) => setTimeout(fn, 100); ${js} }`);
+        await page.waitForTimeout(600);
+        if (await page.evaluate(([n, w]) => window.__eyes.log.faults.slice(n).some((f) => f.what === w), [from, what])) seen.push(what);
+      }
+      check('and what is broken so with an email up', seen, BROKEN_READING.map(([what]) => what));
+    }
   }
   await page.close();
 }
