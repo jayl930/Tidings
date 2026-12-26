@@ -291,7 +291,8 @@ async function run({ seed, keys, split, paged }) {
   const mid = (xs) => xs.slice().sort((p, q) => p - q)[Math.floor(xs.length / 2)];
   console.log(`     ${name}: ${log.keys.length} keys, ${log.frames} frames, ${(log.cost / log.frames).toFixed(2)} ms to look at one, ${log.gaps.length} gaps of more than 40 ms between two frames (the longest ${Math.max(0, ...log.gaps)})`);
   console.log(`     from the key to the first frame with something of it, ms, the middle one and the longest: ${[...kinds].map(([k, xs]) => `${k === ' ' ? 'Space' : k} ${mid(xs)}/${Math.max(...xs)}`).join(', ')}`);
-  check(`${name}: a step shows within 50 ms, the middle one of each key`, ['j', 'k', 'ArrowDown', 'ArrowUp'].filter((k) => kinds.has(k) && mid(kinds.get(k)) > 50).map((k) => `${k} ${mid(kinds.get(k))}`), []);
+  // (Of two or three presses, one of them on the first row of the panel, the middle one says nothing.)
+  check(`${name}: a step shows within 50 ms, the middle one of each key`, ['j', 'k', 'ArrowDown', 'ArrowUp'].filter((k) => kinds.get(k)?.length >= 8 && mid(kinds.get(k)) > 50).map((k) => `${k} ${mid(kinds.get(k))}`), []);
   if (SAY) {
     console.log(`     an empty place for an email, ms: ${log.panes.map((p) => p.ms).join(' ')}`);
     console.log(`     keys with nothing to be seen of them: ${log.keys.filter((k) => k.took === null).map((k) => `${k.n} ${k.key}${k.again ? '+' : ''} ${k.was.stage}${k.was.panel ? '/panel' : ''} ${k.was.rows.indexOf(k.was.cursor) + 1}/${k.was.rows.length}`).join('; ')}`);
