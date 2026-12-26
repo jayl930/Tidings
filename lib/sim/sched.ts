@@ -22,9 +22,19 @@ interface Due {
   fn: () => void;
 }
 
+/** So often a scene moves the clock on at the most: no scene there is comes near it. */
+export const MOVES = 400_000;
+
 export class Sched {
   /** Milliseconds since the run began. */
   now = 0;
+  /**
+   * How often the clock was moved on. A scene that waits for something, moment
+   * by moment, waits for ever where the code is broken so that it never comes,
+   * and all the tests of its file with it: the long checks (mutate.mjs) stood
+   * still for eight minutes, and nobody was told why. So it ends, and says so.
+   */
+  private moves = 0;
   private seq = 0;
   private due: Due[] = [];
   /**
@@ -58,6 +68,7 @@ export class Sched {
 
   /** `ms` pass: everything due in them happens, in order. */
   advance(ms: number): void {
+    if (++this.moves > MOVES) throw new Error(`the clock was moved on ${MOVES} times: what is waited for never comes`);
     const end = this.now + ms;
     for (let d = this.take(end); d; d = this.take(end)) {
       if (d.at > this.now) this.onMoment?.();

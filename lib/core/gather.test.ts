@@ -21,12 +21,17 @@ const start = (mails: readonly Facts[], habits: Partial<Habits> = NO_HABITS, see
 const inbox = (w: World): string[] => w.gmail.order.filter((id) => w.gmail.box.get(id)!.inbox);
 /** What Gmail was asked for since the call `from`: how many conversations each time, those that went by a search in brackets. */
 const asked = (w: World, from: number): string => w.calls.slice(from).flatMap((c) => (c.type === 'act' ? [c.among ? `[${c.ids.length}]` : String(c.ids.length)] : c.type === 'undo' ? ['undo'] : [])).join(' ');
-/** How long it takes until nothing is left to tell, ms. */
-const takes = (w: World): number => {
+/** Time passes until that is so: how long it took, ms. (What never comes is said, or a mistake that has it go round for ever takes the tests with it.) */
+const until = (w: World, so: () => boolean, step = 10): number => {
   const at = w.sched.now;
-  while (w.core.commands.open().length) w.sched.advance(20);
+  while (!so()) {
+    if (w.sched.now - at > 600_000) throw new Error('it never came to that');
+    w.sched.advance(step);
+  }
   return w.sched.now - at;
 };
+/** How long it takes until nothing is left to tell, ms. */
+const takes = (w: World): number => until(w, () => !w.core.commands.open().length, 20);
 
 describe('the search that has them together', () => {
   const known = (mails: readonly Facts[]) => ({ all: () => mails.map((f) => f.id), believed: (id: string) => mails.find((f) => f.id === id) });
@@ -146,13 +151,26 @@ describe('a bundle of 80 conversations all over five pages of the inbox', () => 
     const w = start(mails);
     const from = w.calls.length;
     w.core.clear({ type: 'archive' });
-    while (w.gmail.did.length < 1 || w.core.commands.open()[0]?.state !== 'running') w.sched.advance(10);
+    until(w, () => w.gmail.did.length > 0 && w.core.commands.open()[0]?.state === 'running');
     w.core.undo();
     expect(w.core.rows(WORK)).toEqual(idsOf(mails, 'Work'));
     w.sched.drain();
     // (Gmail's own Undo is for the part it was told, though another one was begun since.)
     expect(asked(w, from)).toBe('[80] [30] undo');
     expect([w.gmail.did.map((d) => `${d.op.type} ${d.ids.length}`), inbox(w), w.core.failures()]).toEqual([['archive 50', 'inbox 50'], mails.map((f) => f.id), []]);
+  });
+
+  it('z too late to call the first part off: Gmail is told of that one and never of the others, and brings it back', () => {
+    const mails = scattered();
+    const w = start(mails);
+    // (Its button is pressed at that very moment: that it is wanted for something else changes nothing any more.)
+    w.gmail.hurry = () => {};
+    w.core.clear({ type: 'archive' });
+    w.sched.advance(300);
+    expect([w.core.commands.open()[0]?.state, w.gmail.did]).toEqual(['running', []]);
+    w.core.undo();
+    w.sched.drain();
+    expect([w.gmail.did.map((d) => `${d.op.type} ${d.ids.length}`), inbox(w), w.core.rows(WORK).length, w.core.failures()]).toEqual([['archive 50', 'inbox 50'], mails.map((f) => f.id), 80, []]);
   });
 
   it('z at any moment brings all of it back, and what Gmail was not told yet it is never told', () => {
@@ -179,9 +197,7 @@ describe('a bundle of 80 conversations all over five pages of the inbox', () => 
     w.sched.advance(300);
     const from = w.calls.length;
     w.core.open('t1');
-    const at = w.sched.now;
-    while (w.gmail.opened !== 't1') w.sched.advance(10);
-    expect(w.sched.now - at).toBeLessThan(1100);
+    expect(until(w, () => w.gmail.opened === 't1')).toBeLessThan(1100);
     expect(w.hurried).toBe(1);
     w.sched.advance(20_000);
     expect([asked(w, from), w.gmail.did]).toEqual(['', []]);

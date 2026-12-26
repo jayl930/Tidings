@@ -170,6 +170,18 @@ describe('that search while Home has nothing to show', () => {
     expect([asked(w).filter((x) => x === 'the search').length, w.core.waiting]).toEqual([2, false]);
   });
 
+  it('has come to nothing, and is asked for anew meanwhile: the inbox goes first all the same', () => {
+    const w = start({ habits: { refused: 1 } });
+    w.runner.hold(false);
+    w.sched.advance(20);
+    expect(asked(w)).toEqual(['the search']);
+    // (The user presses Refresh, or is back on the tab.)
+    w.runner.search();
+    w.sched.drain();
+    expect(asked(w).slice(0, 3)).toEqual(['the search', 'the inbox', 'the search']);
+    expect([asked(w).filter((x) => x === 'the search').length, w.core.waiting]).toEqual([2, false]);
+  });
+
   it('is not made again and again while the inbox cannot be read either: once after a read of it', () => {
     const w = start({ habits: { cutRead: 1 } });
     // (Gmail is on another view: neither can be made, and both are answered with nothing.)
