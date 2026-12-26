@@ -15,7 +15,19 @@
  *   picked, the ticks go and nothing has happened.
  * - It is in its place in the first frame it is seen in, and stays there: Gmail
  *   writes its own place again a moment later (it stood wrong for 60ms, live
- *   2026-12-25), and that is put right before it is painted.
+ *   2026-12-25). So the place is held by our style sheet (../menu.ts: PUT),
+ *   and written on it too. When it comes to another size it is placed anew.
+ *   One that is much too wide as it comes is not seen before it is not.
+ * - That place is a row or a button of ours as it stands at the moment, not
+ *   the element that was there as the user pressed: a tick makes Gmail draw
+ *   its row anew, ours follows, and the row that was pressed is off the page
+ *   by the time the menu comes (it stood in the window's corner, round 18).
+ *   Where there is none any more it is where it stood last.
+ * - Which menu came of the press ../came.ts tells. Where none did, and Gmail's
+ *   button does not say that it is open, the button is pressed again, twice at
+ *   the most, and with exactly the same rows ticked.
+ * - Until it comes it is only looked for: Gmail's page is not read for that,
+ *   and no key of the user's waits for it.
  * - The keys are the menu's as soon as it is up. Gmail gives it the focus, Move
  *   to within the press (press.ts: pressToOpen). Where Gmail gave it to nothing
  *   in it, it gets it here: in a menu without the focus no key does anything,
@@ -58,12 +70,13 @@
  * (../labels.ts): nothing else is done with Gmail while it is at it.
  */
 import type { ThreadId } from '../../core/types';
-import { filterBox, gmailsButton, menusOf, muteItem, readRows, systemNames, dialogUp, type OtherAct, type Where } from '../dom';
+import { filterBox, gmailsButton, menusOf, menuSays, muteItem, readRows, systemNames, dialogUp, type OtherAct, type Where } from '../dom';
 import { BAR } from '../bar';
+import { Came, type MenuKind } from '../came';
 import type { Env } from '../env';
 import type { ByHand } from '../hands';
 import { HEARD_MS } from '../answers';
-import { PEEK_MS, PLACING, type LabelMenu } from '../menu';
+import { PEEK_MS, PLACING, PUT, type LabelMenu } from '../menu';
 import { enter, escape, pick, press, pressKey, pressToOpen, rightClick, type Spot } from '../press';
 import type { Ticks } from './ticks';
 
@@ -72,9 +85,11 @@ export type KnownAct = 'spam' | 'snooze' | 'mute' | 'move' | 'tasks' | 'more';
 /** Those that are done by a key of Gmail's alone. */
 export type KeyAct = `key:${'=' | '-' | '_'}`;
 export type GmailsAct = KnownAct | OtherAct | KeyAct;
+/** Something of ours a menu hangs on, as it is on the page at the moment it is asked for. */
+export type Anchor = () => HTMLElement | null | undefined;
 export interface GmailsOwn {
   /** Gmail does this to exactly these conversations, as far as they are rows of its page. `at`: where its menu is to be, if there is one. */
-  run(act: GmailsAct, ids: readonly ThreadId[], at: HTMLElement): void;
+  run(act: GmailsAct, ids: readonly ThreadId[], at: HTMLElement | Anchor): void;
   /** Gmail's own menu for a row comes up at this point of the window, as by a right click on the row of `on`, for these conversations, of which `on` is one. */
   rowMenu(on: ThreadId, ids: readonly ThreadId[], at: Spot): void;
 }
@@ -87,6 +102,12 @@ export const SEEN_MS = 2_000;
 const GAP = 4;
 /** After the menu of a row has closed, the one that Snooze in it opens may take this long to come (85ms after its key, live 2026-12-25). */
 export const NEXT_MS = 200;
+/** No menu came of the press, and none is said to be open: the button is pressed again so long after the first press, ms. (Snooze's came 85ms after its key in plain Gmail, and about 140 after ours.) */
+export const AGAIN_MS: readonly number[] = [600, 1_500];
+/** So wide no menu of Gmail's is once it is done, px (they are some 260). Snooze's was 1130 as it came, and stood that far to the left of our button for a frame, to be inside the window (live round 18, as its place there tells). */
+const WIDE = 600;
+/** One that stays so wide is seen after this long all the same, ms. */
+export const WIDE_MS = 250;
 
 /** What was asked for, and how far it is. */
 interface Doing {
@@ -94,16 +115,24 @@ interface Doing {
   act: GmailsAct | 'row';
   ids: ThreadId[];
   /** Where the user pressed. */
-  at: HTMLElement | Spot;
+  at: Anchor | Spot;
+  /** Where that stood when it was seen last. Null: never. */
+  stood: { left: number; top: number; bottom: number; gap: number } | null;
   /** The conversation whose row was right-clicked. */
   on: ThreadId | null;
   ticking: boolean;
   /** Its rows are being ticked: from here on nothing else is done with Gmail. */
   begun: boolean;
   until: number;
-  /** The menus that were up as the button was pressed. Null: it has not been yet. */
-  before: ReadonlySet<Element> | null;
+  /** Tells the menu the press brings from those that were there before. Null: the button has not been pressed yet. */
+  before: Came | null;
+  /** When it was pressed, what, and how often again since. */
+  since: number;
+  button: HTMLElement | null;
+  again: number;
   menu: HTMLElement | null;
+  /** It is seen from then on, whatever its size. 0: it has just come. */
+  seenBy: number;
   /** The end of keeping it in its place. */
   free: () => void;
   /** Nothing more is to be pressed: what Gmail does is waited for. */
@@ -115,6 +144,8 @@ interface Doing {
 }
 
 const isOther = (act: Doing['act']): act is OtherAct => act.startsWith('other:');
+/** Which menu of Gmail's it opens, where that is known. */
+const kindOf = (d: Doing): MenuKind | null => (d.act === 'snooze' || d.nextBy !== null ? 'snooze' : d.act === 'move' || d.act === 'row' ? d.act : null);
 /** The key that does it. */
 const keyFor = (act: Doing['act']): string | null => (act.startsWith('key:') ? act.slice('key:'.length) : null);
 
@@ -132,8 +163,9 @@ export function wordsFor(act: Doing['act'], n: number): string {
 function stand(menu: HTMLElement, left: number, top: number): void {
   for (const [name, px] of [['left', left], ['top', top]] as const) {
     const wanted = `${Math.round(px)}px`;
-    if (menu.style.getPropertyValue(name) !== wanted) menu.style.setProperty(name, wanted);
+    for (const it of [name, `--tidings-${name}`]) if (menu.style.getPropertyValue(it) !== wanted) menu.style.setProperty(it, wanted);
   }
+  if (!menu.hasAttribute(PUT)) menu.setAttribute(PUT, '');
 }
 
 export class Gmails implements GmailsOwn {
@@ -151,8 +183,8 @@ export class Gmails implements GmailsOwn {
     private look: () => void,
   ) {}
 
-  run(act: GmailsAct, ids: readonly ThreadId[], at: HTMLElement): void {
-    this.begin(act, ids, at);
+  run(act: GmailsAct, ids: readonly ThreadId[], at: HTMLElement | Anchor): void {
+    this.begin(act, ids, typeof at === 'function' ? at : () => at);
   }
 
   rowMenu(on: ThreadId, ids: readonly ThreadId[], at: Spot): void {
@@ -163,7 +195,8 @@ export class Gmails implements GmailsOwn {
     this.stop();
     if (!ids.length) return;
     this.menu.notTheirs();
-    this.doing = { act, ids: [...new Set(ids)], at, on, ticking: false, begun: false, until: this.env.now() + HEARD_MS + RUN_MS, before: null, menu: null, free: () => {}, over: false, other: null, nextBy: null };
+    this.doing = { act, ids: [...new Set(ids)], at, on, stood: null, ticking: false, begun: false, until: this.env.now() + HEARD_MS + RUN_MS, before: null, since: 0, button: null, again: 0, menu: null, seenBy: 0, free: () => {}, over: false, other: null, nextBy: null };
+    this.where(this.doing);
     this.look();
   }
 
@@ -224,7 +257,9 @@ export class Gmails implements GmailsOwn {
       this.soon();
       return true;
     }
-    d.before = new Set(menusOf(this.env.doc));
+    d.before = new Came(() => menusOf(this.env.doc));
+    d.since = this.env.now();
+    d.button = d.act === 'snooze' || d.act === 'move' || d.act === 'more' ? button : null;
     d.over = d.act === 'spam' || d.act === 'tasks' || key !== null;
     d.until = this.env.now() + (d.over ? SEEN_MS : RUN_MS);
     this.hands.about(d.ids);
@@ -257,8 +292,7 @@ export class Gmails implements GmailsOwn {
       else if (now >= d.until || (d.act !== 'tasks' && !this.hands.busy)) this.end();
       return true;
     }
-    const up = menusOf(doc);
-    d.menu ??= up.find((m) => !d.before!.has(m)) ?? null;
+    d.menu ??= this.come(d);
     if (!d.menu) {
       const { other } = d;
       if (d.nextBy !== null && (dialogUp(doc) || this.hands.busy || now >= d.nextBy)) {
@@ -279,6 +313,14 @@ export class Gmails implements GmailsOwn {
         return dialogUp(doc) || this.end();
       }
       if (now >= d.until) return this.fail(d, d.ids.length);
+      if (d.button && now >= d.since + (AGAIN_MS[d.again] ?? Infinity)) {
+        d.again++;
+        // (Not where the user was quicker than we look, and picked something in it.)
+        if (menuSays(d.button) !== 'open' && !dialogUp(doc) && !this.hands.busy && this.ticks.only(view, d.ids)) {
+          pressToOpen(d.button);
+          return this.pressed(d, view);
+        }
+      }
       this.soon();
       return true;
     }
@@ -291,17 +333,16 @@ export class Gmails implements GmailsOwn {
       d.until = now + SEEN_MS;
       return true;
     }
-    if (up.includes(d.menu)) {
+    if (d.before!.open(d.menu)) {
       const first = doc.documentElement.hasAttribute(PLACING);
       if (first && d.on !== null && !this.ticks.only(view, d.ids)) {
         // It is for other rows as well, or for none of these: it is closed before anyone sees it.
         escape(d.menu);
-        if (menusOf(doc).includes(d.menu)) d.menu.style.display = 'none';
+        if (d.before!.open(d.menu)) d.menu.style.display = 'none';
         return this.fail(d, d.ids.length);
       }
-      this.place(d.menu, d.at);
-      this.shown();
-      if (first) this.came(d, d.menu);
+      if (!d.seenBy) this.came(d, d.menu);
+      this.put(d, d.menu);
     } else {
       // It is closed: something was picked in it, or nothing.
       d.free();
@@ -317,36 +358,77 @@ export class Gmails implements GmailsOwn {
   /** The menu of a row is closed, and nothing is known to have been picked in it: it may have been Snooze, whose own menu is on its way then, for the same rows. */
   private next(d: Doing, view: HTMLElement): boolean {
     d.menu = null;
+    d.seenBy = 0;
     d.nextBy ??= this.env.now() + NEXT_MS;
     this.env.doc.documentElement.setAttribute(PLACING, '');
     return this.pressed(d, view);
   }
 
-  /** The user's menu is up and in its place: there it stays, with the keys. */
+  /**
+   * The user's menu is up: it is put in its place and stays there, with the keys. (Whatever Gmail writes on it as it gets
+   * them is seen to as well.) Its place goes by its size too, for it stays inside the window.
+   */
   private came(d: Doing, menu: HTMLElement): void {
+    const put = (): void => (d.before!.open(menu) ? this.put(d, menu) : this.look());
+    d.seenBy = this.env.now() + WIDE_MS;
+    this.place(menu, d);
+    const stops = [this.env.attr(menu, 'style', put), this.env.sizes([menu], put), this.env.after(WIDE_MS, put)];
+    d.free = () => {
+      for (const stop of stops) stop();
+      menu.removeAttribute(PUT);
+    };
     if (!menu.contains(this.env.doc.activeElement)) enter(filterBox(menu) ?? menu);
-    d.free = this.env.attr(menu, 'style', () => {
-      if (menusOf(this.env.doc).includes(menu)) this.place(menu, d.at);
-      else this.look();
-    });
+  }
+
+  /** It is in its place, and seen there unless it is still to get its size. */
+  private put(d: Doing, menu: HTMLElement): void {
+    this.place(menu, d);
+    if (!this.env.doc.documentElement.hasAttribute(PLACING) || (menu.getBoundingClientRect().width > WIDE && this.env.now() < d.seenBy)) return;
+    this.shown();
+    // (Looked at once more as it stands there in the open: one that is transparent later is closed.)
+    d.before!.open(menu);
+  }
+
+  /** The menu that came of the press, once it did. */
+  private come(d: Doing): HTMLElement | null {
+    // (What may follow the menu of a row is taken only where it shows that it was opened.)
+    return d.before!.menu(kindOf(d), d.nextBy === null ? this.env.now() - d.since : 0);
   }
 
   /** The menu comes in 15 to 40ms, and nothing tells that it did. */
   private soon(): void {
     this.peek ??= this.env.after(PEEK_MS, () => {
       this.peek = null;
-      this.look();
+      if (this.still()) this.soon();
+      else this.look();
     });
   }
 
+  /** It has not come yet, and there is nothing else to be done about that now. (To look at all of Gmail's page for it every few hundredths of a second made the user's keys wait: an x took 370ms, live round 18.) */
+  private still(): boolean {
+    const d = this.doing;
+    const now = this.env.now();
+    return !!d?.before && !d.over && !d.menu && d.nextBy === null && now < d.until && now < d.since + ((d.button && AGAIN_MS[d.again]) ?? Infinity) && !dialogUp(this.env.doc) && !this.come(d);
+  }
+
+  /** Where the user pressed, as that stands now, or stood when it was on the page last. */
+  private where(d: Doing): Doing['stood'] {
+    if (typeof d.at !== 'function') return null;
+    const at = d.at();
+    const box = at?.getBoundingClientRect();
+    if (at && box && (box.width || box.height)) d.stood = { left: box.left, top: box.top, bottom: box.bottom, gap: at.closest(`.${BAR}`) ? 0 : GAP };
+    return d.stood;
+  }
+
   /** Gmail's menu stands where the user pressed: under that place, or over it where there is no room, and inside the window. */
-  private place(menu: HTMLElement, at: HTMLElement | Spot): void {
+  private place(menu: HTMLElement, d: Doing): void {
     const view = this.env.doc.defaultView;
     if (!view) return;
     const m = menu.getBoundingClientRect();
-    if (!('closest' in at)) return this.toPointer(menu, m, at, view);
-    const a = at.getBoundingClientRect();
-    const gap = at.closest(`.${BAR}`) ? 0 : GAP;
+    if (typeof d.at !== 'function') return this.toPointer(menu, m, d.at, view);
+    const a = this.where(d);
+    if (!a) return;
+    const { gap } = a;
     const under = a.bottom + gap;
     const top = under + m.height > view.innerHeight - GAP && a.top - gap - m.height >= GAP ? a.top - gap - m.height : under;
     const left = Math.max(GAP, Math.min(a.left, view.innerWidth - GAP - m.width));

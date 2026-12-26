@@ -27,6 +27,8 @@ const KINDS = {
 const MAILS = Object.entries(KINDS).map(([n, more]) => mail(Number(n), { unread: false, starred: true, ...more, labelColors: COLORS })).reverse();
 /** The marks looked at, by the number of the mail. */
 const MARKS = { 12: ['btb'], 10: ['x7'], 9: ['x7', 'btb'], 5: ['x7'] };
+/** The structure in use draws a clip of its own after the subject. Ours has Gmail's, in the cell every row has for it (e2e/v2-look.mjs), so that one is left out here. */
+const NO_CLIP = 'body tr.zA:has(.brd) .bog.bog::after { content: none !important; }';
 const DARK = 'div.bkK > div.nH { background: #1f1f1f; } table.F { color: #e3e3e3; }';
 /** What the stand-in page alone has on its rows (e2e/v2-cards.mjs says more). */
 const OWN = '.T1fcme tr.zA { content-visibility: visible; } tr.zA.btb { outline: 0; }';
@@ -36,7 +38,7 @@ async function open(mode, split, css) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await switchTab(page, mode);
-  b.serve((await fakeGmail({ mails: MAILS, split, quirks: { bySelf: 0 } }, OWN + css)).replace('<head>', `<head><title>Inbox - ${ACCOUNT} - Gmail</title>`));
+  b.serve((await fakeGmail({ mails: MAILS, split, quirks: { bySelf: 0 } }, OWN + css + (mode === '0' ? NO_CLIP : ''))).replace('<head>', `<head><title>Inbox - ${ACCOUNT} - Gmail</title>`));
   await page.goto(GMAIL + '#inbox');
   if (mode === '1') await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, MAILS.length, 40_000);
   else await until(page, () => document.querySelectorAll('td[data-gbh-name]').length === 1 && !document.getElementById('gb-snap'), null, 40_000);

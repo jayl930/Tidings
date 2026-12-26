@@ -4,18 +4,18 @@
  * rows of the structure in use (lib/gmail-dom/skin.ts, its row style B),
  * which is the approved look: soft rows without lines, rounded and inset
  * 8px from the card, the cursor and the ticks as a tint on the whole row,
- * a dot before the senders of unread mail, a clip where Gmail lists the
+ * a dot before the senders of unread mail, Gmail's clip where it lists the
  * attachments. Everything known about Gmail's markup for that is here.
  * CSS only: nothing here runs per row.
  *
  * Two things go beyond the colours (measured live, 2026-12-24):
  * - Attachments: Gmail lists them as chips (.brd) under the subject, which
  *   makes such a row 80px high where the others are 40px. With the chips
- *   gone and the clip after the subject every row is as high as the next.
- *   With a subject longer than its line the clip was cut off with the end of
- *   it, and the row said nothing of its files (live 2026-12-25). So on such a
- *   row the subject and the clip share the line: the words give way, with
- *   dots, and the clip stays. Where it stands after a short one is unchanged.
+ *   gone every row is as high as the next. Every row has a cell of 28px
+ *   before its date for Gmail's clip, and on one with chips the clip is in it
+ *   and hidden (live round 18). So it is shown there: files look the same
+ *   on every row. (A clip of our own after the subject, as the structure in
+ *   use has in a bundle, was not seen on the real page.)
  * - Gmail leaves rows that are out of sight undrawn when its list's frame
  *   carries a certain class (content-visibility: auto, with a guess of
  *   their height), and a copy of that frame may carry it when Gmail's own
@@ -43,9 +43,6 @@ const CHIP_ID = 'tidings-look-chip';
 
 const L = `#${HOST_ID}`;
 const DARK = `html[${THEME}="dark"]`;
-
-const CLIP =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7'/%3E%3C/svg%3E\")";
 
 /** The style sheet for the rows of our list. */
 export const lookCss = (): string => `
@@ -83,12 +80,7 @@ ${chipCss('Inbox')}
 ${L} tr.zA .brd { display: none !important; }
 /* Gmail marks the words of a search in the rows it finds: nobody here has searched. */
 ${L} tr.zA span.il { background: none !important; color: inherit !important; font-weight: inherit !important; }
-${L} tr.zA:has(.brd) .bog { display: inline-flex !important; align-items: baseline; max-width: 100%; min-width: 0; overflow: hidden; vertical-align: bottom; }
-${L} tr.zA:has(.brd) .bog > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-${L} tr.zA:has(.brd) .bog::after {
-  content: ""; display: inline-block; flex: none; position: relative; top: 2px; width: 13px; height: 13px; margin-left: 6px; vertical-align: -2px;
-  background: currentColor; opacity: 0.55; -webkit-mask: ${CLIP} center / contain no-repeat; mask: ${CLIP} center / contain no-repeat;
-}
+${L} tr.zA:has(.brd) td.yf img.yE { display: inline !important; visibility: visible !important; }
 ${cursorGlideCss(L, CARDED)}${cardsCss()}`;
 
 /** Our style sheet for the rows is on the page (once). */

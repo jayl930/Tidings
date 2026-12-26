@@ -73,7 +73,7 @@ const gmailTicked = (w: AppWorld): number => w.app.engine.homeView()!.querySelec
 /** What is asked of whoever does Gmail's own things, written down instead of done. */
 function helper(w: AppWorld): [GmailsAct, string, string | null][] {
   const asked: [GmailsAct, string, string | null][] = [];
-  w.app.engine.gmails.run = (act, ids, at) => void asked.push([act, ids.map(num).join(' '), at.getAttribute(PART)]);
+  w.app.engine.gmails.run = (act, ids, at) => void asked.push([act, ids.map(num).join(' '), (typeof at === 'function' ? at() : at)!.getAttribute(PART)]);
   return asked;
 }
 

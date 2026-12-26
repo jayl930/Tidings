@@ -42,8 +42,15 @@
  *
  * Ours carries a mark of its own (OUR_MENU), so that nobody takes it for
  * one of Gmail's.
+ *
+ * Which of the menus in Gmail's page is the one a press opened came.ts tells:
+ * Gmail shows the same element again, and how it hides one that is closed is
+ * not known. So nothing is written over on Gmail's: should one still stand
+ * there as we are done with it, a mark of ours (SHUT) keeps it out of sight
+ * until Gmail has closed it.
  */
 import { bare } from './bare';
+import { Came, inView } from './came';
 import { THEME } from './column';
 import { isTicked, listToolbar, mainView, rowEls } from './dom';
 import type { Env } from './env';
@@ -67,6 +74,9 @@ const PEEK = 'data-tidings-peek';
 /** The mark on an entry of ours: what it is for. */
 const CHOICE = 'data-tidings-choice';
 const STYLE_ID = 'tidings-bar-menu';
+/** The mark on a menu of Gmail's we are done with, while Gmail closes it. And how long it gets for that, ms. */
+const SHUT = 'data-tidings-shut';
+const SHUT_MS = 300;
 /** The class Gmail has for the entry under the mouse or the keys. */
 const LIT = 'J-N-JT';
 
@@ -84,22 +94,25 @@ const ENGLISH: Record<BarMenuOf, readonly (readonly [BarChoice | null, string])[
 /** (The colours of the card are for a menu that Gmail's style sheet does not reach: it has them itself.) */
 export const barMenuCss = (): string => `
 html[${PEEK}] > body > div[role="menu"]:not([${OUR_MENU}]), html[${PEEK}] div.G-atb div[role="menu"] { visibility: hidden !important; pointer-events: none !important; }
+div[role="menu"][${SHUT}] { visibility: hidden !important; pointer-events: none !important; }
 body > div.J-M[${OUR_MENU}] { display: block !important; visibility: visible !important; color-scheme: light; }
 html[${THEME}="dark"] > body > div.J-M[${OUR_MENU}] { color-scheme: dark; }
 `;
 
 const ofMenu = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('div.J-N[role="menuitem"]')];
 const off = (item: HTMLElement): boolean => item.getAttribute('aria-disabled') === 'true' || item.classList.contains('J-N-JE');
-/** Gmail's own menus that are up. */
-export const gmailsMenus = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div.J-M[role="menu"]:not([${OUR_MENU}]), div.G-atb div.J-M[role="menu"]`)].filter((m) => m.style.display !== 'none');
+/** Gmail's own menus, open or not. */
+const itsMenus = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div.J-M[role="menu"]:not([${OUR_MENU}]), div.G-atb div.J-M[role="menu"]`)];
 /** The same, of whatever make. */
-const anyMenus = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div[role="menu"]:not([${OUR_MENU}]), div.G-atb div[role="menu"]`)].filter((m) => m.style.display !== 'none');
+const anyMenus = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div[role="menu"]:not([${OUR_MENU}]), div.G-atb div[role="menu"]`)];
+/** Gmail's own menus that are up. */
+export const gmailsMenus = (doc: Document): HTMLElement[] => itsMenus(doc).filter((m) => inView(m));
 /** The entries of a menu that is Gmail's alone to work: one that is of several has a role of its own (menuitemradio). And those that can be chosen. */
 const allEntries = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
 const theirEntries = (menu: HTMLElement): HTMLElement[] => allEntries(menu).filter((it) => !off(it) && it.style.display !== 'none');
 const words = (it: Element): string => (it.textContent ?? '').trim();
 /** But for one with a box to type in: that is about labels. */
-const menusUp = (doc: Document): HTMLElement[] => gmailsMenus(doc).filter((m) => !m.querySelector('input'));
+const choosing = (doc: Document): HTMLElement[] => itsMenus(doc).filter((m) => !m.querySelector('input') && ofMenu(m).length);
 
 /** A copy of Gmail's menu, each entry marked with what it is for. None: it is not the one we know. */
 function copyOf(kind: BarMenuOf, menu: HTMLElement): HTMLElement | null {
@@ -161,6 +174,8 @@ export class BarMenus {
   private next: (() => void) | null = null;
   /** Ends the wait for Gmail's list. */
   private listed: (() => void) | null = null;
+  /** The menu each button of Gmail's opened last. */
+  private its = new WeakMap<HTMLElement, HTMLElement>();
 
   /** `view`: Gmail's view with the toolbar the menus belong to. */
   constructor(
@@ -270,7 +285,7 @@ export class BarMenus {
       this.strange.add(kind);
       return true;
     };
-    this.peek(button, (doc) => menusUp(doc).filter((m) => ofMenu(m).length), read, then, wrong);
+    this.peek(button, choosing, read, then, wrong);
   }
 
   /**
@@ -287,7 +302,9 @@ export class BarMenus {
     }
     const root = doc.documentElement;
     const back = keepFocus(doc);
-    const were = new Set(menus(doc));
+    // (Where Gmail has not closed it since the last time it stands there still, and is opened again with nothing new written on it. It is hidden again below, in the same step.)
+    this.its.get(button)?.removeAttribute(SHUT);
+    const came = new Came(() => menus(doc), true);
     const from = this.env.now();
     let look: (() => void) | null = null;
     let menu: HTMLElement | undefined;
@@ -300,8 +317,8 @@ export class BarMenus {
       look?.();
       this.peeking = this.waits = null;
       // (Its button closes it as it opened it. One in which something was picked is closed already.)
-      if (menu ? menus(doc).includes(menu) : wanted) press(button);
-      if (menu) menu.style.display = 'none';
+      if (menu ? came.open(menu) : wanted) press(button);
+      if (menu) this.shut(menu, came);
       seen();
     };
     root.setAttribute(PEEK, '');
@@ -313,11 +330,12 @@ export class BarMenus {
     this.peeking = end;
     this.waits = () => (wanted = false);
     const see = (): void => {
-      menu = menus(doc).find((m) => !were.has(m));
+      menu = came.menu(this.its.get(button) ?? null, this.env.now() - from) ?? undefined;
       if (!menu && this.env.now() - from < MENU_MS) {
         look = this.env.after(LOOK_MS, see);
         return;
       }
+      if (menu) this.its.set(button, menu);
       if (menu && wanted) read(menu);
       end();
       const { next } = this;
@@ -326,6 +344,17 @@ export class BarMenus {
       next?.();
     };
     look = this.env.after(LOOK_MS, see);
+  }
+
+  /** Gmail closed it, or does so within a moment: until then nobody sees it. (One that stands there after that is taken off as Gmail takes off its label menu.) */
+  private shut(menu: HTMLElement, came: Came): void {
+    if (!came.open(menu)) return;
+    menu.setAttribute(SHUT, '');
+    this.env.after(SHUT_MS, () => {
+      if (!menu.hasAttribute(SHUT)) return;
+      if (came.open(menu)) menu.style.display = 'none';
+      menu.removeAttribute(SHUT);
+    });
   }
 
   private show(kind: BarMenuOf, at: HTMLElement): OurMenu {

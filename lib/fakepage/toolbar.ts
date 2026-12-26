@@ -32,6 +32,7 @@
  * what was picked is written down (page.ts), and the list stands as in none.
  */
 import type { ThreadId } from '../core/types';
+import { open, shut } from './shut';
 
 /** What the toolbar needs of the page it is on. */
 export interface BarPage {
@@ -145,9 +146,8 @@ class Menu {
   private up(): void {
     const { doc } = this.page;
     const el = (this.el ??= this.make());
-    if (el.parentNode !== this.home) this.home.append(el);
     const at = this.button.getBoundingClientRect();
-    el.style.display = '';
+    open(el, this.home);
     // (It is placed from what holds it. Where nothing about it does, that is the page, whatever room the page's body keeps free at its top.)
     const holds = el.offsetParent;
     const from = holds && holds !== doc.body ? holds.getBoundingClientRect() : { left: 0, top: 0 };
@@ -162,14 +162,14 @@ class Menu {
   shut(): void {
     this.says(false);
     this.turn++;
-    if (this.el) this.el.style.display = 'none';
+    if (this.el) shut(this.el);
   }
 
   private make(): HTMLElement {
     const el = this.page.doc.createElement('div');
     el.className = 'J-M jQjAxd';
     el.setAttribute('role', 'menu');
-    el.style.cssText = 'user-select: none; display: none;';
+    el.style.cssText = 'user-select: none;';
     el.innerHTML = this.inside;
     const item = (e: Event): HTMLElement | null => (e.target as Element | null)?.closest?.<HTMLElement>('.J-N[role^="menuitem"]') ?? null;
     let down: HTMLElement | null = null;

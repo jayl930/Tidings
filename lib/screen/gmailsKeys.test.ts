@@ -60,7 +60,10 @@ const snoozing = (w: AppWorld): HTMLElement | null => {
 /** What is asked of whoever does Gmail's own things, written down instead of done: what, to which, and where its menu is to be. */
 function asked(w: AppWorld): [GmailsAct, string, string | null][] {
   const all: [GmailsAct, string, string | null][] = [];
-  w.app.engine.gmails.run = (act, ids, at) => void all.push([act, ids.map(num).join(' '), at.getAttribute(PART) ?? at.getAttribute(ROW) ?? at.className]);
+  w.app.engine.gmails.run = (act, ids, on) => {
+    const at = (typeof on === 'function' ? on() : on)!;
+    all.push([act, ids.map(num).join(' '), at.getAttribute(PART) ?? at.getAttribute(ROW) ?? at.className]);
+  };
   return all;
 }
 
@@ -80,6 +83,26 @@ describe('b, with nothing ticked', () => {
     w.sched.advance(5000);
     expect([shown(w), w.gmail.box.get(t(3))!.inbox]).toEqual(['4 3 2 1', true]);
     w.dispose();
+  });
+
+  it("the menu hangs on the row as it is on the page by then: a tick of Gmail's has its row drawn anew, and ours follows", () => {
+    for (const by of ['the key', 'the button on the row']) {
+      const w = up(box(4));
+      let hangs: (() => HTMLElement | null | undefined) | null = null;
+      w.app.engine.gmails.run = (_act, _ids, on) => void (hangs = on as () => HTMLElement);
+      key(w, 'j');
+      const was = rowOf(w, 3);
+      const part = (row: HTMLElement): HTMLElement => (by === 'the key' ? row : row.querySelector<HTMLElement>('li.brv')!);
+      if (by === 'the key') key(w, 'b');
+      else click(w, part(was));
+      expect(hangs!(), by).toBe(part(was));
+      w.gmail.elsewhere(t(3), { type: 'star', on: true });
+      w.gmail.catchUp();
+      w.sched.advance(200);
+      expect(rowOf(w, 3), by).not.toBe(was);
+      expect(hangs!(), by).toBe(part(rowOf(w, 3)));
+      w.dispose();
+    }
   });
 
   it('Escape in the menu: nothing has happened, and the keys are with our list, the cursor where it was', () => {

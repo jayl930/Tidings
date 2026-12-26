@@ -17,6 +17,7 @@
  */
 import type { ThreadId } from '../core/types';
 import { HOST_ID, stageOf } from '../engine/column';
+import { inView } from '../engine/came';
 import { PLACING } from '../engine/menu';
 import { ROW } from '../screen/list';
 import { menuItem } from './hands';
@@ -32,10 +33,10 @@ type Dice = () => number;
 
 /** The menu of a row, seen by the user. */
 const rowMenuUp = ({ doc }: TestPage): HTMLElement | null =>
-  doc.documentElement.hasAttribute(PLACING) ? null : ([...doc.querySelectorAll<HTMLElement>('body > .J-M-ayU[role="menu"]')].find((m) => m.style.display !== 'none') ?? null);
+  doc.documentElement.hasAttribute(PLACING) ? null : ([...doc.querySelectorAll<HTMLElement>('body > .J-M-ayU[role="menu"]')].find((m) => inView(m)) ?? null);
 
 /** All menus of Gmail's that are open, seen or not. */
-const menus = ({ doc }: TestPage): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > [role="menu"]')].filter((m) => m.style.display !== 'none');
+const menus = ({ doc }: TestPage): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > [role="menu"]')].filter((m) => inView(m));
 
 /** What is picked in it, and then in the menu that opens beside it or after it. */
 const PICKS: readonly (readonly [item: string, then?: readonly string[]])[] = [

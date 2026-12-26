@@ -18,6 +18,7 @@
  * in their name, and Enter takes the first.
  */
 import type { MenuPage } from './labelMenu';
+import { firstOpened } from './shut';
 
 export class MoveMenu {
   private el: HTMLElement | null = null;
@@ -47,6 +48,7 @@ export class MoveMenu {
   private up(): void {
     const { doc } = this.page;
     const el = (this.el ??= this.make());
+    firstOpened(doc);
     if (el.parentNode !== doc.body) doc.body.append(el);
     el.style.display = '';
     el.style.visibility = 'visible';

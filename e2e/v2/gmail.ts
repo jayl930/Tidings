@@ -14,6 +14,7 @@ import { DEFAULT_GROUPING } from '../../lib/core/bundles';
 import type { Facts } from '../../lib/core/types';
 import { FakePage, NO_QUIRKS, type Quirks } from '../../lib/fakepage/page';
 import type { Parts } from '../../lib/fakepage/parts';
+import { shutBy, type Shuts } from '../../lib/fakepage/shut';
 import type { Filter } from '../../lib/fakepage/settings';
 import type { Tab } from '../../lib/fakepage/tab';
 import { rng } from '../../lib/sim/sched';
@@ -58,6 +59,8 @@ export interface Setup {
   categories?: Record<string, string>;
   /** Gmail is set to show no importance markers. */
   unmarked?: boolean;
+  /** How a menu of Gmail's that is closed is hidden, and that all of them are made with the first (lib/fakepage/shut.ts). */
+  shuts?: Shuts;
 }
 
 declare global {
@@ -117,6 +120,7 @@ window.setTimeout(() => {
   }
   gmail.firstList = setup.listMs;
   if (setup.bar && gmail.account !== null) gmail.signIn(gmail.account);
+  if (setup.shuts) shutBy(document, setup.shuts, true);
   gmail.start();
   if (setup.title && setup.listMs !== null) clock.after(setup.listMs ?? 1500, () => gmail.retitle(setup.title!));
   if (setup.hint) clock.after(setup.hint[1], () => gmail.hint(setup.hint![0]));
