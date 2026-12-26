@@ -2,10 +2,15 @@
  * How a menu of Gmail's that is closed stays in the page, on the page made
  * for tests. Gmail keeps a menu once it was made, and shows the same element
  * again the next time. That one closes by an inline display:none was seen of
- * the label menu, of Move to and of the menu of a row. Of Snooze's and of
- * those of the toolbar nobody has looked it up (live round 18: Snooze by its
- * key brought no menu once any other had been open, 4 of 4). So a scene says
- * it, and nothing of ours may go by one way alone:
+ * the label menu, of Move to and of the menu of a row. Snooze's was looked up
+ * last (round 19, below): until then a scene said how, and all the ways are
+ * still here, for nothing of ours may go by one alone:
+ * - 'seen': as it was seen on real Gmail. Snooze's menu is a new element each
+ *   time, in its last place and size from the start, and Escape takes it off the
+ *   page 3 to 17ms later. Move to is one element from the start, without a role
+ *   until it is first opened. It keeps its classes, its width and its place when
+ *   it is closed, and gets display:none 18ms after the Escape. (All others as
+ *   'display'.)
  * - 'display', 'visibility': that style is written on the menu itself.
  * - 'class': a class of its own hides it, and nothing is written on it.
  * - 'size': the same, and it is there with no width and no height.
@@ -15,14 +20,14 @@
  * `together`: with the first menu that is opened the others are made too,
  * closed. That is a guess, and what would explain best what was seen.
  */
-export type Shuts = 'display' | 'visibility' | 'class' | 'size' | 'clear' | 'gone';
-export const SHUTS: readonly Shuts[] = ['display', 'visibility', 'class', 'size', 'clear', 'gone'];
+export type Shuts = 'seen' | 'display' | 'visibility' | 'class' | 'size' | 'clear' | 'gone';
+export const SHUTS: readonly Shuts[] = ['seen', 'display', 'visibility', 'class', 'size', 'clear', 'gone'];
 
 const CLASS: Partial<Record<Shuts, string>> = { class: 'fake-shut', size: 'fake-flat', clear: 'fake-clear' };
 const CSS = `
-div.fake-shut { display: none; }
-div.fake-flat { width: 0 !important; height: 0 !important; min-width: 0 !important; padding: 0 !important; overflow: hidden; }
-div.fake-clear { opacity: 0; pointer-events: none; }
+.fake-shut { display: none; }
+.fake-flat { width: 0 !important; height: 0 !important; min-width: 0 !important; padding: 0 !important; overflow: hidden; }
+.fake-clear { opacity: 0; pointer-events: none; }
 `;
 
 interface Way {
@@ -37,6 +42,9 @@ const wayOf = (doc: Document): Way => {
   if (!ways.has(doc)) ways.set(doc, { how: 'display', together: false, makers: [] });
   return ways.get(doc)!;
 };
+
+/** Menus of this page come and go as they do on real Gmail. */
+export const asSeen = (doc: Document): boolean => wayOf(doc).how === 'seen';
 
 /** From here on menus of this page close so. */
 export function shutBy(doc: Document, how: Shuts, together = false): void {
@@ -67,7 +75,7 @@ export function shut(el: HTMLElement): void {
   else hide(el, how);
 }
 function hide(el: HTMLElement, how: Shuts): void {
-  if (how === 'display') el.style.display = 'none';
+  if (how === 'display' || how === 'seen') el.style.display = 'none';
   else if (how === 'visibility') el.style.visibility = 'hidden';
   else if (how === 'gone') el.remove();
   else el.classList.add(CLASS[how]!);

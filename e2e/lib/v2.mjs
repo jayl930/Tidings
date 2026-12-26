@@ -91,7 +91,7 @@ div.G-tF { display: flex; }
 div.G-Ni { display: flex; margin-left: -12px; padding-right: 8px; }
 div.G-Ni.G-aE { margin-right: 20px; }
 div.aqL, div.iH { padding-left: 12px; }
-div.T-I { width: 20px; height: 20px; margin: 0 12px; }
+div.T-I, a.d-Na-JX-I { width: 20px; height: 20px; margin: 0 12px; }
 div.aqK div.T-Pm { display: flex; width: 40px; margin-left: 0; }
 div.aqK div.T-Pm > div, span.T-Jo { display: block; width: 20px; height: 20px; }
 div.aqJ, div.ar5, div.ar5 > span.Di { display: flex; }

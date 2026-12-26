@@ -66,8 +66,8 @@ function changed(w: AppWorld, at: Element): void {
   w.sched.advance(0);
 }
 const menu = (w: AppWorld): HTMLElement | null => doc(w).querySelector<HTMLElement>(`[${OUR_MENU}]`);
-const entries = (w: AppWorld): string[] => [...(menu(w)?.querySelectorAll('[role^="menuitem"]') ?? [])].map((e) => e.textContent!);
-const entry = (w: AppWorld, name: string): Element => [...menu(w)!.querySelectorAll('[role^="menuitem"]')].find((e) => e.textContent === name)!;
+const entries = (w: AppWorld): string[] => [...(menu(w)?.querySelectorAll('[role="menuitem"], li') ?? [])].map((e) => e.textContent!);
+const entry = (w: AppWorld, name: string): Element => [...menu(w)!.querySelectorAll('[role="menuitem"], li')].find((e) => e.textContent === name)!;
 /** Gmail's own list, with a row of it ticked. */
 const gmailTicked = (w: AppWorld): number => w.app.engine.homeView()!.querySelectorAll('tr.zA.x7').length;
 /** What is asked of whoever does Gmail's own things, written down instead of done. */
@@ -408,7 +408,7 @@ describe('what a press on it does', () => {
     const arrowAt = (w: AppWorld, i: number): HTMLElement => band(w).querySelectorAll<HTMLElement>(`[${PART}="aside"][aria-haspopup]`)[i]!;
     const marked = (w: AppWorld): string[] => [...menu(w)!.querySelectorAll('[aria-checked="true"]')].map((e) => e.textContent!);
     /** Gmail's own menus that are up, and those of them that can be seen. */
-    const theirs = (w: AppWorld): HTMLElement[] => [...doc(w).querySelectorAll<HTMLElement>(`div.J-M[role="menu"]:not([${OUR_MENU}])`)].filter((m) => m.style.display !== 'none');
+    const theirs = (w: AppWorld): HTMLElement[] => [...doc(w).querySelectorAll<HTMLElement>(`div.J-M[role="menu"]:not([${OUR_MENU}]), ul.d-Na-JG-M:not([${OUR_MENU}])`)].filter((m) => m.style.display !== 'none');
     const inSight = (w: AppWorld): number => theirs(w).filter((m) => doc(w).defaultView!.getComputedStyle(m).visibility !== 'hidden').length;
     /** So long passes, and Gmail's menu is not seen in any of it. */
     const unseen = (w: AppWorld, ms: number): void => {
@@ -419,13 +419,13 @@ describe('what a press on it does', () => {
     };
     const stage = (w: AppWorld): string | null => doc(w).documentElement.getAttribute('data-tidings-stage');
 
-    it('has the kinds of split with the one in use marked, and what is picked in ours is picked in it. Nobody sees it, the ticks stay, and nothing stays open', () => {
+    it('has the kinds of split, none of them marked, as in Gmail, and what is picked in ours is picked in it. Nobody sees it, the ticks stay, and nothing stays open', () => {
       const w = up(box(3), { prefs: { hideEmptyPane: false } });
       key(w, 'x');
-      for (const [kind, before, at] of [['Vertical split', 'No split', 'list-split'], ['Horizontal split', 'Vertical split', 'list'], ['No split', 'Horizontal split', 'list']] as const) {
+      for (const [kind, at] of [['Vertical split', 'list-split'], ['Horizontal split', 'list'], ['No split', 'list']] as const) {
         click(w, arrowAt(w, 0));
         unseen(w, 60);
-        expect([entries(w), marked(w), arrowAt(w, 0).getAttribute('aria-expanded'), theirs(w).length], kind).toEqual([['No split', 'Vertical split', 'Horizontal split'], [before], 'true', 0]);
+        expect([entries(w), marked(w), arrowAt(w, 0).getAttribute('aria-expanded'), theirs(w).length], kind).toEqual([['No split', 'Vertical split', 'Horizontal split'], [], 'true', 0]);
         click(w, entry(w, kind));
         expect([menu(w), arrowAt(w, 0).getAttribute('aria-expanded')], kind).toEqual([null, 'false']);
         unseen(w, 60);
@@ -440,7 +440,7 @@ describe('what a press on it does', () => {
       const w = up(box(3));
       click(w, arrowAt(w, 0));
       w.sched.advance(60);
-      const theirKinds = [...doc(w).querySelectorAll(`body > div.J-M:not([${OUR_MENU}]) [role="menuitemradio"]`)];
+      const theirKinds = [...doc(w).querySelectorAll(`div.G-atb div.aqJ div.J-M:not([${OUR_MENU}]) [role="menuitem"]`)];
       expect(theirKinds.map((e) => e.textContent)).toEqual(entries(w));
       theirKinds[1]!.firstElementChild!.textContent = 'Horizontal split';
       click(w, entry(w, 'Vertical split'));
@@ -492,16 +492,9 @@ describe('what a press on it does', () => {
       w.dispose();
     });
 
-    it('is found in the toolbar too, where Gmail has the one at the box', () => {
+    it("stands in Gmail's own toolbar, and is not taken into ours", () => {
       const w = up(box(3), { prefs: { hideEmptyPane: false } });
-      const { body } = doc(w);
-      const append = body.append.bind(body);
-      body.append = (...nodes: (Node | string)[]) => {
-        for (const n of nodes) {
-          if (typeof n !== 'string' && (n as Element).matches?.('.J-M:not(.brx)') && !(n as Element).hasAttribute(OUR_MENU)) w.app.engine.homeView()!.querySelector('.aqJ')!.append(n);
-          else append(n);
-        }
-      };
+      expect(w.app.engine.homeView()!.querySelectorAll('.aqJ .J-M').length).toBe(1);
       for (const kind of ['Vertical split', 'No split']) {
         click(w, arrowAt(w, 0));
         unseen(w, 60);
@@ -509,7 +502,6 @@ describe('what a press on it does', () => {
         w.sched.advance(3000);
         expect([w.gmail.splitKind, theirs(w).length]).toEqual([kind, 0]);
       }
-      // (It stays in Gmail's toolbar, and is not taken into ours.)
       expect(band(w).querySelector('.J-M')).toBeNull();
       w.dispose();
     });
@@ -518,7 +510,7 @@ describe('what a press on it does', () => {
       const w = up(box(3));
       click(w, arrowAt(w, 0));
       w.sched.advance(60);
-      for (const it of doc(w).querySelectorAll(`body > div.J-M:not([${OUR_MENU}]) .J-N-Jz`)) if (it.textContent === 'Vertical split') it.textContent = 'Something new';
+      for (const it of doc(w).querySelectorAll(`div.aqJ div.J-M:not([${OUR_MENU}]) .J-N-Jz`)) if (it.textContent === 'Vertical split') it.textContent = 'Something new';
       click(w, entry(w, 'Vertical split'));
       w.sched.advance(600);
       expect([w.gmail.splitKind, theirs(w).length, doc(w).documentElement.hasAttribute('data-tidings-peek')]).toEqual(['No split', 0, false]);
@@ -528,12 +520,13 @@ describe('what a press on it does', () => {
     it('that does not come, or says nothing that can be read: none of ours does, and the button is as it was', () => {
       for (const comes of [false, true]) {
         const w = up(box(3));
-        const { body } = doc(w);
-        const append = body.append.bind(body);
-        body.append = (...nodes: (Node | string)[]) => {
-          for (const n of nodes) if (typeof n !== 'string') (n as Element).querySelectorAll('.J-N').forEach((it) => it.removeAttribute('role'));
-          if (comes) append(...nodes);
-        };
+        const at = w.app.engine.homeView()!.querySelector('.aqJ')!;
+        const gmails = at.querySelector('.J-M')!;
+        if (comes) gmails.querySelectorAll('.J-N').forEach((it) => it.removeAttribute('role'));
+        else {
+          gmails.remove();
+          at.append = () => {};
+        }
         click(w, arrowAt(w, 0));
         w.sched.advance(700);
         expect([arrowAt(w, 0).getAttribute('aria-expanded'), menu(w), theirs(w).length, doc(w).documentElement.hasAttribute('data-tidings-peek')]).toEqual(['false', null, 0, false]);
@@ -551,7 +544,7 @@ describe('what a press on it does', () => {
       read();
       click(w, arrowAt(w, 0));
       w.sched.advance(1500);
-      expect([w.app.core.view.open, entries(w), marked(w), w.gmail.outOfSight]).toEqual([null, ['No split', 'Vertical split', 'Horizontal split'], ['Vertical split'], []]);
+      expect([w.app.core.view.open, entries(w), marked(w), w.gmail.outOfSight]).toEqual([null, ['No split', 'Vertical split', 'Horizontal split'], [], []]);
       key(w, 'Escape');
       read();
       click(w, button(w, 'aside'));

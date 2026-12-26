@@ -105,6 +105,32 @@ describe('b, with nothing ticked', () => {
     }
   });
 
+  it("its menu hangs on the row's own Snooze button, right edges level, though the mouse is nowhere near and that button is not on show", () => {
+    const el = (doc(up(box(1))).defaultView as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype;
+    const was = el.getBoundingClientRect;
+    const rect = (left: number, top: number, width: number, height: number): DOMRect => ({ left, right: left + width, top, bottom: top + height, width, height }) as DOMRect;
+    // (Gmail shows a row's buttons where its class for the mouse is.)
+    el.getBoundingClientRect = function () {
+      if (this.matches(`[${ROW}] li.brv`)) return this.closest('.aqw') ? rect(477, 474, 20, 20) : rect(0, 0, 0, 0);
+      if (this.matches(`[${ROW}]`)) return rect(100, 464, 440, 40);
+      return this.matches('.brx') ? rect(0, 0, 256, 221) : was.call(this);
+    };
+    try {
+      for (const how of ['the key', 'the button', 'the key, with no room below']) {
+        const w = up(box(4));
+        Object.defineProperty(doc(w).defaultView!, 'innerHeight', { value: how.endsWith('below') ? 600 : 911, configurable: true });
+        if (how === 'the button') w.gmail.byUser(() => click(w, rowOf(w, 4).querySelector('li.brv')!));
+        else key(w, 'b');
+        w.sched.advance(1000);
+        expect([snoozing(w)!.style.left, snoozing(w)!.style.top], how).toEqual(['241px', how.endsWith('below') ? '253px' : '494px']);
+        expect(rowOf(w, 4).classList.contains('aqw'), how).toBe(how === 'the button');
+        w.dispose();
+      }
+    } finally {
+      el.getBoundingClientRect = was;
+    }
+  });
+
   it('Escape in the menu: nothing has happened, and the keys are with our list, the cursor where it was', () => {
     const w = up(box(4));
     key(w, 'j');

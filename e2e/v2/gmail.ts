@@ -59,7 +59,7 @@ export interface Setup {
   categories?: Record<string, string>;
   /** Gmail is set to show no importance markers. */
   unmarked?: boolean;
-  /** How a menu of Gmail's that is closed is hidden, and that all of them are made with the first (lib/fakepage/shut.ts). */
+  /** How a menu of Gmail's that is closed is hidden, and that all of them are made with the first (lib/fakepage/shut.ts). As it was seen on real Gmail when left out. */
   shuts?: Shuts;
 }
 
@@ -120,7 +120,7 @@ window.setTimeout(() => {
   }
   gmail.firstList = setup.listMs;
   if (setup.bar && gmail.account !== null) gmail.signIn(gmail.account);
-  if (setup.shuts) shutBy(document, setup.shuts, true);
+  shutBy(document, setup.shuts ?? 'seen', !!setup.shuts);
   gmail.start();
   if (setup.title && setup.listMs !== null) clock.after(setup.listMs ?? 1500, () => gmail.retitle(setup.title!));
   if (setup.hint) clock.after(setup.hint[1], () => gmail.hint(setup.hint![0]));

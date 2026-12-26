@@ -16,11 +16,11 @@
  * menus are right under body like the others. Nor was it looked up what
  * marking as important by + and - looks like: here Gmail says so with an Undo,
  * as it does for the rest. What _ does to ticked rows is not known: nothing here.
- * How these menus are hidden while they are closed was not looked up either: a
- * scene says it (shut.ts).
+ * How Snooze's comes and goes was seen since (round 19). How that of More is
+ * hidden while it is closed was not: a scene says it (shut.ts).
  */
 import type { ThreadId } from '../core/types';
-import { isShut, madeWithTheFirst, open, shut } from './shut';
+import { asSeen, isShut, madeWithTheFirst, open, shut } from './shut';
 
 /** What this needs of the page. */
 export interface HandsPage {
@@ -69,7 +69,7 @@ class Popup {
       if (this.up && !this.el!.contains(e.target as Element | null)) this.shut();
     });
     madeWithTheFirst(page.doc, () => {
-      if (this.el) return;
+      if (this.el || this.anew) return;
       this.el = this.make();
       page.doc.body.append(this.el);
       shut(this.el);
@@ -78,6 +78,11 @@ class Popup {
 
   get up(): boolean {
     return !!this.el && !isShut(this.el);
+  }
+
+  /** It is another element each time it opens. */
+  private get anew(): boolean {
+    return this.cls === 'brx' && asSeen(this.page.doc);
   }
 
   press(): void {
@@ -95,7 +100,7 @@ class Popup {
       // (Gmail writes its place on it again as it gets the focus, and once more a moment later. When it does so is a guess: such a menu was seen at a place of its own for one frame, live round 18.)
       el.addEventListener('focus', () => this.stand(), { once: true });
       el.focus();
-      this.page.after(this.page.between(5, 60), () => me === this.turn && this.up && this.stand(true));
+      if (!this.anew) this.page.after(this.page.between(5, 60), () => me === this.turn && this.up && this.stand(true));
     });
   }
 
@@ -113,7 +118,10 @@ class Popup {
     this.turn++;
     if (!this.el) return;
     if (this.el.contains(this.page.doc.activeElement)) (this.page.doc.activeElement as HTMLElement).blur();
-    shut(this.el);
+    if (!this.anew) return shut(this.el);
+    const { el } = this;
+    this.el = null;
+    this.page.after(this.page.between(3, 17), () => el.remove());
   }
 
   private light(at: number): void {
@@ -128,7 +136,7 @@ class Popup {
 
   private make(): HTMLElement {
     const el = this.page.doc.createElement('div');
-    el.className = `J-M ${this.cls} fake-wide`;
+    el.className = this.anew ? 'J-M brx J-M brx-ayU' : `J-M ${this.cls} fake-wide`;
     el.setAttribute('role', 'menu');
     el.tabIndex = 0;
     el.style.cssText = ITEM;

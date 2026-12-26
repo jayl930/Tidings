@@ -64,15 +64,15 @@ const places = (mode) =>
       return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10);
     };
     const all = {};
-    for (const e of bar.querySelectorAll('.T-I')) if (e.offsetWidth && getComputedStyle(e).visibility === 'visible') all[e.getAttribute('aria-label')] = box(e);
+    for (const e of bar.querySelectorAll('.T-I, a.d-Na-JX-I')) if (e.offsetWidth && getComputedStyle(e).visibility === 'visible') all[e.getAttribute('aria-label')] = box(e);
     const [left, top, width] = box(bar);
     return { band: [left, top, width, 38], ...all };
   }, ROOT[mode]);
 /** The four buttons at the right, after the count. The arrow of the button for the split layout has no name (live 2026-12-25). */
 const SPLITS = '';
 const ASIDE = ['Toggle split pane mode', SPLITS, 'Input tools', 'Select input tool'];
-/** A menu of the toolbar: Gmail has the one at the arrow of the box in the toolbar itself, the others under body. */
-const MENUS = ':is(body, div.G-tF) > div.J-M[role="menu"]';
+/** A menu of the toolbar: Gmail has those at the arrows of the box and of the split layout in the toolbar itself, the others under body; the one of the input tools is a list without a role (live 2026-12-26). */
+const MENUS = ':is(div.J-M[role="menu"], body > ul.d-Na-JG-M)';
 const mid = ([left, top, width, height]) => [left + width / 2, top + height / 2];
 /** What is painted there now. */
 async function cut([left, top, width, height]) {
@@ -328,12 +328,12 @@ const free = () => page.evaluate(() => document.activeElement === document.body)
   await press('Toggle split pane mode');
   await until(page, () => window.gmail.split);
   await until(page, () => /split/.test(document.documentElement.getAttribute('data-tidings-stage') ?? '') || [...document.querySelectorAll('div.Nu.S3')].some((e) => e.offsetWidth));
-  // The kinds of split, at the arrow beside it: ours says which is in use, and one that is picked is picked in Gmail's own.
-  const kinds = page.locator('body > div.J-M[data-tidings-menu-own] [role="menuitemradio"]');
-  for (const [kind, before] of [['No split', 'Vertical split'], ['Vertical split', 'No split'], ['No split', 'Vertical split']]) {
+  // The kinds of split, at the arrow beside it: like Gmail's it does not say which is in use, and one that is picked is picked in Gmail's own.
+  const kinds = page.locator('body > div.J-M[data-tidings-menu-own] [role="menuitem"]');
+  for (const kind of ['No split', 'Vertical split', 'No split']) {
     await press(SPLITS);
     await kinds.first().waitFor();
-    check(`the arrow of the split layout, before ${kind} is picked`, await kinds.evaluateAll((all) => all.map((e) => [e.textContent, e.getAttribute('aria-checked')].join(' ')).filter((x) => / true/.test(x))), [`${before} true`]);
+    check(`the arrow of the split layout, before ${kind} is picked`, await kinds.evaluateAll((all) => all.map((e) => [e.textContent, e.getAttribute('aria-checked')].join(' ').trim())), ['No split', 'Vertical split', 'Horizontal split']);
     await kinds.filter({ hasText: kind }).click();
     await until(page, (kind) => window.gmail.splitKind === kind, kind);
     check(`${kind} is picked: no menu is left, and the focus is where it was`, [await page.evaluate(() => [...document.querySelectorAll('div.J-M')].filter((m) => m.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length), await free()], [0, true]);
@@ -374,7 +374,7 @@ for (const width of [1280, 1100]) {
   await page.waitForTimeout(700);
   const reading = await page.evaluate((root) => {
     const bar = document.querySelector(root);
-    return [...bar.querySelectorAll('.T-I')].filter((e) => e.offsetWidth && +getComputedStyle(e.closest('.Cr') ?? e).opacity > 0).map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().left - bar.getBoundingClientRect().left)]);
+    return [...bar.querySelectorAll('.T-I, a.d-Na-JX-I')].filter((e) => e.offsetWidth && +getComputedStyle(e.closest('.Cr') ?? e).opacity > 0).map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().left - bar.getBoundingClientRect().left)]);
   }, ROOT[1]);
   // (This is the whole inbox: what stands at the right stays, as far as there is room. In a bundle it goes: e2e/v2-band.mjs.)
   const end = Math.floor((await places('1')).band[2]);

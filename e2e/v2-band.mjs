@@ -96,7 +96,7 @@ const stands = (mode) =>
       const r = e.getBoundingClientRect();
       return [r.left - at.left, r.top - at.top, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(' ');
     };
-    const all = [...bar.querySelectorAll('.T-I')].filter(seen);
+    const all = [...bar.querySelectorAll('.T-I, a.d-Na-JX-I')].filter(seen);
     const count = bar.querySelector('.Dj');
     return {
       band: [at.left, at.top, at.width].map(Math.round),

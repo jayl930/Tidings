@@ -26,9 +26,12 @@
  *
  * At the right stand, after the count (live 2026-12-25): the button for the
  * split layout, one without a name (its arrow), Input tools, Select input
- * tool (an arrow too), each 20 x 20. The two menus nobody has looked at yet:
- * they are made as Gmail's others are, with the words Gmail's settings have
- * for the kinds of split. How a horizontal split looks is not on this page:
+ * tool (an arrow too), each 20 x 20. Their two menus were looked at in round 19,
+ * and are in the page before they are first opened. That of the kinds of split
+ * is one of Gmail's, inside the toolbar, and nothing in it says which kind is in
+ * use. That of the input tools is of another make: ul.d-Na-JG-M right under body
+ * with an entry in each li.d-Na-N, all without a role, some of them hidden, the
+ * first with the focus. So are its button and the one beside it (a.d-Na-JX-I). How a horizontal split looks is not on this page:
  * what was picked is written down (page.ts), and the list stands as in none.
  */
 import type { ThreadId } from '../core/types';
@@ -63,11 +66,15 @@ export interface BarPage {
 export const SPLITS = ['No split', 'Vertical split', 'Horizontal split'] as const;
 export type SplitKind = (typeof SPLITS)[number];
 export const TOOLS = ['English', 'Korean'] as const;
+/** One that is in the menu, and not on show. */
+const HIDDEN_TOOL = 'Show Input Tools';
 
 type Button = [act: string, cls: string, name: string, icon: string];
 const one = ([act, cls, name, icon]: Button, more = ''): string =>
   `<div class="T-I J-J5-Ji ${cls} T-I-ax7" role="button" tabindex="0"${act ? ` act="${act}"` : ''}${more} aria-label="${name}" data-tooltip="${name}" title="${name}"><div class="asa"><div class="${icon}T-I-J3 J-J5-Ji"></div></div></div>`;
 const MENU = ' aria-haspopup="true"';
+const tool = (cls: string, name: string, icon: string, more = ''): string =>
+  `<a class="d-Na-JX-I d-Na-JG ${cls}" role="button" tabindex="0"${more} aria-label="${name}" data-tooltip="${name}" title="${name}"><div class="asa"><div class="${icon} T-I-J3 J-J5-Ji"></div></div></a>`;
 const group = (inside: string, wide = '', hidden = true): string => `<div class="G-Ni J-J5-Ji${wide}"${hidden ? ' style="display: none;"' : ''}>${inside}</div>`;
 
 const SELECT = `<div class="T-I J-J5-Ji T-Pm T-I-ax7 L3" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" aria-label="Select" data-tooltip="Select" title="Select" style="user-select: none;"><div class="J-J5-Ji"><span class="T-Jo J-J5-Ji" role="checkbox" aria-checked="false" dir="ltr" tabindex="-1"><div class="T-Jo-auh" role="presentation"></div></span></div><div class="G-asx T-I-J3 J-J5-Ji"></div></div>`;
@@ -82,7 +89,7 @@ export const listBar = (): string => `<div class="D E G-atb" gh="tm"><div class=
     group(one(['20', 'nu L3', 'Refresh', 'asf ']), '', false),
     group(one(['', 'nf L3', 'More', 'fake-more '], MENU), '', false),
   ].join('')}</div></div></div>
-  <div class="Cr aqJ"><div class="ar5 J-J5-Ji"><span class="Di"><div class="amH J-J5-Ji"><span class="Dj"></span></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-IF L3 T-I-JE" role="button" aria-disabled="true" aria-label="Newer" data-tooltip="Newer"><div class="fake-newer T-I-J3 J-J5-Ji"></div></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-Gs L3" role="button" tabindex="0" aria-label="Older" data-tooltip="Older"><div class="fake-older T-I-J3 J-J5-Ji"></div></div></span></div>${one(['', 'fake-split L3', 'Toggle split pane mode', 'fake-panes '])}${one(['', 'fake-splits L3', '', 'fake-arrow '], MENU)}${one(['', 'fake-tool L3', 'Input tools', 'fake-input '])}${one(['', 'fake-tools L3', 'Select input tool', 'fake-arrow '], MENU)}</div>
+  <div class="Cr aqJ"><div class="ar5 J-J5-Ji"><span class="Di"><div class="amH J-J5-Ji"><span class="Dj"></span></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-IF L3 T-I-JE" role="button" aria-disabled="true" aria-label="Newer" data-tooltip="Newer"><div class="fake-newer T-I-J3 J-J5-Ji"></div></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-Gs L3" role="button" tabindex="0" aria-label="Older" data-tooltip="Older"><div class="fake-older T-I-J3 J-J5-Ji"></div></div></span></div>${one(['', 'fake-split L3', 'Toggle split pane mode', 'fake-panes '])}${one(['', 'fake-splits L3', '', 'fake-arrow '], MENU)}${tool('fake-tool', 'Input tools', 'fake-input')}${tool('fake-tools', 'Select input tool', 'fake-arrow', MENU)}</div>
 </div></div>`;
 
 /** Where the list ends on this page, the arrow to older mail leads nowhere. */
@@ -103,7 +110,7 @@ const CHOICES: [what: string, name: string][] = [
   ['unstarred', 'Unstarred'],
 ];
 
-const entry = (name: string, role = 'menuitem'): string => `<div class="J-N" role="${role}" style="user-select: none;"><div class="J-N-Jz">${name}</div></div>`;
+const entry = (name: string): string => `<div class="J-N KNheLb" role="menuitem" style="user-select: none;"><div class="J-N-Jz">${name}</div></div>`;
 
 /** One menu of the toolbar: made when it is first opened, closed by its button and by a press anywhere else. */
 class Menu {
@@ -122,6 +129,8 @@ class Menu {
     private comes: (menu: HTMLElement) => void = () => {},
     /** What it stands in. */
     private home: HTMLElement = page.doc.body,
+    /** It is the one of the input tools, which is of another make. */
+    private tools = false,
   ) {
     page.doc.addEventListener('mousedown', (e) => {
       const at = e.target as Element | null;
@@ -165,13 +174,21 @@ class Menu {
     if (this.el) shut(this.el);
   }
 
+  /** It is in the page from now on, closed. */
+  there(): this {
+    this.el = this.make();
+    this.home.append(this.el);
+    this.el.style.display = 'none';
+    return this;
+  }
+
   private make(): HTMLElement {
-    const el = this.page.doc.createElement('div');
-    el.className = 'J-M jQjAxd';
-    el.setAttribute('role', 'menu');
+    const el: HTMLElement = this.page.doc.createElement(this.tools ? 'ul' : 'div');
+    el.className = this.tools ? 'd-Na-JG-M' : 'J-M jQjAxd';
+    if (!this.tools) el.setAttribute('role', 'menu');
     el.style.cssText = 'user-select: none;';
     el.innerHTML = this.inside;
-    const item = (e: Event): HTMLElement | null => (e.target as Element | null)?.closest?.<HTMLElement>('.J-N[role^="menuitem"]') ?? null;
+    const item = (e: Event): HTMLElement | null => (e.target as Element | null)?.closest?.<HTMLElement>('.J-N[role="menuitem"], .d-Na-N') ?? null;
     let down: HTMLElement | null = null;
     el.addEventListener('mousedown', (e) => (down = item(e)));
     el.addEventListener('mouseup', (e) => {
@@ -201,11 +218,9 @@ export class ListBar {
     const items = CHOICES.map(([what, name]) => `<div class="J-N" selector="${what}" role="menuitem" style="user-select: none;"><div class="J-N-Jz">${name}</div></div>`).join('');
     const pick = new Menu(page, select, `<div class="SK AX">${items}</div>`, (it) => this.choose(it.getAttribute('selector')!), undefined, el.querySelector<HTMLElement>('.G-tF')!);
     const rest = new Menu(page, more, '<div class="SK AX"><div class="J-N" role="menuitem"><div class="J-N-Jz">Mark all as read</div></div><div class="J-Kh"></div><div class="J-N J-N-JE" role="menuitem" aria-disabled="true"><div class="J-N-Jz">Select messages to see more actions</div></div></div>', () => page.readAll());
-    // (A kind of split is one of several, and says whether it is the one in use.)
-    const kinds = new Menu(page, el.querySelector<HTMLElement>('.fake-splits')!, SPLITS.map((name) => entry(name, 'menuitemradio')).join(''), (it) => page.turn(it.textContent as SplitKind), (menu) => {
-      for (const it of menu.querySelectorAll('[role="menuitemradio"]')) it.setAttribute('aria-checked', String(it.textContent === page.split()));
-    });
-    const tools = new Menu(page, el.querySelector<HTMLElement>('.fake-tools')!, TOOLS.map((name) => entry(name)).join(''), (it) => page.tool(it.textContent!));
+    const kinds = new Menu(page, el.querySelector<HTMLElement>('.fake-splits')!, SPLITS.map((name) => entry(name)).join(''), (it) => page.turn(it.textContent as SplitKind), undefined, el.querySelector<HTMLElement>('.aqJ')!).there();
+    const tool = (name: string): string => `<li class="d-Na-N"${name === HIDDEN_TOOL ? ' style="display: none;"' : ''}><span>${name}</span></li>`;
+    const tools = new Menu(page, el.querySelector<HTMLElement>('.fake-tools')!, [HIDDEN_TOOL, ...TOOLS].map(tool).join(''), (it) => page.tool(it.textContent!), undefined, undefined, true).there();
     this.menus = [pick, rest, kinds, tools];
     for (const m of [kinds, tools]) this.pressed(m.button, (e) => m.press(e));
     this.pressed(el.querySelector<HTMLElement>('.fake-tool')!, () => page.tool(TOOLS[0]));

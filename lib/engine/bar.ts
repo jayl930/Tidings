@@ -63,7 +63,7 @@ import { bare } from './bare';
 import { BAND_H, HOST_ID, THEME } from './column';
 import { listToolbar } from './dom';
 import type { Env } from './env';
-import { press } from './press';
+import { pick, press } from './press';
 
 export type BarPart = 'select' | 'refresh' | 'archive' | 'spam' | 'trash' | 'read' | 'unread' | 'snooze' | 'tasks' | 'move' | 'labels' | 'other' | 'more' | 'pager' | 'aside';
 
@@ -167,7 +167,8 @@ function installBar(doc: Document): void {
   (doc.head ?? doc.documentElement).append(st);
 }
 
-const buttonsIn = (bar: HTMLElement): HTMLElement[] => [...bar.querySelectorAll<HTMLElement>('div.T-I')];
+/** (Those for the input tools are of another make: a.d-Na-JX-I, live round 19.) */
+const buttonsIn = (bar: HTMLElement): HTMLElement[] => [...bar.querySelectorAll<HTMLElement>('div.T-I, a.d-Na-JX-I[role="button"]')];
 
 const hide = (el: Element, on: boolean): void => void el.toggleAttribute('hidden', on);
 
@@ -575,7 +576,7 @@ export class Bar {
   }
   asGmail(at: HTMLElement): void {
     const gmails = this.gmailsFor(at);
-    if (gmails) press(gmails);
+    if (gmails) (gmails.matches('a') ? pick : press)(gmails);
   }
 
   /** The menu of this button is open, or is not any more. */

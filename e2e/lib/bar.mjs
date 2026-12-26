@@ -35,7 +35,7 @@ export const barLook = (dark = false) => {
   const c = dark ? DARK : LIGHT;
   return `
 div.aqK { color: ${c.words}; font: 400 12px/20px sans-serif; }
-div.aqK div.T-I { position: relative; flex: none; cursor: pointer; outline: none; }
+div.aqK div.T-I, a.d-Na-JX-I { position: relative; flex: none; cursor: pointer; outline: none; }
 div.aqK div.T-I::before { content: ""; position: absolute; top: -8px; left: -8px; right: -8px; bottom: -8px; border-radius: 18px; }
 div.aqK div.T-I.T-I-JW::before { background: ${c.over}; }
 div.aqK div.T-I.T-I-Zf-aw2::before { background: ${c.held}; }
@@ -54,5 +54,8 @@ div.J-M.jQjAxd { width: 200px; background: ${c.card}; color: ${c.words}; font: 4
 div.J-M.jQjAxd div.J-N { height: 28px; padding: 0 16px; cursor: pointer; white-space: nowrap; overflow: hidden; }
 div.J-M.jQjAxd div.J-N-JT, div.J-M.jQjAxd div.J-N:not(.J-N-JE):hover { background: ${c.lit}; }
 div.J-M.jQjAxd div.J-N-JE { opacity: 0.4; cursor: default; }
+ul.d-Na-JG-M { position: absolute; z-index: 100; box-sizing: border-box; width: 193px; margin: 0; padding: 8px 0; list-style: none; background: ${c.card}; color: ${c.words}; font: 400 14px/28px sans-serif; }
+li.d-Na-N { height: 28px; padding: 0 16px; cursor: pointer; }
+li.d-Na-N-JW, li.d-Na-N:hover { background: ${c.lit}; }
 `;
 };
