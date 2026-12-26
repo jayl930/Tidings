@@ -32,7 +32,7 @@
  */
 import { applyOp, aspect, verdict } from './ops';
 import { isSearch } from './home';
-import { fitOrder, mergeOrder } from './order';
+import { fitOrder, mergeOrder, stayed } from './order';
 import { BY_ID, INBOX, type Evidence, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
 interface Change {
@@ -95,6 +95,8 @@ export class Mail {
    * end of the order until the inbox shows them, or was read in full.
    */
   private adrift = new Set<ThreadId>();
+  /** When a list of the inbox last had a conversation above others that it was not above before. */
+  private rose = new Map<ThreadId, number>();
   private clock = 0;
   /** What was seen up to here may not be so any more, of any mail (`shaken`). */
   private shakenAt = 0;
@@ -239,6 +241,11 @@ export class Mail {
     return (this.recs.get(id)?.toldAt ?? 0) > stamp;
   }
 
+  /** It has come up in the inbox, or into it, since the request with the number `stamp`: it got a new message, or is new. */
+  roseSince(id: ThreadId, stamp: number): boolean {
+    return (this.rose.get(id) ?? -1) >= stamp;
+  }
+
   /** It was seen to leave the inbox after `stamp`. */
   leftSince(id: ThreadId, stamp: number): boolean {
     return (this.recs.get(id)?.leftAt ?? 0) > stamp;
@@ -345,6 +352,12 @@ export class Mail {
     if (list === INBOX && complete) for (const [id, r] of this.recs) if (!present.has(id)) this.gone(r, stamp, asOf, out);
     const seen = rows.map((f) => f.id).filter((id) => !this.adrift.has(id));
     if (after !== null && !present.has(after)) seen.unshift(after);
+    if (list === INBOX) {
+      // (Those below the last one that is known are no newer than it: more of the inbox was read.)
+      const stays = stayed(seen, new Map(known.map((id, i) => [id, i])));
+      const last = seen.findLastIndex((id) => stays.has(id));
+      seen.forEach((id, i) => i < last && !stays.has(id) && this.rose.set(id, this.clock));
+    }
     this.order = isSearch(list) ? fitOrder(known, seen, (id) => !!this.recs.get(id)?.seen.inbox) : mergeOrder(known, seen);
     this.order.push(...this.adrift);
     return out;
