@@ -39,7 +39,7 @@ import { installSortRunner } from '../../lib/sort/runner';
 import { isGmailApp } from '../../lib/gmail-dom/gmailApp';
 import { notesIn } from '../../lib/app/atHand';
 import { noteErrand } from '../../lib/app/errand';
-import { tabMode } from '../../lib/app/flag';
+import { settled, tabMode } from '../../lib/app/flag';
 import { startSwitched } from '../../lib/app/onOff';
 import { startSorting } from '../../lib/app/sorting';
 import type { Kept } from '../../lib/app/stored';
@@ -78,7 +78,7 @@ export default defineContentScript({
   async main(ctx) {
     // Gmail's app page only: not an email in its own window, print, Chat (lib/gmail-dom/gmailApp).
     if (!isGmailApp()) return;
-    const mode = tabMode(() => sessionStorage, () => localStorage);
+    const mode = settled(window, () => tabMode(() => sessionStorage, () => localStorage));
     // A tab set to run nothing of ours (lib/app/flag) is Gmail as it is without us.
     if (mode === 'none') return;
     // A tab switched to the new structure runs that alone: nothing below starts in it.

@@ -13,20 +13,36 @@ import { bootViewerKeys } from '../lib/keys/viewerKeys';
 import { isGmailApp } from '../lib/gmail-dom/gmailApp';
 import { notesIn } from '../lib/app/atHand';
 import { bootTab, browserDoor } from '../lib/app/boot';
+import { EARLIER, goByEarlier, type Begun } from '../lib/app/earlier';
 import { endErrand } from '../lib/app/errand';
-import { tabMode } from '../lib/app/flag';
+import { settled, tabMode } from '../lib/app/flag';
 import { keepInViewer } from '../lib/engine/viewerKeys';
 
 const READY_ATTR = 'data-gb-ready';
+
+/** This tab and the browser's own storage, for the option to use the earlier version. */
+function begun(): Begun {
+  const began = performance.now();
+  return {
+    session: () => sessionStorage,
+    local: () => localStorage,
+    age: () => performance.now() - began,
+    again: () => location.reload(),
+    kept: (fn) => void browser.storage.local.get(EARLIER).then((all) => fn(all[EARLIER]), () => fn(undefined)),
+    changes: (fn) => browser.storage.onChanged.addListener((now, area) => void (area === 'local' && now[EARLIER] && fn(now[EARLIER].newValue))),
+  };
+}
 
 export default defineContentScript({
   matches: ['https://mail.google.com/*'],
   runAt: 'document_start',
   main() {
     if (!isGmailApp()) return; // not Gmail's app page (lib/gmail-dom/gmailApp)
-    const mode = tabMode(() => sessionStorage, () => localStorage);
+    const mode = settled(window, () => tabMode(() => sessionStorage, () => localStorage));
     // A tab set to run nothing of ours (lib/app/flag) is Gmail as it is without us.
     if (mode === 'none') return;
+    // "Use the earlier version" on the options page: noted for the next load of a tab.
+    goByEarlier(begun(), mode);
     // A tab switched to the new structure has its own first moment, and nothing of what follows.
     if (mode === 'new') {
       endErrand(() => sessionStorage, location); // loaded again while Gmail was at a search of ours: it begins at the inbox
