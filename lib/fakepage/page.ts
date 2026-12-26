@@ -770,7 +770,13 @@ export class FakePage implements Truth {
     };
   }
 
-  /** Whoever follows the address hears of a new one in the very call that writes it, as in Chrome (popstate), and a moment later once more. */
+  /**
+   * Whoever follows the address hears of a new one in the very call that writes it (popstate), and a moment later once
+   * more (hashchange): so Chromium does it, for location.replace and for location.hash alike (tried in 159). A step back
+   * or forward is told later, both times. On is nearer to the browser, then. It is off as long as one scene does not
+   * hold with it: a tab opened on an email in the split layout says how much our list has 0.2s before its rows are seen
+   * (app/firstMoment.test.ts).
+   */
   tellsAtOnce = false;
 
   /** What Gmail's column has on show: the first page of the inbox, a further one, an email, something else of Gmail's, or nothing yet. */
@@ -967,6 +973,17 @@ export class FakePage implements Truth {
     if (this.tab.forward() === false) return;
     const at = cleanHash(this.address);
     this.wanted = [...this.box.keys()].find((id) => at === 'all/' + gmailLongId(id)) ?? this.wanted;
+  }
+
+  /**
+   * All that Gmail does from here on takes so many times as long. It is the clock that goes slower, and not the times it
+   * throws that get longer: some of those are counted from the press and not from one another, and of two Refreshes one
+   * never showed its "Loading…" then. (For the page in a browser: in a unit test the engine goes by the same clock.)
+   */
+  slower(times: number): void {
+    const { sched } = this;
+    const usual = sched.after.bind(sched);
+    sched.after = (ms, fn) => usual(times * ms, fn);
   }
 
   /** Gmail loads something of its own for `ms`: its "Loading…" is up meanwhile. */

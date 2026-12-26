@@ -78,7 +78,7 @@ ${R} ${BAR} { position: absolute !important; z-index: 1; top: var(--tidings-acts
 ${R} ${BAR} .G-atb { width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
 ${R} ${BAR} .G-atb > :not([gh="mtb"]):not(:has([gh="mtb"])), ${R} ${BAR} .G-Ni:has([act="19"]) { display: none !important; }
 ${R} ${BAR} .G-tF { display: flex; flex-wrap: wrap; justify-content: flex-end; width: auto !important; }
-${R.replaceAll('html', `html[${THEME}="dark"]`)} ${BAR} .G-tF { filter: brightness(0); }
+${R.replace('html', `html[${THEME}="dark"]`)} ${BAR} .G-tF { filter: brightness(0); }
 ${R} ${SUBJECT} { display: flow-root; }
 ${R} ${SUBJECT} > h2.hP + *:has(.hN) { display: flex !important; flex-wrap: wrap !important; width: var(--tidings-chips-w, ${CHIPS_MIN_W}px); margin-right: calc(-1 * var(--tidings-chips-w, ${CHIPS_MIN_W}px)) !important; margin-top: var(--tidings-chips-dy, 0px) !important; }
 ${R} ${SUBJECT} > h2.hP + *:has(.hN) > * { flex-shrink: 0; max-width: var(--tidings-chips-line, none); box-sizing: border-box; }
