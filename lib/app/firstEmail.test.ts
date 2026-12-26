@@ -75,7 +75,7 @@ describe.each([
     tab(3, split);
     pictured();
     const rules = (): string | undefined => w.gmail.doc.getElementById('tidings-first-email')?.textContent ?? undefined;
-    expect([rules()!.includes(`[${STAGE}="boot"] div.nH.bkK div[role="main"]:has(h2.hP)`), rules()!.includes('read-split')]).toEqual([split, false]);
+    expect([/\[data-tidings-stage="boot"\] div\.nH\.bkK\b[^{]* div\[role="main"\]:has\(h2\.hP\)/.test(rules()!), rules()!.includes('read-split')]).toEqual([split, false]);
     w.sched.advance(8_000);
     expect(rules()).toBeUndefined();
   });
@@ -106,7 +106,8 @@ describe.each([
     pictured();
     press('j', 'e');
     w.sched.advance(15_000);
-    // (Beside our list the next email is up by now, and Gmail may be told once that is left.)
+    // (Beside our list the next email is up by now, and stays up: Gmail is told in a quiet moment.)
+    expect([[1, 2, 3, 4, 5].filter((n) => !inbox(n)), num(w.app.core.view.open), num(w.gmail.opened)]).toEqual([[3], split ? '2' : '-', split ? '2' : '-'].map((x) => (x === '-' ? 'none' : x)));
     press('Escape');
     w.sched.advance(10_000);
     expect([1, 2, 3, 4, 5].filter((n) => !inbox(n))).toEqual([3]);

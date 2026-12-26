@@ -6,11 +6,13 @@
  *
  * Who goes first. What is at hand in what Gmail shows costs nothing: it
  * goes at any time, and before anything that takes Gmail somewhere else.
- * While an email is being read nothing else goes. While
+ * While an email is being read nothing else goes, but in a quiet moment (a
+ * trip, below). While
  * one is being opened, rows Gmail kept still go before it (0.1-0.4s), and
  * so does a change by id to that very email: up in Gmail's reader, it could
  * not be made any more. Every other change by id, and every look by id,
- * takes a second or more and waits until the email is closed. The search for what is on Home goes last of all.
+ * takes a second or more and waits until the email is closed, or for such a
+ * trip. The search for what is on Home goes last of all.
  * Only while Home is on screen with nothing on it, at the start of a tab, it
  * goes before the inbox is read: that takes a second or two for each of its
  * pages, and all of them were waited for. Comes nothing of it, the inbox has
@@ -57,6 +59,19 @@
  * Gmail's at all, and other changes to the email pass it. (No button of
  * Gmail's is known to do it with the email staying up: one on the row
  * behind the reader does nothing, live 2026-12-24.)
+ *
+ * A trip. What waits only because an email is up (two emails archived and
+ * brought back with a third one up: they have no row in Gmail's list) would
+ * wait for as long as that is read, and Gmail would have them archived all
+ * that time. So in a moment in which the user touches nothing (`quiet`)
+ * Gmail leaves the email for them, is told all of it, one after the other,
+ * and shows the email again. The screen keeps a picture of it meanwhile
+ * (`leaves`). For Gmail no email is wanted while that goes on (`up`); to the
+ * core it is being read all along. Nothing is read or looked for on the
+ * way, but what an earlier tab left to be done. A change to the email that
+ * is up itself has no part in it. As soon as the user touches anything the
+ * trip is over: the email is asked for like any other, and what Gmail was
+ * not told yet stands back for it.
  *
  * An email the user may only be passing by (a key held down, Core.move) is
  * not asked for before they rest on it: Gmail marks as read whatever comes
@@ -135,6 +150,12 @@ export class Runner {
   private unseen = false;
   /** Of this one it is not known yet whether it is still to be made: it waits, whatever is up (lib/app/owed.ts). */
   unsure: (c: Command) => boolean = () => false;
+  /** The user touches nothing, and has nothing going on in the email that is up. */
+  private calm = false;
+  /** The email Gmail has left for a moment, to be told what waits, and shows again after that. */
+  private trip: ThreadId | null = null;
+  /** Gmail is about to leave the email that is up for a trip, and still has it. False: it is not to. Whoever draws sets this. */
+  leaves: () => boolean = () => true;
   private pumping = false;
   private again = false;
 
@@ -208,6 +229,18 @@ export class Runner {
     this.pump();
   }
 
+  /** The user touches nothing, or (false) they just did: see "A trip" at the top of this file. */
+  quiet(on: boolean): void {
+    this.calm = on;
+    if (!on) this.trip = null;
+    this.pump();
+  }
+
+  /** Gmail is on such a trip, and the email comes back by itself. */
+  get away(): boolean {
+    return this.trip !== null;
+  }
+
   /** After `finish`: nothing is with Gmail, and nothing that waits can be told where Gmail is. */
   get done(): boolean {
     return !this.busy && !this.core.commands.awaits((c, ids) => this.near(c, ids, false), (c) => this.slow.has(c.id));
@@ -216,13 +249,13 @@ export class Runner {
   /** Nothing is with Gmail and nothing waits to go. */
   idle(): boolean {
     const { commands } = this.core;
-    if (this.busy || commands.open().length || this.verify || this.fresh || this.seek || this.look.length || this.core.allDue()) return false;
+    if (this.busy || this.away || commands.open().length || this.verify || this.fresh || this.seek || this.look.length || this.core.allDue()) return false;
     return this.shows === this.up;
   }
 
-  /** The email that is to be up in Gmail's reader: the one being read, or one the user opened in Gmail's own way. */
+  /** The email that is to be up in Gmail's reader: the one being read, or one the user opened in Gmail's own way. None during a trip. */
   private get up(): ThreadId | null {
-    return this.core.view.open ?? this.core.view.guest;
+    return this.away ? null : (this.core.view.open ?? this.core.view.guest);
   }
 
   /** What Gmail says. */
@@ -342,6 +375,9 @@ export class Runner {
           this.byId.add(c.id);
           return this.core.update(() => cs.unstart(c));
         }
+        // (No trip either, before the user has done something there.)
+        if (ev.held) this.calm = false;
+        if (ev.held) this.trip = null;
         // The email that is up could not be left for it: it waits for that as it did before, however often this happens. (Or it is never told, where z came meanwhile.)
         if (ev.held && was?.hurried) this.aside.add(c.id);
         if (ev.held) return this.core.update(() => void (cs.callOff(c) || cs.unstart(c)));
@@ -408,6 +444,8 @@ export class Runner {
   /** At most one request to Gmail. */
   private step(): void {
     const { commands } = this.core;
+    // (Gone on to another email, or closed: that is what Gmail is wanted for now.)
+    if (this.trip !== this.core.view.open || this.last) this.trip = null;
     const { up } = this;
     this.hasten();
     // (Also in the middle of a request: until this is in the queue the mail shows as read.)
@@ -417,19 +455,20 @@ export class Runner {
     const reading = up !== null && this.shows === up;
     const opening = up !== null && !reading;
     const near = (c: Command, ids: ThreadId[]) => this.near(c, ids, up !== null);
-    const unkept = (now: (c: Command, ids: ThreadId[]) => ThreadId[]) => (c: Command, ids: ThreadId[]) => (this.keeps(c) || this.unsure(c) || this.standsBack(c) ? null : now(c, ids));
+    const unkept = (now: (c: Command, ids: ThreadId[]) => ThreadId[]) => (c: Command, ids: ThreadId[]) => (this.keptBack(c) ? null : now(c, ids));
     const next = commands.next(unkept((c, ids) => (near(c, ids) ? ids : this.undoes(c, ids))));
     if (next) return this.tell(...next);
     // Something more could be told right where Gmail is, but for its word on the change before.
     if (!reading && commands.awaits(near, (c) => this.slow.has(c.id))) return;
-    const other = reading ? undefined : commands.next(unkept((c, ids) => this.part(c, ids, opening)));
+    const other = reading ? undefined : commands.next(unkept((c, ids) => (this.away && ids.includes(this.trip!) ? [] : this.part(c, ids, opening))));
     if (other) return this.tell(...other);
+    if (this.away) return this.goOn();
     if (this.last) return this.shows === up ? undefined : this.open(up);
     if (opening && this.core.passing) return;
     // (With an email that cannot be left there is none to wait for this, and what the user is told of the change does.)
     if ((up === null || (opening && this.stuck)) && this.verify) return this.read(INBOX);
     if (this.shows !== up) return this.open(up);
-    if (reading) return commands.labelsOwed(up).length ? this.lookAt(up, true) : undefined;
+    if (reading) return commands.labelsOwed(up).length ? this.lookAt(up, true) : this.setOut(up);
     const all = commands.open().length ? null : this.core.allDue();
     if (all) return this.readAll(all);
     if (this.held) return;
@@ -439,6 +478,37 @@ export class Runner {
     if (this.look.length) return this.lookAt(this.look.shift()!);
     if (this.fresh) return this.read(INBOX);
     this.seekHome();
+  }
+
+  /** This one could go, and is not to yet. */
+  private keptBack(c: Command): boolean {
+    return this.keeps(c) || this.unsure(c) || this.standsBack(c);
+  }
+
+  /** With an email up: a trip begins, where the user is quiet and something waits that Gmail could be told of then. */
+  private setOut(up: ThreadId): void {
+    if (!this.calm || this.core.passing || this.core.view.open !== up) return;
+    const due = this.core.commands.next((c, ids) => (this.keptBack(c) ? null : ids.includes(up) ? [] : ids));
+    if ((!due && !this.left().length) || !this.leaves()) return;
+    this.trip = up;
+    this.again = true;
+  }
+
+  /** On a trip, with nothing to be told this moment: it is over, but for what waits for Gmail's word on the change before, and for a look an earlier tab left to be made. */
+  private goOn(): void {
+    if (this.core.commands.awaits((c) => !this.keeps(c), (c) => this.slow.has(c.id))) return;
+    const [id] = this.left();
+    if (id !== undefined) {
+      this.look = this.look.filter((x) => x !== id);
+      return this.lookAt(id);
+    }
+    this.trip = null;
+    this.again = true;
+  }
+
+  /** What is to be looked at for an earlier tab. */
+  private left(): ThreadId[] {
+    return this.look.filter((id) => this.others.has(id));
   }
 
   /** Gmail is asked what is on Home, where that is due and nothing the user did waits for it. False: it is not asked. */
@@ -492,6 +562,8 @@ export class Runner {
    * there again, and nobody has said yet that the email is not up any more.
    */
   private near(c: Command, ids: ThreadId[], wanted: boolean): boolean {
+    // (On a trip its row may be there. But it is being read: its changes are for its reader.)
+    if (this.away && ids.includes(this.trip!)) return false;
     if ((c.mends && wanted) || this.standsBack(c) || (this.shows !== null && this.inRow.has(c.id))) return false;
     return this.port.near(ids, c.op);
   }
@@ -503,10 +575,10 @@ export class Runner {
 
   /** The email that is up was archived and goes on being read: Gmail is not told of that yet (the reason is told at the top of this file). */
   keeps(c: Command): boolean {
-    const { up, shows } = this;
+    const { up, shows, trip } = this;
     // (Also as long as the user may only be passing by the next one: it is still up then.)
-    const still = up !== null && shows !== null && (shows === up || this.core.passing);
-    return c.op.type === 'archive' && c.state === 'queued' && still && c.ids.includes(shows!) && !this.unseen && !this.last;
+    const still = trip ?? (up !== null && shows !== null && (shows === up || this.core.passing) ? shows : null);
+    return c.op.type === 'archive' && c.state === 'queued' && still !== null && c.ids.includes(still) && (!this.unseen || trip !== null) && !this.last;
   }
 
   /** Those of `ids`, not at hand, that Gmail can be told about now in one go, though it has to leave what it shows for them. None: the command has to wait. (The order is told at the top of this file.) */

@@ -13,13 +13,14 @@
  * - It has nothing Gmail's code or ours could find it by: no id, no role of a
  *   view, no conversation id, no number of a button. What those rules did for
  *   the look (what is hidden, how far in the email starts) is written on it.
- * - It shows the email from its top, where Gmail opens it again.
+ * - It shows the email from its top, where Gmail opens it again. (Or where
+ *   it is being read: `showHere`.)
  * - It is no email: a press on it does nothing, and does not reach what lies
  *   behind it, which is another email at that moment.
  */
-import { BAR, CARD, turningIn } from './reader';
+import { BAR, CARD, scrollerOf, STILL_ID, turningIn } from './reader';
 
-export const STILL_ID = 'tidings-email-still';
+export { STILL_ID };
 
 /** What Gmail's code, or ours, finds things by. */
 const FOUND_BY = /^(id|act|gh|tabindex|jsaction|jscontroller|jsname|jslog|data-.*)$/;
@@ -57,6 +58,14 @@ export class EmailStill {
     card.after(copy);
     this.el = copy;
     return turningIn(copy);
+  }
+
+  /** The same, as far down in the email as it is being read (lib/screen/stay.ts). Returns what scrolls it. */
+  showHere(): HTMLElement | null {
+    const at = scrollerOf(this.doc)?.scrollTop ?? 0;
+    const scrolls = this.show()[0]?.parentElement ?? null;
+    if (scrolls) scrolls.scrollTop = at;
+    return scrolls;
   }
 
   /** Gmail keeps its other views in the same card, out of sight: they are left out (`within`: this is the email, or the bar with its buttons, copied as it is). */

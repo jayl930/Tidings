@@ -3253,7 +3253,7 @@ describe('ticked rows', () => {
     }
   });
 
-  it("ticked with an email up beside our list stay so on the way to the next email, and e then changes them alone: Gmail is told once the email is closed, and nothing of its kept list is pressed before", () => {
+  it("ticked with an email up beside our list stay so on the way to the next email, and e then changes them alone: Gmail is told in a quiet moment, and nothing of its kept list is pressed before", () => {
     const w = up(box(6), { split: true });
     key(w, 'Enter');
     w.sched.advance(3000);
@@ -3263,8 +3263,10 @@ describe('ticked rows', () => {
     expect([stage(w), ticked(w)]).toEqual(['read-split', '5 4']);
     key(w, 'e');
     expect([shown(w), ticked(w), w.app.core.view.open]).toEqual(['6 3 2 1', '', t(3)]);
-    w.sched.advance(3000);
+    w.sched.advance(1000);
     expect([did(w), w.gmail.opened, stage(w)]).toEqual(['', t(3), 'read-split']);
+    w.sched.advance(3000);
+    expect([did(w), w.gmail.opened, stage(w)]).toEqual(['archive 5 4', t(3), 'read-split']);
     key(w, 'Escape');
     w.sched.advance(8000);
     expect([did(w), shown(w), w.gmail.ticks(), w.gmail.outOfSight]).toEqual(['archive 5 4', '6 3 2 1', [], []]);
@@ -3595,8 +3597,10 @@ describe('the buttons of a row of ours', () => {
     w.sched.advance(3000);
     press(w, 2, 'brq');
     expect([shown(w), num(w.app.core.view.open), cursorAt(w)]).toEqual(['5 4 3 1', '4', '4']);
-    expect(stages(w, 3000)).toEqual(['read-split']);
-    expect(w.gmail.opened).toBe(t(4));
+    expect(stages(w, 1000)).toEqual(['read-split']);
+    // (Then Gmail is told, in a quiet moment, and has the email up again.)
+    w.sched.advance(2000);
+    expect([stage(w), w.gmail.opened, archived(w)]).toEqual(['read-split', t(4), '2']);
     press(w, 4, 'brq');
     expect([shown(w), num(w.app.core.view.open), cursorAt(w)]).toEqual(['5 3 1', '3', '3']);
     w.sched.advance(5000);

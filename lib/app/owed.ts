@@ -157,6 +157,8 @@ export class Owed {
       const last = this.last(o.id);
       if (last === null || last === o.last) this.make(o);
     }
+    // (With an email up the inbox is not read: what is looked at by its id can be, in a quiet moment.)
+    if (this.core.view.open !== null && this.last(this.core.view.open) !== null) for (const o of [...this.left]) if (o.op.type !== 'archive' && !this.isRead(o) && o.id !== this.core.view.open && !this.core.facts(o.id)) this.ask(o);
     for (const [id, o] of [...this.again]) {
       const c = commands.get(id)!;
       const last = this.last(o.id);

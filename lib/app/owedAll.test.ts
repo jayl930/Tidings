@@ -125,6 +125,8 @@ describe('what Gmail was not told of when the tab went', () => {
 
   it('taken back out of Trash it is written down, deleted it is not: the mail is there still', () => {
     const w = reads();
+    // (Somebody is at the keys.)
+    w.app.runner.quiet(false);
     w.app.core.actOn([t(3)], { type: 'trash' });
     expect(noted(w)).toEqual([]);
     w.app.core.undo();

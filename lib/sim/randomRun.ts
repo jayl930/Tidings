@@ -144,6 +144,10 @@ export const byId: Record<string, number> = {};
 export const cleared = { bundles: 0, back: 0 };
 /** How often many conversations were changed by way of a search that has them together (lib/core/gather.ts). */
 export const gathered = { times: 0 };
+/** How often Gmail left the email that was up, was told something, and came back (a trip: lib/core/runner.ts). */
+export const trips = { times: 0 };
+/** So long without a key or the mouse is quiet, as in lib/engine/quiet.ts, ms. */
+const QUIET_MS = 1200;
 /** How many changes the user made with Gmail itself were the newest as z was pressed, in all runs so far. */
 export const theirsTaken = { back: 0 };
 /** How many times all mail of a label was on screen in all runs so far, and how many times it was looked through to its end and held against Gmail's. */
@@ -275,6 +279,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const w = profile.make(mails, { seed, page, grouping, goesOn, before: door });
   if (profile.moment) w.sched.onMoment = () => profile.moment!(w);
   const { core, gmail, sched, runner } = w;
+  /** The user has touched nothing for so long that Gmail may leave the email that is up for a moment (lib/engine/quiet.ts). */
+  let quiet = false;
   const hear = gmail.emit;
   gmail.emit = (ev) => {
     const rows = ev.type === 'rows' || ev.type === 'page' || ev.type === 'news';
@@ -445,13 +451,19 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     // (Also one the user went to in Gmail's own way, whether or not it is in the inbox.)
     const up = core.view.open ?? core.view.guest;
     const reading = up !== null && gmail.opened === up;
+    if (runner.away) {
+      trips.times++;
+      expect(quiet, 'Gmail leaves an email only while the user touches nothing').toBe(true);
+      expect(call.type === 'act' || call.type === 'undo' || (call.type === 'read' && call.list.startsWith(BY_ID)), 'and only to be told what waits, or to look at one conversation').toBe(true);
+      if (call.type === 'act') expect(call.ids, 'the email that is up is never one of those').not.toContain(up);
+    }
     if (call.type === 'act') {
       const c = core.commands.get(call.cmd);
       if (c && !fixed.has(c.id) && c.mends) {
         // No key gave it: mail nobody has read is made unread again.
         expect([call.op, call.ids.length], 'all that is ever changed without a key').toEqual([{ type: 'read', on: false }, 1]);
         expect(unreadAsKnown.has(call.ids[0]!), 'mail is only made unread that was unread when it was opened behind our list').toBe(true);
-        if (core.view.open !== null) expect(gmail.near(call.ids) && reading, 'it never stands between a key and its email').toBe(true);
+        if (core.view.open !== null && !runner.away) expect(gmail.near(call.ids) && reading, 'it never stands between a key and its email').toBe(true);
         return;
       }
       if (c) hearRest(c);
@@ -468,10 +480,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       ).toEqual([]);
       // (Gmail leaves an email by itself 0.1-0.2s after the user has done something to it, and until then nobody can know.
       // Once it is on its way to its list it is between two emails, also where the user has the first one back by z.)
-      if (reading && !gmail.closing && sched.now - handAt > 200) expect(gmail.near(call.ids, call.op), 'no page is loaded under the open email, and nothing is tried there that has no way there').toBe(true);
+      if (reading && !runner.away && !gmail.closing && sched.now - handAt > 200) expect(gmail.near(call.ids, call.op), 'no page is loaded under the open email, and nothing is tried there that has no way there').toBe(true);
       if (call.among !== undefined) {
         // Many go by way of a search that has them together: when nothing else is wanted of Gmail, and only what is not at hand.
-        expect([canGather(call.op), isSearch(call.among), core.view.open], 'only what takes mail out of the inbox goes by way of a search, and not while an email is asked for').toEqual([true, true, null]);
+        expect([canGather(call.op), isSearch(call.among), core.view.open], 'only what takes mail out of the inbox goes by way of a search, and not while an email is asked for').toEqual([true, true, runner.away ? up : null]);
         // (A row that still stands there though Gmail was told of it before, and gave no answer, may be about to go: that is not at hand.)
         const hand = gmail.kept(call.ids).filter((id) => !c.last?.includes(id));
         expect(call.ids.length - hand.length, 'what is at hand needs no search').toBeGreaterThanOrEqual(FROM);
@@ -482,7 +494,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (byIds) {
         expect(call.ids.length, 'by id one conversation goes at a time').toBe(1);
         // One that takes a second or more does not stand between a key and the email it opens, unless it is about that email.
-        if (core.view.open !== null) expect(call.ids, 'the email that was asked for goes first').toEqual([core.view.open]);
+        if (core.view.open !== null && !runner.away) expect(call.ids, 'the email that was asked for goes first').toEqual([core.view.open]);
         byId[call.op.type] = (byId[call.op.type] ?? 0) + 1;
       }
     } else if (call.type === 'undo') {
@@ -491,7 +503,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       expect(c?.undoes).toBe(core.commands.get(call.of)?.id);
     } else if (call.type === 'read') {
       // (That very email, looked at right where it is up: whether the user opened it in our list or went to its address. Gmail stays where it is.)
-      if (reading && call.list === BY_ID + up) return;
+      if ((reading && call.list === BY_ID + up) || runner.away) return;
       expect(reading, 'no list is loaded under the open email').toBe(false);
       if (call.list === INBOX) {
         const refused = core.commands.open().some((c) => c.state === 'checking' && !c.told);
@@ -1052,7 +1064,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if ((cursor !== null && !rows.includes(cursor)) || was.some((id) => !rows.includes(id))) left = true;
       if (behind === undefined && core.view.key !== key) behind = core.rows(key);
     });
+    // (The user touches nothing for a while: with an email up Gmail is told then what waits for that. The next thing they do ends it.)
+    sched.after(QUIET_MS, () => (quiet = ms > QUIET_MS) && runner.quiet(true));
     sched.advance(ms);
+    if (quiet) runner.quiet((quiet = false));
     stop();
     const now = profile.theirs?.(w) ?? null;
     const came = now !== null && now !== theirs;

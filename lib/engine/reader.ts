@@ -38,7 +38,10 @@ import type { Env } from './env';
 
 const STYLE_ID = 'tidings-reader';
 
-const R = `html[${STAGE}="read-split"] div.nH.bkK`;
+/** The still picture of the email that is up (emailStill.ts), right behind its card. */
+export const STILL_ID = 'tidings-email-still';
+/** Gmail's column with an email beside our list. Also while Gmail has left that one, and its picture stands there: laid out by the same rules, or it would stand elsewhere. (`:where`: they weigh the same.) */
+const R = `:is(html[${STAGE}="read-split"] div.nH.bkK, html[${STAGE}="list-split"] div.nH.bkK:has(> :where(#${STILL_ID})))`;
 /** The card Gmail's reader stands on. */
 export const CARD = 'div.nH.bkK > div.nH';
 /** The bar with the buttons over the email. */
@@ -65,7 +68,7 @@ const CHIPS_MIN_W = 80;
 /** Between the buttons and the chips under them. */
 const CHIPS_BELOW_GAP = 4;
 
-/** The rules for the reader beside our list. None of them holds at any other stage. */
+/** The rules for the reader beside our list. None of them holds at any other stage, but for a picture of it. */
 export const readerCss = (): string => `
 @keyframes tidings-acts { to { transform: translateY(-10000px); } }
 ${R} > div.nH { position: relative; timeline-scope: --tidings-read; }
@@ -75,7 +78,7 @@ ${R} ${BAR} { position: absolute !important; z-index: 1; top: var(--tidings-acts
 ${R} ${BAR} .G-atb { width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
 ${R} ${BAR} .G-atb > :not([gh="mtb"]):not(:has([gh="mtb"])), ${R} ${BAR} .G-Ni:has([act="19"]) { display: none !important; }
 ${R} ${BAR} .G-tF { display: flex; flex-wrap: wrap; justify-content: flex-end; width: auto !important; }
-${R.replace('html', `html[${THEME}="dark"]`)} ${BAR} .G-tF { filter: brightness(0); }
+${R.replaceAll('html', `html[${THEME}="dark"]`)} ${BAR} .G-tF { filter: brightness(0); }
 ${R} ${SUBJECT} { display: flow-root; }
 ${R} ${SUBJECT} > h2.hP + *:has(.hN) { display: flex !important; flex-wrap: wrap !important; width: var(--tidings-chips-w, ${CHIPS_MIN_W}px); margin-right: calc(-1 * var(--tidings-chips-w, ${CHIPS_MIN_W}px)) !important; margin-top: var(--tidings-chips-dy, 0px) !important; }
 ${R} ${SUBJECT} > h2.hP + *:has(.hN) > * { flex-shrink: 0; max-width: var(--tidings-chips-line, none); box-sizing: border-box; }

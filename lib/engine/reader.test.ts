@@ -81,9 +81,12 @@ function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?
 }
 
 describe('the rules', () => {
-  it('hold beside our list only', () => {
+  it('hold beside our list only: for the email that is up, and for a still picture of it, which weighs no more', () => {
     expect(RULES.length).toBeGreaterThan(10);
-    for (const { selector } of RULES) for (const one of selector.split(/,\s*(?=html)/)) expect(one).toMatch(new RegExp(`^html(\\[data-tidings-theme="dark"\\])?\\[${STAGE}="read-split"\\] `));
+    for (const { selector } of RULES) for (const one of selector.split(/,\s*(?=html)/)) {
+      const dark = '(\\[data-tidings-theme="dark"\\])?';
+      expect(one).toMatch(new RegExp(`^(:is\\()?html${dark}\\[${STAGE}="(read-split"\\] div\\.nH\\.bkK|list-split"\\] div\\.nH\\.bkK:has\\(> :where\\(#tidings-email-still\\)\\)\\) )`));
+    }
   });
 
   it("put the email at the top of the card and where the split layout's pane has it, the buttons over it", () => {
