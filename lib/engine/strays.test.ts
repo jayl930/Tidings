@@ -96,6 +96,29 @@ describe('an email Gmail was sent on from before it was up', () => {
     expect(late).toBeGreaterThan(2);
   });
 
+  it('e, e on mails of the second page and Enter on the one below, at every pace: that one alone comes up, and the two are archived and unread', () => {
+    // (Live round 23: the second e 246 to 332ms after the first, Enter 76 to 91ms after Gmail had been sent to one of the two.)
+    const gaps = [246, 282, 332];
+    for (let enter = 80; enter <= 400; enter += 10) {
+      const s = tab(1 + (enter % 30) / 10);
+      const at = `Enter ${enter}ms after the second e`;
+      s.to(4);
+      s.seen();
+      s.key('e');
+      s.pass(gaps[(enter / 10) % 3]!);
+      s.key('e');
+      s.pass(enter);
+      s.key('Enter');
+      s.pass(8000, () => {
+        // (In the place beside our list there is that email, or a picture of it.)
+        if (s.doc.documentElement.getAttribute(STAGE) === 'read-split' && !s.doc.getElementById(STILL_ID)) expect(s.up(), at).toBe('2');
+      });
+      const { saw, native } = s.seen();
+      expect([saw, native, num(s.core.view.open), s.at(2)], at).toEqual(['2', false, '2', true]);
+      expect([4, 3].map((n) => [s.gmail.box.get(t(n))!.inbox, ...s.unread(n)]), at).toEqual([[false, true, true], [false, true, true]]);
+    }
+  }, 60_000);
+
   it("left by the browser's Back before it was up: our list stays, and Gmail goes back to its own", () => {
     for (const seed of SEEDS) {
       const s = tab(seed, 1, { page: 9 });
