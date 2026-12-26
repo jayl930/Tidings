@@ -178,7 +178,7 @@ export function eyes() {
     const scrollable = scroller && scroller.scrollHeight - scroller.clientHeight;
     if (ours && rows.length && box.height > 0) {
       const inside = rows.map((r) => [r, r.getBoundingClientRect()]).filter(([, r]) => r.bottom > box.top + 1 && r.top < box.top + scroller.clientHeight - 1);
-      const undrawn = inside.filter(([r]) => !r.firstElementChild?.checkVisibility({ contentVisibilityAuto: true }));
+      const undrawn = inside.filter(([r]) => !r.firstElementChild?.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }));
       if (undrawn.length) wrong('a row in sight that is not drawn', undrawn.map(([r]) => idOf(r)).slice(0, 3).join(), t0);
       const covered = inside.reduce((sum, [, r]) => sum + Math.min(r.bottom, box.top + scroller.clientHeight) - Math.max(r.top, box.top), 0);
       if (!inside.length) wrong('our list without a row in sight', `${rows.length} rows, scrolled to ${Math.round(scroller.scrollTop)}`, t0);
@@ -255,12 +255,21 @@ export function eyes() {
   beat.style.cssText = 'position: fixed; top: 0; left: 0; width: 0; height: 0; overflow: hidden; pointer-events: none;';
   const inner = document.createElement('i');
   inner.style.cssText = 'display: block; width: 1px; height: 1px;';
+  const deep = document.createElement('i');
+  deep.style.cssText = 'display: block; width: 1px; height: 1px;';
+  inner.append(document.createElement('b'));
+  inner.firstChild.append(deep);
   beat.attachShadow({ mode: 'closed' }).append(inner);
   let n = 0;
-  new ResizeObserver(() => look()).observe(inner);
+  const flip = (el) => void (el.style.width = `${1 + n}px`);
+  // (Our list hears of its own width in the same way, and is scrolled to its cursor then: that is to be done as well. An
+  // element further down that changes in the first round is told of in a second one, in the same frame.)
+  new ResizeObserver(() => flip(deep)).observe(inner);
+  new ResizeObserver(() => look()).observe(deep);
   const tick = () => {
     if (!beat.isConnected) document.documentElement.append(beat);
-    inner.style.width = `${1 + (n = (n + 1) % 2)}px`;
+    n = (n + 1) % 2;
+    flip(inner);
     requestAnimationFrame(tick);
   };
   // What the keys cost the page, by the browser's own reckoning: from the key to the frame painted after it.

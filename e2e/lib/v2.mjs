@@ -63,7 +63,8 @@ div.meet { flex: 1 1 auto; padding: 24px; }
 span.il { background: #ffe082; font-weight: 700; }
 div.vY { position: fixed; top: 0; left: 50%; z-index: 9; }
 div.b8 div.UD, div.b8 div.UB { display: none; }
-div.b8:not(.bAp) { position: absolute; top: -10000px; }
+/* (Gmail writes "position: relative" into it as it goes, and nothing of its page moves for that: here everything went down by the 36px of its Undo.) */
+div.b8:not(.bAp) { position: absolute !important; top: -10000px; }
 div.b8.bAp div.vh { position: fixed; left: 0; bottom: 0; margin: 24px 24px 24px 92px; display: flex; align-items: center; box-sizing: border-box; height: 52px; padding: 8px 52px 8px 24px; background: rgb(32, 33, 36); color: #fff; font: 400 14px/16px "Google Sans", Roboto, RobotoDraft, Helvetica, Arial, sans-serif; border-radius: 4px; max-width: 640px; min-width: 0; box-shadow: rgba(60, 64, 67, 0.3) 0 1px 3px 0, rgba(60, 64, 67, 0.15) 0 4px 8px 3px; z-index: 990; }
 span.aT { display: flex; position: relative; }
 span.bAq { display: block; margin: 10px 24px 10px 0; }
