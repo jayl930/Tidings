@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { KEYS as CATALOG } from '../keys/catalog';
 import { entryOf, KEYS, stops, type KeyMode } from './keyTable';
 
-const MODES: readonly KeyMode[] = ['starting', 'list', 'panel', 'coming', 'changing', 'reading', 'reading-split', 'gmail', 'gmail-email', 'gmail-panel', 'guest', 'empty', 'menu', 'sheet'];
+const MODES: readonly KeyMode[] = ['starting', 'rowless', 'list', 'panel', 'coming', 'changing', 'reading', 'reading-split', 'gmail', 'gmail-email', 'gmail-panel', 'guest', 'empty', 'menu', 'sheet'];
 /** Keys nobody has an entry for: a letter, those that go on to Gmail from everywhere, those that are nobody's. */
 const OTHERS = ['a', '/', 'c', 'g', '?', ' ', 'Backspace', 'Delete', 'Tab', 'F5'];
 const ALL = [...new Set([...KEYS.flatMap((e) => e.keys), ...OTHERS])];
@@ -72,6 +72,25 @@ describe('the table of keys', () => {
         'd #: nothing: nobody has seen the row yet; what is pressed after it does not count either until there are rows (deleteRow)',
         'x: ticks the row, or unticks it, once there are rows',
         'l: nothing: nobody has seen the row yet; what is pressed after it does not count either until there are rows (label)',
+        'z: takes the last change back, if there is one',
+        "Home End Space Tab ? / c g F5: Gmail's",
+        '\\: folds the panel, or unfolds it (collapse)',
+      ],
+      // Our list, with the email that was just closed under the keys and no row of it there yet: what goes from row to row waits for that.
+      rowless: [
+        'j Down: the next row, once there are rows, on and on while held down',
+        'Shift+J Shift+K Shift+O u Esc y [ ] i Shift+S Shift+X * Shift+L Shift+Z p v b ! m t . + = - _ , r Shift+\\ a Backspace Delete: stops here',
+        'k Up: the row above, once there are rows, on and on while held down',
+        "o Enter Right: opens the row's email, on and on while held down",
+        'Shift+U: marks as unread',
+        'Left: hands the keys to the panel, on and on while held down',
+        'e: archives (archiveRow)',
+        'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
+        'd #: deletes (deleteRow)',
+        'Shift+I: marks as read',
+        's: puts a star on, or takes it off',
+        'x: ticks the row, or unticks it, once there are rows',
+        'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
         "Home End Space Tab ? / c g F5: Gmail's",
         '\\: folds the panel, or unfolds it (collapse)',

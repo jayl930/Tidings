@@ -7,10 +7,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
-import { STAGE } from '../engine/column';
+import { HOST_ID, STAGE } from '../engine/column';
 import { gmailLongId } from '../fakepage/page';
 import { switchWorld, type SwitchWorld } from '../fakepage/switchWorld';
+import { ROW } from '../screen/list';
 import { mail } from '../sim/world';
+import { ROW_MS } from './app';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const num = (id: string | null): string => (id ?? 'none').replace('thread-f:', '');
@@ -47,6 +49,8 @@ function anew(on: number, o: { split?: boolean; now?: Facts[]; noted?: Facts[] }
   expect(w.app.core.view.open).toBe(t(on));
   return w;
 }
+/** The rows of our list, and the one the cursor is on. */
+const rows = (w: SwitchWorld): string => [...doc(w).querySelectorAll(`#${HOST_ID} [${ROW}]`)].map((r) => num(r.getAttribute(ROW)) + (r.classList.contains('btb') ? '*' : '')).join(' ');
 const reads = (w: SwitchWorld): string => `reads ${num(w.app.core.view.open)}, cursor ${num(w.app.core.view.cursor)}`;
 
 describe.each([
@@ -128,6 +132,141 @@ describe('what was next to it the last time', () => {
     w.sched.advance(30_000);
     expect(w.app.core.rows('inbox').map(num).join(' ')).toBe('8 7 6 5 4 3 2 1');
     expect(w.app.engine.broken).toBe(false);
+    w.dispose();
+  });
+});
+
+describe('F5 on an email of a further page, where the inbox was noted', () => {
+  /** The tab from its first moment on, and what stood where in it. */
+  function fresh(on: number, o: { now?: Facts[]; noted?: Facts[] } = {}): { w: SwitchWorld; seen: string[] } {
+    const before = switchWorld(o.noted ?? MAILS, { page: 3, split: true });
+    before.sched.advance(20_000);
+    before.dispose();
+    const w = switchWorld(o.now ?? MAILS, { page: 3, split: true, beside: before, at: 'inbox/' + gmailLongId(t(on)) });
+    return { w, seen: watch(w) };
+  }
+
+  it('our list and the email come in the same moment, though the email does not say yet that it is in the inbox', () => {
+    const { w, seen } = fresh(4);
+    w.sched.advance(10_000);
+    expect(seen).toEqual(['boot: nothing yet', 'boot: 4', 'boot: no email', 'read-split: 4']);
+    expect([reads(w), rows(w), w.app.core.facts(t(4))!.labels]).toEqual(['reads 4, cursor 4', '8 7 6', ['Work']]);
+    w.dispose();
+  });
+
+  it('what the email says itself counts once it does', () => {
+    const { w } = fresh(4, { now: MAILS.map((f) => (f.id === t(4) ? { ...f, labels: ['Bills'] } : f)) });
+    w.sched.advance(10_000);
+    expect(w.app.core.facts(t(4))!.labels).toEqual(['Bills']);
+    w.dispose();
+  });
+
+  it('archived elsewhere since, it stays on show until it is left, and has no row then', () => {
+    const { w, seen } = fresh(4, { now: MAILS.map((f) => (f.id === t(4) ? { ...f, inbox: false } : f)) });
+    w.sched.advance(20_000);
+    expect([seen.at(-1), reads(w)]).toEqual(['read-split: 4', 'reads 4, cursor 4']);
+    key(w, 'Escape');
+    w.sched.advance(20_000);
+    expect([rows(w), w.gmail.did]).toEqual(['8* 7 6 5 3 2 1', []]);
+    w.dispose();
+  });
+
+  it('one that was not in the inbox then is a view of Gmail\'s own', () => {
+    const { w } = fresh(9, { now: [m(9, [], { inbox: false }), ...MAILS], noted: [m(9, [], { inbox: false }), ...MAILS] });
+    w.sched.advance(20_000);
+    expect([reads(w), num(w.app.core.view.guest), sight(w)]).toEqual(['reads none, cursor 8', '9', 'native: 9']);
+    w.dispose();
+  });
+
+  it('e archives it, and the one below it comes up; e again takes that one, and z z has both back', () => {
+    const { w, seen } = fresh(4);
+    w.sched.advance(6_000);
+    seen.splice(0);
+    key(w, 'e');
+    w.sched.advance(3_000);
+    expect([reads(w), w.gmail.box.get(t(4))!.inbox, seen.filter((s) => !s.startsWith('list-split'))]).toEqual(['reads 3, cursor 3', false, ['read-split: 4', 'read-split: 3']]);
+    key(w, 'e');
+    w.sched.advance(3_000);
+    expect([reads(w), w.gmail.box.get(t(3))!.inbox]).toEqual(['reads 2, cursor 2', false]);
+    key(w, 'z');
+    key(w, 'z');
+    key(w, 'Escape');
+    w.sched.advance(30_000);
+    expect([w.app.core.rows('inbox').map(num).join(' '), MAILS.every((f) => w.gmail.box.get(f.id)!.inbox)]).toEqual(['8 7 6 5 4 3 2 1', true]);
+    w.dispose();
+  });
+
+  /** What has become of the inbox, and what is read, after these keys, pressed one right after the other once the email is up. */
+  function after(...keys: string[]): string {
+    const { w } = fresh(4);
+    w.sched.advance(6_000);
+    for (const k of keys) {
+      key(w, k);
+      w.sched.advance(30);
+    }
+    w.sched.advance(30_000);
+    const gone = MAILS.filter((f) => !w.gmail.box.get(f.id)!.inbox).map((f) => num(f.id));
+    const starred = MAILS.filter((f) => w.gmail.box.get(f.id)!.starred).map((f) => num(f.id));
+    const is = `${reads(w)}, gone ${gone}, starred ${starred}`;
+    expect(w.app.runner.idle() || w.app.core.view.open !== null).toBe(true);
+    w.dispose();
+    return is;
+  }
+  it.each([
+    [['Escape'], 'reads none, cursor 4, gone , starred '],
+    [['Escape', 'e'], 'reads none, cursor 3, gone 4, starred '],
+    [['Escape', 's'], 'reads none, cursor 4, gone , starred 4'],
+    [['Escape', 'Enter'], 'reads 4, cursor 4, gone , starred '],
+    [['Escape', 'j'], 'reads none, cursor 3, gone , starred '],
+    [['Escape', 'k', 'k'], 'reads none, cursor 6, gone , starred '],
+    [['Escape', 'j', 'Enter'], 'reads 3, cursor 3, gone , starred '],
+    // Nobody has seen the row yet that these would be about.
+    [['Escape', 'j', 'e'], 'reads none, cursor 3, gone , starred '],
+    [['Escape', 'e', 'e'], 'reads none, cursor 3, gone 4, starred '],
+    [['Escape', 'e', 'z'], 'reads none, cursor 4, gone , starred '],
+  ])('%j while its row is still to come: %s', (keys, is) => {
+    expect(after(...keys)).toBe(is);
+  });
+
+  it('its row is brought into sight as it comes in', () => {
+    const { w } = fresh(1);
+    w.sched.advance(6_000);
+    const proto = doc(w).defaultView!.HTMLElement.prototype;
+    const ours = (): HTMLElement[] => [...doc(w).querySelectorAll<HTMLElement>(`#${HOST_ID} [${ROW}]`)];
+    const scroller = doc(w).querySelector<HTMLElement>(`#${HOST_ID} .tf`)!;
+    // Two rows of 40 px are in sight at a time.
+    let top = 0;
+    Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 80 });
+    Object.defineProperty(scroller, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => (top = v) });
+    proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+      const from = this.hasAttribute(ROW) ? ours().indexOf(this) * 40 - top : 0;
+      return { top: from, bottom: from + (this === scroller ? 80 : 40), height: this === scroller ? 80 : 40, left: 0, right: 0, width: 100 } as DOMRect;
+    };
+    try {
+      key(w, 'Escape');
+      expect([rows(w), top]).toEqual(['8 7 6', 0]);
+      w.sched.advance(30_000);
+      expect([rows(w), top]).toEqual(['8 7 6 5 4 3 2 1*', 240]);
+    } finally {
+      for (const name of ['clientHeight', 'getBoundingClientRect']) Reflect.deleteProperty(proto, name);
+      w.dispose();
+    }
+  });
+
+  it('where its row never comes the cursor is on the first one after a while, and what waited for it is done to no other', () => {
+    const { w } = fresh(4);
+    w.sched.advance(6_000);
+    // (No further page comes any more.)
+    w.gmail.quirks.stalls = 1;
+    key(w, 'Escape');
+    w.sched.advance(100);
+    key(w, 'j');
+    key(w, 'Enter');
+    w.sched.advance(ROW_MS - 1_000);
+    expect([rows(w), w.app.core.astray]).toEqual(['8 7 6', 'read']);
+    // (Gmail is still asked for the page then: it is not that which ends the wait.)
+    w.sched.advance(2_000);
+    expect([rows(w), reads(w), w.app.core.astray]).toEqual(['8* 7 6', 'reads none, cursor 8', null]);
     w.dispose();
   });
 });

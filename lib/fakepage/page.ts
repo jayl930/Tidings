@@ -742,6 +742,7 @@ export class FakePage implements Truth {
 
   /** The tab is opened on its address: Gmail loads. */
   start(): void {
+    this.straight = /^(inbox|all)\/(?!p\d+$)./.test(cleanHash(this.address));
     this.route(true);
   }
 
@@ -1181,6 +1182,15 @@ export class FakePage implements Truth {
   firstList: number | null | undefined = undefined;
   /** The same where Gmail goes to the inbox for the first time from something else, ms. Left out: 200 to 400 ms (not measured yet). */
   listAfter: number | null | undefined = undefined;
+  /**
+   * The email a tab is opened on has its label chips this long after it came up, ms, whether it is up all that time or
+   * left and opened again. (Live rounds 18 and 19, F5 on an email of the second page: nothing told that it is in the
+   * inbox for 0.6, 1.6 and 2.4s after it was back. That it was the chips that were late is read from that, not seen.)
+   */
+  chipsAfter = 1_900;
+  /** The tab was opened on an email, and that has not come up yet. */
+  private straight = false;
+  private chipsAt = 0;
   /** How long an email takes to come up that was up before, ms. Left out: 130 to 200 ms. */
   againAfter: number | undefined = undefined;
   /** How long Gmail takes to show another app of its own, ms. A scene may change it. */
@@ -1428,6 +1438,9 @@ export class FakePage implements Truth {
     const old = behind && this.chance(this.quirks.oldChips) ? this.before.get(id) : undefined;
     el.innerHTML = this.emailHtml(f, old ?? f);
     this.said(f, old);
+    if (this.straight) this.chipsAt = this.sched.now + this.chipsAfter;
+    this.straight = false;
+    if (this.sched.now < this.chipsAt) this.chipsLate(el, id);
     this.show('reader');
     this.entitle(f.subject);
     this.afar = afar;
@@ -1454,6 +1467,18 @@ export class FakePage implements Truth {
     if (behind) return this.markVisited(id, this.knownUnread(id));
     if (this.chance(this.quirks.staysUnread)) return void (f.unread && this.unshown(id));
     this.sched.after(this.between(0, 3200), () => came.marks && this.markRead(id));
+  }
+
+  /** The head of this email has no chips yet. They come when they are due, as they are by then. */
+  private chipsLate(el: HTMLElement, id: ThreadId): void {
+    const chips = el.querySelector('h2.hP')!.nextElementSibling!;
+    chips.replaceChildren();
+    this.sched.after(this.chipsAt - this.sched.now, () => {
+      const f = this.box.get(id);
+      if (!f || !el.isConnected) return;
+      chips.innerHTML = this.headChips(f);
+      this.touch(el);
+    });
   }
 
   /** This conversation was opened behind the inbox, and stays on show, for the user has asked for it by now: from here on it is the one being read. */

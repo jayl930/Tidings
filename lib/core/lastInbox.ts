@@ -16,6 +16,9 @@
  * tells before it is closed: j took it away and read the inbox for seconds
  * first. What was next to it a moment ago nearly always is, and the user sees
  * which email comes up. That one says itself what it is (lib/engine/ownHead.ts).
+ * And that such an email is in the inbox at all: Gmail draws the chip that says
+ * so up to 2.4 s after the email, and until then our list would not stand
+ * beside it (`facts`).
  *
  * It stands as it was noted until the inbox is read, and is put right in one
  * step then. Only what the user does meanwhile shows at once: of a
@@ -29,6 +32,9 @@ import type { Facts, ThreadId } from './types';
 export interface Noted extends Counted {
   id: ThreadId;
 }
+
+/** What a note says of a conversation, until that says more itself. */
+export const factsOf = ({ id, unread, labels, labelColors }: Noted): Facts => ({ id, inbox: true, trash: false, unread, starred: false, star: null, important: null, attachment: false, labels, labelColors, senders: [], subject: '' });
 
 export class LastInbox {
   /** The conversations the user has done something with since. */
@@ -46,6 +52,12 @@ export class LastInbox {
     const { noted } = this;
     for (let i = noted.findIndex((r) => r.id === id) + by; i - by >= 0 && i >= 0 && i < noted.length; i += by) if (may(noted[i]!.id)) return noted[i]!;
     return null;
+  }
+
+  /** All that is known of it by the note, as facts. Null: it was not in the inbox then. */
+  facts(id: ThreadId): Facts | null {
+    const r = this.noted.find((x) => x.id === id);
+    return r ? factsOf(r) : null;
   }
 
   /** What the panel counts. `now`: a conversation as this tab knows it. `cleared`: it was in a bundle that was cleared, and counts only as far as this tab knows it. */
