@@ -12,6 +12,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asReal } from './lib/pane.mjs';
 import { check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, switchTab, toInbox } from './lib/v2.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'live-keys-'));
@@ -25,12 +26,8 @@ const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
 const MAILS = Array.from({ length: 24 }, (_, i) => mail(24 - i, { unread: false, labels: i % 3 ? ['Work'] : [] }));
 const ALL = MAILS.map((f) => f.id);
-/**
- * Wide on purpose: this looks at the tool, and not at how quick the screen is. With its own limits the tool stops here
- * at what was seen live too (round 23): with j behind the z's the place of the email is empty for a second, or the
- * picture comes over an email that is up for some ms only.
- */
-const WIDE = { picture: 4000, fresh: 0, owed: 8000, empty: 500, opens: 3000 };
+/** Wide on purpose: this looks at the tool, and not at how quick the screen is. (GitHub's machines are slower than any user's.) */
+const WIDE = { picture: 4000, fresh: 0, comes: 6000, owed: 15_000, empty: 500, opens: 3000 };
 /** Emails one can be further down in. */
 const CSS = 'div.a3s { min-height: 1400px; }';
 
@@ -43,6 +40,7 @@ async function begin() {
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, replies: true, split: true, labels: ['Work'] }, CSS));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);
+  await asReal(page);
   await page.waitForTimeout(1500);
   check('the tool, pasted into the page, is ready', /^ready/.test(await page.evaluate(TOOL)), true);
 }
@@ -81,7 +79,7 @@ const BROKEN = [
   ['the picture stands over an email that has just come up', { limits: { fresh: 1e6 } }, '', /the picture came over/],
   // (Told so for one frame. Put on the page itself, it is taken off again before a frame shows it.)
   ['another email stands in its place', {}, "const e = window.__eyes; const each = e.each; e.each = (t, f) => { e.each = each; each(t, { ...f, stage: 'read-split', email: 'thread-f:9', picture: false }); };", /thread-f:9 is up in the place of/],
-  ['Gmail is never told of a change', { limits: { owed: 4000 } }, "setInterval(() => localStorage.setItem('tidings-owed:x:y', '[{}]'), 50);", /Gmail is still owed 1/],
+  ['Gmail is never told of a change', { limits: { owed: 4000 } }, "setInterval(() => localStorage.setItem('tidings-owed:x:y', '[{}]'), 50);", /^Gmail is still owed \d/],
 ];
 for (const [what, options, js, says] of BROKEN) {
   await begin();
