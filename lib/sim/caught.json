@@ -1370,6 +1370,20 @@
     "new mail at the top of a list that stands there is not to be seen": "lib/screen/still.test.ts 4 w mail, and rows that come in further down push nothing away",
     "the first heading over the rows of a list at its top is scrolled out of sight": "lib/screen/still.test.ts 4 ut at the top of the list, where the first one is to be seen",
     "a list that got shorter is held where the browser put it for that moment": "lib/screen/screen.test.ts 4 ve what is in sight, or come in there, move nothing in sight",
-    "rows that come in end the way of our list to the cursor": "lib/screen/screen.test.ts 4 t scrolls after the cursor: the way ends where it would have"
+    "rows that come in end the way of our list to the cursor": "lib/screen/screen.test.ts 4 t scrolls after the cursor: the way ends where it would have",
+    "the two scripts of a tab ask one after the other, and run a structure each": "lib/app/flag.test.ts 2 ript found, whatever is said by the time the second one asks",
+    "on the day everybody gets the new structure the one before it cannot be asked for in a browser": "lib/app/flag.test.ts 2  where it is asked for by name, for a tab or for the browser",
+    "a tab the user has had for a while is loaded again under them for the earlier version": "lib/app/earlier.test.ts 2 re is not taken away from the user: the next load goes by it",
+    "an open tab takes no note of the option, and loaded again it runs what it ran": "lib/app/earlier.test.ts 2 t load of any tab runs the earlier one from its first moment",
+    "a word that was put there by hand goes, though nobody touched the option": "lib/app/earlier.test.ts 2 leaves everything as it is while nobody touched it",
+    "the earlier version stays after the option was taken back": "lib/app/earlier.test.ts 2 ce, a single time, and so is the one after it was taken back",
+    "a screen that failed as it started leaves what it had put on the page: grey shapes for ever, and Gmail without a width": "lib/app/plain.test.ts 2 he tab is plain Gmail at once, and says why to whoever looks",
+    "a screen that failed as it was drawn goes on taking the keys": "lib/app/plain.test.ts 2 he tab is plain Gmail at once, and says why to whoever looks",
+    "an app that failed as it started goes on in the back": "lib/app/plain.test.ts 2 he tab is plain Gmail at once, and says why to whoever looks",
+    "a screen that never has anything to show stands in grey for ever": "lib/app/plain.test.ts 2 tays in grey for ever: all of it goes, and Gmail is in sight",
+    "rows of Gmail's that nobody knows count as an empty inbox: our panel stands beside them, with nothing in it": "lib/app/plain.test.ts 2 ist is on show, with nothing of ours beside it, and stays so",
+    "a Refresh of our own brings the panel back beside rows that nobody knows": "lib/app/plain.test.ts 2  was emptied either, where they come with a Refresh later on",
+    "an inbox with nothing in it counts as one that cannot be read": "lib/app/plain.test.ts 2  is just that: the panel stands beside what Gmail says there",
+    "Space for an email that is not up yet scrolls our list, and the cursor is out of sight": "lib/screen/keyTable.test.ts 2 says of every mode what it does with every key"
   }
 }
