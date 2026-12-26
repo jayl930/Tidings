@@ -64,15 +64,15 @@ const places = (mode) =>
       return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10);
     };
     const all = {};
-    for (const e of bar.querySelectorAll('.T-I')) if (e.offsetWidth && getComputedStyle(e).visibility === 'visible') all[e.getAttribute('aria-label')] = box(e);
+    for (const e of bar.querySelectorAll('.T-I, a.d-Na-JX-I')) if (e.offsetWidth && getComputedStyle(e).visibility === 'visible') all[e.getAttribute('aria-label')] = box(e);
     const [left, top, width] = box(bar);
     return { band: [left, top, width, 38], ...all };
   }, ROOT[mode]);
 /** The four buttons at the right, after the count. The arrow of the button for the split layout has no name (live 2026-12-25). */
 const SPLITS = '';
 const ASIDE = ['Toggle split pane mode', SPLITS, 'Input tools', 'Select input tool'];
-/** A menu of the toolbar: Gmail has the one at the arrow of the box in the toolbar itself, the others under body. */
-const MENUS = ':is(body, div.G-tF) > div.J-M[role="menu"]';
+/** A menu of the toolbar: Gmail has those at the arrows of the box and of the split layout in the toolbar itself, the others under body; the one of the input tools is a list without a role (live 2026-12-26). */
+const MENUS = ':is(div.J-M[role="menu"], body > ul.d-Na-JG-M)';
 const mid = ([left, top, width, height]) => [left + width / 2, top + height / 2];
 /** What is painted there now. */
 async function cut([left, top, width, height]) {

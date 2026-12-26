@@ -289,26 +289,26 @@ await page.waitForTimeout(300);
 const after = [];
 let down = true;
 for (const [key, waits] of [['v', 0], ['b', 0], ['v', 15], ['b', 15], ['v', 25], ['b', 30], ['.', 10]]) {
-  // (With the menu up it would be the menu's key, and not go to our list: that is not asked here.)
   const from = (await sight(page)).cursor[0];
   await watch();
   await press(key);
   if (waits) await page.waitForTimeout(waits);
-  const up = await page.evaluate(() => window.__seen.frames.length > 0);
   await press(down ? 'j' : 'k');
-  const moved = (await sight(page)).cursor[0] !== from;
   await page.waitForTimeout(700);
+  const moved = (await sight(page)).cursor[0] !== from;
   const { places } = await watched();
-  if (up) {
+  // (Whether the menu was up by then is only known afterwards. With it up the key was the menu's, and did not go to our list.)
+  after.push([key, waits, moved, places.length]);
+  if (moved) down = !down;
+  if (places.length) {
     await press('Escape');
     await isUp(false);
-    continue;
   }
-  down = !down;
-  after.push([key, waits, moved, places.length]);
 }
-console.log(`     (gone on from before it was up: ${after.length} of 7)`);
-check('the next key before the menu is up: no frame shows the menu, and the cursor has moved', [after.length > 2, after.filter(([, , moved, places]) => !moved || places)], [true, []]);
+const early = after.filter(([, , moved]) => moved);
+console.log(`     (gone on from before it was up: ${early.length} of 7)`);
+check('the next key before the menu is up: no frame shows the menu, and the cursor has moved', [early.length > 2, early.filter(([, , , places]) => places)], [true, []]);
+check('the next key once it is up: it is the menu\'s, and the menu stays', after.filter(([, , moved, places]) => !moved && !places), []);
 await calm();
 check('nothing was done by any of it, and the ticks are as they were', [(await box()).archived, await ticks()], [[], [[idOf(8)], []]]);
 
