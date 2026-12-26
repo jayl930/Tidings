@@ -3051,6 +3051,8 @@ describe('the key that stars', () => {
     const w = up(box(3).map((f) => ({ ...f, ...STARRED, star: 'blue-star' })));
     w.gmail.keys = true;
     w.gmail.kinds = 4;
+    // (A Gmail on which each press brings the next kind: so there is more than one key of the engine's to hear.)
+    w.gmail.sKey = 'round';
     const heard: string[] = [];
     for (const type of ['keydown', 'keypress', 'keyup']) doc(w).body.addEventListener(type, () => heard.push(type));
     const user = (type: string, repeat = false): void => {
@@ -3083,15 +3085,30 @@ describe('the key that stars', () => {
     }
   });
 
-  it('where Gmail has several kinds of star and its keys are off, one star that is to come off turns into another kind and is left at that: our row shows the one Gmail has, and the notice says so', () => {
+  it('where Gmail has several kinds of star and its keys are off, a star of any kind comes off, and nothing is said', () => {
+    for (const sKey of ['soon', 'round'] as const) {
+      const w = up(box(3).map((f) => ({ ...f, ...STARRED })));
+      Object.assign(w.gmail, { kinds: 3, sKey });
+      const star = (): Element => ours(w)[0]!.querySelector('td.apU .T-KT')!;
+      key(w, 's');
+      expect([star().className, star().getAttribute('aria-label')]).toEqual(['aXw T-KT', 'Not starred']);
+      w.sched.advance(12_000);
+      expect([w.gmail.box.get(t(3))!.starred, star().className, star().getAttribute('aria-label'), w.app.notice.told], sKey).toEqual([false, 'aXw T-KT', 'Not starred', []]);
+      w.dispose();
+    }
+  });
+
+  it('where nothing in Gmail takes the star off, and its clicks only bring another kind, our row shows the one Gmail has, and the notice says so', () => {
     const w = up(box(3).map((f) => ({ ...f, ...STARRED })));
     w.gmail.kinds = 3;
+    // (Round and round for ever, however long the star was left alone, and no "Remove star" under More.)
+    Object.defineProperty(w.gmail, 'sKey', { get: () => 'ring' });
+    Object.assign(w.gmail, { starAt: Object.assign(new Map(), { get: () => Infinity }), starsByMenu: () => {} });
     const star = (): Element => ours(w)[0]!.querySelector('td.apU .T-KT')!;
     key(w, 's');
-    expect([star().className, star().getAttribute('aria-label')]).toEqual(['aXw T-KT', 'Not starred']);
-    w.sched.advance(12_000);
-    expect(w.gmail.box.get(t(3))).toMatchObject({ starred: true, star: 'blue-star' });
-    expect([star().className, star().getAttribute('aria-label')]).toEqual(['T-KT fake-blue-star', 'Starred with "blue-star"']);
+    w.sched.advance(60_000);
+    const { starred, star: kind } = w.gmail.box.get(t(3))!;
+    expect([starred, star().className, star().getAttribute('aria-label')]).toEqual([true, !kind ? 'T-KT T-KT-Jp' : kind === 'red-bang' ? 'T-KT xg' : `T-KT fake-${kind}`, kind ? `Starred with "${kind}"` : 'Starred']);
     expect(w.app.notice.told.map((n) => n.words)).toEqual(["Couldn't unstar the conversation."]);
     w.dispose();
   });

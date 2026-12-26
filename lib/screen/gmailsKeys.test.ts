@@ -235,7 +235,8 @@ describe("v on ticked rows: Gmail's menu Move to", () => {
   it('is up a moment after the key, with the keys in its filter box; Escape closes it, and the keys, the ticks and the cursor are as before', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const w = opened(seed);
-      w.sched.advance(45);
+      // (With several rows ticked Gmail's button is pressed 65ms after the ticks: lib/engine/act/ticks.ts.)
+      w.sched.advance(110);
       const menu = moving(w)!;
       expect(menu?.contains(doc(w).activeElement), `seed ${seed}`).toBe(true);
       inMenu(w, 'Escape');
