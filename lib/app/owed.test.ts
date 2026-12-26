@@ -15,6 +15,8 @@ import { mail } from '../sim/world';
 import { Owed } from './owed';
 import { OWED_KEY, OwedNotes, readNote } from './owedNotes';
 
+/** Time stands still. */
+const CLOCK = { now: () => 1, after: () => () => {} };
 const t = (n: number): string => 'thread-f:' + n;
 const MAILS: Facts[] = [mail(t(3), ['Work'], { starred: true }), mail(t(2), ['Work'], { starred: true }), mail(t(1))];
 
@@ -238,7 +240,7 @@ describe('mail that was archived while it is being read', () => {
       items = new Map([[`${OWED_KEY}:u0`, JSON.stringify([{ id: t(2), last: 'm' }])]]);
       const core = new Core(() => DEFAULT_PANEL);
       const runner = { keeps: () => false, unsure: () => false } as unknown as Runner;
-      const owed = new Owed(core, runner, () => last, new OwedNotes(() => storeOf(items), 'u0', ALONE, () => 1), () => 1, () => (due ? t(2) : null));
+      const owed = new Owed(core, runner, () => last, new OwedNotes(() => storeOf(items), 'u0', ALONE, () => 1), CLOCK, () => (due ? t(2) : null));
       core.watch(() => owed.look());
       // Its own head has it in the inbox, and it is not the one being read yet: there is no row to tell its last message by.
       if (listed) core.loaded('inbox', core.mail.tick(), MAILS, true);

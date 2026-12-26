@@ -15,6 +15,9 @@
  * that go while it is there: the user may close the one tab and stay in the
  * other for days.
  *
+ * Beside it stands a second one, of what Gmail was told and may lose yet
+ * (told.ts). It is the same tab's, and goes the same way.
+ *
  * Whose mail it is, is told by the account's place among the signed-in ones
  * (`slot`), as in the address of the tab. Nobody may ever open an account
  * again that a tab left a note for: such a note goes after OLD_MS. The notes
@@ -29,6 +32,8 @@ import { fields } from './item';
 import type { Tabs } from './tabs';
 
 export const OWED_KEY = 'tidings-owed';
+/** The second one: what Gmail was told a moment ago. */
+export const TOLD_KEY = 'tidings-owed-told';
 /** So many at most are written down by a tab, the newest. */
 export const MAX_OWED = 500;
 /** So long the notes of an account that nobody opens are kept, ms. */
@@ -43,13 +48,15 @@ export interface Owing {
   op: Op;
   /** When the user did it, on the clock all tabs go by. 0: a version that did not say. */
   at: number;
+  /** When Gmail showed that it made the change. Left out: it was not told yet. */
+  told?: number;
   /** How it showed besides: nothing tells of it where it has no row. */
   unread?: boolean;
   starred?: boolean;
 }
 
 /** As it is written. An archive has its last message under another name than the rest, as it always had. */
-const written = ({ id, last, op, at, unread, starred }: Owing): object => (op.type === 'archive' ? { id, last, at } : { id, msg: last, op, at, unread, starred });
+const written = ({ id, last, op, at, told, unread, starred }: Owing): object => (op.type === 'archive' ? { id, last, at, told } : { id, msg: last, op, at, told, unread, starred });
 
 /** A change that a note may ask for. Null: anything else. */
 function opOf(v: unknown): Op | null {
@@ -61,12 +68,12 @@ function opOf(v: unknown): Op | null {
 }
 
 function readOne(v: unknown): Owing[] {
-  const { id, last, msg, op, at, unread, starred } = fields(v);
+  const { id, last, msg, op, at, told, unread, starred } = fields(v);
   if (typeof id !== 'string') return [];
-  const when = typeof at === 'number' ? at : 0;
-  if (typeof last === 'string') return [{ id, last, op: { type: 'archive' }, at: when }];
+  const when = { at: typeof at === 'number' ? at : 0, ...(typeof told === 'number' ? { told } : {}) };
+  if (typeof last === 'string') return [{ id, last, op: { type: 'archive' }, ...when }];
   const is = opOf(op);
-  return is && typeof msg === 'string' ? [{ id, last: msg, op: is, at: when, unread: unread === true, starred: starred === true }] : [];
+  return is && typeof msg === 'string' ? [{ id, last: msg, op: is, ...when, unread: unread === true, starred: starred === true }] : [];
 }
 
 /** What such a note says. */
@@ -82,11 +89,10 @@ export function readNote(text: string | null): Owing[] {
 export class OwedNotes {
   /** A tab that is gone left this, and it is this tab's from now on: it is to be in what is written next (`write`), before this returns. `late`: that tab went while this one was there. */
   found: (all: Owing[], late: boolean) => void = () => {};
-  private key: string;
-  /** All of this tab's own, as it was last written. */
-  private kept = '[]';
-  /** And it does stand there. */
-  private safe = true;
+  /** All of this tab's own, as it was last written, by its key. */
+  private kept = new Map<string, string>();
+  /** What of it does not stand there. */
+  private unsafe = new Set<string>();
   /** The tabs whose going is waited for, each with the call that ends that. */
   private others = new Map<string, () => void>();
   private stops: (() => void)[] = [];
@@ -97,9 +103,7 @@ export class OwedNotes {
     private slot: string,
     private tabs: Tabs,
     private now: () => number,
-  ) {
-    this.key = `${OWED_KEY}:${slot}:${tabs.name}`;
-  }
+  ) {}
 
   /** What others left is looked for, from now on. */
   start(): void {
@@ -112,7 +116,7 @@ export class OwedNotes {
     this.stops.push(
       this.tabs.wrote((key) => {
         const [what, slot, name] = key.split(':');
-        if (what === OWED_KEY && slot === this.slot && name) this.awaits(name, false);
+        if ((what === OWED_KEY || what === TOLD_KEY) && slot === this.slot && name) this.awaits(name, false);
       }),
     );
   }
@@ -124,16 +128,22 @@ export class OwedNotes {
     this.tabs.stop();
   }
 
-  /** All that this tab knows of and Gmail was not told, oldest first. */
+  /** All that this tab knows of and Gmail was not told, or was told a moment ago, oldest first. */
   write(all: readonly Owing[]): void {
+    this.put(OWED_KEY, all.filter((o) => o.told === undefined));
+    this.put(TOLD_KEY, all.filter((o) => o.told !== undefined));
+  }
+
+  private put(what: string, all: readonly Owing[]): void {
+    const key = `${what}:${this.slot}:${this.tabs.name}`;
     const now = JSON.stringify(all.slice(-MAX_OWED).map(written));
-    if (now === this.kept) return;
-    this.kept = now;
+    if (now === (this.kept.get(key) ?? '[]')) return;
+    this.kept.set(key, now);
     try {
-      this.safe = false;
-      if (now === '[]') this.store()?.removeItem(this.key);
-      else this.store()?.setItem(this.key, now);
-      this.safe = true;
+      this.unsafe.add(key);
+      if (now === '[]') this.store()?.removeItem(key);
+      else this.store()?.setItem(key, now);
+      this.unsafe.delete(key);
     } catch {
       // The storage is full or blocked: what Gmail was not told of is lost with the tab.
     }
@@ -142,7 +152,7 @@ export class OwedNotes {
   private keys(): string[] {
     try {
       const store = this.store();
-      return Array.from({ length: store?.length ?? 0 }, (_, i) => store!.key(i) ?? '').filter((key) => key.startsWith(OWED_KEY + ':'));
+      return Array.from({ length: store?.length ?? 0 }, (_, i) => store!.key(i) ?? '').filter((key) => key.startsWith(OWED_KEY + ':') || key.startsWith(TOLD_KEY + ':'));
     } catch {
       return [];
     }
@@ -167,17 +177,17 @@ export class OwedNotes {
   /** The note of that tab is this one's once it is gone. `soon`: it may be gone by now. (Not where it has just written it. It may be gone in this very moment, and be loaded anew.) */
   private awaits(name: string, soon = true): void {
     if (name === this.tabs.name || this.others.has(name)) return;
-    const key = `${OWED_KEY}:${this.slot}` + (name && ':' + name);
+    const keys = [OWED_KEY, TOLD_KEY].map((what) => `${what}:${this.slot}` + (name && ':' + name));
     this.others.set(
       name,
       this.tabs.gone(
         name,
         (late) => {
           this.others.delete(name);
-          const all = this.read(key);
+          const all = keys.flatMap((key) => this.read(key));
           if (all.length) this.found(all, late);
           // (Where this tab cannot write it down, it stays for the next one.)
-          if (this.safe) this.forget(key);
+          if (!this.unsafe.size) keys.forEach((key) => this.forget(key));
         },
         soon,
       ),

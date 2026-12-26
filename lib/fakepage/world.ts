@@ -229,7 +229,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   // (Each tab begins a day after the one before: the page's clock begins anew with it.)
   const day = o.over ? o.over.day + 1 : 0;
   const now = (): number => DAY + day * 86_400_000 + sched.now;
-  const owed = o.owes ? new Owed(core, runner, (id) => engine.lastMessage(id), new OwedNotes(() => store, 'u0', new Neighbours(sched).join(), now), now, () => engine.arrivesOn) : null;
+  const owed = o.owes ? new Owed(core, runner, (id) => engine.lastMessage(id), new OwedNotes(() => store, 'u0', new Neighbours(sched).join(), now), { now, after: gmail.env.after }, () => engine.arrivesOn) : null;
   if (owed) core.watch(() => owed.look());
   gmail.emit = (ev) => {
     runner.handle(ev);

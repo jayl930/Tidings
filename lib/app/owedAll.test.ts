@@ -240,7 +240,7 @@ describe('what Gmail was not told of when the tab went', () => {
     const many = Array.from({ length: 700 }, (_, i) => mail(t(1000 - i)));
     const kept = new Map<string, string>();
     const core = new Core(() => DEFAULT_PANEL);
-    const owed = new Owed(core, { unsure: () => false, lookFor: () => {}, refresh: () => {} }, () => 'm', new OwedNotes(() => storeOf(kept), 'u0', ALONE, () => 1), () => 1);
+    const owed = new Owed(core, { unsure: () => false, lookFor: () => {}, refresh: () => {} }, () => 'm', new OwedNotes(() => storeOf(kept), 'u0', ALONE, () => 1), { now: () => 1, after: () => () => {} });
     core.watch(() => owed.look());
     core.loaded('inbox', core.mail.tick(), many, true);
     core.actOn(many.map((f) => f.id), { type: 'star', on: true });

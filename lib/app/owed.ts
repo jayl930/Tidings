@@ -2,8 +2,9 @@
  * What the user has done to mail and Gmail has not done yet is written down
  * here, from the moment of the key, in the site's own storage in this
  * browser (owedNotes.ts, a note for each tab): were the tab closed or loaded
- * anew meanwhile, the key would be lost. Our list said "archived", or "back in the inbox", and the next day
- * the mail is not so. The next tab does it, as soon as it sees the mail.
+ * anew meanwhile, the key would be lost. Our list said "archived", or "back in
+ * the inbox", and the next day the mail is not so. The next tab does it, as
+ * soon as it sees the mail.
  *
  * Gmail is told of most of it within a second. It waits longer while an email
  * is up that stays: for what is not at hand Gmail has to leave that (the head
@@ -13,6 +14,9 @@
  * unread, a star, a label, each for one conversation, with its last message.
  * Of several changes to the same thing only the last. Mail that was opened
  * behind our list and is to be unread again counts as well.
+ *
+ * What Gmail has done may be lost yet as well: it stays written down for two
+ * minutes more (told.ts).
  *
  * Not mail that was deleted. Done by a later tab, with nobody looking, that
  * would be the wrong kind of surprise. Nothing worse comes of its being lost
@@ -57,14 +61,22 @@
  */
 import type { Core } from '../core/core';
 import type { Runner } from '../core/runner';
-import { aspect } from '../core/ops';
+import { aspect, isNoop } from '../core/ops';
 import { byId, INBOX, type Command, type Facts, type Op, type ThreadId } from '../core/types';
 import type { OwedNotes, Owing } from './owedNotes';
+import { fresh, Told } from './told';
 
 /** What an earlier tab left. `late`: it went while this one was there. `after`: what this tab knew of the mail by then (the counter's value, Mail.tick) says nothing of it. */
 type Left = Owing & { late?: true; after?: number };
 
 const thing = (id: ThreadId, op: Op): string => `${id} ${aspect(op)}`;
+
+/**
+ * Without a row of it the conversation itself is looked at. Not for an archive: it is out of the inbox. Of what Gmail
+ * was told only for mail that was brought back: for all else it takes the mail as it is there, which was lost most
+ * likely where the inbox still has it.
+ */
+const looked = ({ op, told }: Owing): boolean => op.type !== 'archive' && (told === undefined || op.type === 'inbox');
 
 /** All that is known of such a conversation until it was looked at. (Where it is it does not say: `trash` is left open.) */
 const factsOf = ({ id, op, unread, starred }: Owing): Facts => ({ id, inbox: false, unread: !!unread, starred: op.type === 'star' ? !op.on : !!starred, important: null, attachment: false, labels: [], labelColors: {}, senders: [], subject: '' });
@@ -77,7 +89,9 @@ export class Owed {
   /** Of that, what goes on being read here, by its command. */
   private again = new Map<number, Owing>();
   /** The last message each conversation had as its key was pressed, and when that was, by the command and its id. */
-  private given = new Map<string, { last: string | null; at: number }>();
+  private given = new Map<string, { c: Command; id: ThreadId; last: string | null; at: number }>();
+  /** What Gmail has made of it a moment ago. */
+  private told: Told;
   /** When the user last decided each thing of each conversation in this tab. */
   private said = new Map<string, number>();
   /** The inbox was read here, or a part of it. */
@@ -85,14 +99,15 @@ export class Owed {
 
   /**
    * `last`: the last message of a conversation, as its row says, or what
-   * Gmail showed of it as it was looked at. `now`: the time of day.
+   * Gmail showed of it as it was looked at. `clock`: the time of day, and
+   * what is to be done a while later.
    */
   constructor(
     private core: Core,
     private runner: Pick<Runner, 'unsure' | 'lookFor' | 'refresh'>,
     private last: (id: ThreadId) => string | null,
     private notes: OwedNotes,
-    private now: () => number,
+    private clock: { now(): number; after(ms: number, fn: () => void): () => void },
     /** The email the tab was opened on, on its way to its place. */
     private due: () => ThreadId | null = () => null,
   ) {
@@ -100,11 +115,13 @@ export class Owed {
       const o = this.again.get(c.id);
       return !!o && this.last(o.id) !== o.last;
     };
+    this.told = new Told(clock, () => this.write());
     notes.found = (all, late) => this.found(all, late);
     notes.start();
   }
 
   stop(): void {
+    this.told.stop();
     this.notes.stop();
   }
 
@@ -130,6 +147,8 @@ export class Owed {
     this.hear();
     // (Changed by the user meanwhile, or changed back by them: that is the later word.)
     this.left = this.left.filter(({ id, op, at }) => (this.said.get(thing(id, op)) ?? -1) < at);
+    // (Told so long ago, it is not made again: told.ts.)
+    this.left = this.left.filter((o) => fresh(o, this.clock.now()));
     for (const o of [...this.left]) {
       // (What is made here has this run once more, from within.)
       if (!this.left.includes(o) || !this.tells(o)) continue;
@@ -138,7 +157,7 @@ export class Owed {
       if (last === null || last === o.last) this.make(o);
     }
     // (With an email up the inbox is not read: what is looked at by its id can be, in a quiet moment.)
-    if (this.core.view.open !== null && this.last(this.core.view.open) !== null) for (const o of [...this.left]) if (o.op.type !== 'archive' && !this.isRead(o) && o.id !== this.core.view.open && !this.core.facts(o.id)) this.ask(o);
+    if (this.core.view.open !== null && this.last(this.core.view.open) !== null) for (const o of [...this.left]) if (looked(o) && !this.isRead(o) && o.id !== this.core.view.open && !this.core.facts(o.id)) this.ask(o);
     for (const [id, o] of [...this.again]) {
       const c = commands.get(id)!;
       const last = this.last(o.id);
@@ -149,19 +168,30 @@ export class Owed {
     this.write();
   }
 
-  /** The user has given commands since: when that was, and what the mail was then. */
+  /** The user has given commands since: when that was, and what the mail was then. And Gmail has made some of them. */
   private hear(): void {
     const given: typeof this.given = new Map();
+    for (const [key, { c, id, last, at }] of this.given) if (c.proven.includes(id)) this.given.delete(key), this.made(c, id, last, at);
     for (const c of this.core.commands.open())
       for (const id of c.ids) {
+        if (c.proven.includes(id)) continue;
         const key = `${c.id} ${id}`;
         const was = this.given.get(key);
-        const at = was?.at ?? this.now();
-        given.set(key, { last: was?.last ?? this.last(id), at });
+        const at = was?.at ?? this.clock.now();
+        given.set(key, { c, id, last: was?.last ?? this.last(id), at });
         // (What this tab does of itself is no word of the user's.)
         if (!was && !c.mends) this.said.set(thing(id, c.op), at);
       }
     this.given = given;
+  }
+
+  /** Gmail shows that it made that change. */
+  private made(c: Command, id: ThreadId, last: string | null, at: number): void {
+    if (c.mends) return;
+    // (What the user did with Gmail itself is not ours to do again, but it is the later word. So is that they deleted it.)
+    if (c.hand !== undefined || c.op.type === 'trash' || last === null) return this.told.drop(thing(id, c.op));
+    const f = this.core.facts(id);
+    this.told.add(thing(id, c.op), { id, last, op: c.op, at, unread: !!f?.unread, starred: !!f?.starred });
   }
 
   /** It is known how that conversation is, and with it whether this is still to be done. */
@@ -189,7 +219,7 @@ export class Owed {
     if (op.type === 'inbox' && !f.inbox && !!f.trash !== (op.from === 'trash')) return;
     const { commands } = core;
     const known = (c: Command | null): Command | null => {
-      if (c) this.given.set(`${c.id} ${id}`, { last: o.last, at: o.at });
+      if (c) this.given.set(`${c.id} ${id}`, { c, id, last: o.last, at: o.at });
       if (c) this.said.set(thing(id, op), o.at);
       return c;
     };
@@ -227,7 +257,7 @@ export class Owed {
   /** It has no row: only a look at the conversation itself tells more. */
   private ask(o: Left): void {
     const { core, left } = this;
-    if (o.op.type === 'archive') return void left.splice(left.indexOf(o), 1);
+    if (!looked(o)) return void left.splice(left.indexOf(o), 1);
     if (this.asked.has(o.id) || core.facts(o.id)?.inbox) return;
     this.asked.add(o.id);
     // (The look is newer than all that was known.)
@@ -273,6 +303,17 @@ export class Owed {
   }
 
   private write(): void {
-    this.notes.write([...this.left, ...this.mine()]);
+    const { commands } = this.core;
+    /** What the user has decided anew since, and Gmail has not made yet. */
+    const anew = new Set(commands.open().flatMap((c) => (c.mends ? [] : c.ids.filter((id) => !c.proven.includes(id)).map((id) => thing(id, c.op)))));
+    const told = this.told.now(
+      (it) => !anew.has(it),
+      // (Somebody has, elsewhere, or by opening the mail: it is not that way any more, and nothing here has made it so.)
+      ({ id, op }) => {
+        const f = this.core.facts(id);
+        return !!f && !anew.has(thing(id, op)) && !isNoop(op, f);
+      },
+    );
+    this.notes.write([...told, ...this.left, ...this.mine()]);
   }
 }
