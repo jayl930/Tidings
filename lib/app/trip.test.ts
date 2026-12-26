@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
+import { STAGE } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
 import { QUIET_MS } from '../engine/quiet';
 import { gmailLongId } from '../fakepage/page';
@@ -131,6 +132,17 @@ describe('what waits because an email is up', () => {
       worlds.pop();
     }
     expect(Math.max(...took), JSON.stringify(took)).toBeLessThan(1000);
+  });
+
+  it('a j in the middle of it takes the picture away, and nothing of what Gmail has up behind that is seen', () => {
+    const w = broughtBack();
+    const stage = (): string | null => w.gmail.doc.documentElement.getAttribute(STAGE);
+    for (let i = 0; i < 3000 && (!still(w) || w.app.engine.showing() === t(4)); i += 5) w.sched.advance(5);
+    expect([stage(), still(w) !== null, w.app.engine.showing()]).toEqual(['read-split', true, null]);
+    key(w, 'j');
+    expect([stage(), still(w), num(w.app.core.view.open)]).toEqual(['list-split', null, '3']);
+    w.sched.advance(20_000);
+    expect([stage(), num(w.gmail.opened), inbox(w)]).toEqual(['read-split', '3', ALL]);
   });
 
   it('not while the user has something going on in the email: it goes once that is left', () => {

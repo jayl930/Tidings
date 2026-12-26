@@ -49,9 +49,9 @@ export class Stay {
     this.picture = new EmailStill(env.doc);
   }
 
-  /** The picture stands there: Gmail's column stays on show for it, whatever Gmail has in it (stage.ts). */
+  /** The picture stands there: Gmail's column stays on show for it, whatever Gmail has in it (stage.ts). Not for a user who has gone on to another email: the picture goes in this very step (`look`), and what is behind it would be seen. */
   get on(): boolean {
-    return this.picture.on;
+    return this.picture.on && this.at.open() === this.id;
   }
 
   /** Gmail is about to leave the email that is up. */
