@@ -80,10 +80,7 @@ export class Commands {
    * and Gmail is told all the same.
    */
   add(op: Op, ids: readonly ThreadId[], undoes?: number): Command | null {
-    const targets = ids.filter((id) => {
-      const f = this.mail.shown(id);
-      return !!f && (!isNoop(op, f) || (undoes !== undefined && this.mail.doubted(id, op)));
-    });
+    const targets = ids.filter((id) => this.mail.changes(id, op) || (undoes !== undefined && this.mail.doubted(id, op)));
     if (!targets.length) return null;
     const c = this.join(op, targets, undoes === undefined ? {} : { undoes });
     if (undoes === undefined) this.undoable.push(c.id);

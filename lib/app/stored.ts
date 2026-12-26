@@ -28,6 +28,8 @@ export interface Prefs {
   autoCollapse: boolean;
   /** After a bundle is emptied the screen goes on to the next one. */
   autoAdvance: boolean;
+  /** An email counts as read as soon as it is up. Off: when Gmail says so (Core.isUp). */
+  markReadOnOpen: boolean;
   /** In Gmail's split layout: no empty pane while no email is being read, the list has the whole width. */
   hideEmptyPane: boolean;
   /** The options that turn keys off (the ids in lib/screen/keyTable.ts; one that is not known there turns nothing off). */
@@ -38,7 +40,7 @@ export interface Prefs {
   logMax: number;
 }
 
-export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse: true, autoAdvance: true, hideEmptyPane: true, keysOff: [], logOn: true, logMax: 3000 };
+export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse: true, autoAdvance: true, markReadOnOpen: true, hideEmptyPane: true, keysOff: [], logOn: true, logMax: 3000 };
 
 /** The panel is never narrower or wider than this, whatever was kept. */
 export const MIN_WIDTH = 208;
@@ -82,6 +84,7 @@ export function asPrefs(v: unknown): Prefs {
     collapsed: flag(o.collapsed, d.collapsed),
     autoCollapse: flag(o.autoCollapse, d.autoCollapse),
     autoAdvance: flag(o.autoAdvance, d.autoAdvance),
+    markReadOnOpen: flag(o.markReadOnOpen, d.markReadOnOpen),
     hideEmptyPane: flag(o.hideEmptyPane, d.hideEmptyPane),
     keysOff: strings(o.keysOff, d.keysOff),
     logOn: flag(o.logOn, d.logOn),

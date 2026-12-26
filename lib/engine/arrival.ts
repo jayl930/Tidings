@@ -16,7 +16,8 @@
  *   use), so nothing is asked of it before it shows what it was opened on.
  * - The email comes back in 0.07 to 0.12s, for Gmail has it by then.
  * - The user sees none of this. Until the email is back the first moment of
- *   the tab goes on (lib/screen/stage.ts): in the split layout our list and
+ *   the tab goes on (lib/screen/stage.ts), with a still picture of the email in
+ *   its place where it is known how the tab looks (firstEmail.ts): in the split layout our list and
  *   the email beside it come into their places in the same frame. Should the
  *   email take longer, our list is there without it, its row marked and the
  *   empty pane beside it.
@@ -49,6 +50,8 @@ export interface Host {
   listed(): boolean;
   /** The email can be left: nothing is being written under it. */
   free(): boolean;
+  /** The email is up, and is left for the list in this very step: whoever wants to keep it in sight does so now. */
+  leaves?(): void;
   /** This is the email that is being read, though Gmail does not show it for a moment. */
   opens(id: ThreadId): void;
 }
@@ -105,6 +108,7 @@ export class Arrival {
         return false;
       }
       this.id = w.id;
+      this.host.leaves?.();
       this.send('list', 'inbox', FETCH_MS);
       return true;
     }

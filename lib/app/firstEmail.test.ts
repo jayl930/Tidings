@@ -1,0 +1,128 @@
+/**
+ * The email a tab was opened on, in the moment in which Gmail is at its list
+ * for it (lib/engine/arrival.ts): a picture of it stands in its place from the
+ * moment Gmail had it up (lib/engine/firstEmail.ts), and what is pressed on it
+ * is done to it (lib/screen/shownKeys.ts). In a browser that had a tab before,
+ * for until then nobody knows how the first moment is to look.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Facts, ThreadId } from '../core/types';
+import { STAGE } from '../engine/column';
+import { STILL_ID } from '../engine/emailStill';
+import { legacyOf } from '../fakepage/page';
+import { SECOND_MS, switchWorld, type SwitchWorld } from '../fakepage/switchWorld';
+import { ACCOUNT } from '../fakepage/world';
+import { mail } from '../sim/world';
+
+const t = (n: number): ThreadId => 'thread-f:' + n;
+const MAILS: Facts[] = [mail(t(9), [], { inbox: false }), ...[5, 4, 3, 2, 1].map((n) => mail(t(n), n % 2 ? [] : ['Work'], { unread: true }))];
+
+let w: SwitchWorld;
+afterEach(() => w.dispose());
+
+const num = (id: string | null): string => (id ?? 'none').replace('thread-f:', '');
+const still = (): HTMLElement | null => w.gmail.doc.getElementById(STILL_ID);
+/** Which email is in sight, and whether that is Gmail's reader or the picture of it. */
+function sight(): string {
+  const stage = w.gmail.doc.documentElement.getAttribute(STAGE);
+  if (still()) return `picture of ${still()!.querySelector('h2.hP')!.textContent}`;
+  if (stage === 'list' || stage === 'list-split') return 'our list';
+  if (stage === 'boot') return 'nothing';
+  return w.gmail.onShow === 'reader' ? `email ${num(w.gmail.opened)}` : 'something else';
+}
+const title = (n: number): string => `picture of ${w.gmail.box.get(t(n))!.subject}`;
+function tab(n: number, split: boolean): void {
+  const before = switchWorld(MAILS, { split });
+  before.sched.advance(15_000);
+  before.dispose();
+  w = switchWorld(MAILS, { split, beside: before, at: 'inbox/' + legacyOf(t(n)) });
+  w.sched.after(SECOND_MS + 100, () => w.gmail.signIn(ACCOUNT));
+}
+/** On to the moment the picture is there. */
+function pictured(): void {
+  for (let ms = 0; ms < 10_000 && !still(); ms++) w.sched.advance(1);
+  expect(still()).not.toBeNull();
+}
+function press(...keys: string[]): void {
+  const { doc } = w.gmail;
+  for (const key of keys)
+    for (const type of ['keydown', 'keyup']) (doc.body ?? doc.documentElement).dispatchEvent(new (doc.defaultView!.KeyboardEvent)(type, { key, code: key, bubbles: true, cancelable: true }) as unknown as Event);
+}
+const view = (): string => `reads ${num(w.app.core.view.open)}, cursor ${num(w.app.core.view.cursor)}`;
+const inbox = (n: number): boolean => w.gmail.box.get(t(n))!.inbox;
+
+describe.each([
+  ['alone on show', false],
+  ['in the split layout', true],
+])('the email a tab was opened on, %s', (_, split) => {
+  it('is seen from the moment Gmail has it up, with nothing in between until it is there itself', () => {
+    tab(3, split);
+    const seen: string[] = [];
+    let up = 0;
+    for (let ms = 0; ms < 8_000; ms++) {
+      w.sched.advance(1);
+      if (!up && w.gmail.onShow === 'reader') up = ms;
+      const now = sight();
+      if (now === seen.at(-1)) continue;
+      if (now.startsWith('picture')) expect(ms - up).toBeLessThan(30);
+      seen.push(now);
+    }
+    expect(seen).toEqual(['nothing', title(3), 'email 3']);
+    expect([view(), still()]).toEqual(['reads 3, cursor 3', null]);
+  });
+
+  it('is drawn as it will be there: with the rules for the pane beside our list only where it stands in one, and none is left behind', () => {
+    tab(3, split);
+    pictured();
+    const rules = (): string | undefined => w.gmail.doc.getElementById('tidings-first-email')?.textContent ?? undefined;
+    expect([rules()!.includes(`[${STAGE}="boot"] div.nH.bkK div[role="main"]:has(h2.hP)`), rules()!.includes('read-split')]).toEqual([split, false]);
+    w.sched.advance(8_000);
+    expect(rules()).toBeUndefined();
+  });
+
+  it('e pressed on the picture archives that email, and no other', () => {
+    tab(3, split);
+    pictured();
+    press('e');
+    w.sched.advance(10_000);
+    expect([1, 2, 3, 4, 5].filter((n) => !inbox(n))).toEqual([3]);
+    expect(view()).toBe(split ? 'reads 2, cursor 2' : 'reads none, cursor 2');
+  });
+
+  it.each(['Escape', 'u', 'ArrowLeft'])('%s pressed on the picture closes it: our list, the cursor on its row, and it does not come up any more', (by) => {
+    tab(3, split);
+    pictured();
+    press(by);
+    const seen: string[] = [];
+    for (let ms = 0; ms < 8_000; ms++) {
+      w.sched.advance(1);
+      if (sight() !== seen.at(-1)) seen.push(sight());
+    }
+    expect([seen, view(), w.gmail.address]).toEqual([[title(3), 'our list'], 'reads none, cursor 3', 'inbox']);
+  });
+
+  it('several keys are done in the order they were pressed: j, and e to the email that leads to', () => {
+    tab(4, split);
+    pictured();
+    press('j', 'e');
+    w.sched.advance(15_000);
+    expect([1, 2, 3, 4, 5].filter((n) => !inbox(n))).toEqual([3]);
+  });
+
+  it('an email that is not in the inbox: e does nothing, to it or to any other', () => {
+    tab(9, split);
+    pictured();
+    press('e');
+    w.sched.advance(15_000);
+    expect([[1, 2, 3, 4, 5].filter((n) => !inbox(n)), num(w.app.core.view.guest), still()]).toEqual([[], '9', null]);
+  });
+
+  it('the user takes Gmail elsewhere meanwhile: the picture is gone, and what was pressed on it is not done to anything', () => {
+    tab(3, split);
+    pictured();
+    press('e');
+    w.gmail.visit('sent');
+    w.sched.advance(15_000);
+    expect([still(), [1, 2, 3, 4, 5].filter((n) => !inbox(n)), w.gmail.address]).toEqual([null, [], 'sent']);
+  });
+});

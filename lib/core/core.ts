@@ -37,6 +37,10 @@ export class Core {
   private sortDue = true;
   /** What the panel counts for as long as the inbox was not read in this tab: how it was the last time. Null: it was read, or nobody noted it. */
   private last: LastInbox | null = null;
+  /** The note of the last time is being read: in a moment the panel lists what is in that, and nothing until then. Set by whoever reads it. */
+  noteDue: () => boolean = () => false;
+  /** Steps the user took in the panel before it listed any bundle, first to last (see `step`). */
+  private ahead: number[] = [];
   /** The panel's order is that of the last time, and stays when the inbox is read, unless the user asks for a refresh. */
   private lastOrder = false;
   /** All of the inbox was read once, or as much as is ever read of it. */
@@ -75,6 +79,12 @@ export class Core {
    * is where they want to be (see `onward`). `read`: the inbox was read since.
    */
   private onto: { key: ViewKey; from: ThreadId; by: number; read?: boolean } | null = null;
+  /**
+   * An email is read as soon as it is up. False: its row goes on saying what
+   * Gmail's own list says of it (the user turned "Mark read as soon as an
+   * email opens" off). Set by the app.
+   */
+  readsAtOnce: () => boolean = () => true;
   /** The email being read, archived already and with no row in the list, while it goes on being read (see `readsOn`). */
   private apart: ThreadId | null = null;
   /** Bundles that were cleared before the inbox was read: what the reading brings of them goes as well. */
@@ -160,15 +170,30 @@ export class Core {
    * that, its bundles in the order their counts had then. That order stays
    * once the inbox is read, as in the structure in use: a bundle that is new
    * goes in where it belongs, and none of the others changes its place under
-   * the user's hands.
+   * the user's hands. A bundle the panel lists already, by rows that were
+   * there before the note, stays: the user may have the mouse on it.
    */
   remember(rows: readonly Noted[]): void {
-    if (!this.sortDue || this.last || !rows.length) return;
+    if (!this.sortDue || this.last || !rows.length) return this.change(() => {});
     this.change(() => {
+      const stood = this.bundles();
       this.last = new LastInbox(rows);
       this.lastOrder = true;
       this.held = orderOf(bundlesOf(rows, this.settings()));
+      this.listed = null;
+      const lists = new Set(this.bundles().map((b) => b.key));
+      for (const { key } of stood) if (!lists.has(key)) this.last.settle(this.rows(key));
     });
+  }
+
+  /** The panel lists the bundles: by rows of this tab, or by the note of the last time, or because it is known that there are none. */
+  get lists(): boolean {
+    return !this.noteDue() && (this.last !== null || this.through || this.rows(INBOX).length > 0);
+  }
+
+  /** The entry the user has stepped to already with none known yet, by its place below Home (0: Home), if there will be `count` of them. Null: they have not. */
+  stepped(count: number): number | null {
+    return this.ahead.reduce<number | null>((at, by) => Math.max(0, Math.min(count, (at ?? (this.view.key === INBOX ? -1 : 0)) + by)), null);
   }
 
   /** What is known of the inbox is all of it, or as much as is ever read of it. (A read that was cut short, for an email that was opened, is neither.) */
@@ -273,6 +298,7 @@ export class Core {
     const lost = this.lost ?? this.onto?.from ?? null;
     const out = fn();
     this.listed = null;
+    if (this.ahead.length && this.lists) for (const by of this.ahead.splice(0)) this.stepNow(by);
     const { cleared } = this;
     this.cleared = null;
     this.clearings = this.clearings.filter((c) => !this.through && this.commands.isOpen(c.cmd));
@@ -334,8 +360,8 @@ export class Core {
     const here = id !== null && this.rows().includes(id);
     if (id !== null && (here || inbox.includes(id))) {
       Object.assign(v, { key: here ? v.key : INBOX, cursor: id, picked: [], open: id, guest: null, zone: 'list' });
-      // (Gmail marks what it shows as read, by itself. The row that says whose mail it is may be from before that.)
-      this.mail.byGmail(id, { type: 'read', on: true });
+      // (The row that says whose mail it is may be from before it came up.)
+      this.isUp(id);
     }
     if (this.from === null || !inbox.length || (v.key === HOME && this.waiting)) return;
     if (v.open === null && this.rows().includes(this.from)) v.cursor = this.from;
@@ -351,6 +377,7 @@ export class Core {
 
   /** The user goes to another screen: z does not lead back from there any more. */
   private come(key: ViewKey, zone: Zone = this.view.zone): void {
+    this.ahead = [];
     this.trail.forget();
     this.ticks.forget();
     this.home.anew();
@@ -392,16 +419,19 @@ export class Core {
    * screen (up when negative), the first or the last one at the ends. With
    * the whole inbox on screen no entry is marked, and the first step lands
    * on the first one. From any other screen the panel does not list, the
-   * count starts at its first entry.
+   * count starts at its first entry. At the start of a tab the panel has no
+   * bundles for a moment: the step is made as soon as it has.
    */
   step(by: number): void {
-    this.change(() => {
-      const list = this.bundles();
-      const key = bundleOf(this.view.key);
-      const i = list.findIndex((b) => b.key === key);
-      const to = list[Math.max(0, Math.min(list.length - 1, (key === INBOX ? i : Math.max(i, 0)) + by))]!;
-      if (to.key !== key) this.come(to.key);
-    });
+    this.change(() => (this.lists ? this.stepNow(by) : void this.ahead.push(by)));
+  }
+
+  private stepNow(by: number): void {
+    const list = this.bundles();
+    const key = bundleOf(this.view.key);
+    const i = list.findIndex((b) => b.key === key);
+    const to = list[Math.max(0, Math.min(list.length - 1, (key === INBOX ? i : Math.max(i, 0)) + by))]!;
+    if (to.key !== key) this.come(to.key);
   }
 
   /**
@@ -826,6 +856,17 @@ export class Core {
   }
 
   // ---- Gmail, through the runner ----
+
+  /**
+   * Gmail has this email up in its reader. It marks what it shows as read, by
+   * itself: at once where it is sent to the email by its address (18 of 18,
+   * live 2026-12-25), else when the user's own setting in Gmail says so,
+   * which may be never. Where the user wants it to be read at once it is so
+   * from now on, else as soon as Gmail's list says it.
+   */
+  isUp(id: ThreadId): void {
+    this.mail.byGmail(id, { type: 'read', on: true }, !this.readsAtOnce());
+  }
 
   /**
    * The user has this email up in Gmail's reader by one of Gmail's own ways

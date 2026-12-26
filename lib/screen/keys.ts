@@ -38,6 +38,7 @@ import { GoTo } from './goTo';
 import { keyOf } from './key';
 import { entryOf, escapes, goesFrom, goesOn, stops, ticksRows, type Hands, type KeyEntry, type KeyMode } from './keyTable';
 import { Select } from './select';
+import type { ShownKey } from './shownKeys';
 
 export type { Hands, KeyMode } from './keyTable';
 
@@ -56,10 +57,11 @@ function buttonOf(m: KeyMode, e: KeyboardEvent): HTMLElement | null {
 /**
  * Takes the keys from now on. `mode`: how things stand at the moment of a
  * key. `hands`: what the keys do their work with. `off`: the options that
- * turn keys off, as the user has them at that moment. Returns the call that
- * gives the keys back.
+ * turn keys off, as the user has them at that moment. `keep`: the
+ * key is kept for an email that is seen and not known yet (shownKeys.ts).
+ * Returns the call that gives the keys back.
  */
-export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, off: () => readonly string[] = () => []): () => void {
+export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, off: () => readonly string[] = () => [], keep: (k: ShownKey) => boolean = () => false): () => void {
   const win = doc.defaultView;
   if (!win) return () => {};
   /**
@@ -86,6 +88,7 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
    * is one more of it.
    */
   const act = (m: KeyMode, key: string, shift: boolean, again: boolean): boolean => {
+    if (!again && keep({ key, shift })) return true;
     const entry = entryOf(m, key, shift, off());
     if (entry) {
       if (!again || entry.repeat) did.set(entry, entry.does(hands, again) !== false);

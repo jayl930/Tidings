@@ -23,7 +23,6 @@
  */
 import type { Commands } from './commands';
 import type { Mail } from './mail';
-import { isNoop } from './ops';
 import type { Command, Op, ThreadId } from './types';
 
 /** A change of the user's own, as Gmail's side tells it (port.ts says what each means). */
@@ -50,10 +49,7 @@ export function adopt(cs: Queue, mail: Mail, t: Theirs): Command {
   cs.overtaken(t.op, t.ids);
   const of = t.takes === undefined ? undefined : cs.get(t.takes);
   if (of) return undone(cs, of, t);
-  const ids = t.ids.filter((id) => {
-    const f = mail.shown(id);
-    return !!f && !isNoop(t.op, f);
-  });
+  const ids = t.ids.filter((id) => mail.changes(id, t.op));
   // (Mail that is not known here, or is so already: no change of ours would put back what Gmail did to it.)
   const only = t.only || !ids.length;
   const was = cs.get(t.cmd);

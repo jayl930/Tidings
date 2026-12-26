@@ -79,7 +79,7 @@ describe('a kept value', () => {
 
   it('is the layout it holds, with a width the panel can have', () => {
     expect(asPrefs(undefined)).toEqual(DEFAULT_PREFS);
-    expect(asPrefs({ width: 300.4, collapsed: true, autoCollapse: false, autoAdvance: false, hideEmptyPane: false, keysOff: ['pin'], logOn: false, logMax: 500 })).toEqual({ width: 300, collapsed: true, autoCollapse: false, autoAdvance: false, hideEmptyPane: false, keysOff: ['pin'], logOn: false, logMax: 500 });
+    expect(asPrefs({ width: 300.4, collapsed: true, autoCollapse: false, autoAdvance: false, markReadOnOpen: false, hideEmptyPane: false, keysOff: ['pin'], logOn: false, logMax: 500 })).toEqual({ width: 300, collapsed: true, autoCollapse: false, autoAdvance: false, markReadOnOpen: false, hideEmptyPane: false, keysOff: ['pin'], logOn: false, logMax: 500 });
     expect(asPrefs({ width: 5 }).width).toBe(MIN_WIDTH);
     expect(asPrefs({ width: 5000 }).width).toBe(MAX_WIDTH);
     expect(asPrefs({ width: 'wide', collapsed: 1, autoAdvance: 'no', keysOff: 'pin' })).toEqual(DEFAULT_PREFS);
