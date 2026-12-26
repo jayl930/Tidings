@@ -118,6 +118,13 @@ export function onScreen(w: PageWorld, dice: () => number, pass: (ms: number) =>
     if (dice() < 0.3) {
       core.zone('panel');
       key('?');
+      // (While Gmail is on its way ? is Gmail's: its own help comes. It covers the page, so nothing is clicked before the user has closed it.)
+      if (w.gmail.windows.up) {
+        pass(some([300, 2000]));
+        key('Escape');
+        if (w.gmail.windows.up) throw new Error("Escape does not close Gmail's help");
+        return did.join(' ');
+      }
     } else {
       did.push('the menu');
       click(dots);
