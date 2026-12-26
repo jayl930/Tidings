@@ -288,6 +288,27 @@ describe('what no key of ours does', () => {
     expect([ours(), gmails(), failed(), w.core.undo()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', '', null]);
   });
 
+  it('the x of a label that did nothing, and then a label of ours: z is about ours', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.gmail.labels = ['B'];
+      read(4);
+      const { quirks } = w.gmail;
+      w.gmail.quirks = { ...quirks, dropped: 1 };
+      byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+      w.sched.advance(50);
+      w.gmail.quirks = quirks;
+      w.core.act({ type: 'label', label: 'B', on: true });
+      w.sched.advance(8000);
+      expect(w.gmail.box.get(t(4))!.labels, `seed ${seed}`).toEqual(['A', 'B']);
+      w.calls.length = 0;
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed(), asked(), w.core.undo()], `seed ${seed}`).toEqual([['A'], ['A'], '', ['undo ours'], null]);
+      w.dispose();
+    }
+  });
+
   it('a menu that is closed with nothing picked changes nothing, also when the email is left soon after', () => {
     world();
     read(4);

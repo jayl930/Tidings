@@ -67,6 +67,19 @@ describe("the tab's title while Gmail shows something else than its inbox", () =
     expect(s.freshened()).toBe(0);
   });
 
+  it('nor back at its inbox, when that has the number it had', () => {
+    const s = start([m(3), m(2, { unread: true }), m(1)]);
+    // (Asked of the engine itself: Gmail's Back button is a press too.)
+    const { engine } = s.w.app;
+    const freshen = engine.freshen.bind(engine);
+    let news = 0;
+    engine.freshen = () => (news++, freshen());
+    s.key('Enter');
+    s.key('Escape');
+    s.w.sched.advance(FRESHEN_GAP_MS);
+    expect([s.titles, news]).toEqual([['Subject thread-f:3', 'Inbox (1)'], 0]);
+  });
+
   it('and is again once its inbox is back with another number', () => {
     const s = start([m(3, { unread: true }), m(2), m(1)]);
     s.key('j');

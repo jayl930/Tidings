@@ -96,7 +96,7 @@ export class InboxNote {
 
   private write(): void {
     // (Until the inbox was read there is nothing to say of it, and what was noted before stands.)
-    if (this.account === null || this.core.resorting || !this.core.readThrough) return;
+    if (this.account === null || !this.core.readThrough) return;
     const rows = this.core.rows(INBOX).map((id) => {
       const { unread, important, senders, labels, labelColors, subject } = this.core.facts(id)!;
       return { id: '#' + id, unread, important: important === true, senders, labels, labelColors, subject };

@@ -123,6 +123,14 @@ describe('where a tab starts', () => {
     }
   });
 
+  it('with an empty inbox its rows are drawn: our list has the frame of the one that says that there is nothing', () => {
+    const w = appWorld([OLD], { home: true, quirks: { bySelf: 0 } });
+    w.sched.advance(10_000);
+    const drawn = [...w.gmail.doc.querySelectorAll('#tidings-list [data-tidings-row]')].map((r) => r.getAttribute('data-tidings-row'));
+    expect([stageOf(w.gmail.doc), num(w), drawn]).toEqual(['list', '1', [t(1)]]);
+    w.dispose();
+  });
+
   it('a bundle picked meanwhile shows at once', () => {
     const { w } = tab(3000);
     until(w, () => w.app.core.rows(INBOX).length > 0);

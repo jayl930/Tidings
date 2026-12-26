@@ -70,7 +70,6 @@ import { refused, type Act, type Tools } from './act/way';
 import { Answers } from './answers';
 import { Arrival } from './arrival';
 import { Away } from './away';
-import type { Frame } from './copy';
 import { cleanHash, emailIn, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
 import { Draft } from './draft';
 import { DraftCaret } from './draftCaret';
@@ -428,12 +427,7 @@ export class GmailPort implements Port {
    * is something to show in it. The search for Home may have found that.)
    */
   homeView(): HTMLElement | null {
-    return ((this.inbox.ready || this.searches.frame) && this.inbox.home?.view) || null;
-  }
-
-  /** A frame for that list where the inbox has not had a row to make it after since the tab was opened. None before a search found something. */
-  spareFrame(): Frame | null {
-    return this.searches.frame;
+    return ((this.inbox.ready || this.searches.came) && this.inbox.home?.view) || null;
   }
 
   /** What Gmail says over a search that found nothing. Null: none has in this tab. */

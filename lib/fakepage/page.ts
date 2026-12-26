@@ -728,6 +728,9 @@ export class FakePage implements Truth {
     };
   }
 
+  /** Whoever follows the address hears of a new one in the very call that writes it, as in Chrome (popstate), and a moment later once more. */
+  tellsAtOnce = false;
+
   /** What Gmail's column has on show: the first page of the inbox, a further one, an email, something else of Gmail's, or nothing yet. */
   get onShow(): 'home' | 'aside' | 'reader' | 'other' | null {
     return this.shown;
@@ -1044,6 +1047,7 @@ export class FakePage implements Truth {
   private go(hash: string, push: boolean, ours: boolean): void {
     if (hash === this.address) return;
     this.tab.go(hash, push, ours);
+    if (this.tellsAtOnce) for (const fn of [...this.hashers]) fn();
   }
 
   /** The tab is at another address or another step: whoever follows the address hears of it, and Gmail goes there. */

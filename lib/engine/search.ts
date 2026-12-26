@@ -32,7 +32,6 @@ import type { FoundPage } from '../core/port';
 import { SEARCH, type ListKey, type ThreadId } from '../core/types';
 import type { Ticks } from './act/ticks';
 import type { Away, Trip } from './away';
-import { copyFrame, type Frame } from './copy';
 import { isList, pageOf, pagerOf, readFound, totalSaid, type Row, type Where } from './dom';
 import { facts, ids, type Found } from './inbox';
 import { BACK_MS, type Turn, type Upkeep } from './loop';
@@ -59,8 +58,6 @@ export interface Search {
 export const searchHash = (words: string): string => 'search/' + encodeURIComponent(words).replace(/%20/g, '+');
 
 export class Searches {
-  /** The frame of a list of our own, made after the first list a search found something for: an inbox with nothing in it has none to go by. */
-  frame: Frame | null = null;
   /** What Gmail said over the last one that found nothing, in the user's language. */
   says: string | null = null;
   /** What the last search for its first page alone found (Home's), and what the pages of the other one did so far, and of which list. */
@@ -110,7 +107,6 @@ export class Searches {
       for (const id of ids(rows)) this.paged.ids.add(id);
     }
     this.inbox.found(rows, new Set([...this.once, ...(this.paged?.ids ?? [])]));
-    this.frame ??= copyFrame(view);
     if (job.page !== undefined && (nothing || (job.page > 1 && count!.from === 1))) return this.answer(job, [], true, { n: job.page, to: 0, total: job.page > 1 ? null : 0, says: '' });
     const page = job.page === undefined ? undefined : { n: job.page, to: count!.to, total: count!.total, says: totalSaid(view) };
     this.answer(job, rows, nothing || (count!.from === 1 && count!.to === count!.total && rows.length === count!.total), page);
