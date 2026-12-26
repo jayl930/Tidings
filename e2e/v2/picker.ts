@@ -24,7 +24,7 @@ function make(o: PickerSetup) {
   core.observed(INBOX, core.mail.tick(), o.mails, true);
   const source: LabelSource = { labels: () => o.labels, checks: () => null, readLabels: () => source.onLabels?.(), quiet: () => {}, onLabels: null };
   const page = { core, dark: false, picker: null as Picker | null };
-  const picker = (page.picker = new Picker(document, core, source, { area: () => o.area, dark: () => page.dark, beside: () => false }));
+  const picker = (page.picker = new Picker(document, core, source, { area: () => o.area, dark: () => page.dark, beside: () => false, reveal: () => {} }));
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyL' && !e.repeat && picker.open()) e.preventDefault();
   });

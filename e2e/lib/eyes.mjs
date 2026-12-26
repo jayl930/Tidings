@@ -92,6 +92,8 @@ export function eyes() {
   let last = -1e9;
   /** The last thing the user did of any kind. */
   let touched = -1e9;
+  /** The user has scrolled our list by themselves: Space pages down in it, as in any page. The cursor may be out of sight until it has been back, or until a key that goes from row to row. */
+  let wandered = false;
   /** The keys whose first change is still to come. */
   let open = [];
   const key = (e) => {
@@ -100,6 +102,8 @@ export function eyes() {
     if (window.__eyes.live) due.shift();
     const k = { n: log.keys.length, key: e.key, again: e.repeat, at: e.timeStamp, heard: performance.now(), was: now(), took: null };
     last = touched = k.heard;
+    if (e.key === ' ' && !k.was.email && !k.was.picker) wandered = true;
+    if (/^(j|k|ArrowDown|ArrowUp)$/.test(e.key) && !k.was.panel) wandered = false;
     log.keys.push(k);
     open.push({ at: k.at, k, sign: sign() });
   };
@@ -191,7 +195,9 @@ export function eyes() {
       if (cur && t0 - last > SETTLED && t0 - touched > SETTLED) {
         const c = cur.getBoundingClientRect();
         // (A row cut by a hair is in sight: rows stand at parts of a pixel, and the wheel stops anywhere.)
-        if (c.bottom > box.top + scroller.clientHeight + 4 || c.top < box.top - 4) wrong('the cursor out of sight', `${idOf(cur)} at ${Math.round(c.top - box.top)} of ${scroller.clientHeight}, scrolled to ${Math.round(scroller.scrollTop)}, ${parts(host)}`, t0);
+        const out = c.bottom > box.top + scroller.clientHeight + 4 || c.top < box.top - 4;
+        if (!out) wandered = false;
+        else if (!wandered) wrong('the cursor out of sight', `${idOf(cur)} at ${Math.round(c.top - box.top)} of ${scroller.clientHeight}, scrolled to ${Math.round(scroller.scrollTop)}, ${parts(host)}`, t0);
       }
       if (was?.ours && was.title === title() && was.first === idOf(rows[0]) && was.stage === stage && Math.abs(scroller.scrollTop - was.scroll) > 1 && t0 - touched > QUIET) wrong('our list scrolls by itself', `from ${Math.round(was.scroll)} to ${Math.round(scroller.scrollTop)}`, t0);
       // A row that stands still for the user jumps: the first one in sight is somewhere else than a frame ago, nothing moves and nobody did anything.
@@ -207,16 +213,15 @@ export function eyes() {
     // An email is asked for or is on show: how long the place for it has nothing in it.
     const up = reader();
     const email = document.querySelector('div.nH.bkK div.Tm > div.aeF');
-    const shows = up && seen(up) && (!email || +getComputedStyle(email).opacity > 0.02);
+    // (Or a still picture of it, while Gmail is at another one: lib/engine/emailStill.ts.)
+    const shows = seen(document.getElementById('tidings-email-still')) || (up && seen(up) && (!email || +getComputedStyle(email).opacity > 0.02));
     if (/^read/.test(stage) && !shows) {
       noEmail ??= { from: t0, there: null, after: log.keys.at(-1)?.n ?? null };
-      // (How long Gmail takes for an email is its own affair: what counts is from when it has the one the cursor is on.
-      // Gone on from and back to within a moment it is there before Gmail has been to the other one, and is hidden for
-      // as long as that takes, 0.4 to 0.7 s: seen by this run, and not counted as a fault.)
+      // (How long Gmail takes for an email is its own affair: what counts is from when it has the one the cursor is on.)
       const wanted = idOf(rows.find((r) => r.classList.contains('btb')));
       if (up && up.getAttribute('data-thread-perm-id') === wanted) noEmail.there ??= t0;
       else noEmail.there = null;
-      if (noEmail.there !== null && t0 - noEmail.there > 1500) wrong('an email that Gmail has and nobody sees', `${stage}, ${wanted}`, t0);
+      if (noEmail.there !== null && t0 - noEmail.there > 350) wrong('an email that Gmail has and nobody sees', `${stage}, ${wanted}`, t0);
       if (t0 - noEmail.from > 3000) wrong('an empty place for the email', stage, t0);
     } else if (noEmail) {
       log.panes.push({ ms: Math.round(t0 - noEmail.from), after: noEmail.after });

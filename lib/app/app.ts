@@ -422,7 +422,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     return s === 'read' ? 'reading' : 'reading-split';
   };
   // (Before the keys of the list: while it is open it is the first to hear each of them.)
-  const picker = new Picker(doc, core, engine.labels, { area: () => middleOf(doc), dark: () => stage.dark, beside: () => stage.sideBySide });
+  const picker = new Picker(doc, core, engine.labels, { area: () => middleOf(doc), dark: () => stage.dark, beside: () => stage.sideBySide, reveal: () => list.reveal() });
   // (Archived with Gmail's own button, the email goes as it does with our key.)
   core.goes = () => (stage.sideBySide ? 'next' : 'list');
   /** What the keys do their work with. */
