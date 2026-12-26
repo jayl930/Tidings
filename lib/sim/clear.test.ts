@@ -5,7 +5,9 @@
  * Conversations further down go one after the other by their ids, which
  * takes Gmail minutes: the screen is done with all of them at once all the
  * same, z stops what Gmail was not told yet, and an email the user asks
- * for meanwhile does not wait for the lot.
+ * for meanwhile does not wait for the lot. (Most of them go by way of a
+ * search now, core/gather.test.ts. This is what is left where that comes to
+ * nothing, so it is turned off here.)
  */
 import { describe, expect, it } from 'vitest';
 import { labelView, type Facts } from '../core/types';
@@ -22,7 +24,7 @@ const DEEP = box(170, (i) => i >= 50);
 const idsOf = (mails: readonly Facts[], label: string): string[] => mails.filter((f) => f.labels[0] === label).map((f) => f.id);
 
 const start = (mails: readonly Facts[], seed = 1, habits: Partial<Habits> = NO_HABITS): World => {
-  const w = started(mails, { page: 50, seed, habits });
+  const w = started(mails, { page: 50, seed, habits, gathers: false });
   w.core.show(WORK, 'panel');
   expect([w.core.rows().length, w.core.rows()]).toEqual([120, idsOf(mails, 'Work')]);
   return w;

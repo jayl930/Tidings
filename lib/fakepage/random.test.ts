@@ -22,6 +22,8 @@
  * inbox into tabs by category, with ",sections" into sections (parts.ts):
  * only asked for by name. So is ",clicks": the user right-clicks rows of our
  * list as well, and picks something in Gmail's menu for them (randomClicks.ts).
+ * With TIDINGS_GATHERS=0 no run clears a bundle by way of a search, with 1 all
+ * do (else three of four).
  */
 import { describe, expect, it } from 'vitest';
 import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
@@ -137,8 +139,8 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false): 
   make(mails, o) {
     const w = pageWorld(mails, {
       ...(reload ? { owes: true } : {}),
-      // (Clearing by way of a search, lib/core/gather.ts, is not in use yet: it is when it is asked for.)
-      ...(process.env.TIDINGS_GATHERS ? { gathers: true } : {}),
+      // (Many conversations go by way of a search, lib/core/gather.ts. In one run of four they go the old way: that is what is left where nothing comes of the search.)
+      gathers: process.env.TIDINGS_GATHERS ? process.env.TIDINGS_GATHERS !== '0' : o.seed % 4 !== 1,
       seed: o.seed,
       page: o.page,
       quirks,

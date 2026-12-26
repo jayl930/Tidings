@@ -82,8 +82,9 @@ export interface Port {
    * longer on its page.
    * `among`: a search (searchOf) that has them together, where they are
    * neither at hand nor all of them rows Gmail kept (gather.ts). They are
-   * changed in one go in its list, behind ours: as many of them as its
-   * first page has. 'told' says which those were, where it was not all. It
+   * changed in one go in its list, behind ours: as many of them as are on
+   * the first of its pages that has any. (Back into the inbox the same
+   * way.) 'told' says which those were, where it was not all. It
    * is 'refused' (`among`) where nothing came of that way.
    */
   act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number, among?: ListKey): void;
