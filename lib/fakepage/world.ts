@@ -222,7 +222,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   core.lastMessage = (id) => engine.lastMessage(id);
   engine.noted = (id) => core.noted(id);
   if (o.gathers !== undefined) runner.gathers = o.gathers;
-  engine.gmails.finds = whereabouts(core.mail);
+  engine.gmails.finds = whereabouts(core.mail, core.commands);
   const store = gmail.doc.defaultView!.localStorage;
   const was = o.over?.gmail.doc.defaultView!.localStorage;
   for (let i = 0; i < (was?.length ?? 0); i++) store.setItem(was!.key(i)!, was!.getItem(was!.key(i)!)!);
