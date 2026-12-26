@@ -332,6 +332,21 @@ describe('the user goes on while Gmail is on its way there', () => {
     }
   });
 
+  it('Escape: no words either where the browser tells of the new address in the very call that writes it', () => {
+    for (const ms of [50, 400, 700]) {
+      const w = up(box([]));
+      w.gmail.tellsAtOnce = true;
+      keys(w, 'jjjj');
+      key(w, 'b');
+      w.sched.advance(ms);
+      expect([at(w), menu(w)], `${ms}ms`).toEqual(['inbox/p2', null]);
+      key(w, 'Escape');
+      w.sched.advance(6000);
+      expect([menu(w), w.said, gone(w), rest(w)], `${ms}ms`).toEqual([null, [], '', REST]);
+      w.dispose();
+    }
+  });
+
   it('v, Escape, then v on a row of the first page: that menu alone, for that row', () => {
     for (const ms of [0, 400, 1200]) {
       const w = up(box([]));

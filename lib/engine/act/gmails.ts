@@ -343,13 +343,15 @@ export class Gmails implements GmailsOwn {
 
   /** What is under way is let go of. */
   private drop(): void {
-    if (this.doing) this.hands.about(null);
-    this.far.back();
-    this.doing?.free();
+    const d = this.doing;
     this.doing = null;
+    if (d) this.hands.about(null);
+    d?.free();
     this.peek?.();
     this.peek = null;
     this.shown();
+    // (Last: the browser tells of the new address in this very call, and whoever looks at Gmail then is to find nothing under way.)
+    this.far.back();
   }
 
   /** Its menu is seen from here on. Until it stands where it is to be it is there without being drawn: hidden any other way it could not take the focus. */
