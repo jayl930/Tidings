@@ -220,6 +220,37 @@ describe('l, letters, Enter, Esc', () => {
     u.clean();
   });
 
+  it('with the keys in the panel the row it is about is marked for as long as the picker is open, and the keys are the panel\'s again after it', () => {
+    const u = user(MAIL());
+    const marks = () => [
+      u.doc.querySelector('#tidings-list tr.btb')?.getAttribute('data-tidings-row') ?? null,
+      !!u.doc.getElementById('tidings-panel')!.shadowRoot!.querySelector('.panel.focused'),
+      !!u.picker(),
+    ];
+    u.keys(20, 'j', 'j', 'ArrowLeft');
+    expect(marks()).toEqual([null, true, false]);
+    u.keys(20, 'l');
+    expect(marks()).toEqual([t(3), false, true]);
+    u.keys(20, 'b', 'e', 'Enter');
+    expect(marks()).toEqual([t(3), false, true]);
+    u.keys(20, 'Escape');
+    expect(marks()).toEqual([null, true, false]);
+    // (From the whole inbox down to Home, and on.)
+    u.keys(20, 'j', 'j');
+    expect(u.w.app.core.view.key).toBe('label:Alpha');
+    u.rest();
+    expect(u.box()).toBe('5 Alpha, 4 Beta, 3 Beta, 2, 1 Alpha');
+    u.clean();
+  });
+
+  it('with the keys in the panel and no row in our list nothing happens, and Gmail does not hear of it', () => {
+    const u = user(MAIL().filter((f) => f.id !== t(4)), { settings: { pinned: ['Beta'] } });
+    u.keys(20, 'ArrowLeft');
+    for (let i = 0; i < 6 && u.w.app.core.view.key !== 'label:Beta'; i++) u.keys(20, 'j');
+    expect([u.w.app.core.view.key, u.w.app.core.rows(), u.keys(20, 'l'), u.picker(), u.w.app.core.view.zone]).toEqual(['label:Beta', [], [false], null, 'panel']);
+    u.clean();
+  });
+
   it("one of Gmail's categories: the mail moves there, and no bundle is made of it", () => {
     const u = user(MAIL());
     u.w.gmail.category.set(t(3), 'Forums');

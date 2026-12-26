@@ -199,7 +199,8 @@ async function run({ seed, keys, split, paged, menus, also }) {
       const about = was.picked.length ? was.picked : [was.email, was.cursor];
       if (/^[ed#y[\]]$/.test(key)) ask(was.panel ? [...was.rows, ...all(was.lit)] : about, 'inbox');
       if (key === 's') ask(about, 'star');
-      if (key === 'l') ask(about, 'label');
+      // (Pressed in the panel, l is about the row that is marked while its picker is open.)
+      if (key === 'l' || was.picker) ask(about, 'label');
       if (/^(Enter|o|ArrowRight|[jkeu[\]]|ArrowDown|ArrowUp)$/.test(key)) ask([was.email, was.cursor], 'open');
     }
   };

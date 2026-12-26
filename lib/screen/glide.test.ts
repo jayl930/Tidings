@@ -281,6 +281,15 @@ describe('an email folds the panel', () => {
     expect(s.scroller().scrollTop).toBe(160);
   });
 
+  it('l with the keys in the panel brings the row it is about into sight, wherever our list was scrolled to', () => {
+    const s = start({}, false, 14);
+    s.laidOut();
+    for (const k of ['j', 'j', 'ArrowLeft']) s.key(k);
+    s.scroller().scrollTop = 160;
+    s.key('l');
+    expect([!!s.doc.getElementById('tidings-picker'), s.scroller().scrollTop]).toEqual([true, 80]);
+  });
+
   it('the label picker stands over the page where it will be, not where it shows on its way', () => {
     const s = start();
     s.go('Enter');
