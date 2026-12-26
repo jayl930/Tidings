@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { mail, started, type World, type WorldOptions } from '../sim/world';
 import { queryFor } from './allMail';
-import { allView, INBOX, labelView, SEARCH, type Facts } from './types';
+import { allView, HOME, INBOX, labelView, SEARCH, type Facts } from './types';
 
 const WORK = labelView('Work');
 const ALL = allView('Work');
@@ -251,6 +251,24 @@ describe('the pages of "View all"', () => {
     expect(w.core.rows()).toEqual(ids(1, 50));
     for (const i of [49, 99]) w.core.down(i), w.sched.drain();
     expect(w.core.rows()).toEqual(ids(1, 120));
+  });
+
+  it('and above old mail from Home that is given the label then: it is not between two pages, where it was when only the first was read', () => {
+    // (No page has shown m110: where it stands goes by the order of the mail alone.)
+    const w = up(many(120).map((f) => (f.id === 'm110' ? { ...f, starred: true, labels: ['News'] } : f)));
+    w.runner.search();
+    w.sched.drain();
+    w.core.viewAll();
+    w.sched.drain();
+    w.core.down(49);
+    w.sched.drain();
+    expect(w.core.rows()).toEqual(ids(1, 100));
+    w.core.show(HOME, 'list');
+    w.core.point('m110');
+    w.core.act({ type: 'label', label: 'Work', on: true });
+    w.sched.drain();
+    w.core.show(ALL, 'list');
+    expect(w.core.rows()).toEqual([...ids(1, 100), 'm110']);
   });
 
   it('show what was deleted somewhere else as gone also where it stood between two of them, or below the last', () => {

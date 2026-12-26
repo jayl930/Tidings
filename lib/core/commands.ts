@@ -61,6 +61,9 @@ export class Commands {
    */
   private spoiled: [Command, ThreadId][] = [];
 
+  /** Mail that a look has shown not to be as a command has it, while that is still to be looked at for others (`others`). */
+  private amiss: [Command, ThreadId][] = [];
+
   constructor(private mail: Mail) {}
 
   get(id: number): Command | undefined {
@@ -146,6 +149,12 @@ export class Commands {
   /** z does not come to this one any more. */
   forget(c: Command): void {
     this.undoable = this.undoable.filter((id) => id !== c.id);
+  }
+
+  /** z comes to this one once there is nothing else left for it: it is from before all the user did here. */
+  undermost(c: Command): void {
+    this.forget(c);
+    this.undoable.unshift(c.id);
   }
 
   /** It is not to be made after all, by no word of the user's: nothing is left of it, where Gmail never heard of it. */
@@ -617,14 +626,15 @@ export class Commands {
    * What a read of Gmail proves. A command Gmail has not answered is done
    * when each of its conversations was seen as it left them, and is tried
    * again as soon as one was seen otherwise. (Not one that Gmail had shown
-   * to be changed before: it changed since.)
+   * to be changed before: it changed since.) But it is not given up for all
+   * of them by what was seen of one: see `others`.
    */
   evidence(found: readonly Evidence[]): void {
     const wrong = new Set<number>();
     for (const e of found) {
       const c = this.all.get(e.cmd);
       if (!c || over(c) || c.proven.includes(e.id)) continue;
-      if (!e.ok) wrong.add(c.id);
+      if (!e.ok) wrong.add(c.id), this.amiss.push([c, e.id]);
       else if (!this.spoils(c, e.id)) {
         this.made(c, [e.id]);
         c.proven.push(e.id);
@@ -632,9 +642,26 @@ export class Commands {
     }
     for (const c of this.open()) {
       if (c.state !== 'sent' && c.state !== 'checking') continue;
-      if (wrong.has(c.id)) this.retry(c);
+      if ((wrong.has(c.id) || this.isAmiss(c)) && !this.others(c)) this.retry(c);
       else if (c.told && !due(c).length) this.through(c);
     }
+    this.amiss = this.amiss.filter(([c]) => c.state === 'checking');
+  }
+
+  private isAmiss(c: Command, id?: ThreadId): boolean {
+    return this.amiss.some(([x, y]) => x === c && (id === undefined || y === id));
+  }
+
+  /**
+   * Gmail was told of it as often as it is, one look has shown some of its
+   * mail otherwise, and more of it is still to be looked at (`unproven`): it
+   * is given up after that, and only for what Gmail has not made. Given up at
+   * once the user read that none of seven were deleted, where three were (the
+   * chips of the first one looked at said how it was before).
+   */
+  private others(c: Command): boolean {
+    const last = c.state === 'checking' && c.told && c.tries >= MAX_TRIES && c.undoneBy === undefined && !c.perhaps && c.hand === undefined;
+    return last && tells(c) && due(c).some((id) => !this.isAmiss(c, id));
   }
 
   /**

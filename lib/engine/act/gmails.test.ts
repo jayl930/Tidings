@@ -5,6 +5,7 @@ import { menuItem } from '../../fakepage/hands';
 import type { TestPage } from '../../fakepage/testPage';
 import { pageStarted, type PageWorld, type PageWorldOptions } from '../../fakepage/world';
 import { mail } from '../../sim/world';
+import { AWAY } from '../dom';
 import { PLACING } from '../menu';
 import { wordsFor, type GmailsAct } from './gmails';
 
@@ -60,7 +61,7 @@ const until = (so: () => boolean, ms = 8000): void => {
     w.sched.advance(1);
   }
 };
-const menuUp = (): HTMLElement | undefined => [...w.gmail.doc.querySelectorAll<HTMLElement>('body > div[role="menu"]')].find((m) => m.style.display !== 'none');
+const menuUp = (): HTMLElement | undefined => [...w.gmail.doc.querySelectorAll<HTMLElement>('body > div[role="menu"]')].find((m) => m.style.display !== 'none' && !m.hasAttribute(AWAY));
 /** At rest: nothing is ticked, and nothing was pressed that no user could have pressed. */
 const clean = (): unknown[] => [w.gmail.ticks(), w.gmail.outOfSight, w.engine.gmails.busy];
 

@@ -114,6 +114,16 @@ describe("a copy of one of Gmail's rows", () => {
     expect(says()).toEqual(['aXw T-KT', 'Not starred', 'Not starred', 'Not starred']);
   });
 
+  it('is not called starred while its star is off, nor the other way round, though Gmail says so for 2s more', () => {
+    for (const [cls, says, right, starred] of [['aXw T-KT', 'Starred', 'Not starred', false], ['aXw T-KT', 'Starred with "blue-star"', 'Not starred', false], ['T-KT T-KT-Jp', 'Not starred', 'Starred', true], ['T-KT xg', 'Starred with "blue-star"', 'Starred with "blue-star"', true]] as const) {
+      const doc = page(list(ROW.replace(/<span id=":2e".*?<\/span>/, `<span class="${cls}" aria-label='${says}' data-tooltip='${says}' role="button"></span>`)));
+      const copy = copyRow(doc.querySelector<HTMLElement>('tr.zA')!);
+      patchRow(copy, facts({ starred }), { cursor: false, picked: false });
+      const star = copy.querySelector('td.apU span')!;
+      expect([star.className, star.getAttribute('aria-label'), star.getAttribute('data-tooltip')]).toEqual([cls, right, right]);
+    }
+  });
+
   it("keeps the kind of star Gmail's row had, which may be another than the yellow one, and has it back when a star that was taken off is put on again", () => {
     const blue = `<span class="T-KT xg" aria-label='Starred with "blue-star"' role="button"></span>`;
     const doc = page(list(ROW.replace(/<span id=":2e".*?<\/span>/, blue)));

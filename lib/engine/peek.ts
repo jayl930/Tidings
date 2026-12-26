@@ -54,6 +54,9 @@ export interface Peeking {
   behind: Pick<Away, 'go' | 'back' | 'backAfter'>;
 }
 
+/** The number of the last message of the conversation in this view, in the form a row has it. Null: it does not say. (That its messages carry it is not looked up on real Gmail yet: nothing is done by it but to leave mail alone that got another message.) */
+export const lastIn = (view: HTMLElement | null): string | null => [...(view?.querySelectorAll('[data-legacy-message-id]') ?? [])].at(-1)?.getAttribute('data-legacy-message-id') || null;
+
 /** What Gmail makes of '#all/<id>' by itself. */
 const ALL = /^all(\/|$)/;
 

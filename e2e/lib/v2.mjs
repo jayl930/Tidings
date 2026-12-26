@@ -176,7 +176,8 @@ export const GREY = '--disable-lcd-text';
 
 /**
  * A browser with the extension in it. What Gmail's address answers with is the test's to say (`serve(html)`:
- * every page loaded from then on). Each tab keeps a record of every word the stage was at, from before
+ * every page loaded from then on: a mailbox nobody has touched, so nothing that was written down about the one
+ * before is left in the browser). Each tab keeps a record of every word the stage was at, from before
  * anything of the page ran (`stages(page)`).
  */
 export async function launch(ext) {
@@ -201,8 +202,25 @@ export async function launch(ext) {
     note();
   });
   const errs = [];
+  // What Gmail was not told of is written down in the browser, and the next tab does it (lib/app/owed.ts): to its own
+  // mailbox, not to that of the next scene. Forgotten before anything of the first page with that has run.
+  let mailboxes = 0;
+  const anew = (n) => {
+    if (!location.href.startsWith('https://mail.google.com/') || Number(localStorage.getItem('fake-mailbox')) >= n) return;
+    for (const key of Object.keys(localStorage)) if (key.startsWith('tidings-owed')) localStorage.removeItem(key);
+    localStorage.setItem('fake-mailbox', n);
+  };
   const watch = (page) => {
     page.on('pageerror', (e) => errs.push(String(e)));
+    // (Told to this page alone: told to all of them it fails while another one is closing, as the welcome page is at the start.)
+    let told = 0;
+    for (const way of ['goto', 'reload']) {
+      const go = page[way];
+      page[way] = async (...how) => {
+        if (told !== mailboxes) await page.addInitScript(anew, (told = mailboxes));
+        return go.apply(page, how);
+      };
+    }
     watched(page);
   };
   ctx.pages().forEach(watch);
@@ -210,7 +228,11 @@ export async function launch(ext) {
   return {
     ctx,
     errs,
-    serve: (html) => void (body = html),
+    /** `same`: it is the mailbox of the page before, as the next tab finds it. */
+    serve(html, { same = false } = {}) {
+      body = html;
+      if (!same) mailboxes++;
+    },
     /** The user sets something on the options page: it is kept in the browser's synced storage (`key` without its area). */
     async keep(key, value) {
       const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'));

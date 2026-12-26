@@ -24,6 +24,8 @@ export interface Hears {
   unseen(): HTMLElement | null;
   /** A menu of Gmail's has the focus now. */
   focused(): void;
+  /** The user does this, before anyone else hears of it. */
+  heard(e: Event): void;
 }
 
 const HELD = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'];
@@ -49,11 +51,12 @@ export class Later {
     };
     hear<KeyboardEvent>('keydown', (e) => {
       if (HELD.includes(e.key)) return;
+      this.to.heard(e);
       const menu = this.to.unseen();
       if (!e.repeat) this.to.next(e.key === 'Escape');
       if (menu?.contains(e.target as Node | null)) this.instead(e, menu);
     });
-    hear('mousedown', (e) => this.to.next(!inMenu(e.target)));
+    hear('mousedown', (e) => (this.to.heard(e), this.to.next(!inMenu(e.target))));
     hear('focusin', (e) => inMenu(e.target) && this.to.focused());
   }
 

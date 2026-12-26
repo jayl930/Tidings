@@ -177,7 +177,7 @@ export function eyes() {
     for (const x of [0.1, 0.3, 0.55, 0.8].map((p) => left + (innerWidth - 56 - left) * p)) for (const y of [150, 260, 380, 500, 640]) found.add(at(x, y));
     const over = found.has('picker') || found.has('menu');
     const theirs = stage === 'native' && (gmail?.onShow === 'other' || !rows.length);
-    if (found.has("Gmail's rows") && !theirs) wrong(found.has('ours') ? "Gmail's own list beside ours" : "Gmail's own list", [...found].join(), t0);
+    if (found.has("Gmail's rows") && !theirs) wrong(found.has('ours') ? "Gmail's own list beside ours" : "Gmail's own list", `${stage}${document.getElementById('tidings-email-still') ? ' with a picture' : ''}, ${location.hash}: ${[...found].join()}`, t0);
     if (!found.has('ours') && !found.has('email') && !found.has("Gmail's rows") && !over && !theirs) wrong('no list and no email', `${stage}: ${[...found].join()}`, t0);
 
     // Our list is whole.
@@ -234,8 +234,9 @@ export function eyes() {
     const width = panel ? Math.round(panel.getBoundingClientRect().width) : 0;
     // (Folded by its key it changes its width by its own style sheet, a little in every frame.)
     const folds = panel && document.getAnimations().some((a) => a.effect?.target === panel && a.playState === 'running');
-    // (By 1px: the last bit of such a motion.)
-    if (was && was.width && Math.abs(width - was.width) > 2 && !folds && !moves.some((a) => a.effect?.target?.matches?.('#tidings-list, div.nH.bkK, [data-tidings-glides]'))) wrong('the panel jumps in width', `${was.width} to ${width}, ${was.stage} to ${stage}`, t0);
+    // (By 1px: the last bit of such a motion. By more, where a busy machine painted nothing until it was over.)
+    const ended = was?.folds && t0 - was.t > 40;
+    if (was && was.width && Math.abs(width - was.width) > 2 && !folds && !ended && !moves.some((a) => a.effect?.target?.matches?.('#tidings-list, div.nH.bkK, [data-tidings-glides]'))) wrong('the panel jumps in width', `${was.width} to ${width}, ${was.stage} to ${stage}`, t0);
     if (!width && !theirs) wrong('no panel', stage, t0);
 
     // A menu of Gmail's stands at a place that is its own.
@@ -253,7 +254,7 @@ export function eyes() {
       for (const o of open) if (o.k.took === null && is !== o.sign) o.k.took = Math.round(t0 - o.at);
       open = open.filter((o) => o.k.took === null && t0 - o.at < 1000);
     }
-    was = { t: t0, stage, ours, title: title(), first: idOf(rows[0]), rows: rows.length, parts: parts(host), scroll: scroller?.scrollTop ?? 0, width, top: look.top };
+    was = { t: t0, stage, ours, title: title(), first: idOf(rows[0]), rows: rows.length, parts: parts(host), scroll: scroller?.scrollTop ?? 0, width, folds, top: look.top };
     for (const [what, f] of lasting) if (f.on !== log.frames) lasting.delete(what);
     log.cost += performance.now() - t0;
   };

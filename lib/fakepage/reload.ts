@@ -1,9 +1,9 @@
 /**
  * The tab is loaded anew in the middle of random use, once or several times
- * in a row, while mail comes in and is archived elsewhere. All a new tab has
+ * in a row, while mail comes in and is changed elsewhere. All a new tab has
  * of the one before is Gmail's mailbox and what the browser keeps for the
- * site (lib/app/owed.ts): the archives that were kept back while their email
- * was being read. Each of those has to arrive once, whatever tab does it, and
+ * site (lib/app/owed.ts): all the user did that Gmail was not told of. Each
+ * of those changes has to arrive once, whatever tab does it, and
  * nothing else may change. And the note of the inbox, for the panel: it has
  * its own rules (reloadNote.ts).
  *
@@ -12,25 +12,30 @@
  * step in a hundred. So the user mostly does just that right before the tab
  * goes: they read an email on Home, press e, and load the tab anew.
  *
- * What was asked of Gmail and still under way is not seen to here: that a
- * change which waits for its turn is lost with the tab is how it is made (the
- * head of owed.ts says what is written down).
+ * Mail that was deleted is the one thing that is lost with the tab, and that
+ * is how it is made (the head of owed.ts says why).
  */
 import { OWED_KEY } from '../app/owed';
-import { HOME, INBOX, labelView, type Facts, type ThreadId } from '../core/types';
+import { applyOp, aspect, isNoop } from '../core/ops';
+import { HOME, INBOX, labelView, type Facts, type Op, type ThreadId } from '../core/types';
 import type { Profile, Stack } from '../sim/randomRun';
 import { gmailLongId, type Quirks } from './page';
 import { clearsEarly, noteFor, noteRules, panelIsGmail, type Cleared } from './reloadNote';
 import { screenRules } from './screenRules';
 import { pageWorld, type PageWorld } from './world';
 
-/** How many tabs were loaded anew in all runs so far, how many archives a later tab made for an earlier one, and how many runs left one to it that was kept back. */
-export const reloaded = { tabs: 0, archives: 0, kept: 0 };
+/** How many tabs were loaded anew in all runs so far, how many archives a later tab made for an earlier one, and how many other changes, and how many runs left one to it that was kept back. */
+export const reloaded = { tabs: 0, archives: 0, others: 0, kept: 0 };
 
 const wrong = (what: string): never => {
   throw new Error(what);
 };
-const noted = (w: PageWorld): { id: ThreadId; last: string }[] => JSON.parse(w.gmail.doc.defaultView!.localStorage.getItem(`${OWED_KEY}:u0`) ?? '[]') as { id: ThreadId; last: string }[];
+/** What is written down: archives with nothing but their last message, all else with what it is. */
+const noted = (w: PageWorld): { id: ThreadId; last: string; op: Op; unread: boolean }[] =>
+  (JSON.parse(w.gmail.doc.defaultView!.localStorage.getItem(`${OWED_KEY}:u0`) ?? '[]') as { id: ThreadId; last?: string; msg?: string; op?: Op; unread?: boolean }[]).map(({ id, last, msg, op, unread }) => ({ id, last: last ?? msg!, op: op ?? { type: 'archive' }, unread: !!unread }));
+const thing = (id: ThreadId, op: Op): string => `${id} ${aspect(op)}`;
+/** Gmail has this mail as it was left, or somebody has decided otherwise since: deleted it, or taken it out of Trash. */
+const settled = (op: Op, f: Facts): boolean => isNoop(op, f) || (op.type === 'inbox' && !!f.trash !== (op.from === 'trash'));
 const face = (f: Facts) => ({ inbox: f.inbox, unread: f.unread, starred: f.starred, trash: !!f.trash, labels: [...f.labels].sort() });
 const email = (address: string) => /^\w+\/[^p]/.test(address);
 
@@ -86,11 +91,18 @@ export const reloads = (quirks: Quirks): NonNullable<Profile['leaves']> =>
     if (kept.length) reloaded.kept++;
     /** What the mailbox has to be in the end, but for what is still to be archived. */
     const want = new Map([...w.gmail.box].map(([id, f]) => [id, face(f)]));
-    /** What the tab wrote down, of the mail that is in the inbox and has had no message since: all it kept back, and what Gmail was told of and has not done. */
-    const due = new Set(noted(w).filter(({ id, last }) => w.gmail.box.get(id)?.inbox && last === w.gmail.lastOf(id)).map(({ id }) => id));
-    for (const id of kept) if (!noted(w).find((n) => n.id === id)?.last) wrong(`the archive of ${id} is kept back, and is not written down with its last message`);
+    /** What the tab wrote down, of the mail that is not that way in Gmail and has had no message since: all that Gmail was not told of, and what it was told of and has not done. */
+    const due = new Map(noted(w).filter(({ id, last, op }) => w.gmail.box.has(id) && !settled(op, w.gmail.box.get(id)!) && last === w.gmail.lastOf(id)).map(({ id, op }) => [thing(id, op), { id, op }]));
+    for (const id of kept) if (!noted(w).find((n) => n.id === id && n.op.type === 'archive')?.last) wrong(`the archive of ${id} is kept back, and is not written down with its last message`);
+    // The last word the user had on each thing of each conversation: it is in Gmail, or written down. (Not where they did it with Gmail itself, or it was deleted.)
+    const word = new Map<string, { id: ThreadId; op: Op } | null>();
+    for (const c of w.core.commands.open()) for (const id of c.ids) if (!c.proven.includes(id)) word.set(thing(id, c.op), c.hand !== undefined || w.core.commands.lone(c) || c.op.type === 'trash' ? null : { id, op: c.op });
+    for (const one of word.values()) if (one && w.gmail.box.has(one.id) && !isNoop(one.op, w.gmail.box.get(one.id)!) && !noted(w).some((n) => n.id === one.id && JSON.stringify(n.op) === JSON.stringify(one.op))) wrong(`${JSON.stringify(one)} is not done in Gmail, and not written down`);
+    const left = (): string => [...due.values()].map(({ id, op }) => `${op.type} ${id}`).join(', ');
     /** Emails a tab came up on: they are read by that. */
     const read = new Set<ThreadId>();
+    /** Mail with no row that a later tab has to look at by its id, which reads it: that it was unread it can only know from the note. (A message that came since, or somebody else's "unread": nobody told us.) */
+    const blind = new Set<ThreadId>();
     const tabs: PageWorld[] = [];
     /** What a tab did, seen to as it goes: archives that were due, each of them once. */
     let counted = 0;
@@ -104,40 +116,57 @@ export const reloads = (quirks: Quirks): NonNullable<Profile['leaves']> =>
           continue;
         }
         for (const id of d.ids) {
-          if (d.op.type !== 'archive' || !due.delete(id)) wrong(`the new tab did ${JSON.stringify(d.op)} to ${id}, which nobody had left to it, or a second time`);
-          want.get(id)!.inbox = false;
-          reloaded.archives++;
+          // (The tab came up on it: it is read by that, and one that was to be unread may be so again once it is left. The address may have been that of a look of our own.)
+          if (read.has(id) && d.op.type === 'read') continue;
+          const was = due.get(thing(id, d.op));
+          if (!was || !isNoop(was.op, applyOp(d.op, w.gmail.box.get(id)!)) || !due.delete(thing(id, d.op))) wrong(`the new tab did ${JSON.stringify(d.op)} to ${id}, which nobody had left to it, or a second time`);
+          done(id, d.op);
         }
       }
       counted = w.gmail.did.length;
       // (One Gmail would not take is said to be so, as ever.)
-      for (const n of w.screen!.notice.told) for (const id of n.command.ids) due.delete(id);
+      for (const n of w.screen!.notice.told) for (const id of n.command.ids) due.delete(thing(id, n.command.op));
+    };
+    /** It is as the user left it from here on. */
+    const done = (id: ThreadId, op: Op): void => {
+      want.set(id, face(applyOp(op, { ...w.gmail.box.get(id)!, ...want.get(id)! })));
+      if (op.type === 'archive') reloaded.archives++;
+      else reloaded.others++;
+    };
+    /** Mail that was opened by its id is read by that alone. */
+    const byLooks = (): void => {
+      for (const [key, { id, op }] of due) if (op.type === 'read' && isNoop(op, w.gmail.box.get(id)!)) due.delete(key), done(id, op);
     };
     try {
       let more = false;
       do {
-        // While there is no tab: another message in one of them, which has it in the inbox again and for good, or an archive elsewhere.
-        for (const { id } of noted(w)) {
+        // While there is no tab: another message in one of them, which has it in the inbox again and for good, or it is archived elsewhere, or back in the inbox.
+        for (const { id, op } of noted(w)) {
           const roll = dice();
-          if (roll > 0.3) continue;
-          say(`${roll < 0.2 ? 'another message in' : 'archived elsewhere:'} ${id}`);
+          if (roll > 0.3 || !w.gmail.box.has(id)) continue;
+          const by: Op = op.type === 'inbox' ? op : { type: 'archive' };
+          say(`${roll < 0.2 ? 'another message in' : `${by.type} elsewhere:`} ${id}`);
           if (roll < 0.2) w.gmail.bump(id);
-          else w.gmail.elsewhere(id, { type: 'archive' });
-          due.delete(id);
+          else w.gmail.elsewhere(id, by);
+          for (const [key, one] of due) if (one.id === id && (roll < 0.2 || aspect(one.op) === 'place')) due.delete(key);
           want.set(id, face(w.gmail.box.get(id)!));
         }
         const at = dice() < 0.5 ? w.gmail.address : 'inbox';
         const notes = noted(w);
-        say(`--- the tab is loaded anew at ${at}: ${[...due].join(' ') || 'nothing'} due, written down: ${JSON.stringify(notes)} ---`);
-        for (const id of due) if (!notes.some((n) => n.id === id)) wrong(`the archive of ${id} is not done, and not written down for the next tab`);
+        byLooks();
+        for (const n of notes) if (n.op.type !== 'archive' && !n.unread) blind.add(n.id);
+        say(`--- the tab is loaded anew at ${at}: ${left() || 'nothing'} due, written down: ${JSON.stringify(notes)} ---`);
+        for (const { id, op } of due.values()) if (!notes.some((n) => n.id === id && aspect(n.op) === aspect(op))) wrong(`${op.type} ${id} is not done, and not written down for the next tab`);
         if (email(at)) for (const id of want.keys()) if (at.endsWith(gmailLongId(id))) read.add(id);
+        // (The email that is up is read by that, whatever was to become of it.)
+        for (const id of read) due.delete(`${id} read`);
         w = anew(w, quirks, Math.floor(dice() * 1e6), at, noteFor(w, dice, say));
         tabs.push(w);
         counted = 0;
         reloaded.tabs++;
         // (The screen's own rules are for a tab that has read its mail: until then the panel says what the last tab knew of Home.)
         more = dice() < 0.5;
-        if (!more && !email(at) && dice() < 0.8) cleared = clearsEarly(w, dice, say, due, (f) => want.set(f.id, face(f)));
+        if (!more && !email(at) && dice() < 0.8) cleared = clearsEarly(w, dice, say, new Set([...due.values()].map(({ id }) => id)), (f) => want.set(f.id, face(f)));
         w.sched.advance(Math.floor(dice() * 8000));
         count();
       } while (more);
@@ -157,11 +186,12 @@ export const reloads = (quirks: Quirks): NonNullable<Profile['leaves']> =>
       for (const id of out) if (want.has(id)) want.get(id)!.inbox = false;
       for (const id of open) if (w.gmail.box.has(id)) want.get(id)!.inbox = w.gmail.box.get(id)!.inbox;
       say(`--- at rest: ${JSON.stringify(w.said.slice(-8))} ---`);
-      if (due.size) wrong(`the archive of ${[...due].join(' ')} is lost with the tab`);
+      byLooks();
+      if (due.size) wrong(`${left()} is lost with the tab`);
       if (noted(w).length) wrong(`written down for the next tab still: ${JSON.stringify(noted(w))}`);
       for (const [id, f] of w.gmail.box) {
         const [is, should] = [face(f), want.get(id)!];
-        if (read.has(id)) should.unread = is.unread;
+        if (read.has(id) || (blind.has(id) && !is.unread)) should.unread = is.unread;
         if (JSON.stringify(is) !== JSON.stringify(should)) wrong(`${id} in Gmail is ${JSON.stringify(is)}, and was left as ${JSON.stringify(should)}`);
       }
       const [ours, theirs] = [w.core.rows(INBOX), w.gmail.query(INBOX).map((f) => f.id)].map((ids) => ids.slice().sort().join(' '));

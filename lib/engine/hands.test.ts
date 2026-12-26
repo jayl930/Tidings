@@ -421,6 +421,34 @@ describe('at the email itself', () => {
     }
   });
 
+  it.each<[string, () => void]>([
+    ["Gmail's Back button", () => press('19')],
+    ['g i, as the screen says it and as Gmail does it', () => (w.engine.goHome(true), w.gmail.visit('inbox'))],
+  ])('marked as unread and opened at once, so that Gmail is told with the email up and leaves it for that, and %s right then: the reading is over', (_name, leave) => {
+    let there = 0;
+    for (const seed of SEEDS) {
+      world({ seed }, five().map((f) => ({ ...f, unread: true })));
+      // (The notice for the first is waited for, and the email the user asks for goes before the second.)
+      w.core.actOn([t(4)], { type: 'read', on: true });
+      const c = w.core.actOn([t(4)], { type: 'read', on: false })!;
+      until(() => !!w.core.commands.get(1)!.told);
+      w.core.open(t(4));
+      until(() => c.told);
+      const up = w.gmail.opened === t(4);
+      if (up) {
+        there++;
+        leave();
+        until(() => w.gmail.opened === null);
+        w.sched.advance(450);
+        expect([w.core.view.open, w.gmail.opened], `seed ${seed}`).toEqual([null, null]);
+        w.sched.advance(12_000);
+        expect([w.core.view.open, w.core.facts(t(4))!.unread, w.gmail.box.get(t(4))!.unread, failed()], `seed ${seed}`).toEqual([null, true, true, '']);
+      }
+      w.dispose();
+    }
+    expect(there).toBeGreaterThan(3);
+  });
+
   it('the x of a label takes it off in our list and its bundle while the email stays up, and z puts it back', () => {
     for (const seed of SEEDS) {
       world({ seed });

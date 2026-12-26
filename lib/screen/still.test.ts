@@ -25,6 +25,12 @@ describe('rows come into our list, and what the user looks at stays', () => {
     expect(by(list('abcdefghij', 120), 'fabcdeghij', 'f')).toBe(1);
   });
 
+  it('nor is the one under the cursor where another has gone up with it: the list does not go to the top after the two', () => {
+    // f, with the cursor, and h have a new reply: the reading brings both at once.
+    expect(by(list('abcdefghij', 120), 'hfabcdegij', 'f')).toBe(2);
+    expect(by(list('abcdefghij', 120), 'fhabcdegij', 'f')).toBe(2);
+  });
+
   it('nor is the row under the cursor held where it alone goes further down: the list does not scroll for it', () => {
     expect(by(list('abcdefghij', 120), 'abcdefghij', 'e')).toBe(0);
     // e stood three rows too high, as a row that was brought back may.

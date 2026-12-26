@@ -13,10 +13,17 @@
  *
  * And while a row says the opposite, nobody goes by its star: a star the
  * user takes off just then waits until it is known which of the two it is
- * (`stand`, act/star.ts). Taken for "it is off", the change was over with
+ * (`stand`, act/star.ts). But for one that was just pressed here to come off, at a
+ * time at which Gmail does not blink: that is Gmail's answer to the press. Taken for "it is off", the change was over with
  * nothing pressed, and the star came back by itself. Taken for news, it
  * brought along the rest of the row, which Gmail had not drawn anew: a label
  * put on a moment ago was gone from our screen.
+ *
+ * And where Gmail says in its notice that it did what it was told, before the
+ * row shows it (`by`: "Remove star" of its menu, and an email opened right
+ * after that), the row is behind and no more: it is read as Gmail said, until
+ * it shows it or has stood as it stood for a while. Gone by, the star was on
+ * for the core, and a z right after that was called done with nothing pressed.
  */
 import type { ThreadId } from '../core/types';
 import type { Row } from './dom';
@@ -24,8 +31,12 @@ import type { Loop } from './loop';
 
 /** For how long after Gmail was told of a star its row may take that back for a moment. */
 export const BLINK_MS = 5_000;
+/** So long after Gmail was told its row blinks, and at no other time, ms (from and to: 2.1s, and up to 280ms more). */
+export const WHEN_MS = [1_800, 2_600] as const;
 /** How long the row has to say the opposite before that counts. */
 export const STAYS_MS = 400;
+/** The same for a row that is behind what Gmail said in its notice. (A list that was out of sight meanwhile is brought up to date a moment after it is back.) */
+export const BEHIND_MS = 1_500;
 
 /** A star Gmail was told of. */
 interface Star {
@@ -34,8 +45,10 @@ interface Star {
   at: number;
   /** The row as it showed what Gmail was told. None: it has not yet. */
   shown: Row | null;
-  /** The row says the opposite now, and whether it has for long enough. */
-  other: { due: boolean; stop(): void } | null;
+  /** Whether Gmail has said meanwhile, in a notice, that it did it. */
+  said?: () => boolean;
+  /** The row says the opposite now, and since when it has for long enough. */
+  other: { due: number | null; stop(): void } | null;
 }
 
 export class Blinks {
@@ -50,9 +63,20 @@ export class Blinks {
 
   /** Gmail was told, just now, to put a star on these conversations, or to take it off. */
   told(ids: readonly ThreadId[], on: boolean): void {
+    // (What a row says was held back, and is what Gmail was told now. Read once more it is known before anything else is
+    // done about that star: put on again right away, it would show nothing new.)
+    if (ids.some((id) => this.stars.get(id)?.other)) this.loop.reread();
     for (const id of ids) {
       this.stars.get(id)?.other?.stop();
       this.stars.set(id, { on, at: this.loop.env.now(), shown: null, other: null });
+    }
+  }
+
+  /** What these were told is something Gmail says in a notice when it has done it: `said`, whether it has. */
+  by(ids: readonly ThreadId[], said: () => boolean): void {
+    for (const id of ids) {
+      const s = this.stars.get(id);
+      if (s) s.said = said;
     }
   }
 
@@ -61,9 +85,14 @@ export class Blinks {
     return this.stars.size ? rows.map((r) => this.look(r)) : rows;
   }
 
-  /** What these rows, just read, say of their stars is to be gone by: none of them says the opposite of what Gmail was told, or it has done so for long enough. */
-  stand(rows: readonly Row[]): boolean {
-    return rows.every((r) => this.look(r) === r);
+  /** What these rows, just read, say of their stars is to be gone by: none of them says the opposite of what Gmail was told, or it has done so for long enough. `pressed`: the star of this one was pressed here a moment ago, for it to go off. */
+  stand(rows: readonly Row[], pressed: ThreadId | null = null): boolean {
+    return rows.every((r) => this.look(r) === r || (r.id === pressed && !this.mayBlink(r.id)));
+  }
+
+  private mayBlink(id: ThreadId): boolean {
+    const ms = this.loop.env.now() - (this.stars.get(id)?.at ?? 0);
+    return ms >= WHEN_MS[0] && ms <= WHEN_MS[1];
   }
 
   /** The row itself, or, while its star may be in a blink, the same with the star it had. */
@@ -78,22 +107,25 @@ export class Blinks {
       if (over) this.stars.delete(r.id);
       return r;
     }
-    if (s.other?.due || (!s.other && over)) {
+    const behind = !s.shown && !!s.said?.();
+    // (The list was out of sight as its time was up, and nobody looked: it begins anew as the list is back.)
+    if (behind && s.other?.due && this.loop.env.now() - s.other.due > STAYS_MS) s.other = null;
+    if (s.other?.due || (!s.other && over && !behind)) {
       this.stars.delete(r.id);
       return r;
     }
-    if (!s.shown) return r;
+    if (!s.shown && !behind) return r;
     if (!s.other) {
       const other = {
-        due: false,
-        stop: this.loop.env.after(STAYS_MS, () => {
-          other.due = true;
+        due: null as number | null,
+        stop: this.loop.env.after(behind ? BEHIND_MS : STAYS_MS, () => {
+          other.due = this.loop.env.now();
           // Looked at once more, as the row stands then.
           this.loop.reread();
         }),
       };
       s.other = other;
     }
-    return { ...r, facts: { ...r.facts, starred: s.on, star: s.shown.facts.star ?? null } };
+    return { ...r, facts: { ...r.facts, starred: s.on, star: s.shown?.facts.star ?? null } };
   }
 }

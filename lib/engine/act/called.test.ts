@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../../core/types';
+import { AWAY } from '../dom';
 import { PLACING } from '../menu';
 import { shutBy } from '../../fakepage/shut';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../../fakepage/world';
@@ -21,7 +22,8 @@ interface Watched extends AppWorld {
   seen: string[];
   theirs: string[];
 }
-const menus = (w: AppWorld): HTMLElement[] => [...doc(w).querySelectorAll<HTMLElement>('body > div[role="menu"]')].filter((m) => m.style.display !== 'none');
+/** (One that Gmail has on show and that is put away nobody sees: closed.ts.) */
+const menus = (w: AppWorld): HTMLElement[] => [...doc(w).querySelectorAll<HTMLElement>('body > div[role="menu"]')].filter((m) => m.style.display !== 'none' && !m.hasAttribute(AWAY));
 function up(mails: readonly Facts[], o: AppWorldOptions = {}): Watched {
   const w = Object.assign(appWorld(mails, { ...o, quirks: { bySelf: 0 } }), { seen: [] as string[], theirs: [] as string[] });
   w.gmail.keys = w.gmail.moves = true;
@@ -208,6 +210,70 @@ describe('what is a change, and no menu', () => {
       key(w, next);
       wait(w, 6000);
       expect([gone(w), menus(w).length], next).toEqual([all, next === 'v' ? 1 : 0]);
+      w.dispose();
+    }
+  });
+});
+
+describe('Move to, closed again right after it came', () => {
+  /** v on the ticked row, and Escape so long after the menu was there to be seen. */
+  const hasty = (after: number, seed = 1): Watched => {
+    const w = up(box(5), { seed });
+    key(w, 'x');
+    wait(w, 300);
+    comes(w, 'v');
+    w.sched.advance(after);
+    key(w, 'Escape');
+    return w;
+  };
+  const moveTo = (w: Watched): HTMLElement => doc(w).querySelector<HTMLElement>('body > .aX2')!;
+
+  it('does not come back, although Gmail puts it on show once more with the keys in it: what is typed is for our list', () => {
+    for (const after of [0, 20, 90, 200]) {
+      const w = hasty(after);
+      w.seen.length = w.theirs.length = 0;
+      wait(w, 25);
+      w.seen.length = 0;
+      const at = cursor(w);
+      let theirs = false;
+      for (let ms = 0; ms < 120; ms++) {
+        if (ms % 30 === 0) key(w, 'j');
+        wait(w, 1);
+        theirs ||= !!doc(w).activeElement?.closest('[role="menu"]');
+      }
+      expect([at, cursor(w), w.seen, w.theirs, theirs, ticked(w)], `${after}ms`).toEqual(['5', '1', [], [], false, '5']);
+      // (Gmail did have it on show, but for the one that was up for long enough.)
+      expect(moveTo(w).style.display === 'none').toBe(after >= 150);
+      wait(w, 3000);
+      expect([w.seen, w.theirs, gone(w), rest(w)], `${after}ms`).toEqual([[], [], '', REST]);
+      w.dispose();
+    }
+  });
+
+  it('nor does it with another menu asked for right behind the Escape', () => {
+    const w = hasty(10);
+    key(w, 'b');
+    wait(w, 25);
+    w.seen.length = 0;
+    wait(w, 1000);
+    expect([w.seen, menus(w).map((m) => m.className)]).toEqual([['J-M brx brx-ayU'], ['J-M brx brx-ayU']]);
+    w.dispose();
+  });
+
+  it('comes at once when it is asked for again, and Escape closes that one', () => {
+    // (It stands there for 18ms after the Escape.)
+    for (const pause of [20, 40, 80, 600]) {
+      const w = hasty(10);
+      wait(w, pause);
+      expect(comes(w, 'v'), `${pause}ms later`).toBeLessThan(60);
+      expect(moveTo(w).contains(doc(w).activeElement)).toBe(true);
+      wait(w, 200);
+      key(w, 'Escape');
+      w.seen.length = 0;
+      wait(w, 25);
+      w.seen.length = 0;
+      wait(w, 1500);
+      expect([w.seen, gone(w), rest(w), moveTo(w).hasAttribute(AWAY)], `${pause}ms later`).toEqual([[], '', REST, false]);
       w.dispose();
     }
   });

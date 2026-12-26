@@ -104,3 +104,23 @@ describe('what a search finds', () => {
     expect([page.finds(words).length, page.query(words).length]).toEqual([2, 5]);
   });
 });
+
+describe('a slow Gmail', () => {
+  it('shows "Loading…" with every Refresh, and takes it away when the list is up to date: nothing else tells whoever pressed', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      gmail([mail(t(2)), mail(t(1))], seed);
+      page.slower(3);
+      const said: (string | null)[] = [];
+      const sign = page.doc.querySelector('div.vY')!;
+      page.env.attr(sign, 'class', () => said.push(sign.getAttribute('class')));
+      page.elsewhere(t(2), { type: 'archive' });
+      press(main().querySelector('[act="20"]'));
+      const from = sched.now;
+      until(() => said.length === 2);
+      expect([said, page.rowEl(t(2)) !== undefined], `seed ${seed}`).toEqual([['vY', 'vY nq'], false]);
+      // (0.6-1.1s with Gmail as it is.)
+      expect(sched.now - from).toBeGreaterThan(3 * 575 - 1);
+      page.dispose();
+    }
+  });
+});

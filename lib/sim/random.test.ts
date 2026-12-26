@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ALL_HABITS, NO_HABITS, type FakeGmail, type Habits } from './fakeGmail';
-import { cleared, gathered, run, type Profile } from './randomRun';
+import { cleared, gathered, run, trips, type Profile } from './randomRun';
 import { rng } from './sched';
 import { mail, world } from './world';
 
@@ -70,6 +70,10 @@ describe.skipIf(ONE)('random keys against the model of Gmail', () => {
       await breathe(seed);
     }
     if (SEEDS >= 20) expect(gathered.times - before).toBeGreaterThan(SEEDS / 8);
+  });
+
+  it('Gmail left the email that was up in quiet moments of these runs, time and again', () => {
+    expect(trips.times).toBeGreaterThan(SEEDS / 8);
   });
 
   it('whole bundles were cleared in these runs, and brought back on screen, time and again', () => {

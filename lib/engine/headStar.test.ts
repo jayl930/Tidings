@@ -22,7 +22,7 @@ function scene(stars: boolean[], seed = 1) {
   w.gmail.messages.set(t(2), stars);
   const { doc } = w.gmail;
   const css = doc.createElement('style');
-  css.textContent = '.T-KT.aXw { background-image: url("none.png"); } .T-KT.T-KT-Jp { background-image: url("yellow.png"); }';
+  css.textContent = '.T-KT { background-image: url("none.png"); } .T-KT.T-KT-Jp { background-image: url("yellow.png"); }';
   doc.head.append(css);
   w.core.open(t(2));
   w.sched.advance(4000);
@@ -43,7 +43,7 @@ function scene(stars: boolean[], seed = 1) {
     pass(ms: number): void {
       for (let i = 0; i < ms; i += 2) {
         note(seen, all().map(look).join(' '));
-        note(gmails, all().map((s) => (s.classList.contains('aXw') ? 'off' : 'on')).join(' '));
+        note(gmails, all().map((s) => (s.classList.contains('T-KT-Jp') ? 'on' : 'off')).join(' '));
         w.sched.advance(2);
       }
     },
@@ -84,7 +84,7 @@ describe('the star in the head of the email that is up', () => {
 
   /** Gmail draws the star as it says, whatever its mailbox has. */
   const says = (s: Scene, on: boolean): void => {
-    s.all()[0]!.className = on ? 'T-KT T-KT-Jp' : 'aXw T-KT';
+    s.all()[0]!.className = on ? 'T-KT byM T-KT-Jp' : 'T-KT';
     // (That is how the page of the test is seen to have changed.)
     (s.w.gmail as unknown as { touch(el: Element): void }).touch(s.w.gmail.doc.querySelector('div[role="main"]')!);
     s.w.sched.advance(1);

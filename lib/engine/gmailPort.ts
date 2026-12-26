@@ -89,7 +89,7 @@ import { OwnHead } from './ownHead';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { isOtherApp } from './otherApp';
 import { isCategory, saysEmpty, saysMore } from './parted';
-import { looking, type Look } from './peek';
+import { lastIn, looking, type Look } from './peek';
 import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
 import { Searches, type Search } from './search';
@@ -218,6 +218,8 @@ export class GmailPort implements Port {
   onLook: (() => void) | null = null;
   /** The email the core was last told the reader shows. */
   private shown: ThreadId | null = null;
+  /** The last message of what was opened behind our list, as far as it said so. */
+  private lasts = new Map<ThreadId, string>();
   /** What tells an email the user went to from one on its way out. */
   private visits: Visits;
   /** The email the tab was opened on. */
@@ -420,9 +422,9 @@ export class GmailPort implements Port {
     return rev && rev + this.mark.rev(id) * 2 ** 32;
   }
 
-  /** The last message of a conversation, as Gmail's row of it says. Null: no such row. */
+  /** The last message of a conversation, as Gmail's row of it says, or, without one, as Gmail showed it when it was last looked at by its id. Null: nothing tells. */
   lastMessage(id: ThreadId): string | null {
-    return this.row(id)?.querySelector('[data-legacy-last-message-id]')?.getAttribute('data-legacy-last-message-id') ?? null;
+    return this.row(id)?.querySelector('[data-legacy-last-message-id]')?.getAttribute('data-legacy-last-message-id') ?? this.lasts.get(id) ?? null;
   }
 
   /**
@@ -658,6 +660,29 @@ export class GmailPort implements Port {
     this.take({ type: 'open', id, sent: false, noted });
   }
 
+  /**
+   * From one email of the inbox to another, by the address alone. (Live round
+   * 13: an address written 30ms after another one is gone to at once, and an
+   * email that was not loaded yet never shows on the way.) Not once the first
+   * is up, for that is answered in a moment, nor where the user has sent
+   * Gmail somewhere else meanwhile.
+   */
+  instead(id: ThreadId): boolean {
+    const { job } = this;
+    if (job?.type !== 'open' || !job.sent || job.unknown || this.late || this.behind.on || this.outside || this.sentTo !== null) return false;
+    const [from, to] = [longId(job.id), longId(id)];
+    if (!from || !to || !this.inbox.holds(id) || cleanHash(this.env.hash()) !== 'inbox/' + from) return false;
+    const w = this.where();
+    if (w.at === 'away' || (w.at === 'reader' && (w.id === job.id || w.id === id))) return false;
+    // (That one's row is known, whatever was so of the one before.)
+    Object.assign(job, { id, noted: false });
+    this.caret.opens();
+    this.limit(OPEN_MS);
+    this.env.go('inbox/' + to);
+    this.soon();
+    return true;
+  }
+
   close(): void {
     this.take({ type: 'close', sent: false });
   }
@@ -720,6 +745,10 @@ export class GmailPort implements Port {
   };
 
   private say(ev: PortEvent): void {
+    if (ev.type === 'peeked') {
+      const last = lastIn(this.view());
+      if (last) this.lasts.set(ev.id, last);
+    }
     this.out.push(ev);
   }
 

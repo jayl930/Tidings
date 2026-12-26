@@ -79,12 +79,7 @@ async function run({ seed, keys, split, paged, menus, also }) {
   await page.goto(GMAIL + '#inbox');
   await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length > 0, null, 30_000);
   await page.evaluate(() => void Object.assign(window.gmail, { noticeMs: [60, 400], moves: true }));
-  if (also.includes('slow'))
-    await page.evaluate(() => {
-      const { gmail } = window;
-      const usual = gmail.between.bind(gmail);
-      gmail.between = (from, to) => 3 * usual(from, to);
-    });
+  if (also.includes('slow')) await page.evaluate(() => window.gmail.slower(3));
   const other = also.includes('away') ? await b.ctx.newPage() : null;
   if (other) await page.bringToFront();
   await page.waitForTimeout(1500);
@@ -218,7 +213,8 @@ async function run({ seed, keys, split, paged, menus, also }) {
     const from = Date.now();
     let did = -1;
     for (let still = 0; still < 6 && Date.now() - from < 90_000; await wait(500)) {
-      const [n, home] = await page.evaluate(() => [window.gmail.did.length, window.gmail.onShow === 'home' && location.hash === '#inbox']);
+      // (With Gmail slow a Refresh alone takes as long as this waits: nothing is at rest before it is over.)
+      const [n, home] = await page.evaluate(() => [window.gmail.did.length, window.gmail.onShow === 'home' && location.hash === '#inbox' && !window.gmail.refreshing]);
       still = n === did && home ? still + 1 : 0;
       did = n;
       // (An email that was asked for may be up only now.)
@@ -233,11 +229,15 @@ async function run({ seed, keys, split, paged, menus, also }) {
     const is = await now();
     const box = await mailbox();
     const wrong = [];
+    /** All that our list lacks is mail that came in during the run. */
+    let news = false;
     const label = is.lit?.startsWith('label:') ? is.lit.slice(6) : null;
     const due = is.title === 'Inbox' ? () => true : label ? (f) => f.labels.includes(label) : is.lit === 'nolabel' ? (f) => !f.labels.length : null;
     if (due) {
       const want = await page.evaluate(() => window.gmail.order.filter((id) => window.gmail.box.get(id).inbox));
       const ids = want.filter((id) => due(box[id]));
+      const lacks = ids.filter((id) => !is.rows.includes(id));
+      news = lacks.length > 0 && lacks.every((id) => !(id in first)) && ids.filter((id) => is.rows.includes(id)).join() === is.rows.join();
       if (ids.join() !== is.rows.join()) wrong.push(`our list (${is.title}) is not Gmail's: ${ids.filter((id) => !is.rows.includes(id)).length} missing, ${is.rows.filter((id) => !ids.includes(id)).length} too many (${ids.length} due)`);
     }
     const says = await page.evaluate(() => [...document.querySelectorAll('#tidings-list [data-tidings-row]')].map((r) => [r.getAttribute('data-tidings-row'), r.classList.contains('zE'), r.querySelector('.T-KT').classList.contains('aXw'), [...new Set([...r.querySelectorAll('.at')].map((c) => c.getAttribute('title')))].filter((l) => l !== 'Inbox').sort()]));
@@ -248,8 +248,10 @@ async function run({ seed, keys, split, paged, menus, also }) {
       if (labels.join() !== f.labels.join()) wrong.push(`${id} shows [${labels}], and has [${f.labels}]`);
     }
     // (Gmail marks an email as read some time after it is up, or not when it was left before that: our list takes it for
-    // read and hears otherwise when the inbox is read again.)
-    if (!again && wrong.length && wrong.every((w) => /shows as read, and is not$/.test(w) && asked.get(w.split(' ')[0])?.has('open'))) {
+    // read and hears otherwise when the inbox is read again. So it is with mail that came in while Gmail was elsewhere
+    // behind our list: that may be 10s later, for the inbox is not read more often by itself.)
+    const later = (w) => (/shows as read, and is not$/.test(w) && asked.get(w.split(' ')[0])?.has('open')) || (news && /^our list /.test(w));
+    if (!again && wrong.length && wrong.every(later)) {
       await page.keyboard.press('u');
       await rest();
       return compare(true);

@@ -1,0 +1,229 @@
+/**
+ * What waits only because an email is up is told to Gmail while it is up, in
+ * a quiet moment: Gmail leaves the email and comes back, and the user sees
+ * none of it (the trip in lib/core/runner.ts, lib/engine/quiet.ts,
+ * lib/screen/stay.ts).
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Facts, ThreadId } from '../core/types';
+import { STAGE } from '../engine/column';
+import { STILL_ID } from '../engine/emailStill';
+import { QUIET_MS } from '../engine/quiet';
+import { gmailLongId } from '../fakepage/page';
+import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { mail } from '../sim/world';
+import { OWED_KEY } from './owed';
+
+const t = (n: number): ThreadId => 'thread-f:' + n;
+const num = (id: ThreadId | null): string => id?.slice(9) ?? '-';
+const KEY = `${OWED_KEY}:u0`;
+const MAILS: Facts[] = [6, 5, 4, 3, 2, 1].map((n) => mail(t(n), n % 2 ? ['Work'] : []));
+
+const worlds: AppWorld[] = [];
+afterEach(() => worlds.splice(0).forEach((w) => w.dispose()));
+function tab(mails: readonly Facts[] = MAILS, o: AppWorldOptions = {}): AppWorld {
+  const w = appWorld(mails, { split: true, quirks: { bySelf: 0 }, ...o });
+  worlds.push(w);
+  w.sched.advance(10_000);
+  return w;
+}
+function key(w: AppWorld, ...keys: string[]): void {
+  const { doc } = w.gmail;
+  for (const k of keys) for (const type of ['keydown', 'keyup']) doc.body.dispatchEvent(new (doc.defaultView!.KeyboardEvent)(type, { key: k, code: k, bubbles: true, cancelable: true }) as unknown as Event);
+}
+const inbox = (w: AppWorld): string => w.gmail.query('inbox').map((f) => num(f.id)).join(' ');
+const did = (w: AppWorld): string => w.gmail.did.map((d) => `${d.op.type} ${d.ids.map(num).join(' ')}`).join(', ');
+const still = (w: AppWorld): HTMLElement | null => w.gmail.doc.getElementById(STILL_ID);
+const ALL = '6 5 4 3 2 1';
+
+/** Which email the user sees, in Gmail's reader or in the picture of it: each once, over the next `ms`. */
+function sees(w: AppWorld, ms: number): string {
+  const seen: string[] = [];
+  for (let i = 0; i < ms; i += 5) {
+    w.sched.advance(5);
+    const at = still(w) ? num(w.app.core.rows('inbox').find((id) => still(w)!.textContent!.includes(w.gmail.box.get(id)!.subject)) ?? null) : num(w.app.engine.showing());
+    if (seen[seen.length - 1] !== at) seen.push(at);
+  }
+  return seen.join(' ');
+}
+/** The email 6 is up, 6 and 5 are archived by e, and brought back by z once Gmail's own Undo for them is gone: 4 is up all the while, and Gmail has both archived. */
+function broughtBack(mails: readonly Facts[] = MAILS, o: AppWorldOptions = {}): AppWorld {
+  const w = tab(mails, o);
+  w.app.core.open(t(6));
+  w.sched.advance(1500);
+  for (let i = 0; i < 2; i++) {
+    key(w, 'e');
+    w.sched.advance(1000);
+  }
+  w.sched.advance(60_000);
+  key(w, 'z');
+  w.sched.advance(100);
+  key(w, 'z');
+  expect([inbox(w), num(w.gmail.opened), w.app.core.rows('inbox').map(num).join(' ')]).toEqual(['4 3 2 1', '4', ALL]);
+  return w;
+}
+
+describe('what waits because an email is up', () => {
+  it('goes to Gmail in a quiet moment, all of it in one go, and the email stays to be seen', () => {
+    const w = broughtBack();
+    w.sched.advance(QUIET_MS - 50);
+    expect([inbox(w), w.gmail.opened]).toEqual(['4 3 2 1', t(4)]);
+    const opened: string[] = [];
+    for (let i = 0; i < 4000; i += 5) {
+      w.sched.advance(5);
+      const at = num(w.gmail.opened);
+      if (opened[opened.length - 1] !== at) opened.push(at);
+      expect(still(w) !== null || w.app.engine.showing() === t(4), `at ${i}`).toBe(true);
+    }
+    expect([inbox(w), num(w.gmail.opened), num(w.app.core.view.open), still(w)]).toEqual([ALL, '4', '4', null]);
+    // (Never back at the email in between.)
+    expect(opened.filter((at) => at === '4')).toHaveLength(2);
+    expect(did(w)).toBe('archive 6, archive 5, inbox 5, inbox 6');
+    w.sched.advance(20_000);
+    expect([w.app.runner.away, w.gmail.doc.defaultView!.localStorage.getItem(KEY), w.gmail.did.length]).toEqual([false, null, 4]);
+  });
+
+  it('mail nobody has read is unread afterwards, and the email that is up is read', () => {
+    const w = tab(MAILS.map((f) => ({ ...f, unread: true })));
+    w.app.core.actOn([t(3)], { type: 'archive' });
+    w.sched.advance(3000);
+    w.app.core.open(t(6));
+    w.sched.advance(4000);
+    w.app.core.undo();
+    expect(inbox(w)).toBe('6 5 4 2 1');
+    w.app.runner.quiet(true);
+    expect(sees(w, 6000)).toBe('6');
+    expect([inbox(w), w.gmail.box.get(t(3))!.unread, w.app.core.facts(t(3))!.unread, w.gmail.box.get(t(6))!.unread]).toEqual([ALL, true, true, false]);
+  });
+
+  it('at once in a tab nobody looks at', () => {
+    const w = broughtBack();
+    w.sight(false);
+    w.sched.advance(700);
+    expect(inbox(w)).not.toBe('4 3 2 1');
+    w.sched.advance(2500);
+    expect([inbox(w), num(w.gmail.opened)]).toEqual([ALL, '4']);
+  });
+
+  it.each([
+    ['j', '5 4 3 2 1 6'],
+    ['e', '3'],
+    ['Escape', '-'],
+    ['z', '4'],
+  ])('%s in the middle of it counts at once, and what Gmail was not told goes later', (k) => {
+    const took: number[] = [];
+    for (const after of [20, 250, 500]) {
+      const w = broughtBack();
+      for (let i = 0; i < 3000 && !still(w); i += 5) w.sched.advance(5);
+      expect(still(w)).not.toBeNull();
+      w.sched.advance(after);
+      const was = w.app.core.view.open;
+      key(w, k);
+      if (k === 'z') expect(w.app.core.view.open).toBe(was);
+      else expect([k, w.app.core.view.open === was]).toEqual([k, false]);
+      const { open } = w.app.core.view;
+      let ms = 0;
+      while (w.gmail.opened !== open && ms < 3000) (w.sched.advance(10), (ms += 10));
+      took.push(ms);
+      w.sched.advance(8000);
+      expect([after, inbox(w).includes('6'), inbox(w).includes('5'), num(w.gmail.opened), still(w)]).toEqual([after, true, true, num(open), null]);
+      expect(inbox(w).includes('4')).toBe(k !== 'e');
+      w.dispose();
+      worlds.pop();
+    }
+    expect(Math.max(...took), JSON.stringify(took)).toBeLessThan(1000);
+  });
+
+  it('a j in the middle of it takes the picture away, and nothing of what Gmail has up behind that is seen', () => {
+    const w = broughtBack();
+    const stage = (): string | null => w.gmail.doc.documentElement.getAttribute(STAGE);
+    for (let i = 0; i < 3000 && (!still(w) || w.app.engine.showing() === t(4)); i += 5) w.sched.advance(5);
+    expect([stage(), still(w) !== null, w.app.engine.showing()]).toEqual(['read-split', true, null]);
+    key(w, 'j');
+    expect([stage(), still(w), num(w.app.core.view.open)]).toEqual(['list-split', null, '3']);
+    w.sched.advance(20_000);
+    expect([stage(), num(w.gmail.opened), inbox(w)]).toEqual(['read-split', '3', ALL]);
+  });
+
+  it('not while the user has something going on in the email: it goes once that is left', () => {
+    const busy: [string, (w: AppWorld) => void][] = [
+      ['something was pressed there', (w) => w.gmail.doc.querySelector('div[role="main"] h2.hP')!.dispatchEvent(new (w.gmail.doc.defaultView!.MouseEvent)('mousedown', { bubbles: true }) as unknown as Event)],
+      ['text is selected', (w) => w.gmail.doc.getSelection()!.selectAllChildren(w.gmail.doc.querySelector('div[role="main"] h2.hP')!)],
+      ['the caret is in a field', (w) => {
+        const field = w.gmail.doc.body.appendChild(w.gmail.doc.createElement('input'));
+        field.focus();
+      }],
+      ['a reply is open', (w) => {
+        const el = w.gmail.doc.createElement('div');
+        el.className = 'M9';
+        el.innerHTML = '<div contenteditable="true"></div>';
+        w.gmail.doc.querySelector('div[role="main"] h2.hP')!.parentElement!.append(el);
+      }],
+    ];
+    for (const [what, does] of busy) {
+      const w = broughtBack();
+      does(w);
+      w.sched.advance(8000);
+      expect([what, inbox(w), num(w.gmail.opened)]).toEqual([what, '4 3 2 1', '4']);
+      w.gmail.doc.querySelector('.M9')?.remove();
+      (w.gmail.doc.activeElement as HTMLElement | null)?.blur();
+      key(w, 'Escape');
+      w.sched.advance(8000);
+      expect([what, inbox(w)]).toEqual([what, ALL]);
+    }
+  });
+
+  it('nor where the email has the page to itself', () => {
+    const w = tab(MAILS, { split: false });
+    w.app.core.actOn([t(6)], { type: 'archive' });
+    w.sched.advance(60_000);
+    w.app.core.open(t(4));
+    w.sched.advance(3000);
+    w.app.core.undo();
+    expect(sees(w, 8000)).toBe('4');
+    expect(inbox(w)).toBe('5 4 3 2 1');
+    key(w, 'Escape');
+    w.sched.advance(5000);
+    expect(inbox(w)).toBe(ALL);
+  });
+
+  it('the email that was archived and goes on being read has no part in it', () => {
+    const w = tab(MAILS.map((f) => ({ ...f, starred: true })));
+    w.app.core.show('home', 'list');
+    w.sched.advance(1500);
+    w.app.core.actOn([t(3)], { type: 'archive' });
+    w.sched.advance(3000);
+    w.app.core.open(t(6));
+    w.sched.advance(1500);
+    w.app.core.undo();
+    key(w, 'e');
+    const { open } = w.app.core.view;
+    if (open !== t(6)) return;
+    expect(sees(w, 8000)).toBe('6');
+    expect(inbox(w)).toBe(ALL);
+    key(w, 'Escape');
+    w.sched.advance(5000);
+    expect(inbox(w)).toBe('5 4 3 2 1');
+  });
+
+  it('the email is as far down after it as it was read', () => {
+    const w = broughtBack();
+    const scrolls = (): HTMLElement => w.gmail.doc.querySelector<HTMLElement>('div[role="main"] h2.hP')!.closest<HTMLElement>('div.Tm')!;
+    scrolls().scrollTop = 300;
+    for (let i = 0; i < 3000 && !still(w); i += 5) w.sched.advance(5);
+    expect(still(w)!.querySelector<HTMLElement>('div.Tm')!.scrollTop).toBe(300);
+    // (The picture scrolls as well.)
+    still(w)!.querySelector<HTMLElement>('div.Tm')!.scrollTop = 340;
+    w.sched.advance(4000);
+    expect([still(w), scrolls().scrollTop, inbox(w)]).toEqual([null, 340, ALL]);
+  });
+
+  it('loaded anew on that very email, the next tab does it while it is up', () => {
+    const before = broughtBack();
+    const stored = { [KEY]: before.gmail.doc.defaultView!.localStorage.getItem(KEY)! };
+    const w = tab(before.gmail.order.map((id) => ({ ...before.gmail.box.get(id)! })), { stored, home: false, at: `inbox/${gmailLongId(t(4))}` });
+    w.sched.advance(8000);
+    expect([w.app.core.view.open, w.app.core.view.guest]).toEqual([t(4), null]);
+    expect([inbox(w), num(w.gmail.opened), w.gmail.doc.defaultView!.localStorage.getItem(KEY)]).toEqual([ALL, '4', null]);
+  });
+});

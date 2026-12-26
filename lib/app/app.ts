@@ -41,6 +41,7 @@ import { onInboxClick } from '../engine/nav';
 import { installNotice } from '../engine/notice';
 import { OtherApp } from '../engine/otherApp';
 import { typing, viewerUp } from '../engine/popups';
+import { Quiet } from '../engine/quiet';
 import { Shortcuts } from '../engine/shortcuts';
 import { onTheme } from '../engine/theme';
 import { Title, unreadIn } from '../engine/title';
@@ -60,6 +61,7 @@ import { Picker } from '../screen/picker';
 import { Reading } from '../screen/reading';
 import { ShownKeys, type ShownKey } from '../screen/shownKeys';
 import { ours, Stage } from '../screen/stage';
+import { Stay } from '../screen/stay';
 import { Toolbar } from '../screen/toolbar';
 import { notesIn, type Notes } from './atHand';
 import { awaitFirst } from './handOver';
@@ -109,6 +111,8 @@ export interface Asks {
   refresh(): void;
   /** Our options page opens. */
   options(): void;
+  /** Runs whenever the screen was made to show how things stand. */
+  laidOut?(): void;
   /** Gmail's keyboard shortcuts: whether they are off, and the way to turn them on. Left out: nothing is said of them. */
   shortcuts?: Pick<Shortcuts, 'says' | 'turnOn'>;
 }
@@ -125,6 +129,8 @@ export interface Screen {
   notice: Notice;
   /** What stands open over our list, and over Gmail's page, closes: the label picker, the menu of the panel, the notice. */
   close(): void;
+  /** Gmail is about to leave the email that is up for a moment: it stays to be seen (stay.ts). `away`: it is not back yet. */
+  stay(away: () => boolean): void;
   /** What we draw takes Gmail's colours as they are now. */
   recolor(): void;
   /** Nothing of ours stays on the page, and no key is taken any more. */
@@ -287,6 +293,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       get arriving() {
         return engine.arriving;
       },
+      get pictured() {
+        return steps.pictured || stay.on;
+      },
       again: () => update(),
     },
     (frame) => {
@@ -305,6 +314,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // (Whoever knows of a reply that Gmail has not saved yet answers here.)
     mayLeave: () => true,
   });
+  /** Whether Gmail is on a trip: the email is up by itself again after it. */
+  let away = (): boolean => false;
+  const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving });
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
   const theirs = new Theirs(env, (go) => engine.leaveFor(go));
@@ -329,6 +341,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     const { open } = core.view;
     hideInbox(doc, open !== null && core.facts(open)?.inbox === false);
     steps.look();
+    stay.look();
     // (Another app of Gmail's has the page: nothing of ours stands over that either.)
     if (mode === null) close();
     const places = stage.places;
@@ -355,6 +368,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     answer(mode);
     awaitRow();
     further.look();
+    asks.laidOut?.();
   };
   /** How our screen stands, for the first frame of the next tab (firstLook.ts). */
   const note = (mode: Mode | null): void => {
@@ -492,6 +506,10 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     update,
     notice,
     close,
+    stay(is) {
+      away = is;
+      stay.begin();
+    },
     recolor,
     during(fn) {
       held++;
@@ -512,6 +530,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       for (const s of stops.splice(0)) s();
       picker.stop();
       steps.stop();
+      stay.stop();
       list.stop();
       further.stop();
       width.stop();
@@ -709,7 +728,13 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
 
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
   const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
-  stops.push(outside.onSight((seen) => runner.seen(seen)));
+  const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is) => runner.quiet(is));
+  runner.leaves = () => {
+    if (!screen || quiet.refuses()) return false;
+    screen.stay(() => runner.away);
+    return true;
+  };
+  stops.push(outside.onSight((seen) => (runner.seen(seen), quiet.sight(seen))), () => quiet.stop());
   stops.push(core.watch(() => owed.look()));
   const refresh = (): void => {
     runner.refresh();
@@ -734,7 +759,9 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   };
   whole(() => {
     engine.start(!byHand);
-    screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account), shortcuts }, stored, byHand, notes);
+    // (Before the keys of the screen, which let none of theirs go on: a trip is over before the key does its work.)
+    quiet.start();
+    screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account), laidOut: () => quiet.look(), shortcuts }, stored, byHand, notes);
     who();
     refresh();
     every();

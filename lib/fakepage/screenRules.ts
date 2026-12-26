@@ -51,6 +51,7 @@ import { CATEGORIES } from '../core/ops';
 import { allOf, bundleOf, HOME, INBOX, type Facts, type ThreadId } from '../core/types';
 import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { notice, OUR_NOTICE, undoLink } from '../engine/dom';
+import { STILL_ID } from '../engine/emailStill';
 import { LOOK_MS } from '../engine/gmailPort';
 import { shownBundle } from '../screen/around';
 import { ROW } from '../screen/list';
@@ -231,7 +232,9 @@ export function screenSight(w: PageWorld): void {
   const reads = stage === 'read' || stage === 'read-split';
   const rest = w.runner.idle();
   if (reads) {
-    const ok = v.open !== null && gmail.opened !== null && (rest ? gmail.opened === v.open : trail.has(gmail.opened));
+    // (Between two emails a still picture of the one that left may stand there, over whatever Gmail has up, if anything: lib/engine/emailStill.ts. Once all is done the email itself has to be there.)
+    const pictured = !rest && gmail.doc.getElementById(STILL_ID) !== null;
+    const ok = v.open !== null && (pictured || (gmail.opened !== null && (rest ? gmail.opened === v.open : trail.has(gmail.opened))));
     if (!ok) fail(`Gmail's column is in sight with ${gmail.opened ?? 'no email'} in it, and the email being read is ${v.open ?? 'none'}${rest ? '' : ` (on the way: ${[...trail].join(' ')})`}`);
   }
   // (Gmail's address names something else from the moment the user leaves an email with Gmail's own Back, or Gmail leaves it by itself: the email is on its way out.)

@@ -11,10 +11,15 @@
  *   email whose place in the list is not known: Core.onward.)
  * - Quick steps, a key held down or pressed again within 150ms, have none:
  *   the cursor moves with every press, and what is up stays as it is until
- *   the email the user stops on is there. Nor has an email that is up alone,
+ *   the next one is there. Nor has an email that is up alone,
  *   and nobody who asked the browser for less motion sees any.
  * - e, d and the other keys that take the email out of the list bring up the
- *   next one: the same motion goes with it.
+ *   next one: the same motion goes with it. So it does where something else
+ *   took it out (a label, one of Gmail's own buttons, the user's Undo). The
+ *   one that left stays there, pale, until the next one is in its place: a
+ *   still picture of it (lib/engine/emailStill.ts), for Gmail leaves its
+ *   reader at once. It goes in the very frame the next one is there, and at
+ *   once where none comes.
  * - Back at the email they went on from while Gmail still has it (j, and k
  *   behind it), the user sees it come in at once, as a still picture
  *   (lib/engine/emailStill.ts): Gmail is on its way to the other one by then,
@@ -25,8 +30,19 @@
  * - The first step of a run goes at once. That is right after the first frame
  *   of its motion: Gmail holds the page up for a moment as it opens an email,
  *   and nothing would move before that is over.
- * - The steps after it wait until the keys rest, for the same 150ms. Then the
- *   email under the cursor is asked for, and none of those in between.
+ * - So does each quick press after it whose email is read already: nothing
+ *   can be marked by that, and to wait would only keep the user waiting. Gmail
+ *   is sent on from the one before, which is not waited for (Core.move, and
+ *   `overtake` in lib/core/runner.ts).
+ * - A quick press onto an unread one waits until the keys rest, for the same
+ *   150ms. Then the email under the cursor is asked for, and none of those in
+ *   between. (An email Gmail has loaded is up 0.07s after it was asked for,
+ *   and read by that. In the structure in use it stays unread, for the user
+ *   was not on it for 0.3s.)
+ * - A key held down asks for nothing as long as it is down, at 30 rows a
+ *   second. Let go, it is one press like any other. (Where the browser does
+ *   not tell that it was let go: once 150ms have gone by without another
+ *   step.)
  * - To the core the email under the cursor is the one being read from the
  *   moment of the step (Core.move). So every other key is about that one, and
  *   none of them is held back.
@@ -77,10 +93,19 @@ export class Reading {
   private last = -Infinity;
   /** Takes back the word that Gmail is to be asked now. */
   private wait: (() => void) | null = null;
+  /** The last step was one of a key that is held down. */
+  private held = false;
   /** The email that was up is leaving, or has left, for the next one that way. `late` takes back the word that it is shown again. */
   private left: { way: Way; late: () => void } | null = null;
-  /** What Gmail's reader showed at the last look. */
+  /** The picture is of this email, which has left the list, and is pale. */
+  private gone: ThreadId | null = null;
+  /** The next one just shows. */
+  private settled = false;
+  /** What Gmail's reader showed at the last look, and the email that was being read. */
   private up: ThreadId | null = null;
+  private read: ThreadId | null = null;
+  /** That one had a row in our list. */
+  private had = false;
 
   constructor(
     private env: Env,
@@ -91,6 +116,8 @@ export class Reading {
     this.motion = new EmailMotion(env.doc);
     this.scroll = new EmailScroll(env);
     this.picture = new EmailStill(env.doc);
+    // (Before the keys' own listener, which keeps the event from everyone after it.)
+    env.doc.defaultView?.addEventListener('keyup', this.letGo, true);
   }
 
   /** One row down (1) or up, and to its email while one is being read. `again`: the key is held down, and this is one more of it. */
@@ -100,6 +127,7 @@ export class Reading {
     const now = env.now();
     const run = again || now - this.last < QUICK_MS;
     this.last = now;
+    this.held = again;
     const moves = !run && (this.at.beside() || this.left !== null) && maySlide(env.doc);
     if (core.beyond(way) === null) {
       if (core.onward(way)) return;
@@ -108,11 +136,28 @@ export class Reading {
     this.wait?.();
     this.wait = null;
     if (moves) this.leave(way, WAIT_MS.step);
-    else this.still();
+    else if (this.gone === null) this.still();
+    // (Nor does the next one rise in after a run. Until it is there the one that left the list stays.)
+    else this.settled = true;
     this.list.step(() => core.move(way, true), moves);
-    if (run) this.wait = env.after(QUICK_MS, this.rest);
-    else if (moves) this.wait = this.painted(this.rest);
+    if (again || (run && this.unread())) this.wait = env.after(QUICK_MS, this.rest);
+    else if (moves || run) this.wait = this.painted(this.rest);
     else this.rest();
+  }
+
+  /** The key that was held down is up again: the user has come to where they wanted. */
+  private letGo = (): void => {
+    if (!this.held) return;
+    this.held = false;
+    if (!this.wait || this.unread()) return;
+    this.wait();
+    this.wait = this.painted(this.rest);
+  };
+
+  /** Up in Gmail's reader, the email the user is on would be marked as read. */
+  private unread(): boolean {
+    const { open } = this.core.view;
+    return open === null || this.core.facts(open)?.unread !== false;
   }
 
   /** The user is on the email they want: Gmail is asked for it. */
@@ -140,19 +185,36 @@ export class Reading {
     };
   }
 
-  /** The mail under the keys was changed. `was`: the email being read before that. Where it is another one now, that one takes its place, from below or (-1) from above. */
+  /** The email being read, `was` until now, left the list or went on to another one by a change: that one takes its place, from below or (-1) from above. */
   changed(was: ThreadId | null, way: Way = 1): void {
     const { open } = this.core.view;
-    if (was === null || open === null || open === was || !this.at.beside() || !maySlide(this.env.doc)) return;
-    this.leave(way, WAIT_MS.change);
+    if (was === null || open === null || open === was || !this.at.beside()) return;
+    // (Seen in `look` already, where nobody could say which way it goes.)
+    if (this.gone === was && this.left?.way === way) return;
+    this.leave(way, WAIT_MS.change, was);
   }
 
-  private leave(way: Way, ms: number): void {
+  /** `was`: the email that is up is this one, and it has left the list. */
+  private leave(way: Way, ms: number, was: ThreadId | null = null): void {
+    const gone = was !== null && this.at.showing() === was;
+    if (!gone && !maySlide(this.env.doc)) return;
     this.left?.late();
     // (With none up at all, as after e, there is nothing to show again: the next one comes in whenever it is there.)
     this.left = { way, late: this.env.after(ms, () => void (this.up !== null && this.back())) };
-    this.picture.drop();
-    this.motion.leave(way);
+    this.settled = false;
+    if (gone) {
+      this.motion.still();
+      this.motion.pale(way, this.picture.show({ asRead: true }));
+      this.gone = was;
+    } else if (this.gone === null) {
+      this.picture.drop();
+      this.motion.leave(way);
+    }
+  }
+
+  /** A picture stands in the email's place, whatever Gmail's reader shows behind it. */
+  get pictured(): boolean {
+    return this.picture.on;
   }
 
   /** No other email comes: the one that left is shown again. */
@@ -166,7 +228,8 @@ export class Reading {
   /** Nothing moves, and what is up shows. */
   private still(): void {
     this.left?.late();
-    this.left = null;
+    this.left = this.gone = null;
+    this.settled = false;
     this.picture.drop();
     this.motion.still();
   }
@@ -174,21 +237,31 @@ export class Reading {
   /** The page was laid out for how things stand now: another email may have come up. */
   look(): void {
     const { open } = this.core.view;
+    const { read: was, had } = this;
+    this.read = open;
+    if (open !== was || !had) this.had = open !== null && this.has(open);
     const up = this.at.showing();
     const other = up !== this.up;
     this.up = up;
     if (open === null) return this.still();
+    // (Whatever took it out: a key, a label, a button of Gmail's.)
+    if (was !== null && open !== was && had && !this.left && !this.has(was)) this.changed(was);
     if (up === null) return;
     if (other) this.scroll.anew();
     // (One the user has gone on from by now stays out of sight as well: the next one is on its way.)
     if (!this.left || up !== open) return;
     const { way } = this.left;
     if (other) {
-      const { on } = this.picture;
+      const back = this.picture.on && this.gone === null;
+      const comes = !back && !this.settled && maySlide(this.env.doc);
       this.still();
-      if (!on) this.motion.come(way);
+      if (comes) this.motion.come(way);
     } else if (!this.at.moving()) this.back();
     else if (!this.picture.on) this.motion.come(way, this.picture.show());
+  }
+
+  private has(id: ThreadId): boolean {
+    return this.core.rows().includes(id);
   }
 
   /** Space, and Shift+Space: a page on in the email, or back. False: the key is for what it was pressed on. */
@@ -202,6 +275,7 @@ export class Reading {
   }
 
   stop(): void {
+    this.env.doc.defaultView?.removeEventListener('keyup', this.letGo, true);
     this.wait?.();
     this.wait = null;
     this.still();

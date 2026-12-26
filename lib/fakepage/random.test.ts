@@ -348,6 +348,8 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
     if (SEEDS < 20) return;
     const what = `of ${JSON.stringify(reloaded)}, ${JSON.stringify(notes)}`;
     expect(reloaded.archives, what).toBeGreaterThan(SEEDS / 4);
+    // (All else the user did that Gmail had not made yet.)
+    if (SEEDS >= 24) expect(reloaded.others, what).toBeGreaterThan(0);
     // (Every kind of note was there, and bundles were cleared with only some of their mail known.)
     for (const kind of ['as it was', 'an older one', 'of another account', 'of other bundles', 'none']) expect(notes[kind] ?? 0, `${kind}, ${what}`).toBeGreaterThan(0);
     expect(notes['cleared with some of it unknown'] ?? 0, what).toBeGreaterThan(0);

@@ -1,9 +1,10 @@
 /**
  * A star that comes off where the user has several kinds of star in use
  * (act/turns.ts), against the page made for tests with each of its habits:
- * Gmail's key goes on to the next kind and after the last one to none, or
- * round and round for a star that changed a moment ago, or takes any star off
- * at once. With the core in it, for some of it is the core's to wait for.
+ * 'soon', as on real Gmail (the next kind for a star that was pressed a moment
+ * ago, none at once for any other), and the harsher ones: the next kind always,
+ * round and round, or none at once. With the core in it, for some of it is the
+ * core's to wait for.
  */
 import { describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
@@ -51,6 +52,7 @@ describe('a star where several kinds are in use', () => {
       [3, 'round', 3, 2],
       [KINDS, 'round', 12, 11],
       [3, 'soon', 1, 1],
+      [3, 'ring', 1, 1],
       [3, 'off', 1, 1],
     ] as const) {
       for (const kind of [null, 'blue-star']) {
@@ -71,7 +73,29 @@ describe('a star where several kinds are in use', () => {
     }
   });
 
-  it('where Gmail does not take the next key the star is not clicked, for that would bring one more kind: it is given up there, and comes off at the second try', () => {
+  it('put on a moment ago it goes from kind to kind to none, one press right after the other, in the list and in the reader; long after it was put on one press is enough', () => {
+    for (const reading of [false, true]) {
+      for (const [ms, presses] of [[300, 3], [1_400, 3], [2_700, 1], [10_000, 1]] as const) {
+        for (let seed = 1; seed <= 4; seed++) {
+          const at = `${reading ? 'reading' : 'list'}, ${ms}ms, seed ${seed}`;
+          const w = world(box(4), 'soon', 3, { seed });
+          w.core.point(t(3));
+          if (reading) w.core.open(t(3));
+          w.sched.advance(4_000);
+          w.core.act(ON);
+          w.sched.advance(ms);
+          const from = w.s();
+          const c = w.core.act(OFF)!;
+          expect(w.until(() => c.state === 'done'), at).toBeLessThan(reading ? 5 : 150 + presses * 110);
+          w.sched.drain();
+          expect([w.s() - from, w.starred(), w.core.facts(t(3))!.starred, w.core.failures()], at).toEqual([presses, '', false, []]);
+          w.dispose();
+        }
+      }
+    }
+  });
+
+  it('where Gmail does not take the next key the star is clicked, which does the same; where it takes neither it is given up there, and comes off at the second try', () => {
     const w = world(box(4, { starred: true }), 'round', 2);
     let clicks = 0;
     w.gmail.doc.addEventListener('click', (e) => void ((e.target as Element).closest('td.apU') && clicks++));
@@ -80,25 +104,10 @@ describe('a star where several kinds are in use', () => {
     w.until(() => w.s() === 1);
     w.gmail.quirks = { ...w.gmail.quirks, dropped: 1 };
     w.until(() => c.state === 'checking', 3_000);
-    expect([w.s(), clicks, w.gmail.box.get(t(3))!.star]).toEqual([2, 0, 'blue-star']);
+    expect([w.s(), clicks, w.gmail.box.get(t(3))!.star]).toEqual([2, 1, 'blue-star']);
     w.gmail.quirks = { ...w.gmail.quirks, dropped: 0 };
     w.sched.drain();
-    expect([w.s(), clicks, w.starred(), c.state, w.core.failures()]).toEqual([3, 0, '4 2 1', 'done', []]);
-    w.dispose();
-  });
-
-  it('nor is it where the key has gone on to the first kind, which is the one that a click takes off where it is the only one', () => {
-    const w = world(box(4, { starred: true, star: 'red-bang' }), 'soon', 3);
-    // (It changed a moment ago, whenever that is looked at: the last kind is followed by the first.)
-    (w.gmail as unknown as { starAt: Map<ThreadId, number> }).starAt.get = () => Infinity;
-    let clicks = 0;
-    w.gmail.doc.addEventListener('click', (e) => void ((e.target as Element).closest('td.apU') && clicks++));
-    w.core.point(t(3));
-    const c = w.core.act(OFF)!;
-    w.until(() => w.s() === 1);
-    w.gmail.quirks = { ...w.gmail.quirks, dropped: 1 };
-    w.until(() => c.state === 'checking', 3_000);
-    expect([w.s(), clicks, w.gmail.box.get(t(3))!.star ?? null]).toEqual([2, 0, null]);
+    expect([w.s(), clicks, w.starred(), c.state, w.core.failures()]).toEqual([3, 1, '4 2 1', 'done', []]);
     w.dispose();
   });
 
@@ -117,7 +126,7 @@ describe('a star where several kinds are in use', () => {
   });
 
   it('comes off in the reader in the very step of the key, whatever kind it is', () => {
-    for (const [kinds, sKey, presses] of [[2, 'round', 2], [3, 'round', 3], [3, 'soon', 1], [3, 'off', 1]] as const) {
+    for (const [kinds, sKey, presses] of [[2, 'round', 2], [3, 'round', 3], [3, 'soon', 1], [3, 'ring', 1], [3, 'off', 1]] as const) {
       const w = world(box(4, { starred: true }), sKey, kinds);
       w.core.open(t(3));
       w.sched.drain();
@@ -130,37 +139,37 @@ describe('a star where several kinds are in use', () => {
     }
   });
 
-  it('of several messages in the reader the one the key is about loses its star, also where it had none; where others have one the row is next', () => {
-    const w = world(box(4, { starred: true }), 'round', 3);
-    w.gmail.messages.set(t(3), [false, false, true]);
-    w.core.open(t(3));
-    w.sched.drain();
-    const c = w.core.act(OFF)!;
-    w.sched.advance(2);
-    expect([c.state, w.s(), w.starred()]).toEqual(['done', 3, '4 2 1']);
-    w.dispose();
-    const b = world(box(4, { starred: true }), 'round', 3);
-    b.gmail.messages.set(t(3), [true, false, false]);
-    b.core.open(t(3));
-    b.sched.drain();
-    let clicks = 0;
-    b.gmail.doc.addEventListener('click', (e) => void ((e.target as Element).closest('.T-KT') && clicks++));
-    b.core.act(OFF);
-    b.sched.advance(500);
-    expect(clicks).toBe(0);
-    // (None, yellow, blue, red, none again.) The first one still has its star, and is not clicked: that would bring the next kind.
-    expect([b.s(), b.gmail.messages.get(t(3))]).toEqual([4, [true, false, false]]);
-    b.core.close();
-    b.sched.drain();
-    expect([b.starred(), b.core.failures()]).toEqual(['4 2 1', []]);
-    b.dispose();
+  it('of several messages in the reader the one the key is about loses its star, also where it had none; one that others have is clicked off, from kind to kind too', () => {
+    for (const sKey of ['soon', 'round'] as const) {
+      const w = world(box(4, { starred: true }), sKey, 3);
+      w.gmail.messages.set(t(3), [false, false, true]);
+      w.core.open(t(3));
+      w.sched.drain();
+      const c = w.core.act(OFF)!;
+      w.sched.advance(2);
+      expect([c.state, w.s(), w.starred()], sKey).toEqual(['done', sKey === 'soon' ? 1 : 3, '4 2 1']);
+      w.dispose();
+      const b = world(box(4, { starred: true }), sKey, 3);
+      b.gmail.messages.set(t(3), [true, false, false]);
+      b.core.open(t(3));
+      b.sched.drain();
+      let clicks = 0;
+      b.gmail.doc.addEventListener('click', (e) => void ((e.target as Element).closest('.T-KT') && clicks++));
+      const d = b.core.act(OFF)!;
+      b.sched.advance(2);
+      // (The key: none, yellow, blue, red, none again. Then the first one, which has the last kind by then: all stars of a mail are of one kind on this page.)
+      expect([d.state, b.s(), clicks, b.gmail.messages.get(t(3)), b.starred(), b.gmail.opened], sKey).toEqual(['done', 4, 1, [false, false, false], '4 2 1', t(3)]);
+      b.sched.drain();
+      expect([b.core.failures(), b.starred()], sKey).toEqual([[], '4 2 1']);
+      b.dispose();
+    }
   });
 
   it('put on a moment ago, where Gmail then goes round and round: the star is left alone for a while and comes off after that. Our list says so all along, and nothing the user does waits for it', () => {
     for (const reading of [false, true]) {
       for (let seed = 1; seed <= 6; seed++) {
         const at = `${reading ? 'reading' : 'list'}, seed ${seed}`;
-        const w = world(box(6), 'soon', 3, { seed });
+        const w = world(box(6), 'ring', 3, { seed });
         w.core.point(t(3));
         if (reading) w.core.open(t(3));
         w.sched.advance(1_000);
@@ -192,7 +201,7 @@ describe('a star where several kinds are in use', () => {
   });
 
   it('and taken back while it rests: the star stays, and no key is pressed any more', () => {
-    const w = world(box(4), 'soon', 3);
+    const w = world(box(4), 'ring', 3);
     w.core.point(t(3));
     w.core.act(ON);
     w.sched.advance(1_000);
@@ -207,7 +216,7 @@ describe('a star where several kinds are in use', () => {
   it('that never comes to none is given up after a few rests, and the user is told', () => {
     const w = world(box(4, { starred: true }), 'round', 3);
     // (A Gmail that goes round and round for ever, however long the star was left alone.)
-    Object.defineProperty(w.gmail, 'sKey', { get: () => 'soon' });
+    Object.defineProperty(w.gmail, 'sKey', { get: () => 'ring' });
     (w.gmail as unknown as { starAt: Map<ThreadId, number> }).starAt.get = () => Infinity;
     w.core.point(t(3));
     const c = w.core.act(OFF)!;

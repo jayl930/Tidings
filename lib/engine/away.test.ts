@@ -67,6 +67,14 @@ function scene(seed = 1, quirks: Partial<Quirks> = {}, mails: readonly Facts[] =
       s.until(() => !!trip.view && emailIn(trip.view) === id, each);
       return trip;
     },
+    /** All of this in one look of the engine's: it looks again only after it. */
+    inLook(does: () => void): void {
+      const e = engine as unknown as { settling: boolean; settle(): void };
+      e.settling = true;
+      does();
+      e.settling = false;
+      e.settle();
+    },
     /** Gmail is at its inbox's list again. */
     isHome: () => gmail.address === 'inbox' && s.view() === s.home && !away.on,
     /** One of the buttons of Gmail's reader is pressed. */
@@ -604,8 +612,8 @@ describe('Gmail sent behind our list', () => {
   it('is brought back also from where it went by itself: our screen stands from that moment, and nobody was anywhere', () => {
     for (const seed of SEEDS) {
       const s = scene(seed);
-      s.gmail.visit('all');
-      s.away.fetch();
+      // (In the look that finds it there, as the engine does it: `homeward` in gmailPort.ts. Before that look Gmail was nowhere.)
+      s.inLook(() => (s.gmail.visit('all'), s.away.fetch()));
       expect(s.engine.atHome(), `seed ${seed}`).toBe(true);
       expect(s.until(s.isHome, () => expect(s.engine.atHome(), `seed ${seed}`).toBe(true)), `seed ${seed}`).toBeLessThan(1000);
       s.sched.advance(STRAY_MS + 200);

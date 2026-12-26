@@ -1,7 +1,7 @@
 /**
  * The star in the head of the email in Gmail's reader, held steady. It
  * changes at once with s or a click. Some 2s later, as the server's answer
- * is in, Gmail draws the head again as it was before, and 26ms after that
+ * is in, Gmail draws the head again as it was before, and 26 to 43ms after that
  * as it is (live 2026-12-25, 2 of 2): the star went off and on again. The
  * same happens in the conversation's row (blink.ts), where our copy hides
  * it.
