@@ -530,7 +530,7 @@ export class Gmails implements GmailsOwn {
       }
       if (!d.seenBy) this.came(d, d.menu);
       this.put(d, d.menu);
-      if (!this.ticks.keep(view, d.ids)) this.soon();
+      if (!this.ticks.keep(list, d.ids)) this.soon();
     } else {
       // It is closed: something was picked in it, or nothing.
       d.free();
