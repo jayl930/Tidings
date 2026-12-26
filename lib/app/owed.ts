@@ -1,8 +1,8 @@
 /**
  * What the user has done to mail and Gmail has not done yet is written down
  * here, from the moment of the key, in the site's own storage in this
- * browser: were the tab closed or loaded anew meanwhile, the key would be
- * lost. Our list said "archived", or "back in the inbox", and the next day
+ * browser (owedNotes.ts, a note for each tab): were the tab closed or loaded
+ * anew meanwhile, the key would be lost. Our list said "archived", or "back in the inbox", and the next day
  * the mail is not so. The next tab does it, as soon as it sees the mail.
  *
  * Gmail is told of most of it within a second. It waits longer while an email
@@ -36,6 +36,13 @@
  *   that goes on being read here: what is under the user's eyes z brings back,
  *   once nothing newer is left for it.
  *
+ * "The next tab" may also be one that is there already, where the user closes
+ * one of two. What it knows of its mail is as old as its last read of the
+ * inbox, and the other tab has changed things since: so the inbox is read
+ * again first, and only that says how the mail is. And the user may have done
+ * something here after what they did there: of two changes to the same thing
+ * the later one counts, whatever tab it was in.
+ *
  * An email that was archived and goes on being read: the next tab may be opened
  * on that very email (F5 while it is read). All
  * is as it was then: it goes on being read beside our list, has no row
@@ -51,95 +58,67 @@
 import type { Core } from '../core/core';
 import type { Runner } from '../core/runner';
 import { aspect } from '../core/ops';
-import { byId, type Command, type Facts, type Op, type ThreadId } from '../core/types';
-import { fields } from './item';
+import { byId, INBOX, type Command, type Facts, type Op, type ThreadId } from '../core/types';
+import type { OwedNotes, Owing } from './owedNotes';
 
-export const OWED_KEY = 'tidings-owed';
-/** So many at most are written down, the newest. */
-export const MAX_OWED = 500;
+/** What an earlier tab left. `late`: it went while this one was there. `after`: what this tab knew of the mail by then (the counter's value, Mail.tick) says nothing of it. */
+type Left = Owing & { late?: true; after?: number };
 
-type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-interface Owing {
-  id: ThreadId;
-  /** The last message it had. */
-  last: string;
-  op: Op;
-  /** How it showed besides: nothing tells of it where it has no row. */
-  unread?: boolean;
-  starred?: boolean;
-}
-
-/**
- * As it is written. An archive has the form it always had (`id`, `last`). Any
- * other has its message under another name: a version of this that knows
- * nothing but archives takes it for nothing, and not for one of them.
- */
-const written = ({ id, last, op, unread, starred }: Owing): object => (op.type === 'archive' ? { id, last } : { id, msg: last, op, unread, starred });
-
-/** A change that a note may ask for. Null: anything else. */
-function opOf(v: unknown): Op | null {
-  const { type, from, label, on } = fields(v);
-  if (type === 'inbox' && (from === 'archive' || from === 'trash')) return { type, from };
-  if (typeof on !== 'boolean') return null;
-  if (type === 'label' && typeof label === 'string' && label) return { type, label, on };
-  return type === 'read' || type === 'star' ? { type, on } : null;
-}
-
-function readOne(v: unknown): Owing[] {
-  const { id, last, msg, op, unread, starred } = fields(v);
-  if (typeof id !== 'string') return [];
-  if (typeof last === 'string') return [{ id, last, op: { type: 'archive' } }];
-  const is = opOf(op);
-  return is && typeof msg === 'string' ? [{ id, last: msg, op: is, unread: unread === true, starred: starred === true }] : [];
-}
+const thing = (id: ThreadId, op: Op): string => `${id} ${aspect(op)}`;
 
 /** All that is known of such a conversation until it was looked at. (Where it is it does not say: `trash` is left open.) */
 const factsOf = ({ id, op, unread, starred }: Owing): Facts => ({ id, inbox: false, unread: !!unread, starred: op.type === 'star' ? !op.on : !!starred, important: null, attachment: false, labels: [], labelColors: {}, senders: [], subject: '' });
 
 export class Owed {
   /** What an earlier tab left. */
-  private left: Owing[];
+  private left: Left[] = [];
   /** Those of it that have no row, and are looked at by their ids. */
   private asked = new Set<ThreadId>();
   /** Of that, what goes on being read here, by its command. */
   private again = new Map<number, Owing>();
-  /** The last message each conversation had as its key was pressed, by the command and its id. */
-  private lasts = new Map<string, string>();
-  /** All of it, as it was last written. */
-  private kept: string;
-  private key: string;
+  /** The last message each conversation had as its key was pressed, and when that was, by the command and its id. */
+  private given = new Map<string, { last: string | null; at: number }>();
+  /** When the user last decided each thing of each conversation in this tab. */
+  private said = new Map<string, number>();
+  /** The inbox was read here, or a part of it. */
+  private begun = false;
 
   /**
-   * `slot`: the account's place among the signed-in ones, which share the
-   * storage. `last`: the last message of a conversation, as its row says, or
-   * what Gmail showed of it as it was looked at.
-   * `store`: handed over as a call, because reaching for a blocked one throws.
+   * `last`: the last message of a conversation, as its row says, or what
+   * Gmail showed of it as it was looked at. `now`: the time of day.
    */
   constructor(
     private core: Core,
-    private runner: Pick<Runner, 'unsure' | 'lookFor'>,
+    private runner: Pick<Runner, 'unsure' | 'lookFor' | 'refresh'>,
     private last: (id: ThreadId) => string | null,
-    private store: () => Store | null | undefined,
-    slot: string,
+    private notes: OwedNotes,
+    private now: () => number,
     /** The email the tab was opened on, on its way to its place. */
     private due: () => ThreadId | null = () => null,
   ) {
-    this.key = `${OWED_KEY}:${slot}`;
-    this.left = this.read();
-    this.kept = JSON.stringify(this.left.map(written));
     runner.unsure = (c) => {
       const o = this.again.get(c.id);
       return !!o && this.last(o.id) !== o.last;
     };
+    notes.found = (all, late) => this.found(all, late);
+    notes.start();
   }
 
-  private read(): Owing[] {
-    try {
-      const all: unknown = JSON.parse(this.store()?.getItem(this.key) ?? '[]');
-      return Array.isArray(all) ? all.flatMap(readOne) : [];
-    } catch {
-      return [];
+  stop(): void {
+    this.notes.stop();
+  }
+
+  /** A tab that is gone left this: it is for this one to do. */
+  private found(all: readonly Owing[], late: boolean): void {
+    const after = late && this.begun ? this.core.mail.tick() : undefined;
+    for (const o of all) {
+      const same = this.left.find((x) => thing(x.id, x.op) === thing(o.id, o.op));
+      if (same && same.at > o.at) continue;
+      if (same) this.left.splice(this.left.indexOf(same), 1);
+      this.left.push(after === undefined ? o : { ...o, late: true, after });
     }
+    this.look();
+    if (after !== undefined && this.left.length) this.runner.refresh();
   }
 
   /** It is about to be the email being read: whatever is due to it waits for that. */
@@ -148,8 +127,9 @@ export class Owed {
   /** To be called whenever anything changed. */
   look(): void {
     const { commands } = this.core;
+    this.hear();
     // (Changed by the user meanwhile, or changed back by them: that is the later word.)
-    this.left = this.left.filter(({ id, op }) => !commands.open().some((c) => c.ids.includes(id) && aspect(c.op) === aspect(op)));
+    this.left = this.left.filter(({ id, op, at }) => (this.said.get(thing(id, op)) ?? -1) < at);
     for (const o of [...this.left]) {
       // (What is made here has this run once more, from within.)
       if (!this.left.includes(o) || !this.tells(o)) continue;
@@ -169,10 +149,27 @@ export class Owed {
     this.write();
   }
 
+  /** The user has given commands since: when that was, and what the mail was then. */
+  private hear(): void {
+    const given: typeof this.given = new Map();
+    for (const c of this.core.commands.open())
+      for (const id of c.ids) {
+        const key = `${c.id} ${id}`;
+        const was = this.given.get(key);
+        const at = was?.at ?? this.now();
+        given.set(key, { last: was?.last ?? this.last(id), at });
+        // (What this tab does of itself is no word of the user's.)
+        if (!was && !c.mends) this.said.set(thing(id, c.op), at);
+      }
+    this.given = given;
+  }
+
   /** It is known how that conversation is, and with it whether this is still to be done. */
-  private tells(o: Owing): boolean {
+  private tells(o: Left): boolean {
     const f = this.core.facts(o.id);
-    if (!f || this.isRead(o)) return false;
+    if (!f || this.isRead(o) || o.after !== undefined) return false;
+    // (What the user did here before that comes first.)
+    if (this.core.commands.open().some((c) => c.ids.includes(o.id) && aspect(c.op) === aspect(o.op))) return false;
     const up = o.id === this.core.view.open;
     // (Known by its own head only: no list has shown it yet.)
     if (o.op.type === 'archive') return f.inbox && (up || this.last(o.id) !== null);
@@ -192,7 +189,8 @@ export class Owed {
     if (op.type === 'inbox' && !f.inbox && !!f.trash !== (op.from === 'trash')) return;
     const { commands } = core;
     const known = (c: Command | null): Command | null => {
-      if (c) this.lasts.set(`${c.id} ${id}`, o.last);
+      if (c) this.given.set(`${c.id} ${id}`, { last: o.last, at: o.at });
+      if (c) this.said.set(thing(id, op), o.at);
       return c;
     };
     if (op.type === 'archive' && up) {
@@ -209,24 +207,38 @@ export class Owed {
     });
   }
 
-  /** The inbox was read from end to end: what an earlier tab archived and is not in it is done, or somewhere else by now. */
+  /** The inbox was read, as it was at `stamp`. `complete`: from end to end. */
+  read(stamp: number, complete: boolean): void {
+    this.begun = true;
+    for (const o of this.left) if (o.after !== undefined && stamp > o.after) delete o.after;
+    if (complete) this.known();
+    else this.look();
+  }
+
+  /** It was read from end to end: what an earlier tab archived and is not in it is done, or somewhere else by now. */
   known(): void {
     this.look();
-    for (const o of [...this.left]) if (this.left.includes(o) && !this.isRead(o)) this.ask(o);
+    for (const o of [...this.left]) if (this.left.includes(o) && !this.isRead(o) && o.after === undefined) this.ask(o);
     // (No row of it: it is not in the inbox any more, and nothing is left to be told.)
     for (const [id, o] of this.again) if (this.last(o.id) === null) this.core.withdraw(this.core.commands.get(id)!);
     this.write();
   }
 
   /** It has no row: only a look at the conversation itself tells more. */
-  private ask(o: Owing): void {
+  private ask(o: Left): void {
     const { core, left } = this;
     if (o.op.type === 'archive') return void left.splice(left.indexOf(o), 1);
     if (this.asked.has(o.id) || core.facts(o.id)?.inbox) return;
     this.asked.add(o.id);
+    // (The look is newer than all that was known.)
+    delete o.after;
     // (That it was unread is known before Gmail has it up, and marks it as read by that.)
-    if (!core.mail.has(o.id)) core.loaded(byId([o.id]), core.mail.tick(), [factsOf(o)], false);
+    const f = core.facts(o.id);
+    if (!f) core.loaded(byId([o.id]), core.mail.tick(), [factsOf(o)], false);
+    // (And that it was read in the other tab, which this one may not have heard of: it would make it unread again. Where it is now the look says.)
+    else if (o.late && !core.commands.open().some((c) => c.ids.includes(o.id))) core.each(INBOX, core.mail.tick(), [{ ...f, unread: !!o.unread, trash: undefined }]);
     this.runner.lookFor(o.id, () => {
+      this.asked.delete(o.id);
       this.left = this.left.filter((x) => x.id !== o.id);
       this.write();
     });
@@ -236,42 +248,31 @@ export class Owed {
   private mine(): Owing[] {
     const { commands } = this.core;
     const all = new Map<string, Owing>();
-    const lasts = new Map<string, string>();
+    this.hear();
     for (const c of commands.open()) {
       const still = new Set(commands.targets(c));
       for (const id of c.ids) {
-        const at = `${c.id} ${id}`;
-        const last = this.lasts.get(at) ?? this.last(id);
-        if (last !== null) lasts.set(at, last);
         if (c.proven.includes(id)) continue;
-        const thing = `${id} ${aspect(c.op)}`;
-        const was = all.get(thing);
+        const it = thing(id, c.op);
+        const was = all.get(it);
         // (Nothing is left to do for it, unless Gmail makes the change before it first.)
         if (!was && !still.has(id)) continue;
-        all.delete(thing);
+        all.delete(it);
         // (What the user did with Gmail itself Gmail has. And what only its own Undo takes back no later tab can.)
         if (c.hand !== undefined || commands.lone(c)) continue;
         if (c.op.type === 'trash') {
-          if (was?.op.type === 'archive') all.set(thing, was);
+          if (was?.op.type === 'archive') all.set(it, was);
           continue;
         }
         const f = this.core.facts(id);
-        all.set(thing, { id, last: last ?? '', op: c.op, unread: !!f?.unread, starred: !!f?.starred });
+        const { last, at } = this.given.get(`${c.id} ${id}`)!;
+        all.set(it, { id, last: last ?? '', op: c.op, at, unread: !!f?.unread, starred: !!f?.starred });
       }
     }
-    this.lasts = lasts;
     return [...all.values()];
   }
 
   private write(): void {
-    const now = JSON.stringify([...this.left, ...this.mine()].slice(-MAX_OWED).map(written));
-    if (now === this.kept) return;
-    this.kept = now;
-    try {
-      if (now === '[]') this.store()?.removeItem(this.key);
-      else this.store()?.setItem(this.key, now);
-    } catch {
-      // The storage is full or blocked: what Gmail was not told of is lost with the tab.
-    }
+    this.notes.write([...this.left, ...this.mine()]);
   }
 }

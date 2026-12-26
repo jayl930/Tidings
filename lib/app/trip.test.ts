@@ -9,14 +9,13 @@ import type { Facts, ThreadId } from '../core/types';
 import { STAGE } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
 import { QUIET_MS } from '../engine/quiet';
+import { owedIn, owedNotesIn } from '../fakepage/neighbours';
 import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
-import { OWED_KEY } from './owed';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const num = (id: ThreadId | null): string => id?.slice(9) ?? '-';
-const KEY = `${OWED_KEY}:u0`;
 const MAILS: Facts[] = [6, 5, 4, 3, 2, 1].map((n) => mail(t(n), n % 2 ? ['Work'] : []));
 
 const worlds: AppWorld[] = [];
@@ -35,6 +34,8 @@ const inbox = (w: AppWorld): string => w.gmail.query('inbox').map((f) => num(f.i
 const did = (w: AppWorld): string => w.gmail.did.map((d) => `${d.op.type} ${d.ids.map(num).join(' ')}`).join(', ');
 const still = (w: AppWorld): HTMLElement | null => w.gmail.doc.getElementById(STILL_ID);
 const ALL = '6 5 4 3 2 1';
+/** How much is written down for the next tab. */
+const noted = (w: AppWorld): number => owedIn(w.gmail.doc.defaultView!.localStorage).length;
 
 /** Which email the user sees, in Gmail's reader or in the picture of it: each once, over the next `ms`. */
 function sees(w: AppWorld, ms: number): string {
@@ -80,7 +81,7 @@ describe('what waits because an email is up', () => {
     expect(opened.filter((at) => at === '4')).toHaveLength(2);
     expect(did(w)).toBe('archive 6, archive 5, inbox 5, inbox 6');
     w.sched.advance(20_000);
-    expect([w.app.runner.away, w.gmail.doc.defaultView!.localStorage.getItem(KEY), w.gmail.did.length]).toEqual([false, null, 4]);
+    expect([w.app.runner.away, noted(w), w.gmail.did.length]).toEqual([false, 0, 4]);
   });
 
   it('mail nobody has read is unread afterwards, and the email that is up is read', () => {
@@ -220,10 +221,10 @@ describe('what waits because an email is up', () => {
 
   it('loaded anew on that very email, the next tab does it while it is up', () => {
     const before = broughtBack();
-    const stored = { [KEY]: before.gmail.doc.defaultView!.localStorage.getItem(KEY)! };
+    const stored = owedNotesIn(before.gmail.doc.defaultView!.localStorage);
     const w = tab(before.gmail.order.map((id) => ({ ...before.gmail.box.get(id)! })), { stored, home: false, at: `inbox/${gmailLongId(t(4))}` });
     w.sched.advance(8000);
     expect([w.app.core.view.open, w.app.core.view.guest]).toEqual([t(4), null]);
-    expect([inbox(w), num(w.gmail.opened), w.gmail.doc.defaultView!.localStorage.getItem(KEY)]).toEqual([ALL, '4', null]);
+    expect([inbox(w), num(w.gmail.opened), noted(w)]).toEqual([ALL, '4', 0]);
   });
 });
