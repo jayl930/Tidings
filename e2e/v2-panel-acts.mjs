@@ -16,7 +16,7 @@
 // - Tab reaches the buttons of the panel, Enter and the space bar press them, and Gmail does not hear of it;
 // - the menu takes the keys while it is open and goes to Gmail's other views; the sheet names the keys that
 //   work here.
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, panel, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
+import { ACCOUNT, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, panel, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
 import { COLOR, keysOf, MAILS, onOf, paneling, SCREENS, SETTINGS } from './lib/paneling.mjs';
 
 const ext = process.argv[2];
@@ -336,6 +336,8 @@ for (const [mode, tag] of [['0', 'gmail-bundles-panel'], ['1', '#tidings-panel']
   b.serve(await fakeGmail({ mails: [mail(2), mail(1)], quirks: { bySelf: 0 } }));
   const comes = async (at, sel) => {
     await page.goto('about:blank');
+    // (Both structures start with the inbox as it was noted down the last time: these words are for whoever has no such note.)
+    if (at === '#sent') await b.ctx.serviceWorkers()[0].evaluate((key) => chrome.storage.local.remove(key), 'inbox:' + ACCOUNT);
     await page.goto(GMAIL + at);
     await until(page, ([name, s]) => document.querySelector(name)?.shadowRoot?.querySelector(s), [tag, sel], 30_000);
     await page.mouse.move(600, 500);
@@ -345,8 +347,7 @@ for (const [mode, tag] of [['0', 'gmail-bundles-panel'], ['1', '#tidings-panel']
   await comes('#inbox', '.zero');
   words[mode + ' zero'] = await said(tag, '.zero');
   if (mode === '1') await comes('#sent', '.words:not(.zero)');
-  // (The structure in use remembers the inbox from one load to the next, so it has no reason to say this here: its
-  // style sheet shows how it would.)
+  // (The structure in use keeps other notes of the inbox as well: its style sheet shows how it would say this.)
   else
     await page.evaluate(([name, [text, button]]) => {
       const zero = document.querySelector(name).shadowRoot.querySelector('.zero');
@@ -399,6 +400,8 @@ for (const collapsed of [false, true]) {
   await b.keep('prefs', { collapsed });
   const all = ['home', 'label:Work', 'label:Alpha', 'label:Newsletters', 'label:Receipts', 'nolabel'];
   await open({}, all);
+  // (The panel starts with the bundles as the tab before noted them down: what is new since then glides in as the inbox is read.)
+  await page.waitForTimeout(600);
   const before = await panel(page);
   const top = (key) => before.rows.find((r) => r.key === key).box[1];
   const how = motions[collapsed ? 'rail' : 'wide'];
