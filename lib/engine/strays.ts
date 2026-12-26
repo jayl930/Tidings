@@ -48,10 +48,14 @@
  *   door of ours that is not the engine's; or with a hand on Gmail's page
  *   shortly before (`LIST_MS`: longer than for an email, for Gmail can take a
  *   while to get there, as after "Send & archive"), or a key that Gmail got.
+ *   (A letter is none where Gmail's keys are known to be turned off. And what
+ *   they did with Gmail is over once they have us take it to its inbox: `over`.)
  * - It is what Gmail was told where it is on its way out of an email we had it
  *   change (`expects`), and is seen to by whoever told it.
  * - Else it is nobody's, and Gmail is sent back in the same look to where it was
  *   to be. Nothing is told, nothing is drawn: the email it has up is still up.
+ *   (The list may come on show for a moment all the same, under the address
+ *   Gmail was sent back to: Away.beware.)
  *   With an email on its way there it may be that Gmail does not know that one
  *   (it goes to '#all' then), or that it left the one before: it is asked for
  *   once more, and the second time that is the answer.
@@ -98,8 +102,8 @@ export const REST_MS = 4_000;
 
 /** What of Gmail's leads to an email, or on from one, as it is clicked. */
 const LEADS = 'a, button, tr.zA, [role="button"], [role="link"], [role="menuitem"]';
-/** What is ours on the page. */
-const OURS = '[id^="tidings-"]';
+/** On something of ours. (By the whole way it goes: what stands in a shadow root of ours names itself as the target to some, and not the element of ours around it.) */
+const onOurs = (e: Event): boolean => e.composedPath().some((el) => (el as Element).id?.startsWith?.('tidings-'));
 /** Gmail's own keys that do, and with Alt, Ctrl or Cmd those of the browser. */
 const KEYS = /^(Enter|o|j|k|n|p|\[|\]|\{|\})$/;
 const BROWSERS = /^(ArrowLeft|ArrowRight|\[|\])$/;
@@ -157,13 +161,15 @@ export class Strays {
   /** What the engine sends Gmail anywhere by. */
   readonly guard: Env;
 
-  /** `view`: what Gmail has on show. `came`: this email has come up like that. `expects`: Gmail is about to go to this list for what it was told. */
+  /** `view`: what Gmail has on show. `came`: this email has come up like that. `expects`: Gmail is about to go to this list for what it was told. `sentBack`: it was sent back from a list, which may come on show all the same. `keysOff`: Gmail's own keys are known to be turned off. */
   constructor(
     private env: Env,
     private view: () => HTMLElement | null,
     private came: (id: ThreadId) => void,
     private settle: () => void,
     private expects: (list: string) => boolean = () => false,
+    private sentBack: () => void = () => {},
+    private keysOff: () => boolean = () => false,
   ) {
     this.meant = this.was = this.at;
     this.guard = Object.assign(Object.create(env) as Env, {
@@ -206,6 +212,11 @@ export class Strays {
   /** The user has just told Gmail to go somewhere, by a key or a button that is not heard here (or not heard as theirs). */
   led(): void {
     this.handAt = this.listAt = this.touchedAt = this.env.now();
+  }
+
+  /** The user has just asked us to take Gmail to its inbox: what they did with Gmail before that is over, and leads nowhere any more. */
+  over(): void {
+    this.handAt = this.listAt = this.gAt = -Infinity;
   }
 
   /** What Gmail is at is nobody's doing, and it was not sent back from it. */
@@ -355,6 +366,7 @@ export class Strays {
     // (At once each time: for as long as it stood there, whatever Gmail was sent off for would count as left.)
     list.last = this.env.now();
     this.env.go(this.meant);
+    this.sentBack();
     // (Asked for twice, it can come up twice: once more after Gmail was sent on.)
     this.twice = emailAt(this.meant);
   }
@@ -411,7 +423,7 @@ export class Strays {
     this.touch(e);
     // (The mouse has buttons for the browser's Back and Forward.)
     const browsers = (e as MouseEvent).button >= 3;
-    if (!browsers && on?.closest?.(OURS)) return;
+    if (!browsers && onOurs(e)) return;
     const leads = browsers || !!on?.closest?.(LEADS);
     if (leads) this.handAt = this.env.now();
     if (leads || !on?.closest?.(TEXT)) this.listAt = this.env.now();
@@ -420,12 +432,12 @@ export class Strays {
   /** Anything the user does on Gmail's part of the page. (A key typed into a box of Gmail's can lead to a list: a search. Whether Gmail lets go of it is not known, so it is heard before Gmail is.) */
   private touch = (e: Event): void => {
     const on = e.target as Element | null;
-    if (isOurs(e) || on?.closest?.(OURS)) return;
+    if (isOurs(e) || onOurs(e)) return;
     const now = (this.touchedAt = this.env.now());
     if (e.type !== 'keydown') return;
     // (Gmail's keys for a place, g and a letter, are its own wherever the keys are: goTo.ts.)
     const { key } = e as KeyboardEvent;
-    if (on?.closest?.(FIELD) || now - this.gAt <= GO_MS) this.listAt = now;
+    if (on?.closest?.(FIELD) || (now - this.gAt <= GO_MS && !this.keysOff())) this.listAt = now;
     if (key.length === 1) this.gAt = key === 'g' ? now : -Infinity;
   };
 
@@ -434,6 +446,8 @@ export class Strays {
     const browsers = altKey || ctrlKey || metaKey;
     const typed = !browsers && key !== 'Enter' && (e.target as Element | null)?.closest?.(FIELD);
     if (isOurs(e)) return;
+    // (With its keys turned off Gmail does nothing at a letter, wherever it goes after that.)
+    if (!browsers && key !== 'Enter' && this.keysOff()) return;
     if (browsers ? BROWSERS.test(key) : key === 'Enter' || /^\S$/.test(key)) this.listAt = this.env.now();
     if (!typed && (browsers ? BROWSERS : KEYS).test(key)) this.handAt = this.env.now();
   };

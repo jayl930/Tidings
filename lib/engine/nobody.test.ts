@@ -11,6 +11,7 @@ import { letGo, num, t, watchedTab } from '../fakepage/watchedTab';
 import { STAGE } from './column';
 import { mainView } from './dom';
 import { STILL_ID } from './emailStill';
+import { PICKER_ID } from '../screen/picker';
 import { LIST_MS, REST_MS, TRIES } from './strays';
 
 const SEEDS = [1, 2, 3, 4];
@@ -21,6 +22,8 @@ type Tab = ReturnType<typeof watchedTab>;
 const stage = (s: Tab): string | null => s.doc.documentElement.getAttribute(STAGE);
 /** Gmail goes there with nobody asking. */
 const wanders = (s: Tab, to: string, push = true): void => s.gmail.tab.go(to, push, false);
+/** Gmail's own keys are turned on, as they have to be for one of them to lead anywhere. (The page made for tests has them off to begin with.) */
+const keysOn = (s: Tab): void => void (s.w.app.engine.keysOff = () => false);
 /** The email that is open is what the reader has, or its picture stands over it. */
 const holds = (s: Tab, n: number): boolean => stage(s) === 'read-split' && (s.up() === String(n) || !!s.doc.getElementById(STILL_ID));
 
@@ -152,8 +155,8 @@ describe('a list nobody asked for', () => {
     ["the browser's Back", (s: Tab) => s.gmail.browserBack(), 'inbox'],
     ['a click on it in the menu', (s: Tab) => s.gmail.visit('sent'), 'sent'],
     ['a press on something else of Gmail\'s, and Gmail takes its time', (s: Tab) => (mouseDown(s.doc.querySelector('.aeH')!), s.pass(LIST_MS - 200), wanders(s, 'all')), 'all'],
-    ["Gmail's own keys for it", (s: Tab) => (s.key('g', 't'), wanders(s, 'sent')), 'sent'],
-    ["Gmail's own keys for all of its mail", (s: Tab) => (s.key('g', 'a'), wanders(s, 'all')), 'all'],
+    ["Gmail's own keys for it", (s: Tab) => (keysOn(s), s.key('g', 't'), wanders(s, 'sent')), 'sent'],
+    ["Gmail's own keys for all of its mail", (s: Tab) => (keysOn(s), s.key('g', 'a'), wanders(s, 'all')), 'all'],
     ['words typed in the search box', (s: Tab) => (type(s.doc.querySelector('input[name="q"]')!, 'Enter'), wanders(s, 'search/x')), 'search/x'],
     ['a link in our own panel', (s: Tab) => s.gmail.env.go('starred', true, true), 'starred'],
   ])('%s: that is the user, and Gmail stays where they went', (_, goes, to) => {
@@ -167,7 +170,7 @@ describe('a list nobody asked for', () => {
   });
 
   it.each([
-    ["its own keys for a place", (s: Tab) => (s.key('g', 't'), wanders(s, 'sent')), 'sent'],
+    ["its own keys for a place", (s: Tab) => (keysOn(s), s.key('g', 't'), wanders(s, 'sent')), 'sent'],
     ['words typed in its search box', (s: Tab) => (type(s.doc.querySelector('input[name="q"]')!, 'Enter'), wanders(s, 'search/x')), 'search/x'],
   ])('%s, which Gmail may keep to itself: that is the user all the same', (_, goes, to) => {
     const s = reading(1);
@@ -192,6 +195,70 @@ describe('a list nobody asked for', () => {
       s.pass(3000);
       expect([s.at(9), s.seen().native], how).toEqual([true, false]);
     }
+  });
+});
+
+describe('and neither is it theirs', () => {
+  /** The user is at our list, and Gmail goes to its list of all mail by itself: ours stays, and Gmail is back at the inbox. */
+  const stays = (s: Tab, how: string): void => {
+    s.seen();
+    wanders(s, 'all');
+    s.pass(3000);
+    expect([s.gmail.address, stage(s), s.seen().native], how).toEqual(['inbox', 'list', false]);
+  };
+
+  it("for a letter that Gmail does nothing at, with its keys turned off", () => {
+    for (const keys of [['g', 't'], ['g'], ['x']]) {
+      const s = watchedTab(1, 0, { page: 9 });
+      s.w.app.engine.keysOff = () => true;
+      type(s.doc.querySelector('.aeH')!, ...keys);
+      s.pass(1500);
+      stays(s, keys.join(' '));
+    }
+  });
+
+  it('for a word typed in a box of ours', () => {
+    const s = watchedTab(1, 0, { page: 9 });
+    s.key('l');
+    s.pass(300);
+    const box = s.doc.getElementById(PICKER_ID)!.shadowRoot!.querySelector('input')!;
+    type(box, 'a', 'Escape');
+    s.pass(1000);
+    stays(s, 'the label picker');
+  });
+
+  it('for what they did with Gmail before they had us take it to its inbox', () => {
+    const s = watchedTab(1, 0, { page: 9 });
+    s.gone = true;
+    s.gmail.visit('sent');
+    s.pass(1500);
+    mouseDown(s.doc.querySelector('.aeH')!);
+    s.pass(300);
+    s.w.app.engine.goHome();
+    s.pass(1000);
+    s.gone = false;
+    stays(s, 'a click on Home');
+  });
+});
+
+describe('that list, on show for a moment though Gmail was sent back from it', () => {
+  it('is not taken for the inbox: none of its mail comes into our list', () => {
+    let shown = 0;
+    for (const seed of SEEDS) {
+      const s = watchedTab(seed, 0, { page: 9, quirks: { lateAll: 1 } });
+      s.key('e');
+      // (Longer than anything that follows from a trip of ours is waited for.)
+      s.pass(8000);
+      const [left] = [...s.gmail.box.values()].filter((f) => !f.inbox);
+      expect(left, `seed ${seed}`).toBeDefined();
+      wanders(s, 'all', seed % 2 > 0);
+      s.pass(3000, () => {
+        if (s.gmail.onShow === 'other') shown++;
+        expect(s.core.rows('inbox').includes(left!.id), `seed ${seed}`).toBe(false);
+      });
+      expect(s.core.rows('inbox').length, `seed ${seed}`).toBe(8);
+    }
+    expect(shown).toBeGreaterThan(0);
   });
 });
 

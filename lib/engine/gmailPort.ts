@@ -187,7 +187,7 @@ export class GmailPort implements Port {
   /** The email that is to be left once what is written under it is saved. */
   private waitsIn: ThreadId | null = null;
   /** Somewhere else the user wants Gmail to go, by no request, and the email it is up to then. */
-  private going: { go: () => void; from: ThreadId | null; theirs: boolean } | null = null;
+  private going: { go: () => void; from: ThreadId | null } | null = null;
 
   /** The request Gmail is busy with. */
   private job: Job | null = null;
@@ -275,7 +275,7 @@ export class GmailPort implements Port {
   ) {
     // (Out of the email it was to change; on a trip of ours, which sees to it; from the first search of a tab to the inbox it has just loaded: search.ts.)
     const expects = (list: string): boolean => this.answers.isParting() || this.behind.errand === list || (this.job?.type === 'search' && pageOf(list) === 1);
-    this.strays = new Strays(env, () => this.view(), (id) => this.say({ type: 'peeked', id }), () => this.settle(), expects);
+    this.strays = new Strays(env, () => this.view(), (id) => this.say({ type: 'peeked', id }), () => this.settle(), expects, () => this.behind.beware(), () => this.keysOff());
     this.env = env = this.strays.guard;
     // What the parts know of all this.
     const loop: Turn & Reader & Upkeep = {
@@ -530,7 +530,15 @@ export class GmailPort implements Port {
     this.arrival.drop();
     const view = this.view();
     if (!this.on || isHome(this.env.hash(), this.opened()) || this.whereIs(view).at === 'behind' || this.behind.isRest(view)) return;
-    this.leaveFor(() => this.env.go('inbox', step, step));
+    this.home(step);
+  }
+
+  /** Gmail goes to its inbox, by our hand and at once: where it goes next is not the user's for that, nor for what they did with it before. */
+  private home(step = false): void {
+    this.leaveFor(() => {
+      this.strays.over();
+      this.env.go('inbox', step, step);
+    });
   }
 
   /** Gmail's own keys are known to be turned off (shortcuts.ts). Set by whoever has found it out. */
@@ -554,10 +562,10 @@ export class GmailPort implements Port {
    * or as soon as what is written under the email that is up is saved. Never,
    * where Gmail does not save it, or the user has gone on by themselves.
    */
-  leaveFor(go: () => void, theirs = true): void {
+  leaveFor(go: () => void): void {
     if (!this.on) return go();
     const view = this.view();
-    this.going = { go, from: view && emailIn(view), theirs };
+    this.going = { go, from: view && emailIn(view) };
     this.depart(view);
     if (this.going && !this.settling) this.later();
   }
@@ -569,8 +577,7 @@ export class GmailPort implements Port {
     if (!going || may === 'soon') return false;
     this.going = null;
     if (may !== 'yes') return false;
-    // (Going home by ourselves is no hand of the user's: where Gmail goes next is not theirs for that.)
-    if (going.theirs) this.strays.led();
+    this.strays.led();
     going.go();
     return true;
   }
@@ -584,7 +591,7 @@ export class GmailPort implements Port {
   comeHome(): boolean {
     const mode = stageOf(this.env.doc);
     if (!this.on || !this.strays.unasked || (mode !== null && mode !== 'native')) return false;
-    this.leaveFor(() => this.env.go('inbox'), false);
+    this.home();
     return true;
   }
 
