@@ -87,6 +87,21 @@ describe('a star where several kinds are in use', () => {
     w.dispose();
   });
 
+  it('nor is it where the key has gone on to the first kind, which is the one that a click takes off where it is the only one', () => {
+    const w = world(box(4, { starred: true, star: 'red-bang' }), 'soon', 3);
+    // (It changed a moment ago, whenever that is looked at: the last kind is followed by the first.)
+    (w.gmail as unknown as { starAt: Map<ThreadId, number> }).starAt.get = () => Infinity;
+    let clicks = 0;
+    w.gmail.doc.addEventListener('click', (e) => void ((e.target as Element).closest('td.apU') && clicks++));
+    w.core.point(t(3));
+    const c = w.core.act(OFF)!;
+    w.until(() => w.s() === 1);
+    w.gmail.quirks = { ...w.gmail.quirks, dropped: 1 };
+    w.until(() => c.state === 'checking', 3_000);
+    expect([w.s(), clicks, w.gmail.box.get(t(3))!.star ?? null]).toEqual([2, 0, null]);
+    w.dispose();
+  });
+
   it('comes off several rows, each with another kind of star, one after the other', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const kinds = [null, 'blue-star', 'red-bang'];
@@ -128,8 +143,11 @@ describe('a star where several kinds are in use', () => {
     b.gmail.messages.set(t(3), [true, false, false]);
     b.core.open(t(3));
     b.sched.drain();
+    let clicks = 0;
+    b.gmail.doc.addEventListener('click', (e) => void ((e.target as Element).closest('.T-KT') && clicks++));
     b.core.act(OFF);
     b.sched.advance(500);
+    expect(clicks).toBe(0);
     // (None, yellow, blue, red, none again.) The first one still has its star, and is not clicked: that would bring the next kind.
     expect([b.s(), b.gmail.messages.get(t(3))]).toEqual([4, [true, false, false]]);
     b.core.close();
