@@ -1,0 +1,294 @@
+// A user in a hurry, in a real browser (the new structure, on Gmail's page as it was seen live: e2e/lib/v2.mjs). Random
+// use of the whole stack (lib/fakepage/random.test.ts) runs in a page without layout: it cannot see a blank frame, two
+// lists, a cursor out of sight, a list that moves by itself. Here a dice picks what the user does, the way people do it:
+// runs of j and k, some held down, an email opened and closed, or gone through with the keys, e and z right behind it,
+// ticks, stars, labels, Gmail's own menus, the panel and a bundle cleared there, a click, mail that comes in. By the
+// clock of someone quick: 40 to 400 ms from key to key.
+// - Every frame is looked at by e2e/lib/eyes.mjs: what is on show, and whether it is whole.
+// - Every so many keys the user waits. Then our list is Gmail's mailbox, and nothing has changed in it that no key asked for.
+// - In the end z until nothing is left: every conversation is as it was, but for what was read.
+// The same dice gives the same keys, but not the same moments: what a run shows depends on the machine too.
+// node e2e/v2-hammer.mjs <extension dir>, a short run of one seed. More of it:
+//   HAMMER="<seed>,<keys>[,split][,paged]" node e2e/v2-hammer.mjs ...   (one run by itself; several, with a space between)
+//   HAMMER_SAY=1 also says every step.
+import { barLook } from './lib/bar.mjs';
+import { eyes } from './lib/eyes.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, until } from './lib/v2.mjs';
+
+const RUNS = (process.env.HAMMER ?? '3,140,split,paged').split(' ').map((one) => {
+  const [seed, keys, ...how] = one.split(',');
+  return { seed: Number(seed), keys: Number(keys), split: how.includes('split'), paged: how.includes('paged') };
+});
+const SAY = !!process.env.HAMMER_SAY;
+/** So many keys from one look at the whole to the next. */
+const ROUND = 100;
+
+/** The same numbers from the same seed (mulberry32). */
+function dice(seed) {
+  let a = seed * 2654435761;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const LABELS = ['Work', 'Alpha', 'News', 'Receipts'];
+/** An inbox as people have it: labels, stars, some of it unread, some of it important. */
+const mailsOf = (count) =>
+  Array.from({ length: count }, (_, i) => {
+    const n = count - i;
+    return mail(n, { unread: n % 3 === 0, starred: n % 11 === 0, important: n % 7 === 0, labels: n % 5 < 4 ? [LABELS[n % 5]] : [], subject: n % 4 ? `Subject ${n}` : `Subject ${n}, with enough words behind it that it takes more room than there is in a narrow list` });
+  });
+
+const b = await launch(process.argv[2]);
+
+async function run({ seed, keys, split, paged }) {
+  const name = `seed ${seed}${split ? ', split' : ''}${paged ? ', four pages' : ''}`;
+  const roll = dice(seed);
+  const some = (xs) => xs[Math.floor(roll() * xs.length)];
+  const between = (from, to) => from + Math.floor(roll() * (to - from + 1));
+  const page = await b.ctx.newPage();
+  const loud = [];
+  page.on('console', (m) => void (m.type() === 'error' && !/ERR_|Failed to load resource/.test(m.text()) && loud.push(m.text())));
+  await page.addInitScript(eyes);
+  const MAILS = mailsOf(paged ? 95 : 42);
+  b.serve('<!doctype html><title>Gmail</title>');
+  await page.goto(ELSEWHERE);
+  await switchTab(page, '1');
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split, page: paged ? 25 : 0, seed, labels: LABELS }, barLook()));
+  await page.goto(GMAIL + '#inbox');
+  await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length > 0, null, 30_000);
+  await page.evaluate(() => void Object.assign(window.gmail, { noticeMs: [60, 400], moves: true }));
+  await page.waitForTimeout(1500);
+
+  const say = (what) => SAY && console.log(`     ${sent}: ${what}`);
+  let sent = 0;
+  let coming = 1000;
+  const wait = (ms) => page.waitForTimeout(ms);
+  const gap = () => between(40, roll() < 0.6 ? 120 : 400);
+  const press = async (key, ms = gap()) => {
+    sent++;
+    await page.keyboard.press(key);
+    if (ms) await wait(ms);
+  };
+  /** Held down: once down, and then as often as a keyboard does it. */
+  const hold = async (key, times) => {
+    for (let i = 0; i < times; i++) {
+      sent++;
+      await page.keyboard.down(key);
+      await wait(i ? 33 : 250);
+    }
+    await page.keyboard.up(key);
+  };
+  const now = () => page.evaluate(() => window.__eyes.now());
+  const clicks = async (selector) => {
+    const all = await page.locator(selector).all();
+    const boxes = [];
+    for (const one of all.slice(0, 60)) {
+      const r = await one.boundingBox();
+      if (r && r.y > 170 && r.y + r.height < 780) boxes.push(r);
+    }
+    if (!boxes.length) return false;
+    const r = some(boxes);
+    await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+    await page.mouse.move(0, 0);
+    return true;
+  };
+
+  /** What the user does, each with how often. Where the page is not as it takes, the user does something else. */
+  const DOES = [
+    [10, 'steps', async () => { const k = some(['j', 'j', 'j', 'k', 'ArrowDown', 'ArrowUp']); for (let i = between(2, 12); i > 0; i--) await press(k); }],
+    [2, 'a key held down', () => hold(some(['j', 'k', 'ArrowDown']), between(6, 28))],
+    [1, 'a burst', async () => { const k = some(['j', 'k']); for (let i = 0; i < 30; i++) await press(k, 40); }],
+    [8, 'an email', async () => {
+      await press(some(['Enter', 'o', 'ArrowRight']), some([0, 60, 200, 700, 1500]));
+      for (let i = between(0, 4); i > 0; i--) await press(some(['j', 'j', 'k', ' ', ' ', 'ArrowDown', 's']), between(60, 900));
+      if (roll() < 0.35) await press(some(['e', 'e', '[', ']']), between(40, 500));
+      if (roll() < 0.8) await press(some(['Escape', 'u', 'ArrowLeft']));
+    }],
+    [6, 'e', async () => { for (let i = some([1, 1, 1, 2, 3, 5]); i > 0; i--) await press('e'); }],
+    [4, 'e and z', async () => { await press('e', between(40, 900)); await press('z'); }],
+    [4, 'z', async () => { for (let i = some([1, 1, 2, 3]); i > 0; i--) await press('z'); }],
+    [4, 'ticks', async () => {
+      for (let i = between(1, 4); i > 0; i--) { await press('x', between(40, 160)); await press('j', between(40, 160)); }
+      const next = roll();
+      if (next < 0.35) await press('e');
+      else if (next < 0.5) await press('s');
+      else if (next < 0.65) { await press('v', between(100, 900)); await press('Escape'); }
+      else if (next < 0.8) { await press('b', between(100, 900)); await press('Escape'); }
+      else { await press('*', 80); await press('n'); }
+    }],
+    [3, 's', async () => { for (let i = some([1, 1, 2]); i > 0; i--) await press('s'); }],
+    [4, 'a label', async () => {
+      await press('l', between(60, 400));
+      if (!(await now()).picker) return;
+      for (const c of some(['work', 'al', 'ne', 'rec'])) await press(c, between(40, 160));
+      await press('Enter');
+      await press('Escape');
+    }],
+    [1, 'b', async () => { await press('b', between(100, 900)); await press('Escape'); }],
+    [2, 'g i', async () => { await press('g', between(40, 300)); await press('i'); }],
+    [7, 'the panel', async () => {
+      if ((await now()).email) await press('Escape');
+      await press('ArrowLeft');
+      for (let i = between(1, 5); i > 0; i--) await press(some(['j', 'ArrowDown', 'ArrowDown', 'k', 'ArrowUp']));
+      const next = roll();
+      if (next < 0.3 && (await now()).panel) { await press('e', between(40, 900)); if (roll() < 0.7) await press('z'); }
+      else if (next < 0.4) await press('r');
+      else if (next < 0.45) { await press('p'); await press('v', between(200, 1200)); await press('v'); }
+      if (roll() < 0.8) await press(some(['ArrowRight', 'Enter', 'Escape']));
+    }],
+    [1, 'the panel folds', async () => { await press('\\', between(60, 500)); await press('\\'); }],
+    [2, 'a click on a row', async () => { if (await clicks('#tidings-list [data-tidings-row] td.a4W')) { await wait(between(200, 1200)); if (roll() < 0.7) await press('Escape'); } }],
+    [2, 'a click on a bundle', async () => { await clicks('#tidings-panel [data-key]'); await wait(gap()); }],
+    [2, 'mail comes in', async () => { const n = ++coming; await page.evaluate((m) => (window.gmail.arrive(m), window.gmail.catchUp()), mail(n, { labels: n % 2 ? ['Work'] : [] })); }],
+    [4, 'a pause', () => wait(between(400, 2500))],
+  ];
+  const all = DOES.reduce((sum, [n]) => sum + n, 0);
+
+  // ---- what the keys asked for ----
+  let read = 0;
+  const asked = new Map();
+  const ask = (ids, kind) => ids.forEach((id) => id && asked.set(id, (asked.get(id) ?? new Set()).add(kind)));
+  /** Goes through the keys pressed since the last time: which mail each was about. */
+  const listen = async () => {
+    const log = await page.evaluate((from) => window.__eyes.log.keys.slice(from), read);
+    read += log.length;
+    for (const { key, was } of log) {
+      const about = was.picked.length ? was.picked : [was.email, was.cursor];
+      if (/^[ed#y[\]]$/.test(key)) ask(was.panel ? was.rows : about, 'inbox');
+      if (key === 's') ask(about, 'star');
+      if (key === 'l') ask(about, 'label');
+      if (/^(Enter|o|ArrowRight|[jkeu[\]]|ArrowDown|ArrowUp)$/.test(key)) ask([was.email, was.cursor], 'open');
+    }
+  };
+  const mailbox = () => page.evaluate(() => Object.fromEntries([...window.gmail.box].map(([id, f]) => [id, { inbox: f.inbox, trash: !!f.trash, unread: f.unread, starred: f.starred, labels: [...f.labels].sort() }])));
+  const first = Object.fromEntries(MAILS.map((f) => [f.id, { inbox: true, trash: false, unread: f.unread, starred: f.starred, labels: [...f.labels].sort() }]));
+
+  /** Nothing is under way any more: no email, no menu, and Gmail has done all it was asked for. */
+  const rest = async () => {
+    for (let i = 0; i < 6; i++) {
+      const is = await now();
+      if (/^list/.test(is.stage) && !is.panel && !is.picker && !is.menus && is.focus === 'BODY') break;
+      await page.keyboard.press('Escape');
+      await wait(400);
+    }
+    const from = Date.now();
+    let did = -1;
+    for (let still = 0; still < 6 && Date.now() - from < 90_000; await wait(500)) {
+      const [n, home] = await page.evaluate(() => [window.gmail.did.length, window.gmail.onShow === 'home' && location.hash === '#inbox']);
+      still = n === did && home ? still + 1 : 0;
+      did = n;
+    }
+    if (Date.now() - from >= 90_000) return `never: ${await page.evaluate(() => JSON.stringify({ onShow: window.gmail.onShow, address: location.hash, up: window.gmail.opened, did: window.gmail.did.length, last: window.gmail.did.slice(-2) }))} ${JSON.stringify({ ...(await now()), rows: 0 })}`;
+    return Math.round((Date.now() - from - 3000) / 100) / 10;
+  };
+  /** Our list against Gmail's mailbox, and the mailbox against what was asked for. */
+  const compare = async (again = false) => {
+    await listen();
+    const is = await now();
+    const box = await mailbox();
+    const wrong = [];
+    const label = is.lit?.startsWith('label:') ? is.lit.slice(6) : null;
+    const due = is.title === 'Inbox' ? () => true : label ? (f) => f.labels.includes(label) : is.lit === 'nolabel' ? (f) => !f.labels.length : null;
+    if (due) {
+      const want = await page.evaluate(() => window.gmail.order.filter((id) => window.gmail.box.get(id).inbox));
+      const ids = want.filter((id) => due(box[id]));
+      if (ids.join() !== is.rows.join()) wrong.push(`our list (${is.title}) is not Gmail's: ${ids.filter((id) => !is.rows.includes(id)).length} missing, ${is.rows.filter((id) => !ids.includes(id)).length} too many (${ids.length} due)`);
+    }
+    const says = await page.evaluate(() => [...document.querySelectorAll('#tidings-list [data-tidings-row]')].map((r) => [r.getAttribute('data-tidings-row'), r.classList.contains('zE'), r.querySelector('.T-KT').classList.contains('aXw'), [...new Set([...r.querySelectorAll('.at')].map((c) => c.getAttribute('title')))].filter((l) => l !== 'Inbox').sort()]));
+    for (const [id, unread, plain, labels] of says) {
+      const f = box[id];
+      if (unread !== f.unread) wrong.push(`${id} shows as ${unread ? 'unread' : 'read'}, and is not`);
+      if (plain === f.starred) wrong.push(`${id} shows ${plain ? 'no star' : 'a star'}, and has it otherwise`);
+      if (labels.join() !== f.labels.join()) wrong.push(`${id} shows [${labels}], and has [${f.labels}]`);
+    }
+    // (Gmail marks an email as read some time after it is up, or not when it was left before that: our list takes it for
+    // read and hears otherwise when the inbox is read again.)
+    if (!again && wrong.length && wrong.every((w) => /shows as read, and is not$/.test(w) && asked.get(w.split(' ')[0])?.has('open'))) {
+      await page.keyboard.press('u');
+      await rest();
+      return compare(true);
+    }
+    for (const [id, was] of Object.entries(first)) {
+      const f = box[id];
+      const by = asked.get(id) ?? new Set();
+      if ((f.inbox !== was.inbox || f.trash !== was.trash) && !by.has('inbox')) wrong.push(`${id} left the inbox, and no key said so`);
+      if (f.starred !== was.starred && !by.has('star')) wrong.push(`${id} has another star, and no key said so`);
+      if (f.labels.join() !== was.labels.join() && !by.has('label')) wrong.push(`${id} has other labels, and no key said so`);
+    }
+    return wrong.slice(0, 8);
+  };
+
+  /** The last keys before now, each with how the page stood as it came: for whoever has to find out how it got there. */
+  const trace = async (n) => {
+    const all = await page.evaluate((k) => window.__eyes.log.keys.slice(-k), n);
+    for (const [i, k] of all.entries()) console.log(`     key ${k.n} ${k.key === ' ' ? 'Space' : k.key}${k.again ? '+' : ''} ${i ? `${Math.round(k.at - all[i - 1].at)} ms on` : ''}: ${k.was.stage}${k.was.panel ? '/panel' : ''}${k.was.picker ? '/picker' : ''}${k.was.menus ? '/menu' : ''} ${k.was.title}, cursor ${k.was.cursor} (${k.was.rows.indexOf(k.was.cursor) + 1} of ${k.was.rows.length}), email ${k.was.email}, ${k.was.picked.length} ticked, focus ${k.was.focus}, ${k.was.gmail}`);
+  };
+
+  // ---- the run ----
+  const whole = [];
+  let steps = [];
+  for (let round = 1; sent < keys; round++) {
+    while (sent < Math.min(keys, round * ROUND)) {
+      let at = roll() * all;
+      const [, what, does] = DOES.find(([n]) => (at -= n) < 0);
+      say(what);
+      steps.push(`${sent} ${what}`);
+      await does();
+    }
+    const took = await rest();
+    const wrong = await compare();
+    if (wrong.length) whole.push(`after ${sent} keys: ${wrong.join('; ')} (the last steps: ${steps.slice(-6).join(', ')})`);
+    if (typeof took === 'string') whole.push(`after ${sent} keys it does not come to rest, ${took} (the last steps: ${steps.slice(-6).join(', ')})`);
+    if (wrong.length || typeof took === 'string') await trace(30);
+    say(`at rest after ${took} s: ${wrong.join('; ') || 'as it should be'}`);
+  }
+  check(`${name}: at rest our list is Gmail's mailbox, and nothing changed that no key asked for`, whole, []);
+
+  // ---- all of it back ----
+  const did = () => page.evaluate(() => window.gmail.did.length);
+  for (let quiet = 0, n = await did(), i = 0; quiet < 3 && i < 200; i++) {
+    await page.keyboard.press('z');
+    await wait(i % 5 === 4 ? 1200 : 120);
+    if (i % 5 < 4) continue;
+    const is = await did();
+    quiet = is === n ? quiet + 1 : 0;
+    n = is;
+  }
+  await rest();
+  const box = await mailbox();
+  check(`${name}: after z until nothing is left every conversation is as it was`, Object.entries(first).filter(([id, was]) => ['inbox', 'trash', 'starred'].some((k) => box[id][k] !== was[k]) || box[id].labels.join() !== was.labels.join()).map(([id, was]) => `${id}: ${JSON.stringify(box[id])}, was ${JSON.stringify(was)}`).slice(0, 6), []);
+
+  // ---- what was seen ----
+  const log = await page.evaluate(() => window.__eyes.log);
+  const line = (f) => `${f.what}${f.detail ? ` (${f.detail})` : ''}, for ${f.frames} frame${f.frames > 1 ? 's' : ''} (${Math.round(f.to - f.from)} ms), ${f.since} ms after key ${f.after} (${f.keys})`;
+  check(`${name}: in every frame there is what should be there`, log.faults.map(line), []);
+  check(`${name}: no error in the console`, loud, []);
+  // (A key with nothing to do, as j on the last row, shows nothing: what came after it is another key's.)
+  const idle = ({ key, was }) => !was.email && !was.panel && !was.picker && !was.menus && ((/^(j|ArrowDown)$/.test(key) && was.cursor === was.rows.at(-1)) || (/^(k|ArrowUp)$/.test(key) && was.cursor === was.rows[0]) || /^(Escape| )$/.test(key));
+  const kinds = new Map();
+  for (const k of log.keys) if (k.took !== null && !idle(k)) kinds.set(k.key, [...(kinds.get(k.key) ?? []), k.took]);
+  const mid = (xs) => xs.slice().sort((p, q) => p - q)[Math.floor(xs.length / 2)];
+  console.log(`     ${name}: ${log.keys.length} keys, ${log.frames} frames, ${(log.cost / log.frames).toFixed(2)} ms to look at one, ${log.gaps.length} gaps of more than 40 ms between two frames (the longest ${Math.max(0, ...log.gaps)})`);
+  console.log(`     from the key to the first frame with something of it, ms, the middle one and the longest: ${[...kinds].map(([k, xs]) => `${k === ' ' ? 'Space' : k} ${mid(xs)}/${Math.max(...xs)}`).join(', ')}`);
+  check(`${name}: a step shows within 50 ms, the middle one of each key`, ['j', 'k', 'ArrowDown', 'ArrowUp'].filter((k) => kinds.has(k) && mid(kinds.get(k)) > 50).map((k) => `${k} ${mid(kinds.get(k))}`), []);
+  if (SAY) {
+    console.log(`     an empty place for an email, ms: ${log.panes.map((p) => p.ms).join(' ')}`);
+    console.log(`     keys with nothing to be seen of them: ${log.keys.filter((k) => k.took === null).map((k) => `${k.n} ${k.key}${k.again ? '+' : ''} ${k.was.stage}${k.was.panel ? '/panel' : ''} ${k.was.rows.indexOf(k.was.cursor) + 1}/${k.was.rows.length}`).join('; ')}`);
+    const of = (k) => `${k.key === ' ' ? 'Space' : k.key}${k.again ? '+' : ''}`;
+    for (const k of log.keys) {
+      if (k.took === null || k.took <= 50 || k.key === 'z' || idle(k)) continue;
+      const e = log.events.find((x) => Math.abs(x.at - k.at) < 1);
+      const before = log.keys.slice(Math.max(0, k.n - 4), k.n).map((x) => `${of(x)} (${Math.round(k.at - x.at)})`).join(' ');
+      console.log(`     slow: ${k.n} ${of(k)} ${k.took} ms, handlers ${e?.work ?? '?'}, painted ${e?.ms ?? '?'}; ${k.was.stage}${k.was.panel ? '/panel' : ''}${k.was.picker ? '/picker' : ''}${k.was.menus ? '/menu' : ''} ${k.was.title}, cursor ${k.was.rows.indexOf(k.was.cursor) + 1} of ${k.was.rows.length}, ${k.was.picked.length} ticked, email ${k.was.email}, focus ${k.was.focus}; before: ${before}`);
+    }
+  }
+  await page.close();
+}
+
+for (const one of RUNS) await run(one);
+report(b.errs);
+await b.close();

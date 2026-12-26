@@ -194,7 +194,10 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   and timers, `e2e/lib/v2.mjs` bundles it and loads the extension beside it).
   One of them reads what the browser really painted, frame by frame
   (`e2e/v2-frames.mjs`, `e2e/lib/frames.mjs`): a list that is painted empty
-  for one frame shows in nothing the page says of itself. Another holds the
+  for one frame shows in nothing the page says of itself. Another is a user in
+  a hurry: random keys at the pace of someone quick, with every frame looked at
+  (`e2e/v2-hammer.mjs`, `e2e/lib/eyes.mjs`; it runs one seed, and
+  `HAMMER="7,300,split,paged"` before it runs another, longer). Another holds the
   label picker against the one of the structure in use, element by element
   (`e2e/v2-picker.mjs`, with ours in a page of its own: `e2e/v2/picker.ts`).
 - `ui/` — Preact components and design tokens.
