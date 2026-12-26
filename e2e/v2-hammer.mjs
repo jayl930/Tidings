@@ -195,6 +195,8 @@ async function run({ seed, keys, split, paged }) {
       const [n, home] = await page.evaluate(() => [window.gmail.did.length, window.gmail.onShow === 'home' && location.hash === '#inbox']);
       still = n === did && home ? still + 1 : 0;
       did = n;
+      // (An email that was asked for may be up only now.)
+      if ((await now()).email && Date.now() - from > 2000) await page.keyboard.press('Escape');
     }
     if (Date.now() - from >= 90_000) return `never: ${await page.evaluate(() => JSON.stringify({ onShow: window.gmail.onShow, address: location.hash, up: window.gmail.opened, did: window.gmail.did.length, last: window.gmail.did.slice(-2) }))} ${JSON.stringify({ ...(await now()), rows: 0 })}`;
     return Math.round((Date.now() - from - 3000) / 100) / 10;
