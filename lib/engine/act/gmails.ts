@@ -234,7 +234,7 @@ export class Gmails implements GmailsOwn {
     private loop: Loop & Pick<Upkeep, 'freshening' | 'again'>,
     inbox: Pick<Pages, 'home'> & Pick<Parts, 'parted'>,
     behind: Away,
-    private ticks: Pick<Ticks, 'exactly' | 'only' | 'stand' | 'keep' | 'leaving'>,
+    private ticks: Pick<Ticks, 'exactly' | 'only' | 'stand' | 'can' | 'keep' | 'leaving'>,
     private hands: Pick<ByHand, 'about' | 'leaving' | 'busy' | 'took' | 'picks'>,
     private menu: Pick<LabelMenu, 'taken' | 'notTheirs'>,
     /** The user is told something, in the place of Gmail's notice. */
@@ -446,11 +446,13 @@ export class Gmails implements GmailsOwn {
     if (!d.begun || (d.far && !d.ticking)) d.until = this.env.now() + RUN_MS;
     d.begun = d.ticking = true;
     // (Pressed only a moment after they were ticked: act/label.ts says why.)
-    const stand = this.ticks.stand(list, rows, d.act === 'mute' || (isMenu(d.act) && d.act !== 'row'));
-    const right = this.ticks.exactly(list, rows) && stand;
+    const stand = this.ticks.stand(list, rows);
+    const right = this.ticks.exactly(list, rows);
     const key = keyFor(d.act);
     const button = !right ? null : key !== null ? view : d.act === 'row' ? rows.find((r) => r.id === d.on)!.el : gmailsButton(view, d.act === 'mute' ? 'more' : (d.act as Exclude<typeof d.act, 'row' | 'mute' | KeyAct>));
-    if (!button) {
+    // (A button of the toolbar says itself when it can be pressed: it is asked from the ticks on, and tells.)
+    const can = !!button && (key !== null || d.act === 'row' || this.ticks.can(button, d.act === 'mute' || isMenu(d.act) ? rows.length : 1));
+    if (!button || !can || !stand) {
       if (this.env.now() >= d.until) return this.fail(d, d.ids.length);
       // (Gmail needs a moment to show the button for a tick, and nothing tells that it did.)
       this.soon();

@@ -15,15 +15,16 @@ import { isTicked, readRows, rowEls, systemNames, tickBox, type Row, type Where 
 import type { Env } from '../env';
 import type { Asked, Pages } from '../inbox';
 import { tap } from '../press';
+import { Ready } from './ready';
 
 /** How many looks in a row a tick is taken off again, where Gmail does not take the click, before it is left until something else happens. */
 export const UNTICK_LOOKS = 20;
 /** How long Gmail gets to see to its toolbar after a row was ticked, before a button in it is pressed: a frame. */
 export const TOOLBAR_MS = 10;
 /**
- * The same before a button that opens a menu is pressed, where several rows were ticked. For two rows Snooze's menu came 727
- * and 743ms after the key, for one 123 and 339 (live 2026-12-26): so long the first press was lost, and the second one, 600ms
- * later, brought it. (Gmail's toolbar is not done with the ticks for 47 to 60ms. That this is why is likely, and not proven.)
+ * The same before a button that opens a menu is pressed, where several rows were ticked and the button does not say by
+ * itself when it can be (ready.ts). For two rows Snooze's menu came 727 and 743ms after the key, for one 123 and 339 (live
+ * 2026-12-26): so long the first press was lost, and the second one, 600ms later, brought it.
  */
 export const SEVERAL_MS = 65;
 
@@ -34,15 +35,20 @@ export class Ticks {
   private unticks = 0;
   /** When a row was last ticked or unticked for a change. */
   private clicked = -Infinity;
+  private ready: Ready;
 
   constructor(
     private env: Env,
     private inbox: Pick<Pages, 'home' | 'aside'> & Pick<Asked, 'isBehind'>,
     private answers: Pick<Answers, 'ticked' | 'pending'>,
-  ) {}
+    look: () => void,
+  ) {
+    this.ready = new Ready(env, look);
+  }
 
   /** No tick of ours is left in Gmail's list. */
   stop(): void {
+    this.ready.stop();
     for (const view of [this.inbox.home?.view, this.inbox.aside?.view]) {
       if (view && this.owed.size) for (const r of readRows(view, new Set())) if (this.owed.has(r.id)) this.untick(r.el);
     }
@@ -58,13 +64,20 @@ export class Ticks {
   /**
    * Exactly these rows of the list on show are ticked, and Gmail has had a
    * moment to see to its toolbar since. (A look comes right behind the tick
-   * itself, with the news that the row changed: that is too soon.) `menu`:
-   * a button of that toolbar is to open one.
+   * itself, with the news that the row changed: that is too soon.)
    */
-  stand(view: HTMLElement, rows: readonly Row[], menu = false): boolean {
-    if (this.env.now() - this.clicked < (menu && rows.length > 1 ? SEVERAL_MS : TOOLBAR_MS)) return false;
+  stand(view: HTMLElement, rows: readonly Row[]): boolean {
+    if (this.env.now() - this.clicked < TOOLBAR_MS) return false;
     const mine = new Set(rows.map((r) => r.el));
     return rowEls(view).every((el) => isTicked(el) === mine.has(el));
+  }
+
+  /**
+   * This button of the toolbar over the ticked rows can be pressed, in this very look: it does not say otherwise (ready.ts).
+   * To be asked from the ticks on: whoever does gets to look as soon as it can be. `several`: it is to open a menu for so many.
+   */
+  can(button: HTMLElement, several = 1): boolean {
+    return this.ready.can(button, this.clicked, several > 1 ? SEVERAL_MS : 0);
   }
 
   /** These conversations are the ticked ones of the list on show, and no other is. */
