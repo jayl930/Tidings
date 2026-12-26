@@ -1,10 +1,12 @@
 // A user who reads on while Gmail is away from the email that is up (the new structure: a trip, lib/core/runner.ts and
 // lib/screen/stay.ts), with the times real Gmail takes. Live round 23: after j, e and a click the place of the email was
-// empty for 0.75 to 1.35 s, once the email of before stood in it with the cursor on the next, and the next one
-// was there. Every frame that is painted is looked at (e2e/lib/pane.mjs), for a key right
+// empty for 0.75 to 1.35 s, once the email of before stood in it with the cursor on the next, and no sooner was the next
+// one there than a picture covered it again. Every frame that is painted is looked at (e2e/lib/pane.mjs), for a key right
 // after the picture came (Gmail is on its way to its list) and for one when Gmail is at the first of the two:
 // - What stands there is the email they left, pale, and then the next one: no empty place, and not the old one as it was.
+// - Nothing covers the next one for its first seconds. After that Gmail is told the rest, in one go.
 // - Both that were brought back are in Gmail's inbox in the end.
+// - A link in the picture of the email opens, and the picture stays as long as the button of the mouse is down on it.
 // SAY=1 says all that was seen.
 // node e2e/v2-trip-key.mjs <extension dir>
 import { asReal, film, seen } from './lib/pane.mjs';
@@ -26,7 +28,7 @@ const click = async (n) => {
 };
 
 /** The third email is up, the first two were archived from the bare list and are back in ours. Gmail's own Undo did one of them, and the other has it leave the email. */
-async function away() {
+async function away(then = async () => {}) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await switchTab(page, '1');
@@ -45,6 +47,9 @@ async function away() {
   await press('z');
   await rest(220);
   await press('z');
+  // (Gmail has built the email anew for its own Undo by then.)
+  await rest(500);
+  await then();
   await pictured();
 }
 
@@ -64,12 +69,42 @@ for (const [what, go] of [['j', () => press('j')], ['e', () => press('e')], ['a 
     check(`${name}: the place of the email is never empty`, then.filter((l) => l.front === 'nothing' && l.frames > 2), []);
     check(`${name}: the email of before is not there as if it were the next one`, then.filter((l) => (l.pane === `email ${N - 2}` || l.pane === `picture ${N - 2}`) && l.frames > 2), []);
     const up = then.find((l) => l.pane.startsWith(`email ${N - 3}`));
+    check(`${name}: nothing covers the next one`, then.filter((l) => l.at > up.at && l.pane.startsWith('picture')), []);
     check(`${name}: it is there within 1.4 s`, up.at < 1400 ? 'yes' : up.at, 'yes');
     await both();
     if (what === 'e') await until(page, (id) => !window.gmail.query('inbox').some((f) => f.id === id), idOf(N - 2), 15_000);
     check(`${name}: in the end both are in Gmail's inbox`, await page.evaluate(() => window.gmail.query('inbox').length), what === 'e' ? N - 1 : N);
   }
 }
+
+// ---- the picture is one the user can do something with ----
+const LINK = '<p style="margin: 40px"><span id="words">Some words to select</span></p><p style="margin: 40px"><a href="https://mail.google.com/elsewhere" target="_blank">A page</a></p>';
+/** The middle of this part of the email's text, before it is a picture. */
+const middle = async (what) => {
+  const r = await page.locator(`div[role="main"] div.a3s ${what}`).first().boundingBox();
+  return [r.x + r.width / 2, r.y + r.height / 2];
+};
+const still = () => page.evaluate(() => !!document.getElementById('tidings-email-still'));
+
+let at;
+const place = (what) => async () => {
+  await page.evaluate((html) => (document.querySelector('div[role="main"] div.a3s').innerHTML = html), LINK);
+  at = await middle(what);
+  await page.mouse.move(at[0], at[1]);
+};
+await away(place('span'));
+await page.mouse.down();
+await rest(700);
+check('the email is back, and its picture stays while the button of the mouse is down on it', [await page.evaluate(() => window.gmail.opened), await still()], [idOf(N - 2), true]);
+await page.mouse.up();
+await until(page, () => !document.getElementById('tidings-email-still'));
+await upIs(N - 2);
+
+await away(place('a'));
+const [other] = await Promise.all([b.ctx.waitForEvent('page', { timeout: 5000 }), page.mouse.click(at[0], at[1])]);
+check('a link in it opens in a tab of its own', other.url(), ELSEWHERE);
+await other.close();
+await upIs(N - 2);
 
 report(b.errs);
 await b.close();

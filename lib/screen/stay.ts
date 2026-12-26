@@ -21,6 +21,19 @@ import type { ThreadId } from '../core/types';
 import { EmailStill } from '../engine/emailStill';
 import type { Env } from '../engine/env';
 
+/**
+ * An email that came up for the user is not left for a trip before it was up
+ * for so long, ms. (One they had up when they did what waits has been.)
+ *
+ * They had it for 0.4s, and then a picture stood over it for 0.5 to 1.6s (live
+ * round 23): what waits has its trip 1.2s after the last key, and Gmail takes
+ * the most of that to bring the email up. An email gets looked at for a second
+ * or two by somebody who only goes through their mail, and those get none of
+ * it by this. Who is still there after that is reading. What waits is written
+ * down meanwhile (lib/app/owed.ts), and all of it goes in one trip.
+ */
+export const REST_MS = 3_000;
+
 /** What this goes by. */
 export interface Away {
   /** The email being read. */
@@ -34,10 +47,16 @@ export interface Away {
 export class Stay {
   private picture: EmailStill;
   private id: ThreadId | null = null;
+  /** The email that is being read, and since when it is up for the user. */
+  private read: ThreadId | null = null;
+  private since: number | null = null;
+  private timer: (() => void) | null = null;
 
+  /** `rested`: the email has been up for long enough by now. */
   constructor(
-    env: Env,
+    private env: Env,
     private at: Away,
+    private rested: () => void = () => {},
   ) {
     this.picture = new EmailStill(env, () => this.look());
   }
@@ -53,15 +72,33 @@ export class Stay {
     return this.picture.hand();
   }
 
+  /** The email has only just come up: it is not to be left yet. It is said when it can be (`rested`). */
+  get fresh(): boolean {
+    const left = this.since === null ? REST_MS : this.since + REST_MS - this.env.now();
+    if (left <= 0) return false;
+    this.timer?.();
+    this.timer = this.env.after(left, () => {
+      this.timer = null;
+      this.rested();
+    });
+    return true;
+  }
+
   /** Gmail is about to leave the email that is up. */
   begin(): void {
     this.stop();
-    this.picture.show({ asRead: true });
+    this.picture.show({ asRead: true, live: true });
     this.id = this.picture.on ? this.at.open() : null;
   }
 
   /** The page was laid out for how things stand now. */
   look(): void {
+    const open = this.at.open();
+    if (open !== this.read) {
+      this.read = open;
+      this.since = null;
+    }
+    if (open !== null && this.at.showing() === open) this.since ??= this.env.now();
     if (this.id === null) return;
     if (this.at.open() !== this.id) return this.stop();
     if (this.at.away() || this.at.showing() !== this.id) return this.picture.waits();
@@ -71,5 +108,12 @@ export class Stay {
   stop(): void {
     this.id = null;
     this.picture.drop();
+  }
+
+  /** The screen goes. */
+  end(): void {
+    this.timer?.();
+    this.timer = null;
+    this.stop();
   }
 }

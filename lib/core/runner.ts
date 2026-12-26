@@ -255,6 +255,16 @@ export class Runner {
     else this.soon(() => this.pump());
   }
 
+  /** What kept Gmail from leaving the email for a trip (`leaves`) may be over. */
+  wake(): void {
+    this.pump();
+  }
+
+  /** Nobody looks at the tab. */
+  get hidden(): boolean {
+    return this.unseen;
+  }
+
   /** Gmail is on such a trip, and the email comes back by itself. */
   get away(): boolean {
     return this.trip !== null;

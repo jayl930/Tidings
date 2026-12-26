@@ -118,6 +118,8 @@ export interface Asks {
   options(): void;
   /** Runs whenever the screen was made to show how things stand. */
   laidOut?(): void;
+  /** The email that is up has been up for a while (`Screen.fresh`). */
+  rested?(): void;
   /** Gmail's keyboard shortcuts: whether they are off, and the way to turn them on. Left out: nothing is said of them. */
   shortcuts?: Pick<Shortcuts, 'says' | 'turnOn'>;
 }
@@ -136,6 +138,8 @@ export interface Screen {
   close(): void;
   /** Gmail is about to leave the email that is up for a moment: it stays to be seen (stay.ts). `away`: it is not back yet. */
   stay(away: () => boolean): void;
+  /** The email came up only a moment ago, and is not to be left for that yet: `rested` says when. */
+  readonly fresh: boolean;
   /** What we draw takes Gmail's colours as they are now. */
   recolor(): void;
   /** Nothing of ours stays on the page, and no key is taken any more. */
@@ -326,7 +330,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   });
   /** Whether Gmail is on a trip: the email is up by itself again after it. */
   let away = (): boolean => false;
-  const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving });
+  const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving }, () => asks.rested?.());
   const reopen = new Reopen(env, core, () => (engine.moving ? null : engine.showing()), () => update());
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
@@ -519,6 +523,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     update,
     notice,
     close,
+    get fresh() {
+      return stay.fresh;
+    },
     stay(is) {
       away = is;
       stay.begin();
@@ -543,7 +550,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       for (const s of stops.splice(0)) s();
       picker.stop();
       steps.stop();
-      stay.stop();
+      stay.end();
       reopen.stop();
       list.stop();
       further.stop();
@@ -750,6 +757,8 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   runner.soon = (fn) => void env.after(0, fn);
   runner.leaves = () => {
     if (!screen || quiet.refuses()) return false;
+    // (Nobody is kept from an email in a tab that is out of sight.)
+    if (!runner.hidden && screen.fresh) return false;
     screen.stay(() => runner.away);
     return true;
   };
@@ -781,7 +790,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     engine.start(!byHand);
     // (Before the keys of the screen, which let none of theirs go on: a trip is over before the key does its work.)
     quiet.start();
-    screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account), laidOut: () => quiet.look(), shortcuts }, stored, byHand, notes);
+    screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account), laidOut: () => quiet.look(), rested: () => runner.wake(), shortcuts }, stored, byHand, notes);
     who();
     refresh();
     every();
