@@ -219,6 +219,35 @@ describe('what waits because an email is up', () => {
     expect([still(w), scrolls().scrollTop, inbox(w)]).toEqual([null, 340, ALL]);
   });
 
+  it('nor does it move where Gmail builds it anew: after its own Undo for the first z, and after the trip for the second', () => {
+    const w = tab();
+    w.app.core.open(t(6));
+    w.sched.advance(1500);
+    for (let i = 0; i < 2; i++) {
+      key(w, 'e');
+      w.sched.advance(2000);
+    }
+    const scrolls = (): HTMLElement => w.gmail.doc.querySelector<HTMLElement>('div[role="main"] h2.hP')!.closest<HTMLElement>('div.Tm')!;
+    scrolls().scrollTop = 300;
+    scrolls().dispatchEvent(new (w.gmail.doc.defaultView!.Event)('scroll') as unknown as Event);
+    w.sched.advance(1000);
+    const { times } = w.gmail.rebuilds;
+    /** Where the user sees it, at each moment: each place once. */
+    const places = (ms: number): number[] => {
+      const seen = new Set<number>();
+      for (let i = 0; i < ms; i++) {
+        w.sched.advance(1);
+        seen.add((still(w)?.querySelector<HTMLElement>('div.Tm') ?? scrolls()).scrollTop);
+      }
+      return [...seen];
+    };
+    key(w, 'z');
+    expect([places(500), w.gmail.rebuilds.times - times]).toEqual([[300], 1]);
+    key(w, 'z');
+    expect(places(8000)).toEqual([300]);
+    expect([inbox(w), num(w.gmail.opened), w.gmail.rebuilds.times - times > 1]).toEqual([ALL, '4', true]);
+  });
+
   it('loaded anew on that very email, the next tab does it while it is up', () => {
     const before = broughtBack();
     const stored = owedNotesIn(before.gmail.doc.defaultView!.localStorage);

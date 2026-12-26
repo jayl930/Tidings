@@ -107,6 +107,8 @@ export class Reading {
   private read: ThreadId | null = null;
   /** That one had a row in our list. */
   private had = false;
+  /** The email that came up for the user, and which they have not left since. */
+  private stayed: ThreadId | null = null;
 
   constructor(
     private env: Env,
@@ -115,7 +117,7 @@ export class Reading {
     private at: UpNow,
   ) {
     this.motion = new EmailMotion(env.doc);
-    this.scroll = new EmailScroll(env);
+    this.scroll = new EmailScroll(env, () => core.view.open);
     this.picture = new EmailStill(env, () => this.look());
     // (Before the keys' own listener, which keeps the event from everyone after it.)
     env.doc.defaultView?.addEventListener('keyup', this.letGo, true);
@@ -241,6 +243,7 @@ export class Reading {
     const { read: was, had } = this;
     this.read = open;
     if (open !== was || !had) this.had = open !== null && this.has(open);
+    if (open !== was) this.stayed = null;
     const up = this.at.showing();
     const other = up !== this.up;
     this.up = up;
@@ -249,9 +252,11 @@ export class Reading {
     if (was !== null && open !== was && had && !this.left && !this.has(was)) this.changed(was);
     if (up === null) return;
     if (other) {
-      this.scroll.anew();
+      // (Gmail alone was away from it, or had none up while it built it anew: the user reads on where they were.)
+      if (this.stayed !== up) this.scroll.anew(up);
       this.picture.waits();
     }
+    if (up === open) this.stayed = up;
     // (One the user has gone on from by now stays out of sight as well: the next one is on its way.)
     if (!this.left || up !== open) return;
     const { way } = this.left;

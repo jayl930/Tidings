@@ -1001,7 +1001,28 @@
     "mail with no label at all on several pages has no menu": "lib/engine/act/far.test.ts 21 at all, as under \"No label\": one search has all of that too",
     "only the first page of a search is asked for them": "lib/engine/act/far.test.ts 26 further page of that search, and where that is one page off",
     "a page of a search that is one off is not looked past": "lib/engine/act/far.test.ts 23 further page of that search, and where that is one page off",
-    "the user is not told why there is no menu for mail on several pages": "lib/engine/act/far.test.ts 29 d the user is told of all of them, why, and what they can do"
+    "the user is not told why there is no menu for mail on several pages": "lib/engine/act/far.test.ts 29 d the user is told of all of them, why, and what they can do",
+    "an email that Gmail builds anew under the eyes of the user is at its top": "lib/engine/emailPlace.test.ts 4",
+    "the text the user reads goes down by what stands above it and is not there yet": "lib/engine/emailPlace.test.ts 4",
+    "an email whose text comes a moment later stays at its top": "lib/engine/emailPlace.test.ts 4",
+    "an email that was hidden for a moment, or was shorter, is at its top": "lib/engine/emailPlace.test.ts 4",
+    "what the user has folded comes back under their eyes: the email jumps": "lib/engine/emailPlace.test.ts 4",
+    "the wheel is worked against while Gmail builds the email": "lib/engine/emailPlace.test.ts 4",
+    "any key at all lets the place go": "lib/engine/emailPlace.test.ts 4",
+    "Gmail scrolls the email to its top behind having built it, and there it stays": "lib/engine/emailPlace.test.ts 4",
+    "an email that was hidden for a moment is at its top, where the browser tells of the scrolling first": "lib/engine/emailPlace.test.ts 4",
+    "the email goes back to where it was after a search in the page has moved it": "lib/engine/emailPlace.test.ts 4",
+    "Gmail scrolls the email to its top a moment before it builds it, and the place is lost": "lib/engine/emailPlace.test.ts 4",
+    "an email that is just coming up is pulled away from its first unread message": "lib/engine/emailPlace.test.ts 4",
+    "the place goes by the how manyth text it is, though a message above it was folded": "lib/engine/emailPlace.test.ts 4",
+    "the email is not where the picture over it was scrolled to": "lib/engine/emailPlace.test.ts 4",
+    "an email the user has gone on from is scrolled": "lib/engine/emailPlace.test.ts 4",
+    "at its top the text of an email jumps up and down as Gmail builds it": "lib/engine/emailPlace.test.ts 4",
+    "the room above the text stays, though nothing comes there": "lib/engine/emailPlace.test.ts 4",
+    "the wheel over our own list lets the place in the email go": "lib/engine/emailPlace.test.ts 4",
+    "the text that never comes is waited for as long as anything changes on the page": "lib/engine/emailPlace.test.ts 4",
+    "Gmail scrolls an email whose text came late to its top right after it": "lib/engine/emailPlace.test.ts 4",
+    "the page is measured at each change to it": "lib/engine/emailPlace.test.ts 4"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 12 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2255,6 +2276,9 @@
     "while the later word on a mail is on its way, the one before it is made by the next tab": "lib/app/told.test.ts 3 s decided otherwise: here, elsewhere, or by opening the mail",
     "the next tab looks at every mail that Gmail was told of": "lib/app/told.test.ts 4 that: nothing is told again, and no mail is looked at for it",
     "mail that was brought back and lost that with the tab stays out of the inbox": "lib/app/told.test.ts 4 k and is out of the inbox again is looked at, and comes back",
-    "what Gmail was told is in the note without that word, and is taken for not told": "lib/app/told.test.ts 2 that: nothing is told again, and no mail is looked at for it"
+    "what Gmail was told is in the note without that word, and is taken for not told": "lib/app/told.test.ts 2 that: nothing is told again, and no mail is looked at for it",
+    "Gmail shows no email for a moment, and the one the user reads is at its top after it": "lib/screen/reading.test.ts 12 the user reads on where they were",
+    "an email that is closed and opened again starts where it was left": "lib/screen/reading.test.ts 12 the user reads on where they were",
+    "the email the user reads is at its top after Gmail's own Undo, and after a trip": "lib/app/trip.test.ts 12 after the trip for the second"
   }
 }
