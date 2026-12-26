@@ -782,11 +782,9 @@ export class FakePage implements Truth {
   /**
    * Whoever follows the address hears of a new one in the very call that writes it (popstate), and a moment later once
    * more (hashchange): so Chromium does it, for location.replace and for location.hash alike (tried in 159). A step back
-   * or forward is told later, both times. On is nearer to the browser, then. It is off as long as one scene does not
-   * hold with it: a tab opened on an email in the split layout says how much our list has 0.2s before its rows are seen
-   * (app/firstMoment.test.ts).
+   * or forward is told later, both times. Off, a new address is told later too: for whoever wants to see what hangs on it.
    */
-  tellsAtOnce = false;
+  tellsAtOnce = true;
 
   /** What Gmail's column has on show: the first page of the inbox, a further one, an email, something else of Gmail's, or nothing yet. */
   get onShow(): 'home' | 'aside' | 'reader' | 'other' | null {
