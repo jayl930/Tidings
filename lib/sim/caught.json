@@ -2279,6 +2279,17 @@
     "what Gmail was told is in the note without that word, and is taken for not told": "lib/app/told.test.ts 2 that: nothing is told again, and no mail is looked at for it",
     "Gmail shows no email for a moment, and the one the user reads is at its top after it": "lib/screen/reading.test.ts 12 the user reads on where they were",
     "an email that is closed and opened again starts where it was left": "lib/screen/reading.test.ts 12 the user reads on where they were",
-    "the email the user reads is at its top after Gmail's own Undo, and after a trip": "lib/app/trip.test.ts 12 after the trip for the second"
+    "the email the user reads is at its top after Gmail's own Undo, and after a trip": "lib/app/trip.test.ts 12 after the trip for the second",
+    "over the first page of the inbox stands its number of rows as if that were all": "lib/app/soFar.test.ts 2 from the first page on, and stays it as the other pages come",
+    "mail of a further page is counted twice, as a row and as one that is to come": "lib/core/inboxCount.test.ts 1 first page, and less with each one a page or a search brings",
+    "new mail on top of the first page is taken for one of those that were to come": "lib/core/inboxCount.test.ts 1 d is one less for the row that moves up from the second page",
+    "Gmail's count over its first page is believed after all of the inbox was read": "lib/core/inboxCount.test.ts 1 e all of it was read, whatever Gmail's count says after that",
+    "over a bundle stands the number of its rows so far as if that were all": "lib/app/soFar.test.ts 2 ver a bundle nobody can say the number of, until all is read",
+    "the panel says nothing of its numbers being those of a part of the inbox": "lib/app/soFar.test.ts 2 t of it, with nothing to be done about it, until all is read",
+    "the header says how much is new of the rows that are there so far": "lib/app/soFar.test.ts 2 er says how much of the inbox is new only once that is known",
+    "Gmail's count is not taken where it comes a moment after the rows": "lib/app/soFar.test.ts 2 soon as Gmail's own is, which comes a moment after its rows",
+    "the panel says that its numbers are of a part of the inbox while the note of all of it is being fetched": "lib/app/soFar.test.ts 3 st time. Nor are they said to be while that is being fetched",
+    "the count over our list leaves out an email that is known and has no row yet": "lib/core/inboxCount.test.ts 1 read that no page has shown yet: it is there, and has no row",
+    "an email no list has shown is missing in the count once it is not looked at any more": "lib/core/inboxCount.test.ts 1 read that no page has shown yet: it is there, and has no row"
   }
 }

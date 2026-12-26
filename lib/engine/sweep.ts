@@ -113,7 +113,7 @@ export class Sweeps {
   }
 
   private onPage(s: Sweep, { rows, pager }: Swept): Outcome {
-    this.tell(s, rows);
+    this.tell(s, rows, s.n === 1 ? pager?.total : null);
     for (const r of rows) s.rows.set(r.id, r);
     s.first ??= { ids: ids(rows), total: pager?.total ?? null };
     if (pager) s.to = pager.to;
@@ -168,11 +168,11 @@ export class Sweeps {
     return 'whole';
   }
 
-  /** What a page has goes to the screen as it comes: a part of the inbox, in the inbox's order. */
-  private tell(s: Sweep, rows: readonly Row[]): void {
+  /** What a page has goes to the screen as it comes: a part of the inbox, in the inbox's order. `total`: Gmail counts so many in all over the first. */
+  private tell(s: Sweep, rows: readonly Row[], total?: number | null): void {
     this.inbox.swept(rows);
     // (They say how their conversations are, as rows of Gmail's own list do: what Gmail was told before is settled by that.)
     this.answers.witness({ news: rows, gone: [] });
-    if (rows.length) this.loop.say({ type: 'rows', list: INBOX, stamp: s.stamp, rows: facts(rows), complete: false, asked: false });
+    if (rows.length) this.loop.say({ type: 'rows', list: INBOX, stamp: s.stamp, rows: facts(rows), complete: false, asked: false, ...(total != null && { of: { of: total } }) });
   }
 }

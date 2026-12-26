@@ -39,7 +39,7 @@
  */
 import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { Blinks } from './blink';
-import { pagerOf, readRows, systemNames, wordsOf, type Row } from './dom';
+import { countOver, pagerOf, readRows, systemNames, wordsOf, type Row } from './dom';
 import type { Loop } from './loop';
 import { asOne, partedIn, type Parted } from './parted';
 
@@ -222,6 +222,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
   home: Home | null = null;
   homeAt = 0;
   aside: Page | null = null;
+  /** Gmail's count over the first page was said. (It is written a moment after the rows.) */
+  private countSaid = false;
   /** The first page was not the whole inbox, and lost all of its rows: the mail that comes next may only not be there yet. Until rows are, or the list was loaded afresh. */
   private emptied = false;
   /** Conversations that left the first page, pushed off its end or taken out of the inbox: which, the count will tell. */
@@ -429,10 +431,12 @@ export class Inbox implements Pages, Parts, Found, Asked {
     const whole = !this.emptied && this.whole(view, rows);
     this.pageAt = this.loop.env.now();
     const home = this.home;
+    const of = this.countSaid ? null : countOver(view);
+    this.countSaid ||= !!of;
     if (!home) {
       this.homeAt = this.pageAt;
       this.home = { view, rows, stamp: 0, whole };
-      this.loop.say({ type: 'page', list: INBOX, stamp: 0, rows: facts(rows), complete: whole });
+      this.loop.say({ type: 'page', list: INBOX, stamp: 0, rows: facts(rows), complete: whole, ...(of && { of }) });
       return { news: [], gone: [] };
     }
     // (Which of the rows that left the page's end were taken out is for `left` to say.)
@@ -442,8 +446,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
     const gone = this.left(view, rows, whole, { gone: d.gone.filter(missed), lost: d.lost.filter(missed) });
     const news = this.newsOf(d.news, home.rows, rows);
     for (const r of news) this.returning.delete(r.id);
-    if (d.changed || (whole && !home.whole)) {
-      this.loop.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(rows), complete: whole });
+    if (d.changed || of || (whole && !home.whole)) {
+      this.loop.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(rows), complete: whole, ...(of && { of }) });
       if (news.length) this.loop.say({ type: 'news', list: INBOX, rows: facts(news) });
     }
     this.home = { view, rows, stamp: home.stamp, whole };
