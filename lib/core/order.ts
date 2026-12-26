@@ -15,7 +15,7 @@ import type { ThreadId } from './types';
  * possible that kept their order among each other is not the same: two that
  * went up one after the other would outnumber the one row that stayed.)
  */
-function stayed(list: readonly ThreadId[], at: ReadonlyMap<ThreadId, number>): Set<ThreadId> {
+export function stayed(list: readonly ThreadId[], at: ReadonlyMap<ThreadId, number>): Set<ThreadId> {
   const out = new Set<ThreadId>();
   let highest = Infinity;
   for (const id of list.slice().reverse()) {

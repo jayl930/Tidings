@@ -11,6 +11,7 @@
  * - A step in the middle of a glide goes by where the list is on its way to:
  *   a row that is in sight there leaves it as it is. A new way begins where
  *   the list shows at that moment.
+ * - Rows that come in meanwhile take the way along: it ends at the same row.
  * - The wheel or a press of the mouse, anywhere, stops it where it is, and so
  *   does whoever else scrolls the list.
  *
@@ -55,6 +56,23 @@ export class ListScroll {
     scroller.scrollTop = list.scroll;
     for (const type of STOPS) scroller.ownerDocument.addEventListener(type, this.stop, { capture: true, passive: true });
     this.glide = { from: list.scroll, to, began: this.env.now(), set: list.scroll, next: this.env.frame(this.step) };
+  }
+
+  /** Where the list is on its way to. Null: it stands. */
+  get goal(): number | null {
+    return this.glide?.to ?? null;
+  }
+
+  /** Other rows stand in the list, scrolled `was` px before: what the user looks at stands `by` px further down now, and the list goes with it. One that is on its way goes on from there. */
+  shift(was: number, by: number): void {
+    const { glide } = this;
+    const { scroller } = this.frame;
+    // (A list that got shorter may not be scrolled as far any more for that moment.)
+    scroller.scrollTop = was + by;
+    if (!glide) return;
+    glide.from += by;
+    glide.to += by;
+    glide.set = scroller.scrollTop;
   }
 
   /** Someone else scrolled the list since the last frame: it is theirs. (The browser rounds what it is told.) */

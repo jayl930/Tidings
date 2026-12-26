@@ -108,3 +108,57 @@ describe('an email whose place in the inbox is not known', () => {
     expect([says(), core.goesOnward]).toEqual(['a b c d x e, reads null, cursor a', false]);
   });
 });
+
+describe('an email whose place in the inbox is not known, where the inbox was noted the last time', () => {
+  const noted = (ids: string) => ids.split(' ').map((id) => ({ id, unread: true, labels: [], labelColors: {} }));
+
+  it('has the next one and the one before it that it had then, and no list is read for them', () => {
+    const { core, says } = up();
+    core.remember(noted('a b c w x y z'));
+    expect([core.beyond(1), core.beyond(-1), core.onward(1), core.onward(-1)]).toEqual(['y', 'w', false, false]);
+    core.move(1);
+    expect([says(), core.facts('x')]).toEqual(['a b c y, reads y, cursor y', undefined]);
+    core.move(1);
+    core.move(-1);
+    expect(says()).toBe('a b c y, reads y, cursor y');
+    core.move(-1);
+    core.move(-1);
+    expect(says()).toBe('a b c w, reads w, cursor w');
+  });
+
+  it('passes over what a page has shown since, but for the last row of those: that one is before it', () => {
+    const { core, rows, says } = up();
+    core.remember(noted('a b c w x y z'));
+    rows('y w');
+    expect([core.beyond(1), core.beyond(-1)]).toEqual(['z', 'w']);
+    core.move(-1);
+    expect(says()).toBe('a b c y w, reads w, cursor w');
+    // It goes by where they stand now, not by where they stood in the note.
+    const other = up().core;
+    other.remember(noted('a c b x y'));
+    expect(other.beyond(-1)).toBe('c');
+    const third = up().core;
+    third.remember(noted('a b x c y'));
+    expect(third.beyond(1)).toBe('y');
+  });
+
+  it('has none at the end of the note, in a note without it, by more than one row, and on another list', () => {
+    const { core } = up();
+    core.remember(noted('a b c w x'));
+    expect([core.beyond(1), core.onward(1)]).toEqual([null, true]);
+    const other = up().core;
+    other.remember(noted('a b c w y'));
+    expect([other.beyond(1), other.beyond(-1)]).toEqual([null, null]);
+    const far = up().core;
+    far.remember(noted('a b c w x y z'));
+    expect([far.beyond(2), far.beyond(-Infinity)]).toEqual([null, null]);
+  });
+
+  it('takes the place it has once a list shows it, and so does the one gone on to', () => {
+    const { core, rows, says } = up();
+    core.remember(noted('a b c w x y z'));
+    core.move(1);
+    rows('d w x y z');
+    expect(says()).toBe('a b c d w x y z, reads y, cursor y');
+  });
+});

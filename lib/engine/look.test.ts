@@ -101,19 +101,11 @@ describe('the look of our rows', () => {
     expect(RULES.some((r) => r.selectors.some((s) => s.includes('td.yX::before') && !s.includes('tr.zE')))).toBe(false);
   });
 
-  it("shows a clip after the subject in place of Gmail's chips of the attachments, so that every row is as high as the next", () => {
+  it("shows Gmail's own clip in its cell in place of Gmail's chips of the attachments, so that every row is as high as the next", () => {
     expect(of(`${L} tr.zA .brd`)).toBe('display: none !important;');
-    const clip = of(`${L} tr.zA:has(.brd) .bog::after`);
-    for (const part of ['content: "";', 'display: inline-block;', 'width: 13px;', 'height: 13px;', 'margin-left: 6px;', 'vertical-align: -2px;', 'background: currentColor;', 'opacity: 0.55;']) expect(clip).toContain(part);
-    expect(clip).toMatch(/mask: url\("data:image\/svg\+xml,[^"]+"\) center \/ contain no-repeat;/);
-  });
-
-  it('the clip has its place on the line whatever the subject says: the words give way, with dots', () => {
-    const line = of(`${L} tr.zA:has(.brd) .bog`);
-    for (const part of ['display: inline-flex !important;', 'max-width: 100%;', 'min-width: 0;']) expect(line).toContain(part);
-    const words = of(`${L} tr.zA:has(.brd) .bog > span`);
-    for (const part of ['flex: 0 1 auto;', 'min-width: 0;', 'overflow: hidden;', 'text-overflow: ellipsis;']) expect(words).toContain(part);
-    expect(of(`${L} tr.zA:has(.brd) .bog::after`)).toContain('flex: none;');
+    expect(of(`${L} tr.zA:has(.brd) td.yf img.yE`)).toBe('display: inline !important; visibility: visible !important;');
+    // (One sign for them, not two.)
+    expect(RULES.filter((r) => r.selectors.some((s) => s.includes('.bog')))).toEqual([]);
   });
 
   it("has nothing to say about the buttons of a row: they are Gmail's own to show and to hide, Snooze among them", () => {
@@ -139,29 +131,29 @@ describe("a bundle's own chip", () => {
     expect(chipCss('Work')).toBe(`${L} tr.zA div.ar.as:has(> .at[title="Work"]) { display: none !important; }`);
     expect(chipCss(null)).toBe('');
     const doc = page();
-    // No bundle of a label on screen: nothing is put on the page for it.
-    hideChip(doc, null);
-    expect(doc.querySelectorAll('style').length).toBe(0);
+    const INBOX = chipCss('Inbox');
     hideChip(doc, 'Work');
     const sheet = doc.querySelector('style')!;
-    expect(sheet.textContent).toBe(chipCss('Work'));
-    // Another bundle: the same sheet says the other label. The whole inbox: no chip is hidden.
+    expect(sheet.textContent).toBe(`${chipCss('Work')}\n${INBOX}`);
+    // Another bundle: the same sheet says the other label. The whole inbox: no label's chip is hidden.
     hideChip(doc, 'Clients/Acme');
     expect(doc.querySelectorAll('style').length).toBe(1);
-    expect(sheet.textContent).toBe(chipCss('Clients/Acme'));
+    expect(sheet.textContent).toBe(`${chipCss('Clients/Acme')}\n${INBOX}`);
     hideChip(doc, null);
-    expect(sheet.textContent).toBe('');
+    expect(sheet.textContent).toBe(INBOX);
   });
 
-  it('"Inbox", which Gmail writes on the rows of a search, is never shown: in English, nor as the page calls it', () => {
-    expect(of(`${L} tr.zA div.ar.as:has(> .at[title="Inbox"])`)).toBe('display: none !important;');
+  it('"Inbox", which Gmail writes on the rows of a search, is shown in "View all" alone: in English, and as the page calls it', () => {
     const doc = page();
     doc.body.innerHTML = '<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#inbox">받은편지함</a>';
+    const both = `${chipCss('Inbox')}\n${chipCss('받은편지함')}`;
     hideChip(doc, null);
     const sheet = doc.querySelector('style')!;
-    expect(sheet.textContent).toBe(chipCss('받은편지함'));
+    expect(sheet.textContent).toBe(both);
     hideChip(doc, 'Work');
-    expect(sheet.textContent).toBe(`${chipCss('Work')}\n${chipCss('받은편지함')}`);
+    expect(sheet.textContent).toBe(`${chipCss('Work')}\n${both}`);
+    hideChip(doc, 'Work', true);
+    expect(sheet.textContent).toBe(chipCss('Work'));
   });
 
   it('is named as CSS takes a text, whatever stands in the label', () => {

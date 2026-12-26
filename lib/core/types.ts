@@ -134,6 +134,8 @@ export interface Command {
   heard: boolean;
   /** The conversations Gmail was last told about: those of `ids` the change still had to change, or the part of them that went in one go. */
   asked: ThreadId[];
+  /** Those Gmail was told about last, whatever was begun since: what its own Undo is for. */
+  last?: ThreadId[];
   /**
    * As far as was known then, one of those was that way already as Gmail was
    * told. Gmail's own Undo puts such a one back to what it had, and that is
@@ -175,6 +177,12 @@ export interface Command {
   only?: true;
   /** And that is not on offer any more. */
   lapsed?: true;
+  /**
+   * Those of its mail that Gmail had out of the inbox already as the user
+   * did it (a change of ours that is to bring it back still waits): only on
+   * our screen it took them out, and what takes it back leaves them there.
+   */
+  out?: ThreadId[];
 }
 
 /** What a read of Gmail says about a command: this conversation is as the command left it, or not. */

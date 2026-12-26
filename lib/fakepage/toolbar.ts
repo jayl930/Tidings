@@ -8,8 +8,9 @@
  * numbers, and which of them are on show when (lib/engine/dom.ts); where
  * each stands (2026-12-16); the classes for the mouse (T-I-JW), a button
  * held down (T-I-Zf-aw2) and the focus of the keyboard (T-I-JO); that a menu
- * of Gmail's is made when it is first opened, right under body, and stays in
- * the page out of sight from then on.
+ * of Gmail's is made when it is first opened, and stays in the page out of
+ * sight from then on: that of More right under body, that of the arrow beside
+ * the box in the toolbar, behind its groups (2026-12-25).
  *
  * Not looked up yet, and made here as Gmail's other buttons and menus are:
  * the box with its arrow, what the box is called with only some rows ticked,
@@ -22,8 +23,19 @@
  * account that was looked at. What Automate opens nobody has looked up: here
  * it is nothing, or what a scene says (page.ts, `onAutomate`), and it is
  * written down for which mail it was pressed.
+ *
+ * At the right stand, after the count (live 2026-12-25): the button for the
+ * split layout, one without a name (its arrow), Input tools, Select input
+ * tool (an arrow too), each 20 x 20. Their two menus were looked at in round 19,
+ * and are in the page before they are first opened. That of the kinds of split
+ * is one of Gmail's, inside the toolbar, and nothing in it says which kind is in
+ * use. That of the input tools is of another make: ul.d-Na-JG-M right under body
+ * with an entry in each li.d-Na-N, all without a role, some of them hidden, the
+ * first with the focus. So are its button and the one beside it (a.d-Na-JX-I). How a horizontal split looks is not on this page:
+ * what was picked is written down (page.ts), and the list stands as in none.
  */
 import type { ThreadId } from '../core/types';
+import { open, shut } from './shut';
 
 /** What the toolbar needs of the page it is on. */
 export interface BarPage {
@@ -38,18 +50,31 @@ export interface BarPage {
   there(): boolean;
   /** Every conversation of the list is marked as read. */
   readAll(): void;
-  /** The split layout goes on or off. */
-  turn(): void;
+  /** The split layout goes on or off, or to the kind that was picked. */
+  turn(kind?: SplitKind): void;
+  /** Which of them is in use. */
+  split(): SplitKind;
+  /** The input tool that was picked. */
+  tool(name: string): void;
   /** Automate was pressed for the ticked rows. */
   automate(): void;
   /** Something that is not there was pressed. */
   wrong(what: string): void;
 }
 
+/** The kinds of split, as Gmail's menu has them. */
+export const SPLITS = ['No split', 'Vertical split', 'Horizontal split'] as const;
+export type SplitKind = (typeof SPLITS)[number];
+export const TOOLS = ['English', 'Korean'] as const;
+/** One that is in the menu, and not on show. */
+const HIDDEN_TOOL = 'Show Input Tools';
+
 type Button = [act: string, cls: string, name: string, icon: string];
 const one = ([act, cls, name, icon]: Button, more = ''): string =>
   `<div class="T-I J-J5-Ji ${cls} T-I-ax7" role="button" tabindex="0"${act ? ` act="${act}"` : ''}${more} aria-label="${name}" data-tooltip="${name}" title="${name}"><div class="asa"><div class="${icon}T-I-J3 J-J5-Ji"></div></div></div>`;
 const MENU = ' aria-haspopup="true"';
+const tool = (cls: string, name: string, icon: string, more = ''): string =>
+  `<a class="d-Na-JX-I d-Na-JG ${cls}" role="button" tabindex="0"${more} aria-label="${name}" data-tooltip="${name}" title="${name}"><div class="asa"><div class="${icon} T-I-J3 J-J5-Ji"></div></div></a>`;
 const group = (inside: string, wide = '', hidden = true): string => `<div class="G-Ni J-J5-Ji${wide}"${hidden ? ' style="display: none;"' : ''}>${inside}</div>`;
 
 const SELECT = `<div class="T-I J-J5-Ji T-Pm T-I-ax7 L3" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" aria-label="Select" data-tooltip="Select" title="Select" style="user-select: none;"><div class="J-J5-Ji"><span class="T-Jo J-J5-Ji" role="checkbox" aria-checked="false" dir="ltr" tabindex="-1"><div class="T-Jo-auh" role="presentation"></div></span></div><div class="G-asx T-I-J3 J-J5-Ji"></div></div>`;
@@ -64,7 +89,7 @@ export const listBar = (): string => `<div class="D E G-atb" gh="tm"><div class=
     group(one(['20', 'nu L3', 'Refresh', 'asf ']), '', false),
     group(one(['', 'nf L3', 'More', 'fake-more '], MENU), '', false),
   ].join('')}</div></div></div>
-  <div class="Cr aqJ"><div class="ar5 J-J5-Ji"><span class="Di"><div class="amH J-J5-Ji"><span class="Dj"></span></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-IF L3 T-I-JE" role="button" aria-disabled="true" aria-label="Newer" data-tooltip="Newer"><div class="fake-newer T-I-J3 J-J5-Ji"></div></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-Gs L3" role="button" tabindex="0" aria-label="Older" data-tooltip="Older"><div class="fake-older T-I-J3 J-J5-Ji"></div></div></span></div>${one(['', 'fake-split L3', 'Toggle split pane mode', 'fake-panes '])}</div>
+  <div class="Cr aqJ"><div class="ar5 J-J5-Ji"><span class="Di"><div class="amH J-J5-Ji"><span class="Dj"></span></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-IF L3 T-I-JE" role="button" aria-disabled="true" aria-label="Newer" data-tooltip="Newer"><div class="fake-newer T-I-J3 J-J5-Ji"></div></div><div class="T-I J-J5-Ji amD T-I-awG T-I-ax7 T-I-Js-Gs L3" role="button" tabindex="0" aria-label="Older" data-tooltip="Older"><div class="fake-older T-I-J3 J-J5-Ji"></div></div></span></div>${one(['', 'fake-split L3', 'Toggle split pane mode', 'fake-panes '])}${one(['', 'fake-splits L3', '', 'fake-arrow '], MENU)}${tool('fake-tool', 'Input tools', 'fake-input')}${tool('fake-tools', 'Select input tool', 'fake-arrow', MENU)}</div>
 </div></div>`;
 
 /** Where the list ends on this page, the arrow to older mail leads nowhere. */
@@ -85,6 +110,8 @@ const CHOICES: [what: string, name: string][] = [
   ['unstarred', 'Unstarred'],
 ];
 
+const entry = (name: string): string => `<div class="J-N KNheLb" role="menuitem" style="user-select: none;"><div class="J-N-Jz">${name}</div></div>`;
+
 /** One menu of the toolbar: made when it is first opened, closed by its button and by a press anywhere else. */
 class Menu {
   private el: HTMLElement | null = null;
@@ -95,9 +122,15 @@ class Menu {
 
   constructor(
     private page: BarPage,
-    private button: HTMLElement,
+    readonly button: HTMLElement,
     private inside: string,
     private picked: (item: HTMLElement) => void,
+    /** What it says is seen to as it comes up. */
+    private comes: (menu: HTMLElement) => void = () => {},
+    /** What it stands in. */
+    private home: HTMLElement = page.doc.body,
+    /** It is the one of the input tools, which is of another make. */
+    private tools = false,
   ) {
     page.doc.addEventListener('mousedown', (e) => {
       const at = e.target as Element | null;
@@ -122,27 +155,40 @@ class Menu {
   private up(): void {
     const { doc } = this.page;
     const el = (this.el ??= this.make());
-    if (el.parentNode !== doc.body) doc.body.append(el);
     const at = this.button.getBoundingClientRect();
-    el.style.left = `${at.left}px`;
-    el.style.top = `${at.bottom}px`;
-    el.style.display = '';
+    open(el, this.home);
+    // (It is placed from what holds it. Where nothing about it does, that is the page, whatever room the page's body keeps free at its top.)
+    const holds = el.offsetParent;
+    const from = holds && holds !== doc.body ? holds.getBoundingClientRect() : { left: 0, top: 0 };
+    // (It stays inside the window, as Gmail's do: those at the right end of the toolbar would run out of it.)
+    const over = at.left + el.getBoundingClientRect().width - (doc.defaultView?.innerWidth ?? Infinity);
+    el.style.left = `${at.left - Math.max(0, over) - from.left}px`;
+    el.style.top = `${at.bottom - from.top}px`;
     el.style.visibility = 'visible';
+    this.comes(el);
   }
 
   shut(): void {
     this.says(false);
     this.turn++;
-    if (this.el) this.el.style.display = 'none';
+    if (this.el) shut(this.el);
+  }
+
+  /** It is in the page from now on, closed. */
+  there(): this {
+    this.el = this.make();
+    this.home.append(this.el);
+    this.el.style.display = 'none';
+    return this;
   }
 
   private make(): HTMLElement {
-    const el = this.page.doc.createElement('div');
-    el.className = 'J-M jQjAxd';
-    el.setAttribute('role', 'menu');
-    el.style.cssText = 'user-select: none; display: none;';
+    const el: HTMLElement = this.page.doc.createElement(this.tools ? 'ul' : 'div');
+    el.className = this.tools ? 'd-Na-JG-M' : 'J-M jQjAxd';
+    if (!this.tools) el.setAttribute('role', 'menu');
+    el.style.cssText = 'user-select: none;';
     el.innerHTML = this.inside;
-    const item = (e: Event): HTMLElement | null => (e.target as Element | null)?.closest?.<HTMLElement>('.J-N[role="menuitem"]') ?? null;
+    const item = (e: Event): HTMLElement | null => (e.target as Element | null)?.closest?.<HTMLElement>('.J-N[role="menuitem"], .d-Na-N') ?? null;
     let down: HTMLElement | null = null;
     el.addEventListener('mousedown', (e) => (down = item(e)));
     el.addEventListener('mouseup', (e) => {
@@ -170,9 +216,14 @@ export class ListBar {
     this.box = select.querySelector<HTMLElement>('.T-Jo')!;
     const more = el.querySelector<HTMLElement>('.nf')!;
     const items = CHOICES.map(([what, name]) => `<div class="J-N" selector="${what}" role="menuitem" style="user-select: none;"><div class="J-N-Jz">${name}</div></div>`).join('');
-    const pick = new Menu(page, select, `<div class="SK AX">${items}</div>`, (it) => this.choose(it.getAttribute('selector')!));
+    const pick = new Menu(page, select, `<div class="SK AX">${items}</div>`, (it) => this.choose(it.getAttribute('selector')!), undefined, el.querySelector<HTMLElement>('.G-tF')!);
     const rest = new Menu(page, more, '<div class="SK AX"><div class="J-N" role="menuitem"><div class="J-N-Jz">Mark all as read</div></div><div class="J-Kh"></div><div class="J-N J-N-JE" role="menuitem" aria-disabled="true"><div class="J-N-Jz">Select messages to see more actions</div></div></div>', () => page.readAll());
-    this.menus = [pick, rest];
+    const kinds = new Menu(page, el.querySelector<HTMLElement>('.fake-splits')!, SPLITS.map((name) => entry(name)).join(''), (it) => page.turn(it.textContent as SplitKind), undefined, el.querySelector<HTMLElement>('.aqJ')!).there();
+    const tool = (name: string): string => `<li class="d-Na-N"${name === HIDDEN_TOOL ? ' style="display: none;"' : ''}><span>${name}</span></li>`;
+    const tools = new Menu(page, el.querySelector<HTMLElement>('.fake-tools')!, [HIDDEN_TOOL, ...TOOLS].map(tool).join(''), (it) => page.tool(it.textContent!), undefined, undefined, true).there();
+    this.menus = [pick, rest, kinds, tools];
+    for (const m of [kinds, tools]) this.pressed(m.button, (e) => m.press(e));
+    this.pressed(el.querySelector<HTMLElement>('.fake-tool')!, () => page.tool(TOOLS[0]));
     // The box ticks and unticks, the rest of its button opens the menu.
     this.pressed(select, (e, at) => (this.box.contains(at) ? this.flip() : pick.press(e)));
     // (With rows ticked it is another menu: hands.ts.)

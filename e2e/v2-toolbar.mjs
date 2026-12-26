@@ -9,6 +9,7 @@
 //   not shown while nobody is there for it. lib/screen/toolbar.test.ts has them with a stand-in of that one.)
 // - In the narrow list of the split layout nothing runs out of the list or into something else, ticked or not; what does
 //   not fit goes; and while an email is read beside it the box and Refresh stand where they stood.
+// - The kinds of split and the input tools have their menus at the arrows beside them, as Gmail's own do.
 // - A click leaves the focus where it was, and the rows below never move.
 // node e2e/v2-toolbar.mjs <extension dir> <not used> <out dir>
 import { barLook } from './lib/bar.mjs';
@@ -20,6 +21,8 @@ import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, inUse, la
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
 const keep = keeper(process.argv[4]);
+// (So wide that there is room for every button with rows ticked: Gmail's own toolbar runs over where there is not, and ours leaves some out.)
+await page.setViewportSize({ width: 1500, height: 800 });
 const N = 12;
 /** (Every third one unread, two starred.) */
 const MAILS = Array.from({ length: N }, (_, i) => mail(N - i, { unread: (N - i) % 3 === 0, starred: (N - i) % 5 === 0, labels: ['Work'] }));
@@ -61,10 +64,15 @@ const places = (mode) =>
       return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10);
     };
     const all = {};
-    for (const e of bar.querySelectorAll('.T-I')) if (e.offsetWidth && getComputedStyle(e).visibility === 'visible') all[e.getAttribute('aria-label')] = box(e);
+    for (const e of bar.querySelectorAll('.T-I, a.d-Na-JX-I')) if (e.offsetWidth && getComputedStyle(e).visibility === 'visible') all[e.getAttribute('aria-label')] = box(e);
     const [left, top, width] = box(bar);
     return { band: [left, top, width, 38], ...all };
   }, ROOT[mode]);
+/** The four buttons at the right, after the count. The arrow of the button for the split layout has no name (live 2026-12-25). */
+const SPLITS = '';
+const ASIDE = ['Toggle split pane mode', SPLITS, 'Input tools', 'Select input tool'];
+/** A menu of the toolbar: Gmail has those at the arrows of the box and of the split layout in the toolbar itself, the others under body; the one of the input tools is a list without a role (live 2026-12-26). */
+const MENUS = ':is(div.J-M[role="menu"], body > ul.d-Na-JG-M)';
 const mid = ([left, top, width, height]) => [left + width / 2, top + height / 2];
 /** What is painted there now. */
 async function cut([left, top, width, height]) {
@@ -128,7 +136,7 @@ async function states(mode, ours) {
   };
   const away = () => page.mouse.move(0, 0);
   await see('nothing ticked');
-  for (const name of ['Select', 'Refresh', 'More', 'Toggle split pane mode']) {
+  for (const name of ['Select', 'Refresh', 'More', 'Toggle split pane mode', SPLITS]) {
     await over(mode, name);
     await see(`the mouse over ${name}`);
   }
@@ -145,17 +153,17 @@ async function states(mode, ours) {
   await see('Refresh with the focus');
   await page.evaluate(() => document.activeElement?.blur());
   // Its menus, each as it comes up, with the mouse on an entry.
-  for (const what of ['the arrow', 'More']) {
-    const spot = what === 'More' ? mid((await places(mode)).More) : (await boxOf(mode)).arrow;
+  for (const what of ['the arrow', 'More', SPLITS, 'Select input tool']) {
+    const spot = what === 'the arrow' ? (await boxOf(mode)).arrow : mid((await places(mode))[what]);
     await page.mouse.click(...spot);
     await away();
-    await until(page, () => [...document.querySelectorAll('body > div.J-M[role="menu"]')].some((m) => m.offsetWidth && getComputedStyle(m).visibility === 'visible'));
+    await until(page, (menus) => [...document.querySelectorAll(menus)].some((m) => m.offsetWidth && getComputedStyle(m).visibility === 'visible'), MENUS);
     await rest();
-    const menu = await page.evaluate(() => {
-      const el = [...document.querySelectorAll('body > div.J-M[role="menu"]')].filter((m) => m.offsetWidth && getComputedStyle(m).visibility === 'visible');
+    const menu = await page.evaluate((menus) => {
+      const el = [...document.querySelectorAll(menus)].filter((m) => m.offsetWidth && getComputedStyle(m).visibility === 'visible');
       const r = el[0]?.getBoundingClientRect();
       return el.length === 1 ? [r.left, r.top, r.width, r.height] : null;
-    });
+    }, MENUS);
     if (!menu) throw new Error(`no menu, or more than one, at ${what} (${mode})`);
     const from = (await places(mode)).band;
     seen[`the menu at ${what}: its place`] = menu.map((v, i) => Math.round(v - (from[i] ?? 0) * (i < 2)));
@@ -264,7 +272,7 @@ async function comes(is, want) {
 const free = () => page.evaluate(() => document.activeElement === document.body);
 {
   const names = async () => Object.keys(await places('1')).filter((k) => k !== 'band');
-  check('nothing ticked: what stands there', await names(), ['Select', 'Refresh', 'More', 'Newer', 'Older', 'Toggle split pane mode']);
+  check('nothing ticked: what stands there', await names(), ['Select', 'Refresh', 'More', 'Newer', 'Older', ...ASIDE]);
   const { box, arrow } = await boxOf('1');
   for (const [word, want] of [['Unread', [12, 9, 6, 3]], ['Starred', [10, 5]], ['Read', [11, 10, 8, 7, 5, 4, 2, 1]], ['Unstarred', [12, 11, 9, 8, 7, 6, 4, 3, 2, 1]], ['None', []], ['All', MAILS.map((_, i) => N - i)]]) {
     await page.mouse.click(...arrow);
@@ -275,7 +283,7 @@ const free = () => page.evaluate(() => document.activeElement === document.body)
   check('the box, with all ticked: none is', await tickedNow(), []);
   // Archive, for two.
   for (const n of [11, 8]) await tick('1', n);
-  check('two ticked, both read: what stands there', await names(), ['Select', 'Archive', 'Report spam', 'Delete', 'Mark as unread', 'Snooze', 'Add to Tasks', 'Move to', 'Labels', 'Automate', 'More', 'Newer', 'Older', 'Toggle split pane mode']);
+  check('two ticked, both read: what stands there', await names(), ['Select', 'Archive', 'Report spam', 'Delete', 'Mark as unread', 'Snooze', 'Add to Tasks', 'Move to', 'Labels', 'Automate', 'More', 'Newer', 'Older', ...ASIDE]);
   // Gmail's own menu hangs under our button, and a second press on it closes that.
   const gmails = () => page.evaluate(() => [...document.querySelectorAll('body > div.J-M.brx')].filter((m) => m.offsetWidth && +getComputedStyle(m).opacity).map((m) => m.getBoundingClientRect()).map((r) => [Math.round(r.left), Math.round(r.top)]));
   const under = await page.locator('#tidings-list [data-tidings-bar="snooze"]').evaluate((e) => [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().bottom)]);
@@ -320,6 +328,17 @@ const free = () => page.evaluate(() => document.activeElement === document.body)
   await press('Toggle split pane mode');
   await until(page, () => window.gmail.split);
   await until(page, () => /split/.test(document.documentElement.getAttribute('data-tidings-stage') ?? '') || [...document.querySelectorAll('div.Nu.S3')].some((e) => e.offsetWidth));
+  // The kinds of split, at the arrow beside it: like Gmail's it does not say which is in use, and one that is picked is picked in Gmail's own.
+  const kinds = page.locator('body > div.J-M[data-tidings-menu-own] [role="menuitem"]');
+  for (const kind of ['No split', 'Vertical split', 'No split']) {
+    await press(SPLITS);
+    await kinds.first().waitFor();
+    check(`the arrow of the split layout, before ${kind} is picked`, await kinds.evaluateAll((all) => all.map((e) => [e.textContent, e.getAttribute('aria-checked')].join(' ').trim())), ['No split', 'Vertical split', 'Horizontal split']);
+    await kinds.filter({ hasText: kind }).click();
+    await until(page, (kind) => window.gmail.splitKind === kind, kind);
+    check(`${kind} is picked: no menu is left, and the focus is where it was`, [await page.evaluate(() => [...document.querySelectorAll('div.J-M')].filter((m) => m.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length), await free()], [0, true]);
+    await page.waitForTimeout(600);
+  }
 }
 
 // ---- the narrow list of the split layout ----
@@ -355,11 +374,11 @@ for (const width of [1280, 1100]) {
   await page.waitForTimeout(700);
   const reading = await page.evaluate((root) => {
     const bar = document.querySelector(root);
-    return [...bar.querySelectorAll('.T-I')].filter((e) => e.offsetWidth && +getComputedStyle(e.closest('.Cr') ?? e).opacity > 0).map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().left - bar.getBoundingClientRect().left)]);
+    return [...bar.querySelectorAll('.T-I, a.d-Na-JX-I')].filter((e) => e.offsetWidth && +getComputedStyle(e.closest('.Cr') ?? e).opacity > 0).map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().left - bar.getBoundingClientRect().left)]);
   }, ROOT[1]);
   // (This is the whole inbox: what stands at the right stays, as far as there is room. In a bundle it goes: e2e/v2-band.mjs.)
   const end = Math.floor((await places('1')).band[2]);
-  check(`${wide}: an email is read beside the list`, reading, [['Select', 24], ['Refresh', 84], ['Newer', end - 144], ['Older', end - 100], ['Toggle split pane mode', end - 56]]);
+  check(`${wide}: an email is read beside the list`, reading, [['Select', 24], ['Refresh', 84], ...ASIDE.map((name, i) => [name, end - 188 + 44 * i])]);
 }
 
 report(b.errs);

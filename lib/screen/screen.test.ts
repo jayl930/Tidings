@@ -790,8 +790,9 @@ describe('what is on show', () => {
     expect(g.scrolled()).toBe(14 * 80 - (SIGHT - 80));
     key(w, 'ArrowLeft');
     expect(stage(w)).toBe('list');
-    expect(g.at(16)).toBe(SIGHT - 80);
-    expect(g.scrolled()).toBe(14 * 40 - (SIGHT - 80));
+    // And back it stands as it did before the email.
+    expect(g.at(16)).toBe(SIGHT - 60);
+    expect(g.scrolled()).toBe(14 * 40 - (SIGHT - 60));
     w.dispose();
     done();
   });
@@ -849,21 +850,59 @@ describe('what is on show', () => {
     w.dispose();
   });
 
-  it('draws the rows that come into sight when rows above them leave, in the same step, with the cursor where it was', () => {
+  it('draws the rows that come into sight when rows leave, in the same step, with the cursor where it was', () => {
     const w = up(box(40));
     const g = layout(w);
     for (let i = 0; i < 26; i++) key(w, 'j');
     w.sched.advance(300);
     expect([cursorAt(w), g.scrolled()]).toEqual(['14', 820]);
     expect(near(w)).toBe('23 to 7');
-    // Twelve conversations at the top are archived in another tab.
-    for (let n = 40; n > 28; n--) w.gmail.elsewhere(t(n), { type: 'archive' });
+    // Twelve conversations in sight and below are archived in another tab.
+    for (let n = 19; n > 6; n--) if (n !== 14) w.gmail.elsewhere(t(n), { type: 'archive' });
     w.gmail.catchUp();
     w.sched.advance(2000);
     expect([ours(w).length, cursorAt(w)]).toEqual([28, '14']);
-    // (The page of these scenes leaves the list scrolled as far as it still goes: other rows stand in sight now.)
-    expect(near(w)).toBe('13 to 1');
+    // (The list is scrolled as far as it still goes.)
+    expect([g.scrolled(), near(w)]).toEqual([720, '25 to 1']);
     w.dispose();
+  });
+
+  it('rows that leave above what is in sight, or come in there, move nothing in sight', () => {
+    const w = up(box(40));
+    const g = layout(w);
+    for (let i = 0; i < 26; i++) key(w, 'j');
+    w.sched.advance(300);
+    const at = g.at(14);
+    for (let n = 40; n > 28; n--) w.gmail.elsewhere(t(n), { type: 'archive' });
+    w.gmail.catchUp();
+    w.sched.advance(2000);
+    expect([ours(w).length, g.scrolled(), g.at(14), near(w)]).toEqual([28, 820 - 480, at, '23 to 7']);
+    w.gmail.arrive(mail(t(41)));
+    w.gmail.arrive(mail(t(42)));
+    w.gmail.catchUp();
+    w.sched.advance(2000);
+    expect([ours(w).length, g.scrolled(), g.at(14), near(w)]).toEqual([30, 420, at, '23 to 7']);
+    w.dispose();
+  });
+
+  it('new mail while the list scrolls after the cursor: the way ends where it would have', () => {
+    const ends = [false, true].map((comes) => {
+      const w = up(box(40));
+      const g = layout(w);
+      for (let i = 0; i < 10; i++) key(w, 'j');
+      w.sched.advance(60);
+      expect(g.scrolled()).toBeGreaterThan(0);
+      expect(g.scrolled()).toBeLessThan(220);
+      if (comes) {
+        w.gmail.arrive(mail(t(41)));
+        w.gmail.catchUp();
+      }
+      w.sched.advance(400);
+      const end = [cursorAt(w), g.at(30), ours(w).length];
+      w.dispose();
+      return end;
+    });
+    expect(ends).toEqual([['30', 180, 40], ['30', 180, 41]]);
   });
 
   it('counts the rows by their new height when they change their shape, and draws the ones that stand in sight then', () => {
@@ -878,8 +917,8 @@ describe('what is on show', () => {
     expect([stage(w), g.scrolled()]).toEqual(['read-split', 800]);
     expect([counted(w), near(w)]).toEqual(['80px', '23 to 13']);
     key(w, 'ArrowLeft');
-    expect([stage(w), g.scrolled()]).toEqual(['list', 240]);
-    expect([counted(w), near(w)]).toEqual(['40px', '27 to 12']);
+    expect([stage(w), g.scrolled()]).toEqual(['list', 220]);
+    expect([counted(w), near(w)]).toEqual(['40px', '28 to 12']);
     w.dispose();
     done();
   });
@@ -1895,7 +1934,8 @@ describe('the panel of bundles', () => {
 
   it("does not show a bundle's own chip on the rows of that bundle: every row there has it", () => {
     const w = up(MAILS);
-    const chip = (): string => doc(w).getElementById('tidings-look-chip')?.textContent ?? '';
+    // (Gmail's own chip "Inbox" shows on none of these: lib/engine/look.test.ts.)
+    const chip = (): string => (doc(w).getElementById('tidings-look-chip')?.textContent ?? '').replace(chipCss('Inbox'), '').trim();
     // The whole inbox: every chip shows.
     expect(chip()).toBe('');
     click(w, bundleRow(w, WORK));
@@ -3218,7 +3258,7 @@ describe('ticked rows', () => {
     w.dispose();
   });
 
-  it.each([0, 100, 200, 300, 600, 1000, 2000])('e archives all of them in one go, and z %sms after it brings all of them back with one Undo', (ms) => {
+  it.each([0, 100, 200, 300, 600, 1000, 2000])('e archives all of them in one go, and z %sms after it brings all of them back with one Undo, ticked as before the key and with the cursor where it was', (ms) => {
     for (let seed = 1; seed <= 4; seed++) {
       const at = `z ${ms}ms after e, seed ${seed}`;
       const w = up(box(5), { seed });
@@ -3231,10 +3271,10 @@ describe('ticked rows', () => {
       expect([shown(w), cursorAt(w), ticked(w)], at).toEqual(['5 2 1', '2', '']);
       w.sched.advance(ms);
       expect(key(w, 'z'), at).toBe(false);
-      expect([shown(w), cursorAt(w), ticked(w)], at).toEqual(['5 4 3 2 1', '4', '']);
+      expect([shown(w), cursorAt(w), ticked(w)], at).toEqual(['5 4 3 2 1', '3', '4 3']);
       w.sched.advance(20_000);
       expect([did(w), archived(w)], at).toEqual(['archive 4 3, inbox 4 3', '']);
-      expect([shown(w), ticked(w), w.gmail.ticks()], at).toEqual(['5 4 3 2 1', '', []]);
+      expect([shown(w), ticked(w), w.gmail.ticks()], at).toEqual(['5 4 3 2 1', '4 3', []]);
       expect(commands(w, 2), at).toBe('done 1, done 1');
       expect(gaveUp(w), at).toEqual([]);
       expect(w.app.runner.idle(), at).toBe(true);
@@ -3242,7 +3282,7 @@ describe('ticked rows', () => {
     }
   });
 
-  it.each([true, false])('Shift+I (true) or Shift+U (false), here %s, marks all of them, the ticks are used up, the cursor stays, and z takes the whole change back', (on) => {
+  it.each([true, false])('Shift+I (true) or Shift+U (false), here %s, marks all of them, the ticks are used up, the cursor stays, and z takes the whole change back, with the ticks', (on) => {
     for (const ms of [0, 100, 300, 1000, 2500]) {
       for (let seed = 1; seed <= 4; seed++) {
         const at = `${on ? 'Shift+I' : 'Shift+U'}, z after ${ms}ms, seed ${seed}`;
@@ -3253,7 +3293,7 @@ describe('ticked rows', () => {
         expect([unread(w), ticked(w), cursorAt(w)], at).toEqual([on ? '3 1' : '4 2', '', '1']);
         w.sched.advance(ms);
         key(w, 'z');
-        expect([unread(w), ticked(w)], at).toEqual([on ? '4 3 2 1' : '', '']);
+        expect([unread(w), ticked(w), cursorAt(w)], at).toEqual([on ? '4 3 2 1' : '', '4 2', '1']);
         w.sched.advance(20_000);
         expect(did(w), at).toBe(on ? 'read on 4 2, read off 4 2' : 'read off 4 2, read on 4 2');
         expect([unread(w), w.gmail.ticks()], at).toEqual([on ? '4 3 2 1' : '', []]);
@@ -3320,9 +3360,9 @@ describe('ticked rows', () => {
         expect([shown(w), cursorAt(w)], at).toEqual(['3 2 1', '3']);
         w.sched.advance(wait);
         expect(key(w, 'z'), at).toBe(false);
-        expect([shown(w), cursorAt(w)], at).toEqual(['5 4 3 2 1', '5']);
+        expect([shown(w), cursorAt(w)], at).toEqual(['5 4 3 2 1', '4']);
         w.sched.advance(20_000);
-        expect([archived(w), shown(w), ticked(w), w.gmail.ticks()], at).toEqual(['6', '5 4 3 2 1', '', []]);
+        expect([archived(w), shown(w), ticked(w), w.gmail.ticks()], at).toEqual(['6', '5 4 3 2 1', '5 4', []]);
         // z found the change of several still in the queue, or Gmail made it and took it back whole.
         const made = did(w) !== 'archive 6';
         if (made) undone++;
@@ -3375,7 +3415,7 @@ describe('ticked rows', () => {
         const dropped = w.app.core.commands.get(3)!.state === 'cancelled';
         w.sched.advance(gap);
         key(w, 'z');
-        expect([shown(w), cursorAt(w)], at).toEqual(['6 5 4 3 2 1', '6']);
+        expect([shown(w), cursorAt(w)], at).toEqual(['6 5 4 3 2 1', '5']);
         w.sched.advance(30_000);
         if (dropped) {
           queued++;
@@ -3790,7 +3830,7 @@ describe('the motion of our list', () => {
     s.w.sched.advance(3000);
     expect(s.left()).toEqual([]);
     key(s.w, 'z');
-    expect([shown(s.w), cursorAt(s.w)]).toEqual(['12 11 10 9 8 7 6 5 4 3 2 1', '11']);
+    expect([shown(s.w), cursorAt(s.w)]).toEqual(['12 11 10 9 8 7 6 5 4 3 2 1', '8']);
     for (const n of [11, 9, 8]) expect(s.does(n), String(n)).toEqual(['0 > 1 in 240 after 60', '32px 0 > 0px 0 in 240 after 60']);
     expect([s.does(12), s.does(10), s.does(7)].map((d) => d[0]?.split(' ')[0])).toEqual([undefined, 'translateY(-40px)', 'translateY(-120px)']);
     s.w.sched.advance(400);
@@ -4740,6 +4780,41 @@ describe('our list in cards', () => {
     expect([stage(w), narrow(w), high(), g.at(24)]).toEqual(['read-split', true, '80px', at]);
     key(w, 'u');
     expect([narrow(w), high(), g.at(24)]).toEqual([false, '40px', at]);
+    w.dispose();
+  });
+
+  it('after an email the list stands as it did before it, wherever the rows beside the email were scrolled to: with j and k back to the same row too', () => {
+    const w = up(box(60), { split: true });
+    const g = layout(w);
+    const done = quietly(w);
+    toInbox(w);
+    for (let i = 0; i < 40; i++) key(w, 'j');
+    for (let i = 0; i < 4; i++) key(w, 'k');
+    w.sched.advance(300);
+    // The row under the cursor stands in the lower part of the list: beside the email j has to scroll for the next one.
+    for (let i = 0; i < 8; i++) key(w, 'j');
+    w.sched.advance(300);
+    const [n, at, scrolled] = [Number(cursorAt(w)), g.at(Number(cursorAt(w))), g.scrolled()];
+    const read = (...keys: string[]): void => {
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      const before = g.scrolled();
+      for (const k of keys) key(w, k), w.sched.advance(1000);
+      expect([stage(w), narrow(w), g.scrolled() !== before]).toEqual(['read-split', true, keys.length > 0]);
+      key(w, 'Escape');
+      w.sched.advance(1000);
+    };
+    read();
+    expect([cursorAt(w), g.at(n), g.scrolled()]).toEqual([String(n), at, scrolled]);
+    read('j', 'j', 'j', 'k', 'k', 'k');
+    expect([cursorAt(w), g.at(n), g.scrolled()]).toEqual([String(n), at, scrolled]);
+    // On to a row that was not in sight then: that one stays where it is.
+    for (const k of ['Enter', ...'jjjjjjjj']) key(w, k), w.sched.advance(1000);
+    const [on, there] = [cursorAt(w), g.at(Number(cursorAt(w)))];
+    key(w, 'Escape');
+    w.sched.advance(1000);
+    expect([cursorAt(w), g.at(Number(on))]).toEqual([on, there]);
+    done();
     w.dispose();
   });
 });

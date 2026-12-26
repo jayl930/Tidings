@@ -94,6 +94,18 @@
  *   2026-12-25, in the structure in use). The others do nothing then, as in
  *   Gmail, but for More, which marks all as read. With an email up Gmail
  *   gets all of them itself: they are about that email.
+ * - y archives as e does, but only what is ticked or up: in Gmail it does
+ *   nothing for a row that has just the cursor. As it is no key of ours in
+ *   the structure in use, no option turns it off. [ and ] archive the email
+ *   that is up and bring up the one below, or the one above, in our order,
+ *   also where the email has the screen to itself. Gmail, given the key,
+ *   would go by its own list.
+ * - + = - and _ go to Gmail for the ticked rows, by its own list behind ours
+ *   (lib/engine/act/gmails.ts). + and = mark as important, - as not
+ *   important. What _ does with rows is Gmail's to say: its help has it for a
+ *   message of an email that is up. With an email up Gmail gets them itself.
+ * - The comma puts the keyboard on the toolbar, as Gmail's does on its own.
+ *   u with no email up reads the list afresh, as Gmail's u does with its own.
  * - z takes the last change back, wherever the keys are. With nothing of
  *   ours to take back it is like any other key.
  * - A letter with Shift is a key of its own: it never moves the cursor.
@@ -105,7 +117,10 @@
  * - v shows every conversation with the pinned label whose bundle is on
  *   screen, archived ones too, and then the bundle again: from the list and
  *   from the panel, where the keys stay as they were. With rows ticked, on any
- *   other screen and with an email up it is none of ours.
+ *   other screen and with an email up it is none of ours. Esc leads back to
+ *   the bundle too, from the list and with nothing ticked. (The structure in
+ *   use has nothing for it to do there. Anywhere else in our list it does
+ *   nothing.) Either way the cursor is on the row it was on in the bundle.
  * - r in the panel is ours: the inbox is read afresh and the bundles, which
  *   keep their order while mail comes and goes, are sorted by it. Anywhere
  *   else r is Gmail's key for a reply.
@@ -169,7 +184,7 @@
  */
 import type { Core } from '../core/core';
 import { HOME, type Op, type ThreadId } from '../core/types';
-import type { KnownAct } from '../engine/act/gmails';
+import type { KeyAct, KnownAct } from '../engine/act/gmails';
 import type { AfterG } from './goTo';
 import { forList } from './key';
 import type { RowsOf } from './select';
@@ -228,7 +243,9 @@ export interface Hands {
   /** The label picker opens for the mail under the keys. False: there is none. */
   label(): boolean;
   /** Gmail does one of its own things to the ticked rows, by its own menu where it has one. Snooze: to the cursor's row where none is ticked. False: there is nothing it could be about. */
-  gmails(act: KnownAct): boolean;
+  gmails(act: KnownAct | KeyAct): boolean;
+  /** The browser's focus goes to the toolbar over our list. False: there is none. */
+  toolbar(): boolean;
   /** These rows of our list are ticked, and no others. */
   tick(which: RowsOf): void;
   /** The screen went on to another bundle by itself, and its rows have not come in yet: the user has not seen what is under the keys. */
@@ -241,8 +258,8 @@ export interface Hands {
     page(way: 1 | -1): boolean;
     /** An arrow in an email that is up alone. False: none is. */
     arrow(way: 1 | -1, again: boolean): boolean;
-    /** The mail under the keys was changed. `was`: the email that was being read before. */
-    changed(was: ThreadId | null): void;
+    /** The mail under the keys was changed. `was`: the email that was being read before. `way`: where the one that is read now stands from it, below (1) or above. */
+    changed(was: ThreadId | null, way?: 1 | -1): void;
   };
   /** The whole inbox comes on screen, whatever Gmail shows. */
   inbox(): void;
@@ -328,6 +345,20 @@ function change(h: Hands, op: Op): void {
   h.reading.changed(was);
 }
 
+/** [ and ]: the mail under the keys is archived, and the email below the one being read comes up (1), or the one above. Where there is none that way it goes as after e. */
+function archiveOn(h: Hands, way: 1 | -1): void {
+  const { core } = h;
+  const was = core.view.open;
+  if (h.unseen() || was === null) return;
+  const to = core.beyond(way);
+  core.act({ type: 'archive' }, h.beside() || to !== null ? 'next' : 'list');
+  // (The one below has come up by itself where the row went. The one above, or where the row stays, as on Home, is so many rows away.)
+  const rows = core.rows();
+  const by = to === null ? -1 : rows.indexOf(to);
+  if (by >= 0 && core.view.open !== null && core.view.open !== to) core.move(by - rows.indexOf(core.view.open));
+  h.reading.changed(was, way);
+}
+
 export const KEYS: readonly KeyEntry[] = [
   // ---- the cursor, and the email that goes with it ----
   { keys: ['j'], in: MAIL, repeat: true, what: 'the next row, or the next email', does: (h, again) => h.reading.step(1, again) },
@@ -346,6 +377,9 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['d'], in: MAIL, off: 'deleteRow', what: 'deletes', does: (h) => change(h, { type: 'trash' }) },
   { keys: ['#'], in: MAIL, shift: 'any', off: 'deleteRow', what: 'deletes', does: (h) => change(h, { type: 'trash' }) },
   { keys: ['e', 'd'], in: ['starting', ...MAIL], shift: 'with', what: 'nothing: with Caps Lock on, Gmail would take it for the key without Shift', does: () => {} },
+  { keys: ['y'], in: MAIL, what: 'archives the ticked rows, or the email that is up', does: (h) => (h.core.view.picked.length || h.core.view.open !== null ? change(h, { type: 'archive' }) : undefined) },
+  { keys: ['['], in: EMAIL, shift: 'any', what: 'archives, and the email below comes up', does: (h) => archiveOn(h, 1) },
+  { keys: [']'], in: EMAIL, shift: 'any', what: 'archives, and the email above comes up', does: (h) => archiveOn(h, -1) },
   { keys: ['i'], in: MAIL, shift: 'with', what: 'marks as read', does: (h) => change(h, { type: 'read', on: true }) },
   { keys: ['u'], in: MAIL, shift: 'with', what: 'marks as unread', does: (h) => change(h, { type: 'read', on: false }) },
   { keys: ['s'], in: MAIL, what: 'puts a star on, or takes it off', does: (h) => star(h) },
@@ -368,6 +402,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['d'], in: ['panel'], off: 'trashBundle', what: 'deletes the whole bundle on screen', does: (h) => void h.core.clear({ type: 'trash' }) },
   { keys: ['p'], in: ['panel'], off: 'pin', what: 'pins the bundle on screen, or unpins it', does: (h) => h.pin() },
   { keys: ['v'], in: ['list', 'panel', 'empty'], off: 'viewAll', what: "moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again", does: (h) => (h.core.view.picked.length ? h.gmails('move') : h.core.viewAll()) },
+  { keys: ['Escape'], in: ['list', 'empty'], shift: 'any', what: 'in "View all" leads back to the bundle, with no row ticked', does: (h) => h.core.leaveAll() },
   // (Turned off, the key still is Gmail's own for the ticked rows.)
   { keys: ['v'], in: ['list'], what: "moves the ticked rows, by Gmail's own menu", does: (h) => h.gmails('move') },
   { keys: ['b'], in: ['list'], what: "snoozes the ticked rows, or the cursor's, by Gmail's own menu", does: (h) => h.gmails('snooze') },
@@ -375,6 +410,11 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['m'], in: ['list'], what: 'mutes the ticked rows', does: (h) => h.gmails('mute') },
   { keys: ['t'], in: ['list'], shift: 'with', what: 'adds the ticked rows to Tasks', does: (h) => h.gmails('tasks') },
   { keys: ['.'], in: ['list'], what: "opens the toolbar's More", does: (h) => h.gmails('more') },
+  { keys: ['+', '='], in: ['list'], shift: 'any', what: 'marks the ticked rows as important', does: (h) => h.gmails('key:=') },
+  { keys: ['-'], in: ['list'], shift: 'any', what: 'marks the ticked rows as not important', does: (h) => h.gmails('key:-') },
+  { keys: ['_'], in: ['list'], shift: 'any', what: "is Gmail's own key, for the ticked rows", does: (h) => h.gmails('key:_') },
+  { keys: [','], in: ['list'], what: 'puts the keyboard on the toolbar over the list', does: (h) => h.toolbar() },
+  { keys: ['u'], in: ['list'], what: 'reads the inbox afresh, as the button Refresh does', does: (h) => h.refresh() },
   { keys: ['r'], in: ['panel'], off: 'refresh', what: 'reads the inbox afresh and sorts the bundles by it', does: (h) => h.refresh() },
   { keys: ['\\'], in: ['starting', 'panel', ...MAIL, ...THEIRS, 'gmail-panel', 'empty'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
 
@@ -391,6 +431,8 @@ export const KEYS: readonly KeyEntry[] = [
   // ---- through the email that is up ----
   { keys: [' '], in: ['reading', 'reading-split'], repeat: true, what: 'a page down in the email', does: (h) => h.reading.page(1) },
   { keys: [' '], in: ['reading', 'reading-split'], shift: 'with', repeat: true, what: 'a page up in the email', does: (h) => h.reading.page(-1) },
+  // (Left to the browser it would scroll our list, which is still on show, and take the cursor out of sight.)
+  { keys: [' '], in: ['coming'], shift: 'any', what: 'nothing: the email it is meant for is not up yet', does: () => {} },
 
   // ---- beside a view of Gmail's own (Sent, a label, a search, Trash): what is there is done by Gmail's own buttons ----
   { keys: ['ArrowLeft'], in: ['gmail'], repeat: true, what: 'hands the keys to the panel', does: (h) => h.theirs.here() && toPanel(h) },
@@ -433,7 +475,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['d'], in: ['starting'], off: 'deleteRow', what: UNSEEN, does: (h) => h.later(null) },
   { keys: ['#'], in: ['starting'], shift: 'any', off: 'deleteRow', what: UNSEEN, does: (h) => h.later(null) },
   { keys: ['i', 'u'], in: ['starting'], shift: 'with', what: UNSEEN, does: (h) => h.later(null) },
-  { keys: ['s'], in: ['starting'], what: UNSEEN, does: (h) => h.later(null) },
+  { keys: ['s', 'y'], in: ['starting'], what: UNSEEN, does: (h) => h.later(null) },
   { keys: ['l'], in: ['starting'], off: 'label', what: UNSEEN, does: (h) => h.later(null) },
 ];
 

@@ -88,7 +88,7 @@ import { LabelMenu } from './menu';
 import { OwnHead } from './ownHead';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { isOtherApp } from './otherApp';
-import { isCategory, saysEmpty } from './parted';
+import { isCategory, saysEmpty, saysMore } from './parted';
 import { looking, type Look } from './peek';
 import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
@@ -121,8 +121,8 @@ export const LOOK_MS = 100;
 
 /** The request Gmail is busy with, and how far it is. */
 type Job =
-  /** `unknown`: Gmail does not know the email, and went to its list of all mail instead. */
-  | { type: 'open'; id: ThreadId; sent: boolean; unknown?: true }
+  /** `unknown`: Gmail does not know the email, and went to its list of all mail instead. (Or it went there from the email before, and that was said.) */
+  | { type: 'open'; id: ThreadId; sent: boolean; noted: boolean; unknown?: true }
   | { type: 'close'; sent: boolean }
   | Scan
   | Search
@@ -355,6 +355,7 @@ export class GmailPort implements Port {
     this.dirty = true;
     this.stops.push(this.env.onHash(this.settle));
     this.menu.start();
+    this.gmails.start();
     this.byHand.start();
     this.draft.start();
     this.caret.start();
@@ -639,9 +640,9 @@ export class GmailPort implements Port {
     this.soon();
   }
 
-  open(id: ThreadId): void {
+  open(id: ThreadId, noted = false): void {
     this.caret.opens();
-    this.take({ type: 'open', id, sent: false });
+    this.take({ type: 'open', id, sent: false, noted });
   }
 
   close(): void {
@@ -764,12 +765,26 @@ export class GmailPort implements Port {
     if (this.behind.isLeft()) this.behind.fetch();
     if (at === 'all' && this.outside && !this.behind.on && !this.behind.isTheirs()) {
       this.behind.fetch();
-      if (this.job?.type === 'open' && this.job.sent) this.job.unknown = true;
+      if (this.job?.type === 'open' && this.job.sent) {
+        // (Asked for one of the inbox, Gmail does not come here for that one: the user left the one that was up still, see `lingers`.)
+        if (this.sentTo === null) this.say({ type: 'left' });
+        this.job.unknown = true;
+      }
       // The user left it, unless Gmail was told something that makes it leave (`leaves`, in answers.ts).
       else if (!this.job && this.shown !== null && !this.answers.isParting()) this.leave();
     }
     if (at !== this.sentTo) this.sentTo = null;
-    this.outside = at.startsWith('all/') && !this.behind.on && this.opened();
+    this.outside = !this.behind.on && ((at.startsWith('all/') && this.opened()) || this.lingers(at));
+  }
+
+  /**
+   * Such an email is up still, with Gmail's address at another email already
+   * that is slow to come, or never does. Gmail's Back button is about the one
+   * that is up all that while, and leads from there to all mail.
+   */
+  private lingers(at: string): boolean {
+    const view = this.view();
+    return this.outside && this.sight !== null && !!view && emailIn(view) === this.sight && at.startsWith('inbox/') && pageOf(at) === null;
   }
 
   /** The same. The view on show is taken note of the first time it is seen. */
@@ -1097,10 +1112,13 @@ export class GmailPort implements Port {
     if (this.behind.on) this.want = true;
     // Gmail did not come back, or has another view on show by now (an email that was opened meanwhile): nothing to go by.
     if (fresh.late || !home || this.view() !== home.view) return;
-    this.broken = this.blocked = false;
-    this.inbox.loaded(stamp);
-    // (Of an inbox in parts it is only what the look at that list said of it already.)
-    if (this.inbox.parted) return;
+    this.broken = home.rows.length === 0 && saysMore(home.view);
+    this.blocked = false;
+    this.inbox.loaded(stamp, fresh.at);
+    if (this.broken) return;
+    // Of an inbox in parts these rows are only some, and say nothing of where they stand in it. But each says how its
+    // mail is, also where Gmail drew nothing anew: an email it left unread, say, is not taken for read any longer.
+    if (this.inbox.parted) return this.say({ type: 'rows', list: INBOX, stamp, rows: this.inbox.standing(), complete: false, asked: false, apart: true });
     this.say({ type: 'rows', list: INBOX, stamp, rows: facts(home.rows), complete: home.whole, asked: false });
   }
 
@@ -1147,9 +1165,9 @@ export class GmailPort implements Port {
       // writes its own over it as a new step, and the browser's Back would open the email again: that is the way
       // only for an id of a make nothing can be worked out for. (What Gmail's address says while an email is on show
       // is never kept for the next time: on the way from one email to another it names the one that is not up yet.)
-      const inside = this.inbox.holds(job.id) || this.ownHead.holds(job.id);
+      const inside = this.inbox.holds(job.id) || this.ownHead.holds(job.id) || (job.noted && this.inbox.has(job.id) === null);
       const to = (inside ? 'inbox/' : 'all/') + id;
-      if (!inside) this.sentTo = to;
+      this.sentTo = inside ? null : to;
       // From one email to the next the step Gmail is on is written over. From the list a step is added, so that
       // the browser's Back comes back to the list, unless the step Gmail is on is one added for an email before:
       // the tab's history grows by one step, however many emails are read.
@@ -1182,7 +1200,10 @@ export class GmailPort implements Port {
   /** `moved`: Gmail was sent somewhere for it. */
   private answerOpen(w: Where, moved: boolean): void {
     this.shown = w.at === 'reader' ? w.id : null;
-    if (this.shown !== null && this.job?.type === 'open' && this.job.id === this.shown) this.caret.opens();
+    if (this.shown !== null && this.job?.type === 'open' && this.job.id === this.shown) {
+      this.caret.opens();
+      if (this.job.noted) this.ownHead.tell(this.shown);
+    }
     // Back on the list, sooner or later: its kept rows will be behind.
     if (moved) this.want = true;
     this.over({ type: 'opened', id: this.shown, asked: true });

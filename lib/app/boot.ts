@@ -83,6 +83,8 @@ function standAsLast(door: Door, look: FirstLook, notes: Notes): boolean {
   const home = notes.home.read();
   const sum = (of: 'total' | 'unread'): number => home?.reduce((n, c) => n + c[of], 0) ?? 0;
   const laid = mail ? { ...look, width: mail.rail ? null : look.width, shares: mail } : look;
+  // (Before anything is drawn: whatever goes wrong there does not stay.)
+  door.after(ORPHAN_MS, () => unclaimed(doc) && unmount(doc));
   layFirst(doc, laid, first, dark);
   drawEarly(places, {
     on,
@@ -95,7 +97,6 @@ function standAsLast(door: Door, look: FirstLook, notes: Notes): boolean {
     narrow: first === 'list-split',
   });
   if (!handOver(doc) && on) holdKeys(doc);
-  door.after(ORPHAN_MS, () => unclaimed(doc) && unmount(doc));
   return true;
 }
 

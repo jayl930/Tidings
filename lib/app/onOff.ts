@@ -24,8 +24,14 @@
  *   before Gmail draws has mostly put it there already (boot.ts).
  * - Several tabs, or two presses in a row: what the user did last in this
  *   tab holds in it until it is kept. Then what is kept holds.
+ * - Gmail changes its page when it likes. Should our screen fail as it
+ *   starts, or have nothing to show for longer than anything takes, all of
+ *   it goes, and the tab is plain Gmail: whole, and never half of each.
+ *   Bundles switched off and on again, or the tab loaded again, is another
+ *   try. (Gmail's page is there, and is not as the engine knows it: then
+ *   Gmail's own column is on show already, and nothing of ours; stage.ts.)
  */
-import { unmount } from '../engine/column';
+import { stageOf, unmount } from '../engine/column';
 import { Between } from '../engine/between';
 import type { Env } from '../engine/env';
 import { isOurs } from '../engine/press';
@@ -45,6 +51,8 @@ export const ONOFF_KEY = '|';
 /** The button is looked after this often once it stands in Gmail's bar, and until then, ms. */
 export const KEEP_MS = 1500;
 export const PLACE_MS = 100;
+/** Our screen, begun with the tab, has had something to show by now, or never will, ms (Gmail's own page is on show after 12.5 s at the latest: SLOW_MS in app.ts). */
+export const GIVE_UP_MS = 20_000;
 /** Gmail is on its way from one view to another: bundles wait with coming on, and look again after this, ms. */
 const WAIT_MS = 50;
 
@@ -68,6 +76,19 @@ export function startSwitched(env: Env, outside: Outside, kept: Kept, notes: Not
   let going = false;
   /** The tab has settled how it starts. */
   let started = false;
+  /** The look whether it has anything to show. */
+  let look: (() => void) | null = null;
+  /** Our screen could not be made here: there is none until bundles are switched off and on again. */
+  const fail = (e: unknown): void => {
+    try {
+      app?.stop();
+    } catch {
+      // (What was wrong first is said below.)
+    }
+    app = null;
+    unmount(doc);
+    console.error('[tidings] this tab is plain Gmail:', e);
+  };
   let wait: (() => void) | null = null;
   const between = new Between(env);
   const turn = (): void => {
@@ -79,7 +100,13 @@ export function startSwitched(env: Env, outside: Outside, kept: Kept, notes: Not
         wait = env.after(WAIT_MS, turn);
         return;
       }
-      app = startApp(env, outside, kept, started && outside.visible(), notes);
+      try {
+        app = startApp(env, outside, kept, started && outside.visible(), notes);
+      } catch (e) {
+        fail(e);
+      }
+      look?.();
+      look = env.after(GIVE_UP_MS, () => void (app && !going && stageOf(doc) === 'boot' && fail(new Error('nothing to show'))));
     } else if (!on && app) {
       going = true;
       app.leave(outside.visible(), () => {
@@ -193,6 +220,7 @@ export function startSwitched(env: Env, outside: Outside, kept: Kept, notes: Not
       if (over) return;
       over = true;
       wait?.();
+      look?.();
       again();
       between.stop();
       unwatch();

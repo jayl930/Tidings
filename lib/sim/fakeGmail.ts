@@ -207,7 +207,8 @@ export class FakeGmail implements Port, Truth {
 
   /**
    * Several are changed in the list of a search that has them together
-   * (lib/engine/act/gather.ts): those of them that are on its first page.
+   * (lib/engine/act/gather.ts): those of them that are on the first of its
+   * pages that has any, some pages at the most.
    * Now and then nothing comes of it. Hurried, it is given up as long as
    * Gmail was not told.
    */
@@ -224,7 +225,8 @@ export class FakeGmail implements Port, Truth {
     };
     const whole = (): void => {
       if (this.opened !== null) this.leave(false);
-      const there = this.chance(this.habits.refused) ? [] : this.finds(among).flatMap((f) => (ids.includes(f.id) ? [f.id] : []));
+      const found = [1, 2, 3, 4, 5, 6].map((page) => this.finds(among, page).filter((f) => ids.includes(f.id)));
+      const there = this.chance(this.habits.refused) ? [] : (found.find((some) => some.length) ?? []).map((f) => f.id);
       if (!there.length) return this.emit({ type: 'refused', cmd, among: true });
       this.found = { all: there.length === ids.length };
       this.tell(cmd, op, there, false);
@@ -354,8 +356,9 @@ export class FakeGmail implements Port, Truth {
   }
 
   /** What a search shows: its first page. */
-  finds(list: ListKey): Facts[] {
-    return this.query(list).slice(0, this.pageSize || FOUND);
+  finds(list: ListKey, page = 1): Facts[] {
+    const size = this.pageSize || FOUND;
+    return this.query(list).slice((page - 1) * size, page * size);
   }
 
   /** A search is made, and its first page read, or the one that was asked for. Now and then it does not come through (never twice in a row, as with a look by id), and hurried it comes to nothing. */
@@ -487,7 +490,8 @@ export class FakeGmail implements Port, Truth {
     // Mail in Trash is in no search that does not ask for it.
     const test = testOf(list.slice(SEARCH.length), byText);
     if (!test) throw new Error(`the model of Gmail cannot search for ${list}`);
-    return all.filter((f) => !f.trash && test(f) === true);
+    const anywhere = /\bin:anywhere\b/.test(list);
+    return all.filter((f) => (anywhere || !f.trash) && test(f) === true);
   }
 
   /**

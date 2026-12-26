@@ -1,7 +1,7 @@
 /** Where our presses land on Gmail's page, and that the browser's focus stays where it is meanwhile (press.ts). */
 import { Window } from 'happy-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { escape, focusOn, isLent, keepFocus, pick, press, pressFor, pressToOpen, tap } from './press';
+import { escape, focusOn, isLent, keepFocus, pick, press, pressFor, pressKey, pressToOpen, tap } from './press';
 
 let doc: Document;
 /** What the page hears of the mouse, in order. */
@@ -24,6 +24,25 @@ beforeEach(() => {
       heard.push({ type, on: (m.target as Element).id, at: `${m.clientX},${m.clientY}`, screen: `${m.screenX},${m.screenY}` });
     });
   }
+});
+
+describe('a key typed at the page', () => {
+  it('has the number, the name and the Shift the browser gives it, a letter as well as a sign', () => {
+    const got: string[] = [];
+    for (const type of ['keydown', 'keypress', 'keyup']) {
+      doc.addEventListener(type, (e) => {
+        const k = e as KeyboardEvent;
+        got.push(`${k.key} ${k.code} ${k.keyCode}${k.shiftKey ? ' Shift' : ''}`);
+      });
+    }
+    for (const key of ['s', '=', '-', '_']) pressKey(doc, key);
+    expect(got).toEqual([
+      ...['s KeyS 83', 's KeyS 115', 's KeyS 83'],
+      ...['= Equal 187', '= Equal 61', '= Equal 187'],
+      ...['- Minus 189', '- Minus 45', '- Minus 189'],
+      ...['_ Minus 189 Shift', '_ Minus 95 Shift', '_ Minus 189 Shift'],
+    ]);
+  });
 });
 
 describe('where a press lands', () => {

@@ -21,6 +21,8 @@ const ICONS = {
   'fake-newer': 'M15 5v14l-8-7z',
   'fake-older': 'M9 5v14l8-7z',
   'fake-panes': 'M3 5h8v14H3zM13 5h8v14h-8z',
+  'fake-arrow': 'M7 10l5 5 5-5z',
+  'fake-input': 'M3 6h18v12H3zM6 9h2v2H6zM11 9h2v2h-2zM16 9h2v2h-2zM7 14h10v2H7z',
 };
 const svg = (d, colour) => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='${colour.replace('#', '%23')}'%3E%3Cpath d='${d}'/%3E%3C/svg%3E")`;
 
@@ -33,7 +35,7 @@ export const barLook = (dark = false) => {
   const c = dark ? DARK : LIGHT;
   return `
 div.aqK { color: ${c.words}; font: 400 12px/20px sans-serif; }
-div.aqK div.T-I { position: relative; flex: none; cursor: pointer; outline: none; }
+div.aqK div.T-I, a.d-Na-JX-I { position: relative; flex: none; cursor: pointer; outline: none; }
 div.aqK div.T-I::before { content: ""; position: absolute; top: -8px; left: -8px; right: -8px; bottom: -8px; border-radius: 18px; }
 div.aqK div.T-I.T-I-JW::before { background: ${c.over}; }
 div.aqK div.T-I.T-I-Zf-aw2::before { background: ${c.held}; }
@@ -52,5 +54,8 @@ div.J-M.jQjAxd { width: 200px; background: ${c.card}; color: ${c.words}; font: 4
 div.J-M.jQjAxd div.J-N { height: 28px; padding: 0 16px; cursor: pointer; white-space: nowrap; overflow: hidden; }
 div.J-M.jQjAxd div.J-N-JT, div.J-M.jQjAxd div.J-N:not(.J-N-JE):hover { background: ${c.lit}; }
 div.J-M.jQjAxd div.J-N-JE { opacity: 0.4; cursor: default; }
+ul.d-Na-JG-M { position: absolute; z-index: 100; box-sizing: border-box; width: 193px; margin: 0; padding: 8px 0; list-style: none; background: ${c.card}; color: ${c.words}; font: 400 14px/28px sans-serif; }
+li.d-Na-N { height: 28px; padding: 0 16px; cursor: pointer; }
+li.d-Na-N-JW, li.d-Na-N:hover { background: ${c.lit}; }
 `;
 };

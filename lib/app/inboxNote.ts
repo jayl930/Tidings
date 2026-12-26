@@ -5,6 +5,12 @@
  * same note, under the same name and in the same shape (lib/persist.ts), and
  * starts with it: whoever goes back to it finds the panel as it was.
  *
+ * The new structure starts with it as well: until this tab has read the inbox
+ * the panel lists it as it was (lib/core/lastInbox.ts, which says what that may
+ * be used for and what not). A note that is not as either structure writes it
+ * is as none, and so is one without a single conversation: that nothing is
+ * left is only said once it is known.
+ *
  * It is written once the whole inbox was read, and again when it is another,
  * a moment after the last change: a run of changes is one write. It is kept
  * on this computer only.
@@ -12,17 +18,34 @@
 import type { Core } from '../core/core';
 import { INBOX } from '../core/types';
 import type { Env } from '../engine/env';
-import type { Kept } from './item';
+import type { Noted } from '../core/lastInbox';
+import { fields, type Kept } from './item';
 
 /** This long after the last change it is written. */
 export const NOTE_MS = 1_000;
 
 export const noteKey = (account: string): string => 'local:inbox:' + account;
 
+/** A kept value as the inbox it was made of. Null: it is no such note. */
+export function asNoted(value: unknown): Noted[] | null {
+  const { rows } = fields(value);
+  if (!Array.isArray(rows) || !rows.length) return null;
+  const all = rows.map(fields).map(({ id, unread, labels, labelColors }): Noted | null => {
+    const texts = Array.isArray(labels) && labels.every((l) => typeof l === 'string') ? (labels as string[]) : null;
+    if (typeof id !== 'string' || typeof unread !== 'boolean' || !texts) return null;
+    const colors = Object.entries(fields(labelColors)).filter((c): c is [string, string] => typeof c[1] === 'string');
+    return { id: id.replace(/^#/, ''), unread, labels: texts, labelColors: Object.fromEntries(colors) };
+  });
+  return all.includes(null) ? null : (all as Noted[]);
+}
+
 export class InboxNote {
   private account: string | null = null;
   private timer: (() => void) | null = null;
   private stops: (() => void)[] = [];
+  /** The note as it was found, until the panel has it. */
+  private last: Noted[] | null = null;
+  private over = false;
   /** The rows as they were last written. */
   private said = '';
 
@@ -31,6 +54,8 @@ export class InboxNote {
     private core: Core,
     private kept: Kept,
     private now: () => number,
+    /** Which labels are bundles is known: the user's own settings were read. */
+    private ready: () => boolean = () => true,
   ) {
     this.stops.push(core.watch(() => this.soon()));
   }
@@ -39,9 +64,23 @@ export class InboxNote {
     this.account = account;
     this.said = '';
     this.soon();
+    this.kept.read(noteKey(account), (value) => {
+      if (this.account !== account || this.over) return;
+      this.last = asNoted(value);
+      this.tell();
+    });
+  }
+
+  /** The panel starts with it, once it is known by which settings. */
+  tell(): void {
+    if (!this.last || !this.ready()) return;
+    const rows = this.last;
+    this.last = null;
+    this.core.remember(rows);
   }
 
   stop(): void {
+    this.over = true;
     for (const s of this.stops.splice(0)) s();
     this.timer?.();
     this.timer = null;
@@ -57,7 +96,7 @@ export class InboxNote {
 
   private write(): void {
     // (Until the inbox was read there is nothing to say of it, and what was noted before stands.)
-    if (this.account === null || this.core.resorting) return;
+    if (this.account === null || this.core.resorting || !this.core.readThrough) return;
     const rows = this.core.rows(INBOX).map((id) => {
       const { unread, important, senders, labels, labelColors, subject } = this.core.facts(id)!;
       return { id: '#' + id, unread, important: important === true, senders, labels, labelColors, subject };

@@ -43,6 +43,12 @@ export const OFF_MS = 1_000;
 export const KEY_MS = 300;
 /** How long a star gets in Gmail's reader in all, before it is left to the row in the list. */
 export const HEAD_MS = 1_000;
+/**
+ * How long a star in the head has to say what was asked for before that
+ * counts, where nothing was pressed here at that very moment: some 2s after
+ * it changed, Gmail draws it for 26ms as it was before (headStar.ts).
+ */
+export const HOLDS_MS = 150;
 
 /** The rows of a change in the list on show. None when one of them is not there. */
 function rowsOf(job: Act, view: HTMLElement): Row[] | null {
@@ -137,14 +143,20 @@ interface Trying {
   clicked: HTMLElement[] | null;
 }
 const trying = new WeakMap<Act, Trying>();
+/** Since when the stars of the email that is up have said what was asked for. */
+const saying = new WeakMap<Act, number>();
 
 /**
  * The email that is up gets a star, or loses it, by Gmail's own key, and by
  * a click where the key does nothing. Which of its messages the key was
  * about shows in the one that changes. Gmail is said to have been told once
  * the stars there say what was asked for (else the row out of sight, for a
- * head this does not know its way in): that is the proof. Where none of it
- * shows in time nothing more is tried here, and the row in the list is next.
+ * head this does not know its way in): that is the proof. At the very moment
+ * of the key it is Gmail's answer to that. At any other it has to hold
+ * (HOLDS_MS): a star of 2s ago, taken off just as Gmail drew it as it was,
+ * was called off with Gmail's keys turned off, and stayed on. Where none of
+ * it shows in time nothing more is tried here, and the row in the list is
+ * next.
  */
 export const inReader: Way = (job, view, change, tools) => {
   const { loop, inbox, answers, offInRow } = tools;
@@ -163,19 +175,29 @@ export const inReader: Way = (job, view, change, tools) => {
     inbox.starredUnseen(id, wanted);
     answers.tell(job.cmd, job.op, job.ids, false, change).seen.add(id);
   };
+  if (!asked()) saying.delete(job);
+  else if (!saying.has(job)) {
+    saying.set(job, now);
+    loop.env.after(HOLDS_MS, () => loop.settle());
+  }
+  const says = saying.has(job);
+  const holds = says && now >= saying.get(job)! + HOLDS_MS;
   let t = trying.get(job);
   if (!t) {
     // (Taken off by this very change a moment ago, in its row, which left the list before it could say so: it says so
     // here. Also where Gmail was somewhere else by then, and the change is told anew.)
-    if (asked() && (wanted || offInRow.has(job.cmd))) return made();
+    if (says && !holds) return;
+    if (says && (wanted || offInRow.has(job.cmd))) return made();
     // The star is on a message that is not drawn. The key would put one more on.
     if (!wanted && !on().length) return notInReader(job, tools);
     t = { since: now, had: new Set(on()), row: inRow, clicked: null };
     trying.set(job, t);
     pressKey(view.ownerDocument, 's');
+    if (asked()) return made();
   }
   const { had, clicked } = t;
-  if (asked() || (t.row !== null && t.row !== wanted && inRow === wanted && stands)) return made();
+  if (holds || (t.row !== null && t.row !== wanted && inRow === wanted && stands)) return made();
+  if (says) return;
   const late = now >= t.since + HEAD_MS;
   if (clicked) {
     // (One that is of another kind now is not clicked on: that would bring the next.)

@@ -18,9 +18,13 @@
  * TIDINGS_ONE=59 (add ",paged" for an inbox of several pages and ",calm"
  * for a Gmail without habits). Several, each by itself:
  * TIDINGS_ONE="59 60,paged". With ",reload" the run ends with the tab loaded
- * anew in the middle of things (reload.ts). With ",tabs" Gmail splits the
+ * anew in the middle of things (reload.ts), and the panel started from the note
+ * of the tab before (reloadNote.ts). With ",tabs" Gmail splits the
  * inbox into tabs by category, with ",sections" into sections (parts.ts):
- * only asked for by name.
+ * only asked for by name. So is ",clicks": the user right-clicks rows of our
+ * list as well, and picks something in Gmail's menu for them (randomClicks.ts).
+ * With TIDINGS_GATHERS=0 no run clears a bundle by way of a search, with 1 all
+ * do (else three of four).
  */
 import { describe, expect, it } from 'vitest';
 import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
@@ -34,9 +38,11 @@ import { onScreen, press } from './onScreen';
 import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
 import { readersButton } from './hands';
 import type { Parts } from './parts';
+import { byRowMenu, rightClick } from './randomClicks';
 import { byOwnHand, inMenu, noMenu, ownHand } from './randomHands';
 import { screenAtRest, screenRules, screenSight } from './screenRules';
 import { reloaded, reloads } from './reload';
+import { notes } from './reloadNote';
 import type { TestPage } from './testPage';
 import { pageWorld, type PageWorld } from './world';
 
@@ -99,7 +105,7 @@ const categoryOf = (id: string): string | undefined => ({ 0: 'Social', 1: 'Promo
 const partsOf = (one: readonly string[]): Parts | undefined => (one.includes('tabs') ? 'tabs' : one.includes('sections') ? (['important', 'unread', 'starred'] as const)[Number(one[0]) % 3] : undefined);
 
 /** Gmail's page with these habits, the engine reading it. */
-const page = (quirks: Quirks, divided?: Parts, reload = false): Profile => ({
+const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false): Profile => ({
   ...(reload ? { leaves: reloads(quirks) } : {}),
   // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
   acts: ['archive', 'trash', 'read', 'star', 'label'],
@@ -134,9 +140,9 @@ const page = (quirks: Quirks, divided?: Parts, reload = false): Profile => ({
   // Every other one has Gmail's keys on, one in three has several kinds of star, one in five shows no importance markers.
   make(mails, o) {
     const w = pageWorld(mails, {
-      ...(reload ? { owes: true } : {}),
-      // (Clearing by way of a search, lib/core/gather.ts, is not in use yet: it is when it is asked for.)
-      ...(process.env.TIDINGS_GATHERS ? { gathers: true } : {}),
+      ...(reload ? { owes: true, notes: {} } : {}),
+      // (Many conversations go by way of a search, lib/core/gather.ts. In one run of four they go the old way: that is what is left where nothing comes of the search.)
+      gathers: process.env.TIDINGS_GATHERS ? process.env.TIDINGS_GATHERS !== '0' : o.seed % 4 !== 1,
       seed: o.seed,
       page: o.page,
       quirks,
@@ -159,6 +165,7 @@ const page = (quirks: Quirks, divided?: Parts, reload = false): Profile => ({
         arrive(f);
       };
     }
+    if (reload) w.gmail.numbered();
     w.gmail.keys = o.seed % 2 === 1;
     w.gmail.kinds = o.seed % 3 === 2 ? 3 : 1;
     return w;
@@ -281,6 +288,7 @@ const page = (quirks: Quirks, divided?: Parts, reload = false): Profile => ({
   },
   // The user's own hand on Gmail's buttons, menus and keys (randomHands.ts).
   hand(w, dice, pass) {
+    if (clicks && dice() < 0.5) return rightClick(w as PageWorld, dice, pass, { mouse, key });
     return ownHand(w as PageWorld, this.readerUp!(w), dice, pass, { mouse, key });
   },
   inFront: (w, dice) => inMenu(w as PageWorld, dice, { mouse, key }),
@@ -300,7 +308,7 @@ describe.runIf(ONE)('one run', () => {
   for (const one of ONE ?? []) {
     it(`seed ${one}`, { timeout: 60_000 }, async () => {
       await breathe();
-      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, partsOf(one), one.includes('reload')), Number(one[0]), one.includes('paged'), STEPS);
+      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, partsOf(one), one.includes('reload'), one.includes('clicks')), Number(one[0]), one.includes('paged'), STEPS);
     });
   }
 });
@@ -336,7 +344,23 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
       await breathe();
     }
     expect(reloaded.tabs).toBeGreaterThan(SEEDS - 1);
-    if (SEEDS >= 20) expect(reloaded.archives).toBeGreaterThan(SEEDS / 4);
+    if (SEEDS < 20) return;
+    const what = `of ${JSON.stringify(reloaded)}, ${JSON.stringify(notes)}`;
+    expect(reloaded.archives, what).toBeGreaterThan(SEEDS / 4);
+    // (Every kind of note was there, and bundles were cleared with only some of their mail known.)
+    for (const kind of ['as it was', 'an older one', 'of another account', 'of other bundles', 'none']) expect(notes[kind] ?? 0, `${kind}, ${what}`).toBeGreaterThan(0);
+    expect(notes['cleared with some of it unknown'] ?? 0, what).toBeGreaterThan(0);
+  });
+
+  // (A few of them, and none where only a part of the seeds is asked for: more are run by name, ",clicks".)
+  it.skipIf(SEEDS < 20)('the user right-clicks rows of our list as well, a few runs', { timeout: TIMEOUT }, async () => {
+    for (let seed = FROM; seed < FROM + 3; seed++) {
+      run(page(ALL_QUIRKS, undefined, false, true), seed, seed % 2 === 0, STEPS);
+      await breathe();
+    }
+    const { 'no menu': none = 0, ...menus } = byRowMenu;
+    expect(Object.values(menus).reduce((a, b) => a + b, 0), `and ${none} times there was no menu`).toBeGreaterThan(6);
+    expect(Object.keys(menus).length).toBeGreaterThan(4);
   });
 
   // (Seven a seed on the whole, but one can have none at all: how many is asked where there are enough of them, as in the

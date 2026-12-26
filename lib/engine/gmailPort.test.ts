@@ -19,7 +19,7 @@ import { TestPage } from '../fakepage/testPage';
 import { pageStarted, pageWorld, type PageWorld, type PageWorldOptions } from '../fakepage/world';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { CURSOR_MS, HEAD_MS, KEY_MS, OFF_MS } from './act/star';
+import { CURSOR_MS, HEAD_MS, HOLDS_MS, KEY_MS, OFF_MS } from './act/star';
 import { OUR_NOTICE, showsLoading } from './dom';
 import { COME_MS, DOUBT_MS, GmailPort, HEARD_MS, KEPT_LEFT, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, PART_MS, REFRESH_MS, RETRY_MS, SLOW_MS, START_MS, TICK_MS } from './gmailPort';
 import { pressKey } from './press';
@@ -2660,7 +2660,10 @@ describe('a star', () => {
       pressKey(b.gmail.doc, 's');
       b.presses.length = 0;
       b.ask(7, STAR, 3);
-      b.sched.advance(1);
+      // (Not at once: it may be Gmail drawing it for a moment as it was.)
+      b.sched.advance(HOLDS_MS - 1);
+      expect(b.more()).toEqual([]);
+      b.sched.advance(LOOK_MS + 1);
       expect([b.more(), b.presses, b.starred()]).toEqual([['told 7', 'acked 7'], [], '3']);
       b.end();
       const kinds = up(UNSTAR, { keys: false, kinds: 3 });

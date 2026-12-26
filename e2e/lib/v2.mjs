@@ -33,7 +33,8 @@ async function script(file) {
 // layout (measured by the structure in use; what is drawn on them is in e2e/lib/bar.mjs).
 // A row is a flex box as high as what is in it: its cells, 20px, with 10px above and below. A conversation with
 // attachments has their chips under its subject, which makes its row 80px; in the narrow list (.Zs) the subject
-// has a line of its own and every row is 80px. Under one class (T1fcme, on the list's view) Gmail's style sheet
+// has a line of its own and every row is 80px. Before the date is a cell of 28px for Gmail's clip, which is hidden where
+// there are such chips (live round 18; its look here is made up). Under one class (T1fcme, on the list's view) Gmail's style sheet
 // leaves the rows that are out of sight undrawn and counts each as 20px of cells until it has been drawn once.
 // Gmail's notice is a dark box at the bottom left of the window, 24px right of where the menu ends and 24px from
 // the bottom, as wide as what it says; no motion. (Out of sight, without bAp, its element is moved off the window by
@@ -63,7 +64,8 @@ div.meet { flex: 1 1 auto; padding: 24px; }
 span.il { background: #ffe082; font-weight: 700; }
 div.vY { position: fixed; top: 0; left: 50%; z-index: 9; }
 div.b8 div.UD, div.b8 div.UB { display: none; }
-div.b8:not(.bAp) { position: absolute; top: -10000px; }
+/* (Gmail writes "position: relative" into it as it goes, and nothing of its page moves for that: here everything went down by the 36px of its Undo.) */
+div.b8:not(.bAp) { position: absolute !important; top: -10000px; }
 div.b8.bAp div.vh { position: fixed; left: 0; bottom: 0; margin: 24px 24px 24px 92px; display: flex; align-items: center; box-sizing: border-box; height: 52px; padding: 8px 52px 8px 24px; background: rgb(32, 33, 36); color: #fff; font: 400 14px/16px "Google Sans", Roboto, RobotoDraft, Helvetica, Arial, sans-serif; border-radius: 4px; max-width: 640px; min-width: 0; box-shadow: rgba(60, 64, 67, 0.3) 0 1px 3px 0, rgba(60, 64, 67, 0.15) 0 4px 8px 3px; z-index: 990; }
 span.aT { display: flex; position: relative; }
 span.bAq { display: block; margin: 10px 24px 10px 0; }
@@ -89,7 +91,7 @@ div.G-tF { display: flex; }
 div.G-Ni { display: flex; margin-left: -12px; padding-right: 8px; }
 div.G-Ni.G-aE { margin-right: 20px; }
 div.aqL, div.iH { padding-left: 12px; }
-div.T-I { width: 20px; height: 20px; margin: 0 12px; }
+div.T-I, a.d-Na-JX-I { width: 20px; height: 20px; margin: 0 12px; }
 div.aqK div.T-Pm { display: flex; width: 40px; margin-left: 0; }
 div.aqK div.T-Pm > div, span.T-Jo { display: block; width: 20px; height: 20px; }
 div.aqJ, div.ar5, div.ar5 > span.Di { display: flex; }
@@ -122,12 +124,15 @@ ul.bqY { display: none; }
 div.yi, div.ar, div.at, div.au, div.av, div.y6 { display: inline; }
 div.xS { height: 20px; overflow: hidden; }
 div.brd { height: 30px; margin: 7px 0 3px; }
+tr.zA td.yf { flex-basis: 28px; }
+img.yE { width: 16px; height: 16px; margin: 2px 6px; vertical-align: top; content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 1h6v14H5z' fill='%235f6368'/%3E%3C/svg%3E"); }
 div.ae4.Zs tr.zA { flex-wrap: wrap; }
 div.ae4.Zs tr.zA td.a4W { flex: 0 0 100%; height: 20px; }
 .T1fcme tr.zA { content-visibility: auto; contain-intrinsic-height: auto 20px; }
 tr.btb { outline: 1px solid #888; outline-offset: -1px; }
 span.zF { font-weight: 700; }
 div.J-M { position: absolute; z-index: 7; box-sizing: border-box; width: 260px; padding: 8px 0; background: #fff; border-radius: 4px; box-shadow: rgba(0, 0, 0, 0.2) 0 2px 6px 2px; }
+div.J-M.fake-wide { width: calc(100vw - 144px); }
 div.J-M > div.fake-title, div.fake-find, div.J-LC, div.J-JK { height: 28px; line-height: 28px; padding: 0 16px; overflow: hidden; white-space: nowrap; }
 div.J-Kh { margin: 6px 0; border-top: 1px solid #ddd; }
 `;
@@ -181,7 +186,7 @@ export async function launch(ext) {
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, GREY],
     viewport: { width: 1280, height: 800 },
   });
-  closeWelcome(ctx);
+  closeWelcome(ctx, { runs: null });
   let body = '<!doctype html><title>Gmail</title>';
   await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body }));
   // What the stage was at, each time it came to be something else by the time anyone could have looked, and
@@ -223,8 +228,11 @@ export async function launch(ext) {
   };
 }
 
-/** The tab is switched to the new structure ('1'), away from it ('0'), or left to what the browser says (null). */
-export const switchTab = (page, to) => page.evaluate(([key, v]) => (v === null ? sessionStorage.removeItem(key) : sessionStorage.setItem(key, v)), [V2_KEY, to]);
+/**
+ * The tab is switched to the new structure ('1'), away from it ('0'), or left to what the browser says (null).
+ * (E2E_ASK=nothing: nobody asks for the new structure by name. For an extension in which everybody gets it: e2e/lib/day.mjs.)
+ */
+export const switchTab = (page, to) => to === '1' && process.env.E2E_ASK === 'nothing' ? switchTab(page, null) : page.evaluate(([key, v]) => (v === null ? sessionStorage.removeItem(key) : sessionStorage.setItem(key, v)), [V2_KEY, to]);
 
 /** Every word the stage was at since the tab's page began, in order. */
 export const stages = (page) => page.evaluate(() => window.__stages.map(([s]) => s));

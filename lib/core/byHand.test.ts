@@ -143,6 +143,14 @@ describe('a change the user makes with Gmail itself', () => {
     expect(b.core.view.picked).toEqual(['t2']);
   });
 
+  it('uses them up where it is about every mail that is ticked, as one of our keys does: over the email that is up and ticked, too', () => {
+    const b = bench();
+    b.core.open('t2');
+    b.core.pick('t2');
+    b.byHand({ type: 'star', on: true }, ['t2']);
+    expect([b.core.view.picked, b.core.view.open]).toEqual([[], 't2']);
+  });
+
   it('that a look shows Gmail never made is off our screen, is not told Gmail from here, and nothing is said of it', () => {
     const b = bench();
     b.ours('t1');
@@ -574,5 +582,49 @@ describe("the user presses Gmail's own Undo", () => {
     c.asked = ['t1'];
     b.byHand(BACK, ['t2'], { takes: c.id });
     expect(b.inbox()).toEqual(['t2', 't3', 't4']);
+  });
+});
+
+describe("what Gmail's own Undo of such a change brings back", () => {
+  it('is not mail that Gmail had out of the inbox before it: that stays with the z that is still to bring it back', () => {
+    const b = bench();
+    b.ours('t1');
+    const first = b.core.undo()!;
+    // (Gmail has yet to be told of that.)
+    const t = b.byHand(AWAY, ['t1'], { only: true });
+    expect(b.inbox()).toEqual(['t2', 't3', 't4']);
+    const z = b.core.undo()!;
+    expect([z.undoes, z.ids]).toEqual([b.core.commands.get(t)!.id, []]);
+    expect(b.inbox()).toEqual(['t1', 't2', 't3', 't4']);
+    // Its own Undo is not on offer any more, and Gmail's for the other is: both go, each its own way.
+    b.asked.length = 0;
+    b.say({ type: 'acked', cmd: t, undo: true }, { type: 'refused', cmd: first.id });
+    expect(b.asked).toEqual([`undo ${z.id} of ${t}`]);
+    b.done();
+    expect(b.asked[1]).toBe(`act ${first.id} inbox t1`);
+    b.done();
+    expect([z.state, first.state, b.inbox(), b.failed()]).toEqual(['done', 'done', ['t1', 't2', 't3', 't4'], []]);
+  });
+
+  it('nor is it where the user pressed that Undo themselves', () => {
+    const b = bench();
+    b.ours('t1');
+    b.core.undo();
+    const t = b.byHand(AWAY, ['t1'], { only: true });
+    const back = b.core.commands.get(b.byHand(BACK, ['t1'], { takes: t }))!;
+    expect([back.ids, b.inbox()]).toEqual([[], ['t1', 't2', 't3', 't4']]);
+  });
+
+  it('has to be seen in the inbox: where the inbox is read without it, the user is told at once, and nothing is asked of Gmail once more', () => {
+    const b = bench();
+    const t = b.byHand(AWAY, ['t2'], { only: true });
+    b.say({ type: 'acked', cmd: t, undo: true });
+    const z = b.core.undo()!;
+    b.asked.length = 0;
+    b.say({ type: 'told', cmd: z.id }, { type: 'silent', cmd: z.id });
+    expect([b.asked, z.state]).toEqual([[`read ${INBOX}`], 'checking']);
+    b.say({ type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows: b.rows.filter((r) => r.id !== 't2'), complete: true, asked: true });
+    expect([z.state, b.inbox(), b.failed()]).toEqual(['failed', ['t1', 't3', 't4'], [[true, ['t2']]]]);
+    expect(b.asked).toHaveLength(1);
   });
 });

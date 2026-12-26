@@ -740,6 +740,17 @@ describe('mail opened behind our list', () => {
       expect([c.state, cs.owes(), cs.open()]).toEqual(['done', false, []]);
     });
 
+    it('it is not said to be done when z has taken it back since: nobody saw Gmail make it, and nothing is said of that', () => {
+      let z: Command | null = null;
+      const { m, cs, c } = spoiled([], (q) => void (z = q.undo()));
+      expect(z).toMatchObject({ op: READ, undoes: c.id });
+      const back = tell(cs);
+      expect(back).toBe(z);
+      cs.acked(back);
+      cs.mend();
+      expect([c.state, back.state, cs.owes(), cs.open(), cs.failures, m.shown('t1')!.unread]).toEqual(['failed', 'done', false, [], [], false]);
+    });
+
     it('what else it was for is judged as ever', () => {
       const { m, cs, rows, c } = spoiled(['t2']);
       cs.mend();

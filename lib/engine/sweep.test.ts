@@ -11,6 +11,7 @@ import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { NO_QUIRKS, type Quirks } from '../fakepage/page';
 import type { Parts } from '../fakepage/parts';
 import { TestPage } from '../fakepage/testPage';
+import { pageWorld } from '../fakepage/world';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { rowEls } from './dom';
@@ -64,8 +65,10 @@ function scene(mails: readonly Facts[], o: Options = {}) {
     gmail,
     engine,
     said,
-    /** What was said since this was last asked. */
-    more: () => said.slice(from, (from = said.length)).map(short),
+    /** What was said since this was last asked. (What each row of Gmail's own list says after a Refresh of ours is in `each`.) */
+    more: () => said.slice(from, (from = said.length)).filter((ev) => !(ev.type === 'rows' && ev.apart)).map(short),
+    /** What was said of the rows of Gmail's own list after each Refresh of ours. */
+    each: () => said.flatMap((ev) => (ev.type === 'rows' && ev.apart ? [nums(ev.rows)] : [])),
     /** What was last said of this mail. */
     facts: (id: ThreadId): Facts | undefined => said.flatMap((ev) => (ev.type === 'rows' || ev.type === 'news' ? ev.rows : [])).findLast((f) => f.id === id),
     read: () => engine.read(INBOX, ++stamp),
@@ -99,8 +102,30 @@ describe('an inbox that Gmail splits', () => {
     s.sched.advance(20_000);
     expect(s.more()).toEqual(['page: 7 5 4', 'rows: 7 6 5', 'rows: 4 3 2', 'rows: 1', 'rows: 7 6 5', 'answer whole: 7 6 5 4 3 2 1']);
     expect(went).toEqual([ALL_HASH, `${ALL_HASH}/p2`, `${ALL_HASH}/p3`, ALL_HASH, 'inbox']);
-    // Gmail's own list is loaded afresh after it.
-    expect(s.gmail.presses).toBe(1);
+    // Gmail's own list is loaded afresh after it: what each of its rows says counts, and nothing of where they stand.
+    expect([s.gmail.presses, s.each()]).toEqual([1, ['7 5 4']]);
+  });
+
+  // (Gmail draws nothing anew for such an email, and with its keys off nothing else tells.)
+  it.each(['tabs', 'important'] as const)('an email that Gmail leaves unread shows unread again once its list was loaded afresh, and everything has its place: %s', (divided) => {
+    const w = pageWorld(box(6).map((f, i) => ({ ...f, unread: true, important: i % 2 === 1 })), { divided, categories: { [t(5)]: 'Social' }, quirks: { staysUnread: 1 } });
+    done.push(() => w.dispose());
+    w.runner.refresh();
+    w.sched.advance(20_000);
+    const order = w.core.rows(INBOX);
+    expect(nums(order.map((id) => ({ id })))).toBe('6 5 4 3 2 1');
+    // (At no moment, that is: a look at the search would put it right again a second later.)
+    w.core.watch(() => expect(w.core.rows(INBOX)).toEqual(order));
+    w.core.open(t(4));
+    w.sched.drain();
+    expect(w.core.facts(t(4))?.unread).toBe(false);
+    w.core.close();
+    w.sched.drain();
+    // (Told to do so at most a minute later, as in an inbox that is one list.)
+    w.engine.freshen();
+    w.sched.drain();
+    expect([w.gmail.box.get(t(4))?.unread, w.core.facts(t(4))?.unread]).toEqual([true, true]);
+    expect(w.core.rows(INBOX)).toEqual(order);
   });
 
   it('with sections says nothing of its own list, which is in no order of the inbox, before the search has shown that', () => {
@@ -248,6 +273,18 @@ describe('a look at the first page of that search', () => {
     s.gmail.catchUp();
     s.sched.advance(5_000);
     expect(s.more()).toEqual(['rows: 9 8 7 6 5 4 3 2 1']);
+  });
+
+  it('is what says of a new mail in Primary where it stands, also where our own Refresh brings that mail: of it nothing is said before', () => {
+    const s = scene(box(7), { social: [6, 3] }).begin();
+    const { presses } = s.gmail;
+    s.engine.freshen();
+    s.until(() => s.gmail.presses > presses);
+    s.gmail.category.set(t(9), 'Social');
+    s.gmail.arrive(mail(t(8)));
+    s.gmail.arrive(mail(t(9)));
+    s.sched.advance(8_000);
+    expect([s.each().at(-1), s.more().at(-1)]).toEqual(['7 5 4 2 1', 'rows: 9 8 7 6 5 4 3 2 1']);
   });
 
   it('has the whole inbox read when Gmail counts otherwise, and only when its count stands', () => {

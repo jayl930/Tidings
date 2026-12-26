@@ -3,8 +3,10 @@
  * its rules).
  *
  * TIDINGS_SEEDS=500 npx vitest run lib/sim runs more of them,
- * TIDINGS_FROM=501 the next 500. With TIDINGS_GATHERS=1 all of them have
- * many conversations changed by way of a search (lib/core/gather.ts).
+ * TIDINGS_FROM=501 the next 500. Many conversations are changed by way of a
+ * search (lib/core/gather.ts) in runs of their own, and one after the other in
+ * the rest: that way is what is left where nothing comes of the search. With
+ * TIDINGS_GATHERS=1 all runs have the first.
  */
 import { describe, expect, it } from 'vitest';
 import { ALL_HABITS, NO_HABITS, type FakeGmail, type Habits } from './fakeGmail';

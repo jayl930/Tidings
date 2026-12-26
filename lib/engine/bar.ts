@@ -41,9 +41,11 @@
  * - It has the place and the room it has in the structure in use
  *   (lib/gmail-dom/skin.ts): 2px of air above the 20px of an icon, 16px
  *   under it, 24px at either side.
- * - At the right stand Gmail's count and the buttons it has there, the one
- *   for the split layout among them. That one is Gmail's to work: a press on
- *   ours is a press on Gmail's (`asGmail`). The count says how many rows our
+ * - At the right stand Gmail's count and the buttons it has there: the one
+ *   for the split layout, the one for the input tools, and an arrow beside
+ *   each (live 2026-12-25). They are Gmail's to work: a press on ours is a
+ *   press on Gmail's (`gmailsFor`), and the menu at an arrow is a copy of
+ *   Gmail's (barMenu.ts). The count says how many rows our
  *   list has, all on one page. (In "View all" of a bundle more of them come in
  *   as the user goes down, and it says of how many, as Gmail does.) While an email of a bundle or of Home is read beside the list
  *   nothing stands there (`quiet`), and it fades in again afterwards, as in the
@@ -59,8 +61,9 @@
  */
 import { bare } from './bare';
 import { BAND_H, HOST_ID, THEME } from './column';
+import { listToolbar } from './dom';
 import type { Env } from './env';
-import { press } from './press';
+import { pick, press } from './press';
 
 export type BarPart = 'select' | 'refresh' | 'archive' | 'spam' | 'trash' | 'read' | 'unread' | 'snooze' | 'tasks' | 'move' | 'labels' | 'other' | 'more' | 'pager' | 'aside';
 
@@ -108,8 +111,7 @@ function partOf(b: HTMLElement): BarPart | null {
   if (b.querySelector('div.ase')) return 'move';
   if (b.matches('.mw') && b.querySelector('div.asb')) return 'labels';
   if (b.matches('.nf')) return 'more';
-  // (One that opens a menu would have it come up where Gmail's own button stands, which is nowhere.)
-  return b.closest('.aqJ') && b.getAttribute('aria-haspopup') !== 'true' ? 'aside' : null;
+  return b.closest('.aqJ') ? 'aside' : null;
 }
 
 /** Material's drawings (Apache 2.0) for what Gmail has not drawn yet, as masks: the theme picks their colour. */
@@ -165,9 +167,8 @@ function installBar(doc: Document): void {
   (doc.head ?? doc.documentElement).append(st);
 }
 
-/** Gmail's toolbar over its list. */
-const toolbarOf = (view: HTMLElement): HTMLElement | null => view.querySelector<HTMLElement>('div.G-atb');
-const buttonsIn = (bar: HTMLElement): HTMLElement[] => [...bar.querySelectorAll<HTMLElement>('div.T-I')];
+/** (Those for the input tools are of another make: a.d-Na-JX-I, live round 19.) */
+const buttonsIn = (bar: HTMLElement): HTMLElement[] => [...bar.querySelectorAll<HTMLElement>('div.T-I, a.d-Na-JX-I[role="button"]')];
 
 const hide = (el: Element, on: boolean): void => void el.toggleAttribute('hidden', on);
 
@@ -261,7 +262,7 @@ export class Bar {
     // (Asked at every step of the user's: Gmail's page is only looked at where there is something to look for.)
     const same = !!view && view === this.of && view.contains(this.source);
     if (!view || (same && !this.lacks.length)) return;
-    const bar = toolbarOf(view);
+    const bar = listToolbar(view);
     if (!bar || (same && !this.lacks.some((part) => buttonsIn(bar).some((b) => partOf(b) === part)))) return;
     if (bar !== this.source) {
       this.deaf();
@@ -466,7 +467,7 @@ export class Bar {
   private number(n: number | null, of: number | string | undefined): void {
     const place = this.el.querySelector<HTMLElement>('.ar5');
     if (!place) return;
-    if (n && this.of && !place.querySelector('.ts')) this.count(toolbarOf(this.of)!);
+    if (n && this.of && !place.querySelector('.ts')) this.count(listToolbar(this.of)!);
     const says = [...place.querySelectorAll('.Dj .ts')];
     this.mute = !!n && says.length !== 3;
     place.style.visibility = n && !this.mute ? '' : 'hidden';
@@ -560,13 +561,22 @@ export class Bar {
     return [...this.el.querySelectorAll<HTMLElement>(`[${PART}="${part}"]`)].find((b) => !b.hidden && this.hit(b)) ?? null;
   }
 
-  /** A press on ours is a press on Gmail's own button of the same place: for what is Gmail's alone to do. */
+  /** The number of this button among those at the right, and the one of ours that has that number now. */
+  asideAt(at: HTMLElement): number {
+    return this.buttons.get('aside')?.indexOf(at) ?? -1;
+  }
+  aside(i: number): HTMLElement | null {
+    return this.buttons.get('aside')?.[i] ?? null;
+  }
+
+  /** Gmail's own button in the place of this one at the right: what they do is Gmail's alone to do. */
+  gmailsFor(at: HTMLElement): HTMLElement | null {
+    const bar = this.of && listToolbar(this.of);
+    return (bar && buttonsIn(bar).filter((b) => partOf(b) === 'aside')[this.asideAt(at)]) ?? null;
+  }
   asGmail(at: HTMLElement): void {
-    const bar = this.of && toolbarOf(this.of);
-    const part = at.getAttribute(PART) as BarPart;
-    const i = this.buttons.get(part)?.indexOf(at) ?? -1;
-    const gmails = bar && buttonsIn(bar).filter((b) => partOf(b) === part)[i];
-    if (gmails) press(gmails);
+    const gmails = this.gmailsFor(at);
+    if (gmails) (gmails.matches('a') ? pick : press)(gmails);
   }
 
   /** The menu of this button is open, or is not any more. */

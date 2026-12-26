@@ -62,7 +62,7 @@ export interface Tools {
   inbox: Asked & Pick<Inbox, 'row' | 'has' | 'knownSince'>;
   ticks: Pick<Ticks, 'exactly' | 'stand' | 'owe' | 'standing' | 'stuck' | 'leaving'>;
   answers: Pick<Answers, 'tell' | 'unheard' | 'expects' | 'offered' | 'part' | 'took' | 'waits' | 'since'>;
-  behind: Pick<Away, 'go' | 'back' | 'backAfter' | 'box'>;
+  behind: Pick<Away, 'go' | 'further' | 'back' | 'backAfter' | 'box'>;
   menu: Pick<LabelMenu, 'open' | 'again' | 'close' | 'up' | 'taken' | 'soon'>;
   /** The changes (their commands) that could not be made in Gmail's reader: from then on their way is the row in the list. */
   inRow: Set<number>;

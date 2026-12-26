@@ -157,16 +157,15 @@ describe("Gmail's own menu for it", () => {
     world();
     run('snooze', 4);
     const root = w.gmail.doc.documentElement;
-    let early = 0;
+    // (As Gmail gives it the focus it stands at a place of Gmail's own.)
+    const early: unknown[] = [];
+    w.gmail.doc.addEventListener('focusin', () => void early.push([menuUp()!.style.left, root.hasAttribute(PLACING)]), { once: true });
     until(() => {
       const menu = menuUp();
-      if (menu && menu.style.left !== '200px') {
-        early++;
-        expect(root.hasAttribute(PLACING)).toBe(true);
-      }
+      if (menu && menu.style.left !== '200px') expect(root.hasAttribute(PLACING)).toBe(true);
       return menu?.style.left === '200px';
     });
-    expect(early).toBeGreaterThan(0);
+    expect(early).toEqual([['380px', true]]);
     w.sched.advance(200);
     expect([menuUp()!.style.top, root.hasAttribute(PLACING), menuUp()!.contains(w.gmail.doc.activeElement)]).toEqual(['64px', false, true]);
     byKey(w.gmail, 'ArrowDown');
@@ -220,10 +219,41 @@ describe("Gmail's own menu for it", () => {
     expect([gmails(), ours(), ...clean(), said, w.core.undo()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', [], [], false, [], null]);
   });
 
+  it.each([['snooze', 'Tomorrow'], ['move', 'A'], ['more', 'Mute']] as const)('%s, picked in after a minute: it is done, and nothing is said', (act, item) => {
+    world();
+    run(act, 4, 2);
+    until(() => !!menuItem(w.gmail, item));
+    w.sched.advance(60_000);
+    expect(w.gmail.ticks()).toEqual([t(4), t(2)]);
+    byMouse(w.gmail, menuItem(w.gmail, item));
+    w.sched.advance(6000);
+    expect([gmails(), ours(), ...clean(), said]).toEqual(['5 3 1', '5 3 1', [], [], false, []]);
+  });
+
+  it('the menu of a row, picked in after a minute: it is done, the times to snooze to come up, and nothing is said', () => {
+    for (const [first, then] of [['Archive'], ['Snooze', 'Tomorrow']]) {
+      world();
+      w.engine.gmails.rowMenu(t(4), [t(4), t(2)], { x: 300, y: 120 });
+      until(() => !!menuItem(w.gmail, 'Archive'));
+      w.sched.advance(60_000);
+      byMouse(w.gmail, menuItem(w.gmail, first!));
+      if (then) {
+        until(() => !!menuItem(w.gmail, then), 200);
+        w.sched.advance(60_000);
+        expect([menuUp()!.style.left, menuUp()!.style.top, said]).toEqual(['300px', '120px', []]);
+        byMouse(w.gmail, menuItem(w.gmail, then));
+      }
+      w.sched.advance(6000);
+      expect([gmails(), ours(), ...clean(), said], first).toEqual(['5 3 1', '5 3 1', [], [], false, []]);
+      w.dispose();
+    }
+    world();
+  });
+
   it("the ticks stay for a dialog that comes a moment after its menu closed, and go once that is gone", () => {
     world();
     run('snooze', 4);
-    until(() => !!menuItem(w.gmail, 'Pick date & time'));
+    until(() => !!menuItem(w.gmail, 'Pick date & time') && !w.gmail.doc.documentElement.hasAttribute(PLACING));
     // (By the keys, which nobody hears but the menu.)
     for (const k of ['ArrowDown', 'ArrowDown', 'Enter']) byKey(w.gmail, k);
     expect(menuUp()).toBeUndefined();

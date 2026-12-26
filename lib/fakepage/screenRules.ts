@@ -23,7 +23,8 @@
  * - Our list has the rows of the bundle on screen, all of them, in order,
  *   each a row of ours, saying what the core says: read or unread, its
  *   star, its labels in Gmail's order (and on Home "Inbox" before them, for
- *   mail that is in the inbox), the cursor (while the keys are with the list: with the keys in the panel
+ *   mail that is in the inbox, and with Gmail's tabs the tab the mail is in,
+ *   as Gmail's own rows say it: `tabRules`), the cursor (while the keys are with the list: with the keys in the panel
  *   no row shows it), the ticks.
  * - At rest every row says what Gmail's mailbox says of its conversation.
  * - The panel of bundles stands beside whatever is on show, and is never
@@ -45,6 +46,7 @@
  *   never shows when nothing was given up, stands right after Gmail's own
  *   and is never read as Gmail's (noticeRules).
  */
+import { CATEGORIES } from '../core/ops';
 import { allOf, bundleOf, HOME, INBOX, type Facts, type ThreadId } from '../core/types';
 import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { notice, OUR_NOTICE, undoLink } from '../engine/dom';
@@ -267,7 +269,35 @@ export function screenSight(w: PageWorld): void {
 
 /** The chips a row of ours should have, first to last, by their titles. */
 const chipsDue = (w: PageWorld, f: Facts): string[] => [...((w.core.view.key === HOME || allOf(w.core.view.key) !== null) && f.inbox ? ['Inbox'] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))];
-const chipsOf = (row: HTMLElement): string[] => [...row.querySelectorAll('.at')].map((c) => c.getAttribute('title') ?? '?');
+const allChips = (row: HTMLElement): string[] => [...row.querySelectorAll('.at')].map((c) => c.getAttribute('title') ?? '?');
+/** Without the one that says which of Gmail's tabs the mail is in: that is no label of the user's, and `tabRules` looks at it. */
+const chipsOf = (row: HTMLElement): string[] => allChips(row).filter((c) => !CATEGORIES.has(c));
+
+/** The tabs each conversation has been in since the run began, as Gmail has it; '' for Primary. */
+const tabsOf = new WeakMap<PageWorld, Map<ThreadId, Set<string>>>();
+function seeTabs(w: PageWorld): Map<ThreadId, Set<string>> {
+  let seen = tabsOf.get(w);
+  if (!seen) tabsOf.set(w, (seen = new Map()));
+  for (const id of w.gmail.box.keys()) seen.set(id, (seen.get(id) ?? new Set()).add(w.gmail.category.get(id) ?? ''));
+  return seen;
+}
+
+/**
+ * Where Gmail splits the inbox into tabs, its rows of mail in another one than
+ * Primary have a grey chip for that, in a search (which is how all of the
+ * inbox is read then), behind "Inbox" and before the labels. Ours are copies
+ * and show the same. The core knows nothing of tabs, so a row of mail that was
+ * moved to another one says the old one until Gmail's own row is read again:
+ * at rest it has been (`rest`). In any other inbox there is no such chip.
+ */
+function tabRules(w: PageWorld, row: HTMLElement, id: ThreadId, rest: boolean, fail: (text: string) => never): void {
+  const all = allChips(row);
+  const shown = all.filter((c) => CATEGORIES.has(c));
+  const now = w.gmail.category.get(id) ?? '';
+  const may = w.gmail.divided !== 'tabs' ? [''] : rest ? [now] : [...(seeTabs(w).get(id) ?? [now])];
+  if (!may.includes(shown.join(' '))) fail(`${id} shows the tab "${shown.join(' ')}", and Gmail has it in "${may.join('" or "')}"`);
+  if (shown.length && all.indexOf(shown[0]!) !== (all[0] === 'Inbox' ? 1 : 0)) fail(`${id} shows its tab in the wrong place: [${all.join(', ')}]`);
+}
 
 /** What the panel and the header say, against the core. */
 function aroundRules(w: PageWorld, fail: (text: string) => never): void {
@@ -320,6 +350,7 @@ export function screenRules(w: PageWorld): void {
     throw new Error(`the screen (${stage}): ${text}`);
   };
   aroundRules(w, fail);
+  if (w.gmail.divided === 'tabs') seeTabs(w);
   if (stage !== 'list' && stage !== 'list-split' && stage !== 'read-split') return;
   const rows = ourRows(w);
   const ids = rows.map((r) => r.getAttribute(ROW) ?? '?');
@@ -332,6 +363,7 @@ export function screenRules(w: PageWorld): void {
     if (!!r.querySelector('.T-KT.aXw') === f.starred) fail(`${id} is ${f.starred ? '' : 'not '}starred and shows otherwise`);
     const [chips, due] = [chipsOf(r), chipsDue(w, f)].map((x) => x.join(', '));
     if (chips !== due) fail(`${id} shows the chips [${chips}], and should show [${due}]`);
+    tabRules(w, r, id, false, fail);
     const marked = v.zone === 'list' && id === v.cursor;
     if (r.classList.contains('btb') !== marked) fail(`the cursor is on ${v.cursor} with the keys in the ${v.zone}, and ${id} shows ${marked ? 'none' : 'one'}`);
     if (r.classList.contains('x7') !== v.picked.includes(id)) fail(`${id} is ${v.picked.includes(id) ? '' : 'not '}ticked and shows otherwise`);
@@ -363,6 +395,7 @@ export function screenAtRest(w: PageWorld): void {
     if (subject !== f.subject) fail(`${id} says "${subject}", and Gmail "${f.subject}"`);
     const [chips, due] = [chipsOf(r), chipsDue(w, f)].map((x) => x.join(', '));
     if (chips !== due) fail(`${id} shows the chips [${chips}], and going by Gmail's mailbox they should be [${due}]`);
+    tabRules(w, r, id, true, fail);
     const starred = !r.querySelector('.T-KT.aXw');
     if (starred !== f.starred) fail(`${id} shows ${starred ? 'a' : 'no'} star, and Gmail has it ${f.starred ? 'starred' : 'not starred'}`);
     if (r.classList.contains('zE') !== f.unread) fail(`${id} shows as ${f.unread ? 'read' : 'unread'}, and in Gmail it is not`);

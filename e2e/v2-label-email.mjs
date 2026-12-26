@@ -139,6 +139,8 @@ for (const [when, ms, want] of [['in the same moment', 0, '6 Alpha'], ['a moment
   await page.waitForTimeout(700);
   check(`v behind a label, ${when}: Gmail's menu Move to is seen with the focus in its box, and stays`, [first, await moving()], [[true, true], [true, true]]);
   await press('Escape');
+  // (Gmail takes this menu away 18ms after the key, seen live.)
+  await page.waitForTimeout(80);
   check(`v behind a label, ${when}: one Escape closes it, and the email stays up`, [(await moving())[0], await page.evaluate(() => window.gmail.opened)], [false, idOf(6)]);
   // (The frames say nothing here: that menu is of the colour of the other one.)
   await until(page, new Function('want', `return (${boxNow})() === want`), box({ 6: want })).catch(() => {});

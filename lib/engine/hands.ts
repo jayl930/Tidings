@@ -53,6 +53,8 @@ interface Doing extends Deed {
   labels: readonly string[] | null;
   /** Pressed twice. */
   again: boolean;
+  /** Gmail's Undo for it came before the labels at the subject were other ones: it is told already, and which label it was comes later. */
+  told?: Told;
 }
 
 const ARCHIVE: Op = { type: 'archive' };
@@ -100,7 +102,7 @@ interface Parts {
   loop: Turn & Reader;
   inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starredUnseen'>;
   ticks: Pick<Ticks, 'owe'>;
-  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear'>;
+  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'takesOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear'>;
   /** The engine is at work with Gmail right now: a press that is made is one of its own. */
   working: () => boolean;
   /** The next number of the core's counter. */
@@ -149,7 +151,9 @@ export class ByHand {
     answers.whose = () => this.heard();
     answers.begun = () => this.doing !== null && loop.env.now() - this.doing.at < SLOW_MS;
     answers.untold = () => this.doing;
-    answers.ended = () => void (this.doing = null);
+    // (Which labels an email has is another matter now: what of that was theirs cannot be told any more. All else
+    // may still show: Gmail's word on it can come after a change of ours was told.)
+    answers.ended = () => void (this.doing?.labels && (this.doing = null));
   }
 
   stop(): void {
@@ -328,7 +332,7 @@ export class ByHand {
     }
     if (!d || d.at < from) return null;
     // (Which label it was is seen a moment later: `relabelled`.)
-    if (d.labels) return this.parts.answers.byHand({ op: AWAY, ids: [], only: true, stamp: d.stamp });
+    if (d.labels) return (d.told = this.parts.answers.byHand({ op: AWAY, ids: [], only: true, stamp: d.stamp }));
     this.doing = null;
     return this.tell(d);
   }
@@ -340,7 +344,7 @@ export class ByHand {
     if (o.ids.length > 1) ticks.owe(o.ids);
     const back = inverse(o.op);
     if (back.type === 'inbox') inbox.comingBack(o.ids);
-    answers.byHand({ op: back, ids: o.ids }, {}, o.cmd);
+    answers.byHand({ op: back, ids: o.ids }, o.only ? { unsaid: true } : {}, o.cmd);
     this.soon();
   }
 
@@ -362,14 +366,16 @@ export class ByHand {
   /**
    * z is pressed right behind it, and nothing has shown of it yet: it is
    * told now, and z is about that. Not of which mail: it may be nothing,
-   * and Gmail's Undo knows. True: there was something.
+   * and Gmail's Undo knows. True: there was something. (Its Undo alone may
+   * have come: then it is told, and z is about that one. Told once more, that
+   * Undo was off, and z changed nothing with Gmail's Undo there to press.)
    */
   admit(): boolean {
     const { loop, answers } = this.parts;
     const d = this.doing;
     if (!d || !answers.begun()) return false;
     this.doing = null;
-    const told = answers.byHand({ op: AWAY, ids: [], only: true, stamp: d.stamp });
+    const told = d.told ?? answers.byHand({ op: AWAY, ids: [], only: true, stamp: d.stamp });
     answers.turnedOut(d, told.cmd);
     // (For another label it never leaves the email.)
     this.did = { told, ids: d.ids, at: loop.env.now(), again: d.again, ...(d.labels ? { stays: true } : {}) };
@@ -399,12 +405,20 @@ export class ByHand {
     answers.turnedOut(d, null);
   }
 
-  /** The labels at the subject are other ones than they were at the press: each that came or went is a change of theirs. */
+  /**
+   * The labels at the subject are other ones than they were at the press: each that came or went is a change of theirs.
+   * (As long as that email is up. Once it is left there is no subject to read them at, and that is no word on them. Back
+   * on the list, its row may well be the one that is ticked, for a change of ours: with no labels to be seen all of them
+   * counted as taken off.)
+   */
   private relabelled(d: Doing): void {
+    const { loop } = this.parts;
+    const view = loop.view();
+    if (!view || emailIn(view) !== d.ids.join()) return;
     const now = this.labels();
     const was = d.labels!;
     const ops: Op[] = [...was.filter((l) => !now.includes(l)).map((label): Op => ({ type: 'label', label, on: false })), ...now.filter((l) => !was.includes(l)).map((label): Op => ({ type: 'label', label, on: true }))];
-    if (!ops.length || this.mail().join() !== d.ids.join()) return;
+    if (!ops.length) return;
     this.doing = null;
     const { answers } = this.parts;
     const o = answers.offered();
@@ -421,7 +435,8 @@ export class ByHand {
   /** Gmail took these out of the inbox just now: what the user pressed is done, also where no notice comes for it. */
   witness(gone: readonly ThreadId[]): void {
     const d = this.doing;
-    if (!d || d.labels || !changeOf(d.op)?.gone || !d.ids.some((id) => gone.includes(id))) return;
+    // (Not where a change of ours that takes it out was told since: it left for that, for all anyone can tell.)
+    if (!d || d.labels || !changeOf(d.op)?.gone || !d.ids.some((id) => gone.includes(id) && !this.parts.answers.takesOut(id, d.at))) return;
     this.doing = null;
     this.tell(d);
   }

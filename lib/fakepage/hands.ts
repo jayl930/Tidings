@@ -13,9 +13,14 @@
  * Report spam 9, over the reader and over a split list with an email beside
  * it (2026-12-16). Taken to be the same, and not looked up yet: that a list's
  * toolbar has them with the same marks while rows are ticked, and that these
- * menus are right under body like the others.
+ * menus are right under body like the others. Nor was it looked up what
+ * marking as important by + and - looks like: here Gmail says so with an Undo,
+ * as it does for the rest. What _ does to ticked rows is not known: nothing here.
+ * How Snooze's comes and goes was seen since (round 19). How that of More is
+ * hidden while it is closed was not: a scene says it (shut.ts).
  */
 import type { ThreadId } from '../core/types';
+import { asSeen, isShut, madeWithTheFirst, open, shut } from './shut';
 
 /** What this needs of the page. */
 export interface HandsPage {
@@ -28,8 +33,12 @@ export interface HandsPage {
   leaves(words: string, ids: readonly ThreadId[]): void;
   /** Gmail says that it did something that leaves the mail where it is. */
   says(words: string): void;
+  /** Gmail marks these as important, or as not important, and says so. */
+  marks(important: boolean, ids: readonly ThreadId[]): void;
   /** Move to opens, or closes. */
   moveTo(): void;
+  /** The menu's style is another one: whoever follows it is told. */
+  restyled(el: Element, was: string | null): void;
 }
 
 const ITEM = 'user-select: none;';
@@ -59,10 +68,21 @@ class Popup {
     page.doc.addEventListener('mousedown', (e) => {
       if (this.up && !this.el!.contains(e.target as Element | null)) this.shut();
     });
+    madeWithTheFirst(page.doc, () => {
+      if (this.el || this.anew) return;
+      this.el = this.make();
+      page.doc.body.append(this.el);
+      shut(this.el);
+    });
   }
 
   get up(): boolean {
-    return !!this.el && this.el.style.display !== 'none';
+    return !!this.el && !isShut(this.el);
+  }
+
+  /** It is another element each time it opens. */
+  private get anew(): boolean {
+    return this.cls === 'brx' && asSeen(this.page.doc);
   }
 
   press(): void {
@@ -74,20 +94,34 @@ class Popup {
       if (me !== this.turn) return;
       const { doc } = this.page;
       const el = (this.el ??= this.make());
-      if (el.parentNode !== doc.body) doc.body.append(el);
-      el.style.left = '380px';
-      el.style.top = '90px';
-      el.style.display = '';
+      open(el, doc.body);
+      this.stand();
       this.light(0);
+      // (Gmail writes its place on it again as it gets the focus, and once more a moment later. When it does so is a guess: such a menu was seen at a place of its own for one frame, live round 18.)
+      el.addEventListener('focus', () => this.stand(), { once: true });
       el.focus();
+      if (!this.anew) this.page.after(this.page.between(5, 60), () => me === this.turn && this.up && this.stand(true));
     });
+  }
+
+  /** Where Gmail has it: at its own button. (The first time it comes it is much too wide for a moment. That is what a place far to the left of the button told, live round 18: nobody saw it.) */
+  private stand(again = false): void {
+    const el = this.el!;
+    if (again) el.classList.remove('fake-wide');
+    const was = el.getAttribute('style');
+    el.style.left = '380px';
+    el.style.top = '90px';
+    this.page.restyled(el, was);
   }
 
   shut(): void {
     this.turn++;
     if (!this.el) return;
-    this.el.style.display = 'none';
     if (this.el.contains(this.page.doc.activeElement)) (this.page.doc.activeElement as HTMLElement).blur();
+    if (!this.anew) return shut(this.el);
+    const { el } = this;
+    this.el = null;
+    this.page.after(this.page.between(3, 17), () => el.remove());
   }
 
   private light(at: number): void {
@@ -102,7 +136,7 @@ class Popup {
 
   private make(): HTMLElement {
     const el = this.page.doc.createElement('div');
-    el.className = `J-M ${this.cls}`;
+    el.className = this.anew ? 'J-M brx J-M brx-ayU' : `J-M ${this.cls} fake-wide`;
     el.setAttribute('role', 'menu');
     el.tabIndex = 0;
     el.style.cssText = ITEM;
@@ -156,6 +190,8 @@ export class GmailsOwn {
     if (strokes === '49 33 49') this.page.leaves('Conversation reported as spam.', ids);
     else if (strokes === '77 109 77') this.page.leaves('Conversation muted.', ids);
     else if (strokes === '66 98 66') this.snooze.press();
+    else if (strokes === '187 61 187' || strokes === '187 43 187') this.page.marks(true, ids);
+    else if (strokes === '189 45 189') this.page.marks(false, ids);
     else return false;
     return true;
   }
@@ -173,4 +209,4 @@ export class GmailsOwn {
 export const readersButton = (page: { doc: Document }, act: string): HTMLElement | null => page.doc.querySelector<HTMLElement>(`div.aeH [act="${act}"], div.aeH [title="${act}"]`);
 /** An item of the menu that is up, by its words. */
 export const menuItem = (page: { doc: Document }, words: string): HTMLElement | null =>
-  [...page.doc.querySelectorAll<HTMLElement>('body > div[role="menu"] .J-N')].find((item) => (item.closest('[role="menu"]') as HTMLElement).style.display !== 'none' && item.textContent!.trim() === words) ?? null;
+  [...page.doc.querySelectorAll<HTMLElement>('body > div[role="menu"] .J-N')].find((item) => !isShut(item.closest('[role="menu"]') as HTMLElement) && item.textContent!.trim() === words) ?? null;

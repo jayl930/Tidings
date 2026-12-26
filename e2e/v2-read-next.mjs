@@ -85,7 +85,7 @@ const watch = () =>
       }
       const email = document.querySelector('div.nH.bkK div.Tm > div.aeF');
       const up = document.querySelector('div[role="main"] h2.hP');
-      window.__frames.push([document.documentElement.getAttribute('data-tidings-stage'), up?.getAttribute('data-thread-perm-id') ?? null, email ? +getComputedStyle(email).opacity : null, email ? down(email) : null, Math.round(document.querySelector('#tidings-list .tf').scrollTop)]);
+      window.__frames.push([document.documentElement.getAttribute('data-tidings-stage'), up?.getAttribute('data-thread-perm-id') ?? null, email ? +getComputedStyle(email).opacity : null, email ? down(email) : null, Math.round(document.querySelector('#tidings-list .tf').scrollTop), performance.now()]);
       requestAnimationFrame(look);
     };
     look();
@@ -227,7 +227,8 @@ check('after the run the cursor is in sight', (await stands()).whole, true);
 await press('u');
 await until(page, () => /^list/.test(document.documentElement.getAttribute('data-tidings-stage')));
 await rest();
-/** The next step that scrolls our list, from the row the cursor is on: how far it was in every frame. */
+/** The next step that scrolls our list, from the row the cursor is on: how far it was in every frame, and the longest time
+ *  from one frame to the next while it moved. */
 const jump = async (stop) => {
   for (let i = 0; i < N; i++) {
     const was = await stands();
@@ -247,13 +248,24 @@ const jump = async (stop) => {
     await press('k');
     await rest(450);
     const is = await stands();
-    if (is.scroll !== was.scroll) return { was: was.scroll, is, steps: [...new Set((await frames()).map((f) => f[4]))] };
+    if (is.scroll !== was.scroll) {
+      const all = await frames();
+      const on = all.filter((f, i) => i && f[4] !== all[i - 1][4]);
+      return { was: was.scroll, is, steps: [...new Set(all.map((f) => f[4]))], held: Math.round(Math.max(...on.map((f) => f[5] - all[all.indexOf(f) - 1][5]))) };
+    }
   }
   return null;
 };
-for (let i = 0; i < 12; i++) await press('j');
-await rest(500);
-const glide = await jump(false);
+let glide = null;
+// (A machine that is busy with something else may paint two frames in all the time the way takes: nothing is seen of the way
+// then. So where a frame was held up it goes again, the same way.)
+for (let i = 0; i < 4 && (!glide || glide.held > 40); i++) {
+  for (let k = 0; k < 12; k++) await press('j');
+  await rest(500);
+  glide = await jump(false);
+  if (!glide) break;
+  if (glide.held > 40) console.log(`     a frame was held up for ${glide.held} ms on the way: ${glide.steps.join(' ')}`);
+}
 check('a row out of sight comes to the middle of our list, and not in one step', glide && [glide.is.off, glide.steps.length > 3, glide.steps.every((v, i) => !i || v < glide.steps[i - 1])], [0, true, true]);
 const halfway = await jump(true);
 check('the wheel stops it on the way', halfway && [halfway.is.scroll === Math.round(await page.evaluate(() => window.__stopped)), halfway.is.off !== 0], [true, true]);

@@ -40,7 +40,7 @@ export interface Theirs {
 export const AWAY: Op = { type: 'archive' };
 
 /** What this has of the queue. */
-type Queue = Pick<Commands, 'get' | 'enter' | 'known' | 'forget' | 'lastTold' | 'overtaken'>;
+type Queue = Pick<Commands, 'get' | 'enter' | 'known' | 'forget' | 'lastTold' | 'overtaken' | 'returned'>;
 
 /**
  * It joins the commands, as told. Of its mail only that counts which it
@@ -57,7 +57,8 @@ export function adopt(cs: Queue, mail: Mail, t: Theirs): Command {
   // (Mail that is not known here, or is so already: no change of ours would put back what Gmail did to it.)
   const only = t.only || !ids.length;
   const was = cs.get(t.cmd);
-  if (!was) return cs.enter(t.op, ids, only ? { hand: t.cmd, only: true } : { hand: t.cmd }, t.stamp);
+  const out = only ? ids.filter((id) => !mail.believed(id)!.inbox) : [];
+  if (!was) return cs.enter(t.op, ids, only ? { hand: t.cmd, only: true, ...(out.length ? { out } : {}) } : { hand: t.cmd }, t.stamp);
   // Its notice was there before it was known which mail it is about.
   if (was.ids.length || !ids.length) return was;
   was.op = t.op;
@@ -72,7 +73,7 @@ function undone(cs: Queue, of: Command, t: Theirs): Command {
   const ids = of.ids.filter((id) => t.ids.includes(id));
   const whole = ids.length === of.ids.length;
   // (What it does is Gmail's side to say: mail that was thought to be in Trash as it was brought back, and was not, does not go there.)
-  const back = cs.enter(t.op, ids, { hand: t.cmd, undoes: of.id });
+  const back = cs.enter(t.op, cs.returned(of, ids), { hand: t.cmd, undoes: of.id });
   if (whole) {
     of.undoneBy = back.id;
     cs.forget(of);

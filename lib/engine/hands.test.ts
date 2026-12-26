@@ -387,6 +387,38 @@ describe('at the email itself', () => {
     }
   });
 
+  it("the x of a label, and z between Gmail's Undo and the labels at the subject: z is that Undo", () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      read(4);
+      byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+      until(() => w.said.some((e) => e.type === 'theirs'));
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, w.core.commands.failures.length], `seed ${seed}`).toEqual([['A'], ['A'], 0]);
+      expect(asked(), `seed ${seed}`).toEqual(['undo theirs']);
+      w.dispose();
+    }
+  });
+
+  it('the x of a label, and the email is left before Gmail shows it: with its row ticked for a change of ours none of its other labels is said to be off', () => {
+    for (const seed of SEEDS) {
+      world({ seed }, [5, 4, 3, 2, 1].map((n) => mail(t(n), ['A', 'B', 'C'], { unread: false })));
+      read(4);
+      byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+      w.core.close();
+      until(() => w.gmail.onShow === 'home');
+      // (As it stands the moment before Gmail is told of one: its row alone is ticked.)
+      const row = w.gmail.doc.querySelector(`div[role="main"] [data-thread-id$="${t(4)}"]`)!.closest('tr')!;
+      w.gmail.byUser(() => row.querySelector<HTMLElement>('[role="checkbox"]')!.click());
+      w.engine.freshen();
+      w.sched.advance(300);
+      expect(w.said.flatMap((e) => (e.type === 'theirs' && e.op.type === 'label' && e.op.label !== 'A' ? [e.op.label] : [])), `seed ${seed}`).toEqual([]);
+      expect(w.core.facts(t(4))!.labels, `seed ${seed}`).toEqual(expect.arrayContaining(['B', 'C']));
+      w.dispose();
+    }
+  });
+
   it("a change of ours right behind the x of a label: Gmail is told once the x has its answer, and each z is about its own", () => {
     for (const seed of SEEDS) {
       world({ seed });

@@ -109,8 +109,8 @@ export class Runner {
   private inRow = new Set<number>();
   /** Many conversations are changed by way of a search that has them together (gather.ts). */
   gathers = GATHERS;
-  /** Such a change is with Gmail, and whether it was hurried since. */
-  private gathering: { hurried: boolean } | null = null;
+  /** Such a change is with Gmail: which, and whether it was hurried since. */
+  private gathering: { c: Command; hurried: boolean } | null = null;
   /** Commands nothing came of that way for: they go the others. */
   private apart = new Set<number>();
   /** Commands Gmail was told and is taking its time over: nothing waits for its word on these any more. */
@@ -210,6 +210,7 @@ export class Runner {
     if (ev.type === 'page') return this.core.observed(ev.list, ev.stamp, ev.rows, ev.complete);
     if (ev.type === 'news') return this.core.news(ev.list, ev.rows);
     if (ev.type === 'rows') {
+      if (ev.apart) return this.core.each(ev.list, ev.stamp, ev.rows);
       if (!ev.asked) return this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete);
       const at = this.looking;
       this.looking = null;
@@ -314,8 +315,8 @@ export class Runner {
           this.byId.add(c.id);
           return this.core.update(() => cs.unstart(c));
         }
-        // The email that is up could not be left for it: it waits for that as it did before, however often this happens.
-        if (ev.held) return this.core.update(() => cs.unstart(c));
+        // The email that is up could not be left for it: it waits for that as it did before, however often this happens. (Or it is never told, where z came meanwhile.)
+        if (ev.held) return this.core.update(() => void (cs.callOff(c) || cs.unstart(c)));
         if (ev.among) {
           this.apart.add(c.id);
           return this.core.update(() => cs.unstart(c));
@@ -385,7 +386,7 @@ export class Runner {
     const opening = up !== null && !reading;
     const near = (c: Command, ids: ThreadId[]) => this.near(c, ids, up !== null);
     const unkept = (now: (c: Command, ids: ThreadId[]) => ThreadId[]) => (c: Command, ids: ThreadId[]) => (this.keeps(c) || this.unsure(c) ? null : now(c, ids));
-    const next = commands.next(unkept((c, ids) => (near(c, ids) || this.gmailUndo(c, ids) ? ids : [])));
+    const next = commands.next(unkept((c, ids) => (near(c, ids) ? ids : this.undoes(c, ids))));
     if (next) return this.tell(...next);
     // Something more could be told right where Gmail is, but for its word on the change before.
     if (!reading && commands.awaits(near, (c) => this.slow.has(c.id))) return;
@@ -401,6 +402,8 @@ export class Runner {
     if (all) return this.readAll(all);
     if (this.held) return;
     if (this.core.waiting && this.core.view.key === HOME && !this.vain && this.seekHome()) return;
+    // A change that goes in parts goes on with the next one as soon as Gmail has given its word on this: a read that nobody waits for would only stand in its way.
+    if (commands.open().some((c) => c.state === 'sent' && c.later.length > 0 && !this.slow.has(c.id))) return;
     if (this.look.length) return this.lookAt(this.look.shift()!);
     if (this.fresh) return this.read(INBOX);
     this.seekHome();
@@ -416,19 +419,36 @@ export class Runner {
     return true;
   }
 
-  /** The user has asked for another email since the read that is with Gmail was, or has closed the one they had, or has gone to "View all": Gmail is wanted for that. */
+  /** The user has asked for another email since the read that is with Gmail was, or has closed the one they had, or has gone to "View all": Gmail is wanted for that. (Or has taken back the change that is on its way by a search.) */
   private hasten(): void {
     const g = this.gathering;
-    if (g && !g.hurried && this.up !== null && this.up !== this.shows) {
+    if (g && !g.hurried && ((this.up !== null && this.up !== this.shows) || g.c.undoneBy !== undefined)) {
       g.hurried = true;
       this.port.hurry();
     }
     const r = this.reading;
     if (!r || r.hurried) return;
+    if (this.toGather()) return this.cutShort(r);
     const all = this.up === null && !this.core.commands.open().length ? this.core.allDue() : null;
     if ((!all || r.all?.list === all.list) && (this.up === r.wanted || this.up === this.shows)) return;
+    this.cutShort(r);
+  }
+
+  private cutShort(r: { hurried: boolean }): void {
     r.hurried = true;
     this.port.hurry();
+  }
+
+  /**
+   * Many conversations wait to be changed by way of a search, and could be now, were it not for that read: a second
+   * big bundle, cleared a few seconds behind a first one, for which the inbox is read again. It took five seconds
+   * longer than the first. All of the inbox is known, so the read can be made after it. (Not before that: the panel and
+   * the rest of such a bundle wait for the first one.)
+   */
+  private toGather(): boolean {
+    if (!this.gathers || !this.core.readThrough || this.up !== null || this.shows !== null) return false;
+    const next = this.core.commands.next((c, ids) => (this.among(c, ids) === null ? null : ids));
+    return !!next && this.among(next[0], next[1]) !== null;
   }
 
   /**
@@ -468,7 +488,7 @@ export class Runner {
   private among(c: Command, ids: readonly ThreadId[]): ListKey | null {
     if (!this.gathers || !canGather(c.op) || this.apart.has(c.id) || ids.length - this.port.kept(ids).length < FROM) return null;
     // (A row Gmail has just been told to bring back is at hand, and none it keeps.)
-    return this.port.near(ids, c.op) ? null : searchFor(ids, this.core.mail);
+    return this.port.near(ids, c.op) ? null : searchFor(ids, this.core.mail, c.op);
   }
 
   private tell(c: Command, ids: ThreadId[], later: ThreadId[]): void {
@@ -483,7 +503,7 @@ export class Runner {
     const among = this.viaUndo ? null : this.among(c, ids);
     if (this.viaUndo) this.port.undo(c.id, commands.get(c.undoes!)!.hand ?? c.undoes!);
     else if (among !== null) {
-      this.gathering = { hurried: false };
+      this.gathering = { c, hurried: false };
       this.port.act(c.id, c.op, ids, mail.tick(), among);
     } else this.port.act(c.id, c.op, ids, mail.tick());
   }
@@ -502,14 +522,22 @@ export class Runner {
     const { commands } = this.core;
     const of = c.undoes === undefined ? undefined : commands.get(c.undoes);
     if (of?.already) return false;
-    return !!of && commands.lastTold === of.id && !this.byId.has(c.id) && sameIds(ids, of.asked);
+    // (Where nothing but that takes it back there is nothing to choose.)
+    return !!of && commands.lastTold === of.id && !this.byId.has(c.id) && (commands.lone(c) || sameIds(ids, of.last ?? []));
+  }
+
+  /** Those of `ids` that Gmail's own Undo takes back now: all of them, or, where the change went in parts, those of the last one. (The others are left for later, and go their own way then.) */
+  private undoes(c: Command, ids: readonly ThreadId[]): ThreadId[] {
+    const of = c.undoes === undefined ? undefined : this.core.commands.get(c.undoes);
+    const part = ids.filter((id) => of?.last?.includes(id));
+    return part.length && this.gmailUndo(c, part) ? part : [];
   }
 
   private open(id: ThreadId | null): void {
     this.busy = true;
     this.opening = id;
     if (id === null) this.port.close();
-    else this.port.open(id);
+    else this.port.open(id, this.core.mail.isAdrift(id));
   }
 
   /** One conversation is looked at by itself. `here`: it is the email being read, and stays up. */

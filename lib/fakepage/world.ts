@@ -6,6 +6,7 @@
 import { startApp, startScreen, type App, type Screen } from '../app/app';
 import type { Clock } from '../app/labelLog';
 import { browserClock } from '../app/outside';
+import { InboxNote } from '../app/inboxNote';
 import { Owed } from '../app/owed';
 import { DEFAULT_PREFS, PREFS_KEY, settingsKey, type Kept, type Prefs } from '../app/stored';
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
@@ -100,6 +101,8 @@ export interface PageWorld {
   screen: Screen | null;
   /** How the screen is laid out. */
   prefs: Prefs;
+  /** Where the inbox is noted down for the next tab, in a world that does so. */
+  kept: TestKept | null;
   /** The user sets something about the bundles or about Home. */
   set(change: Partial<PanelSettings>): void;
   /** The page is let go of. */
@@ -125,6 +128,8 @@ export interface PageWorldOptions {
   prefs?: Partial<Prefs>;
   /** What is kept back while its email is read is written down for the next tab, as the app does it (lib/app/owed.ts). */
   owes?: boolean;
+  /** The inbox is noted down for the next tab as the app does it (lib/app/inboxNote.ts), and this one starts with what is kept there already. */
+  notes?: Record<string, unknown>;
   /** The tab before this one, which was loaded anew: its mailbox, and what the browser keeps for the site. Whatever else it knew is gone. */
   over?: PageWorld;
   /** Our screen knows whether Gmail's own keys are turned on (lib/engine/shortcuts.ts has found it out). Left out: nothing is said of them. */
@@ -205,10 +210,11 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
       engine.read(list, stamp, page);
     },
     hurry: () => engine.hurry(),
-    open: (id) => (note({ type: 'open', id }), (gmail.wanted = id), engine.open(id)),
+    open: (id, noted) => (note({ type: 'open', id }), (gmail.wanted = id), engine.open(id, noted)),
     close: () => (note({ type: 'close' }), engine.close()),
   };
   const runner = new Runner(core, port);
+  core.lastMessage = (id) => engine.lastMessage(id);
   if (o.gathers !== undefined) runner.gathers = o.gathers;
   const store = gmail.doc.defaultView!.localStorage;
   const was = o.over?.gmail.doc.defaultView!.localStorage;
@@ -219,6 +225,8 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     runner.handle(ev);
     if (ev.type === 'rows' && ev.list === INBOX && ev.complete) owed?.known();
   };
+  const kept = o.notes ? new TestKept(sched, o.notes) : null;
+  const noted = kept && new InboxNote(gmail.env, core, kept, () => sched.now);
   const w: PageWorld = {
     sched,
     gmail,
@@ -228,16 +236,20 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     calls,
     said,
     screen: null,
+    kept,
     prefs: { ...DEFAULT_PREFS, ...o.prefs },
     set: (change) => setSettings(() => change),
     dispose: () => {
       engine.stop();
+      noted?.stop();
       w.screen?.stop();
       gmail.dispose();
     },
   };
   gmail.start();
   engine.start();
+  // (The page says whose mail it is a moment after it is there: lib/app/outside.ts.)
+  if (noted) sched.after(20, () => noted.use(ACCOUNT));
   const setPrefs = (change: Partial<Prefs>): void => {
     w.prefs = { ...w.prefs, ...change };
     w.screen?.update();

@@ -210,7 +210,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const noticed = new Set<number>();
   /** What the label picker was about, each time it was opened. */
   const pickers: ThreadId[][] = [];
-  /** The conversations a label was picked for since time last began to pass: that uses their ticks up, as every change does. */
+  /** The conversations a label was picked for since time last began to pass, or that the user changed with Gmail itself, all that were ticked: that uses their ticks up, as every change does. */
   const usedUp = new Set<ThreadId>();
   /** The key being pressed right now: its change, and what was under it. */
   let pressed: { op: Op; ids: ThreadId[] } | undefined;
@@ -301,6 +301,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       for (const c of core.commands.open()) if (aspect(c.op) === 'read' && c.ids.includes(up)) moot.add(c.id), readAfter.add(`${c.id} ${up}`);
     }
     if (ev.type === 'entered') went = true;
+    // (A change they made with Gmail itself uses the ticks up where it is about every mail that is ticked, as one of our
+    // keys does: from Gmail's menu for the ticked rows, or over the email that is up and ticked. Else all of them stay.)
+    if (ev.type === 'theirs' && ev.takes === undefined && core.view.picked.every((id) => ev.ids.includes(id))) for (const id of ev.ids) usedUp.add(id);
     const known = ev.type === 'theirs' && !!core.commands.get(ev.cmd);
     hear(ev);
     if (ev.type === 'theirs' && !known) hearHand(ev);
@@ -472,7 +475,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       expect(c?.state).toBe('running');
       expect(c?.undoes).toBe(core.commands.get(call.of)?.id);
     } else if (call.type === 'read') {
-      if (reading && call.list === BY_ID + core.view.open) return; // (That very email, looked at right where it is up.)
+      // (That very email, looked at right where it is up: whether the user opened it in our list or went to its address. Gmail stays where it is.)
+      if (reading && call.list === BY_ID + up) return;
       expect(reading, 'no list is loaded under the open email').toBe(false);
       if (call.list === INBOX) {
         const refused = core.commands.open().some((c) => c.state === 'checking' && !c.told);
@@ -1111,6 +1115,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const ours = core.rows();
     const without = (some: readonly ThreadId[], others: readonly ThreadId[]) => some.filter((id) => !others.includes(id)).sort().join(' ');
     expect(`too many: ${without(ours, theirs)}, missing: ${without(theirs, ours)}`, 'all mail of a label is what Gmail has with it').toBe('too many: , missing: ');
+    expect(ours.join(' '), "all mail of a label stands in Gmail's order").toBe(theirs.join(' '));
     alls.whole++;
   }
 

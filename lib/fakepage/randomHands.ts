@@ -15,6 +15,7 @@
  * with the engine looking after it all the while: nobody leaves one open and
  * walks away (`noMenu`).
  */
+import { inView } from '../engine/came';
 import { isList, mainView, menusOf, readRows, systemNames } from '../engine/dom';
 import { PLACING } from '../engine/menu';
 import { menuItem, readersButton } from './hands';
@@ -57,7 +58,7 @@ const did = (name: string, more = ''): string => {
 /** The menu of Gmail's in front of the user. (Its label menu, .aX1, is only opened out of sight here, for work of ours, and one on its way to its place is not seen yet.) */
 function menuInFront({ doc }: TestPage): HTMLElement | null {
   if (doc.documentElement.hasAttribute(PLACING)) return null;
-  return menusOf(doc).find((m) => !m.matches('.aX1')) ?? null;
+  return menusOf(doc).find((m) => !m.matches('.aX1') && inView(m)) ?? null;
 }
 
 /**
@@ -68,7 +69,8 @@ export function inMenu(w: PageWorld, dice: Dice, { mouse, key }: Fingers): strin
   const page = w.gmail as TestPage;
   const menu = menuInFront(page);
   if (!menu) return undefined;
-  const items = [...menu.querySelectorAll<HTMLElement>('.J-N')];
+  // (Not what is in the menu of a row and does not apply, nor what opens another menu beside it.)
+  const items = [...menu.querySelectorAll<HTMLElement>('.J-N:not([aria-disabled="true"], [aria-haspopup])')];
   const roll = dice();
   const item = roll < 0.4 && items.length ? one(items, dice) : null;
   const words = item?.textContent!.trim();

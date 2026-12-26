@@ -32,6 +32,7 @@ import type { Ticks } from './act/ticks';
 import { cleanHash, pageHash, pagerOf, type Row, type Where } from './dom';
 import { diff, facts, ids, type Home, type Pages, type Parts } from './inbox';
 import { BACK_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
+import { saysMore } from './parted';
 import { refresh, type Fresh } from './refresh';
 import type { Sweep, Sweeps } from './sweep';
 
@@ -136,16 +137,22 @@ export class Scans {
           return;
         }
         this.loop.unlimit();
-        const late = job.fresh.late;
+        const { late, at } = job.fresh;
         job.fresh = null;
         if (!late) {
-          this.inbox.loaded(job.stamp);
+          this.inbox.loaded(job.stamp, at);
           this.loop.sound();
         } else if (job.phase === 'fresh') {
           // Gmail did not come back from Refresh: nothing on show is known to be fresh. Once more in a while.
           this.retryLater();
           return this.cut(job, false);
         } else job.holes = true;
+        if (home.rows.length === 0 && saysMore(w.view)) {
+          // Not an empty inbox, and nothing to go by: Gmail's own list is on show, without anything of ours beside it.
+          this.loop.broken(false);
+          this.retryLater();
+          return this.cut(job, false);
+        }
         return job.phase === 'fresh' ? this.first(job, w.view, home) : this.last(job, w.view, home);
       }
       case 'page':

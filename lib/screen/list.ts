@@ -11,8 +11,8 @@
  * - In a label's bundle the rows do not show that label's own chip: every
  *   row there has it. On Home and in "View all", where mail that is in the
  *   inbox stands beside mail that is not, a row carries Gmail's own chip
- *   "Inbox", as on the rows of a search, but does not show it
- *   (lib/engine/look.ts).
+ *   "Inbox", as on the rows of a search. "View all" shows it, and it goes as
+ *   the mail is archived; Home does not show it (lib/engine/look.ts).
  * - The row under the mouse shows its buttons in the place of its date, as
  *   Gmail's own rows do. A click on one does what the key for it does, to
  *   that row alone, and so does a click on a star: neither opens the
@@ -32,6 +32,8 @@
  *   Gmail's own does (lib/engine/listScroll.ts), after anything else no
  *   further than it takes. On the way to the next email the cursor is shown
  *   gliding to its new row (lib/engine/cursorGlide.ts).
+ * - Rows that come in while the inbox is read never move what the user looks
+ *   at (still.ts).
  * - The mail that was last in a list scrolled to its end is back: the list
  *   stands at its end again, as before that mail left it. (Said by us: once
  *   its last row had left it the browser went back there by itself one time,
@@ -56,6 +58,7 @@ import { maySlide, Slides, type Moving } from '../engine/slides';
 import { inSight, reckon, Turns, type Going } from './clear';
 import { leftOrBack, Motion, shown } from './motion';
 import { NoRows, SAYS } from '../engine/noRows';
+import { asBefore, heldBy, type Drawn } from './still';
 import type { Stood } from './stage';
 
 /** Where Gmail's own rows come from: the engine. */
@@ -117,6 +120,8 @@ export class List {
   /** The keys are taking the cursor to another row right now (see `step`), and it is shown gliding there. */
   private stepping: { glides: boolean } | null = null;
   private scroll: ListScroll | null = null;
+  /** How our list stood before the email being read, and with which bundle. */
+  private then: (Drawn & { key: ViewKey | null }) | null = null;
   private glide: CursorGlide | null = null;
 
   constructor(
@@ -145,6 +150,7 @@ export class List {
     this.scroll?.stop();
     this.glide?.stop();
     this.ids = [];
+    this.then = null;
     this.slides = new Slides(frame);
     this.cards = new CardLayer(frame);
     this.scroll = new ListScroll(frame, this.clock);
@@ -152,15 +158,37 @@ export class List {
     this.frame = frame;
     this.body = body;
     const rowAt = (e: Event): ThreadId | null => (e.target as Element | null)?.closest?.(`[${ROW}]`)?.getAttribute(ROW) ?? null;
-    // Where the button of the mouse went down. A drag over a row ends in a click too, and asks for no email.
-    let down: { x: number; y: number } | null = null;
-    const onDown = (e: Event) => void (down = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
+    // Where the button of the mouse went down, and on what of which row. A drag over a row ends in a click too, and
+    // asks for no email.
+    let down: { x: number; y: number; at: Element; id: ThreadId | null } | null = null;
+    const onDown = (e: MouseEvent) => {
+      const on = rowAt(e) === null ? this.standsAt(e) : null;
+      down = e.button === 0 ? { x: e.clientX, y: e.clientY, at: on?.at ?? (e.target as Element), id: on?.id ?? rowAt(e) } : null;
+    };
+    const far = (e: MouseEvent, from: { x: number; y: number }): boolean => Math.hypot(e.clientX - from.x, e.clientY - from.y) > DRAG;
+    // What was under the pointer as the button went down is what the click is about. While rows move, come or go,
+    // or are drawn anew, another one can be there as it goes up a moment later: the browser's click is on neither row
+    // then, but on what holds them both, or it sends none at all. (The user aimed at a row, and saw nothing happen.)
     const onClick = (e: MouseEvent) => {
-      const at = e.target as Element;
-      const dragged = !!down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > DRAG;
+      const from = down;
       down = null;
       const id = rowAt(e);
-      if (id === null) return;
+      if (!from) clicked(id, e.target as Element, e);
+      else if (!far(e, from)) clicked(from.id, from.at, e);
+      else if (id === from.id) clicked(id, e.target as Element, e, true);
+    };
+    const onUp = (e: MouseEvent) => {
+      const from = down;
+      if (!from || e.button !== 0) return;
+      // (The browser's own click comes right after this, if it comes.)
+      this.clock.after(0, () => {
+        if (down !== from) return;
+        down = null;
+        if (!far(e, from)) clicked(from.id, from.at, e);
+      });
+    };
+    const clicked = (id: ThreadId | null, at: Element, e: MouseEvent, dragged = false) => {
+      if (id === null || !this.entries.has(id)) return;
       const seen = this.motion.rows.get(id)?.acts.find((a) => a.what === 'seen');
       if (seen && !shown(seen, this.clock.now())) return;
       const part = partOf(at);
@@ -182,13 +210,17 @@ export class List {
     };
     const onOver = (e: Event) => this.point(rowAt(e));
     const onLeave = () => this.point(null);
+    const win = body.ownerDocument.defaultView;
     body.addEventListener('mousedown', onDown);
+    win?.addEventListener('mouseup', onUp, true);
     body.addEventListener('click', onClick);
     body.addEventListener('contextmenu', onMenu);
     body.addEventListener('mouseover', onOver);
     body.addEventListener('mouseleave', onLeave);
     this.unhook = () => {
       body.removeEventListener('mousedown', onDown);
+      win?.removeEventListener('mouseup', onUp, true);
+      down = null;
       body.removeEventListener('click', onClick);
       body.removeEventListener('contextmenu', onMenu);
       body.removeEventListener('mouseover', onOver);
@@ -221,6 +253,24 @@ export class List {
     this.core.pickOnly(rows.filter((x) => (those.has(x) ? on : picked.includes(x))));
   }
 
+  /**
+   * The row that has its place there, though the mouse is on none: a row that comes in rises the last few px into its
+   * place, and until it is there the mouse can be on the bare strip above it. (Seen in Chromium: one click in five on
+   * a list that had just come in was about nothing.) `at`: the cell of it.
+   */
+  private standsAt({ clientX: x, clientY: y }: MouseEvent): { id: ThreadId; at: Element } | null {
+    const now = this.clock.now();
+    for (const [id, { acts }] of this.motion.rows) {
+      const el = this.entries.get(id)?.el;
+      const rises = acts.some((a) => a.what === 'seen') && acts.find((a) => a.what === 'down');
+      if (!el || !rises) continue;
+      const box = el.getBoundingClientRect();
+      if (y >= box.top || y < box.top - shown(rises, now)) continue;
+      return { id, at: [...el.children].find((c) => ((b) => x >= b.left && x < b.right)(c.getBoundingClientRect())) ?? el };
+    }
+    return null;
+  }
+
   /** The mouse is on this row of ours, or on none. */
   private point(id: ThreadId | null): void {
     if (id === this.under) return;
@@ -248,6 +298,19 @@ export class List {
   /** The screen went on to another bundle by itself, and its rows have not come in yet. */
   get unseen(): boolean {
     return this.turns.unseen;
+  }
+
+  /** An email is about to take the place of our list, or part of its width: how the list stands now is noted. */
+  note(): void {
+    const now = this.frame && !isNarrow(this.frame) ? standing(this.frame) : null;
+    if (now) this.then = { ...now, scroll: this.scroll?.goal ?? now.scroll, ids: this.ids, cut: this.cut, key: this.key };
+  }
+
+  /** No email is up any more: so far our list was scrolled before one was, px (still.ts). Null: that says nothing about how it is to stand now. */
+  before(): number | null {
+    const { then } = this;
+    this.then = null;
+    return then && then.key === this.core.view.key ? asBefore(then, this.ids, this.cut, this.core.view.cursor) : null;
   }
 
   /** The row of ours for a conversation, when it is on the page. */
@@ -307,8 +370,14 @@ export class List {
     const turn = this.turns.news(this.key, v.key);
     const may = !same && ((inPlace && there) || !!turn) && maySlide(body.ownerDocument);
     // (A bundle's last row comes back as any row does, into a list that had none. All else about a turn is told in clear.ts.)
-    const moves = !may ? null : !turn ? leftOrBack(this.ids, ids, this.gone) : turn.back && !turn.whole ? { out: [], back: ids } : null;
+    const few = same || turn ? null : leftOrBack(this.ids, ids, this.gone);
+    const moves = !may ? null : !turn ? few : turn.back && !turn.whole ? { out: [], back: ids } : null;
     const was = may ? standing(frame) : null;
+    // Rows come in, go elsewhere, or leave in great number: what the user looks at stays where it is. (A few that
+    // leave or come back make room as they do when they are seen doing so, also for whoever wants no motion.)
+    // (While it scrolls after the cursor, where it is on its way to.)
+    const place = there && !same && !few ? standing(frame) : null;
+    const by = place && heldBy({ ...place, scroll: this.scroll?.goal ?? place.scroll, ids: this.ids, cut: this.cut }, ids, cut, v.cursor);
     const full = there && inPlace && this.lastBack(ids) ? (was ?? standing(frame)) : null;
     const atEnd = full && full.scroll > 0 && full.scroll + full.sight >= longIs(this.cut, this.ids.length, full.high) - 1;
     // (With a row leaving at that moment it is another list: that ends, and the rest glides.)
@@ -338,7 +407,7 @@ export class List {
       this.leaving.set(id, { el: e.el, card: stoodIn.get(id) });
     }
     const all = allOf(v.key);
-    hideChip(body.ownerDocument, all ?? labelOf(v.key));
+    hideChip(body.ownerDocument, all ?? labelOf(v.key), all !== null);
     const ticked = new Set(v.picked);
     const inbox = v.key === HOME || all !== null;
     const rows: HTMLElement[] = [];
@@ -381,6 +450,7 @@ export class List {
     this.cards?.draw(cut, !!before || !!from);
     // How high a row is, once there is one on show to tell: the rows out of sight are then counted, not drawn.
     if (!isSized(frame)) sizeRows(frame);
+    if (place && by !== null) this.scroll?.shift(place.scroll, by);
     if (atEnd) frame.scroller.scrollTop = longIs(cut, ids.length, full.high) - full.sight;
     // (A list that got shorter may not be scrolled as far any more: read before the cursor's row is seen to.)
     const stood = was ?? (may && turn ? standing(frame) : null);

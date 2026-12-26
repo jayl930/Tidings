@@ -83,6 +83,11 @@ export const VEIL = 'data-tidings-menu';
 export const QUIET = 'data-tidings-quiet';
 /** The attribute there while a menu of Gmail's is on its way that our screen puts in another place than Gmail does (act/gmails.ts). */
 export const PLACING = 'data-tidings-placing';
+/**
+ * The attribute on that menu while it is where our screen wants it. Gmail writes its own place on it again when it likes
+ * to, and a frame with that one on it is never to be seen: so the style sheet holds it at ours, whatever is written on it.
+ */
+export const PUT = 'data-tidings-put';
 const STYLE_ID = 'tidings-menu';
 
 /** How long after we were done with it a menu may still come up, or come back. */
@@ -110,6 +115,7 @@ export const menuCss = (): string => `
 html[${VEIL}="hidden"] > ${LABEL_MENU}, div.J-M[${AWAY}] { visibility: hidden !important; pointer-events: none !important; }
 html[${VEIL}="shut"] > ${LABEL_MENU} { visibility: visible !important; opacity: 0 !important; pointer-events: none !important; }
 html[${PLACING}] > body > div[role="menu"] { opacity: 0 !important; }
+body > div[role="menu"][${PUT}] { left: var(--tidings-left) !important; top: var(--tidings-top) !important; }
 html[${QUIET}] div.b8.UC:not([${OUR_NOTICE}]) { visibility: hidden !important; }
 `;
 

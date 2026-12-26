@@ -18,6 +18,7 @@
  * in their name, and Enter takes the first.
  */
 import type { MenuPage } from './labelMenu';
+import { asSeen, firstOpened } from './shut';
 
 export class MoveMenu {
   private el: HTMLElement | null = null;
@@ -25,6 +26,14 @@ export class MoveMenu {
   private turn = 0;
 
   constructor(private page: MenuPage) {
+    // (It is in the page from the start, and nothing says yet that it is a menu.)
+    page.after(0, () => {
+      if (!asSeen(page.doc) || this.el) return;
+      this.el = this.make();
+      this.el.className = 'J-M agd aYO';
+      this.el.removeAttribute('role');
+      page.doc.body.append(this.el);
+    });
     page.doc.addEventListener('mousedown', (e) => {
       if (this.open && !this.el?.contains(e.target as Element | null)) this.shut();
     });
@@ -47,7 +56,11 @@ export class MoveMenu {
   private up(): void {
     const { doc } = this.page;
     const el = (this.el ??= this.make());
+    firstOpened(doc);
     if (el.parentNode !== doc.body) doc.body.append(el);
+    el.classList.add('jQjAxd', 'aX2');
+    el.setAttribute('role', 'menu');
+    if (asSeen(doc)) el.style.width = '376px';
     el.style.display = '';
     el.style.visibility = 'visible';
     this.stand();
@@ -82,10 +95,15 @@ export class MoveMenu {
     this.open = false;
     this.turn++;
     if (!this.el) return;
-    const was = this.el.getAttribute('style');
-    this.el.style.display = 'none';
-    this.page.restyled(this.el, was);
+    if (asSeen(this.page.doc)) this.page.after(18, () => this.open || this.hide());
+    else this.hide();
     if (this.el.contains(this.page.doc.activeElement)) (this.page.doc.activeElement as HTMLElement).blur();
+  }
+
+  private hide(): void {
+    const was = this.el!.getAttribute('style');
+    this.el!.style.display = 'none';
+    this.page.restyled(this.el!, was);
   }
 
   private make(): HTMLElement {

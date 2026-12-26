@@ -107,6 +107,10 @@ export interface StageSource {
   showing(): ThreadId | null;
   /** Rows are still seen leaving our list. */
   leaves(): boolean;
+  /** Our list is about to be out of sight, or beside an email: how it stands is noted. */
+  note(): void;
+  /** It is there again with its whole width: how far it was scrolled then, px. Null: that does not count any more. */
+  before(): number | null;
   /** How many conversations stand on the first page of Gmail's own list of the inbox, all of them known to the core. Null: that is not on show. */
   listed(): number | null;
   /** That email is to be left, and stays on show until what is written under it is saved. */
@@ -298,7 +302,8 @@ export class Stage {
     }
     if (!this.split) return reading ? 'read' : 'list';
     if (reading) return 'read-split';
-    this.between = open !== null && was;
+    // (Nor where the user is on the way to an email that is yet to be found: the pane is where it comes up.)
+    this.between = (open !== null || this.core.goesOnward) && was;
     return this.between || !this.look.hidePane() ? 'list-split' : 'list';
   }
 
@@ -399,7 +404,8 @@ export class Stage {
   /**
    * `keep`: the row of ours the user is on. It stays where it stands when
    * the rows change their shape in front of the user, and is in sight
-   * whenever our list comes on show.
+   * whenever our list comes on show. After an email the list stands as it did
+   * before it (still.ts).
    */
   update(keep?: HTMLElement | null): Mode | null {
     const from = this.byHand ? columnLeft(this.doc) : null;
@@ -433,6 +439,7 @@ export class Stage {
     this.before = null;
     const frame = this.frame;
     if (!frame || !ours(mode)) {
+      if (seen && mode !== null) this.gmail.note();
       this.show(mode);
       return mode;
     }
@@ -443,6 +450,8 @@ export class Stage {
     const turned = isNarrow(frame) !== narrow;
     const at = row && seen && turned ? placeOf(frame, row) : null;
     if (seen && turned) this.before = standing(frame);
+    if (seen && turned && narrow) this.gmail.note();
+    const then = !narrow && (turned || !seen) ? this.gmail.before() : null;
     narrowFrame(frame, narrow);
     this.show(mode);
     // Off the page our list forgot how far down it was. It stands as it did, also with the cursor out of sight.
@@ -453,8 +462,10 @@ export class Stage {
     if (left && same) drawNear(frame);
     // The rows have another shape now, and another height: the ones out of sight are counted by the new one.
     if (turned) sizeRows(frame);
+    if (then !== null) frame.scroller.scrollTop = then;
     if (!row) return mode;
-    if (at !== null) holdPlace(frame, row, at);
+    if (then !== null) reveal(frame, row);
+    else if (at !== null) holdPlace(frame, row, at);
     // Our list was not in sight: the user may have gone on to another email meanwhile, and nothing could be
     // scrolled then.
     else if (!seen && !same) reveal(frame, row);

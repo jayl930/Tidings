@@ -82,8 +82,9 @@ export interface Port {
    * longer on its page.
    * `among`: a search (searchOf) that has them together, where they are
    * neither at hand nor all of them rows Gmail kept (gather.ts). They are
-   * changed in one go in its list, behind ours: as many of them as its
-   * first page has. 'told' says which those were, where it was not all. It
+   * changed in one go in its list, behind ours: as many of them as are on
+   * the first of its pages that has any. (Back into the inbox the same
+   * way.) 'told' says which those were, where it was not all. It
    * is 'refused' (`among`) where nothing came of that way.
    */
   act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number, among?: ListKey): void;
@@ -130,9 +131,11 @@ export interface Port {
   /**
    * Show this conversation in Gmail's reader, found by its id: no list is
    * loaded for it. Answered by 'opened' with `asked`, naming another
-   * conversation or none when it could not be shown.
+   * conversation or none when it could not be shown. `noted`: no list has
+   * shown it, but it was in the inbox the last time. What it says of itself
+   * is reported once it is up, as for one the user went to ('entered').
    */
-  open(id: ThreadId): void;
+  open(id: ThreadId, noted?: boolean): void;
   /** Leave the reader, back to the list. Answered by 'opened' with `asked`. */
   close(): void;
 }
@@ -165,8 +168,10 @@ export type PortEvent =
    * page of several is not all of it). `asked`: this answers a `read`, and
    * `page` one that named a page, where that came. `short`: the inbox was
    * not read in full, and is not read again before that is asked for.
+   * `apart`: what each row says of its own mail counts, and not the order
+   * they stand in (one part of an inbox that Gmail splits).
    */
-  | { type: 'rows'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; asked: boolean; page?: FoundPage; short?: Short }
+  | { type: 'rows'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; asked: boolean; page?: FoundPage; short?: Short; apart?: true }
   /**
    * The list Gmail has on show, as it stands now that Gmail has drawn it
    * again by itself. `stamp` is still that of the request that loaded it:
