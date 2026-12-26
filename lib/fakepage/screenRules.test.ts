@@ -8,8 +8,9 @@ import { INBOX, type ThreadId } from '../core/types';
 import { HOST_ID } from '../engine/column';
 import { ROW } from '../screen/list';
 import { mail } from '../sim/world';
+import { gmailLongId } from './page';
 import { screenAtRest, screenRules } from './screenRules';
-import { pageStarted, type PageWorld } from './world';
+import { pageStarted, pageWorld, type PageWorld } from './world';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 let w: PageWorld;
@@ -58,5 +59,30 @@ describe("the chip that says which of Gmail's tabs mail is in", () => {
     expect(rules).not.toThrow();
     row(3).querySelector('.at')!.setAttribute('title', 'Social');
     expect(rules).toThrow(t(3));
+  });
+});
+
+describe('the rows of our list', () => {
+  it('are all of the bundle but for an email of a further page the user went to by its address: that one gets its row with its page', () => {
+    w = pageWorld([5, 4, 3, 2, 1].map((n) => mail(t(n))), { screen: true, split: true, page: 2 });
+    w.core.show(INBOX);
+    const there = (): (string | null)[] => [...w.gmail.doc.querySelectorAll(`#${HOST_ID} [${ROW}]`)].map((r) => r.getAttribute(ROW));
+    while (!there().length) w.sched.advance(10);
+    // (The reading of the further pages is cut short by it.)
+    w.gmail.visit('inbox/' + gmailLongId(t(1)));
+    const without = new Set<string>();
+    for (let n = 0; n < 1000; n++) {
+      w.sched.advance(20);
+      screenRules(w);
+      if (there().length) for (const id of w.core.rows()) if (!there().includes(id)) without.add(id);
+    }
+    expect([...without]).toEqual([t(1)]);
+    w.core.close();
+    w.runner.refresh();
+    w.sched.drain();
+    expect(there()).toEqual([5, 4, 3, 2, 1].map(t));
+    expect(() => screenAtRest(w)).not.toThrow();
+    w.gmail.doc.querySelector(`#${HOST_ID} [${ROW}="${t(3)}"]`)!.remove();
+    expect(() => screenRules(w)).toThrow('our list has');
   });
 });
