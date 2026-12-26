@@ -126,9 +126,10 @@ export interface Port {
    * soon as it can, with what it has, and is answered as ever (`complete`
    * false). So does a change that Gmail was not told of yet, where telling it
    * takes more than a moment ('refused', `held`). Of a change to several some
-   * may be made by then: 'told' says which (`ids`).
+   * may be made by then: 'told' says which (`ids`). `now`: it does not get that
+   * moment either.
    */
-  hurry(): void;
+  hurry(now?: boolean): void;
   /**
    * Show this conversation in Gmail's reader, found by its id: no list is
    * loaded for it. Answered by 'opened' with `asked`, naming another

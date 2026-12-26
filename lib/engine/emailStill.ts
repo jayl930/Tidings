@@ -128,6 +128,21 @@ export class EmailStill {
     return turningIn(copy);
   }
 
+  /** This picture, which stands there already, is somebody else's from now on, just as it stands. Null: there is none. */
+  hand(): HTMLElement | null {
+    const { el } = this;
+    this.el = null;
+    this.way.stop();
+    return el;
+  }
+
+  /** The other side of that. Returns what of it is to move as the email would. */
+  adopt(el: HTMLElement): HTMLElement[] {
+    this.drop();
+    this.el = el;
+    return turningIn(el);
+  }
+
   /** Gmail has this very email up, behind the picture. True: that can go, for the email stands there just as it does. */
   gives(): boolean {
     return !this.el || this.way.gives(this.el);

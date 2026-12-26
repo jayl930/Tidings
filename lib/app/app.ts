@@ -322,6 +322,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     beside: () => stageOf(doc) === 'read-split',
     // (Whoever knows of a reply that Gmail has not saved yet answers here.)
     mayLeave: () => true,
+    stands: () => stay.hand(),
   });
   /** Whether Gmail is on a trip: the email is up by itself again after it. */
   let away = (): boolean => false;
@@ -746,6 +747,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
   const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
   const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is) => runner.quiet(is));
+  runner.soon = (fn) => void env.after(0, fn);
   runner.leaves = () => {
     if (!screen || quiet.refuses()) return false;
     screen.stay(() => runner.away);

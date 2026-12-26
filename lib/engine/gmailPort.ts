@@ -673,12 +673,13 @@ export class GmailPort implements Port {
     this.limit(START_MS);
   }
 
-  hurry(): void {
+  hurry(now = false): void {
     // (What the user changed with Gmail itself has nothing but Gmail's Undo to take it back: its notice is waited for, 0.03-0.12s.)
     if (this.job?.type === 'undo' && this.job.of < 0) return;
     if (this.job?.type === 'act' || this.job?.type === 'undo') {
-      this.job.due = this.env.now() + grace(this.job);
-      if (grace(this.job)) this.env.after(grace(this.job), this.settle);
+      const ms = now ? 0 : grace(this.job);
+      this.job.due = this.env.now() + ms;
+      if (ms) this.env.after(ms, this.settle);
       return this.soon();
     }
     if (this.job?.type !== 'read' && this.job?.type !== 'search' && this.job?.type !== 'look') return;
@@ -696,13 +697,16 @@ export class GmailPort implements Port {
    * 13: an address written 30ms after another one is gone to at once, and an
    * email that was not loaded yet never shows on the way.) Not once the first
    * is up, for that is answered in a moment, nor where the user has sent
-   * Gmail somewhere else meanwhile.
+   * Gmail somewhere else meanwhile. (Where Gmail was not told anything yet, for
+   * it has still to answer a change behind our list, it is told of this one alone.)
    */
   instead(id: ThreadId): boolean {
     const { job } = this;
-    if (job?.type !== 'open' || !job.sent || job.unknown || this.late || this.behind.on || this.outside || this.sentTo !== null) return false;
+    if (job?.type !== 'open' || job.unknown || this.late || !this.inbox.holds(id)) return false;
+    if (!job.sent) return Object.assign(job, { id, noted: false }), true;
+    if (this.behind.on || this.outside || this.sentTo !== null) return false;
     const [from, to] = [longId(job.id), longId(id)];
-    if (!from || !to || !this.inbox.holds(id) || cleanHash(this.env.hash()) !== 'inbox/' + from) return false;
+    if (!from || !to || cleanHash(this.env.hash()) !== 'inbox/' + from) return false;
     const w = this.where();
     if (w.at === 'away' || (w.at === 'reader' && (w.id === job.id || w.id === id))) return false;
     // (That one's row is known, whatever was so of the one before.)

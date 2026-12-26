@@ -10,8 +10,12 @@
  * the email up again it gives way to it with nothing moving
  * (lib/engine/giveWay.ts).
  *
- * Whatever the user does that is about another email, or none, has the
- * picture gone at once.
+ * The user goes on to another email meanwhile (e, j, a click). Gmail has none
+ * up at that moment, or one of those it was sent out for, and the place was
+ * empty for as long as the next one took: 0.75 to 1.35s (live round 23). So
+ * the picture stays then too, as that of an email that has left does after e:
+ * pale, until the next one is in its place. It is handed to whoever sees to
+ * that (reading.ts). Where no email is wanted any more it goes at once.
  */
 import type { ThreadId } from '../core/types';
 import { EmailStill } from '../engine/emailStill';
@@ -38,9 +42,15 @@ export class Stay {
     this.picture = new EmailStill(env, () => this.look());
   }
 
-  /** The picture stands there: Gmail's column stays on show for it, whatever Gmail has in it (stage.ts). Not for a user who has gone on to another email: the picture goes in this very step (`look`), and what is behind it would be seen. */
+  /** The picture stands there: Gmail's column stays on show for it, whatever Gmail has in it (stage.ts). */
   get on(): boolean {
-    return this.picture.on && this.at.open() === this.id;
+    return this.picture.on;
+  }
+
+  /** The user goes on from the email: the picture is whoever's asks for it, and stands there until they take it away. Null: there is none, for Gmail is not away. */
+  hand(): HTMLElement | null {
+    this.id = null;
+    return this.picture.hand();
   }
 
   /** Gmail is about to leave the email that is up. */

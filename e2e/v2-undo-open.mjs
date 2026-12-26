@@ -5,7 +5,7 @@
 // - e e z z with an email up, and nothing after that: both are in Gmail's inbox a few seconds later. The email stands
 //   where it stood all along, as far down as it was read, and no frame shows an empty place or another email.
 // - The tab loaded anew right behind the second z, on that email: the next tab does it, with the email up.
-// - A key in the middle of it: the next email comes up, and Gmail is told all the same.
+// - A key in the middle of it: the next email comes up, and Gmail is told all the same. (Every frame of that: v2-trip-key.mjs.)
 // node e2e/v2-undo-open.mjs <extension dir> <the old stand-in page> <out dir>
 import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
 
@@ -118,8 +118,8 @@ await rest(100);
 await press('z');
 await until(page, () => !!document.getElementById('tidings-email-still'));
 await press('j');
-check('the key has the picture gone at once', await page.evaluate(() => !!document.getElementById('tidings-email-still')), false);
 await upIs(N - 3);
+check('the picture of the one before goes as the next one comes', await page.evaluate(() => !!document.getElementById('tidings-email-still')), false);
 await back();
 check('and both are back in Gmail all the same', (await inGmail()).length, N);
 
