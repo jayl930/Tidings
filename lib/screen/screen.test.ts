@@ -790,8 +790,9 @@ describe('what is on show', () => {
     expect(g.scrolled()).toBe(14 * 80 - (SIGHT - 80));
     key(w, 'ArrowLeft');
     expect(stage(w)).toBe('list');
-    expect(g.at(16)).toBe(SIGHT - 80);
-    expect(g.scrolled()).toBe(14 * 40 - (SIGHT - 80));
+    // And back it stands as it did before the email.
+    expect(g.at(16)).toBe(SIGHT - 60);
+    expect(g.scrolled()).toBe(14 * 40 - (SIGHT - 60));
     w.dispose();
     done();
   });
@@ -916,8 +917,8 @@ describe('what is on show', () => {
     expect([stage(w), g.scrolled()]).toEqual(['read-split', 800]);
     expect([counted(w), near(w)]).toEqual(['80px', '23 to 13']);
     key(w, 'ArrowLeft');
-    expect([stage(w), g.scrolled()]).toEqual(['list', 240]);
-    expect([counted(w), near(w)]).toEqual(['40px', '27 to 12']);
+    expect([stage(w), g.scrolled()]).toEqual(['list', 220]);
+    expect([counted(w), near(w)]).toEqual(['40px', '28 to 12']);
     w.dispose();
     done();
   });

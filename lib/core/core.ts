@@ -358,8 +358,8 @@ export class Core {
     this.change(() => {
       this.come(now.on ? labelView(label) : allView(label));
       if (!now.on) this.bundleAt = { label, cursor };
-      // (A row that is not in the bundle any more: its first one has the cursor.)
-      else if (this.bundleAt?.label === label && this.rows().includes(this.bundleAt.cursor ?? '')) this.view.cursor = this.bundleAt.cursor;
+      // (A row that is not in the bundle any more gives the cursor to the next one, as any that leaves: `settle`.)
+      else if (this.bundleAt?.label === label) this.view.cursor = this.bundleAt.cursor;
     });
     return true;
   }

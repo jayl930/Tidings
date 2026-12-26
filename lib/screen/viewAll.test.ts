@@ -171,7 +171,7 @@ describe('v with a pinned bundle on screen', () => {
     w.dispose();
   });
 
-  it('a row that left the bundle meanwhile has no cursor to give back: the first one has it', () => {
+  it('a row that left the bundle meanwhile gives the cursor to the next one', () => {
     const w = up();
     key(w, 'j');
     key(w, 'v');
