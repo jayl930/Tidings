@@ -551,7 +551,7 @@ describe('Gmail sent behind our list', () => {
         if (seed % 3 === 0) {
           // Its button is pressed.
           const button = search.form.querySelector('[type="submit"]')!;
-          button.dispatchEvent(new view.MouseEvent('pointerdown', { bubbles: true }));
+          for (const type of ['pointerdown', 'mousedown', 'mouseup']) button.dispatchEvent(new view.MouseEvent(type, { bubbles: true }));
           search.form.dispatchEvent(new view.Event('submit', { bubbles: true, cancelable: true }));
         } else {
           // The user comes into it: Gmail knows the letters from then on.
