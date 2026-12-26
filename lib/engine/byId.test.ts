@@ -718,6 +718,24 @@ describe('a change to one conversation by its id', () => {
     }
   });
 
+  it('no row is waited for that stands on a further page: mail brought back that is to be unread again', () => {
+    // (It is on the second page of two, and then on the only one: there its row comes, and it is done in that.)
+    for (const page of [3, undefined]) {
+      const s = scene({ page });
+      s.act(1, BACK, 2);
+      s.hears('acked 1 with Undo');
+      while (!s.isHome()) s.pass(1);
+      s.more();
+      s.act(2, UNREAD, 2);
+      s.pass(ROW_MS / 7);
+      expect(s.gmail.address, `${page} on a page`).toBe(page ? 'all/' + longId(t(2)) : 'inbox');
+      s.hears('told 2');
+      expect(s.more().includes('peeked 2')).toBe(page === 3);
+      s.pass(3000);
+      expect(s.gmail.box.get(t(2))).toMatchObject({ inbox: true, unread: true });
+    }
+  });
+
   it('and one that does not come after all is found by its id', () => {
     const s = scene();
     s.engine.open(t(7));

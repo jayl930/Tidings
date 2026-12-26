@@ -1058,7 +1058,15 @@
     "a letter typed where Gmail's keys are turned off makes a list it goes to by itself the user's": "lib/engine/nobody.test.ts 30 letter that Gmail does nothing at, with its keys turned off",
     "a word typed in a box of ours makes a list Gmail goes to by itself the user's": "lib/engine/nobody.test.ts 44 and neither is it theirs > for a word typed in a box of ours",
     "the stand-in: Gmail leaves by itself an email that has just come up and that it was told nothing of": "lib/fakepage/visit.test.ts 79 il leaves it by itself only once it was told something there",
-    "the email a tab was opened on comes up after all, over the inbox the user went to before it was there": "lib/engine/strays.test.ts 108 ened on, where the user goes to the inbox before it is there"
+    "the email a tab was opened on comes up after all, over the inbox the user went to before it was there": "lib/engine/strays.test.ts 108 ened on, where the user goes to the inbox before it is there",
+    "the last message, which Gmail opens itself, counts as unfolded by the user": "lib/engine/unfolded.test.ts 3 last message, which Gmail had not opened yet as they pressed",
+    "older messages the user unfolded from their pile do not count": "lib/engine/unfolded.test.ts 3 a pile of older messages, but not a message that has come in",
+    "pictures the user had shown do not count": "lib/engine/unfolded.test.ts 3 pictures they had shown",
+    "an email Gmail built anew counts as changed by the user": "lib/engine/unfolded.test.ts 3 n the next email, nor in the same one that Gmail opened anew",
+    "what is unfolded counts only until the next press": "lib/engine/unfolded.test.ts 3 d is open, until it is folded again; and the other way round",
+    "the buttons in the box of a reply count as something unfolded": "lib/engine/unfolded.test.ts 3 nor what stands in the box of a reply",
+    "a menu that was opened over a message counts as something unfolded": "lib/engine/unfolded.test.ts 3 ss that unfolds nothing: a star, a menu, a click in the text",
+    "a row that stands on a further page is waited for on the first one": "lib/engine/byId.test.ts 8 a further page: mail brought back that is to be unread again"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 12 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2345,6 +2353,14 @@
     "the panel asks for the inbox to be opened while that is on show": "lib/app/firstMoment.test.ts 3 d to be empty, and nothing before that is known (split true)",
     "the panel says that its numbers are of a part of the inbox while the note of all of it is being fetched": "lib/app/soFar.test.ts 3 st time. Nor are they said to be while that is being fetched",
     "the count over our list leaves out an email that is known and has no row yet": "lib/core/inboxCount.test.ts 1 read that no page has shown yet: it is there, and has no row",
-    "an email no list has shown is missing in the count once it is not looked at any more": "lib/core/inboxCount.test.ts 1 read that no page has shown yet: it is there, and has no row"
+    "an email no list has shown is missing in the count once it is not looked at any more": "lib/core/inboxCount.test.ts 1 read that no page has shown yet: it is there, and has no row",
+    "after one click in an email Gmail is told nothing for as long as it is up": "lib/app/trip.test.ts 12 it: a click, a reply given up, a message folded and unfolded",
+    "what the user unfolded in the email is folded again under their eyes": "lib/app/trip.test.ts 12 s something going on in the email: it goes once that is left",
+    "Gmail leaves the email as soon after a click in it as after a key": "lib/app/trip.test.ts 12 it: a click, a reply given up, a message folded and unfolded",
+    "a click in an email that was left holds things up in the next one": "lib/app/trip.test.ts 12 n email that was left since holds nothing up in the next one",
+    "text that is no longer selected still keeps Gmail from being told": "lib/app/trip.test.ts 12 reason is gone, also where nobody touched anything for that",
+    "the caret has left a field, and still keeps Gmail from being told": "lib/app/trip.test.ts 12 reason is gone, also where nobody touched anything for that",
+    "the box of a reply is gone, and still keeps Gmail from being told": "lib/app/trip.test.ts 12 reason is gone, also where nobody touched anything for that",
+    "with an email of a further page up, the next tab leaves what is owed until that is closed": "lib/app/reloadOpen.test.ts 10 e: it is back within seconds, and the email stays to be seen"
   }
 }

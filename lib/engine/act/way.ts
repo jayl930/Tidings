@@ -75,6 +75,8 @@ export interface Tools {
   offInRow: Set<number>;
   /** The stars that are left alone for a while (turns.ts). */
   rests: Rests;
+  /** The last message of a conversation, as far as Gmail has shown it. */
+  last(id: ThreadId): string | null;
 }
 
 /** The answer that a change cannot be made: Gmail was not told. */
