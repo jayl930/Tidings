@@ -480,12 +480,13 @@ export class Stage {
     // The rows have another shape now, and another height: the ones out of sight are counted by the new one.
     if (turned) sizeRows(frame);
     if (then !== null) frame.scroller.scrollTop = then;
-    if (!row) return mode;
-    if (then !== null) reveal(frame, row);
-    else if (at !== null) holdPlace(frame, row, at);
+    if (row && then !== null) reveal(frame, row);
+    else if (row && at !== null) holdPlace(frame, row, at);
     // Our list was not in sight: the user may have gone on to another email meanwhile, and nothing could be
     // scrolled then.
-    else if (!seen && !same) reveal(frame, row);
+    else if (row && !seen && !same) reveal(frame, row);
+    // (More rows stand in sight on one line than narrow: they are drawn in this step, too.)
+    else if (turned) drawNear(frame);
     return mode;
   }
 
