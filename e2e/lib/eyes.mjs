@@ -150,6 +150,8 @@ export function eyes() {
   const look = () => {
     const t0 = performance.now();
     log.frames++;
+    // (First of all: what this frame shows may be the work of a key that is not in the log yet.)
+    if (window.__eyes.live) unheard(t0);
     const stage = word('data-tidings-stage');
     if (was && t0 - was.t > 40) log.gaps.push(Math.round(t0 - was.t));
     if (stage && stage !== 'boot' && document.querySelector(`#tidings-list [${ID}]`)) begun = true;
@@ -236,10 +238,7 @@ export function eyes() {
     if (words) wrong(`a notice of ours: ${words}`, '', t0);
 
     // What the keys changed.
-    if (window.__eyes.live) {
-      unheard(t0);
-      signed = sign();
-    }
+    if (window.__eyes.live) signed = sign();
     if (open.length) {
       const is = sign();
       for (const o of open) if (o.k.took === null && is !== o.sign) o.k.took = Math.round(t0 - o.at);
