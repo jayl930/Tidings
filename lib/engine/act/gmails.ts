@@ -22,6 +22,8 @@
  *   the element that was there as the user pressed: a tick makes Gmail draw
  *   its row anew, ours follows, and the row that was pressed is off the page
  *   by the time the menu comes (it stood in the window's corner, round 18).
+ *   Snooze for one row, by its key too, has its menu where that row's own Snooze
+ *   button is while the mouse is there: the one place Gmail itself has for it.
  *   Where there is none any more it is where it stood last.
  * - Which menu came of the press ../came.ts tells. Where none did, and Gmail's
  *   button does not say that it is open, the button is pressed again, twice at
@@ -79,8 +81,9 @@
  * (../labels.ts): nothing else is done with Gmail while it is at it.
  */
 import type { ThreadId } from '../../core/types';
-import { filterBox, gmailsButton, menusOf, menuSays, muteItem, readRows, systemNames, dialogUp, type OtherAct, type Where } from '../dom';
+import { filterBox, gmailsButton, menusOf, menuSays, muteItem, readRows, snoozeOf, systemNames, dialogUp, type OtherAct, type Where } from '../dom';
 import { BAR } from '../bar';
+import { placeOfButton } from '../copy';
 import { Came, isOf, type MenuKind } from '../came';
 import type { Env } from '../env';
 import type { ByHand } from '../hands';
@@ -108,7 +111,7 @@ export interface GmailsOwn {
 export const RUN_MS = 3_000;
 /** How long after the press, or after something was picked, it gets to show what it did (its Undo comes 0.13-0.4s after). */
 export const SEEN_MS = 2_000;
-/** Between the place that was pressed and the menu, and between the menu and the window's edge, px. (At a button of a toolbar the menu begins right where the button ends, as Gmail's own does: seen live, 2026-12-25.) */
+/** Between the place that was pressed and the menu, and between the menu and the window's edge, px. (At a button of a toolbar the menu begins right where the button ends, as Gmail's own does: seen live, 2026-12-25. So it does at the Snooze button of a row, and there the right edges of the two are level: round 19.) */
 const GAP = 4;
 /** After the menu of a row has closed, the one that Snooze in it opens may take this long to come (85ms after its key, live 2026-12-25). */
 export const NEXT_MS = 200;
@@ -129,8 +132,8 @@ interface Doing {
   ids: ThreadId[];
   /** Where the user pressed. */
   at: Anchor | Spot;
-  /** Where that stood when it was seen last. Null: never. */
-  stood: { left: number; top: number; bottom: number; gap: number } | null;
+  /** Where that stood when it was seen last. `right`: the menu ends there, and does not begin at `left`. Null: never. */
+  stood: { left: number; right: number | null; top: number; bottom: number; gap: number } | null;
   /** The conversation whose row was right-clicked. */
   on: ThreadId | null;
   ticking: boolean;
@@ -531,12 +534,15 @@ export class Gmails implements GmailsOwn {
     return !!d?.before && !d.off && !d.over && !d.menu && d.nextBy === null && now < d.until && now < d.since + ((d.button && AGAIN_MS[d.again]) ?? Infinity) && !dialogUp(this.env.doc) && !this.come(d);
   }
 
-  /** Where the user pressed, as that stands now, or stood when it was on the page last. */
+  /** Where the user pressed, as that stands now, or stood when it was on the page last. (Of a row: where its own button for this stands.) */
   private where(d: Doing): Doing['stood'] {
     if (typeof d.at !== 'function') return null;
     const at = d.at();
-    const box = at?.getBoundingClientRect();
-    if (at && box && (box.width || box.height)) d.stood = { left: box.left, top: box.top, bottom: box.bottom, gap: at.closest(`.${BAR}`) ? 0 : GAP };
+    const row = d.act === 'snooze' ? at?.closest<HTMLElement>('tr.zA') : null;
+    const button = snoozeOf(row ?? undefined);
+    const own = row && button ? placeOfButton(row, button) : null;
+    const box = own?.width ? own : at?.getBoundingClientRect();
+    if (at && box && (box.width || box.height)) d.stood = { left: box.left, right: box === own ? box.right : null, top: box.top, bottom: box.bottom, gap: box === own || at.closest(`.${BAR}`) ? 0 : GAP };
     return d.stood;
   }
 
@@ -551,7 +557,7 @@ export class Gmails implements GmailsOwn {
     const { gap } = a;
     const under = a.bottom + gap;
     const top = under + m.height > view.innerHeight - GAP && a.top - gap - m.height >= GAP ? a.top - gap - m.height : under;
-    const left = Math.max(GAP, Math.min(a.left, view.innerWidth - GAP - m.width));
+    const left = Math.max(GAP, Math.min(a.right === null ? a.left : a.right - m.width, view.innerWidth - GAP - m.width));
     stand(menu, left, top);
   }
 

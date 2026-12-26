@@ -381,6 +381,15 @@ export function markRow(copy: HTMLElement, m: Marks): void {
 /** The mouse is on a row of ours, or no longer: it shows its buttons as Gmail's do, or its date. */
 export const showButtons = (copy: HTMLElement, on: boolean): void => void copy.classList.toggle(UNDER_MOUSE, on);
 
+/** Where a button of this row of ours stands while the mouse is on the row, wherever the mouse is. (It is looked up as if the mouse were there, within the step: nobody sees it.) */
+export function placeOfButton(copy: HTMLElement, button: HTMLElement): DOMRect {
+  const on = copy.classList.contains(UNDER_MOUSE);
+  if (!on) copy.classList.add(UNDER_MOUSE);
+  const box = button.getBoundingClientRect();
+  if (!on) copy.classList.remove(UNDER_MOUSE);
+  return box;
+}
+
 /** Which part of a row of ours a click on `target` landed on. */
 export function partOf(target: Element): Part {
   if (target.closest('td.oZ-x3')) return 'tick';

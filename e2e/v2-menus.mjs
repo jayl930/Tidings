@@ -1,6 +1,6 @@
 // Gmail's own menus that a key or a button of ours opens over our list (lib/engine/act/gmails.ts), in a real browser: on
 // the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs, e2e/lib/acting.mjs). Move to by v and by the button in
-// our toolbar, More by its key, Snooze by b on the row under the cursor:
+// our toolbar, More by its key, Snooze by b on the row under the cursor (where that row's own Snooze button would be):
 // - the menu stands where it belongs in the first frame it is seen in, and in every one after that, although Gmail
 //   writes its own place on it once more a moment later;
 // - it has the keys from that frame on: letters filter the folders of Move to, Enter moves the ticked mail and no
@@ -52,10 +52,24 @@ const isUp = (on) =>
     const css = getComputedStyle(m);
     return css.display !== 'none' && css.visibility !== 'hidden' && css.opacity !== '0' && m.offsetWidth > 0;
   }) === on, on);
+/** Gmail gives the buttons of a row their place where the date is, while its class for the mouse is on the row (as in v2-act-more.mjs). */
+const BUTTONS = `
+tr.zA td.xW { flex-basis: 120px; text-align: right; } tr.zA.aqw td.xW { display: none; }
+tr.zA.aqw ul.bqY { display: flex; justify-content: flex-end; width: 120px; margin: 0; padding: 0; list-style: none; }
+li.bqX { width: 20px; height: 20px; margin-left: 10px; background: #bbb; }`;
+/** Where the menu for snoozing is to be for one row: right under the place of that row's own Snooze button, their right edges level. */
+const atSnooze = (n) =>
+  page.evaluate((sel) => {
+    const r = document.querySelector(sel);
+    r.classList.add('aqw');
+    const at = r.querySelector('li.brv').getBoundingClientRect();
+    r.classList.remove('aqw');
+    return `${Math.round(at.right - 260)},${Math.round(at.bottom)}`;
+  }, row(n));
 const row = (n) => `#tidings-list [data-tidings-row="${idOf(n)}"]`;
 const part = (name) => `#tidings-list [data-tidings-bar="${name}"]`;
 
-await open({ labels: ['Play', 'Work'] }, barLook());
+await open({ labels: ['Play', 'Work'] }, barLook() + BUTTONS);
 await page.evaluate(() => void (window.gmail.moves = true));
 // Rows 8 and 6 are ticked, the cursor is on 6.
 for (const key of ['x', 'j', 'j', 'x']) await press(key);
@@ -103,14 +117,14 @@ check('v, a word, Enter: exactly the ticked mail is moved', [(await box()).archi
 // (The cursor is on row 5: that is what b is about with nothing ticked.)
 await page.evaluate(() => window.getSelection()?.removeAllRanges());
 const { cursor } = await sight(page);
-const at = await under(`#tidings-list [data-tidings-row="${cursor[0]}"]`, 4);
+const at = await atSnooze(5);
 await watch();
 await press('b');
 await isUp(true);
 await page.waitForTimeout(250);
 const snooze = await watched();
 console.log(`     (b: seen after ${snooze.first} ms)`);
-check('b: the menu is seen at the row under the cursor in every frame, with the keys in it', [snooze.places, snooze.keys], [[at], true]);
+check("b: the menu is seen right under the place of the row's own Snooze button in every frame, with the keys in it", [snooze.places, snooze.keys], [[at], true]);
 await press('Escape');
 await isUp(false);
 await press('j');
@@ -183,7 +197,7 @@ check("the browser's own menu never came", await page.evaluate(() => window.__br
 // ---- one menu after another, however Gmail hides one that is closed ----
 
 for (const shuts of ['seen', 'class', 'visibility', 'size', 'clear', 'gone']) {
-  await open({ shuts, seed: 3 }, barLook());
+  await open({ shuts, seed: 3 }, barLook() + BUTTONS);
   await page.evaluate(() => {
     window.gmail.moves = true;
     // Gmail draws the row anew for a tick, and says something else on it.
@@ -208,7 +222,7 @@ for (const shuts of ['seen', 'class', 'visibility', 'size', 'clear', 'gone']) {
     await press('Escape');
     await isUp(false);
   };
-  const atRow = (n) => () => under(row(n), 4);
+  const atRow = (n) => () => atSnooze(n);
   // (The cursor is on row 8, and nothing is ticked.)
   const redrawn = await page.evaluateHandle((sel) => document.querySelector(sel), row(8));
   await once('b on the row under the cursor', () => press('b'), atRow(8));
