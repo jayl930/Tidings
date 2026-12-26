@@ -171,6 +171,18 @@ describe('the chip "Inbox"', () => {
     expect(before(other)).toBe(`<div class="yi">${theirs}</div>`);
   });
 
+  it('"Trash", on a row that was read while its mail was there, goes once the mail is back', () => {
+    const g = gmail([row(1, chip('휴지통') + chip('Work')), row(2, chip('Trash'))]);
+    const copy = g.copy(0);
+    patchRow(copy, g.facts(0, { inbox: false, trash: true }), HOME);
+    expect(chips(copy)).toEqual(['휴지통', 'Work']);
+    patchRow(copy, g.facts(0, { inbox: true, trash: false }), HOME);
+    expect(chips(copy)).toEqual(['받은편지함', 'Work']);
+    const english = g.copy(1);
+    patchRow(english, g.facts(1, { trash: false }), MARKS);
+    expect(before(english)).toBe('');
+  });
+
   it('is in English where the page has no word for it, and a chip of another folder of Gmail\'s is left alone', () => {
     const g = gmail([row(1, chip('Trash')), row(2, chip('휴지통'))], '');
     const copy = g.copy(0);

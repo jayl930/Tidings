@@ -633,6 +633,9 @@ export function readRows(view: HTMLElement, system: ReadonlySet<string>): Row[] 
 /** The names one of Gmail's folders goes by on this page: in English, and in the page's language. */
 const namesOf = (doc: Document, folder: 'Inbox' | 'Trash'): Set<string> => new Set([folder, folderName(doc, folder) ?? folder]);
 
+/** Gmail's chip for mail in Trash has this name. */
+export const isTrashName = (doc: Document, name: string): boolean => namesOf(doc, 'Trash').has(name);
+
 /**
  * The rows of a search of Gmail's, read. They are made as the inbox's are,
  * and each says besides where its conversation is, in a chip of Gmail's own

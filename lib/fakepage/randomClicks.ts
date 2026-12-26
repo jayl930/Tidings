@@ -20,6 +20,7 @@ import { HOST_ID, stageOf } from '../engine/column';
 import { PLACING } from '../engine/menu';
 import { ROW } from '../screen/list';
 import { menuItem } from './hands';
+import { rightPress } from './onScreen';
 import type { Fingers } from './randomHands';
 import type { TestPage } from './testPage';
 import type { PageWorld } from './world';
@@ -74,7 +75,7 @@ export function rightClick(w: PageWorld, dice: Dice, pass: (ms: number) => void,
   const row = doc.querySelector<HTMLElement>(`#${HOST_ID} [${ROW}="${id}"]`);
   if (!row) return undefined;
   const those = core.view.picked.includes(id) ? [...core.view.picked].sort() : [id];
-  press(page, row, 50 + Math.floor(dice() * 900), 50 + Math.floor(dice() * 600));
+  rightPress(page, row, 50 + Math.floor(dice() * 900), 50 + Math.floor(dice() * 600));
   const picked = [...core.view.picked].sort();
   if (picked.join() !== those.join()) throw new Error(`a right click on ${id} leaves [${picked.join(' ')}] ticked, and the menu is for [${those.join(' ')}]`);
   const did = (what: string): string => {
@@ -119,16 +120,6 @@ export function rightClick(w: PageWorld, dice: Dice, pass: (ms: number) => void,
   }
   mouse(page, at);
   return did(`${item} ${words}`);
-}
-
-/** The right button goes down and up on the row, and the browser asks whose menu comes. */
-function press(page: TestPage, row: HTMLElement, x: number, y: number): void {
-  const view = page.doc.defaultView as unknown as { MouseEvent: typeof MouseEvent };
-  page.byUser(() => {
-    let own = true;
-    for (const type of ['mousedown', 'mouseup', 'contextmenu']) if (row.isConnected) own = row.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y }));
-    if (own) throw new Error("the browser's own menu comes for a row of ours");
-  });
 }
 
 /** The menu on show is for these conversations and for no others. */

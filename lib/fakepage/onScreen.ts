@@ -21,6 +21,7 @@ import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
 import { rowButton, starOf } from '../engine/dom';
 import { ROW } from '../screen/list';
 import { PICKER_ID } from '../screen/picker';
+import type { TestPage } from './testPage';
 import type { PageWorld } from './world';
 
 /** The user clicks something on a row that makes this change to its conversation: `clicks` does it. */
@@ -46,6 +47,16 @@ export function press(w: PageWorld, key: string): void {
     input.dispatchEvent(new win.Event('input', { bubbles: true, composed: true }) as unknown as Event);
   }
   send('keyup');
+}
+
+/** The right button goes down and up on the row, and the browser asks whose menu comes. */
+export function rightPress(page: TestPage, row: HTMLElement, x: number, y: number): void {
+  const view = page.doc.defaultView as unknown as { MouseEvent: typeof MouseEvent };
+  page.byUser(() => {
+    let own = true;
+    for (const type of ['mousedown', 'mouseup', 'contextmenu']) if (row.isConnected) own = row.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y }));
+    if (own) throw new Error("the browser's own menu comes for a row of ours");
+  });
 }
 
 export function onScreen(w: PageWorld, dice: () => number, pass: (ms: number) => void, change: Change): string | undefined {

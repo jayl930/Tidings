@@ -13,7 +13,7 @@
 import type { Facts, Op } from '../core/types';
 import { bare } from './bare';
 import { fitChips } from './chips';
-import { buttonAt, inboxName, starOf, type ButtonAct } from './dom';
+import { buttonAt, inboxName, isTrashName, starOf, type ButtonAct } from './dom';
 import { FIRST, HEAD, rowTops, type Cards } from './places';
 
 /** What our screen marks on a row, apart from what the conversation is. */
@@ -363,7 +363,7 @@ export function patchRow(copy: HTMLElement, f: Facts, m: Marks): void {
   copy.querySelector('td.xW span > span')?.classList.toggle('bq3', f.unread);
   look(starOf(copy), was?.star, f.starred === was?.starred ? null : f.starred ? ON : OFF);
   look(markOf(copy), was?.mark, f.unread === was?.unread ? null : f.unread ? AS_READ : AS_UNREAD);
-  fitChips(copy, f, !!m.inbox && f.inbox, () => inboxName(copy.ownerDocument));
+  fitChips(copy, f, !!m.inbox && f.inbox, () => inboxName(copy.ownerDocument), (name) => isTrashName(copy.ownerDocument, name));
   markRow(copy, m);
 }
 

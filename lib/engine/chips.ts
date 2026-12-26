@@ -81,11 +81,13 @@ function chipFor(doc: Document, name: string, label: boolean, colour?: string): 
 
 /**
  * The chips on a copy are those of the labels the mail has, and with
- * `inbox` Gmail's "Inbox" before them. What is right already is left alone,
- * and so is a chip that is neither a label's nor that one. `inboxName`: what
- * the page calls the inbox, asked for only where it matters.
+ * `inbox` Gmail's "Inbox" before them. A row that was read while its mail was
+ * in Trash (a look by its id) says so: that goes once the mail is back. What
+ * is right already is left alone, and so is a chip that is none of these.
+ * `inboxName`, `isTrash`: what the page calls the inbox and Trash, asked for
+ * only where it matters.
  */
-export function fitChips(copy: HTMLElement, f: Facts, inbox: boolean, inboxName: () => string): void {
+export function fitChips(copy: HTMLElement, f: Facts, inbox: boolean, inboxName: () => string, isTrash: (name: string) => boolean): void {
   const subject = copy.querySelector('.y6');
   if (!subject) return;
   const doc = copy.ownerDocument;
@@ -94,7 +96,7 @@ export function fitChips(copy: HTMLElement, f: Facts, inbox: boolean, inboxName:
   const isInbox = (name: string): boolean => name === 'Inbox' || name === inboxName();
   for (const chip of chipsOf(copy)) {
     const name = nameOf(chip);
-    if (isLabel(name) ? f.labels.includes(name) : inbox || !isInbox(name)) continue;
+    if (isLabel(name) ? f.labels.includes(name) : isInbox(name) ? inbox : f.trash !== false || !isTrash(name)) continue;
     const line = boxOf(chip).parentElement!;
     boxOf(chip).remove();
     // With the last one gone the row is as Gmail draws one without labels.
