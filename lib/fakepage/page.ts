@@ -1569,7 +1569,7 @@ export class FakePage implements Truth {
    */
   private emailHtml(f: Facts, head: Facts = f): string {
     const chips = this.headChips(head);
-    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7">${this.starsOf(f).map((on) => `<div class="adn" data-message-id="m"><span data-star class="${this.headClass(on, f)}" role="button"></span><div class="a3s">Text</div></div>`).join('')}</div></div></div></div></div>`;
+    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7">${this.starsOf(f).map((on) => `<div class="adn" data-message-id="m" data-legacy-message-id="${this.lastOf(f.id)}"><span data-star class="${this.headClass(on, f)}" role="button"></span><div class="a3s">Text</div></div>`).join('')}</div></div></div></div></div>`;
   }
 
   private headChips(f: Facts): string {

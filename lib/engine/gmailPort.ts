@@ -89,7 +89,7 @@ import { OwnHead } from './ownHead';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { isOtherApp } from './otherApp';
 import { isCategory, saysEmpty, saysMore } from './parted';
-import { looking, type Look } from './peek';
+import { lastIn, looking, type Look } from './peek';
 import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
 import { Searches, type Search } from './search';
@@ -218,6 +218,8 @@ export class GmailPort implements Port {
   onLook: (() => void) | null = null;
   /** The email the core was last told the reader shows. */
   private shown: ThreadId | null = null;
+  /** The last message of what was opened behind our list, as far as it said so. */
+  private lasts = new Map<ThreadId, string>();
   /** What tells an email the user went to from one on its way out. */
   private visits: Visits;
   /** The email the tab was opened on. */
@@ -420,9 +422,9 @@ export class GmailPort implements Port {
     return rev && rev + this.mark.rev(id) * 2 ** 32;
   }
 
-  /** The last message of a conversation, as Gmail's row of it says. Null: no such row. */
+  /** The last message of a conversation, as Gmail's row of it says, or, without one, as Gmail showed it when it was last looked at by its id. Null: nothing tells. */
   lastMessage(id: ThreadId): string | null {
-    return this.row(id)?.querySelector('[data-legacy-last-message-id]')?.getAttribute('data-legacy-last-message-id') ?? null;
+    return this.row(id)?.querySelector('[data-legacy-last-message-id]')?.getAttribute('data-legacy-last-message-id') ?? this.lasts.get(id) ?? null;
   }
 
   /**
@@ -720,6 +722,10 @@ export class GmailPort implements Port {
   };
 
   private say(ev: PortEvent): void {
+    if (ev.type === 'peeked') {
+      const last = lastIn(this.view());
+      if (last) this.lasts.set(ev.id, last);
+    }
     this.out.push(ev);
   }
 

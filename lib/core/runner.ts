@@ -109,6 +109,8 @@ export class Runner {
   /** Those looked at since the inbox was last read, and how often the others did not come up. */
   private looked = new Set<ThreadId>();
   private missed = new Map<ThreadId, number>();
+  /** Those of them no change of this tab needs that (`lookFor`), and what is to be run where one never comes up. */
+  private others = new Map<ThreadId, () => void>();
   /** Commands Gmail's own Undo was refused for: they go by id. */
   private byId = new Set<number>();
   /** Commands Gmail's reader was tried for and could not do: they wait for the row in the list. */
@@ -157,6 +159,13 @@ export class Runner {
    */
   search(): void {
     this.seek = true;
+    this.pump();
+  }
+
+  /** This conversation is to be looked at itself, like those a change needs that for: an earlier tab left something to be done to it (lib/app/owed.ts). `nothing` runs where it does not come up. */
+  lookFor(id: ThreadId, nothing: () => void): void {
+    this.others.set(id, nothing);
+    if (!this.look.includes(id)) this.look.push(id);
     this.pump();
   }
 
@@ -254,7 +263,7 @@ export class Runner {
       }
       if (ev.list === INBOX) {
         // What the inbox cannot show (the labels of mail that is no longer in it) is looked at next, one conversation at a time.
-        this.look = cs.unproven();
+        this.look = [...new Set([...cs.unproven(), ...this.others.keys()])];
         this.looked.clear();
         this.missed.clear();
         this.seek ||= this.owed;
@@ -369,8 +378,12 @@ export class Runner {
   /** A look at one conversation is over. Where it did not come up it is looked at again, a few times, and then left at that. */
   private sawOne(id: ThreadId, up: boolean): void {
     const missed = (this.missed.get(id) ?? 0) + 1;
-    if (up || missed >= LOOKS) this.looked.add(id);
-    else {
+    if (up || missed >= LOOKS) {
+      this.looked.add(id);
+      const nothing = this.others.get(id);
+      this.others.delete(id);
+      if (!up) nothing?.();
+    } else {
       this.missed.set(id, missed);
       this.look.push(id);
     }

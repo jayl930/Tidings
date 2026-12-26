@@ -148,6 +148,12 @@ export class Commands {
     this.undoable = this.undoable.filter((id) => id !== c.id);
   }
 
+  /** z comes to this one once there is nothing else left for it: it is from before all the user did here. */
+  undermost(c: Command): void {
+    this.forget(c);
+    this.undoable.unshift(c.id);
+  }
+
   /** It is not to be made after all, by no word of the user's: nothing is left of it, where Gmail never heard of it. */
   withdraw(c: Command): void {
     if (c.state !== 'queued' || c.heard) return;
