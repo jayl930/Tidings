@@ -553,6 +553,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     () => core.mail.tick(),
   );
   const runner = new Runner(core, engine);
+  core.lastMessage = (id) => engine.lastMessage(id);
   if (isBareInbox(env.hash())) {
     core.show(HOME);
     core.await(true);

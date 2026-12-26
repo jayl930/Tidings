@@ -14,6 +14,7 @@
  * It stands as it was noted until the inbox is read, and is put right in one
  * step then. Only what the user does meanwhile shows at once: of a
  * conversation they changed or opened, the panel counts what is known now.
+ * And a bundle they cleared is gone from it with all it had (clearing.ts).
  */
 import type { Counted } from './panel';
 import type { Facts, ThreadId } from './types';
@@ -34,11 +35,11 @@ export class LastInbox {
     for (const id of ids) this.own.add(id);
   }
 
-  /** What the panel counts. `now`: a conversation as this tab knows it. */
-  counted(now: (id: ThreadId) => Facts | undefined): Counted[] {
+  /** What the panel counts. `now`: a conversation as this tab knows it. `cleared`: it was in a bundle that was cleared, and counts only as far as this tab knows it. */
+  counted(now: (id: ThreadId) => Facts | undefined, cleared: (r: Noted) => boolean = () => false): Counted[] {
     const own = new Map([...this.own].map((id) => [id, now(id)] as const).filter(([, f]) => f));
     const had = new Set(this.noted.map((r) => r.id));
-    const rows: (Counted | undefined)[] = this.noted.map((r) => (own.has(r.id) ? own.get(r.id) : r));
+    const rows: (Counted | undefined)[] = this.noted.map((r) => (own.has(r.id) ? own.get(r.id) : cleared(r) ? now(r.id) : r));
     for (const [id, f] of own) if (!had.has(id)) rows.push(f);
     return rows.filter((r): r is Counted => !!r && (r as Partial<Facts>).inbox !== false);
   }

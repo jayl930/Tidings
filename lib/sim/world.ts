@@ -79,6 +79,12 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
     () => settings,
     () => o.goesOn ?? true,
   );
+  // The number of a conversation's last message counts up with the time.
+  const numbers = new Map(mails.map((f, i) => [f.id, mails.length - i]));
+  const newer = (id: ThreadId) => numbers.set(id, Math.max(0, ...numbers.values()) + 1);
+  gmail.arrive = (f) => (newer(f.id), FakeGmail.prototype.arrive.call(gmail, f));
+  gmail.bump = (id) => (newer(id), FakeGmail.prototype.bump.call(gmail, id));
+  core.lastMessage = (id) => numbers.get(id)?.toString(16) ?? null;
   const calls: Call[] = [];
   const note = (call: Call) => {
     o.before?.(call, w);

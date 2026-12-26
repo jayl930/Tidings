@@ -209,6 +209,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     close: () => (note({ type: 'close' }), engine.close()),
   };
   const runner = new Runner(core, port);
+  core.lastMessage = (id) => engine.lastMessage(id);
   if (o.gathers !== undefined) runner.gathers = o.gathers;
   const store = gmail.doc.defaultView!.localStorage;
   const was = o.over?.gmail.doc.defaultView!.localStorage;

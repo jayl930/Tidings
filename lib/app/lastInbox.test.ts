@@ -87,6 +87,27 @@ describe('the panel at the start of a tab', () => {
     w.dispose();
   });
 
+  it('a bundle that is cleared then goes as a whole, also what no page has shown yet: gone from the panel at once, from Gmail in the end, and new mail stays', () => {
+    const { w } = next();
+    while (!panel(w)) w.sched.advance(10);
+    while (w.app.core.rows('inbox').length !== 3) w.sched.advance(10);
+    click(w, 'label:Work');
+    w.sched.advance(20);
+    expect([rows(w), panel(w)]).toEqual(['9', SAME]);
+    doc(w).querySelector('.tidings-head')!.shadowRoot!.querySelector<HTMLElement>('[aria-label="Archive all"]')!.click();
+    const LESS = 'Home1 | Travel3 Bills2 No label1, 6 in inbox';
+    expect(panel(w)).toBe(LESS);
+    w.gmail.arrive(mail(t(10), ['Work']));
+    const { seen } = film(w, 30_000);
+    // (What has come in since is there once the inbox is read, as ever.)
+    expect(seen).toEqual([LESS, 'Home1 | Work1 Travel3 Bills2 No label1, 1 unread in 7']);
+    expect(w.gmail.order.filter((id) => w.gmail.box.get(id)!.inbox && w.gmail.box.get(id)!.labels.includes('Work'))).toEqual([t(10)]);
+    w.app.core.undo();
+    w.sched.advance(30_000);
+    expect(w.gmail.order.filter((id) => w.gmail.box.get(id)!.inbox)).toHaveLength(10);
+    w.dispose();
+  });
+
   it('a note of another account is as none, and so is one that is not as we write it: the panel has its bundles as they come', () => {
     for (const spoil of [
       (kept: SwitchWorld['kept']) => {
