@@ -182,7 +182,7 @@ check("the browser's own menu never came", await page.evaluate(() => window.__br
 
 // ---- one menu after another, however Gmail hides one that is closed ----
 
-for (const shuts of ['class', 'visibility', 'size', 'clear', 'gone']) {
+for (const shuts of ['seen', 'class', 'visibility', 'size', 'clear', 'gone']) {
   await open({ shuts, seed: 3 }, barLook());
   await page.evaluate(() => {
     window.gmail.moves = true;

@@ -134,7 +134,8 @@ describe("each of Gmail's menus after each other one, and after itself", () => {
     world(how, true);
     const wrong: string[] = [];
     everyPair().forEach((what, i, way) => {
-      const said = once(what, i % 4 ? i * 3 : 0);
+      // (One that comes and goes as on real Gmail stands there for up to 18ms after its Escape. Nobody presses the next key sooner.)
+      const said = once(what, Math.max(i % 4 ? i * 3 : 0, how === 'seen' ? 20 : 0));
       if (said) wrong.push(`${said}, after ${way[i - 1] ?? 'none'}`);
     });
     expect([wrong, said]).toEqual([[], []]);
