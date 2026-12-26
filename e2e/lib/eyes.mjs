@@ -26,6 +26,12 @@ export function eyes() {
   const idOf = (row) => row?.getAttribute(ID) ?? null;
   const panelRoot = () => document.getElementById('tidings-panel')?.shadowRoot;
   const lit = () => panelRoot()?.querySelector('.bun.on')?.getAttribute('data-key') ?? null;
+  /** The bundle that is lit is the first or the last there is, or both: a key that goes further does nothing. */
+  const end = () => {
+    const all = [...(panelRoot()?.querySelectorAll('.bun[data-key]') ?? [])];
+    const on = all.findIndex((b) => b.classList.contains('on'));
+    return [on === 0 ? 'first' : '', on >= 0 && on === all.length - 1 ? 'last' : ''].join(' ').trim();
+  };
   const inPanel = () => !!panelRoot()?.querySelector('aside.focused');
   const title = () => document.querySelector('#tidings-list > .tidings-head')?.shadowRoot?.querySelector('h1')?.textContent ?? null;
   const reader = () => document.querySelector('div.nH.bkK div[role="main"] h2.hP');
@@ -43,6 +49,7 @@ export function eyes() {
       email: /^read/.test(stage ?? '') ? (reader()?.getAttribute('data-thread-perm-id') ?? null) : null,
       panel: inPanel(),
       lit: lit(),
+      end: end(),
       title: title(),
       picker: !!document.getElementById('tidings-picker'),
       menus: menus().length,
@@ -148,6 +155,8 @@ export function eyes() {
   };
   /** How high the parts of our list are, for whoever looks for what pushed the rows. */
   const parts = (host) => [...host.children].map((c) => `${c.className.split(' ')[0]} ${Math.round(c.getBoundingClientRect().height)}`).join(', ');
+  /** Every conversation our list had so far. */
+  const met = new Set();
   let was = null;
   let noEmail = null;
   let begun = false;
@@ -203,12 +212,15 @@ export function eyes() {
       }
       if (was?.ours && was.title === title() && was.first === idOf(rows[0]) && was.stage === stage && Math.abs(scroller.scrollTop - was.scroll) > 1 && t0 - touched > QUIET) wrong('our list scrolls by itself', `from ${Math.round(was.scroll)} to ${Math.round(scroller.scrollTop)}`, t0);
       // A row that stands still for the user jumps: the first one in sight is somewhere else than a frame ago, nothing moves and nobody did anything.
+      // (Not where mail came in over it, that nobody has seen before: as in Gmail its row is there all at once.)
       const top = inside[0];
       if (was?.top && top && t0 - touched > QUIET && !moves.length && was.stage === stage) {
         const it = rows.find((r) => idOf(r) === was.top[0]);
         const y = it?.getBoundingClientRect().top;
-        if (it && Math.abs(y - was.top[1]) > 1) wrong('our rows jump by themselves', `${title()}: ${was.top[0]} from ${Math.round(was.top[1])} to ${Math.round(y)}, first row ${was.first} and then ${idOf(rows[0])}, ${was.rows} rows and then ${rows.length}, scrolled to ${Math.round(was.scroll)} and then ${Math.round(scroller.scrollTop)}, ${was.parts} and then ${parts(host)}`, t0);
+        const news = rows.slice(0, Math.max(0, rows.indexOf(it))).filter((r) => !met.has(idOf(r))).reduce((sum, r) => sum + r.getBoundingClientRect().height, 0);
+        if (it && Math.abs(y - news - was.top[1]) > 1) wrong('our rows jump by themselves', `${title()}: ${was.top[0]} from ${Math.round(was.top[1])} to ${Math.round(y)}, first row ${was.first} and then ${idOf(rows[0])}, ${was.rows} rows and then ${rows.length}, scrolled to ${Math.round(was.scroll)} and then ${Math.round(scroller.scrollTop)}, ${was.parts} and then ${parts(host)}`, t0);
       }
+      for (const r of rows) met.add(idOf(r));
       look.top = top ? [idOf(top[0]), top[1].top] : null;
     } else look.top = null;
 
@@ -245,7 +257,7 @@ export function eyes() {
       if (r.left < left - 40 || r.top < 60 || r.bottom > innerHeight + 1) wrong('a menu at a place that is not its own', [r.left, r.top, r.width, r.height].map(Math.round).join(), t0);
     }
     const words = document.querySelector('[data-tidings-notice]')?.textContent;
-    if (words) wrong(`a notice of ours: ${words}`, '', t0);
+    if (words) wrong(`a notice of ours: ${words}`, `${title()}, ${rows.filter((r) => r.classList.contains('x7')).map(idOf).join(' ')}`, t0);
 
     // What the keys changed.
     if (window.__eyes.live) signed = sign();
