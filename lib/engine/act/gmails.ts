@@ -244,7 +244,7 @@ export class Gmails implements GmailsOwn {
     this.look = () => loop.settle();
     this.far = new Far(loop, inbox, behind);
     this.shut = new Closed(env);
-    this.later = new Later(env, { heard: (e) => this.shut.heard(e), next: (closes) => this.next(closes), unseen: () => this.unseen(), focused: () => void (this.doing?.before && !this.isUp(this.doing) && this.soon(0)) });
+    this.later = new Later(env, { heard: (e) => this.shut.heard(e, !!this.doing?.before && !this.doing.over), next: (closes) => this.next(closes), unseen: () => this.unseen(), focused: () => void (this.doing?.before && !this.isUp(this.doing) && this.soon(0)) });
   }
 
   /** What is known of where the mail stands: set by whoever has the core. */
