@@ -39,8 +39,10 @@ import type { Env } from './env';
 const STYLE_ID = 'tidings-reader';
 
 const R = `html[${STAGE}="read-split"] div.nH.bkK`;
-const CARD = 'div.nH.bkK > div.nH';
-const BAR = 'div.aeH';
+/** The card Gmail's reader stands on. */
+export const CARD = 'div.nH.bkK > div.nH';
+/** The bar with the buttons over the email. */
+export const BAR = 'div.aeH';
 const SCROLLER = 'div.Tm';
 /** The part of Gmail's reader with the subject and its label chips. */
 const SUBJECT = '.ha:has(> h2.hP)';
@@ -122,8 +124,13 @@ export function lineUp(line: number, under: number, below: boolean): { drop: num
 export const emailParts = (doc: Document): HTMLElement[] => [SCROLLER, BAR].flatMap((part) => doc.querySelector<HTMLElement>(`${CARD} ${part}`) ?? []);
 
 /** What of it moves when one email takes the place of another (emailMotion.ts): what stands in the part that scrolls, and the buttons over it. */
-export const turningParts = (doc: Document): HTMLElement[] =>
-  [doc.querySelector<HTMLElement>(`${CARD} ${SCROLLER}`)?.firstElementChild as HTMLElement | null | undefined, doc.querySelector<HTMLElement>(`${CARD} ${BAR}`)].filter((el) => !!el);
+export const turningParts = (doc: Document): HTMLElement[] => {
+  const card = [...doc.querySelectorAll<HTMLElement>(CARD)].find((el) => el.querySelector(SCROLLER));
+  return card ? turningIn(card) : [];
+};
+/** The same in this card. */
+export const turningIn = (card: HTMLElement): HTMLElement[] =>
+  [card.querySelector<HTMLElement>(SCROLLER)?.firstElementChild as HTMLElement | null | undefined, card.querySelector<HTMLElement>(BAR)].filter((el) => !!el);
 
 /** What scrolls the email Gmail's reader shows. None: it shows none. */
 export const scrollerOf = (doc: Document): HTMLElement | null => subjectOf(doc)?.closest<HTMLElement>(SCROLLER) ?? null;
