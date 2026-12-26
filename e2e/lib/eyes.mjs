@@ -229,6 +229,8 @@ export function eyes() {
     const email = document.querySelector('div.nH.bkK div.Tm > div.aeF');
     // (Or a still picture of it, while Gmail is at another one: lib/engine/emailStill.ts.)
     const shows = seen(document.getElementById('tidings-email-still')) || (up && seen(up) && (!email || +getComputedStyle(email).opacity > 0.02));
+    // (Whoever wants to know more of each frame than what is wrong with it: e2e/live/keys.js.)
+    window.__eyes.each?.(t0, { stage, email: up && seen(up) ? up.getAttribute('data-thread-perm-id') : null, picture: seen(document.getElementById('tidings-email-still')) });
     if (/^read/.test(stage) && !shows) {
       noEmail ??= { from: t0, there: null, after: log.keys.at(-1)?.n ?? null };
       // (How long Gmail takes for an email is its own affair: what counts is from when it has the one the cursor is on.)
