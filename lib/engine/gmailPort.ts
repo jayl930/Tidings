@@ -334,7 +334,7 @@ export class GmailPort implements Port {
     });
     this.answers = new Answers(loop);
     this.ticks = new Ticks(env, this.inbox, this.answers);
-    this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick, unknown: () => this.glance.want() });
+    this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick, unknown: () => this.glance.want(), keysOff: () => this.keysOff() });
     this.menu = new LabelMenu(env, this.settle);
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
     this.gmails = new Gmails(env, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words), this.settle);
@@ -514,6 +514,9 @@ export class GmailPort implements Port {
     if (!this.on || isHome(this.env.hash(), this.opened()) || this.whereIs(view).at === 'behind' || this.behind.isRest(view)) return;
     this.leaveFor(() => this.env.go('inbox', step, step));
   }
+
+  /** Gmail's own keys are known to be turned off (shortcuts.ts). Set by whoever has found it out. */
+  keysOff: () => boolean = () => false;
 
   /**
    * The user pressed Gmail's own keys for its list of all mail (g a), and

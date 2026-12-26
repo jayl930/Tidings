@@ -461,6 +461,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     }),
   );
   engine.onLook = redraw;
+  engine.keysOff = () => asks.shortcuts?.says === 'off';
   stops.push(awaitFirst(doc, redraw));
   const screen: Screen = {
     update,

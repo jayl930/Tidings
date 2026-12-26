@@ -10,8 +10,10 @@
  *   list of Gmail's own beside our panel, on a row there) counts as made at
  *   the press, as it does when it is pressed from here (act/reader.ts).
  * - All else is told once it is seen that Gmail did it. A key does nothing
- *   where Gmail's keys are turned off, a menu is closed again, "Report spam"
- *   may ask first. What shows it: Gmail's Undo comes on offer, with nothing
+ *   where Gmail's keys are turned off (known to be, it is not heard at all:
+ *   with the browser's Back right after it the email counted as reported, and
+ *   was gone from our list), a menu is closed again, "Report spam" may ask
+ *   first. What shows it: Gmail's Undo comes on offer, with nothing
  *   told here to wait for it; Gmail leaves the email by itself right after
  *   (0.13s live, for Snooze and Mute too); the labels at the subject are other
  *   ones; the star is another one. The words of a notice are never read:
@@ -109,6 +111,8 @@ interface Parts {
   tick: () => number;
   /** The user pressed Gmail's Undo, and what it takes back is not known: Gmail's list will show it, where it has all of the inbox. */
   unknown: () => void;
+  /** Gmail's keys are known to be turned off. */
+  keysOff: () => boolean;
 }
 
 export class ByHand {
@@ -257,7 +261,7 @@ export class ByHand {
       const item = menu?.querySelector('.J-N-JT') ?? (at.closest?.(ITEM) || null);
       return item ? this.picked(item, item.closest(MENU)!) : undefined;
     }
-    if (menu || at.matches?.('input, textarea, [contenteditable="true"]')) return;
+    if (menu || this.parts.keysOff() || at.matches?.('input, textarea, [contenteditable="true"]')) return;
     if (e.key === 'z') {
       const offer = this.parts.answers.offered();
       if (offer) this.z = { offer, at: this.parts.loop.env.now() };
