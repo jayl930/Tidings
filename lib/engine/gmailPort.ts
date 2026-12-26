@@ -1279,8 +1279,10 @@ export class GmailPort implements Port {
       // From one email to the next the step Gmail is on is written over. From the list a step is added, so that
       // the browser's Back comes back to the list, unless the step Gmail is on is one added for an email before:
       // the tab's history grows by one step, however many emails are read.
-      // (Where a read that was cut short left Gmail on a further page, the step below is the first page's again.)
-      if (w.at !== 'reader' && !this.env.mine() && (pageOf(this.env.hash()) ?? 1) > 1) this.env.go('inbox');
+      // (Where a read that was cut short left Gmail on a further page, the step below is the first page's again. And where
+      // it had put a step of its own on ours, on its way to mail behind our list: the browser's Back led to that mail.)
+      const page = pageOf(this.env.hash());
+      if (w.at !== 'reader' && !this.env.mine() && (page === null ? /^all(\/|$)/.test(cleanHash(this.env.hash())) : page > 1)) this.env.go('inbox');
       return this.env.go(to, w.at !== 'reader' && !this.env.mine());
     }
     if (pageOf(this.env.hash()) !== null) {
