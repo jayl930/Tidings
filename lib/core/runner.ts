@@ -606,9 +606,10 @@ export class Runner {
   /** The email that is up was archived and goes on being read: Gmail is not told of that yet (the reason is told at the top of this file). */
   keeps(c: Command): boolean {
     const { up, shows, trip } = this;
-    // (Also as long as the user may only be passing by the next one: it is still up then.)
+    // (Also as long as the user may only be passing by the next one: it is still up then. Not where Gmail has made it to
+    // this one already, and only others of the same change are left.)
     const still = trip ?? (up !== null && shows !== null && (shows === up || this.core.passing) ? shows : null);
-    return c.op.type === 'archive' && c.state === 'queued' && still !== null && c.ids.includes(still) && (!this.unseen || trip !== null) && !this.last;
+    return c.op.type === 'archive' && c.state === 'queued' && still !== null && c.ids.includes(still) && !c.proven.includes(still) && (!this.unseen || trip !== null) && !this.last;
   }
 
   /** Those of `ids`, not at hand, that Gmail can be told about now in one go, though it has to leave what it shows for them. None: the command has to wait. (The order is told at the top of this file.) */
