@@ -24,7 +24,6 @@ const TALL = 'div.a3s { min-height: 2400px; background: linear-gradient(#fff, #0
 async function broughtBack() {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await page.evaluate(() => localStorage.clear());
   await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split: true }, TALL));
   await page.goto(GMAIL + '#inbox');
@@ -104,7 +103,7 @@ await press('z');
 const box = await page.evaluate(() => [...window.gmail.box.values()]);
 const gone = box.filter((f) => !f.inbox).map((f) => f.id);
 check('Gmail has at least one of them archived still, as the tab goes', gone.length > 0, true);
-b.serve(await fakeGmail({ mails: MAILS.map((m) => ({ ...m, inbox: !gone.includes(m.id) })), quirks: { bySelf: 0 }, split: true }, TALL));
+b.serve(await fakeGmail({ mails: MAILS.map((m) => ({ ...m, inbox: !gone.includes(m.id) })), quirks: { bySelf: 0 }, split: true }, TALL), { same: true });
 await page.reload();
 await upIs(N - 2);
 await back();

@@ -35,10 +35,10 @@ for (const split of [false, true]) {
   const reading = split ? 'read-split' : 'read';
   const setup = { mails: MAILS, quirks: { bySelf: 0 }, split, page: 3 };
   /** The tab is opened on that email, which our screen has seen before in this browser. */
-  const open = async (n) => {
-    b.serve('<!doctype html><title>Gmail</title>');
+  const open = async (n, mailbox) => {
+    b.serve('<!doctype html><title>Gmail</title>', mailbox);
     await page.goto(ELSEWHERE);
-    b.serve(await fakeGmail(setup));
+    b.serve(await fakeGmail(setup), mailbox);
     await page.goto(GMAIL + '#inbox/' + short(n));
     await stageIs(page, reading);
     await page.waitForTimeout(800);
@@ -84,7 +84,7 @@ for (const split of [false, true]) {
 
   // (Written down by the tab before: e on Home, with the email up.)
   await page.evaluate((id) => localStorage.setItem('tidings-owed:u0', JSON.stringify([{ id, last: window.gmail.lastOf(id) }])), idOf(4));
-  await open(4);
+  await open(4, { same: true });
   check(`${where}, its archive still to be told: it stands the same, and is in the inbox`, [...(await how()), await page.evaluate((id) => window.gmail.box.get(id).inbox, idOf(4))], [reading, idOf(4), true]);
   await page.keyboard.press('Escape');
   await until(page, (id) => !window.gmail.box.get(id).inbox && !localStorage.getItem('tidings-owed:u0'), idOf(4));

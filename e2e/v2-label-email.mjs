@@ -3,8 +3,8 @@
 // - An email alone and beside our list: Gmail does not hear the l, the email stays up, and e behind it archives that
 //   email;
 // - e right behind a label on the email being read: Gmail has both before it is sent on to the next one. Where it
-//   is slow over the label the next email does not wait, and the e reaches it once that one is left. (How long each
-//   took from the e is printed.)
+//   is slow over the label the next email does not wait, and the e reaches it a moment after, in a quiet moment while
+//   that one is read. (How long each took from the e is printed.)
 // - the first label after a load, the first in an email just opened and in the next one, typed as a user types:
 //   Gmail's Labels button is pressed once as the picker opens, to read the labels, and once for the label. (Closed
 //   for the first time Gmail's menu comes back by itself, and that once cost a label two more presses and 1.8s.
@@ -17,7 +17,7 @@
 // In all of it no frame shows the menu we work, nothing but the label asked for is pressed, no letter lands in Gmail's
 // filter box, and no row is left ticked in Gmail's own list.
 import { b, box, boxNow, but, byHand, comesTo, didNow, didSince, emailIs, film, focused, isUp, magenta, open, page, press, settled, withColor } from './lib/labeling.mjs';
-import { check, clock, idOf, listen, report, sight, stageIs, times, told, until } from './lib/v2.mjs';
+import { check, clock, forget, idOf, listen, report, sight, stageIs, stages, times, told, until } from './lib/v2.mjs';
 
 let s;
 let from;
@@ -79,13 +79,16 @@ for (const [how, noticeMs] of [
   const soon = await told(page);
   check(`${how}: ${slow ? 'the next email does not wait for it' : 'Gmail had both while that email was still up, before the next one'}`, soon.map(([kind, , was]) => [kind, was]), slow ? [['label', idOf(7)]] : [['label', idOf(7)], ['archive', idOf(7)]]);
   times(`${how}, from the e`, at, [...soon, ['the next email', up]]);
+  await forget(page);
+  await until(page, (n) => window.__told.length >= n, 2, 8_000).catch(() => {});
   await page.waitForTimeout(2500);
-  check(`${how}: nothing more is told while that one is read`, (await told(page)).length, soon.length);
-  const left = await clock(page);
+  const all = await told(page);
+  check(`${how}: ${slow ? 'the e is told while that one is read' : 'nothing more is told while that one is read'}, and that one stays up`, [all.map(([kind]) => kind), await stages(page)], [['label', 'archive'], ['read-split']]);
+  await emailIs(idOf(6));
+  if (all.length > soon.length) times(`${how}, from the e as well`, at, all.slice(soon.length));
   await press('Escape');
   await comesTo(how, box({ 7: '(7 Alpha)' }));
-  const late = (await told(page)).slice(soon.length);
-  if (late.length) times(`${how}, from the Esc after it`, left, late);
+  check(`${how}: and nothing more after that`, (await told(page)).length, 2);
 }
 
 // ---- the menu the user opens in Gmail's own toolbar ----
