@@ -9,10 +9,11 @@
 // - In the end z until nothing is left: every conversation is as it was, but for what was read.
 // The same dice gives the same keys, but not the same moments: what a run shows depends on the machine too.
 // node e2e/v2-hammer.mjs <extension dir>, a short run of one seed. More of it:
-//   HAMMER="<seed>,<keys>[,split][,paged][,nomenus][,slow][,away][,widths][,resplit]" node e2e/v2-hammer.mjs ...
+//   HAMMER="<seed>,<keys>[,split][,paged][,nomenus][,slow][,late][,away][,widths][,resplit]" node e2e/v2-hammer.mjs ...
 //   (one run by itself; several, with a space between)
 //   nomenus: Gmail's own menus are left out, v and b. The other keys come as they do with them.
-//   slow: Gmail takes three times as long for everything. away: another tab is in front for a while, now and then.
+//   slow: Gmail takes three times as long for everything. late: an email it was sent on from comes up all the same, half
+//   the time (lib/engine/strays.ts). away: another tab is in front for a while, now and then.
 //   widths: the window is made narrower and wider. resplit: the split layout is turned on and off, as in Gmail's own menu.
 //   HAMMER_SAY=1 also says every step.
 import { barLook } from './lib/bar.mjs';
@@ -21,7 +22,7 @@ import { check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, switchTab, to
 
 const RUNS = (process.env.HAMMER ?? '3,140,split,paged').split(' ').map((one) => {
   const [seed, keys, ...how] = one.split(',');
-  return { seed: Number(seed), keys: Number(keys), split: how.includes('split'), paged: how.includes('paged'), menus: !how.includes('nomenus'), also: ['slow', 'away', 'widths', 'resplit'].filter((w) => how.includes(w)) };
+  return { seed: Number(seed), keys: Number(keys), split: how.includes('split'), paged: how.includes('paged'), menus: !how.includes('nomenus'), also: ['slow', 'late', 'away', 'widths', 'resplit'].filter((w) => how.includes(w)) };
 });
 const SAY = !!process.env.HAMMER_SAY;
 /** So many keys from one look at the whole to the next. */
@@ -75,7 +76,7 @@ async function run({ seed, keys, split, paged, menus, also }) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await switchTab(page, '1');
-  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split, page: paged ? 25 : 0, seed, labels: LABELS }, barLook()));
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0, comesLate: also.includes('late') ? 0.5 : 0 }, split, page: paged ? 25 : 0, seed, labels: LABELS }, barLook()));
   await page.goto(GMAIL + '#inbox');
   await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length > 0, null, 30_000);
   await page.evaluate(() => void Object.assign(window.gmail, { noticeMs: [60, 400], moves: true }));
