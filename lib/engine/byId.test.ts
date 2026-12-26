@@ -651,7 +651,7 @@ describe('a change to one conversation by its id', () => {
     s.hears('told 8');
     s.engine.open(t(7));
     let ms = 0;
-    for (; s.gmail.address !== 'inbox'; ms++) s.sched.advance(1);
+    for (const there = s.gmail.address; s.gmail.address === there; ms++) s.sched.advance(1);
     expect(ms).toBeLessThan(ANSWER_MS + 150);
     s.sched.advance(2000);
     expect(s.engine.showing()).toBe(t(7));

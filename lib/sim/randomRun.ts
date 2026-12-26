@@ -232,6 +232,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   /** Changes Gmail is slow over, and changes its reader was tried for in vain: what waits for those may be left behind as Gmail is sent on. */
   const slow = new Set<number>();
   const notThere = new Set<number>();
+  /** Changes that gave way to an email the user asked for, till that is up, and (true) those that have to rest, till that is over. */
+  const aside = new Map<number, boolean>();
   /** Home's sections, as the user has them set. */
   let sections: readonly HomeSection[] = DEFAULT_HOME;
   /** The user asked for a refresh or set other sections, and what Gmail says is not all in: Home is worked out anew as it comes. */
@@ -298,6 +300,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (ev.type === 'rows' && ev.asked && isSearch(ev.list)) found = ev.rows.length > 0 || ev.complete;
     if (ev.type === 'rows' && ev.asked) heard ||= core.homeSearch() === null ? ev.list === INBOX && (ev.rows.length > 0 || ev.complete) : ev.list === core.homeSearch();
     if (ev.type === 'refused' && ev.row) notThere.add(ev.cmd);
+    if (ev.type === 'refused' && ev.held) aside.set(ev.cmd, !!ev.rests);
+    if (ev.type === 'rested') aside.delete(ev.cmd);
+    if (ev.type === 'opened' && ev.asked) for (const [cmd, rests] of aside) if (!rests) aside.delete(cmd);
     // Reading an email is the user's own doing: what they had set about read or unread gives way to it.
     const up = ev.type === 'opened' || ev.type === 'entered' ? ev.id : null;
     if (up !== null) {
@@ -405,7 +410,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    * before it, as long as Gmail is not slow over one of them. So each change
    * that does wait while other mail is read has one of the other reasons:
    * its mail is not at hand, Gmail's reader has no way for it or was tried
-   * in vain, Gmail is slow, or one before it has such a reason. (The archive
+   * in vain, Gmail is slow, it gave way to that very email or has to rest,
+   * or one before it has such a reason. (The archive
    * of an email that goes on being read is kept back until here. What passed
    * it meanwhile and is with Gmail comes before it.)
    */
@@ -417,13 +423,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     for (const c of [...all.filter((x) => x.state !== 'queued'), ...all.filter((x) => x.state === 'queued')]) {
       const waitsFor = [...c.ids.flatMap((id) => before.get(id) ?? []), ...hands.filter((x) => x.ids.some((id) => c.ids.includes(id)))];
       for (const id of c.ids) before.set(id, [...(before.get(id) ?? []), c]);
-      if (c.state !== 'queued' || c.mends) continue;
+      if (c.state !== 'queued' || c.mends || aside.has(c.id)) continue;
       // (It is about the very email Gmail is sent to: that may be up already, behind our list, and stays. There it is told next.)
       if (call.type === 'open' && c.ids.every((id) => id === call.id)) continue;
       const ids = core.commands.targets(c);
       if (!ids.length || !gmail.near(ids, c.op) || (gmail.opened !== null && notThere.has(c.id))) continue;
       const word = waitsFor.filter((x) => x.state !== 'queued' || core.commands.targets(x).length);
-      if (word.some((x) => x.state !== 'sent' || slow.has(x.id))) continue;
+      if (word.some((x) => x.state !== 'sent' || slow.has(x.id) || aside.has(x.id))) continue;
       // (Gmail leaves its reader by itself for an email it was told to archive, to delete or to mark unread. That it did
       // not take the press, and stays, nobody knows yet: what comes after has its way in the list.)
       if (gmail.opened !== null && word.some((x) => x.op.type === 'archive' || x.op.type === 'trash' || (x.op.type === 'read' && !x.op.on))) continue;

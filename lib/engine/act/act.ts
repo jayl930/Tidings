@@ -19,7 +19,17 @@ import { BACK_MS, START_MS } from '../loop';
 import { byId } from './byId';
 import { changeOf, inTheReader } from './changes';
 import { gather } from './gather';
-import { notInReader, refused, type Act, type Tools } from './way';
+import { later, notInReader, refused, type Act, type Tools } from './way';
+
+/**
+ * The user has asked for an email, and Gmail was not told of the change yet:
+ * so long it still can be, ms. Most take less from here: the notice of the
+ * change before is up 0.03-0.12s after its press, and Gmail's list is back in
+ * 0.1-0.2s. Told now, the change does not have to wait for the reading to end.
+ */
+export const GRACE_MS = 200;
+/** How long this request still has then. None where it takes a way behind our list: that is given up at once, wherever Gmail is on it. */
+export const grace = (job: { type: 'undo' } | Act): number => (job.type === 'act' && (job.among || job.trip) ? 0 : GRACE_MS);
 
 /**
  * The request is taken one step further, as things stand at this look.
@@ -34,11 +44,12 @@ import { notInReader, refused, type Act, type Tools } from './way';
 export function acting(job: Act, w: Where, tools: Tools): void {
   const { loop, answers } = tools;
   const change = changeOf(job.op);
+  job.hurried ||= job.due !== undefined && loop.env.now() >= job.due;
   // It is being made behind our list.
   if (job.trip && change) return (job.among ? gather : byId)(job, w, change, tools);
   // (Many that would go by way of a search wait like that also for an email the user is at: nothing was tried.)
-  const later = (): void => loop.over({ type: 'refused', cmd: job.cmd, held: true });
-  if (job.hurried) return later();
+  const wait = (): void => loop.over(later(job));
+  if ((job.hurried && (job.among || w.at === 'none')) || (job.due !== undefined && w.at === 'behind')) return wait();
   const refuse = (): void => loop.over(refused(job));
   const [id] = job.ids;
   // (Several are rows of the list, whichever email is up.)
@@ -52,9 +63,9 @@ export function acting(job: Act, w: Where, tools: Tools): void {
   // (One the user went to just now, by one of Gmail's own ways: it stays on show, and the change waits.)
   if (other && w.id !== loop.shown() && !job.sent) {
     loop.track(w);
-    return job.among ? later() : refuse();
+    return job.among ? wait() : refuse();
   }
-  if (answers.unheard()) return loop.track(w);
+  if (answers.unheard()) return job.hurried ? wait() : loop.track(w);
   if (w.at === 'away') {
     // Gmail shows something else, and is left there: it is told when the inbox is back.
     if (loop.late() || !loop.limited()) loop.limit(START_MS);
@@ -73,6 +84,7 @@ export function acting(job: Act, w: Where, tools: Tools): void {
       // An email is still up in Gmail's reader that nobody is reading any more (or this would not be asked): the
       // row is in the list. (So it is where the change is to that very email, and has no way in the reader.)
       if (loop.late()) return refuse();
+      if (job.hurried) return wait();
       if (job.sent) return;
       job.sent = true;
       loop.limit(BACK_MS);
@@ -90,6 +102,7 @@ export function acting(job: Act, w: Where, tools: Tools): void {
     } else loop.track(w);
   }
   if (job.among) return gather(job, w, change, tools);
+  // (Its way behind our list is not begun where an email is asked for.)
   if (!several && !(change.row && readRows(w.view, systemNames(loop.env.doc)).some((r) => r.id === id))) return byId(job, w, change, tools);
   const way = several ? change.several : change.row;
   return way ? way(job, w.view, change, tools) : refuse();

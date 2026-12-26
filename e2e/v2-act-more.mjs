@@ -179,7 +179,7 @@ await page.locator(`#tidings-list [data-tidings-row="${idOf(4)}"] .T-KT`).click(
 check('a star that is to come off is off at once', (await star(4))[0], NONE);
 await starred(4, false);
 await calm();
-check("it came off by Gmail's own key, which the engine pressed: all of a key and nothing else, and no row is left ticked", [await star(4), await heard(), await ticks()], [[NONE, false], ['s'], [[], []]]);
+check("it came off by Gmail's own key, which the engine pressed once for each kind: all of a key and nothing else, and no row is left ticked", [await star(4), await heard(), await ticks()], [[NONE, false], ['s', 's', 's'], [[], []]]);
 
 // On the email being read, and on to the next one at once.
 for (const keys of [true, false]) {

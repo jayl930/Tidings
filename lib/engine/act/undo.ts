@@ -17,16 +17,19 @@ export interface Undo {
   type: 'undo';
   cmd: number;
   of: number;
+  /** The user has asked for an email: Gmail's notice is waited for no longer than this. */
+  due?: number;
 }
 
 /** The request is taken one step further, as things stand at this look. */
 export function undoing(job: Undo, w: Where, { loop, inbox, ticks, answers }: Tools): void {
+  if (w.at === 'behind') return loop.over(refused(job));
   const o = answers.offered();
   if (!o || o.cmd !== job.of) {
     // Gmail's notice for that change may still be on its way, and its Undo with it (z is often pressed before
     // the notice is up): it is waited for. Once the time for it is up the change is no longer among those
     // told, and that is looked at here again. Where the user takes Gmail meanwhile is told as ever.
-    if (answers.expects(job.of)) return loop.track(w);
+    if (answers.expects(job.of) && !(job.due !== undefined && loop.env.now() >= job.due)) return loop.track(w);
     return loop.over(refused(job));
   }
   tap(o.link);

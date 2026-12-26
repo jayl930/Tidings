@@ -124,8 +124,9 @@ export interface Port {
   /**
    * The user waits for something else: a read that is with Gmail ends as
    * soon as it can, with what it has, and is answered as ever (`complete`
-   * false). So does a change by way of a search that Gmail was not told of
-   * yet ('refused', `held`). Nothing happens when neither is with Gmail.
+   * false). So does a change that Gmail was not told of yet, where telling it
+   * takes more than a moment ('refused', `held`). Of a change to several some
+   * may be made by then: 'told' says which (`ids`).
    */
   hurry(): void;
   /**
@@ -150,8 +151,14 @@ export type PortEvent =
    * `held`: nothing was tried. The email that is up could not be left for
    * it, as what the user writes there is not saved. Or it was hurried.
    * `among`: only the way by the search came to nothing. The others are left.
+   * `rests`: Gmail does not do it at this moment, and does in a while. It is
+   * asked for again when 'rested' says so, and nothing else waits for it.
+   * `stuck`: the email it is about cannot be left, as what the user writes
+   * there is not saved. (No other opens either.)
    */
-  | { type: 'refused'; cmd: number; row?: true; held?: true; among?: true }
+  | { type: 'refused'; cmd: number; row?: true; held?: true; among?: true; rests?: true; stuck?: true }
+  /** The change that was refused with `rests` can be asked for again. */
+  | { type: 'rested'; cmd: number }
   /** `undo`: Gmail's notice for it is up and carries Gmail's own Undo. (Said for whoever follows what Gmail does: the core does not go by it.) */
   | { type: 'acked'; cmd: number; undo: boolean }
   | { type: 'silent'; cmd: number }

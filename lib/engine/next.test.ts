@@ -328,7 +328,8 @@ describe('another email is asked for while Gmail has one up behind our list', ()
       s.hears('answer opened 7');
       s.sched.advance(5000);
       expect([s.engine.showing(), s.gmail.address, s.seen()], `seed ${seed}`).toEqual([t(7), inInbox(7), ['our list', '7']]);
-      expect(s.been().slice(0, 3), `seed ${seed}`).toEqual(['inbox', outOf(2), 'inbox']);
+      // (Past its list, which is not waited for: its address is the inbox's for a moment, or not even that.)
+      expect(s.been().filter((a) => a !== 'inbox'), `seed ${seed}`).toEqual([outOf(2), inInbox(7)]);
       s.end();
       for (const next of [2, 7]) {
         const b = scene(seed);
@@ -338,7 +339,7 @@ describe('another email is asked for while Gmail has one up behind our list', ()
         b.open(next);
         b.hears(`answer opened ${next}`);
         b.sched.advance(5000);
-        expect([b.been(), b.seen()], `${next}, seed ${seed}`).toEqual([['inbox', outOf(2), 'inbox', next === 7 ? inInbox(7) : outOf(2)], ['our list', String(next)]]);
+        expect([[...new Set(b.been())], b.seen()], `${next}, seed ${seed}`).toEqual([['inbox', outOf(2), ...(next === 7 ? [inInbox(7)] : [])], ['our list', String(next)]]);
         b.end();
       }
     }
