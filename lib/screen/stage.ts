@@ -127,6 +127,8 @@ export interface StageSource {
   readonly arriving: 'due' | 'now' | null;
   /** A still picture of an email stands over Gmail's reader, and stays until the next one is there. */
   readonly pictured: boolean;
+  /** That is the picture of the email being read, which was closed a moment ago and is opened again: it has its place beside our list at once (reopen.ts). */
+  readonly reopened: boolean;
   /** What is on show is to be worked out again: time has passed. */
   again(): void;
 }
@@ -310,7 +312,7 @@ export class Stage {
       return 'native';
     }
     if (!this.split) return reading ? 'read' : 'list';
-    if (reading) return 'read-split';
+    if (reading || (open !== null && g.reopened)) return 'read-split';
     // (Nor where the user is on the way to an email that is yet to be found: the pane is where it comes up.)
     this.between = (open !== null || this.core.goesOnward) && was;
     if (this.between && open !== null && g.pictured) return 'read-split';

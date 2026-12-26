@@ -134,8 +134,8 @@ export function lineUp(line: number, under: number, below: boolean): { drop: num
   return { drop: Math.max(0, Math.round(under - line)), push: below ? 0 : Math.max(0, line - under) };
 }
 
-/** What of Gmail's reader comes in when an email comes up beside our list (glide.ts): what scrolls the email, and the buttons over it. */
-export const emailParts = (doc: Document): HTMLElement[] => [SCROLLER, BAR].flatMap((part) => doc.querySelector<HTMLElement>(`${CARD} ${part}`) ?? []);
+/** What of Gmail's reader comes in when an email comes up beside our list (glide.ts): what scrolls the email, and the buttons over it. Those of its picture, where that is what is seen. */
+export const emailParts = (doc: Document): HTMLElement[] => [SCROLLER, BAR].flatMap((part) => (doc.getElementById(STILL_ID)?.querySelector<HTMLElement>(part) ?? doc.querySelector<HTMLElement>(`${CARD} ${part}`)) ?? []);
 
 /** What of it moves when one email takes the place of another (emailMotion.ts): what stands in the part that scrolls, and the buttons over it. */
 export const turningParts = (doc: Document): HTMLElement[] => {

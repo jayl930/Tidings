@@ -4,6 +4,8 @@
 // 60ms, as the real one has (live rounds 21 and 22):
 // - j, and k back at once: the text of the email stands in one place from when the picture has come to it, and where the
 //   wheel turned on the picture the email is as far down.
+// - Closed and opened again within two seconds: the email stands there from the next frame on, as a picture first
+//   (lib/screen/reopen.ts).
 // - A tab opened on an email that is scrolled before its label chips are there: they come once, and nothing goes on moving.
 // node e2e/v2-give-way.mjs <extension dir>
 import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
@@ -79,6 +81,24 @@ for (const wheel of [0, 240]) {
   check(`${what}: the text of the email stands where the picture has it, from its first frame on (1px)`, [Math.abs(first.top - last.top) <= 1, uniq(others.map((f) => f.top)).filter((top) => top !== first.top)], [true, []]);
   check(`${what}: as far down as the picture, and seen as well`, [first.down, first.seen > 0.95, last.seen > 0.95], [wheel, true, true]);
   console.log(`     ${what}: the picture for ${Math.round(first.t - pictures[0].t)} ms`);
+}
+
+// ---- closed, and opened again ----
+for (const gap of [200, 700]) {
+  await page.evaluate(() => (document.querySelector('div.Tm:has(h2.hP)').scrollTop = 0));
+  await rest(200);
+  await page.keyboard.press('Escape');
+  await stage('list');
+  await page.waitForTimeout(gap);
+  await page.keyboard.press('Enter');
+  await stage('read-split');
+  await watch();
+  const pictured = await page.evaluate(() => !!document.getElementById('tidings-email-still'));
+  await upNow(N);
+  const frames = await seen();
+  check(`Escape, ${gap} ms, Enter: the email is there before Gmail has it, as a picture, and gives way to it`, [pictured, uniq(frames.map((f) => f.still))], [true, [true, false]]);
+  check(`Escape, ${gap} ms, Enter: its text stands in one place`, uniq(frames.map((f) => f.top)).length, 1);
+  console.log(`     Escape, ${gap} ms, Enter: the email itself ${Math.round(frames.find((f) => !f.still).t - frames[0].t)} ms after its picture`);
 }
 
 // ---- scrolled before its chips are there ----

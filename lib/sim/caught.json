@@ -2178,6 +2178,12 @@
     "the email a tab was opened on goes down as its label chips come": "lib/engine/reader.test.ts 5 ill take before they are there: as much as the last ones had",
     "an email without chips has the room for the ones of the email before it": "lib/engine/reader.test.ts 5 ill take before they are there: as much as the last ones had",
     "the next tab does not know how much room chips take": "lib/app/firstEmail.test.ts 5 oted it, in the picture and in itself (lib/engine/reader.ts)",
-    "the email a tab was opened on is not known to be one whose chips come late": "lib/app/firstEmail.test.ts 5 oted it, in the picture and in itself (lib/engine/reader.ts)"
+    "the email a tab was opened on is not known to be one whose chips come late": "lib/app/firstEmail.test.ts 5 oted it, in the picture and in itself (lib/engine/reader.ts)",
+    "an email that is opened again right after it was closed is seen only once Gmail has it": "lib/screen/reopen.test.ts 5 is there at once, and stays until Gmail has it again",
+    "our list stays in front of the picture of the email that is opened again": "lib/screen/reopen.test.ts 5 is there at once, and stays until Gmail has it again",
+    "an email that was closed long ago comes up as it was then": "lib/screen/reopen.test.ts 5 not when it was closed longer ago, nor another email",
+    "an email that has changed since it was closed comes up as it was": "lib/screen/reopen.test.ts 5 not where anything about it has changed since",
+    "the picture of an email in which a reply was being written comes up with the old words": "lib/screen/reopen.test.ts 5 nor where a reply was being written in it",
+    "the picture of an email Gmail does not bring stands there for good": "lib/screen/reopen.test.ts 5 Gmail does not bring it: our list is back after a while"
   }
 }
