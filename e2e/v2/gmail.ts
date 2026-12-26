@@ -89,6 +89,7 @@ const tab: Tab = {
   mine: () => false,
   rewind: () => false,
   atop: () => false,
+  by: () => null,
   below: () => null,
   onMove: (fn) => window.addEventListener('hashchange', fn),
 };

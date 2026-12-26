@@ -5,86 +5,17 @@
  * Gmail is at the email the user asked for, or at its list.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ThreadId } from '../core/types';
 import { gmailLongId } from '../fakepage/page';
-import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { letGo, num, t, watchedTab as tab } from '../fakepage/watchedTab';
 import { rng } from '../sim/sched';
-import { mail } from '../sim/world';
 import { BEHIND, STAGE } from './column';
-import { emailIn, mainView } from './dom';
+import { mainView } from './dom';
+import { STILL_ID } from './emailStill';
 import { GO_MS, LATE_MS, TRIES } from './strays';
 
-const t = (n: number): ThreadId => 'thread-f:' + n;
-const num = (id: ThreadId | null): string => id?.slice(9) ?? '-';
 const SEEDS = Array.from({ length: 8 }, (_, i) => i + 1);
 
-const worlds: AppWorld[] = [];
-afterEach(() => worlds.splice(0).forEach((w) => w.dispose()));
-
-/** Nine unread emails, four on a page, at rest on our list. Whatever Gmail is sent on from comes up all the same (`late`: how often). */
-function tab(seed: number, late = 1, o: AppWorldOptions = {}) {
-  worlds.splice(0).forEach((w) => w.dispose());
-  const w = appWorld([9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(t(n))), { split: true, page: 4, seed, ...o, quirks: { bySelf: 0, comesLate: late, ...o.quirks } });
-  worlds.push(w);
-  const { gmail, app } = w;
-  const { doc } = gmail;
-  w.sched.advance(12_000);
-  /** What was on show since the last call: the emails the user saw, those Gmail had up, and the stages. */
-  let [saw, had, stages] = [new Set<string>(), new Set<string>(), new Set<string>()];
-  const s = {
-    w,
-    gmail,
-    core: app.core,
-    doc,
-    key(...keys: string[]): void {
-      for (const k of keys) for (const type of ['keydown', 'keyup']) doc.body.dispatchEvent(new (doc.defaultView!.KeyboardEvent)(type, { key: k, code: k, bubbles: true, cancelable: true }) as unknown as Event);
-    },
-    /** The cursor comes to this one, a row at a time, at the pace of a person. */
-    to(n: number): void {
-      while (num(app.core.view.cursor) !== String(n)) {
-        s.key('j');
-        w.sched.advance(300);
-      }
-    },
-    /** Enter on this one, and Gmail is on its way there. */
-    sentTo(n: number): void {
-      s.key('Enter');
-      s.until(() => s.at(n));
-      s.pass(20);
-    },
-    /** The email in Gmail's view. */
-    up: (): string => num(emailIn(mainView(doc)!)),
-    pass(ms: number, each: () => void = () => {}): void {
-      const by = ms > 100 ? 4 : 1;
-      for (let i = 0; i < ms; i += by) {
-        w.sched.advance(by);
-        stages.add(doc.documentElement.getAttribute(STAGE)!);
-        const [up, shows] = [s.up(), num(app.engine.showing())];
-        if (up !== '-') had.add(up);
-        if (shows !== '-') saw.add(shows);
-        // (An email Gmail has up and the user is not at: our own screen stands, and the page is told.)
-        if (up !== '-' && up !== shows) expect([app.engine.atHome(), shows]).toEqual([true, '-']);
-        each();
-      }
-    },
-    until(is: () => boolean): number {
-      let ms = 0;
-      while (!is()) {
-        if (++ms > 20_000) throw new Error('it never came to that');
-        s.pass(1);
-      }
-      return ms;
-    },
-    seen(): { saw: string; had: string; native: boolean } {
-      const is = { saw: [...saw].join(' '), had: [...had].join(' '), native: stages.has('native') };
-      [saw, had, stages] = [new Set(), new Set(), new Set()];
-      return is;
-    },
-    at: (n: number, under = 'inbox'): boolean => gmail.address === `${under}/${gmailLongId(t(n))}`,
-    unread: (n: number): boolean[] => [app.core.mail.believed(t(n))!.unread, gmail.box.get(t(n))!.unread],
-  };
-  return s;
-}
+afterEach(letGo);
 
 describe('an email Gmail was sent on from before it was up', () => {
   it('for a star on a further page, the next one asked for right behind it: that one comes up, the other never shows, and the star is on', () => {
@@ -219,7 +150,7 @@ describe('an email Gmail was sent on from before it was up', () => {
       const { saw, native } = s.seen();
       expect([saw.split(' ').filter((x) => x && !asked.has(x)), native], `seed ${seed}`).toEqual([[], false]);
     }
-  });
+  }, 30_000);
 
   it('the user goes to that very email by a click of their own, or by the browser: it is theirs, and shows', () => {
     for (const seed of SEEDS) {

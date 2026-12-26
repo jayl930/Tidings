@@ -271,7 +271,8 @@ await switchTab(page, '1');
 b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 } }));
 await page.goto(GMAIL + '#inbox');
 await until(page, () => location.hash.startsWith('#search/'));
-await page.evaluate(() => void (location.hash = 'starred'));
+// (With the mouse going down on Gmail's page, as for any way of the user's there: by itself it would be nobody's.)
+await page.evaluate(() => window.gmail.visit('starred'));
 await until(page, () => document.documentElement.getAttribute('data-tidings-stage') === 'native');
 await page.waitForTimeout(500);
 await page.evaluate(() => history.back());

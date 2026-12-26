@@ -127,7 +127,9 @@ describe('the first search of a tab, which Gmail leaves by itself for the inbox 
       if (s.gmail.address.startsWith('search') && sent < times) {
         sent++;
         s.sched.advance(200);
-        s.gmail.tab.go(where, false, false);
+        // (To anything but its inbox it is the user who takes it.)
+        if (where === 'inbox') s.gmail.tab.go(where, false, false);
+        else s.gmail.visit(where);
       }
       return s.said.slice(had).some((ev) => ev.type === 'rows' && ev.asked);
     });

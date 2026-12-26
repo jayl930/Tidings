@@ -31,10 +31,40 @@
  *
  * The user can go to that very email by themselves a moment later, and then it
  * is theirs. Two things tell: a hand of theirs on something of Gmail's that
- * leads somewhere, just before its address changed (GO_MS), and the browser's
- * Back or Forward, which come to a step of the tab's history that is one of
- * ours, from one that is not. (Gmail writes over the step it is on, or adds
- * one, and neither makes it ours.)
+ * leads somewhere, just before its address changed (GO_MS), and the browser,
+ * which says itself what was done by its own means (Env.by).
+ *
+ * A LIST nobody asked for is the same thing. Told to change an email it has up
+ * under '#all/X', Gmail leaves that by itself for its list of all mail (away.ts
+ * says when: up to some 3s after the email came up), and it can do so when it
+ * is long back and has the user's email up beside our list. Taken for the
+ * user's own way there, the tab showed Gmail's list and stayed so, 150s and
+ * more, with changes that Gmail was still to be told of (live round 23, 1 of
+ * 9). So, where Gmail was at a place of ours (its inbox, or where the engine
+ * sent it last) and is at a list now:
+ * - It is the user's where they did it: with the browser (Back, Forward, an
+ *   address typed in, a link), which the browser itself says (Env.by); by a
+ *   door of ours that is not the engine's; or with a hand on Gmail's page
+ *   shortly before (`LIST_MS`: longer than for an email, for Gmail can take a
+ *   while to get there, as after "Send & archive"), or a key that Gmail got.
+ * - It is what Gmail was told where it is on its way out of an email we had it
+ *   change (`expects`), and is seen to by whoever told it.
+ * - Else it is nobody's, and Gmail is sent back in the same look to where it was
+ *   to be. Nothing is told, nothing is drawn: the email it has up is still up.
+ *   With an email on its way there it may be that Gmail does not know that one
+ *   (it goes to '#all' then), or that it left the one before: it is asked for
+ *   once more, and the second time that is the answer.
+ *
+ * An address typed in was thought to give no sign but that the page has not
+ * the focus. It has it again by then, and the browser says it better: tried in
+ * Chromium, 2026-12-26 (browser.ts).
+ *
+ * NEVER STUCK. Where Gmail insists on a list (TRIES), or has an email up as a
+ * view of its own that only the engine ever asked for, and that came up later
+ * than any is waited for, the user is somewhere they never went, and nothing
+ * they did can be told Gmail there. That is `unasked`: Escape leads to our list
+ * from it, and it is left by itself once the user has not touched Gmail's page
+ * for a few seconds (REST_MS).
  *
  * Should Gmail insist on such an email, it is let go there in the end (TRIES):
  * sent to and fro for ever, the tab would be of no use at all. It is an email
@@ -58,6 +88,12 @@ export const GO_MS = 1_000;
 /** So often Gmail is sent on from the same email, and so long after the time before it takes it for sure (away.ts, HOLD_MS). */
 export const TRIES = 4;
 export const APART_MS = 50;
+/** Sent back, and gone off again later than this, Gmail does not insist on a list: that is another time. */
+export const STOOD_MS = 1_000;
+/** So long after the user's hand on Gmail's page a list it goes to is taken to be theirs. */
+export const LIST_MS = 5_000;
+/** After so long without a hand of the user's on it Gmail leaves what nobody asked for by itself. */
+export const REST_MS = 4_000;
 
 /** What of Gmail's leads to an email, or on from one, as it is clicked. */
 const LEADS = 'a, button, tr.zA, [role="button"], [role="link"], [role="menuitem"]';
@@ -67,6 +103,10 @@ const OURS = '[id^="tidings-"]';
 const KEYS = /^(Enter|o|j|k|n|p|\[|\]|\{|\})$/;
 const BROWSERS = /^(ArrowLeft|ArrowRight|\[|\])$/;
 const FIELD = 'input, textarea, [contenteditable="true"]';
+/** The addresses of Gmail's lists. (Not its settings, nor its other apps: it goes there for the user alone.) */
+const LISTS = /^(inbox(\/p\d+)?|all|starred|snoozed|sent|drafts|imp|scheduled|chats|spam|trash|(all|sent|trash|spam|starred)\/p\d+|(category|label|search|section_query|advanced-search)\/.*)$/;
+/** The text of an email: a press there leads nowhere, but on a link in it. */
+const TEXT = '.a3s';
 
 /** The name of an email in an address of ours. Null: that is no email's. */
 const emailAt = (hash: string): string | null => (pageOf(hash) === null && /^(?:inbox|all)\/(.+)$/.exec(hash)?.[1]) || null;
@@ -88,29 +128,43 @@ export class Strays {
   private gone = new Map<string, Gone>();
   /** Where Gmail is to be: where we sent it last, or the user took it. */
   private meant: string;
-  /** Its address as it was last seen, or written, and whether that step of the tab's history is one of ours. */
+  /** Its address as it was last seen, or written. */
   private was: string;
-  private mine: boolean;
   /** The view such an email is up in. */
   private on: { view: HTMLElement; name: string } | null = null;
   /** The one Gmail was sent on to once more. */
   private twice: string | null = null;
   /** The one Gmail had its way with. */
   private let: string | null = null;
+  /** The user's last hand on something of Gmail's that leads to an email, on anything that can lead to a list, and on Gmail's page at all. */
   private handAt = -Infinity;
+  private listAt = -Infinity;
+  private touchedAt = -Infinity;
+  /** When they last pressed g. */
+  private gAt = -Infinity;
+  /** Where Gmail is to be is where the engine sent it. */
+  private ours = false;
+  /** The list Gmail is at that nobody asked for, until it is sent back: how often it was, one time right after the other, and when it can be again. */
+  private list: { at: string; tries: number; next: number } | null = null;
+  /** The email that was asked for once more, for Gmail went to its list instead. */
+  private once: string | null = null;
+  /** The emails the engine ever asked for. */
+  private asked = new Set<string>();
+  /** Gmail is at this address, and nobody asked for that: since when. */
+  private idle: { at: string; since: number; stop(): void } | null = null;
   private stops: (() => void)[] = [];
   /** What the engine sends Gmail anywhere by. */
   readonly guard: Env;
 
-  /** `view`: what Gmail has on show. `came`: this email has come up like that. */
+  /** `view`: what Gmail has on show. `came`: this email has come up like that. `expects`: Gmail is about to go to this list for what it was told. */
   constructor(
     private env: Env,
     private view: () => HTMLElement | null,
     private came: (id: ThreadId) => void,
     private settle: () => void,
+    private expects: (list: string) => boolean = () => false,
   ) {
     this.meant = this.was = this.at;
-    this.mine = env.mine();
     this.guard = Object.assign(Object.create(env) as Env, {
       go: (hash: string, push?: boolean, theirs?: boolean) => {
         this.sends(cleanHash(hash));
@@ -131,7 +185,7 @@ export class Strays {
     this.note();
     const win = this.env.doc.defaultView;
     if (!win) return;
-    const heard: Record<string, (e: Event) => void> = { mousedown: this.hand, mouseup: this.hand, click: this.hand };
+    const heard: Record<string, (e: Event) => void> = { mousedown: this.hand, mouseup: this.hand, click: this.hand, wheel: this.touch, keydown: this.touch };
     for (const [type, fn] of Object.entries(heard)) win.addEventListener(type, fn, true);
     // (The keys of ours never come this far.)
     win.addEventListener('keydown', this.key);
@@ -144,7 +198,23 @@ export class Strays {
   stop(): void {
     for (const s of this.stops.splice(0)) s();
     this.gone.clear();
-    this.due = this.on = this.let = this.twice = null;
+    this.due = this.on = this.let = this.twice = this.list = null;
+    this.asks(null);
+  }
+
+  /** The user has just told Gmail to go somewhere, by a key or a button that is not heard here (or not heard as theirs). */
+  led(): void {
+    this.handAt = this.listAt = this.touchedAt = this.env.now();
+  }
+
+  /** What Gmail is at is nobody's doing, and it was not sent back from it. */
+  get unasked(): boolean {
+    return this.idle !== null && this.idle.at === this.at;
+  }
+
+  /** It has been so for long enough with no hand of the user's on Gmail's page. */
+  get idles(): boolean {
+    return this.unasked && this.env.now() - Math.max(this.idle!.since, this.touchedAt) >= REST_MS;
   }
 
   /** What this view shows is such an email. */
@@ -181,6 +251,7 @@ export class Strays {
       this.came(emailIn(view)!);
     }
     if (at !== this.meant && this.named) this.sendOn(emailAt(at)!);
+    else if (this.list?.at === at) this.sendBack(this.list);
     this.note();
   }
 
@@ -192,7 +263,6 @@ export class Strays {
 
   private note(): void {
     this.was = this.at;
-    this.mine = this.env.mine();
   }
 
   /** We send Gmail there. */
@@ -203,6 +273,10 @@ export class Strays {
     if (name !== null) this.gone.delete(name);
     this.let = null;
     this.meant = to;
+    this.ours = true;
+    this.once = null;
+    this.asks(null);
+    if (name !== null) this.asked.add(name);
     this.awaits(name);
   }
 
@@ -225,17 +299,78 @@ export class Strays {
     if (twice !== to) this.twice = null;
   }
 
-  /** Gmail's address is another one, and not by us. */
+  /** Gmail's address is another one, and not by the engine. */
   private moved(at: string): void {
     const name = emailAt(at);
+    const theirs = this.isTheirs(name);
     if (name !== null && this.isGone(name)) {
-      const hand = this.env.now() - this.handAt <= GO_MS && this.handAt >= this.gone.get(name)!.since;
-      if (!hand && !(this.env.mine() && !this.mine)) return;
+      if (!theirs) return;
       this.gone.delete(name);
     }
+    if (name === null && !theirs && this.isNobodys(at)) return;
     this.leaves(name);
     if (name !== this.let) this.let = null;
+    const was = emailAt(this.meant);
+    this.list = null;
     this.meant = at;
+    this.ours = false;
+    this.asks(name !== null && !theirs && name !== was && this.asked.has(name) ? at : null);
+  }
+
+  /** It was the user: by the browser's own means, by a door of ours that is not the engine's, or with a hand of theirs on Gmail's page just before. */
+  private isTheirs(name: string | null): boolean {
+    if (this.env.by() !== 'page') return true;
+    const now = this.env.now();
+    if (name === null) return now - this.listAt <= LIST_MS;
+    return now - this.handAt <= GO_MS && this.handAt > (this.gone.get(name)?.since ?? -Infinity);
+  }
+
+  /** Gmail went to this list by itself, from where it was to be for us. */
+  private isNobodys(at: string): boolean {
+    const { due, meant } = this;
+    // (Its inbox by another name: a tab that is starting has none at first.)
+    if (!LISTS.test(at) || (!this.ours && pageOf(meant) === null) || at === meant || (pageOf(at) === 1 && pageOf(meant) === 1)) return false;
+    // With an email on its way under '#all' it may be one Gmail does not know.
+    const unknown = at === 'all' && due !== null && meant === 'all/' + due;
+    if (unknown ? this.once === due : this.expects(at)) return false;
+    if (unknown) this.once = due;
+    const now = this.env.now();
+    this.list = { ...(this.list && now - this.list.next <= STOOD_MS ? this.list : { tries: 0, next: 0 }), at };
+    return true;
+  }
+
+  /** Gmail is sent back from there. It insists: it stays where it is for now, and that is nobody's doing. */
+  private sendBack(list: NonNullable<Strays['list']>): void {
+    const { env } = this;
+    const now = env.now();
+    if (now < list.next || this.unasked) return;
+    if (++list.tries > TRIES) {
+      this.leaves(null);
+      this.meant = list.at;
+      this.ours = false;
+      this.list = null;
+      return this.asks(list.at);
+    }
+    list.next = now + APART_MS;
+    if (list.tries > 1) env.after(APART_MS, this.settle);
+    this.env.go(this.meant);
+  }
+
+  /** Gmail is at this address, and nobody asked for it. Null: it is where someone wants it. */
+  private asks(at: string | null): void {
+    if (this.idle?.at === at) return;
+    this.idle?.stop();
+    this.idle = at === null ? null : { at, since: this.env.now(), stop: () => {} };
+    if (this.idle) this.rests(this.idle);
+  }
+
+  /** It is looked at again once it can have been long enough. */
+  private rests(idle: NonNullable<Strays['idle']>): void {
+    const due = Math.max(idle.since, this.touchedAt) + REST_MS - this.env.now();
+    idle.stop = this.env.after(Math.max(due, APART_MS), () => {
+      this.settle();
+      if (this.idle === idle) this.rests(idle);
+    });
   }
 
   private sendOn(name: string): void {
@@ -247,7 +382,7 @@ export class Strays {
       this.gone.delete(name);
       this.let = name;
       this.meant = this.at;
-      return;
+      return this.asks(this.at);
     }
     gone.next = now + APART_MS;
     if (gone.tries > 1) env.after(APART_MS, this.settle);
@@ -269,16 +404,35 @@ export class Strays {
 
   private hand = (e: Event): void => {
     const on = e.target as Element | null;
+    if (isOurs(e)) return;
+    this.touch(e);
     // (The mouse has buttons for the browser's Back and Forward.)
-    if (isOurs(e) || ((e as MouseEvent).button < 3 && (!on?.closest?.(LEADS) || on.closest(OURS)))) return;
-    this.handAt = this.env.now();
+    const browsers = (e as MouseEvent).button >= 3;
+    if (!browsers && on?.closest?.(OURS)) return;
+    const leads = browsers || !!on?.closest?.(LEADS);
+    if (leads) this.handAt = this.env.now();
+    if (leads || !on?.closest?.(TEXT)) this.listAt = this.env.now();
+  };
+
+  /** Anything the user does on Gmail's part of the page. (A key typed into a box of Gmail's can lead to a list: a search. Whether Gmail lets go of it is not known, so it is heard before Gmail is.) */
+  private touch = (e: Event): void => {
+    const on = e.target as Element | null;
+    if (isOurs(e) || on?.closest?.(OURS)) return;
+    const now = (this.touchedAt = this.env.now());
+    if (e.type !== 'keydown') return;
+    // (Gmail's keys for a place, g and a letter, are its own wherever the keys are: goTo.ts.)
+    const { key } = e as KeyboardEvent;
+    if (on?.closest?.(FIELD) || now - this.gAt <= GO_MS) this.listAt = now;
+    if (key.length === 1) this.gAt = key === 'g' ? now : -Infinity;
   };
 
   private key = (e: Event): void => {
     const { key, altKey, ctrlKey, metaKey } = e as KeyboardEvent;
     const browsers = altKey || ctrlKey || metaKey;
     const typed = !browsers && key !== 'Enter' && (e.target as Element | null)?.closest?.(FIELD);
-    if (!isOurs(e) && !typed && (browsers ? BROWSERS : KEYS).test(key)) this.handAt = this.env.now();
+    if (isOurs(e)) return;
+    if (browsers ? BROWSERS.test(key) : key === 'Enter' || /^\S$/.test(key)) this.listAt = this.env.now();
+    if (!typed && (browsers ? BROWSERS : KEYS).test(key)) this.handAt = this.env.now();
   };
 }
 

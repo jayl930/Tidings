@@ -73,7 +73,7 @@ import { refused, type Act, type Tools } from './act/way';
 import { Answers } from './answers';
 import { Arrival } from './arrival';
 import { Away } from './away';
-import { setBehind } from './column';
+import { setBehind, stageOf } from './column';
 import { cleanHash, emailIn, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
 import { Draft } from './draft';
 import { DraftCaret } from './draftCaret';
@@ -273,7 +273,9 @@ export class GmailPort implements Port {
     private emit: (ev: PortEvent) => void,
     private tick: () => number,
   ) {
-    this.strays = new Strays(env, () => this.view(), (id) => this.say({ type: 'peeked', id }), () => this.settle());
+    // (Out of the email it was to change; on a trip of ours, which sees to it; from the first search of a tab to the inbox it has just loaded: search.ts.)
+    const expects = (list: string): boolean => this.answers.isParting() || this.behind.errand === list || (this.job?.type === 'search' && pageOf(list) === 1);
+    this.strays = new Strays(env, () => this.view(), (id) => this.say({ type: 'peeked', id }), () => this.settle(), expects);
     this.env = env = this.strays.guard;
     // What the parts know of all this.
     const loop: Turn & Reader & Upkeep = {
@@ -542,6 +544,7 @@ export class GmailPort implements Port {
    * Gmail was told of behind our list.
    */
   allMail(): void {
+    this.strays.led();
     this.behind.allMail();
   }
 
@@ -565,8 +568,23 @@ export class GmailPort implements Port {
     const may = going && ((view && emailIn(view)) === going.from ? this.draft.may(view) : 'no');
     if (!going || may === 'soon') return false;
     this.going = null;
-    if (may === 'yes') going.go();
-    return may === 'yes';
+    if (may !== 'yes') return false;
+    this.strays.led();
+    going.go();
+    return true;
+  }
+
+  /**
+   * Gmail is at something nobody asked for, and insists on it (strays.ts):
+   * it goes back to its inbox, and our list is there again. False, and
+   * nothing done: it is where someone wants it, or what it has up stands
+   * beside our list.
+   */
+  comeHome(): boolean {
+    const mode = stageOf(this.env.doc);
+    if (!this.on || !this.strays.unasked || (mode !== null && mode !== 'native')) return false;
+    this.leaveFor(() => this.env.go('inbox'));
+    return true;
   }
 
   /** The email the tab was opened on is still to come up in its place (arrival.ts). */
@@ -868,7 +886,10 @@ export class GmailPort implements Port {
     this.asleep = false;
     // (Behind our list nobody writes anything.)
     if (this.stays.tend(this.behind.on ? null : this.view())) return this.draft.tend(this.view());
+    // (What the user has Gmail do itself, by a key or a button of ours, may lead it somewhere as theirs would.)
+    if (this.gmails.busy) this.strays.led();
     this.strays.look(this.view());
+    if (this.strays.idles && !this.going) this.comeHome();
     this.homeward();
     const was = this.behind.on;
     let w = this.where();
@@ -943,7 +964,8 @@ export class GmailPort implements Port {
 
   /** The request in flight is over: this is its answer. */
   private over(ev: PortEvent): void {
-    if (ev.type === 'told' && this.job?.type === 'act' && this.job.op.type === 'star') this.inbox.starred(ev.ids ?? this.job.ids, this.job.op.on);
+    const { job } = this;
+    if (ev.type === 'told' && job?.type === 'act' && job.op.type === 'star') this.inbox.starred(ev.ids ?? job.ids, job.op.on);
     this.job = null;
     this.unlimit();
     this.say(ev);

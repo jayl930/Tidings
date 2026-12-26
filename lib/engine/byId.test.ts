@@ -217,7 +217,7 @@ describe('a look at one conversation by its id', () => {
 
   it('goes out from the first page only: from a further one Gmail is brought there first', () => {
     const s = scene({ page: 3 });
-    s.gmail.tab.go('inbox/p2', true, false);
+    s.gmail.visit('inbox/p2');
     s.sched.advance(3000);
     s.more();
     s.look(2);

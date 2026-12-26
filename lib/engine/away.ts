@@ -376,7 +376,8 @@ export class Away {
     if (at !== way.told) way.told = null;
     if (!way.over) {
       way.view = ours && view && view !== this.home() && (!isList(view) || isOurs(way, first) || way.past.has(first ?? '')) ? view : null;
-      way.left ||= ours && at !== way.to;
+      // (Not any more where it was sent there once more: strays.ts.)
+      if (ours) way.left = at !== way.to;
       if (ours) return true;
       if (pageOf(at) === 1 && this.loop.env.atop()) {
         way.over = true;

@@ -267,7 +267,18 @@ describe("the tab's history", () => {
     tab.go('all/x', true, true);
     expect(tab.rewind()).toBe(true);
     expect(at()).toEqual([0, 'inbox']);
-    // The step below is somewhere else, or ours is further down than that.
+    // (It was sent back over that one, and added another.)
+    tab.go('all/x', true, true);
+    tab.go('all', true, false);
+    tab.go('all/x', false, true);
+    tab.go('all', true, false);
+    expect(tab.rewind()).toBe(true);
+    expect(at()).toEqual([0, 'inbox']);
+    // Ours is further down than that, or the step below it is somewhere else.
+    tab.go('all/x', true, true);
+    for (let n = 0; n < 3; n++) tab.go('all', true, false);
+    expect(tab.rewind()).toBe(false);
+    for (let n = 0; n < 4; n++) tab.back();
     tab.go('sent', true, false);
     tab.go('all/x', true, true);
     expect(tab.rewind()).toBe(false);

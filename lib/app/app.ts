@@ -337,7 +337,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const workOf = ({ key, shift }: ShownKey) => entryOf(core.view.open !== null ? (stage.sideBySide ? 'coming' : 'changing') : core.view.guest !== null ? 'guest' : 'list', key, shift, setup.prefs().keysOff);
   const shown = new ShownKeys({ pictured: () => (stage.pictured ? engine.arrivesOn : null), up: () => core.view.open ?? core.view.guest, act: (k) => void workOf(k)?.does(hands, false) });
   /** An email is seen and not known yet: a key that is about one is kept for it, and what is pressed after that with it. */
-  const keep = (k: ShownKey): boolean => !!(entryOf('changing', k.key, k.shift, setup.prefs().keysOff) ?? (shown.some && entryOf('list', k.key, k.shift, setup.prefs().keysOff))) && shown.keep(k);
+  const keep = (k: ShownKey): boolean => (k.key === 'Escape' && engine.comeHome()) || !!(entryOf('changing', k.key, k.shift, setup.prefs().keysOff) ?? (shown.some && entryOf('list', k.key, k.shift, setup.prefs().keysOff))) && shown.keep(k);
   const update = (): void => {
     if (!on) return;
     if (held) {
