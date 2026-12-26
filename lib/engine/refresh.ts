@@ -19,6 +19,8 @@ export const REFRESH_MS = 6_000;
 
 /** A press of Gmail's Refresh on its way. */
 export interface Fresh {
+  /** When it was pressed: what Gmail was told after that these rows do not show. */
+  at: number;
   done: boolean;
   /** Gmail did not come back in time: the rows are as they were. */
   late: boolean;
@@ -37,6 +39,7 @@ export function refresh(env: Env, view: HTMLElement, over: () => void): Fresh | 
   if (!button || !notice) return null;
   const stops: (() => void)[] = [];
   const fresh: Fresh = {
+    at: env.now(),
     done: false,
     late: false,
     stop: () => {
@@ -58,6 +61,7 @@ export function refresh(env: Env, view: HTMLElement, over: () => void): Fresh | 
       if (!showsLoading(was)) return;
       if (pressed) return end(false);
       pressed = true;
+      fresh.at = env.now();
       press(button);
     }),
     env.after(REFRESH_MS, () => end(true)),

@@ -175,6 +175,12 @@ export interface Command {
   only?: true;
   /** And that is not on offer any more. */
   lapsed?: true;
+  /**
+   * Those of its mail that Gmail had out of the inbox already as the user
+   * did it (a change of ours that is to bring it back still waits): only on
+   * our screen it took them out, and what takes it back leaves them there.
+   */
+  out?: ThreadId[];
 }
 
 /** What a read of Gmail says about a command: this conversation is as the command left it, or not. */

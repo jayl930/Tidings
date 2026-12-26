@@ -80,8 +80,8 @@ export interface Pages {
   readonly homeAt: number;
   /** The further page that was read last. */
   readonly aside: Readonly<Page> | null;
-  /** The first page has just been loaded afresh: every row of it is as Gmail has it, as of `stamp`. */
-  loaded(stamp: number): void;
+  /** The first page has just been loaded afresh: every row of it is as Gmail has it, as of `stamp`. `since`: when Gmail was asked for that. */
+  loaded(stamp: number, since: number): void;
   /**
    * The inbox was read through: these are its conversations, or (null) the
    * read could not tell them all. `reading`: the email that is being read.
@@ -267,9 +267,11 @@ export class Inbox implements Pages, Parts, Found, Asked {
    * before their rows left it (Gmail's reader came up at that moment), so
    * that they are first missed long after the Undo: that is the change that
    * was taken back, not the conversation leaving. That such a row is missing
-   * tells nothing until Gmail has drawn it anew or loaded the list afresh.
+   * tells nothing until Gmail has drawn it anew or loaded the list afresh:
+   * asked to do that after it was told, which each stands here with the time
+   * of. A Refresh from before that comes back without them.
    */
-  private returning = new Set<ThreadId>();
+  private returning = new Map<ThreadId, number>();
   /**
    * Rows of conversations that got a star, or lost it, in Gmail's reader,
    * until they say so. Such a row changes 0.18s later, also out of sight,
@@ -647,12 +649,12 @@ export class Inbox implements Pages, Parts, Found, Asked {
     return [...(this.all ?? ids(this.home?.rows ?? []))].some((id) => !found.has(id));
   }
 
-  loaded(stamp: number): void {
+  loaded(stamp: number, since: number): void {
     if (this.home) this.home.stamp = stamp;
     if (this.home && this.emptied) this.home.whole = this.whole(this.home.view, this.home.rows);
     this.emptied = false;
     this.behind.clear();
-    this.returning.clear();
+    for (const [id, at] of this.returning) if (at < since) this.returning.delete(id);
     this.starring.clear();
   }
 
@@ -711,7 +713,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
   comingBack(list: readonly ThreadId[]): void {
     for (const id of list) {
       this.unsure.delete(id);
-      this.returning.add(id);
+      this.returning.set(id, this.loop.env.now());
       if (this.parted) this.all?.add(id);
     }
   }
