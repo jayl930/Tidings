@@ -867,6 +867,34 @@ describe('what is on show', () => {
     w.dispose();
   });
 
+  it('has nothing laid out to say what stands in sight where no row changes its place, and says it of a row Gmail drew anew', () => {
+    const w = up(box(40));
+    layout(w);
+    key(w, 'j');
+    w.sched.advance(2000);
+    const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    const read = proto.getBoundingClientRect;
+    /** How often a row is asked where it stands. */
+    let asked = 0;
+    proto.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.hasAttribute(ROW)) asked++;
+      return read.call(this);
+    };
+    const row = (): HTMLElement => ours(w).find((r) => r.getAttribute(ROW) === t(39))!;
+    const was = row();
+    key(w, 's');
+    expect([row() === was, asked]).toEqual([true, 0]);
+    // Gmail's own row has the star now, and ours is another copy of it.
+    w.sched.advance(2000);
+    expect([row() === was, near(w)]).toEqual([false, '40 to 28']);
+    // From then on it is as before.
+    asked = 0;
+    key(w, 'x');
+    expect(asked).toBe(0);
+    proto.getBoundingClientRect = read;
+    w.dispose();
+  });
+
   it('rows that leave above what is in sight, or come in there, move nothing in sight', () => {
     const w = up(box(40));
     const g = layout(w);
