@@ -13,6 +13,8 @@
  * - The email is as far down as the picture. The picture scrolls as an email
  *   does, and where the user scrolled it is where they are reading. While it
  *   is still scrolling it stays.
+ *   After that the place is kept by emailPlace.ts: Gmail builds the email anew
+ *   once more 50 to 75ms after it came up.
  * - Not for long: a text that comes to another place (a picture in the mail
  *   that is not loaded any more) is no reason to keep the user from the email.
  */

@@ -958,7 +958,28 @@
     "on a further page, where no notice comes, it is not seen that Gmail did it": "lib/engine/act/far.test.ts 186 s what is picked by that, and our list shows it all the same",
     "an inbox that Gmail splits is gone through by the pages of its first tab": "lib/engine/act/far.test.ts 234 not the one it was thought to be > the page after it has it",
     "a folder picked in Move to by its name and Enter, for mail on a further page, leaves that mail in our list": "lib/engine/act/far.test.ts 217 s what is picked by that, and our list shows it all the same",
-    "a page that does not come is waited for without end": "lib/engine/act/far.test.ts 244 one it was thought to be > the page does not come: the same"
+    "a page that does not come is waited for without end": "lib/engine/act/far.test.ts 244 one it was thought to be > the page does not come: the same",
+    "an email that Gmail builds anew under the eyes of the user is at its top": "lib/engine/emailPlace.test.ts 4",
+    "the text the user reads goes down by what stands above it and is not there yet": "lib/engine/emailPlace.test.ts 4",
+    "an email whose text comes a moment later stays at its top": "lib/engine/emailPlace.test.ts 4",
+    "an email that was hidden for a moment, or was shorter, is at its top": "lib/engine/emailPlace.test.ts 4",
+    "what the user has folded comes back under their eyes: the email jumps": "lib/engine/emailPlace.test.ts 4",
+    "the wheel is worked against while Gmail builds the email": "lib/engine/emailPlace.test.ts 4",
+    "any key at all lets the place go": "lib/engine/emailPlace.test.ts 4",
+    "Gmail scrolls the email to its top behind having built it, and there it stays": "lib/engine/emailPlace.test.ts 4",
+    "an email that was hidden for a moment is at its top, where the browser tells of the scrolling first": "lib/engine/emailPlace.test.ts 4",
+    "the email goes back to where it was after a search in the page has moved it": "lib/engine/emailPlace.test.ts 4",
+    "Gmail scrolls the email to its top a moment before it builds it, and the place is lost": "lib/engine/emailPlace.test.ts 4",
+    "an email that is just coming up is pulled away from its first unread message": "lib/engine/emailPlace.test.ts 4",
+    "the place goes by the how manyth text it is, though a message above it was folded": "lib/engine/emailPlace.test.ts 4",
+    "the email is not where the picture over it was scrolled to": "lib/engine/emailPlace.test.ts 4",
+    "an email the user has gone on from is scrolled": "lib/engine/emailPlace.test.ts 4",
+    "at its top the text of an email jumps up and down as Gmail builds it": "lib/engine/emailPlace.test.ts 4",
+    "the room above the text stays, though nothing comes there": "lib/engine/emailPlace.test.ts 4",
+    "the wheel over our own list lets the place in the email go": "lib/engine/emailPlace.test.ts 4",
+    "the text that never comes is waited for as long as anything changes on the page": "lib/engine/emailPlace.test.ts 4",
+    "Gmail scrolls an email whose text came late to its top right after it": "lib/engine/emailPlace.test.ts 4",
+    "the page is measured at each change to it": "lib/engine/emailPlace.test.ts 4"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 12 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2184,6 +2205,9 @@
     "an email that was closed long ago comes up as it was then": "lib/screen/reopen.test.ts 5 not when it was closed longer ago, nor another email",
     "an email that has changed since it was closed comes up as it was": "lib/screen/reopen.test.ts 5 not where anything about it has changed since",
     "the picture of an email in which a reply was being written comes up with the old words": "lib/screen/reopen.test.ts 5 nor where a reply was being written in it",
-    "the picture of an email Gmail does not bring stands there for good": "lib/screen/reopen.test.ts 5 Gmail does not bring it: our list is back after a while"
+    "the picture of an email Gmail does not bring stands there for good": "lib/screen/reopen.test.ts 5 Gmail does not bring it: our list is back after a while",
+    "Gmail shows no email for a moment, and the one the user reads is at its top after it": "lib/screen/reading.test.ts 12 the user reads on where they were",
+    "an email that is closed and opened again starts where it was left": "lib/screen/reading.test.ts 12 the user reads on where they were",
+    "the email the user reads is at its top after Gmail's own Undo, and after a trip": "lib/app/trip.test.ts 12 after the trip for the second"
   }
 }
