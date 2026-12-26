@@ -178,7 +178,9 @@ describe('what Gmail was not told of when the tab went', () => {
 
   it('a label and a star taken off, on mail that is out of the inbox: the star comes off as well, though the note about the label says first how it is', () => {
     // (Random use, 917: the star was taken for off already, and forgotten with the note.)
-    const before = tab(MAILS.map((f) => (f.id === t(3) ? { ...f, starred: true } : f)));
+    // (With no search for Home: that finds the star, where it is there before the look at the mail.)
+    const home = { settings: { home: [{ id: 'important', name: 'Important', query: 'is:important in:inbox' }] } };
+    const before = tab(MAILS.map((f) => (f.id === t(3) ? { ...f, starred: true } : f)), home);
     before.sched.advance(10_000);
     before.app.core.actOn([t(3)], { type: 'archive' });
     before.sched.advance(6000);
@@ -189,7 +191,7 @@ describe('what Gmail was not told of when the tab went', () => {
     before.app.core.actOn([t(3)], { type: 'star', on: false });
     expect(noted(before)).toEqual(['label 3', 'star 3']);
     expect([box(before, 3).inbox, box(before, 3).starred]).toEqual([false, true]);
-    const w = next(before);
+    const w = next(before, undefined, home);
     w.sched.advance(40_000);
     expect([box(w, 3).labels, box(w, 3).starred, box(w, 3).inbox, noted(w)]).toEqual([[], false, false, []]);
   });
