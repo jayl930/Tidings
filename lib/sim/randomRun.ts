@@ -208,6 +208,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const timeline: Entry[] = [];
   /** The commands the user was told could not be done. */
   const noticed = new Set<number>();
+  /** What was in a bundle in Gmail as it was cleared, by the command: all of that goes, also what of it came to be known only later (lib/core/clearing.ts), and nothing else. */
+  const cleaned = new Map<number, Set<ThreadId>>();
   /** What the label picker was about, each time it was opened. */
   const pickers: ThreadId[][] = [];
   /** The conversations a label was picked for since time last began to pass, or that the user changed with Gmail itself, all that were ticked: that uses their ticks up, as every change does. */
@@ -242,6 +244,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const leftTo = new Map<number, Set<ThreadId>>();
   /** The user's last change of all, where they made it with Gmail itself: the next z is about that. */
   let newest: number | null = null;
+  /** When they pressed for it, on the core's counter: one of theirs that is told later can be from before it (a label off, and a star clicked right behind that). */
+  let newestAt = 0;
   /** A key of ours has changed mail since they last did something with Gmail itself. What that was is told later than it was done, where it is seen by its notice alone. */
   let since = false;
   /** What the user took back with Gmail's own Undo: the command, and the conversation. */
@@ -363,6 +367,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       timeline.push({ kind: 'cmd', cmd: c.id });
     }
     hearPicked();
+    for (const id of cleaned.keys()) hearRest(core.commands.get(id)!);
     for (const id of live) {
       const c = core.commands.get(id)!;
       if (c.state !== 'done' && c.state !== 'failed' && c.state !== 'cancelled') continue;
@@ -443,6 +448,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         if (core.view.open !== null) expect(gmail.near(call.ids) && reading, 'it never stands between a key and its email').toBe(true);
         return;
       }
+      if (c) hearRest(c);
       // Gmail can be told within the key press itself: then the command is the one that key is giving.
       const of = c?.undoes === undefined ? undefined : (fixed.get(c.undoes) ?? byHand(c.undoes));
       const was = fixed.get(call.cmd) ?? pressed ?? (of && { op: inverse(of.op), ids: of.ids }) ?? (c && picked(c));
@@ -512,8 +518,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     for (const id of c.ids) waited.set(`${c.id} ${id}`, core.commands.open().filter((x) => x !== c && x.ids.includes(id) && aspect(x.op) === aspect(c.op) && !didTo(x.id, id)).map((x) => x.id));
     if (restores(c)) moot.add(c.id);
     // (Told only now, it is as old as their press: a key pressed after that is the newer change.)
-    if (ev.takes === undefined) newest = ev.stamp !== undefined && since ? null : c.id;
-    else if (newest !== null && newest === core.commands.get(ev.takes)?.id) newest = null;
+    if (ev.takes !== undefined) {
+      if (newest !== null && newest === core.commands.get(ev.takes)?.id) newest = null;
+      return;
+    }
+    const at = ev.stamp ?? core.mail.now();
+    if (ev.stamp !== undefined && since) newest = null;
+    else if (newest === null || at >= newestAt) [newest, newestAt] = [c.id, at];
   }
 
   function given(c: Command): void {
@@ -523,6 +534,22 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     live.add(c.id);
     timeline.push({ kind: 'cmd', cmd: c.id });
     for (const id of c.ids) {
+      if (!held.has(id)) held.set(id, new Map());
+      held.get(id)!.set(aspect(c.op), { op: c.op, cmd: c.id });
+    }
+  }
+
+  /**
+   * A bundle was cleared before all of the inbox was known: what the reading brings of it goes with the same change.
+   * It was in the bundle in Gmail at the key then, and no message has come to it since.
+   */
+  function hearRest(c: Command): void {
+    const was = fixed.get(c.id);
+    const had = cleaned.get(c.id);
+    for (const id of (had && c.ids.filter((x) => !was!.ids.includes(x))) ?? []) {
+      expect(had!.has(id), `${id} goes with a bundle that was cleared, and was in it at the key`).toBe(true);
+      was!.ids.push(id);
+      live.add(c.id);
       if (!held.has(id)) held.set(id, new Map());
       held.get(id)!.set(aspect(c.op), { op: c.op, cmd: c.id });
     }
@@ -609,6 +636,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const expected = key === INBOX || key === HOME ? [] : rows;
     const order = core.bundles().map((b) => b.key);
     const at = order.indexOf(key);
+    const had = new Set(gmail.query(key).map((f) => f.id));
     pressed = { op: { type: how }, ids: expected };
     if (profile.clear) profile.clear(w, how, dice);
     else core.clear({ type: how });
@@ -621,6 +649,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     expect(core.view.key, 'the screen is on the next bundle with something in it, below or else above').toBe(!c ? up : !goesOn ? key : (next ?? INBOX));
     if (!c) return;
     given(c);
+    cleaned.set(c.id, had);
     cleared.bundles++;
     const then = dice();
     if (then < 0.3) return clear();
@@ -657,6 +686,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const id = one(free);
     if (kind < 5) {
       gmail.bump(id);
+      for (const had of cleaned.values()) had.delete(id);
       timeline.push({ kind: 'bump', id });
       trace.push(`${sched.now} outside: new reply in ${id}`);
     } else if (kind === 9 && dice() < 0.3) {

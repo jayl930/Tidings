@@ -57,6 +57,18 @@ describe('a bundle that is cleared before the inbox was read', () => {
     expect(c.undo()).toBeNull();
   });
 
+  it('goes as a whole also where nothing was noted the last time and the panel counts what is known so far', () => {
+    const { c, reads, panel } = start();
+    reads(FIRST);
+    expect(panel()).toBe('A2 B1');
+    c.show(A);
+    const cmd = c.clear(ARCHIVE)!;
+    reads(ALL, true);
+    expect([cmd.ids, panel()]).toEqual([['m30', 'm28', 'm27', 'm25', 'm22'], 'B2 C2']);
+    c.undo();
+    expect(panel()).toBe('A5 B3 C2');
+  });
+
   it('leaves alone what came in since: new mail, a new reply, mail that is back on top with the number it had, and a row that says no number', () => {
     const { c, reads, later, gone } = begun();
     c.show(A);
