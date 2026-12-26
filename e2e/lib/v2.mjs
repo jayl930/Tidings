@@ -186,7 +186,7 @@ export async function launch(ext) {
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, GREY],
     viewport: { width: 1280, height: 800 },
   });
-  closeWelcome(ctx);
+  closeWelcome(ctx, { runs: null });
   let body = '<!doctype html><title>Gmail</title>';
   await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body }));
   // What the stage was at, each time it came to be something else by the time anyone could have looked, and
@@ -228,8 +228,11 @@ export async function launch(ext) {
   };
 }
 
-/** The tab is switched to the new structure ('1'), away from it ('0'), or left to what the browser says (null). */
-export const switchTab = (page, to) => page.evaluate(([key, v]) => (v === null ? sessionStorage.removeItem(key) : sessionStorage.setItem(key, v)), [V2_KEY, to]);
+/**
+ * The tab is switched to the new structure ('1'), away from it ('0'), or left to what the browser says (null).
+ * (E2E_ASK=nothing: nobody asks for the new structure by name. For an extension in which everybody gets it: e2e/lib/day.mjs.)
+ */
+export const switchTab = (page, to) => to === '1' && process.env.E2E_ASK === 'nothing' ? switchTab(page, null) : page.evaluate(([key, v]) => (v === null ? sessionStorage.removeItem(key) : sessionStorage.setItem(key, v)), [V2_KEY, to]);
 
 /** Every word the stage was at since the tab's page began, in order. */
 export const stages = (page) => page.evaluate(() => window.__stages.map(([s]) => s));

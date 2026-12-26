@@ -285,6 +285,7 @@
   "v2-chips": 38,
   "v2-clear": 63,
   "v2-clear-ends": 46,
+  "v2-day": 20,
   "v2-first-email": 50,
   "v2-first-frame": 61,
   "v2-first-slow": 72,
@@ -333,5 +334,6 @@
   "view-all-snap": 16,
   "viewer-keys": 14,
   "welcome": 1,
-  "v2-tabs": 28
+  "v2-tabs": 28,
+  "v2-update": 25
 }

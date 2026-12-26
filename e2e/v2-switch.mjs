@@ -1,6 +1,6 @@
 // The switch between the structure in use and the new one (lib/app/flag.ts), in a real browser with the
 // extension loaded:
-// - with nothing switched, a tab runs the structure in use and nothing of the new one;
+// - with nothing switched, a tab runs the one that everybody gets (the word in lib/app/flag.ts) and nothing of the other;
 // - switched on for one tab (its own storage, as a live check does it), that tab runs the new structure alone:
 //   Gmail's column is out of sight before Gmail has built anything, our own list is the first list to show,
 //   and nothing of the structure in use is on the page; the tab stays switched through a reload;
@@ -32,11 +32,18 @@ const anew = async (p) => {
   await p.goto(GMAIL + '#inbox');
 };
 
+const NEW = { panel: false, firstLoad: false, stage: 'list', list: true };
+const everybody = /const EVERYBODY: 'old' \| 'new' = '(old|new)';/.exec(fs.readFileSync(new URL('../lib/app/flag.ts', import.meta.url), 'utf8'))[1];
+/** A tab that nobody switched is loaded. */
+const plain = async (p) => {
+  b.serve(everybody === 'new' ? fresh : inUse);
+  await p.goto(GMAIL + '#inbox');
+  await (everybody === 'new' ? stageIs(p, 'list') : panelUp(p));
+};
+
 // ---- nothing switched ----
-b.serve(inUse);
-await page.goto(GMAIL + '#inbox');
-await panelUp(page);
-check('with nothing switched the tab runs the structure in use', await marks(page), OLD);
+await plain(page);
+check('with nothing switched the tab runs what everybody gets', await marks(page), everybody === 'new' ? NEW : OLD);
 
 // ---- switched on for this tab ----
 await switchTab(page, '1');
@@ -50,7 +57,7 @@ const early = await until(page, () => document.documentElement.getAttribute('dat
 check("Gmail's column is kept out of sight before Gmail has built anything", early, true);
 await stageIs(page, 'list');
 check('the stage went from the first moment to our list, with nothing in between', (await stages(page)).filter((s) => s !== null), ['boot', 'list']);
-check('the tab runs the new structure alone', await marks(page), { panel: false, firstLoad: false, stage: 'list', list: true });
+check('the tab runs the new structure alone', await marks(page), NEW);
 check('nothing marks the page as the structure in use does', await page.evaluate(() => document.documentElement.hasAttribute('data-gb-ready')), false);
 check('it starts on Home', (await header(page)).name, 'Home');
 await toInbox(page);
@@ -71,18 +78,16 @@ check('loaded again while Gmail was at a search of ours, it begins on Home, not 
 await until(page, () => window.gmail.onShow === 'home' && location.hash === '#inbox');
 
 // ---- another tab ----
-b.serve(inUse);
 const other = await b.ctx.newPage();
-await other.goto(GMAIL + '#inbox');
-await panelUp(other);
-check('another tab is not switched by it', await marks(other), OLD);
+await plain(other);
+check('another tab is not switched by it', await marks(other), everybody === 'new' ? NEW : OLD);
 
 // ---- switched on for the browser ----
 await other.evaluate((key) => localStorage.setItem(key, '1'), V2_KEY);
 b.serve(fresh);
 await anew(other);
 await stageIs(other, 'list');
-check('switched on for the browser, a tab runs the new structure', await marks(other), { panel: false, firstLoad: false, stage: 'list', list: true });
+check('switched on for the browser, a tab runs the new structure', await marks(other), NEW);
 // A tab switched off stays with the structure in use.
 await switchTab(page, '0');
 b.serve(inUse);

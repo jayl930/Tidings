@@ -9,7 +9,11 @@
 // - In the end z until nothing is left: every conversation is as it was, but for what was read.
 // The same dice gives the same keys, but not the same moments: what a run shows depends on the machine too.
 // node e2e/v2-hammer.mjs <extension dir>, a short run of one seed. More of it:
-//   HAMMER="<seed>,<keys>[,split][,paged]" node e2e/v2-hammer.mjs ...   (one run by itself; several, with a space between)
+//   HAMMER="<seed>,<keys>[,split][,paged][,nomenus][,slow][,away][,widths][,resplit]" node e2e/v2-hammer.mjs ...
+//   (one run by itself; several, with a space between)
+//   nomenus: Gmail's own menus are left out, v and b. The other keys come as they do with them.
+//   slow: Gmail takes three times as long for everything. away: another tab is in front for a while, now and then.
+//   widths: the window is made narrower and wider. resplit: the split layout is turned on and off, as in Gmail's own menu.
 //   HAMMER_SAY=1 also says every step.
 import { barLook } from './lib/bar.mjs';
 import { eyes } from './lib/eyes.mjs';
@@ -17,7 +21,7 @@ import { check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, switchTab, to
 
 const RUNS = (process.env.HAMMER ?? '3,140,split,paged').split(' ').map((one) => {
   const [seed, keys, ...how] = one.split(',');
-  return { seed: Number(seed), keys: Number(keys), split: how.includes('split'), paged: how.includes('paged') };
+  return { seed: Number(seed), keys: Number(keys), split: how.includes('split'), paged: how.includes('paged'), menus: !how.includes('nomenus'), also: ['slow', 'away', 'widths', 'resplit'].filter((w) => how.includes(w)) };
 });
 const SAY = !!process.env.HAMMER_SAY;
 /** So many keys from one look at the whole to the next. */
@@ -58,8 +62,8 @@ const BROKEN = [
 
 const b = await launch(process.argv[2]);
 
-async function run({ seed, keys, split, paged }) {
-  const name = `seed ${seed}${split ? ', split' : ''}${paged ? ', four pages' : ''}`;
+async function run({ seed, keys, split, paged, menus, also }) {
+  const name = `seed ${seed}${split ? ', split' : ''}${paged ? ', four pages' : ''}${also.map((w) => ', ' + w).join('')}`;
   const roll = dice(seed);
   const some = (xs) => xs[Math.floor(roll() * xs.length)];
   const between = (from, to) => from + Math.floor(roll() * (to - from + 1));
@@ -75,6 +79,14 @@ async function run({ seed, keys, split, paged }) {
   await page.goto(GMAIL + '#inbox');
   await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length > 0, null, 30_000);
   await page.evaluate(() => void Object.assign(window.gmail, { noticeMs: [60, 400], moves: true }));
+  if (also.includes('slow'))
+    await page.evaluate(() => {
+      const { gmail } = window;
+      const usual = gmail.between.bind(gmail);
+      gmail.between = (from, to) => 3 * usual(from, to);
+    });
+  const other = also.includes('away') ? await b.ctx.newPage() : null;
+  if (other) await page.bringToFront();
   await page.waitForTimeout(1500);
 
   const say = (what) => SAY && console.log(`     ${sent}: ${what}`);
@@ -111,6 +123,13 @@ async function run({ seed, keys, split, paged }) {
     return true;
   };
 
+  /** One of Gmail's menus is opened, and left again. */
+  const opened = async (key) => {
+    const ms = between(100, 900);
+    if (menus) await press(key, ms);
+    await press('Escape');
+  };
+
   /** What the user does, each with how often. Where the page is not as it takes, the user does something else. */
   const DOES = [
     [10, 'steps', async () => { const k = some(['j', 'j', 'j', 'k', 'ArrowDown', 'ArrowUp']); for (let i = between(2, 12); i > 0; i--) await press(k); }],
@@ -130,8 +149,8 @@ async function run({ seed, keys, split, paged }) {
       const next = roll();
       if (next < 0.35) await press('e');
       else if (next < 0.5) await press('s');
-      else if (next < 0.65) { await press('v', between(100, 900)); await press('Escape'); }
-      else if (next < 0.8) { await press('b', between(100, 900)); await press('Escape'); }
+      else if (next < 0.65) await opened('v');
+      else if (next < 0.8) await opened('b');
       else { await press('*', 80); await press('n'); }
     }],
     [3, 's', async () => { for (let i = some([1, 1, 2]); i > 0; i--) await press('s'); }],
@@ -142,7 +161,7 @@ async function run({ seed, keys, split, paged }) {
       await press('Enter');
       await press('Escape');
     }],
-    [1, 'b', async () => { await press('b', between(100, 900)); await press('Escape'); }],
+    [1, 'b', () => opened('b')],
     [2, 'g i', async () => { await press('g', between(40, 300)); await press('i'); }],
     [7, 'the panel', async () => {
       if ((await now()).email) await press('Escape');
@@ -159,6 +178,9 @@ async function run({ seed, keys, split, paged }) {
     [2, 'a click on a bundle', async () => { await clicks('#tidings-panel [data-key]'); await wait(gap()); }],
     [2, 'mail comes in', async () => { const n = ++coming; await page.evaluate((m) => (window.gmail.arrive(m), window.gmail.catchUp()), mail(n, { labels: n % 2 ? ['Work'] : [] })); }],
     [4, 'a pause', () => wait(between(400, 2500))],
+    ...(other ? [[3, 'another tab in front', async () => { await other.bringToFront(); await wait(between(200, 6000)); await page.bringToFront(); await wait(gap()); }]] : []),
+    ...(also.includes('widths') ? [[3, 'the window has another width', async () => { await page.setViewportSize({ width: some([900, 1040, 1280, 1280, 1600]), height: 800 }); await wait(gap()); }]] : []),
+    ...(also.includes('resplit') ? [[2, 'the split layout, on or off', async () => { if ((await now()).email) await press('Escape', 700); await page.evaluate(() => window.gmail.turnSplit()); await wait(gap()); }]] : []),
   ];
   const all = DOES.reduce((sum, [n]) => sum + n, 0);
 
@@ -170,9 +192,12 @@ async function run({ seed, keys, split, paged }) {
   const listen = async () => {
     const log = await page.evaluate((from) => window.__eyes.log.keys.slice(from), read);
     read += log.length;
+    // (Pressed on a bundle in the panel, e is about all of it, also about what our list had not read yet: lib/core/clearing.ts.)
+    const box = await mailbox();
+    const all = (lit) => Object.keys(box).filter((id) => (lit === 'nolabel' ? !box[id].labels.length : box[id].labels.includes(lit?.replace(/^label:/, ''))));
     for (const { key, was } of log) {
       const about = was.picked.length ? was.picked : [was.email, was.cursor];
-      if (/^[ed#y[\]]$/.test(key)) ask(was.panel ? was.rows : about, 'inbox');
+      if (/^[ed#y[\]]$/.test(key)) ask(was.panel ? [...was.rows, ...all(was.lit)] : about, 'inbox');
       if (key === 's') ask(about, 'star');
       if (key === 'l') ask(about, 'label');
       if (/^(Enter|o|ArrowRight|[jkeu[\]]|ArrowDown|ArrowUp)$/.test(key)) ask([was.email, was.cursor], 'open');
@@ -304,6 +329,8 @@ async function run({ seed, keys, split, paged }) {
       console.log(`     slow: ${k.n} ${of(k)} ${k.took} ms, handlers ${e?.work ?? '?'}, painted ${e?.ms ?? '?'}; ${k.was.stage}${k.was.panel ? '/panel' : ''}${k.was.picker ? '/picker' : ''}${k.was.menus ? '/menu' : ''} ${k.was.title}, cursor ${k.was.rows.indexOf(k.was.cursor) + 1} of ${k.was.rows.length}, ${k.was.picked.length} ticked, email ${k.was.email}, focus ${k.was.focus}; before: ${before}`);
     }
   }
+  await other?.close();
+  await page.setViewportSize({ width: 1280, height: 800 });
   return page;
 }
 

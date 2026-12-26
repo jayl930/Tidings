@@ -9,6 +9,7 @@ import { storage } from 'wxt/utils/storage';
 import { DEFAULT_SETTINGS, type BundleSettings, type RowData } from '../bundles/group';
 import { DEFAULT_PREFS, type UiPrefs } from '../state';
 import type { LabelChange } from '../labelLog';
+import { EARLIER } from '../app/earlier';
 import { jobKey, listKey, reqKey, STALE_MS, type FilterList, type SortJob, type SortReq } from '../sort/protocol';
 
 export const accounts = signal<string[]>([]);
@@ -16,6 +17,14 @@ export const account = signal<string | null>(null);
 export const settings = signal<BundleSettings>(DEFAULT_SETTINGS);
 export const prefs = signal<UiPrefs>(DEFAULT_PREFS);
 export const log = signal<LabelChange[]>([]);
+
+/** The new structure is not used in this browser: the one before it is (lib/app/earlier.ts). */
+export const earlier = signal(false);
+const eKey = `local:${EARLIER}` as const;
+export const setEarlier = (on: boolean) => {
+  earlier.value = on;
+  void storage.setItem(eKey, on);
+};
 
 const sKey = (a: string) => `sync:settings:${a}` as const;
 const lKey = (a: string) => `local:labellog:${a}` as const;
@@ -67,6 +76,8 @@ export async function loadKnownLabels(a: string) {
  */
 export async function init(prefer?: string | null) {
   accounts.value = await listAccounts();
+  earlier.value = (await storage.getItem<boolean>(eKey)) === true;
+  storage.watch<boolean>(eKey, (v) => (earlier.value = v === true));
   const intent = await storage.getItem<OptionsIntent>('local:optionsIntent');
   const last = await storage.getItem<string>('local:optionsAccount');
   const pick = [prefer, intent?.account, last, accounts.value[0]].find((a) => a && accounts.value.includes(a));

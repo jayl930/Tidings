@@ -26,7 +26,7 @@
  * And by what is known of Gmail's ids: the number of a message counts up with
  * the time it came in (not looked up on real Gmail).
  */
-import { cleanHash } from './dom';
+import { cleanHash, pagerOf } from './dom';
 
 export type Parted = 'tabs' | 'sections';
 
@@ -38,6 +38,9 @@ export function partedIn(view: HTMLElement): Parted | null {
 
 /** Gmail says over its list that there is nothing in it: it is there, and will have no row. */
 export const saysEmpty = (view: HTMLElement): boolean => !!view.querySelector('td.TC');
+
+/** Gmail counts mail over that list, and does not say that it is empty. Where none of its rows is known then, Gmail draws them in another way than it did: they cannot be gone by. */
+export const saysMore = (view: HTMLElement): boolean => (pagerOf(view)?.to ?? 0) > 0 && !saysEmpty(view);
 
 /**
  * The rows of all sections as one list, newest first as far as they tell: by
