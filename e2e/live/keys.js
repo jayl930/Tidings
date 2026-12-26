@@ -15,15 +15,20 @@
     "e e" on two mails under each other, in the list or from email to email; then the third one is up, by Enter or by itself; now and then Space, to be further down in it; then "z z", and in the same call one of: nothing for 3 s, j, k, Escape, or r and Escape twice (a reply box opened and closed, nothing typed in it).
     So of the conversations given two have to stand together, with one below them that may be opened, and better two (for j). What stands under such a pair and is not in `open` is not opened.
     As with "e z": what is asked for goes out in ONE call, at once. After "e e Enter" the third email has to come up, whatever the hurry.
-    What it judges then: the list as before the round; the email that is up is the one under the cursor; no other email in any frame, no place without one, no list of Gmail's; the picture of an email (#tidings-email-still) up for no longer than limits.picture ms, and never over an email that came up less than limits.fresh ms ago; what Gmail is owed (localStorage, tidings-owed:...) nothing any more limits.owed ms after the last key, though the email stays up; the email as far down as it was.
-    limits: { picture: 1500, fresh: 500, owed: 5000, empty: 50, opens: 400 } is what it goes by where nothing is said. (Two unread mails brought back take some 3 s in all: picture: 4000 for those.) empty: a place without an email for so many ms is no fault. opens: the same where another email was asked for.
+    What it judges then: the list as before the round; the email that is up is the one under the cursor; no other email in any frame, no place without one, no list of Gmail's; the picture of an email (#tidings-email-still) up for no longer than limits.picture ms, and never over an email that came up less than limits.fresh ms ago; the email the keys asked for up limits.comes ms after the last of them, or a picture until it is; what Gmail is owed (localStorage, tidings-owed:...) nothing any more limits.owed ms after the last key, though the email stays up; the email as far down as it was. Each has its own clock: Gmail may well be away from the email when another one runs out.
+    limits: { picture: 2000, fresh: 2000, comes: 3000, owed: 10000, empty: 100, opens: 800 } is what it goes by where nothing is said. They are what a user would bear, and not what the code does:
+    - picture: it looks like the email and scrolls like it, but nobody can answer or label by what is in it. Two seconds are what a slow page is forgiven. (Two unread mails brought back take some 3 s in all: picture: 4000 for those.)
+    - fresh: an email somebody has just got and is not through with the first lines of.
+    - comes: after that people press the key again.
+    - owed: nothing is lost by it, not even with the tab closed; it is until the mail is back on the phone somebody turns to, and Gmail by itself takes up to 20 s for that. (The code lets an email be for 3 s after it came up, and for 3 s after a click in it, and then has its trip of 1 to 3 s.)
+    - empty: a place without an email for so many ms is no fault: six frames, a flicker at most. opens: the same where another email was asked for, and Gmail has to load it (0.5 to 0.6 s for one that is new to it).
     A stop in the middle of a round leaves mail archived: press z by hand until the list is as before, and look in All Mail.
     report().trips says of each round what came behind the z's, and how long, in ms, pictures were up, places were empty, and until when Gmail was owed something. */
 (() => {
   const E = window.__eyes;
   E.live = true;
   const TIGHT = 3000;
-  const LIMITS = { picture: 1500, fresh: 500, owed: 5000, empty: 50, opens: 400 };
+  const LIMITS = { picture: 2000, fresh: 2000, comes: 3000, owed: 10_000, empty: 100, opens: 800 };
   const state = { on: false, may: new Set(), open: new Set(), given: [], wait: null, plan: [], left: 0, steps: [], stop: null, seen: 0, roll: null, opened: new Set(), pairs: new Set(), trips: 0, sent: 0, inTrips: 0, round: null, rounds: [], limits: LIMITS };
   const dice = (seed) => { let a = seed * 2654435761; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   /** Everything about the mail in our list that a key could change: which rows, in which order, unread, star, tick. */
@@ -99,10 +104,10 @@
       const to = r.due.at(-1);
       const list = JUDGE.pair({ ...r.was, cursor: to }, b);
       if (list) return list;
-      if (r.then === 'Escape' ? !idle(b) || b.email !== null : b.email !== to && !(r.then === 'r' && idle(b))) return `${b.stage}, the email up is ${b.email}, the cursor on ${b.cursor}, behind z z came ${r.then}`;
-      if (r.picture) return 'the picture is still up';
-      if (owed()) return `Gmail is still owed ${owed()}`;
-      return null;
+      // (Under the picture Gmail is at another email or at none: which one is up is asked when it has gone. How long that may take is looked at in every frame.)
+      if (!r.picture && (r.then === 'Escape' ? !idle(b) || b.email !== null : b.email !== to && !(r.then === 'r' && idle(b)))) return `${b.stage}, the email up is ${b.email}, the cursor on ${b.cursor}, behind z z came ${r.then}`;
+      if (owed()) return { late: `Gmail is still owed ${owed()}`, by: state.limits.owed };
+      return r.picture ? { late: 'the picture is still up', by: Infinity } : null;
     },
   });
   /** What is wrong once it has settled, and is not waited for. */
@@ -112,8 +117,8 @@
     const panes = E.log.panes.slice(r.panes).map((p) => p.ms).filter((ms) => ms > (r.due.length > 1 ? state.limits.opens : state.limits.empty));
     return panes.length ? `the place of the email was empty for ${panes.join(' and ')} ms` : null;
   };
-  /** So long the page gets for what was asked for, from the last key on. */
-  const within = (what) => (what === 'back' ? state.limits.owed : what === 'open' || what === 'next' || what === 'outOpen' ? TIGHT : 1200);
+  /** So long the page gets for what was asked for, from the last key on. (What takes longer by its nature says so itself: `late`, and `by` when.) */
+  const within = (what) => (what === 'back' ? state.limits.comes : what === 'open' || what === 'next' || what === 'outOpen' ? TIGHT : 1200);
 
   /** The mail as the user has it now, but for what reading an email changes by itself. */
   const same = (a, b) => { const plain = (s) => s.all.map((r) => r.replace(/ [ur] /, ' ')); return plain(a).join() === plain(b).join(); };
@@ -177,8 +182,8 @@
         const wrong = JUDGE[w.what](w.was, s, w.keys) ?? (r || same(w.was, s) ? null : 'mail in our list changed that no key was about (new mail coming in counts too)');
         if (wrong) {
           // (Gmail may take its time over an email, and over nothing else.)
-          if (since < within(w.what)) return { wait: 300 };
-          return halt(wrong, { asked: w.keys, was: { ...w.was, all: undefined, rows: undefined }, is: { ...s, all: undefined, rows: undefined } });
+          if (since < (wrong.by ?? within(w.what))) return { wait: 300 };
+          return halt(wrong.late ?? wrong, { asked: w.keys, was: { ...w.was, all: undefined, rows: undefined }, is: { ...s, all: undefined, rows: undefined } });
         }
         if (w.what === 'back') {
           const bad = settled();

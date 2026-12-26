@@ -812,6 +812,31 @@ describe('what is on show', () => {
     done();
   });
 
+  it('keeps the row of the email that is up in sight when z brings mail back over it, and leaves our list where the user has scrolled it to', () => {
+    for (const away of [false, true]) {
+      const w = up(box(30), { split: true });
+      const g = layout(w);
+      const done = quietly(w);
+      for (let i = 0; i < 14; i++) key(w, 'j');
+      w.sched.advance(300);
+      key(w, 'e');
+      key(w, 'e');
+      w.sched.advance(3000);
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect([stage(w), cursorAt(w), g.at(14)]).toEqual(['read-split', '14', SIGHT - 80]);
+      const list = host(w).querySelector<HTMLElement>('.tf')!;
+      if (away) list.scrollTop = 0;
+      for (const back of [15, 16]) {
+        key(w, 'z');
+        expect(ours(w).some((r) => r.getAttribute('data-tidings-row') === t(back))).toBe(true);
+        expect([cursorAt(w), away ? g.scrolled() : g.at(14)]).toEqual(['14', away ? 0 : SIGHT - 80]);
+      }
+      w.dispose();
+      done();
+    }
+  });
+
   it('leaves the rows out of sight undrawn once it knows how high a row is, and draws the ones in sight by its own word, in the step that brings them there', () => {
     const w = up(box(40));
     // Nothing to go by while the page has no layout: every row is drawn.
