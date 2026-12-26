@@ -12,11 +12,13 @@ import { check, ELSEWHERE, report, switchTab, until } from './lib/v2.mjs';
 await b.keep('prefs', PLAIN);
 
 // ---- a tab opened on an email ----
-for (const [name, o] of [['An email', {}], ['An email in the split layout', { split: true }]]) {
+// (What stands above its text comes a moment after it, and its label chips long after that, as on real Gmail.)
+const LATE = { headAfter: 90, chipsAfter: 900 };
+for (const [name, o] of [['An email', LATE], ['An email in the split layout', { ...LATE, split: true }], ['An email in the split layout, there at once', { split: true }]]) {
   for (const mode of ['0', '1']) {
     const page = await known(mode, o);
     // (Gmail has the email up before it is in sight: its list is fetched first.)
-    const up = (p) => until(p, () => !!document.querySelector('div[role="main"] h2.hP')?.checkVisibility({ visibilityProperty: true }) && document.documentElement.getAttribute('data-tidings-stage') !== 'boot', null, 30_000).then(() => p.waitForTimeout(500));
+    const up = (p) => until(p, () => !!document.querySelector('div[role="main"] h2.hP')?.checkVisibility({ visibilityProperty: true }) && document.documentElement.getAttribute('data-tidings-stage') !== 'boot', null, 30_000).then(() => until(p, () => !!document.querySelector('div[role="main"] .hN'), null, 30_000)).then(() => p.waitForTimeout(500));
     const frames = await load(page, o, up, { hash: '#inbox/' + short(20) });
     times[`${name} ${mode}`] = { panel: since(frames, (f) => f.panel), title: since(frames, (f) => f.title), names: since(frames, (f) => (/ /.test(f.names) ? 1 : null)), email: since(frames, (f) => (f.theirs === 'email' ? 1 : null)) };
     print(`${name} ${mode}`, frames);
@@ -28,12 +30,18 @@ for (const [name, o] of [['An email', {}], ['An email in the split layout', { sp
       check(`${name}: the panel has one width from the first frame to the last`, uniq(frames, (f) => f.panel?.[2] ?? null), [o.split ? 64 : 264]);
       const withEmail = frames.filter((f) => f.theirs === 'email');
       check(`${name}: the email stands where it stays from its first frame on`, uniq(withEmail, (f) => f.subject).length, 1);
+      // (In Gmail's own tab it goes down by 88px, and beside a list by 62px more.)
+      check(`${name}: and so does its text`, uniq(withEmail, (f) => f.text).length, 1);
       // (Its picture first, while Gmail is at its list: lib/engine/firstEmail.ts.)
       check(`${name}: it is there from the moment Gmail has it up, and does not go again`, [withEmail[0].picture, frames.slice(frames.indexOf(withEmail[0])).filter((f) => f.theirs !== 'email').length, frames.at(-1).picture], [true, 0, false]);
       const rows = frames.filter((f) => f.row);
       check(`${name}: ${o.split ? 'our rows stand where they stay' : 'no row of ours is seen'}`, [rows.length > 0, uniq(rows, (f) => f.row).length], o.split ? [true, 1] : [false, 0]);
       // (Our rows wait 300 ms for the email at most: EMAIL_MS in lib/screen/stage.ts. The stand-in has it back in 130 to 200.)
-      if (o.split) check(`${name}: our rows and the email itself come in the same frame`, [rows[0].t - withEmail.find((f) => !f.picture).t, frames.filter((f) => f.stage === 'list-split').length], [0, 0]);
+      // (Where its text is late the picture stands over it until that is in its place too: lib/engine/giveWay.ts.)
+      if (o.split) {
+        const early = withEmail.find((f) => !f.picture).t - rows[0].t;
+        check(`${name}: our rows come in the same frame as the email itself${o.headAfter ? ', or its picture gives way to it as soon as its text is in its place' : ''}`, [early >= 0 && early <= (o.headAfter ? o.headAfter + 50 : 0) ? 0 : early, frames.filter((f) => f.stage === 'list-split').length], [0, 0]);
+      }
       const state = await page.evaluate(() => [document.documentElement.getAttribute('data-tidings-stage'), document.querySelectorAll('#tidings-list tr.btb').length, location.hash.startsWith('#inbox/')]);
       check(`${name}: it is the one being read`, state, [o.split ? 'read-split' : 'read', o.split ? 1 : state[1], true]);
       await page.keyboard.press('Escape');

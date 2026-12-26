@@ -14,6 +14,7 @@
  * - The email first. While Gmail starts it writes addresses of its own (it
  *   put '#inbox' back over the one it was sent to, seen in the structure in
  *   use), so nothing is asked of it before it shows what it was opened on.
+ *   Nor before its text has come to its place (textStands.ts).
  * - The email comes back in 0.07 to 0.12s, for Gmail has it by then.
  * - The user sees none of this. Until the email is back the first moment of
  *   the tab goes on (lib/screen/stage.ts), with a still picture of the email in
@@ -32,6 +33,7 @@
 import type { ThreadId } from '../core/types';
 import { cleanHash, pageOf, type Where } from './dom';
 import type { Env } from './env';
+import { TextStands } from './textStands';
 import { longId } from './token';
 
 /** Gmail's list gets this long to come, ms (0.1-0.4s from an email, where it has one; how long the first one of a tab takes was not measured). */
@@ -65,7 +67,11 @@ export class Arrival {
   private late = false;
   private timer: (() => void) | null = null;
 
-  constructor(private host: Host) {}
+  private text: TextStands;
+
+  constructor(private host: Host) {
+    this.text = new TextStands(host.env, () => host.settle());
+  }
 
   /** The tab was opened just now, on whatever its address says. */
   begin(): void {
@@ -87,6 +93,7 @@ export class Arrival {
   stop(): void {
     this.phase = 'none';
     this.id = null;
+    this.text.stop();
     this.limit(null);
   }
 
@@ -107,6 +114,7 @@ export class Arrival {
         this.stop();
         return false;
       }
+      if (!this.text.stands(w.view)) return true;
       this.id = w.id;
       this.host.leaves?.();
       this.send('list', 'inbox', FETCH_MS);

@@ -95,6 +95,12 @@ describe.each([
     for (let seed = 1; seed <= 10; seed++) {
       const { w } = tab(at(2), { split, seed });
       let [up, there] = [0, 0];
+      // (Its text comes to its place 107ms later, the longest seen live. The page has no layout to say so.)
+      const text = w.gmail.doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+      const own = text.getBoundingClientRect;
+      text.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+        return this.matches('div.a3s') ? ({ top: up && w.sched.now - up >= 107 ? 200 : 112, bottom: 1000 } as DOMRect) : own.call(this);
+      };
       const look = w.sched.onMoment!;
       w.sched.onMoment = () => {
         look();
@@ -102,6 +108,7 @@ describe.each([
         if (!there && sight(w).endsWith('email 2') && !sight(w).startsWith(EMPTY)) there = w.sched.now;
       };
       w.sched.advance(10_000);
+      text.getBoundingClientRect = own;
       expect([up > 0, there - up < 700], `seed ${seed}: ${up}, ${there}`).toEqual([true, true]);
       w.dispose();
     }
