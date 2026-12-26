@@ -8,7 +8,8 @@ import { isSearch } from '../core/home';
 import { HOME, type Facts, type ListKey } from '../core/types';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
-import { HELD_MS } from './homeSearch';
+import { PACE_MS } from './homeSearch';
+import { HELD_MS } from './told';
 
 const t = (n: number): string => 'thread-f:' + n;
 const m = (n: number, more: Partial<Facts> = {}): Facts => mail(t(n), [], { unread: false, ...more });
@@ -69,7 +70,7 @@ describe('Home on a Gmail without importance markers', () => {
 
   it('has new important mail once Gmail was asked again, and none that is not', () => {
     const { w, asked } = tab();
-    w.sched.advance(HELD_MS * 2);
+    w.sched.advance(PACE_MS * 2);
     expect(asked.length, 'nothing new, nothing asked').toBe(1);
     w.app.core.show('nolabel');
     const at = w.sched.now;
@@ -79,7 +80,7 @@ describe('Home on a Gmail without importance markers', () => {
     expect(asked[1]! - at).toBeLessThan(5_000);
     expect(cards(w)).toEqual(['Starred: 7', 'Important: 11 8 6']);
     // It was told of both: it is not asked again and again.
-    w.sched.advance(HELD_MS * 3);
+    w.sched.advance(PACE_MS * 3);
     expect(asked.length).toBe(2);
     w.dispose();
   });
@@ -89,21 +90,21 @@ describe('Home on a Gmail without importance markers', () => {
     until(w, () => !w.app.core.waiting);
     w.app.core.show('nolabel');
     comes(w, m(11, { important: true }));
-    w.sched.advance(HELD_MS - 5_000);
+    w.sched.advance(PACE_MS - 5_000);
     w.app.core.move(1);
     expect(asked.length).toBe(1);
     w.sched.advance(25_000);
     w.app.core.move(-1);
     w.sched.advance(5_000);
     // (The first was asked for as the tab started, and Gmail was there a second later.)
-    expect(asked[1]!).toBeGreaterThanOrEqual(HELD_MS);
+    expect(asked[1]!).toBeGreaterThanOrEqual(PACE_MS);
     expect(cards(w)[1]).toBe('Important: 11 8 6');
     w.dispose();
     const marked = tab({ unmarked: false });
-    marked.w.sched.advance(HELD_MS * 2);
+    marked.w.sched.advance(PACE_MS * 2);
     marked.w.app.core.show('nolabel');
     comes(marked.w, m(11, { important: true }));
-    marked.w.sched.advance(HELD_MS * 2);
+    marked.w.sched.advance(PACE_MS * 2);
     expect([marked.asked.length, cards(marked.w)[1]]).toEqual([1, 'Important: 11 8 6']);
     marked.w.dispose();
   });
@@ -111,7 +112,7 @@ describe('Home on a Gmail without importance markers', () => {
   it('is not taken in by a search that goes by how the mail was before the last key: a star just taken off', () => {
     const s = tab();
     const { w, asked } = s;
-    w.sched.advance(HELD_MS * 2);
+    w.sched.advance(PACE_MS * 2);
     s.late = t(7);
     w.app.core.actOn([t(7)], { type: 'star', on: false });
     w.sched.advance(2_000);
@@ -122,7 +123,7 @@ describe('Home on a Gmail without importance markers', () => {
     w.sched.advance(10_000);
     expect(cards(w)).toEqual(['Important: 8 6']);
     s.late = null;
-    w.sched.advance(HELD_MS * 3);
+    w.sched.advance(HELD_MS * 2);
     expect(asked.length).toBeGreaterThan(2);
     expect(cards(w)).toEqual(['Important: 8 6']);
     w.dispose();
@@ -139,7 +140,7 @@ describe('Home on a Gmail without importance markers', () => {
     w.app.runner.refresh();
     w.app.runner.search();
     w.sched.advance(5_000);
-    expect([asked.length, w.sched.now < HELD_MS]).toEqual([2, true]);
+    expect([asked.length, w.sched.now < PACE_MS]).toEqual([2, true]);
     w.app.core.show('nolabel');
     w.app.core.show(HOME);
     expect(cards(w)).toEqual(['Important: 8 6']);
@@ -148,7 +149,7 @@ describe('Home on a Gmail without importance markers', () => {
 
   it('has important mail whose star was taken off under Important, once the search can know of that, and asks no more then', () => {
     const { w, asked } = tab({}, MAILS.map((f) => (f.id === t(7) ? { ...f, important: true } : f)));
-    w.sched.advance(HELD_MS * 2);
+    w.sched.advance(PACE_MS * 2);
     expect(cards(w)).toEqual(['Starred: 7', 'Important: 8 6']);
     w.app.core.actOn([t(7)], { type: 'star', on: false });
     w.app.core.show('nolabel');
@@ -159,10 +160,14 @@ describe('Home on a Gmail without importance markers', () => {
         w.sched.advance(1_000);
       }
     };
-    goesOn(HELD_MS * 3);
-    expect(cards(w)).toEqual(['Important: 8 7 6']);
+    // (Gmail's server may not know of it yet: the search would only find the mail for its star, and is not asked.)
+    const before = asked.length;
+    goesOn(HELD_MS - 10_000);
+    expect([asked.length, cards(w)]).toEqual([before, ['Important: 8 6']]);
+    goesOn(PACE_MS * 2);
+    expect([asked.length, cards(w)]).toEqual([before + 1, ['Important: 8 7 6']]);
     const { length } = asked;
-    goesOn(HELD_MS * 4);
+    goesOn(PACE_MS * 4);
     expect(asked.length).toBe(length);
     w.dispose();
   });
@@ -172,7 +177,7 @@ describe('Home on a Gmail without importance markers', () => {
     const mails = [...MAILS, m(3, { important: true, labels: ['Work'] })];
     for (const o of [inboxOnly, {}, { divided: 'tabs' as const, categories: { [t(8)]: 'Updates', [t(6)]: 'Social' } }]) {
       const { w, asked } = tab(o, mails);
-      w.sched.advance(HELD_MS);
+      w.sched.advance(PACE_MS);
       expect(asked.length).toBeGreaterThan(0);
       const entries = w.app.core.bundles().filter((b) => b.kind !== 'home');
       expect(entries.map((b) => [b.key, b.total])).toEqual([['label:Work', 1], ['nolabel', 5]]);

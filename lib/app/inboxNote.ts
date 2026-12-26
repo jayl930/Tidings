@@ -27,6 +27,9 @@ export const NOTE_MS = 1_000;
 /** The panel lists nothing for so long at most, ms, while the browser's storage is asked for the note and the settings. It takes some hundredths of a second. */
 export const DUE_MS = 1_000;
 
+/** So long at most it counts as not known whether there is a note, ms: Gmail's page may never say whose mail it is, and until it does nobody can look. */
+export const SOUGHT_MS = 5_000;
+
 export const noteKey = (account: string): string => 'local:inbox:' + account;
 
 /** A kept value as the inbox it was made of. Null: it is no such note. */
@@ -50,6 +53,8 @@ export class InboxNote {
   private last: Noted[] | null = null;
   /** The browser's storage was asked for it, and the panel has yet to hear what came of that. */
   due = false;
+  /** Whether there is a note is known, or was waited for long enough. (A tab on another view of Gmail's has no rows to go by: it would say that the inbox was never opened.) */
+  sought = false;
   private over = false;
   /** The rows as they were last written. */
   private said = '';
@@ -62,7 +67,7 @@ export class InboxNote {
     /** Which labels are bundles is known: the user's own settings were read. */
     private ready: () => boolean = () => true,
   ) {
-    this.stops.push(core.watch(() => this.soon()));
+    this.stops.push(core.watch(() => this.soon()), env.after(SOUGHT_MS, () => this.given()));
   }
 
   use(account: string): void {
@@ -80,8 +85,9 @@ export class InboxNote {
 
   /** It took too long: the panel lists what it can without it. (Should it still come, it counts.) */
   private given(): void {
-    if (!this.due) return;
+    if (!this.due && this.sought) return;
     this.due = false;
+    this.sought = true;
     this.core.update(() => {});
   }
 
@@ -91,6 +97,7 @@ export class InboxNote {
     const rows = this.last;
     this.last = null;
     this.due = false;
+    this.sought = true;
     this.core.remember(rows);
   }
 

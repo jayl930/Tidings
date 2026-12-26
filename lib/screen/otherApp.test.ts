@@ -64,7 +64,7 @@ describe("another app of Gmail's", () => {
     // (Gone from the page a list forgets how far down it was.)
     scroller.scrollTop = 0;
     w.gmail.visit('inbox');
-    expect(sights(w, 3000)).toEqual([NOTHING, LIST]);
+    expect(sights(w, 3000)).toEqual([LIST]);
     expect(scroller.scrollTop).toBe(120);
     expect(key(w, 'j')).toBe(false);
     w.dispose();

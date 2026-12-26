@@ -319,9 +319,12 @@ export class Stage {
     return this.between || !this.look.hidePane() ? 'list-split' : 'list';
   }
 
-  /** Our list has its rows, and is held back for the email the tab was opened on. */
+  /**
+   * Our list is held back for the email the tab was opened on. (From the moment Gmail's list is there, not from that of
+   * our rows: Gmail is sent back to the email in between, and the browser tells of the new address in that very call.)
+   */
   get waiting(): boolean {
-    return this.early && this.between && this.core.rows(INBOX).length > 0;
+    return this.early && this.between && !!this.frame;
   }
 
   /** Our list could be there, and the email is not: it is waited for, for a moment. */

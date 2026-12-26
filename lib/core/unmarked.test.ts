@@ -139,9 +139,10 @@ describe('Home where no row says what is important', () => {
     const told = c.mail.now();
     search([plain('s1'), ROWS[3]!]);
     expect(cards(c), 'neither that s1 is important, nor that m1 is not any more').toEqual(['Important: m1 m2']);
-    expect(c.homeUnsure).toBe(true);
+    expect(c.homeUnsure, 'another search would say no more').toBe(false);
     // Once its server has it, a search is to be gone by again.
     c.sent(told);
+    expect(c.homeUnsure).toBe(true);
     search([plain('s1'), ROWS[3]!]);
     expect(cards(c)).toEqual(['Important: s1 m2']);
     expect(c.homeUnsure).toBe(false);

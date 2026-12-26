@@ -40,6 +40,8 @@ export class Core {
   private last: LastInbox | null = null;
   /** The note of the last time is being read: in a moment the panel lists what is in that, and nothing until then. Set by whoever reads it. */
   noteDue: () => boolean = () => false;
+  /** Whether there is such a note is known. Until then nothing is said of an inbox nobody has read. Set by the same. */
+  noteSought: () => boolean = () => true;
   /** Steps the user took in the panel before it listed any bundle, first to last (see `step`). */
   private ahead: number[] = [];
   /** The panel's order is that of the last time, and stays when the inbox is read, unless the user asks for a refresh. */

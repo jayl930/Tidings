@@ -176,7 +176,9 @@ export class Around {
     const last = this.stillHome();
     // (With the note of the last time about to be there, what the first rows say of the bundles would be on show for some
     // hundredths of a second: other entries, in other places, under the mouse of whoever is about to click.)
-    const grey = this.core.noteDue() ? (this.grey ?? NONE) : (ours || as === 'email') && !this.read && !this.core.remembers ? this.grey : null;
+    // (And beside a view of Gmail's own the panel said that the inbox was never opened, until the note was there.)
+    const soon = this.core.noteDue() || (as === 'native' && !this.read && !this.core.remembers && !this.core.noteSought());
+    const grey = soon ? (this.grey ?? NONE) : (ours || as === 'email') && !this.read && !this.core.remembers ? this.grey : null;
     const bundles = this.core.bundles().map((b) => (last && b.kind === 'home' ? { ...b, ...last } : b));
     this.panel.render({ bundles, inbox: this.core.inbox(), on: ours || focused || (mode === 'boot' && this.picked) ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey, ahead: grey && this.core.stepped(grey[0] + grey[1]), short: reading ? null : this.core.inboxShort() });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark, all: allOf(v.key) !== null, canAll: this.core.viewsAll && { key: this.does.allKey() } });
