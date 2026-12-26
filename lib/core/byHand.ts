@@ -68,8 +68,11 @@ function undone(cs: Queue, of: Command, t: Theirs): Command {
   // (Of a command that goes in parts Gmail's Undo is for the last one it was told. The others stay, and so does z for them.)
   const ids = of.ids.filter((id) => t.ids.includes(id));
   const whole = ids.length === of.ids.length;
+  // (A label some of it had already stays on that: Gmail's Undo gives each the labels it had. Told to put it on in the
+  // moment in which their Undo of the change before had put it on again, Gmail gives an Undo for that that changes nothing.)
+  const keeps = (id: ThreadId): boolean => of.op.type === 'label' && !!of.already?.includes(id);
   // (What it does is Gmail's side to say: mail that was thought to be in Trash as it was brought back, and was not, does not go there.)
-  const back = cs.enter(t.op, cs.returned(of, ids), { hand: t.cmd, undoes: of.id });
+  const back = cs.enter(t.op, cs.returned(of, ids).filter((id) => !keeps(id)), { hand: t.cmd, undoes: of.id });
   if (whole) {
     of.undoneBy = back.id;
     cs.forget(of);
