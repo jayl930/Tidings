@@ -46,7 +46,9 @@ check('two ticked rows: both have the label in our list', [await chips(idOf(7)),
 check('two ticked rows: Gmail made one change of it', await didSince(from), [['label', 'Alpha', true, 7, 6]]);
 await press('z');
 await comesTo('two ticked rows, z: off both, and what the one had stays', box());
-check('two ticked rows, z: the cursor is on the first of them', (await sight(page)).cursor, [idOf(7)]);
+const tickedNow = () => page.evaluate(() => [...document.querySelectorAll('#tidings-list [data-tidings-row].x7')].map((r) => r.getAttribute('data-tidings-row')));
+check('two ticked rows, z: they are ticked again, and the cursor is where it was', [await tickedNow(), (await sight(page)).cursor], [[idOf(7), idOf(6)], [idOf(5)]]);
+await press('k', 'x', 'k', 'x');
 
 // ---- the picker stays open: Gmail's notice is not seen beside it ----
 await press('l', 'a', 't', 'l', 'Enter');

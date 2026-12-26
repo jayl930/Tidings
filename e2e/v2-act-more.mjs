@@ -43,7 +43,8 @@ check('# on two ticked rows: Gmail deleted both in one go, and never heard the k
 await press('z');
 await says('Action undone.');
 await calm();
-check('#, z: both are back, and no row is left ticked anywhere', [(await sight(page)).rows, await ticks()], [ALL, [[], []]]);
+check("#, z: both are back, ticked as before the key, and no row is left ticked in Gmail's own", [(await sight(page)).rows, await ticks()], [ALL, [[idOf(7), idOf(6)], []]]);
+await press('k');
 
 for (const key of ['d', 'Shift+Digit3']) {
   await press('Enter');

@@ -105,12 +105,14 @@ await answered('2 conversations archived.');
 check('e on two ticked rows: Gmail made one change of it, with one notice', [await page.evaluate(() => window.gmail.did.slice(window.__did).map((d) => d.ids)), await page.evaluate(() => document.querySelector('.b8.UC.bAp .bAq')?.textContent)], [[[idOf(6), idOf(5)]], '2 conversations archived.']);
 await press('z');
 s = await sight(page);
-check('z after it: both rows are back at once, the cursor on the first of them', [s.rows, s.cursor], [but(7, 3), [idOf(6)]]);
+check('z after it: both rows are back at once, ticked as before the key, and the cursor where it was', [s.rows, s.cursor, await ticks()], [but(7, 3), [idOf(5)], [[idOf(6), idOf(5)], []]]);
 await archivedAre(3, 7);
 await answered('Action undone.');
-check('z after it: our list stays so, no row is left ticked anywhere, and Gmail never heard a key', [(await sight(page)).rows, await ticks(), await heard()], [but(7, 3), [[], []], []]);
+check('z after it: our list stays so, no row is left ticked in Gmail\'s own, and Gmail never heard a key', [(await sight(page)).rows, await ticks(), await heard()], [but(7, 3), [[idOf(6), idOf(5)], []], []]);
 
 // ---- an email up alone ----
+// (The email that is opened takes the ticks off.)
+await press('k');
 await press('Enter');
 await emailIs(idOf(6));
 await stageIs(page, 'read');
