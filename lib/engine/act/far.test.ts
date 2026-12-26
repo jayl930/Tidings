@@ -245,6 +245,15 @@ describe('its page is not the one it was thought to be', () => {
     w.dispose();
   });
 
+  it('one of two that are ticked did: nothing is ticked for the other alone', () => {
+    const w = up(box([]));
+    w.gmail.box.set(t(5), { ...w.gmail.box.get(t(5))!, inbox: false });
+    keys(w, 'jjjjxjx!');
+    w.sched.advance(12_000);
+    expect([w.said, gone(w), rest(w)]).toEqual([[wordsFor('spam', 2)], '5', REST]);
+    w.dispose();
+  });
+
   it('the page does not come: the same', () => {
     const w = up(box());
     w.gmail.quirks = { ...w.gmail.quirks, stalls: 1 };
