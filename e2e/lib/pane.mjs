@@ -1,0 +1,53 @@
+// What stands in the place of the email beside our list, in every frame the tab paints: an email, a still picture of one,
+// or nothing, how much is seen of it, and which email the cursor and Gmail's address are at by then. For what is seen in
+// the middle of something (e2e/v2-trip-key.mjs): each stretch in which nothing of that changes is one line.
+
+/** Gmail's own times, as they were measured live (rounds 13 to 23), for the page of the stand-in (lib/fakepage/page.ts). */
+export const REAL = { againAfter: 125, newAfter: [500, 600], onAfter: [300, 500], allAfter: [220, 270], noticeMs: [60, 180], moves: true };
+/** Gmail takes them from here on. */
+export const asReal = (page, more = {}) => page.evaluate((how) => void Object.assign(window.gmail, how), { ...REAL, ...more });
+
+/** From here on every frame is looked at. `ms` counts from the next key or press of the mouse (`from`), or else from now. */
+export const film = (page) =>
+  page.evaluate(() => {
+    const me = (window.__pane = { from: performance.now(), said: [], on: true });
+    const n = (id) => (id ? Number(id.slice(9)) - 1000 : null);
+    const hand = (e) => void (e.isTrusted && !me.key && ((me.key = true), (me.from = performance.now())));
+    for (const type of ['keydown', 'mousedown']) addEventListener(type, hand, { capture: true });
+    const byName = (words) => n([...window.gmail.box.values()].find((f) => f.subject === words)?.id);
+    // (By the turning part of it: that is what fades.)
+    const seen = (card) => {
+      const text = card?.querySelector('div.a3s');
+      if (!text?.checkVisibility({ visibilityProperty: true })) return 0;
+      let all = 1;
+      for (let el = text; el && el !== document.body; el = el.parentElement) all *= Number(getComputedStyle(el).opacity);
+      return all;
+    };
+    const look = () => {
+      if (!me.on) return;
+      const t = performance.now();
+      const still = document.getElementById('tidings-email-still');
+      const own = document.querySelector('div.nH.bkK div[role="main"] h2.hP');
+      const pic = seen(still);
+      const up = own ? seen(own.closest('div.nH.bkK > div.nH')) : 0;
+      const as = (what, id, much) => (much < 0.03 ? 'nothing' : `${what} ${id}${much < 0.97 ? (Math.abs(much - 0.4) < 0.02 ? ', pale' : ', fading') : ''}`);
+      const pane = still ? as('picture', byName(still.querySelector('h2.hP')?.textContent), pic) : as('email', n(own?.getAttribute('data-thread-perm-id')), up);
+      const row = document.querySelector('#tidings-list [data-tidings-row].btb');
+      const stage = document.documentElement.getAttribute('data-tidings-stage');
+      // What is in front where the email has its text: a row of a list that has the whole width, the text, or nothing.
+      const el = document.elementFromPoint(innerWidth * 0.75, innerHeight * 0.6);
+      const front = el?.closest('tr.zA, [data-tidings-row]') ? 'list' : pane !== 'nothing' && (still ? still.contains(el) || !el?.closest('#tidings-list') : !!el?.closest('div.a3s')) ? 'text' : 'nothing';
+      const now = { pane, front, cursor: n(row?.getAttribute('data-tidings-row')), stage, address: location.hash.slice(1).replace(/\/(.+)/, (x, at) => '/' + (n([...window.gmail.box.keys()].find((id) => window.inAddress(id) === at)) ?? at)) };
+      const was = me.said.at(-1);
+      if (was && JSON.stringify(was.now) === JSON.stringify(now)) (was.to = t), was.frames++;
+      else me.said.push({ from: t, to: t, frames: 1, now });
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+
+/** What was seen since `film`: [from ms, ms, what is in the place, cursor, address, stage]. */
+export const seen = async (page) => {
+  const all = await page.evaluate(() => ((window.__pane.on = false), { from: window.__pane.from, said: window.__pane.said }));
+  return all.said.map(({ from, frames, now }, i) => ({ at: Math.round(from - all.from), ms: Math.round((all.said[i + 1]?.from ?? from + 16) - from), frames, ...now }));
+};

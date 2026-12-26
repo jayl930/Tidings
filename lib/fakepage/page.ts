@@ -1276,7 +1276,7 @@ export class FakePage implements Truth {
       // An id Gmail does not know, or an email it does not get: nothing on the page changes.
       if (id === undefined || this.chance(this.quirks.refused)) return;
       const short = mail[1] === legacyOf(id) && mail[1] !== gmailLongId(id);
-      return loaded(this.loaded.has(id) ? (this.againAfter ?? this.between(130, 200)) : this.between(300, 1600), (late) => {
+      return loaded(this.loaded.has(id) ? (this.againAfter ?? this.between(130, 200)) : this.firstTime(), (late) => {
         this.read(id, short, false, late);
         this.listBeside();
       });
@@ -1313,7 +1313,7 @@ export class FakePage implements Truth {
       // (For an id it does not know Gmail goes to its list of all mail, as it does from there after a change.)
       if (id === undefined) return when(this.between(20, 200), () => this.go('all', this.chance(0.7), false));
       if (this.chance(this.quirks.refused)) return;
-      return loaded(this.between(97, 1070), (late) => this.read(id, false, true, late));
+      return loaded(this.allAfter && this.newAfter ? this.firstTime(this.allAfter) : this.between(97, 1070), (late) => this.read(id, false, true, late));
     }
     // Something else of Gmail's: another list, the settings.
     const late = h === 'all' && this.chance(this.quirks.lateAll);
@@ -1383,6 +1383,28 @@ export class FakePage implements Truth {
   private chipsAt = 0;
   /** How long an email takes to come up that was up before, ms. Left out: 130 to 200 ms. */
   againAfter: number | undefined = undefined;
+  /**
+   * How long one takes that is new to the tab, ms, from and to: by its address in the inbox, and under '#all'. Sent on to
+   * another new one meanwhile, Gmail has that one so much later than the first (`onAfter`): it loads one after the other.
+   * (Live round 23: 501 to 602 by itself, 730 to 1266 where another one was on its way, the longer the sooner Gmail was
+   * sent on; one that was up before 103 to 151, whatever was on its way.) Left out: 300 to 1600 ms, and 97 to 1070, by chance.
+   */
+  newAfter: [number, number] | null = null;
+  allAfter: [number, number] | null = null;
+  onAfter: [number, number] = [300, 500];
+  /** From when on, and until when, the last one that is new to the tab is loaded. (Taken to be so, and not seen: one Gmail had not begun with as it was sent on once more is not loaded at all.) */
+  private queue = { from: -Infinity, till: -Infinity };
+
+  private firstTime(ms = this.newAfter): number {
+    if (!ms) return this.between(300, 1600);
+    const { now } = this.sched;
+    const { from, till } = this.queue;
+    const free = Math.max(now, from > now ? from : till);
+    const takes = Math.max(this.between(...ms), free > now ? free - now + this.between(...this.onAfter) : 0);
+    this.queue = { from: free, till: now + takes };
+    return takes;
+  }
+
   /** How long Gmail takes to show another app of its own, ms. A scene may change it. */
   appAfter = 150;
   /** Meet, as Gmail shows it: in the column of its mail, with no view of its mail on show and none of them marked as such (live, 2026-12-21). */
