@@ -76,7 +76,7 @@ async function run({ seed, keys, split, paged, menus, also }) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await switchTab(page, '1');
-  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0, comesLate: also.includes('late') ? 0.5 : 0 }, split, page: paged ? 25 : 0, seed, labels: LABELS }, barLook()));
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0, comesLate: also.includes('late') ? 0.5 : 0, wanders: also.includes('late') ? 0.3 : 0 }, split, page: paged ? 25 : 0, seed, labels: LABELS }, barLook()));
   await page.goto(GMAIL + '#inbox');
   await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length > 0, null, 30_000);
   await page.evaluate(() => void Object.assign(window.gmail, { noticeMs: [60, 400], moves: true }));
