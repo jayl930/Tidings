@@ -69,6 +69,7 @@
  *   panel takes the width the user has set now as soon as that is known. When
  *   Gmail's list is not there after a while (`slow`: a slow line, or none)
  *   Gmail's own page comes on show beside the panel, with what Gmail says.
+ *   So it does where nothing was known of how our screen stood.
  * - Another app of Gmail's (Meet, Chat) has the page to itself: nothing of
  *   ours is there while one is on show (lib/engine/otherApp.ts). Our list
  *   comes back as it was left.
@@ -298,7 +299,8 @@ export class Stage {
     }
     // Gmail is not there yet, or how the user laid the screen out is not known yet: nothing of ours is on show.
     if (!places || !home || !this.look.known()) {
-      this.early = true;
+      // (Gmail's own page, for its list has had its time to come: the panel stands beside it, as beside any view of its own.)
+      this.early = this.byHand || !this.slow || !places;
       return this.byHand || this.slow ? 'native' : 'boot';
     }
     // An inbox without a single conversation is Gmail's own empty list, with what Gmail says there. (Home can have
