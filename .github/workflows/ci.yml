@@ -66,9 +66,13 @@ jobs:
       - name: Type check
         if: matrix.shard == 1
         run: npm run compile
+      # (They take one machine eight minutes: half of the test files go to part 1, the other half to part 10, which has
+      # no random use. vitest deals them out by their names: each file is in exactly one half.)
       - name: Unit tests
-        if: matrix.shard == 1
-        run: npm test -- --exclude lib/fakepage/random.test.ts
+        if: matrix.shard == 1 || matrix.shard == 10
+        env:
+          HALF: ${{ matrix.shard == 1 && 1 || 2 }}
+        run: npm test -- --exclude lib/fakepage/random.test.ts --shard=$HALF/2
       # (Its 24 seeds take one machine nine minutes, and are dealt out to eight of them.)
       - name: Random use of the whole stack
         if: matrix.shard >= 2 && matrix.shard <= 9

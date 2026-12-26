@@ -224,6 +224,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     own: () => engine.gmails,
   });
   list.onSnooze = (id, at) => void bar.snooze(id, at);
+  list.onMenu = (id, at) => bar.rowMenu(id, at);
   const around = new Around(core, {
     known: () => setup.settingsKnown(),
     goHome: () => engine.goHome(),
@@ -272,6 +273,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       get arriving() {
         return engine.arriving;
       },
+      again: () => update(),
     },
     (frame) => {
       list.into(frame);
@@ -313,7 +315,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     const fresh = !!places && around.into(places);
     note(mode);
     const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}|${asks.shortcuts?.says}`;
-    if (stale || fresh || look !== drawn) {
+    // (What our list has is not said around it before its rows are seen.)
+    if (fresh || (!stage.waiting && (stale || look !== drawn))) {
       drawn = look;
       if (!core.resorting) reading = false;
       around.render(mode ?? 'native', stage.rail, stage.dark, reading, stage.empty);

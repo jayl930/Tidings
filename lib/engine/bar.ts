@@ -317,7 +317,8 @@ export class Bar {
     });
     // Whatever else Gmail has in its toolbar (the chips of a search) has nothing to do with our list.
     for (const e of [...mine.children]) if (!e.querySelector(`[${PART}]`)) e.remove();
-    for (const e of mine.querySelectorAll('.z57oXc')) e.remove();
+    // (Nor has the menu at Gmail's arrow, which stays in there once it was open.)
+    for (const e of mine.querySelectorAll('.z57oXc, .J-M')) e.remove();
     for (const g of mine.querySelectorAll<HTMLElement>('.G-Ni')) {
       if (g.querySelector(`[${PART}]`)) g.style.removeProperty('display');
       else g.remove();

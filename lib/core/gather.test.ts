@@ -1,0 +1,170 @@
+/**
+ * Many conversations changed in one go by way of a search that has them
+ * together (gather.ts), against the model of Gmail: which search that is,
+ * what goes that way and what does not, z and an email in the middle of it.
+ */
+import { describe, expect, it } from 'vitest';
+import { ALL_HABITS, NO_HABITS, type Habits } from '../sim/fakeGmail';
+import { mail, started, type World } from '../sim/world';
+import { FROM, GATHERS, OTHERS, searchFor } from './gather';
+import { searchOf, labelView, type Facts } from './types';
+
+const WORK = labelView('Work');
+/** An inbox of `n` conversations, `of` of them Work's: every third or so, all over its pages. */
+const scattered = (n = 240, each = 3): Facts[] => Array.from({ length: n }, (_, i) => mail('t' + (i + 1), [i % each === 1 ? 'Work' : 'News']));
+const idsOf = (mails: readonly Facts[], label: string): string[] => mails.filter((f) => f.labels[0] === label).map((f) => f.id);
+const start = (mails: readonly Facts[], habits: Partial<Habits> = NO_HABITS, seed = 1, gathers = true): World => {
+  const w = started(mails, { page: 50, seed, habits, gathers });
+  w.core.show(WORK, 'panel');
+  return w;
+};
+const inbox = (w: World): string[] => w.gmail.order.filter((id) => w.gmail.box.get(id)!.inbox);
+/** What Gmail was asked for since the call `from`: how many conversations each time, those that went by a search in brackets. */
+const asked = (w: World, from: number): string => w.calls.slice(from).flatMap((c) => (c.type === 'act' ? [c.among ? `[${c.ids.length}]` : String(c.ids.length)] : c.type === 'undo' ? ['undo'] : [])).join(' ');
+/** How long it takes until nothing is left to tell, ms. */
+const takes = (w: World): number => {
+  const at = w.sched.now;
+  while (w.core.commands.open().length) w.sched.advance(20);
+  return w.sched.now - at;
+};
+
+describe('the search that has them together', () => {
+  const known = (mails: readonly Facts[]) => ({ all: () => mails.map((f) => f.id), believed: (id: string) => mails.find((f) => f.id === id) });
+  const a = mail('a', ['Work', 'All']);
+  const b = mail('b', ['Work', 'All', 'Social']);
+  const c = mail('c', ['All', 'Work/Later']);
+  const others = (n: number, label: string, more: Partial<Facts> = {}): Facts[] => Array.from({ length: n }, (_, i) => mail('o' + i, [label], more));
+
+  it('is for the label all of them have, and the fewest others', () => {
+    const mails = [a, b, c, ...others(3, 'All')];
+    expect(searchFor(['a', 'b'], known(mails))).toBe(searchOf('in:inbox label:work'));
+    expect(searchFor(['a', 'b', 'c'], known(mails))).toBe(searchOf('in:inbox label:all'));
+  });
+
+  it('is for the labels under one top-level label where they have none in common, as in a bundle made of those', () => {
+    const [x, y, z] = [mail('x', ['Jobs/One']), mail('y', ['Jobs/Two', 'News']), mail('z', ['Jobs'])];
+    expect(searchFor(['x', 'y', 'z'], known([x, y, z]))).toBe(searchOf('in:inbox (label:jobs OR label:jobs-one OR label:jobs-two)'));
+  });
+
+  it('is none for mail with no label, or none in common, or in a category alone, or that is not known', () => {
+    const mails = [a, mail('n'), mail('m', ['News']), mail('s', ['Social']), mail('p', ['Social'])];
+    for (const ids of [['n'], ['a', 'n'], ['a', 'm'], ['s', 'p'], ['a', 'gone']]) expect(searchFor(ids, known(mails)), ids.join()).toBeNull();
+  });
+
+  it('is none where it would find many others of the inbox: they could be on its further pages', () => {
+    const mails = (n: number, more: Partial<Facts> = {}) => known([mail('w', ['Work']), mail('v', ['Work']), ...others(n, 'Work', more)]);
+    expect(searchFor(['w', 'v'], mails(OTHERS))).not.toBeNull();
+    expect(searchFor(['w', 'v'], mails(OTHERS + 1))).toBeNull();
+    // (What is archived it does not find.)
+    expect(searchFor(['w', 'v'], mails(OTHERS + 1, { inbox: false }))).not.toBeNull();
+  });
+});
+
+describe('a bundle of 80 conversations all over five pages of the inbox', () => {
+  it('is not cleared that way before that was seen to work on real Gmail', () => {
+    expect(GATHERS).toBe(false);
+    const w = started(scattered(), { page: 50 });
+    expect(w.runner.gathers).toBe(false);
+  });
+
+  it('archived or deleted as a whole: gone at once, Gmail told of 50 and then of 30, and of no other mail', () => {
+    for (const type of ['archive', 'trash'] as const) {
+      const mails = scattered();
+      const [w, old] = [start(mails), start(mails, NO_HABITS, 1, false)];
+      const from = w.calls.length;
+      w.core.clear({ type });
+      old.core.clear({ type });
+      expect(w.core.rows(WORK)).toEqual([]);
+      const [ms, before] = [takes(w), takes(old)];
+      expect([ms < 8000, before > 40_000], `${ms}ms, and ${before}ms before`).toEqual([true, true]);
+      expect(asked(w, from)).toBe('[80] [30]');
+      w.sched.drain();
+      expect([inbox(w), w.core.failures()]).toEqual([idsOf(mails, 'News'), []]);
+      expect(w.gmail.did.map((d) => d.ids.length)).toEqual([50, 30]);
+      expect(idsOf(mails, 'Work').every((id) => !!w.gmail.box.get(id)!.trash === (type === 'trash'))).toBe(true);
+    }
+  });
+
+  it("40 of them fit on one page: one change, and z is Gmail's own Undo, right after it and once Gmail has said so", () => {
+    for (const ms of [0, 200, 1500, 2500, 4000]) {
+      const mails = scattered(240, 6);
+      const w = start(mails);
+      const from = w.calls.length;
+      w.core.clear({ type: 'archive' });
+      w.sched.advance(ms);
+      w.core.undo();
+      expect(w.core.rows(WORK), `${ms}ms`).toEqual(idsOf(mails, 'Work'));
+      w.sched.drain();
+      expect([asked(w, from), inbox(w).length, w.core.failures()], `${ms}ms`).toEqual(['[40] undo', 240, []]);
+    }
+  });
+
+  it('z at any moment brings all of it back, and what Gmail was not told yet it is never told', () => {
+    for (const ms of [0, 300, 1000, 2000, 3000, 4000, 5000, 6000, 60_000]) {
+      const mails = scattered();
+      const w = start(mails);
+      w.core.clear({ type: 'archive' });
+      w.sched.advance(ms);
+      w.core.undo();
+      expect(w.core.rows(WORK), `${ms}ms`).toEqual(idsOf(mails, 'Work'));
+      w.core.watch(() => expect(w.core.rows(WORK).length, `${ms}ms`).toBe(80));
+      const told = w.gmail.did.flatMap((d) => d.ids).length;
+      w.sched.drain();
+      expect([inbox(w), w.core.failures()], `${ms}ms`).toEqual([mails.map((f) => f.id), []]);
+      // (What was with Gmail at that moment it may be told all the same: a page of it at most.)
+      expect(w.gmail.did.filter((d) => d.op.type === 'archive').flatMap((d) => d.ids).length, `${ms}ms`).toBeLessThanOrEqual(told + 50);
+    }
+  });
+
+  it('an email asked for in the middle of it comes first: the search is cut short, and made once that email is left', () => {
+    const mails = scattered();
+    const w = start(mails);
+    w.core.clear({ type: 'archive' });
+    w.sched.advance(300);
+    const from = w.calls.length;
+    w.core.open('t1');
+    const at = w.sched.now;
+    while (w.gmail.opened !== 't1') w.sched.advance(10);
+    expect(w.sched.now - at).toBeLessThan(1100);
+    expect(w.hurried).toBe(1);
+    w.sched.advance(20_000);
+    expect([asked(w, from), w.gmail.did]).toEqual(['', []]);
+    w.core.close();
+    w.sched.drain();
+    expect([asked(w, from), inbox(w), w.core.failures()]).toEqual(['[80] [30]', idsOf(mails, 'News'), []]);
+  });
+
+  it('nothing comes of the search: the change goes the way it went before, and all of it is made', () => {
+    const mails = scattered(240, 6);
+    const w = start(mails, { ...NO_HABITS });
+    w.gmail.finds = () => [];
+    const from = w.calls.length;
+    w.core.clear({ type: 'archive' });
+    w.sched.drain();
+    expect([inbox(w), w.core.failures()]).toEqual([idsOf(mails, 'News'), []]);
+    expect(asked(w, from).split(' ').filter((n) => n.startsWith('['))).toEqual(['[40]']);
+  });
+
+  it('what is at hand goes at once as before, and so do a few that are not', () => {
+    const mails = [...Array.from({ length: 50 }, (_, i) => mail('t' + (i + 1), [i < 10 ? 'Work' : 'News'])), ...Array.from({ length: 50 }, (_, i) => mail('u' + (i + 1), [i < FROM - 1 ? 'Work' : 'News']))];
+    const w = start(mails);
+    const from = w.calls.length;
+    w.core.clear({ type: 'archive' });
+    w.sched.drain();
+    expect(asked(w, from)).toBe('10 2');
+    expect(inbox(w)).toEqual(idsOf(mails, 'News'));
+  });
+
+  it('with every habit Gmail has the screen shows in the end what Gmail has, and no other mail is touched', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const mails = scattered(240, seed % 2 ? 3 : 6);
+      const w = start(mails, ALL_HABITS, seed);
+      w.core.clear({ type: 'archive' });
+      if (seed % 3 === 0) w.sched.advance(seed * 300), w.core.undo();
+      w.sched.drain();
+      const left = inbox(w).filter((id) => idsOf(mails, 'Work').includes(id));
+      expect([w.core.rows(WORK), idsOf(mails, 'News').every((id) => w.gmail.box.get(id)!.inbox)], `seed ${seed}`).toEqual([left, true]);
+      if (left.length && seed % 3) expect(w.core.failures().length, `seed ${seed}`).toBeGreaterThan(0);
+    }
+  });
+});

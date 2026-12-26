@@ -135,6 +135,8 @@ const page = (quirks: Quirks, divided?: Parts, reload = false): Profile => ({
   make(mails, o) {
     const w = pageWorld(mails, {
       ...(reload ? { owes: true } : {}),
+      // (Clearing by way of a search, lib/core/gather.ts, is not in use yet: it is when it is asked for.)
+      ...(process.env.TIDINGS_GATHERS ? { gathers: true } : {}),
       seed: o.seed,
       page: o.page,
       quirks,

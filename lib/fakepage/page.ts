@@ -147,6 +147,14 @@
  *   after them. A search that finds nothing says so, and one that would find
  *   mail in Trash says that (2026-12-08).
  * - The search box in the top bar shows the words meanwhile (searchBox.ts).
+ * - Its rows can be ticked and its toolbar works on them as over the inbox:
+ *   that is known of Gmail as a user has it (act 7 archives there too, and
+ *   takes the conversation out of the inbox). What was NOT looked up is made
+ *   either way here: rows archived there go, or stand there as before until
+ *   it is searched for again (`foundStays`); the notice of it goes as the
+ *   search is left, with its Undo (`noteGoes`); its boxes do not take a click
+ *   (`deafFound`), as could be with Gmail's column out of sight; some of the
+ *   mail of the inbox that has the label is not among its rows (`missed`).
  *
  * And of labels (labelMenu.ts has the menu): the button stands in the
  * list's toolbar while a row is ticked, beside Move to, and in the reader's.
@@ -180,6 +188,7 @@ import { MoveMenu } from './moveMenu';
 import { addTabs, categoryAt, cutBy, gather, spread, type Parts } from './parts';
 import { OwnLists } from './ownLists';
 import { ReplyBoxes } from './replyBox';
+import { RowMenu } from './rowMenu';
 import { finds, plainWords, searchPage, searchWords } from './search';
 import { SearchBox } from './searchBox';
 import { Settings } from './settings';
@@ -239,13 +248,21 @@ export interface Quirks extends MenuHabits {
   oddSearch: number;
   /** The count over a search says "many" where it finds more than one page. */
   many: number;
+  /** Rows archived or deleted in the list of a search stand there as before. */
+  foundStays: number;
+  /** The notice for that goes as the search is left. */
+  noteGoes: number;
+  /** A tick box in the list of a search does not take a click. */
+  deafFound: number;
+  /** A search for the mail of the inbox with a label does not have a conversation that is that way. */
+  missed: number;
 }
 
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, foundStays: 0, noteGoes: 0, deafFound: 0, missed: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, foundStays: 0.5, noteGoes: 0.3, deafFound: 0.03, missed: 0.03, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
 
 /** So soon after a press that makes Gmail leave an email for its list of all mail, being told to go somewhere else may be lost on it. */
 export const HOLD_MS = 50;
@@ -531,6 +548,8 @@ export class FakePage implements Truth {
   private moveMenu: MoveMenu;
   /** What Gmail's own buttons and keys do that no command of ours stands for. */
   readonly gmails: GmailsOwn;
+  /** Its menu for a right click on a row. */
+  readonly rowMenu: RowMenu;
   /** What is pressed right now is pressed by the user's own hand (`byUser`). */
   private users = false;
   /** The scene has our screen open Gmail's menu Move to for the user. Else nothing of ours presses that button. */
@@ -615,6 +634,20 @@ export class FakePage implements Truth {
       leaves: (words, ids) => this.lone(words, ids),
       says: (words) => this.note(words, null),
       moveTo: () => this.moveTo(),
+    });
+    this.rowMenu = new RowMenu({
+      doc,
+      after: menus.after,
+      between: menus.between,
+      ticked: () => this.tickedRows().map((id) => ({ id, unread: this.box.get(id)!.unread })),
+      labels: menus.labels,
+      has: (id, label) => menus.has(id, label, false),
+      does: (op) => this.byUser(() => void this.does(op, this.tickedRows(), true)),
+      mutes: () => this.lone('Conversation muted.', this.tickedRows()),
+      move: menus.move,
+      tasks: () => this.note('Added to Tasks.', null),
+      restyled: menus.restyled,
+      snooze: () => this.gmails.snooze.press(),
     });
     // The x of a label at the subject takes it off.
     doc.addEventListener('click', (e) => {
@@ -758,7 +791,9 @@ export class FakePage implements Truth {
     const f = this.box.get(id);
     if (!f) return;
     this.box.set(id, { ...f, unread: true, inbox: true, trash: false });
-    this.more.set(id, (this.more.get(id) ?? 0) + 1);
+    // (The number of a message counts up with the time: the new one's is higher than that of any mail there is.)
+    const number = (x: ThreadId): number => Number('0x' + this.lastOf(x));
+    this.more.set(id, Math.max(...this.order.map(number)) + 1 - Number('0x' + legacyOf(id)));
     this.quietly.delete(id);
     this.order.splice(this.order.indexOf(id), 1);
     this.order.unshift(id);
@@ -1022,7 +1057,7 @@ export class FakePage implements Truth {
       // An id Gmail does not know, or an email it does not get: nothing on the page changes.
       if (id === undefined || this.chance(this.quirks.refused)) return;
       const short = mail[1] === legacyOf(id) && mail[1] !== gmailLongId(id);
-      return when(this.loaded.has(id) ? this.between(130, 200) : this.between(300, 1600), () => {
+      return when(this.loaded.has(id) ? (this.againAfter ?? this.between(130, 200)) : this.between(300, 1600), () => {
         this.read(id, short);
         this.listBeside();
       });
@@ -1045,6 +1080,7 @@ export class FakePage implements Truth {
         if (me !== this.nav) return;
         const el = this.results(words, this.pageless ? 1 : searchPage(h));
         if (this.oneView && this.shown === 'other' && this.found?.isConnected) {
+          this.sought = null;
           this.found.replaceChildren(...el.childNodes);
           return this.touch(this.found);
         }
@@ -1104,6 +1140,8 @@ export class FakePage implements Truth {
   firstList: number | null | undefined = undefined;
   /** The same where Gmail goes to the inbox for the first time from something else, ms. Left out: 200 to 400 ms (not measured yet). */
   listAfter: number | null | undefined = undefined;
+  /** How long an email takes to come up that was up before, ms. Left out: 130 to 200 ms. */
+  againAfter: number | undefined = undefined;
   /** How long Gmail takes to show another app of its own, ms. A scene may change it. */
   appAfter = 150;
   /** Meet, as Gmail shows it: in the column of its mail, with no view of its mail on show and none of them marked as such (live, 2026-12-21). */
@@ -1141,10 +1179,13 @@ export class FakePage implements Truth {
 
   // ---- views ----
 
-  /** The list on show, if a list is. */
+  /** The list on show, if a list is. (Of Gmail's other views only that of a search has rows that can be worked with here.) */
   private list(): ListView | null {
-    return this.shown === 'home' ? this.home : this.shown === 'aside' ? this.aside : null;
+    return this.shown === 'home' ? this.home : this.shown === 'aside' ? this.aside : this.shown === 'other' && this.found?.getAttribute('role') === 'main' ? this.sought : null;
   }
+  /** The list of the search that was made last, where it found something, and whether anything was archived or deleted there. */
+  private sought: ListView | null = null;
+  private soughtFor = false;
 
   /** `hash`: which of Gmail's other views, where it is not the one the address names. */
   private show(what: Exclude<Shown, null>, hash = cleanHash(this.address)): void {
@@ -1161,7 +1202,11 @@ export class FakePage implements Truth {
     this.moveMenu.leave();
     this.home?.bar.leave();
     this.gmails.leave();
+    this.rowMenu.leave();
     this.meet?.remove();
+    // Gmail leaves a search something was archived in.
+    if (this.soughtFor && this.shown === 'other' && this.toast.classList.contains('bAp') && this.chance(this.quirks.noteGoes)) this.unnote();
+    this.soughtFor = false;
     // What was on show goes: the first page is kept, hidden; the rest is thrown away.
     for (const old of [...this.views.children] as HTMLElement[]) {
       if (old.getAttribute('role') !== 'main') continue;
@@ -1209,7 +1254,9 @@ export class FakePage implements Truth {
   private results(words: string, page: number): HTMLElement {
     const el = this.listEl();
     const is = finds(words);
-    const all = this.order.map((id) => this.box.get(id)!).filter(is);
+    const some = /^in:inbox \(?label:/.test(words);
+    const all = this.order.map((id) => this.box.get(id)!).filter((f) => is(f) && !(some && this.chance(this.quirks.missed)));
+    this.sought = null;
     const from = this.paged() ? (page - 1) * this.pageSize : 0;
     const rows = this.paged() ? all.slice(from, from + this.pageSize) : page === 1 ? all : [];
     const says = (text: string): string => `<table class="cf TB"><tbody><tr class="TD"><td class="TC">${text}</td></tr></tbody></table>`;
@@ -1232,6 +1279,10 @@ export class FakePage implements Truth {
       if (plain.length) tr.querySelector('.bog > span')!.innerHTML = marked.map((x, i) => (i % 2 ? `<span class="il">${esc(x)}</span>` : esc(x))).join('');
       body.append(tr);
     }
+    const trs = [...body.children] as HTMLElement[];
+    const v: ListView = { el, page: 0, bar: this.listBar(el, () => v), order: rows.map((f) => f.id), trs: new Map(rows.map((f, i) => [f.id, trs[i]!])), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, said: new Map(rows.map((f) => [f.id, sig(f)])), at: this.tops, total: all.length };
+    this.wire(v);
+    this.sought = v;
     const total = all.length > from + rows.length && this.chance(this.quirks.many) ? 'many' : all.length.toLocaleString('en-US');
     olderIs(el, all.length > from + rows.length);
     const count = (n: string): void => {
@@ -1601,6 +1652,19 @@ export class FakePage implements Truth {
     const el = this.listEl();
     if (this.divided === 'tabs') addTabs(el, 'inbox');
     const v: ListView = { el, page, bar: this.listBar(el, () => v), order: [], trs: new Map(), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, said: new Map(), at: this.tops, total: 0 };
+    this.wire(v);
+    this.draw(v);
+    this.fresh(v);
+    // A further page may come with the count Gmail had before: it is put right a little later, or not while it is on show.
+    const stale = page > 1 && this.chance(this.quirks.oldCount);
+    this.count(v, stale ? this.lastTotal : undefined);
+    if (stale) this.sched.after(this.between(500, 1500), () => v.el.isConnected && this.count(v));
+    return v;
+  }
+
+  /** The toolbar over a list and what stands in its rows take the mouse. */
+  private wire(v: ListView): void {
+    const { el } = v;
     // Gmail's buttons take the mouse going down and up on them; a click alone does nothing.
     const button = el.querySelector('[act="20"]')!;
     let down = false;
@@ -1630,12 +1694,27 @@ export class FakePage implements Truth {
       const tr = (e.target as Element | null)?.closest?.('.oZ-jc')?.closest('tr.zA');
       const id = tr ? [...v.trs].find(([, row]) => row === tr)?.[0] : undefined;
       if (id !== undefined && this.list() !== v) this.outOfSight.push(`the tick box of ${id}`);
-      if (id === undefined || this.list() !== v || this.chance(this.quirks.unticked)) return;
+      if (id === undefined || this.list() !== v || this.chance(v === this.sought ? this.quirks.deafFound : this.quirks.unticked)) return;
       if (!v.ticked.delete(id)) v.ticked.add(id);
       this.mark(v, id);
       this.bars(v, true);
       this.touch(v.el);
       this.point(v, id);
+    });
+    // The right button of the mouse on a row ticks it, and brings the menu for the ticked ones.
+    el.addEventListener('contextmenu', (e) => {
+      const tr = (e.target as Element | null)?.closest?.('tr.zA');
+      const id = tr ? [...v.trs].find(([, row]) => row === tr)?.[0] : undefined;
+      if (id === undefined) return;
+      e.preventDefault();
+      if (this.list() !== v) return void this.outOfSight.push(`a right click on the row of ${id}`);
+      if (!v.ticked.has(id)) {
+        v.ticked.add(id);
+        this.mark(v, id);
+        this.bars(v, true);
+        this.touch(v.el);
+      }
+      this.rowMenu.press((e as MouseEvent).clientX, (e as MouseEvent).clientY);
     });
     // A click on a row's star.
     el.addEventListener('click', (e) => {
@@ -1657,13 +1736,6 @@ export class FakePage implements Truth {
       // (Where other rows are ticked they go along: whether Gmail's own buttons leave them alone was not looked up.)
       if (op) this.does(op, v.order.filter((x) => x === id || v.ticked.has(x)), v.ticked.size > 0);
     });
-    this.draw(v);
-    this.fresh(v);
-    // A further page may come with the count Gmail had before: it is put right a little later, or not while it is on show.
-    const stale = page > 1 && this.chance(this.quirks.oldCount);
-    this.count(v, stale ? this.lastTotal : undefined);
-    if (stale) this.sched.after(this.between(500, 1500), () => v.el.isConnected && this.count(v));
-    return v;
   }
 
   /**
@@ -1881,6 +1953,8 @@ export class FakePage implements Truth {
 
   /** The rows and the count of a list brought up to date, a moment apart from each other. */
   private sync(v: ListView): void {
+    // (A search stays as it was made. Not looked up.)
+    if (v === this.sought) return;
     const lag = this.chance(0.5) ? this.between(1, 60) : 0;
     const rows = () => this.draw(v);
     const count = () => this.count(v);
@@ -2025,6 +2099,7 @@ export class FakePage implements Truth {
     const cmd = this.users ? 0 : this.cmd;
     this.unseen.set(cmd, { op, ids: new Set(ids) });
     if (ticked && takesOut(op)) for (const id of ids) this.mayStay.add(id);
+    if (ticked && this.list() === this.sought && this.sought) this.soughtFor = true;
     this.rowsFollow(ids, op.type === 'label' ? this.between(100, 1200) : undefined);
     if (this.chance(this.quirks.noNotice)) return true;
     const mine = ++this.changes;
@@ -2330,7 +2405,7 @@ export class FakePage implements Truth {
     }
     this.sched.after(this.between(800, 1000), () => {
       const v = this.list();
-      if (v && !this.refreshing) this.anew(v);
+      if (v && v !== this.sought && !this.refreshing) this.anew(v);
     });
   }
 
@@ -2357,10 +2432,25 @@ export class FakePage implements Truth {
   private settleRows(): void {
     const v = this.list();
     if (!v || this.refreshing) return;
+    if (v === this.sought) return this.soughtRows(v);
     const ids = v === this.home ? new Set([...this.acted, ...this.actedHome]) : this.acted;
     if (ids.size) this.patch(v, [...ids]);
     this.acted.clear();
     if (v === this.home) this.actedHome.clear();
+  }
+
+  /** The rows of a search that were archived or deleted there go, or stay as they are. */
+  private soughtRows(v: ListView): void {
+    for (const id of this.acted) {
+      const f = this.box.get(id);
+      if (!v.trs.has(id) || (f && !f.trash && f.inbox) || this.chance(this.quirks.foundStays)) continue;
+      v.trs.get(id)!.remove();
+      v.trs.delete(id);
+      v.order = v.order.filter((x) => x !== id);
+    }
+    this.acted.clear();
+    this.bars(v);
+    this.touch(v.el);
   }
 
   /**

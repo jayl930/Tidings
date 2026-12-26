@@ -5,9 +5,10 @@
  * speak its language. Everything known about Gmail's markup for that is
  * here. What an entry does is the screen's to say (lib/screen/toolbar.ts).
  *
- * Gmail makes a menu when it is first opened, right under body (div.J-M
- * with an entry in each div.J-N[role=menuitem]), and keeps it in the page
- * from then on. So the first time ours is wanted, Gmail's is opened once,
+ * Gmail makes a menu when it is first opened (div.J-M with an entry in each
+ * div.J-N[role=menuitem]), and keeps it in the page from then on: More's
+ * right under body, the arrow's inside the toolbar itself (div.G-tF, live
+ * 2026-12-25). Both places are looked in for either. So the first time ours is wanted, Gmail's is opened once,
  * out of sight, copied and closed: that takes a few hundredths of a second,
  * and from then on ours is there at once.
  *
@@ -59,7 +60,7 @@ const ENGLISH: Record<BarMenuOf, readonly (readonly [BarChoice | null, string])[
 
 /** (The colours of the card are for a menu that Gmail's style sheet does not reach: it has them itself.) */
 export const barMenuCss = (): string => `
-html[${PEEK}] > body > div.J-M[role="menu"]:not([${OUR_MENU}]) { visibility: hidden !important; pointer-events: none !important; }
+html[${PEEK}] > body > div.J-M[role="menu"]:not([${OUR_MENU}]), html[${PEEK}] div.G-atb div.J-M[role="menu"] { visibility: hidden !important; pointer-events: none !important; }
 body > div.J-M[${OUR_MENU}] { display: block !important; visibility: visible !important; color-scheme: light; }
 html[${THEME}="dark"] > body > div.J-M[${OUR_MENU}] { color-scheme: dark; }
 `;
@@ -67,7 +68,7 @@ html[${THEME}="dark"] > body > div.J-M[${OUR_MENU}] { color-scheme: dark; }
 const ofMenu = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('div.J-N[role="menuitem"]')];
 const off = (item: HTMLElement): boolean => item.getAttribute('aria-disabled') === 'true' || item.classList.contains('J-N-JE');
 /** Gmail's own menus that are up. */
-export const gmailsMenus = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div.J-M[role="menu"]:not([${OUR_MENU}])`)].filter((m) => m.style.display !== 'none');
+export const gmailsMenus = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div.J-M[role="menu"]:not([${OUR_MENU}]), div.G-atb div.J-M[role="menu"]`)].filter((m) => m.style.display !== 'none');
 /** But for one with a box to type in: that is about labels. */
 const menusUp = (doc: Document): HTMLElement[] => gmailsMenus(doc).filter((m) => !m.querySelector('input'));
 

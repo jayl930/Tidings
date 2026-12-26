@@ -28,7 +28,7 @@ export const mail = (id: ThreadId, labels: string[] = [], more: Partial<Facts> =
 
 /** One request the runner made of Gmail. */
 export type Call =
-  | { type: 'act'; cmd: number; op: Op; ids: ThreadId[] }
+  | { type: 'act'; cmd: number; op: Op; ids: ThreadId[]; among?: ListKey }
   | { type: 'undo'; cmd: number; of: number }
   | { type: 'read'; list: ListKey; page?: number }
   | { type: 'open'; id: ThreadId }
@@ -58,6 +58,8 @@ export interface WorldOptions {
   unmarked?: boolean;
   /** After a bundle is emptied the screen goes on to the next one. It does when left out. */
   goesOn?: boolean;
+  /** Many conversations are changed by way of a search that has them together (lib/core/gather.ts). */
+  gathers?: boolean;
   /** Runs before each request reaches Gmail: where a test checks the rules at the door. */
   before?: (call: Call, w: World) => void;
 }
@@ -85,7 +87,7 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
   const port: Port = {
     near: (ids, op) => gmail.near(ids, op),
     kept: (ids) => gmail.kept(ids),
-    act: (cmd, op, ids, stamp) => (note({ type: 'act', cmd, op, ids: [...ids] }), gmail.act(cmd, op, ids, stamp)),
+    act: (cmd, op, ids, stamp, among) => (note({ type: 'act', cmd, op, ids: [...ids], ...(among === undefined ? {} : { among }) }), gmail.act(cmd, op, ids, stamp, among)),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), gmail.undo(cmd, of)),
     read: (list, stamp, page) => (note({ type: 'read', list, ...(page === undefined ? {} : { page }) }), gmail.read(list, stamp, page)),
     hurry: () => {
@@ -96,6 +98,7 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
     close: () => (note({ type: 'close' }), gmail.close()),
   };
   const runner = new Runner(core, port);
+  if (o.gathers !== undefined) runner.gathers = o.gathers;
   const bare = (f: Facts): Facts => ({ ...f, important: null });
   gmail.emit = (ev) => runner.handle(o.unmarked && 'rows' in ev ? { ...ev, rows: ev.rows.map(bare) } : ev);
   const set = (change: Partial<PanelSettings>): void => {

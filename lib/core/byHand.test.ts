@@ -173,6 +173,22 @@ describe('a change the user makes with Gmail itself', () => {
   });
 });
 
+describe('what the user did with Gmail itself before a key of ours, told only after it', () => {
+  it('does not stand in the way back: z for a bundle that was cleared has that bundle on screen again', () => {
+    const b = bench();
+    const x = mail('t5', ['B'], { unread: false });
+    b.say({ type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows: [...b.rows, x], complete: true, asked: true });
+    b.core.show(A);
+    const stamp = b.core.mail.tick();
+    const c = b.core.clear(ARCHIVE)!;
+    expect(b.core.view.key).toBe(labelView('B'));
+    // (They clicked the x of a label just before: Gmail's Undo is the first to tell.)
+    b.byHand(AWAY, [], { only: true, stamp });
+    expect(b.core.undo()!.undoes).toBe(c.id);
+    expect([b.core.view.key, b.core.rows(A).length]).toEqual([A, 4]);
+  });
+});
+
 describe('a change of ours to the same mail that still waits as the user takes back the one before it with Gmail itself', () => {
   const label = (name: string, on: boolean): Op => ({ type: 'label', label: name, on });
   /** The first is done, `second` waits only for Gmail to be free, and the user clicks Gmail's Undo for the first. */
@@ -398,6 +414,18 @@ describe("the user presses Gmail's own Undo", () => {
     expect(b.core.view.cursor).toBe('t2');
     expect(b.asked).toEqual([]);
     expect(b.core.undo()!.ids).toEqual(['t1']);
+  });
+
+  it('for a z of ours that brought back mail thought to be in Trash, which was not: it is archived again, and not in Trash', () => {
+    const b = bench();
+    const trash: Op = { type: 'trash' };
+    const c = b.core.actOn(['t2'], trash)!;
+    b.say({ type: 'told', cmd: c.id }, { type: 'acked', cmd: c.id, undo: false });
+    const z = b.core.undo()!;
+    b.say({ type: 'told', cmd: z.id }, { type: 'acked', cmd: z.id, undo: true });
+    b.byHand(ARCHIVE, ['t2'], { takes: z.id });
+    expect(b.inbox()).toEqual(['t1', 't3', 't4']);
+    expect(b.core.facts('t2')).toMatchObject({ inbox: false, trash: false });
   });
 
   it('for one of their own', () => {

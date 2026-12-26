@@ -15,6 +15,7 @@ import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world
 import { mail } from '../sim/world';
 import { KEY } from '../widgets/panel';
 import { ROW } from './list';
+import { EMAIL_MS } from './stage';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const num = (id: string | null): string => (id ?? 'none').replace('thread-f:', '');
@@ -76,8 +77,8 @@ describe.each([
   ['in the split layout', true],
 ])("a tab opened on an email's address, %s", (_, split) => {
   const EMPTY = 'an empty page over ';
-  /** What the user gets to see until email `n` is in its place. */
-  const comes = (n: number): string[] => (split ? ['nothing', `${EMPTY}email ${n}`, 'our list', `our list and email ${n}`] : ['nothing', `${EMPTY}email ${n}`, `${EMPTY}Gmail's list`, `email ${n}`]);
+  /** What the user gets to see until email `n` is in its place: in the split layout our list comes with it, and not before. */
+  const comes = (n: number): string[] => ['nothing', `${EMPTY}email ${n}`, `${EMPTY}Gmail's list`, split ? `our list and email ${n}` : `email ${n}`];
 
   it.each([['its own id', at(2)], ['the short id of a link', 'inbox/' + legacyOf(t(2))]])('by %s: that email, the one being read, in the place an email has, with the cursor on its row, and nothing of Gmail\'s before', (_, hash) => {
     const { w, seen } = tab(hash, { split });
@@ -146,7 +147,8 @@ describe.each([
     while (w.app.engine.arriving !== 'now') w.sched.advance(1);
     expect(['e', 'j', 'Enter', 'u'].map((k) => key(w, k))).toEqual([false, false, false, false]);
     while (w.app.core.view.open === null) w.sched.advance(1);
-    expect(sight(w)).toBe(split ? 'our list' : "an empty page over Gmail's list");
+    // (Our list waits for the email. What is pressed is done all the same.)
+    expect(sight(w)).toBe("an empty page over Gmail's list");
     expect(key(w, 'j')).toBe(false);
     w.sched.advance(10_000);
     expect([view(w), since(seen).pop(), w.gmail.box.get(t(3))!.inbox]).toEqual(['reads 2, guest none, cursor 2', split ? 'our list and email 2' : 'email 2', true]);
@@ -183,6 +185,37 @@ describe.each([
     w.gmail.listAfter = null;
     w.sched.advance(FETCH_MS + 10_000);
     expect([since(seen), view(w), w.gmail.address]).toEqual([['nothing', `${EMPTY}email 2`, 'email 2'], 'reads none, guest 2, cursor none', at(2)]);
+    w.dispose();
+  });
+
+  it('an email that takes its time to come back does not keep our list from the user for longer than a moment', () => {
+    const { w, seen } = tab(at(2), { split });
+    w.gmail.againAfter = 1_500;
+    while (w.app.core.view.open === null) w.sched.advance(1);
+    const from = w.sched.now;
+    w.sched.advance(EMAIL_MS - 5);
+    const held = sight(w);
+    w.sched.advance(10);
+    expect([held, sight(w)]).toEqual([`${EMPTY}Gmail's list`, split ? 'our list' : `${EMPTY}Gmail's list`]);
+    // Its row is marked, the keys go by it, and the place beside our list is kept for it.
+    if (split) expect([rows(w), stage(w), panel(w)]).toEqual(['5 4 3 2* 1', 'list-split', 'rail']);
+    w.sched.advance(from + 1_480 - w.sched.now);
+    expect(seen.pop()).toBe(split ? 'our list' : `${EMPTY}Gmail's list`);
+    w.sched.advance(5_000);
+    expect([since(seen).pop(), view(w)]).toEqual([split ? 'our list and email 2' : 'email 2', 'reads 2, guest none, cursor 2']);
+    w.dispose();
+  });
+
+  it('a key that goes on to the next email while our list waits for the one the tab was opened on: our list at once, as it stands beside an email', () => {
+    const { w, seen } = tab(at(3), { split });
+    while (w.app.core.view.open === null) w.sched.advance(1);
+    w.sched.advance(20);
+    since(seen);
+    const heard = key(w, 'j');
+    w.sched.advance(5);
+    expect([heard, stage(w), panel(w), rows(w)]).toEqual([false, split ? 'list-split' : 'list', split ? 'rail' : 'wide', '5 4 3 2* 1']);
+    w.sched.advance(10_000);
+    expect([since(seen).filter((s) => /email 3/.test(s)), view(w), panel(w)]).toEqual([[], 'reads 2, guest none, cursor 2', split ? 'rail' : 'wide']);
     w.dispose();
   });
 

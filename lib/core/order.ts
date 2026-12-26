@@ -77,7 +77,11 @@ export function mergeOrder(known: readonly ThreadId[], seen: readonly ThreadId[]
  * stays where it stands when that agrees with its neighbours in the search
  * (mail that was archived has its old place, and is back there on undo).
  * Else, and when it is new, it goes just before the next one after it that
- * is fixed, or right after the one before it when none follows.
+ * is fixed, or right after the one before it when none follows. Mail of the
+ * inbox that is new goes below all that is known of the inbox then: that is
+ * its first pages, and what they do not have is older. (A tab asks for Home
+ * before it has read the inbox: rows of a later page stood in between those of
+ * the first one until it had.)
  */
 export function fitOrder(known: readonly ThreadId[], seen: readonly ThreadId[], fixed: (id: ThreadId) => boolean): ThreadId[] {
   const out = known.slice();
@@ -100,7 +104,8 @@ export function fitOrder(known: readonly ThreadId[], seen: readonly ThreadId[], 
     if (at >= 0) out.splice(at, 1);
     // (Taken out above it, one place less.)
     const shift = (place: number): number => (at >= 0 && at < place ? place - 1 : place);
-    const to = next === undefined && after >= 0 ? shift(after) + 1 : shift(end);
+    const under = next === undefined && !stands.has(id) && fixed(id) ? out.findLastIndex((x) => x !== id && fixed(x)) : after;
+    const to = next === undefined && after >= 0 ? shift(Math.max(after, under)) + 1 : shift(end);
     out.splice(to, 0, id);
     after = to;
   });

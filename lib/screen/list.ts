@@ -17,6 +17,8 @@
  *   Gmail's own rows do. A click on one does what the key for it does, to
  *   that row alone, and so does a click on a star: neither opens the
  *   email, the cursor stays where it is, and so do the ticks of other rows.
+ * - A right click on a row brings Gmail's own menu for it (toolbar.ts), and
+ *   never the browser's.
  * - When rows leave the bundle on screen, or come back to it, the rows are
  *   shown moving to where they stand (motion.ts says how). Only shown: the
  *   rows are where they belong as soon as they are drawn, and a row that
@@ -110,6 +112,8 @@ export class List {
   onRest: (() => void) | null = null;
   /** The Snooze button of a row was clicked: `at`. */
   onSnooze: ((id: ThreadId, at: HTMLElement) => void) | null = null;
+  /** A row was right-clicked, at this point of the window. */
+  onMenu: ((id: ThreadId, at: { x: number; y: number }) => void) | null = null;
   /** The keys are taking the cursor to another row right now (see `step`), and it is shown gliding there. */
   private stepping: { glides: boolean } | null = null;
   private scroll: ListScroll | null = null;
@@ -169,15 +173,24 @@ export class List {
       }
       else if (!dragged) this.core.open(id);
     };
+    const onMenu = (e: MouseEvent) => {
+      const id = rowAt(e);
+      if (id === null) return;
+      e.preventDefault();
+      const comes = this.motion.rows.get(id)?.acts.find((a) => a.what === 'seen');
+      if (!comes || shown(comes, this.clock.now())) this.onMenu?.(id, { x: e.clientX, y: e.clientY });
+    };
     const onOver = (e: Event) => this.point(rowAt(e));
     const onLeave = () => this.point(null);
     body.addEventListener('mousedown', onDown);
     body.addEventListener('click', onClick);
+    body.addEventListener('contextmenu', onMenu);
     body.addEventListener('mouseover', onOver);
     body.addEventListener('mouseleave', onLeave);
     this.unhook = () => {
       body.removeEventListener('mousedown', onDown);
       body.removeEventListener('click', onClick);
+      body.removeEventListener('contextmenu', onMenu);
       body.removeEventListener('mouseover', onOver);
       body.removeEventListener('mouseleave', onLeave);
       this.point(null);

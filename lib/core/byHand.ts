@@ -23,7 +23,7 @@
  */
 import type { Commands } from './commands';
 import type { Mail } from './mail';
-import { inverse, isNoop } from './ops';
+import { isNoop } from './ops';
 import type { Command, Op, ThreadId } from './types';
 
 /** A change of the user's own, as Gmail's side tells it (port.ts says what each means). */
@@ -71,7 +71,8 @@ function undone(cs: Queue, of: Command, t: Theirs): Command {
   // (Of a command that goes in parts Gmail's Undo is for the last one it was told. The others stay, and so does z for them.)
   const ids = of.ids.filter((id) => t.ids.includes(id));
   const whole = ids.length === of.ids.length;
-  const back = cs.enter(inverse(of.op), ids, { hand: t.cmd, undoes: of.id });
+  // (What it does is Gmail's side to say: mail that was thought to be in Trash as it was brought back, and was not, does not go there.)
+  const back = cs.enter(t.op, ids, { hand: t.cmd, undoes: of.id });
   if (whole) {
     of.undoneBy = back.id;
     cs.forget(of);

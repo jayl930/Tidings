@@ -38,7 +38,8 @@
  *   never gets going. How a tab looks meanwhile has a word of its own
  *   (FIRST), where that is known from the last time: laid out as in `list` or
  *   `list-split`, with grey shapes in our list's place, or, in a tab opened
- *   on an email, Gmail's card with nothing in it yet.
+ *   on an email, Gmail's card with nothing in it yet. Rows of ours that are
+ *   drawn meanwhile are not in sight either: they come with the next word.
  * - list: our list, across the whole width.
  * - list-split: our list at the split layout's share, an empty pane beside it.
  * - read: Gmail's column alone, with the email.
@@ -147,6 +148,7 @@ ${each(['list-split', 'read-split'], '#' + DIVIDE_ID)} { display: block; flex: 0
 ${each(['list-split'], '#' + PANE_ID)} { display: block; flex: var(--tidings-pane-grow, 60) 0 0px; min-width: 344px; border-radius: 0 16px 16px 0; }
 #${HOST_ID} > .tidings-head { display: block; flex: 0 0 auto; min-height: 60px; }
 #${HOST_ID} > .tidings-band { position: relative; flex: 0 0 ${BAND_H}px; }
+html[${STAGE}="boot"] #${HOST_ID} > :not(.tidings-head):not(.tidings-band) { visibility: hidden; }
 `;
 
 /** Our style sheet is on the page (once). */

@@ -88,7 +88,7 @@ import { LabelMenu } from './menu';
 import { OwnHead } from './ownHead';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { isOtherApp } from './otherApp';
-import { isCategory } from './parted';
+import { isCategory, saysEmpty } from './parted';
 import { looking, type Look } from './peek';
 import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
@@ -100,6 +100,7 @@ import { Whole } from './whole';
 
 // (The times and numbers the parts go by, for the tests: each is said where it is used.)
 export { TICK_MS } from './act/several';
+export { GATHER_MS } from './act/gather';
 export { UNTICK_LOOKS } from './act/ticks';
 export { HEARD_MS, PART_MS, SLOW_MS } from './answers';
 export { BLINK_MS, STAYS_MS } from './blink';
@@ -307,9 +308,11 @@ export class GmailPort implements Port {
     this.arrival = new Arrival({
       env,
       settle: this.settle,
-      listed: () => !!this.inbox.home && (this.inbox.home.whole || this.inbox.home.rows.length > 0),
+      // (An empty Primary has no row to wait for.)
+      listed: () => !!this.inbox.home && (this.inbox.home.whole || this.inbox.home.rows.length > 0 || (!!this.inbox.parted && saysEmpty(this.inbox.home.view))),
       free: () => !this.draft.writing,
       opens: (id) => {
+        this.inbox.showParts();
         this.shown = id;
         this.enter(id);
         if (this.job?.type === 'read') this.scans.later(this.job);
@@ -607,8 +610,8 @@ export class GmailPort implements Port {
     return list.filter((id) => rows.has(id) && !this.inbox.isBehind(id));
   }
 
-  act(cmd: number, op: Op, list: readonly ThreadId[], stamp: number): void {
-    this.take({ type: 'act', cmd, op, ids: [...list], stamp, sent: false, trip: null, ticking: false });
+  act(cmd: number, op: Op, list: readonly ThreadId[], stamp: number, among?: ListKey): void {
+    this.take({ type: 'act', cmd, op, ids: [...list], stamp, sent: false, trip: null, ticking: false, ...(among !== undefined && { among }) });
     this.limit(START_MS);
   }
 
@@ -629,6 +632,8 @@ export class GmailPort implements Port {
   }
 
   hurry(): void {
+    // (A change by way of a search is as long a way as a search.)
+    if (this.job?.type === 'act' && this.job.among) return void ((this.job.hurried = true), this.soon());
     if (this.job?.type !== 'read' && this.job?.type !== 'search' && this.job?.type !== 'look') return;
     this.job.hurried = true;
     this.soon();

@@ -6,7 +6,9 @@
 // - it has the keys from that frame on: letters filter the folders of Move to, Enter moves the ticked mail and no
 //   other, Escape closes the menu;
 // - after Escape the ticks and the cursor are as before, and the next key is our list's.
-import { b, box, calm, heard, open, page, press, ticks } from './lib/acting.mjs';
+// And Gmail's menu for a right click on a row of ours: at the pointer from its first frame, where Gmail puts it itself, for
+// that row or for the ticked ones it is among; Escape leaves the tick, and Archive takes the row out of our list at once.
+import { archivedAre, b, box, calm, heard, open, page, press, ticks } from './lib/acting.mjs';
 import { barLook } from './lib/bar.mjs';
 import { check, idOf, report, sight, until } from './lib/v2.mjs';
 
@@ -106,6 +108,70 @@ await press('Escape');
 await isUp(false);
 await press('j');
 check("b, Escape, j: the keys are our list's, and nothing was done", [(await sight(page)).cursor[0] !== cursor[0], (await box()).archived.length], [true, 2]);
+
+// ---- a right click on a row ----
+
+/** The right button of the mouse goes down and up on this row of ours. Returns where. */
+const right = async (n) => {
+  const at = await page.locator(row(n)).boundingBox();
+  const [x, y] = [Math.round(at.x + 420), Math.round(at.y + at.height / 2)];
+  await page.mouse.click(x, y, { button: 'right' });
+  return { x, y };
+};
+const item = (words) => page.locator('body > div.J-M.Ft .J-N:visible', { hasText: words });
+/** Our rows, by their numbers. */
+const list = () => page.evaluate(() => [...document.querySelectorAll('#tidings-list [data-tidings-row]')].map((r) => Number(BigInt('0x' + r.getAttribute('data-tidings-row').replace(/\D/g, '')) % 100n)));
+const before = await list();
+await page.evaluate(() => {
+  window.__browsers = 0;
+  window.addEventListener('contextmenu', (e) => setTimeout(() => (window.__browsers += e.defaultPrevented ? 0 : 1)));
+});
+await calm();
+for (const n of [7, 2]) {
+  await watch();
+  const { x, y } = await right(n);
+  await isUp(true);
+  await page.waitForTimeout(250);
+  const { places, keys } = await watched();
+  const [at] = places;
+  const high = await page.evaluate(() => {
+    const m = [...document.querySelectorAll('body > div.J-M.Ft')].at(-1).getBoundingClientRect();
+    return [m.width, m.height, m.top >= 0 && m.bottom <= innerHeight, Math.round(m.top)];
+  });
+  const room = y + 512 <= (await page.evaluate(() => innerHeight));
+  check(`a right click on row ${n}: Gmail's own menu is at the pointer in every frame, with the keys in it, and inside the window`, [places.length, at, keys, high.slice(0, 3)], [1, `${x},${room ? y : high[3]}`, true, [354, 512, true]]);
+  check(`a right click on row ${n}: that row is ticked, here and in Gmail`, await ticks(), [[idOf(n)], [idOf(n)]]);
+  await press('Escape');
+  await isUp(false);
+  await calm();
+  check(`a right click on row ${n}, Escape: nothing was done, and the row stays ticked`, [await ticks(), await list()], [[[idOf(n)], []], before]);
+}
+// (Rows 4 and 3 are ticked, and the click is on one of them.)
+for (const n of [2, 4, 3]) await page.dispatchEvent(`${row(n)} .oZ-jc`, 'click');
+await right(3);
+await isUp(true);
+check('a right click on one of two ticked rows: the menu is for both', await ticks(), [[idOf(4), idOf(3)], [idOf(4), idOf(3)]]);
+await page.evaluate(() => {
+  window.__left = null;
+  window.addEventListener('mouseup', () => {
+    const from = performance.now();
+    const look = () => (document.querySelectorAll('#tidings-list [data-tidings-row]').length === 4 ? (window.__left = performance.now() - from) : requestAnimationFrame(look));
+    requestAnimationFrame(look);
+  }, { capture: true, once: true });
+});
+await item('Archive').click();
+await until(page, () => window.__left !== null);
+const left = await page.evaluate(() => Math.round(window.__left));
+console.log(`     (they are gone ${left} ms after it)`);
+check('Archive in it: both rows leave our list at once', left < 60, true);
+await calm();
+check('Archive in it: exactly those are archived in Gmail, and nothing is ticked', [(await box()).archived, await ticks()], [[3, 4, 6, 8].map(idOf).sort(), [[], []]]);
+await press('z');
+await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length === 6);
+await archivedAre(6, 8);
+await calm();
+check('z brings both back', [(await box()).archived, await list()], [[6, 8].map(idOf).sort(), before]);
+check("the browser's own menu never came", await page.evaluate(() => window.__browsers), 0);
 
 report(b.errs);
 await b.close();
