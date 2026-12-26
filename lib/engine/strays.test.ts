@@ -248,12 +248,13 @@ describe('an email Gmail was sent on from before it was up', () => {
   });
 
   it('a click long before, or on what is ours, is no sign of that', () => {
-    for (const [on, wait] of [['a', GO_MS + 10], ['#tidings-list', 0], ['span', 0]] as const) {
+    for (const [on, wait] of [['a', GO_MS + 10], ['#tidings-list a', 0], ['span', 0]] as const) {
       const s = tab(1, 0, { page: 9 });
       s.sentTo(9);
       s.gmail.browserBack();
       s.pass(1500);
-      const el = on.startsWith('#') ? s.doc.querySelector(on)! : mainView(s.doc)!.appendChild(s.doc.createElement(on));
+      const [of, tag] = on.startsWith('#') ? [s.doc.querySelector('#tidings-list')!, 'a'] : [mainView(s.doc)!, on];
+      const el = of.appendChild(s.doc.createElement(tag));
       el.dispatchEvent(new (s.doc.defaultView!.MouseEvent)('click', { bubbles: true, cancelable: true }) as unknown as Event);
       s.pass(wait);
       s.seen();
