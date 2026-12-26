@@ -124,6 +124,8 @@
  * - Taken back with Undo while an email was up, a conversation once was
  *   missing from the kept list for more than 9s after the reader closed
  *   (`keptOut`).
+ * - With an email up, its own Undo has Gmail build that email anew, and an email
+ *   that comes up once more is built twice (rebuilt.ts, live round 23).
  * And of stars (2026-12-23, 2026-12-24):
  * - One click on the star of a row puts the yellow one on. The star itself
  *   changes 24 to 90ms later (2026-12-26), what it is called only after some
@@ -221,6 +223,7 @@ import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
 import { MoveMenu } from './moveMenu';
 import { addTabs, categoryAt, cutBy, gather, spread, type Parts } from './parts';
 import { OwnLists } from './ownLists';
+import { LATE, Rebuilds } from './rebuilt';
 import { ReplyBoxes } from './replyBox';
 import { RowMenu } from './rowMenu';
 import { finds, plainWords, searchPage, searchWords } from './search';
@@ -925,6 +928,7 @@ export class FakePage implements Truth {
     this.order.unshift(id);
     this.topped.set(id, ++this.tops);
     this.later(0.7, id);
+    if (id === this.opened) this.rebuilds.reply(this.lastOf(id));
   }
 
   vanish(id: ThreadId): void {
@@ -1307,6 +1311,13 @@ export class FakePage implements Truth {
    * the one a tab was opened on. What it is was not seen.) Null: an email has nothing there.
    */
   headAfter: number | null = null;
+  /** Gmail builds the email it has up anew (rebuilt.ts). */
+  readonly rebuilds = new Rebuilds({
+    up: () => (this.shown === 'reader' && !this.replies.writing ? this.reader : null),
+    after: (ms, fn) => this.sched.after(ms, fn),
+    touch: (el) => this.touch(el),
+    late: (el, ms) => this.headLate(el, ms),
+  });
   /** The tab was opened on an email, and that has not come up yet. */
   private straight = false;
   private chipsAt = 0;
@@ -1579,6 +1590,7 @@ export class FakePage implements Truth {
     }
     // Opened behind the inbox before, it is read already: from here on by the user.
     if (!behind && this.quietly.delete(id) && !f.unread) this.self(id, { type: 'read', on: true });
+    if (this.loaded.has(id)) this.rebuilds.after('again');
     this.loaded.add(id);
     this.toolbar(id);
     this.replies.came(el, id);
@@ -1600,6 +1612,7 @@ export class FakePage implements Truth {
   private headLate(el: HTMLElement, ms: number): void {
     this.sched.after(ms, () => {
       const part = this.doc.createElement('div');
+      part.className = LATE;
       part.style.height = '88px';
       el.querySelector('div.bh')!.before(part);
       this.touch(el);
@@ -1656,7 +1669,7 @@ export class FakePage implements Truth {
    */
   private emailHtml(f: Facts, head: Facts = f): string {
     const chips = this.headChips(head);
-    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7">${this.starsOf(f).map((on) => `<div class="adn" data-message-id="m" data-legacy-message-id="${this.lastOf(f.id)}"><span data-star class="${this.headClass(on, f)}" role="button"></span><div class="a3s">Text</div></div>`).join('')}</div></div></div></div></div>`;
+    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7">${this.starsOf(f).map((on, i, all) => `<div class="adn" data-message-id="m" data-legacy-message-id="${i < all.length - 1 ? `${legacyOf(f.id)}-${i}` : this.lastOf(f.id)}"><span data-star class="${this.headClass(on, f)}" role="button"></span><div class="a3s">Text</div></div>`).join('')}</div></div></div></div></div>`;
   }
 
   private headChips(f: Facts): string {
@@ -2363,6 +2376,7 @@ export class FakePage implements Truth {
     const binned = new Set(op.type === 'inbox' ? changed.filter((id) => this.box.get(id)!.trash) : []);
     for (const id of changed) this.change(id, op);
     if (op.type === 'read') for (const id of changed) this.quietly.delete(id);
+    if (changed.includes((this.opened ?? this.visited)!) && (op.type === 'label' || op.type === 'read')) this.rebuilds.after(op.type);
     this.noted(op, changed);
     const cmd = this.users ? 0 : this.cmd;
     this.unseen.set(cmd, { op, ids: new Set(ids) });
@@ -2477,6 +2491,7 @@ export class FakePage implements Truth {
     one.className = this.headClass(!turned || next, this.box.get(f.id)!);
     this.touch(this.reader!);
     this.headAgain(at, before, one.className);
+    this.rebuilds.after('star');
     // The row in the list that is kept: also when that is on show again by then.
     this.acted.add(f.id);
     this.actedHome.add(f.id);
@@ -2912,6 +2927,7 @@ export class FakePage implements Truth {
     };
     if (this.chance(0.5)) undone();
     else this.sched.after(this.between(20, 150), () => me === this.notes && undone());
+    this.rebuilds.after('undo');
     // Taken back while an email is up, the kept list may not get the rows for a good while.
     if (op.type === 'inbox' && this.shown === 'reader' && this.chance(this.quirks.keptOut)) {
       for (const id of o.ids) this.out.add(id);

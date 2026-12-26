@@ -188,6 +188,11 @@ export class ReplyBoxes {
     return true;
   }
 
+  /** A box is open under the email. */
+  get writing(): boolean {
+    return this.box !== null;
+  }
+
   /**
    * Gmail's address names something else: true, and the email stays with its
    * box, as something in that is not saved. It is saved right away then.
