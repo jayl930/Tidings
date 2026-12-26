@@ -97,7 +97,8 @@ describe('an inbox that Gmail splits', () => {
   it('is read page by page through the search, each page said as it comes, its first page once more at the end', () => {
     const s = scene(box(7), { social: [6, 3], page: 3 });
     const went: string[] = [];
-    s.gmail.env.onHash(() => went.push(s.gmail.address));
+    // (The browser tells of each address twice.)
+    s.gmail.env.onHash(() => void (went.at(-1) !== s.gmail.address && went.push(s.gmail.address)));
     s.read();
     s.sched.advance(20_000);
     expect(s.more()).toEqual(['page: 7 5 4', 'rows: 7 6 5', 'rows: 4 3 2', 'rows: 1', 'rows: 7 6 5', 'answer whole: 7 6 5 4 3 2 1']);
