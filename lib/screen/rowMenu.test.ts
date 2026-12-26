@@ -230,6 +230,18 @@ describe('there is no menu', () => {
     w.dispose();
   });
 
+  it('for a row of a further page that is ticked with one of the first, with no list known that has both: not for the other one either', () => {
+    const w = up(box(5).map((f) => ({ ...f, labels: [] })), { page: 3 });
+    w.app.core.pickOnly([t(5), t(1)]);
+    right(w, rowOf(w, 1));
+    for (let ms = 0; ms < 6000; ms++) {
+      w.sched.advance(1);
+      expect(menu(w), `${ms}ms`).toBe(null);
+    }
+    expect([ticked(w), w.said, shown(w), rest(w)]).toEqual(['5 1', ["Couldn't open Gmail's menu for 2 conversations."], '5 4 3 2 1', [[], [], false]]);
+    w.dispose();
+  });
+
   it('while an email is read beside the list: the user is told, and the email stays', () => {
     const w = up(box(3), { split: true });
     w.app.core.open(t(3));
