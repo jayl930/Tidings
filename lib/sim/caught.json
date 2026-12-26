@@ -2293,6 +2293,7 @@
     "a click in an email that was left holds things up in the next one": "lib/app/trip.test.ts 12 n email that was left since holds nothing up in the next one",
     "text that is no longer selected still keeps Gmail from being told": "lib/app/trip.test.ts 12 reason is gone, also where nobody touched anything for that",
     "the caret has left a field, and still keeps Gmail from being told": "lib/app/trip.test.ts 12 reason is gone, also where nobody touched anything for that",
-    "the box of a reply is gone, and still keeps Gmail from being told": "lib/app/trip.test.ts 12 reason is gone, also where nobody touched anything for that"
+    "the box of a reply is gone, and still keeps Gmail from being told": "lib/app/trip.test.ts 12 reason is gone, also where nobody touched anything for that",
+    "with an email of a further page up, the next tab leaves what is owed until that is closed": "lib/app/reloadOpen.test.ts 10 e: it is back within seconds, and the email stays to be seen"
   }
 }
