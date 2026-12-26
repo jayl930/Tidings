@@ -65,12 +65,15 @@ function rowsOf(job: Act, view: HTMLElement): Row[] | null {
 }
 
 /** A star is put on: one click on each. As with a row's own buttons, all of the rows have to be there and have none yet, and no tick made here may stand. */
-export const putOn: Way = (job, view, change, { loop, ticks, answers }) => {
+export const putOn: Way = (job, view, change, { loop, inbox, ticks, answers }) => {
   if (ticks.standing(view)) {
     if (ticks.stuck()) loop.over(refused(job));
     return;
   }
-  const stars = (rowsOf(job, view) ?? []).flatMap((r) => (r.facts.starred ? [] : (starOf(r.el) ?? [])));
+  const rows = rowsOf(job, view) ?? [];
+  // (Taken off a moment ago, the row may be behind: that it has one says nothing just then.)
+  if (!inbox.starsStand(rows)) return;
+  const stars = rows.flatMap((r) => (r.facts.starred ? [] : (starOf(r.el) ?? [])));
   if (stars.length !== job.ids.length) return loop.over(refused(job));
   for (const star of stars) tap(star);
   answers.tell(job.cmd, job.op, job.ids, false, change);
@@ -175,6 +178,7 @@ export const takeOff: Way = (job, view, change, tools) => {
     job.ticking = false;
     if (done === 'pressed') {
       const told = answers.tell(job.cmd, job.op, job.ids, false, {});
+      inbox.starsSaid(job.ids, () => told.said);
       for (const id of off) told.seen.add(id);
       for (const id of job.ids) rests.end(id);
       return;

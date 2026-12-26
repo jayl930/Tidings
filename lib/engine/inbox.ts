@@ -131,6 +131,8 @@ export interface Asked {
   comingBack(list: readonly ThreadId[]): void;
   /** Gmail was told to put a star on these conversations, or to take it off: for a while after that their rows may blink (blink.ts). */
   starred(list: readonly ThreadId[], on: boolean): void;
+  /** Gmail says in a notice when it has done to these stars what it was just told: `said`, whether it has. */
+  starsSaid(list: readonly ThreadId[], said: () => boolean): void;
   /** What these rows, just read, say of their stars is to be gone by. Not so: it is known in a moment, and the list is looked at again then (blink.ts). `pressed`: the star of this one was pressed here a moment ago. */
   starsStand(rows: readonly Row[], pressed?: ThreadId | null): boolean;
   /** The row is not to be gone by: Gmail was told to take this conversation out, and it still stands there, or to bring it back, and it was not seen to since. */
@@ -727,6 +729,10 @@ export class Inbox implements Pages, Parts, Found, Asked {
 
   starred(list: readonly ThreadId[], on: boolean): void {
     this.blinks.told(list, on);
+  }
+
+  starsSaid(list: readonly ThreadId[], said: () => boolean): void {
+    this.blinks.by(list, said);
   }
 
   starsStand(rows: readonly Row[], pressed?: ThreadId | null): boolean {

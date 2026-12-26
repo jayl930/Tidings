@@ -2862,6 +2862,31 @@ describe('a star', () => {
     }
   });
 
+  // Random use, seed "14,paged".
+  it('an email opened right after "Remove star" was pressed: the row, back on show, may still have the star. It is behind, and the star that is put on again is pressed', () => {
+    let behind = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const b = ready(box(6), { kinds: 3, seed });
+      b.ask(6, STAR, 3);
+      b.hears('acked 6');
+      b.gmail.rowsMs = [2_000, 2_000];
+      b.ask(7, UNSTAR, 3);
+      b.hears('told 7');
+      b.engine.open(t(5));
+      b.hears('acked 7 with Undo');
+      b.sched.advance(8_000);
+      b.gmail.rowsMs = [50, 60];
+      b.gmail.back();
+      b.until(() => !!b.gmail.rowEl(t(3)));
+      if (b.gmail.rowEl(t(3))!.querySelector('.T-KT:not(.aXw)')) behind++;
+      b.ask(8, STAR, 3);
+      b.sched.drain();
+      expect([b.answers().filter((x) => /(told|refused) 8/.test(x)), b.starred(), b.clean()], `seed ${seed}`).toEqual([['told 8'], '3', true]);
+      b.end();
+    }
+    expect(behind).toBeGreaterThan(0);
+  });
+
   it('and where that entry is not to be had the clicks go on till it is off', () => {
     const b = ready(box(6), { kinds: 3 });
     b.ask(6, STAR, 3);
