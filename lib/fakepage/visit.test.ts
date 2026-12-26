@@ -99,6 +99,30 @@ describe('a conversation opened by its id behind the inbox', () => {
     expect(is()).toEqual([null, t(1), null]);
   });
 
+  it('and one that is asked for once more on its way out, before the list has come, is one to be read again', () => {
+    const g = gmail([mail(t(2)), mail(t(1))], 1);
+    g.page.wants(t(1));
+    g.visit(t(1));
+    g.until(() => g.page.opened === t(1));
+    g.sched.advance(3000);
+    // Gmail leaves it by itself. Its address is the list's, and the list has yet to come.
+    g.page.env.go('inbox');
+    g.sched.advance(1);
+    expect(g.up()).toBe(t(1));
+    g.page.wants(t(1));
+    g.until(() => g.up() === null);
+    g.visit(t(1));
+    g.until(() => g.up() === t(1));
+    expect([g.page.opened, g.page.visited, g.page.wanted]).toEqual([t(1), null, t(1)]);
+    // Asked for while it is up and stays, it is not: left after that, nobody waits for it.
+    g.page.wants(t(1));
+    g.page.env.go('inbox');
+    g.until(() => g.up() === null);
+    g.visit(t(1));
+    g.until(() => g.up() === t(1));
+    expect([g.page.opened, g.page.visited, g.page.wanted]).toEqual([null, t(1), null]);
+  });
+
   it('Move to Inbox: the notice comes at once, Gmail leaves for all mail by itself, and back at the inbox the row is at its old place', () => {
     const steps = new Set<number>();
     for (const seed of SEEDS) {

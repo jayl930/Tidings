@@ -816,6 +816,14 @@ export class FakePage implements Truth {
     return this.opened !== null && one !== undefined && one !== gmailLongId(this.opened) && one !== legacyOf(this.opened);
   }
 
+  /** This conversation is asked for, to be read. (Also the one that is still up while Gmail's address is its list's already: it is to come up once more.) */
+  wants(id: ThreadId): void {
+    const at = cleanHash(this.address);
+    this.onceMore = this.opened === id && ![gmailLongId(id), legacyOf(id)].some((name) => at.endsWith('/' + name));
+    this.wanted = id;
+  }
+  private onceMore = false;
+
   /** The user leaves the reader with Gmail's own Back button, or the browser's where that leads to the list. */
   back(): void {
     if (this.shown !== 'reader') return;
@@ -1291,8 +1299,10 @@ export class FakePage implements Truth {
       else old.remove();
     }
     if (this.shown === 'reader') {
-      // (Where another one was up, the one that was asked for is still to come.)
-      if (what !== 'reader' && this.opened === this.wanted) this.wanted = null;
+      // (Where another one was up, the one that was asked for is still to come. So is this very one where it was asked for
+      // once more on its way out: `wants`.)
+      if (what !== 'reader' && this.opened === this.wanted && !this.onceMore) this.wanted = null;
+      this.onceMore = false;
       this.opened = this.visited = this.from = null;
       this.replies.left();
       // The reader's toolbar goes with it.

@@ -211,7 +211,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
       engine.read(list, stamp, page);
     },
     hurry: () => engine.hurry(),
-    open: (id, noted) => (note({ type: 'open', id }), (gmail.wanted = id), engine.open(id, noted)),
+    open: (id, noted) => (note({ type: 'open', id }), gmail.wants(id), engine.open(id, noted)),
     close: () => (note({ type: 'close' }), engine.close()),
   };
   const runner = new Runner(core, port);
