@@ -7,9 +7,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { gmailLongId } from '../fakepage/page';
 import { letGo, num, t, watchedTab as tab } from '../fakepage/watchedTab';
+import { appWorld } from '../fakepage/world';
 import { rng } from '../sim/sched';
+import { mail } from '../sim/world';
 import { BEHIND, STAGE } from './column';
-import { mainView } from './dom';
+import { emailIn, mainView } from './dom';
 import { STILL_ID } from './emailStill';
 import { GO_MS, LATE_MS, TRIES } from './strays';
 
@@ -239,6 +241,26 @@ describe('an email Gmail was sent on from before it was up', () => {
       s.pass(3000);
       expect([s.seen().saw, s.gmail.address], on).toEqual(['', 'inbox']);
     }
+  });
+
+  it('so does the one a tab was opened on, where the user goes to the inbox before it is there', () => {
+    let late = 0;
+    for (const seed of SEEDS) {
+      const w = appWorld([mail(t(2)), mail(t(1))], { split: true, seed, at: 'inbox/' + gmailLongId(t(1)), quirks: { bySelf: 0, comesLate: 1 } });
+      w.sched.advance(200);
+      w.gmail.visit('inbox');
+      let had = false;
+      for (let ms = 0; ms < 5000; ms += 5) {
+        w.sched.advance(5);
+        const view = mainView(w.gmail.doc);
+        had ||= !!view && emailIn(view) === t(1);
+        expect([w.app.core.view.open, w.app.engine.showing()], `seed ${seed}, at ${ms}`).toEqual([null, null]);
+      }
+      expect([w.gmail.address, w.gmail.doc.documentElement.getAttribute(STAGE)], `seed ${seed}`).toEqual(['inbox', 'list']);
+      if (had) late++;
+      w.dispose();
+    }
+    expect(late).toBeGreaterThan(0);
   });
 
   it('long after nobody holds that against it, and where Gmail insists on it, it is let have its way', () => {
