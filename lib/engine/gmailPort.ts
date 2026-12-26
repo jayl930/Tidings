@@ -121,7 +121,7 @@ export const LOOK_MS = 100;
 
 /** The request Gmail is busy with, and how far it is. */
 type Job =
-  /** `unknown`: Gmail does not know the email, and went to its list of all mail instead. */
+  /** `unknown`: Gmail does not know the email, and went to its list of all mail instead. (Or it went there from the email before, and that was said.) */
   | { type: 'open'; id: ThreadId; sent: boolean; noted: boolean; unknown?: true }
   | { type: 'close'; sent: boolean }
   | Scan
@@ -764,12 +764,26 @@ export class GmailPort implements Port {
     if (this.behind.isLeft()) this.behind.fetch();
     if (at === 'all' && this.outside && !this.behind.on && !this.behind.isTheirs()) {
       this.behind.fetch();
-      if (this.job?.type === 'open' && this.job.sent) this.job.unknown = true;
+      if (this.job?.type === 'open' && this.job.sent) {
+        // (Asked for one of the inbox, Gmail does not come here for that one: the user left the one that was up still, see `lingers`.)
+        if (this.sentTo === null) this.say({ type: 'left' });
+        this.job.unknown = true;
+      }
       // The user left it, unless Gmail was told something that makes it leave (`leaves`, in answers.ts).
       else if (!this.job && this.shown !== null && !this.answers.isParting()) this.leave();
     }
     if (at !== this.sentTo) this.sentTo = null;
-    this.outside = at.startsWith('all/') && !this.behind.on && this.opened();
+    this.outside = !this.behind.on && ((at.startsWith('all/') && this.opened()) || this.lingers(at));
+  }
+
+  /**
+   * Such an email is up still, with Gmail's address at another email already
+   * that is slow to come, or never does. Gmail's Back button is about the one
+   * that is up all that while, and leads from there to all mail.
+   */
+  private lingers(at: string): boolean {
+    const view = this.view();
+    return this.outside && this.sight !== null && !!view && emailIn(view) === this.sight && at.startsWith('inbox/') && pageOf(at) === null;
   }
 
   /** The same. The view on show is taken note of the first time it is seen. */
@@ -1150,7 +1164,7 @@ export class GmailPort implements Port {
       // is never kept for the next time: on the way from one email to another it names the one that is not up yet.)
       const inside = this.inbox.holds(job.id) || this.ownHead.holds(job.id) || (job.noted && this.inbox.has(job.id) === null);
       const to = (inside ? 'inbox/' : 'all/') + id;
-      if (!inside) this.sentTo = to;
+      this.sentTo = inside ? null : to;
       // From one email to the next the step Gmail is on is written over. From the list a step is added, so that
       // the browser's Back comes back to the list, unless the step Gmail is on is one added for an email before:
       // the tab's history grows by one step, however many emails are read.

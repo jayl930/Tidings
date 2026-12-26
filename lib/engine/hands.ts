@@ -405,12 +405,20 @@ export class ByHand {
     answers.turnedOut(d, null);
   }
 
-  /** The labels at the subject are other ones than they were at the press: each that came or went is a change of theirs. */
+  /**
+   * The labels at the subject are other ones than they were at the press: each that came or went is a change of theirs.
+   * (As long as that email is up. Once it is left there is no subject to read them at, and that is no word on them. Back
+   * on the list, its row may well be the one that is ticked, for a change of ours: with no labels to be seen all of them
+   * counted as taken off.)
+   */
   private relabelled(d: Doing): void {
+    const { loop } = this.parts;
+    const view = loop.view();
+    if (!view || emailIn(view) !== d.ids.join()) return;
     const now = this.labels();
     const was = d.labels!;
     const ops: Op[] = [...was.filter((l) => !now.includes(l)).map((label): Op => ({ type: 'label', label, on: false })), ...now.filter((l) => !was.includes(l)).map((label): Op => ({ type: 'label', label, on: true }))];
-    if (!ops.length || this.mail().join() !== d.ids.join()) return;
+    if (!ops.length) return;
     this.doing = null;
     const { answers } = this.parts;
     const o = answers.offered();

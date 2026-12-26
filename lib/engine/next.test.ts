@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_GROUPING } from '../core/bundles';
 import type { PortEvent } from '../core/port';
 import { byId, HOME, INBOX, type Op, type ThreadId } from '../core/types';
+import { readersButton } from '../fakepage/hands';
 import { NO_QUIRKS, type Quirks } from '../fakepage/page';
 import { TestPage } from '../fakepage/testPage';
 import { pageStarted, type PageWorld } from '../fakepage/world';
@@ -444,6 +445,34 @@ describe("the user goes to an email by one of Gmail's own ways", () => {
     s.hears('answer opened none');
     expect(s.more()).toEqual(['left', 'answer opened none']);
     s.end();
+  });
+
+  it("Gmail's Back button over an email from all mail that is up still, with one of the inbox on its way that is slow to come: the reading is over at once, and our list stands", () => {
+    // Before Gmail has it, and after it had all its time and did not show it.
+    for (const ms of [300, OPEN_MS + 2000]) {
+      for (const seed of SEEDS) {
+        const s = scene(seed);
+        s.open(2);
+        s.hears('answer opened 2');
+        s.sched.advance(4000);
+        s.gmail.quirks.refused = 1;
+        s.open(5);
+        s.sched.advance(ms);
+        expect([s.gmail.address, s.gmail.opened], `seed ${seed}`).toEqual([inInbox(5), t(2)]);
+        s.more();
+        s.seen();
+        const back = readersButton(s.gmail, '19')!;
+        const { MouseEvent } = s.gmail.doc.defaultView as unknown as { MouseEvent: typeof globalThis.MouseEvent };
+        s.gmail.byUser(() => ['mousedown', 'mouseup'].forEach((type) => back.dispatchEvent(new MouseEvent(type, { bubbles: true }))));
+        s.sched.advance(1);
+        expect(s.more(), `seed ${seed}`).toEqual(['left']);
+        s.sched.advance(6000);
+        expect(s.more(), `seed ${seed}`).toEqual(ms < OPEN_MS ? ['answer opened none'] : []);
+        // (Gmail's list of all mail was never in front of the user, who had not asked for it.)
+        expect([s.gmail.onShow, s.gmail.address, s.engine.atHome(), s.seen()], `seed ${seed}`).toEqual(['home', 'inbox', true, ['our list']]);
+        s.end();
+      }
+    }
   });
 });
 
