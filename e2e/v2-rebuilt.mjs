@@ -82,6 +82,9 @@ check("Gmail built the email anew after its own Undo, and after the trip", [once
 check('z z: the same email in every frame, and its text in one place', [uniq(frames.map((f) => f.email)), uniq(frames.map((f) => f.top)).length], [[title(N - 2)], 1]);
 check('z z: as far down as it was read', await down(), DOWN);
 
+// (As on real Gmail: only what the text's place hangs on can tell of its size.)
+check('the one child of what scrolls is shorter than the email', await page.evaluate(() => ((el) => [el.children.length, el.scrollHeight - el.firstElementChild.getBoundingClientRect().height > 500])(document.querySelector('div.Tm:has(h2.hP)'))), [1, true]);
+
 // ---- whatever else ----
 await rest(1200);
 const top = frames.at(-1).top;
@@ -103,6 +106,11 @@ const ways = {
     const part = document.querySelector('div[role="main"] div.h7');
     part.style.display = 'none';
     setTimeout(() => (part.style.display = ''), 40);
+  },
+  'hidden for 40ms by a style sheet: nothing in the email is written to, the layout alone is another': () => {
+    const st = document.head.appendChild(document.createElement('style'));
+    st.textContent = 'div[role="main"] div.h7 { display: none; }';
+    setTimeout(() => st.remove(), 40);
   },
 };
 for (const [what, way] of Object.entries(ways)) {

@@ -1,8 +1,9 @@
 /**
  * The place the user reads at in an email, while Gmail builds that anew. The
  * page has no layout here: how long the email is and where its texts stand is
- * said by the test, and so is what the browser would tell. In a real browser,
- * frame by frame: e2e/v2-rebuilt.mjs.
+ * said by the test, and so is what the browser would tell: of a box that came to
+ * another size, and of no other. The one child of what scrolls is never such a
+ * box, as on real Gmail. In a real browser, frame by frame: e2e/v2-rebuilt.mjs.
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
@@ -40,6 +41,8 @@ function email({ texts = 2, waits = OPENING_MS } = {}) {
     const top = 64 + at - scrollTop(el);
     return { top, bottom: top + state.high } as DOMRect;
   };
+  /** How high the browser would say a box is: what scrolls and its one child as high as the window has it, all else as high as what is in it. */
+  const high = (el: Element): number => (!el.isConnected ? 0 : el.matches('.Tm, .aeF') ? 500 : el.matches('.ha, h2') ? state.head : el.closest('.a3s') ? state.high : long(el));
   const watchers = new Set<() => void>();
   const sizes = new Set<() => void>();
   const after = (ms: number, fn: () => void) => {
@@ -48,7 +51,18 @@ function email({ texts = 2, waits = OPENING_MS } = {}) {
     return () => void (on = false);
   };
   const hears = (set: Set<() => void>) => (_: unknown, fn: () => void) => (set.add(fn), () => set.delete(fn));
-  const place = new EmailPlace({ doc, now: () => sched.now, after, watch: hears(watchers), sizes: hears(sizes) }, () => state.open);
+  const resized = (els: readonly Element[], fn: () => void) => {
+    let was: string | null = null;
+    const look = (): void => {
+      const now = els.map(high).join();
+      if (now !== was) (was = now), fn();
+    };
+    sizes.add(look);
+    // (Once soon after it is asked, as the browser does.)
+    const first = after(0, look);
+    return () => (first(), void sizes.delete(look));
+  };
+  const place = new EmailPlace({ doc, now: () => sched.now, after, watch: hears(watchers), sizes: resized }, () => state.open);
   const el = doc.querySelector<HTMLElement>('.Tm')!;
   const all = (set: Set<() => void>) => [...set].forEach((fn) => fn());
   const e = {
@@ -231,6 +245,27 @@ describe('the place the user reads at', () => {
     e.sched.advance(1000);
     e.rebuilt();
     expect(e.down()).toBe(900);
+  });
+
+  it.each([['nothing built anew just before', 3000], ['Gmail still building it', 100]])('a label put on makes the head higher and one taken off lower, and Gmail scrolls by as much: the text stays; with %s', (_, waits) => {
+    const e = email();
+    e.read(200);
+    e.rebuilt();
+    e.sched.advance(waits);
+    for (const [head, down] of [[128, 228], [100, 200]] as const) {
+      e.state.head = head;
+      e.el.scrollTop = down;
+      e.changed();
+      e.sized();
+      e.scrolled();
+      e.changed();
+      expect([head, e.down()]).toEqual([head, down]);
+      // And that is the place it is kept in.
+      e.sched.advance(waits);
+      e.rebuilt();
+      expect([head, e.down()]).toEqual([head, down]);
+      e.sched.advance(waits);
+    }
   });
 
   it('Gmail may send the email to its top first, and build it a moment later', () => {

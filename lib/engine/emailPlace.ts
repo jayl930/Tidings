@@ -16,11 +16,17 @@
  *   the layout, where an element is only hidden or gets shorter; a scroll event
  *   for a script that scrolls, but not for a place cut short by the layout: of
  *   that it tells a frame late. So all three are heard.
+ * - Which boxes are asked for their size: all that the place of the text hangs
+ *   on (`boxesAt`). The one child of the part that scrolls does not tell: it is
+ *   564 to 7100px shorter than what is in it, and stays as high as it is
+ *   whatever happens to that (live round 24). Which box in there is the first
+ *   that is as high as what it holds is not known.
  * - It costs next to nothing where nothing falls: at a change to the page it is
  *   asked whether four elements are still there, and nothing is measured.
  * - Whatever scrolls the email with nothing built anew is somebody's will: the
  *   wheel, the scroll bar, a key of ours or of Gmail's, the search in the page. That
- *   is the place from then on. After Gmail built the email anew only the
+ *   is the place from then on. So is what Gmail scrolls it by where a label put on
+ *   makes the head higher, by 28px: the text stays where it is seen (live round 24). After Gmail built the email anew only the
  *   user's hand is (SETTLE_MS), for Gmail scrolls it too then.
  * - An email that has just come up is scrolled by Gmail, to its first unread message, while
  *   it is still being built. Until the user has touched it, or OPENING_MS
@@ -88,6 +94,16 @@ function textAt(el: HTMLElement, { text }: Place): HTMLElement | null {
   return all.find((t) => messageOf(t) === text.of) ?? null;
 }
 
+/**
+ * What the place of the text hangs on: every box on the way from it up to what scrolls the email, and all that stands beside
+ * one of them. One of those is another size as soon as anything in the email is.
+ */
+function boxesAt(el: HTMLElement, text: Element | null): Element[] {
+  const boxes: Element[] = [];
+  for (let at = text ?? el.querySelector('h2.hP'); at && at !== el; at = at.parentElement) boxes.push(...at.parentElement!.children);
+  return boxes;
+}
+
 export class EmailPlace {
   /** The email the place is in, and since when it is up. */
   private id: ThreadId | null = null;
@@ -112,7 +128,7 @@ export class EmailPlace {
   /** Gmail's column, which is watched for changes, and what in it is watched for its size. */
   private column: Element | null = null;
   private unwatch: (() => void) | null = null;
-  private sized: Element | null = null;
+  private sized: readonly Element[] = [];
   private unsize: (() => void) | null = null;
   private stops: (() => void)[] = [];
   private doc: Document;
@@ -249,11 +265,11 @@ export class EmailPlace {
       this.column = column;
       this.unwatch = this.env.watch(column, () => this.changed(false));
     }
-    const inner = el.firstElementChild;
-    if (inner && inner !== this.sized) {
+    const boxes = boxesAt(el, text);
+    if (boxes.length !== this.sized.length || boxes.some((x, i) => x !== this.sized[i])) {
       this.unsize?.();
-      this.sized = inner;
-      this.unsize = this.env.sizes([inner], () => this.changed(true));
+      this.sized = boxes;
+      this.unsize = this.env.sizes(boxes, () => this.changed(true));
     }
   }
 
