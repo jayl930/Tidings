@@ -60,6 +60,24 @@ describe('ticked rows on the page made for tests', () => {
     expect(g.groups()).toBe('20');
   });
 
+  it('a press on Snooze right behind the tick of a second row brings no menu, one behind the first does, and so does a later one', () => {
+    const comes = (g: ReturnType<typeof gmail>, after: number): boolean => {
+      g.sched.advance(after);
+      g.press(290);
+      g.sched.advance(60);
+      return [...g.page.doc.querySelectorAll<HTMLElement>('body > .brx')].some((m) => m.style.display !== 'none');
+    };
+    const says = [15, 100].map((ms) => {
+      const one = gmail([mail(t(2)), mail(t(1))], 1);
+      one.tick(2);
+      const two = gmail([mail(t(2)), mail(t(1))], 1);
+      two.tick(2);
+      two.tick(1);
+      return [comes(one, ms), comes(two, ms)];
+    });
+    expect(says).toEqual([[true, false], [true, true]]);
+  });
+
   it('of Mark as read and Mark as unread the one that applies is on show, some 50ms after the ticks changed, and both for a moment at the first tick', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const g = gmail([mail(t(4), [], READ), mail(t(3), [], READ), mail(t(2)), mail(t(1))], seed);

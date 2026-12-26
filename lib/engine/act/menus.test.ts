@@ -261,7 +261,36 @@ describe("a menu of Gmail's that is copied", () => {
   });
 });
 
+describe('for several rows', () => {
+  it.each(['snooze', 'move', 'more'] as const)('%s comes as soon as for one: its button is pressed once, when Gmail is done with the ticks', (what) => {
+    world('display', false);
+    const ms = [[t(3)], [t(3), t(2), t(1)]].map((ids) => {
+      w.engine.gmails.run(what, ids, place(200, 40));
+      const at = until(() => !!seen(), 1500);
+      expect(w.gmail.ticks().length).toBe(ids.length);
+      key('Escape');
+      w.sched.advance(1000);
+      return at;
+    });
+    expect(ms.every((it) => it < 160)).toBe(true);
+  });
+});
+
 describe('where the menu stands', () => {
+  it("is the window's corner while it is on its way, and nobody sees it: not Gmail's button, to which the browser would scroll the page", () => {
+    world('display', false);
+    const root = page().documentElement;
+    const at: (string | null)[][] = [];
+    page().addEventListener('focusin', (e) => {
+      const menu = (e.target as HTMLElement).closest<HTMLElement>('[role="menu"]');
+      if (menu) at.push([root.getAttribute(PLACING), menu.style.left, String(menu.hasAttribute(PUT))]);
+    });
+    w.engine.gmails.run('move', [t(3)], place(200, 40));
+    until(() => !!seen(), 400);
+    expect(at).toEqual([['corner', '380px', 'false']]);
+    expect(menuCss()).toContain(`html[${PLACING}="corner"] > body > div[role="menu"]:not([${PUT}]) { left: 0 !important; top: 0 !important; }`);
+  });
+
   it('is held there by our style sheet, whatever is written on it', () => {
     expect(menuCss()).toContain(`body > div[role="menu"][${PUT}] { left: var(--tidings-left) !important; top: var(--tidings-top) !important; }`);
   });

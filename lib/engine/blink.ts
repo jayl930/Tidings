@@ -13,7 +13,8 @@
  *
  * And while a row says the opposite, nobody goes by its star: a star the
  * user takes off just then waits until it is known which of the two it is
- * (`stand`, act/star.ts). Taken for "it is off", the change was over with
+ * (`stand`, act/star.ts). But for one that was just pressed here to come off, at a
+ * time at which Gmail does not blink: that is Gmail's answer to the press. Taken for "it is off", the change was over with
  * nothing pressed, and the star came back by itself. Taken for news, it
  * brought along the rest of the row, which Gmail had not drawn anew: a label
  * put on a moment ago was gone from our screen.
@@ -24,6 +25,8 @@ import type { Loop } from './loop';
 
 /** For how long after Gmail was told of a star its row may take that back for a moment. */
 export const BLINK_MS = 5_000;
+/** So long after Gmail was told its row blinks, and at no other time, ms (from and to: 2.1s, and up to 280ms more). */
+export const WHEN_MS = [1_800, 2_600] as const;
 /** How long the row has to say the opposite before that counts. */
 export const STAYS_MS = 400;
 
@@ -50,6 +53,9 @@ export class Blinks {
 
   /** Gmail was told, just now, to put a star on these conversations, or to take it off. */
   told(ids: readonly ThreadId[], on: boolean): void {
+    // (What a row says was held back, and is what Gmail was told now. Read once more it is known before anything else is
+    // done about that star: put on again right away, it would show nothing new.)
+    if (ids.some((id) => this.stars.get(id)?.other)) this.loop.reread();
     for (const id of ids) {
       this.stars.get(id)?.other?.stop();
       this.stars.set(id, { on, at: this.loop.env.now(), shown: null, other: null });
@@ -61,9 +67,14 @@ export class Blinks {
     return this.stars.size ? rows.map((r) => this.look(r)) : rows;
   }
 
-  /** What these rows, just read, say of their stars is to be gone by: none of them says the opposite of what Gmail was told, or it has done so for long enough. */
-  stand(rows: readonly Row[]): boolean {
-    return rows.every((r) => this.look(r) === r);
+  /** What these rows, just read, say of their stars is to be gone by: none of them says the opposite of what Gmail was told, or it has done so for long enough. `pressed`: the star of this one was pressed here a moment ago, for it to go off. */
+  stand(rows: readonly Row[], pressed: ThreadId | null = null): boolean {
+    return rows.every((r) => this.look(r) === r || (r.id === pressed && !this.mayBlink(r.id)));
+  }
+
+  private mayBlink(id: ThreadId): boolean {
+    const ms = this.loop.env.now() - (this.stars.get(id)?.at ?? 0);
+    return ms >= WHEN_MS[0] && ms <= WHEN_MS[1];
   }
 
   /** The row itself, or, while its star may be in a blink, the same with the star it had. */

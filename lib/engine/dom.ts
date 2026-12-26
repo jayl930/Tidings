@@ -224,9 +224,9 @@ export const starOf = (tr: HTMLElement): HTMLElement | null => tr.querySelector<
 
 /**
  * The stars in Gmail's reader, one in the head of each message that is
- * drawn there, first to last. Not looked up in detail yet: a star of the
- * same make as a row's is expected (2026-12-25). Whatever it turns out to
- * be is put right here, and in `isOn`.
+ * drawn there, first to last. It is of the same make as a row's, but for a
+ * mark of its own (byM), and for one that is not on, which says nothing at all:
+ * a plain T-KT, without the aXw a row has there (live 2026-12-26).
  */
 export const headStars = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('span.T-KT')];
 
@@ -248,9 +248,6 @@ export function buttonAt(el: Element): ButtonAct | null {
   const acts = Object.keys(ROW_BUTTON) as ButtonAct[];
   return (li && acts.find((act) => li.classList.contains(ROW_BUTTON[act]))) ?? null;
 }
-
-/** The plain yellow star: the one a click puts on, and the only kind there is unless the user has set Gmail to use more. */
-export const isYellow = (star: Element): boolean => star.classList.contains('T-KT-Jp');
 
 /**
  * The row Gmail's own cursor is on (class btb): the one Gmail's keys act on
@@ -473,6 +470,9 @@ export type OtherAct = `other:${string}`;
 /** Its marks: Gmail's number for it (Report spam 9, Snooze 290, Add to Tasks 95: live over an email, 2026-12-16), or, where it has none, its icon (Move to) or its class (More). */
 const OWN_ACT: Record<Exclude<OwnAct, OtherAct>, string> = { spam: '[act="9"]', snooze: '[act="290"]', tasks: '[act="95"]', move: ':has(div.ase)', more: '.nf' };
 
+/** The button of Move to, over a list or over an email. */
+export const MOVE_BUTTON = `div.G-atb div.T-I${OWN_ACT.move}`;
+
 /** That button over a list, for all its ticked rows at once. None where it is not on show, or where more than one looks like it. (That a list's toolbar has the marks of the reader's is taken to be so.) */
 export function gmailsButton(view: HTMLElement, act: OwnAct): HTMLElement | null {
   const marks = act in OWN_ACT ? OWN_ACT[act as keyof typeof OWN_ACT] : `[act="${act.slice('other:'.length)}"]`;
@@ -488,6 +488,12 @@ export const menusOf = (doc: Document): HTMLElement[] => [...doc.querySelectorAl
 /** Mute, in the menu under More: known by its icon (live 2026-12-18). */
 export function muteItem(menu: HTMLElement): HTMLElement | null {
   const found = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((item) => item.querySelector('.vObQUe') && item.getAttribute('aria-disabled') !== 'true');
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** "Remove star" in that menu, where it applies: known by the number Gmail logs it under (live 2026-12-26). */
+export function unstarItem(menu: HTMLElement): HTMLElement | null {
+  const found = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"][jslog^="56754"]')].filter((item) => !item.classList.contains('J-N-JE') && item.getAttribute('aria-hidden') !== 'true');
   return found.length === 1 ? found[0]! : null;
 }
 

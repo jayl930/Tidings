@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../../core/types';
 import { HOST_ID } from '../column';
-import { isTicked, mainView, readRows, rowsOnShow } from '../dom';
+import { AWAY, isTicked, mainView, menusOf, readRows, rowsOnShow } from '../dom';
 import { PLACING } from '../menu';
 import { menuItem } from '../../fakepage/hands';
 import { shutBy } from '../../fakepage/shut';
@@ -70,7 +70,7 @@ function right(w: AppWorld, n: number): void {
   for (const type of ['mousedown', 'mouseup', 'contextmenu']) rowOf(w, n).dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 2, clientX: 300, clientY: 200 }) as unknown as Event);
 }
 const menu = (w: AppWorld): HTMLElement | null =>
-  doc(w).documentElement.hasAttribute(PLACING) ? null : ([...doc(w).querySelectorAll<HTMLElement>('body > [role="menu"]')].find((m) => m.style.display !== 'none' && m.style.visibility !== 'hidden') ?? null);
+  doc(w).documentElement.hasAttribute(PLACING) ? null : ([...doc(w).querySelectorAll<HTMLElement>('body > [role="menu"]')].find((m) => m.style.display !== 'none' && m.style.visibility !== 'hidden' && !m.hasAttribute(AWAY)) ?? null);
 /** Until a menu of Gmail's is seen, ms. */
 function comes(w: AppWorld, most = 8000): number {
   for (let ms = 0; ms < most; ms++) {
@@ -285,16 +285,20 @@ describe('mail on several pages', () => {
     }
   });
 
-  it('with none: those Gmail has on its first page have the menu, and the user is told of the others, as before', () => {
-    const w = up(box([]));
-    keys(w, 'jxjjjxjx');
-    key(w, 'v');
-    comes(w);
-    expect([lists(w), w.gmail.ticks(), w.said]).toEqual(['', [t(8)], [wordsFor('move', 2)]]);
-    key(w, 'Escape');
-    w.sched.advance(2000);
-    expect([gone(w), rest(w)]).toEqual(['', REST]);
-    w.dispose();
+  it('with none: there is no menu for any of them, and the user is told of all of them', () => {
+    // (One came up for those Gmail had on its first page, and the words said that it could not move the others: live 2026-12-26.)
+    for (const [name, act] of [['v', 'move'], ['b', 'snooze']] as const) {
+      const w = up(box([]));
+      keys(w, 'jxjjjxjx');
+      key(w, name);
+      let menus = 0;
+      for (let ms = 0; ms < 5000; ms += 5) {
+        w.sched.advance(5);
+        menus += menusOf(w.gmail.doc).filter((m) => m.style.display !== 'none' && m.getAttribute('role') === 'menu').length;
+      }
+      expect([menus, lists(w), w.said, gone(w), rest(w)]).toEqual([0, '', [wordsFor(act, 3)], '', REST]);
+      w.dispose();
+    }
   });
 
   it('the search does not have all of them: nothing is ticked, and the user is told', () => {

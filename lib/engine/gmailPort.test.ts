@@ -2551,8 +2551,8 @@ describe('a star', () => {
           const b = up(op, { seed, kinds });
           b.ask(7, op, 3);
           b.sched.advance(1);
-          // (With several kinds in use each key brings the next one, and after the last there is none: turns.test.ts.)
-          const keys = Array.from({ length: op.on ? 1 : kinds }, () => 's');
+          // (Its star was last pressed long ago: one key takes any kind off.)
+          const keys = ['s'];
           expect([b.more(), b.presses, b.did()], `seed ${seed}`).toEqual([['told 7', 'acked 7'], keys, made(op)]);
           b.sched.drain();
           expect([b.more(), b.gmail.opened, b.presses, b.clean()], `seed ${seed}`).toEqual([[], t(3), keys, true]);
@@ -2660,7 +2660,7 @@ describe('a star', () => {
       b.end();
     });
 
-    it('that is there already is not put on once more; one of another kind than the yellow one is not clicked on again', () => {
+    it("that is there already is not put on once more; one that is to come off, and was pressed a moment ago, is clicked till it is off where Gmail's keys are turned off", () => {
       const b = up(STAR);
       // The user put it on in Gmail's reader.
       pressKey(b.gmail.doc, 's');
@@ -2672,10 +2672,14 @@ describe('a star', () => {
       b.sched.advance(LOOK_MS + 1);
       expect([b.more(), b.presses, b.starred()]).toEqual([['told 7', 'acked 7'], [], '3']);
       b.end();
-      const kinds = up(UNSTAR, { keys: false, kinds: 3 });
+      const kinds = up(STAR, { keys: false, kinds: 3 });
+      kinds.ask(6, STAR, 3);
+      kinds.hears('acked 6');
+      kinds.presses.length = 0;
+      kinds.sched.advance(500);
       kinds.ask(7, UNSTAR, 3);
-      kinds.sched.advance(HEAD_MS);
-      expect([kinds.more(), kinds.presses, kinds.kind(3)]).toEqual([['refused 7 there'], ['s', 'click message 1'], 'blue-star']);
+      kinds.sched.advance(KEY_MS + LOOK_MS + 1);
+      expect([kinds.answers().filter((x) => x.endsWith('7')), kinds.presses, kinds.starred()]).toEqual([['told 7', 'acked 7'], ['s', ...Array.from({ length: 3 }, () => 'click message 1')], '']);
       kinds.end();
     });
 
@@ -2743,11 +2747,13 @@ describe('a star', () => {
           // (With several kinds, one of them has another than the yellow one.)
           const mails = box(6).map((f) => ({ ...f, starred: f.id !== t(1), ...(kinds > 1 && f.id === t(3) ? { star: 'blue-star' } : {}) }));
           const b = ready(mails, { seed, kinds, keys: true });
+          // (In every other run Gmail goes from kind to kind however long ago the last press was. Of three the yellow one is the first, and the blue one the next.)
+          const round = seed % 2 === 0;
+          if (round) b.gmail.sKey = 'round';
           b.ask(7, UNSTAR, ...ns);
           b.hears('acked 7', 5_000);
           expect(b.answers(), at).toEqual(['told 7', 'acked 7']);
-          // (Of three kinds the yellow one is the first, and the blue one the next.)
-          expect(b.presses, at).toEqual(ns.flatMap((n) => Array.from({ length: kinds === 1 ? 1 : n === 3 ? 2 : 3 }, () => 's')));
+          expect(b.presses, at).toEqual(ns.flatMap((n) => Array.from({ length: kinds === 1 || !round ? 1 : n === 3 ? 2 : 3 }, () => 's')));
           b.sched.drain();
           expect([b.did(), b.starred(), b.clean()], at).toEqual([ns.map((n) => `7 unstar ${n}`).join(', '), nums([6, 5, 4, 3, 2].filter((n) => !ns.includes(n)).map(t)), true]);
           b.end();
@@ -2764,8 +2770,8 @@ describe('a star', () => {
         const from = b.sched.now;
         b.ask(7, UNSTAR, ...ns);
         b.hears('told 7', 5_000);
-        // (Up to 0.3s for each to show that it came off.)
-        expect(b.sched.now - from, at).toBeLessThan(CURSOR_MS + ns.length * 310 + 50);
+        // (Up to 0.1s for each to show that it came off.)
+        expect(b.sched.now - from, at).toBeLessThan(CURSOR_MS + ns.length * 100 + 50);
         b.sched.drain();
         expect([b.presses, b.did(), b.starred(), b.clean()], at).toEqual([ns.map((n) => `click ${n}`), ns.map((n) => `7 unstar ${n}`).join(', '), nums([6, 5, 4, 3, 2, 1].filter((n) => !ns.includes(n)).map(t)), true]);
         expect(b.answers(), at).toEqual(['told 7', 'acked 7']);
@@ -2819,18 +2825,61 @@ describe('a star', () => {
     }
   });
 
-  it('that does not come off by one click, as there are several kinds and no keys, is left at that: could not, and the other kind it has now is clicked no more', () => {
-    const b = ready(box(6).map((f) => ({ ...f, ...ON })), { kinds: 3 });
+  it("where Gmail's keys are turned off, one click takes a star of any kind off; one that a click has only brought to its next kind is not clicked on, but taken off by \"Remove star\" in the menu under More, out of sight", () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const b = ready(box(6).map((f) => ({ ...f, ...ON, star: 'red-bang' })), { kinds: 3, seed });
+      b.ask(7, UNSTAR, 3);
+      b.hears('acked 7');
+      b.sched.drain();
+      expect([b.answers(), b.presses, b.starred(), b.clean()], `seed ${seed}`).toEqual([['told 7', 'acked 7'], ['click 3'], '6 5 4 2 1', true]);
+      b.end();
+      // Several, of which two were given their star a moment ago.
+      const c = ready(box(6).map((f) => (f.id === t(5) ? { ...f, ...ON } : f)), { kinds: 3, seed });
+      c.ask(6, STAR, 3, 2);
+      c.hears('acked 6');
+      c.presses.length = 0;
+      const box1 = c.gmail.doc.createElement('input');
+      c.gmail.doc.body.append(box1);
+      box1.focus();
+      const at = c.sched.now;
+      c.ask(7, UNSTAR, 5, 3, 2);
+      const more = (): HTMLElement | null => c.gmail.doc.querySelector('body > .fake-more');
+      let seen = 0;
+      c.until(() => {
+        // (The mark is there because this document keeps what it worked out about an element until that changes.)
+        more()?.setAttribute('data-asked', String(c.sched.now));
+        if (more() && more()!.style.display !== 'none' && c.gmail.doc.defaultView!.getComputedStyle(more()!).visibility !== 'hidden') seen++;
+        expect(c.gmail.doc.activeElement).toBe(box1);
+        return c.said.some((ev) => short(ev) === 'told 7');
+      }, 3_000);
+      expect(c.sched.now - at, `seed ${seed}`).toBeLessThan(CURSOR_MS + 600);
+      expect([c.presses, seen, c.starred()], `seed ${seed}`).toEqual([['click 5', 'click 3'], 0, '']);
+      c.hears('acked 7 with Undo');
+      expect(c.gmail.doc.documentElement.hasAttribute('data-tidings-unseen')).toBe(false);
+      c.sched.drain();
+      expect([c.gmail.ticks(), c.gmail.outOfSight, more()!.style.display, c.starred()], `seed ${seed}`).toEqual([[], [], 'none', '']);
+      c.end();
+    }
+  });
+
+  it('and where that entry is not to be had the clicks go on till it is off', () => {
+    const b = ready(box(6), { kinds: 3 });
+    b.ask(6, STAR, 3);
+    b.hears('acked 6');
+    b.presses.length = 0;
+    // (A menu that says it in a way we do not know.)
+    b.gmail.doc.addEventListener('mousedown', () => b.gmail.doc.querySelectorAll('body > .fake-more [jslog]').forEach((it) => it.removeAttribute('jslog')));
+    const looks = b.gmail.env.after(15, function strip() {
+      b.gmail.doc.querySelectorAll('body > .fake-more [jslog]').forEach((it) => it.removeAttribute('jslog'));
+      if (!b.presses.includes('click 3 x')) b.gmail.env.after(1, strip);
+    });
     b.ask(7, UNSTAR, 3);
-    b.sched.advance(CURSOR_MS + OFF_MS + 100);
-    expect(b.answers()).toEqual(['refused 7']);
-    expect([b.presses, b.kind(3)]).toEqual([['click 3'], 'blue-star']);
-    // Asked once more, as whoever asked does after a look at the inbox.
+    b.hears('acked 7', 5_000);
+    b.presses.push('click 3 x');
+    looks();
     b.sched.drain();
-    b.ask(8, UNSTAR, 3);
-    b.sched.drain();
-    expect(b.answers()).toEqual(['refused 8']);
-    expect([b.presses, b.kind(3), b.did(), b.clean()]).toEqual([['click 3'], 'blue-star', '', true]);
+    expect([b.presses.slice(0, -1), b.starred(), b.gmail.ticks()]).toEqual([['click 3', 'click 3', 'click 3'], '', []]);
+    expect([b.gmail.doc.documentElement.hasAttribute('data-tidings-unseen'), b.gmail.doc.querySelector<HTMLElement>('body > .fake-more')!.style.display]).toEqual([false, 'none']);
     b.end();
   });
 

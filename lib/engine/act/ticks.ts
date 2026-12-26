@@ -20,6 +20,12 @@ import { tap } from '../press';
 export const UNTICK_LOOKS = 20;
 /** How long Gmail gets to see to its toolbar after a row was ticked, before a button in it is pressed: a frame. */
 export const TOOLBAR_MS = 10;
+/**
+ * The same before a button that opens a menu is pressed, where several rows were ticked. For two rows Snooze's menu came 727
+ * and 743ms after the key, for one 123 and 339 (live 2026-12-26): so long the first press was lost, and the second one, 600ms
+ * later, brought it. (Gmail's toolbar is not done with the ticks for 47 to 60ms. That this is why is likely, and not proven.)
+ */
+export const SEVERAL_MS = 65;
 
 export class Ticks {
   /** Conversations whose row in Gmail's list may carry a tick of our making, now or once an Undo brings it back. */
@@ -52,10 +58,11 @@ export class Ticks {
   /**
    * Exactly these rows of the list on show are ticked, and Gmail has had a
    * moment to see to its toolbar since. (A look comes right behind the tick
-   * itself, with the news that the row changed: that is too soon.)
+   * itself, with the news that the row changed: that is too soon.) `menu`:
+   * a button of that toolbar is to open one.
    */
-  stand(view: HTMLElement, rows: readonly Row[]): boolean {
-    if (this.env.now() - this.clicked < TOOLBAR_MS) return false;
+  stand(view: HTMLElement, rows: readonly Row[], menu = false): boolean {
+    if (this.env.now() - this.clicked < (menu && rows.length > 1 ? SEVERAL_MS : TOOLBAR_MS)) return false;
     const mine = new Set(rows.map((r) => r.el));
     return rowEls(view).every((el) => isTicked(el) === mine.has(el));
   }

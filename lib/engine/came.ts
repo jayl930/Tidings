@@ -36,6 +36,9 @@ export type Wanted = MenuKind | HTMLElement | null;
 /** It is the menu of this kind. */
 export const isOf = (menu: HTMLElement, kind: MenuKind): boolean => menu.matches(KNOWN[kind]);
 
+/** A button that opens this kind, or one we know nothing of (null), may bring it. */
+export const mayBe = (menu: HTMLElement, kind: MenuKind | null): boolean => (kind ? isOf(menu, kind) : !Object.values(KNOWN).some((cls) => menu.matches(cls)));
+
 /** Known to be this one, known to be another, or neither. */
 function is(menu: HTMLElement, kind: Wanted): 'yes' | 'no' | 'maybe' {
   if (typeof kind === 'string' ? menu.matches(KNOWN[kind]) : menu === kind) return 'yes';

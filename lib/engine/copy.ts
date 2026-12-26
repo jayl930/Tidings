@@ -297,6 +297,14 @@ function look(el: Element | null, was: Look | null | undefined, now: { cls: stri
 const ON = { cls: 'T-KT T-KT-Jp', name: 'Starred' };
 const OFF = { cls: 'aXw T-KT', name: 'Not starred' };
 
+/** The star of a row as Gmail has it. What it is called follows only some 2s after how it looks (live 2026-12-26): until then it goes by the look. */
+function starLook(star: Element): Look {
+  const it = lookOf(star);
+  const off = star.classList.contains('aXw');
+  const late = (name: string): boolean => (off ? name.startsWith(ON.name) : name === OFF.name);
+  return { cls: it.cls, words: it.words.map(([attr, name]) => [attr, late(name) ? (off ? OFF : ON).name : name]) };
+}
+
 /** The one button of a row that is not always the same: it names what it would do, which is to mark an unread row read, or a read one unread. */
 const markOf = (copy: HTMLElement): HTMLElement | null => copy.querySelector<HTMLElement>('ul.bqY > li.bqX.brr, ul.bqY > li.bqX.SHFPQe');
 const AS_READ = { cls: 'bqX brr', name: 'Mark as read' };
@@ -324,7 +332,7 @@ export function copyRow(el: HTMLElement): HTMLElement {
     unread: copy.classList.contains('zE'),
     bold: [...copy.querySelectorAll(NAMES)].map((s) => s.classList.contains('zF')),
     starred: !!star && !star.classList.contains('aXw'),
-    star: star && lookOf(star),
+    star: star && starLook(star),
     mark: mark && lookOf(mark),
   });
   return copy;

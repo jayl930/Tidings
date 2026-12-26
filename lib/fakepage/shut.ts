@@ -34,12 +34,14 @@ interface Way {
   how: Shuts;
   together: boolean;
   makers: (() => void)[];
+  /** Where the menu of a toolbar's button comes up, px from the window's left edge. */
+  left: number;
   /** It is hidden only later: who does it then. */
   later?: (hide: () => void) => void;
 }
 const ways = new WeakMap<Document, Way>();
 const wayOf = (doc: Document): Way => {
-  if (!ways.has(doc)) ways.set(doc, { how: 'display', together: false, makers: [] });
+  if (!ways.has(doc)) ways.set(doc, { how: 'display', together: false, makers: [], left: 380 });
   return ways.get(doc)!;
 };
 
@@ -61,6 +63,10 @@ export const shutLate = (doc: Document, later: Way['later']): void => void Objec
 
 /** `make` puts a menu into the page, closed: it runs as the first menu of the page is opened, where the scene says so. */
 export const madeWithTheFirst = (doc: Document, make: () => void): void => void wayOf(doc).makers.push(make);
+
+/** The menus of the toolbar's buttons come up there, as in a window of another width: near its right edge one that is wide as it comes is partly outside. */
+export const menusAt = (doc: Document, left: number): void => void Object.assign(wayOf(doc), { left });
+export const menuLeft = (doc: Document): string => `${wayOf(doc).left}px`;
 
 /** Some menu is opened. */
 export function firstOpened(doc: Document): void {
