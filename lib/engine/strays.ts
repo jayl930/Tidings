@@ -20,9 +20,10 @@
  * look behind our list.
  *
  * Every way of giving one up goes through here, for all of them are the same
- * thing: Gmail's address was one of ours (`guard`: all the engine sends Gmail
- * anywhere by), its email was not up yet, and the address is another one now.
- * Who changed it, and for what, does not matter.
+ * thing: Gmail's address was that of an email, one of ours (`guard`: all the
+ * engine sends Gmail anywhere by) or one the user went to by themselves, its
+ * email was not up yet, and the address is another one now. Who changed it, and
+ * for what, does not matter.
  *
  * The email Gmail is sent on to once more was asked for twice by then, for the
  * browser tells Gmail of both changes of the address. So it can come up twice
@@ -83,7 +84,7 @@ interface Gone {
 }
 
 export class Strays {
-  /** The one Gmail was sent to last, until it is up. */
+  /** The one Gmail was sent to last, by us or by the user, until it is up. */
   private due: string | null = null;
   private gone = new Map<string, Gone>();
   /** Where Gmail is to be: where we sent it last, or the user took it. */
@@ -236,6 +237,8 @@ export class Strays {
     this.leaves(name);
     if (name !== this.let) this.let = null;
     this.meant = at;
+    // (One the user went to by themselves, and asked us for another before it was up, is given up like any other.)
+    this.awaits(name);
   }
 
   private sendOn(name: string): void {

@@ -165,6 +165,28 @@ describe('an email Gmail was sent on from before it was up', () => {
     expect(late).toBeGreaterThan(2);
   });
 
+  it('one the user went to by its address, and one asked for by a key before it was up: that one comes up and stays, and the other never shows', () => {
+    let late = 0;
+    for (const seed of SEEDS) {
+      const s = tab(seed, 1, { page: 9 });
+      s.key('Enter');
+      s.until(() => num(s.w.app.engine.showing()) === '9');
+      s.pass(4000);
+      s.gmail.visit('inbox/' + gmailLongId(t(5)));
+      s.pass(30);
+      s.seen();
+      s.key('j');
+      s.pass(8000);
+      const { saw, had, native } = s.seen();
+      if (had.includes('5')) late++;
+      expect([saw.replace('9 ', ''), native, num(s.core.view.open), s.at(8)], `seed ${seed}`).toEqual(['8', false, '8', true]);
+      s.key('Escape');
+      s.pass(6000);
+      expect(s.unread(5), `seed ${seed}`).toEqual([true, true]);
+    }
+    expect(late).toBeGreaterThan(2);
+  });
+
   it("left by the browser's Back before it was up: our list stays, and Gmail goes back to its own", () => {
     for (const seed of SEEDS) {
       const s = tab(seed, 1, { page: 9 });
