@@ -366,6 +366,15 @@ export class List {
     this.slides?.stop();
   }
 
+  /** Some of this row is in sight, or will be once our list has scrolled to where it is on its way to. */
+  private sees(id: ThreadId, frame: Frame): boolean {
+    const now = standing(frame);
+    const at = now && spotsOf(this.ids, this.cut, now.high).get(id)?.at;
+    if (!now || at === undefined || at === null) return false;
+    const scroll = this.scroll?.goal ?? now.scroll;
+    return at + now.high > scroll && at < scroll + now.sight;
+  }
+
   /** The cards the rows that are drawn stand in, as the core cuts them. */
   private cutOf(drawn: ReadonlySet<ThreadId>): Cards {
     const cards = this.core.groups()?.map(({ id, name, ids }) => ({ id, name, rows: ids.filter((x) => drawn.has(x)).length }));
@@ -402,6 +411,7 @@ export class List {
     // (While it scrolls after the cursor, where it is on its way to.)
     const place = there && !same && !few ? standing(frame) : null;
     const by = place && heldBy({ ...place, scroll: this.scroll?.goal ?? place.scroll, ids: this.ids, cut: this.cut }, ids, cut, v.cursor);
+    const keeps = !!few?.back.length && v.cursor !== null && v.cursor === this.cursor && this.sees(v.cursor, frame);
     const full = there && inPlace && this.lastBack(ids) ? (was ?? standing(frame)) : null;
     const atEnd = full && full.scroll > 0 && full.scroll + full.sight >= longIs(this.cut, this.ids.length, full.high) - 1;
     // (With a row leaving at that moment it is another list: that ends, and the rest glides.)
@@ -476,6 +486,8 @@ export class List {
     if (!isSized(frame)) sizeRows(frame);
     if (place && by !== null) this.scroll?.shift(place.scroll, by);
     if (atEnd) frame.scroller.scrollTop = longIs(cut, ids.length, full.high) - full.sight;
+    // (Mail brought back over the row of the email that is up pushes it down: the last one in sight would be out of it.)
+    if (keeps) this.scroll?.stop(), reveal(frame, this.entries.get(v.cursor!)!.el);
     // (A list that got shorter may not be scrolled as far any more: read before the cursor's row is seen to.)
     const stood = was ?? (may && turn ? standing(frame) : null);
     if (moves && stood && (before || turn)) this.motion.change({ before: before ?? new Map(), after: spotsOf(ids, cut, stood.high), high: stood.high, sight: stood.sight, was: stood.scroll, scroll: frame.scroller.scrollTop });
