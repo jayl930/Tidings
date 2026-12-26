@@ -119,6 +119,45 @@ describe('Gmail does it to exactly the chosen conversations', () => {
     expect(anew).toBeGreaterThan(2);
   });
 
+  it('its menu is up, and stays: exactly the chosen rows are ticked at every moment of that, and nothing goes on behind it', () => {
+    for (const act of ['more', 'move'] as const) {
+      world();
+      run(act, 4, 2);
+      until(() => !!menuUp() && !w.gmail.doc.documentElement.hasAttribute(PLACING));
+      let ticked = 0;
+      w.gmail.doc.addEventListener('click', (e) => void ((e.target as Element).closest('.oZ-jc') && ticked++), true);
+      for (let ms = 0; ms < 3000; ms++) {
+        w.sched.advance(1);
+        expect(nums(w.gmail.ticks()), `${act}, ${ms}ms`).toBe('4 2');
+      }
+      expect([!!menuUp(), ticked], act).toEqual([true, 0]);
+      w.dispose();
+    }
+    world();
+  });
+
+  it('Gmail takes the ticks off as fast as they are made: they are made once in a frame at the most, and the tab is not held up', () => {
+    world();
+    run('more', 4, 2);
+    until(() => !!menuUp() && !w.gmail.doc.documentElement.hasAttribute(PLACING));
+    let made = 0;
+    const box = (n: number): HTMLElement => w.gmail.rowEl(t(n))!.querySelector<HTMLElement>('.oZ-jc')!;
+    w.gmail.doc.addEventListener('click', (e) => {
+      const at = (e.target as Element).closest('.oZ-jc');
+      if (!at || made < 0) return;
+      made++;
+      if (w.gmail.ticks().length < 2) return;
+      // (Within the same moment, as a script of the page would.)
+      made = -made;
+      box(4).click();
+      made = -made;
+    });
+    box(4).click();
+    w.sched.advance(1000);
+    expect(made).toBeGreaterThan(20);
+    expect(made).toBeLessThan(110);
+  });
+
   it('those that are no rows of the page Gmail has on show, with no list known that has all of them, are left alone, and are said', () => {
     world({ page: 3 }, box(6).map((f) => ({ ...f, labels: [] })));
     run('spam', 5, 2, 1);

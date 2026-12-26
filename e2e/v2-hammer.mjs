@@ -313,8 +313,8 @@ async function run({ seed, keys, split, paged, menus, also }) {
   const line = (f) => `${f.what}${f.detail ? ` (${f.detail})` : ''}, for ${f.frames} frame${f.frames > 1 ? 's' : ''} (${Math.round(f.to - f.from)} ms), ${f.since} ms after key ${f.after} (${f.keys})`;
   check(`${name}: in every frame there is what should be there`, log.faults.map(line), []);
   check(`${name}: no error in the console`, loud, []);
-  // (A key with nothing to do, as j on the last row, shows nothing: what came after it is another key's.)
-  const idle = ({ key, was }) => !was.email && !was.panel && !was.picker && !was.menus && ((/^(j|ArrowDown)$/.test(key) && was.cursor === was.rows.at(-1)) || (/^(k|ArrowUp)$/.test(key) && was.cursor === was.rows[0]) || /^(Escape| )$/.test(key));
+  // (A key with nothing to do, as j on the last row or at the last bundle, shows nothing: what came after it is another key's.)
+  const idle = ({ key, was }) => (was.panel && ((/^(j|ArrowDown)$/.test(key) && was.end.includes('last')) || (/^(k|ArrowUp)$/.test(key) && was.end.includes('first')))) || !was.email && !was.panel && !was.picker && !was.menus && ((/^(j|ArrowDown)$/.test(key) && was.cursor === was.rows.at(-1)) || (/^(k|ArrowUp)$/.test(key) && was.cursor === was.rows[0]) || /^(Escape| )$/.test(key));
   const kinds = new Map();
   for (const k of log.keys) if (k.took !== null && !idle(k)) kinds.set(k.key, [...(kinds.get(k.key) ?? []), k.took]);
   const mid = (xs) => xs.slice().sort((p, q) => p - q)[Math.floor(xs.length / 2)];
