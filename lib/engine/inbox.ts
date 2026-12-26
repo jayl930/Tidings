@@ -379,20 +379,46 @@ export class Inbox implements Pages, Parts, Found, Asked {
     const rows = this.blinks.steady(readRows(view, systemNames(this.loop.env.doc)));
     const reworded = new Set<ThreadId>();
     const strange = new Set<ThreadId>();
+    const left = this.asLeft(view, page);
     for (const r of rows) {
       const old = this.store.get(r.id);
+      if (old && left(r, old)) continue;
       const words = wordsOf(r.el);
       if (!old) strange.add(r.id);
       else if (this.words.get(r.id) !== words) reworded.add(r.id);
-      if (!old || old.el !== r.el || !same(old.facts, r.facts) || this.words.get(r.id) !== words) this.revs.set(r.id, ++this.drawn);
-      this.words.set(r.id, words);
-      this.store.set(r.id, r);
+      this.keep(r, words);
       this.sought.delete(r.id);
     }
     if (page !== 1) return this.furtherPage(view, rows);
     // (One whose sections have all gone but one is in parts still, for as long as its view stands.)
     this.parted = partedIn(view) ?? (this.home?.view === view ? this.parted : null);
     return this.parted ? this.part(view, rows, { reworded, strange }) : this.firstPage(view, rows, scanning);
+  }
+
+  /** This is the conversation's row from here on. */
+  private keep(r: Row, words: string): void {
+    const old = this.store.get(r.id);
+    if (!old || old.el !== r.el || !same(old.facts, r.facts) || this.words.get(r.id) !== words) this.revs.set(r.id, ++this.drawn);
+    this.words.set(r.id, words);
+    this.store.set(r.id, r);
+  }
+
+  /**
+   * Back on the first page, Gmail has the list it kept on show at first: a row
+   * that stands there as it stood when that was left says nothing of its mail
+   * that a further page has not said since. (New mail pushes a row from the one
+   * to the other while the inbox is read. A star it had got meanwhile was gone
+   * again with that, and taken off by the user the change was called done with
+   * Gmail never told.) What the kept list is worth it is once it was loaded
+   * afresh (`loaded`).
+   */
+  private asLeft(view: HTMLElement, page: number): (now: Row, known: Row) => boolean {
+    if (page !== 1 || this.parted || this.home?.view !== view) return () => false;
+    const was = new Map(this.home.rows.map((r) => [r.id, r]));
+    return (now, known) => {
+      const then = was.get(now.id);
+      return known.el !== now.el && then?.el === now.el && same(then.facts, now.facts);
+    };
   }
 
   /** The first page as it stands. The very first time: as Gmail has it, on our screen before anything is asked of Gmail. */
@@ -660,6 +686,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
 
   loaded(stamp: number, since: number): void {
     if (this.home) this.home.stamp = stamp;
+    // (Also where it stands as it stood: `asLeft`.)
+    if (!this.parted) for (const r of this.home?.rows ?? []) this.keep(r, wordsOf(r.el));
     if (this.home && this.emptied) this.home.whole = this.whole(this.home.view, this.home.rows);
     this.emptied = false;
     this.behind.clear();

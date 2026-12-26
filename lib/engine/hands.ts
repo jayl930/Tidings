@@ -348,7 +348,11 @@ export class ByHand {
   /** The user pressed Gmail's own Undo while it was known what it was for. */
   private undone(o: Offer): void {
     const { inbox, ticks, answers } = this.parts;
-    this.doing = this.z = null;
+    this.z = null;
+    // (What they pressed a moment before that has its own notice still to come. Forgotten here, the Undo in that was
+    // taken for the one of a change of ours told since: z took a label off, and the mail stayed in Spam. Not so of a
+    // label: this Undo may change those at the subject too.)
+    if (this.doing?.labels) this.doing = null;
     if (o.ids.length > 1) ticks.owe(o.ids);
     const back = inverse(o.op);
     if (back.type === 'inbox') inbox.comingBack(o.ids);

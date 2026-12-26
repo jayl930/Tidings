@@ -451,7 +451,8 @@ export class Commands {
     c.told = c.heard = true;
     c.last = [...c.asked];
     // (Not where only Gmail's own Undo takes it back.)
-    if (!c.only && c.asked.some((id) => this.has(id, c))) c.already = true;
+    const had = c.only ? [] : c.asked.filter((id) => this.has(id, c));
+    if (had.length) c.already = had;
     else delete c.already;
     // (What is over of it was told before, and stands where it stood then: the user may have changed that mail since.)
     this.mail.told(c.id, [...c.later, ...c.proven]);

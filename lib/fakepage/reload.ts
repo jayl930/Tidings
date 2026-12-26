@@ -84,7 +84,7 @@ function archivesLast(w: PageWorld, dice: () => number, say: (what: string) => v
 export const reloads = (quirks: Quirks): NonNullable<Profile['leaves']> =>
   (stack: Stack, dice, say, last) => {
     let w = stack as PageWorld;
-    const keeps = (): ThreadId[] => w.core.commands.open().filter((c) => w.runner.keeps(c)).flatMap((c) => c.ids);
+    const keeps = (): ThreadId[] => w.core.commands.open().filter((c) => w.runner.keeps(c)).flatMap((c) => c.ids.filter((id) => !c.proven.includes(id)));
     if (dice() > (keeps().length ? 0.6 : 0.01) && !last) return false;
     if (!keeps().length && dice() < 0.9) archivesLast(w, dice, say);
     const kept = keeps();
