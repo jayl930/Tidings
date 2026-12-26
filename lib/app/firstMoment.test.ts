@@ -548,6 +548,15 @@ describe('a slow start', () => {
     expect(words(w)).toBe('list - wide');
     over(w, before);
   });
+
+  it("no list comes at all in a tab that nothing is known of: Gmail's own page is on show in the end, and our panel beside it", () => {
+    const w = switchWorld(MAILS, { settings: PINNED, firstList: null });
+    w.sched.advance(SLOW_MS - 100);
+    expect(words(w)).toBe('boot - -');
+    w.sched.advance(SECOND_MS + 200);
+    expect(words(w)).toBe('native - wide');
+    over(w);
+  });
 });
 
 describe('the note of how our screen stood', () => {

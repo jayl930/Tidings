@@ -8,11 +8,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { gmailLongId } from '../fakepage/page';
 import { mouseDown, type } from '../fakepage/userHand';
 import { letGo, num, t, watchedTab } from '../fakepage/watchedTab';
+import { appWorld } from '../fakepage/world';
+import { mail } from '../sim/world';
 import { STAGE } from './column';
 import { mainView } from './dom';
 import { STILL_ID } from './emailStill';
 import { PICKER_ID } from '../screen/picker';
-import { LIST_MS, REST_MS, TRIES } from './strays';
+import { LIST_MS, REST_MS, TRIES, UNKNOWN_MS } from './strays';
 
 const SEEDS = [1, 2, 3, 4];
 const LISTS = ['all', 'inbox', 'sent'];
@@ -150,6 +152,36 @@ describe('a list nobody asked for', () => {
       expect(s.gmail.box.get(t(n))!.unread, `seed ${seed}`).toBe(true);
     }
   }, 30_000);
+
+  it('Gmail wanders off to all its mail time and again on its way to mail that is to be unread again, each time later than it leaves one it does not know: it is asked for again, and that is the answer only the fourth time', () => {
+    let through = 0;
+    for (let seed = 1; seed <= 30 && through < 3; seed++) {
+      const s = watchedTab(seed, 0);
+      s.to(4);
+      s.key('e');
+      s.pass(246);
+      s.key('e');
+      s.pass(340);
+      s.key('Enter');
+      s.until(() => [4, 3].every((n) => !s.gmail.box.get(t(n))!.inbox) && s.gmail.address.startsWith('all/') && s.up() === '-');
+      const to = s.gmail.address;
+      const n = s.at(4, 'all') ? 4 : 3;
+      let times = 0;
+      for (; times < TRIES; times++) {
+        s.pass(UNKNOWN_MS + 20);
+        if (s.up() !== '-' || s.gmail.address !== to) break;
+        wanders(s, 'all');
+        s.pass(1);
+        expect(s.gmail.address === to, `seed ${seed}, time ${times + 1}`).toBe(times + 1 < TRIES);
+      }
+      if (times >= 2) through++;
+      s.pass(20_000);
+      // (Given up the fourth time, it stays read, and shows as that.)
+      const is = times < TRIES;
+      expect([s.seen().saw, s.unread(n), s.unread(7 - n)], `seed ${seed}, ${times} times`).toEqual(['2', [is, is], [true, true]]);
+    }
+    expect(through).toBe(3);
+  }, 60_000);
 
   it.each([
     ["the browser's Back", (s: Tab) => s.gmail.browserBack(), 'inbox'],
@@ -339,10 +371,49 @@ describe('never stuck', () => {
       s.key('Enter');
       s.pass(45_000, each);
       expect(longest, `seed ${seed}`).toBeLessThan(REST_MS + 100);
-      // (Not whether every change is made: twice at its list of all mail for one email is what Gmail does with one it does not know, and that try counts as refused.)
       expect(s.seen().saw, `seed ${seed}`).toBe('2');
+      // What they did is done, and mail nobody has read is unread.
+      expect([4, 3].map((n) => [s.gmail.box.get(t(n))!.inbox, ...s.unread(n)]), `seed ${seed}`).toEqual([[false, true, true], [false, true, true]]);
     }
   }, 60_000);
+
+  it('a tab opened on an email, left for Home before that is up: it comes up all the same, and nobody sees it', () => {
+    let late = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const w = appWorld([3, 2, 1].map((n) => mail(t(n))), { split: true, seed, at: 'inbox/' + gmailLongId(t(2)), quirks: { bySelf: 0, comesLate: 1 } });
+      w.sched.advance(200);
+      if (w.gmail.onShow === null) {
+        w.app.engine.goHome(true);
+        // (It is made unread again where it is known to have been: not when our list has not been read yet.)
+        let [came, known] = [false, false];
+        for (let ms = 0; ms < 12_000; ms += 4) {
+          const knew = !!w.app.core.mail.believed(t(2))?.unread;
+          w.sched.advance(4);
+          if (!came && w.gmail.visited === t(2)) [came, known] = [true, knew];
+          expect(w.app.engine.showing(), `seed ${seed}, after ${ms}ms`).toBe(null);
+        }
+        if (came) late++;
+        expect([w.gmail.address, w.app.core.view.open, w.gmail.doc.documentElement.getAttribute(STAGE)?.startsWith('list')], `seed ${seed}`).toEqual(['inbox', null, true]);
+        if (known || !came) expect(w.gmail.box.get(t(2))!.unread, `seed ${seed}`).toBe(true);
+      }
+      w.dispose();
+    }
+    expect(late).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('a tab opened on an email, and Gmail writes the address of its inbox and that of the email again as it starts: the email is up', () => {
+    for (const seed of SEEDS) {
+      const at = 'inbox/' + gmailLongId(t(2));
+      const w = appWorld([3, 2, 1].map((n) => mail(t(n))), { split: true, seed, at, quirks: { bySelf: 0 } });
+      w.sched.advance(100);
+      w.gmail.tab.go('inbox', false, false);
+      w.sched.advance(10);
+      w.gmail.tab.go(at, false, false);
+      w.sched.advance(10_000);
+      expect([w.gmail.address, w.app.engine.showing()], `seed ${seed}`).toEqual([at, t(2)]);
+      w.dispose();
+    }
+  });
 
   it('what the user went to themselves is theirs for as long as they like', () => {
     const s = watchedTab(1, 0);
