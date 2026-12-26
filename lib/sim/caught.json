@@ -967,7 +967,11 @@
     "the user's own label menu comes back into sight once it was closed with its button": "lib/engine/theirMenu.test.ts 9 ack into sight, and opens as ever the next time (its button)",
     "the user's own label menu that Gmail counts as closed stays in sight at an Escape": "lib/engine/theirMenu.test.ts 11 e although Gmail counts it as closed goes at the next Escape",
     "a v that is for our list brings Gmail's Move to into sight": "lib/engine/act/closed.test.ts 6 ind it for a change, and where none of its menus comes of it",
-    "a v no menu comes of leaves the one that was put away in sight": "lib/engine/act/closed.test.ts 3 ind it for a change, and where none of its menus comes of it"
+    "a v no menu comes of leaves the one that was put away in sight": "lib/engine/act/closed.test.ts 3 ind it for a change, and where none of its menus comes of it",
+    "mail with no label at all on several pages has no menu": "lib/engine/act/far.test.ts 21 at all, as under \"No label\": one search has all of that too",
+    "only the first page of a search is asked for them": "lib/engine/act/far.test.ts 26 further page of that search, and where that is one page off",
+    "a page of a search that is one off is not looked past": "lib/engine/act/far.test.ts 23 further page of that search, and where that is one page off",
+    "the user is not told why there is no menu for mail on several pages": "lib/engine/act/far.test.ts 29 d the user is told of all of them, why, and what they can do"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 12 ch it comes up there, and left as Gmail has it anywhere else",

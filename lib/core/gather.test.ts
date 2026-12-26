@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_HABITS, NO_HABITS, type Habits } from '../sim/fakeGmail';
 import { mail, started, type World } from '../sim/world';
-import { canGather, FROM, GATHERS, OTHERS, searchFor } from './gather';
+import { canGather, FROM, GATHERS, OTHERS, searchFor, togetherOn } from './gather';
 import { searchOf, labelView, type Facts } from './types';
 
 const WORK = labelView('Work');
@@ -71,6 +71,28 @@ describe('the search that has them together', () => {
     expect(searchFor(['w', 'v'], mails(OTHERS + 1))).toBeNull();
     // (What is archived it does not find.)
     expect(searchFor(['w', 'v'], mails(OTHERS + 1, { inbox: false }))).not.toBeNull();
+  });
+});
+
+describe("the page of a search that has them together, for a menu of Gmail's", () => {
+  const known = (mails: readonly Facts[]) => ({ all: () => mails.map((f) => f.id), believed: (id: string) => mails.find((f) => f.id === id) });
+  /** 1 to 12, where only these have a label. */
+  const box = (labels: Record<number, string[]>): Facts[] => Array.from({ length: 12 }, (_, i) => mail(String(i + 1), labels[i + 1] ?? []));
+  const on = (mails: Facts[], ...ns: number[]): string | null => {
+    const it = togetherOn(ns.map(String), mails.map((f) => f.id), known(mails), 4);
+    return it && `${it.list.replace(/^search:/, '')} ${it.pages.join()}`;
+  };
+
+  it('goes by where they stand in the inbox, with the page beside it named as well', () => {
+    const mails = box({ 1: ['A'], 5: ['A'], 9: ['A'], 10: ['A'], 11: ['A'], 12: ['A', 'B'], 2: ['B'] });
+    expect([on(mails, 1, 10), on(mails, 11, 12), on(mails, 1, 12), on(mails, 2, 12)]).toEqual(['in:inbox label:a 1,2', 'in:inbox label:a 2,1', null, 'in:inbox label:b 1']);
+  });
+
+  it('is that of the mail with no label where none of them has one: a category is none', () => {
+    const mails = box({ 1: ['A'], 2: ['A'], 3: ['A'], 4: ['Social'], 5: ['A'], 6: ['A'] });
+    expect([on(mails, 4, 9), on(mails, 10, 12), on(mails, 4, 12)]).toEqual(['in:inbox has:nouserlabels 1,2', 'in:inbox has:nouserlabels 2,1', null]);
+    // (One of them has a label: no search is known to have both.)
+    expect(on(mails, 4, 5)).toBeNull();
   });
 });
 

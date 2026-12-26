@@ -285,7 +285,47 @@ describe('mail on several pages', () => {
     }
   });
 
-  it('with none: there is no menu for any of them, and the user is told of all of them', () => {
+  it('with no label at all, as under "No label": one search has all of that too', () => {
+    for (const [name, item] of [['b', 'Tomorrow'], ['v', 'Spam']] as const) {
+      for (const seed of SEEDS) {
+        const w = up(box([]).map((f) => (['8', '5', '1'].includes(num(f.id)) ? f : { ...f, labels: ['B'] })), { seed });
+        keys(w, 'jxjjjxjjjjx');
+        key(w, name);
+        comes(w);
+        expect([lists(w), ticks(w)], `${name}, seed ${seed}`).toEqual(['search/in:inbox has:nouserlabels', [t(8), t(5), t(1)]]);
+        click(w, menuItem(w.gmail, item));
+        w.sched.advance(6000);
+        expect([gone(w), rows(w), w.said, rest(w)], `${name}, seed ${seed}`).toEqual(['8 5 1', '9 7 6 4 3 2', [], REST]);
+        key(w, 'z');
+        w.sched.advance(12_000);
+        expect([gone(w), rows(w), rest(w)], `${name}, seed ${seed}`).toEqual(['', '9 8 7 6 5 4 3 2 1', REST]);
+        w.dispose();
+      }
+    }
+  });
+
+  it('on a further page of that search, and where that is one page off', () => {
+    const NONE = 'search/in:inbox has:nouserlabels';
+    for (const { labelled, more, ticked, ids, went } of [
+      // (Six with no label: 9 8 6 on the first page of the search, 5 3 1 on the second. In the inbox 5 and 1 are on the second and the third.)
+      { labelled: '7 4 2', more: '', ticked: 'jjjjxjjjjx', ids: [5, 1], went: `${NONE}/p2` },
+      // (As far as we know 4 3 2 are on its first page. Gmail finds three more than we know of, above them.)
+      { labelled: '9 8 7 6 5', more: '7 6 5', ticked: 'jjjjjxjx', ids: [4, 3], went: `${NONE}, ${NONE}/p2` },
+    ]) {
+      const w = up(box([]).map((f) => (labelled.split(' ').includes(num(f.id)) ? { ...f, labels: ['B'] } : f)));
+      for (const n of more.split(' ').filter(Boolean)) w.gmail.box.set(t(+n), { ...w.gmail.box.get(t(+n))!, labels: [] });
+      keys(w, ticked);
+      key(w, 'v');
+      comes(w);
+      expect([lists(w), ticks(w)]).toEqual([went, ids.map(t)]);
+      key(w, 'Escape');
+      w.sched.advance(3000);
+      expect([went, gone(w), w.said, rest(w)]).toEqual([went, '', [], REST]);
+      w.dispose();
+    }
+  });
+
+  it('with none: there is no menu for any of them, and the user is told of all of them, why, and what they can do', () => {
     // (One came up for those Gmail had on its first page, and the words said that it could not move the others: live 2026-12-26.)
     for (const [name, act] of [['v', 'move'], ['b', 'snooze']] as const) {
       const w = up(box([]));
@@ -296,13 +336,14 @@ describe('mail on several pages', () => {
         w.sched.advance(5);
         menus += menusOf(w.gmail.doc).filter((m) => m.style.display !== 'none' && m.getAttribute('role') === 'menu').length;
       }
-      expect([menus, lists(w), w.said, gone(w), rest(w)]).toEqual([0, '', [wordsFor(act, 3)], '', REST]);
+      expect([menus, lists(w), w.said, gone(w), rest(w)]).toEqual([0, '', [wordsFor(act, 3, true)], '', REST]);
       w.dispose();
     }
+    expect(wordsFor('snooze', 3, true)).toBe("Couldn't snooze 3 conversations: they are on different pages in Gmail. Try fewer at a time.");
   });
 
   it('the search does not have all of them: nothing is ticked, and the user is told', () => {
-    const w = up(box());
+    const w = up(box([]).map((f) => (['8', '5'].includes(num(f.id)) ? { ...f, labels: ['A'] } : f)));
     w.gmail.quirks = { ...w.gmail.quirks, missed: 1 };
     keys(w, 'jxjjjx');
     key(w, 'v');
