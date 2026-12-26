@@ -414,7 +414,11 @@ describe('quick steps', () => {
     s.key('e');
     expect([s.core.rows().map(num).join(' '), num(s.core.view.open)]).toEqual(['6 5 4 2 1', '2']);
     s.w.sched.advance(8000);
-    expect([s.up(), [...s.w.gmail.box.values()].filter((f) => !f.inbox).map((f) => num(f.id))]).toEqual(['2', ['3']]);
+    expect(s.up()).toBe('2');
+    // (Gmail was still on its way: the email went first, and it hears of the e once that is left.)
+    s.key('Escape');
+    s.w.sched.advance(8000);
+    expect([[...s.w.gmail.box.values()].filter((f) => !f.inbox).map((f) => num(f.id)), s.core.failures()]).toEqual([['3'], []]);
   });
 
   it('with an email up alone the same emails are opened, and nothing moves', () => {

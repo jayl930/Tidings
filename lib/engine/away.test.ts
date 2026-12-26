@@ -114,14 +114,28 @@ describe('Gmail sent behind our list', () => {
   it('is for one request: nothing else is asked of Gmail before its list is on show again', () => {
     const s = scene();
     const trip = s.up(t(3));
+    s.engine.act(1, { type: 'archive' }, [t(2)], 9);
+    s.sched.advance(2000);
+    expect(s.gmail.address).toBe('all/' + longId(t(3)));
+    expect(s.said).toEqual([]);
+    s.away.back(trip);
+    s.until(() => s.said.length > 0, () => expect(s.said.length === 0 || (s.gmail.address === 'inbox' && s.view() === s.home)).toBe(true));
+    expect(s.said).toEqual(['told']);
+  });
+
+  it('but an email the user asks for does not wait for that list: Gmail is sent on as soon as its address is the inbox\'s again', () => {
+    const s = scene();
+    const trip = s.up(t(3));
     s.engine.open(t(2));
     s.sched.advance(2000);
     expect(s.gmail.address).toBe('all/' + longId(t(3)));
     s.away.back(trip);
-    s.until(() => s.gmail.address !== 'inbox', () => expect(s.gmail.address === 'inbox' || s.view() === s.home).toBe(true));
+    const to = 'inbox/' + longId(t(2));
+    let list = 0;
+    s.until(() => s.gmail.address === to, () => void (s.view() === s.home && list++));
+    expect(list).toBe(0);
     s.sched.drain();
-    expect(s.gmail.address).toBe('inbox/' + longId(t(2)));
-    expect(s.said).toEqual([`opened ${t(2)}`]);
+    expect([s.gmail.address, s.said]).toEqual([to, [`opened ${t(2)}`]]);
     expect(() => scene().away.back(trip)).not.toThrow();
   });
 

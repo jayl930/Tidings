@@ -19,8 +19,9 @@ import type { Rests } from './turns';
  * email nobody is reading any more. `trip`: it is sent out for it, to the
  * one conversation by its id, or to the search that has them together
  * (`among`, gather.ts). `ticking`: rows of Gmail's list are being ticked
- * for it. `hurried`: something else is waited for, and it is given up where
- * Gmail was not told yet (only ever said of one by way of a search).
+ * for it. `due`: the user has asked for an email, and it is up to this moment
+ * that Gmail can still be told (`grace`, in act.ts). `hurried`: that is over.
+ * It is given up where Gmail was not told yet.
  */
 export interface Act extends ById {
   type: 'act';
@@ -30,6 +31,7 @@ export interface Act extends ById {
   stamp: number;
   ticking: boolean;
   among?: ListKey;
+  due?: number;
   hurried?: boolean;
 }
 
@@ -75,6 +77,9 @@ export interface Tools {
 
 /** The answer that a change cannot be made: Gmail was not told. */
 export const refused = (job: { cmd: number }): PortEvent => ({ type: 'refused', cmd: job.cmd });
+
+/** The answer that nothing was tried: it is as new as it was, and is asked for again. */
+export const later = (job: { cmd: number }): PortEvent => ({ type: 'refused', cmd: job.cmd, held: true });
 
 /** The change cannot be made in Gmail's reader, and nothing came of trying: its row in the list has a way of its own. */
 export function notInReader(job: Act, { loop, inRow }: Tools): void {

@@ -71,12 +71,14 @@
  *   one is in. First it gets to answer the change it was told of, half a
  *   second at most (ANSWER_MS): sent on before, it might keep its notice to
  *   itself, and the Undo in it.
+ *   So it does from a list, from its way to anything that is not needed any
+ *   more, and from its way back to the inbox once its address is there: the
+ *   list is not waited for (it took 0.1 to 0.4s more).
  * - Neither where Gmail goes on from there by itself after the change
  *   (`leaves`): its own step and one of ours would cross. It is brought back
  *   to the list as soon as it has answered, and goes out from there again.
- * - Nor where it is on its way back already. That is waited for (0.1-0.4s),
- *   and so it is by whatever else can be asked for: a change, z, a look, a
- *   search, a read of the inbox all begin at the list.
+ * - Whatever else can be asked for waits until Gmail is back (0.1-0.4s): a
+ *   change, z, a look, a search, a read of the inbox all begin at the list.
  * - An email is never closed with Gmail here: what is closed was opened from
  *   the list, or was handed over, and is an email like any other by then.
  * - The user goes to an email by one of Gmail's own ways while one that was
@@ -281,17 +283,19 @@ export class Away {
   }
 
   /**
-   * Another one is asked for. True: Gmail can be sent to it from the email it
-   * has up there, which is not needed any more. That one stands behind our
-   * list until the other is in.
+   * Another one is asked for. True: Gmail can be sent to it from where it is,
+   * which is not needed any more, or from its way back. What it has on show
+   * (`view`) stays behind our list until the other is in.
    */
-  goOn(): boolean {
+  goOn(view: HTMLElement | null): boolean {
     const way = this.way;
-    if (!way?.view || way.over || way.left || way.stay?.leaves || !this.isDue(way, true)) return false;
-    const { view } = way;
+    if (!way) return false;
+    // (On its way back it has the inbox's address already, and its list is not waited for.)
+    const back = way.over && !way.late && way.hop === null && pageOf(this.at) === 1;
+    if (!back && (way.over || way.left || way.stay?.leaves || !this.isDue(way, true))) return false;
     this.end(way);
     this.release();
-    this.rest = { view, email: emailIn(view) };
+    this.rest = view && view !== this.home() ? { view, email: emailIn(view) } : null;
     return true;
   }
 

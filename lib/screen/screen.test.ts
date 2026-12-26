@@ -2514,6 +2514,8 @@ describe('the keys that change mail', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const at = `${gap}ms between the presses, seed ${seed}`;
       const w = up(box(6), { seed, split: true });
+      // (Gmail's notices come as fast as the real one's.)
+      w.gmail.noticeMs = [30, 120];
       key(w, 'Enter');
       w.sched.advance(3000);
       expect(key(w, 'e'), at).toBe(false);
@@ -2530,6 +2532,28 @@ describe('the keys that change mail', () => {
       expect(w.app.runner.idle(), at).toBe(true);
       w.dispose();
     }
+  });
+
+  // Gmail can only be told of the second e once its notice for the first is up. The email the user is to see next does not wait for that.
+  it("and where Gmail's notice for the first e is slow the next email comes up all the same: Gmail hears of the second e once that one is left at the latest", () => {
+    let later = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const w = up(box(6), { seed, split: true });
+      w.gmail.noticeMs = [1500, 1800];
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      key(w, 'e');
+      w.sched.advance(300);
+      key(w, 'e');
+      w.sched.advance(20_000);
+      expect([shown(w), num(w.gmail.opened), gaveUp(w)], `seed ${seed}`).toEqual(['4 3 2 1', '4', []]);
+      if (archived(w) === '6') later++;
+      key(w, 'Escape');
+      w.sched.advance(20_000);
+      expect([archived(w), shown(w), gaveUp(w), w.app.runner.idle()], `seed ${seed}`).toEqual(['5 6', '4 3 2 1', [], true]);
+      w.dispose();
+    }
+    expect(later).toBeGreaterThan(0);
   });
 
   it.each([0, 100, 300, 700, 1500])('e on the email that is up alone, Enter on the next and e again, %sms between them: one email each, and the list is back', (gap) => {

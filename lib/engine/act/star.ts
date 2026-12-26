@@ -38,12 +38,14 @@ import type { ThreadId } from '../../core/types';
 import { cursorRow, headStars, isOn, isYellow, readRows, starOf, systemNames, type Row } from '../dom';
 import { pressKey, tap } from '../press';
 import { faceOf, rest, Turns } from './turns';
-import { notInReader, refused, type Act, type Way } from './way';
+import { later, notInReader, refused, type Act, type Way } from './way';
 
 /** How long Gmail gets to bring its cursor to a row that was ticked (0.05s), before its keys are taken to be turned off. */
 export const CURSOR_MS = 300;
 /** How long Gmail gets to show that a star came off, after its key and after a click (0.05-0.3s). */
 export const OFF_MS = 1_000;
+/** By then it has shown it, as far as was ever seen. */
+const SHOWN_MS = 300;
 /** How long Gmail's key gets to show in the head of the email that is up (it does at once), before Gmail's keys are taken to be turned off. */
 export const KEY_MS = 300;
 /** How long a star gets in Gmail's reader in all, before it is left to the row in the list. */
@@ -107,15 +109,15 @@ export const takeOff: Way = (job, view, change, tools) => {
   let at = taking.get(job);
   if (!rows || (!at && rows.some((r) => !r.facts.starred))) return refuse();
   const left = rows.filter((r) => r.facts.starred);
-  const row = left.find((r) => !rests.left(r.id, now));
-  if (!row) {
-    const off = job.ids.filter((id) => !left.some((r) => r.id === id));
-    if (!off.length) return rest(job, job.ids, tools);
+  const off = job.ids.filter((id) => !left.some((r) => r.id === id));
+  /** Gmail has made it to these. The others are asked for again. */
+  const tell = (): void => {
     const told = answers.tell(job.cmd, job.op, off, false, change, left.length > 0);
     for (const id of off) told.seen.add(id);
     for (const id of off) rests.end(id);
-    return;
-  }
+  };
+  const row = left.find((r) => !rests.left(r.id, now));
+  if (!row) return off.length ? tell() : rest(job, job.ids, tools);
   const did = (what: Taking['did'], ms: number, deaf: boolean): Taking => {
     at = { id: row.id, did: what, until: now + ms, deaf, turns: at?.id === row.id ? at.turns : new Turns() };
     taking.set(job, at);
@@ -132,9 +134,13 @@ export const takeOff: Way = (job, view, change, tools) => {
     else if (came === 'round' && rests.begin(row.id, now)) return loop.settle();
     else if (came !== 'same' || (now >= t.until && t.turns.several)) return refuse();
   }
-  const late = now >= t.until;
+  // (An email is asked for, and Gmail does not seem to have taken the press: it has shown it by now.)
+  const late = now >= t.until - (job.hurried ? OFF_MS - SHOWN_MS : 0);
+  if (job.hurried && late && t.did !== 'tick') return refuse();
   if (t.did === 'click') return late || !isYellow(star) ? refuse() : undefined;
   if (t.did === 'key' && !late) return;
+  // An email is asked for. Nothing of this one is on its way to Gmail at this moment, and what is still to be done takes a while.
+  if (job.due !== undefined && t.did === 'tick') return off.length ? tell() : loop.over(later(job));
   if (t.did === 'tick') {
     const onIt = (): boolean => cursorRow(view) === row.el;
     // The row stays ticked until Gmail's cursor is on it.

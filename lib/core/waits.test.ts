@@ -48,3 +48,28 @@ describe('a change Gmail does not make at this moment, and does in a while', () 
     expect([w.asked(), w.gmail.box.get('t2')!.starred]).toEqual([['label t2', 'star t2', 'star t2'], true]);
   });
 });
+
+describe('an email the user asks for while a change is with Gmail', () => {
+  it('has that hurried. What is given up for it is asked for again once the email is up or left, and not before it opens; nobody is told that it failed', () => {
+    const w = started(five());
+    let cmd = 0;
+    w.gmail.act = (c) => {
+      delete (w.gmail as Partial<typeof w.gmail>).act;
+      cmd = c;
+    };
+    w.core.point('t2');
+    const c = w.core.actOn(['t4'], { type: 'archive' })!;
+    w.sched.drain();
+    expect([c.state, w.hurried]).toEqual(['running', 0]);
+    const from = w.calls.length;
+    w.core.open('t3');
+    expect(w.hurried).toBe(1);
+    w.gmail.emit({ type: 'refused', cmd, held: true });
+    expect(w.calls.slice(from)).toEqual([{ type: 'open', id: 't3' }]);
+    w.sched.drain();
+    w.core.close();
+    w.sched.drain();
+    expect(w.calls.slice(from).filter((x) => x.type === 'act').length).toBe(1);
+    expect([c.state, w.gmail.box.get('t4')!.inbox, w.core.failures()]).toEqual(['done', false, []]);
+  });
+});
