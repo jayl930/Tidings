@@ -374,7 +374,7 @@ for (const width of [1280, 1100]) {
   await page.waitForTimeout(700);
   const reading = await page.evaluate((root) => {
     const bar = document.querySelector(root);
-    return [...bar.querySelectorAll('.T-I')].filter((e) => e.offsetWidth && +getComputedStyle(e.closest('.Cr') ?? e).opacity > 0).map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().left - bar.getBoundingClientRect().left)]);
+    return [...bar.querySelectorAll('.T-I, a.d-Na-JX-I')].filter((e) => e.offsetWidth && +getComputedStyle(e.closest('.Cr') ?? e).opacity > 0).map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().left - bar.getBoundingClientRect().left)]);
   }, ROOT[1]);
   // (This is the whole inbox: what stands at the right stays, as far as there is room. In a bundle it goes: e2e/v2-band.mjs.)
   const end = Math.floor((await places('1')).band[2]);
