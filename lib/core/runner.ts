@@ -115,6 +115,8 @@ export class Runner {
   private apart = new Set<number>();
   /** Commands Gmail was told and is taking its time over: nothing waits for its word on these any more. */
   private slow = new Set<number>();
+  /** Commands Gmail does not make at this moment: they wait until the port says that it does, and nothing waits for them. */
+  private resting = new Set<number>();
   /** Bundles are being switched off: see `finish`. */
   private last = false;
   /** Nobody looks at the tab. */
@@ -297,6 +299,7 @@ export class Runner {
     if (ev.type === 'perhaps') return this.core.update(() => cs.mayBeUndone(ev.cmds, ev.open));
     const c = cs.get(ev.cmd);
     if (!c) return;
+    if (ev.type === 'rested') return this.resting.delete(c.id), this.pump();
     switch (ev.type) {
       case 'told':
         if (c.state !== 'running') return;
@@ -309,6 +312,7 @@ export class Runner {
         if (c.state !== 'running') return;
         this.busy = false;
         this.gathering = null;
+        if (ev.rests) this.resting.add(c.id);
         if (this.viaUndo) {
           // Gmail's Undo is not surely for that command any more: the opposite change goes by id. (Where there is no
           // opposite, `tell` gives it up.)
@@ -385,7 +389,7 @@ export class Runner {
     const reading = up !== null && this.shows === up;
     const opening = up !== null && !reading;
     const near = (c: Command, ids: ThreadId[]) => this.near(c, ids, up !== null);
-    const unkept = (now: (c: Command, ids: ThreadId[]) => ThreadId[]) => (c: Command, ids: ThreadId[]) => (this.keeps(c) || this.unsure(c) ? null : now(c, ids));
+    const unkept = (now: (c: Command, ids: ThreadId[]) => ThreadId[]) => (c: Command, ids: ThreadId[]) => (this.keeps(c) || this.unsure(c) || this.resting.has(c.id) ? null : now(c, ids));
     const next = commands.next(unkept((c, ids) => (near(c, ids) ? ids : this.undoes(c, ids))));
     if (next) return this.tell(...next);
     // Something more could be told right where Gmail is, but for its word on the change before.
@@ -459,7 +463,7 @@ export class Runner {
    * there again, and nobody has said yet that the email is not up any more.
    */
   private near(c: Command, ids: ThreadId[], wanted: boolean): boolean {
-    if ((c.mends && wanted) || (this.shows !== null && this.inRow.has(c.id))) return false;
+    if ((c.mends && wanted) || this.resting.has(c.id) || (this.shows !== null && this.inRow.has(c.id))) return false;
     return this.port.near(ids, c.op);
   }
 

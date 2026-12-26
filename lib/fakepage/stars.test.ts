@@ -46,6 +46,7 @@ function gmail(seed: number, o: { keys?: boolean; kinds?: number; marksFirst?: b
 
 const NONE = 'aXw T-KT, Not starred';
 const YELLOW = 'T-KT T-KT-Jp, Starred';
+const BLUE = `T-KT fake-blue-star, Starred with "blue-star"`;
 
 describe('stars on the page made for tests', () => {
   it('one click puts the yellow star on, or takes it off: the row shows it within 0.3s, calls it by its new name within 2.1s more, and there is no notice', () => {
@@ -71,7 +72,7 @@ describe('stars on the page made for tests', () => {
       g.sched.drain();
       seen.push(g.star(3));
     }
-    const round = [`T-KT xg, Starred with "blue-star"`, `T-KT xg, Starred with "red-bang"`, YELLOW];
+    const round = [BLUE, `T-KT xg, Starred with "red-bang"`, YELLOW];
     expect(seen).toEqual(Array.from({ length: 14 }, (_, i) => round[i % 3]));
     // On a row with none it puts the yellow one on.
     g.click(2);
@@ -82,9 +83,10 @@ describe('stars on the page made for tests', () => {
 
   it("Gmail's key s takes a star of any kind off, or puts one on, in the row of its cursor, which a click on a row's box brings there; ticked rows go before it", () => {
     const g = gmail(1, { keys: true, kinds: 3 });
+    g.page.sKey = 'off';
     g.click(3);
     g.sched.drain();
-    expect([g.star(3), g.cursor()]).toEqual([`T-KT xg, Starred with "blue-star"`, '']);
+    expect([g.star(3), g.cursor()]).toEqual([BLUE, '']);
     // No cursor yet: the key is about nothing.
     g.s();
     g.sched.drain();
@@ -108,6 +110,49 @@ describe('stars on the page made for tests', () => {
     g.s();
     g.sched.drain();
     expect(g.starred()).toBe('');
+    g.page.dispose();
+  });
+
+  it('with several kinds of star that key brings the next one: after the last kind there is none, or, where Gmail goes by the time, none only for a star that has stood for a while', () => {
+    for (const sKey of ['round', 'soon'] as const) {
+      const g = gmail(1, { keys: true, kinds: 3 });
+      g.page.sKey = sKey;
+      g.click(2);
+      g.tick(2);
+      g.tick(2);
+      g.sched.advance(350);
+      const seen: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        g.s();
+        g.sched.advance(350);
+        seen.push(g.star(2).split(',')[0]!);
+      }
+      const [yellow, blue, red, none] = ['T-KT T-KT-Jp', 'T-KT fake-blue-star', 'T-KT xg', 'aXw T-KT'];
+      expect([seen, g.starred()]).toEqual(sKey === 'round' ? [[blue, red, none, yellow], '3 2'] : [[blue, red, yellow, blue], '3 2']);
+      g.sched.advance(6_000);
+      g.s();
+      g.sched.drain();
+      expect([g.star(2), g.starred(), g.notice()], sKey).toEqual(sKey === 'round' ? [BLUE, '3 2', false] : [NONE, '3', false]);
+      // One mail starred long ago, and its key about ticked rows: each goes on by itself.
+      g.tick(3);
+      g.s();
+      g.sched.drain();
+      expect(g.star(3), sKey).toBe(sKey === 'round' ? BLUE : NONE);
+      g.page.dispose();
+    }
+  });
+
+  it('so it does with an email up in the reader', () => {
+    const g = gmail(1, { keys: true, kinds: 2 });
+    g.page.visit('inbox/' + gmailLongId(t(3)));
+    g.sched.drain();
+    const head = (): string => g.page.doc.querySelector('[role="main"] .adn .T-KT')!.className;
+    g.s();
+    expect([head(), g.starred()]).toEqual(['T-KT fake-blue-star', '3']);
+    g.sched.advance(210);
+    expect(g.page.homeRow(t(3))!.querySelector('.T-KT')!.className).toBe('T-KT fake-blue-star');
+    g.s();
+    expect([head(), g.starred()]).toEqual(['aXw T-KT', '']);
     g.page.dispose();
   });
 
@@ -214,7 +259,7 @@ describe('stars on the page made for tests', () => {
       star.dispatchEvent(new (g.page.doc.defaultView!.MouseEvent)('click', { bubbles: true }));
       return star.className;
     });
-    expect(seen).toEqual(['T-KT T-KT-Jp', 'T-KT xg', 'T-KT xg', 'T-KT T-KT-Jp']);
+    expect(seen).toEqual(['T-KT T-KT-Jp', 'T-KT fake-blue-star', 'T-KT xg', 'T-KT T-KT-Jp']);
     g.page.kinds = 1;
     star.dispatchEvent(new (g.page.doc.defaultView!.MouseEvent)('click', { bubbles: true }));
     expect([star.className, g.starred(), g.page.outOfSight]).toEqual(['aXw T-KT', '3', []]);

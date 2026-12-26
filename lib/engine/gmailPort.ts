@@ -65,6 +65,7 @@ import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId 
 import { acting } from './act/act';
 import { changeOf, inTheReader } from './act/changes';
 import { Ticks } from './act/ticks';
+import { Rests } from './act/turns';
 import { undoing, type Undo } from './act/undo';
 import { refused, type Act, type Tools } from './act/way';
 import { Answers } from './answers';
@@ -102,6 +103,7 @@ import { Whole } from './whole';
 export { TICK_MS } from './act/several';
 export { GATHER_MS } from './act/gather';
 export { UNTICK_LOOKS } from './act/ticks';
+export { KINDS, REST_MS, RESTS } from './act/turns';
 export { HEARD_MS, PART_MS, SLOW_MS } from './answers';
 export { BLINK_MS, STAYS_MS } from './blink';
 export { DOUBT_MS, KEPT_FOUND, KEPT_LEFT, SETTLE_MS } from './inbox';
@@ -341,7 +343,7 @@ export class GmailPort implements Port {
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
     this.gmails = new Gmails(loop, this.inbox, this.behind, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words));
-    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set() };
+    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set(), rests: new Rests() };
     this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null, (id) => this.noted(id));
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
     this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came);
@@ -888,7 +890,7 @@ export class GmailPort implements Port {
 
   /** The request in flight is over: this is its answer. */
   private over(ev: PortEvent): void {
-    if (ev.type === 'told' && this.job?.type === 'act' && this.job.op.type === 'star') this.inbox.starred(this.job.ids, this.job.op.on);
+    if (ev.type === 'told' && this.job?.type === 'act' && this.job.op.type === 'star') this.inbox.starred(ev.ids ?? this.job.ids, this.job.op.on);
     this.job = null;
     this.unlimit();
     this.say(ev);

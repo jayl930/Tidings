@@ -3041,7 +3041,9 @@ describe('the key that stars', () => {
     }
     user('keyup');
     w.sched.advance(3000);
-    expect([heard, did(w), inGmail(w), stars(w)]).toEqual([['keydown', 'keypress', 'keyup'], 'star off 3', '2 1', '2 1']);
+    // (Three times: of four kinds the blue star is the second.)
+    const whole = ['keydown', 'keypress', 'keyup'];
+    expect([heard, did(w), inGmail(w), stars(w)]).toEqual([[...whole, ...whole, ...whole], 'star off 3', '2 1', '2 1']);
     w.dispose();
   });
 
@@ -3065,7 +3067,7 @@ describe('the key that stars', () => {
     expect([star().className, star().getAttribute('aria-label')]).toEqual(['aXw T-KT', 'Not starred']);
     w.sched.advance(12_000);
     expect(w.gmail.box.get(t(3))).toMatchObject({ starred: true, star: 'blue-star' });
-    expect([star().className, star().getAttribute('aria-label')]).toEqual(['T-KT xg', 'Starred with "blue-star"']);
+    expect([star().className, star().getAttribute('aria-label')]).toEqual(['T-KT fake-blue-star', 'Starred with "blue-star"']);
     expect(w.app.notice.told.map((n) => n.words)).toEqual(["Couldn't unstar the conversation."]);
     w.dispose();
   });

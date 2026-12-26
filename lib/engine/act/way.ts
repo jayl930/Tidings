@@ -12,6 +12,7 @@ import type { Reader, Turn, Upkeep } from '../loop';
 import type { LabelMenu } from '../menu';
 import type { ById } from '../peek';
 import type { Ticks } from './ticks';
+import type { Rests } from './turns';
 
 /**
  * A change to make. `sent`: Gmail was sent to its list for it, away from an
@@ -68,6 +69,8 @@ export interface Tools {
   inRow: Set<number>;
   /** The changes (their commands) for which a star was taken off in the row of a conversation: that row may leave the list before it says so (star.ts). */
   offInRow: Set<number>;
+  /** The stars that are left alone for a while (turns.ts). */
+  rests: Rests;
 }
 
 /** The answer that a change cannot be made: Gmail was not told. */
