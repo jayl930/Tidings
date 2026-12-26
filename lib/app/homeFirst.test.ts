@@ -12,7 +12,7 @@ import { SECOND_MS, switchWorld, type SwitchOptions, type SwitchWorld } from '..
 import { ACCOUNT } from '../fakepage/world';
 import { ROW } from '../screen/list';
 import { mail } from '../sim/world';
-import { HELD_MS, HOME_WAIT_MS, RULES_MOST_MS, RULES_MS } from './homeSearch';
+import { HOME_WAIT_MS, PACE_MS, RULES_MOST_MS, RULES_MS } from './homeSearch';
 import { settingsKey } from './stored';
 
 // (Three pages of fifty rows, drawn in full: a scene takes a second or two of the machine.)
@@ -76,8 +76,8 @@ describe("Home's rows at the start of a tab", () => {
     w.sched.advance(5_000);
     expect([[...rows], home(w)]).toEqual([[first.join(' ')], first]);
     expect(num(w.app.core.rows(INBOX))).toEqual(num(box(130).map((f) => f.id)));
-    // And nothing more is asked for Home, also once Gmail's server knows of all there is.
-    w.sched.advance(HELD_MS + 5_000);
+    // And nothing more is asked for Home, also when the next search could be.
+    w.sched.advance(PACE_MS + 5_000);
     expect(went().filter((a) => a === 'the search')).toHaveLength(1);
     w.dispose();
   });
