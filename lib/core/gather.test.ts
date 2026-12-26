@@ -228,6 +228,23 @@ describe('a bundle of 80 conversations all over five pages of the inbox', () => 
     expect([asked(w, from), inbox(w), w.core.failures()]).toEqual(['[80] [30]', idsOf(mails, 'News'), []]);
   });
 
+  it('an email asked for before Gmail was told anything of it comes first: it does not wait for those of the bundle that are at hand', () => {
+    const mails = scattered();
+    const w = start(mails);
+    // (Gmail has a star to see to as the bundle is cleared, and the email is asked for before that is done.)
+    w.core.actOn(['t4'], { type: 'star', on: true }, 'list');
+    const from = w.calls.length;
+    w.core.clear({ type: 'archive' });
+    w.core.open('t1');
+    expect(w.gmail.kept(idsOf(mails, 'Work')).length, 'some of them are rows of its first page').toBeGreaterThan(10);
+    until(w, () => w.gmail.opened === 't1');
+    w.sched.advance(20_000);
+    expect(w.calls.slice(from).map((c) => c.type)).toEqual(['open']);
+    w.core.close();
+    w.sched.drain();
+    expect([asked(w, from), inbox(w), w.core.failures()]).toEqual(['[80] [30]', idsOf(mails, 'News'), []]);
+  });
+
   it('nothing comes of the search: the change goes the way it went before, and all of it is made', () => {
     const mails = scattered(240, 6);
     const w = start(mails, { ...NO_HABITS });

@@ -15,10 +15,10 @@
  * Mail that was deleted is the one thing that is lost with the tab, and that
  * is how it is made (the head of owed.ts says why).
  */
-import { OWED_KEY } from '../app/owed';
 import { applyOp, aspect, isNoop } from '../core/ops';
 import { HOME, INBOX, labelView, type Facts, type Op, type ThreadId } from '../core/types';
 import type { Profile, Stack } from '../sim/randomRun';
+import { owedIn } from './neighbours';
 import { gmailLongId, type Quirks } from './page';
 import { clearsEarly, noteFor, noteRules, panelIsGmail, type Cleared } from './reloadNote';
 import { screenRules } from './screenRules';
@@ -30,9 +30,9 @@ export const reloaded = { tabs: 0, archives: 0, others: 0, kept: 0 };
 const wrong = (what: string): never => {
   throw new Error(what);
 };
-/** What is written down: archives with nothing but their last message, all else with what it is. */
+/** What is written down, by whatever tab. */
 const noted = (w: PageWorld): { id: ThreadId; last: string; op: Op; unread: boolean }[] =>
-  (JSON.parse(w.gmail.doc.defaultView!.localStorage.getItem(`${OWED_KEY}:u0`) ?? '[]') as { id: ThreadId; last?: string; msg?: string; op?: Op; unread?: boolean }[]).map(({ id, last, msg, op, unread }) => ({ id, last: last ?? msg!, op: op ?? { type: 'archive' }, unread: !!unread }));
+  owedIn(w.gmail.doc.defaultView!.localStorage).map(({ id, last, op, unread }) => ({ id, last, op, unread: !!unread }));
 const thing = (id: ThreadId, op: Op): string => `${id} ${aspect(op)}`;
 /** Gmail has this mail as it was left, or somebody has decided otherwise since: deleted it, or taken it out of Trash. */
 const settled = (op: Op, f: Facts): boolean => isNoop(op, f) || (op.type === 'inbox' && !!f.trash !== (op.from === 'trash'));

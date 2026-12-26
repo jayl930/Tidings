@@ -6,6 +6,7 @@
  * can lead back to.
  */
 import { AllMail, type Asking, type Total } from './allMail';
+import { BundleFirst, type Wish } from './bundleFirst';
 import { inView } from './bundles';
 import { adopt, type Theirs } from './byHand';
 import { Clearing, newestOf, type LastMessage } from './clearing';
@@ -61,6 +62,8 @@ export class Core {
   private home: OnHome;
   /** What is on the screen "View all" of a bundle. */
   private all: AllMail;
+  /** What Gmail is asked for a bundle the user goes to before the inbox was read. */
+  private early: BundleFirst;
   /** Where the screen went by itself, and the way back. */
   private trail = new Trail();
   /** The ticks the user's changes used up, for z. */
@@ -107,6 +110,7 @@ export class Core {
     this.commands = new Commands(this.mail);
     this.home = new OnHome(this.mail, settings);
     this.all = new AllMail(this.mail, settings);
+    this.early = new BundleFirst(settings);
   }
 
   // ---- what the screen shows ----
@@ -508,6 +512,12 @@ export class Core {
     const { open, cursor } = this.view;
     if (open !== null || this.onto || cursor === null || cursor !== this.lost) return null;
     return cursor === this.seen ? 'read' : 'next';
+  }
+
+  /** The email the user is back from, or goes on from, whose row is on a page of the inbox that was not read yet: they wait for that. Null: none is waited for. */
+  get rowDue(): ThreadId | null {
+    if (this.through) return null;
+    return this.astray ? this.view.cursor : this.onto && allOf(this.onto.key) === null ? this.onto.from : null;
   }
 
   /** Nobody waits for that row any longer: the cursor is on the first row there is. */
@@ -946,6 +956,19 @@ export class Core {
   allGoes(what: Asking, cut = false): void {
     if (cut) this.all.again(what.list);
     else this.all.goes(what);
+  }
+
+  /** The bundle on screen has mail that no page of Gmail's has shown yet, and Gmail is to be asked for it before the inbox is read (bundleFirst.ts). Null: nothing of that. */
+  bundleDue(): Wish | null {
+    const { key } = this.view;
+    if (this.through) return null;
+    const total = this.bundles().find((b) => b.key === key)?.total ?? 0;
+    return this.early.due(key, this.rows(key).length, total, () => this.counted().flatMap((r) => r.labels));
+  }
+
+  /** Gmail was asked for it, and has answered. */
+  bundleCame(wish: Wish): void {
+    this.early.came(wish);
   }
 
   /**

@@ -9,6 +9,7 @@
  * - The email was archived or deleted, or left the list by a label. Gmail
  *   leaves it by itself 0.13s after that, and the next one takes 0.2s and
  *   more: the place was empty for 0.5 to 0.9s (live 2026-12-26).
+ * - It was closed, and is opened again in the next moment (lib/screen/reopen.ts).
  * The structure in use keeps such a picture for the same reasons
  * (lib/gmail-dom/paneFreeze.ts). When which one shows: lib/screen/reading.ts.
  *
@@ -21,10 +22,15 @@
  *   the look (what is hidden, how far in the email starts) is written on it.
  * - It shows the email from its top, where Gmail opens it again, or as far
  *   down as it is read (`asRead`): where it is on its way out, or comes back
- *   to that place (`showHere`).
+ *   to that place.
+ * - Once the email is there again it gives way to it, and nothing moves
+ *   (giveWay.ts). It scrolls like the email until then.
  * - It is no email: a press on it does nothing, and does not reach what lies
  *   behind it, which is another email at that moment, or Gmail's list.
  */
+import type { ThreadId } from '../core/types';
+import type { Env } from './env';
+import { GiveWay } from './giveWay';
 import { BAR, CARD, STILL_ID, scrollsIn, turningIn } from './reader';
 
 export { STILL_ID };
@@ -40,20 +46,34 @@ const swallow = (e: Event): void => {
   e.stopPropagation();
 };
 
-/** A part of the email, copied whole, without all that. */
-function bare(el: HTMLElement): Node {
-  if (LOADS.test(el.tagName)) return el.ownerDocument.createTextNode('');
+/** A part of the email, copied whole: all that comes off. */
+function bare(el: HTMLElement): void {
   for (const x of [el, ...el.querySelectorAll('*')]) {
     if (LOADS.test(x.tagName)) x.remove();
     else for (const name of x.getAttributeNames()) if (FOUND_BY.test(name)) x.removeAttribute(name);
   }
-  return el;
 }
+
+/** A picture that is not on the page yet. */
+export interface Taken {
+  copy: HTMLElement;
+  /** The parts that were copied whole, as they are in the email: `bare` is still to go over them. */
+  rough: HTMLElement[];
+  down: number;
+}
+/** Something is being written in it: a picture would show old words. */
+const WRITES = '[contenteditable="true"], textarea';
 
 export class EmailStill {
   private el: HTMLElement | null = null;
+  private doc: Document;
+  private way: GiveWay;
 
-  constructor(private doc: Document) {}
+  /** `again`: the email is up again, and it is to be asked once more whether the picture can go (`gives`). */
+  constructor(env: Pick<Env, 'doc' | 'now' | 'after'>, again: () => void) {
+    this.doc = env.doc;
+    this.way = new GiveWay(env, again);
+  }
 
   /** It is on show. */
   get on(): boolean {
@@ -67,10 +87,22 @@ export class EmailStill {
    */
   show({ apart = false, asRead = false } = {}): HTMLElement[] {
     this.drop();
+    const taken = this.take(apart, asRead);
+    return taken ? this.put(taken) : [];
+  }
+
+  /** The picture of the email `id`, for later: Gmail's reader has it up at this moment. Null: it has not, or something is written there. (Quick: it is made at a key, and mostly for nothing. What takes time is done by `put`.) */
+  keep(id: ThreadId): Taken | null {
+    const up = this.doc.querySelector('div[role="main"] h2.hP');
+    return up?.getAttribute('data-thread-perm-id') !== id || up.closest(CARD)?.querySelector(WRITES) ? null : this.take(false, false);
+  }
+
+  private take(apart: boolean, asRead: boolean): Taken | null {
     const card = this.doc.querySelector<HTMLElement>(CARD);
     const view = this.doc.defaultView;
-    if (!card || !view) return [];
-    const copy = this.copyOf(card, view, false);
+    if (!card || !view) return null;
+    const rough: HTMLElement[] = [];
+    const copy = this.copyOf(card, view, false, rough);
     const { left, top, right, width, height } = card.getBoundingClientRect();
     const column = card.parentElement!.getBoundingClientRect();
     const place = apart
@@ -81,21 +113,38 @@ export class EmailStill {
     for (const [name, value] of Object.entries({ ...place, height: `${height}px`, margin: '0', 'z-index': '3' })) copy.style.setProperty(name, value, 'important');
     for (const type of PRESSES) copy.addEventListener(type, swallow);
     // (Read before it is on the page: after that the browser would lay the email out a second time to answer.)
-    const down = asRead ? (scrollsIn(card)?.scrollTop ?? 0) : 0;
+    return { copy, rough, down: asRead ? (scrollsIn(card)?.scrollTop ?? 0) : 0 };
+  }
+
+  /** It is on show from now on. Returns what of it is to move as the email would. */
+  put({ copy, rough, down }: Taken): HTMLElement[] {
+    this.drop();
+    const card = this.doc.querySelector<HTMLElement>(CARD);
+    if (!card) return [];
+    for (const el of rough) bare(el);
     card.after(copy);
     this.el = copy;
     if (down) scrollsIn(copy)!.scrollTop = down;
     return turningIn(copy);
   }
 
-  /** The same, as far down in the email as it is being read (lib/screen/stay.ts). Returns what scrolls it. */
-  showHere(): HTMLElement | null {
-    this.show({ asRead: true });
-    return this.el && scrollsIn(this.el);
+  /** Gmail has this very email up, behind the picture. True: that can go, for the email stands there just as it does. */
+  gives(): boolean {
+    return !this.el || this.way.gives(this.el);
+  }
+
+  /** The email came up once behind the picture, which is about to go. */
+  get giving(): boolean {
+    return this.way.begun;
+  }
+
+  /** Gmail left it again. */
+  waits(): void {
+    this.way.stop();
   }
 
   /** Gmail keeps its other views in the same card, out of sight: they are left out (`within`: this is the email, or the bar with its buttons, copied as it is). */
-  private copyOf(el: Element, view: Window, within: boolean): HTMLElement {
+  private copyOf(el: Element, view: Window, within: boolean, rough: HTMLElement[]): HTMLElement {
     const to = el.cloneNode(false) as HTMLElement;
     const main = el.getAttribute('role') === 'main';
     if (main) to.style.setProperty('padding-left', view.getComputedStyle(el).paddingLeft, 'important');
@@ -103,11 +152,15 @@ export class EmailStill {
     const bar = !!el.closest(BAR);
     for (const child of el.childNodes) {
       if (child.nodeType !== 1) to.append(child.cloneNode());
-      else if (within && !bar) to.append(bare(child.cloneNode(true) as HTMLElement));
-      else if (!LOADS.test((child as Element).tagName)) {
+      else if (LOADS.test((child as Element).tagName)) continue;
+      else if (within && !bar) {
+        const its = child.cloneNode(true) as HTMLElement;
+        rough.push(its);
+        to.append(its);
+      } else {
         const { display } = view.getComputedStyle(child as Element);
         if (!within && display === 'none') continue;
-        const its = this.copyOf(child as Element, view, within || main || (child as Element).matches(BAR));
+        const its = this.copyOf(child as Element, view, within || main || (child as Element).matches(BAR), rough);
         // (Which of Gmail's buttons show goes by what is taken off here.)
         if (bar) its.style.setProperty('display', display, 'important');
         to.append(its);
@@ -118,6 +171,7 @@ export class EmailStill {
 
   /** The email itself is there again, or something else is wanted. */
   drop(): void {
+    this.way.stop();
     this.el?.remove();
     this.el = null;
   }

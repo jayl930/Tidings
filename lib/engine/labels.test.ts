@@ -446,6 +446,32 @@ describe("the user's focus, and what is seen", () => {
     }
   });
 
+  it('a tick that goes while the menu is on its way for the very first time, and is not there again as it comes: it is not seen, and the label goes on', () => {
+    // (Found by random use, seed 713: Gmail drew the row anew, for an Undo the user had just pressed.)
+    let came = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const s = scene([mail(t(2)), mail(t(1), ['A'])], { seed });
+      let opened = 0;
+      s.doc.addEventListener('mousedown', (e) => void ((e.target as Element).closest('.mw')?.querySelector('.asb') && opened++));
+      s.ask(label('A'), 2);
+      s.until(() => opened > 0);
+      expect(standing(s.doc), 'it was never up before').toEqual([]);
+      // (The row is without its tick for as long as Gmail takes over it.)
+      const box = () => s.gmail.rowEl(t(2))!.querySelector<HTMLElement>('.oZ-jc')!;
+      for (let ms = 0; ms < 60; ms += 5) {
+        if (s.gmail.ticks().length) box().click();
+        s.pass(5);
+        if (standing(s.doc).length) came++;
+      }
+      expect(s.end()).toBe('told');
+      s.rest();
+      expect(s.labels()).toBe('2: A, 1: A');
+      s.clean();
+      s.dispose();
+    }
+    expect(came).toBeGreaterThan(0);
+  });
+
   it('a menu that comes only when nobody wants it any more is closed, and never seen', () => {
     let late = 0;
     for (let seed = 1; seed <= 20; seed++) {

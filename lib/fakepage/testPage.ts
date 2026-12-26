@@ -59,6 +59,11 @@ export class TestPage extends FakePage {
     return this.tab.step;
   }
 
+  /** Or the address is that of another place the user has sent it to, in the moment in which it leaves the email by itself: that place comes once it has. */
+  override get closing(): boolean {
+    return super.closing || (this.leaving && !this.history[this.step]!.ours && !/^(?:inbox|all)\//.test(this.address));
+  }
+
   override dispose(): void {
     void this.win.happyDOM.close();
   }

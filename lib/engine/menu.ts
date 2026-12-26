@@ -144,6 +144,9 @@ interface Pressed {
   menu: HTMLElement | null;
 }
 
+/** Its button was pressed, and says that a menu comes of it, or says nothing: none is there yet. */
+const onItsWay = (at: Pressed): boolean => !at.menu && menuSays(at.button) !== 'closed';
+
 /** A menu that is put away. */
 interface Put {
   /** The button that opened it. */
@@ -162,6 +165,8 @@ export class LabelMenu {
   /** 'open': someone is working with it. 'over': nobody is, and what the last press opened has yet to come up. */
   private use: 'open' | 'over' | null = null;
   private at: Pressed | null = null;
+  /** A press that was let go of before its menu was there, while its button says that it is on its way: it is seen to as it comes. */
+  private coming: Pressed | null = null;
   /** It was asked for since the last look. */
   private asked = false;
   /** 'over': none is waited for after this. */
@@ -312,9 +317,11 @@ export class LabelMenu {
     this.leave(ms);
     // (A label was picked in it: what it says now is from before that.)
     if (ms && at?.menu) this.mail.delete(at.menu);
-    if (!at || at.menu || menuSays(at.button) === 'closed') return this.lift();
-    // (It is not there yet: it is seen to as it comes.)
-    this.at = at;
+    // (It is not there yet, or one is not that was asked for before it: that is seen to as it comes.)
+    const late = at && onItsWay(at) ? at : this.coming;
+    if (!late || !onItsWay(late)) return this.lift();
+    this.coming = null;
+    this.at = late;
     this.use = 'over';
     this.until = this.env.now() + LATE_MS;
   }
@@ -400,6 +407,8 @@ export class LabelMenu {
     const before = new Map(all.map((m) => [m, stands(m) || this.put.has(m) ? saysOf(m) : null]));
     const stood = new Set(all.filter(stands));
     if (own) this.show(own);
+    // (Whatever was on its way for this button is what comes of this press.)
+    if (this.coming?.button === button) this.coming = null;
     press(button);
     this.at = { button, mail, since: this.env.now(), tries: (this.at?.tries ?? 0) + 1, before, stood, menu: null };
   }
@@ -412,6 +421,8 @@ export class LabelMenu {
     for (const m of labelMenus(this.env.doc)) if (!at.before.has(m)) this.its.set(at.button, m);
     const menu = at.menu ?? this.its.get(at.button);
     if (menu) this.away(menu, at.button, ms);
+    // (What it says as it comes is for whatever is ticked by then: for nobody who asks again.)
+    if (onItsWay(at)) this.coming = { ...at, mail: '' };
   }
 
   /** Nobody works with it any more, and what the last press opened has yet to come up: that is put away as it does. */
@@ -424,17 +435,17 @@ export class LabelMenu {
   /** Nothing is in our hands any more. */
   private lift(): void {
     this.use = null;
-    this.at = null;
+    this.at = this.coming = null;
     this.asked = false;
     this.veil(null);
   }
 
   /** The same, at whatever point it is: a menu on its way does not come any more. */
   private end(): void {
-    const { at } = this;
+    const pressed = [this.at, this.coming];
     this.leave();
     this.lift();
-    if (at?.button.isConnected && menuSays(at.button) === 'open') press(at.button);
+    for (const at of pressed) if (at?.button.isConnected && menuSays(at.button) === 'open') press(at.button);
   }
 
   // ---- the menus that are put away ----

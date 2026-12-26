@@ -91,6 +91,7 @@ import { setBehind } from './column';
 import { cleanHash, emailIn, isList, pageOf } from './dom';
 import { BACK_MS, OPEN_MS, type Loop, type Upkeep } from './loop';
 import { SearchBox } from './searchBox';
+import { longId } from './token';
 
 /** For this long after it is over, a list that is not the inbox's may still come on show under its address, and Gmail may still give the focus to what it had opened. */
 export const STRAY_MS = 2_000;
@@ -390,10 +391,12 @@ export class Away {
       this.end(way);
       return false;
     } else if (ours || way.told !== null) return true;
-    // Neither ours nor what Gmail makes of it: the user has taken it there.
+    // Neither ours nor what Gmail makes of it: the user has taken it there. (What the address names may be up already.)
     this.end(way);
     this.release();
-    this.rest = view && view !== this.home() ? { view, email: emailIn(view) } : null;
+    const email = view && emailIn(view);
+    const there = !!email && at.endsWith('/' + longId(email));
+    this.rest = view && view !== this.home() && !there ? { view, email } : null;
     return false;
   }
 

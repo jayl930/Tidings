@@ -61,6 +61,7 @@ import { Picker } from '../screen/picker';
 import { Reading } from '../screen/reading';
 import { ShownKeys, type ShownKey } from '../screen/shownKeys';
 import { ours, Stage } from '../screen/stage';
+import { Reopen } from '../screen/reopen';
 import { Stay } from '../screen/stay';
 import { Toolbar } from '../screen/toolbar';
 import { notesIn, type Notes } from './atHand';
@@ -71,7 +72,9 @@ import type { Change } from './item';
 import { LabelLog, type About, type Clock } from './labelLog';
 import { leave } from './leave';
 import { Owed } from './owed';
+import { OwedNotes } from './owedNotes';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
+import type { Tabs } from './tabs';
 import { Width } from './width';
 
 /** What the app needs to know of the world around Gmail's page. */
@@ -86,6 +89,8 @@ export interface Outside {
   options(account: string | null): void;
   /** The time of day, for what is written down with it. */
   clock: Clock;
+  /** This page is one of the browser's tabs on this site from now on, until it says that it is not. */
+  joins(): Tabs;
 }
 
 /** What the user set, as far as the screen goes by it. */
@@ -296,6 +301,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       get pictured() {
         return steps.pictured || stay.on;
       },
+      get reopened() {
+        return reopen.on;
+      },
       again: () => update(),
     },
     (frame) => {
@@ -306,6 +314,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane, width: () => setup.prefs().width, fold: (beside) => fold.stand(beside) },
     byHand,
   );
+  stage.foot = notes.look.read()?.foot ?? null;
   /** From one email to the next, and through the one that is up. */
   const steps = new Reading(env, core, list, {
     showing: () => engine.showing(),
@@ -317,6 +326,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   /** Whether Gmail is on a trip: the email is up by itself again after it. */
   let away = (): boolean => false;
   const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving });
+  const reopen = new Reopen(env, core, () => (engine.moving ? null : engine.showing()), () => update());
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
   const theirs = new Theirs(env, (go) => engine.leaveFor(go));
@@ -337,11 +347,13 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     beside.look();
     // (The row the user is on stays where it stands when the rows change their shape.)
     const at = core.view.open ?? core.view.cursor;
+    reopen.before();
     const mode = stage.update(at === null ? null : list.rowOf(at));
     const { open } = core.view;
     hideInbox(doc, open !== null && core.facts(open)?.inbox === false);
     steps.look();
     stay.look();
+    reopen.look();
     // (Another app of Gmail's has the page: nothing of ours stands over that either.)
     if (mode === null) close();
     const places = stage.places;
@@ -374,7 +386,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const note = (mode: Mode | null): void => {
     if (mode === null || mode === 'boot' || core.resorting || !setup.prefsKnown() || !setup.settingsKnown()) return;
     const { width, collapsed, hideEmptyPane, autoCollapse } = setup.prefs();
-    notes.look.keep({ width: collapsed ? null : width, card: cardOf(doc), shares: hideEmptyPane ? null : stage.shared, mail: stage.shared && { ...stage.shared, rail: collapsed || autoCollapse }, bundles: countedIn(core.bundles()), cards: core.groups(HOME) !== null });
+    notes.look.keep({ width: collapsed ? null : width, card: cardOf(doc), shares: hideEmptyPane ? null : stage.shared, mail: stage.shared && { ...stage.shared, rail: collapsed || autoCollapse }, bundles: countedIn(core.bundles()), cards: core.groups(HOME) !== null, foot: stage.foot });
   };
   /** The list has to be drawn again, not only what is on show. */
   const redraw = (): void => {
@@ -531,6 +543,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       picker.stop();
       steps.stop();
       stay.stop();
+      reopen.stop();
       list.stop();
       further.stop();
       width.stop();
@@ -608,7 +621,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
       if (!screen) return runner.handle(ev);
       screen.during(() => {
         runner.handle(ev);
-        if (ev.type === 'rows' && ev.list === INBOX && ev.complete) owed.known();
+        if (ev.type === 'rows' && ev.list === INBOX) owed.read(ev.stamp, ev.complete);
         screen!.update();
       });
       title.look();
@@ -619,12 +632,15 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   core.lastMessage = (id) => engine.lastMessage(id);
   core.readsAtOnce = () => stored.prefs().markReadOnOpen;
   engine.noted = (id) => core.noted(id);
+  engine.rowless = () => core.rowDue !== null;
   if (isBareInbox(env.hash())) {
     core.show(HOME);
     core.await(true);
   }
   const home = new HomeSearch(env, core, runner, () => stored.settingsKnown());
-  const owed = new Owed(core, runner, (id) => engine.lastMessage(id), () => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''), () => engine.arrivesOn);
+  const { now } = outside.clock;
+  const owing = new OwedNotes(() => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''), outside.joins(), now);
+  const owed = new Owed(core, runner, (id) => engine.lastMessage(id), owing, { now, after: env.after }, () => engine.arrivesOn);
 
   // ---- what is written down for the options page ----
   const log = new LabelLog(kept, outside.clock, () => stored.prefs());
@@ -756,6 +772,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     stored.stop();
     engine.stop();
     screen?.stop();
+    owed.stop();
   };
   whole(() => {
     engine.start(!byHand);

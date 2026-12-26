@@ -162,6 +162,34 @@ describe('from one email to the next beside our list', () => {
     expect([seen, s.moves().filter((x) => !x.startsWith('cursor')), s.doc.querySelectorAll('div.nH.bkK > div.nH').length]).toEqual([['picture', '6'], [], 1]);
   });
 
+  it('the picture goes only once the email stands as it does: Gmail has the text too high at first (lib/engine/giveWay.ts)', () => {
+    const s = reading();
+    const still = (): boolean => !!s.doc.getElementById('tidings-email-still');
+    const at = s.doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    const own = at.getBoundingClientRect;
+    let off = 0;
+    at.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+      const top = 200 + (this.closest('#tidings-email-still') ? 0 : off);
+      return this.matches('div.a3s') ? ({ top, bottom: top + 800 } as DOMRect) : own.call(this);
+    };
+    try {
+      s.key('j');
+      s.w.sched.advance(200);
+      s.key('k');
+      off = -88;
+      // (Gmail has been to the other one, and is back.)
+      while (s.up() === '6') s.w.sched.advance(5);
+      while (s.up() !== '6') s.w.sched.advance(5);
+      s.w.sched.advance(100);
+      expect([still(), s.stage()]).toEqual([true, 'read-split']);
+      off = 0;
+      s.w.sched.advance(20);
+      expect([still(), s.up(), s.stage()]).toEqual([false, '6', 'read-split']);
+    } finally {
+      at.getBoundingClientRect = own;
+    }
+  });
+
   it('gone on from it once more, or closed, the picture is gone', () => {
     for (const k of ['j', 'Escape']) {
       const s = reading();

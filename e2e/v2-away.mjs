@@ -15,9 +15,12 @@
 // - an email opened in the middle of it comes up at once, the one that was brought back too, and that one is in Gmail's
 //   inbox once the reading is over at the latest;
 // - what is typed in Gmail's search box meanwhile goes there, letter for letter;
+// - s on a mail of the second page and Enter on the next one right behind it: Gmail, on its way to the first, has it up all
+//   the same and stays there (live round 22). No painted frame shows it, nor a list of Gmail's, and the next one comes up;
 // - an inbox with nothing in it is Gmail's own list, with nothing of ours in front of it: what Gmail opens for us
 //   does not show there either.
 import { begun, boxes, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
+import { eyes } from './lib/eyes.mjs';
 import { linesIn, record } from './lib/frames.mjs';
 
 const ext = process.argv[2];
@@ -276,6 +279,49 @@ await until(page, () => location.hash === '#inbox').catch(() => {});
 await stageIs(page, 'list').catch(() => {});
 s = await sight(page);
 check("another view clicked during Home's search: the browser's Back brings our list on the inbox, not the list of that search", [s.address, s.stage], ['inbox', 'list']);
+
+// ---- an email Gmail was sent on from comes up all the same ----
+const late = await b.ctx.newPage();
+await late.addInitScript(eyes);
+for (const [seed, gap] of [[2, 40], [3, 90]]) {
+  b.serve('<!doctype html><title>Gmail</title>');
+  await late.goto(ELSEWHERE);
+  await switchTab(late, '1');
+  b.serve(await fakeGmail({ mails: MAILS, split: true, page: 4, seed, quirks: { bySelf: 0, comesLate: 1 } }));
+  await late.goto(GMAIL + '#inbox');
+  await toInbox(late);
+  await begun(late);
+  for (let n = 0; n < 4; n++) {
+    await late.keyboard.press('j');
+    await late.waitForTimeout(200);
+  }
+  await late.evaluate(() => {
+    // What each frame shows of Gmail's column, and what Gmail has up in it.
+    window.__had = [];
+    const add = (what) => window.__had.at(-1) !== what && window.__had.push(what);
+    const look = () => {
+      const stage = document.documentElement.getAttribute('data-tidings-stage');
+      const up = document.querySelector('div.nH.bkK div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') ?? null;
+      const still = document.getElementById('tidings-email-still');
+      if (up && !still) add(`${/^read|native/.test(stage) ? 'shows' : 'has'} ${Number(up.slice(9)) - 1000}`);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  const asked = await late.evaluate(() => window.__eyes.now().cursor);
+  await late.keyboard.press('s');
+  await until(late, () => location.hash.startsWith('#all/'));
+  await late.waitForTimeout(gap);
+  await late.keyboard.press('j');
+  await late.keyboard.press('Enter');
+  await until(late, () => document.documentElement.getAttribute('data-tidings-stage') === 'read-split', null, 5000).catch(() => {});
+  await late.waitForTimeout(3500);
+  await until(late, (id) => window.gmail.box.get(id).starred && location.hash.startsWith('#inbox/') && !document.getElementById('tidings-email-still'), idOf(4), 15_000).catch(() => {});
+  const is = await late.evaluate(() => ({ had: window.__had, faults: window.__eyes.log.faults.map((f) => f.what), now: window.__eyes.now() }));
+  check(`s on a mail of the second page, Enter on the next one while Gmail is on its way there (seed ${seed}): only that next one shows`, [asked, is.had.includes('has 4'), is.had.filter((x) => x.startsWith('shows') && x !== 'shows 3'), is.faults], [idOf(4), true, [], []]);
+  check(`it stays, beside our list, and the star is on (seed ${seed})`, [is.now.stage, is.now.email, await late.evaluate((id) => window.gmail.box.get(id).starred, idOf(4))], ['read-split', idOf(3), true]);
+}
+await late.close();
 
 report(b.errs);
 await b.close();

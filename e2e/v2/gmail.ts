@@ -34,6 +34,9 @@ export interface Setup {
   lateMs?: number;
   /** The inbox's list comes this long after the page in a tab opened on it (null: never). 300 to 1500 ms when left out. */
   listMs?: number | null;
+  /** An email's text comes to its place this long after the email, ms, and its label chips so long after the one the tab was opened on (`headAfter` and `chipsAfter` in lib/fakepage/page.ts). */
+  headAfter?: number;
+  chipsAfter?: number;
   /** Gmail's top bar is there with the page, as it is on the real one. With the first view when left out. */
   bar?: boolean;
   /** What the tab's title says once the first list is there: on the real page it has the address in it. */
@@ -121,6 +124,8 @@ window.setTimeout(() => {
     gmail.order.push(f.id);
   }
   gmail.firstList = setup.listMs;
+  gmail.headAfter = setup.headAfter ?? null;
+  gmail.chipsAfter = setup.chipsAfter ?? gmail.chipsAfter;
   if (setup.bar && gmail.account !== null) gmail.signIn(gmail.account);
   shutBy(document, setup.shuts ?? 'seen', !!setup.shuts);
   if (setup.menusAt) menusAt(document, setup.menusAt);
