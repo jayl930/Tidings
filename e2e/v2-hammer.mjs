@@ -79,12 +79,7 @@ async function run({ seed, keys, split, paged, menus, also }) {
   await page.goto(GMAIL + '#inbox');
   await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length > 0, null, 30_000);
   await page.evaluate(() => void Object.assign(window.gmail, { noticeMs: [60, 400], moves: true }));
-  if (also.includes('slow'))
-    await page.evaluate(() => {
-      const { gmail } = window;
-      const usual = gmail.between.bind(gmail);
-      gmail.between = (from, to) => 3 * usual(from, to);
-    });
+  if (also.includes('slow')) await page.evaluate(() => window.gmail.slower(3));
   const other = also.includes('away') ? await b.ctx.newPage() : null;
   if (other) await page.bringToFront();
   await page.waitForTimeout(1500);
@@ -218,7 +213,8 @@ async function run({ seed, keys, split, paged, menus, also }) {
     const from = Date.now();
     let did = -1;
     for (let still = 0; still < 6 && Date.now() - from < 90_000; await wait(500)) {
-      const [n, home] = await page.evaluate(() => [window.gmail.did.length, window.gmail.onShow === 'home' && location.hash === '#inbox']);
+      // (With Gmail slow a Refresh alone takes as long as this waits: nothing is at rest before it is over.)
+      const [n, home] = await page.evaluate(() => [window.gmail.did.length, window.gmail.onShow === 'home' && location.hash === '#inbox' && !window.gmail.refreshing]);
       still = n === did && home ? still + 1 : 0;
       did = n;
       // (An email that was asked for may be up only now.)

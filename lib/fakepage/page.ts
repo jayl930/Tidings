@@ -945,6 +945,17 @@ export class FakePage implements Truth {
     this.wanted = [...this.box.keys()].find((id) => at === 'all/' + gmailLongId(id)) ?? this.wanted;
   }
 
+  /**
+   * All that Gmail does from here on takes so many times as long. It is the clock that goes slower, and not the times it
+   * throws that get longer: some of those are counted from the press and not from one another, and of two Refreshes one
+   * never showed its "Loading…" then. (For the page in a browser: in a unit test the engine goes by the same clock.)
+   */
+  slower(times: number): void {
+    const { sched } = this;
+    const usual = sched.after.bind(sched);
+    sched.after = (ms, fn) => usual(times * ms, fn);
+  }
+
   /** Gmail loads something of its own for `ms`: its "Loading…" is up meanwhile. */
   busy(ms: number): void {
     this.sched.after(ms, this.loading(0));
