@@ -267,6 +267,20 @@ describe('an email folds the panel', () => {
     expect([s.moves(), s.left()]).toEqual([[], []]);
   });
 
+  it('a key that goes from row to row brings the cursor back into sight, also where there is no further row that way', () => {
+    const s = start({}, true, 14);
+    s.laidOut();
+    for (const [k, scrolled] of [['k', 160], ['ArrowUp', 160], ['k', 0], ['j', 160]] as const) {
+      s.scroller().scrollTop = scrolled;
+      s.key(k);
+      expect([k, s.scroller().scrollTop]).toEqual([k, 0]);
+    }
+    for (let i = 0; i < 13; i++) s.key('j');
+    s.scroller().scrollTop = 0;
+    s.key('j');
+    expect(s.scroller().scrollTop).toBe(160);
+  });
+
   it('the label picker stands over the page where it will be, not where it shows on its way', () => {
     const s = start();
     s.go('Enter');

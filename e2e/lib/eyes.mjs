@@ -92,6 +92,8 @@ export function eyes() {
   let last = -1e9;
   /** The last thing the user did of any kind. */
   let touched = -1e9;
+  /** The user has scrolled our list by themselves: Space pages down in it, as in any page. The cursor may be out of sight until it has been back, or until a key that goes from row to row. */
+  let wandered = false;
   /** The keys whose first change is still to come. */
   let open = [];
   const key = (e) => {
@@ -100,6 +102,8 @@ export function eyes() {
     if (window.__eyes.live) due.shift();
     const k = { n: log.keys.length, key: e.key, again: e.repeat, at: e.timeStamp, heard: performance.now(), was: now(), took: null };
     last = touched = k.heard;
+    if (e.key === ' ' && !k.was.email && !k.was.picker) wandered = true;
+    if (/^(j|k|ArrowDown|ArrowUp)$/.test(e.key) && !k.was.panel) wandered = false;
     log.keys.push(k);
     open.push({ at: k.at, k, sign: sign() });
   };
@@ -191,7 +195,9 @@ export function eyes() {
       if (cur && t0 - last > SETTLED && t0 - touched > SETTLED) {
         const c = cur.getBoundingClientRect();
         // (A row cut by a hair is in sight: rows stand at parts of a pixel, and the wheel stops anywhere.)
-        if (c.bottom > box.top + scroller.clientHeight + 4 || c.top < box.top - 4) wrong('the cursor out of sight', `${idOf(cur)} at ${Math.round(c.top - box.top)} of ${scroller.clientHeight}, scrolled to ${Math.round(scroller.scrollTop)}, ${parts(host)}`, t0);
+        const out = c.bottom > box.top + scroller.clientHeight + 4 || c.top < box.top - 4;
+        if (!out) wandered = false;
+        else if (!wandered) wrong('the cursor out of sight', `${idOf(cur)} at ${Math.round(c.top - box.top)} of ${scroller.clientHeight}, scrolled to ${Math.round(scroller.scrollTop)}, ${parts(host)}`, t0);
       }
       if (was?.ours && was.title === title() && was.first === idOf(rows[0]) && was.stage === stage && Math.abs(scroller.scrollTop - was.scroll) > 1 && t0 - touched > QUIET) wrong('our list scrolls by itself', `from ${Math.round(was.scroll)} to ${Math.round(scroller.scrollTop)}`, t0);
       // A row that stands still for the user jumps: the first one in sight is somewhere else than a frame ago, nothing moves and nobody did anything.
