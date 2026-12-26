@@ -1933,7 +1933,8 @@ describe('the panel of bundles', () => {
 
   it("does not show a bundle's own chip on the rows of that bundle: every row there has it", () => {
     const w = up(MAILS);
-    const chip = (): string => doc(w).getElementById('tidings-look-chip')?.textContent ?? '';
+    // (Gmail's own chip "Inbox" shows on none of these: lib/engine/look.test.ts.)
+    const chip = (): string => (doc(w).getElementById('tidings-look-chip')?.textContent ?? '').replace(chipCss('Inbox'), '').trim();
     // The whole inbox: every chip shows.
     expect(chip()).toBe('');
     click(w, bundleRow(w, WORK));

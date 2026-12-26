@@ -76,7 +76,6 @@ ${L} tr.zE td.yX::before {
   border-radius: 50%; background: currentColor;
 }
 ${L} tr.zA .y2 { color: var(--tidings-row-faint) !important; }
-${chipCss('Inbox')}
 ${L} tr.zA .brd { display: none !important; }
 /* Gmail marks the words of a search in the rows it finds: nobody here has searched. */
 ${L} tr.zA span.il { background: none !important; color: inherit !important; font-weight: inherit !important; }
@@ -103,16 +102,16 @@ export function chipCss(label: string | null): string {
 /**
  * The bundle on screen is that of `label`: its own chip says nothing on
  * its rows, and is not shown there. None: every label shows. Gmail's chip
- * "Inbox", which it writes on the rows of a search, never does (as in the
- * structure in use): in English that stands in the fixed rules above, in the
- * page's language here.
+ * "Inbox", which it writes on the rows of a search, in English or as the page
+ * calls it, is not shown either (as in the structure in use), but in "View
+ * all" (`inbox`): there it is all that tells mail of the inbox from archived
+ * mail, and that e has done its work (live round 19).
  */
-export function hideChip(doc: Document, label: string | null): void {
-  const inbox = inboxName(doc);
-  const css = [chipCss(label), chipCss(inbox === 'Inbox' ? null : inbox)].filter(Boolean).join('\n');
+export function hideChip(doc: Document, label: string | null, inbox = false): void {
+  const names = new Set([label, ...(inbox ? [] : ['Inbox', inboxName(doc)])]);
+  const css = [...names].map(chipCss).filter(Boolean).join('\n');
   let st = doc.getElementById(CHIP_ID);
   if (!st) {
-    if (!css) return;
     st = doc.createElement('style');
     st.id = CHIP_ID;
     (doc.head ?? doc.documentElement).append(st);

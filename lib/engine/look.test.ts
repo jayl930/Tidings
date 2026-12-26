@@ -131,29 +131,29 @@ describe("a bundle's own chip", () => {
     expect(chipCss('Work')).toBe(`${L} tr.zA div.ar.as:has(> .at[title="Work"]) { display: none !important; }`);
     expect(chipCss(null)).toBe('');
     const doc = page();
-    // No bundle of a label on screen: nothing is put on the page for it.
-    hideChip(doc, null);
-    expect(doc.querySelectorAll('style').length).toBe(0);
+    const INBOX = chipCss('Inbox');
     hideChip(doc, 'Work');
     const sheet = doc.querySelector('style')!;
-    expect(sheet.textContent).toBe(chipCss('Work'));
-    // Another bundle: the same sheet says the other label. The whole inbox: no chip is hidden.
+    expect(sheet.textContent).toBe(`${chipCss('Work')}\n${INBOX}`);
+    // Another bundle: the same sheet says the other label. The whole inbox: no label's chip is hidden.
     hideChip(doc, 'Clients/Acme');
     expect(doc.querySelectorAll('style').length).toBe(1);
-    expect(sheet.textContent).toBe(chipCss('Clients/Acme'));
+    expect(sheet.textContent).toBe(`${chipCss('Clients/Acme')}\n${INBOX}`);
     hideChip(doc, null);
-    expect(sheet.textContent).toBe('');
+    expect(sheet.textContent).toBe(INBOX);
   });
 
-  it('"Inbox", which Gmail writes on the rows of a search, is never shown: in English, nor as the page calls it', () => {
-    expect(of(`${L} tr.zA div.ar.as:has(> .at[title="Inbox"])`)).toBe('display: none !important;');
+  it('"Inbox", which Gmail writes on the rows of a search, is shown in "View all" alone: in English, and as the page calls it', () => {
     const doc = page();
     doc.body.innerHTML = '<a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#inbox">받은편지함</a>';
+    const both = `${chipCss('Inbox')}\n${chipCss('받은편지함')}`;
     hideChip(doc, null);
     const sheet = doc.querySelector('style')!;
-    expect(sheet.textContent).toBe(chipCss('받은편지함'));
+    expect(sheet.textContent).toBe(both);
     hideChip(doc, 'Work');
-    expect(sheet.textContent).toBe(`${chipCss('Work')}\n${chipCss('받은편지함')}`);
+    expect(sheet.textContent).toBe(`${chipCss('Work')}\n${both}`);
+    hideChip(doc, 'Work', true);
+    expect(sheet.textContent).toBe(chipCss('Work'));
   });
 
   it('is named as CSS takes a text, whatever stands in the label', () => {

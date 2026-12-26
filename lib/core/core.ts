@@ -72,6 +72,8 @@ export class Core {
   private apart: ThreadId | null = null;
   /** Bundles that were cleared before the inbox was read: what the reading brings of them goes as well. */
   private clearings: Clearing[] = [];
+  /** The bundle "View all" was opened from, and the row the cursor was on there. */
+  private bundleAt: { label: string; cursor: ThreadId | null } | null = null;
   /** The bundle that was cleared by the change being made right now, though it may have had no row yet. */
   private cleared: ViewKey | null = null;
 
@@ -345,14 +347,26 @@ export class Core {
 
   /**
    * The bundle on screen shows every conversation with its label from now
-   * on, or its mail in the inbox again. False: it is none that can.
+   * on, or its mail in the inbox again, with the cursor on the row it was on
+   * there. False: it is none that can.
    */
   viewAll(): boolean {
     const label = allOf(this.view.key) ?? labelOf(this.view.key);
     const now = this.viewsAll;
     if (!now || label === null) return false;
-    this.show(now.on ? labelView(label) : allView(label));
+    const { cursor } = this.view;
+    this.change(() => {
+      this.come(now.on ? labelView(label) : allView(label));
+      if (!now.on) this.bundleAt = { label, cursor };
+      // (A row that is not in the bundle any more: its first one has the cursor.)
+      else if (this.bundleAt?.label === label && this.rows().includes(this.bundleAt.cursor ?? '')) this.view.cursor = this.bundleAt.cursor;
+    });
     return true;
+  }
+
+  /** Escape: from "View all" back to the bundle. Not while rows are ticked there. False: another screen is up. */
+  leaveAll(): boolean {
+    return allOf(this.view.key) !== null && !this.view.picked.length && this.viewAll();
   }
 
   /** The user has come down to the row `i` of the list on screen (from 0): near the end of what was read of "View all", there is more to read. */

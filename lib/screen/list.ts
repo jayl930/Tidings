@@ -11,8 +11,8 @@
  * - In a label's bundle the rows do not show that label's own chip: every
  *   row there has it. On Home and in "View all", where mail that is in the
  *   inbox stands beside mail that is not, a row carries Gmail's own chip
- *   "Inbox", as on the rows of a search, but does not show it
- *   (lib/engine/look.ts).
+ *   "Inbox", as on the rows of a search. "View all" shows it, and it goes as
+ *   the mail is archived; Home does not show it (lib/engine/look.ts).
  * - The row under the mouse shows its buttons in the place of its date, as
  *   Gmail's own rows do. A click on one does what the key for it does, to
  *   that row alone, and so does a click on a star: neither opens the
@@ -391,7 +391,7 @@ export class List {
       this.leaving.set(id, { el: e.el, card: stoodIn.get(id) });
     }
     const all = allOf(v.key);
-    hideChip(body.ownerDocument, all ?? labelOf(v.key));
+    hideChip(body.ownerDocument, all ?? labelOf(v.key), all !== null);
     const ticked = new Set(v.picked);
     const inbox = v.key === HOME || all !== null;
     const rows: HTMLElement[] = [];

@@ -79,11 +79,12 @@ describe('the table of keys', () => {
       // Our list, no email.
       list: [
         'j Down: the next row, or the next email, on and on while held down',
-        'Shift+J Shift+K Shift+O Esc Shift+Y [ ] i Shift+S Shift+X Shift+L Shift+Z p Shift+V Shift+B Shift+M t Shift+. Shift+, r Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K Shift+O Shift+Y [ ] i Shift+S Shift+X Shift+L Shift+Z p Shift+V Shift+B Shift+M t Shift+. Shift+, r Shift+\\ a Backspace Delete: stops here',
         'k Up: the row above, or the email before, on and on while held down',
         "o Enter Right: opens the row's email, on and on while held down",
         'u: reads the inbox afresh, as the button Refresh does',
         'Shift+U: marks as unread',
+        'Esc: leads from "View all" back to the bundle, with no row ticked',
         'Left: hands the keys to the panel, on and on while held down',
         'e: archives (archiveRow)',
         'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
@@ -261,7 +262,8 @@ describe('the table of keys', () => {
       ],
       // Nothing is left in the inbox: Gmail's own empty list, our panel beside it.
       empty: [
-        "j k Down Up o Enter Right u Esc e d # y [ ] i s x * l Shift+Z Home End p Shift+V b ! m t . + = - _ , r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
+        "j k Down Up o Enter Right u e d # y [ ] i s x * l Shift+Z Home End p Shift+V b ! m t . + = - _ , r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
+        'Esc: leads from "View all" back to the bundle, with no row ticked',
         'Left: hands the keys to the panel, on and on while held down',
         'z: takes the last change back, if there is one',
         "v: moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again (viewAll)",
