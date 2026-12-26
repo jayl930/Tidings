@@ -126,3 +126,4 @@ for (const [when, ready] of [
 
 await eyes.stop();
 report(b.errs);
+await b.close();
