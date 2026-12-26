@@ -20,6 +20,8 @@ import fs from 'node:fs';
 import { ELSEWHERE, fakeGmail, GMAIL, launch, mail, switchTab, until } from '../lib/v2.mjs';
 
 const [, , EXT, WHAT = 'idle', WHO = 'N,U,P', RATE = '1', RUNS = '1'] = process.argv;
+// (The fourth word is the folder for pictures of what failed to every other script: here they go to one of the machine's own.)
+process.argv.splice(4);
 const rate = Number(RATE);
 const num = (name, or) => Number(process.env[name] ?? or);
 const COUNT = num('MAILS', 150);
@@ -251,7 +253,7 @@ async function keys(who) {
       const r = b?.getBoundingClientRect();
       return r && [r.left + r.width / 2, r.top + r.height / 2];
     });
-    add('back to the list', await oneKey(t, who === 'N' ? press('Escape') : async () => (back ? t.page.mouse.click(...back) : t.page.goBack()), ms));
+    add('back to the list', await oneKey(t, who === 'N' ? press('Escape') : async () => (back ? t.page.mouse.click(...back) : t.page.evaluate(() => void (location.hash = '#inbox'))), ms));
     if (who === 'P') continue;
     await wait(1500);
     add('e', await oneKey(t, press('e'), ms));
