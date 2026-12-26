@@ -19,7 +19,9 @@
  * its turn, and it is made once more after that.
  * That for "View all" (allMail.ts) is one the user waits for: it goes as
  * soon as all they did is with Gmail and no email is up, before any look or
- * read that nobody asked for, and has one of those cut short.
+ * read that nobody asked for, and has one of those cut short. So does the one
+ * for a bundle they go to before the inbox was read (bundleFirst.ts), and it
+ * is cut short itself as soon as they are on another screen.
  * Many conversations of a bundle that are on further pages go in one go by
  * way of a search, where there is one that has them together (gather.ts):
  * two seconds or so.
@@ -90,6 +92,7 @@
  * it is gone.
  */
 import type { Asking } from './allMail';
+import type { Wish } from './bundleFirst';
 import type { Core } from './core';
 import { canGather, FROM, GATHERS, searchFor } from './gather';
 import { isSearch } from './home';
@@ -112,8 +115,8 @@ export class Runner {
   private verify = false;
   /** The inbox is to be read again when Gmail is free. */
   private fresh = false;
-  /** The read that is with Gmail: which email was wanted in its reader as it was asked for, whether it was hurried since, whether it is a look at the very email being read, and which page of "View all" it is, where it is one. */
-  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; all?: Asking } | null = null;
+  /** The read that is with Gmail: which email was wanted in its reader as it was asked for, whether it was hurried since, whether it is a look at the very email being read, and which page of "View all" it is, or which bundle's own search, where it is one. */
+  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; all?: Asking; first?: Wish } | null = null;
   /** Gmail is to be asked what is on Home, once it is free. */
   private seek = false;
   /** That was tried while Home had nothing to show, and came to nothing: the inbox goes first from now on. */
@@ -279,10 +282,13 @@ export class Runner {
       const cut = !!this.reading?.hurried && !(isSearch(ev.list) ? some || ev.complete : at === null ? ev.complete : some);
       const here = !!this.reading?.here;
       const all = this.reading?.all;
+      const first = this.reading?.first;
       this.reading = null;
+      if (first && !cut) this.core.bundleCame(first);
       if (cut) {
         if (all) this.core.allGoes(all, true);
-        else if (isSearch(ev.list)) this.seek = true;
+        // (That for a bundle is due as it was, as long as that is on screen.)
+        else if (isSearch(ev.list)) this.seek ||= !first;
         else if (at === null) this.fresh = true;
         else this.look.unshift(at);
         this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete);
@@ -293,7 +299,7 @@ export class Runner {
       this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true, all && (ev.page ?? { n: all.page, to: 0, total: null, says: '' }), ev.short);
       if (isSearch(ev.list)) {
         // Home still has nothing to show: the search is made again after the next read of the inbox, and not before (with Gmail on another view neither can be made, and both are answered at once).
-        if (!all) this.owed = this.core.waiting && !some && !ev.complete;
+        if (!all && !first) this.owed = this.core.waiting && !some && !ev.complete;
         this.vain ||= this.owed;
         // (No command waits for a search: when one goes, there is none.)
         this.busy = false;
@@ -477,6 +483,8 @@ export class Runner {
     const all = commands.open().length ? null : this.core.allDue();
     if (all) return this.readAll(all);
     if (this.held) return;
+    const first = commands.open().length ? null : this.core.bundleDue();
+    if (first) return this.readFirst(first);
     if (this.core.waiting && this.core.view.key === HOME && !this.vain && this.seekHome()) return;
     // A change that goes in parts goes on with the next one as soon as Gmail has given its word on this: a read that nobody waits for would only stand in its way.
     if (commands.open().some((c) => c.state === 'sent' && c.later.length > 0 && !this.slow.has(c.id))) return;
@@ -537,7 +545,12 @@ export class Runner {
     const r = this.reading;
     if (!r || r.hurried) return;
     if (this.toGather()) return this.cutShort(r);
-    const all = this.up === null && !this.core.commands.open().length ? this.core.allDue() : null;
+    const free = this.up === null && !this.core.commands.open().length;
+    const all = free ? this.core.allDue() : null;
+    const first = free && !this.held ? this.core.bundleDue() : null;
+    // (Also where they have cleared that bundle: what they do goes first, and the rest of it comes with the inbox.)
+    const other = r.first && (this.core.view.key !== r.first.key || (free && first?.list !== r.first.list));
+    if (other || (first && !r.first)) return this.cutShort(r);
     if ((!all || r.all?.list === all.list) && (this.up === r.wanted || this.up === this.shows)) return;
     this.cutShort(r);
   }
@@ -672,6 +685,13 @@ export class Runner {
     this.reading = { wanted: this.up, hurried: false, here };
     if (list === INBOX) this.verify = this.fresh = false;
     this.port.read(list, this.core.mail.tick());
+  }
+
+  /** What the bundle on screen has in the inbox. */
+  private readFirst(first: Wish): void {
+    this.busy = true;
+    this.reading = { wanted: this.up, hurried: false, here: false, first };
+    this.port.read(first.list, this.core.mail.tick());
   }
 
   /** A page of "View all". */

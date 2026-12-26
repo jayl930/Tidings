@@ -39,8 +39,13 @@ export function stayed(list: readonly ThreadId[], at: ReadonlyMap<ThreadId, numb
  * anew in the order just seen, a reply to mail of a later page would push the
  * last row of the first page down to where that mail was, until the next page
  * is read: rows nobody touched, out of their order.)
+ *
+ * `paged`: it stood on a page of the inbox that was read, and has left it since.
+ * What follows the last one that is known comes from a page further down, so it
+ * goes below those too. (Else the last row of the first page, archived before
+ * the second was read and brought back later, came back at the very end.)
  */
-export function mergeOrder(known: readonly ThreadId[], seen: readonly ThreadId[]): ThreadId[] {
+export function mergeOrder(known: readonly ThreadId[], seen: readonly ThreadId[], paged: (id: ThreadId) => boolean = () => false): ThreadId[] {
   const list = [...new Set(seen)];
   const at = new Map(known.map((id, i) => [id, i]));
   const stays = stayed(list, at);
@@ -60,11 +65,11 @@ export function mergeOrder(known: readonly ThreadId[], seen: readonly ThreadId[]
   }
   const inList = new Set(list);
   const merged: ThreadId[] = [];
-  for (const id of known) {
-    if (inList.has(id) && !stays.has(id)) continue;
-    merged.push(...(before.get(id) ?? []), id);
-    if (id === last) merged.push(...run);
-  }
+  const under = last === undefined ? -1 : Math.max(at.get(last)!, known.findLastIndex((id) => !inList.has(id) && paged(id)));
+  known.forEach((id, i) => {
+    if (!inList.has(id) || stays.has(id)) merged.push(...(before.get(id) ?? []), id);
+    if (i === under) merged.push(...run);
+  });
   if (last === undefined) merged.push(...run);
   return merged;
 }
@@ -81,9 +86,9 @@ export function mergeOrder(known: readonly ThreadId[], seen: readonly ThreadId[]
  * inbox that is new goes below all that is known of the inbox then: that is
  * its first pages, and what they do not have is older. (A tab asks for Home
  * before it has read the inbox: rows of a later page stood in between those of
- * the first one until it had.)
+ * the first one until it had.) And below what is `paged`, as in mergeOrder.
  */
-export function fitOrder(known: readonly ThreadId[], seen: readonly ThreadId[], fixed: (id: ThreadId) => boolean): ThreadId[] {
+export function fitOrder(known: readonly ThreadId[], seen: readonly ThreadId[], fixed: (id: ThreadId) => boolean, paged: (id: ThreadId) => boolean = fixed): ThreadId[] {
   const out = known.slice();
   const list = [...new Set(seen)];
   const stands = new Set(known);
@@ -104,7 +109,7 @@ export function fitOrder(known: readonly ThreadId[], seen: readonly ThreadId[], 
     if (at >= 0) out.splice(at, 1);
     // (Taken out above it, one place less.)
     const shift = (place: number): number => (at >= 0 && at < place ? place - 1 : place);
-    const under = next === undefined && !stands.has(id) && fixed(id) ? out.findLastIndex((x) => x !== id && fixed(x)) : after;
+    const under = next === undefined && !stands.has(id) && fixed(id) ? out.findLastIndex((x) => x !== id && (fixed(x) || paged(x))) : after;
     const to = next === undefined && after >= 0 ? shift(Math.max(after, under)) + 1 : shift(end);
     out.splice(to, 0, id);
     after = to;

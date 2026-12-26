@@ -115,6 +115,8 @@ export class Searches {
   /** Gmail is sent there, from the first page of its inbox and from nowhere else: what the user has up is not taken from them. */
   private set(job: Search, w: Where): void {
     if (w.at === 'reader' || w.at === 'away' || this.loop.late()) return this.answer(job, [], false);
+    // (On its way to a further page of the inbox, for the read this one goes before: that would take a second to come.)
+    if (w.at === 'none' && (pageOf(this.loop.env.hash()) ?? 1) > 1) return this.loop.env.go('inbox');
     // (A Refresh that is on its way would come to nothing, and ticks would stay in a list that is not on show.)
     if (w.at !== 'list' || this.loop.freshening() || this.ticks.leaving()) return;
     if (w.page !== 1) return this.loop.env.go('inbox');
