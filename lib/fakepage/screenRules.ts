@@ -300,6 +300,10 @@ function tabRules(w: PageWorld, row: HTMLElement, id: ThreadId, rest: boolean, f
   if (shown.length && all.indexOf(shown[0]!) !== (all[0] === 'Inbox' ? 1 : 0)) fail(`${id} shows its tab in the wrong place: [${all.join(', ')}]`);
 }
 
+/** The worlds whose user has clicked a bundle in the panel: from then on it is marked there, in the first moments of the tab too. */
+const pickers = new WeakSet<PageWorld>();
+export const picksInPanel = (w: PageWorld): void => void pickers.add(w);
+
 /** What the panel and the header say, against the core. */
 function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   const { core, gmail } = w;
@@ -321,7 +325,7 @@ function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   if (drawn !== entries.map((b) => b.key).join(' ')) fail(`the panel has [${drawn}], and the core's entries are [${entries.map((b) => b.key).join(' ')}]`);
   rows.forEach((r, i) => {
     const b = entries[i]!;
-    const on = (ours || keys || bare(w)) && b.key === bundleOf(v.key);
+    const on = (ours || keys || bare(w) || (stage === 'boot' && pickers.has(w))) && b.key === bundleOf(v.key);
     if (r.classList.contains('on') !== on) fail(`${b.key} is ${on ? '' : 'not '}on screen, and its row in the panel shows otherwise`);
     if (r.classList.contains('cur') !== (on && keys)) fail(`${b.key} ${on && keys ? 'has' : 'has not'} the keys, and its row in the panel shows otherwise`);
     if (rail) return;
