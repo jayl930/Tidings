@@ -11,6 +11,7 @@ import { Owed } from '../app/owed';
 import { DEFAULT_PREFS, PREFS_KEY, settingsKey, type Kept, type Prefs } from '../app/stored';
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
+import { whereabouts } from '../core/gather';
 import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
 import type { Port, PortEvent } from '../core/port';
 import { Runner } from '../core/runner';
@@ -216,6 +217,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   const runner = new Runner(core, port);
   core.lastMessage = (id) => engine.lastMessage(id);
   if (o.gathers !== undefined) runner.gathers = o.gathers;
+  engine.gmails.finds = whereabouts(core.mail);
   const store = gmail.doc.defaultView!.localStorage;
   const was = o.over?.gmail.doc.defaultView!.localStorage;
   for (let i = 0; i < (was?.length ?? 0); i++) store.setItem(was!.key(i)!, was!.getItem(was!.key(i)!)!);

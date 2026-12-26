@@ -118,13 +118,13 @@ describe('Gmail does it to exactly the chosen conversations', () => {
     expect(anew).toBeGreaterThan(2);
   });
 
-  it('those that are no rows of the page Gmail has on show are left alone, and are said', () => {
-    world({ page: 3 }, box(6));
+  it('those that are no rows of the page Gmail has on show, with no list known that has all of them, are left alone, and are said', () => {
+    world({ page: 3 }, box(6).map((f) => ({ ...f, labels: [] })));
     run('spam', 5, 2, 1);
     w.sched.advance(6000);
     expect([gmails(), ours(), ...clean(), said]).toEqual(['6 4 3 2 1', '6 4 3 2 1', [], [], false, [wordsFor('spam', 2)]]);
     said.length = 0;
-    run('mute', 1);
+    run('mute', 77);
     w.sched.advance(6000);
     expect([gmails(), said]).toEqual(['6 4 3 2 1', ["Couldn't mute the conversation."]]);
   });

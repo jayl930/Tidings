@@ -337,8 +337,8 @@ export class GmailPort implements Port {
     this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick, unknown: () => this.glance.want(), keysOff: () => this.keysOff() });
     this.menu = new LabelMenu(env, this.settle);
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
-    this.gmails = new Gmails(env, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words), this.settle);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
+    this.gmails = new Gmails(loop, this.inbox, this.behind, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words));
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set() };
     this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null);
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
@@ -835,7 +835,8 @@ export class GmailPort implements Port {
     this.behind.tend(!!this.job && !this.behind.isFor(this.job));
     this.behind.box.tend(w);
     this.menu.tend();
-    this.ticks.tidy(w, this.view(), this.labels.holds ?? this.gmails.holds ?? (this.job?.type === 'act' ? this.job : null));
+    // (Where Gmail was sent for what the user has it do itself, their rows are ticked as over its inbox.)
+    this.ticks.tidy(this.gmails.there() ?? w, this.view(), this.labels.holds ?? this.gmails.holds ?? (this.job?.type === 'act' ? this.job : null));
     // Gmail is on its way out of its reader by itself: until it is, nothing else is asked of it.
     if (this.answers.leaves(w)) return;
     // Sent somewhere else by the user it does not get there, and our list stands: it is taken back. (Never from Chat or
@@ -843,7 +844,7 @@ export class GmailPort implements Port {
     if (this.visits.stranded(w.at === 'away' && this.atHome() && !isOtherApp(this.env.hash()))) return this.env.go('inbox');
     const job = this.job;
     // Behind our list it is there for one request, and until it is back nothing else is asked of it.
-    if (w.at === 'behind' && !this.behind.isFor(job)) return;
+    if (w.at === 'behind' && !this.behind.isFor(job) && !this.gmails.out) return;
     // The labels are read between two requests, never in the middle of one. (One that waits for Gmail's notice of the
     // change before has not begun.)
     if (this.labels.turn(w, !job || job !== this.begun || !!this.answers.unheard())) return this.meanwhile(w);
