@@ -1022,7 +1022,14 @@
     "the wheel over our own list lets the place in the email go": "lib/engine/emailPlace.test.ts 4",
     "the text that never comes is waited for as long as anything changes on the page": "lib/engine/emailPlace.test.ts 4",
     "Gmail scrolls an email whose text came late to its top right after it": "lib/engine/emailPlace.test.ts 4",
-    "the page is measured at each change to it": "lib/engine/emailPlace.test.ts 4"
+    "the page is measured at each change to it": "lib/engine/emailPlace.test.ts 4",
+    "the last message, which Gmail opens itself, counts as unfolded by the user": "lib/engine/unfolded.test.ts 3 last message, which Gmail had not opened yet as they pressed",
+    "older messages the user unfolded from their pile do not count": "lib/engine/unfolded.test.ts 3 a pile of older messages, but not a message that has come in",
+    "pictures the user had shown do not count": "lib/engine/unfolded.test.ts 3 pictures they had shown",
+    "an email Gmail built anew counts as changed by the user": "lib/engine/unfolded.test.ts 3 n the next email, nor in the same one that Gmail opened anew",
+    "what is unfolded counts only until the next press": "lib/engine/unfolded.test.ts 3 d is open, until it is folded again; and the other way round",
+    "the buttons in the box of a reply count as something unfolded": "lib/engine/unfolded.test.ts 3 nor what stands in the box of a reply",
+    "a menu that was opened over a message counts as something unfolded": "lib/engine/unfolded.test.ts 3 ss that unfolds nothing: a star, a menu, a click in the text"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 12 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2279,6 +2286,13 @@
     "what Gmail was told is in the note without that word, and is taken for not told": "lib/app/told.test.ts 2 that: nothing is told again, and no mail is looked at for it",
     "Gmail shows no email for a moment, and the one the user reads is at its top after it": "lib/screen/reading.test.ts 12 the user reads on where they were",
     "an email that is closed and opened again starts where it was left": "lib/screen/reading.test.ts 12 the user reads on where they were",
-    "the email the user reads is at its top after Gmail's own Undo, and after a trip": "lib/app/trip.test.ts 12 after the trip for the second"
+    "the email the user reads is at its top after Gmail's own Undo, and after a trip": "lib/app/trip.test.ts 12 after the trip for the second",
+    "after one click in an email Gmail is told nothing for as long as it is up": "lib/app/trip.test.ts 12 it: a click, a reply given up, a message folded and unfolded",
+    "what the user unfolded in the email is folded again under their eyes": "lib/app/trip.test.ts 12 s something going on in the email: it goes once that is left",
+    "Gmail leaves the email as soon after a click in it as after a key": "lib/app/trip.test.ts 12 it: a click, a reply given up, a message folded and unfolded",
+    "a click in an email that was left holds things up in the next one": "lib/app/trip.test.ts 12 n email that was left since holds nothing up in the next one",
+    "text that is no longer selected still keeps Gmail from being told": "lib/app/trip.test.ts 12 reason is gone, also where nobody touched anything for that",
+    "the caret has left a field, and still keeps Gmail from being told": "lib/app/trip.test.ts 12 reason is gone, also where nobody touched anything for that",
+    "the box of a reply is gone, and still keeps Gmail from being told": "lib/app/trip.test.ts 12 reason is gone, also where nobody touched anything for that"
   }
 }

@@ -9,19 +9,30 @@
  * subject), and what waits is with Gmail long before they have read an email
  * and close the tab. In a tab nobody looks at it is quiet at once.
  *
+ * After a click in the email it is 3s. Whoever clicks there clicks again:
+ * the next link, the next message, a word to be marked. They read a line or two in
+ * between, and a click on the picture that stands for the email during a trip
+ * goes nowhere (emailStill.ts), where a key would still do its work.
+ *
  * It is no moment for a trip, however quiet, where the user would find the
  * email other than they left it (`busy`):
  * - a reply box is open under it, or the caret is in anything one can write
  *   in: Gmail's presses take the caret away;
  * - text is selected, or a menu or a window of Gmail's is open;
- * - something was pressed in the email since it came up, or a key went
- *   through to Gmail: what they unfolded there would be folded again. (Not
- *   a key that only scrolls, nor one of ours.) That is all this can know of
- *   where the user put the focus, too: Gmail puts it there by itself;
+ * - something in it is unfolded, or folded, that Gmail would open its own way
+ *   again (unfolded.ts);
  * - the email has the page to itself: the list would show for that moment;
  * - part of it is a page of its own, of which no picture can be made.
- * What was to be told waits then until the email is left, as it always did,
- * and is written down (lib/app/owed.ts).
+ *
+ * All of that is asked as it is at that moment. What the user pressed once is
+ * no reason: after one click in the email, or a reply that was given up, Gmail
+ * was told nothing for as long as the email stayed up (live round 23). Where it is
+ * no moment for it, it is asked again as soon as something changes that could
+ * be the reason: the page, what is selected, where the caret is (`heed`). Until
+ * then what is to be told waits, and is written down (lib/app/owed.ts).
+ *
+ * Which message Gmail's own keys for that (n, p) have come to is lost by a
+ * trip. It shows nowhere that this could read.
  */
 import type { ThreadId } from '../core/types';
 import { boxesIn } from './draft';
@@ -29,12 +40,15 @@ import type { Env } from './env';
 import { popupUp } from './popups';
 import { isOurs } from './press';
 import { CARD } from './reader';
+import { Unfolded } from './unfolded';
 
 export const QUIET_MS = 1200;
+/** After a click in the email that is up. */
+export const CLICKED_MS = 3000;
 
 const HANDS = ['keydown', 'keyup', 'mousemove', 'mousedown', 'mouseup', 'click', 'wheel', 'touchstart', 'input'] as const;
-/** Keys that do nothing in an email, or scroll it. */
-const HARMLESS = /^(Shift|Control|Alt|Meta|CapsLock|Fn|PageUp|PageDown|Home|End|ArrowUp|ArrowDown|Escape| )$/;
+/** Something can come of it in the email. */
+const PRESSES = /^(keydown|mousedown|click|touchstart)$/;
 const WRITTEN_IN = 'input, textarea, select, [contenteditable="true"]';
 
 export class Quiet {
@@ -44,29 +58,31 @@ export class Quiet {
   private timer: (() => void) | null = null;
   private stops: (() => void)[] = [];
   private seen = true;
-  /** The email something was pressed in. */
-  private pressed: ThreadId | null = null;
+  /** The last click in an email. */
+  private clicked: { in: ThreadId | null; at: number } | null = null;
   private mouse = '';
   /** It was asked whether the email may be left, and it was not to be. */
   private refused = false;
+  /** What is listened to since. */
+  private heeds: (() => void)[] = [];
+  private unfolded: Unfolded;
 
   /** `up`: the email that is up. `beside`: it stands beside our list. `tell`: it is quiet from now on, or is not any more. */
   constructor(
     private env: Env,
     private at: { up(): ThreadId | null; beside(): boolean },
     private tell: (on: boolean) => void,
-  ) {}
+  ) {
+    this.unfolded = new Unfolded(env.doc, () => at.up());
+  }
 
   start(): void {
     const { doc } = this.env;
     const win = doc.defaultView;
     if (!win) return;
     for (const type of HANDS) win.addEventListener(type, this.hand, { capture: true, passive: true });
-    // (The keys of ours never come this far.)
-    win.addEventListener('keydown', this.through);
     this.stops.push(() => {
       for (const type of HANDS) win.removeEventListener(type, this.hand, { capture: true });
-      win.removeEventListener('keydown', this.through);
     });
     this.touched();
   }
@@ -90,13 +106,17 @@ export class Quiet {
       if (at === this.mouse) return;
       this.mouse = at;
     }
-    if (e.type === 'mousedown' && (e.target as Element | null)?.closest?.(CARD)) this.pressed = this.at.up();
+    // (Before Gmail hears of it.)
+    if (PRESSES.test(e.type)) this.unfolded.note();
+    if (e.type === 'mousedown' && (e.target as Element | null)?.closest?.(CARD)) this.clicked = { in: this.at.up(), at: this.env.now() };
     this.touched();
   };
 
-  private through = (e: Event): void => {
-    if (!isOurs(e) && !HARMLESS.test((e as KeyboardEvent).key)) this.pressed = this.at.up();
-  };
+  /** When it is quiet, as things stand. */
+  private get due(): number {
+    const { clicked, last } = this;
+    return Math.max(last + QUIET_MS, clicked && clicked.in === this.at.up() ? clicked.at + CLICKED_MS : 0);
+  }
 
   private touched(): void {
     this.last = this.env.now();
@@ -107,8 +127,9 @@ export class Quiet {
   private wait(ms: number): void {
     this.timer ??= this.env.after(ms, () => {
       this.timer = null;
-      const left = this.last + QUIET_MS - this.env.now();
-      if (left > 0) this.wait(left);
+      const left = this.due - this.env.now();
+      // (No longer in one go: the email that was clicked in may be closed meanwhile.)
+      if (left > 0) this.wait(Math.min(left, QUIET_MS));
       else this.say(true);
     });
   }
@@ -116,6 +137,7 @@ export class Quiet {
   private say(on: boolean): void {
     if (on === this.on) return;
     this.on = on;
+    if (!on) this.deaf();
     this.tell(on);
   }
 
@@ -127,20 +149,41 @@ export class Quiet {
     if (up === null || !card.length || card.some((el) => boxesIn(el).length)) return true;
     // (Nobody sees it.)
     if (!this.seen) return false;
-    if (up === this.pressed || !this.at.beside() || popupUp(doc) || doc.activeElement?.closest(WRITTEN_IN)) return true;
+    if (!this.at.beside() || popupUp(doc) || doc.activeElement?.closest(WRITTEN_IN)) return true;
     const text = doc.getSelection();
-    return (!!text && !text.isCollapsed) || card.some((el) => el.querySelector('iframe'));
+    return (!!text && !text.isCollapsed) || card.some((el) => el.querySelector('iframe')) || this.unfolded.any;
   }
 
   /** Gmail would leave it now. False: it may. It is said once more that it is quiet as soon as that has changed by itself (`look`): an email is not in its place yet in the moment it comes up. */
   refuses(): boolean {
-    return (this.refused = this.busy);
+    this.deaf();
+    if (this.busy) this.heed();
+    else this.unfolded.forget();
+    return this.refused;
+  }
+
+  /** It is asked again as soon as the page changes, or what is selected, or where the caret is. (What the user does themselves has it asked again anyway, once it is quiet after that.) */
+  private heed(): void {
+    this.refused = true;
+    const { doc } = this.env;
+    // (The caret is still there while its going is told.)
+    const later = (): void => void this.env.after(0, () => this.look());
+    for (const type of ['selectionchange', 'focusout']) {
+      doc.addEventListener(type, later);
+      this.heeds.push(() => doc.removeEventListener(type, later));
+    }
+    this.heeds.push(this.env.watch(doc.body, () => this.look()));
+  }
+
+  private deaf(): void {
+    this.refused = false;
+    for (const s of this.heeds.splice(0)) s();
   }
 
   /** To be called whenever the screen was laid out. */
   look(): void {
     if (!this.refused || !this.on || this.busy) return;
-    this.refused = false;
+    this.deaf();
     // (Not from inside of that.)
     this.env.after(0, () => this.on && this.tell(true));
   }
@@ -148,6 +191,7 @@ export class Quiet {
   stop(): void {
     this.timer?.();
     this.timer = null;
+    this.deaf();
     for (const s of this.stops.splice(0)) s();
   }
 }

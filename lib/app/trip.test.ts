@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
 import { STAGE } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
-import { QUIET_MS } from '../engine/quiet';
+import { CLICKED_MS, QUIET_MS } from '../engine/quiet';
 import { owedIn, owedNotesIn } from '../fakepage/neighbours';
 import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
@@ -63,6 +63,15 @@ function broughtBack(mails: readonly Facts[] = MAILS, o: AppWorldOptions = {}): 
   expect([inbox(w), num(w.gmail.opened), w.app.core.rows('inbox').map(num).join(' ')]).toEqual(['4 3 2 1', '4', ALL]);
   return w;
 }
+
+const HEAD = 'div[role="main"] h2.hP';
+const click = (w: AppWorld, at: string): void => {
+  for (const type of ['mousedown', 'mouseup', 'click']) w.gmail.doc.querySelector(at)!.dispatchEvent(new (w.gmail.doc.defaultView!.MouseEvent)(type, { bubbles: true }) as unknown as Event);
+};
+/** The page is told to have changed. */
+const touched = (w: AppWorld): void => (w.gmail as unknown as { touch(el: Node): void }).touch(w.gmail.doc.body);
+/** The message that is up is folded, or unfolded. */
+const folds = (w: AppWorld, on: boolean): void => void (w.gmail.doc.querySelector<HTMLElement>('div[role="main"] div.a3s')!.style.display = on ? 'none' : '');
 
 describe('what waits because an email is up', () => {
   it('goes to Gmail in a quiet moment, all of it in one go, and the email stays to be seen', () => {
@@ -148,7 +157,7 @@ describe('what waits because an email is up', () => {
 
   it('not while the user has something going on in the email: it goes once that is left', () => {
     const busy: [string, (w: AppWorld) => void][] = [
-      ['something was pressed there', (w) => w.gmail.doc.querySelector('div[role="main"] h2.hP')!.dispatchEvent(new (w.gmail.doc.defaultView!.MouseEvent)('mousedown', { bubbles: true }) as unknown as Event)],
+      ['a message was folded there', (w) => (click(w, HEAD), folds(w, true))],
       ['text is selected', (w) => w.gmail.doc.getSelection()!.selectAllChildren(w.gmail.doc.querySelector('div[role="main"] h2.hP')!)],
       ['the caret is in a field', (w) => {
         const field = w.gmail.doc.body.appendChild(w.gmail.doc.createElement('input'));
@@ -171,6 +180,64 @@ describe('what waits because an email is up', () => {
       key(w, 'Escape');
       w.sched.advance(8000);
       expect([what, inbox(w)]).toEqual([what, ALL]);
+    }
+  });
+
+  it('what the user did there and is over is no reason to wait: a click, a reply given up, a message folded and unfolded', () => {
+    const over: [string, (w: AppWorld) => void, number][] = [
+      ['a click', (w) => click(w, HEAD), CLICKED_MS],
+      ['a reply given up', (w) => {
+        w.gmail.replies.on = true;
+        key(w, 'r');
+        w.sched.advance(5000);
+        expect(w.gmail.doc.querySelector('div[role="main"] .M9')).not.toBeNull();
+        expect(inbox(w)).toBe('4 3 2 1');
+        for (const type of ['mousedown', 'mouseup', 'click']) w.gmail.doc.querySelector('.M9 .oh')!.dispatchEvent(new (w.gmail.doc.defaultView!.MouseEvent)(type, { bubbles: true }) as unknown as Event);
+      }, CLICKED_MS],
+      ['folded, and unfolded again', (w) => (click(w, HEAD), folds(w, true), click(w, HEAD), folds(w, false)), CLICKED_MS],
+      ['a key that Gmail does nothing at', (w) => key(w, 'n'), QUIET_MS],
+    ];
+    for (const [what, does, ms] of over) {
+      const w = broughtBack();
+      does(w);
+      w.sched.advance(ms - 50);
+      expect([what, inbox(w), still(w)]).toEqual([what, '4 3 2 1', null]);
+      w.sched.advance(3000);
+      expect([what, inbox(w), num(w.gmail.opened), num(w.app.core.view.open), noted(w)]).toEqual([what, ALL, '4', '4', 0]);
+    }
+  });
+
+  it('a click in an email that was left since holds nothing up in the next one', () => {
+    const w = broughtBack();
+    click(w, HEAD);
+    key(w, 'j');
+    // (The trip for them has begun.)
+    w.sched.advance(CLICKED_MS - 300);
+    expect(inbox(w)).not.toBe('4 3 2 1');
+  });
+
+  it('it is asked again as soon as the reason is gone, also where nobody touched anything for that', () => {
+    const reasons: [string, (w: AppWorld) => void, (w: AppWorld) => void][] = [
+      ['selected text', (w) => w.gmail.doc.getSelection()!.selectAllChildren(w.gmail.doc.querySelector(HEAD)!), (w) => {
+        w.gmail.doc.getSelection()!.removeAllRanges();
+        w.gmail.doc.dispatchEvent(new (w.gmail.doc.defaultView!.Event)('selectionchange') as unknown as Event);
+      }],
+      ['the caret', (w) => w.gmail.doc.body.appendChild(w.gmail.doc.createElement('input')).focus(), (w) => (w.gmail.doc.activeElement as HTMLElement).blur()],
+      ['a box of a reply', (w) => {
+        w.gmail.doc.querySelector(HEAD)!.parentElement!.insertAdjacentHTML('beforeend', '<div class="M9"><div contenteditable="true"></div></div>');
+      }, (w) => (w.gmail.doc.querySelector('.M9')!.remove(), touched(w))],
+      ['a message that is folded', (w) => (click(w, HEAD), folds(w, true)), (w) => (folds(w, false), touched(w))],
+    ];
+    for (const [what, begins, ends] of reasons) {
+      const w = broughtBack();
+      begins(w);
+      w.sched.advance(8000);
+      expect([what, inbox(w), num(w.gmail.opened)]).toEqual([what, '4 3 2 1', '4']);
+      ends(w);
+      w.sched.advance(1500);
+      expect([what, inbox(w)]).toEqual([what, ALL]);
+      w.sched.advance(1500);
+      expect([what, num(w.gmail.opened), noted(w)]).toEqual([what, '4', 0]);
     }
   });
 
