@@ -13,6 +13,7 @@ import { legacyOf } from '../fakepage/page';
 import { SECOND_MS, switchWorld, type SwitchWorld } from '../fakepage/switchWorld';
 import { ACCOUNT } from '../fakepage/world';
 import { mail } from '../sim/world';
+import { firstLooks, type FirstLooks } from './firstLook';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const MAILS: Facts[] = [mail(t(9), [], { inbox: false }), ...[5, 4, 3, 2, 1].map((n) => mail(t(n), n % 2 ? [] : ['Work'], { unread: true }))];
@@ -31,9 +32,12 @@ function sight(): string {
   return w.gmail.onShow === 'reader' ? `email ${num(w.gmail.opened)}` : 'something else';
 }
 const title = (n: number): string => `picture of ${w.gmail.box.get(t(n))!.subject}`;
-function tab(n: number, split: boolean): void {
+/** How the screen stood, as that tab has it noted down for the next one. */
+const noted = ({ site }: SwitchWorld): FirstLooks => firstLooks(() => ({ getItem: (key) => site.get(key) ?? null, setItem: (key, value) => void site.set(key, value) }));
+function tab(n: number, split: boolean, foot?: number): void {
   const before = switchWorld(MAILS, { split });
   before.sched.advance(15_000);
+  if (foot !== undefined) noted(before).keep({ ...noted(before).read()!, foot });
   before.dispose();
   w = switchWorld(MAILS, { split, beside: before, at: 'inbox/' + legacyOf(t(n)) });
   w.sched.after(SECOND_MS + 100, () => w.gmail.signIn(ACCOUNT));
@@ -78,6 +82,42 @@ describe.each([
     expect([/\[data-tidings-stage="boot"\] div\.nH\.bkK\b[^{]* div\[role="main"\]:has\(h2\.hP\)/.test(rules()!), rules()!.includes('read-split')]).toEqual([split, false]);
     w.sched.advance(8_000);
     expect(rules()).toBeUndefined();
+  });
+
+  it('gives way to it only once that stands there just so: Gmail has the text too high at first (lib/engine/giveWay.ts)', () => {
+    tab(3, split);
+    pictured();
+    const proto = w.gmail.doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    const own = proto.getBoundingClientRect;
+    let off = -88;
+    proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+      const top = 200 + (this.closest('#' + STILL_ID) ? 0 : off);
+      return this.matches('div.a3s') ? ({ top, bottom: top + 800 } as DOMRect) : own.call(this);
+    };
+    try {
+      while (w.app.core.view.open === null || w.gmail.onShow !== 'reader') w.sched.advance(1);
+      w.sched.advance(100);
+      expect([sight(), w.gmail.doc.documentElement.getAttribute(STAGE)]).toEqual([title(3), split ? 'read-split' : 'read']);
+      off = 0;
+      w.sched.advance(20);
+      expect(sight()).toBe('email 3');
+    } finally {
+      proto.getBoundingClientRect = own;
+    }
+  });
+
+  it('has the room its label chips will take from the start, as the last tab noted it, in the picture and in itself (lib/engine/reader.ts)', () => {
+    tab(4, split, 34);
+    const room = (): string => (still() ?? w.gmail.doc).querySelector('.ha')!.getAttribute('style') ?? '';
+    // (The page has no layout here, so the head begins where the card does: down to the line of the buttons, 72px, and what was noted.)
+    const kept = split ? '--tidings-chips-room: 106px;' : '';
+    pictured();
+    expect(room()).toBe(kept);
+    while (still()) w.sched.advance(1);
+    expect([sight(), room()]).toEqual(['email 4', kept]);
+    // (The number is noted for the tab after this one too.)
+    w.sched.advance(4_000);
+    expect(noted(w).read()!.foot).toBe(34);
   });
 
   it('e pressed on the picture archives that email, and no other', () => {

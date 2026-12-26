@@ -1301,6 +1301,12 @@ export class FakePage implements Truth {
    * inbox for 0.6, 1.6 and 2.4s after it was back. That it was the chips that were late is read from that, not seen.)
    */
   chipsAfter = 1_900;
+  /**
+   * What stands between the head of an email and its text, 88px high, comes this long after the email is up, ms: until
+   * then the text stands that much too high. (Live rounds 21 and 22: 50ms for an email that was up before, 73 to 162 for
+   * the one a tab was opened on. What it is was not seen.) Null: an email has nothing there.
+   */
+  headAfter: number | null = null;
   /** The tab was opened on an email, and that has not come up yet. */
   private straight = false;
   private chipsAt = 0;
@@ -1561,6 +1567,7 @@ export class FakePage implements Truth {
     if (this.straight) this.chipsAt = this.sched.now + this.chipsAfter;
     this.straight = false;
     if (this.sched.now < this.chipsAt) this.chipsLate(el, id);
+    if (this.headAfter !== null) this.headLate(el, this.headAfter);
     this.show('reader');
     this.entitle(f.subject);
     this.afar = afar;
@@ -1587,6 +1594,16 @@ export class FakePage implements Truth {
     if (behind) return this.markVisited(id, this.knownUnread(id));
     if (this.chance(this.quirks.staysUnread)) return void (f.unread && this.unshown(id));
     this.sched.after(this.between(0, 3200), () => came.marks && this.markRead(id));
+  }
+
+  /** What stands above the text of this email is not there yet. */
+  private headLate(el: HTMLElement, ms: number): void {
+    this.sched.after(ms, () => {
+      const part = this.doc.createElement('div');
+      part.style.height = '88px';
+      el.querySelector('div.bh')!.before(part);
+      this.touch(el);
+    });
   }
 
   /** The head of this email has no chips yet. They come when they are due, as they are by then. */
