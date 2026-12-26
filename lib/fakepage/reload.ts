@@ -39,6 +39,16 @@ const settled = (op: Op, f: Facts): boolean => isNoop(op, f) || (op.type === 'in
 const face = (f: Facts) => ({ inbox: f.inbox, unread: f.unread, starred: f.starred, trash: !!f.trash, labels: [...f.labels].sort() });
 const email = (address: string) => /^\w+\/[^p]/.test(address);
 
+/**
+ * Somebody does this to it elsewhere. False: it is that way already, or it is in Trash, where Gmail archives nothing. Then
+ * nobody has decided anything about it, and what is due to it stays due.
+ */
+export function decided(gmail: Pick<PageWorld['gmail'], 'box' | 'elsewhere'>, id: ThreadId, by: Op): boolean {
+  if (isNoop(by, gmail.box.get(id)!)) return false;
+  gmail.elsewhere(id, by);
+  return true;
+}
+
 /** The tab, loaded anew: the settings are the same, and nobody has touched it yet. */
 function anew(over: PageWorld, quirks: Quirks, seed: number, at: string, notes: Record<string, unknown>): PageWorld {
   const { pageSize, grouping, split } = over.gmail;
@@ -145,9 +155,9 @@ export const reloads = (quirks: Quirks): NonNullable<Profile['leaves']> =>
           const roll = dice();
           if (roll > 0.3 || !w.gmail.box.has(id)) continue;
           const by: Op = op.type === 'inbox' ? op : { type: 'archive' };
-          say(`${roll < 0.2 ? 'another message in' : `${by.type} elsewhere:`} ${id}`);
           if (roll < 0.2) w.gmail.bump(id);
-          else w.gmail.elsewhere(id, by);
+          else if (!decided(w.gmail, id, by)) continue;
+          say(`${roll < 0.2 ? 'another message in' : `${by.type} elsewhere:`} ${id}`);
           for (const [key, one] of due) if (one.id === id && (roll < 0.2 || aspect(one.op) === 'place')) due.delete(key);
           want.set(id, face(w.gmail.box.get(id)!));
         }
