@@ -183,7 +183,7 @@
  * (lib/engine/popups.ts). Esc closes that first, and the email with the next.
  */
 import type { Core } from '../core/core';
-import { HOME, type Op, type ThreadId } from '../core/types';
+import type { Op, ThreadId } from '../core/types';
 import type { KeyAct, KnownAct } from '../engine/act/gmails';
 import type { AfterG } from './goTo';
 import { forList } from './key';
@@ -491,10 +491,9 @@ function toPanel(h: Hands): void {
   h.core.zone('panel');
 }
 
-/** The arrows down and up in our list. In a bundle with nothing in it they go on in the panel, from that bundle. (Not from Home while its rows are still to come.) */
+/** The arrows down and up in our list. In a bundle with nothing in it they go on in the panel, from that bundle. (While Home's rows are still to come they wait for those: `WAITING`.) */
 function arrow(h: Hands, by: 1 | -1, again: boolean): void {
   if (h.core.view.open !== null || h.core.rows().length) return h.reading.step(by, again);
-  if (h.core.view.key === HOME && h.core.waiting) return;
   toPanel(h);
   h.core.step(by);
 }

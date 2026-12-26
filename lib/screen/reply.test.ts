@@ -810,6 +810,28 @@ describe("in a view of Gmail's own", () => {
     w.sched.advance(6000);
     expect(w.gmail.address).toBe('starred');
   });
+
+  it('in that pane, the user clicks another email while the arrow down waits: that one stays', () => {
+    const w = up({ split: true }, [9, 8, 7, 6].map((n) => m(n, [], { inbox: false })).concat(m(4), m(3)));
+    w.gmail.keys = true;
+    w.gmail.visit('sent');
+    w.sched.advance(3000);
+    const inPane = (): string => num(doc(w).querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') ?? null);
+    key(w, 'ArrowRight');
+    w.sched.advance(3000);
+    doc(w).querySelector('div[role="main"] h2.hP')!.insertAdjacentHTML('afterend', '<div class="M9"><div contenteditable="true"></div><span class="oG"></span></div>');
+    const editor = doc(w).querySelector<HTMLElement>('.M9 [contenteditable]')!;
+    mouse(w, editor);
+    editor.focus();
+    type(w, 'thanks');
+    editor.blur();
+    key(w, 'ArrowDown');
+    w.sched.advance(500);
+    expect(inPane()).toBe('9');
+    mouse(w, doc(w).querySelectorAll('div[role="main"] tr.zA .bog')[2]!);
+    w.sched.advance(6000);
+    expect(inPane()).toBe('7');
+  });
 });
 
 describe('a new message in a window at the corner', () => {

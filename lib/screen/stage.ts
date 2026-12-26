@@ -115,8 +115,6 @@ export interface StageSource {
   listed(): number | null;
   /** That email is to be left, and stays on show until what is written under it is saved. */
   readonly staying: boolean;
-  /** A frame for our list where the inbox has had nothing in it to make one after. None before there was anything. */
-  spare(): Frame | null;
   /** Gmail's mail is on show, or another app of Gmail's in its place. */
   app(): AppNow;
   /** The email the tab was opened on is still to come up in its place: 'due' while Gmail loads it, 'now' while its list is fetched for it. */
@@ -358,8 +356,8 @@ export class Stage {
   private build(host: HTMLElement, home: HTMLElement): void {
     // (When Gmail builds its row anew, our places go back in as they are, the frame still in its host.)
     if (this.frame && this.split === isSplit(home)) return;
-    // (An inbox with nothing in it has no list to make ours after. Home can have rows all the same: one like theirs does.)
-    const frame = copyFrame(home) ?? (this.frame ? null : this.gmail.spare());
+    // (Of an inbox with nothing in it as well: Home can have rows all the same.)
+    const frame = copyFrame(home);
     if (!frame) return;
     this.frame?.root.remove();
     this.frame = frame;

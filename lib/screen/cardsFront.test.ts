@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { INBOX, type Facts } from '../core/types';
+import { HEAD } from '../engine/places';
 import { appWorld, type AppWorld } from '../fakepage/world';
 import { mail } from '../sim/world';
 
@@ -50,6 +51,26 @@ describe('rows that leave Home', () => {
     w.app.core.show(INBOX);
     w.app.core.actOn([t(5)], { type: 'archive' });
     expect(front(w)).toEqual(['']);
+    w.dispose();
+  });
+});
+
+describe('the heading of a card', () => {
+  it('is brought into sight with the first row of it, when the user goes there by anything but the arrows', () => {
+    const w = home();
+    const proto = w.gmail.doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    // Every row is in sight whole, 10 below the upper edge: that is no room for a heading.
+    proto.getBoundingClientRect = function (this: HTMLElement) {
+      return (this.classList.contains('tf') ? { top: 100, bottom: 500, height: 400 } : { top: 110, bottom: 150, height: 40 }) as DOMRect;
+    };
+    const list = w.gmail.doc.querySelector<HTMLElement>('#tidings-list .tf')!;
+    const at: [string | null, number][] = [];
+    for (const n of [6, 5, 4, 3]) {
+      list.scrollTop = 200;
+      w.app.core.point(t(n));
+      at.push([w.app.core.view.cursor, list.scrollTop]);
+    }
+    expect(at).toEqual([[t(6), 200], [t(5), 200], [t(4), 200 - (HEAD - 10)], [t(3), 200]]);
     w.dispose();
   });
 });

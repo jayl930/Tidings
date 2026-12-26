@@ -282,7 +282,6 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       get staying() {
         return engine.staying;
       },
-      spare: () => engine.spareFrame(),
       app: () => other.look(),
       get arriving() {
         return engine.arriving;

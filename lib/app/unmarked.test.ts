@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { isSearch } from '../core/home';
-import { HOME, type Facts, type ListKey, type Op } from '../core/types';
+import { HOME, type Facts, type ListKey } from '../core/types';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { HELD_MS } from './homeSearch';
@@ -14,15 +14,29 @@ const t = (n: number): string => 'thread-f:' + n;
 const m = (n: number, more: Partial<Facts> = {}): Facts => mail(t(n), [], { unread: false, ...more });
 const MAILS = [m(9), m(8, { important: true, unread: true }), m(7, { starred: true }), m(6, { important: true }), m(5), m(4, { important: true, inbox: false })];
 
-function tab(o: AppWorldOptions = {}, mails: readonly Facts[] = MAILS): { w: AppWorld; asked: number[] } {
+/**
+ * `late`: Gmail's server hears of a change late, and until then a search
+ * finds this conversation all the same, for the star it had. (Its row shows
+ * none by then.) Such a search is answered here in the engine's place, a
+ * second after it is asked.
+ */
+interface Tab {
+  w: AppWorld;
+  asked: number[];
+  late: string | null;
+}
+function tab(o: AppWorldOptions = {}, mails: readonly Facts[] = MAILS): Tab {
   const w = appWorld(mails, { home: true, unmarked: true, quirks: { bySelf: 0 }, ...o });
-  const read = w.app.engine.read.bind(w.app.engine);
-  const asked: number[] = [];
-  w.app.engine.read = (list: ListKey, stamp: number) => {
-    if (isSearch(list)) asked.push(w.sched.now);
-    read(list, stamp);
+  const { engine, runner } = w.app;
+  const read = engine.read.bind(engine);
+  const s: Tab = { w, asked: [], late: null };
+  engine.read = (list: ListKey, stamp: number) => {
+    if (isSearch(list)) s.asked.push(w.sched.now);
+    if (!isSearch(list) || s.late === null) return read(list, stamp);
+    const rows = [...w.gmail.finds(list), w.gmail.box.get(s.late)!].map((f) => ({ ...f, important: null }));
+    w.sched.after(1_000, () => runner.handle({ type: 'rows', list, stamp, rows, complete: true, asked: true }));
   };
-  return { w, asked };
+  return s;
 }
 /** New mail comes in, and the number in the tab's title goes up. */
 let titles = 0;
@@ -95,14 +109,11 @@ describe('Home on a Gmail without importance markers', () => {
   });
 
   it('is not taken in by a search that goes by how the mail was before the last key: a star just taken off', () => {
-    const { w, asked } = tab();
+    const s = tab();
+    const { w, asked } = s;
     w.sched.advance(HELD_MS * 2);
-    // Gmail's server hears of a change late: until then its search finds the mail by its star.
-    const finds = w.gmail.finds.bind(w.gmail);
-    const off: Op = { type: 'star', on: false };
-    let late = true;
-    w.gmail.finds = (list) => [...finds(list), ...(late && isSearch(list) ? [w.gmail.box.get(t(7))!] : [])];
-    w.app.core.actOn([t(7)], off);
+    s.late = t(7);
+    w.app.core.actOn([t(7)], { type: 'star', on: false });
     w.sched.advance(2_000);
     w.app.core.show('nolabel');
     w.wake();
@@ -110,10 +121,49 @@ describe('Home on a Gmail without importance markers', () => {
     w.wake();
     w.sched.advance(10_000);
     expect(cards(w)).toEqual(['Important: 8 6']);
-    late = false;
+    s.late = null;
     w.sched.advance(HELD_MS * 3);
     expect(asked.length).toBeGreaterThan(2);
     expect(cards(w)).toEqual(['Important: 8 6']);
+    w.dispose();
+  });
+
+  it('nor in the first seconds of a tab: a star taken off right away does not make the mail important', () => {
+    const s = tab();
+    const { w, asked } = s;
+    until(w, () => !w.app.core.waiting);
+    s.late = t(7);
+    w.app.core.actOn([t(7)], { type: 'star', on: false });
+    w.sched.advance(2_000);
+    // (Asked again by the user, before Gmail need have told its server.)
+    w.app.runner.refresh();
+    w.app.runner.search();
+    w.sched.advance(5_000);
+    expect([asked.length, w.sched.now < HELD_MS]).toEqual([2, true]);
+    w.app.core.show('nolabel');
+    w.app.core.show(HOME);
+    expect(cards(w)).toEqual(['Important: 8 6']);
+    w.dispose();
+  });
+
+  it('has important mail whose star was taken off under Important, once the search can know of that, and asks no more then', () => {
+    const { w, asked } = tab({}, MAILS.map((f) => (f.id === t(7) ? { ...f, important: true } : f)));
+    w.sched.advance(HELD_MS * 2);
+    expect(cards(w)).toEqual(['Starred: 7', 'Important: 8 6']);
+    w.app.core.actOn([t(7)], { type: 'star', on: false });
+    w.app.core.show('nolabel');
+    /** The user goes on, for that long: each step is a moment at which it is seen that something is due. */
+    const goesOn = (ms: number): void => {
+      for (let at = 0; at < ms; at += 1_000) {
+        w.app.core.move(at % 2_000 ? -1 : 1);
+        w.sched.advance(1_000);
+      }
+    };
+    goesOn(HELD_MS * 3);
+    expect(cards(w)).toEqual(['Important: 8 7 6']);
+    const { length } = asked;
+    goesOn(HELD_MS * 4);
+    expect(asked.length).toBe(length);
     w.dispose();
   });
 
