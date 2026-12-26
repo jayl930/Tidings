@@ -51,7 +51,11 @@ await b.ctx.addInitScript(() => {
       row: seen(row) ? box(row) : null,
       column: box(column)?.slice(0, 1) ?? null,
       // Something of Gmail's own list, or of an email of its, can be seen.
-      theirs: seen(main) && column.offsetWidth > 0 ? (main.querySelector('h2.hP') ? 'email' : main.querySelector('tr.zA') && !document.body.classList.contains('gb-in-bundle') ? 'list' : null) : null,
+      // (A still picture of the email stands for it while Gmail is at its list: lib/engine/firstEmail.ts.)
+      theirs: seen(document.querySelector('#tidings-email-still h2.hP')) ? 'email' : seen(main) && column.offsetWidth > 0 ? (main.querySelector('h2.hP') ? 'email' : main.querySelector('tr.zA') && !document.body.classList.contains('gb-in-bundle') ? 'list' : null) : null,
+      // Where the subject of the email stands, and whether that is the still picture.
+      subject: box(document.querySelector('#tidings-email-still h2.hP') ?? (main?.checkVisibility({ visibilityProperty: true }) ? main.querySelector('h2.hP') : null)),
+      picture: !!document.getElementById('tidings-email-still'),
       hint: document.querySelector('input[name="q"]')?.placeholder ?? null,
     };
     const said = JSON.stringify(now);

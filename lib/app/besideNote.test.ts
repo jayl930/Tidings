@@ -240,7 +240,9 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
     Object.defineProperty(scroller, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => (top = v) });
     proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
       const from = this.hasAttribute(ROW) ? ours().indexOf(this) * 40 - top : 0;
-      return { top: from, bottom: from + (this === scroller ? 80 : 40), height: this === scroller ? 80 : 40, left: 0, right: 0, width: 100 } as DOMRect;
+      // (What is not laid out, as Gmail's menu while it is closed, has no height: Escape would be for a menu that is open.)
+      const high = this.closest('[style*="display: none"]') ? 0 : this === scroller ? 80 : 40;
+      return { top: from, bottom: from + high, height: high, left: 0, right: 0, width: 100 } as DOMRect;
     };
     try {
       key(w, 'Escape');

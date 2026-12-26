@@ -308,6 +308,7 @@ export class GmailPort implements Port {
     };
     this.visits = new Visits(env, this.settle);
     this.arrival = new Arrival({
+      leaves: () => this.arrives(),
       env,
       settle: this.settle,
       // (An empty Primary has no row to wait for.)
@@ -559,6 +560,9 @@ export class GmailPort implements Port {
   get arriving(): 'due' | 'now' | null {
     return this.arrival.now;
   }
+
+  /** That email is up, and Gmail is about to leave it for its list. Whoever draws sets this. */
+  arrives: () => void = () => {};
 
   /** Which one that is, once it was seen. */
   get arrivesOn(): ThreadId | null {
