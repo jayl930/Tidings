@@ -121,6 +121,15 @@ describe('a change the user makes with Gmail itself', () => {
     expect(b.core.undo()!.ids).toEqual(['t1']);
   });
 
+  it('and so of two of theirs, a label taken off and a star clicked right behind it: the star shows first, and z is about the star', () => {
+    const b = bench();
+    const [label, star] = [b.core.mail.tick(), b.core.mail.tick()];
+    b.byHand({ type: 'star', on: true }, ['t2'], { stamp: star });
+    b.byHand({ type: 'label', label: 'A', on: false }, ['t2'], { stamp: label });
+    expect(b.core.undo()!.op).toEqual({ type: 'star', on: false });
+    expect(b.core.undo()!.op).toEqual({ type: 'label', label: 'A', on: true });
+  });
+
   it('that nothing has shown yet as z is pressed is told first: z is about that, and waits for its Undo', () => {
     const b = bench();
     b.ours('t1');
@@ -258,6 +267,48 @@ describe('a change of ours that Gmail was told of and did not answer, and then t
     b.byHand({ type: 'label', label: 'B', on: false }, ['t2']);
     b.say({ type: 'acked', cmd: -1, undo: false }, { type: 'told', cmd: 1 });
     expect([c.state, b.asked.at(-1)]).toEqual(['running', `act ${c.id} label t2`]);
+  });
+
+  it('and once that is told, the mail is as ours has it, for the next key too: Gmail got it last', () => {
+    const b = bench();
+    const x = (on: boolean): Op => ({ type: 'label', label: 'B', on });
+    b.core.actOn(['t4'], ARCHIVE);
+    // On and off again, while Gmail is at the archive. Before it hears of that the user puts the label on there.
+    b.core.actOn(['t2'], x(true));
+    const off = b.core.actOn(['t2'], x(false))!;
+    b.byHand(x(true), ['t2']);
+    b.say({ type: 'acked', cmd: -1, undo: false }, { type: 'told', cmd: 1 }, { type: 'told', cmd: off.id }, { type: 'acked', cmd: off.id, undo: false });
+    expect([off.state, b.core.facts('t2')!.labels]).toEqual(['done', ['A']]);
+    const on = b.core.actOn(['t2'], x(true))!;
+    expect([on.ids, b.asked.at(-1)]).toEqual([['t2'], `act ${on.id} label t2`]);
+  });
+
+  it("the part of ours that Gmail has yet to hear of is none of it any more: that mail is back by Gmail's Undo, and is neither deleted nor called so", () => {
+    const b = bench();
+    const first = b.ours('t2');
+    // Two are deleted, the one that was archived a moment ago among them. Gmail is told of the other one first.
+    const c = b.core.actOn(['t1', 't2'], { type: 'trash' })!;
+    b.say({ type: 'told', cmd: c.id, ids: ['t1'] });
+    b.byHand(BACK, ['t2'], { takes: first.id });
+    b.say({ type: 'acked', cmd: -1, undo: false }, { type: 'acked', cmd: c.id, undo: true });
+    expect([c.state, c.ids, b.inbox()]).toEqual(['done', ['t1'], ['t2', 't3', 't4']]);
+    expect(b.asked.filter((s) => s.startsWith(`act ${c.id}`))).toEqual([`act ${c.id} trash t1,t2`]);
+    expect(b.core.undo()!.ids).toEqual(['t1']);
+  });
+
+  it('nothing is left of one Gmail was seen not to have made: z is about the change before it', () => {
+    const b = bench();
+    const other = b.ours('t1');
+    const c = b.core.actOn(['t2'], { type: 'label', label: 'B', on: true })!;
+    b.say({ type: 'told', cmd: c.id }, { type: 'silent', cmd: c.id });
+    // A look shows the mail without the label, and the user puts it on themselves before Gmail is told again.
+    const stamp = b.core.mail.tick();
+    b.core.update((cs) => cs.evidence(b.core.mail.observe(INBOX, stamp, b.rows.slice(1), false)));
+    expect(c.state).toBe('queued');
+    const t = b.byHand(c.op, ['t2']);
+    expect([c.state, c.ids]).toEqual(['cancelled', []]);
+    expect(b.core.commands.get(t)!.ids).toEqual(['t2']);
+    expect([b.core.undo()!.undoes, b.core.undo()!.undoes]).toEqual([b.core.commands.get(t)!.id, other.id]);
   });
 });
 

@@ -288,6 +288,27 @@ describe('what no key of ours does', () => {
     expect([ours(), gmails(), failed(), w.core.undo()]).toEqual(['5 4 3 2 1', '5 4 3 2 1', '', null]);
   });
 
+  it('the x of a label that did nothing, and then a label of ours: z is about ours', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.gmail.labels = ['B'];
+      read(4);
+      const { quirks } = w.gmail;
+      w.gmail.quirks = { ...quirks, dropped: 1 };
+      byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+      w.sched.advance(50);
+      w.gmail.quirks = quirks;
+      w.core.act({ type: 'label', label: 'B', on: true });
+      w.sched.advance(8000);
+      expect(w.gmail.box.get(t(4))!.labels, `seed ${seed}`).toEqual(['A', 'B']);
+      w.calls.length = 0;
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed(), asked(), w.core.undo()], `seed ${seed}`).toEqual([['A'], ['A'], '', ['undo ours'], null]);
+      w.dispose();
+    }
+  });
+
   it('a menu that is closed with nothing picked changes nothing, also when the email is left soon after', () => {
     world();
     read(4);
@@ -343,6 +364,35 @@ describe('on Home, where the reading goes on', () => {
       expect([w.core.view.open, w.gmail.opened], `seed ${seed}`).toEqual([null, null]);
       w.dispose();
     }
+    world();
+  });
+
+  it('Mute, and what waited for another row is told before the email is up again, from the moment Gmail is on its way to its list', () => {
+    let between = 0;
+    for (const seed of SEEDS) {
+      const at: [ThreadId | null, boolean][] = [];
+      world({ seed, before: (call, { gmail }) => void (call.type === 'act' && at.push([gmail.opened, gmail.closing])) }, five().map((f) => ({ ...f, starred: true, important: true, unread: true })));
+      w.gmail.labels = ['B'];
+      w.core.show(HOME, 'list');
+      read(4);
+      w.core.actOn([t(1)], { type: 'label', label: 'B', on: true });
+      w.sched.advance(3000);
+      expect(at, 'it waits for the email to be left').toEqual([]);
+      byKey(w.gmail, 'm');
+      w.sched.advance(12000);
+      expect(at, `seed ${seed}`).toHaveLength(1);
+      if (at[0]![0] !== null) {
+        between++;
+        expect(at, `seed ${seed}`).toEqual([[t(4), true]]);
+      }
+      expect([failed(), w.core.view.open, w.gmail.opened], `seed ${seed}`).toEqual(['', t(4), t(4)]);
+      // (Given up for the email, it is told once that is left.)
+      w.core.close();
+      w.sched.advance(12000);
+      expect([failed(), w.gmail.box.get(t(1))!.labels], `seed ${seed}`).toEqual(['', ['A', 'B']]);
+      w.dispose();
+    }
+    expect(between).toBeGreaterThan(0);
     world();
   });
 });

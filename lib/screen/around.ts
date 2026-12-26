@@ -71,6 +71,8 @@ export const countedIn = (bundles: readonly BundleInfo[]): Grey => {
   const pinned = listed.filter((b) => b.pinned).length;
   return [pinned, listed.length - pinned];
 };
+/** Nobody knows how many bundles there were: no row stands for any. */
+const NONE: Grey = [0, 0];
 /** So many rows are drawn for a card nobody knows the number of. */
 const SOME = 2;
 
@@ -104,6 +106,8 @@ export class Around {
   private places: Places | null = null;
   /** The inbox was read once. */
   private read = false;
+  /** The user has picked a bundle in this panel. */
+  private picked = false;
   /** How many bundles there were the last time, for as long as there are none to list. Null: nobody knows. */
   grey: Grey | null = null;
 
@@ -139,6 +143,7 @@ export class Around {
   }
 
   private pick(key: ViewKey): void {
+    this.picked = true;
     this.does.goHome();
     this.core.show(key, 'list');
   }
@@ -152,7 +157,8 @@ export class Around {
   /**
    * `mode`: what is on show. While it is a view of Gmail's own no bundle is
    * marked as the one on screen, but while the keys are with the panel: then
-   * it is the one they are on. `rail`: the
+   * it is the one they are on. (Nor in a tab opened on an email, until that is
+   * there, but for one the user clicks meanwhile.) `rail`: the
    * panel stands folded. `dark`: Gmail is in a dark theme. `reading`: the
    * inbox is read because the user asked for it, and the sign of that stands
    * in the place of Refresh. `empty`: Gmail's own empty list stands where ours has
@@ -164,12 +170,15 @@ export class Around {
     const as = mode === 'boot' ? firstOf(this.places!.host.ownerDocument) : mode;
     const ours = empty || (as !== null && as !== 'native' && as !== 'email');
     // (A refresh the user asked for makes the order due again, not the reading.)
-    this.read ||= !this.core.resorting || this.core.rows(INBOX).length > 0;
+    this.read ||= !this.core.noteDue() && (!this.core.resorting || this.core.rows(INBOX).length > 0);
     const v = this.core.view;
     const focused = mode !== 'boot' && v.zone === 'panel';
     const last = this.stillHome();
+    // (With the note of the last time about to be there, what the first rows say of the bundles would be on show for some
+    // hundredths of a second: other entries, in other places, under the mouse of whoever is about to click.)
+    const grey = this.core.noteDue() ? (this.grey ?? NONE) : (ours || as === 'email') && !this.read && !this.core.remembers ? this.grey : null;
     const bundles = this.core.bundles().map((b) => (last && b.kind === 'home' ? { ...b, ...last } : b));
-    this.panel.render({ bundles, inbox: this.core.inbox(), on: ours || focused ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey: (ours || as === 'email') && !this.read && !this.core.remembers ? this.grey : null, short: reading ? null : this.core.inboxShort() });
+    this.panel.render({ bundles, inbox: this.core.inbox(), on: ours || focused || (mode === 'boot' && this.picked) ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey, ahead: grey && this.core.stepped(grey[0] + grey[1]), short: reading ? null : this.core.inboxShort() });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark, all: allOf(v.key) !== null, canAll: this.core.viewsAll && { key: this.does.allKey() } });
     this.bar?.render(mode, reading);
     this.spinner?.render({ at: reading ? (this.bar?.refreshSpot() ?? null) : null, dark });

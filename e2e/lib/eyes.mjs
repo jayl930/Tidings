@@ -194,8 +194,10 @@ export function eyes() {
       if (!inPanel() && !cur && !over) wrong('no cursor in our list', `${rows.length} rows`, t0);
       if (cur && t0 - last > SETTLED && t0 - touched > SETTLED) {
         const c = cur.getBoundingClientRect();
-        // (A row cut by a hair is in sight: rows stand at parts of a pixel, and the wheel stops anywhere.)
-        const out = c.bottom > box.top + scroller.clientHeight + 4 || c.top < box.top - 4;
+        // (A row cut by a hair is in sight: rows stand at parts of a pixel, and the wheel stops anywhere. While the page
+        // glides over because an email is up now, which can be some time after the key, the rows are on their way too.)
+        const cut = moves.some((a) => a.effect?.target?.id === 'tidings-list') ? c.height / 2 : 4;
+        const out = c.bottom > box.top + scroller.clientHeight + cut || c.top < box.top - cut;
         if (!out) wandered = false;
         else if (!wandered) wrong('the cursor out of sight', `${idOf(cur)} at ${Math.round(c.top - box.top)} of ${scroller.clientHeight}, scrolled to ${Math.round(scroller.scrollTop)}, ${parts(host)}`, t0);
       }

@@ -80,10 +80,7 @@ export class Commands {
    * and Gmail is told all the same.
    */
   add(op: Op, ids: readonly ThreadId[], undoes?: number): Command | null {
-    const targets = ids.filter((id) => {
-      const f = this.mail.shown(id);
-      return !!f && (!isNoop(op, f) || (undoes !== undefined && this.mail.doubted(id, op)));
-    });
+    const targets = ids.filter((id) => this.mail.changes(id, op) || (undoes !== undefined && this.mail.doubted(id, op)));
     if (!targets.length) return null;
     const c = this.join(op, targets, undoes === undefined ? {} : { undoes });
     if (undoes === undefined) this.undoable.push(c.id);
@@ -447,7 +444,8 @@ export class Commands {
     // (Not where only Gmail's own Undo takes it back.)
     if (!c.only && c.asked.some((id) => this.has(id, c))) c.already = true;
     else delete c.already;
-    this.mail.told(c.id, c.later);
+    // (What is over of it was told before, and stands where it stood then: the user may have changed that mail since.)
+    this.mail.told(c.id, [...c.later, ...c.proven]);
     if (this.lone(c)) this.mail.shaken();
     this.lastTold = c.id;
   }
@@ -545,11 +543,21 @@ export class Commands {
     }
   }
 
-  /** The command is over for this conversation, whatever Gmail made of it. (What Gmail was told stands on screen, below what came since. What it was still to be told goes.) */
+  /**
+   * The command is over for this conversation, whatever Gmail made of it.
+   * (What Gmail was told stands on screen, below what came since. What it
+   * was still to be told goes.) Where Gmail surely made nothing of it, as
+   * of the last part of a change that goes in parts, it is no part of the
+   * command any more: that would be called done of mail nothing happened to.
+   */
   private settle(c: Command, id: ThreadId): void {
     if (c.proven.includes(id)) return;
-    if (!c.told || c.later.includes(id)) this.mail.drop(c.id, [id]);
-    c.proven.push(id);
+    const waits = !c.told || c.later.includes(id);
+    if (waits) this.mail.drop(c.id, [id]);
+    if (!waits || this.mail.doubted(id, c.op)) return void c.proven.push(id);
+    c.ids = c.ids.filter((x) => x !== id);
+    c.later = c.later.filter((x) => x !== id);
+    if (!c.ids.length) c.state = 'cancelled';
   }
 
   // ---- an Undo of Gmail's that was for one of several ----

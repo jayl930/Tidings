@@ -26,6 +26,8 @@ export interface Truth {
   signed?(cmd: number): boolean;
   /** The email in Gmail's reader. */
   opened: ThreadId | null;
+  /** That email is on its way out: Gmail's address is that of its list by now. Left out: the stand-in has no such moment. */
+  readonly closing?: boolean;
   /** Where what Gmail says goes: a test puts itself in between to listen. */
   emit: (ev: PortEvent) => void;
   /** Gmail changed the mailbox by itself (an opened email became read). */

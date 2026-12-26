@@ -12,7 +12,8 @@
 // - e, e, z, z: the second z has no Undo of Gmail's either, and both conversations are back and stay;
 // - unread mail that is brought back like this is unread in our list in every frame, and in Gmail in the end, though
 //   Gmail had it open;
-// - an email opened in the middle of it comes up, the one that was brought back too;
+// - an email opened in the middle of it comes up at once, the one that was brought back too, and that one is in Gmail's
+//   inbox once the reading is over at the latest;
 // - what is typed in Gmail's search box meanwhile goes there, letter for letter;
 // - an inbox with nothing in it is Gmail's own list, with nothing of ours in front of it: what Gmail opens for us
 //   does not show there either.
@@ -206,11 +207,13 @@ for (const [what, keys, n] of [['another email', ['j', 'Enter'], 7], ['the very 
   for (const key of keys) await press(key);
   await until(page, (id) => window.gmail.opened === id && location.hash.startsWith('#inbox/'), idOf(n));
   await stageIs(page, 'read');
-  await archivedAre();
+  // (The one that was brought back is put back as it is read. For another email Gmail leaves it at once, and brings it back after the reading.)
+  if (n === 8) await archivedAre();
   await page.waitForTimeout(1500);
   s = await sight(page);
   check(`${what}, opened while Gmail is behind our list: it comes up and stays, and nothing else shows before it`, [s.stage, s.email, await stages(page), s.steps], ['read', idOf(n), ['list', 'read'], once]);
   await press('u');
+  await archivedAre();
   await home();
   s = await sight(page);
   check(`${what}: closed again, our list has everything, and so has Gmail`, [s.stage, s.rows, s.address, await page.evaluate(() => [...window.gmail.box.values()].filter((f) => !f.inbox).length)], ['list', ALL, 'inbox', 0]);

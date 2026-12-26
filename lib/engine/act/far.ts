@@ -103,8 +103,9 @@ export class Far {
 
   /** It is over: Gmail can come back. */
   back(): void {
-    if (this.trip) this.behind.back(this.trip);
+    const { trip } = this;
     this.trip = null;
+    if (trip) this.behind.back(trip);
   }
 
   private further(trip: Trip, view: HTMLElement, rows: string): null | false {

@@ -208,6 +208,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const timeline: Entry[] = [];
   /** The commands the user was told could not be done. */
   const noticed = new Set<number>();
+  /** What was in a bundle in Gmail as it was cleared, by the command: all of that goes, also what of it came to be known only later (lib/core/clearing.ts), and nothing else. */
+  const cleaned = new Map<number, Set<ThreadId>>();
   /** What the label picker was about, each time it was opened. */
   const pickers: ThreadId[][] = [];
   /** The conversations a label was picked for since time last began to pass, or that the user changed with Gmail itself, all that were ticked: that uses their ticks up, as every change does. */
@@ -230,6 +232,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   /** Changes Gmail is slow over, and changes its reader was tried for in vain: what waits for those may be left behind as Gmail is sent on. */
   const slow = new Set<number>();
   const notThere = new Set<number>();
+  /** Changes that gave way to an email the user asked for, till that is up, and (true) those that have to rest, till that is over. */
+  const aside = new Map<number, boolean>();
   /** Home's sections, as the user has them set. */
   let sections: readonly HomeSection[] = DEFAULT_HOME;
   /** The user asked for a refresh or set other sections, and what Gmail says is not all in: Home is worked out anew as it comes. */
@@ -242,6 +246,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const leftTo = new Map<number, Set<ThreadId>>();
   /** The user's last change of all, where they made it with Gmail itself: the next z is about that. */
   let newest: number | null = null;
+  /** When they pressed for it, on the core's counter: one of theirs that is told later can be from before it (a label off, and a star clicked right behind that). */
+  let newestAt = 0;
   /** A key of ours has changed mail since they last did something with Gmail itself. What that was is told later than it was done, where it is seen by its notice alone. */
   let since = false;
   /** What the user took back with Gmail's own Undo: the command, and the conversation. */
@@ -294,6 +300,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (ev.type === 'rows' && ev.asked && isSearch(ev.list)) found = ev.rows.length > 0 || ev.complete;
     if (ev.type === 'rows' && ev.asked) heard ||= core.homeSearch() === null ? ev.list === INBOX && (ev.rows.length > 0 || ev.complete) : ev.list === core.homeSearch();
     if (ev.type === 'refused' && ev.row) notThere.add(ev.cmd);
+    if (ev.type === 'refused' && ev.held) aside.set(ev.cmd, !!ev.rests);
+    if (ev.type === 'rested') aside.delete(ev.cmd);
+    if (ev.type === 'opened' && ev.asked) for (const [cmd, rests] of aside) if (!rests) aside.delete(cmd);
     // Reading an email is the user's own doing: what they had set about read or unread gives way to it.
     const up = ev.type === 'opened' || ev.type === 'entered' ? ev.id : null;
     if (up !== null) {
@@ -363,6 +372,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       timeline.push({ kind: 'cmd', cmd: c.id });
     }
     hearPicked();
+    for (const id of cleaned.keys()) hearRest(core.commands.get(id)!);
     for (const id of live) {
       const c = core.commands.get(id)!;
       if (c.state !== 'done' && c.state !== 'failed' && c.state !== 'cancelled') continue;
@@ -400,7 +410,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    * before it, as long as Gmail is not slow over one of them. So each change
    * that does wait while other mail is read has one of the other reasons:
    * its mail is not at hand, Gmail's reader has no way for it or was tried
-   * in vain, Gmail is slow, or one before it has such a reason. (The archive
+   * in vain, Gmail is slow, it gave way to that very email or has to rest,
+   * or one before it has such a reason. (The archive
    * of an email that goes on being read is kept back until here. What passed
    * it meanwhile and is with Gmail comes before it.)
    */
@@ -412,13 +423,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     for (const c of [...all.filter((x) => x.state !== 'queued'), ...all.filter((x) => x.state === 'queued')]) {
       const waitsFor = [...c.ids.flatMap((id) => before.get(id) ?? []), ...hands.filter((x) => x.ids.some((id) => c.ids.includes(id)))];
       for (const id of c.ids) before.set(id, [...(before.get(id) ?? []), c]);
-      if (c.state !== 'queued' || c.mends) continue;
+      if (c.state !== 'queued' || c.mends || aside.has(c.id)) continue;
       // (It is about the very email Gmail is sent to: that may be up already, behind our list, and stays. There it is told next.)
       if (call.type === 'open' && c.ids.every((id) => id === call.id)) continue;
       const ids = core.commands.targets(c);
       if (!ids.length || !gmail.near(ids, c.op) || (gmail.opened !== null && notThere.has(c.id))) continue;
       const word = waitsFor.filter((x) => x.state !== 'queued' || core.commands.targets(x).length);
-      if (word.some((x) => x.state !== 'sent' || slow.has(x.id))) continue;
+      if (word.some((x) => x.state !== 'sent' || slow.has(x.id) || aside.has(x.id))) continue;
       // (Gmail leaves its reader by itself for an email it was told to archive, to delete or to mark unread. That it did
       // not take the press, and stays, nobody knows yet: what comes after has its way in the list.)
       if (gmail.opened !== null && word.some((x) => x.op.type === 'archive' || x.op.type === 'trash' || (x.op.type === 'read' && !x.op.on))) continue;
@@ -443,6 +454,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         if (core.view.open !== null) expect(gmail.near(call.ids) && reading, 'it never stands between a key and its email').toBe(true);
         return;
       }
+      if (c) hearRest(c);
       // Gmail can be told within the key press itself: then the command is the one that key is giving.
       const of = c?.undoes === undefined ? undefined : (fixed.get(c.undoes) ?? byHand(c.undoes));
       const was = fixed.get(call.cmd) ?? pressed ?? (of && { op: inverse(of.op), ids: of.ids }) ?? (c && picked(c));
@@ -454,12 +466,15 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         call.ids.filter((id) => !was.ids.includes(id)),
         'only the conversations under the key when it was pressed',
       ).toEqual([]);
-      // (Gmail leaves an email by itself 0.1-0.2s after the user has done something to it, and until then nobody can know.)
-      if (reading && sched.now - handAt > 200) expect(gmail.near(call.ids, call.op), 'no page is loaded under the open email, and nothing is tried there that has no way there').toBe(true);
+      // (Gmail leaves an email by itself 0.1-0.2s after the user has done something to it, and until then nobody can know.
+      // Once it is on its way to its list it is between two emails, also where the user has the first one back by z.)
+      if (reading && !gmail.closing && sched.now - handAt > 200) expect(gmail.near(call.ids, call.op), 'no page is loaded under the open email, and nothing is tried there that has no way there').toBe(true);
       if (call.among !== undefined) {
         // Many go by way of a search that has them together: when nothing else is wanted of Gmail, and only what is not at hand.
         expect([canGather(call.op), isSearch(call.among), core.view.open], 'only what takes mail out of the inbox goes by way of a search, and not while an email is asked for').toEqual([true, true, null]);
-        expect(call.ids.length - gmail.kept(call.ids).length, 'what is at hand needs no search').toBeGreaterThanOrEqual(FROM);
+        // (A row that still stands there though Gmail was told of it before, and gave no answer, may be about to go: that is not at hand.)
+        const hand = gmail.kept(call.ids).filter((id) => !c.last?.includes(id));
+        expect(call.ids.length - hand.length, 'what is at hand needs no search').toBeGreaterThanOrEqual(FROM);
         gathered.times++;
         return;
       }
@@ -512,8 +527,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     for (const id of c.ids) waited.set(`${c.id} ${id}`, core.commands.open().filter((x) => x !== c && x.ids.includes(id) && aspect(x.op) === aspect(c.op) && !didTo(x.id, id)).map((x) => x.id));
     if (restores(c)) moot.add(c.id);
     // (Told only now, it is as old as their press: a key pressed after that is the newer change.)
-    if (ev.takes === undefined) newest = ev.stamp !== undefined && since ? null : c.id;
-    else if (newest !== null && newest === core.commands.get(ev.takes)?.id) newest = null;
+    if (ev.takes !== undefined) {
+      if (newest !== null && newest === core.commands.get(ev.takes)?.id) newest = null;
+      return;
+    }
+    const at = ev.stamp ?? core.mail.now();
+    if (ev.stamp !== undefined && since) newest = null;
+    else if (newest === null || at >= newestAt) [newest, newestAt] = [c.id, at];
   }
 
   function given(c: Command): void {
@@ -523,6 +543,22 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     live.add(c.id);
     timeline.push({ kind: 'cmd', cmd: c.id });
     for (const id of c.ids) {
+      if (!held.has(id)) held.set(id, new Map());
+      held.get(id)!.set(aspect(c.op), { op: c.op, cmd: c.id });
+    }
+  }
+
+  /**
+   * A bundle was cleared before all of the inbox was known: what the reading brings of it goes with the same change.
+   * It was in the bundle in Gmail at the key then, and no message has come to it since.
+   */
+  function hearRest(c: Command): void {
+    const was = fixed.get(c.id);
+    const had = cleaned.get(c.id);
+    for (const id of (had && c.ids.filter((x) => !was!.ids.includes(x))) ?? []) {
+      expect(had!.has(id), `${id} goes with a bundle that was cleared, and was in it at the key`).toBe(true);
+      was!.ids.push(id);
+      live.add(c.id);
       if (!held.has(id)) held.set(id, new Map());
       held.get(id)!.set(aspect(c.op), { op: c.op, cmd: c.id });
     }
@@ -609,6 +645,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const expected = key === INBOX || key === HOME ? [] : rows;
     const order = core.bundles().map((b) => b.key);
     const at = order.indexOf(key);
+    const had = new Set(gmail.query(key).map((f) => f.id));
     pressed = { op: { type: how }, ids: expected };
     if (profile.clear) profile.clear(w, how, dice);
     else core.clear({ type: how });
@@ -621,6 +658,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     expect(core.view.key, 'the screen is on the next bundle with something in it, below or else above').toBe(!c ? up : !goesOn ? key : (next ?? INBOX));
     if (!c) return;
     given(c);
+    cleaned.set(c.id, had);
     cleared.bundles++;
     const then = dice();
     if (then < 0.3) return clear();
@@ -657,6 +695,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const id = one(free);
     if (kind < 5) {
       gmail.bump(id);
+      for (const had of cleaned.values()) had.delete(id);
       timeline.push({ kind: 'bump', id });
       trace.push(`${sched.now} outside: new reply in ${id}`);
     } else if (kind === 9 && dice() < 0.3) {
@@ -876,6 +915,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (k < 63) {
       // The keys in the panel: the next bundle, or the one before, comes on screen.
       const by = one([1, 1, 1, -1, -1, 2, -3]);
+      // (With no bundle listed yet a step is kept, and made once they are: lib/core has tests of its own for that.)
+      if (!core.lists) return;
       const list = core.bundles().map((b) => b.key);
       // (From the whole inbox, which has no entry, the first step lands on the first one.)
       const at = core.view.key === INBOX ? -1 : Math.max(list.indexOf(bundleOf(core.view.key)), 0);

@@ -8,7 +8,7 @@ import { mail } from '../sim/world';
 import { Core } from './core';
 import type { Noted } from './lastInbox';
 import { DEFAULT_PANEL, type PanelSettings } from './panel';
-import { INBOX, labelView, type Facts } from './types';
+import { HOME, INBOX, labelView, type Facts } from './types';
 
 const noted = (id: string, labels: string[] = [], unread = false): Noted => ({ id, labels, unread, labelColors: {} });
 /** The last time: B with three, A with two, C with one. */
@@ -81,6 +81,48 @@ describe('the panel before the inbox was read', () => {
     c.show(labelView('C'));
     c.actOn(['t4'], { type: 'archive' });
     expect([c.rows(), panel()]).toEqual([['n3'], 'A1 C1*']);
+  });
+
+  it('leaves a bundle there that it listed already by rows that came before the note', () => {
+    const { c, reads, panel } = start();
+    reads(NOW.slice(0, 3));
+    expect(panel()).toBe('A2* D1*');
+    c.remember(LAST);
+    expect(panel()).toBe('B3* D1* A2 C1 No label1');
+    reads(NOW, true);
+    expect(panel()).toBe('B2 A3* D1* C1 No label1*');
+  });
+
+  it('steps taken before it lists anything are made as soon as it does, one after the other, unless the user has gone somewhere else', () => {
+    const steps = (by: readonly number[], then: (c: Core) => void = () => {}): string => {
+      const { c } = start();
+      let due = true;
+      c.noteDue = () => due;
+      c.show(HOME, 'panel');
+      expect(c.stepped(4)).toBeNull();
+      for (const n of by) c.step(n);
+      expect(c.view.key).toBe(HOME);
+      const at = c.stepped(4);
+      then(c);
+      due = false;
+      c.remember(LAST);
+      return `${at} ${c.view.key}`;
+    };
+    expect(steps([1, 1])).toBe('2 label:A');
+    expect(steps([-1, 1])).toBe('1 label:B');
+    expect(steps([Infinity, -1])).toBe('3 label:C');
+    expect(steps([1, 1], (c) => c.show(labelView('C')))).toBe('2 label:C');
+    // With the whole inbox on screen the first step leads to the first entry.
+    const { c } = start();
+    c.step(1);
+    expect(c.stepped(4)).toBe(0);
+    c.remember(LAST);
+    expect(c.view.key).toBe(HOME);
+    // And with nothing in the inbox at all there is nothing to wait for.
+    const none = start();
+    none.c.step(1);
+    none.reads([], true);
+    expect(none.c.view.key).toBe(HOME);
   });
 
   it('sorts by the counts of now where the user asks for a refresh', () => {

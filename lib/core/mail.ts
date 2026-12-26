@@ -30,7 +30,7 @@
  * already), and Gmail's own Undo took back something of which nobody here
  * knows what it was (`shaken`).
  */
-import { applyOp, aspect, verdict } from './ops';
+import { applyOp, aspect, isNoop, verdict } from './ops';
 import { isSearch } from './home';
 import { fitOrder, mergeOrder, stayed } from './order';
 import { BY_ID, INBOX, type Evidence, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
@@ -44,9 +44,10 @@ interface Change {
   /**
    * Gmail was told of it, for a command that is off since, and no look has
    * shown whether Gmail made it. Not on screen: the conversation shows as
-   * it was last seen. But how it is in that respect is not known.
+   * it was last seen. But how it is in that respect is not known. 'up': the
+   * same, for what Gmail may do by itself to an email it has up.
    */
-  doubt?: true;
+  doubt?: true | 'up';
 }
 
 interface Rec {
@@ -175,6 +176,16 @@ export class Mail {
     return (op.type === 'archive' ? r.listAt : r.rowAt) > Math.max(since, from);
   }
 
+  /**
+   * Asked for by the user, `op` is a change to this conversation. So is "mark
+   * as unread" for one that shows as unread and may be read in Gmail by now:
+   * an email that is up, or was a moment ago (Core.isUp).
+   */
+  changes(id: ThreadId, op: Op): boolean {
+    const f = this.shown(id);
+    return !!f && (!isNoop(op, f) || (op.type === 'read' && !op.on && this.recs.get(id)!.changes.some((c) => c.doubt === 'up')));
+  }
+
   /** When a look last showed how the conversation is in what `op` changes (the counter's value). 0: none did. */
   lookedAt(id: ThreadId, op: Op): number {
     const r = this.recs.get(id);
@@ -272,10 +283,22 @@ export class Mail {
     }
   }
 
-  /** Gmail was told of the command just now, `but` not yet about these conversations. Returns the number it got. */
+  /**
+   * Gmail was told of the command just now, `but` not yet about these
+   * conversations. Returns the number it got. What the user did with Gmail
+   * itself while the command waited has a higher number than it, and Gmail
+   * has this after that all the same: the changes stand as Gmail got them
+   * then, and those that still wait come on top.
+   */
   told(cmd: number, but: readonly ThreadId[] = []): number {
     const at = this.tick();
-    for (const [id, r] of this.recs) if (!but.includes(id)) for (const c of r.changes) if (c.cmd === cmd) r.toldAt = c.at = at;
+    for (const [id, r] of this.recs) {
+      const i = r.changes.findIndex((c) => c.cmd === cmd);
+      if (i < 0 || but.includes(id)) continue;
+      for (const c of r.changes) if (c.cmd === cmd) r.toldAt = c.at = at;
+      const told = r.changes.filter((c) => c.at !== null).sort((a, b) => a.at! - b.at!);
+      if (r.changes.findLastIndex((c) => c.at !== null) > i) r.changes = [...told, ...r.changes.filter((c) => c.at === null)];
+    }
     return at;
   }
 
@@ -285,16 +308,19 @@ export class Mail {
    * no command behind it: the next fresh look at the conversation says how
    * it is. It comes after what Gmail was told before, and before what Gmail
    * has yet to be told: those changes of the user's still come on top. A
-   * doubt about that same thing is settled by it.
+   * doubt about that same thing is settled by it. `perhaps`: it makes it now,
+   * some seconds from now, or not at all (the user's own setting in Gmail says
+   * when an email counts as read). That is a doubt: not on screen, and settled
+   * by the next fresh look.
    */
-  byGmail(id: ThreadId, op: Op): void {
+  byGmail(id: ThreadId, op: Op, perhaps = false): void {
     const r = this.recs.get(id);
     if (!r) return;
     r.changes = r.changes.filter((c) => !c.doubt || aspect(c.op) !== aspect(op));
     const told = r.changes.filter((c) => c.at !== null);
     const now = told.filter(stands).reduce(apply, r.seen);
     if (applyOp(op, now) === now) return;
-    r.changes.splice(told.length, 0, { cmd: 0, op, at: this.tick() });
+    r.changes.splice(told.length, 0, { cmd: 0, op, at: this.tick(), ...(perhaps ? { doubt: 'up' } : {}) });
   }
 
   /**

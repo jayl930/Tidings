@@ -231,19 +231,19 @@ describe('mail that was archived while it is being read', () => {
     /** The last message of it, as its row says: null as long as no list has shown one. */
     let last: string | null;
     let items: Map<string, string>;
-    const begin = (listed = false): { core: Core; owed: Owed; runner: Runner; archives: () => string[] } => {
+    const begin = (listed = false, due = true): { core: Core; owed: Owed; runner: Runner; archives: () => string[] } => {
       last = listed ? 'm' : null;
       items = new Map([[`${OWED_KEY}:u0`, JSON.stringify([{ id: t(2), last: 'm' }])]]);
       const store = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) };
       const core = new Core(() => DEFAULT_PANEL);
       const runner = { keeps: () => false, unsure: () => false } as unknown as Runner;
-      const owed = new Owed(core, runner, () => last, () => store, 'u0', () => t(2));
+      const owed = new Owed(core, runner, () => last, () => store, 'u0', () => (due ? t(2) : null));
       core.watch(() => owed.look());
       // Its own head has it in the inbox, and it is not the one being read yet: there is no row to tell its last message by.
       if (listed) core.loaded('inbox', core.mail.tick(), MAILS, true);
       else core.loaded(byId([t(2)]), 1, [MAILS[1]!], false);
       expect([core.commands.open(), items.size]).toEqual([[], 1]);
-      if (!listed) core.entered(t(2));
+      if (!listed && due) core.entered(t(2));
       return { core, owed, runner, archives: () => core.commands.open().map((c) => `${c.op.type} ${c.ids.join(' ')}${runner.unsure(c) ? ', not yet' : ''}`) };
     };
 
@@ -257,6 +257,17 @@ describe('mail that was archived while it is being read', () => {
       core.close();
       // (The cursor is on the row that stood below it.)
       expect([archives(), core.view.cursor]).toEqual([[`archive ${t(2)}`], t(1)]);
+    });
+
+    it('known to be in the inbox by its own head alone, and not the one that is read: it is not archived before its row has said that no other message has come', () => {
+      for (const [says, archive] of [['m', [`archive ${t(2)}`]], ['n', []]] as const) {
+        const { core, owed, archives } = begin(false, false);
+        owed.look();
+        expect([core.facts(t(2))!.inbox, archives(), items.size]).toEqual([true, [], 1]);
+        last = says;
+        core.loaded('inbox', core.mail.tick(), MAILS, true);
+        expect([says, archives(), items.size]).toEqual([says, archive, archive.length]);
+      }
     });
 
     it('the inbox read in full while Gmail is on its way to it: the archive is not forgotten', () => {

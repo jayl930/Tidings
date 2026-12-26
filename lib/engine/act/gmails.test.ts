@@ -258,11 +258,15 @@ describe("Gmail's own menu for it", () => {
       w.engine.gmails.rowMenu(t(4), [t(4), t(2)], { x: 300, y: 120 });
       until(() => !!menuItem(w.gmail, 'Archive'));
       w.sched.advance(60_000);
+      // (The next menu stands at a place of Gmail's own as it gets the focus, and is not seen there.)
+      const early: unknown[] = [];
+      const { doc } = w.gmail;
+      doc.addEventListener('focusin', () => void early.push([menuUp()!.style.left, doc.documentElement.hasAttribute(PLACING)]), { once: true });
       byMouse(w.gmail, menuItem(w.gmail, first!));
       if (then) {
         until(() => !!menuItem(w.gmail, then), 200);
         w.sched.advance(60_000);
-        expect([menuUp()!.style.left, menuUp()!.style.top, said]).toEqual(['300px', '120px', []]);
+        expect([menuUp()!.style.left, menuUp()!.style.top, said, early]).toEqual(['300px', '120px', [], [['380px', true]]]);
         byMouse(w.gmail, menuItem(w.gmail, then));
       }
       w.sched.advance(6000);

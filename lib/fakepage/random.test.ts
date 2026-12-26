@@ -40,7 +40,7 @@ import { readersButton } from './hands';
 import type { Parts } from './parts';
 import { byRowMenu, rightClick } from './randomClicks';
 import { byOwnHand, inMenu, noMenu, ownHand } from './randomHands';
-import { screenAtRest, screenRules, screenSight } from './screenRules';
+import { picksInPanel, screenAtRest, screenRules, screenSight } from './screenRules';
 import { reloaded, reloads } from './reload';
 import { notes } from './reloadNote';
 import type { TestPage } from './testPage';
@@ -175,6 +175,7 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false): 
     const doc = (w.gmail as TestPage).doc;
     const row = doc.documentElement.hasAttribute(PANEL) ? [...(doc.getElementById(PANEL_ID)?.shadowRoot?.querySelectorAll(`[${KEY}]`) ?? [])].find((r) => r.getAttribute(KEY) === key) : undefined;
     if (!row) return w.core.show(key, 'list');
+    picksInPanel(w as PageWorld);
     row.dispatchEvent(new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
   },
   // e or d, or a click on one of the header's buttons, where the bundle has them. (Where our list is not on show the core is told.)

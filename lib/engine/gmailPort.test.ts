@@ -2547,12 +2547,15 @@ describe('a star', () => {
     it("is put on, or taken off, by Gmail's own key, there and then: the star in its head is the proof, and the email stays up", () => {
       for (const op of [STAR, UNSTAR]) {
         for (let seed = 1; seed <= 8; seed++) {
-          const b = up(op, { seed, kinds: 1 + (seed % 3) });
+          const kinds = 1 + (seed % 3);
+          const b = up(op, { seed, kinds });
           b.ask(7, op, 3);
           b.sched.advance(1);
-          expect([b.more(), b.presses, b.did()], `seed ${seed}`).toEqual([['told 7', 'acked 7'], ['s'], made(op)]);
+          // (With several kinds in use each key brings the next one, and after the last there is none: turns.test.ts.)
+          const keys = Array.from({ length: op.on ? 1 : kinds }, () => 's');
+          expect([b.more(), b.presses, b.did()], `seed ${seed}`).toEqual([['told 7', 'acked 7'], keys, made(op)]);
           b.sched.drain();
-          expect([b.more(), b.gmail.opened, b.presses, b.clean()], `seed ${seed}`).toEqual([[], t(3), ['s'], true]);
+          expect([b.more(), b.gmail.opened, b.presses, b.clean()], `seed ${seed}`).toEqual([[], t(3), keys, true]);
           b.engine.close();
           b.sched.drain();
           expect(b.gmail.homeRow(t(3))!.querySelector('.T-KT')!.classList.contains('aXw'), `seed ${seed}`).toBe(!op.on);
@@ -2743,7 +2746,8 @@ describe('a star', () => {
           b.ask(7, UNSTAR, ...ns);
           b.hears('acked 7', 5_000);
           expect(b.answers(), at).toEqual(['told 7', 'acked 7']);
-          expect(b.presses, at).toEqual(ns.map(() => 's'));
+          // (Of three kinds the yellow one is the first, and the blue one the next.)
+          expect(b.presses, at).toEqual(ns.flatMap((n) => Array.from({ length: kinds === 1 ? 1 : n === 3 ? 2 : 3 }, () => 's')));
           b.sched.drain();
           expect([b.did(), b.starred(), b.clean()], at).toEqual([ns.map((n) => `7 unstar ${n}`).join(', '), nums([6, 5, 4, 3, 2].filter((n) => !ns.includes(n)).map(t)), true]);
           b.end();

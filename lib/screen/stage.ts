@@ -40,6 +40,9 @@
  *   Both in the same frame: our rows are known about 0.1s before the email is
  *   back (live 2026-12-25), and wait for it (EMAIL_MS at most, so that an email
  *   that is late does not keep the list from the user).
+ *   The user sees the email from the moment Gmail has it up all the same, some
+ *   0.3 to 0.5s sooner, as in the structure in use: a still picture of it
+ *   stands in its place until it is back (lib/engine/firstEmail.ts).
  * - In Gmail's split layout our list stands beside the email, with the
  *   share of the width Gmail's own split list has and its narrow rows.
  *   With no email up it has an empty pane beside it, as in Gmail, or the
@@ -86,6 +89,7 @@ import { firstOf, GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAI
 import { copyFrame, drawNear, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, standing, type Frame } from '../engine/copy';
 import { cleanHash, mainView } from '../engine/dom';
 import type { Env } from '../engine/env';
+import { FirstEmail } from '../engine/firstEmail';
 import { PageGlide } from '../engine/glide';
 import { installLook, removeLook } from '../engine/look';
 import type { AppNow } from '../engine/otherApp';
@@ -115,8 +119,6 @@ export interface StageSource {
   listed(): number | null;
   /** That email is to be left, and stays on show until what is written under it is saved. */
   readonly staying: boolean;
-  /** A frame for our list where the inbox has had nothing in it to make one after. None before there was anything. */
-  spare(): Frame | null;
   /** Gmail's mail is on show, or another app of Gmail's in its place. */
   app(): AppNow;
   /** The email the tab was opened on is still to come up in its place: 'due' while Gmail loads it, 'now' while its list is fetched for it. */
@@ -212,6 +214,8 @@ export class Stage {
   private passing = false;
   /** Gmail's reader laid out as the pane of its split layout, while it stands beside our list. */
   private reader: ReaderFit;
+  /** The email a tab was opened on, while Gmail's list is fetched for it. */
+  private still: FirstEmail;
 
   /**
    * `onFrame`: our list's frame is on the page (again): the rows go in its
@@ -231,6 +235,7 @@ export class Stage {
     installLook(doc);
     installReader(doc);
     this.reader = new ReaderFit(env);
+    this.still = new FirstEmail(doc, this.reader);
     this.over = new PageGlide(doc);
   }
 
@@ -358,8 +363,8 @@ export class Stage {
   private build(host: HTMLElement, home: HTMLElement): void {
     // (When Gmail builds its row anew, our places go back in as they are, the frame still in its host.)
     if (this.frame && this.split === isSplit(home)) return;
-    // (An inbox with nothing in it has no list to make ours after. Home can have rows all the same: one like theirs does.)
-    const frame = copyFrame(home) ?? (this.frame ? null : this.gmail.spare());
+    // (Of an inbox with nothing in it as well: Home can have rows all the same.)
+    const frame = copyFrame(home);
     if (!frame) return;
     this.frame?.root.remove();
     this.frame = frame;
@@ -476,6 +481,17 @@ export class Stage {
   private show(mode: Mode | null): void {
     setStage(this.doc, mode);
     this.reader.update(mode === 'read-split');
+    if (this.gmail.arriving !== 'now' || mode !== 'boot') this.still.drop();
+  }
+
+  /** What is seen of that email is the picture of it. */
+  get pictured(): boolean {
+    return this.still.on;
+  }
+
+  /** The email the tab was opened on is up, and Gmail is about to go to its list for it: it goes on being seen meanwhile. */
+  picture(): void {
+    if (stageOf(this.doc) === 'boot') this.still.show();
   }
 
   /** How the panel of bundles stands with `mode` on show: said on the page in the same step as the stage. */
@@ -564,6 +580,7 @@ export class Stage {
     this.unsay?.();
     this.wait?.stop();
     this.over.stop();
+    this.still.drop();
     this.reader.stop();
     this.frame?.root.remove();
     this.frame = null;

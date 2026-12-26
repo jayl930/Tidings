@@ -20,7 +20,8 @@
  * - Between two emails our list stays as it stood beside the first: with
  *   an empty pane beside it, whatever the user set about that pane, and
  *   never with the whole width for the moment the next email takes.
- * - Our list has the rows of the bundle on screen, all of them, in order,
+ * - Our list has the rows of the bundle on screen, all of them that a list of
+ *   Gmail's has shown yet, in order,
  *   each a row of ours, saying what the core says: read or unread, its
  *   star, its labels in Gmail's order (and on Home "Inbox" before them, for
  *   mail that is in the inbox, and with Gmail's tabs the tab the mail is in,
@@ -299,6 +300,10 @@ function tabRules(w: PageWorld, row: HTMLElement, id: ThreadId, rest: boolean, f
   if (shown.length && all.indexOf(shown[0]!) !== (all[0] === 'Inbox' ? 1 : 0)) fail(`${id} shows its tab in the wrong place: [${all.join(', ')}]`);
 }
 
+/** The worlds whose user has clicked a bundle in the panel: from then on it is marked there, in the first moments of the tab too. */
+const pickers = new WeakSet<PageWorld>();
+export const picksInPanel = (w: PageWorld): void => void pickers.add(w);
+
 /** What the panel and the header say, against the core. */
 function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   const { core, gmail } = w;
@@ -320,7 +325,7 @@ function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   if (drawn !== entries.map((b) => b.key).join(' ')) fail(`the panel has [${drawn}], and the core's entries are [${entries.map((b) => b.key).join(' ')}]`);
   rows.forEach((r, i) => {
     const b = entries[i]!;
-    const on = (ours || keys || bare(w)) && b.key === bundleOf(v.key);
+    const on = (ours || keys || bare(w) || (stage === 'boot' && pickers.has(w))) && b.key === bundleOf(v.key);
     if (r.classList.contains('on') !== on) fail(`${b.key} is ${on ? '' : 'not '}on screen, and its row in the panel shows otherwise`);
     if (r.classList.contains('cur') !== (on && keys)) fail(`${b.key} ${on && keys ? 'has' : 'has not'} the keys, and its row in the panel shows otherwise`);
     if (rail) return;
@@ -354,7 +359,9 @@ export function screenRules(w: PageWorld): void {
   if (stage !== 'list' && stage !== 'list-split' && stage !== 'read-split') return;
   const rows = ourRows(w);
   const ids = rows.map((r) => r.getAttribute(ROW) ?? '?');
-  if (ids.join(' ') !== core.rows().join(' ')) fail(`our list has [${ids.join(' ')}], and the bundle on screen [${core.rows().join(' ')}]`);
+  // (Mail that no list of Gmail's has shown yet, as an email of a further page that the user went to by its address, gets its row with the page it is on: Core.astray.)
+  const due = core.rows().filter((id) => ids.includes(id) || !core.mail.isAdrift(id));
+  if (ids.join(' ') !== due.join(' ')) fail(`our list has [${ids.join(' ')}], and the bundle on screen [${due.join(' ')}]`);
   for (const r of rows) {
     const id = r.getAttribute(ROW)!;
     const f = core.facts(id);

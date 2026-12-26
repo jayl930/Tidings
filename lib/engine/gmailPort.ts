@@ -62,15 +62,15 @@
  */
 import type { Port, PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
-import { acting } from './act/act';
+import { acting, grace } from './act/act';
 import { changeOf, inTheReader } from './act/changes';
 import { Ticks } from './act/ticks';
+import { Rests } from './act/turns';
 import { undoing, type Undo } from './act/undo';
 import { refused, type Act, type Tools } from './act/way';
 import { Answers } from './answers';
 import { Arrival } from './arrival';
 import { Away } from './away';
-import type { Frame } from './copy';
 import { cleanHash, emailIn, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
 import { Draft } from './draft';
 import { DraftCaret } from './draftCaret';
@@ -102,6 +102,7 @@ import { Whole } from './whole';
 export { TICK_MS } from './act/several';
 export { GATHER_MS } from './act/gather';
 export { UNTICK_LOOKS } from './act/ticks';
+export { KINDS, REST_MS, RESTS } from './act/turns';
 export { HEARD_MS, PART_MS, SLOW_MS } from './answers';
 export { BLINK_MS, STAYS_MS } from './blink';
 export { DOUBT_MS, KEPT_FOUND, KEPT_LEFT, SETTLE_MS } from './inbox';
@@ -131,6 +132,9 @@ type Job =
   | Look
   /** A request nothing here can serve: its answer. */
   | { type: 'answer'; ev: PortEvent };
+
+/** The user waits for something else than this. */
+const hastened = (job: Job | null): boolean => !!job && (('hurried' in job && !!job.hurried) || ('due' in job && job.due !== undefined));
 
 export class GmailPort implements Port {
   private on = false;
@@ -308,6 +312,7 @@ export class GmailPort implements Port {
     };
     this.visits = new Visits(env, this.settle);
     this.arrival = new Arrival({
+      leaves: () => this.arrives(),
       env,
       settle: this.settle,
       // (An empty Primary has no row to wait for.)
@@ -341,7 +346,7 @@ export class GmailPort implements Port {
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
     this.gmails = new Gmails(loop, this.inbox, this.behind, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words));
-    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set() };
+    this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set(), rests: new Rests() };
     this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null, (id) => this.noted(id));
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
     this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came);
@@ -428,12 +433,7 @@ export class GmailPort implements Port {
    * is something to show in it. The search for Home may have found that.)
    */
   homeView(): HTMLElement | null {
-    return ((this.inbox.ready || this.searches.frame) && this.inbox.home?.view) || null;
-  }
-
-  /** A frame for that list where the inbox has not had a row to make it after since the tab was opened. None before a search found something. */
-  spareFrame(): Frame | null {
-    return this.searches.frame;
+    return ((this.inbox.ready || this.searches.came) && this.inbox.home?.view) || null;
   }
 
   /** What Gmail says over a search that found nothing. Null: none has in this tab. */
@@ -560,6 +560,9 @@ export class GmailPort implements Port {
     return this.arrival.now;
   }
 
+  /** That email is up, and Gmail is about to leave it for its list. Whoever draws sets this. */
+  arrives: () => void = () => {};
+
   /** Which one that is, once it was seen. */
   get arrivesOn(): ThreadId | null {
     return this.arrival.on;
@@ -638,8 +641,13 @@ export class GmailPort implements Port {
   }
 
   hurry(): void {
-    // (A change by way of a search is as long a way as a search.)
-    if (this.job?.type === 'act' && this.job.among) return void ((this.job.hurried = true), this.soon());
+    // (What the user changed with Gmail itself has nothing but Gmail's Undo to take it back: its notice is waited for, 0.03-0.12s.)
+    if (this.job?.type === 'undo' && this.job.of < 0) return;
+    if (this.job?.type === 'act' || this.job?.type === 'undo') {
+      this.job.due = this.env.now() + grace(this.job);
+      if (grace(this.job)) this.env.after(grace(this.job), this.settle);
+      return this.soon();
+    }
     if (this.job?.type !== 'read' && this.job?.type !== 'search' && this.job?.type !== 'look') return;
     this.job.hurried = true;
     this.soon();
@@ -845,8 +853,8 @@ export class GmailPort implements Port {
     // Meet: those may be on show with the list still in the page, and our screen has given way to them.)
     if (this.visits.stranded(w.at === 'away' && this.atHome() && !isOtherApp(this.env.hash()))) return this.env.go('inbox');
     const job = this.job;
-    // Behind our list it is there for one request, and until it is back nothing else is asked of it.
-    if (w.at === 'behind' && !this.behind.isFor(job) && !this.gmails.out) return;
+    // Behind our list it is there for one request, and until it is back nothing else is asked of it. (What has not begun, and is hurried, ends before that.)
+    if (w.at === 'behind' && !this.behind.isFor(job) && !this.gmails.out && !hastened(job)) return;
     // The labels are read between two requests, never in the middle of one. (One that waits for Gmail's notice of the
     // change before has not begun.)
     if (this.labels.turn(w, !job || job !== this.begun || !!this.answers.unheard())) return this.meanwhile(w);
@@ -888,7 +896,7 @@ export class GmailPort implements Port {
 
   /** The request in flight is over: this is its answer. */
   private over(ev: PortEvent): void {
-    if (ev.type === 'told' && this.job?.type === 'act' && this.job.op.type === 'star') this.inbox.starred(this.job.ids, this.job.op.on);
+    if (ev.type === 'told' && this.job?.type === 'act' && this.job.op.type === 'star') this.inbox.starred(ev.ids ?? this.job.ids, this.job.op.on);
     this.job = null;
     this.unlimit();
     this.say(ev);
@@ -947,7 +955,7 @@ export class GmailPort implements Port {
         return this.answerOpen(w, false);
       case 'act':
         // (Tried once more, it is refused in the same moment, and so is the read in between: then it has failed.)
-        if (this.isAbout(job, w.id)) return this.over(refused(job));
+        if (this.isAbout(job, w.id)) return this.over({ type: 'refused', cmd: job.cmd, stuck: true });
         // One to other mail waits until this email is left after all.
         this.say({ type: 'entered', id: w.id });
         return this.over({ type: 'refused', cmd: job.cmd, held: true });
@@ -1143,7 +1151,12 @@ export class GmailPort implements Port {
       return w;
     }
     const to = 'all/' + (longId(job.id) ?? this.inbox.row(job.id)?.legacy);
-    if (!this.behind.handOver(to, job.id)) return this.behind.goOn() ? this.where() : w;
+    if (!this.behind.handOver(to, job.id)) {
+      if (!this.behind.goOn(this.view())) return w;
+      const at = this.where();
+      // (At a search, say. It goes on from there, whatever that is.)
+      return at.at === 'away' ? { at: 'none' } : at;
+    }
     this.sentTo = to;
     this.outside = true;
     this.underway(job);

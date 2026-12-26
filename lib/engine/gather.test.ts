@@ -471,3 +471,20 @@ describe('the user does something else meanwhile', () => {
     expect(w.said.filter((ev) => ['opened', 'entered', 'left'].includes(ev.type))).toEqual([]);
   });
 });
+
+describe('the split layout is turned on or off while Gmail is on its way to that list', () => {
+  // (Gmail builds the list of the inbox anew, and shows that meanwhile.)
+  it.each([false, true].flatMap((split) => [0, 300, 600, 1000].map((ms) => ({ split, ms }))))('z of a bundle brings all of it back: %o', ({ split, ms }) => {
+    const mails = scattered(6);
+    const w = start(mails, {}, { split });
+    w.core.clear({ type: 'archive' });
+    told(w);
+    w.sched.advance(9000);
+    w.core.undo();
+    w.sched.advance(ms);
+    expect(w.gmail.address).toMatch(/^search/);
+    w.gmail.turnSplit();
+    expect(told(w)).toBeLessThan(12_000);
+    atRest(w, mails, true);
+  });
+});

@@ -242,8 +242,11 @@ describe('an email folds the panel', () => {
     expect([s.moves(), s.left()]).toEqual([[], []]);
   });
 
-  it('nothing moves in a tab opened on an email, where our list comes beside one that is up: it is being looked at', () => {
-    const s = start({ at: 'inbox/' + gmailLongId('thread-f:4') });
+  it.each([
+    ['', 4, 0],
+    [" (one of a further page, which is up for a second before our list can be)", 2, 2],
+  ])('nothing moves in a tab opened on an email, where our list comes beside one that is up: it is being looked at%s', (_, n, rows) => {
+    const s = start({ at: 'inbox/' + gmailLongId('thread-f:' + n), page: rows });
     expect([s.stage(), s.moves(), s.left()]).toEqual(['read-split rail', [], []]);
     // Closed, the page glides back as after any other.
     s.go('Escape');

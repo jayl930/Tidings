@@ -58,6 +58,7 @@ import { MorePlace } from '../screen/more';
 import { Notice } from '../screen/notice';
 import { Picker } from '../screen/picker';
 import { Reading } from '../screen/reading';
+import { ShownKeys, type ShownKey } from '../screen/shownKeys';
 import { ours, Stage } from '../screen/stage';
 import { Toolbar } from '../screen/toolbar';
 import { notesIn, type Notes } from './atHand';
@@ -282,7 +283,6 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       get staying() {
         return engine.staying;
       },
-      spare: () => engine.spareFrame(),
       app: () => other.look(),
       get arriving() {
         return engine.arriving;
@@ -310,6 +310,12 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const theirs = new Theirs(env, (go) => engine.leaveFor(go));
   // (With nothing left in the inbox Gmail's own list has its turn once the last row has left ours.)
   list.onRest = () => update();
+  engine.arrives = () => stage.picture();
+  /** The key's work, as things stand once the email it was pressed on is known. */
+  const workOf = ({ key, shift }: ShownKey) => entryOf(core.view.open !== null ? (stage.sideBySide ? 'coming' : 'changing') : core.view.guest !== null ? 'guest' : 'list', key, shift, setup.prefs().keysOff);
+  const shown = new ShownKeys({ pictured: () => (stage.pictured ? engine.arrivesOn : null), up: () => core.view.open ?? core.view.guest, act: (k) => void workOf(k)?.does(hands, false) });
+  /** An email is seen and not known yet: a key that is about one is kept for it, and what is pressed after that with it. */
+  const keep = (k: ShownKey): boolean => !!(entryOf('changing', k.key, k.shift, setup.prefs().keysOff) ?? (shown.some && entryOf('list', k.key, k.shift, setup.prefs().keysOff))) && shown.keep(k);
   const update = (): void => {
     if (!on) return;
     if (held) {
@@ -341,8 +347,11 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     }
     if (early && setup.prefsKnown()) {
       early = false;
-      for (const { key, shift } of heldKeys(doc)) entryOf('starting', key, shift, setup.prefs().keysOff)?.does(hands, false);
+      for (const { key, shift } of heldKeys(doc)) entryOf(core.view.zone === 'panel' ? 'panel' : 'starting', key, shift, setup.prefs().keysOff)?.does(hands, false);
     }
+    // (The user has gone to the panel while the email the tab was opened on was still to come: they want no email now, as with a click on a bundle.)
+    if (engine.arriving && core.view.zone === 'panel') engine.goHome();
+    shown.look();
     answer(mode);
     awaitRow();
     further.look();
@@ -462,7 +471,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
   // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
   const removeNotice = installNotice(doc, () => notice.close());
-  const stops = [core.watch(redraw), installKeys(doc, keyMode, hands, () => setup.prefs().keysOff), env.onHash(update)];
+  const stops = [core.watch(redraw), installKeys(doc, keyMode, hands, () => setup.prefs().keysOff, keep), env.onHash(update)];
   stops.push(core.watch(() => notice.take()));
   // The whole inbox has no entry in our panel: Gmail's own is the way to it.
   stops.push(onInboxClick(doc, () => core.show(INBOX, 'list')));
@@ -589,6 +598,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   );
   const runner = new Runner(core, engine);
   core.lastMessage = (id) => engine.lastMessage(id);
+  core.readsAtOnce = () => stored.prefs().markReadOnOpen;
   engine.noted = (id) => core.noted(id);
   if (isBareInbox(env.hash())) {
     core.show(HOME);
@@ -600,6 +610,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   // ---- what is written down for the options page ----
   const log = new LabelLog(kept, outside.clock, () => stored.prefs());
   const note = new InboxNote(env, core, kept, () => outside.clock.now(), () => stored.settingsKnown());
+  core.noteDue = () => note.due;
   core.watch(() => {
     for (const c of core.labelled()) log.add(c, about(c.id));
   });
