@@ -54,7 +54,9 @@
  *   an empty pane where the next one comes up: Gmail leaves its reader by
  *   itself when the email in it is archived, and the next one takes a
  *   moment. The rows do not go wide and narrow again for that moment, and
- *   the panel stays folded.
+ *   the panel stays folded. Where a still picture of an email fills that place
+ *   (lib/engine/emailStill.ts), Gmail's column stays, with the picture over
+ *   whatever Gmail has in it.
  * - The panel of bundles stands at the left of all of it, once it is
  *   known how the user laid the screen out: beside our list, beside an
  *   email, beside a view of Gmail's own. Wide, or folded to its rail (what
@@ -123,6 +125,8 @@ export interface StageSource {
   app(): AppNow;
   /** The email the tab was opened on is still to come up in its place: 'due' while Gmail loads it, 'now' while its list is fetched for it. */
   readonly arriving: 'due' | 'now' | null;
+  /** A still picture of an email stands over Gmail's reader, and stays until the next one is there. */
+  readonly pictured: boolean;
   /** What is on show is to be worked out again: time has passed. */
   again(): void;
 }
@@ -309,6 +313,7 @@ export class Stage {
     if (reading) return 'read-split';
     // (Nor where the user is on the way to an email that is yet to be found: the pane is where it comes up.)
     this.between = (open !== null || this.core.goesOnward) && was;
+    if (this.between && open !== null && g.pictured) return 'read-split';
     return this.between || !this.look.hidePane() ? 'list-split' : 'list';
   }
 

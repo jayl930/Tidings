@@ -14,7 +14,12 @@
  *   the email the user stops on is there. Nor has an email that is up alone,
  *   and nobody who asked the browser for less motion sees any.
  * - e, d and the other keys that take the email out of the list bring up the
- *   next one: the same motion goes with it.
+ *   next one: the same motion goes with it. So it does where something else
+ *   took it out (a label, one of Gmail's own buttons, the user's Undo). The
+ *   one that left stays there, pale, until the next one is in its place: a
+ *   still picture of it (lib/engine/emailStill.ts), for Gmail leaves its
+ *   reader at once. It goes in the very frame the next one is there, and at
+ *   once where none comes.
  * - Back at the email they went on from while Gmail still has it (j, and k
  *   behind it), the user sees it come in at once, as a still picture
  *   (lib/engine/emailStill.ts): Gmail is on its way to the other one by then,
@@ -79,8 +84,15 @@ export class Reading {
   private wait: (() => void) | null = null;
   /** The email that was up is leaving, or has left, for the next one that way. `late` takes back the word that it is shown again. */
   private left: { way: Way; late: () => void } | null = null;
-  /** What Gmail's reader showed at the last look. */
+  /** The picture is of this email, which has left the list, and is pale. */
+  private gone: ThreadId | null = null;
+  /** The next one just shows. */
+  private settled = false;
+  /** What Gmail's reader showed at the last look, and the email that was being read. */
   private up: ThreadId | null = null;
+  private read: ThreadId | null = null;
+  /** That one had a row in our list. */
+  private had = false;
 
   constructor(
     private env: Env,
@@ -108,7 +120,9 @@ export class Reading {
     this.wait?.();
     this.wait = null;
     if (moves) this.leave(way, WAIT_MS.step);
-    else this.still();
+    else if (this.gone === null) this.still();
+    // (Nor does the next one rise in after a run. Until it is there the one that left the list stays.)
+    else this.settled = true;
     this.list.step(() => core.move(way, true), moves);
     if (run) this.wait = env.after(QUICK_MS, this.rest);
     else if (moves) this.wait = this.painted(this.rest);
@@ -140,19 +154,36 @@ export class Reading {
     };
   }
 
-  /** The mail under the keys was changed. `was`: the email being read before that. Where it is another one now, that one takes its place, from below or (-1) from above. */
+  /** The email being read, `was` until now, left the list or went on to another one by a change: that one takes its place, from below or (-1) from above. */
   changed(was: ThreadId | null, way: Way = 1): void {
     const { open } = this.core.view;
-    if (was === null || open === null || open === was || !this.at.beside() || !maySlide(this.env.doc)) return;
-    this.leave(way, WAIT_MS.change);
+    if (was === null || open === null || open === was || !this.at.beside()) return;
+    // (Seen in `look` already, where nobody could say which way it goes.)
+    if (this.gone === was && this.left?.way === way) return;
+    this.leave(way, WAIT_MS.change, was);
   }
 
-  private leave(way: Way, ms: number): void {
+  /** `was`: the email that is up is this one, and it has left the list. */
+  private leave(way: Way, ms: number, was: ThreadId | null = null): void {
+    const gone = was !== null && this.at.showing() === was;
+    if (!gone && !maySlide(this.env.doc)) return;
     this.left?.late();
     // (With none up at all, as after e, there is nothing to show again: the next one comes in whenever it is there.)
     this.left = { way, late: this.env.after(ms, () => void (this.up !== null && this.back())) };
-    this.picture.drop();
-    this.motion.leave(way);
+    this.settled = false;
+    if (gone) {
+      this.motion.still();
+      this.motion.pale(way, this.picture.show({ asRead: true }));
+      this.gone = was;
+    } else if (this.gone === null) {
+      this.picture.drop();
+      this.motion.leave(way);
+    }
+  }
+
+  /** A picture stands in the email's place, whatever Gmail's reader shows behind it. */
+  get pictured(): boolean {
+    return this.picture.on;
   }
 
   /** No other email comes: the one that left is shown again. */
@@ -166,7 +197,8 @@ export class Reading {
   /** Nothing moves, and what is up shows. */
   private still(): void {
     this.left?.late();
-    this.left = null;
+    this.left = this.gone = null;
+    this.settled = false;
     this.picture.drop();
     this.motion.still();
   }
@@ -174,21 +206,31 @@ export class Reading {
   /** The page was laid out for how things stand now: another email may have come up. */
   look(): void {
     const { open } = this.core.view;
+    const { read: was, had } = this;
+    this.read = open;
+    if (open !== was || !had) this.had = open !== null && this.has(open);
     const up = this.at.showing();
     const other = up !== this.up;
     this.up = up;
     if (open === null) return this.still();
+    // (Whatever took it out: a key, a label, a button of Gmail's.)
+    if (was !== null && open !== was && had && !this.left && !this.has(was)) this.changed(was);
     if (up === null) return;
     if (other) this.scroll.anew();
     // (One the user has gone on from by now stays out of sight as well: the next one is on its way.)
     if (!this.left || up !== open) return;
     const { way } = this.left;
     if (other) {
-      const { on } = this.picture;
+      const back = this.picture.on && this.gone === null;
+      const comes = !back && !this.settled && maySlide(this.env.doc);
       this.still();
-      if (!on) this.motion.come(way);
+      if (comes) this.motion.come(way);
     } else if (!this.at.moving()) this.back();
     else if (!this.picture.on) this.motion.come(way, this.picture.show());
+  }
+
+  private has(id: ThreadId): boolean {
+    return this.core.rows().includes(id);
   }
 
   /** Space, and Shift+Space: a page on in the email, or back. False: the key is for what it was pressed on. */

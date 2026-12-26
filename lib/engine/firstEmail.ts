@@ -46,12 +46,12 @@ export class FirstEmail {
     st.id = STYLE_ID;
     st.textContent = CSS + (first === 'email' ? '' : readerCss().replaceAll(`[${STAGE}="read-split"]`, `[${STAGE}="boot"]`));
     (doc.head ?? doc.documentElement).append(st);
-    if (first === 'email') return void still.show();
+    if (first === 'email') return void still.show({ apart: true });
     const root = doc.documentElement;
     const was = root.getAttribute(STAGE)!;
     root.setAttribute(STAGE, 'read-split');
     this.reader.update(true);
-    still.show();
+    still.show({ apart: true });
     this.reader.update(false);
     root.setAttribute(STAGE, was);
   }

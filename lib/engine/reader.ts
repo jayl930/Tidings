@@ -37,6 +37,8 @@ import { STAGE, THEME } from './column';
 import type { Env } from './env';
 
 const STYLE_ID = 'tidings-reader';
+/** The still picture of an email over that card (emailStill.ts). */
+export const STILL_ID = 'tidings-email-still';
 
 const R = `html[${STAGE}="read-split"] div.nH.bkK`;
 /** The card Gmail's reader stands on. */
@@ -69,6 +71,7 @@ const CHIPS_BELOW_GAP = 4;
 export const readerCss = (): string => `
 @keyframes tidings-acts { to { transform: translateY(-10000px); } }
 ${R} > div.nH { position: relative; timeline-scope: --tidings-read; }
+${R}:has(> #${STILL_ID}) { position: relative !important; }
 ${R} ${SCROLLER} { scroll-timeline: --tidings-read block; overscroll-behavior-y: none; will-change: scroll-position; }
 ${R} div[role="main"]:has(h2.hP) { box-sizing: border-box; padding-left: var(--tidings-inset, 0px) !important; }
 ${R} ${BAR} { position: absolute !important; z-index: 1; top: var(--tidings-acts-top, ${LINE - 10}px); right: var(--tidings-acts-right, 12px); width: max-content !important; max-width: calc(100% - ${PAD}px - var(--tidings-acts-right, 12px)); height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; animation: tidings-acts linear both; animation-timeline: --tidings-read; animation-range: 0px 10000px; }
@@ -131,6 +134,9 @@ export const turningParts = (doc: Document): HTMLElement[] => {
 /** The same in this card. */
 export const turningIn = (card: HTMLElement): HTMLElement[] =>
   [card.querySelector<HTMLElement>(SCROLLER)?.firstElementChild as HTMLElement | null | undefined, card.querySelector<HTMLElement>(BAR)].filter((el) => !!el);
+
+/** What scrolls the email in this card. */
+export const scrollsIn = (card: HTMLElement): HTMLElement | null => card.querySelector<HTMLElement>(SCROLLER);
 
 /** What scrolls the email Gmail's reader shows. None: it shows none. */
 export const scrollerOf = (doc: Document): HTMLElement | null => subjectOf(doc)?.closest<HTMLElement>(SCROLLER) ?? null;

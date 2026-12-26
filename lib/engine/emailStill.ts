@@ -1,25 +1,32 @@
 /**
- * A still picture of the email that is up beside our list, for the moment in
- * which Gmail has another one: the user went on from it and is back at once
- * (j, and k behind it), and Gmail was already on its way. It goes to the
- * other email all the same and comes back from there, 0.4 to 0.7s on the
- * stand-in, and that long the place was empty where the email had been a
- * moment ago (e2e/v2-hammer.mjs, seed 3). The structure in use keeps such a
- * picture for the same reason (lib/gmail-dom/paneFreeze.ts).
+ * A still picture of the email that is up beside our list, for a moment in
+ * which Gmail's reader has another one, or none:
+ * - The user went on from it and is back at once (j, and k behind it), and
+ *   Gmail was already on its way. It goes to the other email all the same and
+ *   comes back from there, 0.4 to 0.7s on the stand-in, and that long the
+ *   place was empty where the email had been a moment ago (e2e/v2-hammer.mjs,
+ *   seed 3).
+ * - The email was archived or deleted, or left the list by a label. Gmail
+ *   leaves it by itself 0.13s after that, and the next one takes 0.2s and
+ *   more: the place was empty for 0.5 to 0.9s (live 2026-12-26).
+ * The structure in use keeps such a picture for the same reasons
+ * (lib/gmail-dom/paneFreeze.ts). When which one shows: lib/screen/reading.ts.
  *
  * - It is a copy of the card Gmail's reader stands on, made while the email
  *   is still in it, and lies over that card, in Gmail's column: so Gmail's
- *   own style sheet draws it, and ours for the reader (reader.ts).
+ *   own style sheet draws it, and ours for the reader (reader.ts). It goes
+ *   where the column goes and is as wide as that is.
  * - It has nothing Gmail's code or ours could find it by: no id, no role of a
  *   view, no conversation id, no number of a button. What those rules did for
  *   the look (what is hidden, how far in the email starts) is written on it.
- * - It shows the email from its top, where Gmail opens it again.
+ * - It shows the email from its top, where Gmail opens it again, or as far
+ *   down as it was read (`asRead`), where it is on its way out.
  * - It is no email: a press on it does nothing, and does not reach what lies
- *   behind it, which is another email at that moment.
+ *   behind it, which is another email at that moment, or Gmail's list.
  */
-import { BAR, CARD, turningIn } from './reader';
+import { BAR, CARD, STILL_ID, scrollsIn, turningIn } from './reader';
 
-export const STILL_ID = 'tidings-email-still';
+export { STILL_ID };
 
 /** What Gmail's code, or ours, finds things by. */
 const FOUND_BY = /^(id|act|gh|tabindex|jsaction|jscontroller|jsname|jslog|data-.*)$/;
@@ -32,6 +39,16 @@ const swallow = (e: Event): void => {
   e.stopPropagation();
 };
 
+/** A part of the email, copied whole, without all that. */
+function bare(el: HTMLElement): Node {
+  if (LOADS.test(el.tagName)) return el.ownerDocument.createTextNode('');
+  for (const x of [el, ...el.querySelectorAll('*')]) {
+    if (LOADS.test(x.tagName)) x.remove();
+    else for (const name of x.getAttributeNames()) if (FOUND_BY.test(name)) x.removeAttribute(name);
+  }
+  return el;
+}
+
 export class EmailStill {
   private el: HTMLElement | null = null;
 
@@ -42,20 +59,31 @@ export class EmailStill {
     return this.el !== null;
   }
 
-  /** The email that is up now stays to be seen, whatever Gmail's reader comes to show. Returns what of the picture is to move as the email would. */
-  show(): HTMLElement[] {
+  /**
+   * The email that is up now stays to be seen, whatever Gmail's reader comes to show. Returns what of the picture is to
+   * move as the email would. `apart`: Gmail's column is out of sight, and the picture stands by itself at that place in
+   * the window. `asRead`: as far down as the email is scrolled.
+   */
+  show({ apart = false, asRead = false } = {}): HTMLElement[] {
     this.drop();
     const card = this.doc.querySelector<HTMLElement>(CARD);
     const view = this.doc.defaultView;
     if (!card || !view) return [];
     const copy = this.copyOf(card, view, false);
-    const { left, top, width, height } = card.getBoundingClientRect();
+    const { left, top, right, width, height } = card.getBoundingClientRect();
+    const column = card.parentElement!.getBoundingClientRect();
+    const place = apart
+      ? { position: 'fixed', left: `${left}px`, top: `${top}px`, width: `${width}px` }
+      : { position: 'absolute', left: `${left - column.left}px`, top: `${top - column.top}px`, right: `${column.right - right}px`, width: 'auto' };
     copy.id = STILL_ID;
     copy.setAttribute('aria-hidden', 'true');
-    for (const [name, value] of Object.entries({ position: 'fixed', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, margin: '0', 'z-index': '3' })) copy.style.setProperty(name, value, 'important');
+    for (const [name, value] of Object.entries({ ...place, height: `${height}px`, margin: '0', 'z-index': '3' })) copy.style.setProperty(name, value, 'important');
     for (const type of PRESSES) copy.addEventListener(type, swallow);
+    // (Read before it is on the page: after that the browser would lay the email out a second time to answer.)
+    const down = asRead ? (scrollsIn(card)?.scrollTop ?? 0) : 0;
     card.after(copy);
     this.el = copy;
+    if (down) scrollsIn(copy)!.scrollTop = down;
     return turningIn(copy);
   }
 
@@ -68,6 +96,7 @@ export class EmailStill {
     const bar = !!el.closest(BAR);
     for (const child of el.childNodes) {
       if (child.nodeType !== 1) to.append(child.cloneNode());
+      else if (within && !bar) to.append(bare(child.cloneNode(true) as HTMLElement));
       else if (!LOADS.test((child as Element).tagName)) {
         const { display } = view.getComputedStyle(child as Element);
         if (!within && display === 'none') continue;
