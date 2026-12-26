@@ -88,6 +88,8 @@ export const PLACING = 'data-tidings-placing';
  * to, and a frame with that one on it is never to be seen: so the style sheet holds it at ours, whatever is written on it.
  */
 export const PUT = 'data-tidings-put';
+/** The attribute there while the menu under Gmail's More is worked out of sight (act/starMenu.ts). */
+export const UNSEEN = 'data-tidings-unseen';
 const STYLE_ID = 'tidings-menu';
 
 /** How long after we were done with it a menu may still come up, or come back. */
@@ -114,6 +116,7 @@ export const CLOSE_MS = 300;
 export const menuCss = (): string => `
 html[${VEIL}="hidden"] > ${LABEL_MENU}, div.J-M[${AWAY}] { visibility: hidden !important; pointer-events: none !important; }
 html[${VEIL}="shut"] > ${LABEL_MENU} { visibility: visible !important; opacity: 0 !important; pointer-events: none !important; }
+html[${UNSEEN}] > body > div[role="menu"] { visibility: hidden !important; pointer-events: none !important; }
 html[${PLACING}] > body > div[role="menu"] { opacity: 0 !important; }
 body > div[role="menu"][${PUT}] { left: var(--tidings-left) !important; top: var(--tidings-top) !important; }
 html[${QUIET}] div.b8.UC:not([${OUR_NOTICE}]) { visibility: hidden !important; }

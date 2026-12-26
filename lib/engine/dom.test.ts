@@ -5,7 +5,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { accountOf, accountSlot, cleanHash, cursorRow, headOf, isList, isTicked, isYellow, listButton, loadingNotice, mainView, moveMenu, pageHash, pageOf, pagerOf, readerButton, readFound, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, subjectIn, systemNames, tickBox, where, wordsOf } from './dom';
+import { accountOf, accountSlot, cleanHash, cursorRow, headOf, headStars, isList, isOn, isTicked, listButton, loadingNotice, mainView, moveMenu, pageHash, pageOf, pagerOf, readerButton, readFound, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, subjectIn, systemNames, tickBox, where, wordsOf } from './dom';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -333,14 +333,20 @@ describe('the head of an email', () => {
   });
 });
 
+describe('the stars in the heads of an email', () => {
+  it('are told by their class too: one that is not on says nothing at all there, where a row has a mark for that', () => {
+    const stars = headStars(mainView(page('<div role="main"><span class="T-KT"></span><span class="T-KT byM xg"></span><span class="aXw T-KT"></span><span class="T-KT byM T-KT-Jp"></span></div>'))!);
+    expect(stars.map(isOn)).toEqual([false, true, false, true]);
+  });
+});
+
 describe("a row's star", () => {
   const NONE = '<span class="aXw T-KT" aria-label="Not starred" role="button"></span>';
   const YELLOW = '<span class="T-KT T-KT-Jp" aria-label="Starred" role="button"></span>';
   const OTHER = `<span class="T-KT xg" aria-label='Starred with "blue-star"' role="button"></span>`;
 
-  it('is told by its class: none, the plain yellow one, or one of the other kinds', () => {
+  it('is told by its class: none, or one, of whatever kind', () => {
     const rows = rowEls(mainView(gmail(list([NONE, YELLOW, OTHER].map((star) => row({ star })).join(''))))!);
-    expect(rows.map((tr) => isYellow(starOf(tr)!))).toEqual([false, true, false]);
     expect(rows.map((tr) => readRow(tr, new Set())!.facts.starred)).toEqual([false, true, true]);
   });
 

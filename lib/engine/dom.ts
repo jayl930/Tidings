@@ -224,9 +224,9 @@ export const starOf = (tr: HTMLElement): HTMLElement | null => tr.querySelector<
 
 /**
  * The stars in Gmail's reader, one in the head of each message that is
- * drawn there, first to last. Not looked up in detail yet: a star of the
- * same make as a row's is expected (2026-12-25). Whatever it turns out to
- * be is put right here, and in `isOn`.
+ * drawn there, first to last. It is of the same make as a row's, but for a
+ * mark of its own (byM), and for one that is not on, which says nothing at all:
+ * a plain T-KT, without the aXw a row has there (live 2026-12-26).
  */
 export const headStars = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('span.T-KT')];
 
@@ -248,9 +248,6 @@ export function buttonAt(el: Element): ButtonAct | null {
   const acts = Object.keys(ROW_BUTTON) as ButtonAct[];
   return (li && acts.find((act) => li.classList.contains(ROW_BUTTON[act]))) ?? null;
 }
-
-/** The plain yellow star: the one a click puts on, and the only kind there is unless the user has set Gmail to use more. */
-export const isYellow = (star: Element): boolean => star.classList.contains('T-KT-Jp');
 
 /**
  * The row Gmail's own cursor is on (class btb): the one Gmail's keys act on
@@ -488,6 +485,12 @@ export const menusOf = (doc: Document): HTMLElement[] => [...doc.querySelectorAl
 /** Mute, in the menu under More: known by its icon (live 2026-12-18). */
 export function muteItem(menu: HTMLElement): HTMLElement | null {
   const found = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((item) => item.querySelector('.vObQUe') && item.getAttribute('aria-disabled') !== 'true');
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** "Remove star" in that menu, where it applies: known by the number Gmail logs it under (live 2026-12-26). */
+export function unstarItem(menu: HTMLElement): HTMLElement | null {
+  const found = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"][jslog^="56754"]')].filter((item) => !item.classList.contains('J-N-JE') && item.getAttribute('aria-hidden') !== 'true');
   return found.length === 1 ? found[0]! : null;
 }
 

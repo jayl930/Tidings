@@ -6,43 +6,43 @@
  * What it goes by, looked up on real Gmail (2026-12-23, 2026-12-24,
  * 2026-12-26):
  * - One click on the star of a row puts the yellow star on, and the row
- *   says so 0.07-0.3s later. Gmail gives no notice for a star, and so no
+ *   says so 24 to 90ms later. Gmail gives no notice for a star, and so no
  *   Undo: z sets it back the same way.
- * - One more click takes it off, but only where the user has set Gmail to
- *   use one kind of star. Where there are several, each click brings the
- *   next kind: 14 clicks in a row did not come back to none.
- * - Gmail's own key for it, s, comes to none there too, 0.05s after it was
- *   pressed, or after it brought another kind first: how it is pressed until
- *   there is none is told in turns.ts. It is about the row Gmail's cursor is
- *   on, while none is ticked. A row gets that cursor as its box is ticked,
- *   and keeps it as the box is unticked again.
+ * - One more press takes it off, of whatever kind it is, where the last press
+ *   on it is some 2s ago. Sooner than that it goes on to the next kind of
+ *   star, where the user has set Gmail to use several, and after the last kind
+ *   to none. A click on the star and Gmail's own key for it, s, are the same in
+ *   that. How it is pressed until there is none is told in turns.ts.
+ * - The key is about the row Gmail's cursor is on, and nothing else: whichever
+ *   rows are ticked, it is none of theirs. A row gets that cursor as its box is
+ *   ticked, and keeps it as the box is unticked again. So the tick is only for
+ *   the cursor, and is gone before the key.
  * - Gmail's keys are turned off unless the user turned them on in its
  *   settings. A key does nothing then, and Gmail shows no cursor.
  *
- * So a star comes off by the key, and by a click where the key is of no
- * use. The click is made once, and only on a yellow star: it either takes
- * that off, or brings another kind, and one more click would only bring the
- * next. (That other kind is then left behind on the mail: with Gmail's keys
- * turned off nothing known here takes it off. "Remove star" in the menu More
- * of Gmail's toolbar does by a real click. Whether it takes one of ours was
- * not looked up, so it is not tried.)
+ * So a star comes off by the key, and by a click where the key is of no use.
+ * Mostly that is one press. Where a click only brought the next kind the star is
+ * not clicked through all of them: "Remove star" in the menu under More takes
+ * it off whatever it is (starMenu.ts). Only where that is not to be had the clicks
+ * go on.
  *
- * In Gmail's reader (2026-12-24): s puts a star on the email that is up, or
- * takes it off. The star in the head of the message changes at once, the
- * conversation's row, out of sight, 0.18s later. Each message has a star of
+ * In Gmail's reader (2026-12-24, 2026-12-26): s puts a star on the email that
+ * is up, or takes it off. The star in the head of the message changes at once,
+ * the conversation's row, out of sight, 0.18s later. Each message has a star of
  * its own there, and the conversation has one as long as any of them has.
  * Not known yet: which message of several s is about, and what a click on a
  * star in a head does (taken to be the same as on a row's).
  */
 import type { ThreadId } from '../../core/types';
-import { cursorRow, headStars, isOn, isYellow, readRows, starOf, systemNames, type Row } from '../dom';
+import { cursorRow, headStars, isOn, readRows, starOf, systemNames, type Row } from '../dom';
 import { pressKey, tap } from '../press';
-import { faceOf, Turns } from './turns';
+import { removeStar } from './starMenu';
+import { clickOff, faceOf, Turns } from './turns';
 import { later, notInReader, refused, type Act, type Tools, type Way } from './way';
 
 /** How long Gmail gets to bring its cursor to a row that was ticked (0.05s), before its keys are taken to be turned off. */
 export const CURSOR_MS = 300;
-/** How long Gmail gets to show that a star came off, after its key and after a click (0.05-0.3s). */
+/** How long Gmail gets to show what a press made of a star (24 to 90ms). */
 export const OFF_MS = 1_000;
 /** By then it has shown it, as far as was ever seen. */
 const SHOWN_MS = 300;
@@ -52,8 +52,8 @@ export const KEY_MS = 300;
 export const HEAD_MS = 1_000;
 /**
  * How long a star in the head has to say what was asked for before that
- * counts, where nothing was pressed here at that very moment: some 2s after
- * it changed, Gmail draws it for 26ms as it was before (headStar.ts).
+ * counts, where nothing was pressed here at that very moment: some 2.1s after
+ * it changed, Gmail draws it for 26 to 43ms as it was before (headStar.ts).
  */
 export const HOLDS_MS = 150;
 
@@ -79,13 +79,13 @@ export const putOn: Way = (job, view, change, { loop, ticks, answers }) => {
 /** The star that is coming off, and how far that is. */
 interface Taking {
   id: ThreadId;
-  /** What was done for it last: its row was ticked, for Gmail's cursor; Gmail's key was pressed; the star was clicked. */
-  did: 'tick' | 'key' | 'click';
+  /** What was done for it last: its row was ticked, for Gmail's cursor; Gmail's key was pressed; the star was clicked; it is being taken off by Gmail's menu. */
+  did: 'tick' | 'key' | 'click' | 'menu';
   /** Until when Gmail has time to show what comes of it. */
   until: number;
   /** No cursor came to a row that was ticked for this change: Gmail's keys are turned off. */
   deaf: boolean;
-  /** What Gmail's key has made of it so far. */
+  /** What the presses have made of it so far. */
   turns: Turns;
 }
 const taking = new WeakMap<Act, Taking>();
@@ -110,13 +110,13 @@ function rest(job: Act, ids: readonly ThreadId[], { loop, rests }: Tools): void 
  * of the inbox tells.
  */
 export const takeOff: Way = (job, view, change, tools) => {
-  const { loop, inbox, ticks, answers, offInRow, rests } = tools;
+  const { loop, inbox, ticks, answers, offInRow, rests, menu } = tools;
   const now = loop.env.now();
   const refuse = (): void => loop.over(refused(job));
   const rows = rowsOf(job, view);
-  // (A star put on a moment ago goes off and on again by itself: a row that has none just then proves nothing.)
-  if (rows && !inbox.starsStand(rows)) return;
   let at = taking.get(job);
+  // (A star put on a moment ago goes off and on again by itself: a row that has none just then proves nothing.)
+  if (rows && !inbox.starsStand(rows, at && (at.did === 'key' || at.did === 'click') ? at.id : null)) return;
   if (!rows || (!at && rows.some((r) => !r.facts.starred))) return refuse();
   const left = rows.filter((r) => r.facts.starred);
   const off = job.ids.filter((id) => !left.some((r) => r.id === id));
@@ -125,6 +125,8 @@ export const takeOff: Way = (job, view, change, tools) => {
     const told = answers.tell(job.cmd, job.op, off, false, change, left.length > 0);
     for (const id of off) told.seen.add(id);
     for (const id of off) rests.end(id);
+    // (Their rows have shown it by now: from here on one that says the opposite for a moment is not gone by.)
+    inbox.starsStand(rows.filter((r) => !r.facts.starred));
   };
   const row = left.find((r) => !rests.left(r.id, now));
   if (!row) return off.length ? tell() : rest(job, job.ids, tools);
@@ -137,20 +139,21 @@ export const takeOff: Way = (job, view, change, tools) => {
   const deaf = !!at?.deaf;
   let t = at?.id === row.id ? at : did('tick', deaf ? 0 : CURSOR_MS, deaf);
   const star = starOf(row.el)!;
-  if (t.did === 'key') {
+  if (t.did === 'key' || t.did === 'click') {
     const came = t.turns.came(faceOf(star));
-    // Another kind: the key is next, on the row its cursor is on still.
-    if (came === 'next') t = did('tick', CURSOR_MS, false);
+    // Another kind: the key is next, on the row its cursor is on still. Or, where the keys are turned off, the menu.
+    if (came === 'next') t = t.did === 'key' ? did('tick', CURSOR_MS, false) : did('menu', 0, true);
     else if (came === 'round' && rests.begin(row.id, now)) return loop.settle();
-    else if (came !== 'same' || (now >= t.until && t.turns.several)) return refuse();
+    else if (came !== 'same') return refuse();
   }
   // (An email is asked for, and Gmail does not seem to have taken the press: it has shown it by now.)
   const late = now >= t.until - (job.hurried ? OFF_MS - SHOWN_MS : 0);
-  if (job.hurried && late && t.did !== 'tick') return refuse();
-  if (t.did === 'click') return late || !isYellow(star) ? refuse() : undefined;
+  const between = t.did === 'tick' || t.did === 'menu';
+  if (job.hurried && late && !between) return refuse();
+  if (t.did === 'click') return late ? refuse() : undefined;
   if (t.did === 'key' && !late) return;
   // An email is asked for. Nothing of this one is on its way to Gmail at this moment, and what is still to be done takes a while.
-  if (job.due !== undefined && t.did === 'tick') return off.length ? tell() : loop.over(later(job));
+  if (job.due !== undefined && between) return off.length ? tell() : loop.over(later(job));
   if (t.did === 'tick') {
     const onIt = (): boolean => cursorRow(view) === row.el;
     // The row stays ticked until Gmail's cursor is on it.
@@ -165,7 +168,20 @@ export const takeOff: Way = (job, view, change, tools) => {
     }
     t.deaf = true;
   }
-  if (!isYellow(star)) return refuse();
+  if (t.did === 'menu') {
+    // For all that are left at once, with a notice and an Undo for them.
+    const done = removeStar(job, view, left, tools);
+    if (done === 'wait') return;
+    job.ticking = false;
+    if (done === 'pressed') {
+      const told = answers.tell(job.cmd, job.op, job.ids, false, {});
+      for (const id of off) told.seen.add(id);
+      for (const id of job.ids) rests.end(id);
+      return;
+    }
+    if (!ticks.exactly(view, [])) return menu.soon();
+  }
+  t.turns.pressed(faceOf(star));
   tap(star);
   did('click', OFF_MS, t.deaf);
 };
@@ -179,8 +195,8 @@ interface Trying {
   at: number;
   /** The conversation's row, out of sight, had one before. Null: it has no row there. */
   row: boolean | null;
-  /** Stars were clicked: Gmail's key did nothing, or not all there was to do. */
-  clicked: HTMLElement[] | null;
+  /** Stars are clicked, each with what that made of it: Gmail's key did nothing, or not all there was to do. */
+  clicked: ReadonlyMap<HTMLElement, Turns> | null;
 }
 const trying = new WeakMap<Act, Trying>();
 /** Since when the stars of the email that is up have said what was asked for. */
@@ -259,20 +275,23 @@ export const inReader: Way = (job, view, change, tools) => {
     press(t);
     about = changed(t);
   }
+  if (!wanted && clicked) clickOff(clicked, (star) => {
+    t.at = now;
+    tap(star);
+  });
   if (asked() && t.at === now) return made();
   if (holds || (t.row !== null && t.row !== wanted && inRow === wanted && stands)) return made();
   if (says) return;
   const late = now >= t.since + HEAD_MS;
   if (clicked) {
-    // (One that is of another kind now is not clicked on: that would bring the next.)
-    if (late || clicked.some((star) => !wanted && isOn(star) && !isYellow(star))) notInReader(job, tools);
+    if (late) notInReader(job, tools);
     return;
   }
   if (!about && now < t.at + KEY_MS) return;
-  // (A click would bring the next kind, where there are several.)
   const next = wanted ? headStars(view).slice(-1) : on();
-  if (!next.length || (!wanted && (turns.several || !next.every(isYellow)))) return notInReader(job, tools);
-  t.clicked = next;
-  for (const star of next) tap(star);
+  if (!next.length) return notInReader(job, tools);
+  t.clicked = new Map(next.map((star) => [star, new Turns()]));
+  if (wanted) for (const star of next) tap(star);
+  else clickOff(t.clicked, tap);
   if (asked()) made();
 };

@@ -115,30 +115,37 @@
  *   (`keptOut`).
  * And of stars (2026-12-23, 2026-12-24):
  * - One click on the star of a row puts the yellow one on. The star itself
- *   changes 0.07-0.3s later, what it is called up to 2.1s after that. There
- *   is no notice, and so no Undo.
+ *   changes 24 to 90ms later (2026-12-26), what it is called only after some
+ *   2.1s. There is no notice, and so no Undo.
  * - Some 2.1s after a star was put on Gmail takes it off in the row and
  *   puts it back: for 65 to 73ms in its list, for 280ms with an email open.
- * - A click on a star that is on takes it off where the user has set Gmail
- *   to use one kind of star. With several kinds set (`kinds`) it brings the
- *   next kind, round and round, and never none.
+ * - A click on a star that is on, and Gmail's key s, do the same (2026-12-26).
+ *   What that is goes by the time since the last press on that very star,
+ *   whichever of the two it was: sooner than some 2s after it the next kind of
+ *   star comes, and after the last kind none ("Not starred", yellow, "red-bang",
+ *   "Not starred"). Later than that a star of any kind goes off at once. That is
+ *   the habit 'soon' (`sKey`). Where the user has set Gmail to use one kind
+ *   (`kinds`) the two are the same. The other habits are harsher ones, for
+ *   nothing of ours may go by this one alone.
  * - Gmail's own keys are off unless the user turned them on (`keys`). With
- *   them on, s puts a star on the row Gmail's cursor is on (or on the
- *   ticked rows), and with one kind of star takes it off. The cursor, which
- *   shows only then, comes to a row a moment after its box was clicked.
- * - With several kinds s brings the next kind as well (the yellow one became
- *   "red-bang", class xg, also 1s after it was put on), and one more s, 6 to
- *   8s after that, took it off (2026-12-26). Two days before one s had taken
- *   the yellow one off. What decides is not known, so there are three
- *   habits (`sKey`): a scene has each.
+ *   them on, s is about the row Gmail's cursor is on, and about no other: the
+ *   ticks are nothing to it (2026-12-26). The cursor, which shows only then,
+ *   comes to a row a moment after its box was clicked.
+ * - The menu under More has "Add star" and "Remove star", for the ticked rows:
+ *   the one that does not apply is there and not shown. Remove star takes a star
+ *   of any kind off, also pressed from script: 59 to 65ms later, with a notice
+ *   and its Undo after 88 to 96 (2026-12-26). That it is there for an email in
+ *   the reader too was not looked up.
  * - With an email up in the reader, s is about that one: the star in the
  *   head of the message changes at once, the conversation's row, out of
  *   sight, 0.18s later. No notice there either. Of several messages
  *   (`messages`, which a scene sets) it is about the last one here
  *   (`current`), and a click on a star in a head does what it does on a
  *   row: neither was looked up yet.
- * - Some 2s after that Gmail draws the star in the head again as it was
- *   before, and 26ms later as it is (live 2026-12-25, 2 of 2).
+ * - Some 2.1s after that Gmail draws the star in the head again as it was
+ *   before, and 43ms later as it is (26 on 2026-12-25, 43 on 2026-12-26).
+ * - A star in a head has a mark of its own beside that of its kind (byM), and
+ *   one that is not on has no mark at all: a row's says aXw there.
  *
  * And of a search (2026-12-23, 2026-12-24; search.ts has what the words find):
  * - '#search/<words>' brings a list like the inbox's, 1.21-1.32s after the
@@ -376,8 +383,11 @@ const ofLabel = (words: string): boolean => /\blabel:/.test(words);
 
 /** The kinds of star a user can set Gmail to use, twelve at the most, in the order a click goes through them. Null: the plain yellow one. */
 const STARS = [null, 'blue-star', 'red-bang', 'green-check', 'red-star', 'orange-star', 'green-star', 'purple-star', 'yellow-bang', 'orange-guillemet', 'blue-info', 'purple-question'] as const;
-/** For so long after a star changed Gmail's key goes on to the next kind, where it goes by that (`sKey`). A guess: between the 1s and the 6s that were seen. */
-const SOON_MS = 3_000;
+/** Pressed again sooner than this after the last press on it, a star goes on to the next kind (`sKey`). (2128ms and more took it off at once.) */
+const SOON_MS = 2_000;
+/** A star shows what was done to it so long after the press, ms (from and to), and is called so only after this. */
+const STAR_MS = [24, 90] as const;
+const CALLED_MS = [2_050, 2_150] as const;
 /** The mark of a star of another kind than the yellow one. (Only that of "red-bang" was seen. Each has a picture of its own, so each is taken to have a mark of its own.) */
 const kindClass = (star: string): string => (star === 'red-bang' ? 'xg' : `fake-${star}`);
 /** What Gmail calls the star of a conversation. */
@@ -447,12 +457,14 @@ export class FakePage implements Truth {
   /** How many kinds of star the user has set Gmail to use. */
   kinds = 1;
   /**
-   * What Gmail's key s makes of a star that is on, where there are several
-   * kinds. 'round': the next kind, and after the last one none. 'soon': the
-   * next kind, round and round, for as long as the star changed a moment ago
-   * (SOON_MS), and none after that. 'off': none, whatever kind it is.
+   * What Gmail's key s, and a click on it, make of a star that is on, where
+   * there are several kinds. 'soon', as on real Gmail: the next kind, and after
+   * the last one none, for as long as the last press on it was a moment ago
+   * (SOON_MS), and none at once after that. 'round': the next kind however long
+   * ago that was, and after the last one none. 'ring': as 'soon', but the last
+   * kind is followed by the first. 'off': none, whatever kind it is.
    */
-  sKey: 'round' | 'soon' | 'off' = 'round';
+  sKey: 'soon' | 'round' | 'ring' | 'off' = 'soon';
   /** Its notice for a change comes this long after the press (ms, from and to): often much later than on real Gmail, which has the one for a label in its reader up in 60 to 120 (live 2026-12-24). */
   noticeMs: [number, number] = [80, 1800];
   /** Its rows show a change this long after the press (ms, from and to). */
@@ -477,7 +489,7 @@ export class FakePage implements Truth {
   asked: readonly ThreadId[] | null = null;
   /** Gmail takes the presses for a star of this asking, or none of them: a change to several is not made in part. Null: that is still to be seen. */
   private starTaken: boolean | null = null;
-  /** When the star of a conversation was last changed here. */
+  /** When the star of a conversation was last pressed. */
   private starAt = new Map<ThreadId, number>();
   /** What the star of a conversation is still called, a moment after it changed. */
   private starCalled = new Map<ThreadId, string>();
@@ -654,7 +666,7 @@ export class FakePage implements Truth {
       const star = (e.target as Element | null)?.closest?.('.adn [data-star]');
       if (!star) return;
       const all = this.heads();
-      if (all.includes(star)) this.headStar(all.indexOf(star), true);
+      if (all.includes(star)) this.headStar(all.indexOf(star));
       else this.outOfSight.push('a star in the reader');
     });
     this.own = this.ownLists();
@@ -684,6 +696,8 @@ export class FakePage implements Truth {
       leaves: (words, ids) => this.lone(words, ids),
       says: (words) => this.note(words, null),
       marks: (important, ids) => this.importance(important, ids),
+      starred: (id) => this.box.get(id)!.starred,
+      stars: (on, ids) => this.starsByMenu(on, ids),
       moveTo: () => this.moveTo(),
       restyled: menus.restyled,
     });
@@ -2339,13 +2353,13 @@ export class FakePage implements Truth {
     return (this.starTaken ??= !this.chance(dropped));
   }
 
-  /** The mail with the star that Gmail's key, or a `click`, makes of the one it has. */
-  private turned(f: Facts, click: boolean): Facts {
+  /** The mail with the star that a press makes of the one it has. */
+  private turned(f: Facts): Facts {
     const at = STARS.indexOf((f.star ?? null) as null) + 1;
     const soon = this.sched.now - (this.starAt.get(f.id) ?? -Infinity) < SOON_MS;
-    const off = this.kinds === 1 || (!click && (this.sKey === 'off' || (this.sKey === 'round' ? at >= this.kinds : !soon)));
+    const steps = this.kinds > 1 && (this.sKey === 'round' || (this.sKey !== 'off' && soon)) && (at < this.kinds || this.sKey === 'ring');
     this.starAt.set(f.id, this.sched.now);
-    return off ? applyOp({ type: 'star', on: false }, f) : { ...f, starred: true, star: STARS[at % this.kinds]! };
+    return steps ? { ...f, starred: true, star: STARS[at % this.kinds]! } : applyOp({ type: 'star', on: false }, f);
   }
 
   /** Which messages of a conversation have a star, first to last. (It has one as long as any of them has. Put on in its row, it goes to the last.) */
@@ -2359,22 +2373,22 @@ export class FakePage implements Truth {
     return this.shown === 'reader' ? [...this.reader!.querySelectorAll('.adn [data-star]')] : [];
   }
   private headClass(on: boolean, f: Facts): string {
-    return this.strangeHeads ? (on ? 'strange lit' : 'strange') : starClass(on, f);
+    return this.strangeHeads ? (on ? 'strange lit' : 'strange') : on ? starClass(on, f).replace('T-KT ', 'T-KT byM ') : 'T-KT';
   }
 
   /**
    * The star of one message in the reader changes, by Gmail's key or by a
-   * `click`. What it was goes by what is on show there: the head of an
+   * click. What it was goes by what is on show there: the head of an
    * email that is up does not follow what is changed elsewhere.
    */
-  private headStar(at: number, click: boolean): void {
+  private headStar(at: number): void {
     const id = this.visited ?? this.opened;
     const f = id === null ? undefined : this.box.get(id);
     if (!f || !this.takesStars()) return;
     const all = this.heads();
     const one = all.at(at)!;
     const lit = (star: Element): boolean => star.className !== this.headClass(false, f);
-    const turned = lit(one) ? this.turned(f, click) : null;
+    const turned = lit(one) ? this.turned(f) : null;
     const next = !!turned?.starred;
     const on = all.map((star) => (star === one ? !turned || next : lit(star)));
     const op: Op = { type: 'star', on: on.some(Boolean) };
@@ -2408,7 +2422,7 @@ export class FakePage implements Truth {
   private starClicked(id: ThreadId): void {
     const f = this.box.get(id);
     if (!f) return;
-    this.stars(!!this.list()!.trs.get(id)!.querySelector('.T-KT.aXw'), [id], true);
+    this.stars(!!this.list()!.trs.get(id)!.querySelector('.T-KT.aXw'), [id]);
   }
 
   /**
@@ -2429,14 +2443,15 @@ export class FakePage implements Truth {
     if (this.strokes === '74 106 74' && this.shown === 'home') return this.nextRow(this.home!);
     if (this.strokes !== '83 115 83') return;
     const v = this.list();
-    if (!v && this.heads().length) return this.headStar(this.current, false);
+    if (!v && this.heads().length) return this.headStar(this.current);
     if (!v) return void this.outOfSight.push('the key s');
-    const ids = v.ticked.size ? v.order.filter((id) => v.ticked.has(id)) : v.order.filter((id) => id === v.cursor);
-    if (ids.length) this.stars(ids.some((id) => !!v.trs.get(id)!.querySelector('.T-KT.aXw')), ids);
+    // (It is about the row of the cursor, whichever rows are ticked.)
+    const id = v.cursor;
+    if (id !== null) this.stars(!!v.trs.get(id)!.querySelector('.T-KT.aXw'), [id]);
   }
 
   /** Gmail puts the yellow star on these conversations, or has whatever star they have go off, or on to the next kind: the rows show it a moment later, and nothing else says so. */
-  private stars(on: boolean, ids: readonly ThreadId[], click = false): void {
+  private stars(on: boolean, ids: readonly ThreadId[]): void {
     if (!this.takesStars()) return;
     const op: Op = { type: 'star', on };
     const changed = ids.filter((id) => {
@@ -2444,28 +2459,45 @@ export class FakePage implements Truth {
       if (!f || isNoop(op, f)) return false;
       this.called(f);
       if (on) this.starAt.set(id, this.sched.now);
-      this.box.set(id, on ? applyOp(op, f) : this.turned(f, click));
+      this.box.set(id, on ? applyOp(op, f) : this.turned(f));
       if (on) this.sched.after(2_100, () => this.blink(id));
       return this.box.get(id)!.starred === on;
     });
     // (It has another kind now, and is starred as before.)
-    if (!on && ids.some((id) => this.box.get(id)?.starred) && !changed.length) return this.rowsFollow(ids);
+    if (!on && ids.some((id) => this.box.get(id)?.starred) && !changed.length) return this.rowsFollow(ids, this.between(...STAR_MS));
     this.did.push({ cmd: this.cmd, op, ids: changed });
     if (!this.unseen.has(this.cmd)) this.unseen.set(this.cmd, { op, ids: new Set(this.asked ?? ids) });
-    this.rowsFollow(ids);
+    this.rowsFollow(ids, this.between(...STAR_MS));
   }
 
-  /** The server's answer to a star is in: Gmail draws the one in the head anew, first as it was `before`, and then as it `is`. */
+  /** "Add star" and "Remove star" in the menu under More: for the ticked rows, or the email that is up, with a notice and its Undo. */
+  private starsByMenu(on: boolean, ids: readonly ThreadId[]): void {
+    const op: Op = { type: 'star', on };
+    const those = ids.filter((id) => !isNoop(op, this.box.get(id)!));
+    const were = those.map((id) => this.box.get(id)!);
+    if (!this.does(op, ids, this.shown !== 'reader', [88, 97], `${ids.length > 1 ? `${ids.length} conversations` : 'Conversation'} ${on ? '' : 'un'}starred.`)) return;
+    for (const f of were) {
+      this.called(f);
+      this.starAt.set(f.id, this.sched.now);
+    }
+  }
+
+  /** How often each star in the reader was pressed, by its place among them. */
+  private headed = new Map<number, number>();
+
+  /** The server's answer to a star is in: Gmail draws the one in the head anew, first as it was `before`, and then as it `is`. (Not where it was pressed again since.) */
   private headAgain(at: number, before: string, is: string): void {
     const { reader } = this;
-    this.sched.after(2_000, () => {
-      const old = this.reader === reader ? this.heads().at(at) : undefined;
+    const me = (this.headed.get(at) ?? 0) + 1;
+    this.headed.set(at, me);
+    this.sched.after(2_100, () => {
+      const old = this.reader === reader && this.headed.get(at) === me ? this.heads().at(at) : undefined;
       if (!old || old.className !== is) return;
       const drawn = old.cloneNode(true) as HTMLElement;
       drawn.className = before;
       old.replaceWith(drawn);
       this.touch(reader!);
-      this.sched.after(26, () => {
+      this.sched.after(43, () => {
         if (drawn.className === before) drawn.className = is;
         this.touch(reader!);
       });
@@ -2493,7 +2525,7 @@ export class FakePage implements Truth {
   private called(f: Facts): void {
     const was = this.starCalled.get(f.id) ?? starName(f);
     this.starCalled.set(f.id, was);
-    this.sched.after(this.between(300, 2100), () => {
+    this.sched.after(this.between(...CALLED_MS), () => {
       if (!this.starCalled.delete(f.id)) return;
       const v = this.list() ?? this.home;
       const star = v?.trs.get(f.id)?.querySelector('.T-KT');
