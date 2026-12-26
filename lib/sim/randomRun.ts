@@ -465,7 +465,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (call.among !== undefined) {
         // Many go by way of a search that has them together: when nothing else is wanted of Gmail, and only what is not at hand.
         expect([canGather(call.op), isSearch(call.among), core.view.open], 'only what takes mail out of the inbox goes by way of a search, and not while an email is asked for').toEqual([true, true, null]);
-        expect(call.ids.length - gmail.kept(call.ids).length, 'what is at hand needs no search').toBeGreaterThanOrEqual(FROM);
+        // (A row that still stands there though Gmail was told of it before, and gave no answer, may be about to go: that is not at hand.)
+        const hand = gmail.kept(call.ids).filter((id) => !c.last?.includes(id));
+        expect(call.ids.length - hand.length, 'what is at hand needs no search').toBeGreaterThanOrEqual(FROM);
         gathered.times++;
         return;
       }
