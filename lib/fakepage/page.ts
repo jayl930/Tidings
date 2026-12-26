@@ -1974,7 +1974,9 @@ export class FakePage implements Truth {
    * listed as a chip under the subject (.brd), which makes its row twice as
    * high as the others where the rows are on one line (seen live,
    * 2026-12-24). `where`: the folder a search's row says its conversation is
-   * in, in a chip like a label's, before those.
+   * in, in a chip like a label's, before those. (Gmail's clip is in the row
+   * too, and hidden where there are such chips: live round 18. How it is
+   * hidden was not looked at.)
    */
   private paint(tr: HTMLElement, f: Facts, ...system: (string | undefined)[]): void {
     tr.className = `zA ${f.unread ? 'zE' : 'yO'}`;
@@ -1997,7 +1999,7 @@ export class FakePage implements Truth {
       <td class="WA xY">${marker}</td>
       <td class="yX xY"><div class="yW"><span class="bA4">${senders}</span>${this.replies?.saved.has(f.id) ? ', <span class="boq">Draft</span>' : ''}</div></td>
       <td class="a4W xY"><div class="xS"><div class="xT">${chips ? `<div class="yi">${chips}</div>` : ''}<div class="y6"><span class="bog"><span data-thread-id="#${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}" data-legacy-last-message-id="${this.lastOf(f.id)}"${f.unread ? ' class="bqe"' : ''}>${esc(f.subject)}</span></span></div><span class="y2"> - Text</span></div></div>${f.attachment ? '<div class="brd"><div class="brc" role="link" title="file.pdf"><span class="brg">file.pdf</span></div></div>' : ''}</td>
-      <td class="yf xY">${f.attachment ? '<img class="yE" alt="Attachment">' : ''}</td>
+      <td class="yf xY">${f.attachment ? '<img class="yE" alt="Attachment" style="display: none;">' : ''}</td>
       <td class="xW xY"><span title="Wed, Dec 23"><span${f.unread ? ' class="bq3"' : ''}>Dec 23</span></span></td>
       <td class="bq4 xY"><ul class="bqY" role="toolbar"><li class="bqX brq" data-tooltip="Archive"></li><li class="bqX bru" data-tooltip="Delete"></li><li class="bqX ${f.unread ? 'brr' : 'SHFPQe'}" data-tooltip="${f.unread ? 'Mark as read' : 'Mark as unread'}"></li><li class="bqX brv" data-tooltip="Snooze"></li></ul></td>`;
   }

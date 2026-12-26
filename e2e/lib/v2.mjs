@@ -33,7 +33,8 @@ async function script(file) {
 // layout (measured by the structure in use; what is drawn on them is in e2e/lib/bar.mjs).
 // A row is a flex box as high as what is in it: its cells, 20px, with 10px above and below. A conversation with
 // attachments has their chips under its subject, which makes its row 80px; in the narrow list (.Zs) the subject
-// has a line of its own and every row is 80px. Under one class (T1fcme, on the list's view) Gmail's style sheet
+// has a line of its own and every row is 80px. Before the date is a cell of 28px for Gmail's clip, which is hidden where
+// there are such chips (live round 18; its look here is made up). Under one class (T1fcme, on the list's view) Gmail's style sheet
 // leaves the rows that are out of sight undrawn and counts each as 20px of cells until it has been drawn once.
 // Gmail's notice is a dark box at the bottom left of the window, 24px right of where the menu ends and 24px from
 // the bottom, as wide as what it says; no motion. (Out of sight, without bAp, its element is moved off the window by
@@ -122,6 +123,8 @@ ul.bqY { display: none; }
 div.yi, div.ar, div.at, div.au, div.av, div.y6 { display: inline; }
 div.xS { height: 20px; overflow: hidden; }
 div.brd { height: 30px; margin: 7px 0 3px; }
+tr.zA td.yf { flex-basis: 28px; }
+img.yE { width: 16px; height: 16px; margin: 2px 6px; vertical-align: top; content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 1h6v14H5z' fill='%235f6368'/%3E%3C/svg%3E"); }
 div.ae4.Zs tr.zA { flex-wrap: wrap; }
 div.ae4.Zs tr.zA td.a4W { flex: 0 0 100%; height: 20px; }
 .T1fcme tr.zA { content-visibility: auto; contain-intrinsic-height: auto 20px; }

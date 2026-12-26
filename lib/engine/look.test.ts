@@ -101,19 +101,11 @@ describe('the look of our rows', () => {
     expect(RULES.some((r) => r.selectors.some((s) => s.includes('td.yX::before') && !s.includes('tr.zE')))).toBe(false);
   });
 
-  it("shows a clip after the subject in place of Gmail's chips of the attachments, so that every row is as high as the next", () => {
+  it("shows Gmail's own clip in its cell in place of Gmail's chips of the attachments, so that every row is as high as the next", () => {
     expect(of(`${L} tr.zA .brd`)).toBe('display: none !important;');
-    const clip = of(`${L} tr.zA:has(.brd) .bog::after`);
-    for (const part of ['content: "";', 'display: inline-block;', 'width: 13px;', 'height: 13px;', 'margin-left: 6px;', 'vertical-align: -2px;', 'background: currentColor;', 'opacity: 0.55;']) expect(clip).toContain(part);
-    expect(clip).toMatch(/mask: url\("data:image\/svg\+xml,[^"]+"\) center \/ contain no-repeat;/);
-  });
-
-  it('the clip has its place on the line whatever the subject says: the words give way, with dots', () => {
-    const line = of(`${L} tr.zA:has(.brd) .bog`);
-    for (const part of ['display: inline-flex !important;', 'max-width: 100%;', 'min-width: 0;']) expect(line).toContain(part);
-    const words = of(`${L} tr.zA:has(.brd) .bog > span`);
-    for (const part of ['flex: 0 1 auto;', 'min-width: 0;', 'overflow: hidden;', 'text-overflow: ellipsis;']) expect(words).toContain(part);
-    expect(of(`${L} tr.zA:has(.brd) .bog::after`)).toContain('flex: none;');
+    expect(of(`${L} tr.zA:has(.brd) td.yf img.yE`)).toBe('display: inline !important; visibility: visible !important;');
+    // (One sign for them, not two.)
+    expect(RULES.filter((r) => r.selectors.some((s) => s.includes('.bog')))).toEqual([]);
   });
 
   it("has nothing to say about the buttons of a row: they are Gmail's own to show and to hide, Snooze among them", () => {
