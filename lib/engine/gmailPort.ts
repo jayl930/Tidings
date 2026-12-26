@@ -122,7 +122,7 @@ export const LOOK_MS = 100;
 /** The request Gmail is busy with, and how far it is. */
 type Job =
   /** `unknown`: Gmail does not know the email, and went to its list of all mail instead. */
-  | { type: 'open'; id: ThreadId; sent: boolean; unknown?: true }
+  | { type: 'open'; id: ThreadId; sent: boolean; noted: boolean; unknown?: true }
   | { type: 'close'; sent: boolean }
   | Scan
   | Search
@@ -639,9 +639,9 @@ export class GmailPort implements Port {
     this.soon();
   }
 
-  open(id: ThreadId): void {
+  open(id: ThreadId, noted = false): void {
     this.caret.opens();
-    this.take({ type: 'open', id, sent: false });
+    this.take({ type: 'open', id, sent: false, noted });
   }
 
   close(): void {
@@ -1147,7 +1147,7 @@ export class GmailPort implements Port {
       // writes its own over it as a new step, and the browser's Back would open the email again: that is the way
       // only for an id of a make nothing can be worked out for. (What Gmail's address says while an email is on show
       // is never kept for the next time: on the way from one email to another it names the one that is not up yet.)
-      const inside = this.inbox.holds(job.id) || this.ownHead.holds(job.id);
+      const inside = this.inbox.holds(job.id) || this.ownHead.holds(job.id) || (job.noted && this.inbox.has(job.id) === null);
       const to = (inside ? 'inbox/' : 'all/') + id;
       if (!inside) this.sentTo = to;
       // From one email to the next the step Gmail is on is written over. From the list a step is added, so that
@@ -1182,7 +1182,10 @@ export class GmailPort implements Port {
   /** `moved`: Gmail was sent somewhere for it. */
   private answerOpen(w: Where, moved: boolean): void {
     this.shown = w.at === 'reader' ? w.id : null;
-    if (this.shown !== null && this.job?.type === 'open' && this.job.id === this.shown) this.caret.opens();
+    if (this.shown !== null && this.job?.type === 'open' && this.job.id === this.shown) {
+      this.caret.opens();
+      if (this.job.noted) this.ownHead.tell(this.shown);
+    }
     // Back on the list, sooner or later: its kept rows will be behind.
     if (moved) this.want = true;
     this.over({ type: 'opened', id: this.shown, asked: true });

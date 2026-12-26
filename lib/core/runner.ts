@@ -517,7 +517,7 @@ export class Runner {
     this.busy = true;
     this.opening = id;
     if (id === null) this.port.close();
-    else this.port.open(id);
+    else this.port.open(id, this.core.mail.isAdrift(id));
   }
 
   /** One conversation is looked at by itself. `here`: it is the email being read, and stays up. */

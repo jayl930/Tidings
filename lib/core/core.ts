@@ -19,7 +19,7 @@ import { bundlesOf, homeEntry, inboxEntry, keepOrder, nextOf, orderOf, type Bund
 import type { FoundPage, Short } from './port';
 import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
-import { allOf, allView, bundleOf, HOME, INBOX, labelOf, labelView, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
+import { allOf, allView, bundleOf, byId, HOME, INBOX, labelOf, labelView, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
 export class Core {
   readonly mail: Mail;
@@ -401,7 +401,7 @@ export class Core {
       const rows = this.line();
       const v = this.view;
       if (this.onto && Math.abs(by) === 1) return void (this.onto.by += by);
-      if (this.lost !== null) return;
+      if (this.lost !== null) return this.goBeside(this.beside(by), passing);
       v.zone = 'list';
       if (!rows.length) return;
       v.cursor = rows[this.at(by)]!;
@@ -410,6 +410,30 @@ export class Core {
       // (At either end it is the same email as before: what was said of that one stays.)
       if (v.open !== was || !passing) this.by = passing ? v.open : null;
     });
+  }
+
+  /**
+   * The email next to the one being read, where no list has shown yet where
+   * that one stands: as the inbox was noted the last time (lastInbox.ts).
+   * One that a page has shown since stands above it now, or is gone. Only
+   * the last of those is the one before it.
+   */
+  private beside(by: number): Noted | null {
+    if (this.lost === null || !this.last || this.view.key !== INBOX || Math.abs(by) !== 1) return null;
+    const last = this.rows(INBOX).findLast((id) => !this.mail.isAdrift(id));
+    return this.last.beside(this.lost, by as 1 | -1, (id) => {
+      const f = this.facts(id);
+      return !f || (f.inbox && (this.mail.isAdrift(id) || (by < 0 && id === last)));
+    });
+  }
+
+  /** On to that one. All that is known of it is what was noted, until it is up and says more itself. */
+  private goBeside(to: Noted | null, passing: boolean): void {
+    if (!to) return;
+    const { id, unread, labels, labelColors } = to;
+    if (!this.mail.has(id)) this.mail.observe(byId([id]), this.mail.tick(), [{ id, inbox: true, trash: false, unread, starred: false, star: null, important: null, attachment: false, labels, labelColors, senders: [], subject: '' }], false);
+    Object.assign(this.view, { cursor: id, open: id, zone: 'list' });
+    this.by = passing ? id : null;
   }
 
   /** The place of the row that is `by` rows down from the cursor's, or of the last one that way. */
@@ -421,7 +445,7 @@ export class Core {
 
   /** The row the cursor would come to by `move`. Null: it is on the last one that way, or there is none, or nobody knows which. */
   beyond(by: number): ThreadId | null {
-    if (this.lost !== null) return null;
+    if (this.lost !== null) return this.beside(by)?.id ?? null;
     const id = this.line()[this.at(by)] ?? null;
     return id === this.view.cursor ? null : id;
   }
@@ -436,13 +460,14 @@ export class Core {
    * they want instead. False: there is nothing more, or this is another screen.
    *
    * The same, either way, from an email whose place in the inbox is not known
-   * (a tab was opened on it, and it is on a further page than Gmail's first):
-   * the inbox is read until it is.
+   * (a tab was opened on it, and it is on a further page than Gmail's first)
+   * and nothing was noted of what is next to it (`beside`): the inbox is read
+   * until it is known.
    */
   onward(by: 1 | -1 = 1): boolean {
     const { key, cursor, open } = this.view;
     if (open === null || cursor === null) return false;
-    if (this.lost === null && (by < 0 || allOf(key) === null || this.beyond(1) !== null || !this.all.want())) return false;
+    if (this.lost !== null ? this.beside(by) !== null : (by < 0 || allOf(key) === null || this.beyond(1) !== null || !this.all.want())) return false;
     this.change(() => {
       this.onto = { key, from: cursor, by };
       this.view.open = null;

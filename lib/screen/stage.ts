@@ -298,7 +298,8 @@ export class Stage {
     }
     if (!this.split) return reading ? 'read' : 'list';
     if (reading) return 'read-split';
-    this.between = open !== null && was;
+    // (Nor where the user is on the way to an email that is yet to be found: the pane is where it comes up.)
+    this.between = (open !== null || this.core.goesOnward) && was;
     return this.between || !this.look.hidePane() ? 'list-split' : 'list';
   }
 
