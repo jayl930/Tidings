@@ -133,6 +133,13 @@ describe('an email whose place in the inbox is not known, where the inbox was no
     expect([core.beyond(1), core.beyond(-1)]).toEqual(['z', 'w']);
     core.move(-1);
     expect(says()).toBe('a b c y w, reads w, cursor w');
+    // It goes by where they stand now, not by where they stood in the note.
+    const other = up().core;
+    other.remember(noted('a c b x y'));
+    expect(other.beyond(-1)).toBe('c');
+    const third = up().core;
+    third.remember(noted('a b x c y'));
+    expect(third.beyond(1)).toBe('y');
   });
 
   it('has none at the end of the note, in a note without it, by more than one row, and on another list', () => {
