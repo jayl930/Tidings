@@ -92,7 +92,7 @@ import { OwnHead } from './ownHead';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { isOtherApp } from './otherApp';
 import { isCategory, saysEmpty, saysMore } from './parted';
-import { lastIn, looking, type Look } from './peek';
+import { lastIn, looking, noteChips, type Look } from './peek';
 import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
 import { Searches, type Search } from './search';
@@ -890,6 +890,7 @@ export class GmailPort implements Port {
     // (What the user has Gmail do itself, by a key or a button of ours, may lead it somewhere as theirs would.)
     if (this.gmails.busy) this.strays.led();
     this.strays.look(this.view());
+    noteChips(this.view());
     if (this.strays.idles && !this.going) this.comeHome();
     this.homeward();
     const was = this.behind.on;

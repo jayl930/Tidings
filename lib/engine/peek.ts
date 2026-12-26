@@ -14,6 +14,14 @@
  *   seen to be behind at times. So they decide only what nothing else tells
  *   (`seenIn`): were they always believed, mail that was archived a moment
  *   ago would be back in the inbox on our screen.
+ * - In a tab that was opened on an email Gmail draws the chips late, up to 2.4s
+ *   after the email (live rounds 18, 19 and 22). Mail in Trash then looks like
+ *   mail that was archived, for that is what no chip at all says. So where only
+ *   the chips tell, none at all is believed once Gmail was seen to draw any in
+ *   this tab, or they had time to come (CHIPS_MS). Believed at once, mail to be
+ *   taken back out of Trash was left there, and mail deleted elsewhere could be
+ *   brought back. (That they come with every email after the first that has
+ *   them is taken to be so, not looked up.)
  * - Gmail marks what it has up as read, at once or a little later. That is
  *   said the moment it is up ('peeked'), whatever comes of it after that.
  *
@@ -44,7 +52,12 @@ export interface Look extends ById {
   stamp: number;
   /** Something else is waited for: it ends as soon as it can. */
   hurried: boolean;
+  /** Since when it is up. */
+  up?: number;
 }
+
+/** So long after a conversation came up it may have chips yet that Gmail has not drawn, ms. */
+export const CHIPS_MS = 3_000;
 
 /** What it takes to have one up. */
 export interface Peeking {
@@ -56,6 +69,16 @@ export interface Peeking {
 
 /** The number of the last message of the conversation in this view, in the form a row has it. Null: it does not say. (That its messages carry it is not looked up on real Gmail yet: nothing is done by it but to leave mail alone that got another message.) */
 export const lastIn = (view: HTMLElement | null): string | null => [...(view?.querySelectorAll('[data-legacy-message-id]') ?? [])].at(-1)?.getAttribute('data-legacy-message-id') || null;
+
+/** The head of the email in this view says something of where it is, or of a label. */
+const hasChips = (view: HTMLElement): boolean => !!view.querySelector('h2.hP')?.parentElement?.querySelector('.hN[data-name]');
+
+/** The pages of tabs whose Gmail draws its chips by now. */
+const draws = new WeakSet<Document>();
+/** At each look, with the view that is on show. */
+export function noteChips(view: HTMLElement | null): void {
+  if (view && !draws.has(view.ownerDocument) && hasChips(view)) draws.add(view.ownerDocument);
+}
 
 /** What Gmail makes of '#all/<id>' by itself. */
 const ALL = /^all(\/|$)/;
@@ -74,8 +97,15 @@ export function looking(job: Look, w: Where, tools: Peeking): void {
   const view = bringUp(job, job.id, tools);
   // (With Gmail on its way there it is over, unless the conversation has come up.)
   if (!view && !(view === null && job.hurried)) return view === false ? over([]) : undefined;
-  if (view) loop.say({ type: 'peeked', id: job.id });
-  over(view ? [seenIn(view, job.id, tools)] : []);
+  if (view && job.up === undefined) {
+    job.up = loop.env.now();
+    loop.say({ type: 'peeked', id: job.id });
+  }
+  // (Hurried meanwhile it could not be looked at, and is once more.)
+  const bare = !!view && !tools.inbox.row(job.id) && !hasChips(view) && !draws.has(loop.env.doc) && loop.env.now() - job.up! < CHIPS_MS;
+  if (bare && !job.hurried) return;
+  if (view && !bare) draws.add(loop.env.doc);
+  over(view && !bare ? [seenIn(view, job.id, tools)] : []);
   // (In the next look, no sooner: what is asked for next may be this very email.)
   behind.backAfter(job.trip!, () => false);
 }
