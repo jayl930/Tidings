@@ -187,7 +187,7 @@ export class GmailPort implements Port {
   /** The email that is to be left once what is written under it is saved. */
   private waitsIn: ThreadId | null = null;
   /** Somewhere else the user wants Gmail to go, by no request, and the email it is up to then. */
-  private going: { go: () => void; from: ThreadId | null } | null = null;
+  private going: { go: () => void; from: ThreadId | null; theirs: boolean } | null = null;
 
   /** The request Gmail is busy with. */
   private job: Job | null = null;
@@ -554,10 +554,10 @@ export class GmailPort implements Port {
    * or as soon as what is written under the email that is up is saved. Never,
    * where Gmail does not save it, or the user has gone on by themselves.
    */
-  leaveFor(go: () => void): void {
+  leaveFor(go: () => void, theirs = true): void {
     if (!this.on) return go();
     const view = this.view();
-    this.going = { go, from: view && emailIn(view) };
+    this.going = { go, from: view && emailIn(view), theirs };
     this.depart(view);
     if (this.going && !this.settling) this.later();
   }
@@ -569,7 +569,8 @@ export class GmailPort implements Port {
     if (!going || may === 'soon') return false;
     this.going = null;
     if (may !== 'yes') return false;
-    this.strays.led();
+    // (Going home by ourselves is no hand of the user's: where Gmail goes next is not theirs for that.)
+    if (going.theirs) this.strays.led();
     going.go();
     return true;
   }
@@ -583,7 +584,7 @@ export class GmailPort implements Port {
   comeHome(): boolean {
     const mode = stageOf(this.env.doc);
     if (!this.on || !this.strays.unasked || (mode !== null && mode !== 'native')) return false;
-    this.leaveFor(() => this.env.go('inbox'));
+    this.leaveFor(() => this.env.go('inbox'), false);
     return true;
   }
 

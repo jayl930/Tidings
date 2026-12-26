@@ -107,6 +107,24 @@ describe('a list nobody asked for', () => {
       }
   }, 30_000);
 
+  it('Gmail leaves on its way to mail that is to be unread again, and that comes up twice for it: it is unread in the end, and the user is at the email they opened', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const s = watchedTab(seed, 1);
+      s.to(4);
+      s.seen();
+      s.key('e');
+      s.pass(246);
+      s.key('e');
+      s.pass(340);
+      s.key('Enter');
+      s.until(() => [4, 3].every((n) => !s.gmail.box.get(t(n))!.inbox) && s.gmail.address.startsWith('all/') && s.up() === '-');
+      s.pass(100);
+      wanders(s, 'all');
+      s.pass(15_000);
+      expect([s.seen().saw, s.at(2), num(s.core.view.open), ...[4, 3].map((n) => s.unread(n))], `seed ${seed}`).toEqual(['2', true, '2', [true, true], [true, true]]);
+    }
+  }, 30_000);
+
   it.each([
     ["the browser's Back", (s: Tab) => s.gmail.browserBack(), 'inbox'],
     ['a click on it in the menu', (s: Tab) => s.gmail.visit('sent'), 'sent'],
@@ -160,6 +178,10 @@ describe('never stuck', () => {
       expect([s.gmail.address, stage(s)], `seed ${seed}`).toEqual(['all', 'native']);
       s.pass(REST_MS + 2000);
       expect([s.gmail.address, stage(s)], `seed ${seed}`).toEqual(['inbox', 'list']);
+      // (Nobody's hand took it home: where Gmail goes right after is nobody's either.)
+      wanders(s, 'all');
+      s.pass(1000);
+      expect([s.gmail.address, stage(s)], `seed ${seed}`).toEqual(['inbox', 'list']);
       s.key('e');
       s.pass(3000);
       expect([s.core.commands.open().length, [...s.gmail.box.values()].filter((f) => !f.inbox).length], `seed ${seed}`).toEqual([0, 1]);
@@ -196,6 +218,29 @@ describe('never stuck', () => {
       expect([s.gmail.address, stage(s), s.core.view.guest], how).toEqual(['inbox', 'list', null]);
     }
   });
+
+  it('however often Gmail goes off by itself, the user is never left there for longer, and sees no email but theirs', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const s = watchedTab(seed, 1, { quirks: { wanders: 1 } });
+      s.to(4);
+      s.gone = true;
+      const from = s.w.sched.now;
+      let [since, longest] = [from, 0];
+      const each = (): void => {
+        if (stage(s) !== 'native') since = s.w.sched.now;
+        longest = Math.max(longest, s.w.sched.now - since);
+      };
+      s.key('e');
+      s.pass(246, each);
+      s.key('e');
+      s.pass(340, each);
+      s.key('Enter');
+      s.pass(45_000, each);
+      expect(longest, `seed ${seed}`).toBeLessThan(REST_MS + 100);
+      // (Not whether every change is made: twice at its list of all mail for one email is what Gmail does with one it does not know, and that try counts as refused.)
+      expect(s.seen().saw, `seed ${seed}`).toBe('2');
+    }
+  }, 60_000);
 
   it('what the user went to themselves is theirs for as long as they like', () => {
     const s = watchedTab(1, 0);

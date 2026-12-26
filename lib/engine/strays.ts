@@ -311,10 +311,12 @@ export class Strays {
     this.leaves(name);
     if (name !== this.let) this.let = null;
     const was = emailAt(this.meant);
+    // (Its list of all mail twice, for an email on its way there: Gmail may not know that one, and the user has not asked for the list.)
+    const instead = name === null && !theirs && at === 'all' && was !== null && this.once === was;
     this.list = null;
     this.meant = at;
     this.ours = false;
-    this.asks(name !== null && !theirs && name !== was && this.asked.has(name) ? at : null);
+    this.asks(instead || (name !== null && !theirs && name !== was && this.asked.has(name)) ? at : null);
   }
 
   /** It was the user: by the browser's own means, by a door of ours that is not the engine's, or with a hand of theirs on Gmail's page just before. */
@@ -354,6 +356,8 @@ export class Strays {
     list.next = now + APART_MS;
     if (list.tries > 1) env.after(APART_MS, this.settle);
     this.env.go(this.meant);
+    // (Asked for twice, it can come up twice: once more after Gmail was sent on.)
+    this.twice = emailAt(this.meant);
   }
 
   /** Gmail is at this address, and nobody asked for it. Null: it is where someone wants it. */

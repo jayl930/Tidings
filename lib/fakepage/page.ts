@@ -981,6 +981,8 @@ export class FakePage implements Truth {
   /** Gmail is sent somewhere by its own controls (a link in its sidebar, its Back button): a new step in the history. */
   visit(hash: string): void {
     this.hand();
+    // (Another email that was asked for is not what they are to read any more: up late, it is up for nobody.)
+    this.wanted = [...this.box.keys()].find((id) => hash.endsWith('/' + gmailLongId(id))) ?? this.wanted;
     this.go(hash, true, false);
   }
 

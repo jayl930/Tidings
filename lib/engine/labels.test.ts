@@ -479,7 +479,8 @@ describe("the user's focus, and what is seen", () => {
       s.engine.labels.readLabels();
       s.pass(300);
       // The picker is closed and Gmail's list left: the reading is over, the menu may still be on its way.
-      s.gmail.visit('sent');
+      // (By a link of ours: a press on Gmail's page closes its menus.)
+      s.gmail.env.go('sent', true, true);
       for (let i = 0; i < 400; i++) {
         s.pass(5);
         if (s.menuUp()) late++;
