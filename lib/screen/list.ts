@@ -155,15 +155,37 @@ export class List {
     this.frame = frame;
     this.body = body;
     const rowAt = (e: Event): ThreadId | null => (e.target as Element | null)?.closest?.(`[${ROW}]`)?.getAttribute(ROW) ?? null;
-    // Where the button of the mouse went down. A drag over a row ends in a click too, and asks for no email.
-    let down: { x: number; y: number } | null = null;
-    const onDown = (e: Event) => void (down = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
+    // Where the button of the mouse went down, and on what of which row. A drag over a row ends in a click too, and
+    // asks for no email.
+    let down: { x: number; y: number; at: Element; id: ThreadId | null } | null = null;
+    const onDown = (e: MouseEvent) => {
+      const on = rowAt(e) === null ? this.standsAt(e) : null;
+      down = e.button === 0 ? { x: e.clientX, y: e.clientY, at: on?.at ?? (e.target as Element), id: on?.id ?? rowAt(e) } : null;
+    };
+    const far = (e: MouseEvent, from: { x: number; y: number }): boolean => Math.hypot(e.clientX - from.x, e.clientY - from.y) > DRAG;
+    // What was under the pointer as the button went down is what the click is about. While rows move, come or go,
+    // or are drawn anew, another one can be there as it goes up a moment later: the browser's click is on neither row
+    // then, but on what holds them both, or it sends none at all. (The user aimed at a row, and saw nothing happen.)
     const onClick = (e: MouseEvent) => {
-      const at = e.target as Element;
-      const dragged = !!down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > DRAG;
+      const from = down;
       down = null;
       const id = rowAt(e);
-      if (id === null) return;
+      if (!from) clicked(id, e.target as Element, e);
+      else if (!far(e, from)) clicked(from.id, from.at, e);
+      else if (id === from.id) clicked(id, e.target as Element, e, true);
+    };
+    const onUp = (e: MouseEvent) => {
+      const from = down;
+      if (!from || e.button !== 0) return;
+      // (The browser's own click comes right after this, if it comes.)
+      this.clock.after(0, () => {
+        if (down !== from) return;
+        down = null;
+        if (!far(e, from)) clicked(from.id, from.at, e);
+      });
+    };
+    const clicked = (id: ThreadId | null, at: Element, e: MouseEvent, dragged = false) => {
+      if (id === null || !this.entries.has(id)) return;
       const seen = this.motion.rows.get(id)?.acts.find((a) => a.what === 'seen');
       if (seen && !shown(seen, this.clock.now())) return;
       const part = partOf(at);
@@ -185,13 +207,17 @@ export class List {
     };
     const onOver = (e: Event) => this.point(rowAt(e));
     const onLeave = () => this.point(null);
+    const win = body.ownerDocument.defaultView;
     body.addEventListener('mousedown', onDown);
+    win?.addEventListener('mouseup', onUp, true);
     body.addEventListener('click', onClick);
     body.addEventListener('contextmenu', onMenu);
     body.addEventListener('mouseover', onOver);
     body.addEventListener('mouseleave', onLeave);
     this.unhook = () => {
       body.removeEventListener('mousedown', onDown);
+      win?.removeEventListener('mouseup', onUp, true);
+      down = null;
       body.removeEventListener('click', onClick);
       body.removeEventListener('contextmenu', onMenu);
       body.removeEventListener('mouseover', onOver);
@@ -222,6 +248,24 @@ export class List {
     const those = new Set(rows.slice(Math.min(from, to), Math.max(from, to) + 1));
     const on = !picked.includes(id);
     this.core.pickOnly(rows.filter((x) => (those.has(x) ? on : picked.includes(x))));
+  }
+
+  /**
+   * The row that has its place there, though the mouse is on none: a row that comes in rises the last few px into its
+   * place, and until it is there the mouse can be on the bare strip above it. (Seen in Chromium: one click in five on
+   * a list that had just come in was about nothing.) `at`: the cell of it.
+   */
+  private standsAt({ clientX: x, clientY: y }: MouseEvent): { id: ThreadId; at: Element } | null {
+    const now = this.clock.now();
+    for (const [id, { acts }] of this.motion.rows) {
+      const el = this.entries.get(id)?.el;
+      const rises = acts.some((a) => a.what === 'seen') && acts.find((a) => a.what === 'down');
+      if (!el || !rises) continue;
+      const box = el.getBoundingClientRect();
+      if (y >= box.top || y < box.top - shown(rises, now)) continue;
+      return { id, at: [...el.children].find((c) => ((b) => x >= b.left && x < b.right)(c.getBoundingClientRect())) ?? el };
+    }
+    return null;
   }
 
   /** The mouse is on this row of ours, or on none. */

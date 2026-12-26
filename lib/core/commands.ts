@@ -90,6 +90,31 @@ export class Commands {
     return c;
   }
 
+  /** A change of the user's to all of something of which not everything is known yet (clearing.ts): what is known of it, or nothing so far. The rest joins it (`more`). */
+  begin(op: Op, ids: readonly ThreadId[]): Command {
+    const c = this.join(op, ids.filter((id) => !isNoop(op, this.mail.shown(id)!)), {});
+    this.undoable.push(c.id);
+    return c;
+  }
+
+  /** These join it: Gmail is told of them as of what was left for later, and for z it is all one change. (Not what the user has changed since by itself.) */
+  more(c: Command, ids: readonly ThreadId[]): void {
+    const fresh = ids.filter((id) => !c.ids.includes(id) && !this.open().some((x) => x.ids.includes(id)));
+    if (!fresh.length || !this.isOpen(c)) return;
+    c.ids = [...c.ids, ...fresh];
+    this.mail.change(c.id, c.op, fresh);
+    if (c.state === 'queued') return;
+    if (!over(c)) return void (c.later = [...c.later, ...fresh]);
+    Object.assign(c, { state: 'queued', tries: 0, told: false, later: [] });
+    const at = this.live.findIndex((x) => x.state === 'queued' && x.id > c.id);
+    this.live.splice(at < 0 ? this.live.length : at, 0, c);
+  }
+
+  /** More can join it: the user has not taken it back, and it did not fail. */
+  isOpen(c: Command): boolean {
+    return this.undoable.includes(c.id) && c.undoneBy === undefined && c.state !== 'failed' && c.state !== 'cancelled';
+  }
+
   /**
    * A change the user made with Gmail itself (byHand.ts): on screen from now
    * on, and told. It is the newest there is for z, unless it takes one back,
@@ -183,6 +208,8 @@ export class Commands {
         if (c.lapsed || this.lastTold !== c.id) this.fail(back);
         return back;
       }
+      // (None of its mail had come to be known: nothing is left of it.)
+      if (!c.ids.length) return (c.state = 'cancelled'), c;
       if (c.state === 'queued') {
         c.state = 'cancelled';
         this.mail.drop(c.id);

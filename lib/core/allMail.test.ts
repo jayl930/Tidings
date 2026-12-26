@@ -151,6 +151,23 @@ describe('"View all" of a bundle', () => {
     expect(w.core.rows()).toEqual(['z', 'a', 'b', 'o1', 'c', 'o2', 'o3']);
   });
 
+  it('has what got a new message since its pages were read, or came in since, above them, also with nothing else of it in the inbox', () => {
+    const w = up([mail('b'), mail('a', ['Work']), old('o1'), old('o2'), mail('c', ['Work']), mail('d', ['News'])]);
+    w.core.viewAll();
+    w.sched.drain();
+    expect(w.core.rows()).toEqual(['a', 'o1', 'o2', 'c']);
+    // A search moves neither, whatever it finds next to them.
+    w.gmail.bump('c');
+    w.sched.drain();
+    expect(w.core.rows()).toEqual(['c', 'a', 'o1', 'o2']);
+    const v = up([mail('b'), old('o1'), old('o2'), mail('d', ['News'])]);
+    v.core.viewAll();
+    v.sched.drain();
+    v.gmail.arrive(mail('z', ['Work']));
+    v.sched.drain();
+    expect(v.core.rows()).toEqual(['z', 'o1', 'o2']);
+  });
+
   it('read again shows what became of its mail somewhere else', () => {
     const w = up();
     w.core.viewAll();
@@ -279,9 +296,10 @@ describe('the pages of "View all"', () => {
     expect(w.core.rows()).toEqual(['a', 'o1', 'o2', 'o3']);
     w.runner.search();
     w.sched.drain();
+    expect(w.core.rows()).toEqual(['a', 'o1', 'o2', 'o3']);
     w.core.down(3);
     w.sched.drain();
-    expect([...w.core.rows()].sort()).toEqual(['a', 'o1', 'o2', 'o3', 'o4', 'o5']);
+    expect(w.core.rows()).toEqual(['a', 'o1', 'o2', 'o3', 'o4', 'o5']);
     expect(w.core.allCount()).toEqual({ of: 6 });
   });
 

@@ -25,6 +25,10 @@
  *   (Mail.all) is a guess for what is outside the inbox, and each search
  *   moves it: the one for Home put mail of the first page below the last row
  *   of that, and the second page took it for gone while Gmail had it.
+ * - The rows stand in the order of those pages too (`inOrder`), and do not
+ *   move as Home is read. What the inbox has shown at another place since
+ *   (it got a new message), or what no page has shown, goes in between by
+ *   its place in the inbox: that Gmail's own lists tell.
  * - When the user comes to the screen or presses Refresh, the pages after the
  *   first are read again too as they go down: mail can have got the label
  *   somewhere in the middle. While it only stands on screen (the tab looked
@@ -79,8 +83,12 @@ export class AllMail {
   /** The page that was read last. */
   private page = 0;
   private total: Total | null = null;
+  /** When the page was asked for that showed each of them last. */
+  private listedAt = new Map<ThreadId, number>();
   /** When the last answer was asked for: what Gmail was told after that, it does not show. */
   private stamp = 0;
+  /** The same of the first page. */
+  private topAt = 0;
   /** How many rows Gmail has on a page. */
   private size = 0;
   /** The next page is this one at least: the one before had nothing new. */
@@ -109,6 +117,7 @@ export class AllMail {
       Object.assign(this, { key, list: null, listed: [], page: 0, total: null, stamp: this.mail.now(), size: 0, least: 1, end: false, asked: null, failed: false });
       this.here.clear();
       this.counted.clear();
+      this.listedAt.clear();
     }
     this.renew(true);
   }
@@ -128,7 +137,43 @@ export class AllMail {
 
   /** The rows, newest first. */
   rows(key: ViewKey): ThreadId[] {
-    return this.mail.list(key).filter((id) => (key === this.key && this.here.has(id)) || this.joins(id));
+    const rows = this.mail.list(key).filter((id) => (key === this.key && this.here.has(id)) || this.joins(id));
+    return key === this.key ? this.inOrder(rows) : rows;
+  }
+
+  /**
+   * These rows, which come in the order the mail has, as Gmail's pages have
+   * them. The others go in by the mail of the inbox next to them: above it,
+   * and above what is archived there, for they are newer, or as good as.
+   * Mail of the inbox with none of the pages' below it is older than they
+   * reach, and stands at the end. (Unless they have shown it before, or the
+   * user has just changed it: it is where it was, as what is archived.)
+   */
+  private inOrder(rows: readonly ThreadId[]): ThreadId[] {
+    const on = new Set(rows);
+    const own = new Set(this.listed.filter((id) => on.has(id) && !this.mail.roseSince(id, this.listedAt.get(id) ?? 0)));
+    const inbox = (id: ThreadId): boolean => !!this.mail.shown(id)?.inbox;
+    const out = [...own];
+    const older: ThreadId[] = [];
+    // (From the last one up: what is below each is known then.)
+    let below: ThreadId | undefined;
+    let next: ThreadId | undefined;
+    for (const id of rows.slice().reverse()) {
+      if (!own.has(id)) {
+        const rose = inbox(id) && (below !== undefined || this.mail.roseSince(id, this.topAt));
+        if (inbox(id) && !rose && !this.listedAt.has(id) && !this.mail.touched(id, this.topAt)) {
+          older.unshift(id);
+          continue;
+        }
+        const before = rose ? below : next;
+        let at = before === undefined ? out.length : out.indexOf(before);
+        if (rose) while (at > 0 && own.has(out[at - 1]!) && !inbox(out[at - 1]!)) at--;
+        out.splice(at, 0, id);
+      }
+      if (inbox(id)) below = id;
+      next = id;
+    }
+    return [...out, ...older];
   }
 
   /** After every change. What joined the screen `key` stays on it from then on. */
@@ -241,8 +286,9 @@ export class AllMail {
     if (first || found.length) this.total = page.total === null ? { says: page.says } : { of: page.total };
     this.least = found.some((id) => !this.counted.has(id)) ? 1 : page.n + 1;
     this.stamp = stamp;
+    if (first) this.topAt = stamp;
     this.missing(found, page.n);
-    for (const id of found) this.here.add(id), this.counted.add(id);
+    for (const id of found) this.here.add(id), this.counted.add(id), this.listedAt.set(id, stamp);
     this.page = page.n;
     // (Gmail's number does not speak any more of what it was told to take away before this was asked for.)
     if (this.key === null) return;

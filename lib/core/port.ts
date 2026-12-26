@@ -131,9 +131,11 @@ export interface Port {
   /**
    * Show this conversation in Gmail's reader, found by its id: no list is
    * loaded for it. Answered by 'opened' with `asked`, naming another
-   * conversation or none when it could not be shown.
+   * conversation or none when it could not be shown. `noted`: no list has
+   * shown it, but it was in the inbox the last time. What it says of itself
+   * is reported once it is up, as for one the user went to ('entered').
    */
-  open(id: ThreadId): void;
+  open(id: ThreadId, noted?: boolean): void;
   /** Leave the reader, back to the list. Answered by 'opened' with `asked`. */
   close(): void;
 }

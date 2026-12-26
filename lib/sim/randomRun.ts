@@ -1115,6 +1115,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const ours = core.rows();
     const without = (some: readonly ThreadId[], others: readonly ThreadId[]) => some.filter((id) => !others.includes(id)).sort().join(' ');
     expect(`too many: ${without(ours, theirs)}, missing: ${without(theirs, ours)}`, 'all mail of a label is what Gmail has with it').toBe('too many: , missing: ');
+    expect(ours.join(' '), "all mail of a label stands in Gmail's order").toBe(theirs.join(' '));
     alls.whole++;
   }
 

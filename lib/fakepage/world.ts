@@ -205,10 +205,11 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
       engine.read(list, stamp, page);
     },
     hurry: () => engine.hurry(),
-    open: (id) => (note({ type: 'open', id }), (gmail.wanted = id), engine.open(id)),
+    open: (id, noted) => (note({ type: 'open', id }), (gmail.wanted = id), engine.open(id, noted)),
     close: () => (note({ type: 'close' }), engine.close()),
   };
   const runner = new Runner(core, port);
+  core.lastMessage = (id) => engine.lastMessage(id);
   if (o.gathers !== undefined) runner.gathers = o.gathers;
   const store = gmail.doc.defaultView!.localStorage;
   const was = o.over?.gmail.doc.defaultView!.localStorage;

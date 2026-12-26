@@ -8,6 +8,7 @@
 import { AllMail, type Asking, type Total } from './allMail';
 import { inView } from './bundles';
 import { adopt, type Theirs } from './byHand';
+import { Clearing, newestOf, type LastMessage } from './clearing';
 import { Commands } from './commands';
 import { Mail } from './mail';
 import { isSearch } from './home';
@@ -18,7 +19,7 @@ import { bundlesOf, homeEntry, inboxEntry, keepOrder, nextOf, orderOf, type Bund
 import type { FoundPage, Short } from './port';
 import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
-import { allOf, allView, bundleOf, HOME, INBOX, labelOf, labelView, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
+import { allOf, allView, bundleOf, byId, HOME, INBOX, labelOf, labelView, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
 export class Core {
   readonly mail: Mail;
@@ -69,6 +70,10 @@ export class Core {
   private onto: { key: ViewKey; from: ThreadId; by: number; read?: boolean } | null = null;
   /** The email being read, archived already and with no row in the list, while it goes on being read (see `readsOn`). */
   private apart: ThreadId | null = null;
+  /** Bundles that were cleared before the inbox was read: what the reading brings of them goes as well. */
+  private clearings: Clearing[] = [];
+  /** The bundle that was cleared by the change being made right now, though it may have had no row yet. */
+  private cleared: ViewKey | null = null;
 
   /**
    * Both as they are at the moment of asking. `settings`: what the user set
@@ -138,7 +143,7 @@ export class Core {
 
   /** What the panel's counts are made from. */
   private counted(): readonly Counted[] {
-    return this.last?.counted((id) => this.facts(id)) ?? this.rows(INBOX).map((id) => this.facts(id)!);
+    return this.last?.counted((id) => this.facts(id), (r) => this.clearings.some((c) => c.had(r))) ?? this.rows(INBOX).map((id) => this.facts(id)!);
   }
 
   /**
@@ -259,6 +264,9 @@ export class Core {
     const lost = this.lost ?? this.onto?.from ?? null;
     const out = fn();
     this.listed = null;
+    const { cleared } = this;
+    this.cleared = null;
+    this.clearings = this.clearings.filter((c) => !this.through && this.commands.isOpen(c.cmd));
     this.last?.settle([...this.commands.open().flatMap((c) => c.ids), ...(this.view.open === null ? [] : [this.view.open])]);
     const left = lost !== null && ![this.view.open, this.view.guest, this.onto?.from].includes(lost) && this.mail.isAdrift(lost);
     if (left) this.mail.letGo(lost);
@@ -268,7 +276,7 @@ export class Core {
     let rows = this.line();
     // The bundle on screen had something in it and has nothing left: the screen goes on to the next one (see
     // nextOf), with no email up. Where the user turned that off it stays. (Home stays, and so do the whole inbox and "View all".)
-    if (key !== INBOX && key !== HOME && allOf(key) === null && this.view.key === key && before.length && !rows.length) {
+    if (key !== INBOX && key !== HOME && allOf(key) === null && this.view.key === key && (before.length || cleared === key) && !rows.length) {
       const to = this.goesOn() ? nextOf(this.order, key, this.bundles()) : key;
       Object.assign(this.view, { key: to, cursor: null, picked: [], open: null });
       this.trail.went(key, to);
@@ -393,7 +401,7 @@ export class Core {
       const rows = this.line();
       const v = this.view;
       if (this.onto && Math.abs(by) === 1) return void (this.onto.by += by);
-      if (this.lost !== null) return;
+      if (this.lost !== null) return this.goBeside(this.beside(by), passing);
       v.zone = 'list';
       if (!rows.length) return;
       v.cursor = rows[this.at(by)]!;
@@ -402,6 +410,30 @@ export class Core {
       // (At either end it is the same email as before: what was said of that one stays.)
       if (v.open !== was || !passing) this.by = passing ? v.open : null;
     });
+  }
+
+  /**
+   * The email next to the one being read, where no list has shown yet where
+   * that one stands: as the inbox was noted the last time (lastInbox.ts).
+   * One that a page has shown since stands above it now, or is gone. Only
+   * the last of those is the one before it.
+   */
+  private beside(by: number): Noted | null {
+    if (this.lost === null || !this.last || this.view.key !== INBOX || Math.abs(by) !== 1) return null;
+    const last = this.rows(INBOX).findLast((id) => !this.mail.isAdrift(id));
+    return this.last.beside(this.lost, by as 1 | -1, (id) => {
+      const f = this.facts(id);
+      return !f || (f.inbox && (this.mail.isAdrift(id) || (by < 0 && id === last)));
+    });
+  }
+
+  /** On to that one. All that is known of it is what was noted, until it is up and says more itself. */
+  private goBeside(to: Noted | null, passing: boolean): void {
+    if (!to) return;
+    const { id, unread, labels, labelColors } = to;
+    if (!this.mail.has(id)) this.mail.observe(byId([id]), this.mail.tick(), [{ id, inbox: true, trash: false, unread, starred: false, star: null, important: null, attachment: false, labels, labelColors, senders: [], subject: '' }], false);
+    Object.assign(this.view, { cursor: id, open: id, zone: 'list' });
+    this.by = passing ? id : null;
   }
 
   /** The place of the row that is `by` rows down from the cursor's, or of the last one that way. */
@@ -413,7 +445,7 @@ export class Core {
 
   /** The row the cursor would come to by `move`. Null: it is on the last one that way, or there is none, or nobody knows which. */
   beyond(by: number): ThreadId | null {
-    if (this.lost !== null) return null;
+    if (this.lost !== null) return this.beside(by)?.id ?? null;
     const id = this.line()[this.at(by)] ?? null;
     return id === this.view.cursor ? null : id;
   }
@@ -428,13 +460,14 @@ export class Core {
    * they want instead. False: there is nothing more, or this is another screen.
    *
    * The same, either way, from an email whose place in the inbox is not known
-   * (a tab was opened on it, and it is on a further page than Gmail's first):
-   * the inbox is read until it is.
+   * (a tab was opened on it, and it is on a further page than Gmail's first)
+   * and nothing was noted of what is next to it (`beside`): the inbox is read
+   * until it is known.
    */
   onward(by: 1 | -1 = 1): boolean {
     const { key, cursor, open } = this.view;
     if (open === null || cursor === null) return false;
-    if (this.lost === null && (by < 0 || allOf(key) === null || this.beyond(1) !== null || !this.all.want())) return false;
+    if (this.lost !== null ? this.beside(by) !== null : (by < 0 || allOf(key) === null || this.beyond(1) !== null || !this.all.want())) return false;
     this.change(() => {
       this.onto = { key, from: cursor, by };
       this.view.open = null;
@@ -616,6 +649,9 @@ export class Core {
     });
   }
 
+  /** The number of a conversation's last message, by its row in Gmail's list. Set by whoever has the engine. */
+  lastMessage: LastMessage = () => null;
+
   /** Before z takes anything back: what the user has only just done with Gmail itself is told. Set by the runner. */
   beforeUndo: () => void = () => {};
 
@@ -624,6 +660,8 @@ export class Core {
 
   /** The user changed mail with Gmail itself (byHand.ts): our screen follows as it does for our own keys. */
   theirs(t: Theirs): void {
+    // (Of a bundle that was not known in full their Undo is for the part Gmail was told: they want none of the rest gone either.)
+    this.clearings = this.clearings.filter((x) => x.cmd.id !== t.takes);
     const c = (): Command => adopt(this.commands, this.mail, t);
     if (t.takes === undefined) this.actOn(t.ids, t.op, this.goes(), false, c);
     else this.undo(c);
@@ -635,12 +673,29 @@ export class Core {
    * cleared so, no other screen: never the whole inbox. The keys stay where
    * they are, on the bundle the screen goes on to. While all mail of its label
    * is on screen the bundle is what it is in the panel: its mail in the inbox.
+   * Before the inbox was read not all of it is known: the rest goes as it
+   * comes to be (clearing.ts).
    */
   clear(op: Op): Command | null {
     const key = bundleOf(this.view.key);
-    if (key !== this.view.key && this.rows(key).length) this.show(key);
-    if (key !== this.view.key) return null;
-    return labelOf(key) !== null || key === NO_LABEL ? this.actOn(this.rows(), op, 'list', true) : null;
+    const has = this.rows(key).length > 0 || (this.last !== null && this.bundles().some((b) => b.key === key && b.total > 0));
+    if (key !== this.view.key && has) this.show(key);
+    if (key !== this.view.key || (labelOf(key) === null && key !== NO_LABEL)) return null;
+    const rows = this.rows();
+    const newest = this.through || !has ? null : newestOf(this.rows(INBOX), this.lastMessage);
+    if (newest === null) return this.actOn(rows, op, 'list', true);
+    return this.actOn(rows, op, 'list', true, () => {
+      const c = this.commands.begin(op, rows);
+      const { hidden, nested } = this.settings();
+      this.clearings.push(new Clearing(c, key, { hidden, nested }, this.mail.all(), newest));
+      this.cleared = key;
+      return c;
+    });
+  }
+
+  /** Rows of the inbox came in, in its order: what belongs to a bundle that was cleared before they were known goes with it. */
+  private takeRest(rows: readonly Facts[]): void {
+    for (const c of this.clearings) this.commands.more(c.cmd, c.joins(rows, this.lastMessage));
   }
 
   /**
@@ -686,8 +741,9 @@ export class Core {
     const v = this.view;
     const way = this.trail.back(c.undoes ?? c.id, v.key);
     const last = way && this.rows(way.from).find((id) => c.ids.includes(id));
-    if (!way || last === undefined || (v.open ?? v.guest) !== null || v.picked.length) return false;
-    Object.assign(v, { key: way.from, cursor: way.whole ? null : last });
+    // (A bundle that was cleared before a row of it was known has none to come back.)
+    if (!way || (last === undefined && c.ids.length > 0) || (v.open ?? v.guest) !== null || v.picked.length) return false;
+    Object.assign(v, { key: way.from, cursor: way.whole ? null : (last ?? null) });
     this.trail.returned(way);
     return true;
   }
@@ -729,6 +785,7 @@ export class Core {
   loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, asked = false, page?: FoundPage, short?: Short): void {
     this.change(() => {
       this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true, page && this.all.after(list, page)));
+      if (list === INBOX) this.takeRest(rows);
       if (list === INBOX && complete) this.whole();
       if (list === INBOX && asked && this.onto) this.onto.read = true;
       if (page) return this.all.answered(list, stamp, rows, complete, page);
@@ -801,6 +858,7 @@ export class Core {
   observed(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean): void {
     this.change(() => {
       this.commands.evidence(this.mail.observe(list, stamp, rows, complete));
+      if (list === INBOX) this.takeRest(rows);
       if (list === INBOX && complete) this.whole();
     });
   }
@@ -814,7 +872,10 @@ export class Core {
 
   /** Rows Gmail drew just now by itself: they are as of this moment. */
   news(list: ListKey, rows: readonly Facts[]): void {
-    this.change(() => this.commands.evidence(this.mail.observe(list, this.mail.tick(), rows, false)));
+    this.change(() => {
+      this.commands.evidence(this.mail.observe(list, this.mail.tick(), rows, false));
+      if (list === INBOX) this.takeRest(rows);
+    });
   }
 
   /** Gmail took these conversations out of the inbox it has on show, just now (see Mail.left). */
