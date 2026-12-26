@@ -154,8 +154,13 @@ export class LabelMenu {
 
   /** Gmail puts it on show, or takes it off. */
   private show(on: boolean): void {
-    if (this.stands !== on) this.el!.style.display = on ? '' : 'none';
+    const el = this.el!;
+    const was = el.getAttribute('style');
+    const other = this.stands !== on;
     this.stands = on;
+    if (!other) return;
+    el.style.display = on ? '' : 'none';
+    this.page.restyled(el, was);
   }
 
   /** Gmail goes somewhere else: its menus close. */

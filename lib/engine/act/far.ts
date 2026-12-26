@@ -13,9 +13,13 @@
  *   page, a search that has them by their label is next, or else the page
  *   before it and the one after it. (For the first page that is the search for
  *   all of the inbox: the list Gmail keeps of it may be old, a search is not.)
- * - On several pages: the search that has them together by a label, as for a
- *   big bundle that is archived (lib/core/gather.ts says which one, and when
- *   there is none). It has to have all of them on one page of its own.
+ * - On several pages: the search that has them together by a label, or by
+ *   their having none (lib/core/gather.ts says which one, on which of its
+ *   pages, and when there is none). It has to have all of them on one page.
+ *   Where there is none the user is told that this is why (`apart`): with fewer
+ *   of them it works. To go from page to page with a menu for each is no way:
+ *   what is picked in the first would have to be picked for them in the next,
+ *   and Gmail's Undo is for the last alone.
  * - An inbox that Gmail splits has no such pages. There it is the pages of the
  *   search for all of the inbox, as for a read of it (../sweep.ts).
  *
@@ -52,6 +56,8 @@ export interface There {
 export class Far {
   /** What is known of where the mail stands. Set by whoever has the core. */
   finds: Whereabouts | null = null;
+  /** The last it was asked for stand on several pages, and no one list is known to have them. */
+  apart = false;
   private trip: Trip | null = null;
   /** Where else they may be. */
   private tries: string[] = [];
@@ -71,6 +77,7 @@ export class Far {
 
   /** Gmail is sent there, from the first page of its inbox. False: there is no list that is known to have all of these, and it stays. */
   go(ids: readonly ThreadId[], whose: object): boolean {
+    this.apart = false;
     // (Whoever is in Gmail's search box is about to search: ours would write over what they type.)
     const [to, ...tries] = this.behind.box.isBusy() ? [] : this.lists(ids);
     if (to === undefined) return false;
@@ -105,6 +112,7 @@ export class Far {
   back(): void {
     const { trip } = this;
     this.trip = null;
+    this.apart = false;
     if (trip) this.behind.back(trip);
   }
 
@@ -133,12 +141,16 @@ export class Far {
       // (What is not on Gmail's first page is on the second at the least, wherever we have it.)
       return parted ? page : first.has(id) ? 1 : Math.max(2, page);
     };
-    const key = ids.length <= size ? finds.together(ids) : null;
-    const together = key === null ? [] : [searchHash(key.slice(SEARCH.length))];
+    const searched = (list: string, p = 1): string => searchHash(list.slice(SEARCH.length)) + (p > 1 ? `/p${p}` : '');
     const n = pageOf(ids[0]!);
-    if (ids.some((id) => pageOf(id) !== n)) return together;
+    if (ids.some((id) => pageOf(id) !== n)) {
+      const found = ids.length <= size ? finds.together(ids, size) : null;
+      this.apart = !found;
+      return found ? found.pages.map((p) => searched(found.list, p)) : [];
+    }
+    const key = ids.length <= size ? finds.among(ids) : null;
     const page = (p: number): string => (p === 1 ? ALL_HASH : parted ? `${ALL_HASH}/p${p}` : pageHash(p));
     const beside = [n - 1, n + 1].filter((p) => p >= 1 && (p - 1) * size < all.length);
-    return [page(n), ...(together.length ? together : beside.map(page))];
+    return [page(n), ...(key ? [searched(key)] : beside.map(page))];
   }
 }

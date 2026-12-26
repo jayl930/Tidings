@@ -987,7 +987,21 @@
     "(the page made for tests) an email Gmail is leaving by itself counts as being read, though the user has gone to Sent": "lib/engine/elsewhere.test.ts 8 on, with Sent left alone, and is made once the inbox is back",
     "ticks that Gmail takes off as fast as they are made are made again within the same moment: the tab stands still": "lib/engine/act/gmails.test.ts 165 made once in a frame at the most, and the tab is not held up",
     "the stand-in: an email the user turned away from before it was up is one to be read when it comes up all the same": "lib/fakepage/visit.test.ts 4 s there, is not one to be read when it comes up all the same",
-    "an email the user went to by its address, and went on from by a key before it was up, comes up over the one they asked for": "lib/engine/strays.test.ts 24 s up: that one comes up and stays, and the other never shows"
+    "an email the user went to by its address, and went on from by a key before it was up, comes up over the one they asked for": "lib/engine/strays.test.ts 24 s up: that one comes up and stays, and the other never shows",
+    "the user's own Move to comes back into sight after an Escape, and nothing takes it away": "lib/engine/act/closed.test.ts 7 t stays closed, and opens as ever the next time (its button)",
+    "such a menu that stands there all the same stays at the next Escape, and at the mouse beside it": "lib/engine/act/closed.test.ts 9 the same goes at the next Escape, and at the mouse beside it",
+    "an Escape for a syllable in the box of Move to puts the menu out of sight": "lib/engine/act/closed.test.ts 11 is being put together in its box is for that: the menu stays",
+    "Move to that was put away stays out of sight as the user opens it with its button": "lib/engine/act/closed.test.ts 4 t stays closed, and opens as ever the next time (its button)",
+    "the open Labels button in our picture of an email is taken for the user's doing: our label menu comes into sight": "lib/engine/theirMenu.test.ts 13 the picture of that email shows the Labels button as it was",
+    "a press on the Labels button in that picture counts as one on the real one": "lib/engine/theirMenu.test.ts 3 the picture of that email shows the Labels button as it was",
+    "the user's own label menu comes back into sight once it was closed with its button": "lib/engine/theirMenu.test.ts 9 ack into sight, and opens as ever the next time (its button)",
+    "the user's own label menu that Gmail counts as closed stays in sight at an Escape": "lib/engine/theirMenu.test.ts 11 e although Gmail counts it as closed goes at the next Escape",
+    "a v that is for our list brings Gmail's Move to into sight": "lib/engine/act/closed.test.ts 6 ind it for a change, and where none of its menus comes of it",
+    "a v no menu comes of leaves the one that was put away in sight": "lib/engine/act/closed.test.ts 3 ind it for a change, and where none of its menus comes of it",
+    "mail with no label at all on several pages has no menu": "lib/engine/act/far.test.ts 21 at all, as under \"No label\": one search has all of that too",
+    "only the first page of a search is asked for them": "lib/engine/act/far.test.ts 26 further page of that search, and where that is one page off",
+    "a page of a search that is one off is not looked past": "lib/engine/act/far.test.ts 23 further page of that search, and where that is one page off",
+    "the user is not told why there is no menu for mail on several pages": "lib/engine/act/far.test.ts 29 d the user is told of all of them, why, and what they can do"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 12 ch it comes up there, and left as Gmail has it anywhere else",

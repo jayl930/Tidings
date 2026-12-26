@@ -66,14 +66,17 @@
  * It may be one that is put away, or in our hands at that very moment: as
  * the mouse goes down on the button ours is closed, and the mark goes,
  * before Gmail hears of it. Where a key of Gmail's opened it, its button
- * tells (`others`).
+ * tells (`others`). Closed by them, it comes back like ours, and no Escape and
+ * no press beside it takes it away: so it is put away in the same way, from
+ * the first key or press while it is up (`closing`).
  * Move to, whose menu looks much the same, is the user's too: it is never
  * hidden here, takes the focus as it always does, and is waited for: a press
  * on the Labels button would close it, also in the moment between the user's
  * key and the menu (19ms).
  */
 import type { ThreadId } from '../core/types';
-import { AWAY, filterBox, itemCheck, LABEL_MENU, labelButtonAt, labelButtons, labelItems, labelMenu, labelMenus, menuSays, moveMenu, OUR_NOTICE, stands } from './dom';
+import { inView, isOf } from './came';
+import { AWAY, filterBox, itemCheck, LABEL_MENU, labelButtonAt, labelButtons, labelItems, labelMenu, labelMenus, listLabels, mainView, menuSays, menusOf, moveMenu, OUR_NOTICE, readerLabels, stands } from './dom';
 import type { Env } from './env';
 import { enter, escape, isOurs, press } from './press';
 
@@ -181,6 +184,8 @@ export class LabelMenu {
   private composing = false;
   /** When the user last did something that may bring a menu of Gmail's. */
   private hand = -Infinity;
+  /** The end of waiting for the user to close a label menu of their own. */
+  private waits: (() => void) | null = null;
   private peek: { at: number; stop: () => void } | null = null;
   private unlisten: (() => void) | null = null;
 
@@ -204,10 +209,12 @@ export class LabelMenu {
     const mouse = (e: Event): void => {
       if (isOurs(e)) return;
       if (e.type !== 'mouseup') this.hand = this.env.now();
+      if (e.type === 'mousedown') this.closing(e);
       const button = labelButtonAt(e.target as Element | null);
       if (button) this.lend(button);
     };
     const key = (e: KeyboardEvent): void => {
+      if (!isOurs(e)) this.closing(e);
       const at = e.composedPath()[0] as Element | undefined;
       if (e.ctrlKey || e.metaKey || e.altKey || at?.matches?.('input, textarea, [contenteditable="true"]')) return;
       if (e.key === 'v') this.hand = this.env.now();
@@ -245,6 +252,8 @@ export class LabelMenu {
     }
     this.put.clear();
     this.theirs = null;
+    this.waits?.();
+    this.waits = null;
     this.peek?.stop();
     this.peek = null;
     this.unlisten?.();
@@ -513,6 +522,34 @@ export class LabelMenu {
       menu.removeAttribute(AWAY);
     }
     if (this.put.size) this.soon();
+  }
+
+  /**
+   * The user has a label menu of their own up, and presses this: once Gmail
+   * has closed it, it is put away. An Escape, and the mouse beside it, are
+   * there to be rid of it, whatever Gmail makes of them (one that came back is
+   * closed for Gmail already). The one beside the menu of a row is Gmail's.
+   */
+  private closing(e: Event): void {
+    const { doc } = this.env;
+    const menu = this.use ? null : labelMenu(doc);
+    if (!menu || menusOf(doc).some((m) => isOf(m, 'row') && inView(m))) return;
+    const view = mainView(doc);
+    const button = labelButtons(doc).find((b) => menuSays(b) === 'open') ?? readerLabels(doc) ?? (view && listLabels(view));
+    if (!button) return;
+    this.waits?.();
+    const away = (): void => {
+      this.waits?.();
+      this.waits = null;
+      if (this.use || this.put.has(menu) || menuSays(button) === 'open') return;
+      this.its.set(button, menu);
+      this.away(menu, button);
+      this.soon();
+    };
+    const stops = [this.env.attr(menu, 'style', () => stands(menu) || away())];
+    const rid = e.type === 'keydown' ? (e as KeyboardEvent).key === 'Escape' && !(e as KeyboardEvent).isComposing : !e.composedPath().includes(menu) && !labelButtonAt(e.target as Element | null);
+    if (rid) stops.push(this.env.after(0, away));
+    this.waits = () => stops.forEach((stop) => stop());
   }
 
   /**

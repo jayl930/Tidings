@@ -41,11 +41,12 @@
  * the list.
  */
 import { STAGE, THEME } from './column';
+import { STILL_ID } from './dom';
 import type { Env } from './env';
 
 const STYLE_ID = 'tidings-reader';
 /** The still picture of an email over that card (emailStill.ts). */
-export const STILL_ID = 'tidings-email-still';
+export { STILL_ID };
 
 const R = `html[${STAGE}="read-split"] div.nH.bkK`;
 /** The card Gmail's reader stands on. */

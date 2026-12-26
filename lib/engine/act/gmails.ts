@@ -195,8 +195,9 @@ const keyFor = (act: Doing['act']): string | null => (act.startsWith('key:') ? a
 /** It is there for a menu to come up. (What we know nothing of may have one.) All else is a change. */
 const isMenu = (act: Doing['act']): boolean => act === 'snooze' || act === 'move' || act === 'more' || act === 'row' || isOther(act);
 
-/** What the user is told of those that could not be done. */
-export function wordsFor(act: Doing['act'], n: number): string {
+/** What the user is told of those that could not be done. `apart`: Gmail has them on several pages, and its menus are for one. */
+export function wordsFor(act: Doing['act'], n: number, apart = false): string {
+  if (apart) return `${wordsFor(act, n).slice(0, -1)}: they are on different pages in Gmail. Try fewer at a time.`;
   const them = n === 1 ? 'the conversation' : `${n} conversations`;
   if (act === 'spam') return `Couldn't report ${them} as spam.`;
   if (act === 'tasks') return `Couldn't add ${them} to Tasks.`;
@@ -244,7 +245,7 @@ export class Gmails implements GmailsOwn {
     this.look = () => loop.settle();
     this.far = new Far(loop, inbox, behind);
     this.shut = new Closed(env);
-    this.later = new Later(env, { heard: (e) => this.shut.heard(e), next: (closes) => this.next(closes), unseen: () => this.unseen(), focused: () => void (this.doing?.before && !this.isUp(this.doing) && this.soon(0)) });
+    this.later = new Later(env, { heard: (e) => this.shut.heard(e, !!this.doing?.before && !this.doing.over), next: (closes) => this.next(closes), unseen: () => this.unseen(), focused: () => void (this.doing?.before && !this.isUp(this.doing) && this.soon(0)) });
   }
 
   /** What is known of where the mail stands: set by whoever has the core. */
@@ -438,7 +439,7 @@ export class Gmails implements GmailsOwn {
     const left = d.ids.length - rows.length;
     // (Never the menu of another row than the one that was pressed.)
     if (d.on !== null && !rows.some((r) => r.id === d.on)) return this.fail(d, d.ids.length);
-    if (left && isMenu(d.act)) return this.fail(d, d.ids.length);
+    if (left && isMenu(d.act)) return this.fail(d, d.ids.length, !d.far && this.far.apart);
     if (left) this.say(wordsFor(d.act, left));
     if (!rows.length) return this.fail(d, 0);
     d.ids = rows.map((r) => r.id);
@@ -677,8 +678,8 @@ export class Gmails implements GmailsOwn {
   }
 
   /** It could not be done for so many: they are said, and nothing was done to them. */
-  private fail(d: Doing, n: number): true {
-    if (n) this.say(wordsFor(d.act, n));
+  private fail(d: Doing, n: number, apart = false): true {
+    if (n) this.say(wordsFor(d.act, n, apart));
     return this.end();
   }
 }
