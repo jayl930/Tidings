@@ -451,6 +451,8 @@ export class Gmails implements GmailsOwn {
       d.until = now + SEEN_MS;
       return true;
     }
+    // (However long the user has looked at it, what comes of it has all its time from here on.)
+    d.until = now + RUN_MS;
     if (d.before!.open(d.menu)) {
       const first = doc.documentElement.hasAttribute(PLACING);
       if (first && d.on !== null && !this.ticks.only(view, d.ids)) {

@@ -139,6 +139,25 @@ describe('a right click on a row', () => {
     }
   });
 
+  it('an entry is picked after a minute: it does what it does at once, the times to snooze to come up, and nothing is said', () => {
+    for (const [first, ...then] of [['Snooze', 'Tomorrow'], ['Archive'], ['Mark as unread']]) {
+      const w = up(box(3));
+      right(w, rowOf(w, 2), 310, 220);
+      seen(w);
+      w.sched.advance(60_000);
+      click(w, menuItem(w.gmail, first!));
+      if (then[0]) {
+        expect(seen(w)).toBeLessThan(100);
+        expect([menu(w)!.style.left, menu(w)!.style.top]).toEqual(['310px', '220px']);
+        w.sched.advance(60_000);
+        click(w, menuItem(w.gmail, then[0]));
+      }
+      w.sched.advance(6000);
+      expect([w.said, gone(w), w.gmail.box.get(t(2))!.unread, rest(w)], first).toEqual([[], first === 'Mark as unread' ? '' : '2', first === 'Mark as unread', [[], [], false]]);
+      w.dispose();
+    }
+  });
+
   it('Mark as unread, and a label under Label as: the row stays, and says so', () => {
     const w = up([...box(3), mail(t(9), ['B'])]);
     right(w, rowOf(w, 2));
