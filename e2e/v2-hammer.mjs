@@ -13,7 +13,7 @@
 //   HAMMER_SAY=1 also says every step.
 import { barLook } from './lib/bar.mjs';
 import { eyes } from './lib/eyes.mjs';
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const RUNS = (process.env.HAMMER ?? '3,140,split,paged').split(' ').map((one) => {
   const [seed, keys, ...how] = one.split(',');
@@ -41,6 +41,20 @@ const mailsOf = (count) =>
     const n = count - i;
     return mail(n, { unread: n % 3 === 0, starred: n % 11 === 0, important: n % 7 === 0, labels: n % 5 < 4 ? [LABELS[n % 5]] : [], subject: n % 4 ? `Subject ${n}` : `Subject ${n}, with enough words behind it that it takes more room than there is in a narrow list` });
   });
+
+/** Each for a frame or some: what is broken on purpose, and what the eyes are to call it. `L` is our list, `T` what scrolls in it, `later(fn)`: two frames on, `soon(fn)`: 100 ms on. */
+const BROKEN = [
+  ['no list and no email', "L.style.visibility = 'hidden'; later(() => (L.style.visibility = ''))"],
+  ["Gmail's own list", "const d = document.documentElement; const w = d.getAttribute('data-tidings-stage'); d.removeAttribute('data-tidings-stage'); L.style.display = 'none'; later(() => (d.setAttribute('data-tidings-stage', w), (L.style.display = '')))"],
+  ['our list with a hole in it', "const g = document.createElement('div'); g.style.cssText = 'height: 500px; flex: none'; L.querySelectorAll('[data-tidings-row]')[2].after(g); soon(() => g.remove())"],
+  ['a row in sight that is not drawn', "const r = L.querySelectorAll('[data-tidings-row]')[4]; r.style.visibility = 'collapse'; soon(() => (r.style.visibility = ''))"],
+  ['no cursor in our list', "const c = L.querySelector('.btb'); c.classList.remove('btb'); soon(() => c.classList.add('btb'))"],
+  ['the cursor out of sight', "T.scrollTop = 900; soon(() => (T.scrollTop = 0))"],
+  ['our list scrolls by itself', "T.scrollTop = 60; soon(() => (T.scrollTop = 0))"],
+  ['our rows jump by themselves', "T.style.marginTop = '36px'; soon(() => (T.style.marginTop = ''))"],
+  ['the panel jumps in width', "const p = document.getElementById('tidings-panel'); p.style.cssText = 'flex: 0 0 120px !important; width: 120px !important; min-width: 0 !important; overflow: hidden !important'; soon(() => (p.style.cssText = ''))"],
+  ['a menu at a place that is not its own', "const m = document.createElement('div'); m.className = 'J-M'; m.style.cssText = 'position: fixed; left: 4px; top: 4px; width: 200px; height: 60px'; document.body.append(m); soon(() => m.remove())"],
+];
 
 const b = await launch(process.argv[2]);
 
@@ -286,9 +300,25 @@ async function run({ seed, keys, split, paged }) {
       console.log(`     slow: ${k.n} ${of(k)} ${k.took} ms, handlers ${e?.work ?? '?'}, painted ${e?.ms ?? '?'}; ${k.was.stage}${k.was.panel ? '/panel' : ''}${k.was.picker ? '/picker' : ''}${k.was.menus ? '/menu' : ''} ${k.was.title}, cursor ${k.was.rows.indexOf(k.was.cursor) + 1} of ${k.was.rows.length}, ${k.was.picked.length} ticked, email ${k.was.email}, focus ${k.was.focus}; before: ${before}`);
     }
   }
-  await page.close();
+  return page;
 }
 
-for (const one of RUNS) await run(one);
+for (const one of RUNS) {
+  const page = await run(one);
+  if (one === RUNS.at(-1)) {
+    // What nobody has seen may be what nobody can see: each of these, broken on purpose, is noticed.
+    await toInbox(page);
+    await page.waitForTimeout(1200);
+    const noticed = [];
+    for (const [what, js] of BROKEN) {
+      const from = await page.evaluate(() => window.__eyes.log.faults.length);
+      await page.evaluate(`{ const L = document.getElementById('tidings-list'); const T = L.querySelector('.tf'); const later = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn)); const soon = (fn) => setTimeout(fn, 100); ${js} }`);
+      await page.waitForTimeout(450);
+      if (await page.evaluate(([n, w]) => window.__eyes.log.faults.slice(n).some((f) => f.what === w), [from, what])) noticed.push(what);
+    }
+    check('the eyes see what is broken on purpose for a moment', noticed, BROKEN.map(([what]) => what));
+  }
+  await page.close();
+}
 report(b.errs);
 await b.close();
