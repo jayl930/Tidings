@@ -383,11 +383,28 @@ export class Commands {
    * Gmail could not be told. Where a look since then has shown what was
    * asked for as it should be, that is why, and the command goes on with
    * what is left of it (true). Else a fresh read has to tell.
+   *
+   * But where Gmail went off by itself before it was told (`left`), there is
+   * nothing to find out, and it goes once more at once. With an email up there
+   * is no read before that is left, and all that time a change of the user's
+   * was not made, or mail nobody had read stayed read. (That is no try of the
+   * user's change. Mail that is to be unread again has more of them, and goes
+   * at once each other time: runner.ts says what comes in between.)
    */
-  refused(c: Command): boolean {
-    c.balked = c.begun;
-    const left = this.targets(c);
-    const rest = c.asked.filter((id) => left.includes(id));
+  refused(c: Command, left = false): boolean {
+    // (Then it was no refusal of Gmail's.)
+    if (!left) c.balked = c.begun;
+    const still = this.targets(c);
+    const rest = c.asked.filter((id) => still.includes(id));
+    if (rest.length && left && c.mends && c.tries % 2) {
+      this.retry(c);
+      return true;
+    }
+    if (rest.length && left && !c.mends && !c.again) {
+      c.again = true;
+      if (!this.callOff(c)) this.unstart(c);
+      return true;
+    }
     if (rest.length) {
       // (The change after this one to the same thing is not to go by what this one went by.)
       this.mail.refused(rest, c.op);

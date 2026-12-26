@@ -418,7 +418,12 @@ export class Runner {
           return this.core.update(() => cs.unstart(c));
         }
         return this.core.update(() => {
-          if (!cs.refused(c)) this.verify = true;
+          if (cs.refused(c, !!ev.left)) return;
+          if (!ev.left || !c.mends || this.trip === null) return void (this.verify = true);
+          // (No read comes before the email is left. Mail that is to be unread again goes with the next trip.)
+          cs.retry(c);
+          this.trip = null;
+          this.aside.add(c.id);
         });
       case 'lapsed':
         c.lapsed = true;

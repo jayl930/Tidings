@@ -162,10 +162,12 @@ export type PortEvent =
    * `among`: only the way by the search came to nothing. The others are left.
    * `rests`: Gmail does not do it at this moment, and does in a while. It is
    * asked for again when 'rested' says so, and nothing else waits for it.
+   * `left`: Gmail had been sent to the conversation by its id, and went
+   * somewhere else by itself before it was told. That says nothing of the mail.
    * `stuck`: the email it is about cannot be left, as what the user writes
    * there is not saved. (No other opens either.)
    */
-  | { type: 'refused'; cmd: number; row?: true; held?: true; among?: true; rests?: true; stuck?: true }
+  | { type: 'refused'; cmd: number; row?: true; held?: true; among?: true; rests?: true; left?: true; stuck?: true }
   /** The change that was refused with `rests` can be asked for again. */
   | { type: 'rested'; cmd: number }
   /** `undo`: Gmail's notice for it is up and carries Gmail's own Undo. (Said for whoever follows what Gmail does: the core does not go by it.) */

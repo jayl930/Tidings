@@ -153,7 +153,7 @@ describe('a list nobody asked for', () => {
     }
   }, 30_000);
 
-  it('Gmail wanders off to all its mail time and again on its way to mail that is to be unread again, each time later than it leaves one it does not know: it is asked for again, and that is the answer only the fourth time', () => {
+  it('Gmail wanders off to all its mail time and again on its way to mail that is to be unread again, each time later than it leaves one it does not know: that is the answer only the fourth time, and as nobody has read that mail it is asked for once more after that', () => {
     let through = 0;
     for (let seed = 1; seed <= 30 && through < 3; seed++) {
       const s = watchedTab(seed, 0);
@@ -172,13 +172,12 @@ describe('a list nobody asked for', () => {
         if (s.up() !== '-' || s.gmail.address !== to) break;
         wanders(s, 'all');
         s.pass(1);
-        expect(s.gmail.address === to, `seed ${seed}, time ${times + 1}`).toBe(times + 1 < TRIES);
+        // (The answer: the change was refused, and is begun a second time.)
+        expect([s.gmail.address === to, s.core.commands.open().find((c) => c.state === 'running')?.tries], `seed ${seed}, time ${times + 1}`).toEqual([true, times + 1 < TRIES ? 1 : 2]);
       }
       if (times >= 2) through++;
       s.pass(20_000);
-      // (Given up the fourth time, it stays read, and shows as that.)
-      const is = times < TRIES;
-      expect([s.seen().saw, s.unread(n), s.unread(7 - n)], `seed ${seed}, ${times} times`).toEqual(['2', [is, is], [true, true]]);
+      expect([s.seen().saw, s.unread(n), s.unread(7 - n)], `seed ${seed}, ${times} times`).toEqual(['2', [true, true], [true, true]]);
     }
     expect(through).toBe(3);
   }, 60_000);
@@ -354,7 +353,9 @@ describe('never stuck', () => {
   });
 
   it('however often Gmail goes off by itself, the user is never left there for longer, and sees no email but theirs', () => {
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
+    // (3 and 7: an email comes up twice, the second time once it was told to be unread, or long after. 5: Gmail is gone in
+    // the moment it is to be told of that; 29: twice in a row. 8: it is gone before it was told of the user's own change.)
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 29]) {
       const s = watchedTab(seed, 1, { quirks: { wanders: 1 } });
       s.to(4);
       s.gone = true;
