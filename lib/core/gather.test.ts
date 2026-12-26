@@ -55,7 +55,9 @@ describe('the search that has them together', () => {
     const mails = [mail('w', ['Work', 'All'], { inbox: false }), mail('v', ['Work', 'All'], { inbox: false }), ...others(OTHERS + 5, 'Work', { inbox: false }), mail('m', ['All'])];
     expect(searchFor(['w', 'v'], known(mails), { type: 'inbox', from: 'archive' })).toBe(searchOf('label:all'));
     expect(searchFor(['w', 'v'], known(mails.slice(0, -1).map((f) => ({ ...f, labels: ['Work'] }))), { type: 'inbox', from: 'archive' })).toBe(searchOf('label:work'));
-    expect([canGather({ type: 'inbox', from: 'archive' }), canGather({ type: 'inbox', from: 'trash' })]).toEqual([true, false]);
+    // (Mail in Trash is found by a search that says so, and by no other.)
+    expect(searchFor(['w', 'v'], known(mails.map((f) => ({ ...f, trash: f.id !== 'm' }))), { type: 'inbox', from: 'trash' })).toBe(searchOf('in:anywhere label:all'));
+    expect([canGather({ type: 'inbox', from: 'archive' }), canGather({ type: 'inbox', from: 'trash' }), canGather({ type: 'star', on: true })]).toEqual([true, true, false]);
   });
 
   it('is none for mail with no label, or none in common, or in a category alone, or that is not known', () => {
@@ -131,12 +133,12 @@ describe('a bundle of 80 conversations all over five pages of the inbox', () => 
   });
 
   // (The Undo that is asked for a minute later Gmail has no more.)
-  it("z for one that was told in parts: Gmail's own Undo for the last of them, and one search for the others", () => {
+  it.each(['archive', 'trash'] as const)("z for one that was told in parts: Gmail's own Undo for the last of them, and one search for the others: %s", (type) => {
     for (const [ms, how] of [[0, '[80] [30] undo [50]'], [60_000, '[80] [30] undo [80] [30]']] as const) {
       const mails = scattered();
       const w = start(mails);
       const from = w.calls.length;
-      w.core.clear({ type: 'archive' });
+      w.core.clear({ type });
       takes(w);
       w.sched.advance(ms);
       w.core.undo();
@@ -188,6 +190,26 @@ describe('a bundle of 80 conversations all over five pages of the inbox', () => 
       // (What was with Gmail at that moment it may be told all the same: a page of it at most.)
       expect(w.gmail.did.filter((d) => d.op.type === 'archive').flatMap((d) => d.ids).length, `${ms}ms`).toBeLessThanOrEqual(told + 50);
     }
+  });
+
+  it('a second one behind it does not wait for the inbox, which is read again for the first', () => {
+    const mails = Array.from({ length: 240 }, (_, i) => mail('t' + (i + 1), [['News', 'Work', 'Play'][i % 3]!]));
+    const gone = (w: World, label: string) => until(w, () => idsOf(mails, label).every((id) => !w.gmail.box.get(id)!.inbox));
+    const w = start(mails);
+    w.core.clear({ type: 'archive' });
+    const first = gone(w, 'Work');
+    w.sched.drain();
+    // (As where the inbox has changed in a way nobody can tell, or the user is back on the tab.)
+    w.runner.refresh();
+    w.sched.advance(200);
+    const from = w.calls.length;
+    w.core.show(labelView('Play'), 'panel');
+    w.core.clear({ type: 'archive' });
+    expect([w.calls.at(-1)?.type, w.hurried]).toEqual(['read', 1]);
+    expect(gone(w, 'Play')).toBeLessThan(first + 1000);
+    w.sched.drain();
+    // (That read is made after it.)
+    expect([asked(w, from), w.calls.at(-1)?.type, inbox(w), w.core.failures()]).toEqual(['[80] [30]', 'read', idsOf(mails, 'News'), []]);
   });
 
   it('an email asked for in the middle of it comes first: the search is cut short, and made once that email is left', () => {

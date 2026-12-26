@@ -22,9 +22,13 @@
  * alone, and moved back in one go. (Not by "-in:inbox": Gmail holds back for
  * up to 20s what it was told, and its search may not know yet that they left.)
  * How much archived mail has that label nobody here knows, so it is not asked:
- * the newest comes first, and the engine goes through some pages of it. (Mail
- * that was deleted goes one by one: whether the list of a search in Trash has
- * the button for that was not looked up.)
+ * the newest comes first, and the engine goes through some pages of it.
+ *
+ * And z for many that were deleted, the same way: a search passes over Trash
+ * unless it is told to look anywhere ("in:anywhere"). That such a list has the
+ * button for it (Move to Inbox) was not looked up. Where it has not, they go
+ * back one by one as before, and the try has cost three seconds. (One by one,
+ * 50 of them took nearly three minutes.)
  *
  * What it goes by was looked up on real Gmail (live 2026-12-25, round 18):
  * the rows of such a search are all there when its list comes, its ticks and
@@ -53,7 +57,8 @@ interface Known {
 }
 
 /** The change is back into the inbox. */
-const isBack = (op: Op): boolean => op.type === 'inbox' && op.from === 'archive';
+const isBack = (op: Op): boolean => op.type === 'inbox';
+const fromTrash = (op: Op): boolean => op.type === 'inbox' && op.from === 'trash';
 /** The change can be made to ticked rows of the list of a search: it takes them out of the inbox, or back into it. */
 export const canGather = (op: Op): boolean => op.type === 'archive' || op.type === 'trash' || isBack(op);
 
@@ -65,7 +70,7 @@ export function searchFor(ids: readonly ThreadId[], mail: Known, op: Op = { type
   if (!first?.length) return null;
   const there = mail.all().flatMap((id) => {
     const f = mail.believed(id);
-    return f && (back ? !f.trash : f.inbox) ? [f.labels] : [];
+    return f && (back ? !f.trash || fromTrash(op) : f.inbox) ? [f.labels] : [];
   });
   /** How many conversations a search for these labels finds, as far as is known. */
   const found = (some: readonly string[]): number => there.filter((has) => has.some((l) => some.includes(l))).length;
@@ -75,6 +80,6 @@ export function searchFor(ids: readonly ThreadId[], mail: Known, op: Op = { type
   const groups = tops.map((t) => [...new Set(labels.flat())].filter((l) => top(l) === t).sort()).filter((g) => g.length <= LABELS);
   const [best] = (ones.length ? ones : groups).map((some) => ({ some, n: found(some) })).sort((a, b) => a.n - b.n);
   if (!best) return null;
-  if (back) return searchOf(queryFor(best.some));
+  if (back) return searchOf(`${fromTrash(op) ? 'in:anywhere ' : ''}${queryFor(best.some)}`);
   return best.n <= ids.length + OTHERS ? searchOf(`in:inbox ${queryFor(best.some)}`) : null;
 }

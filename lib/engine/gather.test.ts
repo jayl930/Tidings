@@ -91,6 +91,24 @@ describe('a bundle all over the pages of the inbox', () => {
     expect([near < 8_000, far < 9_000]).toEqual([true, true]);
   }, 600_000);
 
+  it('a second one goes as fast as the first, also in the middle of a read of the inbox: that is made after it', () => {
+    const mails = Array.from({ length: 60 }, (_, i) => mail(t(1000 - i), [['News', 'Work', 'Play'][i % 3]!]));
+    const w = start(mails);
+    w.core.clear({ type: 'archive' });
+    const first = told(w);
+    w.runner.refresh();
+    w.sched.advance(300);
+    const from = w.calls.length;
+    w.core.show(labelView('Play'), 'panel');
+    w.core.clear({ type: 'archive' });
+    // (0.9s of it is the way back from the page that read was at. It took 7.6s to wait for its end.)
+    expect(told(w)).toBeLessThan(first + 1500);
+    expect([did(w), asked(w, from)]).toEqual(['archive 10, archive 10, archive 10, archive 10', '[20] [10]']);
+    w.sched.drain();
+    expect(w.calls.at(-1)?.type).toBe('read');
+    atRest(w, mails, false);
+  });
+
   it('and is deleted the same way', () => {
     const mails = scattered();
     const w = start(mails);
@@ -274,15 +292,20 @@ describe('z', () => {
     }
   });
 
-  it('of mail that was deleted: one by one, but for what the Undo is for', () => {
-    const mails = scattered();
-    const w = start(mails);
-    w.core.clear({ type: 'trash' });
-    told(w);
-    w.core.undo();
-    told(w);
-    expect(did(w).split(', ').filter((d) => !d.startsWith('read'))).toEqual(['trash 10', 'trash 10', 'inbox 10', ...Array(10).fill('inbox 1')]);
-    atRest(w, mails, true);
+  it('of mail that was deleted: the same, in the list of all mail with their label, Trash and all; and one by one where that has no button for it', () => {
+    for (const noInbox of [false, true]) {
+      const mails = scattered();
+      const w = start(mails);
+      w.core.clear({ type: 'trash' });
+      told(w);
+      w.gmail.noInbox = noInbox;
+      w.core.undo();
+      expect(w.core.rows(WORK)).toEqual(of(mails, 'Work'));
+      const took = told(w);
+      expect(did(w).split(', ').filter((d) => !d.startsWith('read'))).toEqual(['trash 10', 'trash 10', 'inbox 10', ...(noInbox ? Array(10).fill('inbox 1') : ['inbox 10'])]);
+      if (!noInbox) expect(took).toBeLessThan(4500);
+      atRest(w, mails, true);
+    }
   });
 
   it('where the list of their label has no button for it: one by one', () => {

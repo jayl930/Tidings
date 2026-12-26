@@ -402,6 +402,8 @@ export class Runner {
     if (all) return this.readAll(all);
     if (this.held) return;
     if (this.core.waiting && this.core.view.key === HOME && !this.vain && this.seekHome()) return;
+    // A change that goes in parts goes on with the next one as soon as Gmail has given its word on this: a read that nobody waits for would only stand in its way.
+    if (commands.open().some((c) => c.state === 'sent' && c.later.length > 0 && !this.slow.has(c.id))) return;
     if (this.look.length) return this.lookAt(this.look.shift()!);
     if (this.fresh) return this.read(INBOX);
     this.seekHome();
@@ -426,10 +428,27 @@ export class Runner {
     }
     const r = this.reading;
     if (!r || r.hurried) return;
+    if (this.toGather()) return this.cutShort(r);
     const all = this.up === null && !this.core.commands.open().length ? this.core.allDue() : null;
     if ((!all || r.all?.list === all.list) && (this.up === r.wanted || this.up === this.shows)) return;
+    this.cutShort(r);
+  }
+
+  private cutShort(r: { hurried: boolean }): void {
     r.hurried = true;
     this.port.hurry();
+  }
+
+  /**
+   * Many conversations wait to be changed by way of a search, and could be now, were it not for that read: a second
+   * big bundle, cleared a few seconds behind a first one, for which the inbox is read again. It took five seconds
+   * longer than the first. All of the inbox is known, so the read can be made after it. (Not before that: the panel and
+   * the rest of such a bundle wait for the first one.)
+   */
+  private toGather(): boolean {
+    if (!this.gathers || !this.core.readThrough || this.up !== null || this.shows !== null) return false;
+    const next = this.core.commands.next((c, ids) => (this.among(c, ids) === null ? null : ids));
+    return !!next && this.among(next[0], next[1]) !== null;
   }
 
   /**
