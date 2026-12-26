@@ -39,7 +39,7 @@
  */
 import { queryFor } from './allMail';
 import { CATEGORIES } from './ops';
-import { searchOf, type Facts, type ListKey, type Op, type ThreadId } from './types';
+import { INBOX, searchOf, type Facts, type ListKey, type Op, type ThreadId } from './types';
 
 /** The one switch: whether many conversations are changed by way of a search. (The tests of the old way turn it off for themselves: `Runner.gathers`.) */
 export const GATHERS = true;
@@ -55,6 +55,15 @@ interface Known {
   all(): readonly ThreadId[];
   believed(id: ThreadId): Facts | undefined;
 }
+
+/** Where the mail stands, as far as that is known here, for what Gmail does to its rows with its own buttons and menus (lib/engine/act/far.ts). */
+export interface Whereabouts {
+  /** The whole inbox, in Gmail's order. */
+  order(): readonly ThreadId[];
+  /** The search that has these conversations of the inbox together in one list. Null: there is none. */
+  together(ids: readonly ThreadId[]): ListKey | null;
+}
+export const whereabouts = (mail: Known & { list(key: ListKey): ThreadId[] }): Whereabouts => ({ order: () => mail.list(INBOX), together: (ids) => searchFor(ids, mail) });
 
 /** The change is back into the inbox. */
 const isBack = (op: Op): boolean => op.type === 'inbox';

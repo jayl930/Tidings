@@ -215,15 +215,17 @@ describe('a right click on a row', () => {
 });
 
 describe('there is no menu', () => {
-  it('for a row that Gmail has on another page: the user is told, the row is ticked, and nothing else has happened', () => {
+  it('for mail that left the inbox somewhere else meanwhile: the user is told, the row is ticked, and nothing else has happened', () => {
     const w = up(box(5), { page: 3 });
+    // (Where Gmail has it on another page there is one: act/far.test.ts.)
+    w.gmail.box.set(t(1), { ...w.gmail.box.get(t(1))!, inbox: false });
     expect(right(w, rowOf(w, 1))).toBe(false);
-    w.sched.advance(6000);
+    w.sched.advance(12_000);
     expect([menu(w), ticked(w), w.said, shown(w), rest(w)]).toEqual([null, '1', ["Couldn't open Gmail's menu for the conversation."], '5 4 3 2 1', [[], [], false]]);
     // Nor for others that are ticked with it, though Gmail has those at hand.
     w.app.core.pickOnly([t(5), t(1)]);
     right(w, rowOf(w, 1));
-    w.sched.advance(6000);
+    w.sched.advance(12_000);
     expect([menu(w), w.said.at(-1), rest(w)]).toEqual([null, "Couldn't open Gmail's menu for 2 conversations.", [[], [], false]]);
     w.dispose();
   });

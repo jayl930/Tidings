@@ -476,7 +476,9 @@ const OWN_ACT: Record<Exclude<OwnAct, OtherAct>, string> = { spam: '[act="9"]', 
 /** That button over a list, for all its ticked rows at once. None where it is not on show, or where more than one looks like it. (That a list's toolbar has the marks of the reader's is taken to be so.) */
 export function gmailsButton(view: HTMLElement, act: OwnAct): HTMLElement | null {
   const marks = act in OWN_ACT ? OWN_ACT[act as keyof typeof OWN_ACT] : `[act="${act.slice('other:'.length)}"]`;
-  const found = [...view.querySelectorAll<HTMLElement>(`div.G-atb div.T-I${marks}`)].filter((b) => inSight(b, view));
+  let found = [...view.querySelectorAll<HTMLElement>(`div.G-atb div.T-I${marks}`)].filter((b) => inSight(b, view));
+  // (Over the list of a search there are others out of sight, as for `listButton`.)
+  if (found.length > 1) found = found.filter((b) => isDrawn(b, view));
   return found.length === 1 ? found[0]! : null;
 }
 

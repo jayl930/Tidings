@@ -25,6 +25,7 @@
  * takes everything away at once, `leave` as the user is to see it (leave.ts).
  */
 import { Core } from '../core/core';
+import { whereabouts } from '../core/gather';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
 import { HOME, INBOX, type ThreadId, type ViewKey } from '../core/types';
@@ -230,6 +231,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     beside: () => stage.sideBySide,
     own: () => engine.gmails,
   });
+  engine.gmails.finds = whereabouts(core.mail);
   list.onSnooze = (id, at) => void bar.snooze(id, at);
   list.onMenu = (id, at) => bar.rowMenu(id, at);
   const around = new Around(core, {
