@@ -3258,7 +3258,7 @@ describe('ticked rows', () => {
     w.dispose();
   });
 
-  it.each([0, 100, 200, 300, 600, 1000, 2000])('e archives all of them in one go, and z %sms after it brings all of them back with one Undo', (ms) => {
+  it.each([0, 100, 200, 300, 600, 1000, 2000])('e archives all of them in one go, and z %sms after it brings all of them back with one Undo, ticked as before the key and with the cursor where it was', (ms) => {
     for (let seed = 1; seed <= 4; seed++) {
       const at = `z ${ms}ms after e, seed ${seed}`;
       const w = up(box(5), { seed });
@@ -3271,10 +3271,10 @@ describe('ticked rows', () => {
       expect([shown(w), cursorAt(w), ticked(w)], at).toEqual(['5 2 1', '2', '']);
       w.sched.advance(ms);
       expect(key(w, 'z'), at).toBe(false);
-      expect([shown(w), cursorAt(w), ticked(w)], at).toEqual(['5 4 3 2 1', '4', '']);
+      expect([shown(w), cursorAt(w), ticked(w)], at).toEqual(['5 4 3 2 1', '3', '4 3']);
       w.sched.advance(20_000);
       expect([did(w), archived(w)], at).toEqual(['archive 4 3, inbox 4 3', '']);
-      expect([shown(w), ticked(w), w.gmail.ticks()], at).toEqual(['5 4 3 2 1', '', []]);
+      expect([shown(w), ticked(w), w.gmail.ticks()], at).toEqual(['5 4 3 2 1', '4 3', []]);
       expect(commands(w, 2), at).toBe('done 1, done 1');
       expect(gaveUp(w), at).toEqual([]);
       expect(w.app.runner.idle(), at).toBe(true);
@@ -3282,7 +3282,7 @@ describe('ticked rows', () => {
     }
   });
 
-  it.each([true, false])('Shift+I (true) or Shift+U (false), here %s, marks all of them, the ticks are used up, the cursor stays, and z takes the whole change back', (on) => {
+  it.each([true, false])('Shift+I (true) or Shift+U (false), here %s, marks all of them, the ticks are used up, the cursor stays, and z takes the whole change back, with the ticks', (on) => {
     for (const ms of [0, 100, 300, 1000, 2500]) {
       for (let seed = 1; seed <= 4; seed++) {
         const at = `${on ? 'Shift+I' : 'Shift+U'}, z after ${ms}ms, seed ${seed}`;
@@ -3293,7 +3293,7 @@ describe('ticked rows', () => {
         expect([unread(w), ticked(w), cursorAt(w)], at).toEqual([on ? '3 1' : '4 2', '', '1']);
         w.sched.advance(ms);
         key(w, 'z');
-        expect([unread(w), ticked(w)], at).toEqual([on ? '4 3 2 1' : '', '']);
+        expect([unread(w), ticked(w), cursorAt(w)], at).toEqual([on ? '4 3 2 1' : '', '4 2', '1']);
         w.sched.advance(20_000);
         expect(did(w), at).toBe(on ? 'read on 4 2, read off 4 2' : 'read off 4 2, read on 4 2');
         expect([unread(w), w.gmail.ticks()], at).toEqual([on ? '4 3 2 1' : '', []]);
@@ -3360,9 +3360,9 @@ describe('ticked rows', () => {
         expect([shown(w), cursorAt(w)], at).toEqual(['3 2 1', '3']);
         w.sched.advance(wait);
         expect(key(w, 'z'), at).toBe(false);
-        expect([shown(w), cursorAt(w)], at).toEqual(['5 4 3 2 1', '5']);
+        expect([shown(w), cursorAt(w)], at).toEqual(['5 4 3 2 1', '4']);
         w.sched.advance(20_000);
-        expect([archived(w), shown(w), ticked(w), w.gmail.ticks()], at).toEqual(['6', '5 4 3 2 1', '', []]);
+        expect([archived(w), shown(w), ticked(w), w.gmail.ticks()], at).toEqual(['6', '5 4 3 2 1', '5 4', []]);
         // z found the change of several still in the queue, or Gmail made it and took it back whole.
         const made = did(w) !== 'archive 6';
         if (made) undone++;
@@ -3415,7 +3415,7 @@ describe('ticked rows', () => {
         const dropped = w.app.core.commands.get(3)!.state === 'cancelled';
         w.sched.advance(gap);
         key(w, 'z');
-        expect([shown(w), cursorAt(w)], at).toEqual(['6 5 4 3 2 1', '6']);
+        expect([shown(w), cursorAt(w)], at).toEqual(['6 5 4 3 2 1', '5']);
         w.sched.advance(30_000);
         if (dropped) {
           queued++;
@@ -3830,7 +3830,7 @@ describe('the motion of our list', () => {
     s.w.sched.advance(3000);
     expect(s.left()).toEqual([]);
     key(s.w, 'z');
-    expect([shown(s.w), cursorAt(s.w)]).toEqual(['12 11 10 9 8 7 6 5 4 3 2 1', '11']);
+    expect([shown(s.w), cursorAt(s.w)]).toEqual(['12 11 10 9 8 7 6 5 4 3 2 1', '8']);
     for (const n of [11, 9, 8]) expect(s.does(n), String(n)).toEqual(['0 > 1 in 240 after 60', '32px 0 > 0px 0 in 240 after 60']);
     expect([s.does(12), s.does(10), s.does(7)].map((d) => d[0]?.split(' ')[0])).toEqual([undefined, 'translateY(-40px)', 'translateY(-120px)']);
     s.w.sched.advance(400);

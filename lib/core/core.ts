@@ -17,6 +17,7 @@ import { applyOp } from './ops';
 import { OnHome, type Card, type HomeCard } from './onHome';
 import { bundlesOf, homeEntry, inboxEntry, keepOrder, nextOf, orderOf, type BundleInfo, type Counted, type PanelSettings } from './panel';
 import type { FoundPage, Short } from './port';
+import { Ticks } from './ticks';
 import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
 import { allOf, allView, bundleOf, byId, HOME, INBOX, labelOf, labelView, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
@@ -58,6 +59,8 @@ export class Core {
   private all: AllMail;
   /** Where the screen went by itself, and the way back. */
   private trail = new Trail();
+  /** The ticks the user's changes used up, for z. */
+  private ticks = new Ticks();
   /** The email being read, where its place in the inbox is not known (Mail.isAdrift). */
   private lost: ThreadId | null = null;
   /** The email being read, as long as the user may only be passing by it (see `move`). */
@@ -340,6 +343,7 @@ export class Core {
   /** The user goes to another screen: z does not lead back from there any more. */
   private come(key: ViewKey, zone: Zone = this.view.zone): void {
     this.trail.forget();
+    this.ticks.forget();
     this.home.anew();
     this.all.come(key);
     Object.assign(this.view, { key, cursor: null, picked: [], open: null, guest: null, zone });
@@ -538,6 +542,7 @@ export class Core {
       this.by = null;
       this.view.open = id;
       this.view.picked = [];
+      this.ticks.forget();
     });
   }
 
@@ -549,18 +554,23 @@ export class Core {
       v.zone = 'list';
       const has = v.picked.includes(id);
       if ((on ?? !has) === has) return;
+      this.ticks.forget();
       v.picked = has ? v.picked.filter((x) => x !== id) : [...v.picked, id];
     });
   }
 
   unpick(): void {
-    this.change(() => (this.view.picked = []));
+    this.change(() => {
+      this.ticks.forget();
+      this.view.picked = [];
+    });
   }
 
   /** These rows are ticked, and no others: what the box over the list does, and its menu. */
   pickOnly(ids: readonly ThreadId[]): void {
     this.change(() => {
       const here = new Set(this.rows());
+      this.ticks.forget();
       Object.assign(this.view, { picked: ids.filter((id) => here.has(id)), zone: 'list' });
     });
   }
@@ -580,6 +590,7 @@ export class Core {
       this.view.open = id;
       this.view.guest = null;
       this.view.picked = [];
+      this.ticks.forget();
       this.by = null;
     });
   }
@@ -651,7 +662,8 @@ export class Core {
       if (this.commands.isNext(c)) this.trail.does(c.id, whole);
       // (What the user did with Gmail itself was about that mail, and not about their ticks here: but for where it is
       // the same mail, as from Gmail's menu for the ticked rows.)
-      if (c.hand === undefined || v.picked.every((id) => ids.includes(id))) {
+      if ((c.hand === undefined || v.picked.every((id) => ids.includes(id))) && v.picked.some((id) => ids.includes(id))) {
+        this.ticks.uses(c.id, { key: v.key, picked: v.picked, cursor: v.cursor });
         v.picked = v.picked.filter((id) => !ids.includes(id));
       }
       if (v.open === null || !c.ids.includes(v.open)) return c;
@@ -729,17 +741,24 @@ export class Core {
 
   /**
    * z. A row that comes back gets the cursor, unless an email is being read.
-   * Where the change had emptied the bundle on screen, the screen goes back
-   * to that bundle (see `goBack`). `take`: what joins the commands for it,
-   * where it is no z.
+   * Was the change about ticked rows, they are ticked again, and the cursor
+   * is where it was (ticks.ts). Where the change had emptied the bundle on
+   * screen, the screen goes back to that bundle (see `goBack`). `take`: what
+   * joins the commands for it, where it is no z.
    */
   undo(take?: () => Command | null): Command | null {
     if (!take) this.beforeUndo();
     return this.change(() => {
       const c = take ? take() : this.commands.undo();
-      if (c && this.goBack(c)) return c;
-      const back = c?.ids.find((id) => this.rows().includes(id));
-      if (back !== undefined && this.view.open === null) this.view.cursor = back;
+      if (!c) return c;
+      const v = this.view;
+      const went = this.goBack(c);
+      const rows = this.rows();
+      const was = this.ticks.back(c.undoes ?? c.id, v.key);
+      if (was) v.picked = was.picked.filter((id) => rows.includes(id));
+      if (went && !was) return c;
+      const back = was?.cursor && rows.includes(was.cursor) ? was.cursor : c.ids.find((id) => rows.includes(id));
+      if (back !== undefined && v.open === null) v.cursor = back;
       return c;
     });
   }
