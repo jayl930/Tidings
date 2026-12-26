@@ -24,6 +24,9 @@ import { fields, type Kept } from './item';
 /** This long after the last change it is written. */
 export const NOTE_MS = 1_000;
 
+/** The panel lists nothing for so long at most, ms, while the browser's storage is asked for the note and the settings. It takes some hundredths of a second. */
+export const DUE_MS = 1_000;
+
 export const noteKey = (account: string): string => 'local:inbox:' + account;
 
 /** A kept value as the inbox it was made of. Null: it is no such note. */
@@ -45,6 +48,8 @@ export class InboxNote {
   private stops: (() => void)[] = [];
   /** The note as it was found, until the panel has it. */
   private last: Noted[] | null = null;
+  /** The browser's storage was asked for it, and the panel has yet to hear what came of that. */
+  due = false;
   private over = false;
   /** The rows as they were last written. */
   private said = '';
@@ -64,11 +69,20 @@ export class InboxNote {
     this.account = account;
     this.said = '';
     this.soon();
+    this.due = true;
+    this.stops.push(this.env.after(DUE_MS, () => this.given()));
     this.kept.read(noteKey(account), (value) => {
       if (this.account !== account || this.over) return;
-      this.last = asNoted(value);
+      this.last = asNoted(value) ?? [];
       this.tell();
     });
+  }
+
+  /** It took too long: the panel lists what it can without it. (Should it still come, it counts.) */
+  private given(): void {
+    if (!this.due) return;
+    this.due = false;
+    this.core.update(() => {});
   }
 
   /** The panel starts with it, once it is known by which settings. */
@@ -76,6 +90,7 @@ export class InboxNote {
     if (!this.last || !this.ready()) return;
     const rows = this.last;
     this.last = null;
+    this.due = false;
     this.core.remember(rows);
   }
 

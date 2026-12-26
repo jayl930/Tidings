@@ -341,8 +341,10 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     }
     if (early && setup.prefsKnown()) {
       early = false;
-      for (const { key, shift } of heldKeys(doc)) entryOf('starting', key, shift, setup.prefs().keysOff)?.does(hands, false);
+      for (const { key, shift } of heldKeys(doc)) entryOf(core.view.zone === 'panel' ? 'panel' : 'starting', key, shift, setup.prefs().keysOff)?.does(hands, false);
     }
+    // (The user has gone to the panel while the email the tab was opened on was still to come: they want no email now, as with a click on a bundle.)
+    if (engine.arriving && core.view.zone === 'panel') engine.goHome();
     answer(mode);
     awaitRow();
     further.look();
@@ -601,6 +603,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   // ---- what is written down for the options page ----
   const log = new LabelLog(kept, outside.clock, () => stored.prefs());
   const note = new InboxNote(env, core, kept, () => outside.clock.now(), () => stored.settingsKnown());
+  core.noteDue = () => note.due;
   core.watch(() => {
     for (const c of core.labelled()) log.add(c, about(c.id));
   });

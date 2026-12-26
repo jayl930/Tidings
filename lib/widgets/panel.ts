@@ -48,6 +48,8 @@ export interface PanelState {
   keys?: KeysState;
   /** It is not known yet which bundles there are: rows in grey stand for them. Null: it is. */
   grey?: Grey | null;
+  /** The keys went on to one of those rows already, the so many-th (0: Home): it is lit, in the place of the bundle on screen. Null, or left out: they did not. */
+  ahead?: number | null;
   /** What is counted is a part of the inbox. Null, or left out: it is all of it. */
   short?: CoverageState | null;
 }
@@ -451,7 +453,7 @@ export class Panel {
       listed.add(b.key);
       const row = this.rows.get(b.key) ?? this.make(b);
       row.b = b;
-      const on = b.key === s.on;
+      const on = typeof s.ahead === 'number' ? s.ahead === 0 && b.kind === 'home' : b.key === s.on;
       const cur = on && s.focused;
       const say = says(b, on, cur, s.rail);
       if (row.said !== say) {
@@ -474,7 +476,15 @@ export class Panel {
     const said = JSON.stringify([grey, s.rail]);
     if (!grey) this.grey = null;
     else if (this.grey?.said !== said) this.grey = { said, rows: greyRows(doc, grey, s.rail) };
-    if (this.grey) wanted.push(...this.grey.rows);
+    if (this.grey) {
+      wanted.push(...this.grey.rows);
+      this.grey.rows
+        .filter((r) => r.classList.contains('bun'))
+        .forEach((r, i) => {
+          r.classList.toggle('on', i + 1 === s.ahead);
+          r.classList.toggle('cur', i + 1 === s.ahead && s.focused);
+        });
+    }
     const left = !!grey || bundles.some((b) => b.kind !== 'home' && !b.done);
     const say = s.rail || left ? null : s.read ? 'zero' : s.inbox.total ? null : 'unread';
     if (say !== (this.words?.says ?? null)) this.words = say && { el: say === 'zero' ? zero(doc) : unread(doc, () => this.asks.pick(INBOX)), says: say };

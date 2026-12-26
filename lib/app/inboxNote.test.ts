@@ -12,7 +12,7 @@ import { DEFAULT_SETTINGS } from '../bundles/group';
 import { ACCOUNT, appWorld, TestKept, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { InboxNote, NOTE_MS, noteKey } from './inboxNote';
+import { DUE_MS, InboxNote, NOTE_MS, noteKey } from './inboxNote';
 
 let world: AppWorld | null = null;
 afterEach(() => {
@@ -77,6 +77,26 @@ describe('the note of the inbox', () => {
     core.loaded(INBOX, core.mail.tick(), all, true, true);
     sched.advance(NOTE_MS * 5);
     expect((kept.get(noteKey(ACCOUNT)) as { rows: unknown[] }).rows).toHaveLength(3);
+    note.stop();
+  });
+
+  it('holds the panel up only for a moment where the browser takes long to answer, and counts all the same when it comes', () => {
+    const sched = new Sched();
+    const core = new Core(() => DEFAULT_PANEL);
+    const kept = new TestKept(sched, { [noteKey(ACCOUNT)]: { at: 1, rows: [{ id: '#thread-f:1', unread: false, labels: ['Work'], labelColors: {} }] } });
+    kept.delay = DUE_MS * 3;
+    const note = new InboxNote({ after: (ms, fn) => (sched.after(ms, fn), () => {}) }, core, kept, () => 5);
+    core.noteDue = () => note.due;
+    expect(note.due).toBe(false);
+    note.use(ACCOUNT);
+    core.loaded(INBOX, core.mail.tick(), [m(3, ['News'])], false, false);
+    expect(core.lists).toBe(false);
+    let told = 0;
+    core.watch(() => told++);
+    sched.advance(DUE_MS);
+    expect([core.lists, told, core.remembers]).toEqual([true, 1, false]);
+    sched.advance(DUE_MS * 3);
+    expect([core.remembers, core.bundles().map((b) => b.name)]).toEqual([true, ['Home', 'News', 'Work']]);
     note.stop();
   });
 });
