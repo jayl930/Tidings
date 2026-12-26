@@ -114,6 +114,8 @@ describe('an inbox that Gmail splits', () => {
     w.sched.advance(20_000);
     const order = w.core.rows(INBOX);
     expect(nums(order.map((id) => ({ id })))).toBe('6 5 4 3 2 1');
+    // (At no moment, that is: a look at the search would put it right again a second later.)
+    w.core.watch(() => expect(w.core.rows(INBOX)).toEqual(order));
     w.core.open(t(4));
     w.sched.drain();
     expect(w.core.facts(t(4))?.unread).toBe(false);

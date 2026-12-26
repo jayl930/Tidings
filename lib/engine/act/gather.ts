@@ -38,9 +38,9 @@
  * Nothing is lost where nothing comes of it: Gmail was told nothing then,
  * and the change goes the way it went before ('refused' with `among`).
  *
- * The same way back: mail that was archived is ticked in the list of a search
- * for its label, and moved back with Move to Inbox. That button was seen
- * beside Archive over such a list, and never pressed there. Where it is not
+ * The same way back: mail that was archived or deleted is ticked in the list of
+ * a search for its label, and moved back with Move to Inbox. That button was
+ * seen beside Archive over such a list, and never pressed there. Where it is not
  * found, or nothing comes of it, they go back one by one, by their ids.
  *
  * What it goes by, looked up on real Gmail (2026-12-25, round 18, a label
