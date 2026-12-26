@@ -460,8 +460,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   );
   engine.onLook = redraw;
   stops.push(awaitFirst(doc, redraw));
-  update();
-  return {
+  const screen: Screen = {
     update,
     notice,
     close,
@@ -496,6 +495,22 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       removeNotice();
     },
   };
+  whole(update, screen.stop);
+  return screen;
+}
+
+/** `start` runs. Should it fail, all that was begun is ended by `stop` before anyone hears of it: never half a screen, never a key taken for one that is not there. */
+function whole(start: () => void, stop: () => void): void {
+  try {
+    start();
+  } catch (e) {
+    try {
+      stop();
+    } catch {
+      // (It says what was wrong at the start: that comes first.)
+    }
+    throw e;
+  }
 }
 
 /**
@@ -664,17 +679,11 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
   stops.push(outside.onSight((seen) => runner.seen(seen)));
   stops.push(core.watch(() => owed.look()));
-  engine.start(!byHand);
   const refresh = (): void => {
     runner.refresh();
     home.ask();
   };
   const shortcuts = new Shortcuts(env, () => engine.resting(), () => screen?.update());
-  screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account), shortcuts }, stored, byHand, notes);
-  who();
-  refresh();
-  every();
-  shortcuts.start();
 
   const stop = (): void => {
     if (!on) return;
@@ -691,12 +700,20 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     engine.stop();
     screen?.stop();
   };
+  whole(() => {
+    engine.start(!byHand);
+    screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account), shortcuts }, stored, byHand, notes);
+    who();
+    refresh();
+    every();
+    shortcuts.start();
+  }, stop);
 
   return {
     core,
     runner,
     engine,
-    notice: screen.notice,
+    notice: screen!.notice,
     stored,
     leave(moves, done) {
       // (Whatever takes this app away before that is over, by `stop`, ends it.)

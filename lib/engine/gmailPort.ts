@@ -88,7 +88,7 @@ import { LabelMenu } from './menu';
 import { OwnHead } from './ownHead';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { isOtherApp } from './otherApp';
-import { isCategory, saysEmpty } from './parted';
+import { isCategory, saysEmpty, saysMore } from './parted';
 import { looking, type Look } from './peek';
 import { refresh, type Fresh } from './refresh';
 import { Scans, type Scan } from './scan';
@@ -1097,8 +1097,10 @@ export class GmailPort implements Port {
     if (this.behind.on) this.want = true;
     // Gmail did not come back, or has another view on show by now (an email that was opened meanwhile): nothing to go by.
     if (fresh.late || !home || this.view() !== home.view) return;
-    this.broken = this.blocked = false;
+    this.broken = home.rows.length === 0 && saysMore(home.view);
+    this.blocked = false;
     this.inbox.loaded(stamp, fresh.at);
+    if (this.broken) return;
     // Of an inbox in parts these rows are only some, and say nothing of where they stand in it. But each says how its
     // mail is, also where Gmail drew nothing anew: an email it left unread, say, is not taken for read any longer.
     if (this.inbox.parted) return this.say({ type: 'rows', list: INBOX, stamp, rows: this.inbox.standing(), complete: false, asked: false, apart: true });
