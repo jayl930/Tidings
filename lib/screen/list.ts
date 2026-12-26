@@ -58,7 +58,7 @@ import { maySlide, Slides, type Moving } from '../engine/slides';
 import { inSight, reckon, Turns, type Going } from './clear';
 import { leftOrBack, Motion, shown } from './motion';
 import { NoRows, SAYS } from '../engine/noRows';
-import { heldBy } from './still';
+import { asBefore, heldBy, type Drawn } from './still';
 import type { Stood } from './stage';
 
 /** Where Gmail's own rows come from: the engine. */
@@ -120,6 +120,8 @@ export class List {
   /** The keys are taking the cursor to another row right now (see `step`), and it is shown gliding there. */
   private stepping: { glides: boolean } | null = null;
   private scroll: ListScroll | null = null;
+  /** How our list stood before the email being read, and with which bundle. */
+  private then: (Drawn & { key: ViewKey | null }) | null = null;
   private glide: CursorGlide | null = null;
 
   constructor(
@@ -148,6 +150,7 @@ export class List {
     this.scroll?.stop();
     this.glide?.stop();
     this.ids = [];
+    this.then = null;
     this.slides = new Slides(frame);
     this.cards = new CardLayer(frame);
     this.scroll = new ListScroll(frame, this.clock);
@@ -295,6 +298,19 @@ export class List {
   /** The screen went on to another bundle by itself, and its rows have not come in yet. */
   get unseen(): boolean {
     return this.turns.unseen;
+  }
+
+  /** An email is about to take the place of our list, or part of its width: how the list stands now is noted. */
+  note(): void {
+    const now = this.frame && !isNarrow(this.frame) ? standing(this.frame) : null;
+    if (now) this.then = { ...now, scroll: this.scroll?.goal ?? now.scroll, ids: this.ids, cut: this.cut, key: this.key };
+  }
+
+  /** No email is up any more: so far our list was scrolled before one was, px (still.ts). Null: that says nothing about how it is to stand now. */
+  before(): number | null {
+    const { then } = this;
+    this.then = null;
+    return then && then.key === this.core.view.key ? asBefore(then, this.ids, this.cut, this.core.view.cursor) : null;
   }
 
   /** The row of ours for a conversation, when it is on the page. */

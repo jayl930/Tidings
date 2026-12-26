@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HEAD } from '../engine/places';
-import { heldBy, type Drawn } from './still';
+import { asBefore, heldBy, type Drawn } from './still';
 
 /** Rows named by letters, 40 px each, five of them in sight. */
 const list = (ids: string, scroll: number, more: Partial<Drawn> = {}): Drawn => ({ ids: [...ids], cut: null, high: 40, sight: 200, scroll, ...more });
@@ -48,5 +48,21 @@ describe('rows come into our list, and what the user looks at stays', () => {
     expect(heldBy(list('abcdefghij', 120, was), [...'abcXdefghij'], cards(4, 7), 'e')).toBe(40);
     expect(heldBy(list('abcdefghij', 120), [...'abcdefghij'], cards(10), 'a')).toBe(HEAD);
     expect(heldBy(list('abcdefghij', 0), [...'abcdefghij'], cards(10), 'a')).toBe(0);
+  });
+});
+
+describe('an email that was read is closed, and our list stands as it did before', () => {
+  const at = (was: Drawn, ids: string, cursor: string | null): number | null => ((to) => to && to / was.high)(asBefore(was, [...ids], null, cursor));
+
+  it('as far down as then, with what came in above and what left counted in', () => {
+    expect(at(list('abcdefghij', 120), 'abcdefghij', 'f')).toBe(3);
+    expect(at(list('abcdefghij', 120), 'XYabcdefghij', 'f')).toBe(5);
+    expect(at(list('abcdefghij', 120), 'bcdefghij', 'f')).toBe(2);
+    expect(at(list('abcdefghij', 120), 'abcdefghij', null)).toBe(3);
+  });
+
+  it('but not where the row the user went on to is out of sight there, or only half in it', () => {
+    expect(['c', 'd', 'h', 'i'].map((cursor) => at(list('abcdefghij', 120), 'abcdefghij', cursor))).toEqual([null, 3, 3, null]);
+    expect(['d', 'e', 'h', 'i'].map((cursor) => at(list('abcdefghij', 140), 'abcdefghij', cursor))).toEqual([null, 3.5, 3.5, null]);
   });
 });

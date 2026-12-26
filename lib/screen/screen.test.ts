@@ -4781,4 +4781,39 @@ describe('our list in cards', () => {
     expect([narrow(w), high(), g.at(24)]).toEqual([false, '40px', at]);
     w.dispose();
   });
+
+  it('after an email the list stands as it did before it, wherever the rows beside the email were scrolled to: with j and k back to the same row too', () => {
+    const w = up(box(60), { split: true });
+    const g = layout(w);
+    const done = quietly(w);
+    toInbox(w);
+    for (let i = 0; i < 40; i++) key(w, 'j');
+    for (let i = 0; i < 4; i++) key(w, 'k');
+    w.sched.advance(300);
+    // The row under the cursor stands in the lower part of the list: beside the email j has to scroll for the next one.
+    for (let i = 0; i < 8; i++) key(w, 'j');
+    w.sched.advance(300);
+    const [n, at, scrolled] = [Number(cursorAt(w)), g.at(Number(cursorAt(w))), g.scrolled()];
+    const read = (...keys: string[]): void => {
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      const before = g.scrolled();
+      for (const k of keys) key(w, k), w.sched.advance(1000);
+      expect([stage(w), narrow(w), g.scrolled() !== before]).toEqual(['read-split', true, keys.length > 0]);
+      key(w, 'Escape');
+      w.sched.advance(1000);
+    };
+    read();
+    expect([cursorAt(w), g.at(n), g.scrolled()]).toEqual([String(n), at, scrolled]);
+    read('j', 'j', 'j', 'k', 'k', 'k');
+    expect([cursorAt(w), g.at(n), g.scrolled()]).toEqual([String(n), at, scrolled]);
+    // On to a row that was not in sight then: that one stays where it is.
+    for (const k of ['Enter', ...'jjjjjjjj']) key(w, k), w.sched.advance(1000);
+    const [on, there] = [cursorAt(w), g.at(Number(cursorAt(w)))];
+    key(w, 'Escape');
+    w.sched.advance(1000);
+    expect([cursorAt(w), g.at(Number(on))]).toEqual([on, there]);
+    done();
+    w.dispose();
+  });
 });
