@@ -390,7 +390,8 @@ export class Strays {
       this.meant = list.at;
       this.ours = false;
       this.list = null;
-      return this.asks(list.at);
+      // (Its inbox is where our list stands: nobody is stuck there, and it was looked at 20 times a second for ever.)
+      return this.asks(pageOf(list.at) === 1 ? null : list.at);
     }
     // (At once each time: for as long as it stood there, whatever Gmail was sent off for would count as left.)
     list.last = this.sentAt = this.env.now();
