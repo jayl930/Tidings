@@ -52,7 +52,7 @@ const BROKEN = [
   ['the cursor out of sight', "T.scrollTop = 900; soon(() => (T.scrollTop = 0))"],
   ['our list scrolls by itself', "T.scrollTop = 60; soon(() => (T.scrollTop = 0))"],
   ['our rows jump by themselves', "T.style.marginTop = '36px'; soon(() => (T.style.marginTop = ''))"],
-  ['the panel jumps in width', "const p = document.getElementById('tidings-panel'); p.style.cssText = 'flex: 0 0 120px !important; width: 120px !important; min-width: 0 !important; overflow: hidden !important'; soon(() => (p.style.cssText = ''))"],
+  ['the panel jumps in width', "const p = document.getElementById('tidings-panel'); p.style.cssText = 'flex: 0 0 120px !important; width: 120px !important; min-width: 0 !important; overflow: hidden !important; transition: none !important'; soon(() => (p.style.cssText = ''))"],
   ['a menu at a place that is not its own', "const m = document.createElement('div'); m.className = 'J-M'; m.style.cssText = 'position: fixed; left: 4px; top: 4px; width: 200px; height: 60px'; document.body.append(m); soon(() => m.remove())"],
 ];
 
@@ -265,16 +265,17 @@ async function run({ seed, keys, split, paged }) {
   check(`${name}: at rest our list is Gmail's mailbox, and nothing changed that no key asked for`, whole, []);
 
   // ---- all of it back ----
+  // (Gmail may be reading its pages for a while, and does nothing of it meanwhile: only when it is at rest and a further
+  // z changes nothing there is nothing left.)
   const did = () => page.evaluate(() => window.gmail.did.length);
-  for (let quiet = 0, n = await did(), i = 0; quiet < 3 && i < 200; i++) {
-    await page.keyboard.press('z');
-    await wait(i % 5 === 4 ? 1200 : 120);
-    if (i % 5 < 4) continue;
-    const is = await did();
-    quiet = is === n ? quiet + 1 : 0;
-    n = is;
+  for (let n = -1, round = 0; n !== (await did()) && round < 12; round++) {
+    n = await did();
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('z');
+      await wait(i % 6 === 5 ? 600 : 120);
+    }
+    await rest();
   }
-  await rest();
   const box = await mailbox();
   check(`${name}: after z until nothing is left every conversation is as it was`, Object.entries(first).filter(([id, was]) => ['inbox', 'trash', 'starred'].some((k) => box[id][k] !== was[k]) || box[id].labels.join() !== was.labels.join()).map(([id, was]) => `${id}: ${JSON.stringify(box[id])}, was ${JSON.stringify(was)}`).slice(0, 6), []);
 

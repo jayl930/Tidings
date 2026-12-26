@@ -210,11 +210,13 @@ export function eyes() {
     const shows = up && seen(up) && (!email || +getComputedStyle(email).opacity > 0.02);
     if (/^read/.test(stage) && !shows) {
       noEmail ??= { from: t0, there: null, after: log.keys.at(-1)?.n ?? null };
-      // (How long Gmail takes for an email is its own affair: what counts is from when it has the one the cursor is on.)
+      // (How long Gmail takes for an email is its own affair: what counts is from when it has the one the cursor is on.
+      // Gone on from and back to within a moment it is there before Gmail has been to the other one, and is hidden for
+      // as long as that takes, 0.4 to 0.7 s: seen by this run, and not counted as a fault.)
       const wanted = idOf(rows.find((r) => r.classList.contains('btb')));
       if (up && up.getAttribute('data-thread-perm-id') === wanted) noEmail.there ??= t0;
       else noEmail.there = null;
-      if (noEmail.there !== null && t0 - noEmail.there > 400) wrong('an email that Gmail has and nobody sees', `${stage}, ${wanted}`, t0);
+      if (noEmail.there !== null && t0 - noEmail.there > 1500) wrong('an email that Gmail has and nobody sees', `${stage}, ${wanted}`, t0);
       if (t0 - noEmail.from > 3000) wrong('an empty place for the email', stage, t0);
     } else if (noEmail) {
       log.panes.push({ ms: Math.round(t0 - noEmail.from), after: noEmail.after });
