@@ -2288,6 +2288,8 @@
     "the panel says nothing of its numbers being those of a part of the inbox": "lib/app/soFar.test.ts 2 t of it, with nothing to be done about it, until all is read",
     "the header says how much is new of the rows that are there so far": "lib/app/soFar.test.ts 2 er says how much of the inbox is new only once that is known",
     "Gmail's count is not taken where it comes a moment after the rows": "lib/app/soFar.test.ts 2 soon as Gmail's own is, which comes a moment after its rows",
+    "an empty inbox is not said to be empty, for as long as it is on show": "lib/app/firstMoment.test.ts 3 d to be empty, and nothing before that is known (split true)",
+    "the panel asks for the inbox to be opened while that is on show": "lib/app/firstMoment.test.ts 3 d to be empty, and nothing before that is known (split true)",
     "the panel says that its numbers are of a part of the inbox while the note of all of it is being fetched": "lib/app/soFar.test.ts 3 st time. Nor are they said to be while that is being fetched",
     "the count over our list leaves out an email that is known and has no row yet": "lib/core/inboxCount.test.ts 1 read that no page has shown yet: it is there, and has no row",
     "an email no list has shown is missing in the count once it is not looked at any more": "lib/core/inboxCount.test.ts 1 read that no page has shown yet: it is there, and has no row"

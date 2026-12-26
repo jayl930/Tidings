@@ -171,7 +171,8 @@ export class Around {
     const as = mode === 'boot' ? firstOf(this.places!.host.ownerDocument) : mode;
     const ours = empty || (as !== null && as !== 'native' && as !== 'email');
     // (A refresh the user asked for makes the order due again, not the reading.)
-    this.read ||= !this.core.noteDue() && (!this.core.resorting || this.core.rows(INBOX).length > 0);
+    // (An empty one is known to be by its first page alone.)
+    this.read ||= !this.core.noteDue() && (!this.core.resorting || this.core.readThrough || this.core.rows(INBOX).length > 0);
     const v = this.core.view;
     const focused = mode !== 'boot' && v.zone === 'panel';
     const last = this.stillHome();
@@ -179,7 +180,8 @@ export class Around {
     // hundredths of a second: other entries, in other places, under the mouse of whoever is about to click.)
     // (And beside a view of Gmail's own the panel said that the inbox was never opened, until the note was there.)
     const soon = this.core.noteDue() || (as === 'native' && !this.read && !this.core.remembers && !this.core.noteSought());
-    const grey = soon ? (this.grey ?? NONE) : (ours || as === 'email') && !this.read && !this.core.remembers ? this.grey : null;
+    // (Nor where the inbox is on show, or about to be: its rows are on their way.)
+    const grey = soon || (as !== 'native' && !this.read && !this.core.remembers) ? (this.grey ?? NONE) : null;
     const bundles = this.core.bundles().map((b) => (last && b.kind === 'home' ? { ...b, ...last } : b));
     // (Not before it is known that there is no note: the counts are those of the last time in a moment.)
     const short = reading ? null : (this.core.inboxShort() ?? (this.core.noteDue() || !this.core.noteSought() ? null : this.core.inboxSoFar()));
