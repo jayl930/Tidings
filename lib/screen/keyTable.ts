@@ -427,6 +427,8 @@ export const KEYS: readonly KeyEntry[] = [
   // ---- through the email that is up ----
   { keys: [' '], in: ['reading', 'reading-split'], repeat: true, what: 'a page down in the email', does: (h) => h.reading.page(1) },
   { keys: [' '], in: ['reading', 'reading-split'], shift: 'with', repeat: true, what: 'a page up in the email', does: (h) => h.reading.page(-1) },
+  // (Left to the browser it would scroll our list, which is still on show, and take the cursor out of sight.)
+  { keys: [' '], in: ['coming'], shift: 'any', what: 'nothing: the email it is meant for is not up yet', does: () => {} },
 
   // ---- beside a view of Gmail's own (Sent, a label, a search, Trash): what is there is done by Gmail's own buttons ----
   { keys: ['ArrowLeft'], in: ['gmail'], repeat: true, what: 'hands the keys to the panel', does: (h) => h.theirs.here() && toPanel(h) },

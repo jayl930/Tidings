@@ -146,8 +146,9 @@ describe('the table of keys', () => {
         'x: ticks the row, or unticks it',
         'l: opens the label picker (label)',
         'z: takes the last change back, if there is one',
-        "Home End Space Tab ? / c g F5: Gmail's",
+        "Home End Tab ? / c g F5: Gmail's",
         '\\: folds the panel, or unfolds it (collapse)',
+        'Space: nothing: the email it is meant for is not up yet',
       ],
       // The same, the email before still up alone.
       changing: [
