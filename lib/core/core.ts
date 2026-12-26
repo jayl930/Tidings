@@ -514,6 +514,12 @@ export class Core {
     return cursor === this.seen ? 'read' : 'next';
   }
 
+  /** The email the user is back from, or goes on from, whose row is on a page of the inbox that was not read yet: they wait for that. Null: none is waited for. */
+  get rowDue(): ThreadId | null {
+    if (this.through) return null;
+    return this.astray ? this.view.cursor : this.onto && allOf(this.onto.key) === null ? this.onto.from : null;
+  }
+
   /** Nobody waits for that row any longer: the cursor is on the first row there is. */
   giveUp(): void {
     if (this.astray) this.change(() => (this.over = true));

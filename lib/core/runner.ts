@@ -16,7 +16,9 @@
  * Only while Home is on screen with nothing on it, at the start of a tab, it
  * goes before the inbox is read: that takes a second or two for each of its
  * pages, and all of them were waited for. Comes nothing of it, the inbox has
- * its turn, and it is made once more after that.
+ * its turn, and it is made once more after that. And where the user is back
+ * from an email of a further page (F5 on it, then Escape) the inbox goes first:
+ * its row comes with that page.
  * That for "View all" (allMail.ts) is one the user waits for: it goes as
  * soon as all they did is with Gmail and no email is up, before any look or
  * read that nobody asked for, and has one of those cut short. So does the one
@@ -123,6 +125,8 @@ export class Runner {
   private vain = false;
   /** It is made again once the inbox was read. */
   private owed = false;
+  /** The inbox was read for the row of this one. */
+  private hunted: ThreadId | null = null;
   /** It is not known yet what there is to ask: see `hold`. */
   private held = false;
   /** Conversations the inbox could not speak for: they are to be looked at themselves. */
@@ -489,8 +493,16 @@ export class Runner {
     // A change that goes in parts goes on with the next one as soon as Gmail has given its word on this: a read that nobody waits for would only stand in its way.
     if (commands.open().some((c) => c.state === 'sent' && c.later.length > 0 && !this.slow.has(c.id))) return;
     if (this.look.length) return this.lookAt(this.look.shift()!);
-    if (this.fresh) return this.read(INBOX);
+    if (this.fresh || this.hunts()) return this.read(INBOX);
     this.seekHome();
+  }
+
+  /** The search for Home would go now, and the user waits for a row of the inbox. (Once for each: a read that did not come to it is made again by whoever has the clock.) */
+  private hunts(): boolean {
+    const id = this.core.rowDue;
+    if (!this.seek || id === null || id === this.hunted) return false;
+    this.hunted = id;
+    return true;
   }
 
   /** This one could go, and is not to yet. */

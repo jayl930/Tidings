@@ -253,6 +253,8 @@ export class GmailPort implements Port {
   onNotice: (() => void) | null = null;
   /** What was noted of a conversation the last time the inbox was known. Null: it was not in it, or nobody noted it. Set by whoever has the core. */
   noted: (id: ThreadId) => Facts | null = () => null;
+  /** The user is back from an email whose row is on a page of the inbox that was not read yet. Set by whoever has the core. */
+  rowless: () => boolean = () => false;
   /** The user is to be told this, in the place of Gmail's notice. Set by the screen. */
   onWords: ((words: string) => void) | null = null;
 
@@ -351,7 +353,7 @@ export class GmailPort implements Port {
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set(), rests: new Rests() };
     this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null, (id) => this.noted(id));
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
-    this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came);
+    this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came, () => this.rowless());
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
   }
 
