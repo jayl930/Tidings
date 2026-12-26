@@ -532,7 +532,8 @@ export class Answers {
     if (!left) return false;
     // (Somewhere else altogether, or at another email: that was the user, for all anyone can tell.)
     if (w.at === 'list' && !p.led && this.loop.env.now() - p.told.at <= ITSELF_MS) this.took(p.told);
-    if (this.loop.shown() !== p.id) return false;
+    // (The user has pressed what leads there as well: it is they who left it, and the reading is over.)
+    if (this.loop.shown() !== p.id || (p.led && w.at === 'list')) return false;
     // Back on the list, sooner or later: its kept rows will be behind.
     this.loop.freshen();
     this.loop.moved(w.at === 'reader' ? w.id : null);
