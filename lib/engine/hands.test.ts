@@ -719,6 +719,48 @@ describe("the user takes it back with Gmail's own Undo", () => {
       w.dispose();
     }
   });
+  it('of the change before, right behind a key of Gmail whose own notice is still to come: that is not taken for the one of a change of ours told since', () => {
+    const B: Op = { type: 'label', label: 'B', on: true };
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.gmail.labels = ['B'];
+      w.core.goes = () => 'list';
+      read(3);
+      noticed(() => void w.core.actOn([t(3)], B));
+      byKey(w.gmail, '!');
+      w.sched.advance(50);
+      click();
+      w.sched.advance(20);
+      w.core.actOn([t(2)], B);
+      w.sched.advance(6000);
+      expect([gmails(), w.gmail.box.get(t(3))!.labels, w.gmail.box.get(t(2))!.labels], `seed ${seed}`).toEqual(['5 4 2 1', ['A'], ['A', 'B']]);
+      // (z is about ours, which came last, and the next one about the mail in Spam.)
+      w.core.undo();
+      w.sched.advance(12000);
+      expect([ours(), gmails(), w.gmail.box.get(t(2))!.labels, w.core.facts(t(2))!.labels], `seed ${seed}`).toEqual(['5 4 2 1', '5 4 2 1', ['A'], ['A']]);
+      w.dispose();
+    }
+  });
+  it('and z right behind both is about that key, and about no older change', () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      w.gmail.labels = ['B'];
+      w.core.goes = () => 'list';
+      w.core.actOn([t(5)], { type: 'label', label: 'B', on: true });
+      w.sched.advance(6000);
+      read(3);
+      noticed(() => void w.core.actOn([t(3)], { type: 'label', label: 'B', on: true }));
+      byKey(w.gmail, '!');
+      w.sched.advance(50);
+      click();
+      w.sched.advance(60);
+      w.core.undo();
+      w.sched.advance(12000);
+      expect([5, 3].map((n) => w.gmail.box.get(t(n))!.labels), `seed ${seed}`).toEqual([['A', 'B'], ['A']]);
+      expect([ours() === gmails(), gmails().includes('3') || failed() !== ''], `seed ${seed}`).toEqual([true, true]);
+      w.dispose();
+    }
+  });
   it('that still stands in the notice of the change before, as the next one has just been told: that one is back at once, and z is about the next', () => {
     for (const seed of SEEDS) {
       world({ seed });
