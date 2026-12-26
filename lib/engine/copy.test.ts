@@ -395,7 +395,7 @@ describe('which rows of our list are drawn', () => {
     let high = 40;
     let onShow = true;
     let tops: number[] | null = null;
-    /** Whether every row was drawn, and told no height, each time the height of a row was read. */
+    /** Whether that row was drawn, and told no height, each time the height of a row was read. */
     const reads: boolean[] = [];
     Object.defineProperty(frame.scroller, 'scrollTop', { get: () => scrolled, set: (v: number) => (scrolled = v) });
     Object.defineProperty(frame.scroller, 'clientHeight', { get: () => (onShow ? 300 : 0) });
@@ -405,7 +405,7 @@ describe('which rows of our list are drawn', () => {
       row.style.setProperty('padding-top', '10px');
       row.style.setProperty('padding-bottom', '10px');
       row.getBoundingClientRect = () => {
-        reads.push(!frame.root.classList.contains(SIZED));
+        reads.push(!frame.root.classList.contains(SIZED) || row.hasAttribute(NEAR));
         const top = 100 + (tops ? tops[i]! : i * high) - scrolled;
         return (onShow ? { top, bottom: top + high, height: high } : { top: 0, bottom: 0, height: 0 }) as DOMRect;
       };
@@ -432,17 +432,33 @@ describe('which rows of our list are drawn', () => {
     };
   }
 
-  it('reads how high a row is off the first one, with every row drawn for the read: what is in it, without its padding', () => {
+  it('reads how high a row is off the first one, which is drawn for the read: what is in it, without its padding', () => {
     const s = scene(30);
     expect(s.counted()).toBe('every row drawn');
     sizeRows(s.frame);
     expect(s.counted()).toBe('20px');
-    // The rows are narrow now, and twice as high: read again, with the rows drawn and told no height meanwhile.
+    // The rows are narrow now, and twice as high: read again, with that row drawn and told no height meanwhile.
     s.narrow(true);
     s.reads.length = 0;
     sizeRows(s.frame);
     expect(s.counted()).toBe('60px');
     expect(s.reads).toEqual([true]);
+  });
+
+  it('draws no other row for that, however long our list is', () => {
+    const s = scene(500);
+    sizeRows(s.frame);
+    s.scroll(400 * 40);
+    drawNear(s.frame);
+    /** How many rows are drawn each time the height of one is read. */
+    const drawn: number[] = [];
+    const first = s.rows[0]!;
+    const read = first.getBoundingClientRect;
+    first.getBoundingClientRect = () => (drawn.push(isSized(s.frame) ? s.rows.filter((r) => r.hasAttribute(NEAR)).length : s.rows.length), read());
+    s.narrow(true);
+    sizeRows(s.frame);
+    // (The ones that stood in sight, three above and below them, and the first.)
+    expect(drawn).toEqual([15]);
   });
 
   it('goes by no height while there is none to read: our list is not on show, or has no row', () => {

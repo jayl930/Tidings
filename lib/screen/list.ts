@@ -51,6 +51,7 @@ import type { Core } from '../core/core';
 import { allOf, HOME, INBOX, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
 import { CardLayer } from '../engine/cards';
+import { stageOf } from '../engine/column';
 import { CursorGlide } from '../engine/cursorGlide';
 import type { Env } from '../engine/env';
 import { snoozeAt } from '../engine/dom';
@@ -109,6 +110,8 @@ export class List {
   private cut: Cards = null;
   private key: ViewKey | null = null;
   private narrow = false;
+  /** What was on show when our list was last drawn. */
+  private wasOn: string | null = null;
   /** Rows that left a list while it was on screen: one of them in it again is a row that came back, not new mail. */
   private gone = new Set<ThreadId>();
   private motion: Motion;
@@ -435,6 +438,7 @@ export class List {
     const ticked = new Set(v.picked);
     const inbox = v.key === HOME || all !== null;
     const rows: HTMLElement[] = [];
+    let anew = false;
     for (const id of ids) {
       const f = this.core.facts(id)!;
       const rev = this.source.rev(id);
@@ -447,6 +451,7 @@ export class List {
         if (e?.el.parentNode === body) e.el.replaceWith(el);
         e = { el, rev, said: '' };
         this.entries.set(id, e);
+        anew = true;
       }
       const cursor = v.zone === 'list' && id === v.cursor;
       const picked = ticked.has(id);
@@ -473,7 +478,8 @@ export class List {
     for (const el of here.slice(at)) el.remove();
     this.cards?.draw(cut, !!before || !!from);
     // How high a row is, once there is one on show to tell: the rows out of sight are then counted, not drawn.
-    if (!isSized(frame)) sizeRows(frame);
+    const sized = isSized(frame);
+    if (!sized) sizeRows(frame);
     if (place && by !== null) this.scroll?.shift(place.scroll, by);
     if (atEnd) frame.scroller.scrollTop = longIs(cut, ids.length, full.high) - full.sight;
     // (A list that got shorter may not be scrolled as far any more: read before the cursor's row is seen to.)
@@ -485,6 +491,7 @@ export class List {
       this.slides?.reshape(now.high > from.high);
       this.motion.change({ before: spotsOf(ids, cut, from.high), after: spotsOf(ids, cut, now.high), high: now.high, sight: now.sight, was: from.scroll, scroll: now.scroll, how: FOLD });
     } else if (from) this.still();
+    const { cursor } = this;
     // The cursor's row is brought into sight when the cursor moved.
     if (v.cursor !== this.cursor && this.cameLate(v.cursor, frame)) this.cursor = v.cursor;
     if (v.cursor !== this.cursor) {
@@ -502,8 +509,12 @@ export class List {
     if (stood && turn && !moves) this.comeIn({ out, into: ids, whole: turn.whole, high: stood.high, sight: stood.sight, was: stood.scroll, scroll: frame.scroller.scrollTop });
     // (Also when nothing left or came back: a row in motion may have been drawn anew.)
     this.slide();
-    // Other rows may stand in sight now than before: they are drawn in this step, not a frame late.
-    drawNear(frame);
+    // Other rows may stand in sight now than before: they are drawn in this step, not a frame late. (Where no row
+    // changed its place nothing is asked: the whole page, Gmail's part too, would be laid out for the answer, once for
+    // each word of Gmail's while an email comes or goes.)
+    const on = stageOf(body.ownerDocument);
+    if (!same || !there || anew || !sized || cursor !== v.cursor || on !== this.wasOn || !this.motion.idle) drawNear(frame);
+    this.wasOn = on;
     this.say();
   }
 

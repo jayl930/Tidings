@@ -34,7 +34,7 @@
  */
 import { CARDED, cardsCss } from './cards';
 import { HOST_ID, THEME } from './column';
-import { GROWS, NEAR, ROW_INNER, SIZED } from './copy';
+import { GROWS, NEAR, ROW_HIGH, ROW_INNER, SIZED } from './copy';
 import { cursorGlideCss } from './cursorGlide';
 import { inboxName } from './dom';
 
@@ -52,7 +52,7 @@ ${DARK} ${L} { --tidings-row-hover: #ffffff14; --tidings-row-cursor: #ffffff1a; 
 ${L} .${SIZED}, ${L} .${SIZED} .tf { overflow-anchor: none; }
 ${L} table.F.zt { margin: 0 8px; width: calc(100% - 16px) !important; }
 ${L} tr.zA { content-visibility: visible !important; contain-intrinsic-height: none !important; background: transparent !important; box-shadow: none !important; border-radius: 12px; transition: background-color 100ms; }
-${L} .${SIZED} tr.zA:not([${NEAR}]) { content-visibility: auto !important; contain-intrinsic-height: var(${ROW_INNER}) !important; }
+${L} .${SIZED} tr.zA:not([${NEAR}]) { content-visibility: auto !important; contain-intrinsic-height: var(${ROW_INNER}) !important; height: var(${ROW_HIGH}) !important; box-sizing: border-box !important; }
 ${L} tr.zA > td { background: transparent !important; box-shadow: none !important; border: 0 !important; }
 ${L} tr.zA td.PF > *, ${L} tr.zA td.PF::before { visibility: hidden !important; }
 ${L} tr.zA:hover { background: var(--tidings-row-hover) !important; }
