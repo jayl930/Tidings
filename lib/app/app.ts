@@ -646,6 +646,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   const log = new LabelLog(kept, outside.clock, () => stored.prefs());
   const note = new InboxNote(env, core, kept, () => outside.clock.now(), () => stored.settingsKnown());
   core.noteDue = () => note.due;
+  core.noteSought = () => note.sought;
   core.watch(() => {
     for (const c of core.labelled()) log.add(c, about(c.id));
   });
