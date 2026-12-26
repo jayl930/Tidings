@@ -78,8 +78,10 @@ for (const split of [false, true]) {
   const marked = () => page.evaluate(() => [...document.querySelectorAll('#tidings-list tr.btb')].map((r) => ((b, l) => [r.getAttribute('data-tidings-row'), b.height > 0 && b.top >= l.top && b.bottom <= innerHeight])(r.getBoundingClientRect(), document.querySelector('#tidings-list').getBoundingClientRect())));
   check(`${where}, Escape: its row is under the cursor and in sight once the page with it was read`, await marked(), [[idOf(4), true]]);
 
-  // (Eight in the inbox, on pages of three. The page has no other count of them than Gmail's own: lib/core/inboxCount.ts.)
-  const counts = await page.evaluate(() => window.counts);
+  // (Eight in the inbox, on pages of three. The page has no other count of them than Gmail's own: lib/core/inboxCount.ts.
+  // The count is drawn in the step the rows are, and it is looked at once in each frame: a machine with too much to do had
+  // the eight rows and had painted nothing since the first six.)
+  const counts = await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(window.counts))));
   check(`${where}, Escape: the count over our list is of all of the inbox at every moment, though its pages come one by one`, [counts[0], counts.at(-1), counts.filter((c) => !c.endsWith(' of 8'))], ['1–3 of 8', '1–8 of 8', []]);
 
   // e takes it, and the one below it comes up in the split layout, though no list has shown either of them.
