@@ -78,8 +78,12 @@ const thing = (id: ThreadId, op: Op): string => `${id} ${aspect(op)}`;
  */
 const looked = ({ op, told }: Owing): boolean => op.type !== 'archive' && (told === undefined || op.type === 'inbox');
 
-/** All that is known of such a conversation until it was looked at. (Where it is it does not say: `trash` is left open.) */
-const factsOf = ({ id, op, unread, starred }: Owing): Facts => ({ id, inbox: false, unread: !!unread, starred: op.type === 'star' ? !op.on : !!starred, important: null, attachment: false, labels: [], labelColors: {}, senders: [], subject: '' });
+/**
+ * All that is known of such a conversation until it was looked at. (Where it is it does not say: `trash` is left open.)
+ * `star`: what is to be done to its star, by whichever note. A look does not tell of that. Left to the first note of
+ * several, about a label, it showed as it was to be: with no star, and that it was still to come off was forgotten.
+ */
+const factsOf = ({ id, unread, starred }: Owing, star: Op | undefined): Facts => ({ id, inbox: false, unread: !!unread, starred: star?.type === 'star' ? !star.on : !!starred, important: null, attachment: false, labels: [], labelColors: {}, senders: [], subject: '' });
 
 export class Owed {
   /** What an earlier tab left. */
@@ -264,7 +268,7 @@ export class Owed {
     delete o.after;
     // (That it was unread is known before Gmail has it up, and marks it as read by that.)
     const f = core.facts(o.id);
-    if (!f) core.loaded(byId([o.id]), core.mail.tick(), [factsOf(o)], false);
+    if (!f) core.loaded(byId([o.id]), core.mail.tick(), [factsOf(o, left.find((x) => x.id === o.id && x.op.type === 'star')?.op)], false);
     // (And that it was read in the other tab, which this one may not have heard of: it would make it unread again. Where it is now the look says.)
     else if (o.late && !core.commands.open().some((c) => c.ids.includes(o.id))) core.each(INBOX, core.mail.tick(), [{ ...f, unread: !!o.unread, trash: undefined }]);
     this.runner.lookFor(o.id, () => {
