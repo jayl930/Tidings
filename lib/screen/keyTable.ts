@@ -195,6 +195,8 @@ export type KeyMode =
   | 'off'
   /** Our list is about to be there, or is, and has no rows yet: the first moment of a tab. */
   | 'starting'
+  /** Our list, and the email the user has just closed is under the keys, with no row there yet: its place is known once Gmail's page with it is read. */
+  | 'rowless'
   /** Our list, no email. */
   | 'list'
   /** Our list, no email, and the keys are with the panel of bundles. */
@@ -324,6 +326,10 @@ export interface KeyEntry {
 
 /** The keys are about mail: every mode but the panel's, and none of Gmail's own views. */
 const MAIL: readonly KeyMode[] = ['list', 'coming', 'changing', 'reading', 'reading-split'];
+/** They are about mail that is known, whether it has a row in our list yet or not. */
+const KNOWN: readonly KeyMode[] = [...MAIL, 'rowless'];
+/** No row is there for the keys to go from: they wait for it. */
+const WAITING: readonly KeyMode[] = ['starting', 'rowless'];
 /** An email was asked for: it is up, or on its way. */
 const EMAIL: readonly KeyMode[] = ['coming', 'changing', 'reading', 'reading-split'];
 /** Our list is in sight and has the keys: there is a row that a key can be about. */
@@ -367,30 +373,30 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['ArrowUp'], in: ROWS, shift: 'any', repeat: true, what: 'the row above, or the email before', does: (h, again) => arrow(h, -1, again) },
   { keys: ['ArrowDown'], in: ['reading'], repeat: true, what: 'scrolls the email down', does: (h, again) => h.reading.arrow(1, again) },
   { keys: ['ArrowUp'], in: ['reading'], repeat: true, what: 'scrolls the email up', does: (h, again) => h.reading.arrow(-1, again) },
-  { keys: ['o'], in: ['list'], repeat: true, what: "opens the row's email", does: (h) => h.core.open() },
-  { keys: ['Enter', 'ArrowRight'], in: ['list'], shift: 'any', repeat: true, what: "opens the row's email", does: (h) => h.core.open() },
+  { keys: ['o'], in: ['list', 'rowless'], repeat: true, what: "opens the row's email", does: (h) => h.core.open() },
+  { keys: ['Enter', 'ArrowRight'], in: ['list', 'rowless'], shift: 'any', repeat: true, what: "opens the row's email", does: (h) => h.core.open() },
   { keys: ['u'], in: [...EMAIL, 'guest'], repeat: true, what: 'closes the email', does: (h) => h.core.close() },
   { keys: ['Escape', 'ArrowLeft'], in: [...EMAIL, 'guest'], shift: 'any', repeat: true, what: 'closes the email', does: (h) => h.core.close() },
 
   // ---- the mail under the keys ----
-  { keys: ['e'], in: MAIL, off: 'archiveRow', what: 'archives', does: (h) => change(h, { type: 'archive' }) },
-  { keys: ['d'], in: MAIL, off: 'deleteRow', what: 'deletes', does: (h) => change(h, { type: 'trash' }) },
-  { keys: ['#'], in: MAIL, shift: 'any', off: 'deleteRow', what: 'deletes', does: (h) => change(h, { type: 'trash' }) },
-  { keys: ['e', 'd'], in: ['starting', ...MAIL], shift: 'with', what: 'nothing: with Caps Lock on, Gmail would take it for the key without Shift', does: () => {} },
+  { keys: ['e'], in: KNOWN, off: 'archiveRow', what: 'archives', does: (h) => change(h, { type: 'archive' }) },
+  { keys: ['d'], in: KNOWN, off: 'deleteRow', what: 'deletes', does: (h) => change(h, { type: 'trash' }) },
+  { keys: ['#'], in: KNOWN, shift: 'any', off: 'deleteRow', what: 'deletes', does: (h) => change(h, { type: 'trash' }) },
+  { keys: ['e', 'd'], in: ['starting', ...KNOWN], shift: 'with', what: 'nothing: with Caps Lock on, Gmail would take it for the key without Shift', does: () => {} },
   { keys: ['y'], in: MAIL, what: 'archives the ticked rows, or the email that is up', does: (h) => (h.core.view.picked.length || h.core.view.open !== null ? change(h, { type: 'archive' }) : undefined) },
   { keys: ['['], in: EMAIL, shift: 'any', what: 'archives, and the email below comes up', does: (h) => archiveOn(h, 1) },
   { keys: [']'], in: EMAIL, shift: 'any', what: 'archives, and the email above comes up', does: (h) => archiveOn(h, -1) },
-  { keys: ['i'], in: MAIL, shift: 'with', what: 'marks as read', does: (h) => change(h, { type: 'read', on: true }) },
-  { keys: ['u'], in: MAIL, shift: 'with', what: 'marks as unread', does: (h) => change(h, { type: 'read', on: false }) },
-  { keys: ['s'], in: MAIL, what: 'puts a star on, or takes it off', does: (h) => star(h) },
+  { keys: ['i'], in: KNOWN, shift: 'with', what: 'marks as read', does: (h) => change(h, { type: 'read', on: true }) },
+  { keys: ['u'], in: KNOWN, shift: 'with', what: 'marks as unread', does: (h) => change(h, { type: 'read', on: false }) },
+  { keys: ['s'], in: KNOWN, what: 'puts a star on, or takes it off', does: (h) => star(h) },
   { keys: ['x'], in: ROWS, what: 'ticks the row, or unticks it', does: (h) => tick(h) },
   { keys: ['*'], in: TICKING, shift: 'any', what: 'and a letter after it: ticks all rows, none, or those of one kind', does: () => {} },
   { keys: ['x'], in: ['panel', 'changing', 'reading'], what: 'nothing: no row is in sight for it', does: () => {} },
-  { keys: ['l'], in: ['panel', ...MAIL], off: 'label', what: 'opens the label picker', does: (h) => h.unseen() || h.label() },
-  { keys: ['z'], in: ['starting', 'panel', ...MAIL, 'empty'], what: 'takes the last change back, if there is one', does: (h) => h.core.undo() !== null },
+  { keys: ['l'], in: ['panel', ...KNOWN], off: 'label', what: 'opens the label picker', does: (h) => h.unseen() || h.label() },
+  { keys: ['z'], in: ['starting', 'panel', ...KNOWN, 'empty'], what: 'takes the last change back, if there is one', does: (h) => h.core.undo() !== null },
 
   // ---- the panel of bundles ----
-  { keys: ['ArrowLeft'], in: ['starting', 'list', 'empty'], shift: 'any', repeat: true, what: 'hands the keys to the panel', does: (h) => toPanel(h) },
+  { keys: ['ArrowLeft'], in: [...WAITING, 'list', 'empty'], shift: 'any', repeat: true, what: 'hands the keys to the panel', does: (h) => toPanel(h) },
   { keys: ['j'], in: ['panel'], repeat: true, what: 'the next bundle', does: (h) => h.core.step(1) },
   { keys: ['k'], in: ['panel'], repeat: true, what: 'the bundle above', does: (h) => h.core.step(-1) },
   { keys: ['ArrowDown'], in: ['panel'], shift: 'any', repeat: true, what: 'the next bundle', does: (h) => h.core.step(1) },
@@ -416,7 +422,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: [','], in: ['list'], what: 'puts the keyboard on the toolbar over the list', does: (h) => h.toolbar() },
   { keys: ['u'], in: ['list'], what: 'reads the inbox afresh, as the button Refresh does', does: (h) => h.refresh() },
   { keys: ['r'], in: ['panel'], off: 'refresh', what: 'reads the inbox afresh and sorts the bundles by it', does: (h) => h.refresh() },
-  { keys: ['\\'], in: ['starting', 'panel', ...MAIL, ...THEIRS, 'gmail-panel', 'empty'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
+  { keys: ['\\'], in: ['starting', 'panel', ...KNOWN, ...THEIRS, 'gmail-panel', 'empty'], off: 'collapse', what: 'folds the panel, or unfolds it', does: (h) => h.fold() },
 
   // ---- the menu at the foot of the panel, and the sheet of keys ----
   { keys: ['ArrowDown'], in: ['menu'], shift: 'any', repeat: true, what: 'the next entry, after the last the first', does: (h) => h.more.step(1) },
@@ -464,13 +470,13 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['e', 'd'], in: ['gmail-panel'], shift: 'with', what: 'nothing: with Caps Lock on, Gmail would take it for the key without Shift', does: () => {} },
 
   // ---- the first moment of a tab: our list has no rows yet ----
-  { keys: ['j'], in: ['starting'], repeat: true, what: 'the next row, once there are rows', does: (h) => h.later(() => h.core.move(1)) },
-  { keys: ['k'], in: ['starting'], repeat: true, what: 'the row above, once there are rows', does: (h) => h.later(() => h.core.move(-1)) },
-  { keys: ['ArrowDown'], in: ['starting'], shift: 'any', repeat: true, what: 'the next row, once there are rows', does: (h) => h.later(() => arrow(h, 1, false)) },
-  { keys: ['ArrowUp'], in: ['starting'], shift: 'any', repeat: true, what: 'the row above, once there are rows', does: (h) => h.later(() => arrow(h, -1, false)) },
+  { keys: ['j'], in: WAITING, repeat: true, what: 'the next row, once there are rows', does: (h) => h.later(() => h.core.move(1)) },
+  { keys: ['k'], in: WAITING, repeat: true, what: 'the row above, once there are rows', does: (h) => h.later(() => h.core.move(-1)) },
+  { keys: ['ArrowDown'], in: WAITING, shift: 'any', repeat: true, what: 'the next row, once there are rows', does: (h) => h.later(() => arrow(h, 1, false)) },
+  { keys: ['ArrowUp'], in: WAITING, shift: 'any', repeat: true, what: 'the row above, once there are rows', does: (h) => h.later(() => arrow(h, -1, false)) },
   { keys: ['o'], in: ['starting'], what: "opens the row's email, once there are rows", does: (h) => h.later(() => h.core.open()) },
   { keys: ['Enter', 'ArrowRight'], in: ['starting'], shift: 'any', what: "opens the row's email, once there are rows", does: (h) => h.later(() => h.core.open()) },
-  { keys: ['x'], in: ['starting'], what: 'ticks the row, or unticks it, once there are rows', does: (h) => h.later(() => tick(h)) },
+  { keys: ['x'], in: WAITING, what: 'ticks the row, or unticks it, once there are rows', does: (h) => h.later(() => tick(h)) },
   { keys: ['e'], in: ['starting'], off: 'archiveRow', what: UNSEEN, does: (h) => h.later(null) },
   { keys: ['d'], in: ['starting'], off: 'deleteRow', what: UNSEEN, does: (h) => h.later(null) },
   { keys: ['#'], in: ['starting'], shift: 'any', off: 'deleteRow', what: UNSEEN, does: (h) => h.later(null) },

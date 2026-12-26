@@ -464,7 +464,8 @@ export class List {
     // The cursor's row is brought into sight when the cursor moved.
     if (v.cursor !== this.cursor) {
       const [from, row] = [this.cursor, v.cursor].map((id) => (id === null ? undefined : this.entries.get(id)?.el));
-      this.cursor = v.cursor;
+      // (Its row may still be to come: it is brought into sight then.)
+      this.cursor = row ? v.cursor : null;
       if (from && row && this.stepping?.glides) this.glide?.go(from, row);
       else this.glide?.leave();
       if (row && this.stepping) this.scroll?.follow(row);

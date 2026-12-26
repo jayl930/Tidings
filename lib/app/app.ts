@@ -152,6 +152,9 @@ export interface App {
 /** Gmail's list gets this long to come at the start of a tab, ms (as long as the structure in use shows its grey cards at most). After that Gmail's own page is on show, with what it says. */
 export const SLOW_MS = 12_500;
 
+/** The row of an email that was closed before any list had shown it gets this long to come in, ms, counted from the last rows that did. */
+export const ROW_MS = 12_000;
+
 /** The notes in the storage of the page's own site. */
 const notesAt = (env: Env): Notes => notesIn(() => env.doc.defaultView?.localStorage);
 
@@ -341,6 +344,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       for (const { key, shift } of heldKeys(doc)) entryOf('starting', key, shift, setup.prefs().keysOff)?.does(hands, false);
     }
     answer(mode);
+    awaitRow();
     further.look();
   };
   /** How our screen stands, for the first frame of the next tab (firstLook.ts). */
@@ -372,17 +376,27 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   /** The keys are still the first script's: until it is known which of them the user has turned off. */
   let early = true;
   /** What the user asked for before there were any, and the screen they asked it on. */
-  let asked: { on: ViewKey; fn: () => void }[] = [];
+  let asked: { on: ViewKey; row: ThreadId | null; fn: () => void }[] = [];
   /** They pressed a key that did nothing for want of a row: what they ask for after it is about another row than they mean, and is not done. */
   let shut = false;
   /** It is done once there are. Not when there is none after all, when they have gone somewhere else meanwhile, or type something. */
   const answer = (mode: Mode | null): void => {
-    if ((!asked.length && !shut) || mode === 'boot' || (ours(mode) && starting())) return;
+    if ((!asked.length && !shut) || mode === 'boot' || (ours(mode) && (starting() || core.astray))) return;
     const due = asked;
     asked = [];
     shut = false;
     if (!ours(mode) || !core.rows().length || typing(doc, { target: null })) return;
-    for (const { on: key, fn } of due) if (key === core.view.key) fn();
+    // (From the row they were on: where that never came, it is about no other.)
+    const { key, cursor } = core.view;
+    for (const { fn } of due.filter((d) => d.on === key && (d.row === null || d.row === cursor))) if (core.view.key === key) fn();
+  };
+  /** The cursor waits for its row, with so many rows there: it does not wait for ever. */
+  let rowDue: { rows: number; stop(): void } | null = null;
+  const awaitRow = (): void => {
+    const rows = core.astray && on ? core.rows().length : null;
+    if (rows === (rowDue?.rows ?? null)) return;
+    rowDue?.stop();
+    rowDue = rows === null ? null : { rows, stop: env.after(ROW_MS, () => core.giveUp()) };
   };
   /** What the keys go by, as things stand at the moment of the key. */
   const keyMode = (): KeyMode => {
@@ -390,7 +404,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     if (viewerUp(env)) return 'off';
     if (more.open && panelOf(doc) === 'wide') return more.open;
     const s = stageOf(doc);
-    if (s === 'list' || s === 'list-split' || soon(doc)) return core.view.open !== null || core.goesOnward ? 'coming' : core.view.zone === 'panel' ? 'panel' : starting() ? 'starting' : 'list';
+    if (s === 'list' || s === 'list-split' || soon(doc)) return core.view.open !== null || core.goesOnward ? 'coming' : core.view.zone === 'panel' ? 'panel' : core.astray === 'read' && !asked.length && !shut ? 'rowless' : starting() || core.astray ? 'starting' : 'list';
     // (Behind Gmail's empty card its list comes and goes: no key is for that.)
     if (engine.arriving === 'now') return 'changing';
     // (While Gmail's page is not as the engine knows it nothing of ours is there, the panel neither.)
@@ -416,7 +430,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     core,
     later: (fn) => {
       shut ||= !fn;
-      if (fn && !shut) asked.push({ on: core.view.key, fn });
+      if (fn && !shut) asked.push({ on: core.view.key, row: core.astray && core.view.cursor, fn });
     },
     beside: () => stage.sideBySide,
     fold: toggle,
@@ -484,6 +498,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     stop() {
       if (!on) return;
       on = false;
+      rowDue?.stop();
       engine.onLook = null;
       for (const s of stops.splice(0)) s();
       picker.stop();
@@ -574,6 +589,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   );
   const runner = new Runner(core, engine);
   core.lastMessage = (id) => engine.lastMessage(id);
+  engine.noted = (id) => core.noted(id);
   if (isBareInbox(env.hash())) {
     core.show(HOME);
     core.await(true);

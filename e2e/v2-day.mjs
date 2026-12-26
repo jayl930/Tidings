@@ -49,6 +49,7 @@ async function options(b) {
   const box = line.locator('input');
   check('the line is on the options page, and off', [await line.count(), await box.isChecked()], [1, false]);
   const look = (l) => l.evaluate((el) => ['.lbl', '.note', 'input'].map((s) => ((c, r) => [c.font, c.color, r.left, s === '.note' ? 0 : r.width * (s === 'input'), r.height].join())(getComputedStyle(el.querySelector(s)), el.querySelector(s).getBoundingClientRect())));
+  check('an email is marked read as it opens where nobody ever set it, and the page says so', await opts.locator('label.row', { hasText: 'Mark read as soon' }).locator('input').isChecked(), true);
   check('it looks as its neighbour does', await look(line), await look(opts.locator('label.row', { hasText: 'Mark read as soon' })));
   await line.scrollIntoViewIfNeeded();
   await opts.screenshot({ path: `${out}/options-earlier.png`, fullPage: true });

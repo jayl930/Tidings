@@ -3,6 +3,8 @@
 // Seen on real Gmail in live round 17: our list was there for a tenth of a second, then the panel went from 64 to 264 px
 // and the email stood at the full width. In both layouts, looked at from the moment our list or the email is there:
 // - the email is the one being read, in the split layout beside our list, and the panel has one width all the time;
+// - in the split layout list and email come in the same frame, though the email's chips are late: nothing stands at the
+//   full width before (seen on real Gmail in live round 19, for 1.6 and 2.4 s);
 // - k has the inbox read until it is known where that leads, and goes there; Escape leads to our list;
 // - with an archive of it that is still to be told (e on Home, then F5) it stands the same, and Escape has Gmail told.
 import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
@@ -48,6 +50,8 @@ for (const split of [false, true]) {
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);
   await begun(page);
+  // (The inbox is noted down for the next tab a second after it was read: lib/app/inboxNote.ts.)
+  await page.waitForTimeout(1500);
   await page.keyboard.press('Enter');
   await stageIs(page, reading);
   await page.waitForTimeout(500);
@@ -67,6 +71,16 @@ for (const split of [false, true]) {
   await page.waitForTimeout(100);
   check(`${where}, Escape: our list, at once`, [/^list/.test((await how())[0]), await page.locator('#tidings-list tr.zA').count() >= 3], [true, true]);
   await until(page, () => document.querySelectorAll('#tidings-list tr.zA').length === 8);
+  const marked = () => page.evaluate(() => [...document.querySelectorAll('#tidings-list tr.btb')].map((r) => ((b, l) => [r.getAttribute('data-tidings-row'), b.height > 0 && b.top >= l.top && b.bottom <= innerHeight])(r.getBoundingClientRect(), document.querySelector('#tidings-list').getBoundingClientRect())));
+  check(`${where}, Escape: its row is under the cursor and in sight once the page with it was read`, await marked(), [[idOf(4), true]]);
+
+  // e takes it, and the one below it comes up in the split layout, though no list has shown either of them.
+  await open(4);
+  await page.keyboard.press('e');
+  await until(page, (id) => !window.gmail.box.get(id).inbox, idOf(4));
+  if (split) await until(page, (id) => window.gmail.opened === id, idOf(3));
+  else await until(page, (id) => document.querySelector('#tidings-list tr.btb')?.getAttribute('data-tidings-row') === id, idOf(3));
+  check(`${where}, e: ${split ? 'the one below it is up' : 'our list, with the cursor on the one below it'}`, await how(), split ? ['read-split', idOf(3)] : ['list', null]);
 
   // (Written down by the tab before: e on Home, with the email up.)
   await page.evaluate((id) => localStorage.setItem('tidings-owed:u0', JSON.stringify([{ id, last: window.gmail.lastOf(id) }])), idOf(4));

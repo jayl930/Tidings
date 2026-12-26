@@ -72,7 +72,9 @@ describe.each([
     for (const n of emails) {
       const { w, seen } = tab(divided, n, { split });
       w.sched.advance(60_000);
-      expect([since(seen), view(w), rows(w)], `email ${n}`).toEqual([['nothing', reading(n)], `reads ${n}, guest none, cursor ${n}`, shown]);
+      // (Its head says so a while after it is up, and nothing was noted in this browser: until then it has all the width.)
+      const late = split && !shown.split(' ').includes(`${n}`);
+      expect([since(seen), view(w), rows(w)], `email ${n}`).toEqual([['nothing', ...(late ? [`email ${n}`] : []), reading(n)], `reads ${n}, guest none, cursor ${n}`, shown]);
       expect([word(w, PANEL), w.gmail.address, w.gmail.did, w.app.engine.broken], `email ${n}`).toEqual([split ? 'rail' : 'wide', at(n), [], false]);
       key(w, 'Escape');
       expect(sight(w), `email ${n}`).toBe('our list');

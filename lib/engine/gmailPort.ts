@@ -61,7 +61,7 @@
  * answered with no rows.
  */
 import type { Port, PortEvent } from '../core/port';
-import { BY_ID, INBOX, SEARCH, type ListKey, type Op, type ThreadId } from '../core/types';
+import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import { acting } from './act/act';
 import { changeOf, inTheReader } from './act/changes';
 import { Ticks } from './act/ticks';
@@ -245,6 +245,8 @@ export class GmailPort implements Port {
   private noticed: NoticeUp | null = null;
   /** Runs when a notice of Gmail's own is seen to have come on show, before anything else that look finds is said. Set by the screen. */
   onNotice: (() => void) | null = null;
+  /** What was noted of a conversation the last time the inbox was known. Null: it was not in it, or nobody noted it. Set by whoever has the core. */
+  noted: (id: ThreadId) => Facts | null = () => null;
   /** The user is to be told this, in the place of Gmail's notice. Set by the screen. */
   onWords: ((words: string) => void) | null = null;
 
@@ -340,7 +342,7 @@ export class GmailPort implements Port {
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
     this.gmails = new Gmails(loop, this.inbox, this.behind, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words));
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set() };
-    this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null);
+    this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null, (id) => this.noted(id));
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
     this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came);
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
