@@ -192,9 +192,12 @@ async function run({ seed, keys, split, paged, menus, also }) {
   const listen = async () => {
     const log = await page.evaluate((from) => window.__eyes.log.keys.slice(from), read);
     read += log.length;
+    // (Pressed on a bundle in the panel, e is about all of it, also about what our list had not read yet: lib/core/clearing.ts.)
+    const box = await mailbox();
+    const all = (lit) => Object.keys(box).filter((id) => (lit === 'nolabel' ? !box[id].labels.length : box[id].labels.includes(lit?.replace(/^label:/, ''))));
     for (const { key, was } of log) {
       const about = was.picked.length ? was.picked : [was.email, was.cursor];
-      if (/^[ed#y[\]]$/.test(key)) ask(was.panel ? was.rows : about, 'inbox');
+      if (/^[ed#y[\]]$/.test(key)) ask(was.panel ? [...was.rows, ...all(was.lit)] : about, 'inbox');
       if (key === 's') ask(about, 'star');
       if (key === 'l') ask(about, 'label');
       if (/^(Enter|o|ArrowRight|[jkeu[\]]|ArrowDown|ArrowUp)$/.test(key)) ask([was.email, was.cursor], 'open');
