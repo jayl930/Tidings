@@ -123,6 +123,45 @@ describe('a conversation opened by its id behind the inbox', () => {
     expect([g.page.opened, g.page.visited, g.page.wanted]).toEqual([null, t(1), null]);
   });
 
+  it('and one that was asked for, left for another by the address before it was there, is not one to be read when it comes up all the same', () => {
+    const g = gmail([mail(t(2)), mail(t(1))], 1, { comesLate: 1 });
+    const known: string[] = [];
+    g.page.knownUnread = (id) => !!known.push(id);
+    g.page.wants(t(1));
+    g.page.env.go('inbox/' + gmailLongId(t(1)));
+    g.sched.advance(20);
+    g.page.visit('inbox/' + gmailLongId(t(2)));
+    g.until(() => g.up() === t(1));
+    expect([g.page.opened, g.page.visited, known, g.page.box.get(t(1))!.unread]).toEqual([null, t(1), [t(1)], false]);
+  });
+
+  it("nor is one that was left with the browser's Back before it was there", () => {
+    const g = gmail([mail(t(2)), mail(t(1))], 1, { comesLate: 1 });
+    g.page.wants(t(1));
+    g.page.env.go('inbox/' + gmailLongId(t(1)), true);
+    g.sched.advance(20);
+    g.page.browserBack();
+    g.until(() => g.up() === t(1));
+    expect([g.page.opened, g.page.visited]).toEqual([null, t(1)]);
+  });
+
+  it('and Gmail leaves it by itself only once it was told something there', () => {
+    for (const told of [false, true]) {
+      let left = 0;
+      for (const seed of SEEDS) {
+        // (Long after the user did anything there: a hand of theirs keeps it from that.)
+        const g = gmail([mail(t(2), [], { inbox: false, unread: false }), mail(t(1))], seed, { wanders: 1 });
+        g.sched.advance(6000);
+        g.visit(t(2));
+        g.until(() => g.up() !== null);
+        if (told) g.press(8);
+        g.sched.advance(4000);
+        if (g.page.address !== 'all/' + gmailLongId(t(2))) left++;
+      }
+      expect(left > 0, told ? 'told' : 'told nothing').toBe(told);
+    }
+  });
+
   it('Move to Inbox: the notice comes at once, Gmail leaves for all mail by itself, and back at the inbox the row is at its old place', () => {
     const steps = new Set<number>();
     for (const seed of SEEDS) {
@@ -267,7 +306,18 @@ describe("the tab's history", () => {
     tab.go('all/x', true, true);
     expect(tab.rewind()).toBe(true);
     expect(at()).toEqual([0, 'inbox']);
-    // The step below is somewhere else, or ours is further down than that.
+    // (It was sent back over that one, and added another.)
+    tab.go('all/x', true, true);
+    tab.go('all', true, false);
+    tab.go('all/x', false, true);
+    tab.go('all', true, false);
+    expect(tab.rewind()).toBe(true);
+    expect(at()).toEqual([0, 'inbox']);
+    // Ours is further down than that, or the step below it is somewhere else.
+    tab.go('all/x', true, true);
+    for (let n = 0; n < 3; n++) tab.go('all', true, false);
+    expect(tab.rewind()).toBe(false);
+    for (let n = 0; n < 4; n++) tab.back();
     tab.go('sent', true, false);
     tab.go('all/x', true, true);
     expect(tab.rewind()).toBe(false);

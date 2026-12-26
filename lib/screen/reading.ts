@@ -23,7 +23,8 @@
  * - Back at the email they went on from while Gmail still has it (j, and k
  *   behind it), the user sees it come in at once, as a still picture
  *   (lib/engine/emailStill.ts): Gmail is on its way to the other one by then,
- *   and takes 0.4 to 0.7s to go there and come back.
+ *   and takes 0.4 to 0.7s to go there and come back. How the picture gives way
+ *   to the email then: lib/engine/giveWay.ts.
  *
  * What Gmail is asked for, and when. Gmail marks as read whatever comes up in
  * its reader, so an email the user only passes by is not to come up:
@@ -106,6 +107,8 @@ export class Reading {
   private read: ThreadId | null = null;
   /** That one had a row in our list. */
   private had = false;
+  /** The email that came up for the user, and which they have not left since. */
+  private stayed: ThreadId | null = null;
 
   constructor(
     private env: Env,
@@ -114,8 +117,8 @@ export class Reading {
     private at: UpNow,
   ) {
     this.motion = new EmailMotion(env.doc);
-    this.scroll = new EmailScroll(env);
-    this.picture = new EmailStill(env.doc);
+    this.scroll = new EmailScroll(env, () => core.view.open);
+    this.picture = new EmailStill(env, () => this.look());
     // (Before the keys' own listener, which keeps the event from everyone after it.)
     env.doc.defaultView?.addEventListener('keyup', this.letGo, true);
   }
@@ -240,6 +243,7 @@ export class Reading {
     const { read: was, had } = this;
     this.read = open;
     if (open !== was || !had) this.had = open !== null && this.has(open);
+    if (open !== was) this.stayed = null;
     const up = this.at.showing();
     const other = up !== this.up;
     this.up = up;
@@ -247,13 +251,20 @@ export class Reading {
     // (Whatever took it out: a key, a label, a button of Gmail's.)
     if (was !== null && open !== was && had && !this.left && !this.has(was)) this.changed(was);
     if (up === null) return;
-    if (other) this.scroll.anew();
+    if (other) {
+      // (Gmail alone was away from it, or had none up while it built it anew: the user reads on where they were.)
+      if (this.stayed !== up) this.scroll.anew(up);
+      this.picture.waits();
+    }
+    if (up === open) this.stayed = up;
     // (One the user has gone on from by now stays out of sight as well: the next one is on its way.)
     if (!this.left || up !== open) return;
     const { way } = this.left;
-    if (other) {
-      const back = this.picture.on && this.gone === null;
-      const comes = !back && !this.settled && maySlide(this.env.doc);
+    // (The user is back at it, and sees the picture of it. That goes once the email stands there just so.)
+    if (this.picture.on && this.gone === null) {
+      if ((other || this.picture.giving || !this.at.moving()) && this.picture.gives()) this.still();
+    } else if (other) {
+      const comes = !this.settled && maySlide(this.env.doc);
       this.still();
       if (comes) this.motion.come(way);
     } else if (!this.at.moving()) this.back();

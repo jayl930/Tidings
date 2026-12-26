@@ -138,11 +138,12 @@ describe('what was next to it the last time', () => {
 
 describe('F5 on an email of a further page, where the inbox was noted', () => {
   /** The tab from its first moment on, and what stood where in it. */
-  function fresh(on: number, o: { now?: Facts[]; noted?: Facts[] } = {}): { w: SwitchWorld; seen: string[] } {
-    const before = switchWorld(o.noted ?? MAILS, { page: 3, split: true });
+  function fresh(on: number, o: { split?: boolean; now?: Facts[]; noted?: Facts[] } = {}): { w: SwitchWorld; seen: string[] } {
+    const { split = true } = o;
+    const before = switchWorld(o.noted ?? MAILS, { page: 3, split });
     before.sched.advance(20_000);
     before.dispose();
-    const w = switchWorld(o.now ?? MAILS, { page: 3, split: true, beside: before, at: 'inbox/' + gmailLongId(t(on)) });
+    const w = switchWorld(o.now ?? MAILS, { page: 3, split, beside: before, at: 'inbox/' + gmailLongId(t(on)) });
     return { w, seen: watch(w) };
   }
 
@@ -228,13 +229,11 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
     expect(after(...keys)).toBe(is);
   });
 
-  it('its row is brought into sight as it comes in', () => {
-    const { w } = fresh(1);
-    w.sched.advance(6_000);
+  /** Two rows of 40 px are in sight at a time, in our list. `top`: how far it is scrolled. */
+  function laidOut(w: SwitchWorld): { readonly top: number; undo(): void } {
     const proto = doc(w).defaultView!.HTMLElement.prototype;
     const ours = (): HTMLElement[] => [...doc(w).querySelectorAll<HTMLElement>(`#${HOST_ID} [${ROW}]`)];
     const scroller = doc(w).querySelector<HTMLElement>(`#${HOST_ID} .tf`)!;
-    // Two rows of 40 px are in sight at a time.
     let top = 0;
     Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 80 });
     Object.defineProperty(scroller, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => (top = v) });
@@ -244,13 +243,71 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
       const high = this.closest('[style*="display: none"]') ? 0 : this === scroller ? 80 : 40;
       return { top: from, bottom: from + high, height: high, left: 0, right: 0, width: 100 } as DOMRect;
     };
+    return {
+      get top() {
+        return top;
+      },
+      undo: () => {
+        for (const name of ['clientHeight', 'getBoundingClientRect']) Reflect.deleteProperty(proto, name);
+      },
+    };
+  }
+
+  it('its row does not move our list as it comes in, and our list goes there with the next key that moves the cursor', () => {
+    const { w } = fresh(1);
+    w.sched.advance(6_000);
+    const list = laidOut(w);
     try {
       key(w, 'Escape');
-      expect([rows(w), top]).toEqual(['8 7 6', 0]);
+      expect([rows(w), list.top]).toEqual(['8 7 6', 0]);
       w.sched.advance(30_000);
-      expect([rows(w), top]).toEqual(['8 7 6 5 4 3 2 1*', 240]);
+      expect([rows(w), list.top]).toEqual(['8 7 6 5 4 3 2 1*', 0]);
+      // A key about that row is about the email the user has just closed, and moves nothing either.
+      key(w, 's');
+      w.sched.advance(3_000);
+      expect([w.gmail.box.get(t(1))!.starred, list.top]).toEqual([true, 0]);
+      key(w, 'k');
+      w.sched.advance(1_000);
+      expect([rows(w), list.top >= 200]).toEqual(['8 7 6 5 4 3 2* 1', true]);
     } finally {
-      for (const name of ['clientHeight', 'getBoundingClientRect']) Reflect.deleteProperty(proto, name);
+      list.undo();
+      w.dispose();
+    }
+  });
+
+  it('a key that moved the cursor before it had a row takes our list there as soon as it has', () => {
+    const { w } = fresh(1);
+    w.sched.advance(6_000);
+    const list = laidOut(w);
+    try {
+      key(w, 'Escape');
+      key(w, 'k');
+      expect(list.top).toBe(0);
+      w.sched.advance(30_000);
+      expect([rows(w), list.top >= 200]).toEqual(['8 7 6 5 4 3 2* 1', true]);
+    } finally {
+      list.undo();
+      w.dispose();
+    }
+  });
+
+  it.each([
+    ['within the first moment our list goes there at once', 20, true],
+    ['later than that it stays where it is', 600, false],
+  ])('its row came %s', (_, page, goes) => {
+    // (Not in the split layout: our list is seen from the key on.)
+    const { w } = fresh(1, { split: false });
+    w.sched.advance(6_000);
+    const list = laidOut(w);
+    try {
+      // Each step of Gmail takes so long, and no longer.
+      (w.gmail as unknown as { between(lo: number, hi: number): number }).between = (lo) => Math.min(lo, page);
+      key(w, 'Escape');
+      while (w.app.core.mail.isAdrift(t(1))) w.sched.advance(5);
+      w.sched.advance(1_000);
+      expect([rows(w).includes('1*'), list.top > 0]).toEqual([true, goes]);
+    } finally {
+      list.undo();
       w.dispose();
     }
   });
@@ -258,8 +315,9 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
   it('where its row never comes the cursor is on the first one after a while, and what waited for it is done to no other', () => {
     const { w } = fresh(4);
     w.sched.advance(6_000);
-    // (No further page comes any more.)
+    // (No further page comes any more, and no Refresh is taken: the read of the inbox does not end before the wait does.)
     w.gmail.quirks.stalls = 1;
+    w.gmail.quirks.deaf = 1;
     key(w, 'Escape');
     w.sched.advance(100);
     key(w, 'j');

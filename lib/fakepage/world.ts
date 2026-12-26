@@ -8,6 +8,7 @@ import type { Clock } from '../app/labelLog';
 import { browserClock } from '../app/outside';
 import { InboxNote } from '../app/inboxNote';
 import { Owed } from '../app/owed';
+import { OwedNotes } from '../app/owedNotes';
 import { DEFAULT_PREFS, PREFS_KEY, settingsKey, type Kept, type Prefs } from '../app/stored';
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
@@ -19,6 +20,7 @@ import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { GmailPort } from '../engine/gmailPort';
 import { rng, Sched } from '../sim/sched';
 import type { Call } from '../sim/world';
+import { Neighbours } from './neighbours';
 import { NO_QUIRKS, type Quirks } from './page';
 import type { Parts } from './parts';
 import { TestPage } from './testPage';
@@ -98,6 +100,8 @@ export interface PageWorld {
   calls: Call[];
   /** Everything the engine said, in order. */
   said: PortEvent[];
+  /** How many tabs there were before this one, each loaded anew. */
+  day: number;
   /** Our screen on the page, when the world was made with one. */
   screen: Screen | null;
   /** How the screen is laid out. */
@@ -222,11 +226,14 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   const store = gmail.doc.defaultView!.localStorage;
   const was = o.over?.gmail.doc.defaultView!.localStorage;
   for (let i = 0; i < (was?.length ?? 0); i++) store.setItem(was!.key(i)!, was!.getItem(was!.key(i)!)!);
-  const owed = o.owes ? new Owed(core, runner, (id) => engine.lastMessage(id), () => store, 'u0', () => engine.arrivesOn) : null;
+  // (Each tab begins a day after the one before: the page's clock begins anew with it.)
+  const day = o.over ? o.over.day + 1 : 0;
+  const now = (): number => DAY + day * 86_400_000 + sched.now;
+  const owed = o.owes ? new Owed(core, runner, (id) => engine.lastMessage(id), new OwedNotes(() => store, 'u0', new Neighbours(sched).join(), now), { now, after: gmail.env.after }, () => engine.arrivesOn) : null;
   if (owed) core.watch(() => owed.look());
   gmail.emit = (ev) => {
     runner.handle(ev);
-    if (ev.type === 'rows' && ev.list === INBOX && ev.complete) owed?.known();
+    if (ev.type === 'rows' && ev.list === INBOX) owed?.read(ev.stamp, ev.complete);
   };
   const kept = o.notes ? new TestKept(sched, o.notes) : null;
   const noted = kept && new InboxNote(gmail.env, core, kept, () => sched.now);
@@ -238,6 +245,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     engine,
     calls,
     said,
+    day,
     screen: null,
     kept,
     prefs: { ...DEFAULT_PREFS, ...o.prefs },
@@ -291,6 +299,8 @@ export interface AppWorld {
   shown: boolean;
   /** The tab goes out of sight, or is on show again. */
   sight(on: boolean): void;
+  /** The tabs of its browser. */
+  tabs: Neighbours;
   /** The accounts our options page was opened on. */
   options: (string | null)[];
   dispose(): void;
@@ -310,6 +320,8 @@ export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'scre
   stored?: Record<string, string>;
   /** The tab was plain Gmail so far, and bundles are switched on in it now. */
   byHand?: boolean;
+  /** Another tab of the same browser that is there: the mailbox is the same, and so is what the browser keeps. Time is one for both. */
+  beside?: AppWorld;
   /** The scene is about Home, where a tab starts. Left out: the whole inbox is shown at once instead, whose rows most scenes are about. */
   home?: boolean;
 }
@@ -324,9 +336,15 @@ export function clockOf(sched: Sched, doc: Document): Clock {
 /** The account of a world that names none. */
 export const ACCOUNT = 'someone@example.com';
 
+/** Both pages have one mailbox. What either does to it the other's list shows when it is loaded afresh, as on real Gmail. */
+function sharesWith(gmail: TestPage, was: TestPage): void {
+  const { box, order, messages, category } = was;
+  Object.assign(gmail, { box, order, messages, category, more: (was as unknown as { more: unknown }).more });
+}
+
 /** The whole of the new structure, screen and all, on a page made for the test. Gmail is loading; time has not moved yet. */
 export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppWorld {
-  const sched = new Sched();
+  const sched = o.beside?.sched ?? new Sched();
   const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, DEFAULT_GROUPING, o.page, o.at);
   gmail.split = !!o.split;
   divide(gmail, o);
@@ -335,7 +353,12 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
   }
-  const kept = new TestKept(sched, {
+  const tabs = o.beside?.tabs ?? new Neighbours(sched);
+  const self = tabs.join();
+  if (o.beside) sharesWith(gmail, o.beside.gmail);
+  const win = gmail.doc.defaultView!;
+  Object.defineProperty(win, 'localStorage', { value: tabs.hears(self, win.localStorage) });
+  const kept = o.beside?.kept ?? new TestKept(sched, {
     ...(o.prefs ? { [PREFS_KEY]: o.prefs } : {}),
     ...(o.settings ? { [settingsKey(gmail.account ?? 'u0')]: o.settings } : {}),
   });
@@ -355,6 +378,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
       if (on) w.wake();
     },
     options: [],
+    tabs,
     dispose: () => {
       w.app.stop();
       gmail.dispose();
@@ -376,6 +400,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
       visible: () => w.shown,
       options: (account) => void w.options.push(account),
       clock: clockOf(sched, gmail.env.doc),
+      joins: () => self,
     },
     kept,
     o.byHand,

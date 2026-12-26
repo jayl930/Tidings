@@ -1,0 +1,156 @@
+// The place the user reads at in an email while Gmail builds that email anew under their eyes (the new structure; the
+// rule and its reasons: lib/engine/emailPlace.ts, its cases in emailPlace.test.ts). Seen on real Gmail in live round 23:
+// 200px down in an email, z z for two others, and it was at its top for good. Every frame that is painted is looked at,
+// after its layout:
+// - z z with an email up, the first of them told Gmail by its own Undo, which has it build the email anew 160 to 340ms
+//   later, the second on a trip, after which it builds it anew once more: the text stands in one place all along.
+// - Whatever else has Gmail do so, with the text gone for a moment too: no frame shows the text at another place. Also
+//   where it is only hidden for a moment, and where Gmail's script scrolls it to its top: by these the browser is asked
+//   which of its words comes before the paint.
+// - A reply that comes in moves nothing. The wheel wins at once.
+// node e2e/v2-rebuilt.mjs <extension dir>
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+
+const b = await launch(process.argv[2]);
+const page = await b.ctx.newPage();
+await page.setViewportSize({ width: 1274, height: 911 });
+const N = 20;
+const DOWN = 300;
+const MAILS = Array.from({ length: N }, (_, i) => mail(N - i, { unread: false, labels: ['Work'] }));
+const rest = (ms = 700) => page.waitForTimeout(ms);
+const upIs = (n) => until(page, (id) => document.documentElement.getAttribute('data-tidings-stage') === 'read-split' && !document.getElementById('tidings-email-still') && document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') === id, idOf(n));
+/** From here on, in every frame, as it is painted: which email is seen, where its text stands, how far down it is. */
+const film = () =>
+  page.evaluate(() => {
+    const me = (window.__me = {});
+    window.__film = [];
+    const probe = document.documentElement.appendChild(document.createElement('div'));
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden';
+    const seen = new ResizeObserver(() => {
+      const still = document.getElementById('tidings-email-still');
+      const from = still ?? document.querySelector('div[role="main"] h2.hP')?.closest('div.nH.bkK > div.nH');
+      const text = from?.querySelector('div.a3s');
+      window.__film.push({ still: !!still, email: from?.querySelector('h2.hP')?.textContent ?? null, top: text?.getClientRects().length ? Math.round(text.getBoundingClientRect().top + parseFloat(getComputedStyle(text).paddingTop)) : null, down: Math.round(from?.querySelector('div.Tm')?.scrollTop ?? -1), times: window.gmail.rebuilds.times });
+    });
+    seen.observe(probe);
+    let n = 0;
+    const tick = () => {
+      if (window.__me !== me) return seen.disconnect(), probe.remove();
+      probe.style.width = `${1 + (++n % 2)}px`;
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+const seen = () => page.evaluate(() => ((window.__me = null), window.__film));
+const uniq = (xs) => [...new Set(xs)];
+const down = () => page.evaluate(() => document.querySelector('div.Tm:has(h2.hP)').scrollTop);
+const title = (n) => MAILS.find((m) => m.id === idOf(n)).subject;
+
+b.serve('<!doctype html><title>Gmail</title>');
+await page.goto(ELSEWHERE);
+await switchTab(page, '1');
+b.serve(await fakeGmail({ mails: MAILS, split: true, quirks: { bySelf: 0 }, headAfter: 60 }));
+await page.goto(GMAIL + '#inbox');
+await toInbox(page);
+await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, N);
+await rest();
+
+// ---- e e, z z, with the third email up ----
+await page.keyboard.press('Enter');
+await upIs(N);
+for (const n of [N - 1, N - 2]) {
+  await page.keyboard.press('e');
+  await upIs(n);
+  await rest();
+}
+await page.mouse.move(1000, 600);
+await page.mouse.wheel(0, DOWN);
+await until(page, (to) => document.querySelector('div.Tm:has(h2.hP)').scrollTop === to, DOWN);
+await rest(300);
+const before = await page.evaluate(() => window.gmail.rebuilds.times);
+await film();
+await page.keyboard.press('z');
+await rest(500);
+const once = await page.evaluate(() => window.gmail.rebuilds.times);
+await page.keyboard.press('z');
+await until(page, (n) => window.gmail.query('inbox').length === n, N, 15_000);
+await upIs(N - 2);
+await rest(600);
+const frames = await seen();
+if (process.env.FILM) console.log(JSON.stringify(frames.filter((f, i) => JSON.stringify(f) !== JSON.stringify(frames[i - 1]))));
+check("Gmail built the email anew after its own Undo, and after the trip", [once - before, frames.at(-1).times > once, frames.some((f) => f.still)], [1, true, true]);
+check('z z: the same email in every frame, and its text in one place', [uniq(frames.map((f) => f.email)), uniq(frames.map((f) => f.top)).length], [[title(N - 2)], 1]);
+check('z z: as far down as it was read', await down(), DOWN);
+
+// ---- whatever else ----
+await rest(1200);
+const top = frames.at(-1).top;
+const ways = {
+  'a label, in one go': () => ((window.gmail.rebuilds.when.label = [30, 30]), window.gmail.rebuilds.after('label')),
+  'a star, the text gone for 40ms': () => ((window.gmail.rebuilds.gone = 40), (window.gmail.rebuilds.when.star = [30, 30]), window.gmail.rebuilds.after('star')),
+  'marked as read, the text gone for 400ms': () => ((window.gmail.rebuilds.gone = 400), (window.gmail.rebuilds.when.read = [30, 30]), window.gmail.rebuilds.after('read')),
+  'in a frame, right before it is painted': () => {
+    window.gmail.rebuilds.gone = 0;
+    requestAnimationFrame(() => {
+      const part = document.querySelector('div[role="main"] div.h7');
+      const parent = part.parentElement;
+      part.remove();
+      void parent.offsetHeight;
+      parent.append(part.cloneNode(true));
+    });
+  },
+  'only hidden for 40ms': () => {
+    const part = document.querySelector('div[role="main"] div.h7');
+    part.style.display = 'none';
+    setTimeout(() => (part.style.display = ''), 40);
+  },
+};
+for (const [what, way] of Object.entries(ways)) {
+  await film();
+  await page.evaluate(`(${way})()`);
+  await rest(800);
+  const all = await seen();
+  check(`${what}: no frame has the text at another place`, [uniq(all.map((f) => f.top).filter((t) => t !== null)), await down()], [[top], DOWN]);
+  await rest(1100);
+}
+
+// ---- Gmail's script scrolls it to its top, right after it built it ----
+await film();
+await page.evaluate(() => {
+  window.gmail.rebuilds.after('label');
+  setTimeout(() => (document.querySelector('div.Tm:has(h2.hP)').scrollTop = 0), 90);
+});
+await rest(800);
+check('scrolled to its top by a script behind that: not one frame', uniq((await seen()).map((f) => f.top)), [top]);
+await rest(1100);
+
+// ---- a reply comes in ----
+await film();
+await page.evaluate((id) => ((window.gmail.rebuilds.grows = 50), window.gmail.bump(id)), idOf(N - 2));
+await until(page, () => document.querySelectorAll('div[role="main"] div.adn').length === 2);
+await rest(400);
+check('a reply at the end moves nothing', uniq((await seen()).map((f) => f.top)), [top]);
+
+// ---- at its top ----
+await rest(1100);
+await page.mouse.wheel(0, -DOWN);
+await until(page, () => document.querySelector('div.Tm:has(h2.hP)').scrollTop === 0);
+await rest(300);
+await film();
+await page.evaluate(() => window.gmail.rebuilds.after('undo'));
+await rest(1200);
+check('at the top the text stands in one place as well, though what is above it comes later', [uniq((await seen()).map((f) => f.top)), await page.evaluate(() => document.querySelector('div[role="main"] div.a3s').style.paddingTop)], [[top + DOWN], '']);
+await page.mouse.wheel(0, DOWN);
+await until(page, (to) => document.querySelector('div.Tm:has(h2.hP)').scrollTop === to, DOWN);
+await rest(300);
+
+// ---- the wheel wins ----
+await page.evaluate(() => window.gmail.rebuilds.after('label'));
+await rest(120);
+await page.mouse.wheel(0, 200);
+await until(page, (to) => document.querySelector('div.Tm:has(h2.hP)').scrollTop === to, DOWN + 200);
+await rest(600);
+check('the wheel right after it: the email goes with it, and stays there', await down(), DOWN + 200);
+
+report(b.errs);
+await b.close();

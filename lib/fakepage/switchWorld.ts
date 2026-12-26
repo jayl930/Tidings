@@ -13,6 +13,7 @@ import { PREFS_KEY, settingsKey } from '../app/stored';
 import { DEFAULT_GROUPING } from '../core/bundles';
 import type { Facts } from '../core/types';
 import { rng, Sched } from '../sim/sched';
+import { Neighbours } from './neighbours';
 import { NO_QUIRKS } from './page';
 import { TestPage } from './testPage';
 import { ACCOUNT, clockOf, TestKept, type AppWorldOptions } from './world';
@@ -35,7 +36,7 @@ export interface SwitchWorld {
   dispose(): void;
 }
 
-export interface SwitchOptions extends Omit<AppWorldOptions, 'home' | 'keptDelay'> {
+export interface SwitchOptions extends Omit<AppWorldOptions, 'home' | 'keptDelay' | 'beside'> {
   /** Bundles are switched off, as the browser keeps it. */
   off?: boolean;
   /** The note of that in the site's storage. Null: there is none. As the browser keeps it when left out. */
@@ -114,6 +115,7 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
     visible: () => w.shown,
     options: (account: string | null) => void w.options.push(account),
     clock: clockOf(sched, env.doc),
+    joins: () => new Neighbours(sched).join(),
   };
   if (!o.alone)
     sched.after(SECOND_MS, () => {

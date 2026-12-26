@@ -13,7 +13,11 @@
  *   scrolls. Another email starts at its top, not as far down as the one
  *   before was read. Where Gmail itself scrolled to another place in it (to
  *   the first unread message of a long conversation), it stays there.
+ * - From then on the place is the user's, whatever Gmail does with that email
+ *   (emailPlace.ts).
  */
+import type { ThreadId } from '../core/types';
+import { EmailPlace } from './emailPlace';
 import type { Env } from './env';
 import { scrollerOf } from './reader';
 import { maySlide } from './slides';
@@ -33,9 +37,15 @@ export class EmailScroll {
   /** How far the reader was scrolled when it last said so. */
   private stood = 0;
   private doc: Document;
+  private place: EmailPlace;
 
-  constructor(private env: Pick<Env, 'doc' | 'now'>) {
+  /** `open`: the email that is being read. */
+  constructor(
+    private env: Pick<Env, 'doc' | 'now' | 'after' | 'watch' | 'sizes'>,
+    open: () => ThreadId | null,
+  ) {
     this.doc = env.doc;
+    this.place = new EmailPlace(env, open);
     this.doc.addEventListener('scroll', this.heard, { capture: true, passive: true });
   }
 
@@ -48,6 +58,7 @@ export class EmailScroll {
   page(way: 1 | -1): boolean {
     const el = scrollerOf(this.doc);
     if (!el || this.doc.activeElement?.closest(PRESSED)) return false;
+    this.place.moved();
     el.scrollBy({ top: way * Math.max(KEPT, el.clientHeight - KEPT), behavior: this.smooth() });
     return true;
   }
@@ -61,6 +72,7 @@ export class EmailScroll {
     const going = goal?.el === el && now - goal.at < GOING_MS && Math.abs(el.scrollTop - goal.top) > 1;
     const top = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, (going ? goal.top : el.scrollTop) + way * STEP));
     this.goal = { el, top, at: now };
+    this.place.moved();
     el.scrollTo({ top, behavior: again ? 'auto' : this.smooth() });
     return true;
   }
@@ -69,8 +81,8 @@ export class EmailScroll {
     return maySlide(this.doc) ? 'smooth' : 'auto';
   }
 
-  /** Another email is up since this moment, or the same one once more: it shows from its top. */
-  anew(): void {
+  /** Another email is up since this moment, or the same one opened once more: it shows from its top. */
+  anew(id: ThreadId): void {
     this.goal = null;
     const el = scrollerOf(this.doc);
     if (!el) return;
@@ -79,9 +91,11 @@ export class EmailScroll {
     const left = at === this.stood || (at < this.stood && at >= el.scrollHeight - el.clientHeight - 1);
     if (at > 0 && left) el.scrollTop = 0;
     this.stood = el.scrollTop;
+    this.place.fresh(id);
   }
 
   stop(): void {
+    this.place.stop();
     this.doc.removeEventListener('scroll', this.heard, { capture: true });
   }
 }

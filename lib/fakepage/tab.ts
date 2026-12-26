@@ -9,9 +9,10 @@ export interface Tab {
   address(): string;
   /**
    * Somewhere else: as a new step of the history (`push`), or written over
-   * the step the tab is on. `ours`: through the engine's own door.
+   * the step the tab is on. `ours`: through the engine's own door, as a step
+   * of ours. `door`: through that door, whoever's step it is.
    */
-  go(hash: string, push: boolean, ours: boolean): void;
+  go(hash: string, push: boolean, ours: boolean, door?: boolean): void;
   /** The browser's Back. */
   back(): void;
   /** The browser's Forward. False: the tab is on its last step, and nothing happens. A real tab cannot tell. */
@@ -26,6 +27,8 @@ export interface Tab {
   rewind(): boolean;
   /** On a step someone else added on top of the engine's last one, with the inbox's list below that (Env.atop). A real tab cannot tell. */
   atop(): boolean;
+  /** Who had the tab go where it is (Env.by). A real tab cannot tell. */
+  by(): 'us' | 'user' | 'page' | null;
   /** The address one step back. None at the first step, and where it cannot be told. */
   below(): string | null;
   /** `fn` runs whenever the tab came to be at another address or another step, however it did. */
@@ -39,6 +42,7 @@ export class ModelTab implements Tab {
   step = 0;
   /** Where the engine's last step is. None, or no more: -1. */
   private last = -1;
+  private who: 'us' | 'user' | 'page' | null = null;
   private moved: () => void = () => {};
 
   /** `at`: the address the tab is opened on. */
@@ -50,7 +54,8 @@ export class ModelTab implements Tab {
     return this.history[this.step]!.hash;
   }
 
-  go(hash: string, push: boolean, ours: boolean): void {
+  go(hash: string, push: boolean, ours: boolean, door = ours): void {
+    this.who = door ? 'us' : 'page';
     if (push) {
       this.history.length = this.step + 1;
       this.history.push({ hash, ours });
@@ -64,12 +69,14 @@ export class ModelTab implements Tab {
   back(): void {
     if (this.step === 0) throw new Error('the browser was sent back out of Gmail');
     this.step--;
+    this.who = 'user';
     this.moved();
   }
 
   forward(): boolean {
     if (this.step === this.history.length - 1) return false;
     this.step++;
+    this.who = 'user';
     this.moved();
     return true;
   }
@@ -79,10 +86,11 @@ export class ModelTab implements Tab {
   }
 
   rewind(): boolean {
-    for (let i = this.step; i > 0 && i >= this.step - 1; i--) {
+    for (let i = this.step; i > 0 && i >= this.step - 2; i--) {
       if (!this.history[i]!.ours) continue;
       if (!/^(inbox)?(\?|$)/.test(this.history[i - 1]!.hash)) return false;
       this.step = i - 1;
+      this.who = 'us';
       this.moved();
       return true;
     }
@@ -91,6 +99,10 @@ export class ModelTab implements Tab {
 
   atop(): boolean {
     return this.last > 0 && this.last === this.step - 1 && this.history[this.last]!.ours && /^(inbox)?(\?|$)/.test(this.history[this.last - 1]!.hash);
+  }
+
+  by(): 'us' | 'user' | 'page' | null {
+    return this.who;
   }
 
   below(): string | null {

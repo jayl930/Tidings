@@ -5,7 +5,8 @@
 // it (e2e/lib/insight.mjs).
 // - e, and z after it: no picture is without the email, and Gmail is told nothing.
 // - e and j, e and Esc: Gmail is told of each, and the next email is up, or the list alone. The rows stay in their card.
-// - e, and the tab is loaded anew in the middle of the reading: the next page tells Gmail, once it is over there.
+// - e, and the tab is loaded anew in the middle of the reading: the next page tells Gmail, once it is over there. What
+//   Gmail was told a moment before and lost with the page is made again at once, while the email is read.
 // node e2e/v2-home-archive.mjs <extension dir>
 import { COLORS, insight } from './lib/insight.mjs';
 import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, until } from './lib/v2.mjs';
@@ -41,6 +42,8 @@ const how = () =>
     };
   });
 const upIs = (n) => until(page, (id) => document.documentElement.getAttribute('data-tidings-stage') === 'read-split' && window.gmail.opened === id, idOf(n));
+/** The same where our list has no row for it: at the full width, or beside the list. */
+const upAlone = (n) => until(page, (id) => window.gmail.opened === id && !!document.querySelector('div[role="main"] h2.hP')?.checkVisibility(), idOf(n));
 const told = (n) => until(page, (n) => window.gmail.did.length === n, n);
 
 b.serve('<!doctype html><title>Gmail</title>');
@@ -92,19 +95,23 @@ await page.waitForTimeout(500);
 await press('e');
 await page.waitForTimeout(500);
 check('e on the last one: Gmail is not told yet', (await how()).told, ['archive 9', 'archive 8']);
-// (The page begins anew with its three mails, as if Gmail had heard of nothing: only the one that was being read is done.
-// The tab is opened on that email, so it is being read still, and Gmail is told once that is over, as before. Such a
-// tab shows the whole inbox: its rows have no chip Inbox, and the email, which is not in it, has all the width.)
+// (The page begins anew with its three mails, as if Gmail had lost with the tab what it was told in the last seconds: the
+// real one holds that back for up to 20 s. So the next page finds the two it was told of in the inbox, and archives them
+// once more. It leaves the email for that, and has it up again. The one that was being read is being read still, for the
+// tab is opened on it, and Gmail is told once that is over, as before. Such a tab shows the whole inbox: the email, which
+// is not in it, has all the width.)
 await page.reload();
 await until(page, (id) => window.gmail?.opened === id, idOf(7));
+await told(2);
+await upAlone(7);
 await page.waitForTimeout(3000);
 const again = await how();
-check('loaded anew in the middle of the reading: the email is up again, it is in our list no more, and Gmail is not told yet', [again.email, again.rows, again.told], [7, ['9', '8'], []]);
+check('loaded anew in the middle of the reading: the email is up again, what Gmail had lost is made again, and it is not told of this one yet', [again.email, again.rows, [...again.told].sort()], [7, [], ['archive 8', 'archive 9']]);
 await press('Escape');
-await told(1);
+await told(3);
 await page.waitForTimeout(1500);
 const anew = await how();
-check('and Esc: the list, and Gmail archives it, and only it', [anew.email, anew.rows, anew.told], [null, ['9', '8'], ['archive 7']]);
+check('and Esc: the list, and Gmail archives it, and nothing else', [anew.email, anew.rows, anew.told.slice(2)], [null, [], ['archive 7']]);
 
 await eyes.stop();
 report(b.errs);

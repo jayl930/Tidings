@@ -96,6 +96,8 @@ export class Mail {
    * end of the order until the inbox shows them, or was read in full.
    */
   private adrift = new Set<ThreadId>();
+  /** Those a page of the inbox has shown. (The others were found by a search, or are known by a look at themselves.) */
+  private paged = new Set<ThreadId>();
   /** When a list of the inbox last had a conversation above others that it was not above before. */
   private rose = new Map<ThreadId, number>();
   private clock = 0;
@@ -384,7 +386,9 @@ export class Mail {
       const last = seen.findLastIndex((id) => stays.has(id));
       seen.forEach((id, i) => i < last && !stays.has(id) && this.rose.set(id, this.clock));
     }
-    this.order = isSearch(list) ? fitOrder(known, seen, (id) => !!this.recs.get(id)?.seen.inbox) : mergeOrder(known, seen);
+    const left = (id: ThreadId): boolean => this.paged.has(id) && !!this.recs.get(id)?.leftAt;
+    this.order = isSearch(list) ? fitOrder(known, seen, (id) => !!this.recs.get(id)?.seen.inbox, left) : mergeOrder(known, seen, left);
+    if (list === INBOX) for (const id of seen) this.paged.add(id);
     this.order.push(...this.adrift);
     return out;
   }

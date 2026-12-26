@@ -40,7 +40,7 @@ import type { Told } from '../answers';
 import { readerButton, type Where } from '../dom';
 import { atList, bringUp, seenIn } from '../peek';
 import { byItself } from './reader';
-import { later, refused, type Act, type Change, type Tools } from './way';
+import { putOff, refused, type Act, type Change, type Tools } from './way';
 
 /** How long a row that is on its way back into Gmail's list is waited for (0.2s), before its conversation is looked for by its id. */
 export const ROW_MS = 700;
@@ -61,7 +61,7 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
   if (job.due !== undefined) {
     // (In the next look, no sooner: that email can take Gmail from there.)
     if (job.trip) behind.backAfter(job.trip, () => false);
-    return loop.over(later(job));
+    return putOff(job, change, tools);
   }
   const at = since.get(job) ?? {};
   since.set(job, at);

@@ -24,6 +24,8 @@ interface Due {
 
 /** So often a scene moves the clock on at the most: no scene there is comes near it. */
 export const MOVES = 400_000;
+/** And so much happens at one moment at the most. */
+export const AT_ONCE = 50_000;
 
 export class Sched {
   /** Milliseconds since the run began. */
@@ -82,7 +84,11 @@ export class Sched {
   advance(ms: number): void {
     if (++this.moves > MOVES) throw new Error(`the clock was moved on ${MOVES} times: what is waited for never comes`);
     const end = this.now + ms;
+    let left = AT_ONCE;
     for (let d = this.take(end); d; d = this.take(end)) {
+      // (One thing brings the next, and no time passes: a tab would stand still for ever, and a test took all the memory there is.)
+      if (d.at > this.now) left = AT_ONCE;
+      else if (!left--) throw new Error(`more than ${AT_ONCE} things happened at one moment: it never ends`);
       if (d.at > this.now) this.onMoment?.();
       this.now = d.at;
       d.fn();

@@ -25,8 +25,9 @@
  * section would take if it were important is not on Home before the next
  * search, which is asked for because of it (`unsure`).
  * Nothing is learned from a search that may not know of what the user has
- * just done: Gmail tells its server of a change up to 20 s later, and may
- * well find the mail for the star that was only just taken off (`sentTo`).
+ * just done: Gmail tells its server of a change later, over a minute at
+ * times, and may well find the mail for the star that was only just taken
+ * off (`sentTo`). Nor is one asked for before it can know of that.
  *
  * While Home is on screen a row stays where it is, in its card, whatever
  * becomes of it: its star taken off, marked read, archived (decided by the
@@ -201,10 +202,11 @@ export class OnHome {
     }
   }
 
-  /** There is mail in the inbox that may belong on Home, and the last search could not speak for it: it came in since, or was changed. */
+  /** There is mail in the inbox that may belong on Home, and the last search could not speak for it: it came in since, or was changed. (Not what no search could speak for yet.) */
   unsure(): boolean {
     this.sections();
     return this.mail.all().some((id) => {
+      if (this.mail.toldSince(id, this.sentTo)) return false;
       if (this.judged.has(id) && !this.mail.toldSince(id, this.found!.stamp)) return false;
       const f = this.facts(id)!;
       return f.inbox && f.important === null && mayBeIn(this.plan, f);

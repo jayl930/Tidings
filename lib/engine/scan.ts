@@ -16,7 +16,9 @@
  * would take 0.6-1.1s and show the same. Whether that page still holds the
  * Refresh at the end tells, as ever. Until then what stands on it is as old
  * as the page, and is no part of an answer: it says nothing of what Gmail
- * was told since.
+ * was told since. The same, however old that page is, where the user is back
+ * from an email that stands on a further one and has no row yet: the row is
+ * what they wait for.
  *
  * An inbox that Gmail splits (parted.ts) has no pages that could be gone
  * through like that: it is read through the search that has all of it, in
@@ -92,6 +94,8 @@ export class Scans {
     private sweeps: Sweeps,
     /** A search was made in this tab. */
     private sought: () => boolean,
+    /** The user is back from an email whose row is on a page that was not read yet. */
+    private rowless: () => boolean,
   ) {}
 
   /** A read is asked for: its rows are as of `stamp`. */
@@ -205,11 +209,12 @@ export class Scans {
     if (this.loop.view()) this.loop.env.go('inbox');
   }
 
-  /** The tab has only just started, with a search, and its inbox has more than one page: the further ones are gone through at once. */
+  /** The tab has only just started, with a search, or the user waits for a row of a further page: the inbox has more than one, and they are gone through at once. */
   private young(job: Scan, view: HTMLElement): boolean {
     const { home, homeAt } = this.inbox;
     const p = pagerOf(view);
-    if (!this.sought() || home?.view !== view || home.stamp !== 0 || this.loop.env.now() - homeAt > YOUNG_MS || p?.total == null || p.from !== 1 || p.to >= p.total) return false;
+    const goes = this.rowless() || (this.sought() && this.loop.env.now() - homeAt <= YOUNG_MS);
+    if (!goes || home?.view !== view || home.stamp !== 0 || p?.total == null || p.from !== 1 || p.to >= p.total) return false;
     job.old = true;
     this.round(job, home.rows, p.total, p.to);
     return true;

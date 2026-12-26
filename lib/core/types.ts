@@ -137,11 +137,12 @@ export interface Command {
   /** Those Gmail was told about last, whatever was begun since: what its own Undo is for. */
   last?: ThreadId[];
   /**
-   * As far as was known then, one of those was that way already as Gmail was
+   * As far as was known then, these of them were that way already as Gmail was
    * told. Gmail's own Undo puts such a one back to what it had, and that is
-   * no change: whatever takes this one back goes by id.
+   * no change: whatever takes this one back goes by id. (And where the user
+   * presses that Undo themselves, it is no change for these: byHand.ts.)
    */
-  already?: true;
+  already?: ThreadId[];
   /** Those that still had to be changed and were left for later when `asked` went: Gmail was not told about them yet. */
   later: ThreadId[];
   /** The command this one takes back. */

@@ -91,6 +91,7 @@ import { setBehind } from './column';
 import { cleanHash, emailIn, isList, pageOf } from './dom';
 import { BACK_MS, OPEN_MS, type Loop, type Upkeep } from './loop';
 import { SearchBox } from './searchBox';
+import { longId } from './token';
 
 /** For this long after it is over, a list that is not the inbox's may still come on show under its address, and Gmail may still give the focus to what it had opened. */
 export const STRAY_MS = 2_000;
@@ -309,6 +310,21 @@ export class Away {
 
   // ---- for the loop ----
 
+  /**
+   * A list that is not the inbox's may come on show under its address from
+   * here on for a moment: Gmail was on its way to one, and was sent back.
+   * From a trip of ours, or from where it had gone by itself (strays.ts).
+   */
+  beware(): void {
+    // (On a trip its end says so.)
+    if (this.way) return;
+    this.wary?.();
+    this.wary = this.loop.env.after(STRAY_MS, () => {
+      this.calm();
+      this.loop.settle();
+    });
+  }
+
   /** Gmail is at its list of all mail because the user has just asked for that. */
   isTheirs(): boolean {
     return this.at === 'all' && this.loop.env.now() - this.toAll <= GO_MS;
@@ -390,10 +406,12 @@ export class Away {
       this.end(way);
       return false;
     } else if (ours || way.told !== null) return true;
-    // Neither ours nor what Gmail makes of it: the user has taken it there.
+    // Neither ours nor what Gmail makes of it: the user has taken it there. (What the address names may be up already.)
     this.end(way);
     this.release();
-    this.rest = view && view !== this.home() ? { view, email: emailIn(view) } : null;
+    const email = view && emailIn(view);
+    const there = !!email && at.endsWith('/' + longId(email));
+    this.rest = view && view !== this.home() && !there ? { view, email } : null;
     return false;
   }
 
@@ -464,10 +482,7 @@ export class Away {
     this.way = null;
     this.peek?.();
     this.peek = null;
-    this.wary = this.loop.env.after(STRAY_MS, () => {
-      this.calm();
-      this.loop.settle();
-    });
+    this.beware();
   }
 
   /** What may still come of it is not waited for any more. */

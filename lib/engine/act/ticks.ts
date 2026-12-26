@@ -81,6 +81,9 @@ export class Ticks {
    */
   keep(view: HTMLElement, ids: readonly ThreadId[]): boolean {
     if (this.only(view, ids)) return true;
+    // (Once in a frame at the most. Were Gmail to take them off as fast as they are made, each tick would bring the next
+    // look at its page within the same moment, and nothing else would ever have its turn in the tab.)
+    if (this.env.now() - this.clicked < TOOLBAR_MS) return false;
     const rows = readRows(view, systemNames(this.env.doc)).filter((r) => ids.includes(r.id));
     return !rows.length || this.exactly(view, rows) !== null;
   }

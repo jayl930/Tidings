@@ -244,6 +244,27 @@ describe('the email Gmail has up behind our list is asked for', () => {
     }
   });
 
+  it('as a look at it is answered: it is on show in that very moment, and Gmail is not sent back to its list first', () => {
+    for (const seed of SEEDS) {
+      const s = scene(seed);
+      const { env } = s.gmail;
+      const go = env.go.bind(env);
+      const sent: string[] = [];
+      env.go = (to, ...how) => (sent.push(to), go(to, ...how));
+      let at = -1;
+      s.on('answer of 2', () => {
+        at = s.sched.now;
+        s.open(2);
+      });
+      s.look(2);
+      s.hears('answer opened 2');
+      expect([s.sched.now - at, sent], `seed ${seed}`).toEqual([0, [outOf(2)]]);
+      s.sched.advance(5000);
+      expect([sent, s.engine.showing()], `seed ${seed}`).toEqual([[outOf(2)], t(2)]);
+      s.end();
+    }
+  });
+
   it('and does not come up after all, or Gmail does not know it: it is answered with none, and Gmail is on its inbox', () => {
     const wait = (s: Scene): number => {
       s.look(2);

@@ -13,9 +13,13 @@
  * - when there is mail in the inbox of which only a search tells whether it
  *   belongs on Home, because Gmail's rows do not say what is important, and
  *   the last one did not know of it yet: new mail, or mail whose star was
- *   taken off. Not sooner than 20 s after the last one: that long Gmail may
- *   keep to itself what it was told, and until then its search goes by how
- *   the mail was before (lib/core/onHome.ts, `learn`).
+ *   taken off. New mail comes one by one, and each of these searches takes
+ *   Gmail off its list: so not sooner than 20 s after the last one
+ *   (PACE_MS). And for a star not before Gmail's server knows that it is
+ *   off: until then the search finds the mail for it, as if it were
+ *   important (lib/core/onHome.ts, `learn`). When that is nobody can see.
+ *   What is known is how long a change may be lost with its tab, over a
+ *   minute at times: the same two minutes are waited here (told.ts).
  * The runner finds the moment for it, after everything else.
  *
  * A tab that starts on Home shows no rows there until that is answered:
@@ -30,11 +34,12 @@ import type { Core } from '../core/core';
 import type { Runner } from '../core/runner';
 import { HOME, INBOX, type ListKey } from '../core/types';
 import type { Env } from '../engine/env';
+import { HELD_MS } from './told';
 
 /** Home that comes on screen is asked for again when the last search is older than this. */
 export const HOME_OLD_MS = 60_000;
-/** How long Gmail may take to tell its server of a change (measured live: up to 20 s while the tab is in front). */
-export const HELD_MS = 20_000;
+/** New mail of which only a search tells is asked for no sooner than this after the last search. */
+export const PACE_MS = 20_000;
 /** How long Home waits for its search at the start of a tab, once the inbox is there. */
 export const HOME_WAIT_MS = 10_000;
 /** How long the user's settings are waited for before Gmail is asked anything, once the inbox is there, and at most. */
@@ -58,6 +63,8 @@ export class HomeSearch {
   private held: (() => void) | null = null;
   /** The number up to which it does. */
   private sent = 0;
+  /** How far the numbers had come, each time that was noted, and its server may not know so much yet. */
+  private marks: number[] = [];
   private unwatch: () => void;
 
   /** `known`: the settings that say what is on Home are the user's own. */
@@ -114,17 +121,20 @@ export class HomeSearch {
     this.hold();
     if (this.at === -Infinity) return;
     const age = this.env.now() - this.at;
-    if ((came && age > HOME_OLD_MS) || core.homeSearch() !== this.last || (age > HELD_MS && core.homeUnsure)) this.ask();
+    if ((came && age > HOME_OLD_MS) || core.homeSearch() !== this.last || (age > PACE_MS && core.homeUnsure)) this.ask();
   }
 
-  /** What Gmail was told by now its server knows a while later. */
+  /** What Gmail was told by now its server knows HELD_MS later. How far that was is noted every PACE_MS, for as long as there is any of it: each change has its own time, and none waits for that of the one before. */
   private hold(): void {
     const to = this.core.mail.now();
-    if (this.held || to === this.sent) return;
-    this.held = this.env.after(HELD_MS, () => {
+    if (this.held) return;
+    if (to === this.sent) return void (this.marks = []);
+    this.marks.push(to);
+    this.held = this.env.after(PACE_MS, () => {
       this.held = null;
-      this.sent = to;
-      this.core.sent(to);
+      const known = this.marks.length * PACE_MS < HELD_MS ? this.sent : this.marks.shift()!;
+      if (known !== this.sent) this.core.sent((this.sent = known));
+      this.hold();
     });
   }
 

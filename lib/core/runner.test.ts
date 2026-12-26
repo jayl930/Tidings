@@ -842,6 +842,18 @@ describe('reading', () => {
       }
     });
 
+    it('with its fate known, the inbox is not read through all its pages for it once the email is closed', () => {
+      const { w } = reading({ refused: 1 });
+      const c = w.core.act(LABEL)!;
+      w.sched.drain();
+      expect(c.state).toBe('failed');
+      w.gmail.habits.refused = 0;
+      const from = w.calls.length;
+      w.core.close();
+      w.sched.drain();
+      expect([kinds(w, from), w.runner.idle()]).toEqual([['close'], true]);
+    });
+
     it('it turns out to be made: Gmail made it without a word, or somebody else did before it could be told', () => {
       const quiet = reading({ noNotice: 1 });
       const a = quiet.w.core.act(LABEL)!;

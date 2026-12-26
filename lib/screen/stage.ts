@@ -127,6 +127,8 @@ export interface StageSource {
   readonly arriving: 'due' | 'now' | null;
   /** A still picture of an email stands over Gmail's reader, and stays until the next one is there. */
   readonly pictured: boolean;
+  /** That is the picture of the email being read, which was closed a moment ago and is opened again: it has its place beside our list at once (reopen.ts). */
+  readonly reopened: boolean;
   /** What is on show is to be worked out again: time has passed. */
   again(): void;
 }
@@ -239,7 +241,7 @@ export class Stage {
     installLook(doc);
     installReader(doc);
     this.reader = new ReaderFit(env);
-    this.still = new FirstEmail(doc, this.reader);
+    this.still = new FirstEmail(env, this.reader, () => this.gmail.again());
     this.over = new PageGlide(doc);
   }
 
@@ -310,16 +312,19 @@ export class Stage {
       return 'native';
     }
     if (!this.split) return reading ? 'read' : 'list';
-    if (reading) return 'read-split';
+    if (reading || (open !== null && g.reopened)) return 'read-split';
     // (Nor where the user is on the way to an email that is yet to be found: the pane is where it comes up.)
     this.between = (open !== null || this.core.goesOnward) && was;
     if (this.between && open !== null && g.pictured) return 'read-split';
     return this.between || !this.look.hidePane() ? 'list-split' : 'list';
   }
 
-  /** Our list has its rows, and is held back for the email the tab was opened on. */
+  /**
+   * Our list is held back for the email the tab was opened on. (From the moment Gmail's list is there, not from that of
+   * our rows: Gmail is sent back to the email in between, and the browser tells of the new address in that very call.)
+   */
   get waiting(): boolean {
-    return this.early && this.between && this.core.rows(INBOX).length > 0;
+    return this.early && this.between && !!this.frame;
   }
 
   /** Our list could be there, and the email is not: it is waited for, for a moment. */
@@ -486,7 +491,7 @@ export class Stage {
   private show(mode: Mode | null): void {
     setStage(this.doc, mode);
     this.reader.update(mode === 'read-split');
-    if (this.gmail.arriving !== 'now' || mode !== 'boot') this.still.drop();
+    if (this.gmail.arriving !== 'now' || mode !== 'boot') this.still.over(mode === 'read' || mode === 'read-split' ? this.gmail.showing() : null);
   }
 
   /** What is seen of that email is the picture of it. */
@@ -494,9 +499,18 @@ export class Stage {
     return this.still.on;
   }
 
+  /** How much room the chips of an email had last (lib/engine/reader.ts): noted for the next tab, and set to what this one found noted. */
+  get foot(): number | null {
+    return this.reader.foot;
+  }
+
+  set foot(px: number | null) {
+    this.reader.foot = px;
+  }
+
   /** The email the tab was opened on is up, and Gmail is about to go to its list for it: it goes on being seen meanwhile. */
   picture(): void {
-    if (stageOf(this.doc) === 'boot') this.still.show();
+    if (stageOf(this.doc) === 'boot') this.still.show(this.gmail.showing());
   }
 
   /** How the panel of bundles stands with `mode` on show: said on the page in the same step as the stage. */

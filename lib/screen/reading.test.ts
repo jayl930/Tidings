@@ -119,6 +119,8 @@ function clock(w: World, doc: Document): Env {
       return () => void (on = false);
     },
     frame: (fn: (at: number) => void) => env.after(16, () => fn(w.sched.now)),
+    watch: () => () => {},
+    sizes: () => () => {},
   };
   return env as unknown as Env;
 }
@@ -160,6 +162,34 @@ describe('from one email to the next beside our list', () => {
       s.w.sched.advance(5);
     }
     expect([seen, s.moves().filter((x) => !x.startsWith('cursor')), s.doc.querySelectorAll('div.nH.bkK > div.nH').length]).toEqual([['picture', '6'], [], 1]);
+  });
+
+  it('the picture goes only once the email stands as it does: Gmail has the text too high at first (lib/engine/giveWay.ts)', () => {
+    const s = reading();
+    const still = (): boolean => !!s.doc.getElementById('tidings-email-still');
+    const at = s.doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    const own = at.getBoundingClientRect;
+    let off = 0;
+    at.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+      const top = 200 + (this.closest('#tidings-email-still') ? 0 : off);
+      return this.matches('div.a3s') ? ({ top, bottom: top + 800 } as DOMRect) : own.call(this);
+    };
+    try {
+      s.key('j');
+      s.w.sched.advance(200);
+      s.key('k');
+      off = -88;
+      // (Gmail has been to the other one, and is back.)
+      while (s.up() === '6') s.w.sched.advance(5);
+      while (s.up() !== '6') s.w.sched.advance(5);
+      s.w.sched.advance(100);
+      expect([still(), s.stage()]).toEqual([true, 'read-split']);
+      off = 0;
+      s.w.sched.advance(20);
+      expect([still(), s.up(), s.stage()]).toEqual([false, '6', 'read-split']);
+    } finally {
+      at.getBoundingClientRect = own;
+    }
   });
 
   it('gone on from it once more, or closed, the picture is gone', () => {
@@ -701,17 +731,42 @@ describe('through the email that is up', () => {
     expect([s.up(), el.scrollTop]).toEqual(['4', 200]);
   });
 
+  it('the same one once more, with Gmail alone having been away from it: the user reads on where they were', () => {
+    const s = reading();
+    s.laidOut();
+    const w = started([mail('a'), mail('b'), mail('c')]);
+    const el = s.doc.querySelector<HTMLElement>('div.Tm')!;
+    let up: string | null = 'a';
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => up, moving: () => false, beside: () => true, mayLeave: () => true });
+    /** The user scrolls it to 300, and Gmail shows none for a moment, or another one. `does`: what the user does meanwhile. */
+    const after = (does: () => void = () => {}): number => {
+      el.scrollTop = 300;
+      el.dispatchEvent(new (s.doc.defaultView!.Event)('scroll') as unknown as Event);
+      up = null;
+      r.look();
+      does();
+      up = 'a';
+      r.look();
+      return el.scrollTop;
+    };
+    w.core.open('a');
+    r.look();
+    expect(after()).toBe(300);
+    expect(after(() => (w.core.close(), r.look(), w.core.open('a'), r.look()))).toBe(0);
+    r.stop();
+  });
+
   it('a place Gmail itself went to before anybody looked stays too, one left over from the email before does not, also where this one is shorter', () => {
     const s = reading();
     s.laidOut();
     const el = s.doc.querySelector<HTMLElement>('div.Tm')!;
-    const scroll = new EmailScroll({ doc: s.doc, now: () => s.w.sched.now });
+    const scroll = new EmailScroll(s.w.gmail.env, () => s.core.view.open);
     /** The email before was read as far down as 300, and the next one is there with the part that scrolls at `top`. */
     const next = (top: number): number => {
       el.scrollTop = 300;
       el.dispatchEvent(new (s.doc.defaultView!.Event)('scroll') as unknown as Event);
       el.scrollTop = top;
-      scroll.anew();
+      scroll.anew(s.core.view.open!);
       return el.scrollTop;
     };
     expect([next(200), next(700), next(300)]).toEqual([200, 700, 0]);

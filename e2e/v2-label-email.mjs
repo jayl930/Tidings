@@ -109,14 +109,16 @@ await page.waitForTimeout(1500);
 await film.now();
 const theirs = film.cut();
 check("Gmail's own Labels button: its menu is seen, and stays, with the focus in its filter box", [withColor(theirs.slice(-1), magenta), await page.evaluate(() => [window.__log.menus > 10, document.activeElement?.matches('input.bqf')])], [1, [true, true]]);
-// Closed for the first time it comes back by itself, as it does without us. It is theirs, and is left alone: their
-// next click opens it like any other, and closed after that it is gone.
+// Closed by them it stays closed, also the first time: over an email Gmail has it come back then now and then
+// (live round 14; not in round 24). Their next click opens it like any other.
 await press('Escape');
 await page.waitForTimeout(300);
 await film.now();
-check('closed by the user for the first time, it comes back as in plain Gmail', withColor(film.cut().slice(-1), magenta), 1);
+check('closed by the user for the first time, it stays closed', withColor(film.cut().slice(-1), magenta), 0);
 await page.mouse.click(...own);
 await page.waitForTimeout(300);
+await film.now();
+check('and their next click opens it', withColor(film.cut().slice(-1), magenta), 1);
 await press('Escape');
 await page.waitForTimeout(300);
 await page.evaluate(() => (window.__log.heard.splice(0), window.__log.filter.splice(0), (window.__log.menus = 0)));

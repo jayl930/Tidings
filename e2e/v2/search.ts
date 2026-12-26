@@ -16,6 +16,7 @@ import { startApp, type App } from '../../lib/app/app';
 import type { PortEvent } from '../../lib/core/port';
 import type { ListKey } from '../../lib/core/types';
 import { browserClock } from '../../lib/app/outside';
+import { joinTabs } from '../../lib/app/tabs';
 import { browserEnv } from '../../lib/engine/browser';
 
 export interface Hook {
@@ -38,7 +39,7 @@ const kept = {
 };
 
 const begin = (): void => {
-  const app = startApp(browserEnv(window), { onWake: () => () => {}, onSight: () => () => {}, visible: () => true, options: () => {}, clock: browserClock(window) }, kept);
+  const app = startApp(browserEnv(window), { onWake: () => () => {}, onSight: () => () => {}, visible: () => true, options: () => {}, clock: browserClock(window), joins: () => joinTabs(window) }, kept);
   const { runner, engine, core } = app;
   const turn = runner as unknown as { busy: boolean };
   let waits: ((ev: Extract<PortEvent, { type: 'rows' }>) => void) | null = null;

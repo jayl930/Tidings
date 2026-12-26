@@ -524,6 +524,37 @@ describe("the user presses Gmail's own Undo", () => {
     expect(b.asked.at(-1)).toBe(`act ${z.id} label t2`);
   });
 
+  it("for a label, and then that of the one after it, which put on again what the first Undo had put on: that one changes nothing, and nothing is said to be off", () => {
+    const b = bench();
+    const x = (on: boolean): Op => ({ type: 'label', label: 'A', on });
+    // (All of them have the label. It is taken off t2, and put on again within a moment.)
+    const off = b.core.actOn(['t2'], x(false))!;
+    b.say({ type: 'told', cmd: off.id }, { type: 'acked', cmd: off.id, undo: true });
+    const on = b.core.actOn(['t2'], x(true))!;
+    expect(b.asked.at(-1)).toBe(`act ${on.id} label t2`);
+    // Gmail's label menu is on its way for that as the user presses Gmail's Undo of the first.
+    b.byHand(x(true), ['t2'], { takes: off.id });
+    b.say({ type: 'acked', cmd: -1, undo: false }, { type: 'told', cmd: on.id }, { type: 'acked', cmd: on.id, undo: true });
+    // And then its Undo of the second. Gmail gives t2 what it had before that: the label.
+    const back = b.core.commands.get(b.byHand(x(false), ['t2'], { takes: on.id }))!;
+    b.say({ type: 'acked', cmd: -2, undo: false });
+    expect([back.ids, b.core.facts('t2')!.labels]).toEqual([[], ['A']]);
+    // (Both are taken back: z has nothing left.)
+    expect([b.core.undo(), b.failed()]).toEqual([null, []]);
+  });
+
+  it('for a label that one of two had already, put on it on another device as ours was being told: only the other one loses it', () => {
+    const b = bench();
+    const x = (on: boolean): Op => ({ type: 'label', label: 'B', on });
+    const c = b.core.actOn(['t2', 't3'], x(true))!;
+    expect(b.asked).toEqual([`act ${c.id} label t2,t3`]);
+    b.say({ type: 'news', list: INBOX, rows: [mail('t2', ['A', 'B'], { unread: false })] });
+    b.say({ type: 'told', cmd: c.id }, { type: 'acked', cmd: c.id, undo: true });
+    const back = b.core.commands.get(b.byHand(x(false), ['t2', 't3'], { takes: c.id }))!;
+    expect(back.ids).toEqual(['t3']);
+    expect(['t2', 't3'].map((id) => b.core.facts(id)!.labels)).toEqual([['A', 'B'], ['A']]);
+  });
+
   it("is the way for z where nothing else takes a change back, also of mail that had left the inbox before it", () => {
     const b = bench();
     b.ours('t1');

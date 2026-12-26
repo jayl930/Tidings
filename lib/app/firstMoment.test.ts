@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
+import { PART } from '../engine/bar';
 import { EARLY, FIRST, GLIDE, HOST_ID, PANEL, PANEL_ID, STAGE, THEME } from '../engine/column';
 import { gmailLongId } from '../fakepage/page';
 import { SECOND_MS, switchWorld, type SwitchOptions, type SwitchWorld } from '../fakepage/switchWorld';
@@ -18,6 +19,7 @@ import { SLOW_MS } from './app';
 import { HINT_KEY } from './atHand';
 import { ORPHAN_MS } from './boot';
 import { FIRST_NOTE, firstLooks, SLOT_NOTE } from './firstLook';
+import { SOUGHT_MS } from './inboxNote';
 import { SHAPE_KEY } from './lastHome';
 import { ON_KEY } from './onOff';
 import { PREFS_KEY } from './stored';
@@ -113,7 +115,7 @@ describe('the first frame of a tab', () => {
     expect(words(w)).toBe('read - wide');
     for (const at of ['sent', 'search/words', 'all/' + gmailLongId(t(5))]) {
       const other = switchWorld(MAILS, { beside: before, at });
-      expect([words(other), entries(other), head(other)], at).toEqual(['native - wide', 'Home', null]);
+      expect([words(other), entries(other), head(other)], at).toEqual(['native - wide', 'Home | . | . . .', null]);
       over(other);
     }
     const second = switchWorld(MAILS, { beside: before, at: 'inbox/p2' });
@@ -131,13 +133,37 @@ describe('the first frame of a tab', () => {
     over(w, before);
   });
 
-  it("on an email's address in the split layout says how much our list has in the frame its rows and the email come in", () => {
-    const { before, w } = next({ split: true }, { at: 'inbox/' + gmailLongId(t(5)) });
-    const says = (): string => `${words(w)}: ${doc(w).querySelector('.tidings-head')!.shadowRoot!.querySelector('section')!.textContent}, ${doc(w).querySelector('.tidings-band')!.textContent!.trim()}`;
+  it.each(['sent', 'label/Work'])("on another view of Gmail's own (%s) has them the same way: never the words that the inbox was not opened yet", (at) => {
+    const { before, w } = next({}, { at });
+    const says = (): string => `${entries(w)}${host(w, PANEL_ID).shadowRoot!.querySelector('.words')?.textContent ?? ''}`;
     const seen = [says()];
     w.sched.onMoment = () => void (says() !== seen.at(-1) && seen.push(says()));
     w.sched.advance(10_000);
-    expect(seen).toEqual(['boot list-split rail: Inbox, ', 'read-split - rail: Inbox5 new, 1–6 of 6']);
+    expect(seen).toEqual(['Home | . | . . .', 'Home | Bills | Work Travel No label']);
+    over(w, before);
+  });
+
+  it('there those words come once it is known that there is no note, or was waited for long enough', () => {
+    const told = switchWorld(MAILS, { at: 'sent' });
+    const mute = switchWorld(MAILS, { at: 'sent', first: (gmail) => void (gmail.account = null) });
+    const words = (w: SwitchWorld): string | undefined => host(w, PANEL_ID)?.shadowRoot?.querySelector('.words')?.textContent?.slice(0, 15);
+    told.sched.advance(4_000);
+    mute.sched.advance(SECOND_MS + SOUGHT_MS - 100);
+    expect([words(told), words(mute)]).toEqual(['Open your inbox', undefined]);
+    mute.sched.advance(200);
+    expect(words(mute)).toBe('Open your inbox');
+    over(told, mute);
+  });
+
+  it("on an email's address in the split layout says how much our list has in the frame its rows and the email come in", () => {
+    const { before, w } = next({ split: true }, { at: 'inbox/' + gmailLongId(t(5)) });
+    // (The toolbar too: over the grey list it had a button for 0.2s that it has not beside an email.)
+    const tools = (): string => [...doc(w).querySelectorAll(`.tidings-band [${PART}]:not([hidden])`)].map((b) => b.getAttribute(PART)).join(' ');
+    const says = (): string => `${words(w)}: ${doc(w).querySelector('.tidings-head')!.shadowRoot!.querySelector('section')!.textContent}, ${doc(w).querySelector('.tidings-band')!.textContent!.trim()}, ${tools()}`;
+    const seen = [says()];
+    w.sched.onMoment = () => void (says() !== seen.at(-1) && seen.push(says()));
+    w.sched.advance(10_000);
+    expect(seen).toEqual(['boot list-split rail: Inbox, , ', 'read-split - rail: Inbox5 new, 1–6 of 6, select refresh pager pager aside aside aside aside']);
     over(w, before);
   });
 

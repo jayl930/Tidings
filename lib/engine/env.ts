@@ -28,7 +28,8 @@ export interface Env {
   /**
    * Back, in the tab's history, to the inbox's list below the step `go`
    * added last: past that step, and past one that someone else added on
-   * top of it. Nothing is written over, and the browser's Back then leads
+   * top of it, or two (Gmail went off by itself, was sent back over the step
+   * it had added, and did so again: strays.ts). Nothing is written over, and the browser's Back then leads
    * where it led before that step was added. The address changes a moment
    * after the call. False, and nothing done: there is no such step just
    * below, or it is not the inbox's list.
@@ -41,6 +42,14 @@ export interface Env {
    * same on both ends of the way.
    */
   atop(): boolean;
+  /**
+   * Who had the tab go to the address it is at. 'us': `go`, whoever of ours
+   * called it. 'user': they did, by the browser's own means (Back, Forward,
+   * an address typed in, a link the page leaves to the browser). 'page':
+   * Gmail's own code, whether of itself or for something the user pressed
+   * in it. Null: it has not gone anywhere yet, or the browser does not say.
+   */
+  by(): 'us' | 'user' | 'page' | null;
   /** `fn` runs `ms` from now. The call it returns takes it back. */
   after(ms: number, fn: () => void): () => void;
   /** The time, in ms, on the clock the browser's own animations go by. */

@@ -21,7 +21,8 @@ import type { Rests } from './turns';
  * (`among`, gather.ts). `ticking`: rows of Gmail's list are being ticked
  * for it. `due`: the user has asked for an email, and it is up to this moment
  * that Gmail can still be told (`grace`, in act.ts). `hurried`: that is over.
- * It is given up where Gmail was not told yet.
+ * It is given up where Gmail was not told yet. `pressed`: a star was
+ * pressed for it, and what Gmail made of that has yet to show.
  */
 export interface Act extends ById {
   type: 'act';
@@ -33,6 +34,7 @@ export interface Act extends ById {
   among?: ListKey;
   due?: number;
   hurried?: boolean;
+  pressed?: boolean;
 }
 
 /**
@@ -80,6 +82,20 @@ export const refused = (job: { cmd: number }): PortEvent => ({ type: 'refused', 
 
 /** The answer that nothing was tried: it is as new as it was, and is asked for again. */
 export const later = (job: { cmd: number }): PortEvent => ({ type: 'refused', cmd: job.cmd, held: true });
+
+/**
+ * An email is asked for, and this one is not waited for any longer. Nothing
+ * was tried, and it is asked for again. But where a star was pressed for it in
+ * a row that left the list before it could say so, Gmail was told, and nobody
+ * knows what it made of that: this is said as it is. Said to be as new as it
+ * was, a z right after it had nothing to take back, and the star was gone in
+ * Gmail and stood on our screen. (Where no more shows of it the core asks for
+ * it once more, and then the email itself says how it is.)
+ */
+export function putOff(job: Act, change: Change | null, { loop, answers }: Pick<Tools, 'loop' | 'answers'>): void {
+  if (job.pressed && change) answers.tell(job.cmd, job.op, job.ids, false, change);
+  else loop.over(later(job));
+}
 
 /** The change cannot be made in Gmail's reader, and nothing came of trying: its row in the list has a way of its own. */
 export function notInReader(job: Act, { loop, inRow }: Tools): void {

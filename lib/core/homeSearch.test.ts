@@ -162,6 +162,17 @@ describe('that search while Home has nothing to show', () => {
     expect(asked(w)).toEqual(['the inbox', 'the search']);
   });
 
+  it('goes at once where the user is back on Home while the inbox is read, and the inbox is read again after it', () => {
+    const w = start();
+    w.core.show(INBOX);
+    w.runner.hold(false);
+    w.sched.advance(20);
+    expect(asked(w)).toEqual(['the inbox']);
+    w.core.show(HOME);
+    w.sched.drain();
+    expect([asked(w), w.core.waiting, w.core.rows(), w.runner.idle()]).toEqual([['the inbox', 'the search', 'the inbox'], false, ['s1', 'o1'], true]);
+  });
+
   it('is made once more after the inbox where nothing came of it, and not a third time', () => {
     const w = start({ habits: { refused: 1 } });
     w.runner.hold(false);

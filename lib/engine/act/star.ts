@@ -137,6 +137,7 @@ export const takeOff: Way = (job, view, change, tools) => {
     at = { id: row.id, did: what, until: now + ms, deaf, turns: at?.id === row.id ? at.turns : new Turns() };
     taking.set(job, at);
     if (what !== 'tick' && job.ids.length === 1) offInRow.add(job.cmd);
+    if (what === 'key' || what === 'click') job.pressed = true;
     return at;
   };
   const deaf = !!at?.deaf;

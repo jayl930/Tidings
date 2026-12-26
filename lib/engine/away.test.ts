@@ -254,7 +254,7 @@ describe('Gmail sent behind our list', () => {
     const s = scene();
     const told = (): boolean => s.gmail.doc.documentElement.hasAttribute(BEHIND);
     s.up(t(3));
-    s.gmail.tab.go('sent', true, false);
+    s.gmail.visit('sent');
     s.until(() => emailIn(s.view()!) === null, () => expect(told()).toBe(emailIn(s.view()!) !== null));
     expect(told()).toBe(false);
     // The engine is stopped in the middle of it.
@@ -282,7 +282,7 @@ describe('Gmail sent behind our list', () => {
   it('the user takes Gmail somewhere else: it is over at once, and our screen gives way when that is in', () => {
     const s = scene();
     const trip = s.up(t(3));
-    s.gmail.tab.go('sent', true, false);
+    s.gmail.visit('sent');
     expect(s.engine.errand).toBe(null);
     s.until(() => trip.over);
     expect([trip.view, s.away.on]).toEqual([null, false]);
@@ -551,7 +551,7 @@ describe('Gmail sent behind our list', () => {
         if (seed % 3 === 0) {
           // Its button is pressed.
           const button = search.form.querySelector('[type="submit"]')!;
-          button.dispatchEvent(new view.MouseEvent('pointerdown', { bubbles: true }));
+          for (const type of ['pointerdown', 'mousedown', 'mouseup']) button.dispatchEvent(new view.MouseEvent(type, { bubbles: true }));
           search.form.dispatchEvent(new view.Event('submit', { bubbles: true, cancelable: true }));
         } else {
           // The user comes into it: Gmail knows the letters from then on.
