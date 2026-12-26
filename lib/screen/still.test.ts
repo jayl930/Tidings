@@ -25,6 +25,16 @@ describe('rows come into our list, and what the user looks at stays', () => {
     expect(by(list('abcdefghij', 120), 'fabcdeghij', 'f')).toBe(1);
   });
 
+  it('nor is the row under the cursor held where it alone goes further down: the list does not scroll for it', () => {
+    expect(by(list('abcdefghij', 120), 'abcdefghij', 'e')).toBe(0);
+    // e stood three rows too high, as a row that was brought back may.
+    expect(by(list('abcedfghij', 80), 'abcdfgehij', 'e')).toBe(0);
+    // Two rows that trade places: either may be the one that went, and the list stands.
+    expect(by(list('abcedfghij', 80), 'abcdefghij', 'e')).toBe(0);
+    // With rows that came in above, the list goes with those, and no further.
+    expect(by(list('abcedfghij', 80), 'aXYbcdfgehij', 'e')).toBe(2);
+  });
+
   it('all that is in sight stood in the wrong place: the row under the cursor is held all the same', () => {
     // The last rows of the first page stood below those of the next one.
     expect(by(list('abUVWXYZcdefg', 320), 'abcdefgUVWXYZ', 'e')).toBe(-6);

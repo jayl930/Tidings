@@ -285,14 +285,20 @@ export class List {
     return this.motion.leaving.size > 0;
   }
 
-  /** The user goes from row to row by the keys: `go` moves the cursor. `glides`: it is shown gliding to its new row. */
+  /**
+   * The user goes from row to row by the keys: `go` moves the cursor. `glides`: it is shown gliding to its new row.
+   * At the first or the last row it stays where it is: scrolled away from (by the wheel, or by Space), that row is
+   * brought back into sight, or nothing would be seen of any key that way.
+   */
   step(go: () => void, glides: boolean): void {
+    const { cursor } = this;
     this.stepping = { glides };
     try {
       go();
     } finally {
       this.stepping = null;
     }
+    if (cursor !== null && this.core.view.cursor === cursor && this.core.view.zone === 'list') this.reveal(true);
   }
 
   /** The screen went on to another bundle by itself, and its rows have not come in yet. */
@@ -311,6 +317,15 @@ export class List {
     const { then } = this;
     this.then = null;
     return then && then.key === this.core.view.key ? asBefore(then, this.ids, this.cut, this.core.view.cursor) : null;
+  }
+
+  /** The row under the cursor is brought into sight, wherever the user has scrolled our list to. `asStep`: as after a key that goes from row to row. */
+  reveal(asStep = false): void {
+    const row = this.core.view.cursor === null ? undefined : this.entries.get(this.core.view.cursor)?.el;
+    if (!row || !this.frame) return;
+    if (asStep) return this.scroll?.follow(row);
+    this.scroll?.stop();
+    reveal(this.frame, row, true);
   }
 
   /** The row of ours for a conversation, when it is on the page. */
@@ -464,7 +479,8 @@ export class List {
     // The cursor's row is brought into sight when the cursor moved.
     if (v.cursor !== this.cursor) {
       const [from, row] = [this.cursor, v.cursor].map((id) => (id === null ? undefined : this.entries.get(id)?.el));
-      this.cursor = v.cursor;
+      // (Its row may still be to come: it is brought into sight then.)
+      this.cursor = row ? v.cursor : null;
       if (from && row && this.stepping?.glides) this.glide?.go(from, row);
       else this.glide?.leave();
       if (row && this.stepping) this.scroll?.follow(row);

@@ -48,19 +48,51 @@ describe('an email whose place in the inbox is not known', () => {
     expect(says()).toBe('a b c x, reads x, cursor x');
   });
 
-  it('closed, it is as unknown as it was before, and the cursor is on the first row', () => {
+  it('closed, it keeps the cursor, and has its row once a page with it is read', () => {
     const { core, rows, says } = up();
+    expect(core.astray, 'while it is read').toBeNull();
     core.close();
-    expect([says(), core.facts('x')]).toEqual(['a b c, reads null, cursor a', undefined]);
-    rows('a b c d x', true);
-    expect(says()).toBe('a b c d x, reads null, cursor a');
+    expect([says(), core.astray]).toEqual(['a b c x, reads null, cursor x', 'read']);
+    rows('d e');
+    expect([says(), core.astray]).toEqual(['a b c d e x, reads null, cursor x', 'read']);
+    rows('f x g');
+    expect([says(), core.astray]).toEqual(['a b c d e f x g, reads null, cursor x', null]);
+  });
+
+  it('closed, it is as unknown as it was before once nothing more is to come of the inbox, or nobody waits for it: the cursor is on the first row', () => {
+    for (const end of [
+      ({ rows }: ReturnType<typeof up>) => rows('a b c d', true, true),
+      ({ rows }: ReturnType<typeof up>) => rows('a b c d', false, true),
+      ({ rows, core }: ReturnType<typeof up>) => (rows('a b c d'), core.giveUp()),
+    ]) {
+      const w = up();
+      w.core.close();
+      end(w);
+      expect([w.says(), w.core.astray, w.core.facts('x')?.inbox ?? false]).toEqual(['a b c d, reads null, cursor a', null, false]);
+    }
+    // (A read that was cut short before it saw anything is made again.)
+    const { core, says } = up();
+    core.close();
+    core.loaded(INBOX, core.mail.tick(), [], false, true);
+    expect(says()).toBe('a b c x, reads null, cursor x');
+  });
+
+  it('closed, a key about it is about that one and no other, and the user is free to go elsewhere', () => {
+    const { core, says } = up();
+    core.close();
+    expect(core.targets()).toEqual(['x']);
+    core.open();
+    expect(says()).toBe('a b c x, reads x, cursor x');
+    core.close();
+    core.show(INBOX);
+    expect([says(), core.astray]).toEqual(['a b c, reads null, cursor a', null]);
   });
 
   it('closed with a change to it that Gmail has yet to be told of, it is still known, and the change is made', () => {
     const { core, says } = up();
     const c = core.act({ type: 'star', on: true })!;
     core.close();
-    expect([says(), core.facts('x')!.starred, core.commands.open()]).toEqual(['a b c x, reads null, cursor a', true, [c]]);
+    expect([says(), core.facts('x')!.starred, core.commands.open()]).toEqual(['a b c x, reads null, cursor x', true, [c]]);
   });
 
   it('archived, it gives way to no other email', () => {
@@ -105,7 +137,7 @@ describe('an email whose place in the inbox is not known', () => {
     core.onward(1);
     core.close();
     rows('a b c d x e', true, true);
-    expect([says(), core.goesOnward]).toEqual(['a b c d x e, reads null, cursor a', false]);
+    expect([says(), core.goesOnward]).toEqual(['a b c d x e, reads null, cursor x', false]);
   });
 });
 
@@ -160,5 +192,36 @@ describe('an email whose place in the inbox is not known, where the inbox was no
     core.move(1);
     rows('d w x y z');
     expect(says()).toBe('a b c d w x y z, reads y, cursor y');
+  });
+
+  it('archived, it gives way to the one that stood below it, or above the last one', () => {
+    const { core, says } = up();
+    core.remember(noted('a b c w x y z'));
+    core.act({ type: 'archive' }, 'next');
+    expect([says(), core.astray]).toEqual(['a b c y, reads y, cursor y', null]);
+    core.undo();
+    expect([core.view.open, core.facts('x')!.inbox]).toEqual(['y', true]);
+    const last = up();
+    last.core.remember(noted('a b c w x'));
+    last.core.act({ type: 'trash' }, 'next');
+    expect(last.says()).toBe('a b c w, reads w, cursor w');
+  });
+
+  it('archived with the list to come back, or after it was closed: that one has the cursor, and nobody has seen it yet', () => {
+    for (const closed of [false, true]) {
+      const { core, rows, says } = up();
+      core.remember(noted('a b c w x y z'));
+      if (closed) core.close();
+      core.act({ type: 'archive' }, closed ? 'next' : 'list');
+      expect([says(), core.astray], `${closed}`).toEqual(['a b c y, reads null, cursor y', 'next']);
+      rows('d w x y z');
+      expect([core.view.cursor, core.astray], `${closed}`).toEqual(['y', null]);
+    }
+  });
+
+  it('was in the inbox by the note, which is said only of what this tab does not know', () => {
+    const { core } = up();
+    core.remember(noted('a b c w x y z'));
+    expect([core.noted('w'), core.noted('x'), core.noted('q')]).toEqual([expect.objectContaining({ id: 'w', inbox: true, unread: true }), null, null]);
   });
 });

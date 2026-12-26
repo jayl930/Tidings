@@ -55,7 +55,7 @@ function page(o: { key?: string; area?: Area | null; beside?: boolean } = {}) {
   if (o.key) core.show(o.key);
   const labels = new Labels();
   const screen = { area: o.area === undefined ? { left: 300, top: 200, width: 800 } : o.area, dark: false, beside: !!o.beside };
-  const picker = new Picker(doc, core, labels, { area: () => screen.area, dark: () => screen.dark, beside: () => screen.beside });
+  const picker = new Picker(doc, core, labels, { area: () => screen.area, dark: () => screen.dark, beside: () => screen.beside, reveal: () => {} });
   /** The l going down that opened the picker, and its going up: both are taken, as the screen's keys take theirs. */
   const l: string[] = [];
   const onL = (e: Event): void => {

@@ -14,7 +14,10 @@
  * - What is held is the row under the cursor while any of it is in sight. Has
  *   the user scrolled away from it, it is the topmost row they see.
  * - A row that went elsewhere itself (its mail has a new reply) is not held.
- *   The rows around it stay.
+ *   The rows around it stay. So too where it goes further down: a row that
+ *   came back at a wrong place is put right by the next reading. Held then,
+ *   the row under the cursor had the whole list jump by as many rows with
+ *   nobody touching anything (e2e/v2-hammer.mjs, seed 21).
  * - New mail at the very top of a list that stands at its top is shown, as in
  *   Gmail and in the structure in use: the rows below it make room.
  * - Where rows only leave, and none is seen leaving (motion.ts), the topmost
@@ -43,6 +46,13 @@ export interface Drawn {
   scroll: number;
 }
 
+/** This row alone went elsewhere, up or down: without it every row there was is in its order still. (`stayed` goes by mail that moves up, and takes the rows it went below for the ones that moved.) */
+function went(row: ThreadId, ids: readonly ThreadId[], place: ReadonlyMap<ThreadId, number>): boolean {
+  const kept = ids.filter((id) => place.has(id));
+  const inOrder = (those: readonly ThreadId[]): boolean => those.every((id, i) => !i || place.get(those[i - 1]!)! < place.get(id)!);
+  return !inOrder(kept) && inOrder(kept.filter((id) => id !== row));
+}
+
 /** So much further down our list has to be scrolled with the rows `ids` in it for the user to see what they saw, px (less when negative). */
 export function heldBy(was: Drawn, ids: readonly ThreadId[], cut: Cards, cursor: ThreadId | null): number {
   const atTop = was.scroll <= 0;
@@ -56,6 +66,7 @@ export function heldBy(was: Drawn, ids: readonly ThreadId[], cut: Cards, cursor:
     const those = seen.filter((id) => still.has(id));
     // (Everything in sight went elsewhere, all of it to the same place: the last pages have shown what stands above it.)
     row = cursor !== null && seen.includes(cursor) && (still.has(cursor) || !those.length) ? cursor : those[0];
+    if (row === cursor && row !== undefined && went(row, ids, place)) row = seen.find((id) => id !== cursor) ?? row;
   }
   const now = row === undefined ? -1 : ids.indexOf(row);
   if (now < 0) return 0;

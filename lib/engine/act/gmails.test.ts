@@ -96,13 +96,35 @@ describe('Gmail does it to exactly the chosen conversations', () => {
     }
   });
 
-  it('those that are no rows of the page Gmail has on show are left alone, and are said', () => {
-    world({ page: 3 }, box(6));
+  it("Gmail draws its list anew under the open menu, and the ticks go with that: they are made again, and what is picked is for the chosen", () => {
+    let anew = 0;
+    for (const seed of SEEDS) {
+      world({ seed, quirks: { losesTicks: 1 } });
+      w.gmail.labels = ['B'];
+      w.core.actOn([t(1)], { type: 'label', label: 'B', on: true });
+      until(() => w.gmail.box.get(t(1))!.labels.includes('B'));
+      run('snooze', 4, 2);
+      until(() => !!menuItem(w.gmail, 'Tomorrow'));
+      const row = w.gmail.rowEl(t(4));
+      w.sched.advance(2000);
+      if (w.gmail.rowEl(t(4)) !== row) anew++;
+      expect(nums(w.gmail.ticks()), `seed ${seed}`).toBe('4 2');
+      byMouse(w.gmail, menuItem(w.gmail, 'Tomorrow'));
+      w.sched.advance(6000);
+      expect([gmails(), ours(), ...clean()], `seed ${seed}`).toEqual(['5 3 1', '5 3 1', [], [], false]);
+      w.dispose();
+    }
+    // (In some of the runs it was drawn anew only once the menu was up.)
+    expect(anew).toBeGreaterThan(2);
+  });
+
+  it('those that are no rows of the page Gmail has on show, with no list known that has all of them, are left alone, and are said', () => {
+    world({ page: 3 }, box(6).map((f) => ({ ...f, labels: [] })));
     run('spam', 5, 2, 1);
     w.sched.advance(6000);
     expect([gmails(), ours(), ...clean(), said]).toEqual(['6 4 3 2 1', '6 4 3 2 1', [], [], false, [wordsFor('spam', 2)]]);
     said.length = 0;
-    run('mute', 1);
+    run('mute', 77);
     w.sched.advance(6000);
     expect([gmails(), said]).toEqual(['6 4 3 2 1', ["Couldn't mute the conversation."]]);
   });

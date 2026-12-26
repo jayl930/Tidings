@@ -15,6 +15,10 @@
  *   and nobody who asked the browser for less motion sees any.
  * - e, d and the other keys that take the email out of the list bring up the
  *   next one: the same motion goes with it.
+ * - Back at the email they went on from while Gmail still has it (j, and k
+ *   behind it), the user sees it come in at once, as a still picture
+ *   (lib/engine/emailStill.ts): Gmail is on its way to the other one by then,
+ *   and takes 0.4 to 0.7s to go there and come back.
  *
  * What Gmail is asked for, and when. Gmail marks as read whatever comes up in
  * its reader, so an email the user only passes by is not to come up:
@@ -34,6 +38,7 @@ import type { Core } from '../core/core';
 import type { ThreadId } from '../core/types';
 import { EmailMotion, type Way } from '../engine/emailMotion';
 import { EmailScroll } from '../engine/emailScroll';
+import { EmailStill } from '../engine/emailStill';
 import type { Env } from '../engine/env';
 import { maySlide } from '../engine/slides';
 import type { List } from './list';
@@ -67,6 +72,7 @@ export interface UpNow {
 export class Reading {
   private motion: EmailMotion;
   private scroll: EmailScroll;
+  private picture: EmailStill;
   /** When the last step was. */
   private last = -Infinity;
   /** Takes back the word that Gmail is to be asked now. */
@@ -84,6 +90,7 @@ export class Reading {
   ) {
     this.motion = new EmailMotion(env.doc);
     this.scroll = new EmailScroll(env);
+    this.picture = new EmailStill(env.doc);
   }
 
   /** One row down (1) or up, and to its email while one is being read. `again`: the key is held down, and this is one more of it. */
@@ -144,6 +151,7 @@ export class Reading {
     this.left?.late();
     // (With none up at all, as after e, there is nothing to show again: the next one comes in whenever it is there.)
     this.left = { way, late: this.env.after(ms, () => void (this.up !== null && this.back())) };
+    this.picture.drop();
     this.motion.leave(way);
   }
 
@@ -151,6 +159,7 @@ export class Reading {
   private back(): void {
     this.left?.late();
     this.left = null;
+    if (this.picture.on) return this.still();
     this.motion.back();
   }
 
@@ -158,6 +167,7 @@ export class Reading {
   private still(): void {
     this.left?.late();
     this.left = null;
+    this.picture.drop();
     this.motion.still();
   }
 
@@ -174,9 +184,11 @@ export class Reading {
     if (!this.left || up !== open) return;
     const { way } = this.left;
     if (other) {
+      const { on } = this.picture;
       this.still();
-      this.motion.come(way);
+      if (!on) this.motion.come(way);
     } else if (!this.at.moving()) this.back();
+    else if (!this.picture.on) this.motion.come(way, this.picture.show());
   }
 
   /** Space, and Shift+Space: a page on in the email, or back. False: the key is for what it was pressed on. */

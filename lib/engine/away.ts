@@ -192,7 +192,7 @@ export class Away {
     this.letGo = holdCaret(env);
     this.box.hold();
     setBehind(env.doc, true);
-    if (!to.startsWith('all/')) this.lists.add(to);
+    if (!to.startsWith('all/')) this.known(to);
     // (The step Gmail is on is ours already when an email was read before, or something was looked up like this.)
     env.go(to, !env.mine());
     return way;
@@ -218,9 +218,14 @@ export class Away {
     if (!way || way !== trip || way.over) return;
     way.past.add(way.to);
     way.to = to;
-    this.lists.add(to);
+    this.known(to);
     this.limit(way, ms);
     this.loop.env.go(to);
+  }
+
+  /** Gmail is sent to this list for us. (Not where it is a page of the inbox: a read of it goes through those as well, and one that is left there is seen to by the loop.) */
+  private known(to: string): void {
+    if (pageOf(to) === null) this.lists.add(to);
   }
 
   /** Gmail can come back now. */

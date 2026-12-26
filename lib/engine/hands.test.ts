@@ -308,6 +308,23 @@ describe('what no key of ours does', () => {
     w.sched.advance(6000);
     expect([ours(), w.core.view.open]).toEqual(['5 4 3 2 1', null]);
   });
+
+  it.each(['!', 'm'])("%s where Gmail's keys are known to be off, and the browser's Back right after it: the user left the email, and it was neither reported nor muted", (key) => {
+    for (const known of [true, false]) {
+      world();
+      w.gmail.keys = false;
+      if (known) w.engine.keysOff = () => true;
+      read(4);
+      byKey(w.gmail, key);
+      w.gmail.byUser(() => w.gmail.browserBack());
+      w.sched.advance(300);
+      // (Not known yet, it is taken for the key: Gmail leaves an email so as well when it has done it.)
+      expect([known, ours()]).toEqual([known, known ? '5 4 3 2 1' : '5 3 2 1']);
+      w.sched.advance(6000);
+      expect(gmails()).toBe('5 4 3 2 1');
+      w.dispose();
+    }
+  });
 });
 
 describe('on Home, where the reading goes on', () => {

@@ -61,7 +61,7 @@
  * answered with no rows.
  */
 import type { Port, PortEvent } from '../core/port';
-import { BY_ID, INBOX, SEARCH, type ListKey, type Op, type ThreadId } from '../core/types';
+import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import { acting } from './act/act';
 import { changeOf, inTheReader } from './act/changes';
 import { Ticks } from './act/ticks';
@@ -245,6 +245,8 @@ export class GmailPort implements Port {
   private noticed: NoticeUp | null = null;
   /** Runs when a notice of Gmail's own is seen to have come on show, before anything else that look finds is said. Set by the screen. */
   onNotice: (() => void) | null = null;
+  /** What was noted of a conversation the last time the inbox was known. Null: it was not in it, or nobody noted it. Set by whoever has the core. */
+  noted: (id: ThreadId) => Facts | null = () => null;
   /** The user is to be told this, in the place of Gmail's notice. Set by the screen. */
   onWords: ((words: string) => void) | null = null;
 
@@ -334,13 +336,13 @@ export class GmailPort implements Port {
     });
     this.answers = new Answers(loop);
     this.ticks = new Ticks(env, this.inbox, this.answers);
-    this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick, unknown: () => this.glance.want() });
+    this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick, unknown: () => this.glance.want(), keysOff: () => this.keysOff() });
     this.menu = new LabelMenu(env, this.settle);
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
-    this.gmails = new Gmails(env, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words), this.settle);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
+    this.gmails = new Gmails(loop, this.inbox, this.behind, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words));
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set() };
-    this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null);
+    this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null, (id) => this.noted(id));
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
     this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came);
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
@@ -514,6 +516,9 @@ export class GmailPort implements Port {
     if (!this.on || isHome(this.env.hash(), this.opened()) || this.whereIs(view).at === 'behind' || this.behind.isRest(view)) return;
     this.leaveFor(() => this.env.go('inbox', step, step));
   }
+
+  /** Gmail's own keys are known to be turned off (shortcuts.ts). Set by whoever has found it out. */
+  keysOff: () => boolean = () => false;
 
   /**
    * The user pressed Gmail's own keys for its list of all mail (g a), and
@@ -832,7 +837,8 @@ export class GmailPort implements Port {
     this.behind.tend(!!this.job && !this.behind.isFor(this.job));
     this.behind.box.tend(w);
     this.menu.tend();
-    this.ticks.tidy(w, this.view(), this.labels.holds ?? this.gmails.holds ?? (this.job?.type === 'act' ? this.job : null));
+    // (Where Gmail was sent for what the user has it do itself, their rows are ticked as over its inbox.)
+    this.ticks.tidy(this.gmails.there() ?? w, this.view(), this.labels.holds ?? this.gmails.holds ?? (this.job?.type === 'act' ? this.job : null));
     // Gmail is on its way out of its reader by itself: until it is, nothing else is asked of it.
     if (this.answers.leaves(w)) return;
     // Sent somewhere else by the user it does not get there, and our list stands: it is taken back. (Never from Chat or
@@ -840,7 +846,7 @@ export class GmailPort implements Port {
     if (this.visits.stranded(w.at === 'away' && this.atHome() && !isOtherApp(this.env.hash()))) return this.env.go('inbox');
     const job = this.job;
     // Behind our list it is there for one request, and until it is back nothing else is asked of it.
-    if (w.at === 'behind' && !this.behind.isFor(job)) return;
+    if (w.at === 'behind' && !this.behind.isFor(job) && !this.gmails.out) return;
     // The labels are read between two requests, never in the middle of one. (One that waits for Gmail's notice of the
     // change before has not begun.)
     if (this.labels.turn(w, !job || job !== this.begun || !!this.answers.unheard())) return this.meanwhile(w);

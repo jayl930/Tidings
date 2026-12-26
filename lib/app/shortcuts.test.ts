@@ -6,7 +6,7 @@
  * 1.5 s for the cursor to show by itself, 0.6 s more after a j.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Facts } from '../core/types';
+import { INBOX, type Facts } from '../core/types';
 import { appWorld, type AppWorld } from '../fakepage/world';
 import { mail } from '../sim/world';
 
@@ -81,6 +81,20 @@ describe('the card that says that the keyboard shortcuts are off', () => {
       expect(said, String(keys)).toBe(keys ? 1 : 0);
       w.dispose();
     }
+  });
+
+  it("! over an email then does nothing, and whoever follows the user's hand knows it: with the browser's Back right after it the email is still in our list", () => {
+    const { w } = start(false);
+    w.sched.advance(20_000);
+    w.app.core.open(MAILS[1]!.id);
+    w.sched.advance(4000);
+    const win = w.gmail.doc.defaultView!;
+    w.gmail.byUser(() => {
+      w.gmail.doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: '!', code: 'Digit1', shiftKey: true, bubbles: true, cancelable: true }) as unknown as Event);
+      w.gmail.browserBack();
+    });
+    w.sched.advance(300);
+    expect(w.app.core.rows(INBOX)).toEqual(MAILS.map((f) => f.id));
   });
 
   it('is not tried while an email is up, where a j would open the next one', () => {

@@ -123,6 +123,45 @@ const NUDGE = (by: number): string[] => both(`0 0px > 0 ${by}px > 0 0px, 260 eas
 const CURSOR = 'cursor: translateY(0px) > none, 150 cubic-bezier(.2,0,0,1) none';
 
 describe('from one email to the next beside our list', () => {
+  it('back at the email they went on from while Gmail is on its way to the other one: it is there at once, and stays until Gmail has it again', () => {
+    const s = reading();
+    const still = (): HTMLElement | null => s.doc.getElementById('tidings-email-still');
+    s.key('j');
+    // Gmail was sent to the next one, and shows the first one still, which has faded out.
+    s.w.sched.advance(200);
+    expect([s.up(), still()]).toEqual(['6', null]);
+    s.key('k');
+    expect([num(s.core.view.open), still()?.querySelector('h2.hP')?.textContent]).toEqual(['6', s.doc.querySelector('div[role="main"] h2.hP')!.textContent]);
+    expect(s.runs.filter((r) => r.on && still()!.contains(r.el)).map((r) => r.says)).toEqual(IN(-18).map((x) => x.slice(x.indexOf(':') + 2)));
+    // Nothing on it is found for Gmail's own, and no press on it reaches what is behind it.
+    expect(still()!.querySelectorAll('[role="main"], [act], [gh], [data-thread-perm-id], [id]')).toHaveLength(0);
+    const press = new (s.doc.defaultView!.MouseEvent)('click', { bubbles: true, cancelable: true });
+    still()!.querySelector('h2.hP')!.dispatchEvent(press as unknown as Event);
+    expect(press.defaultPrevented).toBe(true);
+    const seen: string[] = [];
+    for (let i = 0; i < 4000; i += 5) {
+      const is = still() ? 'picture' : s.up();
+      if (is !== seen.at(-1)) seen.push(is);
+      s.w.sched.advance(5);
+    }
+    expect([seen, s.moves().filter((x) => !x.startsWith('cursor')), s.doc.querySelectorAll('div.nH.bkK > div.nH').length]).toEqual([['picture', '6'], [], 1]);
+  });
+
+  it('gone on from it once more, or closed, the picture is gone', () => {
+    for (const k of ['j', 'Escape', 'e']) {
+      const s = reading();
+      s.key('j');
+      s.w.sched.advance(200);
+      s.key('k');
+      s.w.sched.advance(k === 'j' ? 155 : 20);
+      expect([k, !!s.doc.getElementById('tidings-email-still')]).toEqual([k, true]);
+      s.key(k);
+      expect([k, !!s.doc.getElementById('tidings-email-still')]).toEqual([k, false]);
+      s.w.dispose();
+      world = null;
+    }
+  });
+
   it('the cursor glides, the email that is up fades out upwards, and the next one rises in from below once Gmail has it', () => {
     for (const k of ['j', 'ArrowDown']) {
       const s = reading();
@@ -216,7 +255,7 @@ describe('from one email to the next beside our list', () => {
     r.stop();
   });
 
-  it('back to the email that is still up: it is there again, softly, once Gmail is not on its way to the other one', () => {
+  it('back to the email that is still up: a picture of it comes in at once, and gives way to it once Gmail is not on its way to the other one', () => {
     const s = reading();
     const w = started([mail('a'), mail('b'), mail('c')]);
     let moving = true;
@@ -228,10 +267,11 @@ describe('from one email to the next beside our list', () => {
       r.look();
       w.sched.advance(300);
     }
-    expect([w.core.view.open, s.moves()]).toEqual(['a', OUT(-10)]);
+    const pictures = (): number => s.doc.querySelectorAll('#tidings-email-still').length;
+    expect([w.core.view.open, s.moves(), pictures()]).toEqual(['a', IN(-18), 1]);
     moving = false;
     r.look();
-    expect(s.moves()).toEqual(both('0 0px 0 > 0 0px 1, 150 ease-out none'));
+    expect([s.moves(), pictures()]).toEqual([[], 0]);
     r.stop();
   });
 

@@ -47,9 +47,9 @@ export class EmailMotion {
     this.play([{ seen: 1, down: 0 }, { seen: 0, down: -way * OUT.by }], OUT, true);
   }
 
-  /** The next one, which is up now, comes in. */
-  come(way: Way): void {
-    this.play([{ seen: 0, down: way * IN.by }, { seen: 1, down: 0 }], IN);
+  /** The next one, which is up now, comes in. `parts`: what of it moves, where it is a picture of an email (emailStill.ts). */
+  come(way: Way, parts?: HTMLElement[]): void {
+    this.play([{ seen: 0, down: way * IN.by }, { seen: 1, down: 0 }], IN, false, parts);
   }
 
   /** There is no other email that way. */
@@ -68,11 +68,11 @@ export class EmailMotion {
     for (const run of this.runs.splice(0)) run.cancel();
   }
 
-  private play(poses: readonly Pose[], how: { ms: number; curve: string }, stays = false): void {
+  private play(poses: readonly Pose[], how: { ms: number; curve: string }, stays = false, parts = turningParts(this.doc)): void {
     this.still();
     this.out = stays;
     const frames = poses.map(({ seen, down }): Keyframe => ({ ...(seen === undefined ? {} : { opacity: seen }), translate: `0 ${down}px` }));
-    const runs = turningParts(this.doc).map((part) => part.animate(frames, { duration: how.ms, easing: how.curve, fill: stays ? 'forwards' : 'none' }));
+    const runs = parts.map((part) => part.animate(frames, { duration: how.ms, easing: how.curve, fill: stays ? 'forwards' : 'none' }));
     this.runs = runs;
     // (Settled also when it is called off before its end.)
     void Promise.allSettled(runs.map((run) => run.finished)).then(() => {

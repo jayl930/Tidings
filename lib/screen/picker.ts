@@ -30,6 +30,13 @@
  * can have moved it: a press with the mouse anywhere else closes the picker
  * before the browser moves the focus for it.
  *
+ * With the keys in the panel of bundles it is about the row the list's cursor
+ * is on, or the ticked ones. No row is marked at that moment, so nobody could
+ * see which mail gets the label: for as long as the picker is open the keys
+ * count as the list's, the row is marked and is brought into sight. Then they
+ * are the panel's again. (As in the structure in use, where the panel loses
+ * its mark with the browser's focus and gets it back.)
+ *
  * To be made before the keys of our list are installed (screen/keys.ts):
  * both listen at the window, and the first to listen is the first to hear.
  *
@@ -68,6 +75,8 @@ export interface PickerScreen {
   dark(): boolean;
   /** Our list stands beside the email being read. */
   beside(): boolean;
+  /** The row under the cursor of our list is brought into sight. */
+  reveal(): void;
 }
 
 /** The id of the element the picker is drawn in. It is on the page only while the picker is open. */
@@ -80,6 +89,8 @@ interface Up {
   host: HTMLElement;
   /** The browser's focus goes back where it was. */
   back: () => void;
+  /** The keys were with the panel of bundles. */
+  panel: boolean;
   left: number;
   top: number;
   stops: (() => void)[];
@@ -133,6 +144,11 @@ export class Picker {
     const { doc, core, screen } = this;
     const ids = core.targets();
     if (!ids.length) return false;
+    const panel = core.view.zone === 'panel';
+    if (panel) {
+      core.zone('list');
+      screen.reveal();
+    }
     const picking = new Picking(core, this.gmail, ids, () => (screen.beside() ? 'next' : 'list'));
     doc.getElementById(PICKER_ID)?.remove();
     const back = keepFocus(doc);
@@ -174,6 +190,7 @@ export class Picker {
       box,
       host,
       back,
+      panel,
       left: 0,
       top: 0,
       stops: [
@@ -214,6 +231,9 @@ export class Picker {
     o.host.remove();
     o.back();
     this.gmail.quiet(false);
+    // (An email that came up meanwhile has the keys.)
+    const { zone, open, guest } = this.core.view;
+    if (o.panel && zone === 'list' && open === null && guest === null) this.core.zone('panel');
     return o.picking;
   }
 

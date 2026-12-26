@@ -10,8 +10,10 @@
  *   list of Gmail's own beside our panel, on a row there) counts as made at
  *   the press, as it does when it is pressed from here (act/reader.ts).
  * - All else is told once it is seen that Gmail did it. A key does nothing
- *   where Gmail's keys are turned off, a menu is closed again, "Report spam"
- *   may ask first. What shows it: Gmail's Undo comes on offer, with nothing
+ *   where Gmail's keys are turned off (known to be, it is not heard at all:
+ *   with the browser's Back right after it the email counted as reported, and
+ *   was gone from our list), a menu is closed again, "Report spam" may ask
+ *   first. What shows it: Gmail's Undo comes on offer, with nothing
  *   told here to wait for it; Gmail leaves the email by itself right after
  *   (0.13s live, for Snooze and Mute too); the labels at the subject are other
  *   ones; the star is another one. The words of a notice are never read:
@@ -109,6 +111,8 @@ interface Parts {
   tick: () => number;
   /** The user pressed Gmail's Undo, and what it takes back is not known: Gmail's list will show it, where it has all of the inbox. */
   unknown: () => void;
+  /** Gmail's keys are known to be turned off. */
+  keysOff: () => boolean;
 }
 
 export class ByHand {
@@ -122,6 +126,8 @@ export class ByHand {
   private down: Element | null = null;
   /** The mail Gmail's open menu is for, where that is not what is up or ticked: opened from our list (act/gmails.ts), or from a row. */
   private menuFor: readonly ThreadId[] | null = null;
+  /** Something was picked in the menu that is for it, whatever that does. (A word in Move to and Enter picks an entry that nothing here tells.) */
+  picks = false;
   /** z went to Gmail while this was on offer: whether Gmail took it is yet to be seen. */
   private z: { offer: Offer; at: number } | null = null;
   /** The place of Gmail's notice: nothing else tells when it comes or goes. */
@@ -170,6 +176,7 @@ export class ByHand {
   /** The menu of Gmail's that comes up next is for this mail, until it is closed. */
   about(ids: readonly ThreadId[] | null): void {
     this.menuFor = ids;
+    this.picks = false;
   }
 
   /** The user has asked Gmail for something that shows as mail leaving the inbox, with a button of ours (act/gmails.ts). */
@@ -208,6 +215,7 @@ export class ByHand {
 
   /** An item of one of Gmail's menus, with the mouse or with Enter. */
   private picked(item: Element, menu: Element): void {
+    this.picks = true;
     const does = meaning(item, menu);
     const ids = this.menuFor ?? this.mail();
     if (!does || !ids.length) return;
@@ -257,7 +265,7 @@ export class ByHand {
       const item = menu?.querySelector('.J-N-JT') ?? (at.closest?.(ITEM) || null);
       return item ? this.picked(item, item.closest(MENU)!) : undefined;
     }
-    if (menu || at.matches?.('input, textarea, [contenteditable="true"]')) return;
+    if (menu || this.parts.keysOff() || at.matches?.('input, textarea, [contenteditable="true"]')) return;
     if (e.key === 'z') {
       const offer = this.parts.answers.offered();
       if (offer) this.z = { offer, at: this.parts.loop.env.now() };
@@ -439,6 +447,18 @@ export class ByHand {
     if (!d || d.labels || !changeOf(d.op)?.gone || !d.ids.some((id) => gone.includes(id) && !this.parts.answers.takesOut(id, d.at))) return;
     this.doing = null;
     this.tell(d);
+  }
+
+  /** Gmail has taken these off a list that no reading of the inbox tells of, for something in its menu that nobody heard being picked (a word in Move to, and Enter). */
+  took(ids: readonly ThreadId[]): void {
+    if (this.doing) return this.witness(ids);
+    const { answers, inbox } = this.parts;
+    const deed: Deed = { op: AWAY, ids, only: true };
+    const o = answers.offered();
+    // (Its Undo is yet to come, or was there first.)
+    if (!o || o.cmd >= 0 || o.ids.length) return this.begin(deed);
+    for (const id of ids) inbox.takenOutUnseen(id);
+    answers.known(o, deed);
   }
 
   /**

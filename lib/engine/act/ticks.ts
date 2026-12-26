@@ -67,6 +67,18 @@ export class Ticks {
   }
 
   /**
+   * A menu of Gmail's is up that is for these conversations. Gmail draws its
+   * list anew 0.9s after a label, and the ticks can go with that (Q262): what is
+   * picked then would be for nothing. So they are made again. False: they are
+   * not right yet. (One that has left the list by now is not among them.)
+   */
+  keep(view: HTMLElement, ids: readonly ThreadId[]): boolean {
+    if (this.only(view, ids)) return true;
+    const rows = readRows(view, systemNames(this.env.doc)).filter((r) => ids.includes(r.id));
+    return !rows.length || this.exactly(view, rows) !== null;
+  }
+
+  /**
    * Exactly these rows of the list on show are to be ticked: the others are
    * unticked, and each of these is ticked. The answer: the rows as Gmail
    * has them now, once the ticks are right. None: they are not (yet).
