@@ -36,6 +36,8 @@ export class Sched {
    */
   private moves = 0;
   private seq = 0;
+  /** The same for what comes before all that (`next`): always lower. */
+  private first = -Number.MAX_SAFE_INTEGER;
   private due: Due[] = [];
   /**
    * Runs whenever the clock is about to move on: everything due at the
@@ -48,6 +50,16 @@ export class Sched {
   /** `fn` runs `ms` from now. */
   after(ms: number, fn: () => void): void {
     this.due.push({ at: this.now + ms, seq: ++this.seq, fn });
+  }
+
+  /**
+   * `fn` runs as soon as what happens now is over, before anything else that
+   * is due at this same moment. That is how a browser tells whoever watches a
+   * page of what a script has changed there: at the end of that script, with no
+   * timer and no key in between.
+   */
+  next(fn: () => void): void {
+    this.due.push({ at: this.now, seq: ++this.first, fn });
   }
 
   /** How many things are still to happen. */

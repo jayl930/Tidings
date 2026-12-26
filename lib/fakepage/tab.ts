@@ -14,8 +14,8 @@ export interface Tab {
   go(hash: string, push: boolean, ours: boolean): void;
   /** The browser's Back. */
   back(): void;
-  /** The browser's Forward. */
-  forward(): void;
+  /** The browser's Forward. False: the tab is on its last step, and nothing happens. A real tab cannot tell. */
+  forward(): boolean | void;
   /**
    * The step the tab is on was added through the engine's own door, and
    * only that has written over it since. A real tab cannot tell: there the
@@ -67,10 +67,11 @@ export class ModelTab implements Tab {
     this.moved();
   }
 
-  forward(): void {
-    if (this.step === this.history.length - 1) return;
+  forward(): boolean {
+    if (this.step === this.history.length - 1) return false;
     this.step++;
     this.moved();
+    return true;
   }
 
   mine(): boolean {

@@ -1838,7 +1838,10 @@ describe('a change', () => {
       const comes = time(archived(seed, 0), (b) => b.gmail.opened === t(3));
       if (comes > leaves) continue;
       const { b } = archived(seed, leaves - comes);
+      // (Gmail does both in one go: whoever watches the page is told after both, and not in between.)
+      b.sched.next = (fn) => b.sched.after(0, fn);
       b.until(() => b.gmail.opened === t(3));
+      b.sched.next = Sched.prototype.next;
       expect(b.gmail.rowEl(t(n)), `seed ${seed}`).toBeUndefined();
       b.until(() => b.said.some((ev) => ev.type === 'acked' && ev.cmd === 7 && ev.undo));
       // The engine never saw the list without the row.
