@@ -42,6 +42,8 @@ const reads = (): boolean => /^read/.test(stageOf(doc()) ?? '');
 let wish: ViewKey;
 /** The email they asked for: the one under the cursor as they pressed the key, or the first there is where there was none yet. */
 let meant: ThreadId | null;
+/** When the email was up. */
+let up: number | null;
 
 /** The page goes on for so long, and is looked at every 5 ms. */
 function goesOn(ms: number, when: string): void {
@@ -51,6 +53,7 @@ function goesOn(ms: number, when: string): void {
     const { name, ids } = HAS[wish]!;
     expect(doc().getElementById(HOST_ID)?.textContent ?? '', is).not.toContain(SAYS);
     expect(rows().filter((id) => !ids.includes(id)), is).toEqual([]);
+    if (reads()) up ??= w.sched.now;
     if (reads()) expect([w.gmail.opened, w.app.core.view.open], is).toEqual([meant, meant]);
     else {
       expect(doc().querySelector('.tidings-head')?.shadowRoot?.querySelector('h1')?.textContent, is).toBe(name);
@@ -72,13 +75,14 @@ function enter(): void {
 }
 
 /** A tab of a browser that had one before, in which the first click comes `at` ms after its start, and each of the next `gap` ms after the one before. */
-function hurries(at: number, gap: number, o: SwitchOptions = {}): void {
+function hurries(at: number, gap: number, o: SwitchOptions = {}): number {
   const before = switchWorld(MAILS, { page: 10, ...o });
   before.sched.advance(15_000);
   before.dispose();
   w = switchWorld(MAILS, { page: 10, ...o, beside: before, firstList: LIST });
   w.sched.after(SECOND_MS + 200, () => w.gmail.signIn(ACCOUNT));
-  [wish, meant] = [HOME, null];
+  [wish, meant, up] = [HOME, null, null];
+  const start = w.sched.now;
   w.sched.advance(at);
   click('label:Far');
   goesOn(gap, 'the first bundle');
@@ -87,13 +91,17 @@ function hurries(at: number, gap: number, o: SwitchOptions = {}): void {
   click(HOME);
   goesOn(gap, 'Home');
   enter();
+  const pressed = w.sched.now;
   goesOn(8_000, 'Enter');
+  return Math.max(pressed, start + LIST);
 }
 
 describe('a bundle, another one, Home and Enter in the first seconds of a tab', () => {
   const PACES = [30, 120, 350, 800];
   it.each([500, 900, 1_250, 1_400, 1_800, 2_300, 3_000].flatMap((at) => PACES.map((gap) => [at, gap] as const)))('from %i ms on, %i ms apart: what is on screen is what was asked for last, and the email is the one they meant', (at, gap) => {
-    hurries(at, gap, { split: at % 200 === 100 });
+    const ready = hurries(at, gap, { split: at % 200 === 100 });
+    // (Home's own search goes before the inbox, though that is being read: it took up to 5.2s from the key.)
+    expect(up! - ready).toBeLessThan(3_200);
     expect([reads(), w.gmail.opened, w.app.core.commands.failures]).toEqual([true, meant, []]);
     // Nothing else came up in Gmail's reader, and nothing was done to any mail but reading that one.
     expect(MAILS.filter((f) => JSON.stringify(w.gmail.box.get(f.id)) !== JSON.stringify(f)).map((f) => f.id).filter((id) => id !== meant)).toEqual([]);

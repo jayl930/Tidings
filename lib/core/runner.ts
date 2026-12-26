@@ -117,8 +117,8 @@ export class Runner {
   private verify = false;
   /** The inbox is to be read again when Gmail is free. */
   private fresh = false;
-  /** The read that is with Gmail: which email was wanted in its reader as it was asked for, whether it was hurried since, whether it is a look at the very email being read, and which page of "View all" it is, or which bundle's own search, where it is one. */
-  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; all?: Asking; first?: Wish } | null = null;
+  /** The read that is with Gmail: which email was wanted in its reader as it was asked for, whether it was hurried since, whether it is a look at the very email being read, and which page of "View all" it is, or which bundle's own search, where it is one, and whether it is a read of the inbox. */
+  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; inbox?: boolean; all?: Asking; first?: Wish } | null = null;
   /** Gmail is to be asked what is on Home, once it is free. */
   private seek = false;
   /** That was tried while Home had nothing to show, and came to nothing: the inbox goes first from now on. */
@@ -563,6 +563,8 @@ export class Runner {
     // (Also where they have cleared that bundle: what they do goes first, and the rest of it comes with the inbox.)
     const other = r.first && (this.core.view.key !== r.first.key || (free && first?.list !== r.first.list));
     if (other || (first && !r.first)) return this.cutShort(r);
+    // (Home shows nothing before its own search is through. With the user back on it that goes before the inbox, which is read again after it.)
+    if (r.inbox && free && !this.held && this.seek && !this.vain && this.core.waiting && this.core.view.key === HOME) return this.cutShort(r);
     if ((!all || r.all?.list === all.list) && (this.up === r.wanted || this.up === this.shows)) return;
     this.cutShort(r);
   }
@@ -695,7 +697,7 @@ export class Runner {
 
   private read(list: ListKey, here = false): void {
     this.busy = true;
-    this.reading = { wanted: this.up, hurried: false, here };
+    this.reading = { wanted: this.up, hurried: false, here, inbox: list === INBOX };
     if (list === INBOX) this.verify = this.fresh = false;
     this.port.read(list, this.core.mail.tick());
   }
