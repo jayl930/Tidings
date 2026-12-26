@@ -272,10 +272,22 @@ export class Mail {
     }
   }
 
-  /** Gmail was told of the command just now, `but` not yet about these conversations. Returns the number it got. */
+  /**
+   * Gmail was told of the command just now, `but` not yet about these
+   * conversations. Returns the number it got. What the user did with Gmail
+   * itself while the command waited has a higher number than it, and Gmail
+   * has this after that all the same: the changes stand as Gmail got them
+   * then, and those that still wait come on top.
+   */
   told(cmd: number, but: readonly ThreadId[] = []): number {
     const at = this.tick();
-    for (const [id, r] of this.recs) if (!but.includes(id)) for (const c of r.changes) if (c.cmd === cmd) r.toldAt = c.at = at;
+    for (const [id, r] of this.recs) {
+      const i = r.changes.findIndex((c) => c.cmd === cmd);
+      if (i < 0 || but.includes(id)) continue;
+      for (const c of r.changes) if (c.cmd === cmd) r.toldAt = c.at = at;
+      const told = r.changes.filter((c) => c.at !== null).sort((a, b) => a.at! - b.at!);
+      if (r.changes.findLastIndex((c) => c.at !== null) > i) r.changes = [...told, ...r.changes.filter((c) => c.at === null)];
+    }
     return at;
   }
 
