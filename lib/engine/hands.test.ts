@@ -345,6 +345,31 @@ describe('on Home, where the reading goes on', () => {
     }
     world();
   });
+
+  it('Mute, and what waited for another row is told before the email is up again, from the moment Gmail is on its way to its list', () => {
+    let between = 0;
+    for (const seed of SEEDS) {
+      const at: [ThreadId | null, boolean][] = [];
+      world({ seed, before: (call, { gmail }) => void (call.type === 'act' && at.push([gmail.opened, gmail.closing])) }, five().map((f) => ({ ...f, starred: true, important: true, unread: true })));
+      w.gmail.labels = ['B'];
+      w.core.show(HOME, 'list');
+      read(4);
+      w.core.actOn([t(1)], { type: 'label', label: 'B', on: true });
+      w.sched.advance(3000);
+      expect(at, 'it waits for the email to be left').toEqual([]);
+      byKey(w.gmail, 'm');
+      w.sched.advance(12000);
+      expect(at, `seed ${seed}`).toHaveLength(1);
+      if (at[0]![0] !== null) {
+        between++;
+        expect(at, `seed ${seed}`).toEqual([[t(4), true]]);
+      }
+      expect([failed(), w.core.view.open, w.gmail.opened, w.gmail.box.get(t(1))!.labels], `seed ${seed}`).toEqual(['', t(4), t(4), ['A', 'B']]);
+      w.dispose();
+    }
+    expect(between).toBeGreaterThan(0);
+    world();
+  });
 });
 
 describe('at the email itself', () => {

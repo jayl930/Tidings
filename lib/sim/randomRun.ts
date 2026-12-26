@@ -460,8 +460,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         call.ids.filter((id) => !was.ids.includes(id)),
         'only the conversations under the key when it was pressed',
       ).toEqual([]);
-      // (Gmail leaves an email by itself 0.1-0.2s after the user has done something to it, and until then nobody can know.)
-      if (reading && sched.now - handAt > 200) expect(gmail.near(call.ids, call.op), 'no page is loaded under the open email, and nothing is tried there that has no way there').toBe(true);
+      // (Gmail leaves an email by itself 0.1-0.2s after the user has done something to it, and until then nobody can know.
+      // Once it is on its way to its list it is between two emails, also where the user has the first one back by z.)
+      if (reading && !gmail.closing && sched.now - handAt > 200) expect(gmail.near(call.ids, call.op), 'no page is loaded under the open email, and nothing is tried there that has no way there').toBe(true);
       if (call.among !== undefined) {
         // Many go by way of a search that has them together: when nothing else is wanted of Gmail, and only what is not at hand.
         expect([canGather(call.op), isSearch(call.among), core.view.open], 'only what takes mail out of the inbox goes by way of a search, and not while an email is asked for').toEqual([true, true, null]);

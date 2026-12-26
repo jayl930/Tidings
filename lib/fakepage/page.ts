@@ -816,6 +816,11 @@ export class FakePage implements Truth {
     return this.opened !== null && one !== undefined && one !== gmailLongId(this.opened) && one !== legacyOf(this.opened);
   }
 
+  /** Gmail's address is that of its list, and the email is still up: the list comes a moment later. */
+  get closing(): boolean {
+    return this.opened !== null && /^inbox(?:\/p\d+)?$/.test(cleanHash(this.address));
+  }
+
   /** This conversation is asked for, to be read. (Also the one that is still up while Gmail's address is its list's already: it is to come up once more.) */
   wants(id: ThreadId): void {
     const at = cleanHash(this.address);
