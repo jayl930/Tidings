@@ -125,6 +125,29 @@ describe('a list nobody asked for', () => {
     }
   }, 30_000);
 
+  it('Gmail goes to two lists right after one another on its way to mail that is to be unread again: that trip goes on, and it is made unread on it', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const s = watchedTab(seed, 1);
+      s.to(4);
+      s.key('e');
+      s.pass(246);
+      s.key('e');
+      s.pass(340);
+      s.key('Enter');
+      s.until(() => [4, 3].every((n) => !s.gmail.box.get(t(n))!.inbox) && s.gmail.address.startsWith('all/') && s.up() === '-');
+      const to = s.gmail.address;
+      const n = s.at(4, 'all') ? 4 : 3;
+      s.pass(20);
+      s.gone = true;
+      wanders(s, 'sent');
+      s.pass(10);
+      wanders(s, 'all');
+      s.until(() => s.gmail.address === to);
+      s.until(() => s.gmail.address !== to || s.gmail.box.get(t(n))!.unread);
+      expect(s.gmail.box.get(t(n))!.unread, `seed ${seed}`).toBe(true);
+    }
+  }, 30_000);
+
   it.each([
     ["the browser's Back", (s: Tab) => s.gmail.browserBack(), 'inbox'],
     ['a click on it in the menu', (s: Tab) => s.gmail.visit('sent'), 'sent'],

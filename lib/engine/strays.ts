@@ -144,8 +144,8 @@ export class Strays {
   private gAt = -Infinity;
   /** Where Gmail is to be is where the engine sent it. */
   private ours = false;
-  /** The list Gmail is at that nobody asked for, until it is sent back: how often it was, one time right after the other, and when it can be again. */
-  private list: { at: string; tries: number; next: number } | null = null;
+  /** The list Gmail is at that nobody asked for, until it is sent back: how often it was, one time right after the other, and when last. */
+  private list: { at: string; tries: number; last: number } | null = null;
   /** The email that was asked for once more, for Gmail went to its list instead. */
   private once: string | null = null;
   /** The emails the engine ever asked for. */
@@ -311,12 +311,10 @@ export class Strays {
     this.leaves(name);
     if (name !== this.let) this.let = null;
     const was = emailAt(this.meant);
-    // (Its list of all mail twice, for an email on its way there: Gmail may not know that one, and the user has not asked for the list.)
-    const instead = name === null && !theirs && at === 'all' && was !== null && this.once === was;
     this.list = null;
     this.meant = at;
     this.ours = false;
-    this.asks(instead || (name !== null && !theirs && name !== was && this.asked.has(name)) ? at : null);
+    this.asks(name !== null && !theirs && name !== was && this.asked.has(name) ? at : null);
   }
 
   /** It was the user: by the browser's own means, by a door of ours that is not the engine's, or with a hand of theirs on Gmail's page just before. */
@@ -336,16 +334,14 @@ export class Strays {
     const unknown = at === 'all' && due !== null && meant === 'all/' + due;
     if (unknown ? this.once === due : this.expects(at)) return false;
     if (unknown) this.once = due;
-    const now = this.env.now();
-    this.list = { ...(this.list && now - this.list.next <= STOOD_MS ? this.list : { tries: 0, next: 0 }), at };
+    const again = this.list && this.env.now() - this.list.last <= STOOD_MS;
+    this.list = { ...(again ? this.list! : { tries: 0, last: 0 }), at };
     return true;
   }
 
   /** Gmail is sent back from there. It insists: it stays where it is for now, and that is nobody's doing. */
   private sendBack(list: NonNullable<Strays['list']>): void {
-    const { env } = this;
-    const now = env.now();
-    if (now < list.next || this.unasked) return;
+    if (this.unasked) return;
     if (++list.tries > TRIES) {
       this.leaves(null);
       this.meant = list.at;
@@ -353,8 +349,8 @@ export class Strays {
       this.list = null;
       return this.asks(list.at);
     }
-    list.next = now + APART_MS;
-    if (list.tries > 1) env.after(APART_MS, this.settle);
+    // (At once each time: for as long as it stood there, whatever Gmail was sent off for would count as left.)
+    list.last = this.env.now();
     this.env.go(this.meant);
     // (Asked for twice, it can come up twice: once more after Gmail was sent on.)
     this.twice = emailAt(this.meant);

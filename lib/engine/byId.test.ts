@@ -157,9 +157,14 @@ describe('a look at one conversation by its id', () => {
   it('one Gmail does not know, or does not show: no row, and Gmail is back', () => {
     const gone = scene();
     gone.gmail.vanish(t(2));
+    const { tab } = gone.gmail;
+    const [go, asked] = [tab.go.bind(tab), [] as string[]];
+    tab.go = (hash, push, ours, door) => (asked.push(hash), go(hash, push, ours, door));
     gone.look(2);
     // Gmail goes to all mail at once: that is all it says.
     expect(gone.hears('answer of nothing')).toBeLessThan(300);
+    // (Once more it is asked for: Gmail can go there by itself as well.)
+    expect(asked.filter((hash) => hash.startsWith('all/')).length).toBe(2);
     gone.pass(3000);
     expect([gone.isHome(), gone.more(), gone.below().filter((a) => a !== 'inbox')]).toEqual([true, ['answer of nothing'], []]);
     const slow = scene({ quirks: { refused: 1 } });
