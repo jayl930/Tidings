@@ -335,12 +335,18 @@ export class Away {
    * under (`first`: that, where it was seen before). Not a list that comes up
    * under the inbox's address while Gmail is on its way back or shortly after
    * it, and is not the one Gmail keeps: it goes by no address, until it has
-   * stood for longer than any that was only late.
+   * stood for longer than any that was only late. And where Gmail has thrown
+   * away the one it keeps, it has built its lists anew (the user has turned the
+   * split layout on or off). What comes up then, with Gmail still on its way
+   * to where it was sent for us, is the inbox's: taken for the list it was
+   * sent for, its rows were gone through for that, and Gmail counted as away
+   * for good once it was back.
    */
   nameOf(view: HTMLElement, first: string | undefined): string {
     if (first !== undefined && first !== STRANGE) return first;
     const at = this.at;
     const home = this.home();
+    if (this.way && !this.way.over && !this.way.view && home && !home.isConnected && isList(view)) return 'inbox';
     const strange = (this.way || this.wary) && home?.isConnected && view !== home && isList(view) && pageOf(at) === 1;
     return strange ? STRANGE : at;
   }
