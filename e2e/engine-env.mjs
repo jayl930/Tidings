@@ -6,6 +6,7 @@
 // - a step someone else added is not ours;
 // - going back past a step of ours, also with one of the page's on top of it, goes by neither address;
 // - Gmail's open drafts ('?compose=…' in the address) go along, an attachment on show does not;
+// - who had the tab go somewhere is known: us, the user by the browser's own means, or the page;
 // - the page's own history.state is never touched;
 // - a change of address, a change under an element, each change of one attribute and a change of size are told.
 // The extension itself is not loaded: nothing in it uses this file yet.
@@ -86,7 +87,7 @@ await settle();
 const index = () => theirs(() => navigation.currentEntry.index);
 const from = await index();
 check('with no step of ours just below there is nothing to go back past', await ours('env.rewind()'), false);
-for (const [what, add] of [['our own step', () => {}], ['our own step and one the page added on it', () => { location.hash = 'all'; }], ['our own step, written over by the page', () => { location.replace('#all'); }]]) {
+for (const [what, add] of [['our own step', () => {}], ['our own step and one the page added on it', () => { location.hash = 'all'; }], ['our own step, written over by the page', () => { location.replace('#all'); }], ['our own step and two the page added on it', () => { location.hash = 'all'; location.hash = 'starred'; }]]) {
   await ours("env.go('all/FFF', true)");
   await theirs(add);
   await settle();
@@ -110,6 +111,30 @@ await settle();
 check('not where the step below is somewhere else', [await ours('env.rewind()'), await ours('env.hash()')], [false, 'all/FFF']);
 await ours("env.go('inbox')");
 await settle();
+
+// ---- who had the tab go there ----
+// (The user's Back, and an address typed in: what a script of the page does is neither.)
+const by = async () => (await settle(), await ours('[env.by(), env.hash()]'));
+await ours("env.go('all/GGG')");
+check('sent there from here, it is us', await by(), ['us', 'all/GGG']);
+await ours("globalThis.at = []; globalThis.stopBy = env.onHash(() => at.push(env.by()))");
+await theirs(() => { location.hash = 'all'; });
+check("the page's own code: the page, and it is known as the address is heard of", [await by(), await ours('[...new Set(at.splice(0))]')], [['page', 'all'], ['page']]);
+await theirs(() => { location.replace('#starred'); });
+check('the page writes over the step it is on: the page', await by(), ['page', 'starred']);
+await page.goto('https://mail.google.com/mail/u/0/#sent');
+check('an address typed in: the user', [await by(), await ours('[...new Set(at.splice(0))]')], [['user', 'sent'], ['page', 'user']]);
+await page.goBack();
+check("the browser's Back: the user", await by(), ['user', 'starred']);
+await page.goForward();
+check("the browser's Forward: the user", await by(), ['user', 'sent']);
+await theirs(() => { document.body.insertAdjacentHTML('beforeend', '<a id="plain" href="#drafts">a</a><a id="own" href="#x">b</a>'); document.getElementById('own').onclick = (e) => { e.preventDefault(); location.hash = 'spam'; }; });
+await page.click('#plain');
+check('a link the page leaves to the browser: the user', await by(), ['user', 'drafts']);
+await page.click('#own');
+check("a link the page's own code follows: the page (the hand on it tells)", await by(), ['page', 'spam']);
+await ours("stopBy(); env.go('inbox')");
+check('sent back: us', await by(), ['us', 'inbox']);
 
 // ---- drafts in the address ----
 await theirs(() => { location.hash = 'inbox?compose=new'; });

@@ -121,6 +121,13 @@
  *   here it can at any time, also with the later one up already or with the
  *   list back (`comesLate`), and writes its address over the step it is on or
  *   adds one of its own.
+ * - Told to go somewhere else before it has left by itself, Gmail can go to
+ *   '#all' all the same, long after (2026-12-26, 1 of 9: the change some 3.2s
+ *   after the email was up, which stood beside our list again by then). Not
+ *   seen: when exactly, from where, and whether to '#all' alone. Here it can at
+ *   any time up to 3s after such a press, or after an email came up under '#all',
+ *   and now and then it is another list (`wanders`). Not soon after a hand of
+ *   the user's on its page: whose doing it is nobody could tell then.
  * - Taken back with Undo while an email was up, a conversation once was
  *   missing from the kept list for more than 9s after the reader closed
  *   (`keptOut`).
@@ -231,6 +238,7 @@ import { SearchBox } from './searchBox';
 import { Settings } from './settings';
 import type { Tab } from './tab';
 import { ListBar, listBar, olderIs, type SplitKind } from './toolbar';
+import { mouseDown } from './userHand';
 import { Windows } from './windows';
 
 /** The time Gmail's page goes by. */
@@ -290,6 +298,8 @@ export interface Quirks extends MenuHabits {
   lateAll: number;
   /** An email Gmail was sent on from before it was in comes up all the same, and has its address back. */
   comesLate: number;
+  /** Gmail goes to a list of its own that nobody asked for, up to 3s after it was told to change an email under '#all', or had one up there. */
+  wanders: number;
   /** When Gmail draws its list anew after a change to labels, the ticks in it are gone. */
   losesTicks: number;
   /** The chips in the head of a conversation opened behind the inbox say where it was, and which labels it had, before the last change to that. */
@@ -313,8 +323,8 @@ export interface Quirks extends MenuHabits {
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, comesLate: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, foundStays: 0, noteGoes: 0, deafFound: 0, missed: 0, oldFound: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, comesLate: 0.3, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, foundStays: 0.5, noteGoes: 0.3, deafFound: 0.03, missed: 0.03, oldFound: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, comesLate: 0, wanders: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, foundStays: 0, noteGoes: 0, deafFound: 0, missed: 0, oldFound: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, comesLate: 0.3, wanders: 0.15, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, foundStays: 0.5, noteGoes: 0.3, deafFound: 0.03, missed: 0.03, oldFound: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
 
 /** So soon after a press that makes Gmail leave an email for its list of all mail, being told to go somewhere else may be lost on it. */
 export const HOLD_MS = 50;
@@ -749,10 +759,11 @@ export class FakePage implements Truth {
     this.env = {
       doc,
       hash: () => this.address,
-      go: (hash, push, theirs) => this.go(hash, !!push, !theirs),
+      go: (hash, push, theirs) => this.go(hash, !!push, !theirs, true),
       mine: () => this.tab.mine(),
       rewind: () => this.tab.rewind(),
       atop: () => this.tab.atop(),
+      by: () => this.tab.by(),
       after: (ms, fn) => {
         let on = true;
         this.sched.after(ms, () => on && fn());
@@ -893,6 +904,7 @@ export class FakePage implements Truth {
   /** The user leaves the reader with Gmail's own Back button, or the browser's where that leads to the list. */
   back(): void {
     if (this.shown !== 'reader') return;
+    this.hand();
     if (this.from !== null) return this.go(this.from, true, false);
     const below = this.tab.below();
     if (below !== null && cleanHash(below) === 'inbox' && this.rand() < 0.5) this.browserBack();
@@ -971,12 +983,50 @@ export class FakePage implements Truth {
   /** Gmail is sent somewhere by its own controls (a link in its sidebar, its Back button): a new step in the history. */
   visit(hash: string): void {
     this.turnedAway();
+    this.hand();
+    // (Another email that was asked for is not what they are to read any more: up late, it is up for nobody.)
+    this.wanted = [...this.box.keys()].find((id) => hash.endsWith('/' + gmailLongId(id))) ?? this.wanted;
     this.go(hash, true, false);
+  }
+
+  /** The mouse goes down on something of Gmail's that leads somewhere, as it does for all of that. */
+  private hand(): void {
+    this.went = this.sched.now;
+    mouseDown(this.doc.querySelector('.aeN a')!);
+  }
+
+  /** When the user last did something with Gmail itself, or with the browser's own Back or Forward. */
+  private went = -Infinity;
+  /** How often it was thrown whether Gmail goes off by itself. */
+  private thrown = 0;
+
+  /**
+   * Gmail may go to a list of its own by itself before long. (Thrown with
+   * numbers of its own: a seed goes its way as before in all the rest.)
+   */
+  private mayWander(): void {
+    const { wanders } = this.quirks;
+    if (!wanders) return;
+    const throws = [1, 2, 3].map((n) => {
+      let x = Math.imul(Math.floor(this.sched.now * 16) + 1, 0x9e3779b1) ^ Math.imul(this.thrown * 3 + n, 0x85ebca6b);
+      x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d);
+      x = Math.imul(x ^ (x >>> 12), 0x297a2d39);
+      return ((x ^ (x >>> 15)) >>> 0) / 2 ** 32;
+    });
+    this.thrown++;
+    if (throws[0]! >= wanders) return;
+    this.sched.after(50 + throws[1]! * 2950, () => {
+      const to = throws[2]! < 0.8 ? 'all' : throws[2]! < 0.9 ? 'inbox' : 'sent';
+      // (Soon after a hand of the user's on its page nobody can tell whose doing it is: strays.ts, LIST_MS.)
+      if (this.sched.now - this.went <= 5000 || this.shown === 'other' || this.meet?.isConnected || cleanHash(this.address) === to || this.replies.unsaved()) return;
+      this.go(to, throws[1]! < 0.5, false);
+    });
   }
 
   /** The browser's Back. */
   browserBack(): void {
     this.turnedAway();
+    this.went = this.sched.now;
     this.tab.back();
   }
 
@@ -990,6 +1040,7 @@ export class FakePage implements Truth {
 
   /** The browser's Forward. (It can lead to a step at which a conversation was opened behind the inbox: the email comes up as any other, and is the user's.) */
   browserForward(): void {
+    this.went = this.sched.now;
     // (On the last step of the tab's history the button does nothing: if Gmail is on its way to an email behind the inbox, that stays behind it.)
     if (this.tab.forward() === false) return;
     this.turnedAway();
@@ -1125,9 +1176,9 @@ export class FakePage implements Truth {
 
   // ---- the address ----
 
-  private go(hash: string, push: boolean, ours: boolean): void {
+  private go(hash: string, push: boolean, ours: boolean, door = ours): void {
     if (hash === this.address) return;
-    this.tab.go(hash, push, ours);
+    this.tab.go(hash, push, ours, door);
     if (this.tellsAtOnce) for (const fn of [...this.hashers]) fn();
   }
 
@@ -1597,6 +1648,7 @@ export class FakePage implements Truth {
       el.tabIndex = -1;
       el.focus();
     }
+    if (afar) this.mayWander();
     // Opened behind the inbox before, it is read already: from here on by the user.
     if (!behind && this.quietly.delete(id) && !f.unread) this.self(id, { type: 'read', on: true });
     if (this.loaded.has(id)) this.rebuilds.after('again');
@@ -2297,6 +2349,7 @@ export class FakePage implements Truth {
 
   /** What `fn` presses is pressed by the user: a change that comes of it is theirs (`self`), and no command's (`did`). */
   byUser<T>(fn: () => T): T {
+    this.went = this.sched.now;
     const was = this.users;
     this.users = true;
     try {
@@ -2350,6 +2403,7 @@ export class FakePage implements Truth {
   private departs(id: ThreadId, op: Op): void {
     const cmd = this.cmd;
     const me = (this.departing = { from: this.reader, since: this.sched.now, held: false });
+    this.mayWander();
     // (Its list of all mail takes a while the first time, and is waited for with the email on show.)
     const first = this.others.has('all') ? 0 : this.came.at + this.between(2300, 2500) - this.sched.now;
     this.sched.after(op.type === 'read' ? this.between(71, 90) : Math.max(first, this.between(107, 133)), () => {

@@ -17,6 +17,12 @@
  *   a stale one.
  * - A change of address tells itself by popstate and by hashchange, a step
  *   to the same address elsewhere in the history by popstate alone.
+ * - Who had the tab go somewhere is told before popstate is (2026-12-26): a
+ *   change of address has an event of its own before it (navigate) that says
+ *   whether the user did it by the browser's own means (`userInitiated`: an
+ *   address typed in, Back, Forward, a link), and one as it is made
+ *   (currententrychange) that says whether it is a step back or forward. What
+ *   the page's own code does as the user clicks something counts as the page's.
  * - The steps of this page's own site are listed with their addresses
  *   (navigation.entries()), and history.go(-2) goes back past a step
  *   without its address ever being the tab's.
@@ -39,7 +45,7 @@ interface Step {
 }
 
 /** The tab's window, with a history whose steps have keys. */
-type Tab = Window & typeof globalThis & { navigation?: { currentEntry?: Step | null; entries?: () => Step[] } };
+type Tab = Window & typeof globalThis & { navigation?: Partial<EventTarget> & { currentEntry?: Step | null; entries?: () => Step[] } };
 
 /** The part of an address, as written after the '#', that goes along when Gmail is sent elsewhere: its open drafts. */
 export function carried(written: string): string {
@@ -60,11 +66,20 @@ export function browserEnv(win: Tab): Env {
   const key = (): string | null => win.navigation?.currentEntry?.key || null;
   const steps = (): Step[] => win.navigation?.entries?.() ?? [];
   const index = (): number => win.navigation?.currentEntry?.index ?? -1;
-  /** How far it is to the inbox's list below a step of ours, which is the one the tab is on or the next one down. Null: that is not how it stands. */
+  /** Who had the tab go to the address it is at (Env.by), whether `go` is at it now, and whether the user is behind the next one. */
+  let by: ReturnType<Env['by']> = null;
+  let going = false;
+  let user = false;
+  win.navigation?.addEventListener?.('navigate', (e) => void (user = !!(e as Event & { userInitiated?: boolean }).userInitiated));
+  win.navigation?.addEventListener?.('currententrychange', (e) => {
+    by = going ? 'us' : user || (e as Event & { navigationType?: string }).navigationType === 'traverse' ? 'user' : 'page';
+    user = false;
+  });
+  /** How far it is to the inbox's list below a step of ours, which is the one the tab is on or one of the next two down. Null: that is not how it stands. */
   const past = (): number | null => {
     const all = steps();
     const at = index();
-    for (let i = at; i > 0 && i >= at - 1; i--) {
+    for (let i = at; i > 0 && i >= at - 2; i--) {
       if (!ours.has(all[i]?.key ?? '')) continue;
       const below = all[i - 1];
       if (!below?.sameDocument || !below.url || !/^[^#]*(#(inbox)?(\?.*)?)?$/.test(below.url)) return null;
@@ -81,11 +96,17 @@ export function browserEnv(win: Tab): Env {
       const now = written();
       if (view(now) === hash) return;
       const to = hash + carried(now);
-      if (!push) return win.location.replace('#' + to);
-      win.location.hash = to;
+      going = true;
+      try {
+        if (!push) return win.location.replace('#' + to);
+        win.location.hash = to;
+      } finally {
+        going = false;
+      }
       const k = key();
       if (k !== null && !theirs) ours.add(k);
     },
+    by: () => by,
     mine() {
       const k = key();
       return k !== null && ours.has(k);
