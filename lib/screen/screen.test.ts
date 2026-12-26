@@ -2710,6 +2710,8 @@ describe('the keys that change mail', () => {
       key(w, 'Escape');
       expect(sight(), say).toBe(hideEmptyPane ? 'list on one line wide' : 'list-split narrow wide');
       // An email asked for from there comes up as ever: nothing folds or changes its shape before it is up.
+      // (One that was closed a moment ago is there at once: reopen.test.ts.)
+      w.sched.advance(3000);
       key(w, 'Enter');
       expect(sight(), say).toBe(hideEmptyPane ? 'list on one line wide' : 'list-split narrow wide');
       w.sched.advance(3000);
