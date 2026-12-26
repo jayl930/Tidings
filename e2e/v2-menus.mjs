@@ -11,6 +11,7 @@
 // And one menu after another in the same page, where Gmail keeps those that are closed in some way nobody has looked up
 // (lib/fakepage/shut.ts): each comes, soon, at its place, with the keys in it. Our row is drawn anew for the tick b puts
 // on Gmail's: the menu stands at the one that is on the page. A menu that does not come keeps no key waiting.
+// And with Gmail's button near the window's right edge, where its menu is partly outside as it comes: the page never moves.
 import { archivedAre, b, box, calm, heard, open, page, press, ticks } from './lib/acting.mjs';
 import { barLook } from './lib/bar.mjs';
 import { check, idOf, report, sight, until } from './lib/v2.mjs';
@@ -89,7 +90,8 @@ for (const [how, at, opens] of [
   await page.waitForTimeout(250);
   const { places, keys, first } = await watched();
   console.log(`     (${how}: seen after ${first} ms)`);
-  check(`${how}: the menu is seen at the button in every frame, with the keys in it, and soon`, [places, keys, first < 120], [[place], true, true]);
+  // (Two rows are ticked: Gmail's button is pressed once its toolbar is done with that, act/ticks.ts.)
+  check(`${how}: the menu is seen at the button in every frame, with the keys in it, and soon`, [places, keys, first < 180], [[place], true, true]);
   if (at === 'move') {
     await page.keyboard.type('wo');
     check(`${how}: letters filter it`, await page.evaluate(() => [...document.querySelectorAll('body > .aX2 .J-N')].filter((it) => it.offsetHeight).map((it) => it.textContent)), ['Work']);
@@ -252,6 +254,45 @@ for (const shuts of ['seen', 'class', 'visibility', 'size', 'clear', 'gone']) {
   await calm();
   check(`${shuts}: each menu comes after each other one, soon, at its place and nowhere else, with the keys in it; nothing was done`, [wrong, (await box()).archived, await ticks()], [[], [], [[], []]]);
 }
+
+// ---- the page never moves ----
+
+await open({ menusAt: page.viewportSize().width - 200, seed: 3 }, barLook() + BUTTONS);
+await page.evaluate(() => void (window.gmail.moves = true));
+await page.waitForTimeout(1500);
+/** How far the page was scrolled at the most, in any frame, while a menu came by this key. */
+const moved = async (key) => {
+  await page.evaluate(() => {
+    window.__moved = 0;
+    const look = () => {
+      for (const el of [document.documentElement, document.body]) window.__moved = Math.max(window.__moved, el.scrollLeft, el.scrollTop);
+      window.__looks = requestAnimationFrame(look);
+    };
+    look();
+  });
+  await press(key);
+  await isUp(true);
+  await page.waitForTimeout(120);
+  await press('Escape');
+  await isUp(false);
+  return page.evaluate(() => {
+    cancelAnimationFrame(window.__looks);
+    for (const el of [document.documentElement, document.body]) el.scrollTo(0, 0);
+    return window.__moved;
+  });
+};
+for (const key of ['b', 'v', '.']) {
+  if (key === 'v') await press('x');
+  check(`${key}: the page is not scrolled to Gmail's own place for the menu`, await moved(key), 0);
+}
+// (And the scene is worth something: without our rule for a menu on its way the browser does it.)
+await page.evaluate(() => {
+  const { sheet } = document.getElementById('tidings-menu');
+  sheet.deleteRule([...sheet.cssRules].findIndex((r) => r.cssText.includes('"corner"')));
+});
+check('without the rule it is', (await moved('v')) > 0, true);
+await press('x');
+await calm();
 
 // Gmail does not bring the menu at all: the user's keys go on meanwhile, and as they have gone on from it nothing is said. Who waits for it is told.
 await page.evaluate(() => void (window.gmail.gmails.snooze.press = () => {}));

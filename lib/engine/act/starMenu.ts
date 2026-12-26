@@ -51,7 +51,7 @@ export function removeStar(job: Act, view: HTMLElement, rows: readonly Row[], { 
     if (now >= a.until) return (a.none = true), 'none';
     job.ticking = true;
     // (The button is pressed only a moment after the rows were ticked: act/label.ts says why.)
-    const stand = ticks.stand(view, rows);
+    const stand = ticks.stand(view, rows, true);
     if (!ticks.exactly(view, rows) || !stand || menu.taken()) return wait();
     const button = gmailsButton(view, 'more');
     if (!button) return wait();

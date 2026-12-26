@@ -18,7 +18,7 @@
  * in their name, and Enter takes the first.
  */
 import type { MenuPage } from './labelMenu';
-import { asSeen, firstOpened } from './shut';
+import { asSeen, firstOpened, menuLeft } from './shut';
 
 export class MoveMenu {
   private el: HTMLElement | null = null;
@@ -78,7 +78,7 @@ export class MoveMenu {
   private stand(): void {
     const el = this.el!;
     const was = el.getAttribute('style');
-    el.style.left = '380px';
+    el.style.left = menuLeft(this.page.doc);
     el.style.top = '90px';
     this.page.restyled(el, was);
   }

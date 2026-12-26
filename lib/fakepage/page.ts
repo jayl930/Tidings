@@ -70,6 +70,10 @@
  *   itself, its group stays on show. They change places 47-60ms after the
  *   ticks, or what the ticked rows say, changed. At the first tick after
  *   the list was drawn both are on show, for some 25ms.
+ * - With a second row ticked a press on Snooze right behind it brings no
+ *   menu, and one 600ms later does (seen through what our own presses
+ *   brought, 2026-12-26). That it is lost for as long as the toolbar is not
+ *   done with the ticks, and that More and Move to are the same, is a guess.
  * - Marked read or unread that way, the rows stay ticked, also when Undo
  *   takes it back. Archived, they leave, and Undo brings them back ticked
  *   one time and not ticked another. (Deleted ones are taken to do the same.)
@@ -320,6 +324,9 @@ interface ListView {
   mark: 0 | 1 | 2;
   /** The two are about to change places: the number of that turn. 0: they are not. */
   turn: number;
+  /** How many rows were ticked when the toolbar was last seen to, and until when a press on a button of it that opens a menu is lost. */
+  many: number;
+  settles: number;
   /** What each row says, as it was last drawn. */
   said: Map<ThreadId, string>;
   /** The box and the menus of its toolbar. */
@@ -331,6 +338,9 @@ interface ListView {
 }
 
 type Shown = 'home' | 'aside' | 'reader' | 'other' | null;
+
+/** For so long after a second row was ticked, or one more, a list's toolbar opens no menu, ms. */
+const SETTLES_MS = 60;
 
 const CONSONANTS = 'BCDFGHJKLMNPQRSTVWXZbcdfghjklmnpqrstvwxz';
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -1412,7 +1422,7 @@ export class FakePage implements Truth {
       body.append(tr);
     }
     const trs = [...body.children] as HTMLElement[];
-    const v: ListView = { el, page: 0, bar: this.listBar(el, () => v), order: rows.map((f) => f.id), trs: new Map(rows.map((f, i) => [f.id, trs[i]!])), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, said: new Map(rows.map((f) => [f.id, sig(f)])), at: this.tops, total: all.length };
+    const v: ListView = { el, page: 0, bar: this.listBar(el, () => v), order: rows.map((f) => f.id), trs: new Map(rows.map((f, i) => [f.id, trs[i]!])), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, many: 0, settles: 0, said: new Map(rows.map((f) => [f.id, sig(f)])), at: this.tops, total: all.length };
     this.wire(v);
     this.sought = v;
     this.outOfUse(el);
@@ -1827,7 +1837,7 @@ export class FakePage implements Truth {
   private build(page: number): ListView {
     const el = this.listEl();
     if (this.divided === 'tabs') addTabs(el, 'inbox');
-    const v: ListView = { el, page, bar: this.listBar(el, () => v), order: [], trs: new Map(), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, said: new Map(), at: this.tops, total: 0 };
+    const v: ListView = { el, page, bar: this.listBar(el, () => v), order: [], trs: new Map(), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, many: 0, settles: 0, said: new Map(), at: this.tops, total: 0 };
     this.wire(v);
     this.draw(v);
     this.fresh(v);
@@ -1851,7 +1861,7 @@ export class FakePage implements Truth {
     });
     this.menuButton(el, this.listMenu, () => this.list() === v && v.ticked.size > 0 && el.querySelector<HTMLElement>('.mw')!.closest<HTMLElement>('.G-Ni')!.style.display !== 'none');
     // The toolbar's buttons for ticked rows, of the same make: one press is for all of them.
-    this.gmails.attach(el, () => this.list() === v && v.ticked.size > 0);
+    this.gmails.attach(el, () => this.list() === v && v.ticked.size > 0, () => this.sched.now >= v.settles);
     for (const b of el.querySelectorAll<HTMLElement>('[act="7"], [act="10"], [act="1"], [act="2"], [act="8"]')) {
       let held = false;
       b.addEventListener('mousedown', () => (held = true));
@@ -2016,6 +2026,8 @@ export class FakePage implements Truth {
     const some = v.ticked.size > 0;
     v.bar.says(v.ticked.size, v.trs.size);
     // (Left as it is while nothing is ticked: a scene may have hidden Refresh itself.)
+    if (v.ticked.size > 1 && v.ticked.size !== v.many) v.settles = this.sched.now + SETTLES_MS;
+    v.many = v.ticked.size;
     if (!was && !some) return;
     if (some) v.el.setAttribute('data-ticks', 'some');
     else v.el.removeAttribute('data-ticks');
@@ -2602,7 +2614,7 @@ export class FakePage implements Truth {
         down = false;
         if (!there()) this.outOfSight.push(`the toolbar's button ${b.getAttribute('title')}`);
         else if (b.classList.contains('ns') && !this.users && !this.moves) this.outOfSight.push('Move to');
-        else if (b.classList.contains('ns')) this.moveTo(true);
+        else if (b.classList.contains('ns')) this.sched.now >= (this.list()?.settles ?? 0) && this.moveTo(true);
         else if (pressed) menu.press(b, { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
       });
     }

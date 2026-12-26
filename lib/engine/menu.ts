@@ -81,7 +81,7 @@ import { enter, escape, isOurs, press } from './press';
 export const VEIL = 'data-tidings-menu';
 /** The attribute on the page's root element while Gmail's notices are kept out of sight. */
 export const QUIET = 'data-tidings-quiet';
-/** The attribute there while a menu of Gmail's is on its way that our screen puts in another place than Gmail does (act/gmails.ts). */
+/** The attribute there while a menu of Gmail's is on its way that our screen puts in another place than Gmail does (act/gmails.ts). "corner": it is kept from standing where Gmail has it until then. */
 export const PLACING = 'data-tidings-placing';
 /**
  * The attribute on that menu while it is where our screen wants it. Gmail writes its own place on it again when it likes
@@ -118,6 +118,7 @@ html[${VEIL}="hidden"] > ${LABEL_MENU}, div.J-M[${AWAY}] { visibility: hidden !i
 html[${VEIL}="shut"] > ${LABEL_MENU} { visibility: visible !important; opacity: 0 !important; pointer-events: none !important; }
 html[${UNSEEN}] > body > div[role="menu"] { visibility: hidden !important; pointer-events: none !important; }
 html[${PLACING}] > body > div[role="menu"] { opacity: 0 !important; }
+html[${PLACING}="corner"] > body > div[role="menu"]:not([${PUT}]) { left: 0 !important; top: 0 !important; }
 body > div[role="menu"][${PUT}] { left: var(--tidings-left) !important; top: var(--tidings-top) !important; }
 html[${QUIET}] div.b8.UC:not([${OUR_NOTICE}]) { visibility: hidden !important; }
 `;

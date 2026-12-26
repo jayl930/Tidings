@@ -10,7 +10,9 @@
  *   all (far.ts), and comes back once it is over. Our list stands there all the
  *   time, and the menu comes up where it does for a row of the first page. Where
  *   no list is known to have all of them, those that are no rows are left alone,
- *   and the user is told of how many (`say`). Where Gmail went and they were not
+ *   and the user is told of how many (`say`). But a menu is for all of them or there
+ *   is none: one for some of them moved half of what the user had ticked, under
+ *   words that said it could not (live round 21). Where Gmail went and they were not
  *   there, nothing is ticked, and all of them are said. Nothing is ever pressed
  *   with another row ticked, or with one of them missing.
  * - Snooze, Move to and More open a menu of Gmail's at its button, which is
@@ -18,6 +20,9 @@
  *   body with its place written into it: it is put where the user pressed.
  *   They pick in it with the mouse or with keys, as ever. Closed with nothing
  *   picked, the ticks go and nothing has happened.
+ * - On its way it stands in the window's corner, unseen, and not at Gmail's button: near the
+ *   right edge, and as wide as it comes, it was partly outside the window, and as Gmail gave
+ *   it the focus the browser scrolled the whole page 468px sideways to it, for 40ms (live round 21).
  * - It is in its place in the first frame it is seen in, and stays there: Gmail
  *   writes its own place again a moment later (it stood wrong for 60ms, live
  *   2026-12-25). So the place is held by our style sheet (../menu.ts: PUT),
@@ -424,13 +429,14 @@ export class Gmails implements GmailsOwn {
     const left = d.ids.length - rows.length;
     // (Never the menu of another row than the one that was pressed.)
     if (d.on !== null && !rows.some((r) => r.id === d.on)) return this.fail(d, d.ids.length);
+    if (left && isMenu(d.act)) return this.fail(d, d.ids.length);
     if (left) this.say(wordsFor(d.act, left));
     if (!rows.length) return this.fail(d, 0);
     d.ids = rows.map((r) => r.id);
     if (!d.begun || (d.far && !d.ticking)) d.until = this.env.now() + RUN_MS;
     d.begun = d.ticking = true;
     // (Pressed only a moment after they were ticked: act/label.ts says why.)
-    const stand = this.ticks.stand(list, rows);
+    const stand = this.ticks.stand(list, rows, d.act === 'mute' || (isMenu(d.act) && d.act !== 'row'));
     const right = this.ticks.exactly(list, rows) && stand;
     const key = keyFor(d.act);
     const button = !right ? null : key !== null ? view : d.act === 'row' ? rows.find((r) => r.id === d.on)!.el : gmailsButton(view, d.act === 'mute' ? 'more' : (d.act as Exclude<typeof d.act, 'row' | 'mute' | KeyAct>));
@@ -450,7 +456,7 @@ export class Gmails implements GmailsOwn {
     // (The mail stays where it is: of the change only that is known that there is one, for z.)
     if (key !== null) this.hands.leaving([]);
     if (isOther(d.act)) d.other = button;
-    if (!d.over) this.env.doc.documentElement.setAttribute(PLACING, '');
+    if (!d.over) this.env.doc.documentElement.setAttribute(PLACING, d.act === 'row' ? '' : 'corner');
     if (key !== null) pressKey(this.env.doc, key);
     else if (d.over || d.act === 'mute') press(button);
     else if (d.act === 'row') {

@@ -22,7 +22,7 @@
  * hidden while it is closed was not: a scene says it (shut.ts).
  */
 import type { ThreadId } from '../core/types';
-import { asSeen, isShut, madeWithTheFirst, open, shut } from './shut';
+import { asSeen, isShut, madeWithTheFirst, menuLeft, open, shut } from './shut';
 
 /** What this needs of the page. */
 export interface HandsPage {
@@ -142,7 +142,7 @@ class Popup {
     const el = this.el!;
     if (again) el.classList.remove('fake-wide');
     const was = el.getAttribute('style');
-    el.style.left = '380px';
+    el.style.left = menuLeft(this.page.doc);
     el.style.top = '90px';
     this.page.restyled(el, was);
   }
@@ -205,8 +205,8 @@ export class GmailsOwn {
     this.more = new Popup(page, 'fake-more', MORE);
   }
 
-  /** The buttons of a toolbar do what they say. They take the mouse going down and up on them. `there`: the toolbar is on show, for some mail. */
-  attach(bar: Element, there: () => boolean): void {
+  /** The buttons of a toolbar do what they say. They take the mouse going down and up on them. `there`: the toolbar is on show, for some mail. `settled`: a press on it opens a menu by now. */
+  attach(bar: Element, there: () => boolean, settled: () => boolean = () => true): void {
     for (const b of bar.querySelectorAll<HTMLElement>('[act="9"], [act="290"], [act="95"], .nf')) {
       let down = false;
       b.addEventListener('mousedown', () => (down = true));
@@ -216,9 +216,8 @@ export class GmailsOwn {
         if (!pressed) return;
         const act = b.getAttribute('act');
         if (act === '9') this.page.leaves('Conversation reported as spam.', this.page.mail());
-        else if (act === '290') this.snooze.press(b);
         else if (act === '95') this.page.says('Added to Tasks.');
-        else this.more.press(b);
+        else if (settled()) (act === '290' ? this.snooze : this.more).press(b);
       });
     }
   }
