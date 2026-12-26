@@ -11,6 +11,15 @@ describe('mergeOrder', () => {
     expect(mergeOrder(['a', 'b', 'c'], ['a', 'c'])).toEqual(['a', 'b', 'c']);
   });
 
+  it('what comes from a further page goes below what stood on the pages before it and has left since, and not below what no page has shown', () => {
+    const paged = (id: string) => id === id.toLowerCase();
+    expect(mergeOrder([...'abcX'], [...'abde'], paged).join('')).toBe('abcdeX');
+    expect(mergeOrder([...'abX'], [...'abde'], paged).join('')).toBe('abdeX');
+    // One that is known follows: it is known better.
+    expect(mergeOrder([...'abcd'], [...'aed'], paged).join('')).toBe('abced');
+    expect(fitOrder([...'abcX'], [...'ae'], (id) => 'abde'.includes(id), paged).join('')).toBe('abceX');
+  });
+
   it('a conversation that moved up in a bundle goes above the one that follows it there, and nothing else moves', () => {
     // b and d are one bundle; d got a reply and is above b now.
     expect(mergeOrder(['a', 'b', 'c', 'd'], ['d', 'b'])).toEqual(['a', 'd', 'b', 'c']);

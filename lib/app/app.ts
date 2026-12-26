@@ -628,6 +628,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   core.lastMessage = (id) => engine.lastMessage(id);
   core.readsAtOnce = () => stored.prefs().markReadOnOpen;
   engine.noted = (id) => core.noted(id);
+  engine.rowless = () => core.rowDue !== null;
   if (isBareInbox(env.hash())) {
     core.show(HOME);
     core.await(true);
