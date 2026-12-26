@@ -307,6 +307,9 @@ function tabRules(w: PageWorld, row: HTMLElement, id: ThreadId, rest: boolean, f
 const pickers = new WeakSet<PageWorld>();
 export const picksInPanel = (w: PageWorld): void => void pickers.add(w);
 
+/** The inbox was not read, no row of it is known, and nothing is noted of the last time. */
+const unknown = ({ core }: PageWorld): boolean => core.resorting && !core.remembers && !core.readThrough && !core.rows(INBOX).length;
+
 /** What the panel and the header say, against the core. */
 function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   const { core, gmail } = w;
@@ -323,8 +326,10 @@ function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   const keys = stage !== 'boot' && v.zone === 'panel';
   if (aside.classList.contains('focused') !== keys) fail(`the keys are ${keys ? '' : 'not '}with the panel, and it shows otherwise`);
   const rows = [...root.querySelectorAll<HTMLElement>(`[${KEY}]`)];
-  const entries = core.bundles();
   const drawn = rows.map((r) => r.getAttribute(KEY)).join(' ');
+  // (Until a row of the inbox or a note of it is there nobody knows what the bundles are: Home stands alone, or with rows
+  // in grey under it, also where a pinned label is a bundle whatever is in it. widgets/panel.ts.)
+  const entries = core.bundles().filter((b) => drawn !== HOME || b.key === HOME || !unknown(w));
   if (drawn !== entries.map((b) => b.key).join(' ')) fail(`the panel has [${drawn}], and the core's entries are [${entries.map((b) => b.key).join(' ')}]`);
   rows.forEach((r, i) => {
     const b = entries[i]!;
