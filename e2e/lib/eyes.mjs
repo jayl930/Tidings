@@ -177,7 +177,7 @@ export function eyes() {
     for (const x of [0.1, 0.3, 0.55, 0.8].map((p) => left + (innerWidth - 56 - left) * p)) for (const y of [150, 260, 380, 500, 640]) found.add(at(x, y));
     const over = found.has('picker') || found.has('menu');
     const theirs = stage === 'native' && (gmail?.onShow === 'other' || !rows.length);
-    if (found.has("Gmail's rows") && !theirs) wrong(found.has('ours') ? "Gmail's own list beside ours" : "Gmail's own list", [...found].join(), t0);
+    if (found.has("Gmail's rows") && !theirs) wrong(found.has('ours') ? "Gmail's own list beside ours" : "Gmail's own list", `${stage}${document.getElementById('tidings-email-still') ? ' with a picture' : ''}, ${location.hash}: ${[...found].join()}`, t0);
     if (!found.has('ours') && !found.has('email') && !found.has("Gmail's rows") && !over && !theirs) wrong('no list and no email', `${stage}: ${[...found].join()}`, t0);
 
     // Our list is whole.
