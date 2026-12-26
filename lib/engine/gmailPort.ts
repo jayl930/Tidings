@@ -355,6 +355,7 @@ export class GmailPort implements Port {
     this.dirty = true;
     this.stops.push(this.env.onHash(this.settle));
     this.menu.start();
+    this.gmails.start();
     this.byHand.start();
     this.draft.start();
     this.caret.start();

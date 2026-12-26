@@ -170,6 +170,20 @@ export function pressKey(doc: Document, letter: string): void {
   }
 }
 
+/**
+ * A key the user pressed goes to what has the focus now, or to the page. It is
+ * theirs, for whoever hears it: it went to something of Gmail's that they had
+ * not seen (act/called.ts). What it types follows where nobody took it.
+ */
+export function pressOnPage(doc: Document, e: KeyboardEvent): void {
+  const view = doc.defaultView;
+  if (!view) return;
+  const { key, code, shiftKey, ctrlKey, altKey, metaKey, repeat } = e;
+  const again = (type: string, n: number): boolean =>
+    (doc.activeElement ?? doc.body).dispatchEvent(new view.KeyboardEvent(type, { key, code, keyCode: n, which: n, shiftKey, ctrlKey, altKey, metaKey, repeat, bubbles: true, cancelable: true, composed: true }));
+  if (again('keydown', e.keyCode) && key.length === 1) again('keypress', key.charCodeAt(0));
+}
+
 /** The letter on a key the user pressed, as Gmail goes by it, whichever language is being typed (the Korean ㅓ is j). A key that is no letter's: its name. */
 export const letterOf = (e: KeyboardEvent): string => (/^[!-~]$/.test(e.key) ? e.key.toLowerCase() : (/^Key([A-Z])$/.exec(e.code ?? '')?.[1]?.toLowerCase() ?? e.key));
 

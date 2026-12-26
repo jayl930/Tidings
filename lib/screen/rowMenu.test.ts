@@ -222,7 +222,9 @@ describe('there is no menu', () => {
   it('for other rows than the ones that were meant: where Gmail has ticked another one it is closed before it is seen', () => {
     const w = up(box(4));
     const list = w.app.engine.homeView()!;
-    list.addEventListener('contextmenu', () => click(w, list.querySelectorAll('tr.zA .oZ-jc')[0]!));
+    // (Gmail does it itself: nobody presses the mouse.)
+    const click = (): unknown => list.querySelector('tr.zA .oZ-jc')!.dispatchEvent(new (doc(w).defaultView!.MouseEvent)('click', { bubbles: true, cancelable: true }) as unknown as Event);
+    list.addEventListener('contextmenu', click);
     right(w, rowOf(w, 3));
     for (let ms = 0; ms < 1000; ms++) {
       expect(!!menu(w) && !doc(w).documentElement.hasAttribute(PLACING)).toBe(false);
