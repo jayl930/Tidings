@@ -143,6 +143,18 @@ describe('a list nobody asked for', () => {
     }
   });
 
+  it.each([
+    ["its own keys for a place", (s: Tab) => (s.key('g', 't'), wanders(s, 'sent')), 'sent'],
+    ['words typed in its search box', (s: Tab) => (type(s.doc.querySelector('input[name="q"]')!, 'Enter'), wanders(s, 'search/x')), 'search/x'],
+  ])('%s, which Gmail may keep to itself: that is the user all the same', (_, goes, to) => {
+    const s = reading(1);
+    s.doc.body.addEventListener('keydown', (e) => e.stopPropagation());
+    s.gone = true;
+    goes(s);
+    s.pass(REST_MS + 3000);
+    expect([s.gmail.address, stage(s)]).toEqual([to, 'native']);
+  });
+
   it('a press in the text of an email, on what is ours, or long before, is no sign of that', () => {
     for (const how of ['text', 'ours', 'long']) {
       const s = reading(1);
