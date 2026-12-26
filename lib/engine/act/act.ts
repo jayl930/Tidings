@@ -19,7 +19,7 @@ import { BACK_MS, START_MS } from '../loop';
 import { byId } from './byId';
 import { changeOf, inTheReader } from './changes';
 import { gather } from './gather';
-import { later, notInReader, refused, type Act, type Tools } from './way';
+import { notInReader, putOff, refused, type Act, type Tools } from './way';
 
 /**
  * The user has asked for an email, and Gmail was not told of the change yet:
@@ -48,7 +48,7 @@ export function acting(job: Act, w: Where, tools: Tools): void {
   // It is being made behind our list.
   if (job.trip && change) return (job.among ? gather : byId)(job, w, change, tools);
   // (Many that would go by way of a search wait like that also for an email the user is at: nothing was tried.)
-  const wait = (): void => loop.over(later(job));
+  const wait = (): void => putOff(job, change, tools);
   if ((job.hurried && (job.among || w.at === 'none')) || (job.due !== undefined && w.at === 'behind')) return wait();
   const refuse = (): void => loop.over(refused(job));
   const [id] = job.ids;
