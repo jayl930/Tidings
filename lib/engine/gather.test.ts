@@ -277,6 +277,21 @@ describe('z', () => {
     }
   });
 
+  it('that way too their rows are waited for: a star on one of them right behind it is put on in its row, and Gmail is not sent to it by its id', () => {
+    const mails = scattered(6);
+    const w = start(mails, { noteGoes: 1 });
+    w.core.clear({ type: 'archive' });
+    w.sched.advance(5000);
+    w.core.undo();
+    until(w, () => did(w) === 'archive 10, inbox 10');
+    const been = new Set<string>();
+    w.core.actOn([of(mails, 'Work')[1]!], { type: 'star', on: true });
+    until(w, () => (been.add(w.gmail.address), did(w) === 'archive 10, inbox 10, star 1'));
+    expect([...been].filter((a) => !a.startsWith('search/'))).toEqual(['inbox']);
+    w.sched.drain();
+    expect(w.core.rows(WORK)).toEqual(of(mails, 'Work'));
+  });
+
   it("of one that was told in parts: Gmail's own Undo for the last part, and the list of their label for the others", () => {
     for (const oldFound of [0, 1]) {
       const mails = scattered();
