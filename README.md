@@ -213,23 +213,24 @@ npm run breakages                       # all three lists
 npm run breakages:screen                # one of them (:core, :engine, :screen)
 npm run breakages:screen -- --only=3,12-20   # only these numbers of it
 npm run random -- 301 300               # random use of the whole stack, seeds 301 to 600
-npm run breakages -- --part=3/10 --list # what the third of ten machines would run (without --list: runs it)
+npm run breakages -- --part=3/20 --list # what the third of twenty machines would run (without --list: runs it)
 ```
 
 Each line says which test noticed the breakage first. `NO TEST NAMED` means
 that the code did not even load, or threw outside of any test;
-`lib/sim/mutate.mjs` says what counts as noticed and what does not.
+`lib/sim/mutate.mjs` says what counts as noticed and what does not. Whatever
+noticed a breakage is run once more without it: a test that fails anyway, or is
+too slow for the machine, counts for nothing.
 `node lib/screen/mutants.mjs 12` still runs a list in a row, in the tree
 itself: leave the code alone while it does.
 
 How many run at once can be given as the last number (`npm run
 breakages:screen -- 2`, `npm run random -- 301 300 2`). By default it is one
 less than the machine has cores, three at most, and fewer when less than 4 GB
-of memory is free for each. Do not ask for more: each run keeps more than one
-core busy, a test that is only slow fails by its time limit, and that would
-count as noticing the breakage.
+of memory is free for each. Do not ask for more: a test that is slow fails by
+its time limit, and has to be run again.
 
-On GitHub all of it runs on 10 machines at once, each with a part of the lists
+On GitHub all of it runs on 20 machines at once, each with a part of the lists
 and seeds of its own (`.github/workflows/long-checks.yml`): give the pull request
 the label `long checks`, or start "Long checks" by hand under Actions, where the
 seeds can be chosen. Each machine's page ends with the breakages no test noticed
@@ -241,11 +242,12 @@ get to ("NOT RUN, for the time was over") and is red for it. A seed that only ra
 out of time is run again by itself first, and then listed as
 "DID NOT END IN TIME" if it still does not end.
 
-`lib/sim/caught.json` says of each breakage which file of tests caught it last
-time and how many seconds that took. That file is tried first, and the parts are
-dealt out by the seconds, so that all machines end at about the same time. An
-entry it does not know, or knows wrongly, only takes longer. To bring it up to
-date, save the logs of a run and give them to it:
+`lib/sim/caught.json` says of each breakage, by its words, which test caught it
+last time and how many seconds that took. That test alone is tried first, then its
+file, then the files that caught others like it, and the parts are dealt out by
+the seconds, so that all machines end at about the same time. An entry it does not
+know, or knows wrongly, only takes longer (minutes, where the rest takes seconds):
+bring it up to date after each run, by giving it the logs:
 
 ```sh
 node lib/sim/parallel.mjs learn part-1.log part-2.log
