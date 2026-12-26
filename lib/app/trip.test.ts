@@ -5,12 +5,14 @@
  * lib/screen/stay.ts).
  */
 import { afterEach, describe, expect, it } from 'vitest';
+import type { Port } from '../core/port';
 import type { Facts, ThreadId } from '../core/types';
 import { STAGE } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
 import { CLICKED_MS, QUIET_MS } from '../engine/quiet';
 import { owedIn, owedNotesIn } from '../fakepage/neighbours';
 import { gmailLongId } from '../fakepage/page';
+import { REST_MS } from '../screen/stay';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 
@@ -144,15 +146,123 @@ describe('what waits because an email is up', () => {
     expect(Math.max(...took), JSON.stringify(took)).toBeLessThan(1000);
   });
 
-  it('a j in the middle of it takes the picture away, and nothing of what Gmail has up behind that is seen', () => {
+  /** What stands in the place of the email at this moment: the one Gmail has up, a picture of one (pale: on its way out), or nothing. */
+  function place(w: AppWorld): string {
+    const { doc } = w.gmail;
+    if (doc.documentElement.getAttribute(STAGE) !== 'read-split') return 'nothing';
+    const el = still(w);
+    if (!el) return num(w.gmail.opened);
+    const parts = [...el.querySelectorAll<HTMLElement>('*')];
+    return `${num(MAILS.find((f) => el.textContent!.includes(f.subject))?.id ?? null)}${parts.some((x) => x.style.opacity === '0.4') ? ' pale' : ' as it is'}`;
+  }
+  const click = (w: AppWorld, id: ThreadId): void => {
+    const { doc } = w.gmail;
+    const row = doc.querySelector<HTMLElement>(`#tidings-list [data-tidings-row="${id}"]`)!;
+    for (const type of ['mousedown', 'mouseup', 'click']) row.dispatchEvent(new (doc.defaultView!.MouseEvent)(type, { bubbles: true, cancelable: true }) as unknown as Event);
+  };
+
+  // (What e does is told in Gmail's list, which it is on its way to at the first of these moments: 0.11 to 0.39s.)
+  it.each<[string, (w: AppWorld) => void, number]>([
+    ['j', (w) => key(w, 'j'), 100],
+    ['e', (w) => key(w, 'e'), 450],
+    ['a click', (w) => click(w, t(3)), 100],
+  ])('%s in the middle of it: the email stays pale until the next one is up, and Gmail goes there at once', (_, does, soon) => {
+    // (On its way to its list, there, at the first of the two, and on its way back.)
+    for (const after of [0, 60, 250, 450, 700]) {
+      const w = broughtBack();
+      for (let i = 0; i < 3000 && !still(w); i += 5) w.sched.advance(5);
+      w.sched.advance(after);
+      if (!still(w)) continue;
+      const { port } = w.app.runner as unknown as { port: Port };
+      const [open, asked]: [Port['open'], string[]] = [port.open.bind(port), []];
+      port.open = (id, ...more) => (asked.push(num(id)), open(id, ...more));
+      does(w);
+      expect([after, num(w.app.core.view.open), place(w)]).toEqual([after, '3', '4 pale']);
+      const [seen, went]: [string[], string[]] = [[place(w)], []];
+      let sent = 0;
+      for (let ms = 0; ms < 1500 && seen.at(-1) !== '3'; ms += 2) {
+        w.sched.advance(2);
+        if (seen.at(-1) !== place(w)) seen.push(place(w));
+        const at = w.gmail.address;
+        if (went.at(-1) !== at) went.push(at);
+        if (!sent && at === `inbox/${gmailLongId(t(3))}`) sent = ms;
+      }
+      expect([after, seen]).toEqual([after, ['4 pale', '3']]);
+      expect(went, `${after}`).not.toContain(`inbox/${gmailLongId(t(4))}`);
+      expect(asked, `${after}`).not.toContain('4');
+      expect(sent, `${after}: ${went.join(', ')}`).toBeLessThan(soon);
+      w.dispose();
+      worlds.pop();
+    }
+  });
+
+  it('a click a moment after the mouse moved, with Gmail told of the change and not done with it: it never goes back to the email they leave', () => {
     const w = broughtBack();
-    const stage = (): string | null => w.gmail.doc.documentElement.getAttribute(STAGE);
-    for (let i = 0; i < 3000 && (!still(w) || w.app.engine.showing() === t(4)); i += 5) w.sched.advance(5);
-    expect([stage(), still(w) !== null, w.app.engine.showing()]).toEqual(['read-split', true, null]);
+    for (let i = 0; i < 3000 && !still(w); i += 5) w.sched.advance(5);
+    const n = w.gmail.did.length;
+    while (w.gmail.did.length === n) w.sched.advance(1);
+    expect(w.gmail.address).toMatch(/^all/);
+    w.app.runner.quiet(false);
+    w.sched.advance(10);
+    click(w, t(3));
+    const went = new Set<string>();
+    while (w.gmail.opened !== t(3)) (w.sched.advance(1), went.add(w.gmail.address));
+    expect([...went]).not.toContain(`inbox/${gmailLongId(t(4))}`);
+    expect(place(w)).toBe('3');
+  });
+
+  it('what is left of it waits until the next email was up for a while, and goes in one trip then', () => {
+    const w = broughtBack();
+    for (let i = 0; i < 3000 && !still(w); i += 5) w.sched.advance(5);
     key(w, 'j');
-    expect([stage(), still(w), num(w.app.core.view.open)]).toEqual(['list-split', null, '3']);
-    w.sched.advance(20_000);
-    expect([stage(), num(w.gmail.opened), inbox(w)]).toEqual(['read-split', '3', ALL]);
+    let ms = 0;
+    while (w.gmail.opened !== t(3)) (w.sched.advance(5), (ms += 5));
+    const n = w.gmail.did.length;
+    // (The email is there, and nothing stands over it.)
+    expect(sees(w, REST_MS - 100)).toBe('3');
+    expect([still(w), w.gmail.did.length, w.gmail.opened]).toEqual([null, n, t(3)]);
+    w.sched.advance(400);
+    expect(still(w)).not.toBeNull();
+    const opened = new Set<string>();
+    for (let i = 0; i < 4000; i += 5) (w.sched.advance(5), opened.add(num(w.gmail.opened)));
+    expect([inbox(w), num(w.gmail.opened), still(w)]).toEqual([ALL, '3', null]);
+    expect(sees(w, 10_000)).toBe('3');
+  });
+
+  it('in a tab nobody looks at it does not wait for that', () => {
+    const w = broughtBack();
+    for (let i = 0; i < 3000 && !still(w); i += 5) w.sched.advance(5);
+    key(w, 'j');
+    while (w.gmail.opened !== t(3)) w.sched.advance(5);
+    w.sight(false);
+    w.sched.advance(2500);
+    expect(inbox(w)).toBe(ALL);
+  });
+
+  it('while Gmail is away the links of the email open, its text can be selected, and it stays for as long as that takes', () => {
+    const w = broughtBack();
+    const { doc } = w.gmail;
+    const text = doc.querySelector('div[role="main"] h2.hP')!.closest('div.Tm')!.querySelector('div.a3s')!;
+    text.innerHTML = '<p>words</p><a href="https://example.com/" target="_blank">page</a><a href="mailto:someone@example.com" target="_blank">mail</a>';
+    for (let i = 0; i < 3000 && !still(w); i += 5) w.sched.advance(5);
+    const { MouseEvent } = doc.defaultView!;
+    let past = 0;
+    doc.addEventListener('click', () => past++);
+    /** Whether the browser does what a press there does by itself. */
+    const goes = (what: string, type: string): boolean => still(w)!.querySelector(what)!.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }) as unknown as Event);
+    expect([goes('div.a3s a[href^="https"]', 'click'), goes('div.a3s a[href^="mailto"]', 'click'), goes('h2.hP', 'click'), past]).toEqual([true, false, false, 0]);
+    expect([goes('div.a3s p', 'mousedown'), goes('h2.hP', 'mousedown')]).toEqual([true, false]);
+    w.app.runner.quiet(false);
+    w.sched.advance(3000);
+    expect([still(w) !== null, num(w.gmail.opened)]).toEqual([true, '4']);
+    doc.getSelection()!.selectAllChildren(still(w)!.querySelector('div.a3s p')!);
+    doc.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }) as unknown as Event);
+    w.sched.advance(3000);
+    expect(still(w)).not.toBeNull();
+    doc.getSelection()!.removeAllRanges();
+    doc.dispatchEvent(new (doc.defaultView!.Event)('selectionchange') as unknown as Event);
+    w.sched.advance(1000);
+    expect([still(w), num(w.gmail.opened)]).toEqual([null, '4']);
   });
 
   it('not while the user has something going on in the email: it goes once that is left', () => {

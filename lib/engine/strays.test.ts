@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { gmailLongId } from '../fakepage/page';
 import { letGo, num, t, watchedTab as tab } from '../fakepage/watchedTab';
 import { appWorld } from '../fakepage/world';
+import { REST_MS } from '../screen/stay';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
 import { BEHIND, STAGE } from './column';
@@ -133,7 +134,8 @@ describe('an email Gmail was sent on from before it was up', () => {
       s.key('e');
       s.pass(enter);
       s.key('Enter');
-      s.pass(8000, () => {
+      // (What waits is told once that email was up for REST_MS, one after the other.)
+      s.pass(8000 + REST_MS, () => {
         // (In the place beside our list there is that email, or a picture of it.)
         if (s.doc.documentElement.getAttribute(STAGE) === 'read-split' && !s.doc.getElementById(STILL_ID)) expect(s.up(), at).toBe('2');
       });

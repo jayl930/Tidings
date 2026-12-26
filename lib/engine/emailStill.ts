@@ -26,12 +26,15 @@
  * - Once the email is there again it gives way to it, and nothing moves
  *   (giveWay.ts). It scrolls like the email until then.
  * - It is no email: a press on it does nothing, and does not reach what lies
- *   behind it, which is another email at that moment, or Gmail's list.
+ *   behind it, which is another email at that moment, or Gmail's list. But
+ *   where it is of the very email the user is reading (`live`) its links open
+ *   and its text can be selected (stillHands.ts).
  */
 import type { ThreadId } from '../core/types';
 import type { Env } from './env';
 import { GiveWay } from './giveWay';
 import { BAR, CARD, STILL_ID, scrollsIn, turningIn } from './reader';
+import { StillHands } from './stillHands';
 
 export { STILL_ID };
 
@@ -39,12 +42,6 @@ export { STILL_ID };
 const FOUND_BY = /^(id|act|gh|tabindex|jsaction|jscontroller|jsname|jslog|data-.*)$/;
 /** What would run, or be loaded anew. */
 const LOADS = /^(script|iframe|object|embed|video|audio)$/i;
-const PRESSES = ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu'] as const;
-
-const swallow = (e: Event): void => {
-  e.preventDefault();
-  e.stopPropagation();
-};
 
 /** A part of the email, copied whole: all that comes off. */
 function bare(el: HTMLElement): void {
@@ -68,11 +65,13 @@ export class EmailStill {
   private el: HTMLElement | null = null;
   private doc: Document;
   private way: GiveWay;
+  private hands: StillHands;
 
   /** `again`: the email is up again, and it is to be asked once more whether the picture can go (`gives`). */
   constructor(env: Pick<Env, 'doc' | 'now' | 'after'>, again: () => void) {
     this.doc = env.doc;
     this.way = new GiveWay(env, again);
+    this.hands = new StillHands(env.doc, again);
   }
 
   /** It is on show. */
@@ -84,11 +83,12 @@ export class EmailStill {
    * The email that is up now stays to be seen, whatever Gmail's reader comes to show. Returns what of the picture is to
    * move as the email would. `apart`: Gmail's column is out of sight, and the picture stands by itself at that place in
    * the window. `asRead`: as far down as the email is scrolled.
+   * `live`: the user goes on reading it.
    */
-  show({ apart = false, asRead = false } = {}): HTMLElement[] {
+  show({ apart = false, asRead = false, live = false } = {}): HTMLElement[] {
     this.drop();
     const taken = this.take(apart, asRead);
-    return taken ? this.put(taken) : [];
+    return taken ? this.put(taken, live) : [];
   }
 
   /** The picture of the email `id`, for later: Gmail's reader has it up at this moment. Null: it has not, or something is written there. (Quick: it is made at a key, and mostly for nothing. What takes time is done by `put`.) */
@@ -111,25 +111,42 @@ export class EmailStill {
     copy.id = STILL_ID;
     copy.setAttribute('aria-hidden', 'true');
     for (const [name, value] of Object.entries({ ...place, height: `${height}px`, margin: '0', 'z-index': '3' })) copy.style.setProperty(name, value, 'important');
-    for (const type of PRESSES) copy.addEventListener(type, swallow);
     // (Read before it is on the page: after that the browser would lay the email out a second time to answer.)
     return { copy, rough, down: asRead ? (scrollsIn(card)?.scrollTop ?? 0) : 0 };
   }
 
   /** It is on show from now on. Returns what of it is to move as the email would. */
-  put({ copy, rough, down }: Taken): HTMLElement[] {
+  put({ copy, rough, down }: Taken, live = false): HTMLElement[] {
     this.drop();
     const card = this.doc.querySelector<HTMLElement>(CARD);
     if (!card) return [];
     for (const el of rough) bare(el);
     card.after(copy);
     this.el = copy;
+    this.hands.on(copy, live);
     if (down) scrollsIn(copy)!.scrollTop = down;
     return turningIn(copy);
   }
 
+  /** This picture, which stands there already, is somebody else's from now on, just as it stands. Null: there is none. */
+  hand(): HTMLElement | null {
+    const { el } = this;
+    this.el = null;
+    this.way.stop();
+    this.hands.off();
+    return el;
+  }
+
+  /** The other side of that. Returns what of it is to move as the email would. */
+  adopt(el: HTMLElement): HTMLElement[] {
+    this.drop();
+    this.el = el;
+    return turningIn(el);
+  }
+
   /** Gmail has this very email up, behind the picture. True: that can go, for the email stands there just as it does. */
   gives(): boolean {
+    if (this.hands.busy) return this.way.stop(), false;
     return !this.el || this.way.gives(this.el);
   }
 
@@ -172,6 +189,7 @@ export class EmailStill {
   /** The email itself is there again, or something else is wanted. */
   drop(): void {
     this.way.stop();
+    this.hands.off();
     this.el?.remove();
     this.el = null;
   }

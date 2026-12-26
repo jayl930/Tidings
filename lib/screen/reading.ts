@@ -20,6 +20,11 @@
  *   still picture of it (lib/engine/emailStill.ts), for Gmail leaves its
  *   reader at once. It goes in the very frame the next one is there, and at
  *   once where none comes.
+ * - The same goes for every way on from an email Gmail has left for a moment
+ *   by itself (a trip: stay.ts), a step and a click too: its picture stands
+ *   there already, and Gmail takes longer for the next one than from an email
+ *   that is up (0.8 to 1.3s, live round 23). It would be an empty place for all
+ *   that time, or the email of before with the cursor on another one.
  * - Back at the email they went on from while Gmail still has it (j, and k
  *   behind it), the user sees it come in at once, as a still picture
  *   (lib/engine/emailStill.ts): Gmail is on its way to the other one by then,
@@ -84,6 +89,8 @@ export interface UpNow {
    * up stays, the cursor is on the next one, and it is asked again.
    */
   mayLeave(): boolean;
+  /** Gmail is away from the email being read for a moment, and a still picture of it stands there: that is the asker's from now on. Null: nothing of that. */
+  stands?(): HTMLElement | null;
 }
 
 export class Reading {
@@ -138,7 +145,8 @@ export class Reading {
     }
     this.wait?.();
     this.wait = null;
-    if (moves) this.leave(way, WAIT_MS.step);
+    const stands = this.at.stands?.() ?? null;
+    if (moves || stands) this.leave(way, WAIT_MS.step, core.view.open, stands);
     else if (this.gone === null) this.still();
     // (Nor does the next one rise in after a run. Until it is there the one that left the list stays.)
     else this.settled = true;
@@ -194,12 +202,12 @@ export class Reading {
     if (was === null || open === null || open === was || !this.at.beside()) return;
     // (Seen in `look` already, where nobody could say which way it goes.)
     if (this.gone === was && this.left?.way === way) return;
-    this.leave(way, WAIT_MS.change, was);
+    const stands = this.at.stands?.() ?? null;
+    this.leave(way, stands ? WAIT_MS.step : WAIT_MS.change, was, stands ?? this.at.showing() === was);
   }
 
-  /** `was`: the email that is up is this one, and it has left the list. */
-  private leave(way: Way, ms: number, was: ThreadId | null = null): void {
-    const gone = was !== null && this.at.showing() === was;
+  /** From `was`. `gone`: it has left the list, and is up still; or this picture of it stands in its place. */
+  private leave(way: Way, ms: number, was: ThreadId | null, gone: HTMLElement | boolean | null): void {
     if (!gone && !maySlide(this.env.doc)) return;
     this.left?.late();
     // (With none up at all, as after e, there is nothing to show again: the next one comes in whenever it is there.)
@@ -207,7 +215,7 @@ export class Reading {
     this.settled = false;
     if (gone) {
       this.motion.still();
-      this.motion.pale(way, this.picture.show({ asRead: true }));
+      this.motion.pale(way, gone === true ? this.picture.show({ asRead: true }) : this.picture.adopt(gone));
       this.gone = was;
     } else if (this.gone === null) {
       this.picture.drop();
@@ -250,6 +258,8 @@ export class Reading {
     if (open === null) return this.still();
     // (Whatever took it out: a key, a label, a button of Gmail's.)
     if (was !== null && open !== was && had && !this.left && !this.has(was)) this.changed(was);
+    // (A click on another row, with Gmail away from this one.)
+    if (was !== null && open !== was) this.wentOn(was, open);
     if (up === null) return;
     if (other) {
       // (Gmail alone was away from it, or had none up while it built it anew: the user reads on where they were.)
@@ -269,6 +279,13 @@ export class Reading {
       if (comes) this.motion.come(way);
     } else if (!this.at.moving()) this.back();
     else if (!this.picture.on) this.motion.come(way, this.picture.show());
+  }
+
+  /** They are on this one by a way that has no motion: that is as it is, but for a picture that stands there. */
+  private wentOn(was: ThreadId, open: ThreadId): void {
+    const stands = this.at.stands?.() ?? null;
+    const rows = this.core.rows();
+    if (stands) this.leave(rows.indexOf(open) < rows.indexOf(was) ? -1 : 1, WAIT_MS.step, was, stands);
   }
 
   private has(id: ThreadId): boolean {
