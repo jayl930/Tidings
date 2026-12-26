@@ -104,6 +104,14 @@ describe('what was next to it the last time', () => {
     w.dispose();
   });
 
+  it('says itself what it is, once it is up: the note is of the time before', () => {
+    const w = anew(4, { now: MAILS.map((f) => (f.id === t(3) ? { ...f, labels: ['Bills'] } : f)) });
+    key(w, 'j');
+    w.sched.advance(5000);
+    expect([reads(w), w.app.core.facts(t(3))!.labels, w.app.core.facts(t(3))!.unread]).toEqual(['reads 3, cursor 3', ['Bills'], false]);
+    w.dispose();
+  });
+
   it('nobody knows where the note does not have the email itself: the inbox is read, and the empty pane stays where the email comes up', () => {
     const w = anew(4, { noted: MAILS.filter((f) => f.id !== t(4)) });
     const seen = watch(w);

@@ -118,13 +118,12 @@ describe('a click on a row while the rows move', () => {
 
   it('is about nothing where that row has left meanwhile, or the mouse was dragged, or was put down beside the rows', () => {
     const w = up();
-    const gone = rowOf(w, 5);
-    mouse(w, 'mousedown', gone);
+    mouse(w, 'mousedown', rowOf(w, 5).querySelector('td.apU')!);
     w.app.core.actOn([t(5)], { type: 'archive' });
     mouse(w, 'mouseup', rowOf(w, 4));
     mouse(w, 'click', rowOf(w, 4).parentElement!);
     w.sched.advance(3000);
-    expect(reads(w)).toBe('none');
+    expect([reads(w), w.gmail.box.get(t(5))!.starred]).toEqual(['none', false]);
     mouse(w, 'mousedown', rowOf(w, 4), 100);
     mouse(w, 'mouseup', rowOf(w, 4), 160);
     mouse(w, 'click', rowOf(w, 4), 160);
