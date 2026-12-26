@@ -314,6 +314,44 @@ describe('when Gmail does not do it', () => {
     expect(cs.open()).toEqual([]);
   });
 
+  it('told as often as it is and not answered, it is not given up for all of its mail by a look at one: the others are looked at first', () => {
+    const { m, cs, rows } = setup();
+    const TRASH: Op = { type: 'trash' };
+    const look = (id: ThreadId, inTrash: boolean) => cs.evidence(m.observe(byId([id]), m.tick(), [{ ...rows.find((f) => f.id === id)!, inbox: !inTrash, trash: inTrash }], false, true));
+    const c = cs.add(TRASH, ['t1', 't2', 't3'])!;
+    // The first time it is told once more as soon as one is seen otherwise.
+    tell(cs);
+    cs.check(c);
+    look('t1', false);
+    expect(c.state).toBe('queued');
+    tell(cs);
+    cs.check(c);
+    look('t1', false);
+    expect([c.state, cs.unproven(), cs.failures]).toEqual(['checking', ['t1', 't2', 't3'], []]);
+    look('t2', true);
+    expect(c.state).toBe('checking');
+    look('t3', true);
+    // Done for the two that Gmail deleted, and said to have failed for the one alone.
+    expect([c.state, c.ids, c.missed, cs.failures.map((f) => f.ids)]).toEqual(['done', ['t2', 't3'], ['t1'], [['t1']]]);
+    expect([m.shown('t1')!.trash, m.shown('t2')!.trash, m.shown('t3')!.trash]).toEqual([false, true, true]);
+    // z is about those two.
+    expect(cs.undo()!.ids).toEqual(['t2', 't3']);
+  });
+
+  it('and where a look at the others shows nothing, it is given up in the end', () => {
+    const { m, cs, rows } = setup();
+    const c = cs.add(ARCHIVE, ['t1', 't2'])!;
+    tell(cs);
+    cs.check(c);
+    cs.distrust(['t1', 't2']);
+    tell(cs);
+    cs.check(c);
+    cs.evidence(m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, trash: false }], false, true));
+    expect(c.state).toBe('checking');
+    cs.distrust(['t1', 't2']);
+    expect([c.state, cs.failures.map((f) => f.ids)]).toEqual(['failed', [['t1', 't2']]]);
+  });
+
   it('z on a command Gmail was told once and refused the second time is told to Gmail: it made the change the first time', () => {
     const { m, cs, rows } = setup();
     cs.add(ARCHIVE, ['t1', 't2']);
