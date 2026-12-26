@@ -155,7 +155,7 @@ describe('what waits because an email is up', () => {
     const parts = [...el.querySelectorAll<HTMLElement>('*')];
     return `${num(MAILS.find((f) => el.textContent!.includes(f.subject))?.id ?? null)}${parts.some((x) => x.style.opacity === '0.4') ? ' pale' : ' as it is'}`;
   }
-  const click = (w: AppWorld, id: ThreadId): void => {
+  const clickRow = (w: AppWorld, id: ThreadId): void => {
     const { doc } = w.gmail;
     const row = doc.querySelector<HTMLElement>(`#tidings-list [data-tidings-row="${id}"]`)!;
     for (const type of ['mousedown', 'mouseup', 'click']) row.dispatchEvent(new (doc.defaultView!.MouseEvent)(type, { bubbles: true, cancelable: true }) as unknown as Event);
@@ -165,7 +165,7 @@ describe('what waits because an email is up', () => {
   it.each<[string, (w: AppWorld) => void, number]>([
     ['j', (w) => key(w, 'j'), 100],
     ['e', (w) => key(w, 'e'), 450],
-    ['a click', (w) => click(w, t(3)), 100],
+    ['a click', (w) => clickRow(w, t(3)), 100],
   ])('%s in the middle of it: the email stays pale until the next one is up, and Gmail goes there at once', (_, does, soon) => {
     // (On its way to its list, there, at the first of the two, and on its way back.)
     for (const after of [0, 60, 250, 450, 700]) {
@@ -204,7 +204,7 @@ describe('what waits because an email is up', () => {
     expect(w.gmail.address).toMatch(/^all/);
     w.app.runner.quiet(false);
     w.sched.advance(10);
-    click(w, t(3));
+    clickRow(w, t(3));
     const went = new Set<string>();
     while (w.gmail.opened !== t(3)) (w.sched.advance(1), went.add(w.gmail.address));
     expect([...went]).not.toContain(`inbox/${gmailLongId(t(4))}`);
@@ -259,8 +259,11 @@ describe('what waits because an email is up', () => {
     doc.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }) as unknown as Event);
     w.sched.advance(3000);
     expect(still(w)).not.toBeNull();
+    // (A press beside it drops it.)
+    goes('h2.hP', 'mousedown');
     doc.getSelection()!.removeAllRanges();
     doc.dispatchEvent(new (doc.defaultView!.Event)('selectionchange') as unknown as Event);
+    doc.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }) as unknown as Event);
     w.sched.advance(1000);
     expect([still(w), num(w.gmail.opened)]).toEqual([null, '4']);
   });
@@ -315,15 +318,6 @@ describe('what waits because an email is up', () => {
       w.sched.advance(3000);
       expect([what, inbox(w), num(w.gmail.opened), num(w.app.core.view.open), noted(w)]).toEqual([what, ALL, '4', '4', 0]);
     }
-  });
-
-  it('a click in an email that was left since holds nothing up in the next one', () => {
-    const w = broughtBack();
-    click(w, HEAD);
-    key(w, 'j');
-    // (The trip for them has begun.)
-    w.sched.advance(CLICKED_MS - 300);
-    expect(inbox(w)).not.toBe('4 3 2 1');
   });
 
   it('it is asked again as soon as the reason is gone, also where nobody touched anything for that', () => {

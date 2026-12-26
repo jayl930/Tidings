@@ -17,11 +17,11 @@ const legacy = (n: number): string => n.toString(16);
 const worlds: AppWorld[] = [];
 afterEach(() => worlds.splice(0).forEach((w) => w.dispose()));
 
-/** A tab opened on email 6. Email 4 (or these) is like this, and this was left to be done to it. */
-function opened(four: Partial<Facts>, op: Op, those = [4]): AppWorld {
+/** A tab opened on email 6, or `at` this address. Email 4 (or these) is like this, and this was left to be done to it. */
+function opened(four: Partial<Facts>, op: Op, those = [4], at = 'inbox/' + gmailLongId(t(6))): AppWorld {
   const mails = [6, 5, 4, 3].map((n) => ({ ...mail(t(n)), ...(those.includes(n) ? { inbox: false, ...four } : {}) }));
   const stored = { [`${OWED_KEY}:u0`]: JSON.stringify(those.map((n) => ({ id: t(n), msg: legacy(n), op, unread: true }))) };
-  const w = appWorld(mails, { split: true, quirks: { bySelf: 0 }, at: 'inbox/' + gmailLongId(t(6)), stored });
+  const w = appWorld(mails, { split: true, quirks: { bySelf: 0 }, at, stored });
   worlds.push(w);
   return w;
 }
@@ -51,7 +51,8 @@ describe('a conversation looked at while Gmail has not drawn its chips yet', () 
   });
 
   it('with no chip at all it is waited for once in a tab at the most: at the next one it is believed at once', () => {
-    const w = opened({}, { type: 'inbox', from: 'archive' }, [4, 3]);
+    // (No email is up as the tab is opened: whoever has one up for some seconds has seen Gmail draw chips.)
+    const w = opened({}, { type: 'inbox', from: 'archive' }, [4, 3], 'inbox');
     const up = [0, 0];
     const waits = (): boolean => [4, 3].some((n) => !w.gmail.box.get(t(n))!.inbox);
     for (let ms = 0; ms < 40_000 && waits(); ms += 20) {

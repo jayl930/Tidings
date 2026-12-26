@@ -12,6 +12,7 @@ import { STILL_ID } from '../engine/emailStill';
 import { owedIn, owedNotesIn } from '../fakepage/neighbours';
 import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { REST_MS } from '../screen/stay';
 import { mail } from '../sim/world';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -58,7 +59,7 @@ describe('the tab is loaded anew on an email, with mail to be brought back', () 
     const w = anew(from);
     const on = from - 2;
     while (w.app.core.view.open === null) w.sched.advance(10);
-    for (let ms = 0; ms < 6000; ms += 5) {
+    for (let ms = 0; ms < REST_MS + 6000; ms += 5) {
       w.sched.advance(5);
       if (ms > 300) expect(w.gmail.doc.getElementById(STILL_ID) !== null || w.app.engine.showing() === t(on), `at ${ms}`).toBe(true);
     }

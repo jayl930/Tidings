@@ -18,7 +18,8 @@
  * email other than they left it (`busy`):
  * - a reply box is open under it, or the caret is in anything one can write
  *   in: Gmail's presses take the caret away;
- * - text is selected, or a menu or a window of Gmail's is open;
+ * - text is selected or being selected, or a menu or a window of Gmail's is
+ *   open;
  * - something in it is unfolded, or folded, that Gmail would open its own way
  *   again (unfolded.ts);
  * - the email has the page to itself: the list would show for that moment;
@@ -58,8 +59,10 @@ export class Quiet {
   private timer: (() => void) | null = null;
   private stops: (() => void)[] = [];
   private seen = true;
-  /** The last click in an email. */
-  private clicked: { in: ThreadId | null; at: number } | null = null;
+  /** A button of the mouse is down in the email: on the picture of a trip, too, which goes with the next one (lib/screen/stay.ts). */
+  private held = false;
+  /** When something was last pressed in an email. (Another one that is up since is not left before that long either: REST_MS in lib/screen/stay.ts.) */
+  private clicked = -Infinity;
   private mouse = '';
   /** It was asked whether the email may be left, and it was not to be. */
   private refused = false;
@@ -105,17 +108,20 @@ export class Quiet {
       const at = `${screenX} ${screenY}`;
       if (at === this.mouse) return;
       this.mouse = at;
+      // (It may have come up outside of the window.)
+      if (!(e as MouseEvent).buttons) this.held = false;
     }
+    const inEmail = e.type === 'mousedown' && !!(e.target as Element | null)?.closest?.(CARD);
+    if (inEmail || e.type === 'mouseup') this.held = inEmail;
     // (Before Gmail hears of it.)
     if (PRESSES.test(e.type)) this.unfolded.note();
-    if (e.type === 'mousedown' && (e.target as Element | null)?.closest?.(CARD)) this.clicked = { in: this.at.up(), at: this.env.now() };
+    if (inEmail) this.clicked = this.env.now();
     this.touched();
   };
 
   /** When it is quiet, as things stand. */
   private get due(): number {
-    const { clicked, last } = this;
-    return Math.max(last + QUIET_MS, clicked && clicked.in === this.at.up() ? clicked.at + CLICKED_MS : 0);
+    return Math.max(this.last + QUIET_MS, this.clicked + CLICKED_MS);
   }
 
   private touched(): void {
@@ -128,8 +134,7 @@ export class Quiet {
     this.timer ??= this.env.after(ms, () => {
       this.timer = null;
       const left = this.due - this.env.now();
-      // (No longer in one go: the email that was clicked in may be closed meanwhile.)
-      if (left > 0) this.wait(Math.min(left, QUIET_MS));
+      if (left > 0) this.wait(left);
       else this.say(true);
     });
   }
@@ -149,7 +154,7 @@ export class Quiet {
     if (up === null || !card.length || card.some((el) => boxesIn(el).length)) return true;
     // (Nobody sees it.)
     if (!this.seen) return false;
-    if (!this.at.beside() || popupUp(doc) || doc.activeElement?.closest(WRITTEN_IN)) return true;
+    if (this.held || !this.at.beside() || popupUp(doc) || doc.activeElement?.closest(WRITTEN_IN)) return true;
     const text = doc.getSelection();
     return (!!text && !text.isCollapsed) || card.some((el) => el.querySelector('iframe')) || this.unfolded.any;
   }
