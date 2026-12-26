@@ -228,6 +228,18 @@ check('after the run the cursor is in sight', (await stands()).whole, true);
 await press('u');
 await until(page, () => /^list/.test(document.documentElement.getAttribute('data-tidings-stage')));
 await rest();
+/** Our list stands where it is: six frames in a row show it there. (A machine that is busy with something else may paint none for a while, on the way as well.) */
+const still = () => page.evaluate(() => new Promise((done) => {
+  const box = document.querySelector('#tidings-list .tf');
+  let [at, n] = [box.scrollTop, 0];
+  const look = () => {
+    n = box.scrollTop === at ? n + 1 : 0;
+    at = box.scrollTop;
+    if (n < 6) requestAnimationFrame(look);
+    else done();
+  };
+  requestAnimationFrame(look);
+}));
 /** The next step that scrolls our list, from the row the cursor is on: how far it was in every frame, and the longest time
  *  from one frame to the next while it moved. */
 const jump = async (stop) => {
@@ -248,6 +260,7 @@ const jump = async (stop) => {
     }
     await press('k');
     await rest(450);
+    await still();
     const is = await stands();
     if (is.scroll !== was.scroll) {
       const all = await frames();
