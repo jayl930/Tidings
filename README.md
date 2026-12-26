@@ -63,7 +63,7 @@ Tidings is coming to the Chrome Web Store. Until then, download `tidings-main.zi
 
 | Where | Key | Does |
 |---|---|---|
-| List | ↑ ↓ | Move Gmail's cursor (in Home, in the order the sections show) |
+| List | ↑ ↓ | Move the cursor (in Home, in the order the sections show) |
 | List | → / Enter | Open the email |
 | List | ← | Go to the bundles panel |
 | List | e | Archive the email under the cursor (Gmail alone needs `x` first). In Home, a label or a search the row stays and only its Inbox chip goes |
