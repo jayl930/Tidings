@@ -75,10 +75,9 @@
  * way, but what an earlier tab left to be done. A change to the email that
  * is up itself has no part in it. As soon as the user touches anything the
  * trip is over: the email is asked for like any other, and what Gmail was
- * not told yet stands back for it. What they touched may ask for another
- * one: that is known a moment later (`soon`), and Gmail is not sent back to
- * the one they leave. Nor does it get the moment any other change gets to be
- * told all the same (`hurry`): it is not on its way to anything they want.
+ * not told yet stands back for it. Where they go on to another one, a
+ * change on its way does not get the moment any other gets to be told all
+ * the same (`hurry`): Gmail is not on its way to anything they want.
  *
  * An email the user may only be passing by (a key held down, Core.move) is
  * not asked for before they rest on it: Gmail marks as read whatever comes
@@ -169,8 +168,6 @@ export class Runner {
   private calm = false;
   /** The email Gmail has left for a moment, to be told what waits, and shows again after that. */
   private trip: ThreadId | null = null;
-  /** Runs what it is given once the key or the press that is being heard has done its work. Whoever has the clock sets this. */
-  soon: (fn: () => void) => void = (fn) => fn();
   /** Gmail is about to leave the email that is up for a trip, and still has it. False: it is not to. Whoever draws sets this. */
   leaves: () => boolean = () => true;
   private pumping = false;
@@ -248,11 +245,9 @@ export class Runner {
 
   /** The user touches nothing, or (false) they just did: see "A trip" at the top of this file. */
   quiet(on: boolean): void {
-    const { trip } = this;
     this.calm = on;
     if (!on) this.trip = null;
-    if (on || trip === null) this.pump();
-    else this.soon(() => this.pump());
+    this.pump();
   }
 
   /** What kept Gmail from leaving the email for a trip (`leaves`) may be over. */

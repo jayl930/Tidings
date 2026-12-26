@@ -5,6 +5,7 @@
  * lib/screen/stay.ts).
  */
 import { afterEach, describe, expect, it } from 'vitest';
+import type { Port } from '../core/port';
 import type { Facts, ThreadId } from '../core/types';
 import { STAGE } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
@@ -163,6 +164,9 @@ describe('what waits because an email is up', () => {
       for (let i = 0; i < 3000 && !still(w); i += 5) w.sched.advance(5);
       w.sched.advance(after);
       if (!still(w)) continue;
+      const { port } = w.app.runner as unknown as { port: Port };
+      const [open, asked]: [Port['open'], string[]] = [port.open.bind(port), []];
+      port.open = (id, ...more) => (asked.push(num(id)), open(id, ...more));
       does(w);
       expect([after, num(w.app.core.view.open), place(w)]).toEqual([after, '3', '4 pale']);
       const [seen, went]: [string[], string[]] = [[place(w)], []];
@@ -176,6 +180,7 @@ describe('what waits because an email is up', () => {
       }
       expect([after, seen]).toEqual([after, ['4 pale', '3']]);
       expect(went, `${after}`).not.toContain(`inbox/${gmailLongId(t(4))}`);
+      expect(asked, `${after}`).not.toContain('4');
       expect(sent, `${after}: ${went.join(', ')}`).toBeLessThan(soon);
       w.dispose();
       worlds.pop();

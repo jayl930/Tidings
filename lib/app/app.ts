@@ -754,7 +754,6 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
   const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
   const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is) => runner.quiet(is));
-  runner.soon = (fn) => void env.after(0, fn);
   runner.leaves = () => {
     if (!screen || quiet.refuses()) return false;
     // (Nobody is kept from an email in a tab that is out of sight.)
