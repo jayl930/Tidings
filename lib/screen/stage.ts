@@ -494,6 +494,15 @@ export class Stage {
     return this.still.on;
   }
 
+  /** How much room the chips of an email had last (lib/engine/reader.ts): noted for the next tab, and set to what this one found noted. */
+  get foot(): number | null {
+    return this.reader.foot;
+  }
+
+  set foot(px: number | null) {
+    this.reader.foot = px;
+  }
+
   /** The email the tab was opened on is up, and Gmail is about to go to its list for it: it goes on being seen meanwhile. */
   picture(): void {
     if (stageOf(this.doc) === 'boot') this.still.show(this.gmail.showing());

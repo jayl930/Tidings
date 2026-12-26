@@ -306,6 +306,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane, width: () => setup.prefs().width, fold: (beside) => fold.stand(beside) },
     byHand,
   );
+  stage.foot = notes.look.read()?.foot ?? null;
   /** From one email to the next, and through the one that is up. */
   const steps = new Reading(env, core, list, {
     showing: () => engine.showing(),
@@ -374,7 +375,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const note = (mode: Mode | null): void => {
     if (mode === null || mode === 'boot' || core.resorting || !setup.prefsKnown() || !setup.settingsKnown()) return;
     const { width, collapsed, hideEmptyPane, autoCollapse } = setup.prefs();
-    notes.look.keep({ width: collapsed ? null : width, card: cardOf(doc), shares: hideEmptyPane ? null : stage.shared, mail: stage.shared && { ...stage.shared, rail: collapsed || autoCollapse }, bundles: countedIn(core.bundles()), cards: core.groups(HOME) !== null });
+    notes.look.keep({ width: collapsed ? null : width, card: cardOf(doc), shares: hideEmptyPane ? null : stage.shared, mail: stage.shared && { ...stage.shared, rail: collapsed || autoCollapse }, bundles: countedIn(core.bundles()), cards: core.groups(HOME) !== null, foot: stage.foot });
   };
   /** The list has to be drawn again, not only what is on show. */
   const redraw = (): void => {

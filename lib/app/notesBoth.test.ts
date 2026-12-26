@@ -15,7 +15,7 @@ import { firstLooks, type FirstLook } from './firstLook';
 import { lastHome } from './lastHome';
 
 const site = () => localStorage;
-const LOOK: FirstLook = { width: 300, card: 'rgb(255, 255, 255)', shares: null, mail: null, bundles: [1, 4], cards: true };
+const LOOK: FirstLook = { width: 300, card: 'rgb(255, 255, 255)', shares: null, mail: null, bundles: [1, 4], cards: true, foot: 34 };
 
 beforeEach(() => {
   localStorage.clear();

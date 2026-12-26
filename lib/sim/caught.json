@@ -2174,6 +2174,10 @@
     "the picture of an email goes while the wheel still turns on it": "lib/engine/giveWay.test.ts 5 picture: where it was read, and where the user scrolled that",
     "the picture of the email a tab was opened on goes the moment the email is back, as it stands": "lib/app/firstEmail.test.ts 5 Gmail has the text too high at first (lib/engine/giveWay.ts)",
     "the chips of an email that was scrolled before they came go up and down for good": "lib/engine/reader.test.ts 5 that was scrolled before its chips came, and they stay there",
-    "the email the user went back to is there before it stands as in its picture": "lib/screen/reading.test.ts 5 Gmail has the text too high at first (lib/engine/giveWay.ts)"
+    "the email the user went back to is there before it stands as in its picture": "lib/screen/reading.test.ts 5 Gmail has the text too high at first (lib/engine/giveWay.ts)",
+    "the email a tab was opened on goes down as its label chips come": "lib/engine/reader.test.ts 5 ill take before they are there: as much as the last ones had",
+    "an email without chips has the room for the ones of the email before it": "lib/engine/reader.test.ts 5 ill take before they are there: as much as the last ones had",
+    "the next tab does not know how much room chips take": "lib/app/firstEmail.test.ts 5 oted it, in the picture and in itself (lib/engine/reader.ts)",
+    "the email a tab was opened on is not known to be one whose chips come late": "lib/app/firstEmail.test.ts 5 oted it, in the picture and in itself (lib/engine/reader.ts)"
   }
 }

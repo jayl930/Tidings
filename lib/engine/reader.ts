@@ -29,6 +29,13 @@
  * when an email comes up and when one of the sizes it goes by changes,
  * always before the browser paints: nothing is seen moving to its place.
  *
+ * Gmail has the chips of the email a tab is opened on only 0.7 to 1.1s after
+ * the email itself (live round 22), and all of it went down by 60px then, under
+ * the eyes of whoever was reading. An email of the inbox always has a chip, so
+ * the room for them is kept from the start (`awaits`): as much as the last
+ * email with chips had below the line of the buttons, in this tab or in the
+ * one before (`foot`).
+ *
  * One thing differs from the structure in use: in a column too narrow for
  * all the buttons they go on a second line, where that one puts them over
  * the list.
@@ -61,6 +68,8 @@ const END = 32;
 const PAD = 24;
 /** Between a subject and the buttons under it, when it has no chips. */
 const NO_CHIPS_GAP = 8;
+/** Half a button, where none is there yet to be measured. */
+const HALF = 10;
 /** Between the last chip and the first button, and the least width the chips get. */
 const CHIPS_GAP = 12;
 const CHIPS_MIN_W = 80;
@@ -80,6 +89,7 @@ ${R} ${BAR} .G-atb > :not([gh="mtb"]):not(:has([gh="mtb"])), ${R} ${BAR} .G-Ni:h
 ${R} ${BAR} .G-tF { display: flex; flex-wrap: wrap; justify-content: flex-end; width: auto !important; }
 ${R.replace('html', `html[${THEME}="dark"]`)} ${BAR} .G-tF { filter: brightness(0); }
 ${R} ${SUBJECT} { display: flow-root; }
+${R} ${SUBJECT}:not(:has(.hN)) { min-height: var(--tidings-chips-room, 0px); }
 ${R} ${SUBJECT} > h2.hP + *:has(.hN) { display: flex !important; flex-wrap: wrap !important; width: var(--tidings-chips-w, ${CHIPS_MIN_W}px); margin-right: calc(-1 * var(--tidings-chips-w, ${CHIPS_MIN_W}px)) !important; margin-top: var(--tidings-chips-dy, 0px) !important; }
 ${R} ${SUBJECT} > h2.hP + *:has(.hN) > * { flex-shrink: 0; max-width: var(--tidings-chips-line, none); box-sizing: border-box; }
 ${R} ${SUBJECT} > h2.hP + * .ahR > :has(.hN) { min-width: 0; }
@@ -103,6 +113,7 @@ export const removeReader = (doc: Document): void => doc.getElementById(STYLE_ID
 const INSET_VAR = '--tidings-inset';
 const ACTS_VARS = ['--tidings-acts-top', '--tidings-acts-right'];
 const CHIPS_VARS = ['--tidings-chips-w', '--tidings-chips-line', '--tidings-chips-dy'];
+const ROOM_VAR = '--tidings-chips-room';
 
 /** `name` on `el` is `px`, written only when it is another. */
 function setVar(el: HTMLElement, name: string, px: number): void {
@@ -161,6 +172,10 @@ export class ReaderFit {
   private unwatch: (() => void) | null = null;
   /** What the last email with chips got: the next one starts with it while Gmail has no buttons up yet. */
   private last = new Map<string, string>();
+  /** So far below the middle of the buttons the head of the last email with chips ended, px. Null: there was none, and it is not known from the tab before. */
+  foot: number | null = null;
+  /** The email whose chips are still to come: the one the tab was opened on. */
+  awaits: string | null = null;
 
   private doc: Document;
 
@@ -206,8 +221,10 @@ export class ReaderFit {
     // Where the email starts comes first: everything else stands by it. Read as it is without what we add.
     const own = stands(h2).left + scroller.scrollLeft - card.getBoundingClientRect().left - varOf(card, INSET_VAR);
     setVar(card, INSET_VAR, Math.max(0, Math.round(START - own)));
-    if (!bar) return;
     const chips = h2.nextElementSibling?.querySelector('.hN') ? (h2.nextElementSibling as HTMLElement) : null;
+    if (!chips) this.keepRoom(card, subject, h2, stands);
+    else this.awaits = null;
+    if (!bar) return;
     const lead = [...doc.querySelectorAll<HTMLElement>(GROUPS)].find(inSight);
     const buttons = [...bar.querySelectorAll<HTMLElement>('.T-I')].filter(inSight);
     if (!lead || !buttons.length) {
@@ -267,6 +284,17 @@ export class ReaderFit {
       }
     }
     for (const name of CHIPS_VARS) this.last.set(name, subject.style.getPropertyValue(name));
+    this.foot = Math.round(stands(subject).bottom + st() - line - drop);
+  }
+
+  /** The chips of this email are to come: its head is as high from now on as it will be with them. */
+  private keepRoom(card: HTMLElement, subject: HTMLElement, h2: HTMLElement, stands: (el: Element) => { top: number; bottom: number }): void {
+    if (this.foot === null || this.awaits === null || h2.getAttribute('data-thread-perm-id') !== this.awaits) return;
+    // (All of it from the head's own top: how far the email is scrolled is nothing to it.)
+    const { top } = stands(subject);
+    const line = card.getBoundingClientRect().top + LINE - top - subject.closest<HTMLElement>(SCROLLER)!.scrollTop;
+    const { drop } = lineUp(line, stands(h2).bottom + NO_CHIPS_GAP + HALF - top, false);
+    setVar(subject, ROOM_VAR, Math.max(0, line + drop + this.foot));
   }
 
   /** The reader is Gmail's own again: nothing is watched, and nothing of ours is left on it. */
@@ -278,7 +306,7 @@ export class ReaderFit {
     this.doc.querySelector<HTMLElement>(CARD)?.style.removeProperty(INSET_VAR);
     const bar = this.doc.querySelector<HTMLElement>(`${CARD} ${BAR}`);
     for (const name of ACTS_VARS) bar?.style.removeProperty(name);
-    for (const name of CHIPS_VARS) this.subject?.style.removeProperty(name);
+    for (const name of [...CHIPS_VARS, ROOM_VAR]) this.subject?.style.removeProperty(name);
     this.subject = null;
   }
 }

@@ -13,6 +13,7 @@ import { legacyOf } from '../fakepage/page';
 import { SECOND_MS, switchWorld, type SwitchWorld } from '../fakepage/switchWorld';
 import { ACCOUNT } from '../fakepage/world';
 import { mail } from '../sim/world';
+import { firstLooks, type FirstLooks } from './firstLook';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const MAILS: Facts[] = [mail(t(9), [], { inbox: false }), ...[5, 4, 3, 2, 1].map((n) => mail(t(n), n % 2 ? [] : ['Work'], { unread: true }))];
@@ -31,9 +32,12 @@ function sight(): string {
   return w.gmail.onShow === 'reader' ? `email ${num(w.gmail.opened)}` : 'something else';
 }
 const title = (n: number): string => `picture of ${w.gmail.box.get(t(n))!.subject}`;
-function tab(n: number, split: boolean): void {
+/** How the screen stood, as that tab has it noted down for the next one. */
+const noted = ({ site }: SwitchWorld): FirstLooks => firstLooks(() => ({ getItem: (key) => site.get(key) ?? null, setItem: (key, value) => void site.set(key, value) }));
+function tab(n: number, split: boolean, foot?: number): void {
   const before = switchWorld(MAILS, { split });
   before.sched.advance(15_000);
+  if (foot !== undefined) noted(before).keep({ ...noted(before).read()!, foot });
   before.dispose();
   w = switchWorld(MAILS, { split, beside: before, at: 'inbox/' + legacyOf(t(n)) });
   w.sched.after(SECOND_MS + 100, () => w.gmail.signIn(ACCOUNT));
@@ -100,6 +104,20 @@ describe.each([
     } finally {
       proto.getBoundingClientRect = own;
     }
+  });
+
+  it('has the room its label chips will take from the start, as the last tab noted it, in the picture and in itself (lib/engine/reader.ts)', () => {
+    tab(4, split, 34);
+    const room = (): string => (still() ?? w.gmail.doc).querySelector('.ha')!.getAttribute('style') ?? '';
+    // (The page has no layout here, so the head begins where the card does: down to the line of the buttons, 72px, and what was noted.)
+    const kept = split ? '--tidings-chips-room: 106px;' : '';
+    pictured();
+    expect(room()).toBe(kept);
+    while (still()) w.sched.advance(1);
+    expect([sight(), room()]).toEqual(['email 4', kept]);
+    // (The number is noted for the tab after this one too.)
+    w.sched.advance(4_000);
+    expect(noted(w).read()!.foot).toBe(34);
   });
 
   it('e pressed on the picture archives that email, and no other', () => {

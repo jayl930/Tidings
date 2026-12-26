@@ -27,7 +27,7 @@ const CARD = { left: 500, top: 64, right: 1200 };
 function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?: number; buttons?: boolean; own?: number; coming?: number; rising?: number; held?: boolean } = {}) {
   const doc = new Window().document as unknown as Document;
   const { lines = 1, chips = [60], icons = [1130, 1168], buttons = true, own = 46, coming = 0, rising = 0 } = o;
-  const email = (n: number) => `<div class="ha"><h2 class="hP">Subject ${n}</h2>${chips.length ? `<div>${chips.map(() => '<div class="ahR"><span><i class="hN">Label</i></span></div>').join('')}</div>` : ''}</div>${icons.map(() => '<b aria-label="Icon"></b>').join('')}`;
+  const email = (n: number) => `<div class="ha"><h2 class="hP" data-thread-perm-id="${n}">Subject ${n}</h2>${chips.length ? `<div>${chips.map(() => '<div class="ahR"><span><i class="hN">Label</i></span></div>').join('')}</div>` : ''}</div>${icons.map(() => '<b aria-label="Icon"></b>').join('')}`;
   doc.body.innerHTML = `<div class="nH bkK"><div class="nH"><div class="aeH"><div class="G-atb"><div gh="mtb"><div class="G-tF"><div class="G-Ni"><div class="T-I" act="19"></div></div><div class="G-Ni acts"><div class="T-I" act="7"></div></div></div></div></div></div><div class="Tm"><div role="main">${email(1)}</div></div></div></div>`;
   const q = (s: string): HTMLElement => doc.querySelector<HTMLElement>(s)!;
   const px = (el: HTMLElement, name: string, or: number): number => parseFloat(el.style.getPropertyValue(name) || String(or));
@@ -53,6 +53,8 @@ function page(o: { lines?: number; chips?: number[]; icons?: number[]; scrolled?
     if (this.matches('h2')) return rect(left, CARD.top + 20 - down(), 200, 28 * state.lines);
     const dy = this.closest('.ha') ? px(this.closest<HTMLElement>('.ha')!, '--tidings-chips-dy', 0) : 0;
     if (this.matches('h2 + div')) return rect(left, under + dy, 400, 20);
+    // The head: as high as its subject and its chips, or as the room that is kept for them.
+    if (this.matches('.ha')) return rect(left, CARD.top + 20 - down(), 600, Math.max(this.querySelector('.hN') ? 28 * state.lines + dy + 20 : 28 * state.lines, px(this, '--tidings-chips-room', 0)));
     const chip = this.matches('.ahR') ? [...this.parentElement!.children].indexOf(this) : -1;
     if (chip >= 0) return rect(left + chips.slice(0, chip).reduce((a, b) => a + b, 0), under + dy, chips[chip]!, 20);
     const icon = this.matches('[aria-label]') ? [...this.parentElement!.querySelectorAll('[aria-label]')].indexOf(this) : -1;
@@ -205,6 +207,34 @@ describe('the places', () => {
     p.state.buttons = false;
     p.fit.update(true);
     expect(p.chips()).toEqual([72, '304px']);
+  });
+
+  it('the email a tab was opened on has the room its chips will take before they are there: as much as the last ones had', () => {
+    const high = (p: ReturnType<typeof page>): number => p.doc.querySelector('.ha')!.getBoundingClientRect().height;
+    for (const chips of [[60], [160, 160]]) for (const lines of [1, 3]) {
+      const before = page({ chips });
+      before.fit.update(true);
+      const { foot } = before.fit;
+      const then = page({ chips, lines });
+      then.fit.update(true);
+      // The next tab: it has the number from the one before, and the email without its chips, also scrolled.
+      for (const scrolled of [0, 30]) {
+        const p = page({ chips: [], lines, scrolled });
+        Object.assign(p.fit, { foot, awaits: '1' });
+        p.fit.update(true);
+        // (Under a subject of several lines chips that stand beside the buttons are up to 8px higher than anyone can say before.)
+        expect(high(p) - high(then), `${chips} ${lines}`).toBe(lines > 1 && chips.length === 1 ? 8 : 0);
+        // Not the email after it, which has none.
+        p.next();
+        p.state.told!();
+        expect(high(p)).toBe(28 * lines);
+      }
+    }
+    // Where no email ever had chips nobody can say how much.
+    const p = page({ chips: [] });
+    p.fit.awaits = '1';
+    p.fit.update(true);
+    expect(high(p)).toBe(28);
   });
 
   it('a size that changes while the email is up is gone by at once, and so is the next email Gmail puts in', () => {

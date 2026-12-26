@@ -11,6 +11,8 @@
  *   is measured with the page laid out that way, in one step: nothing of that
  *   is painted. The rules for the look of that (reader.ts) hold for the first
  *   moment too, for as long as the picture stands.
+ * - Its label chips are not there yet, nor are they when the email is back. Room
+ *   is kept for them in both (reader.ts, `awaits`).
  * - Where it is not known how the tab looks, there is none: nobody could say in
  *   which place it belongs.
  */
@@ -48,7 +50,7 @@ export class FirstEmail {
     const { doc, still } = this;
     const first = firstOf(doc);
     if (still.on || !first) return;
-    this.id = id;
+    this.id = this.reader.awaits = id;
     const st = doc.createElement('style');
     st.id = STYLE_ID;
     st.textContent = CSS + (first === 'email' ? '' : readerCss().replaceAll(`[${STAGE}="read-split"]`, `[${STAGE}="boot"]`));
