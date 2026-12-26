@@ -123,6 +123,18 @@ describe('a conversation opened by its id behind the inbox', () => {
     expect([g.page.opened, g.page.visited, g.page.wanted]).toEqual([null, t(1), null]);
   });
 
+  it('and one that was asked for, left for another by the address before it was there, is not one to be read when it comes up all the same', () => {
+    const g = gmail([mail(t(2)), mail(t(1))], 1, { comesLate: 1 });
+    const known: string[] = [];
+    g.page.knownUnread = (id) => !!known.push(id);
+    g.page.wants(t(1));
+    g.page.env.go('inbox/' + gmailLongId(t(1)));
+    g.sched.advance(20);
+    g.page.visit('inbox/' + gmailLongId(t(2)));
+    g.until(() => g.up() === t(1));
+    expect([g.page.opened, g.page.visited, known, g.page.box.get(t(1))!.unread]).toEqual([null, t(1), [t(1)], false]);
+  });
+
   it('Move to Inbox: the notice comes at once, Gmail leaves for all mail by itself, and back at the inbox the row is at its old place', () => {
     const steps = new Set<number>();
     for (const seed of SEEDS) {

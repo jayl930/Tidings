@@ -968,18 +968,29 @@ export class FakePage implements Truth {
 
   /** Gmail is sent somewhere by its own controls (a link in its sidebar, its Back button): a new step in the history. */
   visit(hash: string): void {
+    this.turnedAway();
     this.go(hash, true, false);
   }
 
   /** The browser's Back. */
   browserBack(): void {
+    this.turnedAway();
     this.tab.back();
+  }
+
+  /**
+   * The user goes somewhere else by themselves. An email they had asked for, and that is not up yet, is not one to be read
+   * any more: comes it up all the same (`comesLate`), nobody asked for it, and it is seen by nobody.
+   */
+  private turnedAway(): void {
+    if (this.opened !== this.wanted) this.wanted = null;
   }
 
   /** The browser's Forward. (It can lead to a step at which a conversation was opened behind the inbox: the email comes up as any other, and is the user's.) */
   browserForward(): void {
     // (On the last step of the tab's history the button does nothing: if Gmail is on its way to an email behind the inbox, that stays behind it.)
     if (this.tab.forward() === false) return;
+    this.turnedAway();
     const at = cleanHash(this.address);
     this.wanted = [...this.box.keys()].find((id) => at === 'all/' + gmailLongId(id)) ?? this.wanted;
   }
