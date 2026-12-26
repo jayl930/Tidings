@@ -654,6 +654,7 @@ export class FakePage implements Truth {
       says: (words) => this.note(words, null),
       marks: (important, ids) => this.importance(important, ids),
       moveTo: () => this.moveTo(),
+      restyled: menus.restyled,
     });
     this.rowMenu = new RowMenu({
       doc,

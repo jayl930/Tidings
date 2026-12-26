@@ -20,6 +20,7 @@
  * written down.
  */
 import type { Op, ThreadId } from '../core/types';
+import { isShut, open, shut } from './shut';
 
 /** What this needs of the page. */
 export interface RowMenuPage {
@@ -85,7 +86,7 @@ export class RowMenu {
   }
 
   get up(): boolean {
-    return !!this.el && this.el.style.display !== 'none';
+    return !!this.el && !isShut(this.el);
   }
 
   /** A row was right-clicked at this point, and is ticked by now. */
@@ -96,7 +97,6 @@ export class RowMenu {
       if (me !== this.turn) return;
       const { doc } = this.page;
       const el = (this.el ??= this.make());
-      if (el.parentNode !== doc.body) doc.body.append(el);
       const room = doc.defaultView!.innerHeight;
       const was = el.getAttribute('style');
       const top = y + SIZE.height <= room ? y : Math.max(0, y - SIZE.height);
@@ -111,7 +111,7 @@ export class RowMenu {
         else item.setAttribute('aria-disabled', 'true');
       }
       this.light(null);
-      el.style.display = '';
+      open(el, doc.body);
       this.page.restyled(el, was);
       el.focus();
     });
@@ -126,7 +126,7 @@ export class RowMenu {
     this.beside = null;
     if (!this.el) return;
     const was = this.el.getAttribute('style');
-    this.el.style.display = 'none';
+    shut(this.el);
     if (was !== this.el.getAttribute('style')) this.page.restyled(this.el, was);
   }
 
@@ -191,7 +191,7 @@ export class RowMenu {
     el.className = 'J-M J-M-ayU Ft';
     el.setAttribute('role', 'menu');
     el.tabIndex = 0;
-    el.style.cssText = `user-select: none; display: none; z-index: 7; width: ${SIZE.width}px; height: ${SIZE.height}px;`;
+    el.style.cssText = `user-select: none; z-index: 7; width: ${SIZE.width}px; height: ${SIZE.height}px;`;
     el.innerHTML = ENTRIES.map((it) => {
       if (!it) return '<div class="J-Kh" role="separator"></div>';
       const [what, icon, words] = it;

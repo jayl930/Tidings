@@ -239,6 +239,9 @@ export const wordsOf = (tr: HTMLElement): string => `${tr.textContent ?? ''}\n${
 /** The Snooze button of a row that this stands in: it opens a menu of Gmail's. */
 export const snoozeAt = (el: Element): HTMLElement | null => el.closest<HTMLElement>('ul.bqY > li.bqX.brv');
 
+/** That button of this row. */
+export const snoozeOf = (row: Element | undefined): HTMLElement | null => row?.querySelector<HTMLElement>('ul.bqY > li.bqX.brv') ?? null;
+
 /** Which of a row's own buttons this stands in. None: beside them, or in Snooze (`snoozeAt`), which is no change by itself. */
 export function buttonAt(el: Element): ButtonAct | null {
   const li = el.closest('ul.bqY > li.bqX');
@@ -477,8 +480,8 @@ export function gmailsButton(view: HTMLElement, act: OwnAct): HTMLElement | null
   return found.length === 1 ? found[0]! : null;
 }
 
-/** Gmail's menus that are up, of whatever kind: right under body, closed by an inline display:none. */
-export const menusOf = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > div[role="menu"]')].filter((m) => m.style.display !== 'none' && m.style.visibility !== 'hidden');
+/** Gmail's menus right under body, of whatever kind, open or not: once made they stay there (came.ts tells which of them is open). */
+export const menusOf = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > div[role="menu"]')];
 
 /** Mute, in the menu under More: known by its icon (live 2026-12-18). */
 export function muteItem(menu: HTMLElement): HTMLElement | null {

@@ -47,6 +47,7 @@ import type { GmailsAct, GmailsOwn, KeyAct, KnownAct } from '../engine/act/gmail
 import { Bar, type BarHit, type BarLook, type BarPart } from '../engine/bar';
 import { BarMenus, gmailsMenus, type BarChoice, type BarMenuOf, type OurMenu } from '../engine/barMenu';
 import type { Stage as Mode } from '../engine/column';
+import { snoozeOf } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { focusOn, isOurs } from '../engine/press';
 import type { RowsOf } from './select';
@@ -95,10 +96,10 @@ export class Toolbar {
   private lit = -1;
   /** The key that was taken as it went down: what more comes of it is not for the list. */
   private held: string | null = null;
-  /** The button Gmail was last asked at: a menu of its own may hang there. */
-  private asked: HTMLElement | null = null;
+  /** The button Gmail was last asked at: a menu of its own may hang there. (On a row: whose, for the button is another element each time its row is drawn anew.) */
+  private asked: HTMLElement | ThreadId | null = null;
   /** That button, where the menu was up as the mouse went down. Gmail closes it for that press, and the press opens no other. */
-  private shut: HTMLElement | null = null;
+  private shut: HTMLElement | ThreadId | null = null;
   private unlisten: () => void = () => {};
 
   constructor(
@@ -216,7 +217,7 @@ export class Toolbar {
     }
     const act = number ? (`other:${number}` as const) : GMAILS[part];
     if (!act || !ids.length || this.does.unseen()) return;
-    this.does.own().run(act, ids, at);
+    this.does.own().run(act, ids, () => (part === 'other' ? at : (this.bar?.buttonOf(part) ?? at)));
     this.asked = at;
   }
 
@@ -272,14 +273,14 @@ export class Toolbar {
   snooze(id: ThreadId, at?: HTMLElement): boolean {
     const row = this.does.rowOf(id);
     if (!row) return false;
-    const again = !!at && this.shut === at;
+    const again = !!at && this.shut === id;
     this.shut = null;
     this.close();
     if (again || this.does.unseen()) return true;
     // (The keys are with the list from here on, as after any click in it.)
     if (this.core.view.zone !== 'list') this.core.zone('list');
-    this.asked = at ?? null;
-    this.does.own().run('snooze', [id], at ?? row);
+    this.asked = at ? id : null;
+    this.does.own().run('snooze', [id], () => (at ? (at.isConnected ? at : snoozeOf(this.does.rowOf(id))) : this.does.rowOf(id)));
     return true;
   }
 

@@ -131,6 +131,7 @@ div.ae4.Zs tr.zA td.a4W { flex: 0 0 100%; height: 20px; }
 tr.btb { outline: 1px solid #888; outline-offset: -1px; }
 span.zF { font-weight: 700; }
 div.J-M { position: absolute; z-index: 7; box-sizing: border-box; width: 260px; padding: 8px 0; background: #fff; border-radius: 4px; box-shadow: rgba(0, 0, 0, 0.2) 0 2px 6px 2px; }
+div.J-M.fake-wide { width: calc(100vw - 144px); }
 div.J-M > div.fake-title, div.fake-find, div.J-LC, div.J-JK { height: 28px; line-height: 28px; padding: 0 16px; overflow: hidden; white-space: nowrap; }
 div.J-Kh { margin: 6px 0; border-top: 1px solid #ddd; }
 `;

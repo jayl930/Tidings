@@ -16,8 +16,11 @@
  * menus are right under body like the others. Nor was it looked up what
  * marking as important by + and - looks like: here Gmail says so with an Undo,
  * as it does for the rest. What _ does to ticked rows is not known: nothing here.
+ * How these menus are hidden while they are closed was not looked up either: a
+ * scene says it (shut.ts).
  */
 import type { ThreadId } from '../core/types';
+import { isShut, madeWithTheFirst, open, shut } from './shut';
 
 /** What this needs of the page. */
 export interface HandsPage {
@@ -34,6 +37,8 @@ export interface HandsPage {
   marks(important: boolean, ids: readonly ThreadId[]): void;
   /** Move to opens, or closes. */
   moveTo(): void;
+  /** The menu's style is another one: whoever follows it is told. */
+  restyled(el: Element, was: string | null): void;
 }
 
 const ITEM = 'user-select: none;';
@@ -63,10 +68,16 @@ class Popup {
     page.doc.addEventListener('mousedown', (e) => {
       if (this.up && !this.el!.contains(e.target as Element | null)) this.shut();
     });
+    madeWithTheFirst(page.doc, () => {
+      if (this.el) return;
+      this.el = this.make();
+      page.doc.body.append(this.el);
+      shut(this.el);
+    });
   }
 
   get up(): boolean {
-    return !!this.el && this.el.style.display !== 'none';
+    return !!this.el && !isShut(this.el);
   }
 
   press(): void {
@@ -78,20 +89,31 @@ class Popup {
       if (me !== this.turn) return;
       const { doc } = this.page;
       const el = (this.el ??= this.make());
-      if (el.parentNode !== doc.body) doc.body.append(el);
-      el.style.left = '380px';
-      el.style.top = '90px';
-      el.style.display = '';
+      open(el, doc.body);
+      this.stand();
       this.light(0);
+      // (Gmail writes its place on it again as it gets the focus, and once more a moment later. When it does so is a guess: such a menu was seen at a place of its own for one frame, live round 18.)
+      el.addEventListener('focus', () => this.stand(), { once: true });
       el.focus();
+      this.page.after(this.page.between(5, 60), () => me === this.turn && this.up && this.stand(true));
     });
+  }
+
+  /** Where Gmail has it: at its own button. (The first time it comes it is much too wide for a moment. That is what a place far to the left of the button told, live round 18: nobody saw it.) */
+  private stand(again = false): void {
+    const el = this.el!;
+    if (again) el.classList.remove('fake-wide');
+    const was = el.getAttribute('style');
+    el.style.left = '380px';
+    el.style.top = '90px';
+    this.page.restyled(el, was);
   }
 
   shut(): void {
     this.turn++;
     if (!this.el) return;
-    this.el.style.display = 'none';
     if (this.el.contains(this.page.doc.activeElement)) (this.page.doc.activeElement as HTMLElement).blur();
+    shut(this.el);
   }
 
   private light(at: number): void {
@@ -106,7 +128,7 @@ class Popup {
 
   private make(): HTMLElement {
     const el = this.page.doc.createElement('div');
-    el.className = `J-M ${this.cls}`;
+    el.className = `J-M ${this.cls} fake-wide`;
     el.setAttribute('role', 'menu');
     el.tabIndex = 0;
     el.style.cssText = ITEM;
@@ -179,4 +201,4 @@ export class GmailsOwn {
 export const readersButton = (page: { doc: Document }, act: string): HTMLElement | null => page.doc.querySelector<HTMLElement>(`div.aeH [act="${act}"], div.aeH [title="${act}"]`);
 /** An item of the menu that is up, by its words. */
 export const menuItem = (page: { doc: Document }, words: string): HTMLElement | null =>
-  [...page.doc.querySelectorAll<HTMLElement>('body > div[role="menu"] .J-N')].find((item) => (item.closest('[role="menu"]') as HTMLElement).style.display !== 'none' && item.textContent!.trim() === words) ?? null;
+  [...page.doc.querySelectorAll<HTMLElement>('body > div[role="menu"] .J-N')].find((item) => !isShut(item.closest('[role="menu"]') as HTMLElement) && item.textContent!.trim() === words) ?? null;

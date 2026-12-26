@@ -8,6 +8,9 @@
 // - after Escape the ticks and the cursor are as before, and the next key is our list's.
 // And Gmail's menu for a right click on a row of ours: at the pointer from its first frame, where Gmail puts it itself, for
 // that row or for the ticked ones it is among; Escape leaves the tick, and Archive takes the row out of our list at once.
+// And one menu after another in the same page, where Gmail keeps those that are closed in some way nobody has looked up
+// (lib/fakepage/shut.ts): each comes, soon, at its place, with the keys in it. Our row is drawn anew for the tick b puts
+// on Gmail's: the menu stands at the one that is on the page. A menu that does not come keeps no key waiting.
 import { archivedAre, b, box, calm, heard, open, page, press, ticks } from './lib/acting.mjs';
 import { barLook } from './lib/bar.mjs';
 import { check, idOf, report, sight, until } from './lib/v2.mjs';
@@ -21,7 +24,7 @@ const watch = () =>
       if (!seen.on) return;
       const menu = [...document.querySelectorAll('body > div.J-M[role="menu"]')].find((m) => {
         const css = getComputedStyle(m);
-        return css.display !== 'none' && css.visibility !== 'hidden' && css.opacity !== '0';
+        return css.display !== 'none' && css.visibility !== 'hidden' && css.opacity !== '0' && m.offsetWidth > 0;
       });
       if (menu) {
         const r = menu.getBoundingClientRect();
@@ -44,7 +47,11 @@ const under = (sel, gap = 0) =>
     const r = document.querySelector(sel).getBoundingClientRect();
     return `${Math.round(r.left)},${Math.round(r.bottom + gap)}`;
   }, [sel, gap]);
-const isUp = (on) => until(page, (on) => [...document.querySelectorAll('body > div.J-M[role="menu"]')].some((m) => m.style.display !== 'none') === on, on);
+const isUp = (on) =>
+  until(page, (on) => [...document.querySelectorAll('body > div.J-M[role="menu"]')].some((m) => {
+    const css = getComputedStyle(m);
+    return css.display !== 'none' && css.visibility !== 'hidden' && css.opacity !== '0' && m.offsetWidth > 0;
+  }) === on, on);
 const row = (n) => `#tidings-list [data-tidings-row="${idOf(n)}"]`;
 const part = (name) => `#tidings-list [data-tidings-bar="${name}"]`;
 
@@ -172,6 +179,89 @@ await archivedAre(6, 8);
 await calm();
 check('z brings both back', [(await box()).archived, await list()], [[6, 8].map(idOf).sort(), before]);
 check("the browser's own menu never came", await page.evaluate(() => window.__browsers), 0);
+
+// ---- one menu after another, however Gmail hides one that is closed ----
+
+for (const shuts of ['class', 'visibility', 'size', 'clear', 'gone']) {
+  await open({ shuts, seed: 3 }, barLook());
+  await page.evaluate(() => {
+    window.gmail.moves = true;
+    // Gmail draws the row anew for a tick, and says something else on it.
+    new MutationObserver((all) => {
+      for (const { target } of all) if (target.matches('tr.zA') && target.querySelector('.y2').textContent.trim() === '- Text' && target.classList.contains('x7')) target.querySelector('.y2').textContent += ' and more';
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
+  });
+  await page.waitForTimeout(1500);
+  const wrong = [];
+  const once = async (name, opens, wanted) => {
+    await watch();
+    await opens();
+    try {
+      await isUp(true);
+    } catch (e) {
+      throw Error(`${shuts}: ${name}: no menu`, { cause: e });
+    }
+    await page.waitForTimeout(120);
+    const { places, keys, first } = await watched();
+    const should = await wanted();
+    if (places.join(' ') !== should || !keys || first > 150) wrong.push([name, places, should, keys, first]);
+    await press('Escape');
+    await isUp(false);
+  };
+  const atRow = (n) => () => under(row(n), 4);
+  // (The cursor is on row 8, and nothing is ticked.)
+  const redrawn = await page.evaluateHandle((sel) => document.querySelector(sel), row(8));
+  await once('b on the row under the cursor', () => press('b'), atRow(8));
+  check(`${shuts}: our row was drawn anew under the menu`, await redrawn.evaluate((el) => el.isConnected), false);
+  await once('b again', () => press('b'), atRow(8));
+  await press('x');
+  for (const [name, key, at] of [['v', 'v', 'move'], ['b after v', 'b', 'snooze'], ['b after b', 'b', 'snooze'], ['v after b', 'v', 'move'], ['More', '.', 'more'], ['b after More', 'b', 'snooze']]) await once(name, () => press(key), () => under(part(at)));
+  let at = null;
+  const click = async () => void (at = await right(8));
+  for (const name of ['a right click after b', 'a right click again']) await once(name, click, async () => `${at.x},${at.y}`);
+  await once('b after a right click', () => press('b'), () => under(part('snooze')));
+  await press('x');
+  // The arrow of the box, whose menu is a copy of Gmail's, and the one beside the split switch, whose copy is made each time.
+  const copies = async (name, sel, words) => {
+    await page.click(sel);
+    await page.waitForTimeout(500);
+    const said = await page.evaluate(() => [...document.querySelectorAll('[data-tidings-menu-own] [role^="menuitem"]')].map((e) => e.textContent.trim()));
+    if (said.length !== words) wrong.push([name, said]);
+    await press('Escape');
+    await page.waitForTimeout(100);
+  };
+  const aside = (i) => `#tidings-list [data-tidings-bar="aside"] >> nth=${i}`;
+  await copies('the arrow of the box', `${part('select')} .G-asx`, 6);
+  for (const name of ['the kinds of split', 'the kinds of split again']) await copies(name, aside(1), 3);
+  for (const name of ['the input tools', 'the input tools again']) await copies(name, aside(3), 2);
+  await once('b after all of them', () => press('b'), atRow(8));
+  await calm();
+  check(`${shuts}: each menu comes after each other one, soon, at its place and nowhere else, with the keys in it; nothing was done`, [wrong, (await box()).archived, await ticks()], [[], [], [[], []]]);
+}
+
+// Gmail does not bring the menu at all: the user's keys go on meanwhile, and in the end they are told.
+await page.evaluate(() => void (window.gmail.gmails.snooze.press = () => {}));
+await press('b');
+await page.waitForTimeout(200);
+await page.evaluate(() => {
+  window.__gaps = [];
+  let last = performance.now();
+  const frame = () => {
+    const now = performance.now();
+    window.__gaps.push(now - last);
+    last = now;
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+});
+for (const key of ['j', 'x', 'j', 'x', 'k', 'k']) {
+  await press(key);
+  await page.waitForTimeout(60);
+}
+const longest = Math.round(await page.evaluate(() => Math.max(...window.__gaps)));
+console.log(`     (keys while no menu comes: the longest time between two frames is ${longest} ms)`);
+check('a menu that does not come keeps no key waiting', [longest < 100, (await ticks())[0].length], [true, 2]);
+await until(page, () => /Couldn't snooze/.test(document.body.textContent), null, 8000);
 
 report(b.errs);
 await b.close();
