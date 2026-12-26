@@ -58,7 +58,15 @@ const browserKept = (): Kept => ({
   read: (key, fn) => void storage.getItem(key as StorageItemKey).then(fn, () => fn(undefined)),
   watch(key, fn) {
     try {
-      return storage.watch(key as StorageItemKey, (value) => fn(value));
+      const stop = storage.watch(key as StorageItemKey, (value) => fn(value));
+      // (Cut off from the extension there is nothing to stop any more, and saying so must not keep the rest of ours from going.)
+      return () => {
+        try {
+          stop();
+        } catch {
+          /* the extension was updated under this tab */
+        }
+      };
     } catch {
       return () => {};
     }
@@ -67,8 +75,14 @@ const browserKept = (): Kept => ({
   write: (key, value, done) => void storage.setItem(key as StorageItemKey, value).then(done, done),
 });
 
-/** Our options page opens on this account (entrypoints/background.ts): a tab cannot open it by itself. */
-const options = (account: string | null): void => void browser.runtime.sendMessage({ type: 'gb:options', account });
+/** Our options page opens on this account (entrypoints/background.ts): a tab cannot open it by itself, nor ask for it once the extension was updated under it. */
+const options = (account: string | null): void => {
+  try {
+    void browser.runtime.sendMessage({ type: 'gb:options', account }).catch(() => {});
+  } catch {
+    /* until this tab is loaded again */
+  }
+};
 
 export default defineContentScript({
   matches: ['https://mail.google.com/*'],
