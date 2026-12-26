@@ -8,10 +8,12 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
+import { HOST_ID } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
 import { owedIn, owedNotesIn } from '../fakepage/neighbours';
 import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { ROW } from '../screen/list';
 import { REST_MS } from '../screen/stay';
 import { mail } from '../sim/world';
 
@@ -30,6 +32,8 @@ function tab(mails: readonly Facts[] = MAILS, o: AppWorldOptions = {}): AppWorld
 }
 const inbox = (w: AppWorld): string => w.gmail.query('inbox').map((f) => num(f.id)).join(' ');
 const did = (w: AppWorld): string => w.gmail.did.map((d) => `${d.op.type} ${d.ids.map(num).join(' ')}`).join(', ');
+/** The rows of our list, as they stand on the page. */
+const rows = (w: AppWorld): string => [...w.gmail.doc.querySelectorAll(`#${HOST_ID} [${ROW}]`)].map((r) => num(r.getAttribute(ROW))).join(' ');
 const noted = (w: AppWorld): number => owedIn(w.gmail.doc.defaultView!.localStorage).length;
 function key(w: AppWorld, k: string): void {
   const { doc } = w.gmail;
@@ -65,5 +69,23 @@ describe('the tab is loaded anew on an email, with mail to be brought back', () 
     }
     expect([inbox(w), noted(w), num(w.gmail.opened), num(w.app.core.view.open)]).toEqual([ALL, 0, String(on), String(on)]);
     expect(did(w).split(', ').sort()).toEqual([`inbox ${from - 1}`, `inbox ${from}`].sort());
+  });
+
+  it.each([
+    ['both of the first page', 12, '12 11 10 9 8 7 6', 1],
+    ['one of them of the second: that one has none before the email is closed, and nobody asks for it', 8, '12 11 10 9 8 6', 0],
+    ['both of the second: Gmail has no row for them, and its list is not asked for any', 6, '12 11 10 9 8', 0],
+  ])('and in our list beside the email from then on, with the email still up: %s', (_, from, first, more) => {
+    const w = anew(from);
+    while (w.app.core.view.open === null) w.sched.advance(10);
+    let lists = 0;
+    let at = w.gmail.onShow;
+    for (let ms = 0; ms < REST_MS + 6000; ms += 5) {
+      w.sched.advance(5);
+      if (w.gmail.onShow !== at && (at = w.gmail.onShow) === 'home') lists++;
+    }
+    expect([rows(w), num(w.app.core.view.open), num(w.gmail.opened)]).toEqual([first, String(from - 2), String(from - 2)]);
+    // (Where no row is missing Gmail's list comes on show four times all in all.)
+    expect(lists).toBe(4 + more);
   });
 });

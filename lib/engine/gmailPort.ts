@@ -38,6 +38,7 @@
  * - arrival.ts: a tab opened straight on an email, and the list for it;
  * - ownHead.ts: an email that is up and that no list has shown: what it says
  *   of itself;
+ * - rowsDue.ts: mail brought back behind an open email, and its rows;
  * - draft.ts: what is being written under the email that is up, and whether
  *   that email may be left now (`held` and `leaveFor` ask it, and nothing here
  *   takes Gmail from an email without them);
@@ -68,6 +69,7 @@ import { acting, grace } from './act/act';
 import { changeOf, inTheReader } from './act/changes';
 import { Ticks } from './act/ticks';
 import { Rests } from './act/turns';
+import { isFurther } from './act/further';
 import { undoing, type Undo } from './act/undo';
 import { refused, type Act, type Tools } from './act/way';
 import { Answers } from './answers';
@@ -94,6 +96,7 @@ import { isOtherApp } from './otherApp';
 import { isCategory, saysEmpty, saysMore } from './parted';
 import { lastIn, looking, noteChips, type Look } from './peek';
 import { refresh, type Fresh } from './refresh';
+import { RowsDue } from './rowsDue';
 import { Scans, type Scan } from './scan';
 import { Searches, type Search } from './search';
 import { Strays } from './strays';
@@ -230,6 +233,8 @@ export class GmailPort implements Port {
   private visits: Visits;
   /** The email the tab was opened on. */
   private arrival: Arrival;
+  /** Mail that was brought back behind an email and has no row yet. */
+  private rowsDue: RowsDue;
   /** What an email says of itself that no list has shown. */
   private ownHead: OwnHead;
   /** The first page is to be loaded afresh once Gmail is free: its kept rows are not kept up to date. */
@@ -301,6 +306,7 @@ export class GmailPort implements Port {
       shown: () => this.shown,
       upSince: () => this.upAt,
       moved: (id) => {
+        if (id === null) this.rowsDue.leaves(this.shown);
         this.shown = id;
         this.say({ type: 'opened', id, asked: false });
       },
@@ -325,6 +331,7 @@ export class GmailPort implements Port {
       },
     };
     this.visits = new Visits(env, this.settle);
+    this.rowsDue = new RowsDue(env, (id) => !!this.inbox.row(id) || !this.inbox.home || isFurther(this.inbox.home.view, this.lastMessage(id)), this.settle);
     this.arrival = new Arrival({
       leaves: () => this.arrives(),
       env,
@@ -413,6 +420,7 @@ export class GmailPort implements Port {
     this.scans.leave();
     this.visits.stop();
     this.arrival.stop();
+    this.rowsDue.done();
     this.whole.done();
     this.headStar.stop();
     this.answers.stop();
@@ -979,6 +987,7 @@ export class GmailPort implements Port {
   private over(ev: PortEvent): void {
     const { job } = this;
     if (ev.type === 'told' && job?.type === 'act' && job.op.type === 'star') this.inbox.starred(ev.ids ?? job.ids, job.op.on);
+    if (ev.type === 'told' && job?.type === 'act' && job.op.type === 'inbox') this.rowsDue.told(ev.ids ?? job.ids);
     // Gmail was sent out of its reader for a change that is given up on the way, for the email the user has asked for by
     // now. Said as it is: told as the user's own way back to the list, it closed that email before it was ever up.
     if (ev.type === 'refused' && ev.held && job?.type === 'act' && job.sent && !job.trip && this.shown !== null && pageOf(this.env.hash()) !== null) {
@@ -1241,7 +1250,8 @@ export class GmailPort implements Port {
     }
     const to = 'all/' + (longId(job.id) ?? this.inbox.row(job.id)?.legacy);
     if (!this.behind.handOver(to, job.id)) {
-      if (!this.behind.goOn(this.view())) return w;
+      // (Its list first, where that is to have a row we have none of yet: it is brought back there as for anything else.)
+      if (this.rowsDue.before(job.id) || !this.behind.goOn(this.view())) return w;
       const at = this.where();
       // (At a search, say. It goes on from there, whatever that is.)
       return at.at === 'away' ? { at: 'none' } : at;
@@ -1264,6 +1274,7 @@ export class GmailPort implements Port {
     if (w.at === 'reader' && w.id === job.id) return this.answerOpen(w, job.sent);
     if (job.sent && this.visited(w)) return;
     if (!job.sent) {
+      if (w.at === 'list' && this.rowsDue.waits(job.id)) return;
       const id = longId(job.id) ?? this.inbox.row(job.id)?.legacy;
       // Not a conversation Gmail can be asked for, or Gmail is somewhere else altogether: it cannot be shown.
       if (!id || w.at === 'away') return this.answerOpen(w, false);
@@ -1307,6 +1318,7 @@ export class GmailPort implements Port {
 
   /** `moved`: Gmail was sent somewhere for it. */
   private answerOpen(w: Where, moved: boolean): void {
+    this.rowsDue.done();
     this.shown = w.at === 'reader' ? w.id : null;
     if (this.shown !== null && this.job?.type === 'open' && this.job.id === this.shown) {
       this.caret.opens();
