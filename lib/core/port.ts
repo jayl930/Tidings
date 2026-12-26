@@ -137,6 +137,14 @@ export interface Port {
    * is reported once it is up, as for one the user went to ('entered').
    */
   open(id: ThreadId, noted?: boolean): void;
+  /**
+   * The email asked for by `open` is still on its way, and the user has gone
+   * on from it to this one: Gmail is sent on. True: `open` is answered about
+   * this one, and the one before is not waited for. False: not now, or too
+   * late. Then `open` is answered as ever. (Where it is left out it is never
+   * possible.)
+   */
+  instead?(id: ThreadId): boolean;
   /** Leave the reader, back to the list. Answered by 'opened' with `asked`. */
   close(): void;
 }

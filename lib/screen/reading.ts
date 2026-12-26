@@ -11,7 +11,7 @@
  *   email whose place in the list is not known: Core.onward.)
  * - Quick steps, a key held down or pressed again within 150ms, have none:
  *   the cursor moves with every press, and what is up stays as it is until
- *   the email the user stops on is there. Nor has an email that is up alone,
+ *   the next one is there. Nor has an email that is up alone,
  *   and nobody who asked the browser for less motion sees any.
  * - e, d and the other keys that take the email out of the list bring up the
  *   next one: the same motion goes with it. So it does where something else
@@ -30,8 +30,19 @@
  * - The first step of a run goes at once. That is right after the first frame
  *   of its motion: Gmail holds the page up for a moment as it opens an email,
  *   and nothing would move before that is over.
- * - The steps after it wait until the keys rest, for the same 150ms. Then the
- *   email under the cursor is asked for, and none of those in between.
+ * - So does each quick press after it whose email is read already: nothing
+ *   can be marked by that, and to wait would only keep the user waiting. Gmail
+ *   is sent on from the one before, which is not waited for (Core.move, and
+ *   `overtake` in lib/core/runner.ts).
+ * - A quick press onto an unread one waits until the keys rest, for the same
+ *   150ms. Then the email under the cursor is asked for, and none of those in
+ *   between. (An email Gmail has loaded is up 0.07s after it was asked for,
+ *   and read by that. In the structure in use it stays unread, for the user
+ *   was not on it for 0.3s.)
+ * - A key held down asks for nothing as long as it is down, at 30 rows a
+ *   second. Let go, it is one press like any other. (Where the browser does
+ *   not tell that it was let go: once 150ms have gone by without another
+ *   step.)
  * - To the core the email under the cursor is the one being read from the
  *   moment of the step (Core.move). So every other key is about that one, and
  *   none of them is held back.
@@ -82,6 +93,8 @@ export class Reading {
   private last = -Infinity;
   /** Takes back the word that Gmail is to be asked now. */
   private wait: (() => void) | null = null;
+  /** The last step was one of a key that is held down. */
+  private held = false;
   /** The email that was up is leaving, or has left, for the next one that way. `late` takes back the word that it is shown again. */
   private left: { way: Way; late: () => void } | null = null;
   /** The picture is of this email, which has left the list, and is pale. */
@@ -103,6 +116,8 @@ export class Reading {
     this.motion = new EmailMotion(env.doc);
     this.scroll = new EmailScroll(env);
     this.picture = new EmailStill(env.doc);
+    // (Before the keys' own listener, which keeps the event from everyone after it.)
+    env.doc.defaultView?.addEventListener('keyup', this.letGo, true);
   }
 
   /** One row down (1) or up, and to its email while one is being read. `again`: the key is held down, and this is one more of it. */
@@ -112,6 +127,7 @@ export class Reading {
     const now = env.now();
     const run = again || now - this.last < QUICK_MS;
     this.last = now;
+    this.held = again;
     const moves = !run && (this.at.beside() || this.left !== null) && maySlide(env.doc);
     if (core.beyond(way) === null) {
       if (core.onward(way)) return;
@@ -124,9 +140,24 @@ export class Reading {
     // (Nor does the next one rise in after a run. Until it is there the one that left the list stays.)
     else this.settled = true;
     this.list.step(() => core.move(way, true), moves);
-    if (run) this.wait = env.after(QUICK_MS, this.rest);
-    else if (moves) this.wait = this.painted(this.rest);
+    if (again || (run && this.unread())) this.wait = env.after(QUICK_MS, this.rest);
+    else if (moves || run) this.wait = this.painted(this.rest);
     else this.rest();
+  }
+
+  /** The key that was held down is up again: the user has come to where they wanted. */
+  private letGo = (): void => {
+    if (!this.held) return;
+    this.held = false;
+    if (!this.wait || this.unread()) return;
+    this.wait();
+    this.wait = this.painted(this.rest);
+  };
+
+  /** Up in Gmail's reader, the email the user is on would be marked as read. */
+  private unread(): boolean {
+    const { open } = this.core.view;
+    return open === null || this.core.facts(open)?.unread !== false;
   }
 
   /** The user is on the email they want: Gmail is asked for it. */
@@ -244,6 +275,7 @@ export class Reading {
   }
 
   stop(): void {
+    this.env.doc.defaultView?.removeEventListener('keyup', this.letGo, true);
     this.wait?.();
     this.wait = null;
     this.still();

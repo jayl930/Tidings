@@ -7,7 +7,7 @@
 // - Half way, the colour of the cursor is painted there and nowhere else, behind the rows, on one line and in cards.
 // - The next email stands, once it is in, where it stands when it is opened from the list.
 // - A run of quick steps, and a key held down: an email is on show in every frame that was painted, in its place and in
-//   full. Only the first one of the run and the last come up, and what was passed by is unread in Gmail.
+//   full. Of the unread ones only the first of the run and the last come up, and what was passed by is unread in Gmail.
 // - Our list scrolls after the cursor: a row out of sight comes to the middle in a glide, and the wheel stops it.
 // - Space and Shift+Space page the email, the arrows scroll one that is up alone, the next one starts at its top.
 // - Nothing of it moves for a user who asked for less motion.
@@ -177,7 +177,7 @@ const run = async (what, last, passed, cursor) => {
   await rec.now();
   const [pictures, all, moved] = [rec.cut(), await frames(), await met()];
   const ids = [...new Set(all.map(([, id]) => id))].map((id) => id && Number(id.slice(9)) - 1000);
-  check(`${what}: only the first and the last of the run come up`, ids, passed);
+  check(`${what}: of the unread emails only the first and the last of the run come up`, ids, passed);
   check(`${what}: an email is up beside our list in every frame, in its place and in full`, all.filter(([stage, id, o, y]) => stage !== 'read-split' || id === null || o !== 1 || y !== 0), []);
   check(`${what}: and in every frame the browser painted`, pictures.filter((p) => !hasText(p)).length, 0);
   check(`${what}: neither the email nor its buttons move`, moved.map((m) => `${m.who} ${m.ms}`), cursor);
@@ -193,7 +193,8 @@ await page.evaluate(async () => {
   }
 });
 // (The cursor was gliding: that copy of it fades out where it is.)
-await run('seven steps, 60ms apart', N - 7, [N, N - 7], ['cursor 150', 'cursor 100']);
+// (The second one was read above: Gmail is asked for that at once, and nothing is marked by it.)
+await run('seven steps, 60ms apart', N - 7, [N, N - 2, N - 7], ['cursor 150', 'cursor 100']);
 await marked(N - 7);
 /** Of the emails around that run: unread in Gmail, and on our list. */
 const around = (n) => n > N - 9 && n < N - 2;

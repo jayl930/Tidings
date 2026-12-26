@@ -180,15 +180,16 @@ film.cut();
 await press('e');
 s = await sight(page);
 check('split, e: the row leaves at once, and the next email is the one being read', [s.rows, s.cursor], [but(8), [idOf(7)]]);
-// Gmail leaves its reader by itself, and the next email takes a moment: an empty pane stands beside our list.
+// Gmail leaves its reader by itself, and the next email takes a moment: a picture of the one that left stands beside our
+// list until then (v2-pane.mjs), and nothing else changes.
 await emailIs(idOf(7));
 await stageIs(page, 'read-split');
 await page.waitForTimeout(300);
 const stood = await page.evaluate(() => window.__stood);
-check('split, between the two emails: our list is as wide as beside an email, its rows as high', stood.filter(([stage]) => stage === 'list-split'), [['list-split', beside.host, beside.firstRow?.[3]]]);
+check('split, from the one email to the next: our list is as wide as before, its rows as high, and never was anything else on show', [stood, (await boxes(page)).host], [[], beside.host]);
 const frames = film.cut();
 await film.stop();
-check('split, e: the next email came up beside our list, with an empty pane in between and never the whole width', await stages(page), ['read-split', 'list-split', 'read-split']);
+check('split, e: the next email came up beside our list, with no empty pane in between and never the whole width', await stages(page), ['read-split']);
 check('split, e: the panel stayed folded all the while', await page.evaluate(() => window.__panels), ['rail']);
 await archivedAre(8);
 check('split, e: Gmail never heard the key', await heard(), []);

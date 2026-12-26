@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { STAGE } from '../engine/column';
 import { EmailScroll } from '../engine/emailScroll';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
-import { labelView } from '../core/types';
+import { labelView, type Facts } from '../core/types';
+import { longId } from '../engine/token';
 import { mail, started, type World } from '../sim/world';
 import type { Env } from '../engine/env';
 import { Reading } from './reading';
@@ -38,8 +39,8 @@ const say = (k: Keyframe): string => ['transform', 'translate', 'opacity'].filte
  * Six emails, the first of them up, at rest. `less`: the user asked the browser for less motion. What the browser is asked
  * to move is kept, and so is how far the email was told to scroll.
  */
-function reading(o: AppWorldOptions = {}, less = false, labels: string[] = []) {
-  const w = (world = appWorld(Array.from({ length: 6 }, (_, i) => mail(t(6 - i), labels)), { split: true, ...o, quirks: { bySelf: 0, ...o.quirks } }));
+function reading(o: AppWorldOptions = {}, less = false, labels: string[] = [], more: Partial<Facts> = {}) {
+  const w = (world = appWorld(Array.from({ length: 6 }, (_, i) => mail(t(6 - i), labels, more)), { split: true, ...o, quirks: { bySelf: 0, ...o.quirks } }));
   const { doc } = w.gmail;
   const win = doc.defaultView! as unknown as { HTMLElement: { prototype: Record<string, unknown> }; matchMedia: (q: string) => { matches: boolean }; KeyboardEvent: typeof KeyboardEvent };
   win.matchMedia = (q) => ({ matches: less && q === '(prefers-reduced-motion: reduce)' });
@@ -76,6 +77,10 @@ function reading(o: AppWorldOptions = {}, less = false, labels: string[] = []) {
     /** What is on its way of the email, its buttons and the cursor. */
     moves: (): string[] => runs.filter((r) => r.on && of(r.el) !== 'something else').map((r) => `${of(r.el)}: ${r.says}`),
     up: (): string => num(w.gmail.opened),
+    /** The email Gmail's address names: the one it was asked for last. */
+    asked: (): string => ['1', '2', '3', '4', '5', '6'].find((n) => w.gmail.address.endsWith('inbox/' + longId(t(Number(n))))) ?? '-',
+    /** The key that was held down is let go. */
+    letGo: (k: string): void => void doc.body.dispatchEvent(new win.KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true })),
     stage: (): string | null => doc.documentElement.getAttribute(STAGE),
     /** The emails that come up in Gmail's reader in the next `ms`, each once, the one that is up first. */
     ups(ms: number): string {
@@ -366,6 +371,9 @@ describe('from one email to the next beside our list', () => {
     it('as far down as it was read, and the next one starts at its top', () => {
       const s = reading();
       s.laidOut();
+      // (Each part of the page that scrolls has a place of its own here.)
+      const at = new WeakMap<object, number>();
+      Object.defineProperty(proto!, 'scrollTop', { configurable: true, get(this: object) { return at.get(this) ?? 0; }, set(this: object, v: number) { at.set(this, v); } });
       const el = s.doc.querySelector<HTMLElement>('div.Tm')!;
       el.scrollTop = 700;
       el.dispatchEvent(new (s.doc.defaultView!.Event)('scroll') as unknown as Event);
@@ -482,6 +490,47 @@ describe('quick steps', () => {
     expect(s.unread()).toEqual(['2 3 4', '2 3 4']);
   });
 
+  it('onto emails that are read already each asks Gmail at once: it is sent on from the one before, and only the last one comes up', () => {
+    const s = reading({}, false, [], { unread: false });
+    for (const n of ['5', '4', '3', '2']) {
+      s.key('j');
+      s.w.sched.advance(30);
+      expect([s.asked(), s.up(), s.core.passing]).toEqual([n, '6', false]);
+      s.w.sched.advance(70);
+    }
+    expect(s.ups(4000)).toBe('6 2');
+    expect([num(s.core.view.open), s.stage()]).toEqual(['2', 'read-split']);
+  });
+
+  it('there and back while Gmail is on its way: the email that is still up is the one that is read in the end', () => {
+    const s = reading({}, false, [], { unread: false });
+    s.key('j');
+    s.w.sched.advance(100);
+    s.key('k');
+    s.w.sched.advance(4000);
+    expect([num(s.core.view.open), s.up(), s.asked()]).toEqual(['6', '6', '6']);
+  });
+
+  it('a key held down asks for nothing before it is let go: then at once for an email that is read, and once the keys rest for one that is not', () => {
+    for (const unread of [false, true]) {
+      const s = reading({}, false, [], { unread });
+      s.key('j');
+      s.w.sched.advance(2000);
+      expect(s.up()).toBe('5');
+      for (let i = 0; i < 3; i++) {
+        s.key('j', { repeat: true });
+        s.w.sched.advance(30);
+        expect(s.asked()).toBe('5');
+      }
+      s.letGo('j');
+      s.w.sched.advance(20);
+      expect(s.asked()).toBe(unread ? '5' : '2');
+      s.w.sched.advance(4000);
+      expect(s.up()).toBe('2');
+      world!.dispose();
+    }
+  });
+
   it('have no motion: the email that was fading out is there again, and the one the keys rest on just shows', () => {
     const s = reading();
     s.key('j');
@@ -524,12 +573,13 @@ describe('quick steps', () => {
     expect([[...s.w.gmail.box.values()].filter((f) => !f.inbox).map((f) => num(f.id)), s.core.failures()]).toEqual([['3'], []]);
   });
 
-  it('with an email up alone the same emails are opened, and nothing moves', () => {
+  it('with an email up alone it goes by the same rule, and nothing moves', () => {
     const s = reading({ split: false });
     expect(s.stage()).toBe('read');
     const seen = run(s, 'j', 100) + ' ' + s.ups(6000);
-    expect([...new Set(seen.split(' '))].join(' ')).toBe('6 5 2');
-    expect([s.runs, s.unread()]).toEqual([[], ['1 3 4', '1 3 4']]);
+    // (The first one was still on its way as the keys came to rest: Gmail was sent on, and it stays unread as well.)
+    expect([...new Set(seen.split(' '))].join(' ')).toBe('6 2');
+    expect([s.runs, s.unread()]).toEqual([[], ['1 3 4 5', '1 3 4 5']]);
   });
 
   it('who asked for less motion gets none, and the emails go by the same rule', () => {
