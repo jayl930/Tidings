@@ -36,9 +36,12 @@
  *   behind ours can be of another width.)
  * - Both want Gmail's list on show behind ours. With an email up it is not:
  *   whoever asks has the email closed first, and waits (`onceListed`).
- * - Where no menu comes that can be read, none of ours does. Of real Gmail
- *   only the buttons were seen (live 2026-12-25), not their menus: they are
- *   looked for in both places, and an entry is whatever has the role of one.
+ * - Where no menu comes that can be read, none of ours does. Both are in the
+ *   page before they are first opened (live round 19). The one for the kinds of
+ *   split stands inside the toolbar, and nothing in it says which kind is in
+ *   use: so ours does not either. That of the input tools is of another make
+ *   (ul.d-Na-JG-M with an entry in each li.d-Na-N): it is right under body, and
+ *   neither it nor its entries have a role. Some of its entries are not on show.
  *
  * Ours carries a mark of its own (OUR_MENU), so that nobody takes it for
  * one of Gmail's.
@@ -54,7 +57,7 @@ import { Came, inView } from './came';
 import { THEME } from './column';
 import { isTicked, listToolbar, mainView, rowEls } from './dom';
 import type { Env } from './env';
-import { keepFocus, pick, press } from './press';
+import { keepFocus, pick, press as down } from './press';
 
 export type BarMenuOf = 'select' | 'more';
 export const CHOICES = ['all', 'none', 'read', 'unread', 'starred', 'unstarred'] as const;
@@ -77,8 +80,13 @@ const STYLE_ID = 'tidings-bar-menu';
 /** The mark on a menu of Gmail's we are done with, while Gmail closes it. And how long it gets for that, ms. */
 const SHUT = 'data-tidings-shut';
 const SHUT_MS = 300;
-/** The class Gmail has for the entry under the mouse or the keys. */
+/** Gmail's menu of the input tools, and an entry of it. */
+const TOOLS = 'ul.d-Na-JG-M';
+const TOOL = 'li.d-Na-N';
+/** The class Gmail has for the entry under the mouse or the keys: in its menus, and in that one. */
 const LIT = 'J-N-JT';
+const TOOL_LIT = 'd-Na-N-JW';
+const lit = (it: Element, on: boolean): void => void it.classList.toggle(it.matches(TOOL) ? TOOL_LIT : LIT, on);
 
 /** So long Gmail gets to bring its menu, ms, and so often it is looked for. */
 export const MENU_MS = 400;
@@ -93,10 +101,10 @@ const ENGLISH: Record<BarMenuOf, readonly (readonly [BarChoice | null, string])[
 
 /** (The colours of the card are for a menu that Gmail's style sheet does not reach: it has them itself.) */
 export const barMenuCss = (): string => `
-html[${PEEK}] > body > div[role="menu"]:not([${OUR_MENU}]), html[${PEEK}] div.G-atb div[role="menu"] { visibility: hidden !important; pointer-events: none !important; }
-div[role="menu"][${SHUT}] { visibility: hidden !important; pointer-events: none !important; }
-body > div.J-M[${OUR_MENU}] { display: block !important; visibility: visible !important; color-scheme: light; }
-html[${THEME}="dark"] > body > div.J-M[${OUR_MENU}] { color-scheme: dark; }
+html[${PEEK}] > body > div[role="menu"]:not([${OUR_MENU}]), html[${PEEK}] > body > ${TOOLS}:not([${OUR_MENU}]), html[${PEEK}] div.G-atb div[role="menu"] { visibility: hidden !important; pointer-events: none !important; }
+div[role="menu"][${SHUT}], ${TOOLS}[${SHUT}] { visibility: hidden !important; pointer-events: none !important; }
+body > [${OUR_MENU}] { display: block !important; visibility: visible !important; color-scheme: light; }
+html[${THEME}="dark"] > body > [${OUR_MENU}] { color-scheme: dark; }
 `;
 
 const ofMenu = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('div.J-N[role="menuitem"]')];
@@ -104,12 +112,16 @@ const off = (item: HTMLElement): boolean => item.getAttribute('aria-disabled') =
 /** Gmail's own menus, open or not. */
 const itsMenus = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div.J-M[role="menu"]:not([${OUR_MENU}]), div.G-atb div.J-M[role="menu"]`)];
 /** The same, of whatever make. */
-const anyMenus = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div[role="menu"]:not([${OUR_MENU}]), div.G-atb div[role="menu"]`)];
+const anyMenus = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(`body > div[role="menu"]:not([${OUR_MENU}]), body > ${TOOLS}:not([${OUR_MENU}]), div.G-atb div[role="menu"]`)];
 /** Gmail's own menus that are up. */
 export const gmailsMenus = (doc: Document): HTMLElement[] => itsMenus(doc).filter((m) => inView(m));
 /** The entries of a menu that is Gmail's alone to work: one that is of several has a role of its own (menuitemradio). And those that can be chosen. */
-const allEntries = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
-const theirEntries = (menu: HTMLElement): HTMLElement[] => allEntries(menu).filter((it) => !off(it) && it.style.display !== 'none');
+const allEntries = (menu: HTMLElement): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>(`[role^="menuitem"], ${TOOL}`)];
+/** (Out of sight as the whole menu is while it is read, one that is not on show is known by its display.) */
+const onShow = (it: HTMLElement): boolean => it.ownerDocument.defaultView?.getComputedStyle(it).display !== 'none';
+const theirEntries = (menu: HTMLElement): HTMLElement[] => allEntries(menu).filter((it) => !off(it) && onShow(it));
+/** A button of Gmail's gets the mouse going down and up on it. The one of the input tools, which is a link, the click too, as from a user. */
+const press = (button: Element): void => (button.matches('a') ? pick(button) : down(button));
 const words = (it: Element): string => (it.textContent ?? '').trim();
 /** But for one with a box to type in: that is about labels. */
 const choosing = (doc: Document): HTMLElement[] => itsMenus(doc).filter((m) => !m.querySelector('input') && ofMenu(m).length);
@@ -223,8 +235,9 @@ export class BarMenus {
       copy = bare(menu);
       const theirs = allEntries(menu);
       allEntries(copy).forEach((it, i) => {
-        it.classList.remove(LIT);
-        if (can.includes(theirs[i]!)) it.setAttribute(CHOICE, '');
+        lit(it, false);
+        if (!onShow(theirs[i]!)) it.remove();
+        else if (can.includes(theirs[i]!)) it.setAttribute(CHOICE, '');
         else it.setAttribute('aria-disabled', 'true');
       });
     };
@@ -387,7 +400,7 @@ export class BarMenus {
 
   /** This entry is lit, and no other. */
   light(i: number): void {
-    this.up?.el.querySelectorAll(`[${CHOICE}]`).forEach((it, n) => it.classList.toggle(LIT, n === i));
+    this.up?.el.querySelectorAll(`[${CHOICE}]`).forEach((it, n) => lit(it, n === i));
   }
 
   close(): void {

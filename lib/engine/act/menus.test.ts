@@ -53,7 +53,7 @@ const page = (): Document => w.gmail.doc;
 function draw(): void {
   const rect = (width: number, height: number): DOMRect => ({ left: 0, top: 0, right: width, bottom: height, width, height }) as DOMRect;
   page().documentElement.getBoundingClientRect = () => rect(1024, 768);
-  rects((el, was) => (el.getAttribute('role') !== 'menu' ? was : isShut(el) ? rect(0, 0) : rect(200, 160)));
+  rects((el, was) => (!el.matches('[role="menu"], ul.d-Na-JG-M') ? was : isShut(el) ? rect(0, 0) : rect(200, 160)));
 }
 /** What our button or row for it is on the page. */
 function place(left: number, top: number): HTMLElement {
@@ -106,7 +106,7 @@ function once(what: Opens, rest = 600): string | null {
   if (what === 'select') bars.open('select', place(100, 40), (m) => (menu = m));
   else bars.openTheirs(bar.querySelector<HTMLElement>(what === 'kinds' ? '.fake-splits' : '.fake-tools')!, place(900, 40), (m) => (menu = m));
   w.sched.advance(200);
-  const words = [...(menu?.el.querySelectorAll('[role^="menuitem"]') ?? [])].map((e) => e.textContent!);
+  const words = [...(menu?.el.querySelectorAll('[role="menuitem"], li') ?? [])].map((e) => e.textContent!);
   ours.push(words);
   const left = menusOf(page()).filter((m) => !m.hasAttribute(OUR_MENU) && !isShut(m) && inView(m));
   bars.close();

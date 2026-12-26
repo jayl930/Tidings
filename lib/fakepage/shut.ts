@@ -25,9 +25,9 @@ export const SHUTS: readonly Shuts[] = ['seen', 'display', 'visibility', 'class'
 
 const CLASS: Partial<Record<Shuts, string>> = { class: 'fake-shut', size: 'fake-flat', clear: 'fake-clear' };
 const CSS = `
-div.fake-shut { display: none; }
-div.fake-flat { width: 0 !important; height: 0 !important; min-width: 0 !important; padding: 0 !important; overflow: hidden; }
-div.fake-clear { opacity: 0; pointer-events: none; }
+.fake-shut { display: none; }
+.fake-flat { width: 0 !important; height: 0 !important; min-width: 0 !important; padding: 0 !important; overflow: hidden; }
+.fake-clear { opacity: 0; pointer-events: none; }
 `;
 
 interface Way {

@@ -239,7 +239,7 @@ for (const shuts of ['seen', 'class', 'visibility', 'size', 'clear', 'gone']) {
   const copies = async (name, sel, words) => {
     await page.click(sel);
     await page.waitForTimeout(500);
-    const said = await page.evaluate(() => [...document.querySelectorAll('[data-tidings-menu-own] [role^="menuitem"]')].map((e) => e.textContent.trim()));
+    const said = await page.evaluate(() => [...document.querySelectorAll('[data-tidings-menu-own] :is([role="menuitem"], li)')].map((e) => e.textContent.trim()));
     if (said.length !== words) wrong.push([name, said]);
     await press('Escape');
     await page.waitForTimeout(100);
@@ -253,7 +253,7 @@ for (const shuts of ['seen', 'class', 'visibility', 'size', 'clear', 'gone']) {
   check(`${shuts}: each menu comes after each other one, soon, at its place and nowhere else, with the keys in it; nothing was done`, [wrong, (await box()).archived, await ticks()], [[], [], [[], []]]);
 }
 
-// Gmail does not bring the menu at all: the user's keys go on meanwhile, and in the end they are told.
+// Gmail does not bring the menu at all: the user's keys go on meanwhile, and as they have gone on from it nothing is said. Who waits for it is told.
 await page.evaluate(() => void (window.gmail.gmails.snooze.press = () => {}));
 await press('b');
 await page.waitForTimeout(200);
@@ -275,7 +275,42 @@ for (const key of ['j', 'x', 'j', 'x', 'k', 'k']) {
 const longest = Math.round(await page.evaluate(() => Math.max(...window.__gaps)));
 console.log(`     (keys while no menu comes: the longest time between two frames is ${longest} ms)`);
 check('a menu that does not come keeps no key waiting', [longest < 100, (await ticks())[0].length], [true, 2]);
+await page.waitForTimeout(4000);
+check('nothing is said of a menu the user has gone on from', await page.evaluate(() => /Couldn't snooze/.test(document.body.textContent)), false);
+await press('b');
 await until(page, () => /Couldn't snooze/.test(document.body.textContent), null, 8000);
+
+// The user goes on before the menu is up, sooner or later: it never comes, no key goes to it, and the key does its work at once.
+await open({ labels: ['Play', 'Work'], seed: 5 }, barLook() + BUTTONS);
+await page.evaluate(() => void (window.gmail.moves = true));
+await page.waitForTimeout(1500);
+await press('x');
+await page.waitForTimeout(300);
+const after = [];
+let down = true;
+for (const [key, waits] of [['v', 0], ['b', 0], ['v', 15], ['b', 15], ['v', 25], ['b', 30], ['.', 10]]) {
+  // (With the menu up it would be the menu's key, and not go to our list: that is not asked here.)
+  const from = (await sight(page)).cursor[0];
+  await watch();
+  await press(key);
+  if (waits) await page.waitForTimeout(waits);
+  const up = await page.evaluate(() => window.__seen.frames.length > 0);
+  await press(down ? 'j' : 'k');
+  const moved = (await sight(page)).cursor[0] !== from;
+  await page.waitForTimeout(700);
+  const { places } = await watched();
+  if (up) {
+    await press('Escape');
+    await isUp(false);
+    continue;
+  }
+  down = !down;
+  after.push([key, waits, moved, places.length]);
+}
+console.log(`     (gone on from before it was up: ${after.length} of 7)`);
+check('the next key before the menu is up: no frame shows the menu, and the cursor has moved', [after.length > 2, after.filter(([, , moved, places]) => !moved || places)], [true, []]);
+await calm();
+check('nothing was done by any of it, and the ticks are as they were', [(await box()).archived, await ticks()], [[], [[idOf(8)], []]]);
 
 report(b.errs);
 await b.close();

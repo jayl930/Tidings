@@ -328,12 +328,12 @@ const free = () => page.evaluate(() => document.activeElement === document.body)
   await press('Toggle split pane mode');
   await until(page, () => window.gmail.split);
   await until(page, () => /split/.test(document.documentElement.getAttribute('data-tidings-stage') ?? '') || [...document.querySelectorAll('div.Nu.S3')].some((e) => e.offsetWidth));
-  // The kinds of split, at the arrow beside it: ours says which is in use, and one that is picked is picked in Gmail's own.
-  const kinds = page.locator('body > div.J-M[data-tidings-menu-own] [role="menuitemradio"]');
-  for (const [kind, before] of [['No split', 'Vertical split'], ['Vertical split', 'No split'], ['No split', 'Vertical split']]) {
+  // The kinds of split, at the arrow beside it: like Gmail's it does not say which is in use, and one that is picked is picked in Gmail's own.
+  const kinds = page.locator('body > div.J-M[data-tidings-menu-own] [role="menuitem"]');
+  for (const kind of ['No split', 'Vertical split', 'No split']) {
     await press(SPLITS);
     await kinds.first().waitFor();
-    check(`the arrow of the split layout, before ${kind} is picked`, await kinds.evaluateAll((all) => all.map((e) => [e.textContent, e.getAttribute('aria-checked')].join(' ')).filter((x) => / true/.test(x))), [`${before} true`]);
+    check(`the arrow of the split layout, before ${kind} is picked`, await kinds.evaluateAll((all) => all.map((e) => [e.textContent, e.getAttribute('aria-checked')].join(' ').trim())), ['No split', 'Vertical split', 'Horizontal split']);
     await kinds.filter({ hasText: kind }).click();
     await until(page, (kind) => window.gmail.splitKind === kind, kind);
     check(`${kind} is picked: no menu is left, and the focus is where it was`, [await page.evaluate(() => [...document.querySelectorAll('div.J-M')].filter((m) => m.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length), await free()], [0, true]);
