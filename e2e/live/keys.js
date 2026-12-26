@@ -7,15 +7,24 @@
  4. hammer.next() answers one of: { send: 'j j j' }: send exactly these keys with the key tool, all in ONE call, at once (Space is "Space"); { wait: 300 }: ask again after so many ms; { stop } or { done }: send nothing more.
  5. After every send: hammer.next() again. Touch nothing else in the tab meanwhile: a key nobody asked for stops it.
  6. "e z" is an archive and its undo: both must go out within one second, so never send them one by one. If the z did not go out, press z by hand.
- 7. The keys it uses: j k arrows Enter o Escape u, x x, s s, e z. Never d # ! m l v b. It stops by itself at the first surprise and says which.
+ 7. The keys it uses: j k arrows Enter o Escape u, x x, s s, e z, and in the rounds below r and Space. Never d # ! m l v b. It stops by itself at the first surprise and says which.
  8. hammer.report(): what was done, ms from key to the first changed frame (middle/longest), what the eyes saw, whether the list is as at the start.
  9. hammer.halt() stops it. New mail that comes in stops it too ("mail in our list changed"): start again with another seed.
-10. At the end look yourself: the list as before, nothing ticked, no star too many. It holds nothing back and tells nobody: all of it is in this page. */
+10. At the end look yourself: the list as before, nothing ticked, no star too many. It holds nothing back and tells nobody: all of it is in this page.
+11. MAIL BROUGHT BACK WITH AN EMAIL OPEN: start(ids, { ..., trips: 0.5 }) makes about half of the keys rounds of that kind (0, none, where it is left out). One round:
+    "e e" on two mails under each other, in the list or from email to email; then the third one is up, by Enter or by itself; now and then Space, to be further down in it; then "z z", and in the same call one of: nothing for 3 s, j, k, Escape, or r and Escape twice (a reply box opened and closed, nothing typed in it).
+    So of the conversations given two have to stand together, with one below them that may be opened, and better two (for j). What stands under such a pair and is not in `open` is not opened.
+    As with "e z": what is asked for goes out in ONE call, at once. After "e e Enter" the third email has to come up, whatever the hurry.
+    What it judges then: the list as before the round; the email that is up is the one under the cursor; no other email in any frame, no place without one, no list of Gmail's; the picture of an email (#tidings-email-still) up for no longer than limits.picture ms, and never over an email that came up less than limits.fresh ms ago; what Gmail is owed (localStorage, tidings-owed:...) nothing any more limits.owed ms after the last key, though the email stays up; the email as far down as it was.
+    limits: { picture: 1500, fresh: 500, owed: 5000, empty: 50, opens: 400 } is what it goes by where nothing is said. (Two unread mails brought back take some 3 s in all: picture: 4000 for those.) empty: a place without an email for so many ms is no fault. opens: the same where another email was asked for.
+    A stop in the middle of a round leaves mail archived: press z by hand until the list is as before, and look in All Mail.
+    report().trips says of each round what came behind the z's, and how long, in ms, pictures were up, places were empty, and until when Gmail was owed something. */
 (() => {
   const E = window.__eyes;
   E.live = true;
   const TIGHT = 3000;
-  const state = { on: false, may: new Set(), open: new Set(), given: [], wait: null, plan: [], left: 0, steps: [], stop: null, seen: 0, roll: null, opened: new Set(), pairs: new Set() };
+  const LIMITS = { picture: 1500, fresh: 500, owed: 5000, empty: 50, opens: 400 };
+  const state = { on: false, may: new Set(), open: new Set(), given: [], wait: null, plan: [], left: 0, steps: [], stop: null, seen: 0, roll: null, opened: new Set(), pairs: new Set(), trips: 0, sent: 0, inTrips: 0, round: null, rounds: [], limits: LIMITS };
   const dice = (seed) => { let a = seed * 2654435761; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   /** Everything about the mail in our list that a key could change: which rows, in which order, unread, star, tick. */
   const rows = () => [...document.querySelectorAll('#tidings-list [data-tidings-row]')].map((r) => [r.getAttribute('data-tidings-row'), r.classList.contains('zE') ? 'u' : 'r', r.querySelector('.T-KT')?.classList.contains('aXw') ? '-' : '*', r.classList.contains('x7') ? 'x' : ''].join(' '));
@@ -33,12 +42,91 @@
     close: (a, b) => (idle(b) && b.email === null && b.cursor === a.cursor ? null : `${b.stage}, the cursor on ${b.cursor}, was on ${a.cursor}`),
     pair: (a, b) => (b.cursor === a.cursor && known(b).join() === known(a).join() ? null : `the list is not as before: ${b.all.filter((r) => !a.all.includes(r)).concat(a.all.filter((r) => !b.all.includes(r)).map((r) => 'gone ' + r)).slice(0, 4).join('; ') || 'another order or cursor'}`),
   };
+  // ---- mail brought back with an email open ----
+  /** How far down the email is, px. */
+  const down = () => { for (let el = document.querySelector('div.nH.bkK div[role="main"] h2.hP'); el; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return Math.round(el.scrollTop); return 0; };
+  /** How many changes stand written down that Gmail was not told of. */
+  const owed = () => Object.keys(localStorage).filter((k) => /^tidings-owed(:|$)/.test(k)).reduce((n, k) => { try { return n + JSON.parse(localStorage.getItem(k)).length; } catch { return n; } }, 0);
+  /** Every frame from the z's on. What is wrong is said once. */
+  E.each = (t, f) => {
+    // (Since when the email on show is up. Under the picture it is not looked at.)
+    if (!f.picture && f.email !== E.up?.id) E.up = { id: f.email, since: t };
+    const r = state.round;
+    if (!r?.back) return;
+    const wrong = (what) => { if (!r.wrong.includes(what)) r.wrong.push(what); };
+    if (owed()) r.owed = Math.round(t - r.back);
+    if (f.picture) {
+      if (!r.picture) {
+        r.picture = { from: t };
+        if (E.up?.id && t - E.up.since < state.limits.fresh) wrong(`the picture came over ${E.up.id}, which was up for ${Math.round(t - E.up.since)} ms`);
+      }
+      r.picture.to = t;
+      if (t - r.picture.from > state.limits.picture) wrong(`the picture is up for more than ${state.limits.picture} ms`);
+      return;
+    }
+    if (r.picture) { r.pictures.push(Math.round(t - r.picture.from)); r.picture = null; }
+    if (!f.email || !/^read/.test(f.stage ?? '')) return;
+    // (The one that was open, and from the first frame with the next one on that one alone.)
+    const at = r.due.indexOf(f.email);
+    if (at < r.at) wrong(`${f.email} is up in the place of ${r.due[r.at]}, ${Math.round(t - r.back)} ms after the last z was asked for`);
+    else r.at = at;
+  };
+  /** Where such a round can begin: the numbers of rows with one that may go, another right under it, and one under that which may be opened. */
+  const places = (s) => s.rows.flatMap((id, i) => (state.may.has(id) && state.may.has(s.rows[i + 1]) && state.open.has(s.rows[i + 2]) ? [i] : []));
+  /** The steps of a round from the row the cursor is on. */
+  const round = (s) => {
+    const some = (xs) => xs[Math.floor(state.roll() * xs.length)];
+    const [a, b, c, d] = s.rows.slice(at(s));
+    const then = some(['nothing', 'nothing', ...(state.open.has(d) ? ['j', 'j'] : []), 'k', 'Escape', 'r']);
+    const how = some(['the list', 'the list, at once', 'email to email']);
+    state.round = { was: s, out: [a, b], up: c, then, how, due: then === 'j' ? [c, d] : then === 'k' ? [c, b] : [c], at: 0, back: null, wrong: [], pictures: [], picture: null, owed: 0, down: 0, panes: E.log.panes.length };
+    for (const id of [a, b, c, d]) state.opened.add(id);
+    const keys = { nothing: [], j: ['j'], k: ['k'], Escape: ['Escape'], r: ['r', 'Escape', 'Escape'] }[then];
+    return [
+      ...(how === 'the list' ? [['out', ['e', 'e']], ['open', ['Enter']]] : how === 'the list, at once' ? [['outOpen', ['e', 'e', 'Enter']]] : [['open', ['Enter']], ['outOpen', ['e', 'e']]]),
+      ...(state.roll() < 0.5 ? [['down', ['Space']]] : []),
+      ['back', ['z', 'z', ...keys]],
+    ];
+  };
+  /** Those are gone from the list, and nothing else is another. */
+  const lacks = (b) => { const { was, out, up } = state.round; const left = known(was).filter((r) => !out.includes(r.split(' ')[0])); return known(b).join() !== left.join() ? `the list is not what it was without ${out.join(' and ')}` : b.cursor !== up ? `the cursor is on ${b.cursor} and should be on ${up}` : null; };
+  Object.assign(JUDGE, {
+    out: (a, b) => lacks(b) ?? (idle(b) ? null : `${b.stage}, and nothing was opened`),
+    outOpen: (a, b) => lacks(b) ?? (b.email === state.round.up ? null : `the email up is ${b.email}, asked for was ${state.round.up}`),
+    down: (a, b) => (b.email === a.email && b.cursor === a.cursor ? null : `the email up is ${b.email}, was ${a.email}`),
+    back: (a, b) => {
+      const r = state.round;
+      const to = r.due.at(-1);
+      const list = JUDGE.pair({ ...r.was, cursor: to }, b);
+      if (list) return list;
+      if (r.then === 'Escape' ? !idle(b) || b.email !== null : b.email !== to && !(r.then === 'r' && idle(b))) return `${b.stage}, the email up is ${b.email}, the cursor on ${b.cursor}, behind z z came ${r.then}`;
+      if (r.picture) return 'the picture is still up';
+      if (owed()) return `Gmail is still owed ${owed()}`;
+      return null;
+    },
+  });
+  /** What is wrong once it has settled, and is not waited for. */
+  const settled = () => {
+    const r = state.round;
+    if (r.then === 'nothing' && Math.abs(down() - r.down) > 2) return `the email was ${r.down} px down and is ${down()} px down`;
+    const panes = E.log.panes.slice(r.panes).map((p) => p.ms).filter((ms) => ms > (r.due.length > 1 ? state.limits.opens : state.limits.empty));
+    return panes.length ? `the place of the email was empty for ${panes.join(' and ')} ms` : null;
+  };
+  /** So long the page gets for what was asked for, from the last key on. */
+  const within = (what) => (what === 'back' ? state.limits.owed : what === 'open' || what === 'next' || what === 'outOpen' ? TIGHT : 1200);
+
   /** The mail as the user has it now, but for what reading an email changes by itself. */
   const same = (a, b) => { const plain = (s) => s.all.map((r) => r.replace(/ [ur] /, ' ')); return plain(a).join() === plain(b).join(); };
 
   const choose = (s) => {
     const some = (xs) => xs[Math.floor(state.roll() * xs.length)];
     const mine = state.may.has(s.cursor);
+    if (state.plan.length) return state.plan.shift();
+    if (s.email === null && state.inTrips < state.trips * state.sent) {
+      const to = places(s).map((i) => i - at(s)).sort((p, q) => Math.abs(p) - Math.abs(q));
+      if (to[0] === 0) return (state.plan = round(s)).shift();
+      if (to.length) { const by = some(to.slice(0, 3)); return ['steps', Array(Math.min(Math.abs(by), 12)).fill(by > 0 ? 'j' : 'k')]; }
+    }
     if (s.email !== null) {
       const to = [1, -1].map((by) => [by, s.rows[at(s) + by]]).filter(([, id]) => id && state.open.has(id));
       if (/split/.test(s.stage) && to.length && state.roll() < 0.6) return ['next', [some(to)[0] > 0 ? some(['j', 'ArrowDown']) : some(['k', 'ArrowUp'])]];
@@ -59,12 +147,14 @@
   };
 
   window.hammer = {
-    start(ids, { seed = 1, keys = 200, open = [] } = {}) {
+    start(ids, { seed = 1, keys = 200, open = [], trips = 0, limits = {} } = {}) {
       const s = is();
       if (!idle(s) || s.panel || s.picker || s.menus || s.picked.length || !s.rows.length) return halt('not at rest: our list has to be on show with the keys, nothing ticked, nothing open', s);
       const may = ids.filter((id) => s.rows.includes(id));
       if (!may.length) return halt('none of these conversations is in our list', ids);
-      Object.assign(state, { on: true, may: new Set(may), open: new Set([...may, ...open]), roll: dice(seed), left: keys, stop: null, wait: null, steps: [], seen: E.log.faults.length, first: s });
+      Object.assign(state, { on: true, may: new Set(may), open: new Set([...may, ...open]), roll: dice(seed), left: keys, stop: null, wait: null, steps: [], seen: E.log.faults.length, first: s, trips, sent: 0, inTrips: 0, plan: [], round: null, rounds: [], limits: { ...LIMITS, ...limits } });
+      if (trips && !places(s).length) return halt('no two of these conversations stand together with one below them that may be opened', ids);
+      if (trips && owed()) return halt('Gmail is owed something from before: wait, or close other tabs', owed());
       return { ready: true, may: may.length, rows: s.rows.length, next: 'hammer.next()' };
     },
     /** What to do now: { send, tool } keys to send at once; { wait } ms and ask again; { stop } or { done }: nothing more. */
@@ -81,11 +171,20 @@
         if (since < 400) return { wait: 450 };
         const faults = E.log.faults.slice(state.seen);
         if (faults.length) return halt('the eyes saw something', faults);
-        const wrong = JUDGE[w.what](w.was, s, w.keys) ?? (same(w.was, s) ? null : 'mail in our list changed that no key was about (new mail coming in counts too)');
+        const r = state.round;
+        if (r?.wrong.length) return halt('a frame of a round was not as it should be', { wrong: r.wrong, round: { ...r, was: undefined } });
+        if (r?.back && r.then === 'nothing' && since < 3000) return { wait: 300 };
+        const wrong = JUDGE[w.what](w.was, s, w.keys) ?? (r || same(w.was, s) ? null : 'mail in our list changed that no key was about (new mail coming in counts too)');
         if (wrong) {
           // (Gmail may take its time over an email, and over nothing else.)
-          if (since < (w.what === 'open' || w.what === 'next' ? TIGHT : 1200)) return { wait: 300 };
+          if (since < within(w.what)) return { wait: 300 };
           return halt(wrong, { asked: w.keys, was: { ...w.was, all: undefined, rows: undefined }, is: { ...s, all: undefined, rows: undefined } });
+        }
+        if (w.what === 'back') {
+          const bad = settled();
+          if (bad) return halt(bad, { round: { ...r, was: undefined } });
+          state.rounds.push({ how: r.how, then: r.then, pictures: r.pictures, empty: E.log.panes.slice(r.panes).map((p) => p.ms), owed: r.owed, down: r.down });
+          state.round = null;
         }
         state.steps.push({ what: w.what, keys: w.keys.join(' '), on: w.was.cursor, ms: E.log.keys.slice(w.from).map((k) => k.took), settled: Math.round(since) });
         if (s.email !== null) state.opened.add(s.email);
@@ -94,13 +193,16 @@
         state.wait = null;
         state.left -= w.keys.length;
       }
-      if (state.left <= 0 && s.email === null) {
+      if (state.left <= 0 && s.email === null && !state.plan.length) {
         state.on = false;
         return { done: true, report: 'hammer.report()' };
       }
       if (s.menus || s.picker || s.panel || s.picked.length || !(idle(s) || s.email !== null)) return halt('something is open or ticked that nobody asked for', { ...s, all: undefined, rows: undefined });
       if (s.focus !== 'BODY' && /INPUT|TEXTAREA/.test(s.focus)) return halt('the focus is in a field', s.focus);
       const [what, keys] = choose(s);
+      state.sent += keys.length;
+      if (state.round) state.inTrips += keys.length;
+      if (what === 'back') Object.assign(state.round, { back: performance.now(), down: down(), panes: E.log.panes.length });
       state.wait = { what, keys, was: s, t: performance.now(), from: E.log.keys.length };
       E.due.push(...keys);
       return { send: keys.join(' '), then: 'hammer.next()' };
@@ -116,7 +218,7 @@
         middleAndLongest: Object.fromEntries(Object.entries(by).map(([k, xs]) => [k, `${mid(xs)}/${Math.max(...xs)} (${xs.length})`])),
         byTheBrowser: E.log.events.slice(-40).map((e) => `${Math.round(e.ms)} (${e.work})`).join(' '),
         emptyPanes: E.log.panes.map((p) => p.ms).join(' '), faults: E.log.faults,
-        listAsAtTheStart: state.first ? same(state.first, s) : null, pairs: state.steps.filter((x) => x.what === 'pair').length, last: state.steps.slice(-15),
+        listAsAtTheStart: state.first ? same(state.first, s) : null, pairs: state.steps.filter((x) => x.what === 'pair').length, trips: state.rounds, last: state.steps.slice(-15),
       };
     },
     halt: () => halt('stopped by hand', null),

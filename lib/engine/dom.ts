@@ -296,6 +296,9 @@ export function listButton(view: HTMLElement, act: ListAct): HTMLElement | null 
   return found.length === 1 ? found[0]! : null;
 }
 
+/** A button of Gmail's says that it cannot be pressed now: a press would be lost (act/ready.ts). The class is the one its arrow to older mail has where there is none. */
+export const isOff = (button: Element): boolean => button.getAttribute('aria-disabled') === 'true' || button.classList.contains('T-I-JE');
+
 /** What a button of the reader's toolbar does to the email that is up. ('inbox' is its Move to Inbox: under '#all/<id>' it is always there, under '#inbox/<id>' never.) */
 export type ReaderAct = Exclude<ButtonAct, 'read'> | 'inbox';
 

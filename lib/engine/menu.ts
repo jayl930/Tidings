@@ -54,6 +54,8 @@
  * What became of a press is read off the button:
  * - It says "closed" still, a few frames later: Gmail did not take it. It is
  *   made again (LOST_MS), at longer and longer intervals.
+ * - The button says that it cannot be pressed: it is not, until it says
+ *   otherwise (act/ready.ts).
  * - It says "open" and nothing is there: the menu is on its way, however
  *   long that takes. No press until it is up.
  * - It said "open" before the press: Gmail counts a menu of ours as open. It
@@ -79,6 +81,7 @@ import { inView, isOf } from './came';
 import { AWAY, filterBox, itemCheck, LABEL_MENU, labelButtonAt, labelButtons, labelItems, labelMenu, labelMenus, listLabels, mainView, menuSays, menusOf, moveMenu, OUR_NOTICE, readerLabels, stands } from './dom';
 import type { Env } from './env';
 import { enter, escape, isOurs, press } from './press';
+import { Ready } from './act/ready';
 
 /** The attribute on the page's root element while Gmail's label menu is ours: "hidden", or "shut" for the step in which it is closed. */
 export const VEIL = 'data-tidings-menu';
@@ -188,12 +191,16 @@ export class LabelMenu {
   private waits: (() => void) | null = null;
   private peek: { at: number; stop: () => void } | null = null;
   private unlisten: (() => void) | null = null;
+  /** Whether its button can be pressed. */
+  private ready: Ready;
 
   /** `look`: look at Gmail now. */
   constructor(
     private env: Env,
     private look: () => void,
-  ) {}
+  ) {
+    this.ready = new Ready(env, look);
+  }
 
   /** To be called before anything else here: our style sheet is on the page, and we hear what the user does. */
   start(): void {
@@ -239,6 +246,7 @@ export class LabelMenu {
   /** Gmail's page is as it was without us, with no menu of our making in sight. */
   stop(): void {
     if (this.use) this.end();
+    this.ready.stop();
     for (const [menu, p] of this.put) {
       this.shut(menu, p);
       menu.removeAttribute(AWAY);
@@ -309,7 +317,7 @@ export class LabelMenu {
     if (this.at && (this.at.button !== button || this.at.mail !== mail)) this.leave();
     const menu = this.up();
     if (menu) return menu;
-    if (this.due()) this.push(button, mail);
+    if (this.due() && this.ready.can(button, 0)) this.push(button, mail);
     this.soon();
     return null;
   }
