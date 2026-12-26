@@ -310,11 +310,13 @@ export class List {
     const turn = this.turns.news(this.key, v.key);
     const may = !same && ((inPlace && there) || !!turn) && maySlide(body.ownerDocument);
     // (A bundle's last row comes back as any row does, into a list that had none. All else about a turn is told in clear.ts.)
-    const moves = !may ? null : !turn ? leftOrBack(this.ids, ids, this.gone) : turn.back && !turn.whole ? { out: [], back: ids } : null;
+    const few = same || turn ? null : leftOrBack(this.ids, ids, this.gone);
+    const moves = !may ? null : !turn ? few : turn.back && !turn.whole ? { out: [], back: ids } : null;
     const was = may ? standing(frame) : null;
-    // (Rows come in, go elsewhere, or leave without being seen to: what the user looks at stays where it is.)
+    // Rows come in, go elsewhere, or leave in great number: what the user looks at stays where it is. (A few that
+    // leave or come back make room as they do when they are seen doing so, also for whoever wants no motion.)
     // (While it scrolls after the cursor, where it is on its way to.)
-    const place = there && !same && !moves ? standing(frame) : null;
+    const place = there && !same && !few ? standing(frame) : null;
     const by = place && heldBy({ ...place, scroll: this.scroll?.goal ?? place.scroll, ids: this.ids, cut: this.cut }, ids, cut, v.cursor);
     const full = there && inPlace && this.lastBack(ids) ? (was ?? standing(frame)) : null;
     const atEnd = full && full.scroll > 0 && full.scroll + full.sight >= longIs(this.cut, this.ids.length, full.high) - 1;
