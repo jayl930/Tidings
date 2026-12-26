@@ -24,6 +24,11 @@
  * anywhere by), its email was not up yet, and the address is another one now.
  * Who changed it, and for what, does not matter.
  *
+ * The email Gmail is sent on to once more was asked for twice by then, for the
+ * browser tells Gmail of both changes of the address. So it can come up twice
+ * too, the second time long after it was up and left (`twice`): it counts as
+ * given up from the moment it is left.
+ *
  * The user can go to that very email by themselves a moment later, and then it
  * is theirs. Two things tell: a hand of theirs on something of Gmail's that
  * leads somewhere, just before its address changed (GO_MS), and the browser's
@@ -32,7 +37,10 @@
  * one, and neither makes it ours.)
  *
  * Should Gmail insist on such an email, it is let go there in the end (TRIES):
- * sent to and fro for ever, the tab would be of no use at all.
+ * sent to and fro for ever, the tab would be of no use at all. It is an email
+ * that was opened here then, whatever step of the history Gmail made of it
+ * (`stays`): it comes up beside our list, and one Escape leads back to that.
+ * (Live it was a view of Gmail's own, and Escape led to its list of all mail.)
  */
 import type { ThreadId } from '../core/types';
 import { cleanHash, emailIn, pageOf } from './dom';
@@ -70,6 +78,8 @@ interface Gone {
   /** How often Gmail was sent on from it since, and before when it is not again. */
   tries: number;
   next: number;
+  /** It was up as it was left, in this view, and is still on show there: on its way out, and not come late. */
+  still: HTMLElement | null;
 }
 
 export class Strays {
@@ -83,6 +93,10 @@ export class Strays {
   private mine: boolean;
   /** The view such an email is up in. */
   private on: { view: HTMLElement; name: string } | null = null;
+  /** The one Gmail was sent on to once more. */
+  private twice: string | null = null;
+  /** The one Gmail had its way with. */
+  private let: string | null = null;
   private handAt = -Infinity;
   private stops: (() => void)[] = [];
   /** What the engine sends Gmail anywhere by. */
@@ -130,7 +144,7 @@ export class Strays {
   stop(): void {
     for (const s of this.stops.splice(0)) s();
     this.gone.clear();
-    this.due = this.on = null;
+    this.due = this.on = this.let = this.twice = null;
   }
 
   /** What this view shows is such an email. */
@@ -144,11 +158,17 @@ export class Strays {
     return name !== null && this.isGone(name);
   }
 
+  /** Gmail's address is that of one it had its way with. */
+  get stays(): boolean {
+    return this.let !== null && emailAt(this.at) === this.let;
+  }
+
   /** At the beginning of each look, with the view that is on show: before anything goes by where Gmail is. */
   look(view: HTMLElement | null): void {
     this.awaits(this.due);
     const { at, on } = this;
     if (at !== this.was) this.moved(at);
+    for (const gone of this.gone.values()) if (gone.still !== view) gone.still = null;
     // (Gmail may put the next one in the same view.)
     if (on && !(view === on.view && namesIn(view).includes(on.name))) {
       const gone = this.gone.get(on.name);
@@ -179,8 +199,9 @@ export class Strays {
   private sends(to: string): void {
     const name = emailAt(to);
     this.awaits(this.due);
-    if (name !== this.due) this.giveUp();
+    this.leaves(name);
     if (name !== null) this.gone.delete(name);
+    this.let = null;
     this.meant = to;
     this.awaits(name);
   }
@@ -191,10 +212,17 @@ export class Strays {
     this.due = name !== null && !(view && namesIn(view).includes(name)) ? name : null;
   }
 
-  private giveUp(): void {
-    const now = this.env.now();
-    if (this.due !== null) this.gone.set(this.due, { since: now, until: now + LATE_MS, tries: 0, next: 0 });
-    this.due = null;
+  /** Gmail goes to the email of this name, or to none: what it was to have up until now is given up. */
+  private leaves(to: string | null): void {
+    const { due, twice } = this;
+    const since = this.env.now();
+    const view = this.view();
+    for (const name of [due, twice]) {
+      if (name === null || name === to) continue;
+      this.gone.set(name, { since, until: since + LATE_MS, tries: 0, next: 0, still: view && namesIn(view).includes(name) ? view : null });
+    }
+    if (due !== to) this.due = null;
+    if (twice !== to) this.twice = null;
   }
 
   /** Gmail's address is another one, and not by us. */
@@ -205,7 +233,8 @@ export class Strays {
       if (!hand && !(this.env.mine() && !this.mine)) return;
       this.gone.delete(name);
     }
-    if (name !== this.due) this.giveUp();
+    this.leaves(name);
+    if (name !== this.let) this.let = null;
     this.meant = at;
   }
 
@@ -216,13 +245,15 @@ export class Strays {
     if (now < gone.next) return;
     if (++gone.tries > TRIES) {
       this.gone.delete(name);
+      this.let = name;
       this.meant = this.at;
       return;
     }
     gone.next = now + APART_MS;
     if (gone.tries > 1) env.after(APART_MS, this.settle);
     env.go(this.meant);
-    this.awaits(emailAt(this.meant));
+    this.twice = emailAt(this.meant);
+    this.awaits(this.twice);
   }
 
   private isGone(name: string): boolean {
@@ -233,7 +264,7 @@ export class Strays {
   }
 
   private nameIn(view: HTMLElement): string | null {
-    return this.gone.size ? (namesIn(view).find((name) => this.isGone(name)) ?? null) : null;
+    return this.gone.size ? (namesIn(view).find((name) => this.isGone(name) && this.gone.get(name)!.still !== view) ?? null) : null;
   }
 
   private hand = (e: Event): void => {

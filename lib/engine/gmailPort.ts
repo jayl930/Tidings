@@ -807,9 +807,9 @@ export class GmailPort implements Port {
     return w.at === 'reader' && this.behind.isRest(view) ? { at: 'none' } : w;
   }
 
-  /** What Gmail's address names was opened here: at a step of our own, which the browser's Forward can come back to, or over a step of Gmail's. */
+  /** What Gmail's address names was opened here: at a step of our own, which the browser's Forward can come back to, or over a step of Gmail's. (Or Gmail has written it back over and over, for an email we had asked for.) */
   private opened(): boolean {
-    return this.env.mine() || cleanHash(this.env.hash()) === this.sentTo;
+    return this.env.mine() || cleanHash(this.env.hash()) === this.sentTo || this.strays.stays;
   }
 
   /**

@@ -115,7 +115,31 @@ describe('an email Gmail was sent on from before it was up', () => {
       expect(s.unread(4), `seed ${seed}`).toEqual([true, true]);
     }
     expect(late).toBeGreaterThan(2);
-  });
+  }, 30_000);
+
+  it('and that next one, asked for twice by then, comes up a second time in the middle of the trip for the star: Gmail goes on with the trip', () => {
+    let late = 0;
+    for (const seed of SEEDS) {
+      const s = tab(seed);
+      s.to(4);
+      s.key('s');
+      s.until(() => s.at(4, 'all'));
+      s.pass(40);
+      s.key('j', 'Enter');
+      let was = false;
+      s.until(() => ((was ||= s.up() === '4'), s.up() === '3'));
+      s.until(() => s.at(4, 'all'));
+      if (!was) continue;
+      late++;
+      // (With the email up in the same moment, or its address alone.)
+      s.gmail.tab.go('inbox/' + gmailLongId(t(3)), seed % 2 === 0, false);
+      s.pass(2);
+      expect(s.at(4, 'all'), `seed ${seed}`).toBe(true);
+      s.pass(12_000);
+      expect([num(s.core.view.open), num(s.w.app.engine.showing()), s.at(3), s.gmail.box.get(t(4))!.starred, s.seen().native], `seed ${seed}`).toEqual(['3', '3', true, true, false]);
+    }
+    expect(late).toBeGreaterThan(2);
+  }, 30_000);
 
   it('gone on from by j, email after email: only the one the user stays on comes to be seen, and the others are unread', () => {
     let late = 0;
@@ -154,6 +178,18 @@ describe('an email Gmail was sent on from before it was up', () => {
       s.key('Enter');
       s.pass(2500);
       expect([s.seen().saw, s.at(9)], `seed ${seed}`).toEqual(['9', true]);
+    }
+  });
+
+  it("left for a view of Gmail's own: that one stays, and the email does not show in the moment it is up", () => {
+    for (const seed of SEEDS) {
+      const s = tab(seed, 1, { page: 9 });
+      s.sentTo(9);
+      s.gmail.visit('sent');
+      s.pass(4000, () => {
+        if (s.up() === '9') expect(s.doc.documentElement.getAttribute(STAGE), `seed ${seed}`).not.toBe('native');
+      });
+      expect([s.seen().saw, s.gmail.address, s.doc.documentElement.getAttribute(STAGE)], `seed ${seed}`).toEqual(['', 'sent', 'native']);
     }
   });
 
@@ -235,16 +271,25 @@ describe('an email Gmail was sent on from before it was up', () => {
     s.gmail.tab.go('inbox/' + gmailLongId(t(9)), true, false);
     s.until(() => num(s.w.app.engine.showing()) === '9');
 
-    const i = tab(1, 0, { page: 9 });
-    i.sentTo(9);
-    i.gmail.browserBack();
-    i.pass(500);
-    for (let n = 0; n < TRIES; n++) {
-      i.gmail.tab.go('inbox/' + gmailLongId(t(9)), true, false);
-      i.pass(60);
-      expect([i.gmail.address, i.seen().saw], `time ${n + 1}`).toEqual(['inbox', '']);
+    for (const under of ['inbox/', 'all/']) {
+      const i = tab(1, 0, { page: 9 });
+      i.sentTo(9);
+      i.gmail.browserBack();
+      i.pass(500);
+      for (let n = 0; n < TRIES; n++) {
+        i.gmail.tab.go(under + gmailLongId(t(9)), true, false);
+        i.pass(60);
+        expect([i.gmail.address, i.seen().saw], `${under}, time ${n + 1}`).toEqual(['inbox', '']);
+      }
+      i.gmail.tab.go(under + gmailLongId(t(9)), true, false);
+      i.until(() => num(i.w.app.engine.showing()) === '9');
+      i.pass(50);
+      expect(i.doc.documentElement.getAttribute(STAGE)).toBe('read-split');
+      // And one Escape leads to our list, not to one of Gmail's.
+      i.key('Escape');
+      i.seen();
+      i.pass(3000);
+      expect([i.gmail.address, i.gmail.onShow, i.seen()], under).toEqual(['inbox', 'home', { saw: '', had: '9', native: false }]);
     }
-    i.gmail.tab.go('inbox/' + gmailLongId(t(9)), true, false);
-    i.until(() => num(i.w.app.engine.showing()) === '9');
   });
 });
