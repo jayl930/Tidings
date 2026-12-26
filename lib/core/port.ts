@@ -166,8 +166,10 @@ export type PortEvent =
    * page of several is not all of it). `asked`: this answers a `read`, and
    * `page` one that named a page, where that came. `short`: the inbox was
    * not read in full, and is not read again before that is asked for.
+   * `apart`: what each row says of its own mail counts, and not the order
+   * they stand in (one part of an inbox that Gmail splits).
    */
-  | { type: 'rows'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; asked: boolean; page?: FoundPage; short?: Short }
+  | { type: 'rows'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; asked: boolean; page?: FoundPage; short?: Short; apart?: true }
   /**
    * The list Gmail has on show, as it stands now that Gmail has drawn it
    * again by itself. `stamp` is still that of the request that loaded it:

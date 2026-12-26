@@ -79,6 +79,12 @@ jobs:
         env:
           PART: ${{ matrix.shard }}
         run: TIDINGS_PAGE_SEEDS=3 TIDINGS_FROM=$(( (PART - 2) * 3 + 1 )) npx vitest run lib/fakepage/random.test.ts
+      # (Kinds of it that are only run by name, a few seeds of each: an inbox with tabs, and the right click on our rows.)
+      - name: Random use, an inbox with tabs and the right click
+        if: matrix.shard == 2 || matrix.shard == 3
+        env:
+          TIDINGS_ONE: ${{ matrix.shard == 2 && '294,tabs 299,tabs 312,paged,tabs' || '312,clicks 313,paged,clicks 314,clicks' }}
+        run: npx vitest run lib/fakepage/random.test.ts
       - name: Build
         run: npm run build
       - name: Install headless Chromium for e2e

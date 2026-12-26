@@ -210,6 +210,7 @@ export class Runner {
     if (ev.type === 'page') return this.core.observed(ev.list, ev.stamp, ev.rows, ev.complete);
     if (ev.type === 'news') return this.core.news(ev.list, ev.rows);
     if (ev.type === 'rows') {
+      if (ev.apart) return this.core.each(ev.list, ev.stamp, ev.rows);
       if (!ev.asked) return this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete);
       const at = this.looking;
       this.looking = null;

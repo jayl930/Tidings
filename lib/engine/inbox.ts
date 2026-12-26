@@ -113,6 +113,8 @@ export interface Parts {
   misses(found: { has(id: ThreadId): boolean }): boolean;
   /** The inbox has to be read again. */
   outdated(): void;
+  /** What the rows of its list say of mail that is known to be in the inbox. */
+  standing(): Facts[];
 }
 
 /** What it is told of the changes Gmail was asked for (act/). */
@@ -647,6 +649,11 @@ export class Inbox implements Pages, Parts, Found, Asked {
 
   misses(found: { has(id: ThreadId): boolean }): boolean {
     return [...(this.all ?? ids(this.home?.rows ?? []))].some((id) => !found.has(id));
+  }
+
+  standing(): Facts[] {
+    // (What a new one means for the inbox is for the search to say: `part`.)
+    return facts((this.home?.rows ?? []).filter((r) => (this.all ? this.all.has(r.id) : !this.wondered.has(r.id))));
   }
 
   loaded(stamp: number, since: number): void {

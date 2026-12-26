@@ -1099,8 +1099,9 @@ export class GmailPort implements Port {
     if (fresh.late || !home || this.view() !== home.view) return;
     this.broken = this.blocked = false;
     this.inbox.loaded(stamp, fresh.at);
-    // (Of an inbox in parts it is only what the look at that list said of it already.)
-    if (this.inbox.parted) return;
+    // Of an inbox in parts these rows are only some, and say nothing of where they stand in it. But each says how its
+    // mail is, also where Gmail drew nothing anew: an email it left unread, say, is not taken for read any longer.
+    if (this.inbox.parted) return this.say({ type: 'rows', list: INBOX, stamp, rows: this.inbox.standing(), complete: false, asked: false, apart: true });
     this.say({ type: 'rows', list: INBOX, stamp, rows: facts(home.rows), complete: home.whole, asked: false });
   }
 

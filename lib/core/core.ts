@@ -805,6 +805,13 @@ export class Core {
     });
   }
 
+  /** Rows Gmail loaded for a request, that say nothing of each other's places: each is taken in by itself, all in one step. */
+  each(list: ListKey, stamp: number, rows: readonly Facts[]): void {
+    this.change(() => {
+      for (const f of rows) this.commands.evidence(this.mail.observe(list, stamp, [f], false, true));
+    });
+  }
+
   /** Rows Gmail drew just now by itself: they are as of this moment. */
   news(list: ListKey, rows: readonly Facts[]): void {
     this.change(() => this.commands.evidence(this.mail.observe(list, this.mail.tick(), rows, false)));
