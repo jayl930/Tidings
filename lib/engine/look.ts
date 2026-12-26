@@ -51,6 +51,8 @@ const CLIP =
 export const lookCss = (): string => `
 ${L} { --tidings-row-hover: #f3f4f6; --tidings-row-cursor: #eef2f7; --tidings-row-picked: #d3e3fd; --tidings-row-both: #c3d7fb; --tidings-row-faint: #80868b; }
 ${DARK} ${L} { --tidings-row-hover: #ffffff14; --tidings-row-cursor: #ffffff1a; --tidings-row-picked: #a8c7fa3d; --tidings-row-both: #a8c7fa52; --tidings-row-faint: #ffffff80; }
+/* Where our list stands is ours to say (lib/screen/still.ts): the browser holds no row of it in place by itself. */
+${L} .${SIZED}, ${L} .${SIZED} .tf { overflow-anchor: none; }
 ${L} table.F.zt { margin: 0 8px; width: calc(100% - 16px) !important; }
 ${L} tr.zA { content-visibility: visible !important; contain-intrinsic-height: none !important; background: transparent !important; box-shadow: none !important; border-radius: 12px; transition: background-color 100ms; }
 ${L} .${SIZED} tr.zA:not([${NEAR}]) { content-visibility: auto !important; contain-intrinsic-height: var(${ROW_INNER}) !important; }

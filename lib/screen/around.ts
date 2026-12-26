@@ -18,11 +18,13 @@
  *
  * In the first moment of a tab (stage "boot") what will be on screen counts
  * as being there. Until it is known which bundles there are, rows in grey
- * stand for as many as there were the last time.
+ * stand for as many as there were the last time. (That is for the moment until
+ * the browser's storage has answered: from then on they are listed as they
+ * were, lib/core/lastInbox.ts.)
  */
 import type { Core } from '../core/core';
 import type { HomeCard } from '../core/onHome';
-import { inboxEntry, type BundleInfo } from '../core/panel';
+import type { BundleInfo } from '../core/panel';
 import { allOf, bundleOf, HOME, INBOX, NO_LABEL, type Op, type ViewKey } from '../core/types';
 import { firstOf, type Places, type Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
@@ -72,9 +74,6 @@ export const countedIn = (bundles: readonly BundleInfo[]): Grey => {
 /** So many rows are drawn for a card nobody knows the number of. */
 const SOME = 2;
 
-/** The whole inbox, which has no entry in the panel. */
-const wholeInbox = (core: Core): BundleInfo => inboxEntry(core.rows(INBOX).map((id) => core.facts(id)!));
-
 /**
  * The bundle on screen as the header says it. One the panel does not list
  * is still named: the whole inbox by its own name, and a label's bundle (it
@@ -84,8 +83,10 @@ const wholeInbox = (core: Core): BundleInfo => inboxEntry(core.rows(INBOX).map((
 export function shownBundle(core: Core): BundleInfo {
   const key = bundleOf(core.view.key);
   const listed = core.bundles().find((b) => b.key === key);
-  if (listed) return listed;
-  if (key === INBOX) return wholeInbox(core);
+  // (Of a bundle the panel lists as it was the last time the header says nothing new before a row of it is there.)
+  const as = (b: BundleInfo): BundleInfo => (core.remembers && !core.rows(key).length ? { ...b, unread: 0 } : b);
+  if (listed) return as(listed);
+  if (key === INBOX) return as(core.inbox());
   const rows = core.rows(key);
   const unread = rows.filter((id) => core.facts(id)?.unread).length;
   const base = { key, total: rows.length, unread, color: '', pinned: false, done: !rows.length };
@@ -168,7 +169,7 @@ export class Around {
     const focused = mode !== 'boot' && v.zone === 'panel';
     const last = this.stillHome();
     const bundles = this.core.bundles().map((b) => (last && b.kind === 'home' ? { ...b, ...last } : b));
-    this.panel.render({ bundles, inbox: wholeInbox(this.core), on: ours || focused ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey: (ours || as === 'email') && !this.read ? this.grey : null, short: reading ? null : this.core.inboxShort() });
+    this.panel.render({ bundles, inbox: this.core.inbox(), on: ours || focused ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey: (ours || as === 'email') && !this.read && !this.core.remembers ? this.grey : null, short: reading ? null : this.core.inboxShort() });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark, all: allOf(v.key) !== null, canAll: this.core.viewsAll && { key: this.does.allKey() } });
     this.bar?.render(mode, reading);
     this.spinner?.render({ at: reading ? (this.bar?.refreshSpot() ?? null) : null, dark });

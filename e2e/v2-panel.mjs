@@ -313,6 +313,8 @@ await entriesAre(ORDER.filter((k) => k !== 'label:Receipts'));
 
 // ---- Gmail's split layout: the rail while an email is up ----
 await open({ split: true });
+// (The panel starts with the bundles of the tab before, which had one hidden: it glides in as the inbox is read.)
+await page.waitForTimeout(600);
 const wide = await panel(page);
 await clickBundle(page, 'label:Alpha');
 await screenIs('label:Alpha');

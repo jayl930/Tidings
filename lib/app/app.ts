@@ -167,6 +167,13 @@ export const FRESHEN_EVERY_MS = 120_000;
 export const ACCOUNT_WAIT_MS = 5000;
 /** How often it is asked meanwhile. */
 export const ACCOUNT_ASK_MS = 250;
+/**
+ * Before the inbox is there it is asked this often, for as long as the list may
+ * take to come: Gmail's top bar, which says it, is there up to a second
+ * before the list, and the panel is listed as it was the last time from then
+ * on (inboxNote.ts).
+ */
+export const ACCOUNT_SOON_MS = 50;
 
 /**
  * Our screen on Gmail's page: our own list, the panel of bundles and the
@@ -512,9 +519,11 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     rules = now;
     if (!screen) {
       if (regroup) core.regroup();
+      note.tell();
       return home.told();
     }
     screen.during(() => {
+      note.tell();
       // Which labels are bundles changed: every list is as the settings say now.
       if (regroup) core.regroup();
       screen!.update();
@@ -553,7 +562,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
 
   // ---- what is written down for the options page ----
   const log = new LabelLog(kept, outside.clock, () => stored.prefs());
-  const note = new InboxNote(env, core, kept, () => outside.clock.now());
+  const note = new InboxNote(env, core, kept, () => outside.clock.now(), () => stored.settingsKnown());
   core.watch(() => {
     for (const c of core.labelled()) log.add(c, about(c.id));
   });
@@ -569,8 +578,11 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   // ---- whose mail this is: the bundle settings are kept per account ----
   let account: string | null = null;
   let waiting: (() => void) | null = null;
+  let early: (() => void) | null = null;
+  const began = env.now();
   const use = (name: string): void => {
     account = name;
+    early?.();
     waiting?.();
     waiting = null;
     stored.use(name);
@@ -584,7 +596,11 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     if (found !== null) return use(found);
     // The inbox is there and the page still does not say: it is asked a while longer (its account button can come
     // with nothing else that is noticed here), then the account's place in the address stands in.
-    if (waiting || !engine.homeView()) return;
+    if (waiting) return;
+    if (!engine.homeView()) {
+      if (env.now() - began < SLOW_MS) early ??= env.after(ACCOUNT_SOON_MS, () => ((early = null), who()));
+      return;
+    }
     let left = ACCOUNT_WAIT_MS;
     const ask = (): void => {
       waiting = env.after(Math.min(ACCOUNT_ASK_MS, left), () => {
@@ -666,6 +682,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     cool?.();
     tick?.();
     waiting?.();
+    early?.();
     home.stop();
     shortcuts.stop();
     note.stop();

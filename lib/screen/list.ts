@@ -32,6 +32,8 @@
  *   Gmail's own does (lib/engine/listScroll.ts), after anything else no
  *   further than it takes. On the way to the next email the cursor is shown
  *   gliding to its new row (lib/engine/cursorGlide.ts).
+ * - Rows that come in while the inbox is read never move what the user looks
+ *   at (still.ts).
  * - The mail that was last in a list scrolled to its end is back: the list
  *   stands at its end again, as before that mail left it. (Said by us: once
  *   its last row had left it the browser went back there by itself one time,
@@ -56,6 +58,7 @@ import { maySlide, Slides, type Moving } from '../engine/slides';
 import { inSight, reckon, Turns, type Going } from './clear';
 import { leftOrBack, Motion, shown } from './motion';
 import { NoRows, SAYS } from '../engine/noRows';
+import { heldBy } from './still';
 import type { Stood } from './stage';
 
 /** Where Gmail's own rows come from: the engine. */
@@ -307,8 +310,14 @@ export class List {
     const turn = this.turns.news(this.key, v.key);
     const may = !same && ((inPlace && there) || !!turn) && maySlide(body.ownerDocument);
     // (A bundle's last row comes back as any row does, into a list that had none. All else about a turn is told in clear.ts.)
-    const moves = !may ? null : !turn ? leftOrBack(this.ids, ids, this.gone) : turn.back && !turn.whole ? { out: [], back: ids } : null;
+    const few = same || turn ? null : leftOrBack(this.ids, ids, this.gone);
+    const moves = !may ? null : !turn ? few : turn.back && !turn.whole ? { out: [], back: ids } : null;
     const was = may ? standing(frame) : null;
+    // Rows come in, go elsewhere, or leave in great number: what the user looks at stays where it is. (A few that
+    // leave or come back make room as they do when they are seen doing so, also for whoever wants no motion.)
+    // (While it scrolls after the cursor, where it is on its way to.)
+    const place = there && !same && !few ? standing(frame) : null;
+    const by = place && heldBy({ ...place, scroll: this.scroll?.goal ?? place.scroll, ids: this.ids, cut: this.cut }, ids, cut, v.cursor);
     const full = there && inPlace && this.lastBack(ids) ? (was ?? standing(frame)) : null;
     const atEnd = full && full.scroll > 0 && full.scroll + full.sight >= longIs(this.cut, this.ids.length, full.high) - 1;
     // (With a row leaving at that moment it is another list: that ends, and the rest glides.)
@@ -381,6 +390,7 @@ export class List {
     this.cards?.draw(cut, !!before || !!from);
     // How high a row is, once there is one on show to tell: the rows out of sight are then counted, not drawn.
     if (!isSized(frame)) sizeRows(frame);
+    if (place && by !== null) this.scroll?.shift(place.scroll, by);
     if (atEnd) frame.scroller.scrollTop = longIs(cut, ids.length, full.high) - full.sight;
     // (A list that got shorter may not be scrolled as far any more: read before the cursor's row is seen to.)
     const stood = was ?? (may && turn ? standing(frame) : null);
