@@ -80,6 +80,19 @@ const SCENES: Record<string, () => void> = {
     s.lay({ autoCollapse: false });
     expect(rail()).toBe(false);
   },
+  markReadOnOpen() {
+    // (The two unread ones, one after the other. What becomes of them after that: readAtOnce.test.ts.)
+    const s = start({ split: true });
+    const unread = (id: string): boolean => s.w.app.core.facts(id)!.unread;
+    s.lay({ markReadOnOpen: false });
+    s.w.app.core.open('thread-f:6');
+    s.w.sched.advance(3000);
+    expect([s.w.app.runner.showing(), unread('thread-f:6')]).toEqual(['thread-f:6', true]);
+    s.lay({ markReadOnOpen: true });
+    s.w.app.core.open('thread-f:4');
+    s.w.sched.advance(3000);
+    expect([s.w.app.runner.showing(), unread('thread-f:4')]).toEqual(['thread-f:4', false]);
+  },
   hideEmptyPane() {
     const s = start({ split: true });
     expect(s.root.getAttribute('data-tidings-stage')).toBe('list');

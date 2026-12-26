@@ -75,6 +75,12 @@ export class Core {
    * is where they want to be (see `onward`). `read`: the inbox was read since.
    */
   private onto: { key: ViewKey; from: ThreadId; by: number; read?: boolean } | null = null;
+  /**
+   * An email is read as soon as it is up. False: its row goes on saying what
+   * Gmail's own list says of it (the user turned "Mark read as soon as an
+   * email opens" off). Set by the app.
+   */
+  readsAtOnce: () => boolean = () => true;
   /** The email being read, archived already and with no row in the list, while it goes on being read (see `readsOn`). */
   private apart: ThreadId | null = null;
   /** Bundles that were cleared before the inbox was read: what the reading brings of them goes as well. */
@@ -334,8 +340,8 @@ export class Core {
     const here = id !== null && this.rows().includes(id);
     if (id !== null && (here || inbox.includes(id))) {
       Object.assign(v, { key: here ? v.key : INBOX, cursor: id, picked: [], open: id, guest: null, zone: 'list' });
-      // (Gmail marks what it shows as read, by itself. The row that says whose mail it is may be from before that.)
-      this.mail.byGmail(id, { type: 'read', on: true });
+      // (The row that says whose mail it is may be from before it came up.)
+      this.isUp(id);
     }
     if (this.from === null || !inbox.length || (v.key === HOME && this.waiting)) return;
     if (v.open === null && this.rows().includes(this.from)) v.cursor = this.from;
@@ -826,6 +832,17 @@ export class Core {
   }
 
   // ---- Gmail, through the runner ----
+
+  /**
+   * Gmail has this email up in its reader. It marks what it shows as read, by
+   * itself: at once where it is sent to the email by its address (18 of 18,
+   * live 2026-12-25), else when the user's own setting in Gmail says so,
+   * which may be never. Where the user wants it to be read at once it is so
+   * from now on, else as soon as Gmail's list says it.
+   */
+  isUp(id: ThreadId): void {
+    this.mail.byGmail(id, { type: 'read', on: true }, !this.readsAtOnce());
+  }
 
   /**
    * The user has this email up in Gmail's reader by one of Gmail's own ways

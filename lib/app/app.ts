@@ -589,6 +589,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   );
   const runner = new Runner(core, engine);
   core.lastMessage = (id) => engine.lastMessage(id);
+  core.readsAtOnce = () => stored.prefs().markReadOnOpen;
   engine.noted = (id) => core.noted(id);
   if (isBareInbox(env.hash())) {
     core.show(HOME);

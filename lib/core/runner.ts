@@ -271,7 +271,7 @@ export class Runner {
     if (ev.type === 'entered') {
       this.shows = ev.id;
       cs.reads(ev.id);
-      this.core.mail.byGmail(ev.id, { type: 'read', on: true });
+      this.core.isUp(ev.id);
       return this.core.entered(ev.id);
     }
     if (ev.type === 'opened') {
@@ -284,10 +284,9 @@ export class Runner {
         this.opening = null;
         failed ||= wanted !== null && ev.id !== wanted && this.core.view.open === wanted;
       }
-      // Gmail marks the email it shows as read, by itself.
       if (ev.id !== null) {
         cs.reads(ev.id);
-        this.core.mail.byGmail(ev.id, { type: 'read', on: true });
+        this.core.isUp(ev.id);
       }
       // Gmail could not show it: the reader closes, it never shows another email in its place.
       return failed ? this.core.close() : this.core.update(() => {});
