@@ -68,7 +68,8 @@ export function inMenu(w: PageWorld, dice: Dice, { mouse, key }: Fingers): strin
   const page = w.gmail as TestPage;
   const menu = menuInFront(page);
   if (!menu) return undefined;
-  const items = [...menu.querySelectorAll<HTMLElement>('.J-N')];
+  // (Not what is in the menu of a row and does not apply, nor what opens another menu beside it.)
+  const items = [...menu.querySelectorAll<HTMLElement>('.J-N:not([aria-disabled="true"], [aria-haspopup])')];
   const roll = dice();
   const item = roll < 0.4 && items.length ? one(items, dice) : null;
   const words = item?.textContent!.trim();

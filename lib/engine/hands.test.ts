@@ -387,6 +387,20 @@ describe('at the email itself', () => {
     }
   });
 
+  it("the x of a label, and z between Gmail's Undo and the labels at the subject: z is that Undo", () => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      read(4);
+      byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+      until(() => w.said.some((e) => e.type === 'theirs'));
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, w.core.commands.failures.length], `seed ${seed}`).toEqual([['A'], ['A'], 0]);
+      expect(asked(), `seed ${seed}`).toEqual(['undo theirs']);
+      w.dispose();
+    }
+  });
+
   it("a change of ours right behind the x of a label: Gmail is told once the x has its answer, and each z is about its own", () => {
     for (const seed of SEEDS) {
       world({ seed });
