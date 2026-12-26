@@ -56,6 +56,8 @@ await b.ctx.addInitScript(() => {
       // Where the subject of the email stands, and whether that is the still picture.
       subject: box(document.querySelector('#tidings-email-still h2.hP') ?? (main?.checkVisibility({ visibilityProperty: true }) ? main.querySelector('h2.hP') : null)),
       picture: !!document.getElementById('tidings-email-still'),
+      // And where its text starts.
+      text: box(document.querySelector('#tidings-email-still .a3s') ?? (main?.checkVisibility({ visibilityProperty: true }) ? main.querySelector('.a3s') : null))?.slice(0, 2) ?? null,
       hint: document.querySelector('input[name="q"]')?.placeholder ?? null,
     };
     const said = JSON.stringify(now);

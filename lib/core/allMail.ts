@@ -46,7 +46,7 @@ import { mergeOrder } from './order';
 import { spelled } from './home';
 import type { PanelSettings } from './panel';
 import type { FoundPage } from './port';
-import { allOf, searchOf, type Facts, type ListKey, type ThreadId, type ViewKey } from './types';
+import { allOf, searchOf, type Facts, type ListKey, type ThreadId, type ViewKey, type Total } from './types';
 
 /** The next page is asked for when the user has come so near to the last row Gmail's pages have shown. */
 export const AHEAD = 15;
@@ -56,9 +56,6 @@ export interface Asking {
   list: ListKey;
   page: number;
 }
-
-/** How many conversations there are. `says`: Gmail does not count them, and this is its word for that. */
-export type Total = { of: number } | { says: string };
 
 /** A label in the words of Gmail's search, as Gmail writes them itself. One with no letter and no digit has only its name. */
 const wordFor = (label: string): string => 'label:' + (spelled(label) || `"${label}"`);

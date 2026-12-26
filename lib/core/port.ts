@@ -30,7 +30,7 @@
  * marks what it opens as read: that is told ('peeked'), and mail that was
  * unread is the core's to make unread again.
  */
-import type { Facts, ListKey, Op, ThreadId } from './types';
+import type { Facts, ListKey, Op, ThreadId, Total } from './types';
 
 /** What Gmail says of an inbox that is not known in full: how many it counts in it (null: it says "many"), and how many it has on a page. */
 export interface Short {
@@ -184,16 +184,18 @@ export type PortEvent =
    * `page` one that named a page, where that came. `short`: the inbox was
    * not read in full, and is not read again before that is asked for.
    * `apart`: what each row says of its own mail counts, and not the order
-   * they stand in (one part of an inbox that Gmail splits).
+   * they stand in (one part of an inbox that Gmail splits). `of`: how many
+   * the inbox has by Gmail's count over them, where it is no more than a page.
    */
-  | { type: 'rows'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; asked: boolean; page?: FoundPage; short?: Short; apart?: true }
+  | { type: 'rows'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; asked: boolean; page?: FoundPage; short?: Short; apart?: true; of?: Total }
   /**
    * The list Gmail has on show, as it stands now that Gmail has drawn it
    * again by itself. `stamp` is still that of the request that loaded it:
    * a row in it may be as old as that, and is old news where something
-   * newer is known. `complete` as for 'rows'.
+   * newer is known. `complete` as for 'rows', and `of`: said once, as soon as
+   * Gmail has written its count.
    */
-  | { type: 'page'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean }
+  | { type: 'page'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; of?: Total }
   /**
    * Rows Gmail drew just now by itself: new on its page, put at its top,
    * or saying something else than they did. They are as of this moment.

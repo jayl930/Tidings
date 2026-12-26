@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
 import { STAGE } from '../engine/column';
+import { LATE_MS } from '../engine/emailPlace';
 import { STILL_ID } from '../engine/emailStill';
 import { legacyOf } from '../fakepage/page';
 import { SECOND_MS, switchWorld, type SwitchWorld } from '../fakepage/switchWorld';
@@ -68,11 +69,32 @@ describe.each([
       if (!up && w.gmail.onShow === 'reader') up = ms;
       const now = sight();
       if (now === seen.at(-1)) continue;
-      if (now.startsWith('picture')) expect(ms - up).toBeLessThan(30);
+      // (There is no layout here: nothing tells that its text has come to its place.)
+      if (now.startsWith('picture')) expect(ms - up).toBeLessThan(LATE_MS + 30);
       seen.push(now);
     }
     expect(seen).toEqual(['nothing', title(3), 'email 3']);
     expect([view(), still()]).toEqual(['reads 3, cursor 3', null]);
+  });
+
+  it('is seen with its text in its place: Gmail has it 88px too high for a moment (lib/engine/textStands.ts)', () => {
+    tab(3, split);
+    const proto = w.gmail.doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    const own = proto.getBoundingClientRect;
+    let top = 112;
+    proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+      return this.matches('div.a3s') ? ({ top, bottom: top + 800 } as DOMRect) : own.call(this);
+    };
+    try {
+      while (w.gmail.onShow !== 'reader') w.sched.advance(1);
+      w.sched.advance(90);
+      expect([sight(), w.app.engine.arriving]).toEqual(['nothing', 'due']);
+      top = 200;
+      w.sched.advance(16);
+      expect(sight()).toBe(title(3));
+    } finally {
+      proto.getBoundingClientRect = own;
+    }
   });
 
   it('is drawn as it will be there: with the rules for the pane beside our list only where it stands in one, and none is left behind', () => {

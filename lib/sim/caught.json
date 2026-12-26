@@ -2327,6 +2327,24 @@
     "what Gmail was told in the first two minutes of a tab counts as known only two minutes after those": "lib/app/unmarked.test.ts 8 ant, once the search can know of that, and asks no more then",
     "Gmail shows no email for a moment, and the one the user reads is at its top after it": "lib/screen/reading.test.ts 11 having been away from it: the user reads on where they were",
     "an email that is closed and opened again starts where it was left": "lib/screen/reading.test.ts 5 having been away from it: the user reads on where they were",
-    "the email the user reads is at its top after Gmail's own Undo, and after a trip": "lib/app/trip.test.ts 12 own Undo for the first z, and after the trip for the second"
+    "the email the user reads is at its top after Gmail's own Undo, and after a trip": "lib/app/trip.test.ts 12 own Undo for the first z, and after the trip for the second",
+    "over the first page of the inbox stands its number of rows as if that were all": "lib/app/soFar.test.ts 2 from the first page on, and stays it as the other pages come",
+    "mail of a further page is counted twice, as a row and as one that is to come": "lib/core/inboxCount.test.ts 1 first page, and less with each one a page or a search brings",
+    "new mail on top of the first page is taken for one of those that were to come": "lib/core/inboxCount.test.ts 1 d is one less for the row that moves up from the second page",
+    "Gmail's count over its first page is believed after all of the inbox was read": "lib/core/inboxCount.test.ts 1 e all of it was read, whatever Gmail's count says after that",
+    "over a bundle stands the number of its rows so far as if that were all": "lib/app/soFar.test.ts 2 ver a bundle nobody can say the number of, until all is read",
+    "the panel says nothing of its numbers being those of a part of the inbox": "lib/app/soFar.test.ts 2 t of it, with nothing to be done about it, until all is read",
+    "the header says how much is new of the rows that are there so far": "lib/app/soFar.test.ts 2 er says how much of the inbox is new only once that is known",
+    "the text of the first email goes down as its chips come, where no tab had an email with chips before": "lib/engine/reader.test.ts 1 buttons, and the text stays there also where they take less",
+    "the text of the first email goes up as its chips come, where they take less room than was kept": "lib/engine/reader.test.ts 1 buttons, and the text stays there also where they take less",
+    "the room kept for the first email is noted as what its chips took": "lib/engine/reader.test.ts 1 buttons, and the text stays there also where they take less",
+    "the picture of the first email is taken before its text has come to its place": "lib/app/firstEmail.test.ts 3 has it 88px too high for a moment (lib/engine/textStands.ts)",
+    "the first email is waited for as long as its text stays where it is": "lib/engine/textStands.test.ts 1 s it is where nothing comes, or where it is not there itself",
+    "Gmail's count is not taken where it comes a moment after the rows": "lib/app/soFar.test.ts 2 soon as Gmail's own is, which comes a moment after its rows",
+    "an empty inbox is not said to be empty, for as long as it is on show": "lib/app/firstMoment.test.ts 3 d to be empty, and nothing before that is known (split true)",
+    "the panel asks for the inbox to be opened while that is on show": "lib/app/firstMoment.test.ts 3 d to be empty, and nothing before that is known (split true)",
+    "the panel says that its numbers are of a part of the inbox while the note of all of it is being fetched": "lib/app/soFar.test.ts 3 st time. Nor are they said to be while that is being fetched",
+    "the count over our list leaves out an email that is known and has no row yet": "lib/core/inboxCount.test.ts 1 read that no page has shown yet: it is there, and has no row",
+    "an email no list has shown is missing in the count once it is not looked at any more": "lib/core/inboxCount.test.ts 1 read that no page has shown yet: it is there, and has no row"
   }
 }

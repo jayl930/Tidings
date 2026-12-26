@@ -49,8 +49,10 @@ export class FirstEmail {
   show(id: ThreadId | null): void {
     const { doc, still } = this;
     const first = firstOf(doc);
+    // (Its chips are late too where there is no picture.)
+    this.reader.awaits = id;
     if (still.on || !first) return;
-    this.id = this.reader.awaits = id;
+    this.id = id;
     const st = doc.createElement('style');
     st.id = STYLE_ID;
     st.textContent = CSS + (first === 'email' ? '' : readerCss().replaceAll(`[${STAGE}="read-split"]`, `[${STAGE}="boot"]`));

@@ -207,3 +207,6 @@ export interface Labelled {
   /** The user took an earlier change back. */
   undo: boolean;
 }
+
+/** How many conversations there are. `says`: Gmail does not count them, and this is its word for that. */
+export type Total = { of: number } | { says: string };

@@ -23,7 +23,8 @@ describe('an inbox that is not read to its end', () => {
   it('is said to be counted in part once the read is over, by what is known of it, and not while the user has it read again', () => {
     const w = appWorld(box(45), { page: 2, quirks: { bySelf: 0 } });
     until(w, () => w.gmail.address === 'inbox/p4');
-    expect(note(w)).toBeNull();
+    // (Nobody has noted this inbox: soFar.test.ts.)
+    expect(note(w)).toBe('Counting 6 of 45 inbox emails.');
     until(w, () => !w.app.core.resorting);
     expect(note(w)).toBe('Counting 40 of 45 inbox emails. Refresh to count all.');
     w.app.core.show(INBOX);

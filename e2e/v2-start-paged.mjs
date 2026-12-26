@@ -6,6 +6,7 @@
 // - in the split layout list and email come in the same frame, though the email's chips are late: nothing stands at the
 //   full width before (seen on real Gmail in live round 19, for 1.6 and 2.4 s);
 // - k has the inbox read until it is known where that leads, and goes there; Escape leads to our list;
+// - the count over our list says how many the inbox has, not how many rows are there yet;
 // - with an archive of it that is still to be told (e on Home, then F5) it stands the same, and Escape has Gmail told.
 import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 
@@ -17,7 +18,10 @@ const short = (n) => (1000 + n).toString(16).padStart(16, '0');
 /** From the start of each page: how it stands at every frame, each thing once for as long as it stands so. */
 await page.addInitScript(() => {
   const seen = (window.seen = []);
+  const counts = (window.counts = []);
   const look = () => {
+    const place = document.querySelector('#tidings-list .tidings-bar .ar5');
+    if (place?.offsetWidth && place.checkVisibility({ visibilityProperty: true }) && place.textContent.trim() !== counts.at(-1)) counts.push(place.textContent.trim());
     const stage = document.documentElement?.getAttribute('data-tidings-stage');
     if (stage && stage !== 'boot') {
       const email = document.querySelector('div[role="main"] h2.hP')?.getBoundingClientRect();
@@ -73,6 +77,10 @@ for (const split of [false, true]) {
   await until(page, () => document.querySelectorAll('#tidings-list tr.zA').length === 8);
   const marked = () => page.evaluate(() => [...document.querySelectorAll('#tidings-list tr.btb')].map((r) => ((b, l) => [r.getAttribute('data-tidings-row'), b.height > 0 && b.top >= l.top && b.bottom <= innerHeight])(r.getBoundingClientRect(), document.querySelector('#tidings-list').getBoundingClientRect())));
   check(`${where}, Escape: its row is under the cursor and in sight once the page with it was read`, await marked(), [[idOf(4), true]]);
+
+  // (Eight in the inbox, on pages of three. The page has no other count of them than Gmail's own: lib/core/inboxCount.ts.)
+  const counts = await page.evaluate(() => window.counts);
+  check(`${where}, Escape: the count over our list is of all of the inbox at every moment, though its pages come one by one`, [counts[0], counts.at(-1), counts.filter((c) => !c.endsWith(' of 8'))], ['1–3 of 8', '1–8 of 8', []]);
 
   // e takes it, and the one below it comes up in the split layout, though no list has shown either of them.
   await open(4);
