@@ -470,6 +470,9 @@ export type OtherAct = `other:${string}`;
 /** Its marks: Gmail's number for it (Report spam 9, Snooze 290, Add to Tasks 95: live over an email, 2026-12-16), or, where it has none, its icon (Move to) or its class (More). */
 const OWN_ACT: Record<Exclude<OwnAct, OtherAct>, string> = { spam: '[act="9"]', snooze: '[act="290"]', tasks: '[act="95"]', move: ':has(div.ase)', more: '.nf' };
 
+/** The button of Move to, over a list or over an email. */
+export const MOVE_BUTTON = `div.G-atb div.T-I${OWN_ACT.move}`;
+
 /** That button over a list, for all its ticked rows at once. None where it is not on show, or where more than one looks like it. (That a list's toolbar has the marks of the reader's is taken to be so.) */
 export function gmailsButton(view: HTMLElement, act: OwnAct): HTMLElement | null {
   const marks = act in OWN_ACT ? OWN_ACT[act as keyof typeof OWN_ACT] : `[act="${act.slice('other:'.length)}"]`;

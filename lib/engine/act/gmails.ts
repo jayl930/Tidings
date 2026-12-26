@@ -52,6 +52,8 @@
  *   sent for it. Where it was, the menu is closed as it
  *   comes, before anyone sees it, and what is asked for next waits for that. No
  *   words come of it. (One came up 3.6s after the Escape, with the keys in it.)
+ *   One that is closed may come back on show by itself, with the keys in it: it is kept
+ *   from that until it is asked for again (closed.ts).
  *   What is a change and no menu (spam, Tasks, mute, the keys of Gmail's own) is
  *   never called off, and never given up for what the user asks for next: that
  *   comes after it.
@@ -106,6 +108,7 @@ import { enter, escape, focused, keepFocus, pick, press, pressKey, pressToOpen, 
 import type { Pages, Parts } from '../inbox';
 import type { Loop, Upkeep } from '../loop';
 import { Later } from './called';
+import { Closed } from './closed';
 import { Far } from './far';
 import type { Ticks } from './ticks';
 
@@ -219,6 +222,8 @@ export class Gmails implements GmailsOwn {
   private peek: (() => void) | null = null;
   /** Hears what the user does next. */
   private later: Later;
+  /** Its menus that were closed a moment ago. */
+  private shut: Closed;
   /** The way to rows that are not on the page Gmail has on show. */
   private far: Far;
   private env: Env;
@@ -238,7 +243,8 @@ export class Gmails implements GmailsOwn {
     this.env = env;
     this.look = () => loop.settle();
     this.far = new Far(loop, inbox, behind);
-    this.later = new Later(env, { next: (closes) => this.next(closes), unseen: () => this.unseen(), focused: () => void (this.doing?.before && !this.isUp(this.doing) && this.soon(0)) });
+    this.shut = new Closed(env);
+    this.later = new Later(env, { heard: (e) => this.shut.heard(e), next: (closes) => this.next(closes), unseen: () => this.unseen(), focused: () => void (this.doing?.before && !this.isUp(this.doing) && this.soon(0)) });
   }
 
   /** What is known of where the mail stands: set by whoever has the core. */
@@ -333,17 +339,18 @@ export class Gmails implements GmailsOwn {
     return true;
   }
 
-  /** A menu nobody has seen is closed the way a user would. Where that does not do it, it is taken off the page as Gmail takes off its own. */
+  /** A menu nobody has seen is closed the way a user would, and is out of sight from this moment on, whatever comes of that. */
   private away(menu: HTMLElement, d: Doing): void {
     d.free();
     escape(filterBox(menu) ?? menu);
-    if (d.before!.open(menu)) menu.style.display = 'none';
+    this.shut.away(menu);
   }
 
   stop(): void {
     this.queue = [];
     this.later.stop();
     this.drop();
+    this.shut.stop();
   }
 
   /** What is under way is let go of. */
@@ -352,6 +359,8 @@ export class Gmails implements GmailsOwn {
     this.doing = null;
     if (d) this.hands.about(null);
     d?.free();
+    // (It may just have been closed, and what is asked for next came before that was seen.)
+    if (d?.menu) this.shut.away(d.menu);
     this.peek?.();
     this.peek = null;
     this.shown();
@@ -447,6 +456,8 @@ export class Gmails implements GmailsOwn {
       return true;
     }
     d.before = new Came(() => menusOf(this.env.doc));
+    // (Right behind that: one that stands there put away counts as closed before the press.)
+    this.shut.opens(kindOf(d));
     d.since = this.env.now();
     d.button = d.act === 'snooze' || d.act === 'move' || d.act === 'more' ? button : null;
     d.over = d.act === 'spam' || d.act === 'tasks' || key !== null;
@@ -542,6 +553,7 @@ export class Gmails implements GmailsOwn {
     } else {
       // It is closed: something was picked in it, or nothing.
       d.free();
+      this.shut.away(d.menu);
       const has = doc.activeElement as HTMLElement | null;
       if (d.menu.contains(has)) has!.blur();
       if (d.on !== null && !d.dismissed && !this.hands.busy && !dialogUp(doc)) return this.follows(d, list);

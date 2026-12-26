@@ -14,16 +14,26 @@
  * then (round 17: put back in that same step, the focus was gone from it for
  * good, and Escape did nothing). And Gmail writes the menu's own place on it
  * once more a moment later: one that was put elsewhere stood wrong for 60ms.
- * (When Gmail does that is a guess.) Letters leave the folders that have them
+ * (When Gmail does that is a guess.) Escape within 150ms of its coming closes it,
+ * and 55ms later it is back on show by itself, with the keys in its filter box:
+ * Gmail counts it as closed, no further Escape does anything to it, and the next
+ * press opens it as ever (2026-12-26; that last is how the label menu does it).
+ * Letters leave the folders that have them
  * in their name, and Enter takes the first.
  */
 import type { MenuPage } from './labelMenu';
 import { asSeen, firstOpened, menuLeft } from './shut';
 
+/** An Escape sooner than this after it came does not close it for good, ms, and so long after it the menu is back. */
+const HASTY_MS = 150;
+const BACK_MS = 55;
+
 export class MoveMenu {
   private el: HTMLElement | null = null;
   private open = false;
   private turn = 0;
+  /** When it came. */
+  private since = 0;
 
   constructor(private page: MenuPage) {
     // (It is in the page from the start, and nothing says yet that it is a menu.)
@@ -56,6 +66,7 @@ export class MoveMenu {
   private up(): void {
     const { doc } = this.page;
     const el = (this.el ??= this.make());
+    this.since = this.page.now;
     firstOpened(doc);
     if (el.parentNode !== doc.body) doc.body.append(el);
     el.classList.add('jQjAxd', 'aX2');
@@ -91,6 +102,24 @@ export class MoveMenu {
     return items.filter((it) => it.style.display !== 'none');
   }
 
+  /** Closed again too soon after it came, it comes back by itself. */
+  private escaped(): void {
+    const soon = this.page.now - this.since < HASTY_MS;
+    this.shut();
+    const me = this.turn;
+    if (soon) this.page.after(BACK_MS, () => me === this.turn && this.back());
+  }
+
+  private back(): void {
+    const el = this.el!;
+    const was = el.getAttribute('style');
+    el.style.display = '';
+    this.page.restyled(el, was);
+    const box = el.querySelector<HTMLInputElement>('input.bqf')!;
+    box.setAttribute('data-turn', `${this.turn} back`);
+    if (this.page.doc.defaultView!.getComputedStyle(box).visibility !== 'hidden') box.focus();
+  }
+
   private shut(): void {
     this.open = false;
     this.turn++;
@@ -123,7 +152,7 @@ export class MoveMenu {
     });
     el.addEventListener('keydown', (e) => {
       if (!this.open || doc.activeElement !== e.target) return;
-      if (e.keyCode === 27) this.shut();
+      if (e.keyCode === 27) this.escaped();
       const first = e.keyCode === 13 && this.filter()[0];
       if (!first) return;
       this.shut();
