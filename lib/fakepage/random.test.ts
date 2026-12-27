@@ -247,6 +247,7 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
     picks++;
     return `${pressed.join(' ')} (${gap}ms from key to key)`;
   },
+  picking: (w) => (w.gmail as TestPage).doc.getElementById(PICKER_ID) !== null,
   onScreen: (w, dice, pass, change) => onScreen(w as PageWorld, dice, pass, change),
   check(w) {
     const gmail = w.gmail as TestPage;

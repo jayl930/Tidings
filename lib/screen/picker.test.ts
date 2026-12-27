@@ -241,6 +241,16 @@ describe('opening and closing', () => {
     p.core.left(['t1']);
     expect(p.picker.isOpen).toBe(false);
   });
+
+  it('opened with the keys in the panel it has them in the list, and they are the panel\'s again also where it goes by itself', () => {
+    // (Random use, 2828,paged,calm and 2830,tabs: a reading of the inbox takes its mail out of the bundle on screen.)
+    const p = page();
+    p.core.zone('panel');
+    p.press('l');
+    expect([p.picker.isOpen, p.core.view.zone]).toEqual([true, 'list']);
+    p.core.left(['t1']);
+    expect([p.picker.isOpen, p.core.view.zone]).toEqual([false, 'panel']);
+  });
 });
 
 describe('the keys of the picker', () => {
