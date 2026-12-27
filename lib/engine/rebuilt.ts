@@ -15,7 +15,10 @@
  * - Three things tell of it in time for the frame, each of what the others do
  *   not (tried in Chromium, see emailPlace.ts): a change to the page, another
  *   size of a text, a scroll.
- * - What the user scrolls is theirs: the picture is as far down as that.
+ * - What the user scrolls is theirs: the picture is as far down as that. A Space takes
+ *   the browser a third of a second and more, and z may be pressed in the middle of it, or
+ *   right before it: so their hands are heard all along, and ahead of our keys, and the
+ *   email is on its way by them for as long as it goes on that way.
  * - Not where the Undo is about the email that is up: its labels are others after
  *   it, and a picture would show the old ones.
  * - Nor for an Undo the user presses in Gmail's notice themselves: which mail that is about
@@ -26,7 +29,7 @@
 import type { ThreadId } from '../core/types';
 import { stageOf } from './column';
 import { undoLink } from './dom';
-import { byHand, HANDS } from './emailPlace';
+import { byHand, HANDS, isDown } from './emailPlace';
 import { EmailStill, type Taken } from './emailStill';
 import type { Env } from './env';
 import { isOurs } from './press';
@@ -68,7 +71,9 @@ export class Rebuilt {
   /** When something in it was last seen to be built anew, and since when the picture stands there. */
   private last = 0;
   private since = 0;
+  /** The user's last hand that scrolls, or what still came of it, and whether that leads down alone. */
   private handed = -Infinity;
+  private down = false;
   private wait: (() => void) | null = null;
   private stops: (() => void)[] = [];
 
@@ -79,6 +84,8 @@ export class Rebuilt {
     this.doc = env.doc;
     this.picture = new EmailStill(env, () => this.settles());
     this.doc.addEventListener('click', this.pressed, true);
+    // (Before the keys' own listener, which keeps the event from everyone after it.)
+    for (const type of HANDS) this.doc.defaultView?.addEventListener(type, this.touched, { capture: true, passive: true });
   }
 
   /** The picture stands there. */
@@ -104,27 +111,28 @@ export class Rebuilt {
     this.id = id;
     this.reads(el);
     const { env, doc } = this;
-    const win = doc.defaultView!;
     doc.addEventListener('scroll', this.scrolled, { capture: true, passive: true });
-    for (const type of HANDS) win.addEventListener(type, this.touched, { capture: true, passive: true });
     this.stops.push(
       env.watch(el.closest(CARD)!.parentElement!, () => this.look()),
       env.sizes(this.texts, () => this.look()),
       env.after(DUE_MS, () => void (this.on || this.drop())),
       () => doc.removeEventListener('scroll', this.scrolled, { capture: true }),
-      () => HANDS.forEach((type) => win.removeEventListener(type, this.touched, { capture: true })),
     );
   };
 
   private touched = (e: Event): void => {
-    if (!isOurs(e) && byHand(e)) this.handed = this.env.now();
+    if (isOurs(e) || !byHand(e)) return;
+    this.handed = this.env.now();
+    this.down = isDown(e);
   };
 
   private scrolled = (e: Event): void => {
     const el = scrollerOf(this.doc);
     if (this.on || !el || e.target !== el || !this.whole()) return;
     // (The head came to another height, and the browser scrolled by as much: the text stands where it stood.)
-    if (this.env.now() - this.handed < HAND_MS || Math.abs(this.first() - this.top) <= NEAR) return this.reads(el);
+    const theirs = this.env.now() - this.handed < HAND_MS && !(this.down && el.scrollTop < (this.taken?.down ?? 0));
+    if (theirs) this.handed = this.env.now();
+    if (theirs || Math.abs(this.first() - this.top) <= NEAR) return this.reads(el);
     this.apart();
   };
 
@@ -189,6 +197,7 @@ export class Rebuilt {
   /** The screen goes. */
   stop(): void {
     this.doc.removeEventListener('click', this.pressed, true);
+    for (const type of HANDS) this.doc.defaultView?.removeEventListener(type, this.touched, { capture: true });
     this.drop();
   }
 }

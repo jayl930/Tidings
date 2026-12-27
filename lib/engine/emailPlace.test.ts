@@ -286,6 +286,47 @@ describe('the place the user reads at', () => {
     expect(e.down()).toBe(0);
   });
 
+  // (Live round 25: `Space` and `z z` behind it, 751px to 0, in the quick runs alone.)
+  it.each([
+    ['Gmail sends it to its top first', false],
+    ['the layout alone cuts it short first', true],
+  ])('nor is it lost right after a Space, a wheel or an arrow that leads down; %s', (_, cut) => {
+    const hands: ((e: ReturnType<typeof email>) => void)[] = [(e) => e.place.moved(true), (e) => e.key('PageDown'), (e) => e.key(' ')];
+    for (const hand of hands)
+      for (const ms of [0, 100, 450, 900]) {
+        const e = email();
+        hand(e);
+        // (Smoothly: it is on its way for a while.)
+        for (const top of [200, 500, 751]) (e.el.scrollTop = top), e.scrolled(), e.sched.advance(16);
+        e.sched.advance(ms);
+        if (cut) {
+          e.state.high = 60;
+          e.el.scrollTop = e.down();
+          e.sized();
+        } else e.el.scrollTop = 0;
+        e.scrolled();
+        e.sched.advance(30);
+        e.state.high = 1000;
+        e.rebuilt();
+        e.sized();
+        expect([ms, e.down()]).toEqual([ms, 751]);
+      }
+  });
+
+  it('one that leads up is the user going up', () => {
+    for (const hand of [(e: ReturnType<typeof email>) => e.place.moved(), (e: ReturnType<typeof email>) => e.key('Home')]) {
+      const e = email();
+      e.read(751);
+      e.sched.advance(3000);
+      hand(e);
+      e.el.scrollTop = 0;
+      e.scrolled();
+      e.sched.advance(50);
+      e.rebuilt();
+      expect(e.down()).toBe(0);
+    }
+  });
+
   it('an email that has just come up is scrolled by Gmail as it likes, until the user touches it', () => {
     const e = email({ waits: 0 });
     e.el.scrollTop = 700;

@@ -1265,7 +1265,9 @@
     "an email Gmail is slow over is asked for once more also where it was asked for from a list": "lib/engine/saidAgain.test.ts 6 for from a list is waited for: from there none was ever lost",
     "an email that is not in the inbox counts as a view of Gmail's own once it was asked for once more": "lib/engine/saidAgain.test.ts 5 where the one Gmail was sent on from has come up in between",
     "the email Gmail builds anew after its own Undo counts as one the user went to, and their key is lost": "lib/engine/afterUndo.test.ts 6 however soon Gmail builds the email anew and goes back to it",
-    "that is so only where the user did not press it in the notice themselves": "lib/engine/afterUndo.test.ts 24 Gmail's own Undo pressed by the user, and j behind it"
+    "that is so only where the user did not press it in the notice themselves": "lib/engine/afterUndo.test.ts 24 Gmail's own Undo pressed by the user, and j behind it",
+    "an email that is at its top right after a Space is there by the Space": "lib/engine/emailPlace.test.ts 2 ds down; Gmail sends it to its top first",
+    "a Home key right before it is no hand that leads up": "lib/engine/emailPlace.test.ts 2 one that leads up is the user going up"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2690,6 +2692,8 @@
     "rows without a count over them are waited for until the time is up": "lib/app/bundleEarly.test.ts 4 also where it has no count over what it found",
     "a bundle whose search came to nothing is not asked for again": "lib/core/bundleFirst.test.ts 2 is not read to its end either: it is made again after that",
     "a key pressed in a bundle before its rows are there is lost": "lib/app/bundleEarly.test.ts 3 second one, and nothing else is opened or changed",
-    "it is lost where that was before Gmail had its list there": "lib/app/bundleEarly.test.ts 3 second one, and nothing else is opened or changed"
+    "it is lost where that was before Gmail had its list there": "lib/app/bundleEarly.test.ts 3 second one, and nothing else is opened or changed",
+    "a Space still on its way as z is pressed is broken off by the picture of the email": "lib/app/trip.test.ts 3 : the email goes down by it, and no picture stands in the way",
+    "the user's hands are heard behind our keys, and a Space behind a z is lost": "lib/app/trip.test.ts 3 : the email goes down by it, and no picture stands in the way"
   }
 }

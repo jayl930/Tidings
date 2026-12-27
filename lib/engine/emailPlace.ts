@@ -28,6 +28,11 @@
  *   is the place from then on. So is what Gmail scrolls it by where a label put on
  *   makes the head higher, by 28px: the text stays where it is seen (live round 24). After Gmail built the email anew only the
  *   user's hand is (SETTLE_MS), for Gmail scrolls it too then.
+ * - A hand that only leads down (Space, the wheel that way) sends nobody up: an
+ *   email at its top half a second after a Space is there by Gmail's doing, like
+ *   any other time. (Counted as the user's for a second, the place was lost where
+ *   z came right behind the Space: 751px to 0, live round 25, both quick runs of
+ *   it and none of the slow ones.)
  * - An email that has just come up is scrolled by Gmail, to its first unread message, while
  *   it is still being built. Until the user has touched it, or OPENING_MS
  *   have gone by, its place is Gmail's affair.
@@ -64,6 +69,9 @@ const SCROLLS = /^(PageUp|PageDown|Home|End|ArrowUp|ArrowDown| |n|p)$/;
 export const HANDS = ['wheel', 'touchmove', 'mousedown', 'keydown'] as const;
 /** One of those can scroll an email, going by what it is. */
 export const byHand = (e: Event): boolean => e.type !== 'keydown' || SCROLLS.test((e as KeyboardEvent).key);
+/** Down is the only way it can go by that. */
+const DOWN = /^(PageDown|End|ArrowDown|n)$/;
+export const isDown = (e: Event): boolean => (e.type === 'wheel' ? (e as WheelEvent).deltaY > 0 : e.type === 'keydown' && (DOWN.test((e as KeyboardEvent).key) || ((e as KeyboardEvent).key === ' ' && !(e as KeyboardEvent).shiftKey)));
 
 interface Place {
   /** So far the email is scrolled, px. */
@@ -121,7 +129,7 @@ export class EmailPlace {
   private there = true;
   /** The text the user reads is not there. */
   private gone = false;
-  /** The user has touched the email since it came up. */
+  /** The user has touched the email since it came up, and when they last did something that can lead up in it, or make it shorter. */
   private theirs = false;
   private touched = -Infinity;
   private pictured = false;
@@ -161,10 +169,10 @@ export class EmailPlace {
     this.stands();
   }
 
-  /** The user scrolls it, by a key of ours too: from here on it goes by that alone. */
-  moved(): void {
+  /** The user scrolls it, by a key of ours too: from here on it goes by that alone. `down`: that leads down and nowhere else. */
+  moved(down = false): void {
     this.theirs = true;
-    this.touched = this.env.now();
+    if (!down) this.touched = this.env.now();
     if (this.since !== null) this.stands();
   }
 
@@ -172,7 +180,7 @@ export class EmailPlace {
     if (isOurs(e)) return;
     const at = e.target as Node;
     const its = e.type === 'keydown' ? SCROLLS.test((e as KeyboardEvent).key) : scrollerOf(this.doc)?.contains(at) || this.doc.getElementById(STILL_ID)?.contains(at);
-    if (its) this.moved();
+    if (its) this.moved(isDown(e));
   };
 
   private scrolled = (e: Event): void => {
