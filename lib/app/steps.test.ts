@@ -494,18 +494,100 @@ it("the browser's Back closes the email that came after one Gmail has left by it
   expect(backAll(w)).toEqual([HOME]);
 });
 
-// (Random use, "21,backs".)
-describe.each([
-  ['one of the bundle', 22, NEWS!],
-  ['another one', 21, INBOX],
-] as const)('an email they went to by its address comes up over a bundle that was clicked meanwhile: %s', (_, n, over) => {
-  it.each([undefined, false] as const)('the bundle keeps its step (Gmail ahead: %s)', (ahead) => {
+/** No email comes up, from now on. */
+const noEmail = (w: AppWorld, key: string): void => {
+  for (let ms = 0; ms < 4000; ms += 5) {
+    const { open, guest } = w.app.core.view;
+    expect([w.app.core.view.key, open, guest, w.app.engine.showing()], `${ms} ms after it`).toEqual([key, null, null, null]);
+    w.sched.advance(5);
+  }
+};
+
+// (Gmail's Starred, Back, and Escape before the email was up: it came up all the same, 5 of 300 walks. The core knew of none yet that it could close.)
+describe.each([undefined, false] as const)('an email the user went to is still on its way as they want something else: that is what they get (Gmail ahead: %s)', (ahead) => {
+  const NEWEST = 22;
+  const world = (): AppWorld => {
     const w = up({ split: true, ...(ahead === undefined ? {} : { ahead }) });
     pick(w, WORK!);
+    return w;
+  };
+  /** By its address: one of the bundle that is clicked next, and another one. */
+  const byAddress = (w: AppWorld, n = NEWEST): void => {
     w.gmail.visit('inbox/' + gmailLongId(t(n)));
     w.sched.advance(20);
     expect(w.app.engine.showing(), 'on its way').toBeNull();
-    pick(w, NEWS!);
+  };
+  /** By the browser's Back, from Gmail's Starred to the step of an email that was up. */
+  const byBack = (w: AppWorld): void => {
+    press(w, 'Enter');
+    w.gmail.visit('starred');
+    w.sched.advance(3000);
+    back(w, 60);
+    expect([w.app.engine.showing(), w.gmail.address], 'on its way').toEqual([null, expect.stringMatching(/^inbox\/./)]);
+  };
+
+  it.each([NEWEST, 21])('a bundle is clicked after the address of %s: Back leads from the bundle to that email', (n) => {
+    const w = world();
+    byAddress(w, n);
+    pick(w, NEWS!, 0);
+    noEmail(w, NEWS!);
+    expect(backAll(w)).toEqual([expect.stringMatching(` ${t(n)}$`), WORK, HOME]);
+  });
+
+  it("a bundle is clicked after the browser's Back: it has the step of the email, as with one that is up", () => {
+    const w = world();
+    byBack(w);
+    pick(w, NEWS!, 0);
+    noEmail(w, NEWS!);
+    expect(backAll(w)).toEqual([WORK, HOME]);
+  });
+
+  it.each([['the address', byAddress], ["the browser's Back", byBack]] as const)('Escape after %s: our list, and nothing is left of the email', (_, goes) => {
+    const w = world();
+    goes(w);
+    press(w, 'Escape', 0);
+    noEmail(w, WORK!);
+    press(w, 'Enter');
+    expect(at(w), 'one that is asked for after that comes up').toMatch(/^label:Work thread/);
+    press(w, 'Escape');
+    expect([at(w), ...backAll(w)]).toEqual([WORK, HOME]);
+  });
+
+  it.each([
+    ['go to the panel', ['ArrowLeft'], false],
+    ['go through its bundles', ['ArrowUp'], true],
+    ['do both', ['ArrowLeft', 'ArrowUp'], false],
+  ] as const)('the keys %s', (_, keys, there) => {
+    const w = world();
+    if (there) press(w, 'ArrowLeft');
+    byAddress(w);
+    for (const key of keys) press(w, key, 0);
+    const { key } = w.app.core.view;
+    expect(key === WORK).toBe(!keys.includes('ArrowUp' as never));
+    noEmail(w, key);
+    expect(backAll(w)).toEqual(key === WORK ? [HOME] : [WORK, HOME]);
+  });
+});
+
+// (Random use, "21,backs": a click on a bundle did this too, until that had Gmail turn back. A key that is held down has been heard by then.)
+describe.each([
+  ['one of the bundle', 22, NEWS!],
+  ['another one', 21, INBOX],
+] as const)('an email they went to by its address comes up over a bundle that a key held down in the panel came to: %s', (_, n, over) => {
+  it.each([undefined, false] as const)('the bundle keeps its step (Gmail ahead: %s)', (ahead) => {
+    const w = up({ split: true, ...(ahead === undefined ? {} : { ahead }) });
+    pick(w, WORK!);
+    press(w, 'ArrowLeft');
+    w.gmail.visit('inbox/' + gmailLongId(t(n)));
+    w.sched.advance(20);
+    expect(w.app.engine.showing(), 'on its way').toBeNull();
+    const { doc } = w.gmail;
+    for (let i = 0; i < 9 && w.app.core.view.key !== NEWS; i++) {
+      const key = i ? 'ArrowDown' : 'Home';
+      doc.body.dispatchEvent(new doc.defaultView!.KeyboardEvent('keydown', { key, code: key, repeat: true, bubbles: true, cancelable: true }) as unknown as Event);
+    }
+    expect(w.app.core.view.key).toBe(NEWS);
+    w.sched.advance(3000);
     expect(at(w)).toBe(`${over} ${t(n)}`);
     press(w, 'j');
     expect(at(w), 'the next one').not.toBe(`${over} ${t(n)}`);

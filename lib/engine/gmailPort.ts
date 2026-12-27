@@ -573,14 +573,43 @@ export class GmailPort implements Port {
    * the inbox's list on show for a while, and may never get there.
    * `step`: a step of the user's own in the tab's history, so that the
    * browser's Back leads to where they were.
+   *
+   * So it does from an email that is on its way to them (`toEmail`), though its
+   * address counts as our screen's: what they asked for last is a bundle, and
+   * the email would come up over it. Its step, where that is one added here,
+   * is that of the bundle now, as with an email that is up.
    */
   goHome(step = false): void {
     // (From an email of the inbox Gmail goes to its list by the key itself, g i.)
     this.answers.led();
     this.arrival.drop();
     const view = this.view();
+    if (this.on && this.toEmail) return this.home(step && !this.env.mine());
     if (!this.on || isHome(this.env.hash(), this.opened()) || this.whereIs(view).at === 'behind' || this.behind.isRest(view)) return;
     this.home(step);
+  }
+
+  /**
+   * The user wants no email (Escape on our list), and one is on its way that
+   * they went to by themselves: Gmail goes to its inbox, over the step of that
+   * email, as it does once it is up and they close it. False, and nothing
+   * done: there is none.
+   */
+  turnBack(): boolean {
+    if (!this.on || !this.toEmail) return false;
+    this.home();
+    return true;
+  }
+
+  /**
+   * Gmail is on its way to an email the user went to by themselves: by the
+   * browser's Back to its step, or by its address. It is not up, nobody was told
+   * of it (the core knows of none it could close), and it was not asked for here.
+   * (The one the tab was opened on has a way of its own: arrival.ts.)
+   */
+  private get toEmail(): boolean {
+    const asked = this.job?.type === 'open' || this.job?.type === 'close';
+    return !asked && this.arrival.now === null && this.behind.errand === null && this.visits.isDue(this.whereIs(this.view()));
   }
 
   /** Gmail goes to its inbox, by our hand and at once: where it goes next is not the user's for that, nor for what they did with it before. */
