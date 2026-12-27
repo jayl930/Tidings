@@ -70,6 +70,20 @@ describe('the picture of an email gives way to it', () => {
     expect(p.still.on).toBe(false);
   });
 
+  it('nor does it go in the middle of its way in, from the side or from below', () => {
+    for (const [part, off] of [['.Tm', '3px 0px'], ['.aeF', '0px 0.6px']] as const) {
+      const p = page();
+      const moves = p.picture.closest('#' + STILL_ID)!.querySelector<HTMLElement>(part)!;
+      moves.style.setProperty('translate', off);
+      expect(p.still.gives(), off).toBe(false);
+      p.sched.advance(100);
+      expect(p.still.on, off).toBe(true);
+      moves.style.removeProperty('translate');
+      p.sched.advance(20);
+      expect(p.still.on, off).toBe(false);
+    }
+  });
+
   it('but the user does not wait for it for long', () => {
     const p = page();
     p.state.off = 40;

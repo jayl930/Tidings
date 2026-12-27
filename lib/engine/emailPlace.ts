@@ -61,7 +61,9 @@ const TEXT = 'div.a3s';
 const MESSAGE = '[data-legacy-message-id]';
 /** The keys that scroll an email, or go from message to message in it. */
 const SCROLLS = /^(PageUp|PageDown|Home|End|ArrowUp|ArrowDown| |n|p)$/;
-const HANDS = ['wheel', 'touchmove', 'mousedown', 'keydown'] as const;
+export const HANDS = ['wheel', 'touchmove', 'mousedown', 'keydown'] as const;
+/** One of those can scroll an email, going by what it is. */
+export const byHand = (e: Event): boolean => e.type !== 'keydown' || SCROLLS.test((e as KeyboardEvent).key);
 
 interface Place {
   /** So far the email is scrolled, px. */

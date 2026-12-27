@@ -81,9 +81,10 @@ export class Reopen {
     if (this.picture.gives()) this.stop();
   }
 
-  /** All that is known of it, but whether it is read: it is, by having been up. */
+  /** What of it is seen in it. Not whether it is read: it is, by having been up. (By name: the rows of one list say the same in another order than those of the next, or leave out what is not so.) */
   private says(id: ThreadId): string {
-    return JSON.stringify({ ...this.core.facts(id), unread: false });
+    const f = this.core.facts(id);
+    return f ? JSON.stringify([f.inbox, !!f.trash, f.starred, f.star ?? null, [...f.labels].sort(), f.senders, f.subject]) : '';
   }
 
   stop(): void {

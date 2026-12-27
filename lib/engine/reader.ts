@@ -168,7 +168,7 @@ export const scrollerOf = (doc: Document): HTMLElement | null => subjectOf(doc)?
  * the place of another one (emailMotion.ts). The buttons as far, the card
  * they stand on not at all.
  */
-function shownOff(scroller: HTMLElement): { aside: number; down: number } {
+export function shownOff(scroller: HTMLElement): { aside: number; down: number } {
   const view = scroller.ownerDocument.defaultView!;
   const by = (el: Element | null, part: number): number => (el && parseFloat(view.getComputedStyle(el).getPropertyValue('translate').split(' ')[part]!)) || 0;
   return { aside: by(scroller, 0), down: by(scroller.firstElementChild, 1) };
