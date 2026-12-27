@@ -589,6 +589,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     seen = true;
     update();
   };
+  engine.onLeave = () => history.look();
   engine.keysOff = () => asks.shortcuts?.says === 'off';
   // (What z takes back by itself, too: Gmail's Undo of that would do what they have just undone. Back into the inbox
   // nothing else brings mail, so that is a z also where the tab before left it to this one, owed.ts.)
@@ -622,7 +623,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       if (!on) return;
       on = false;
       rowDue?.stop();
-      engine.onLook = null;
+      engine.onLook = engine.onLeave = null;
       for (const s of stops.splice(0)) s();
       picker.stop();
       steps.stop();

@@ -243,6 +243,8 @@ export class GmailPort implements Port {
    * frame) may be old, also when nothing was said. Set by the screen.
    */
   onLook: (() => void) | null = null;
+  /** Runs before Gmail is sent somewhere behind our list from a step of the tab's history that is not known to be ours: it may be since a moment ago (away.ts). Set by the screen. */
+  onLeave: (() => void) | null = null;
   /** The user still waits for the email of this name, which was asked for. Set by whoever knows. */
   awaited: (id: ThreadId) => boolean = () => true;
   /** The email the core was last told the reader shows. */
@@ -390,7 +392,7 @@ export class GmailPort implements Port {
     this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick, unknown: () => this.glance.want(), keysOff: () => this.keysOff() });
     this.menu = new LabelMenu(env, this.settle);
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
-    this.behind = new Away(loop, () => this.inbox.home?.view ?? null);
+    this.behind = new Away(loop, () => this.inbox.home?.view ?? null, () => this.onLeave?.());
     this.gmails = new Gmails(loop, this.inbox, this.behind, this.ticks, this.byHand, this.menu, (words) => this.onWords?.(words));
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), saidSo: new Set(), offInRow: new Set(), rests: new Rests(), last: (id) => this.lastMessage(id), taken: (since) => this.strays.taken(since) };
     this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null, (id) => this.noted(id));

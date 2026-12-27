@@ -445,6 +445,36 @@ describe('Gmail sent behind our list', () => {
     expect(at(w)).toBe(`inbox ${t(23)}`);
   });
 
+  // (Random use, "15,backs": the click changes nothing on our screen, so nobody had looked at the tab's history since when Gmail set out.)
+  describe('from Home, clicked as Gmail was at the address of an email that does not exist, for a change that waited for that', () => {
+    const sentOut = (): AppWorld => {
+      const w = up({ ahead: false });
+      w.gmail.visit('inbox/FMfcgzNothing');
+      w.sched.advance(500);
+      w.app.core.actOn([t(3)], { type: 'label', label: 'X', on: true });
+      w.sched.advance(500);
+      expect(w.gmail.address, 'it waits').toBe('inbox/FMfcgzNothing');
+      pick(w, HOME, 0);
+      until(w, () => w.gmail.address.startsWith('all/'));
+      return w;
+    };
+
+    it('no step comes of it', () => {
+      const w = sentOut();
+      expect([w.gmail.step, w.gmail.tab.held()]).toEqual([2, true]);
+      w.sched.advance(15_000);
+      expect([at(w), w.gmail.step, w.gmail.address]).toEqual([HOME, 2, 'inbox']);
+    });
+
+    it('and Back does not lead there from where the user goes meanwhile', () => {
+      const w = sentOut();
+      w.gmail.visit('starred');
+      w.sched.advance(4000);
+      back(w, 15_000);
+      expect([at(w), w.gmail.opened, w.gmail.address]).toEqual([HOME, null, 'inbox']);
+    });
+  });
+
   /** An email of Work was left by Gmail's own "Inbox", and a bundle clicked in the same moment: the step of the email is below that of the bundle, and stays there. */
   const leftByInbox = (): AppWorld => {
     const w = up({ ahead: false });
