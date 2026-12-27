@@ -5,7 +5,8 @@
 // Usage: node e2e/run-all.mjs [name ...]   e.g. node e2e/run-all.mjs archive scan
 //        node e2e/run-all.mjs --shard=2/4  runs only the 2nd of 4 equal-time parts
 //        (CI runs the parts on parallel machines). --list prints the names only. Parts are balanced with the
-//        seconds in timings.json; a script missing there counts as 15s.
+//        seconds in timings.json; a script missing there counts as 15s. --before=600,0,80,0 says how
+//        long each part's machine is busy before its scripts: such a part gets fewer of them.
 //        node e2e/run-all.mjs --jobs=2  runs 2 scripts at a time (default 1). Each has its own
 //        browser and mostly waits. Too many at once starve the browsers and fail timing checks.
 import { spawn } from 'node:child_process';
@@ -24,6 +25,7 @@ const TIMEOUT_MS = 150_000;
 
 const argv = process.argv.slice(2);
 const shardArg = argv.find((a) => a.startsWith('--shard='));
+const beforeArg = argv.find((a) => a.startsWith('--before='));
 const only = argv.filter((a) => !a.startsWith('--'));
 const jobs = Number(argv.find((a) => a.startsWith('--jobs='))?.slice('--jobs='.length) ?? 1);
 if (!(Number.isInteger(jobs) && jobs >= 1)) {
@@ -46,16 +48,22 @@ if (shardArg) {
     console.error(`Bad ${shardArg}: use --shard=K/N with 1 <= K <= N.`);
     process.exit(2);
   }
+  const before = beforeArg ? beforeArg.slice('--before='.length).split(',').map(Number) : Array(n).fill(0);
+  if (before.length !== n || !before.every((s) => s >= 0)) {
+    console.error(`Bad ${beforeArg}: give the seconds of all ${n} parts.`);
+    process.exit(2);
+  }
   // Longest first, each to the part with the least time so far. The same
   // inputs always give the same parts, so every script runs in exactly one.
-  const parts = Array.from({ length: n }, () => ({ total: 0, names: [] }));
+  // (While a part's machine is busy it could have run `jobs` scripts at a time.)
+  const parts = before.map((s) => ({ total: s * jobs, names: [] }));
   for (const name of [...names].sort(longestFirst)) {
     const part = parts.reduce((min, p) => (p.total < min.total ? p : min));
     part.total += cost(name);
     part.names.push(name);
   }
   names = parts[k - 1].names.sort();
-  console.log(`Part ${k} of ${n}: ${names.length} scripts, about ${parts[k - 1].total}s.`);
+  console.log(`Part ${k} of ${n}: ${names.length} scripts, about ${parts[k - 1].total - before[k - 1] * jobs}s.`);
 }
 if (argv.includes('--list')) {
   console.log(names.join('\n'));
