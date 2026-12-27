@@ -235,6 +235,7 @@ export function browserEnv(win: Tab): Env {
         while (ours.has(all[i]?.key ?? '')) i--;
         return all[i]?.key ?? null;
       },
+      there: (step) => steps().some((s) => s.key === step),
       hold(added) {
         if (added) more();
         mark(held, ours);

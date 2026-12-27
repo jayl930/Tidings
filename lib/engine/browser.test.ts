@@ -207,6 +207,10 @@ describe('the steps that hold screens of ours', () => {
     expect(env.rewind()).toBe(true);
     arrive();
     expect([env.held(), env.spare(), all()]).toEqual([true, false, ['>#inbox', '#inbox/CCC', '#inbox']]);
+    // (What lies ahead is there until the tab goes on.)
+    expect(['k0', 'k1'].map((k) => env.steps.there(k))).toEqual([true, true]);
+    env.go('inbox/DDD', true);
+    expect(['k0', 'k1'].map((k) => env.steps.there(k))).toEqual([true, false]);
   });
 
   it('an email has a step of its own over a list of the user\'s, or over an email they went to by its address', () => {

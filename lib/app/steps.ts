@@ -43,7 +43,7 @@ import type { Env } from '../engine/env';
 
 /** A screen that was on show for less than this is not come back to, ms. */
 export const PASS_MS = 200;
-/** So many steps are known, the latest. */
+/** So many steps are known, the latest: as many as a browser keeps (Chromium). At its fullest that is some 4 KB in the tab's storage. */
 export const MAX_STEPS = 50;
 export const STEPS_NOTE = 'tidings-steps';
 /** The address of an email, and of no page of a list. */
@@ -190,6 +190,9 @@ export class Steps {
   private note(is: Held): void {
     const at = this.env.steps.at()!;
     this.known.set(at, is);
+    // (First what the tab has no more: each email that is closed leaves one behind that goes with the next. After fifty of
+    // them the screens below were forgotten, with their steps still there, and Back to one changed nothing.)
+    if (this.known.size > MAX_STEPS) for (const [step] of this.known) if (!this.env.steps.there(step)) this.known.delete(step);
     for (const [step] of this.known) if (this.known.size > MAX_STEPS && step !== at) this.known.delete(step);
   }
 

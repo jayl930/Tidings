@@ -164,6 +164,7 @@ export class ModelTab implements Tab {
       while (this.history[i]?.ours) i--;
       return this.keys[i] ?? null;
     },
+    there: (step) => this.keys.includes(step),
     hold: (added) => {
       if (added) this.add(this.address(), false);
       this.history[this.step]!.ours = false;

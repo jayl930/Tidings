@@ -236,6 +236,13 @@ describe("the tab's history", () => {
     expect(backAll(w)).toEqual([WORK, HOME]);
   });
 
+  it('still leads to the screen before once many emails were read and closed, each with a step that is gone', () => {
+    const w = up({ ahead: false });
+    pick(w, WORK!);
+    for (let n = 0; n <= MAX_STEPS; n++) (press(w, 'Enter', 600), press(w, 'Escape', 600));
+    expect([at(w), w.gmail.step, backAll(w)]).toEqual([WORK, 1, [HOME]]);
+  });
+
   it('forgets the oldest of very many steps', () => {
     const w = up();
     for (let n = 0; n < MAX_STEPS + 5; n++) pick(w, n % 2 ? WORK! : NEWS!, 300);

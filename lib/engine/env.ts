@@ -127,6 +127,8 @@ export interface TabSteps {
   at(): string | null;
   /** The same of the step below. Null too where there is none of this page's. */
   below(): string | null;
+  /** The step known by this is still in the tab's history. */
+  there(step: string): boolean;
   /** The step the tab is on holds a screen of ours from now on. `added`: one is added on top for it, with the same address. */
   hold(added: boolean): void;
   /** The same of the nearest step below that is not one of an email of ours: the list those were opened from. */
