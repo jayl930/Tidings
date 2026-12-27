@@ -555,6 +555,19 @@ describe("a search of Gmail's, behind our list", () => {
     s.end();
   });
 
+  // (An address nothing comes of is said again, and its time counts from the first word: unheard.ts. While Gmail is loading something it is not.)
+  it('nor is it waited for any longer where Gmail was loading something of its own nearly all that time', () => {
+    const s = scene([...box(3), old(20)], { quirks: { stalls: 1 } });
+    s.readAll();
+    s.search(STARRED);
+    s.gmail.busy(SEARCH_MS - 500);
+    const ms = s.answer();
+    expect([ms >= SEARCH_MS, ms < SEARCH_MS + 200, s.more()], `after ${ms} ms`).toEqual([true, true, ['answer: ']]);
+    s.sched.drain();
+    expect([s.gmail.onShow, s.gmail.address]).toEqual(['home', 'inbox']);
+    s.end();
+  });
+
   it('is over at once when something else is waited for: an email comes up as fast as from the list', () => {
     const wait = (seed: number, after: number | null): number => {
       const s = scene([...box(3), old(20)], { seed });
