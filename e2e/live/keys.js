@@ -16,11 +16,12 @@
     So of the conversations given two have to stand together, with one below them that may be opened, and better two (for j). What stands under such a pair and is not in `open` is not opened.
     As with "e z": what is asked for goes out in ONE call, at once. After "e e Enter" the third email has to come up, whatever the hurry.
     What it judges then: the list as before the round; the email that is up is the one under the cursor; no other email in any frame, no place without one, no list of Gmail's; the picture of an email (#tidings-email-still) up for no longer than limits.picture ms, and never for more than limits.blink ms over an email that came up less than limits.fresh ms ago; the email the keys asked for up limits.comes ms after the last of them, or a picture until it is; what Gmail is owed (localStorage, tidings-owed:...) nothing any more limits.owed ms after the last key, though the email stays up; the email as far down as it was, and one that was only just opened at its start. Each has its own clock: Gmail may well be away from the email when another one runs out.
-    limits: { picture: 2000, fresh: 2000, blink: 300, comes: 3000, owed: 10000, empty: 100, opens: 800 } is what it goes by where nothing is said. They are what a user would bear, and not what the code does:
+    limits: { picture: 2000, fresh: 2000, blink: 300, comes: 3000, up: 3000, owed: 10000, empty: 100, opens: 800 } is what it goes by where nothing is said. They are what a user would bear, and not what the code does:
     - picture: it looks like the email and scrolls like it, but nobody can answer or label by what is in it. Two seconds are what a slow page is forgiven. (Two unread mails brought back take some 3 s in all: picture: 4000 for those.)
     - fresh: an email somebody has just got and is not through with the first lines of.
     - blink: a picture over such a fresh email that is gone again after so many ms is no trip. Gmail builds the email anew right after its own Undo, and the picture stands there for the frames without a text (lib/engine/rebuilt.ts, some 100 ms): nobody sees it.
     - comes: after that people press the key again.
+    - up: the same for an email that is opened, gone on to or left for the next one by e. (After "e e" Gmail may be on its way to the second one already. It is told of that there first, and an email it never loaded takes it up to 1.5 s, each of the two.)
     - owed: nothing is lost by it, not even with the tab closed; it is until the mail is back on the phone somebody turns to, and Gmail by itself takes up to 20 s for that. (The code lets an email be for 3 s after it came up, and for 3 s after a click in it, and then has its trip of 1 to 3 s.) (Not counted is mail that came up and that nobody has seen, which is to be unread again: that waits until the email is left.)
     - empty: a place without an email for so many ms is no fault: six frames, a flicker at most. opens: the same where another email was asked for, and Gmail has to load it (0.5 to 0.6 s for one that is new to it).
     A stop in the middle of a round leaves mail archived: press z by hand until the list is as before, and look in All Mail.
@@ -28,8 +29,7 @@
 (() => {
   const E = window.__eyes;
   E.live = true;
-  const TIGHT = 3000;
-  const LIMITS = { picture: 2000, fresh: 2000, blink: 300, comes: 3000, owed: 10_000, empty: 100, opens: 800 };
+  const LIMITS = { picture: 2000, fresh: 2000, blink: 300, comes: 3000, up: 3000, owed: 10_000, empty: 100, opens: 800 };
   const state = { on: false, may: new Set(), open: new Set(), given: [], wait: null, plan: [], left: 0, steps: [], stop: null, seen: 0, roll: null, opened: new Set(), pairs: new Set(), trips: 0, sent: 0, inTrips: 0, round: null, rounds: [], places: {}, limits: LIMITS };
   const dice = (seed) => { let a = seed * 2654435761; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   /** Everything about the mail in our list that a key could change: which rows, in which order, unread, star, tick. */
@@ -67,9 +67,11 @@
     if (owed()) r.owed = Math.round(t - r.back);
     if (f.picture) {
       if (!r.picture) {
-        r.picture = { from: t, over: E.up?.id && t - E.up.since < state.limits.fresh ? `the picture came over ${E.up.id}, which was up for ${Math.round(t - E.up.since)} ms` : null };
+        r.picture = { from: t, of: E.up?.id, over: E.up?.id && t - E.up.since < state.limits.fresh ? `the picture came over ${E.up.id}, which was up for ${Math.round(t - E.up.since)} ms` : null };
       }
       r.picture.to = t;
+      // (The email the user has gone on from by j or k stays there as a picture, pale, until the next one is up: that is no trip away from one they have only just got. How long it stays is looked at all the same.)
+      if (r.picture.over && E.now().cursor !== r.picture.of) r.picture.over = null;
       if (r.picture.over && t - r.picture.from > state.limits.blink) wrong(r.picture.over);
       if (t - r.picture.from > state.limits.picture) wrong(`the picture is up for more than ${state.limits.picture} ms`);
       return;
@@ -125,7 +127,7 @@
     return panes.length ? `the place of the email was empty for ${panes.join(' and ')} ms: ${JSON.stringify(E.log.panes.slice(r.panes).map((p) => [p.ms, p.holds, p.before, p.since]))}` : null;
   };
   /** So long the page gets for what was asked for, from the last key on. (What takes longer by its nature says so itself: `late`, and `by` when.) */
-  const within = (what) => (what === 'back' ? state.limits.comes : what === 'open' || what === 'next' || what === 'outOpen' ? TIGHT : 1200);
+  const within = (what) => (what === 'back' ? state.limits.comes : what === 'open' || what === 'next' || what === 'outOpen' ? state.limits.up : 1200);
 
   /** The mail as the user has it now, but for what reading an email changes by itself. */
   const same = (a, b) => { const plain = (s) => s.all.map((r) => r.replace(/ [ur] /, ' ')); return plain(a).join() === plain(b).join(); };
