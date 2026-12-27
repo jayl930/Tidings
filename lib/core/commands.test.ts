@@ -931,3 +931,39 @@ describe('a change Gmail went off before it could be told', () => {
     expect([cs.refused(c, true), c.state, cs.open()]).toEqual([true, 'cancelled', []]);
   });
 });
+
+describe('mail brought back and made unread again in one step, and an Undo of Gmail\'s that may have been for either', () => {
+  /** Neither is shown to have been made, and Gmail is told nothing by itself. `stands`: a look since shows the mail back in the inbox, and read. */
+  function either(stands: boolean): { back: Command; unread: Command; cs: Commands } {
+    const { m, cs, rows } = setup();
+    m.observe(INBOX, m.tick(), rows.slice(1), true);
+    const back = cs.add({ type: 'inbox', from: 'archive' }, ['t1'])!;
+    cs.start(back, ['t1']);
+    cs.peeked('t1');
+    cs.mend();
+    const unread = cs.open().find((c) => c.mends)!;
+    cs.start(unread, ['t1']);
+    cs.told(back);
+    cs.told(unread);
+    cs.mayBeUndone([back.id, unread.id]);
+    if (stands) cs.evidence(m.observe(INBOX, m.tick(), rows.map((f) => (f.id === 't1' ? { ...f, unread: false } : f)), true));
+    for (const c of [back, unread]) if (c.state === 'sent') cs.check(c), cs.retry(c);
+    return { back, unread, cs };
+  }
+
+  it('is made unread again once more where nobody can say for which: they never asked for that, and nobody has read the mail', () => {
+    const { back, unread, cs } = either(false);
+    // (Theirs is not made once more, and they are told.)
+    expect([back.state, cs.failures]).toEqual(['failed', [back]]);
+    expect([unread.state, cs.next(always)?.[0]]).toEqual(['queued', unread]);
+    // It is a change like any other of its kind from then on.
+    tell(cs);
+    cs.check(unread);
+    expect(cs.unanswered().map((x) => x.c)).toEqual([unread]);
+  });
+
+  it('stays read where it was for that, as the other one stands: that is their own word', () => {
+    const { back, unread, cs } = either(true);
+    expect([back.state, unread.state, unread.takenBack, cs.failures, cs.open()]).toEqual(['done', 'failed', true, [], []]);
+  });
+});
