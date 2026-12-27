@@ -31,6 +31,11 @@
  *   never does. The email is put then so that the line stands where the picture has
  *   it, and stays there as the rest comes (emailPlace.ts). Not in the middle
  *   of a scroll of the user's, which would be broken off.
+ * - And two seconds are the end of it, from the moment the picture came: whatever
+ *   had the email away took some of them (a trip, stay.ts, up to 1.5s of it), and the
+ *   pictures in the mail came 1.3s after that. Nobody can answer, or label by what
+ *   is in it, as long as a picture stands there. The email gets GIVE_MS all the
+ *   same once it is back, for what stands above its text.
  */
 import type { Env } from './env';
 import { boxOf, found, known, lineAt } from './line';
@@ -38,8 +43,8 @@ import { scrollerOf, scrollsIn, shownOff } from './reader';
 
 /** So long the text of an email gets to come to its place, ms, looked at this often. */
 export const GIVE_MS = 300;
-/** So long the line the user reads gets, where the message it is in stands in its place already, ms. */
-export const LATE_MS = 2_000;
+/** So long the line the user reads gets, where the message it is in stands in its place already, ms from the moment the picture came: two seconds, with the last look, the layout and a frame in them. */
+export const LATE_MS = 1_900;
 /** So much longer the picture stays for a scroll of the user's that is still on its way, ms. */
 const SCROLL_MS = 600;
 const LOOK_MS = 15;
@@ -89,8 +94,8 @@ export class GiveWay {
     return this.since !== null;
   }
 
-  /** The email is up behind `picture`. True: that can go. */
-  gives(picture: HTMLElement): boolean {
+  /** The email is up behind `picture`, which stands there since `came`. True: that can go. */
+  gives(picture: HTMLElement, came: number): boolean {
     const now = this.env.now();
     this.since ??= now;
     const from = scrollsIn(picture);
@@ -103,7 +108,8 @@ export class GiveWay {
       const offs = [offAt(from, to, edge), offAt(from, to, edge + from.clientHeight - NEAR)];
       if (!scrolls && same(from, to, offs)) return true;
       const late = offs.some((off) => off && Math.abs(off.line - off.text) > NEAR);
-      if (now - this.since >= (late ? LATE_MS : GIVE_MS) + (scrolls ? SCROLL_MS : 0)) return this.puts(from, to, offs[0]!), true;
+      const most = late ? Math.max(GIVE_MS, came + LATE_MS - this.since) : GIVE_MS;
+      if (now - this.since >= most + (scrolls ? SCROLL_MS : 0)) return this.puts(from, to, offs[0]!), true;
     } else if (now - this.since >= GIVE_MS) return true;
     this.wait ??= this.env.after(LOOK_MS, () => {
       this.wait = null;

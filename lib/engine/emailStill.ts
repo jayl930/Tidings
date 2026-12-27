@@ -76,6 +76,9 @@ export interface Taken {
 const WRITES = '[contenteditable="true"], textarea';
 const writtenIn = (card: Element | null): boolean => [...(card?.querySelectorAll(WRITES) ?? [])].some((el) => el.getClientRects().length > 0);
 
+/** Since when each picture stands there. (It may be handed on, and is the same one to the user.) */
+const came = new WeakMap<HTMLElement, number>();
+
 export class EmailStill {
   private el: HTMLElement | null = null;
   private doc: Document;
@@ -144,6 +147,7 @@ export class EmailStill {
     for (const [img, width, height] of sizes) if (!img.naturalWidth) for (const [name, value] of Object.entries({ 'box-sizing': 'border-box', width: `${width}px`, height: `${height}px` })) img.style.setProperty(name, value, 'important');
     card.after(copy);
     this.el = copy;
+    came.set(copy, this.env.now());
     this.hands.on(copy, live);
     if (down) scrollsIn(copy)!.scrollTop = down;
     return turningIn(copy);
@@ -195,7 +199,7 @@ export class EmailStill {
   gives(): boolean {
     if (this.hands.busy) return this.way.stop(), false;
     if (!this.el) return true;
-    if (!this.way.gives(this.el)) return false;
+    if (!this.way.gives(this.el, came.get(this.el) ?? 0)) return false;
     this.passOn(this.hands.held());
     return true;
   }

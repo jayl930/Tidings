@@ -133,6 +133,25 @@ describe('the picture of an email gives way to it', () => {
     expect([q.still.on, q.email.scrollTop]).toEqual([false, 0]);
   });
 
+  it('those two seconds count from the moment the picture came, however long Gmail was away from the email: but what stands above its text always gets its time', () => {
+    const p = page({ down: 300 });
+    p.sched.advance(1200);
+    p.state.line = -262;
+    p.still.gives();
+    p.sched.advance(LATE_MS - 1200 - 30);
+    expect(p.still.on).toBe(true);
+    p.sched.advance(50);
+    expect([p.still.on, p.email.scrollTop]).toEqual([false, 38]);
+    const q = page({ down: 300 });
+    q.sched.advance(2500);
+    q.state.line = -262;
+    q.still.gives();
+    q.sched.advance(GIVE_MS - 30);
+    expect(q.still.on).toBe(true);
+    q.sched.advance(50);
+    expect([q.still.on, q.email.scrollTop]).toEqual([false, 38]);
+  });
+
   it('its pictures are loaded anew: until they are, each has the size it has in the email', () => {
     const p = page();
     const its = p.doc.querySelector<HTMLElement>(`#${STILL_ID} img`)!;

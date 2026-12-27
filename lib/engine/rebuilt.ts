@@ -43,8 +43,8 @@ import { CARD, scrollerOf } from './reader';
 export const DUE_MS = 1_000;
 /** So long nothing has changed in the email before it is seen again, ms. */
 export const STANDS_MS = 50;
-/** So long the picture stands there at most, ms: longer than it waits for the line the user reads (LATE_MS and SCROLL_MS in giveWay.ts), which is then seen to. */
-export const GONE_MS = 3_000;
+/** So long the picture stands there at most where the text never comes back, ms: longer than it waits for the line the user reads (LATE_MS in giveWay.ts), which is then seen to. */
+export const GONE_MS = 2_000;
 /** So long after the user's hand it is them who scroll, ms. */
 const HAND_MS = 500;
 const LOOK_MS = 15;
