@@ -23,8 +23,15 @@
  * inbox into tabs by category, with ",sections" into sections (parts.ts):
  * only asked for by name. So is ",clicks": the user right-clicks rows of our
  * list as well, and picks something in Gmail's menu for them (randomClicks.ts).
- * And ",ahead": Gmail stands on the list the user looks at when nothing else is
- * asked of it (lib/engine/ahead.ts).
+ *
+ * Gmail stands on the list the user looks at when nothing else is asked of it
+ * (lib/engine/ahead.ts), as it does for everybody, in every other run: of each
+ * seed in the one with one page or in the one with several (`isAhead`). In the
+ * others it stays at its inbox, where what goes there and back again is seen
+ * more clearly. A run by name does as it does here. ",ahead" has it there
+ * whatever the seed, ",home" has it at the inbox. (The dice are the same either
+ * way. Seeds named in comments from before 2026-12-27 mean the one with ",home".)
+ *
  * With TIDINGS_GATHERS=0 no run clears a bundle by way of a search, with 1 all
  * do (else three of four).
  */
@@ -65,6 +72,8 @@ let several = 0;
 /** How often Gmail put a label on or took one off, and how often the user went through the picker to the end, in all the runs so far. */
 let labelled = 0;
 let picks = 0;
+/** How often Gmail stood on another list than its inbox for the user as the rules were looked at, in all the runs so far. */
+let stood = 0;
 
 /** The user presses something of Gmail's: the mouse goes down and up on it, and the click follows. */
 function mouse(page: TestPage, el: Element): void {
@@ -107,9 +116,22 @@ const categoryOf = (id: string): string | undefined => ({ 0: 'Social', 1: 'Promo
 /** How Gmail splits the inbox in a run that was asked for by name. */
 const partsOf = (one: readonly string[]): Parts | undefined => (one.includes('tabs') ? 'tabs' : one.includes('sections') ? (['important', 'unread', 'starred'] as const)[Number(one[0]) % 3] : undefined);
 
+/** Whether Gmail stands on the list the user looks at in this run. (By fours, for the layout goes by twos, and other habits by threes and fives.) */
+const isAhead = (seed: number, paged: boolean): boolean => (Math.floor(seed / 4) % 2 === 1) !== paged;
+
+/** What is only asked for by name, or for a few runs. `ahead`: Gmail stands there, or not, whatever the seed says. */
+interface Kind {
+  divided?: Parts;
+  reload?: boolean;
+  clicks?: boolean;
+  ahead?: boolean;
+}
+/** One run of random use. */
+const use = (quirks: Quirks, seed: number, paged: boolean, o: Kind = {}): void => run(page(quirks, { ahead: isAhead(seed, paged), ...o }), seed, paged, STEPS);
+
 /** Gmail's page with these habits, the engine reading it. */
-const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false, ahead = false): Profile => ({
-  ...(reload ? { leaves: reloads(quirks) } : {}),
+const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead = false }: Kind): Profile => ({
+  ...(reload ? { leaves: reloads(quirks, ahead) } : {}),
   // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
   acts: ['archive', 'trash', 'read', 'star', 'label'],
   ticksMany: true,
@@ -219,6 +241,7 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false, a
   onScreen: (w, dice, pass, change) => onScreen(w as PageWorld, dice, pass, change),
   check(w) {
     const gmail = w.gmail as TestPage;
+    if ((w as PageWorld).engine.ahead.rests) stood++;
     screenRules(w as PageWorld);
     // The browser's Back, pressed on an email this code opened, comes back to the list, or to the address of an email
     // that the user had just sent the tab to.
@@ -320,7 +343,8 @@ describe.runIf(ONE)('one run', () => {
   for (const one of ONE ?? []) {
     it(`seed ${one}`, { timeout: 60_000 }, async () => {
       await breathe();
-      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, partsOf(one), one.includes('reload'), one.includes('clicks'), one.includes('ahead')), Number(one[0]), one.includes('paged'), STEPS);
+      const stands = one.includes('ahead') ? { ahead: true } : one.includes('home') ? { ahead: false } : {};
+      use(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, Number(one[0]), one.includes('paged'), { divided: partsOf(one), reload: one.includes('reload'), clicks: one.includes('clicks'), ...stands });
     });
   }
 });
@@ -335,24 +359,24 @@ const breathe = () => new Promise<void>((done) => setImmediate(done));
 describe.skipIf(ONE)('random use against the page the engine reads', () => {
   it(`Gmail on its best behaviour, ${SEEDS} runs`, { timeout: TIMEOUT }, async () => {
     for (let seed = FROM; seed < FROM + SEEDS; seed++) {
-      run(page(NO_QUIRKS), seed, seed % 2 === 0, STEPS);
+      use(NO_QUIRKS, seed, seed % 2 === 0);
       await breathe();
     }
   });
 
   it(`Gmail with every habit it has, ${SEEDS} runs with the inbox on one page and ${SEEDS} with it on several`, { timeout: TIMEOUT }, async () => {
     for (let seed = FROM; seed < FROM + SEEDS; seed++) {
-      run(page(ALL_QUIRKS), seed, false, STEPS);
+      use(ALL_QUIRKS, seed, false);
       // (In between as well: two in one go were more than the minute the test runner waits for a word of its worker.)
       await breathe();
-      run(page(ALL_QUIRKS), seed, true, STEPS);
+      use(ALL_QUIRKS, seed, true);
       await breathe();
     }
   });
 
   it(`the tab loaded anew in the middle of it, ${SEEDS} runs`, { timeout: TIMEOUT }, async () => {
     for (let seed = FROM; seed < FROM + SEEDS; seed++) {
-      run(page(ALL_QUIRKS, undefined, true), seed, seed % 2 === 0, STEPS);
+      use(ALL_QUIRKS, seed, seed % 2 === 0, { reload: true });
       await breathe();
     }
     expect(reloaded.tabs).toBeGreaterThan(SEEDS - 1);
@@ -369,7 +393,7 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
   // (A few of them, and none where only a part of the seeds is asked for: more are run by name, ",clicks".)
   it.skipIf(SEEDS < 20)('the user right-clicks rows of our list as well, a few runs', { timeout: TIMEOUT }, async () => {
     for (let seed = FROM; seed < FROM + 3; seed++) {
-      run(page(ALL_QUIRKS, undefined, false, true), seed, seed % 2 === 0, STEPS);
+      use(ALL_QUIRKS, seed, seed % 2 === 0, { clicks: true });
       await breathe();
     }
     const { 'no menu': none = 0, ...menus } = byRowMenu;
@@ -395,6 +419,10 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
     expect(times).toBeGreaterThan(SEEDS * 3);
     expect(byOwnHand.Undo ?? 0).toBeGreaterThan(0);
     expect(theirsTaken.back).toBeGreaterThan(0);
+  });
+
+  it.skipIf(SEEDS < 3)('Gmail stood on the list the user looked at in these runs, time and again', () => {
+    expect(stood).toBeGreaterThan(SEEDS);
   });
 
   it('a run comes out the same from the same seed', () => {
