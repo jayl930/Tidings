@@ -147,6 +147,17 @@ describe("Gmail's theme changed with the tab open", () => {
     w.dispose();
   });
 
+  it('is asked for again at the next look where the list does not say yet what it stands on', () => {
+    const w = up(box(4), {}, '');
+    expect(themes(w)).toBe('light light light');
+    // (By a class that comes on something inside the page, say: nobody is told of it.)
+    doc(w).querySelector('style.theme')!.textContent = DARK;
+    w.app.core.move(1);
+    w.sched.advance(FRAME);
+    expect([themes(w), card(w)]).toEqual(['dark dark dark', 'rgb(32, 33, 36)']);
+    w.dispose();
+  });
+
   it('a tab opened on an email has it before the inbox was ever there', () => {
     // (Bundles are switched on there: a tab that starts with them has its list first.)
     const w = up(box(3), { at: 'inbox/' + gmailLongId(t(3)), byHand: true }, DARK);

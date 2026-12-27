@@ -212,6 +212,31 @@ describe('the switch', () => {
   });
 });
 
+describe('an email in a dark Gmail, which is white', () => {
+  // (The email's own view is what has no list's class. Which element of the real page is white is not known.)
+  const DARK = 'div.bkK > div.nH { background-color: rgb(31, 31, 31); } div[role="main"].nH:not(.bGI) { background-color: rgb(255, 255, 255); }';
+  const colours = (w: SwitchWorld): (string | null)[] => [button(w).getAttribute('data-theme'), root(w).getAttribute('data-tidings-theme'), w.site.get(DARK_NOTE) ?? null];
+
+  it.each([['beside our list', { split: true }], ['alone', {}]] as const)('leaves the button dark, and all of ours, %s', (_, o) => {
+    const w = up(box(3), { ...o, first: (gmail) => gmail.theme(DARK) });
+    expect(colours(w)).toEqual(['dark', 'dark', '1']);
+    w.app.core.open(t(3));
+    w.sched.advance(KEEP_MS + 3000);
+    expect(w.gmail.opened).toBe(t(3));
+    expect(colours(w)).toEqual(['dark', 'dark', '1']);
+    w.dispose();
+  });
+
+  it('and with bundles off as well', () => {
+    const w = up(box(3), { off: true, first: (gmail) => gmail.theme(DARK) });
+    expect(button(w).getAttribute('data-theme')).toBe('dark');
+    w.gmail.visit('inbox/' + gmailLongId(t(3)));
+    w.sched.advance(KEEP_MS + 3000);
+    expect([w.gmail.opened, button(w).getAttribute('data-theme')]).toEqual([t(3), 'dark']);
+    w.dispose();
+  });
+});
+
 describe('a tab loaded with bundles switched off', () => {
   it("is plain Gmail from its first frame, with the button there in the first frame of Gmail's bar", () => {
     const w = switchWorld(box(3), { off: true });

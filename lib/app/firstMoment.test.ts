@@ -233,6 +233,46 @@ describe('the first frame of a tab', () => {
     over(w, before);
   });
 
+  describe('by a note that has the wrong theme', () => {
+    /** Gmail's card, in a colour of its own from the moment it is on the page. */
+    const card = (color: string) => ({ first: (gmail: SwitchWorld['gmail']) => gmail.theme(`div.bkK > div.nH { background-color: ${color}; }`) });
+    const [LIGHT, DARK] = ['rgb(255, 255, 255)', 'rgb(31, 31, 31)'];
+    /** The page, the panel, our header, and the colour of our card. */
+    const worn = (w: SwitchWorld): string => [root(w).getAttribute(THEME) ?? 'light', host(w, PANEL_ID).getAttribute('data-theme'), doc(w).querySelector('.tidings-head')!.getAttribute('data-theme'), root(w).style.getPropertyValue('--tidings-card')].join(' ');
+
+    it('a Gmail that is dark by now has everything dark from the first frame, long before it has a list', () => {
+      const { before, w } = next(card(LIGHT), { ...card(DARK), firstList: 4000 });
+      expect(worn(before)).toBe(`light light light ${LIGHT}`);
+      for (let ms = 0; ms < 8000; ms += 20) {
+        expect(worn(w), `after ${ms} ms`).toBe(`dark dark dark ${DARK}`);
+        w.sched.advance(20);
+      }
+      expect(rows(w)).toBe(2);
+      over(w, before);
+    });
+
+    it("so it does where Gmail's style sheets come a moment later: in the frame they are there", () => {
+      const { before, w } = next(card(LIGHT), { ...card(LIGHT), firstList: 4000 });
+      w.sched.advance(1500);
+      expect([worn(w), rows(w)]).toEqual([`light light light ${LIGHT}`, 0]);
+      card(DARK).first(w.gmail);
+      w.sched.advance(16);
+      expect([worn(w), rows(w)]).toEqual([`dark dark dark ${DARK}`, 0]);
+      over(w, before);
+    });
+
+    it('a page that is white is no proof of a light one until its list is there: any page is, while it loads', () => {
+      const { before, w } = next(card(DARK), { ...card(LIGHT), firstList: 4000 });
+      for (let ms = 0; ms < 3900; ms += 20) {
+        expect(worn(w), `after ${ms} ms`).toBe(`dark dark dark ${DARK}`);
+        w.sched.advance(20);
+      }
+      w.sched.advance(3000);
+      expect([worn(w), rows(w)]).toEqual([`light light light ${LIGHT}`, 2]);
+      over(w, before);
+    });
+  });
+
   it("has the words in Gmail's search box that Gmail settled on last time, and leaves what Gmail says from then on", () => {
     const { before, w } = next();
     before.gmail.hint('Ask Gmail');

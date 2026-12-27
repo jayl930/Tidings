@@ -96,7 +96,7 @@ describe('our notice', () => {
     expect(doc.getElementById('tidings-notice')).toBeNull();
     // Both notices are moved by the panel's width as it stands, and not at all without a panel.
     const rules = noticeCss().trim().split('\n');
-    expect(rules).toHaveLength(4);
+    expect(rules).toHaveLength(5);
     expect(rules[0]).toBe(`html[${PANEL}="wide"] .b8.bAp .vh { translate: var(--tidings-panel-w, 264px) 0; }`);
     expect(rules[1]).toBe(`html[${PANEL}="rail"] .b8.bAp .vh { translate: ${RAIL_W}px 0; }`);
     // Ours alone gets a shade from us under the pointer, the one Gmail's has.

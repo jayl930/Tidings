@@ -8,6 +8,7 @@
 // - In no frame our list shows fewer rows than before a step or after it: on to a bundle whose rows stood far
 //   down the inbox, and back; many steps of the cursor down the list; an email opened beside the list, where
 //   the rows turn narrow, and closed again.
+// - The row the cursor is on keeps its mark in every frame of an opening.
 // node e2e/v2-frames.mjs <extension dir> <the old stand-in page> <out dir>
 import { filmed } from './lib/failing.mjs';
 import { decodePng, linesIn, record } from './lib/frames.mjs';
@@ -148,6 +149,27 @@ await painted('closed again, the rows back on one line: no frame without them', 
   await press('Escape');
   await stageIs(page, 'list');
 }, true);
+
+// ---- the mark of the cursor ----
+/** The colour of the row the cursor is on (lib/engine/look.ts) shows in this frame, in more than some edge of a letter. */
+const marked = (png) => {
+  let n = 0;
+  for (let y = 0; y < png.height; y += 4) for (let x = 0; x < png.width; x += 8) {
+    const i = (y * png.width + x) * png.channels;
+    if (png.data[i] === 238 && png.data[i + 1] === 242 && png.data[i + 2] === 247) n++;
+  }
+  return n > 40;
+};
+// (It went out as the rows came to rest beside the email, and came back over 100 ms: at every opening, until 2026-12-27.)
+await atRest();
+rec.cut();
+await press('Enter');
+await stageIs(page, 'read-split');
+await atRest();
+await atRest();
+const marks = rec.cut();
+const out = marks.flatMap((f, i) => (marked(f) ? [] : [i]));
+check('an email opened beside the list: in every frame the row the cursor is on has its mark', filmed(marks.length ? out.map((i) => `not in frame ${i} of ${marks.length}`) : ['no frame'], out.slice(0, 3).map((i) => [`frame ${i}`, marks[i].file])), []);
 
 await rec.stop();
 report(b.errs);

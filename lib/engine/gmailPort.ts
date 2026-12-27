@@ -94,6 +94,7 @@ import { Labels } from './labels';
 import { BACK_MS, OPEN_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { LabelMenu } from './menu';
 import { OwnHead } from './ownHead';
+import { Hush } from './hush';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { isOtherApp } from './otherApp';
 import { isCategory, saysEmpty, saysMore } from './parted';
@@ -163,6 +164,7 @@ export class GmailPort implements Port {
   private inbox: Inbox;
   /** What Gmail was told, and what it answered. */
   private answers: Answers;
+  private hush: Hush;
   /** The ticks made in Gmail's list. */
   private ticks: Ticks;
   /** What the user changes with Gmail itself. */
@@ -367,6 +369,8 @@ export class GmailPort implements Port {
     });
     this.answers = new Answers(loop);
     this.answers.back = (ids) => this.inbox.cameBack(ids);
+    this.hush = new Hush(env, (cmd) => this.unasked(cmd));
+    this.answers.onTold = (cmd, undone) => this.hush.told(cmd, undone);
     this.ticks = new Ticks(env, this.inbox, this.answers, this.settle);
     this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick, unknown: () => this.glance.want(), keysOff: () => this.keysOff() });
     this.menu = new LabelMenu(env, this.settle);
@@ -429,6 +433,7 @@ export class GmailPort implements Port {
     this.rowsDue.done();
     this.whole.done();
     this.headStar.stop();
+    this.hush.stop();
     this.answers.stop();
     this.behind.stop();
     this.strays.stop();
@@ -565,6 +570,8 @@ export class GmailPort implements Port {
 
   /** Gmail's own keys are known to be turned off (shortcuts.ts). Set by whoever has found it out. */
   keysOff: () => boolean = () => false;
+  /** Nobody pressed a key for the change with this number: Gmail's notice for it is not shown (hush.ts). Set by the app. */
+  unasked: (cmd: number) => boolean = () => false;
 
   /**
    * The user pressed Gmail's own keys for its list of all mail (g a), and
@@ -1166,7 +1173,9 @@ export class GmailPort implements Port {
   private heed(): void {
     const was = this.noticed;
     this.noticed = noticeUp(this.env.doc);
-    if (isNewNotice(was, this.noticed)) this.onNotice?.();
+    this.hush.look();
+    // (One that nobody sees is no reason for ours to go.)
+    if (isNewNotice(was, this.noticed) && !this.hush.on) this.onNotice?.();
   }
 
   // ---- Gmail by itself ----

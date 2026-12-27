@@ -53,6 +53,7 @@ import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { notice, OUR_NOTICE, undoLink } from '../engine/dom';
 import { STILL_ID } from '../engine/emailStill';
 import { LOOK_MS } from '../engine/gmailPort';
+import { HUSHED } from '../engine/notice';
 import { shownBundle } from '../screen/around';
 import { ROW } from '../screen/list';
 import { NOTICE_MS, wordsFor } from '../screen/notice';
@@ -123,8 +124,10 @@ interface Due {
   /** The words for the last change that was given up (or the last thing asked of Gmail itself that came to nothing), and when that was. None yet: nothing was. */
   words: string | null;
   at: number;
-  /** When Gmail showed a notice of its own after that. */
+  /** When Gmail showed a notice of its own after that. (One that is kept out of sight, hush.ts, is none.) */
   gmails: number | null;
+  /** When the last one came, while it can still turn out to be one that nobody sees. */
+  maybe: number | null;
   /** How many notices Gmail had shown by the last moment. */
   shown: number;
   /** Changes given up since the last moment. */
@@ -134,7 +137,7 @@ const dues = new WeakMap<PageWorld, Due>();
 function dueOf(w: PageWorld): Due {
   const kept = dues.get(w);
   if (kept) return kept;
-  const due: Due = { words: null, at: 0, gmails: null, shown: w.gmail.noticesShown, fresh: false };
+  const due: Due = { words: null, at: 0, gmails: null, maybe: null, shown: w.gmail.noticesShown, fresh: false };
   const over = new Set<number>();
   let from = 1;
   w.core.watch(() => {
@@ -150,13 +153,13 @@ function dueOf(w: PageWorld): Due {
       // (Given up for a part of its conversations, it is that part the user hears of.)
       const rest = c.state === 'failed' ? c.ids : (c.missed ?? []);
       // (Nothing is said of what the user did with Gmail itself: they see that there. A z only Gmail's own Undo could carry out may name no mail.)
-      if ((rest.length || c.state === 'failed') && c.undoneBy === undefined && !c.takenBack && !c.mends && c.hand === undefined) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, fresh: true });
+      if ((rest.length || c.state === 'failed') && c.undoneBy === undefined && !c.takenBack && !c.mends && c.hand === undefined) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, maybe: null, fresh: true });
     }
   });
   // What the user asked Gmail itself for with a button or a key of ours, and Gmail did not do, is said there as well.
   const say = w.engine.onWords;
   w.engine.onWords = (words) => {
-    Object.assign(due, { words, at: w.sched.now, gmails: null, fresh: true });
+    Object.assign(due, { words, at: w.sched.now, gmails: null, maybe: null, fresh: true });
     say?.(words);
   };
   dues.set(w, due);
@@ -182,7 +185,13 @@ function noticeRules(w: PageWorld, fail: (text: string) => never): void {
   // (Gmail's are counted by the page: one that Refresh took away in the very moment it came was a later one too.)
   const came = w.gmail.noticesShown !== due.shown;
   due.shown = w.gmail.noticesShown;
-  if (came && due.words !== null && due.gmails === null) due.gmails = now;
+  if (came && due.words !== null && due.gmails === null) due.maybe = now;
+  if (due.maybe !== null) {
+    const hidden = doc.documentElement.hasAttribute(HUSHED);
+    if (!hidden) due.gmails = due.maybe;
+    // (In the moment it came the mark may still be that of the one before.)
+    if (!hidden || now > due.maybe) due.maybe = null;
+  }
   // (Both within one moment: either may have been the later one.)
   const both = due.gmails === due.at;
   const fresh = due.fresh;

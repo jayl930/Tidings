@@ -334,6 +334,10 @@ const inSight = (b: HTMLElement, top: Element): boolean => {
 const isLabels = (b: Element): boolean => b.matches('div.T-I.mw') && !!b.querySelector('div.asb') && !b.querySelector('div.ase');
 /** The id of our still picture of an email (emailStill.ts). It has the reader's toolbar in it, as that was. */
 export const STILL_ID = 'tidings-email-still';
+/** Its id once another email is up behind it, for the moment until it is gone: nobody takes it for the one that is read any more (where that is scrolled to, what of it moves). */
+export const LAST_ID = `${STILL_ID}-last`;
+/** Either of them. */
+export const STILLS = `[id^="${STILL_ID}"]`;
 const labelsIn = (bar: Element, top: Element): HTMLElement | null => {
   const found = [...bar.querySelectorAll<HTMLElement>('div.T-I.mw')].filter((b) => isLabels(b) && inSight(b, top));
   return found.length === 1 ? found[0]! : null;
@@ -343,12 +347,12 @@ const labelsIn = (bar: Element, top: Element): HTMLElement | null => {
  * Every Labels button on the page, in sight or not: each list has one in its toolbar, and the reader has one. (Not the one
  * in our picture of an email. Taken while the menu was open it went on saying so, and that was read as the user's doing.)
  */
-export const labelButtons = (doc: Document): HTMLElement[] => [...(doc.getElementsByClassName('mw') as HTMLCollectionOf<HTMLElement>)].filter((b) => isLabels(b) && !b.closest(`#${STILL_ID}`));
+export const labelButtons = (doc: Document): HTMLElement[] => [...(doc.getElementsByClassName('mw') as HTMLCollectionOf<HTMLElement>)].filter((b) => isLabels(b) && !b.closest(STILLS));
 
 /** The Labels button this is part of. */
 export function labelButtonAt(el: Element | null): HTMLElement | null {
   const b = el?.closest?.<HTMLElement>('div.T-I.mw');
-  return b && isLabels(b) && !b.closest(`#${STILL_ID}`) ? b : null;
+  return b && isLabels(b) && !b.closest(STILLS) ? b : null;
 }
 
 /**

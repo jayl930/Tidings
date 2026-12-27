@@ -40,6 +40,7 @@ import { isHome, pageOf } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { isOtherApp } from '../engine/otherApp';
 import { sayHint } from '../engine/searchHint';
+import { darkAlready } from '../engine/theme';
 import { standInBar } from '../engine/topBar';
 import { holdKeys } from '../screen/earlyKeys';
 import { drawEarly } from '../widgets/early';
@@ -79,10 +80,13 @@ function standAsLast(door: Door, look: FirstLook, notes: Notes): boolean {
   const mail = !page && isHome(address, false) ? look.mail : null;
   const on = isBareInbox(address) ? 'home' : page || mail ? 'inbox' : null;
   const first = mail ? 'list-split' : on ? (look.shares ? 'list-split' : 'list') : isHome(address, false) ? 'email' : 'native';
-  const dark = notes.dark.read() === true;
+  // (The user gave Gmail a dark theme since that was noted, and it shows already.)
+  const night = darkAlready(doc);
+  const dark = night !== null || notes.dark.read() === true;
   const home = notes.home.read();
   const sum = (of: 'total' | 'unread'): number => home?.reduce((n, c) => n + c[of], 0) ?? 0;
-  const laid = mail ? { ...look, width: mail.rail ? null : look.width, shares: mail } : look;
+  const now = night ? { ...look, card: night } : look;
+  const laid = mail ? { ...now, width: mail.rail ? null : now.width, shares: mail } : now;
   // (Before anything is drawn: whatever goes wrong there does not stay.)
   door.after(ORPHAN_MS, () => unclaimed(doc) && unmount(doc));
   layFirst(doc, laid, first, dark);

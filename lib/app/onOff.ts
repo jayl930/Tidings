@@ -125,7 +125,8 @@ export function startSwitched(env: Env, outside: Outside, kept: Kept, notes: Not
   const draw = (): void => {
     // One that stands there already is the button: ours only while there is none.
     button = doc.getElementById(ONOFF_ID) ?? button;
-    const now = gmailIsDark(doc);
+    // (By the inbox where we know it: with an email up Gmail has that on show, which is white in a dark theme too.)
+    const now = gmailIsDark(doc, app?.engine.homeView() ?? undefined);
     if (now !== null) {
       dark = now;
       if (notes.dark.read() !== dark) notes.dark.write(dark);

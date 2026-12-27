@@ -25,9 +25,21 @@
  * on the body, so the copies of its rows in our list, which stand beside
  * that column, took the light ones in a dark theme (live 2026-12-20, there
  * for the copies the structure in use makes).
+ *
+ * Two things do not say what theme Gmail is in:
+ * - A page that is still loading. It has no view for a second and more, and what
+ *   we draw goes by the note of the last tab, which is wrong once after every
+ *   change of theme made elsewhere: our panel stood white in a dark Gmail until
+ *   the list was there. The card the view will stand on is there as soon as our
+ *   panel is, and Gmail's page behind it (that is what the structure in use goes
+ *   by). A dark one is taken at once (`darkAlready`). A light one is not: any
+ *   page is white before its style sheets are in, and a user of a dark Gmail
+ *   would see ours flash white at every start.
+ * - An email. It is dark on white in a dark Gmail too (live 2026-12-20). So its
+ *   view alone never makes a dark Gmail a light one: that takes a list.
  */
-import { cardColor, isDark, setDark, THEME } from './column';
-import { mainView } from './dom';
+import { cardColor, colorOf, gmailColumn, isDark, setDark, THEME } from './column';
+import { isList, mainView } from './dom';
 import type { Env } from './env';
 
 /** What the name of each style sheet of ours begins with. */
@@ -73,10 +85,32 @@ export function onTheme(env: Env, fn: () => void): () => void {
   return () => stops.forEach((stop) => stop());
 }
 
-/** Gmail is in a dark theme, going by the card that whatever it has on show stands on. Null: there is nothing to tell by yet. */
-export function gmailIsDark(doc: Document): boolean | null {
-  const view = mainView(doc);
-  const color = view && cardColor(view);
+/** The colour of the card behind `view`. Null: it does not say, or it says no more than that an email is white. */
+function cardOf(view: HTMLElement, dark: boolean): string | null {
+  const color = cardColor(view);
+  return color && dark && !isDark(color) && !isList(view) ? null : color;
+}
+
+/** Gmail is in a dark theme, though it has no view up yet: the colour of its card, or of its page where the card has none. Null: that is not known. */
+export function darkAlready(doc: Document): string | null {
+  for (const el of [gmailColumn(doc)?.firstElementChild, doc.body]) {
+    const color = el && colorOf(el);
+    // (One that lets most of what is behind it through says nothing.)
+    if (color && !/^rgba\(.*,\s*0?\.[0-4]\d*\s*\)$/.test(color)) return isDark(color) ? color : null;
+  }
+  return null;
+}
+
+/** We draw in dark colours from here on, on a card of this one, until a view of Gmail's says more. */
+export function wearDark(doc: Document, card: string): void {
+  doc.documentElement.style.setProperty('--tidings-card', card);
+  setDark(doc, true);
+}
+
+/** Gmail is in a dark theme, going by the card that `view` stands on (left out: whatever it has on show). Null: there is nothing to tell by yet. */
+export function gmailIsDark(doc: Document, view: HTMLElement | null = mainView(doc)): boolean | null {
+  if (!view) return darkAlready(doc) ? true : null;
+  const color = cardOf(view, true);
   return color ? isDark(color) : null;
 }
 
@@ -90,9 +124,10 @@ const written = new WeakMap<HTMLElement, string[]>();
  */
 export function wearTheme(doc: Document, view: HTMLElement, host: HTMLElement): boolean {
   const root = doc.documentElement.style;
-  const color = cardColor(view);
+  const was = doc.documentElement.getAttribute(THEME) === 'dark';
+  const color = cardOf(view, was);
   // (A view that does not say, on its way in or out: as it was.)
-  const dark = color ? isDark(color) : doc.documentElement.getAttribute(THEME) === 'dark';
+  const dark = color ? isDark(color) : was;
   if (color && root.getPropertyValue('--tidings-card') !== color) root.setProperty('--tidings-card', color);
   setDark(doc, dark);
   const win = doc.defaultView;

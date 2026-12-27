@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { STAGE } from '../engine/column';
+import { SEEN_MS } from '../engine/emailMotion';
 import { EmailScroll } from '../engine/emailScroll';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { labelView, type Facts } from '../core/types';
@@ -380,6 +381,8 @@ describe('from one email to the next beside our list', () => {
 
   describe('an email that has left the list', () => {
     const still = (s: ReturnType<typeof reading>): HTMLElement | null => s.doc.getElementById('tidings-email-still');
+    /** That picture, with the next email up behind it. */
+    const last = (s: ReturnType<typeof reading>): HTMLElement | null => s.doc.getElementById('tidings-email-still-last');
     const subject = (s: ReturnType<typeof reading>): string | null => still(s)?.querySelector('h2.hP')?.textContent ?? null;
     /** What stands in the email's place in the next `ms`, each once: the picture, the email that is up, or nothing. */
     const seen = (s: ReturnType<typeof reading>, ms: number): string => {
@@ -401,6 +404,35 @@ describe('from one email to the next beside our list', () => {
         expect(seen(s, 4000)).toBe('pale 5');
         expect(s.moves()).toEqual(less ? [] : IN(18));
         world!.dispose();
+      }
+    });
+
+    it('and for the first moment of its way in, in which there is nothing to be seen of it yet: just as it stood, and with no press for it', () => {
+      const s = reading();
+      s.key('e');
+      s.w.sched.advance(120);
+      const pale = s.runs.filter((r) => r.on && still(s)!.contains(r.el));
+      expect(pale.length).toBe(2);
+      while (s.up() !== '5') s.w.sched.advance(1);
+      const el = last(s)!;
+      expect(still(s)).toBeNull();
+      expect([el.style.pointerEvents, pale.every((r) => r.on), s.moves().filter((m) => !m.startsWith('cursor')).slice(-2)]).toEqual(['none', true, IN(18)]);
+      s.w.sched.advance(SEEN_MS - 1);
+      expect(last(s)).toBe(el);
+      s.w.sched.advance(1);
+      expect(last(s)).toBeNull();
+      // Whatever comes next does not wait for it.
+      for (const k of ['j', 'e', 'Escape']) {
+        s.w.sched.advance(3000);
+        const from = s.up();
+        s.key('e');
+        while (s.up() === from || s.up() === '-') s.w.sched.advance(1);
+        expect(!!last(s), k).toBe(true);
+        s.key(k);
+        expect(last(s), k).toBeNull();
+        if (k === 'Escape') break;
+        s.w.sched.advance(3000);
+        expect(s.doc.querySelectorAll('[id^="tidings-email-still"]').length).toBe(0);
       }
     });
 

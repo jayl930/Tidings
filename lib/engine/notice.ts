@@ -39,6 +39,8 @@ import { notice, OUR_NOTICE } from './dom';
 
 const STYLE_ID = 'tidings-notice';
 const OURS = `div.b8.UC[${OUR_NOTICE}]`;
+/** On the page's root element while Gmail's notice is for something nobody pressed a key for (hush.ts). */
+export const HUSHED = 'data-tidings-hushed';
 /** The button that closes the notice. */
 const CLOSE = 'div.bBe';
 
@@ -48,6 +50,7 @@ html[${PANEL}="wide"] .b8.bAp .vh { translate: var(--tidings-panel-w, ${PANEL_W}
 html[${PANEL}="rail"] .b8.bAp .vh { translate: ${RAIL_W}px 0; }
 div.b8.UC:has(~ ${OURS}) { display: none !important; }
 ${OURS} ${CLOSE}:hover:not(:focus)::before { content: ""; display: block; position: absolute; top: -10px; left: -10px; width: 40px; height: 40px; box-sizing: border-box; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.08); box-shadow: none; opacity: 1; transform: none; }
+html[${HUSHED}] div.b8.UC:not([${OUR_NOTICE}]) { display: none !important; }
 `;
 
 /**

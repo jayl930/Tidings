@@ -533,6 +533,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     update();
   };
   engine.keysOff = () => asks.shortcuts?.says === 'off';
+  // (What z takes back by itself, too: Gmail's Undo of that would do what they have just undone. Back into the inbox
+  // nothing else brings mail, so that is a z also where the tab before left it to this one, owed.ts.)
+  engine.unasked = (cmd) => ((c) => !!c && (!!c.mends || c.undoes !== undefined || c.op.type === 'inbox'))(core.commands.get(cmd));
   stops.push(awaitFirst(doc, redraw));
   const screen: Screen = {
     update,
