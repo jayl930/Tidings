@@ -421,15 +421,16 @@ describe('what waits because an email is up', () => {
   });
 
   it('nor is there a moment without its text: Gmail takes that out as it builds the email anew after its own Undo', () => {
-    for (const about of ['another mail', 'the email itself']) {
-      const w = tab();
+    for (const about of ['another mail', 'another mail, and it takes a while', 'the email itself']) {
+      const w = tab(MAILS.map((f) => (f.id === t(1) ? { ...f, labels: ['One'] } : f)));
+      if (about.endsWith('while')) w.gmail.rebuilds.gone = 500;
       w.app.core.open(t(6));
       w.sched.advance(1500);
       key(w, 'e');
       w.sched.advance(2000);
       const open = w.app.core.view.open!;
       // (By a change to the email that is up as well: a picture would show it as it was before that.)
-      if (about !== 'another mail') (key(w, 's'), w.sched.advance(1500));
+      if (about === 'the email itself') (w.app.core.actOn([open], { type: 'label', label: 'One', on: true }), w.sched.advance(3000), expect(w.gmail.box.get(open)!.labels).toContain('One'));
       const { times } = w.gmail.rebuilds;
       key(w, 'z');
       let [bare, pictured] = [0, 0];
@@ -439,8 +440,9 @@ describe('what waits because an email is up', () => {
         if (!text) bare++;
         if (still(w)) pictured++;
       }
-      if (about === 'another mail') expect([bare, pictured >= 50 && pictured < 200, w.gmail.rebuilds.times - times, num(w.gmail.opened)]).toEqual([0, true, 1, num(open)]);
-      else expect(pictured).toBe(0);
+      expect([w.gmail.rebuilds.times - times, num(w.gmail.opened)], about).toEqual([1, num(open)]);
+      if (about === 'the email itself') expect(pictured).toBe(0);
+      else expect([bare, pictured - w.gmail.rebuilds.gone >= 50 && pictured - w.gmail.rebuilds.gone < 200], about).toEqual([0, true]);
       expect(still(w)).toBeNull();
       w.dispose();
     }
