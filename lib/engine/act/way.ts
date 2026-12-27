@@ -24,7 +24,8 @@ import type { Rests } from './turns';
  * It is given up where Gmail was not told yet. `pressed`: a star was
  * pressed for it, and what Gmail made of that has yet to show. `also`: what
  * makes the same conversation unread, right after it and in the same step
- * (pair.ts).
+ * (pair.ts). `straight`: Gmail was sent to it right from the one before
+ * (straight.ts).
  */
 export interface Act extends ById {
   type: 'act';
@@ -38,6 +39,7 @@ export interface Act extends ById {
   hurried?: boolean;
   pressed?: boolean;
   also?: { cmd: number; op: Op };
+  straight?: boolean;
 }
 
 /**

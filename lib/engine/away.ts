@@ -77,8 +77,16 @@
  * - Neither where Gmail goes on from there by itself after the change
  *   (`leaves`): its own step and one of ours would cross. It is brought back
  *   to the list as soon as it has answered, and goes out from there again.
+ * - A change to another conversation that has no row to be made in either:
+ *   Gmail goes to it straight from the one before (`onTo`), as soon as it has
+ *   answered that, or has left it, and never sooner than HOLD_MS after the
+ *   press. The way by the list took 0.3s each time, with the picture of the
+ *   open email on show. Where Gmail has put a step of its own on top of ours,
+ *   that one is written over, and there is a step more to go back past: twice
+ *   in a row it is not done then (`deep`).
  * - Whatever else can be asked for waits until Gmail is back (0.1-0.4s): a
- *   change, z, a look, a search, a read of the inbox all begin at the list.
+ *   change to a row, z, a look, a search, a read of the inbox all begin at the
+ *   list.
  * - An email is never closed with Gmail here: what is closed was opened from
  *   the list, or was handed over, and is an email like any other by then.
  * - The user goes to an email by one of Gmail's own ways while one that was
@@ -119,6 +127,12 @@ export interface Trip {
   readonly over: boolean;
 }
 
+/** `makes`: what Gmail makes of that address by itself. `ms`: how long it gets to show it. */
+interface Out {
+  makes?: RegExp | null;
+  ms?: number;
+}
+
 interface Way extends Trip {
   view: HTMLElement | null;
   left: boolean;
@@ -135,6 +149,8 @@ interface Way extends Trip {
   stay: { while: () => boolean; since: number; leaves: boolean } | null;
   /** Gmail was told to come back, and its address is still the one it had then: it may change a moment after the call. */
   told: string | null;
+  /** There is a step of Gmail's or of ours below this one that leads nowhere the user was: the way back goes past it. */
+  deep: boolean;
   /** The user went to the inbox by a step on top of ours, which Gmail has to go back past first: it is to be told so, or was. */
   hop: 'due' | 'told' | null;
   /** Takes back its time limit. */
@@ -185,19 +201,61 @@ export class Away {
    * it is for, the only one that goes on meanwhile. `makes`: what Gmail makes
    * of that address by itself. `ms`: how long it gets to show it.
    */
-  go(to: string, whose: object, { makes = null, ms = OPEN_MS }: { makes?: RegExp | null; ms?: number } = {}): Trip {
+  go(to: string, whose: object, o: Out = {}): Trip {
+    // (The step Gmail is on is ours already when an email was read before, or something was looked up like this.)
+    return this.begin(to, whose, o, !this.loop.env.mine(), false);
+  }
+
+  /**
+   * Gmail is sent on to `to` for another request, from what it was sent to
+   * for the one before, once that is over there. Null: not now, or not from
+   * there. Then it comes back to the list first.
+   */
+  onTo(to: string, whose: object, o: Out = {}): Trip | null {
+    const way = this.way;
+    if (!way?.stay || way.over || way.late || way.to === to || !this.isOver(way) || !this.isLater(way)) return null;
+    const deep = way.deep || !this.loop.env.mine();
+    this.end(way);
+    return this.begin(to, whose, o, false, deep);
+  }
+
+  /** It is over there, but Gmail may not heed it yet if it is sent on: in a moment it can be, and is not to come back before that. */
+  soonOn(): boolean {
+    const way = this.way;
+    if (!way?.stay || way.over || way.late || !this.isOver(way) || this.isLater(way)) return false;
+    this.looks();
+    return true;
+  }
+
+  /** What Gmail was sent there for is over, and there is a way on from there. */
+  private isOver(way: Way): boolean {
+    return this.isDue(way, true) && isOurs(way, this.at) && (this.loop.env.mine() || !way.deep);
+  }
+
+  private isLater({ stay }: Way): boolean {
+    return this.loop.env.now() - stay!.since >= HOLD_MS;
+  }
+
+  /** Gmail is looked at again shortly. */
+  private looks(): void {
+    this.peek ??= this.loop.env.after(PEEK_MS, () => {
+      this.peek = null;
+      this.loop.settle();
+    });
+  }
+
+  private begin(to: string, whose: object, { makes = null, ms = OPEN_MS }: Out, push: boolean, deep: boolean): Trip {
     if (this.way) throw new Error('Gmail was sent behind our list twice at once');
     const { env } = this.loop;
     this.calm();
     this.rest = null;
-    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, told: null, hop: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, told: null, deep, hop: null, stop: () => {} });
     this.limit(way, ms);
     this.letGo = holdCaret(env);
     this.box.hold();
     setBehind(env.doc, true);
     if (!to.startsWith('all/')) this.known(to);
-    // (The step Gmail is on is ours already when an email was read before, or something was looked up like this.)
-    env.go(to, !env.mine());
+    env.go(to, push);
     return way;
   }
 
@@ -249,7 +307,7 @@ export class Away {
   fetch(): void {
     if (this.way) return;
     this.calm();
-    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, past: new Set(), makes: null, whose: this, stay: null, told: null, hop: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, past: new Set(), makes: null, whose: this, stay: null, told: null, deep: false, hop: null, stop: () => {} });
     this.limit(way, BACK_MS);
     this.letGo = holdCaret(this.loop.env);
     this.box.hold();
@@ -277,7 +335,7 @@ export class Away {
    */
   handOver(to: string, id: ThreadId): boolean {
     const way = this.way;
-    if (!way?.stay || way.over || way.left || way.late || way.stay.leaves || way.to !== to || (way.view && emailIn(way.view) !== id)) return false;
+    if (!way?.stay || way.over || way.left || way.late || way.deep || way.stay.leaves || way.to !== to || (way.view && emailIn(way.view) !== id)) return false;
     this.end(way);
     this.calm(true);
     return true;
@@ -293,7 +351,7 @@ export class Away {
     if (!way) return false;
     // (On its way back it has the inbox's address already, and its list is not waited for.)
     const back = way.over && !way.late && way.hop === null && pageOf(this.at) === 1;
-    if (!back && (way.over || way.left || way.stay?.leaves || !this.isDue(way, true))) return false;
+    if (!back && (way.over || way.left || way.deep || way.stay?.leaves || !this.isDue(way, true))) return false;
     this.end(way);
     this.release();
     this.rest = view && view !== this.home() ? { view, email: emailIn(view) } : null;
@@ -423,11 +481,7 @@ export class Away {
     if (!way.over) {
       if (!way.stay) return;
       if (this.isDue(way, waited)) return this.back(way);
-      this.peek ??= env.after(PEEK_MS, () => {
-        this.peek = null;
-        this.loop.settle();
-      });
-      return;
+      return this.looks();
     }
     if (way.late) {
       // Gmail does not come back. When its inbox does, it is read.
@@ -472,7 +526,7 @@ export class Away {
   private send(way: Way): void {
     const { env } = this.loop;
     way.told = this.at;
-    if (env.mine() || !env.rewind()) env.go('inbox');
+    if ((env.mine() && !way.deep) || !env.rewind()) env.go('inbox');
   }
 
   private end(way: Way): void {

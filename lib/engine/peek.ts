@@ -149,15 +149,20 @@ export function atList(job: ById, w: Where, loop: Peeking['loop']): boolean | nu
   return null;
 }
 
+/** Where Gmail is sent for this conversation: by the id Gmail itself writes there, or the row's short one where nothing can be worked out from the id. */
+export function sentTo(id: ThreadId, inbox: Pick<Inbox, 'row'>): { at: string; makes: RegExp } | null {
+  const name = longId(id) ?? inbox.row(id)?.legacy;
+  return name ? { at: 'all/' + name, makes: ALL } : null;
+}
+
 /** The conversation is brought up behind our list: the view it is in, once it is there. Null: it is on its way. False: it did not come up, or is up no more, and Gmail is on its way back. */
 export function bringUp(job: ById, id: ThreadId, { loop, inbox, behind }: Peeking): HTMLElement | null | false {
   const { trip } = job;
   if (!trip) {
-    // By the id Gmail itself writes there, or the row's short one where nothing can be worked out from the id.
-    const to = longId(id) ?? inbox.row(id)?.legacy;
+    const to = sentTo(id, inbox);
     if (!to) return false;
     loop.unlimit();
-    job.trip = behind.go('all/' + to, job, { makes: ALL });
+    job.trip = behind.go(to.at, job, to);
     return null;
   }
   if (trip.left || trip.late || trip.over) {

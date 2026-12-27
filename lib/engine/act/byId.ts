@@ -94,6 +94,8 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
   };
   // (Where nothing is pressed no toolbar is waited for. Else: Move to Inbox is there for every conversation, and with it the toolbar is as it is going to be.)
   if (change.reader !== byItself && !readerButton(loop.env.doc, 'inbox')) return now - at.up < BAR_MS ? undefined : back();
+  // (Sent here right from the one before, whose notice may be on its way yet: act.ts says why that is waited for.)
+  if (job.straight && !job.pressed && answers.unheard()) return;
   const wait = holds(job, now - at.up);
   if (wait > 0) return void loop.env.after(wait, () => loop.settle());
   const made: { told?: Told; also?: Told } = {};
