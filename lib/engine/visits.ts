@@ -101,6 +101,12 @@ export class Visits {
     return w.at === 'reader' && longId(w.id) !== null && this.passing(w);
   }
 
+  /** The address names an email that is not up. */
+  isDue(w: Where): boolean {
+    const h = cleanHash(this.env.hash());
+    return EMAIL.test(h) && pageOf(h) === null && !(w.at === 'reader' && this.named(w));
+  }
+
   /** The address names an email that is not up. `view`: Gmail has something on show. */
   coming(w: Where, view: boolean): Coming {
     const h = cleanHash(this.env.hash());

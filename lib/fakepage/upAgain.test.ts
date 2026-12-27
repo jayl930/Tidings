@@ -13,9 +13,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ThreadId } from '../core/types';
 import { PANEL_ID, STAGE } from '../engine/column';
+import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
 import { KEY } from '../widgets/panel';
-import { gmailLongId } from './page';
 import { screenSight } from './screenRules';
 import { type } from './userHand';
 import { pageStarted, type PageWorld } from './world';
@@ -28,6 +28,9 @@ afterEach(() => w.dispose());
 
 /** What the user does: they go to something of Gmail's by its menu, or press the browser's Back, or Escape, or click a bundle in the panel, or open the email in our list. */
 type Way = 'Sent' | 'Starred' | 'a search' | 'a label' | 'Inbox' | 'Back' | 'Escape' | 'the bundle' | 'Home' | 'open';
+const AWAY: readonly Way[] = ['Sent', 'Starred', 'a search', 'a label'];
+/** After these they want no email, also where one was on its way to them. */
+const NO_EMAIL: readonly Way[] = ['Inbox', 'Escape', 'the bundle', 'Home'];
 const PLACES: Partial<Record<Way, string>> = { Sent: 'sent', Starred: 'starred', 'a search': 'search/tea', 'a label': 'label/Work', Inbox: 'inbox' };
 
 /** A user with an email up beside the list of Work. `far`: one that is not in the inbox, which Gmail has under '#all'. */
@@ -53,8 +56,8 @@ function reads(o: { seed: number; far: boolean; ahead?: boolean; late?: number }
     } catch (e) {
       wrong((e as Error).message);
     }
+    if (closed && up() !== null) wrong(`${up()} is up again`);
     if (up() === null && !AN_EMAIL.test(gmail.address)) closed = true;
-    else if (closed && up() !== null) wrong(`${up()} is up again`);
   };
   const u = {
     up,
@@ -69,26 +72,23 @@ function reads(o: { seed: number; far: boolean; ahead?: boolean; late?: number }
       said.push(way);
       const to = PLACES[way];
       if (to) gmail.visit(to);
-      else if (way === 'Back') back();
+      else if (way === 'Back') gmail.step && gmail.browserBack();
       else if (way === 'Escape') type(gmail.doc.body, 'Escape');
       else if (way === 'open') engine.atHome() && up() === null && core.open(its);
       else click(way === 'Home' ? 'home' : 'label:Work');
       sched.advance(0);
+      if (NO_EMAIL.includes(way)) closed = true;
       look();
     },
     /** All has come to rest: what is up is what Gmail's address names. */
     rests(): void {
       u.pass(4000, 20);
       const named = AN_EMAIL.test(gmail.address);
-      if (named !== (up() !== null) || (named && (up() !== its || gmail.opened !== its))) wrong(`at rest Gmail is at ${gmail.address}, and the user on ${up()}`);
+      // (With a view of Gmail's own on show no email is: one asked for before that is kept for the browser's Back to it.)
+      const on = engine.atHome() ? up() : null;
+      if (named !== (on !== null) || (named && (on !== its || gmail.opened !== its))) wrong(`at rest Gmail is at ${gmail.address}, and the user on ${on}`);
     },
   };
-  function back(): void {
-    if (gmail.step === 0) return;
-    gmail.browserBack();
-    // (By the browser's Back the user has gone to that email, as by its Forward: the page made for tests knows it of that alone.)
-    if (gmail.address === 'all/' + gmailLongId(its)) gmail.wanted = its;
-  }
   function click(bundle: string): void {
     const { doc } = gmail;
     const row = [...doc.getElementById(PANEL_ID)!.shadowRoot!.querySelectorAll(`[${KEY}]`)].find((r) => r.getAttribute(KEY) === bundle)!;
@@ -109,6 +109,10 @@ const SCENES: [string, (Way | number)[]][] = [
   ['to it and away again, twice, and to the list before it is up', ['Starred', 400, 'Back', 90, 'Starred', 90, 'Back', 250, 'Back']],
   ['to it and away again, twice, and to the list once it is up', ['Starred', 400, 'Back', 90, 'Starred', 90, 'Back', 700, 'Back']],
   ["back to it, to the list, and on to a label of Gmail's", ['Starred', 400, 'Back', 60, 'Back', 60, 'a label']],
+  // (Back again, and before it is up they want something else: lib/engine/gmailPort.ts, `toEmail`.)
+  ['back to it, and Escape', ['Starred', 400, 'Back', 90, 'Escape']],
+  ['back to it, and a bundle', ['Starred', 400, 'Back', 90, 'the bundle']],
+  ['back to it, and Home', ['Starred', 400, 'Back', 90, 'Home']],
 ];
 
 describe('an email the user has closed stays closed, also where Gmail has it up late', () => {
@@ -121,4 +125,41 @@ describe('an email the user has closed stays closed, also where Gmail has it up 
       w.dispose();
     }
   });
+});
+
+/** So many walks, and more by hand: TIDINGS_WALKS=300. */
+const WALKS = Number(process.env.TIDINGS_WALKS ?? 40);
+
+/**
+ * What they do in a walk: from the email on, each thing 40 to 1500 ms after the one before, and mostly soon. From a view of
+ * Gmail's own they often go back, and then often want something else before the email is up.
+ */
+function walk(seed: number): (Way | number)[] {
+  const dice = rng(seed);
+  const one = (of: readonly Way[]): Way => of[Math.floor(dice() * of.length)]!;
+  const any: Way[] = ['Back', ...NO_EMAIL, ...AWAY, 'open', 'open'];
+  const ways: Way[] = [];
+  for (let n = 4 + Math.floor(dice() * 7); n > 0; n--) {
+    const last = ways.at(-1);
+    const often = dice() < 0.6;
+    ways.push(often && AWAY.includes(last!) ? 'Back' : often && last === 'Back' ? one(NO_EMAIL) : one(any));
+  }
+  return ways.flatMap((way) => [way, Math.round(40 + 1460 * dice() ** 2)]);
+}
+
+it(`at random: ${WALKS} walks to and from an email`, () => {
+  const wrong: string[] = [];
+  for (let seed = 1; seed <= WALKS; seed++) {
+    const ways = walk(seed);
+    try {
+      const u = reads({ seed, far: seed % 2 === 0, ahead: seed % 4 > 1, late: seed % 3 ? 1 : 0 });
+      for (const what of ways) typeof what === 'number' ? u.pass(what, 10) : u.does(what);
+      u.rests();
+    } catch (e) {
+      wrong.push(`walk ${seed} (${ways.join(', ')}): ${(e as Error).message}`);
+    } finally {
+      w.dispose();
+    }
+  }
+  expect(wrong).toEqual([]);
 });

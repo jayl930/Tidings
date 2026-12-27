@@ -1130,11 +1130,18 @@ export class FakePage implements Truth {
     });
   }
 
-  /** The browser's Back. (`own`: Gmail's own code goes that way.) */
+  /** The browser's Back. (`own`: Gmail's own code goes that way.) It can lead to an email like its Forward. */
   browserBack(own = false): void {
     this.turnedAway();
     this.went = this.sched.now;
     this.tab.back(own);
+    if (!own) this.isAt();
+  }
+
+  /** The user has gone to a step of the history: an email that is under '#all' there is theirs, and not one opened behind the inbox. */
+  private isAt(): void {
+    const at = cleanHash(this.address);
+    this.wanted = [...this.box.keys()].find((id) => at === 'all/' + gmailLongId(id)) ?? this.wanted;
   }
 
   /**
@@ -1151,8 +1158,7 @@ export class FakePage implements Truth {
     // (On the last step of the tab's history the button does nothing: if Gmail is on its way to an email behind the inbox, that stays behind it.)
     if (this.tab.forward() === false) return;
     this.turnedAway();
-    const at = cleanHash(this.address);
-    this.wanted = [...this.box.keys()].find((id) => at === 'all/' + gmailLongId(id)) ?? this.wanted;
+    this.isAt();
   }
 
   /**

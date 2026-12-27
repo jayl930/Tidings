@@ -90,6 +90,12 @@ import { Steps } from './steps';
 import type { Tabs } from './tabs';
 import { Width } from './width';
 
+/**
+ * The user wants no email by this key: Escape on our list, and what leads to the panel or through its bundles (Core.zone). One
+ * that is on its way without having been asked for here is none the core knows of and could close: Gmail turns back from it.
+ */
+const wantsNone = (m: KeyMode, key: string): boolean => (m === 'panel' ? /^(j|k|ArrowDown|ArrowUp|Home|End)$/ : /^(starting|rowless|list|empty)$/.test(m) ? /^(Escape|ArrowLeft)$/ : /^$/).test(key);
+
 /** What the app needs to know of the world around Gmail's page. */
 export interface Outside {
   /** `fn` runs when the tab is looked at again, or the network is back. Returns the call that stops it. */
@@ -385,7 +391,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     return true;
   };
   /** An email is seen and not known yet: a key that is about one is kept for it, and what is pressed after that with it. */
-  const keep = (k: ShownKey, e: KeyboardEvent, m: KeyMode): boolean => (k.key === 'Escape' && engine.comeHome()) || nobodys(k) || reply.asks(e, k.key, m) || !!(entryOf('changing', k.key, k.shift, setup.prefs().keysOff) ?? (shown.some && entryOf('list', k.key, k.shift, setup.prefs().keysOff))) && shown.keep(k);
+  const keep = (k: ShownKey, e: KeyboardEvent, m: KeyMode): boolean => (k.key === 'Escape' && engine.comeHome()) || (wantsNone(m, k.key) && engine.turnBack() && k.key === 'Escape') || nobodys(k) || reply.asks(e, k.key, m) || !!(entryOf('changing', k.key, k.shift, setup.prefs().keysOff) ?? (shown.some && entryOf('list', k.key, k.shift, setup.prefs().keysOff))) && shown.keep(k);
   const update = (): void => {
     if (!on) return;
     if (held) {
