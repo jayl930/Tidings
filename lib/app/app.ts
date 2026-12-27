@@ -604,8 +604,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     },
     stay(is) {
       away = is;
-      rebuilt.drop();
-      stay.begin();
+      stay.begin(rebuilt.hand());
     },
     recolor,
     during(fn) {
