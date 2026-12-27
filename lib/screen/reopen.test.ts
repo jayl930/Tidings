@@ -4,7 +4,7 @@
  * looks, frame by frame: e2e/v2-give-way.mjs.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ThreadId } from '../core/types';
+import type { Facts, ThreadId } from '../core/types';
 import { STAGE } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
@@ -87,6 +87,23 @@ describe('an email that is closed and opened again', () => {
     s.key('s', 'Enter');
     expect(s.over(4000).filter((x) => x.includes('picture'))).toEqual([]);
     expect(num(s.w.gmail.opened)).toBe('6');
+  });
+
+  it('what is known of it is only said in another way: the picture stands there', () => {
+    const s = tab();
+    const { core } = s.w.app;
+    const facts = core.facts.bind(core);
+    let more: Partial<Facts> = { labels: ['One', 'Two'] };
+    core.facts = (id) => ({ ...facts(id)!, ...more });
+    // (Nor is a box in the way that Gmail has ready there, out of sight.)
+    const box = s.doc.createElement('textarea');
+    box.getClientRects = () => [] as unknown as DOMRectList;
+    s.doc.querySelector('div[role="main"] div.bh')!.append(box);
+    s.key('Escape');
+    s.w.sched.advance(300);
+    more = { labels: ['Two', 'One'], trash: false, star: null };
+    s.key('Enter');
+    expect(s.sees()).toBe('read-split picture of 6');
   });
 
   it('nor where a reply was being written in it', () => {

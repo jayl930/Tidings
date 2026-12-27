@@ -65,8 +65,9 @@ export interface Taken {
   rough: HTMLElement[];
   down: number;
 }
-/** Something is being written in it: a picture would show old words. */
+/** Something is being written in it: a picture would show old words. (What is not laid out is not in the picture either: Gmail may have such a box ready somewhere in the card.) */
 const WRITES = '[contenteditable="true"], textarea';
+const writtenIn = (card: Element | null): boolean => [...(card?.querySelectorAll(WRITES) ?? [])].some((el) => el.getClientRects().length > 0);
 
 export class EmailStill {
   private el: HTMLElement | null = null;
@@ -103,7 +104,7 @@ export class EmailStill {
   /** The picture of the email `id`, for later: Gmail's reader has it up at this moment. Null: it has not, or something is written there. (Quick: it is made at a key, and mostly for nothing. What takes time is done by `put`.) */
   keep(id: ThreadId): Taken | null {
     const up = this.doc.querySelector('div[role="main"] h2.hP');
-    return up?.getAttribute('data-thread-perm-id') !== id || up.closest(CARD)?.querySelector(WRITES) ? null : this.take(false, false);
+    return up?.getAttribute('data-thread-perm-id') !== id || writtenIn(up.closest(CARD)) ? null : this.take(false, false);
   }
 
   private take(apart: boolean, asRead: boolean): Taken | null {
