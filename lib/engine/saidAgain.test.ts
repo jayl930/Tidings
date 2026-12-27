@@ -4,6 +4,7 @@
  * structure, and until that email is up Gmail is sent nowhere for what waits.
  */
 import { afterEach, describe, expect, it } from 'vitest';
+import { HOME } from '../core/types';
 import { letGo, num, t, watchedTab } from '../fakepage/watchedTab';
 import { AGAIN_MS } from './saidAgain';
 
@@ -121,5 +122,30 @@ describe('an email whose address Gmail lets go by', () => {
       expect(at.size, `seed ${seed}: ${[...at].join(' ')}`).toBeLessThanOrEqual(1);
     }
     expect(stood).toBeGreaterThan(4);
+  }, 30_000);
+
+  it('one that is not in the inbox is shown as any other, also where the one Gmail was sent on from has come up in between', () => {
+    // (Random use, "3,paged": Gmail had written an address of its own over ours by then, and the email counted as a view of Gmail's own. Nothing was asked of Gmail for 6s, and no email was up.)
+    let again = 0;
+    for (const seed of SEEDS) {
+      const s = watchedTab(seed, 1);
+      // (On Home its row stays.)
+      s.core.actOn([t(9)], { type: 'star', on: true });
+      s.core.show(HOME, 'list');
+      s.pass(3000);
+      s.core.actOn([t(9)], { type: 'archive' });
+      s.pass(8000);
+      s.gmail.newAfter = [2000, 2400];
+      s.core.actOn([t(2)], { type: 'star', on: true });
+      s.until(() => s.at(2, 'all'));
+      s.pass(30);
+      s.core.open(t(9));
+      const ms = s.until(() => num(s.w.app.engine.showing()) === '9');
+      if (ms > AGAIN_MS) again++;
+      expect(ms, `seed ${seed}`).toBeLessThan(6000);
+      s.pass(200);
+      expect([num(s.core.view.open), s.seen().native], `seed ${seed}`).toEqual(['9', false]);
+    }
+    expect(again).toBeGreaterThan(0);
   }, 30_000);
 });

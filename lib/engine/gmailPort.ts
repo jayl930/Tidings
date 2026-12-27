@@ -1352,7 +1352,12 @@ export class GmailPort implements Port {
     if (w.at === 'reader' && w.id === job.id) return this.answerOpen(w, job.sent);
     if (job.sent && this.visited(w)) return;
     const again = job.sent ? this.saidAgain.again(this.awaited(job.id)) : null;
-    if (again === 'said') return;
+    if (again === 'said') {
+      // (One that is not in the inbox is ours under that address, as it was the first time: it was let go of as Gmail left for its inbox.)
+      const at = cleanHash(this.env.hash());
+      if (at.startsWith('all/')) this.sentTo = at;
+      return;
+    }
     // (Neither said again nor waited for any longer: the user is at something else, and that is not over by this.)
     if (again === 'over') return this.env.go('inbox'), this.answerOpen({ at: 'none' }, true);
     if (!job.sent) {
