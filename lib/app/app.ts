@@ -40,6 +40,7 @@ import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { hideInbox } from '../engine/headChip';
 import { offHidden } from '../engine/hiddenRow';
+import { KeysStay } from '../engine/keysStay';
 import { onInboxClick } from '../engine/nav';
 import { installNotice } from '../engine/notice';
 import { OtherApp } from '../engine/otherApp';
@@ -569,9 +570,13 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     menuBox: () => engine.gmails.moveBox,
   });
   engine.gmails.typing = { asked: () => reply.menu(), keeps: (e) => reply.keepsForMenu(e) };
+  // (Before the keys of the list: it goes by which of them they take.)
+  const keysStay = new KeysStay(env);
   // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
   const removeNotice = installNotice(doc, () => notice.close());
   const stops = [core.watch(redraw), installKeys(doc, keyMode, hands, () => setup.prefs().keysOff, keep), env.onHash(update)];
+  keysStay.begin();
+  stops.push(() => keysStay.stop());
   stops.push(core.watch(() => notice.take()));
   // The whole inbox has no entry in our panel: Gmail's own is the way to it.
   stops.push(onInboxClick(doc, () => core.show(INBOX, 'list')));

@@ -1,6 +1,6 @@
 // What the scripts share that look at the first seconds of a tab in the new structure: e2e/v2-first-frame.mjs (Home),
-// e2e/v2-first-email.mjs (a tab opened on an email, and one with bundles off) and e2e/v2-first-slow.mjs (what is pressed
-// before there is a row, and a Gmail that is slow or has no list). How the page stands is read in every frame that is
+// e2e/v2-first-email.mjs (a tab opened on an email, and one with bundles off), e2e/v2-first-keys.mjs (what is pressed)
+// and e2e/v2-first-slow.mjs (a Gmail that is slow or has no list). How the page stands is read in every frame that is
 // painted, in either structure, and with FILM=1 it is printed.
 import { ELSEWHERE, fakeGmail, GMAIL, launch, mail, switchTab, until } from './v2.mjs';
 

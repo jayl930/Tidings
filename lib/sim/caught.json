@@ -2974,6 +2974,17 @@
     "a tab loaded anew does not know which step was that of an email of the inbox": "lib/app/steps.test.ts 20 plit layout: true > so it does in a tab that was loaded anew",
     "a view of Gmail's own comes up over the bundle that was clicked before it was in": "lib/app/steps.test.ts 20 ome up over the bundle (Gmail ahead: undefined) > 0 ms after",
     "the browser's Back leads to an email that was closed right before its user went on, and archived since": "lib/app/steps.test.ts 5 sed before it was in, and they went on before Gmail was told",
-    "a bundle clicked right after an email was left for a view of Gmail's own is two steps": "lib/app/walkBack.test.ts 10 walk 39"
+    "a bundle clicked right after an email was left for a view of Gmail's own is two steps": "lib/app/walkBack.test.ts 10 walk 39",
+    "a frame of Google's takes the focus as the tab starts, and every key is lost until Gmail has its list": "lib/engine/keysStay.test.ts 4 by itself, with nothing done yet and after a click on our panel",
+    "Gmail's search box takes the caret behind a click on a bundle, and the keys of our list are typed in it": "lib/engine/keysStay.test.ts 4 by itself after a press on our panel or a key of our list, and the key counts",
+    "a frame the user clicks into as the tab starts loses the caret": "lib/engine/keysStay.test.ts 4 else's, and in one of a message being written",
+    "a frame of another extension's loses the focus as the tab starts": "lib/engine/keysStay.test.ts 4 else's, and in one of a message being written",
+    "a message being written loses the focus as the tab starts": "lib/engine/keysStay.test.ts 4 else's, and in one of a message being written",
+    "a frame that comes up by the user's own hand on Gmail's page loses the focus as the tab starts": "lib/engine/keysStay.test.ts 4 by the mouse or by a key, until they are with our list again",
+    "/ as the tab starts does not lead into the search box": "lib/engine/keysStay.test.ts 4 by the mouse or by a key, until they are with our list again",
+    "the caret is taken out of the search box before the user has done anything": "lib/engine/keysStay.test.ts 4 where the user went there themselves, or has done nothing yet",
+    "a frame and our list take the focus from each other for good": "lib/engine/keysStay.test.ts 4 with an email on show, and by one who asks for it again and again",
+    "the focus is taken from a frame long after the tab has started": "lib/engine/keysStay.test.ts 4 with an email on show, and by one who asks for it again and again",
+    "a window of Gmail's that nobody sees has all the keys": "lib/engine/keysStay.test.ts 4 keeps no key from our list, and one that is seen does"
   }
 }

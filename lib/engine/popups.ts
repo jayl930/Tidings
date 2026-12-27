@@ -22,6 +22,8 @@
  * - Gmail keeps a window it closed in the page, laid out and out of sight
  *   (live 2026-12-16): what cannot be seen is not open. The label menu that
  *   is opened out of sight for our own work (menu.ts) is not either.
+ * - What stands in something that is out of sight itself (`opacity: 0` on it, which
+ *   what is inside does not say of itself) is not open either.
  * - A window of Gmail's that stands over the page has the keys wherever the
  *   browser's focus is (`windowUp`): its help of keyboard shortcuts takes no
  *   focus and has no role, and Escape did not close it over our list (live
@@ -45,6 +47,8 @@ export function typing(doc: Document, e: Pick<Event, 'target'>): boolean {
 /** It can be seen. */
 function shown(el: HTMLElement): boolean {
   if (el.closest('[aria-hidden="true"]') || el.getBoundingClientRect().height <= 0) return false;
+  // (The browser's own word for it, with all that it stands in.)
+  if (el.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) return false;
   const css = el.ownerDocument.defaultView?.getComputedStyle(el);
   return css?.visibility !== 'hidden' && css?.opacity !== '0';
 }
