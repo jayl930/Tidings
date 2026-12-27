@@ -70,6 +70,11 @@ await section('Label log');
 await flip('Record label changes');
 await options.waitForTimeout(500);
 const log = async () => (await sw.evaluate(async (k) => (await chrome.storage.local.get(k))[k] ?? [], 'labellog:' + ACCOUNT)).length;
+/** How many are written down once there are `n` of them, or after five seconds. (A change is once Gmail has said that it made it, a second or so after the key.) */
+const logged = async (n) => {
+  for (let i = 0; i < 50 && (await log()) !== n; i++) await options.waitForTimeout(100);
+  return log();
+};
 /** The label Later is put on the first mail of the bundle, or taken off it. */
 const label = async () => {
   await page.bringToFront();
@@ -77,20 +82,22 @@ const label = async () => {
   await until(page, (id) => document.querySelector('#tidings-list [data-tidings-row]')?.getAttribute('data-tidings-row') === id, idOf(4));
   await press('l');
   await page.keyboard.type('Later');
+  const had = await page.evaluate((id) => window.gmail.box.get(id).labels.length, idOf(4));
   await press('Enter', 'Escape');
-  await page.waitForTimeout(700);
+  await until(page, ([id, n]) => window.gmail.box.get(id).labels.length !== n, [idOf(4), had]);
 };
 await label();
+await page.waitForTimeout(3000);
 check('off: a changed label is not written down', await log(), 0);
 await flip('Record label changes');
 await options.waitForTimeout(500);
 await label();
-check('on: it is', await log(), 1);
+check('on: it is', await logged(1), 1);
 await options.locator('.btn', { hasText: 'Clear' }).click();
 await options.locator('.btn', { hasText: 'Clear all 1?' }).click();
 await options.waitForTimeout(300);
 await label();
-check('cleared, the tab that is open goes on from there', await log(), 1);
+check('cleared, the tab that is open goes on from there', await logged(1), 1);
 
 // ---- Backup ----
 await section('General');

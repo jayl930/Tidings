@@ -2627,8 +2627,7 @@ describe('the keys that change mail', () => {
   });
 
   // Gmail can only be told of the second e once its notice for the first is up. The email the user is to see next does not wait for that.
-  it("and where Gmail's notice for the first e is slow the next email comes up all the same: Gmail hears of the second e once that one is left at the latest", () => {
-    let later = 0;
+  it("and where Gmail's notice for the first e is slow the next email comes up all the same: Gmail hears of the second e in the first quiet moment", () => {
     for (let seed = 1; seed <= 6; seed++) {
       const w = up(box(6), { seed, split: true });
       w.gmail.noticeMs = [1500, 1800];
@@ -2639,13 +2638,12 @@ describe('the keys that change mail', () => {
       key(w, 'e');
       w.sched.advance(20_000);
       expect([shown(w), num(w.gmail.opened), gaveUp(w)], `seed ${seed}`).toEqual(['4 3 2 1', '4', []]);
-      if (archived(w) === '6') later++;
+      expect(archived(w), `seed ${seed}`).toBe('5 6');
       key(w, 'Escape');
       w.sched.advance(20_000);
       expect([archived(w), shown(w), gaveUp(w), w.app.runner.idle()], `seed ${seed}`).toEqual(['5 6', '4 3 2 1', [], true]);
       w.dispose();
     }
-    expect(later).toBeGreaterThan(0);
   });
 
   it.each([0, 100, 300, 700, 1500])('e on the email that is up alone, Enter on the next and e again, %sms between them: one email each, and the list is back', (gap) => {
