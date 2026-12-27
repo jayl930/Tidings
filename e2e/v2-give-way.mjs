@@ -5,7 +5,8 @@
 // - j, and k back at once: the text of the email stands in one place from when the picture has come to it, and where the
 //   wheel turned on the picture the email is as far down.
 // - Closed and opened again within two seconds: the email stands there from the next frame on, as a picture first
-//   (lib/screen/reopen.ts).
+//   (lib/screen/reopen.ts). It comes in with the page, in one motion to its end: once it is seen in full it stays so, in
+//   its place, and the email takes over from it only then.
 // - A tab opened on an email that is scrolled before its label chips are there: they come once, and nothing goes on moving.
 // node e2e/v2-give-way.mjs <extension dir>
 import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
@@ -40,7 +41,7 @@ const watch = () =>
       const from = still ?? document.querySelector('div[role="main"] h2.hP')?.closest('div.nH.bkK > div.nH');
       const text = from?.querySelector('div.a3s');
       const pane = from?.querySelector('div.Tm');
-      if (text) window.__seen.push({ still: !!still, top: Math.round(text.getBoundingClientRect().top), down: Math.round(pane.scrollTop), seen: +getComputedStyle(pane.firstElementChild).opacity, id: still ? null : document.querySelector('div[role="main"] h2.hP').getAttribute('data-thread-perm-id'), t: performance.now() });
+      if (text) window.__seen.push({ still: !!still, top: Math.round(text.getBoundingClientRect().top), down: Math.round(pane.scrollTop), aside: parseFloat(getComputedStyle(pane).translate) || 0, seen: +getComputedStyle(pane.firstElementChild).opacity * +getComputedStyle(pane).opacity, id: still ? null : document.querySelector('div[role="main"] h2.hP').getAttribute('data-thread-perm-id'), t: performance.now() });
       requestAnimationFrame(look);
     };
     look();
@@ -84,7 +85,9 @@ for (const wheel of [0, 240]) {
 }
 
 // ---- closed, and opened again ----
-for (const gap of [200, 700]) {
+// (Gmail can have an email it had up before back sooner than the picture has come in: 0.07 to 0.13s live, round 24.)
+for (const [gap, again] of [[200, 120], [700, 245]]) {
+  await page.evaluate((ms) => (window.gmail.againAfter = ms), again);
   await page.evaluate(() => (document.querySelector('div.Tm:has(h2.hP)').scrollTop = 0));
   await rest(200);
   await page.keyboard.press('Escape');
@@ -98,6 +101,10 @@ for (const gap of [200, 700]) {
   const frames = await seen();
   check(`Escape, ${gap} ms, Enter: the email is there before Gmail has it, as a picture, and gives way to it`, [pictured, uniq(frames.map((f) => f.still))], [true, [true, false]]);
   check(`Escape, ${gap} ms, Enter: its text stands in one place`, uniq(frames.map((f) => f.top)).length, 1);
+  // (More of it is seen from frame to frame, and it is nearer to its place.)
+  check(`Escape, ${gap} ms, Enter: it never goes out of sight again, nor back`, frames.filter((f, i) => i && (f.seen < frames[i - 1].seen || f.aside > frames[i - 1].aside)), []);
+  const before = frames.filter((f) => f.still).at(-1);
+  check(`Escape, ${gap} ms, Enter: the picture is there in full, in its place, before the email takes over`, [before.seen, before.aside], [1, 0]);
   console.log(`     Escape, ${gap} ms, Enter: the email itself ${Math.round(frames.find((f) => !f.still).t - frames[0].t)} ms after its picture`);
 }
 
