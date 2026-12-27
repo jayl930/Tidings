@@ -120,6 +120,16 @@ check('sent home meanwhile, it is there on that step', await ours("(env.takeBack
 await settle();
 check('and no other', [await index(), await ours('[env.hash(), env.mine()]')], [from + 1, ['inbox', true]]);
 check('where it wrote over the step there is nothing to take back', await ours("env.takeBack('inbox', on)"), false);
+// It left an email of ours by a step of its own, for its list: the next one is on the step of that.
+await ours("env.go('inbox/FFF')");
+await theirs(() => { location.hash = 'inbox'; });
+await settle();
+await theirs(() => (window.went = []));
+check('the next email after one the page has left is at its address at once', await ours("(env.go('inbox/GGG', true), [env.hash(), env.mine()])"), ['inbox/GGG', true]);
+await settle();
+// (Told twice, of the step and of what is written over it. Whoever looks finds the new address both times, and never that of the one before.)
+check('and on the step of that one', [await index(), await ours('[env.hash(), env.mine(), env.by()]'), await theirs(() => [...new Set(window.went)])], [from + 1, ['inbox/GGG', true, 'us'], ['#inbox/GGG']]);
+await ours("env.go('inbox')");
 await ours('env.rewind()');
 await settle();
 await theirs(() => { location.hash = 'sent'; });
@@ -165,7 +175,8 @@ await theirs(() => { location.replace('#inbox/CCC?projector=1&messagePartId=0.1&
 await settle();
 check('an attachment on show does not go along, drafts do', await ours("(env.go('inbox'), env.hash())"), 'inbox?compose=abc%2Cdef');
 // (Our own step, and a draft that was opened on it: the step below knows nothing of that draft, and would close it.)
-await theirs(() => { location.replace('#inbox'); });
+await theirs(() => { location.hash = 'sent'; });
+await theirs(() => { location.hash = 'inbox'; });
 await settle();
 await ours("env.go('all/FFF', true)");
 await theirs(() => { location.replace('#all/FFF?compose=new'); });
