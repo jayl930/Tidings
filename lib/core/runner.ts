@@ -90,8 +90,8 @@
  * A change Gmail never answered. What Gmail made of it only a look can tell,
  * and that was made once the email was closed. All that while whatever the
  * user does to that mail next waits behind it, and they may read for minutes.
- * So where the port has given up waiting for an answer (4s) a trip sets out
- * for that as well, once for each change:
+ * So where the port has given up waiting for an answer (4s), or could not tell
+ * Gmail, a trip sets out for that as well, once for each change:
  * - First Gmail goes back to its list, no further. That costs the least, and
  *   what a row there says settles it. (Mail that was brought back and is unread
  *   again stands there so. Opened by its id instead it was read in Gmail, and

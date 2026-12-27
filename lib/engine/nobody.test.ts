@@ -13,6 +13,7 @@ import { mail } from '../sim/world';
 import { STAGE } from './column';
 import { mainView } from './dom';
 import { STILL_ID } from './emailStill';
+import { NOT_DONE } from '../screen/nobodys';
 import { PICKER_ID } from '../screen/picker';
 import { LIST_MS, REST_MS, TRIES, UNKNOWN_MS } from './strays';
 
@@ -286,6 +287,52 @@ describe('and neither is it theirs', () => {
   });
 });
 
+describe('what the user did just before leads to no list of Gmail\'s own', () => {
+  /** Something of Gmail's in the page, to be pressed. */
+  const put = (s: Tab, html: string): Element => {
+    const box = s.doc.createElement('div');
+    box.innerHTML = html;
+    return s.doc.body.appendChild(box).querySelector('*:not(:has(*))')!;
+  };
+  it.each([
+    // (The browser test it was found by: Enter with the email up, Escape 2.6 s later, and Gmail off to its All Mail.)
+    ['Enter with an email up', (s: Tab) => (keysOn(s), type(mainView(s.doc)!, 'Enter'))],
+    ['a letter with an email up', (s: Tab) => (keysOn(s), type(mainView(s.doc)!, 'n', 'p', 'o'))],
+    ['a button of Gmail\'s', (s: Tab) => mouseDown(put(s, '<div role="button">x</div>'))],
+    ['"Reply" under an email', (s: Tab) => mouseDown(put(s, '<span role="link">Reply</span>'))],
+    ['the Undo in its notice', (s: Tab) => mouseDown(put(s, '<div class="b8"><span id="link_undo" role="link">Undo</span></div>'))],
+    // (Clicked 73 ms before Gmail went to its Sent.)
+    ['a link to another place', (s: Tab) => mouseDown(put(s, '<a href="#inbox">Inbox</a>'))],
+    ['the line of such a link in its menu', (s: Tab) => mouseDown(put(s, '<div class="aeN"><div class="TO"><a href="#inbox">Inbox</a><b>3</b></div></div>').parentElement!)],
+  ])('%s: Gmail goes there by itself, and is sent back in the same look', (how, does) => {
+    for (const to of ['all', 'sent']) {
+      const s = reading(1);
+      does(s);
+      s.pass(100);
+      s.key('Escape');
+      s.pass(1500);
+      s.seen();
+      wanders(s, to);
+      s.pass(3000);
+      expect([s.gmail.address, stage(s), s.seen().native], `${how}, ${to}`).toEqual(['inbox', 'list', false]);
+    }
+  });
+
+  it.each([
+    ['a link to it', '<a href="#sent">Sent</a>'],
+    ['the word in its notice, which does not say where it leads', '<div class="b8"><span role="link">View</span></div>'],
+    ['a link with no address', '<a>View</a>'],
+  ])('%s does', (_, html) => {
+    const s = watchedTab(1, 0, { page: 9 });
+    s.gone = true;
+    mouseDown(put(s, html));
+    s.pass(300);
+    wanders(s, 'sent');
+    s.pass(1000);
+    expect([s.gmail.address, stage(s)]).toEqual(['sent', 'native']);
+  });
+});
+
 describe('that list, on show for a moment though Gmail was sent back from it', () => {
   it('is not taken for the inbox: none of its mail comes into our list', () => {
     let shown = 0;
@@ -345,6 +392,46 @@ describe('never stuck', () => {
     s.key('Escape');
     s.pass(500);
     expect([s.gmail.address, stage(s)]).toEqual(['inbox', 'list']);
+  });
+
+  const box = (s: Tab): string => JSON.stringify([...s.gmail.box.values()].map((f) => [f.id, f.inbox, f.starred, f.unread]));
+  /** The keys that came as far as Gmail. */
+  const heard = (s: Tab): string[] => {
+    const keys: string[] = [];
+    s.doc.body.addEventListener('keydown', (e) => keys.push(e.key));
+    return keys;
+  };
+  const says = (s: Tab): string | undefined => s.doc.body.textContent?.includes(NOT_DONE) ? NOT_DONE : undefined;
+
+  it.each(['e', 's', '#', 'z', 'l'])('%s pressed there may be meant for our list: Gmail does not get it, nothing is changed, the user is told, and our list is back', (key) => {
+    const s = reading(1);
+    keysOn(s);
+    insists(s);
+    s.pass(500);
+    expect([s.gmail.address, stage(s)]).toEqual(['all', 'native']);
+    const [was, keys] = [box(s), heard(s)];
+    s.key(key);
+    s.pass(500);
+    expect([s.gmail.address, stage(s), box(s), keys, says(s)]).toEqual(['inbox', 'list', was, [], NOT_DONE]);
+    // (And the next one is our list's again.)
+    s.key('s');
+    s.pass(2000);
+    expect(box(s)).not.toBe(was);
+  });
+
+  it('a key that changes nothing is Gmail\'s there, and so is each once the user has pressed the mouse on that list: they see it', () => {
+    const s = reading(1);
+    keysOn(s);
+    insists(s);
+    s.pass(500);
+    const keys = heard(s);
+    s.key('j');
+    expect([keys, stage(s)]).toEqual([['j'], 'native']);
+    mouseDown(s.doc.querySelector('.aeH')!);
+    s.pass(100);
+    s.key('s');
+    s.pass(100);
+    expect([s.gmail.address, keys, stage(s), says(s)]).toEqual(['all', ['j', 's'], 'native', undefined]);
   });
 
   it('an archived email that only a change was asked for comes up long after, as a view of its own: Escape leads to our list, and so does a while with nothing touched', () => {

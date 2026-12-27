@@ -55,3 +55,32 @@ describe('a star taken off in a row that leaves the list before it can say so, a
     }
   });
 });
+
+describe('a star Gmail took, and shows only after an email was asked for', () => {
+  it('is one Gmail was told of, and not one it could not be told of: settled with the email up', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const w = pageStarted([6, 5, 4, 3, 2, 1].map((n) => mail(t(n), [], { unread: false, starred: true })), { seed, quirks: { bySelf: 0 } });
+      w.gmail.keys = true;
+      // (Its page is busy: the row says it 0.7 s later than it does mostly.)
+      const page = w.gmail as unknown as { rowsFollow(ids: readonly ThreadId[], ms: number): void };
+      const follows = page.rowsFollow.bind(w.gmail);
+      page.rowsFollow = (ids, ms) => follows(ids, ms + 700);
+      const said: string[] = [];
+      const c = w.core.actOn([t(3)], { type: 'star', on: false })!;
+      for (let ms = 0; w.gmail.box.get(t(3))!.starred; ms++) {
+        if (ms > 5000) throw new Error('it was never pressed');
+        w.sched.advance(1);
+      }
+      w.core.open(t(5));
+      for (let ms = 0; ms < 3000; ms++) {
+        w.sched.advance(1);
+        if (said.at(-1) !== c.state) said.push(c.state);
+      }
+      expect([said.includes('checking') && !c.told, w.gmail.opened], `seed ${seed}: ${said.join()}`).toEqual([false, t(5)]);
+      w.runner.quiet(true);
+      w.sched.advance(12_000);
+      expect([c.state, w.gmail.box.get(t(3))!.starred, w.core.facts(t(3))!.starred, w.core.commands.failures, w.gmail.opened], `seed ${seed}`).toEqual(['done', false, false, [], t(5)]);
+      w.dispose();
+    }
+  });
+});

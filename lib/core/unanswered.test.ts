@@ -172,6 +172,37 @@ describe('a change Gmail could not be told of on a trip', () => {
     expect([calls, runner.away]).toEqual([['act read'], true]);
   });
 
+  it('is settled on that trip like one it never answered: the list first, and then it is told once more, and not again after that', () => {
+    const { core, runner, calls, c, say } = silent({ type: 'star', on: true }, 1, false);
+    runner.quiet(true);
+    say({ type: 'opened', id: null, asked: false });
+    say({ type: 'refused', cmd: c.id });
+    expect([calls.splice(0), c.state]).toEqual([['act star', 'act star'], 'running']);
+    say({ type: 'refused', cmd: c.id });
+    expect([calls.splice(0), c.state]).toEqual([['open t1'], 'checking']);
+    say({ type: 'opened', id: 't1', asked: true });
+    runner.quiet(false);
+    runner.quiet(true);
+    expect([calls, core.view.open]).toEqual([[], 't1']);
+  });
+
+  it('with an email up from before: a trip sets out for it', () => {
+    const { runner, calls, c, say } = silent({ type: 'star', on: true }, 1, false);
+    runner.quiet(true);
+    say({ type: 'opened', id: null, asked: false });
+    runner.quiet(false);
+    say({ type: 'refused', cmd: c.id });
+    expect([calls.splice(0), c.state]).toEqual([['act star', 'hurry', 'open t1'], 'checking']);
+    say({ type: 'opened', id: 't1', asked: true });
+    runner.quiet(true);
+    expect(calls.splice(0)).toEqual(['close']);
+    say({ type: 'opened', id: null, asked: true });
+    expect(calls).toEqual(['act star']);
+    say({ type: 'told', cmd: c.id });
+    say({ type: 'acked', cmd: c.id, undo: false });
+    expect(c.state).toBe('done');
+  });
+
   it('waits until the user has touched something where the email that is up cannot be left', () => {
     const { runner, calls, c, say } = silent({ type: 'star', on: true }, 1, false);
     runner.quiet(true);

@@ -1,6 +1,9 @@
 /** Which list of Gmail's has the mail the user is most likely to open next (ahead.ts). */
 import { describe, expect, it } from 'vitest';
-import { NEAR, placeFor, type Screen } from './ahead';
+import { mail } from '../sim/world';
+import { lookedAt, NEAR, placeFor, type Screen } from './ahead';
+import { Core } from './core';
+import { DEFAULT_PANEL } from './panel';
 import { allView, HOME, INBOX, labelView, NO_LABEL, SEARCH, type ThreadId } from './types';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -69,5 +72,23 @@ describe('Home, and "View all"', () => {
     const rows = ids(400, 351);
     expect(placeFor(screen({ key: allView('Bills'), rows }), first, SIZE)).toEqual({ list: SEARCH + 'label:bills', page: 1 });
     expect(placeFor(screen({ key: allView('Bills'), rows, cursor: t(380) }), first, SIZE)).toEqual({ list: SEARCH + 'label:bills', page: 2 });
+  });
+});
+
+describe('what the user looks at', () => {
+  it('is no matter of loading ahead as long as anything they did is owed, though nothing may be with Gmail this moment', () => {
+    const core = new Core(() => DEFAULT_PANEL);
+    core.loaded(INBOX, core.mail.tick(), ALL.map((id) => mail(id, [], { unread: false })), true);
+    core.show(INBOX, 'list');
+    core.point(t(41));
+    const asks = lookedAt(core, { idle: () => true }, () => DEFAULT_PANEL);
+    expect([core.owes(), asks(first, SIZE)?.place]).toEqual([false, { list: INBOX, page: 3 }]);
+    const c = core.act({ type: 'star', on: true })!;
+    expect([core.owes(), asks(first, SIZE)]).toEqual([true, null]);
+    core.update(() => core.commands.start(c, c.ids));
+    core.update(() => core.commands.told(c));
+    expect([core.owes(), asks(first, SIZE)]).toEqual([true, null]);
+    core.update(() => core.commands.acked(c));
+    expect([core.owes(), asks(first, SIZE)?.place]).toEqual([false, { list: INBOX, page: 3 }]);
   });
 });

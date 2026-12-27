@@ -754,8 +754,10 @@ export class Commands {
   }
 
   /**
-   * Those Gmail was told of and never answered, that can be settled while an
-   * email is up (runner.ts, "A change Gmail never answered"), with the mail
+   * Those Gmail was told of and never answered, and those it could not be told
+   * of, that can be settled while an email is up (runner.ts, "A change Gmail
+   * never answered"; the second kind waited until the email was closed, which
+   * was how a star taken off stayed owed for minutes), with the mail
    * nothing has shown yet, and whether a look at that mail by its id tells.
    * Where it does not (read or unread, a star) the change is told once more
    * (`retry`): by its id that begins with how the mail is there, and nothing
@@ -767,7 +769,7 @@ export class Commands {
   unanswered(): { c: Command; ids: ThreadId[]; look: boolean }[] {
     const again = (c: Command): boolean => c.hand === undefined && (c.undoneBy !== undefined || c.tries < (c.mends ? MEND_TRIES : MAX_TRIES));
     return this.open()
-      .filter((c) => c.state === 'checking' && c.told && !c.perhaps && !this.lone(c) && (tells(c) || again(c)))
+      .filter((c) => c.state === 'checking' && !c.perhaps && !this.lone(c) && (tells(c) || again(c)))
       .map((c) => ({ c, ids: due(c), look: tells(c) }))
       .filter(({ c, ids }) => ids.length > 0 && !ids.some((id) => this.spoils(c, id)));
   }

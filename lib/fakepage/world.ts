@@ -285,6 +285,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   if (o.standsAhead) {
     gmail.loadsAhead = true;
     engine.ahead.finds = lookedAt(core, runner, () => settings);
+    engine.owes = () => core.owes();
     core.watch(() => engine.ahead.look());
   }
   if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), options: () => {}, ...(o.knowsKeys ? { shortcuts } : {}) }, { prefs: () => w.prefs, prefsKnown: () => true, settingsKnown: () => true, setPrefs, setSettings });

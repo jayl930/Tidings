@@ -64,6 +64,49 @@ describe('where Gmail stands while the user looks at a list', () => {
     expect(w.gmail.preload.has(t(32))).toBe(true);
   });
 
+  it('not while anything the user did is owed, whatever that waits for: it comes back to its inbox, and goes there again once nothing is', () => {
+    const w = tab();
+    goTo(w, labelView('Far'));
+    w.sched.advance(6000);
+    expect(w.gmail.address).toBe(FAR);
+    // (Something that is asked of Gmail at no moment: nothing else would bring it home.)
+    const { owes } = w.app.engine;
+    w.app.engine.owes = () => true;
+    w.app.engine.ahead.look();
+    w.sched.advance(2000);
+    expect(w.gmail.address).toBe('inbox');
+    expect(watch(w, 5000)).toEqual(['inbox']);
+    w.app.engine.owes = owes;
+    w.app.engine.ahead.look();
+    w.sched.advance(3000);
+    expect(w.gmail.address).toBe(FAR);
+  });
+
+  it('two brought back on the third page and the email closed (live round 25): Gmail stands nowhere ahead before both are back, and nothing is owed for long', () => {
+    // (After that Gmail goes to the second page and the third all the same, and home again: that is a read of the inbox.)
+    const w = tab();
+    const { core, engine } = w.app;
+    goTo(w, INBOX);
+    core.point(t(15));
+    w.sched.advance(4000);
+    expect(w.gmail.address).toBe('inbox/p3');
+    key(w, 'e', 'e', 'Enter');
+    // (Till Gmail has archived one of them.)
+    w.sched.advance(4000);
+    expect([15, 14].map((n) => w.gmail.box.get(t(n))!.inbox)).toEqual([false, true]);
+    key(w, 'z', 'z', 'Escape');
+    expect(core.owes()).toBe(true);
+    let owed = 0;
+    for (let ms = 0; ms < 20_000; ms += 5) {
+      w.sched.advance(5);
+      if (!core.owes()) continue;
+      owed = ms;
+      expect(engine.ahead.rests, `after ${ms} ms, at ${w.gmail.address}`).toBe(false);
+    }
+    expect(owed).toBeLessThan(5000);
+    expect([15, 14].map((n) => w.gmail.box.get(t(n))!.inbox)).toEqual([true, true]);
+  });
+
   it('Enter goes from there straight to the email, which Gmail has by then', () => {
     const w = tab();
     goTo(w, labelView('Far'));

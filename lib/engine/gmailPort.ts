@@ -647,6 +647,16 @@ export class GmailPort implements Port {
     return true;
   }
 
+  /**
+   * The same for a key that changes mail, which Gmail is not to get then: it
+   * may be meant for our list, which was there a moment ago. True: it is
+   * nobody's. False also where the user has shown that they see what is there
+   * (strays.ts).
+   */
+  withholds(): boolean {
+    return this.strays.unsure && this.comeHome();
+  }
+
   /** The email the tab was opened on is still to come up in its place (arrival.ts). */
   get arriving(): 'due' | 'now' | null {
     return this.arrival.now;
@@ -1032,10 +1042,13 @@ export class GmailPort implements Port {
     return w.at === 'behind' && job?.type === 'act' && !this.gmails.busy && !this.labels.busy && straightOn(job, (id) => this.rowed(id), { ...this.tools, behind: this.behind });
   }
 
+  /** Something the user did is not made yet, though nothing may be asked of Gmail for it this moment (Core.owes). Set by the app. */
+  owes: () => boolean = () => false;
+
   /** Nothing is asked of Gmail, and nothing waits for its inbox's list to be on show. (While its Undo is on offer the list stays as it is.) */
   private isFree(): boolean {
     const { answers } = this;
-    if (this.job || this.going || this.want || this.redo || this.load || this.blocked || this.broken || this.glance.wants || this.arrival.now) return false;
+    if (this.owes() || this.job || this.going || this.want || this.redo || this.load || this.blocked || this.broken || this.glance.wants || this.arrival.now) return false;
     return !this.labels.busy && !this.gmails.busy && !this.byHand.busy && !this.scans.pressing() && !this.ticks.leaving() && !this.stays.on && !answers.pending() && !answers.isParting() && !answers.offered();
   }
 
