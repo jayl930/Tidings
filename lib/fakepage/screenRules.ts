@@ -128,6 +128,8 @@ interface Due {
   gmails: number | null;
   /** When the last one came, while it can still turn out to be one that nobody sees. */
   maybe: number | null;
+  /** One of Gmail's came since and was gone in the same moment. Nobody saw it: ours may stay, or go. */
+  either: boolean;
   /** How many notices Gmail had shown by the last moment. */
   shown: number;
   /** Changes given up since the last moment. */
@@ -137,7 +139,7 @@ const dues = new WeakMap<PageWorld, Due>();
 function dueOf(w: PageWorld): Due {
   const kept = dues.get(w);
   if (kept) return kept;
-  const due: Due = { words: null, at: 0, gmails: null, maybe: null, shown: w.gmail.noticesShown, fresh: false };
+  const due: Due = { words: null, at: 0, gmails: null, maybe: null, either: false, shown: w.gmail.noticesShown, fresh: false };
   const over = new Set<number>();
   let from = 1;
   w.core.watch(() => {
@@ -153,13 +155,13 @@ function dueOf(w: PageWorld): Due {
       // (Given up for a part of its conversations, it is that part the user hears of.)
       const rest = c.state === 'failed' ? c.ids : (c.missed ?? []);
       // (Nothing is said of what the user did with Gmail itself: they see that there. A z only Gmail's own Undo could carry out may name no mail.)
-      if ((rest.length || c.state === 'failed') && c.undoneBy === undefined && !c.takenBack && !c.mends && c.hand === undefined) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, maybe: null, fresh: true });
+      if ((rest.length || c.state === 'failed') && c.undoneBy === undefined && !c.takenBack && !c.mends && c.hand === undefined) Object.assign(due, { words: wordsFor({ ...c, ids: rest }), at: w.sched.now, gmails: null, maybe: null, either: false, fresh: true });
     }
   });
   // What the user asked Gmail itself for with a button or a key of ours, and Gmail did not do, is said there as well.
   const say = w.engine.onWords;
   w.engine.onWords = (words) => {
-    Object.assign(due, { words, at: w.sched.now, gmails: null, maybe: null, fresh: true });
+    Object.assign(due, { words, at: w.sched.now, gmails: null, maybe: null, either: false, fresh: true });
     say?.(words);
   };
   dues.set(w, due);
@@ -182,10 +184,14 @@ function noticeRules(w: PageWorld, fail: (text: string) => never): void {
   const { now } = w.sched;
   const due = dueOf(w);
   const { all, ours, said, mistaken, gmails } = noticesOn(doc);
-  // (Gmail's are counted by the page: one that Refresh took away in the very moment it came was a later one too.)
   const came = w.gmail.noticesShown !== due.shown;
   due.shown = w.gmail.noticesShown;
-  if (came && due.words !== null && due.gmails === null) due.maybe = now;
+  // (A Refresh can take it away in the very moment it came: seed 2941. The mark that hides it is gone with it then, so what
+  // it was for cannot be told any more: ours goes for one the user pressed a key for, and stays for any other.)
+  if (came && due.words !== null && due.gmails === null) {
+    if (gmails?.textContent) due.maybe = now;
+    else due.either = true;
+  }
   if (due.maybe !== null) {
     const hidden = doc.documentElement.hasAttribute(HUSHED);
     if (!hidden) due.gmails = due.maybe;
@@ -204,7 +210,7 @@ function noticeRules(w: PageWorld, fail: (text: string) => never): void {
     if (due.gmails !== null && !both && now - due.gmails > LOOK_MS) fail(`our notice is still up ${now - due.gmails}ms after Gmail showed a later one`);
     if (ours.previousElementSibling !== gmails) fail("our notice does not stand right after Gmail's own");
     if (mistaken) fail("our notice is read as Gmail's own");
-  } else if (due.words !== null && now - due.at < NOTICE_MS && due.gmails === null) {
+  } else if (due.words !== null && now - due.at < NOTICE_MS && due.gmails === null && !due.either) {
     fail(`"${due.words}" was given up ${fresh ? 'at this moment' : `${now - due.at}ms ago`}, and no notice says so`);
   }
 }
